@@ -2,6 +2,7 @@
 //! arrays. No syntax receiver shortcuts, JS calls, or hidden allocations.
 const heap = @import("object_heap.zig");
 const regex = @import("regexp_ascii.zig");
+const modes = @import("regexp_ascii_flags.zig");
 
 pub const Operation = enum {
     ctor,
@@ -53,29 +54,7 @@ pub const Operation = enum {
 };
 
 
-pub const FlagError = error{ InvalidFlags, UnsupportedFlags };
-
-/// Distinguish invalid ASCII flags from valid but unimplemented behavior.
-pub fn flagsSupported(flags: []const u8) FlagError!void {
-    var seen: u8 = 0;
-    for (flags) |byte| {
-        const bit: u8 = switch (byte) {
-            'd' => 1 << 0,
-            'g' => 1 << 1,
-            'i' => 1 << 2,
-            'm' => 1 << 3,
-            's' => 1 << 4,
-            'u' => 1 << 5,
-            'v' => 1 << 6,
-            'y' => 1 << 7,
-            else => return error.InvalidFlags,
-        };
-        if (seen & bit != 0) return error.InvalidFlags;
-        seen |= bit;
-    }
-    if (seen & (1 << 5) != 0 and seen & (1 << 6) != 0) return error.InvalidFlags;
-    if (seen & ~@as(u8, (1 << 2) | (1 << 3)) != 0) return error.UnsupportedFlags;
-}
+pub const flagsSupported = modes.validate;
 
 pub fn ResultArray(comptime Value: type, comptime Text: type, comptime Fault: type) type {
     return struct {

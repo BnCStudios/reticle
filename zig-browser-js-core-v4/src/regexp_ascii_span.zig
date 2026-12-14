@@ -8,6 +8,16 @@ const assertions = @import("regexp_ascii_assertion.zig");
 
 pub const Span = struct { start: usize, end: usize };
 
+/// Absolute UTF-16 unit offsets in the admitted ASCII subject domain.
+pub const Search = struct {
+    start: usize = 0,
+    anchored: bool = false,
+
+    fn permits(self: Search, position: usize) bool {
+        return !self.anchored or position == self.start;
+    }
+};
+
 pub fn Match(comptime capacity: usize) type {
     return struct {
         overall: Span,
@@ -30,11 +40,11 @@ fn viableAt(
     later: Bits,
     work: *usize,
 ) Fault!Bits {
-    const byte: ?u8 = if (may_consume) canonical(input[at], graph.ignore_case) else null;
+    const byte: ?u8 = if (may_consume) canonical(input[at], graph.flags.ignore_case) else null;
     // A finite reconstruction window may forbid consumption at its far
     // edge. That boundary still sees the *actual* surrounding subject.
     const context: assertions.Context =
-        if (graph.has_assertions) assertions.Context.at(input, at, graph.multiline) else .{};
+        if (graph.has_assertions) assertions.Context.at(input, at, graph.flags.multiline) else .{};
     var here = Bits.empty;
     for (graph.nodes[0..graph.count], 0..) |node, id| {
         try spend(work, 1);
@@ -54,6 +64,35 @@ fn viableAt(
     return here;
 }
 
+/// Nonsticky finite matching may scan later start positions. The
+/// caller reconstructs just one bounded window once a start is known.
+fn earliestFinite(
+    comptime Bits: type,
+    comptime Fault: type,
+    comptime spend: fn (*usize, usize) Fault!void,
+    comptime canonical: fn (u8, bool) u8,
+    graph: anytype,
+    input: []const u8,
+    minimum: usize,
+    work: *usize,
+) Fault!?usize {
+    var next = try viableAt(Bits, Fault, spend, canonical, graph, input, input.len, false, Bits.empty, work);
+    var earliest: ?usize = null;
+    if (next.isSet(graph.start)) {
+        // A neutral empty path allows the earliest admissible start.
+        // Any zero-width assertion instead depends on the full subject.
+        if (!graph.has_assertions) return minimum;
+        earliest = input.len;
+    }
+    var at = input.len;
+    while (at > minimum) {
+        at -= 1;
+        next = try viableAt(Bits, Fault, spend, canonical, graph, input, at, true, next, work);
+        if (next.isSet(graph.start)) earliest = at;
+    }
+    return earliest;
+}
+
 /// The owner has checked the entire subject's character domain before entry.
 /// Search only returns ordinary endpoint/capture spans, not JS result arrays.
 pub fn find(
@@ -65,25 +104,11 @@ pub fn find(
     comptime canonical: fn (u8, bool) u8,
     graph: anytype,
     input: []const u8,
+    search: Search,
     work: *usize,
 ) Fault!?Result {
-    var next = try viableAt(Bits, Fault, spend, canonical, graph, input, input.len, false, Bits.empty, work);
-    var earliest: ?usize = null;
-    if (next.isSet(graph.start)) {
-        earliest = if (graph.has_assertions) input.len else 0;
-    }
-    // Without assertions a zero-width accepting path is position-independent.
-    // With assertions every position is governed by its true boundaries.
-    if (earliest == null or graph.has_assertions) {
-        var at = input.len;
-        while (at > 0) {
-            at -= 1;
-            next = try viableAt(Bits, Fault, spend, canonical, graph, input, at, true, next, work);
-            if (next.isSet(graph.start)) earliest = at;
-        }
-    }
-    const start = earliest orelse return null;
-
+    const start = if (search.anchored) search.start else
+        (try earliestFinite(Bits, Fault, spend, canonical, graph, input, search.start, work)) orelse return null;
     // No path consumes more than the number of consuming nodes in the graph.
     // Recompute one compact window: no source-sized table, captured history
     // queues, allocator, recursion or backtracking during matching.
@@ -91,14 +116,14 @@ pub fn find(
     std.debug.assert(width <= width_cap);
     var rows: [width_cap + 1]Bits = undefined;
     var offset = width;
-    next = Bits.empty;
+    var next = Bits.empty;
     while (true) {
         next = try viableAt(Bits, Fault, spend, canonical, graph, input, start + offset, offset < width, next, work);
         rows[offset] = next;
         if (offset == 0) break;
         offset -= 1;
     }
-    std.debug.assert(rows[0].isSet(graph.start));
+    if (!rows[0].isSet(graph.start)) return null;
 
     var result: Result = .{ .overall = .{ .start = start, .end = start }, .capture_count = graph.capture_count };
     var id = graph.start;
@@ -156,22 +181,23 @@ pub fn findLoop(
     comptime canonical: fn (u8, bool) u8,
     graph: anytype,
     input: []const u8,
+    search: Search,
     work: *usize,
 ) Fault!?Result {
     comptime std.debug.assert(width_cap != 0);
     const end_row = try viableAt(Bits, Fault, spend, canonical, graph, input, input.len, false, Bits.empty, work);
     var next = end_row;
     var checkpoints: [4]Bits = undefined;
-    var earliest: ?usize = if (end_row.isSet(graph.start)) input.len else null;
+    var earliest: ?usize = if (search.permits(input.len) and end_row.isSet(graph.start)) input.len else null;
     var at = input.len;
-    while (at > 0) {
+    while (at > search.start) {
         at -= 1;
         next = try viableAt(Bits, Fault, spend, canonical, graph, input, at, true, next, work);
         if (at != 0 and at % width_cap == 0) {
             const block = at / width_cap;
             if (block <= checkpoints.len) checkpoints[block - 1] = next;
         }
-        if (next.isSet(graph.start)) earliest = at;
+        if (search.permits(at) and next.isSet(graph.start)) earliest = at;
     }
     const start = earliest orelse return null;
     var result: Result = .{ .overall = .{ .start = start, .end = start }, .capture_count = graph.capture_count };
@@ -240,7 +266,7 @@ pub fn findLoop(
                 const may_take = at < input.len and atoms.consumes(
                     loop.atom,
                     &graph.masks,
-                    canonical(input[at], graph.ignore_case),
+                    canonical(input[at], graph.flags.ignore_case),
                 ) and rows[offset + 1].isSet(chosen);
                 std.debug.assert(may_stop or may_take);
                 if (may_take and (loop.greedy or !may_stop)) {

@@ -12830,7 +12830,11 @@ const Parser = struct {
                         const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
                         break :receiver_method if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
                     };
-                    if (entered_optional and (member == null or member.? != .callable)) {
+                    // The materialized Math namespace uses ordinary
+                    // method Get/Call for its aliases and computed keys.
+                    // Keep the legacy refusal for unadmitted receivers.
+                    const ordinary_math = if (self.state.math_namespace) |math| math.identity(ref) else false;
+                    if ((entered_optional or ordinary_math) and (member == null or member.? != .callable)) {
                         _ = try self.advance();
                         var arguments: [max_args]Value = undefined;
                         _ = try self.callArgs(&arguments, true);
@@ -14078,17 +14082,41 @@ const Parser = struct {
         };
     }
 
+    fn regexpSetLastIndex(self: *Parser, ref: heap.Ref, key: heap.Key, index: usize) Error!void {
+        // A brand-checked RegExp starts with a nonconfigurable own data
+        // property. It cannot become an accessor or be removed, but user
+        // code may revoke writability, even during lastIndex coercion.
+        // RegExpBuiltinExec's Set throws in both strict and sloppy callers.
+        try self.charge(true);
+        self.putOwn(ref, key, .{ .number = @floatFromInt(index) }) catch |err| switch (err) {
+            error.PropertyNotWritable => return self.raiseNativeException(.TypeError),
+            else => return err,
+        };
+    }
+
     noinline fn regexpBuiltinExec(self: *Parser, ref: heap.Ref, subject: *const String) Error!Value {
-        const last = try self.regexpGet(.{ .object = ref }, "lastIndex");
-        // Nonglobal/nonsticky only. ToLength's ToNumber is observable even
-        // here; its clamp/truncation is pure and the specification discards it.
-        _ = self.ordinaryNumber(last) catch |err| switch (err) {
+        const key = try heap.Key.fromAscii("lastIndex");
+        const last = try self.propertyGet(.{ .object = ref, .key = key });
+        const integer = self.arrayInteger(last) catch |err| switch (err) {
             error.SymbolTypeError => return self.raiseNativeException(.TypeError),
             else => return err,
         };
-        const matched = (self.state.regexp_slots.findMatch(&self.state.objects, ref, subject.slice(), &self.budget) catch |err|
-            return regexpBoundaryError(err)) orelse return .null;
-        return regexp_vm.ResultArray(Value, String, Error).create(&self.state.objects, subject, &matched, &self.budget);
+        const cursor = array_like_index.length(integer);
+        // Resolve the record only after observable conversion. Never borrow
+        // an object/heap pointer across valueOf or @@toPrimitive reentry.
+        const original = self.state.regexp_slots.original(&self.state.objects, ref) catch |err|
+            return regexpBoundaryError(err);
+        const stateful = original.flags.global or original.flags.sticky;
+        const raw = subject.slice();
+        const search: regexp_ascii.Search = .{
+            .start = if (!stateful) 0 else if (cursor > raw.len) raw.len + 1 else @intCast(cursor),
+            .anchored = original.flags.sticky,
+        };
+        const matched = self.state.regexp_slots.findMatch(&self.state.objects, ref, raw, search, &self.budget) catch |err|
+            return regexpBoundaryError(err);
+        if (stateful) try self.regexpSetLastIndex(ref, key, if (matched) |m| m.overall.end else 0);
+        const result = matched orelse return .null;
+        return regexp_vm.ResultArray(Value, String, Error).create(&self.state.objects, subject, &result, &self.budget);
     }
 
     fn isRegExpReceiverObject(value: Value) bool {
@@ -14160,8 +14188,10 @@ const Parser = struct {
                     return regexpBoundaryError(err);
                 return switch (op) {
                     .source => .{ .string = try String.init(if (original.len == 0) "(?:)" else original.body()) },
-                    .ignoreCase => .{ .boolean = original.ignore_case },
-                    .multiline => .{ .boolean = original.multiline },
+                    .global => .{ .boolean = original.flags.global },
+                    .ignoreCase => .{ .boolean = original.flags.ignore_case },
+                    .multiline => .{ .boolean = original.flags.multiline },
+                    .sticky => .{ .boolean = original.flags.sticky },
                     else => .{ .boolean = false },
                 };
             },
@@ -14518,6 +14548,19 @@ const Parser = struct {
                     }
                     return self.valuePostfix(mathCallable(op), active);
                 }
+                // Keep known constants in the lazy path. Any other named
+                // member belongs to the same ordinary object as bracket
+                // access, so missing properties and inherited getters have
+                // ordinary semantics rather than becoming a host path.
+                var qualified: [16]u8 = undefined;
+                const path = std.fmt.bufPrint(&qualified, "Math.{s}", .{name}) catch null;
+                if (path) |full| {
+                    if (numberConstant(full)) |value| {
+                        for (0..2) |_| _ = try self.advance();
+                        return self.valuePostfix(if (active) value else .undefined, active);
+                    }
+                }
+                return self.valuePostfix(if (active) try self.mathNamespace() else .undefined, active);
             }
         }
         if (try self.primitivePrototypeMember(initial)) |member| {

@@ -9,16 +9,10 @@ pub const Error = matcher.Error || heap.Error || error{AlreadyInitialized, Inval
 pub const Original = struct {
     bytes: [matcher.max_pattern_bytes]u8 = undefined,
     len: usize,
-    ignore_case: bool,
-    multiline: bool,
+    flags: matcher.Flags,
 
     pub fn body(self: *const Original) []const u8 {
         return self.bytes[0..self.len];
-    }
-
-    pub fn flags(self: *const Original) []const u8 {
-        if (self.multiline) return if (self.ignore_case) "im" else "m";
-        return if (self.ignore_case) "i" else "";
     }
 };
 
@@ -48,8 +42,7 @@ pub fn Slots(comptime Heap: type) type {
             const program = try matcher.compileOwned(body, flags, work);
             var source_record: Original = .{
                 .len = body.len,
-                .ignore_case = program.ignore_case,
-                .multiline = program.multiline,
+                .flags = program.flags,
             };
             @memcpy(source_record.bytes[0..body.len], body);
             return .{ .original = source_record, .program = program };
@@ -82,9 +75,9 @@ pub fn Slots(comptime Heap: type) type {
 
         /// Resolve afresh after all observable calls; do not borrow a
         /// compiled program across Get, conversion, or arbitrary JS.
-        pub fn findMatch(self: *const Self, objects: *const Heap, ref: heap.Ref, subject: []const u8, work: *usize) Error!?matcher.Match {
+        pub fn findMatch(self: *const Self, objects: *const Heap, ref: heap.Ref, subject: []const u8, search: matcher.Search, work: *usize) Error!?matcher.Match {
             const entry = try self.find(objects, ref) orelse return error.MissingRegExpSlot;
-            return entry.value.program.findMatch(subject, work);
+            return entry.value.program.findMatchFrom(subject, search, work);
         }
     };
 }

@@ -6,6 +6,7 @@ const std = @import("std");
 const ordered = @import("regexp_ascii_span.zig");
 const atoms = @import("regexp_ascii_atoms.zig");
 const assertions = @import("regexp_ascii_assertion.zig");
+const modes = @import("regexp_ascii_flags.zig");
 
 pub const Error = atoms.Error || error{ UnsupportedFlags, UnsupportedSubject, WorkLimit };
 
@@ -19,6 +20,8 @@ const Id = u8;
 const CaptureId = u8;
 const Set = std.StaticBitSet(node_capacity);
 
+pub const Flags = modes.Flags;
+pub const Search = ordered.Search;
 pub const Span = ordered.Span;
 pub const Match = ordered.Match(max_captures);
 
@@ -38,8 +41,7 @@ pub const Program = struct {
     masks: [atoms.max_masks]atoms.Mask,
     count: usize,
     start: Id,
-    ignore_case: bool,
-    multiline: bool,
+    flags: Flags,
     capture_count: usize,
     max_width: usize,
     has_loops: bool,
@@ -48,9 +50,16 @@ pub const Program = struct {
     /// First viable start, then first viable branch in source order.
     /// Captures are byte ranges, which equal UTF-16 indices in this domain.
     pub fn findMatch(self: *const Program, input: []const u8, work: *usize) Error!?Match {
+        return self.findMatchFrom(input, .{}, work);
+    }
+
+    /// Search the full checked subject, with an absolute start constraint.
+    /// Never slice at the cursor: zero-width assertions may see its left side.
+    pub fn findMatchFrom(self: *const Program, input: []const u8, search: Search, work: *usize) Error!?Match {
         try validateInput(input, work);
-        if (self.has_loops) return ordered.findLoop(Match, Set, max_pattern_bytes, Error, spend, canonical, self, input, work);
-        return ordered.find(Match, Set, max_pattern_bytes, Error, spend, canonical, self, input, work);
+        if (search.start > input.len) return null;
+        if (self.has_loops) return ordered.findLoop(Match, Set, max_pattern_bytes, Error, spend, canonical, self, input, search, work);
+        return ordered.find(Match, Set, max_pattern_bytes, Error, spend, canonical, self, input, search, work);
     }
 
     /// Search the complete already-converted subject. Charge input-domain
@@ -65,9 +74,9 @@ pub const Program = struct {
             // Also try a fresh start at each code-unit boundary, including
             // the end. That admits real unanchored and empty matches.
             active.set(self.start);
-            const byte: ?u8 = if (offset < input.len) canonical(input[offset], self.ignore_case) else null;
+            const byte: ?u8 = if (offset < input.len) canonical(input[offset], self.flags.ignore_case) else null;
             const boundary: assertions.Context =
-                if (self.has_assertions) assertions.Context.at(input, offset, self.multiline) else .{};
+                if (self.has_assertions) assertions.Context.at(input, offset, self.flags.multiline) else .{};
             var next = Set.empty;
 
             // Every epsilon edge targets a lower ID. Repeat edges only
@@ -133,21 +142,8 @@ pub fn compileOwned(pattern: []const u8, flags: []const u8, work: *usize) Error!
 }
 
 fn compileImpl(pattern: []const u8, flags: []const u8, work: ?*usize) Error!Program {
-    var ignore_case = false;
-    var multiline = false;
-    if (flags.len > 2) return error.UnsupportedFlags;
-    for (flags) |flag| switch (flag) {
-        'i' => {
-            if (ignore_case) return error.UnsupportedFlags;
-            ignore_case = true;
-        },
-        'm' => {
-            if (multiline) return error.UnsupportedFlags;
-            multiline = true;
-        },
-        else => return error.UnsupportedFlags,
-    };
-    const scanned = try atoms.scan(pattern, ignore_case);
+    const mode = modes.decode(flags) catch return error.UnsupportedFlags;
+    const scanned = try atoms.scan(pattern, mode.ignore_case);
     var parser: Parser = .{
         .tokens = scanned.tokens[0..scanned.len],
         .at = scanned.len,
@@ -158,8 +154,7 @@ fn compileImpl(pattern: []const u8, flags: []const u8, work: ?*usize) Error!Prog
             .masks = undefined,
             .count = 0,
             .start = undefined,
-            .ignore_case = ignore_case,
-            .multiline = multiline,
+            .flags = mode,
             .capture_count = scanned.capture_count,
             .max_width = 0,
             .has_loops = false,
@@ -198,7 +193,7 @@ const Parser = struct {
 
     fn atom(self: *Parser, value: atoms.Atom, continuation: Id) Error!Id {
         const id = try self.emit(switch (value) {
-            .literal => |byte| .{ .literal = .{ .byte = canonical(byte, self.program.ignore_case), .next = continuation } },
+            .literal => |byte| .{ .literal = .{ .byte = canonical(byte, self.program.flags.ignore_case), .next = continuation } },
             .dot => .{ .dot = continuation },
             .class => |mask| .{ .char_class = .{ .mask = mask, .next = continuation } },
         });
@@ -221,7 +216,7 @@ const Parser = struct {
         } else {
             self.program.has_loops = true;
             const compiled: atoms.Atom = switch (value.atom) {
-                .literal => |byte| .{ .literal = canonical(byte, self.program.ignore_case) },
+                .literal => |byte| .{ .literal = canonical(byte, self.program.flags.ignore_case) },
                 else => value.atom,
             };
             // One epsilon exit to the outer continuation; retrying this
