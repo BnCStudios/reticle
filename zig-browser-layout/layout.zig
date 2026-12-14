@@ -13,6 +13,8 @@ pub const grid = @import("grid_tracks.zig");
 pub const IntrinsicColumnSubgrid = @import("intrinsic_column_subgrid.zig");
 pub const OwnedSubgridRowFlow = @import("owned_subgrid_row_flow.zig");
 pub const GapRuleGeometry = @import("gap_rule_geometry.zig");
+pub const ImageFallbackGeometry = @import("image_fallback_geometry.zig");
+pub const ImageFallbackInk = @import("image_fallback_ink.zig");
 pub const grouped_grid_flow = @import("grouped_grid_flow.zig");
 pub const OwnedGridCard = @import("owned_grid_card.zig");
 pub const GridReplacedFlex = @import("grid_replaced_flex.zig").Fit;
@@ -537,9 +539,18 @@ pub const OrderedGridPicture = struct {
     width: u32,
     height: u32,
     max_inline: u32,
-    basis: enum { verified_response, author_fallback } = .verified_response,
+    basis: enum { verified_response, author_fallback, settled_author_alternate } = .verified_response,
+    settled_alternate: ?*const ImageFallbackGeometry.AltBlockFit = null,
 
     pub fn heightFor(self: OrderedGridPicture, width_64: u32) LayoutError!u32 {
+        if (self.basis == .settled_author_alternate) {
+            const alt = self.settled_alternate orelse return error.UnsupportedGridScope;
+            const dimensions = alt.hints.axes;
+            if (self.width != dimensions.inline_px or self.height != dimensions.block_px or self.max_inline != dimensions.inline_px)
+                return error.UnsupportedGridScope;
+            return (alt.resolve(width_64) catch return error.UnsupportedGridScope).holder_block_64;
+        }
+        if (self.settled_alternate != null) return error.UnsupportedGridScope;
         // An author presentational ratio is not a decoded image size.
         // Widen only the ratio terms, not the accepted response dimensions.
         const max_ratio_axis: u32 = if (self.basis == .author_fallback) 4096 else 1024;
@@ -11261,4 +11272,9 @@ test "settled unavailable compact Grid replacement advances the real following b
     blocks[2].grid_replaced_flex.?.fixed_single_track = .closed;
     try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
     try std.testing.expectEqualDeep(before, boxes);
+}
+
+test {
+    _ = ImageFallbackGeometry;
+    _ = ImageFallbackInk;
 }

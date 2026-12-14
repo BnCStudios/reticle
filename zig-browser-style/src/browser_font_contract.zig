@@ -3,6 +3,9 @@
 //! itself: optional callbacks and caller evidence preserve those decisions.
 const std = @import("std");
 pub const StockApostrophe = @import("stock_typographic_apostrophe.zig");
+pub const OrdinaryOutlineRun = @import("ordinary_outline_run.zig");
+// Single module owner for the shaping repertoire shared with the backend.
+pub const LatinRuns = @import("latin_runs.zig");
 const cascade = @import("cascade");
 const layout = @import("layout");
 
@@ -131,6 +134,10 @@ pub const CaptureFaceSink = struct {
     /// independent used-request questions for the backend.
     proved_literal_upright_synthesis: ?*const fn (*anyopaque) bool = null,
 };
+
+test {
+    _ = OrdinaryOutlineRun;
+}
 
 test "a basic request grants no extra font or ink capabilities" {
     const request: FontRequest = .{ .family = null, .text = "Basic", .font_px = 16 };

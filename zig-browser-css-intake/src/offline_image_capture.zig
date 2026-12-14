@@ -366,6 +366,13 @@ pub const Capture = struct {
     /// Same ordinary verified incoming status observation, narrowed to the
     /// exact selected responsive path. No response, not-authorized response,
     /// or a pending reservation never creates settled negative evidence.
+    pub fn hasSettledResponsiveUnavailable(self: *const Capture) bool {
+        if (!self.verified or self.envelope != .ordinary or self.stage != null or self.batch != null or
+            self.pending_only != null or self.pending_literal_png_index != null) return false;
+        for (self.routes) |row| if (row.status != null and self.selectedResponsiveUnavailable(row.path) != null) return true;
+        return false;
+    }
+
     pub fn selectedResponsiveUnavailable(self: *const Capture, path: []const u8) ?ResponsiveUnavailable.Response {
         if (!self.verified or self.envelope != .ordinary or self.stage != null or self.batch != null or
             self.pending_only != null or self.pending_literal_png_index != null or !bg.rootResourcePath(path))

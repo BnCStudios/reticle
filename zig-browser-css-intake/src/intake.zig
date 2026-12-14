@@ -211,6 +211,9 @@ pub const recoveredInactiveStylesheet = source_attributes.recoveredInactiveStyle
 pub const CharacterReference = source_attributes.CharacterReference;
 pub const CharacterReferenceResolver = source_attributes.CharacterReferenceResolver;
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
+pub const OrderedTerminalPictureScope = @import("ordered_terminal_picture_scope.zig");
+pub const OrderedPictureAltLabel = @import("ordered_picture_alt_label.zig");
+pub const OrderedAltNativeOwner = @import("ordered_alt_native_owner.zig");
 const ResponsiveResource = OfflineImageCapture.Responsive;
 const ResponsiveUnavailable = OfflineImageCapture.ResponsiveUnavailable;
 const programmatic_document = @import("programmatic_document_proof.zig");
@@ -663,6 +666,95 @@ pub const OwnedPreviewReplay = struct {
 
 pub const DocumentOwners = @import("document_owners.zig").View(StyledBox);
 pub const FrameOwnerColumns = @import("frame_owner_columns.zig").Schema(StyledBox, Span, HrefSpan, SvgGraphic, SvgBackground);
+
+/// Passive native fallback composition. This explicit experimental writer
+/// is not called by an ordinary production entry point yet. The proof
+/// must be from this final settled owner; browser-exact visible marker
+/// rendering is not asserted for our own native vector artwork.
+pub noinline fn appendOrderedAltFrame(
+    out: *Frame,
+    holder_slot: usize,
+    proof: *const OrderedAltNativeOwner.Final,
+    opt: layout.Options,
+    allow_generic_visible_fixture: bool,
+) !void {
+    const fault = error.UnprovedOrderedNativeAltFrame;
+    if (holder_slot >= out.result.boxes_written or opt.scroll_y != 0) return fault;
+    const parent = out.boxes[holder_slot];
+    if (parent.source_node != proof.holder.id or !std.meta.eql(parent.geometry, proof.holder) or
+        opt.width != proof.viewport_width or opt.height != proof.viewport_height or
+        parent.control or parent.geometry.actionable or parent.geometry.continuations != null or
+        parent.intrinsic_overlay or parent.hidden_box_paint or parent.opacity != 1 or
+        proof.expected_source == 0 or proof.expected_source != proof.image.id or
+        proof.label.line.node_id != proof.expected_source or proof.label.face_id == 0)
+        return fault;
+    if (proof.disposition == .outside_aperture) return;
+    if (!allow_generic_visible_fixture or proof.image.visible == null) return fault;
+    // First implementation has no relative overpaint contract against
+    // arbitrary siblings, stacked effects, positioned content or actions.
+    // The scoped caller separately proves source ancestry and that the
+    // final holder's existing canvas/order remains valid.
+    const box = out.result.boxes_written;
+    for (out.boxes[0..box]) |other| if (other.source_node == proof.expected_source)
+        return fault;
+    const line_at = out.result.lines_written;
+    const byte = out.used;
+    const e = &proof.label;
+    if (box + 2 > out.boxes.len or line_at >= out.lines.len or byte > out.labels.len or
+        e.text.len == 0 or e.text.len > out.labels.len - byte or e.positions.len != e.text.len or
+        e.line.byte_start != 0 or e.line.byte_end != e.text.len)
+        return fault;
+    const m = e.line.font orelse return fault;
+    if (m.face_id != e.face_id) return fault;
+    for (e.positions) |pen| if (pen.substitute_glyph != 0 or
+        @as(u64, m.x_64) + pen.draw_pen_65536 / 1024 > std.math.maxInt(u32))
+        return fault;
+    const source_geometry = proof.image.horizontal orelse return fault;
+    const source_vertical = proof.image.precise orelse layout.VerticalGeometry.fromRect(proof.image.rect);
+    const dim = OrderedAltNativeOwner.Marker.size_64;
+    const mh: layout.HorizontalGeometry = .{ .x_px64 = source_geometry.x_px64, .width_px64 = dim, .content_px64 = dim };
+    const mv: layout.VerticalGeometry = .{ .y_64 = source_vertical.y_64, .height_64 = dim };
+    const mr = mh.project(mv);
+    const mc = layout.clipVertical(mr, mv.optional(), opt.height, 0) orelse return fault;
+    if (!std.meta.eql(mc.rect, mr) or !std.meta.eql(mc.precise, mv.optional())) return fault;
+    const marker = OrderedAltNativeOwner.Marker.picture();
+    // All other validation is done before mutating this draft. The
+    // non-failing commit below uses only already checked arrays.
+    var marker_bytes: usize = 0;
+    for (marker.items()) |path| marker_bytes += path.data.len;
+    if (marker.items().len > out.svg_paths.len - out.svg_path_count or marker_bytes > out.svg_bytes.len - out.svg_bytes_used)
+        return fault;
+    var graphic = try out.internSvg(&marker);
+    graphic.exact_block_viewport = true;
+    out.boxes[box] = .{
+        .geometry = .{ .id = proof.expected_source + (@as(u32, 1) << 30), .rect = mr,
+            .visible = mc.rect, .precise = mv.optional(), .visible_precise = mc.precise,
+            .horizontal = mh, .first_line = line_at, .line_count = 0, .actionable = false },
+        .source_node = 0, .color = null, .control = false, .disabled = false,
+        .paint_order = parent.paint_order, .intrinsic_overlay = true,
+    };
+    out.spans[box] = .{};
+    out.svg_graphics[box] = graphic;
+    var text_box = proof.image;
+    text_box.first_line = line_at;
+    text_box.line_count = 1;
+    out.boxes[box + 1] = .{
+        .geometry = text_box, .source_node = proof.expected_source, .color = e.color,
+        .control = false, .disabled = false, .paint_order = parent.paint_order,
+        .intrinsic_overlay = true,
+    };
+    out.spans[box + 1] = .{ .start = byte, .len = e.text.len };
+    out.svg_graphics[box + 1] = null;
+    out.lines[line_at] = e.line;
+    @memcpy(out.labels[byte..][0..e.text.len], e.text);
+    for (e.positions, 0..) |pen, i| {
+        out.glyph_origins_64[byte + i] = m.x_64 + pen.draw_pen_65536 / 1024;
+        out.glyph_draw_sub64[byte + i] = @intCast(pen.draw_pen_65536 % 1024);
+    }
+    out.used += e.text.len;
+    out.result.lines_written += 1;
+    out.result.boxes_written += 2;
+}
 
 pub const Frame = struct {
     // Only the independent authored shape-mode producer sets this.
@@ -6817,9 +6909,72 @@ const ColumnPicture = struct {
     selected_source: ?u16 = null,
     fit: layout.OrderedGridPicture,
     in_flight: ?responsive_image_sizes.Result = null,
+    settled_alt: ?*const OrderedAltNativeOwner.Prepared = null,
 };
 
-fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, color: ColorPreference) !ColumnPicture {
+fn orderedAltIdentity(ctx: *const RenderOwnerContext, images: *const OfflineImageCapture.Capture) !OrderedAltNativeOwner.DraftIdentity {
+    const receipt = ctx.receipt orelse return error.UnprovedOrderedNativeAltOwner;
+    return .{
+        .frame_id = @intFromPtr(ctx.next), .document_sha256 = receipt.document_sha256,
+        .capture = images, .capture_sha256 = images.expected,
+        .width = ctx.options.width, .height = ctx.options.height,
+    };
+}
+
+// Cold-only terminal ALT shaping; never copies Computed into the Plan ABI.
+noinline fn prepareSettledOrderedAlt(
+    ctx: *const RenderOwnerContext,
+    images: *const OfflineImageCapture.Capture,
+    subjects: OrderedTerminalPictureScope.Subjects,
+    picture_css: *const cascade.Computed,
+    image_css: *const cascade.Computed,
+    source_ids: []const u16,
+    sources: []const picture_source.Source,
+    img: picture_source.Source,
+    inherited_ua_ink: ?cascade.Color,
+) !ColumnPicture {
+    const arena = ctx.variable_storage.allocator();
+    const provider = ctx.prefs.text_metrics orelse return error.UnprovedOrderedNativeAltOwner;
+    const draft = try orderedAltIdentity(ctx, images);
+    if (ctx.prefs.capture_faces == null or ctx.prefs.recovered_parser_live_dom or ctx.options.scroll_y != 0 or
+        ctx.prepared.sheet.responsive_image_viewport != draft.width) return error.UnprovedOrderedNativeAltOwner;
+    const evidence = try arena.create(OrderedTerminalPictureScope.Evidence);
+    evidence.* = try OrderedTerminalPictureScope.prove(ctx.doc, subjects, .{
+        .picture = &picture_css.style, .image = &image_css.style, .css_authored_image_width = image_css.width_authored,
+    }, source_ids, sources, img, ctx.prepared.indexes[subjects.image].element.?.attributes, draft.width, ctx.prefs.color, images);
+    const text = switch (evidence.alternate) {
+        .literal_text => |value| value,
+        .absent, .explicit_empty => return error.UnprovedOrderedPictureAltLabel,
+    };
+    // Request the actual independently selected cascade face, then require
+    // that the separate authenticated outline shaper returned that same ID.
+    // No fixed face, family, stock width, baseline, or line height input.
+    var label_css = image_css.*;
+    if (label_css.style.color == null) label_css.style.color = inherited_ua_ink orelse
+        cascade.systemRgb(.canvas_text, label_css.style.color_scheme orelse .light);
+    // The captured face resolver accepts a single real scalar as the
+    // metric-selection probe, not an advance-only multi-glyph query. The
+    // separate complete outline shaper rechecks this face for every glyph.
+    const at = for (text, 0..) |scalar, i| {
+        if (std.ascii.isAlphabetic(scalar)) break i;
+    } else return error.UnprovedOrderedPictureAltLabel;
+    const resolved = try resolveTrustedMetrics(provider, label_css, text[at..][0..1], false, false);
+    const prepared = try arena.create(OrderedAltNativeOwner.Prepared);
+    prepared.* = try OrderedAltNativeOwner.prepare(arena, draft, evidence, &label_css, provider, .{
+        .owner = .{ .source = @as(u32, subjects.image) + 1, .generation = @intCast(draft.frame_id) },
+        .face_id = resolved.face.face_id, .resolved_line_height_64 = resolved.advanceY(),
+        .allow_authentic_ordinary_strut = true,
+        .font_raster_margin_64 = 2 * layout.subpixels_per_px,
+        .auto_block = .preferred_ratio_with_content_minimum,
+        .indicator = .unproved,
+    });
+    return .{ .source_img = subjects.image, .selected_source = evidence.selected_source,
+        .fit = prepared.orderedFit(), .settled_alt = prepared };
+}
+
+fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, color: ColorPreference,
+    terminal_context: *const RenderOwnerContext, tile: u16, inherited_ua_ink: ?cascade.Color,
+) !?ColumnPicture {
     var pic: ?u16 = null;
     var replacement: ?u16 = null;
     var sources: [8]picture_source.Source = undefined;
@@ -6854,7 +7009,12 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
         try picture_source.select(sources[0..n], img, images.origin, sheet.responsive_image_viewport);
     const decoded = images.availablePictureGeometry(chosen.candidate.route);
     const hint = chosen.hint;
-    if (positive_only) {
+    const settled_alt = positive_only and decoded == null and images.selectedResponsiveUnavailable(chosen.candidate.route) != null;
+    if (positive_only and !settled_alt) {
+        // No new permission or established observation for this route.
+        // Preserve the previously unsupported ordinary shape when an
+        // unrelated terminal status merely enabled the narrow census.
+        if (decoded == null and !images.pictureGeometryEnabled()) return null;
         const terminal = decoded orelse return error.UnprovedOrderedGridPictureAsset;
         if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, terminal.size, terminal.mime))
             return error.UnprovedOrderedGridPictureAsset;
@@ -6883,12 +7043,20 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
         return error.UnsupportedOrderedGridPicture;
     neutral.height = null;
     neutral.max_width = null;
+    if (settled_alt) {
+        _ = try OrderedTerminalPictureScope.overflowProof(&neutral);
+        neutral.overflow_x = null;
+        neutral.overflow_y = null;
+    }
     if (!columnHeadingNeutralBox(neutral)) return error.UnsupportedOrderedGridPicture;
+    if (settled_alt) return try prepareSettledOrderedAlt(terminal_context, images, .{
+        .tile = tile, .holder = @intCast(holder), .picture = picture_id, .image = img_id,
+    }, &picture_css, &image_css, source_ids[0..n], sources[0..n], img, inherited_ua_ink);
     const selected_source: ?u16 = if (chosen.source) |slot| source_ids[slot] else null;
     if (decoded) |positive| {
         if (!picture_source.provesDecodedGeometry(chosen, sources[0..n], img.dimensions.?, positive.size, positive.mime))
             return error.UnprovedOrderedGridPictureAsset;
-        return .{ .source_img = img_id, .selected_source = selected_source, .fit = .{
+        return ColumnPicture{ .source_img = img_id, .selected_source = selected_source, .fit = .{
             .width = positive.size.width,
             .height = positive.size.height,
             .max_inline = hint.width,
@@ -6908,7 +7076,7 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
             return error.UnprovedOrderedGridPictureAsset;
         if (images.routes[selected_index].jpeg_header != null) return error.UnprovedOrderedGridPictureAsset;
     }
-    return .{ .source_img = img_id, .selected_source = selected_source, .in_flight = chosen.candidate, .fit = .{ .width = hint.width, .height = hint.height, .max_inline = fallback.width, .basis = .author_fallback } };
+    return ColumnPicture{ .source_img = img_id, .selected_source = selected_source, .in_flight = chosen.candidate, .fit = .{ .width = hint.width, .height = hint.height, .max_inline = fallback.width, .basis = .author_fallback } };
 }
 
 const ColumnHeading = struct {
@@ -16668,11 +16836,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 !columnHeadingNeutralBox(plans[parent].style))
                                 break :picture null;
                             const images = prefs.offline_images orelse break :picture null;
-                            if (!images.pictureGeometryEnabled() and images.stage == null and images.batch == null and images.pending_only == null) break :picture null;
+                            if (!images.pictureGeometryEnabled() and !images.hasSettledResponsiveUnavailable() and
+                                images.stage == null and images.batch == null and images.pending_only == null) break :picture null;
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
-                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed, variable_storage.allocator(), allocator, implied_shell, images, prefs.color);
+                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed,
+                                        variable_storage.allocator(), allocator, implied_shell, images, prefs.color, ctx,
+                                        @intCast(plans[parent].id - 1), state.ua_text_color);
                             }
                             break :picture null;
                         };
@@ -20163,10 +20334,26 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (!fixed_stock_interaction or prefs.navigation_links or options.scroll_y != 0 or
                 !plans[parent].owned_grid_column or w != owner_w or x != owner_x or requested != v.height_64 or
                 v.y_64 < tv.y_64 or @as(u64, v.y_64) + v.height_64 > @as(u64, tv.y_64) + tv.height_64 or
-                v.y_64 < options.height * layout.subpixels_per_px or box.visible != null or box.actionable or
-                box.line_count != 0 or box.continuations != null or picture.source_img >= doc.nodes.len or
+                box.actionable or box.line_count != 0 or box.continuations != null or picture.source_img >= doc.nodes.len or
                 !dom.eq(doc.nodes[picture.source_img].value, "img") or !isDescendant(doc, picture.source_img, plan.id - 1))
                 return error.UnprovedOrderedGridPicturePaint;
+            if (picture.settled_alt) |alt| {
+                const live = prefs.offline_images orelse return error.UnprovedOrderedNativeAltOwner;
+                if (picture.in_flight != null or picture.fit.basis != .settled_author_alternate or
+                    alt.source.subjects.image != picture.source_img or
+                    alt.source.subjects.tile + @as(u32, 1) != plans[parent].id or
+                    alt.source.selected_source != picture.selected_source)
+                    return error.UnprovedOrderedNativeAltOwner;
+                // Start the existing effect-chain proof at the real holder.
+                // Descendant states were deliberately elided; their actual
+                // PICTURE/SOURCE/IMG cascade was checked in the same draft.
+                try proveResponsiveEffectChain(plan.id, &plan, plans[0..frontier.count], placements[0..frontier.count], doc, states);
+                const alternate = try OrderedAltNativeOwner.finish(alt, try orderedAltIdentity(ctx, live), box, options);
+                if (alternate.disposition != .outside_aperture)
+                    return error.UnprovedOrderedNativeAltFrame;
+            } else if (picture.fit.basis == .settled_author_alternate or v.y_64 < options.height * layout.subpixels_per_px or box.visible != null) {
+                return error.UnprovedOrderedGridPicturePaint;
+            }
         }
         if (plan.owned_column_heading != null) {
             const parent = plan.flow_parent orelse return error.UnsupportedOrderedGridHeading;
@@ -31072,4 +31259,10 @@ test "relative flex with auto stacking keeps its flow and padding-box positioned
     try std.testing.expect(owner != null and badge != null);
     try std.testing.expectEqual(owner.?.paint_order, badge.?.paint_order);
     try std.testing.expect(owner.?.source_node < badge.?.source_node);
+}
+
+test {
+    _ = OrderedTerminalPictureScope;
+    _ = OrderedPictureAltLabel;
+    _ = OrderedAltNativeOwner;
 }
