@@ -28,6 +28,17 @@ pub const Attrs = struct {
     disabled: bool = false,
 };
 
+/// Positive evidence that this exact initial HTML link contributes no sheet.
+/// Callers own the authored head scope and independent resource admission.
+/// Do not interpret a response error, an empty href, or arbitrary type syntax
+/// as proof that an otherwise required stylesheet may be omitted.
+pub fn recoveredInactiveStylesheet(rel: ?[]const u8, href: ?[]const u8, disabled: bool, kind: ?[]const u8) bool {
+    if (!dom.eq(dom.trim(rel orelse return false), "stylesheet")) return false;
+    if (href == null or disabled) return true;
+    const hint = dom.trim(kind orelse return false);
+    return dom.eq(hint, "text/plain") or dom.eq(hint, "application/json");
+}
+
 pub const Opening = struct { attrs: Attrs, after: usize };
 
 pub fn whitespace(c: u8) bool {
@@ -279,4 +290,17 @@ test "recovered attributes retain literal bytes and hidden provenance" {
     try std.testing.expect(raw.attrs.hidden);
     try std.testing.expectEqualStrings("a&b", raw.attrs.classes.?);
     try std.testing.expectEqual(@as(usize, 2), scratch.used);
+}
+
+test "recovered sheet inactivity is authored evidence, not a transport failure" {
+    try std.testing.expect(recoveredInactiveStylesheet("stylesheet", null, false, null));
+    try std.testing.expect(recoveredInactiveStylesheet(" StyleSheet ", "/known.css", true, null));
+    try std.testing.expect(recoveredInactiveStylesheet("stylesheet", "/known.css", false, " text/plain "));
+    try std.testing.expect(recoveredInactiveStylesheet("stylesheet", "/known.css", false, "APPLICATION/JSON"));
+    try std.testing.expect(!recoveredInactiveStylesheet("stylesheet", "", false, null));
+    try std.testing.expect(!recoveredInactiveStylesheet("stylesheet", "/known.css", false, ""));
+    try std.testing.expect(!recoveredInactiveStylesheet("stylesheet", "/known.css", false, "text/css"));
+    try std.testing.expect(!recoveredInactiveStylesheet("stylesheet", "/known.css", false, "text/css; charset=utf-8"));
+    try std.testing.expect(!recoveredInactiveStylesheet("stylesheet preload", null, true, "text/plain"));
+    try std.testing.expect(!recoveredInactiveStylesheet(null, null, true, "text/plain"));
 }

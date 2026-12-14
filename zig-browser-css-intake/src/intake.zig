@@ -205,6 +205,7 @@ const opening = source_attributes.opening;
 const parsedAttrs = source_attributes.parsedAttrs;
 const asciiEntity = source_attributes.asciiEntity;
 pub const TreeAttrs = source_attributes.TreeAttrs;
+pub const recoveredInactiveStylesheet = source_attributes.recoveredInactiveStylesheet;
 pub const CharacterReference = source_attributes.CharacterReference;
 pub const CharacterReferenceResolver = source_attributes.CharacterReferenceResolver;
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
@@ -2539,6 +2540,29 @@ fn bodyInlinePlan(plans: []Plan, count: *usize, active: *?usize, index: usize, b
     return slot;
 }
 
+const RecoveredTextRun = struct {
+    body: u16,
+    run: recovered_boxless_inline.PreservedRun,
+    whitespace: recovered_boxless_inline.PreservedRun.Mode,
+
+    fn layoutMode(self: RecoveredTextRun) layout.WhiteSpace {
+        return switch (self.whitespace) {
+            .preserve => .pre,
+            .collapse_at_breaks => .pre_line,
+        };
+    }
+};
+
+fn recoveredPreservedBodyLine(scope: ?recovered_boxless_inline.Witness, plan: *const Plan, states: []const State) ?RecoveredTextRun {
+    const boxless = scope orelse return null;
+    const run = boxless.preserved orelse return null;
+    if (!plan.anonymous_body or plan.white_space != .normal or plan.id != @as(u32, run.source) + 1 or
+        !states[boxless.wrapper].boxless)
+        return null;
+    const mode = run.mode(run.source, states[boxless.body].ws, states[run.source].ws) orelse return null;
+    return .{ .body = boxless.body, .run = run, .whitespace = mode };
+}
+
 fn ownerComputed(plan: Plan, states: []const State, body: State) cascade.Computed {
     return if (plan.summary_label_source orelse plan.ordinary_bolder_source) |label| states[label].computed else if (plan.anonymous_body) body.computed else states[plan.id - 1].computed;
 }
@@ -4122,8 +4146,16 @@ fn collectStyles(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             // Missing href does not create a stylesheet request. Keep the
             // link in the DOM, and never use custom data attributes as URLs.
             // A present but empty href remains a distinct fail-closed case.
-            // For pure callers keep the established external-resource boundary.
-            if (loader == null and !stock_ahem) return error.UnsupportedExternalStylesheet;
+            // The recovered initial tree has already proved scope/ownership
+            // for ordinary head metadata. Keep the pre-existing external
+            // resource boundary for active sheets and every other profile.
+            if (loader == null and !stock_ahem) {
+                if (receipt != null and parsed != null and prefs.recovered_static_html and
+                    !prefs.recovered_parser_live_dom and
+                    recoveredInactiveStylesheet(tag.attrs.rel, tag.attrs.href, tag.attrs.disabled, tag.attrs.kind))
+                    continue;
+                return error.UnsupportedExternalStylesheet;
+            }
             if (tag.attrs.disabled) continue;
             if (alternate or tag.attrs.title != null or tag.attrs.referrerpolicy != null or has_base)
                 return error.UnsupportedStylesheetPolicy;
@@ -5613,10 +5645,12 @@ fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !voi
 /// The composer already owns the body's anonymous strut. Keep boxless
 /// text with that strut only if it has the same actual inline metrics.
 /// Text color stays on the source fragment and follows normal painting.
-noinline fn requireBoxlessBodyInline(body: *const State, item: *const State) !void {
+noinline fn requireBoxlessBodyInline(body: *const State, item: *const State, sole_preserved: bool) !void {
     try compatibleTextRun(body.computed, item.computed);
+    const body_mode = body.ws orelse .normal;
+    const fragment_mode = item.ws orelse .normal;
     if (weightFor(body.computed) != weightFor(item.computed) or
-        (body.ws orelse .normal) != (item.ws orelse .normal) or
+        (body_mode != fragment_mode and !(sole_preserved and body_mode == .normal and (fragment_mode == .pre or fragment_mode == .pre_line) and (body.computed.style.direction orelse .ltr) == .ltr)) or
         (body.computed.style.direction orelse .ltr) != (item.computed.style.direction orelse .ltr) or
         (body.computed.style.text_align orelse .start) != (item.computed.style.text_align orelse .start) or
         (body.computed.style.text_align_last orelse .auto) != (item.computed.style.text_align_last orelse .auto) or
@@ -11057,6 +11091,21 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     } else try ownership.complete(cursor.next, frontier.count);
     try requireFinishedStepsBadgeTape(&owner_context, frontier, completed);
     try finishRenderOwners(&owner_context, frontier, completed);
+    if (prepared.recovered_boxless) |scope| if (scope.preserved) |run| {
+        if (states[scope.wrapper].boxless and run.mode(run.source, states[scope.body].ws, states[run.source].ws) != null) {
+            const plan_at = states[run.source].owner orelse return error.UnsupportedContentsScope;
+            const plan = &plans[plan_at];
+            const bound = recoveredPreservedBodyLine(scope, plan, states) orelse return error.UnsupportedContentsScope;
+            const used = for (next.boxes[0..next.result.boxes_written]) |box| {
+                if (box.geometry.id == plan.id) break box.geometry;
+            } else return error.UnsupportedContentsScope;
+            if (used.first_line > next.result.lines_written or used.line_count > next.result.lines_written - used.first_line or
+                used.actionable or !run.matchesCommittedSegments(bound.whitespace, doc.nodes[run.source].value,
+                    next.label(used.id) orelse return error.UnsupportedContentsScope,
+                    next.lines[used.first_line..][0..used.line_count]))
+                return error.UnsupportedContentsScope;
+        }
+    };
     if (frontier.steps_pending) |steps| {
         if (steps.partition) |*partition| {
             const lifetime = prefs.owner_execution orelse return error.UnprovedCountedMixedFlow;
@@ -16690,7 +16739,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         (style.display == null or style.display == .inline_box) and !hasBoxStyle(style))
                     {
                         const line_parent: *const State = if (recovered_inline_body) |body| projected: {
-                            try requireBoxlessBodyInline(&states[body], &state);
+                            try requireBoxlessBodyInline(&states[body], &state, false);
                             break :projected &states[body];
                         } else if (node.parent) |p| &states[p] else &frontier.fragment_state;
                         const owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, line_parent.*);
@@ -17014,8 +17063,15 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             const significant = dom.trim(node.value).len != 0 or state.ws == .pre or state.ws == .pre_wrap or state.ws == .break_spaces or
                 (state.ws == .pre_line and std.mem.indexOfAny(u8, node.value, "\r\n") != null);
             if (recovered_inline_body) |body| {
+                const sole_preserved = if (prepared.recovered_boxless.?.preserved) |run|
+                    run.mode(i, states[body].ws, state.ws) != null
+                else
+                    false;
+                // Mixed whitespace across one shared anonymous owner
+                // still needs per-fragment wrapping; don't fake a lone run.
+                if (sole_preserved and cursor.anonymous_body != null) return error.UnsupportedContentsScope;
                 if (significant or cursor.anonymous_body != null)
-                    try requireBoxlessBodyInline(&states[body], &state);
+                    try requireBoxlessBodyInline(&states[body], &state, sole_preserved);
             }
             const source_body_text = isDirectBodyChild(doc, i, frontier.body_index);
             if (standards_body and trusted and cursor.anonymous_body != null and (source_body_text or recovered_inline_body != null)) {
@@ -17673,7 +17729,22 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 // Real value data is not HTML or CSS. Preserve space runs
                 // and keep ampersands literal in the existing text tape.
                 try normalize(next.labels[next.used..], &spans[owner], value, .pre, true, null);
-            } else try normalize(next.labels[next.used..], &spans[owner], value, if (select_label != null) .normal else plans[owner].white_space, attrs != null, prefs.html_character_reference);
+            } else {
+                const normalize_as: layout.WhiteSpace = if (recoveredPreservedBodyLine(prepared.recovered_boxless, &plans[owner], states)) |bound| fragment: {
+                    if (i == bound.run.source) {
+                        if (spans[owner].len != 0 or spans[owner].pending or attrs == null or node.kind != .text or select_label != null)
+                            return error.UnsupportedContentsScope;
+                        break :fragment bound.layoutMode();
+                    }
+                    // Outer source indentation is not part of the PRE run.
+                    // Normal trailing collapsible whitespace contributes no
+                    // label bytes or extra line.
+                    if (!bound.run.ignoresFollowingBodyWhitespace(i, node, bound.body, state.ws))
+                        return error.UnsupportedContentsScope;
+                    break :fragment .normal;
+                } else if (select_label != null) .normal else plans[owner].white_space;
+                try normalize(next.labels[next.used..], &spans[owner], value, normalize_as, attrs != null, prefs.html_character_reference);
+            }
             if (plans[owner].inline_underline_anchor) |anchor| if (node.parent == anchor) {
                 const end = next.used + spans[owner].len;
                 const first = start + @as(usize, @intFromBool(old_pending and start < end and next.labels[start] == ' '));
@@ -17859,8 +17930,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         if (plan.flex_item and text.len != 0 and !trusted) return error.UnsupportedFlexItemMetrics;
         if ((plan.style.opacity orelse 1) != 1 and !trusted and text.len != 0)
             return error.UnsupportedOpacityGroup;
-        const allow_breaks = span.forced_break or plan.white_space == .pre or plan.white_space == .pre_wrap or
-            plan.white_space == .pre_line or plan.white_space == .break_spaces;
+        // The complete inline lane is one preserved text fragment, not
+        // the body's inherited whitespace mode. Keep the independent BODY
+        // font strut and send genuine segment bytes into the measured path.
+        const line_white_space: layout.WhiteSpace = if (recoveredPreservedBodyLine(prepared.recovered_boxless, &plan, states)) |bound|
+            bound.layoutMode()
+        else
+            plan.white_space;
+        const allow_breaks = span.forced_break or line_white_space == .pre or line_white_space == .pre_wrap or
+            line_white_space == .pre_line or line_white_space == .break_spaces;
         const metrics: ?*layout.TextMetrics = if (prefs.text_metrics) |provider| metrics: {
             if (text.len == 0) break :metrics null;
             if (plan.block and !plan.clipped_control_label) return error.UnsupportedTrustedControlTypography;
@@ -18713,7 +18791,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .box_sizing = if (plan.measured_hidden_grid_control != null or plan.style.box_sizing == .border_box) .border_box else .content_box,
             .border_width = plan.style.border_width orelse 0,
             .border_edges = if (plan.border_edges) |edges| edges.widths() else null,
-            .white_space = plan.white_space,
+            .white_space = line_white_space,
             .rtl_containing = containing_rtl[plan_index],
             .forced_break = span.forced_break,
             .overflow_wrap = try ordinaryWordBreakPolicy(&plan, text, span, metrics, loaded_ahem, advances, typed_runs),

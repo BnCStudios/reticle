@@ -527,7 +527,40 @@ pub fn build(b: *std.Build) void {
         .use_lld = test_backend,
     });
     layout_owner_gate.dependOn(&b.addRunArtifact(ordinary_controls).step);
+    const passive_head = b.step("test-recovered-passive-head", "Check ordinary passive recovered sheet metadata and active capture order");
+    const recovered_head_probe = b.createModule(.{
+        .root_source_file = b.path("src/recovered_stylesheet_activity_test.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    recovered_head_probe.addImport("browser_tree", tree);
+    recovered_head_probe.addImport("intake", intake);
+    inline for (.{ "layout", "cascade", "dom" }) |name| recovered_head_probe.addImport(name, intake.import_table.get(name).?);
+    const passive_head_witness = b.addTest(.{
+        .root_module = recovered_head_probe,
+        .filters = &.{
+            "recovered static head preserves exact passive sheets",
+            "recovered passive head links do not spend a captured sheet slot",
+        },
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    passive_head.dependOn(&b.addRunArtifact(passive_head_witness).step);
+    const passive_head_attrs = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-intake/src/source_attributes.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    inline for (.{ "cascade", "dom" }) |name| passive_head_attrs.addImport(name, intake.import_table.get(name).?);
+    const activity_witness = b.addTest(.{
+        .root_module = passive_head_attrs,
+        .filters = &.{"recovered sheet inactivity is authored evidence"},
+        .use_llvm = test_backend,
+        .use_lld = test_backend,
+    });
+    passive_head.dependOn(&b.addRunArtifact(activity_witness).step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
+    tests.dependOn(passive_head);
     tests.dependOn(layout_owner_gate);
     tests.dependOn(material_owners);
     tests.dependOn(&b.addRunArtifact(copy_check).step);

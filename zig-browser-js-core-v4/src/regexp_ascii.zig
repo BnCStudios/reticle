@@ -1,25 +1,18 @@
-//! Bounded, ASCII-only RegExp search kernel. The accepted grammar is
-//! disjunction, concatenation, ordinary parenthesized grouping and printable
-//! literal characters. The same acyclic graph supports boolean membership
-//! and ordered spans. RegExpExec and JS observable state are separate.
+//! Bounded ASCII RegExp search. The finite atom compiler lowers classes,
+//! consuming escapes, concatenation, groups, alternation and finite atomic
+//! repeats to the same acyclic graph for Boolean and ordered-span matching.
+//! RegExpExec and JS observable state are separate.
 const std = @import("std");
 const ordered = @import("regexp_ascii_span.zig");
+const atoms = @import("regexp_ascii_atoms.zig");
 
-pub const Error = error{
-    UnsupportedPattern,
-    InvalidPattern,
-    UnsupportedFlags,
-    UnsupportedSubject,
-    PatternLimit,
-    NestingLimit,
-    WorkLimit,
-};
+pub const Error = atoms.Error || error{ UnsupportedFlags, UnsupportedSubject, WorkLimit };
 
-// These component-local caps do not adjust the source, token or work limits
-// of the caller. One node per literal, "|" or group delimiter, plus accept.
-pub const max_pattern_bytes = 255;
-pub const max_group_depth = 32;
-pub const max_captures = max_pattern_bytes / 2;
+// Existing pattern, depth, capture and graph bounds are not raised.
+// Finite repeats spend this same node budget, never a source-sized backtrack stack.
+pub const max_pattern_bytes = atoms.max_bytes;
+pub const max_group_depth = atoms.max_depth;
+pub const max_captures = atoms.max_captures;
 const node_capacity = max_pattern_bytes + 1;
 const Id = u8;
 const CaptureId = u8;
@@ -31,12 +24,15 @@ pub const Match = ordered.Match(max_captures);
 const Node = union(enum) {
     accept,
     literal: struct { byte: u8, next: Id },
+    dot: Id,
+    char_class: struct { mask: u8, next: Id },
     choice: struct { left: Id, right: Id },
     capture: struct { group: CaptureId, entry: bool, next: Id },
 };
 
 pub const Program = struct {
     nodes: [node_capacity]Node,
+    masks: [atoms.max_masks]atoms.Mask,
     count: usize,
     start: Id,
     ignore_case: bool,
@@ -81,6 +77,12 @@ pub const Program = struct {
                     .literal => |literal| {
                         if (byte == literal.byte) next.set(literal.next);
                     },
+                    .dot => |continuation| {
+                        if (byte) |c| if (atoms.dotMatches(c)) next.set(continuation);
+                    },
+                    .char_class => |atom| {
+                        if (byte) |c| if (atoms.accepts(self.masks[atom.mask], c)) next.set(atom.next);
+                    },
                     .capture => |capture| active.set(capture.next),
                 }
             }
@@ -105,106 +107,101 @@ fn canonical(c: u8, ignore_case: bool) u8 {
     return if (ignore_case) std.ascii.toLower(c) else c;
 }
 
-fn acceptsByte(c: u8) bool {
-    if (!std.ascii.isPrint(c)) return false;
-    return switch (c) {
-        // Group/subexpression syntax handled by the parser itself.
-        '(', ')', '|' => true,
-        // Other metacharacters, delimiter, escapes, and legacy constructs
-        // are not silently reinterpreted as literal bytes.
-        '^', '$', '\\', '.', '*', '+', '?', '[', ']', '{', '}', '/' => false,
-        else => true,
-    };
+/// Compile printable raw pattern body bytes (no slash delimiters) and flags.
+pub fn compile(pattern: []const u8, flags: []const u8) Error!Program {
+    return compileImpl(pattern, flags, null);
 }
 
-/// Compile raw literal body bytes (no slash delimiters) and raw flags.
-/// Pre-classify bytes so e.g. an escaped ")" is not a spurious group error.
-pub fn compile(pattern: []const u8, flags: []const u8) Error!Program {
+/// The caller already charges linear lexing/source work. Charge only synthetic
+/// graph nodes over that existing authored-byte baseline, before each emission.
+pub fn compileOwned(pattern: []const u8, flags: []const u8, work: *usize) Error!Program {
+    return compileImpl(pattern, flags, work);
+}
+
+fn compileImpl(pattern: []const u8, flags: []const u8, work: ?*usize) Error!Program {
     const ignore_case = switch (flags.len) {
         0 => false,
         1 => if (flags[0] == 'i') true else return error.UnsupportedFlags,
         else => return error.UnsupportedFlags,
     };
-    if (pattern.len > max_pattern_bytes) return error.PatternLimit;
-    for (pattern) |byte| if (!acceptsByte(byte)) return error.UnsupportedPattern;
-    const shape = try captureShape(pattern);
-
+    const scanned = try atoms.scan(pattern, ignore_case);
     var parser: Parser = .{
-        .pattern = pattern,
-        .at = pattern.len,
-        .closing_captures = &shape.closing_captures,
+        .tokens = scanned.tokens[0..scanned.len],
+        .at = scanned.len,
+        .authored_nodes = pattern.len + 1,
+        .work = work,
         .program = .{
             .nodes = undefined,
+            .masks = undefined,
             .count = 0,
             .start = undefined,
             .ignore_case = ignore_case,
-            .capture_count = shape.capture_count,
-            .max_width = shape.max_width,
+            .capture_count = scanned.capture_count,
+            .max_width = 0,
         },
     };
+    @memcpy(parser.program.masks[0..scanned.mask_len], scanned.masks[0..scanned.mask_len]);
     const accept = try parser.emit(.accept);
     parser.program.start = try parser.disjunction(accept, 0);
     if (parser.at != 0) return error.InvalidPattern;
     return parser.program;
 }
 
-const Shape = struct {
-    closing_captures: [max_pattern_bytes]CaptureId = undefined,
-    capture_count: usize = 0,
-    max_width: usize = 0,
-};
-
-fn captureShape(pattern: []const u8) Error!Shape {
-    var shape: Shape = .{};
-    var open: [max_group_depth]CaptureId = undefined;
-    var depth: usize = 0;
-    for (pattern, 0..) |byte, i| {
-        switch (byte) {
-            '(' => {
-                if (depth == open.len) return error.NestingLimit;
-                if (shape.capture_count == max_captures) return error.PatternLimit;
-                open[depth] = @intCast(shape.capture_count);
-                shape.capture_count += 1;
-                depth += 1;
-            },
-            ')' => {
-                if (depth == 0) return error.InvalidPattern;
-                depth -= 1;
-                shape.closing_captures[i] = open[depth];
-            },
-            '|' => {},
-            else => shape.max_width += 1,
-        }
-    }
-    if (depth != 0) return error.InvalidPattern;
-    return shape;
-}
-
 const Parser = struct {
-    pattern: []const u8,
+    tokens: []const atoms.Token,
     at: usize,
-    closing_captures: *const [max_pattern_bytes]CaptureId,
+    authored_nodes: usize,
+    work: ?*usize,
     program: Program,
 
-    fn previous(self: *const Parser) ?u8 {
-        return if (self.at == 0) null else self.pattern[self.at - 1];
+    fn previous(self: *const Parser) ?atoms.Token {
+        return if (self.at == 0) null else self.tokens[self.at - 1];
     }
 
     fn emit(self: *Parser, node: Node) Error!Id {
         const at = self.program.count;
         if (at == self.program.nodes.len) return error.PatternLimit;
+        if (at >= self.authored_nodes) {
+            if (self.work) |fuel| try spend(fuel, 1);
+        }
         const id: Id = @intCast(at);
         self.program.nodes[at] = node;
         self.program.count += 1;
         return id;
     }
 
-    // Compile from right to left carrying the already-built continuation.
-    // Both branches share that same continuation; no instruction patching
-    // or dynamic allocation. Capture edges do not consume input.
+    fn atom(self: *Parser, value: atoms.Atom, continuation: Id) Error!Id {
+        const id = try self.emit(switch (value) {
+            .literal => |byte| .{ .literal = .{ .byte = canonical(byte, self.program.ignore_case), .next = continuation } },
+            .dot => .{ .dot = continuation },
+            .class => |mask| .{ .char_class = .{ .mask = mask, .next = continuation } },
+        });
+        self.program.max_width += 1;
+        return id;
+    }
+
+    fn term(self: *Parser, value: atoms.Term, continuation: Id) Error!Id {
+        var current = continuation;
+        const rep = value.repeat;
+        // Each optional iteration consumes exactly one ASCII code unit.
+        // The skip edge exits the entire quantifier; the take edge attempts
+        // its remaining iterations. Prioritize only a viable continuation
+        // in either direction, not the atom's local prefix.
+        for (0..@as(usize, rep.max - rep.min)) |_| {
+            const take = try self.atom(value.atom, current);
+            current = try self.emit(.{ .choice = .{
+                .left = if (rep.greedy) take else continuation,
+                .right = if (rep.greedy) continuation else take,
+            } });
+        }
+        for (0..@as(usize, rep.min)) |_| current = try self.atom(value.atom, current);
+        return current;
+    }
+
     fn disjunction(self: *Parser, continuation: Id, depth: usize) Error!Id {
         var right = try self.sequence(continuation, depth);
-        while (self.previous() == '|') {
+        while (self.previous()) |token| {
+            if (token != .choice) break;
             self.at -= 1;
             const left = try self.sequence(continuation, depth);
             right = try self.emit(.{ .choice = .{ .left = left, .right = right } });
@@ -214,25 +211,28 @@ const Parser = struct {
 
     fn sequence(self: *Parser, continuation: Id, depth: usize) Error!Id {
         var current = continuation;
-        while (self.previous()) |c| {
-            switch (c) {
-                '(', '|' => break,
-                ')' => {
+        while (self.previous()) |token| {
+            switch (token) {
+                .open, .choice => break,
+                .close => |group| {
                     if (depth == max_group_depth) return error.NestingLimit;
                     self.at -= 1;
-                    const group = self.closing_captures[self.at];
-                    const leave = try self.emit(.{ .capture = .{ .group = group, .entry = false, .next = current } });
+                    const leave = if (group) |id|
+                        try self.emit(.{ .capture = .{ .group = id, .entry = false, .next = current } })
+                    else
+                        current;
                     const inner = try self.disjunction(leave, depth + 1);
-                    if (self.previous() != '(') return error.InvalidPattern;
+                    const open = self.previous() orelse return error.InvalidPattern;
+                    if (open != .open) return error.InvalidPattern;
                     self.at -= 1;
-                    current = try self.emit(.{ .capture = .{ .group = group, .entry = true, .next = inner } });
+                    current = if (group) |id|
+                        try self.emit(.{ .capture = .{ .group = id, .entry = true, .next = inner } })
+                    else
+                        inner;
                 },
-                else => {
+                .term => |value| {
                     self.at -= 1;
-                    current = try self.emit(.{ .literal = .{
-                        .byte = canonical(c, self.program.ignore_case),
-                        .next = current,
-                    } });
+                    current = try self.term(value, current);
                 },
             }
         }

@@ -2,6 +2,7 @@
 //! point to a lower node. Viability is independent of captures;
 //! reconstructing one successful path then records captures in source order.
 const std = @import("std");
+const atoms = @import("regexp_ascii_atoms.zig");
 
 pub const Span = struct { start: usize, end: usize };
 
@@ -30,6 +31,8 @@ fn viable(
         const yes = switch (node) {
             .accept => true,
             .literal => |atom| byte == atom.byte and later.isSet(atom.next),
+            .dot => |continuation| if (byte) |c| atoms.dotMatches(c) and later.isSet(continuation) else false,
+            .char_class => |atom| if (byte) |c| atoms.accepts(graph.masks[atom.mask], c) and later.isSet(atom.next) else false,
             .choice => |pair| here.isSet(pair.left) or here.isSet(pair.right),
             .capture => |edge| here.isSet(edge.next),
         };
@@ -66,7 +69,7 @@ pub fn find(
     }
     const start = earliest orelse return null;
 
-    // No path consumes more than the number of literal nodes in the graph.
+    // No path consumes more than the number of consuming nodes in the graph.
     // Recompute one compact window: no source-sized table, captured history
     // queues, allocator, recursion or backtracking during matching.
     const width = @min(input.len - start, graph.max_width);
@@ -94,6 +97,14 @@ pub fn find(
                 return result;
             },
             .literal => |atom| {
+                offset += 1;
+                id = atom.next;
+            },
+            .dot => |continuation| {
+                offset += 1;
+                id = continuation;
+            },
+            .char_class => |atom| {
                 offset += 1;
                 id = atom.next;
             },

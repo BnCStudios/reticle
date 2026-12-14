@@ -4,10 +4,13 @@
 const std = @import("std");
 const dom = @import("dom");
 const cascade = @import("cascade");
+pub const PreservedRun = @import("recovered_fragment_white_space.zig").Run;
+const preserved_fragment = @import("recovered_fragment_white_space.zig");
 
 pub const Witness = struct {
     body: u16,
     wrapper: u16,
+    preserved: ?PreservedRun = null,
 
     pub fn owns(w: Witness, i: usize, body: ?usize) bool {
         return i == w.wrapper and body == @as(?usize, w.body);
@@ -93,7 +96,12 @@ pub fn bind(doc: dom.Document, indexed: anytype) ?Witness {
         } else return null;
     }
     if (!has_text) return null;
-    return .{ .body = body orelse return null, .wrapper = wrapper orelse return null };
+    const carrier = wrapper orelse return null;
+    return .{
+        .body = body orelse return null,
+        .wrapper = carrier,
+        .preserved = preserved_fragment.bind(doc, carrier),
+    };
 }
 
 fn inertInset(v: ?cascade.Offset) bool {
@@ -124,7 +132,20 @@ pub fn carrierProofCopy(original: *const cascade.Style, normalized: *cascade.Sty
         original.background_attachment != null or original.background_image != null or
         original.background_position != null or original.background_repeat != null or
         original.background_size != null) return false;
+    // CSS white-space sets both the used whitespace and a typed wrapping
+    // slot. The supported used modes already carry this exact decision.
+    // Ignore the duplicate on the no-principal-box proof copy only; the
+    // original wrapped/nowrap value still cascades to actual descendants.
+    if (original.text_wrap_mode) |wrap| {
+        const represented: cascade.TextWrapMode = switch (original.white_space orelse return false) {
+            .normal, .pre_line => .wrap,
+            .pre => .nowrap,
+            .nowrap, .pre_wrap, .break_spaces => return false,
+        };
+        if (represented != wrap) return false;
+    }
     normalized.* = original.*;
+    normalized.text_wrap_mode = null;
     normalized.position = null;
     normalized.float = null;
     normalized.top = null;
@@ -200,4 +221,37 @@ test "recovered boxless physical parent proof never substitutes source ancestry"
     try std.testing.expectEqual(@as(?usize, null), witness.inlineBody(3, 3, 3, true));
     try std.testing.expectEqual(@as(?usize, null), witness.inlineBody(5, 3, 3, false));
     try std.testing.expectEqual(@as(?usize, null), witness.inlineBody(5, 3, 2, true));
+}
+
+test "recovered boxless proof separates actual retained wrapping from redundant carrier state" {
+    const allocator = std.testing.allocator;
+    const sheet = try allocator.create(cascade.Program);
+    defer allocator.destroy(sheet);
+    const real = [_]struct { css: []const u8, whitespace: cascade.WhiteSpace, wrap: cascade.TextWrapMode }{
+        .{ .css = "pre", .whitespace = .pre, .wrap = .nowrap },
+        .{ .css = "pre-line", .whitespace = .pre_line, .wrap = .wrap },
+        .{ .css = "normal", .whitespace = .normal, .wrap = .wrap },
+    };
+    inline for (real) |variant| {
+        try cascade.parseInto("div{display:contents;white-space:" ++ variant.css ++ "}", .recovered_size_and_boxless, sheet);
+        const original = try sheet.compute(.{ .tag = "div" });
+        try std.testing.expectEqual(variant.whitespace, original.white_space.?);
+        try std.testing.expectEqual(variant.wrap, original.text_wrap_mode.?);
+        var proof: cascade.Style = undefined;
+        try std.testing.expect(carrierProofCopy(&original, &proof));
+        try std.testing.expectEqual(variant.whitespace, proof.white_space.?);
+        try std.testing.expectEqual(variant.wrap, original.text_wrap_mode.?);
+        try std.testing.expect(proof.text_wrap_mode == null);
+        var inconsistent = original;
+        inconsistent.text_wrap_mode = if (variant.wrap == .wrap) .nowrap else .wrap;
+        try std.testing.expect(!carrierProofCopy(&inconsistent, &proof));
+    }
+    try cascade.parseInto("div{display:contents;white-space:pre;text-wrap-mode:wrap}", .recovered_size_and_boxless, sheet);
+    const unsupported = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(cascade.WhiteSpace.pre_wrap, unsupported.white_space.?);
+    var proof: cascade.Style = undefined;
+    try std.testing.expect(!carrierProofCopy(&unsupported, &proof));
+    var detached = unsupported;
+    detached.white_space = null;
+    try std.testing.expect(!carrierProofCopy(&detached, &proof));
 }

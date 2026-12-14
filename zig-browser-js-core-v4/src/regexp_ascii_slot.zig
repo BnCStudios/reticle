@@ -43,7 +43,7 @@ pub fn Slots(comptime Heap: type) type {
             const cost = 1 + 4 * body.len;
             if (cost > work.*) return error.WorkLimit;
             work.* -= cost;
-            const program = try matcher.compile(body, flags);
+            const program = try matcher.compileOwned(body, flags, work);
             var source_record: Original = .{ .len = body.len, .ignore_case = flags.len != 0 };
             @memcpy(source_record.bytes[0..body.len], body);
             return .{ .original = source_record, .program = program };
