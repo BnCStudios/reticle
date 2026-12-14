@@ -254,6 +254,13 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
                 prefs.initial_focus != .unproved or prefs.scroll_behavior != .reject or options.scroll_y != 0 or
                 prefs.recovered_static_html or prefs.recovered_static_xhtml))
             return error.UncertifiedPassiveDefaultFont;
+        if (registered.ordinary_stock_default_serif and
+            (loader != null or executor != null or hold_literal != null or scroll_certificate != null or
+                prefs.reference_runtime != .chromium_158_linux_headless_stock or prefs.owned_root_scroll or
+                prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.navigation_links or
+                prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.owner_execution != null or
+                prefs.offline_images != null or prefs.pinned_ahem != null or options.scroll_y != 0))
+            return error.UncertifiedOrdinaryDefaultFont;
         prefs.text_metrics = registered.provider();
         prefs.capture_faces = registered.captureSink();
         if (hold_literal == null and scroll_certificate == null and executor == null and loader != null and

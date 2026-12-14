@@ -248,6 +248,9 @@ const form_surface = @import("form_submit_surface.zig");
 pub const OwnedFormValue = owned_form.Proof;
 pub const OwnedFormSubmitSurface = form_surface.Receipt;
 
+const owned_flex_word = @import("owned_flex_word.zig");
+const ordinary_stock_html_language = @import("ordinary_stock_html_language.zig");
+
 pub const Preferences = struct {
     /// Synchronous, host-owned first-frame path only. No copied Frame
     /// owns this pointer, and no user navigation or layout scope is granted.
@@ -1897,7 +1900,7 @@ const State = struct {
 const inline_block_line = @import("inline_block_line.zig");
 
 // Actual inline formatting for an ordinary, definite-width block with a
-// run of fixed-size inline-blocks. Measured child lines stay in the
+// run of bounded inline-blocks. Measured child lines stay in the
 // independent flow root; only the last normal-flow baseline contributes
 // to outer inline alignment. Empty atoms use the bottom margin edge.
 const AtomicInlineStage = struct {
@@ -1909,6 +1912,7 @@ const AtomicInlineStage = struct {
     len: usize,
     members: [cap]Member,
     measured: inline_block_line.Geometry,
+    stock_visible_single_line: bool,
 
     const Member = struct {
         node: u16,
@@ -1923,13 +1927,17 @@ const AtomicInlineStage = struct {
         num_lines: usize = 0,
         draw: [max_units]PositionedAsciiGlyph = undefined,
         color: ?cascade.Color = null,
+        ink_right_64: ?u32 = null,
 
         fn measure(out: *ChildText, source: []const u8, id: u32, width: u32, height: u32, computed: cascade.Computed, provider: TextMetricsProvider, allow_ahem: bool) !?u32 {
             const style = computed.style;
-            if (style.direction == .rtl or (style.white_space orelse .normal) != .normal or
+            const white_space = style.white_space orelse .normal;
+            if (style.direction == .rtl or (white_space != .normal and
+                !(provider.ordinary_stock_default_serif and white_space == .nowrap)) or
                 (style.text_align != null and style.text_align != .left and style.text_align != .start) or
                 style.text_align_last != null or (style.overflow_wrap != null and style.overflow_wrap != .normal) or
-                (style.text_wrap_mode != null and style.text_wrap_mode != .wrap) or
+                (style.text_wrap_mode != null and style.text_wrap_mode != .wrap and
+                    !(provider.ordinary_stock_default_serif and white_space == .nowrap and style.text_wrap_mode == .nowrap)) or
                 (style.text_wrap_style != null and style.text_wrap_style != .auto)) return error.UnsupportedAtomicInlineScope;
             // Deterministic ASCII only: no entities, shaping across markup,
             // letter grouping outside the trusted provider or ligature split.
@@ -1942,8 +1950,21 @@ const AtomicInlineStage = struct {
             if (out.len != 0 and out.label_buf[out.len - 1] == ' ') out.len -= 1;
             if (out.len == 0) return null;
             const label = out.label_buf[0..out.len];
+            // This range has no second shaping/line-break pass. Inherited
+            // nowrap is safe here only for one measured unbroken word.
+            if (white_space == .nowrap and !owned_flex_word.singleWord(label)) return error.UnsupportedAtomicInlineScope;
             out.color = style.color;
-            var metrics = try resolveTrustedMetrics(provider, computed, label, false, allow_ahem);
+            // The host-default provider uses the genuine positioned line,
+            // not nominal per-glyph widths. In particular an odd design
+            // advance must not round each character up before line fit.
+            const ordinary_face = if (provider.ordinary_stock_default_serif)
+                try positionOrdinaryDefaultWord(provider, computed, label, out.draw[0..out.len])
+            else
+                null;
+            var metrics = if (ordinary_face) |face|
+                try metricsWithLineHeight(computed, face)
+            else
+                try resolveTrustedMetrics(provider, computed, label, false, allow_ahem);
             if (metrics.face.tight_cell_ink) {
                 // Ahem has certified cell-confined, unsubstituted advances.
                 // Use the ordinary line kernel so word breaks, heights and
@@ -1979,7 +2000,7 @@ const AtomicInlineStage = struct {
                 // whole shaped line, with unambiguous fit. Fractional line
                 // draws use the positions from that same native witness.
                 const position = provider.position_local_ascii orelse provider.position_ascii orelse return error.UnsupportedAtomicInlineScope;
-                const shaped = position(provider.ctx, .{
+                const shaped = ordinary_face orelse position(provider.ctx, .{
                     .family = style.font_family,
                     .font_px = computed.font_px,
                     .weight = weightFor(computed),
@@ -1992,6 +2013,7 @@ const AtomicInlineStage = struct {
                 if (shaped.face_id != metrics.face.face_id or (shaped.face_id != 1 and shaped.face_id != 2))
                     return error.UnsupportedAtomicInlineScope;
                 const ink = shaped.positioned_inline_ink orelse return error.UnsupportedAtomicInlineScope;
+                out.ink_right_64 = ink.right;
                 metrics = try metricsWithLineHeight(computed, shaped);
                 const strut = try measuredAtomicStrut(metrics);
                 if (strut.above < ink.above or strut.below < ink.below or metrics.advanceY() > height * unit or ink.right > width * unit)
@@ -2086,11 +2108,14 @@ const AtomicInlineStage = struct {
 
     fn prepare(s: *AtomicInlineStage, owner: usize, parent: usize, doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, parent_computed: cascade.Computed, implied: ImpliedShell, css_storage: std.mem.Allocator, scratch: std.mem.Allocator, provider: TextMetricsProvider, allow_ahem: bool) !bool {
         const p = parent_computed.style;
+        const white_space = p.white_space orelse .normal;
+        s.stock_visible_single_line = provider.ordinary_stock_default_serif and white_space == .nowrap;
         if (!structure(doc, parent) or p.width == null or p.width.? != .px or p.width.?.px == 0 or p.width.?.px > 2048 or
             (p.display != null and p.display != .block) or p.direction == .rtl or
             (p.text_align != null and p.text_align != .start and p.text_align != .left) or
-            p.text_align_last != null or (p.white_space orelse .normal) != .normal or
-            (p.text_wrap_mode != null and p.text_wrap_mode != .wrap) or
+            p.text_align_last != null or (white_space != .normal and !s.stock_visible_single_line) or
+            (p.text_wrap_mode != null and p.text_wrap_mode != .wrap and
+                !(s.stock_visible_single_line and p.text_wrap_mode == .nowrap)) or
             (p.text_wrap_style != null and p.text_wrap_style != .auto))
             return false;
         // Clear only the explicitly bounded ordinary parent fields.
@@ -2100,6 +2125,7 @@ const AtomicInlineStage = struct {
         unsupported.display = null;
         const fixed_parent_height = if (p.height == null) null else fixedHeight(p.height) orelse return false;
         if (fixed_parent_height) |h| if (h == 0 or h > 2048) return false;
+        if (s.stock_visible_single_line and fixed_parent_height == null) return false;
         unsupported.height = null;
         s.borders = .{};
         if (p.borders) |spec| {
@@ -2125,7 +2151,12 @@ const AtomicInlineStage = struct {
         _ = margin(p.margin_bottom) orelse return false;
         if (!std.meta.eql(unsupported, cascade.Style{})) return false;
 
-        const metrics = resolveTrustedMetrics(provider, parent_computed, "A ", false, allow_ahem) catch return false;
+        var probe: [2]PositionedAsciiGlyph = undefined;
+        const metrics = if (provider.ordinary_stock_default_serif) strut: {
+            if (!ordinaryStockDefaultLatin(doc, indexes, parent)) return false;
+            const face = positionOrdinaryDefaultWord(provider, parent_computed, "A ", &probe) catch return false;
+            break :strut metricsWithLineHeight(parent_computed, face) catch return false;
+        } else resolveTrustedMetrics(provider, parent_computed, "A ", false, allow_ahem) catch return false;
         if (metrics.line_height_64 == null) return false;
         // Share the established stock Blink integer-strut calibration,
         // recovering the baseline from a tall, baseline-aligned probe.
@@ -2156,8 +2187,9 @@ const AtomicInlineStage = struct {
             const computed = try compute(sheet, doc, indexes, i, parent_computed, css_storage, scratch, implied, &g, null);
             const style = computed.style;
             const h = fixedHeight(style.height) orelse return false;
-            if (style.display != .inline_block or style.width == null or style.width.? != .px or
-                style.width.?.px == 0 or style.width.?.px > 2048 or h == 0 or h > 2048 or g.active() or g.first_letter != null or
+            const intrinsic = style.width == null and provider.ordinary_stock_default_serif;
+            if (style.display != .inline_block or (!intrinsic and (style.width == null or style.width.? != .px or
+                style.width.?.px == 0 or style.width.?.px > 2048)) or h == 0 or h > 2048 or g.active() or g.first_letter != null or
                 (style.vertical_align orelse .baseline) != .baseline or
                 (style.background_color != null and style.background_color.?.a != 255))
                 return false;
@@ -2172,11 +2204,21 @@ const AtomicInlineStage = struct {
             other.margin_bottom = null;
             other.vertical_align = null;
             other.background_color = null;
+            if (provider.ordinary_stock_default_serif) {
+                if (!ordinaryStockDefaultLatin(doc, indexes, i)) return false;
+                // All these atoms are in the normal-flow line of the
+                // validated ordinary block, never Flex/Grid members.
+                // Only the three flex item sizing properties are inert.
+                other.flex_basis = null;
+                other.flex_grow = null;
+                other.flex_shrink = null;
+            }
             if (other.background_clip == .border_box) other.background_clip = null;
             if (!std.meta.eql(other, cascade.Style{})) return false;
             const member = s.len;
             s.members[member] = .{ .node = @intCast(i), .background = style.background_color };
             var baseline: ?u32 = null;
+            var width_64: u32 = if (intrinsic) 0 else style.width.?.px * unit;
             if (i + 1 < doc.nodes.len and doc.nodes[i + 1].parent == @as(u16, @intCast(i))) {
                 const label = doc.nodes[i + 1].value;
                 // Child text and all metrics must outlive premeasurement;
@@ -2184,17 +2226,28 @@ const AtomicInlineStage = struct {
                 if (dom.trim(label).len != 0) {
                     const text = try css_storage.create(ChildText);
                     text.* = .{};
-                    baseline = text.measure(label, @intCast(i + 1), style.width.?.px, h, computed, provider, allow_ahem) catch return false;
+                    baseline = text.measure(label, @intCast(i + 1), if (intrinsic) 2048 else style.width.?.px, h, computed, provider, allow_ahem) catch return false;
                     if (baseline != null) s.members[member].text = text;
+                    if (intrinsic) {
+                        // One unbroken word has equal min-/max-content
+                        // contributions; shrink-to-fit uses the exact same
+                        // measured advance independent of the remaining line.
+                        if (baseline == null or text.num_lines != 1 or
+                            !owned_flex_word.singleWord(text.label_buf[0..text.len])) return false;
+                        width_64 = text.lines[0].font.?.advance_64;
+                        if ((text.ink_right_64 orelse return false) > width_64) return false;
+                    }
                 }
                 i += 1;
             }
-            atoms[member] = .{ .width = style.width.?.px * unit, .height = h * unit, .last_line_baseline = baseline, .gap_before = if (pending_space) space else 0, .margin = .{ .start = margin(style.margin_left) orelse return false, .end = margin(style.margin_right) orelse return false, .before = margin(style.margin_top) orelse return false, .after = margin(style.margin_bottom) orelse return false } };
+            if (width_64 == 0) return false;
+            atoms[member] = .{ .width = width_64, .height = h * unit, .last_line_baseline = baseline, .gap_before = if (pending_space) space else 0, .margin = .{ .start = margin(style.margin_left) orelse return false, .end = margin(style.margin_right) orelse return false, .before = margin(style.margin_top) orelse return false, .after = margin(style.margin_bottom) orelse return false } };
             pending_space = false;
             s.len += 1;
         }
         s.measured = .{};
-        inline_block_line.layout(s.width_64, strut, atoms[0..s.len], &s.measured) catch return false;
+        inline_block_line.layoutWithPolicy(s.width_64, strut, atoms[0..s.len],
+            if (s.stock_visible_single_line) .visible_single_line else .wrap, &s.measured) catch return false;
         // Existing normal flow consumes integral fixed block heights. Preserve
         // the actual measured fractional x and child y separately at paint.
         if (s.measured.used_height == 0 or s.measured.used_height % unit != 0) return false;
@@ -2223,6 +2276,8 @@ const AtomicInlineStage = struct {
             const id = @as(u32, member.node) + 1;
             const v: layout.VerticalGeometry = .{ .y_64 = mv.y_64 + self.borders.top * unit + r.y, .height_64 = r.height };
             const h: layout.HorizontalGeometry = .{ .x_px64 = mh.x_px64 + self.borders.left * unit + r.x, .width_px64 = r.width, .content_px64 = r.width };
+            if (self.stock_visible_single_line and @as(u64, h.x_px64) + h.width_px64 > @as(u64, opt.width) * unit)
+                return error.UnsupportedAtomicInlineScope;
             const projected = h.project(v);
             const live = layout.clipVertical(projected, v.optional(), opt.height, opt.scroll_y);
             // Appending after unrelated boxes preserves paint only when they
@@ -2270,6 +2325,42 @@ fn emptyInlineStaticPositionCohort(doc: dom.Document, indexes: []const NodeInfo,
         members += 1;
     }
     return members != 0;
+}
+
+fn positionOrdinaryDefaultWord(provider: TextMetricsProvider, cs: cascade.Computed, label: []const u8, out: []PositionedAsciiGlyph) !FaceMetrics {
+    if (!provider.ordinary_stock_default_serif or (cs.style.letter_spacing orelse 0) != 0 or
+        cs.style.direction == .rtl or (cs.style.text_transform orelse .none) != .none)
+        return error.UnsupportedOrdinaryDefaultShaping;
+    const position = provider.position_local_ascii orelse return error.UnsupportedOrdinaryDefaultShaping;
+    return position(provider.ctx, .{
+        .family = cs.style.font_family,
+        .font_px = cs.font_px,
+        .weight = weightFor(cs),
+        .ligatures = cs.style.font_variant_ligatures orelse .normal,
+        .features = usedFontFeatures(cs),
+        .synthesis = font_contract.uprightSynthesis(&cs.style),
+        .text = label,
+        .measure_positioned_inline_ink = true,
+    }, out) orelse error.UnsupportedOrdinaryDefaultShaping;
+}
+
+/// Called only for the ordinary stock provider on real immutable HTML
+/// owners. It must not turn on other font, pseudo, language or site paths.
+fn ordinaryStockDefaultLatin(doc: dom.Document, indexes: []const NodeInfo, source: usize) bool {
+    if (source >= doc.nodes.len) return false;
+    var cursor: ?usize = source;
+    var ancestry: ordinary_stock_html_language.Lane = .{};
+    while (cursor) |at| {
+        const node = doc.nodes[at];
+        if (node.kind != .element or at >= indexes.len) return false;
+        const element = indexes[at].element orelse return false;
+        ancestry.observeElement(element.attributes) catch return false;
+        if (node.parent) |p| {
+            if (p >= at) return false;
+            cursor = @as(usize, p);
+        } else cursor = null;
+    }
+    return ancestry.allowed();
 }
 
 fn measuredAtomicStrut(metrics: layout.TextMetrics) !inline_block_line.Strut {
@@ -18380,11 +18471,24 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             plan.white_space;
         const allow_breaks = span.forced_break or line_white_space == .pre or line_white_space == .pre_wrap or
             line_white_space == .pre_line or line_white_space == .break_spaces;
+        var flex_word: ?layout.OwnedFlexWord = null;
+        var flex_word_row = false;
         const metrics: ?*layout.TextMetrics = if (prefs.text_metrics) |provider| metrics: {
             if (text.len == 0) break :metrics null;
             if (plan.block and !plan.clipped_control_label) return error.UnsupportedTrustedControlTypography;
             const stored = try variable_storage.allocator().create(layout.TextMetrics);
             const strut = ownerComputed(plan, states, body_strut);
+            if (provider.ordinary_stock_default_serif) {
+                const source = if (plan.anonymous_body)
+                    frontier.body_index orelse return error.UnsupportedOrdinaryDefaultShaping
+                else if (plan.id != 0 and plan.id <= doc.nodes.len and !plan.generated)
+                    plan.id - 1
+                else
+                    return error.UnsupportedOrdinaryDefaultShaping;
+                // Do not let an explicitly unproved language fall back to
+                // the nominal font path and silently change its behavior.
+                if (!ordinaryStockDefaultLatin(doc, indexes, source)) return error.UnsupportedOrdinaryDefaultShaping;
+            }
             if (provider.position_passive_default_serif) |position| leased: {
                 // This is an action owner lease, not a document default
                 // font override. Nonlinks, and every explicitly selected
@@ -18447,6 +18551,127 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 for (positions) |slot| if (slot.substitute_glyph != 0 or slot.layout_advance_64 == 0)
                     return error.UnsupportedIntrinsicInlineSize;
                 stored.* = try metricsWithLineHeight(strut, face);
+                positioned_runs[plan_index] = positions;
+                break :metrics stored;
+            }
+            // An ordinary passive direct item owns an independently
+            // formatted first line. Do not use a prototype face or aggregate
+            // a descendant into this word just because the span is nonempty.
+            measured_flex_word: {
+                if (!standards_body or receipt == null or prefs.navigation_links or prefs.owner_execution != null or
+                    prefs.owned_root_scroll or prefs.plain_root_wheel or prefs.plain_root_programmatic or
+                    prefs.recovered_static_html or prefs.recovered_static_xhtml or prefs.offline_images != null or
+                    options.scroll_y != 0 or !plan.flex_item or plan.grid_item != null or plan.block or plan.generated or
+                    plan.anonymous_flex_text or plan.anonymous_body or plan.first_letter != null or plan.flow_parent != null or
+                    plan.positioned_parent != null or plan.flex_row != null or plan.replaced_block_size != null or
+                    plan.navigation_href != null or plan.closed_select or plan.columns != null or plan.clipped_initial_indent != null or
+                    line_white_space != .normal or allow_breaks or mixed != null or unproved_direction or
+                    !fixedSubtreeStyle(plan.style) or (plan.style.position orelse .static) != .static or plan.style.z_index != null or
+                    plan.style.aspect_ratio != null or plan.style.text_box_trim != null or plan.style.text_indent != null or
+                    plan.style.letter_spacing != null or (plan.style.text_transform orelse .none) != .none or
+                    ((plan.style.text_align orelse .start) != .start and plan.style.text_align != .left) or
+                    plan.style.text_align_last != null or plan.style.text_decoration_line == .underline or
+                    (plan.style.overflow_wrap orelse .normal) != .normal or
+                    (plan.style.text_wrap_mode orelse .wrap) != .wrap or (plan.style.text_wrap_style orelse .auto) != .auto or
+                    (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible or
+                    (!provider.ordinary_stock_default_serif and (strut.style.font_family == null or strut.style.font_family.?.isDefault())) or
+                    !usedFontFeatures(strut).isNormal())
+                    break :measured_flex_word;
+                const owner = plan.admitted_flex_owner orelse break :measured_flex_word;
+                if (owner >= plan_index) break :measured_flex_word;
+                const host = plans[owner];
+                const row = host.flex_row orelse break :measured_flex_word;
+                const vertical = row.direction == .column or row.direction == .column_reverse;
+                if (host.flex_item or host.flow_parent != null or host.navigation_href != null or
+                    !fixedSubtreeStyle(host.style) or (host.style.position orelse .static) != .static or
+                    !isDirectBodyChild(doc, host.id - 1, frontier.body_index) or
+                    (vertical and (plan.style.width == null or plan.style.width.? != .px)))
+                    break :measured_flex_word;
+                const source_index = plan.id - 1;
+                if (source_index >= doc.nodes.len or source_index + 1 >= doc.nodes.len or
+                    !isAny(doc.nodes[source_index].value, &.{ "div", "span" }) or
+                    doc.nodes[source_index].parent != @as(u16, @intCast(host.id - 1)) or
+                    (!provider.ordinary_stock_default_serif and !states[source_index].english_default_latin) or
+                    doc.nodes[source_index + 1].kind != .text or
+                    doc.nodes[source_index + 1].parent != @as(u16, @intCast(source_index)) or
+                    (source_index + 2 < doc.nodes.len and doc.nodes[source_index + 2].parent == @as(u16, @intCast(source_index))) or
+                    !std.mem.eql(u8, dom.trim(doc.nodes[source_index + 1].value), text) or !owned_flex_word.singleWord(text))
+                    break :measured_flex_word;
+                for (indexes[source_index].element.?.attributes) |attr| {
+                    if (!isAny(attr.name, &.{ "class", "id", "style" })) break :measured_flex_word;
+                }
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                const request: FontRequest = .{
+                    .family = strut.style.font_family,
+                    .font_px = strut.font_px,
+                    .weight = weightFor(strut),
+                    .ligatures = strut.style.font_variant_ligatures orelse .normal,
+                    .synthesis = font_contract.uprightSynthesis(&strut.style),
+                    .features = usedFontFeatures(strut),
+                    .text = text,
+                    .measure_positioned_inline_ink = true,
+                };
+                const shaped = if (provider.position_local_ascii) |position|
+                    position(provider.ctx, request, positions)
+                else
+                    null;
+                const actual = shaped orelse measured: {
+                    const position = provider.position_local_code_ascii orelse break :measured_flex_word;
+                    break :measured position(provider.ctx, request, &.{}, positions) orelse break :measured_flex_word;
+                };
+                const rm = try metricsWithLineHeight(strut, actual);
+                const strut_bounds = measuredAtomicStrut(rm) catch break :measured_flex_word;
+                const ink = actual.positioned_inline_ink orelse break :measured_flex_word;
+                const width = owned_flex_word.measureAdvance(positions) orelse break :measured_flex_word;
+                var word = layout.OwnedFlexWord.init(plan.id, host.id, .{
+                    .min = width,
+                    .max = width,
+                    .line = rm.advanceY(),
+                    .baseline = strut_bounds.above,
+                    .ink_above = ink.above,
+                    .ink_below = ink.below,
+                    .ink_right = ink.right,
+                }) orelse break :measured_flex_word;
+                word.ordinary_stock_serif = provider.ordinary_stock_default_serif and
+                    fixedSubtreeAncestors(doc, states, host.id - 1);
+                stored.* = rm;
+                stored.calibrated_baseline_64 = strut_bounds.above;
+                positioned_runs[plan_index] = positions;
+                flex_word = word;
+                flex_word_row = !vertical;
+                break :metrics stored;
+            }
+            if (provider.ordinary_stock_default_serif) ordinary_reference_leaf: {
+                if (mixed != null or allow_breaks or (for (weights) |weight| {
+                    if (weight != 0) break true;
+                } else false)) return error.UnsupportedOrdinaryDefaultShaping;
+                if (plan.flex_item or plan.grid_item != null or plan.columns != null or plan.flex_row != null or plan.grid_template != null or
+                    plan.generated or plan.anonymous_body or plan.first_letter != null or plan.block or plan.navigation_href != null or
+                    plan.clipped_initial_indent != null or unproved_direction or !fixedSubtreeStyle(plan.style) or
+                    (plan.style.position != null and plan.style.position != .static and plan.style.position != .absolute) or
+                    (plan.style.text_align orelse .start) != .start or plan.style.text_align_last != null or
+                    plan.style.text_box_trim != null or plan.style.text_decoration_line == .underline or
+                    (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible or
+                    !owned_flex_word.singleWord(text))
+                    break :ordinary_reference_leaf;
+                const source_index = plan.id - 1;
+                if (source_index + 1 >= doc.nodes.len or
+                    !isAny(doc.nodes[source_index].value, &.{ "div", "span" }) or
+                    doc.nodes[source_index + 1].kind != .text or
+                    doc.nodes[source_index + 1].parent != @as(u16, @intCast(source_index)) or
+                    (source_index + 2 < doc.nodes.len and doc.nodes[source_index + 2].parent == @as(u16, @intCast(source_index))) or
+                    !std.mem.eql(u8, dom.trim(doc.nodes[source_index + 1].value), text))
+                    break :ordinary_reference_leaf;
+                const positions = try variable_storage.allocator().alloc(PositionedAsciiGlyph, text.len);
+                const face = try positionOrdinaryDefaultWord(provider, strut, text, positions);
+                stored.* = try metricsWithLineHeight(strut, face);
+                const line = try measuredAtomicStrut(stored.*);
+                const ink = face.positioned_inline_ink orelse return error.UnsupportedOrdinaryDefaultShaping;
+                const width = owned_flex_word.measureAdvance(positions) orelse return error.UnsupportedOrdinaryDefaultShaping;
+                if (ink.above > line.above or ink.below > line.below or ink.right > width)
+                    return error.UnsupportedOrdinaryDefaultShaping;
+                stored.calibrated_baseline_64 = line.above;
+                stored.face.ordinary_single_line_ink = .{ .above = ink.above, .below = ink.below };
                 positioned_runs[plan_index] = positions;
                 break :metrics stored;
             }
@@ -19167,7 +19392,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .owned_relative_title = plan.owned_relative_title,
             .replaced_line = if (plan.inline_svg_line) |line| .{ .width_64 = line.width64(), .height_64 = line.line_height_64 } else null,
             .precise_inline_replaced = if (plan.inline_svg_line) |line| line.image_width_64 != null else false,
-            .flex_precise_text = plan.anonymous_flex_text or (plan.flex_item and text.len > 0 and
+            .owned_flex_word = flex_word,
+            .flex_precise_text = flex_word_row or plan.anonymous_flex_text or (plan.flex_item and text.len > 0 and
                 metrics != null and (metrics.?.face.tight_cell_ink or metrics.?.face.ordinary_cell_ink) and
                 !plan.generated and plan.navigation_href == null and plan.admitted_flex_owner != null and
                 (plans[plan.admitted_flex_owner.?].primary_flex_row or plans[plan.admitted_flex_owner.?].max_content_toolbar or
@@ -29756,6 +29982,134 @@ fn inlineChildBaselineShape(raw: *const anyopaque, req: FontRequest, out: []Posi
     return face;
 }
 const atomic_inline_test_provider: TextMetricsProvider = .{ .ctx = &test_face_context, .resolve = inlineChildBaselineFace, .position_local_ascii = inlineChildBaselineShape };
+
+test "ordinary stock owner with omitted language shares shaped text with an ordinary atomic reference" {
+    const start = "<!doctype html><html";
+    const shell = "><head><style>html,body{margin:0}div.row{" ++
+        "width:80px;height:28px;line-height:20px;font-family:'Atomic Fixture';font-size:12px}" ++
+        "span{display:inline-block;width:40px;height:24px;flex:none;background:lime}" ++
+        "span.pair{background:blue}" ++
+        "</style></head><body><div class=row><span>MM</span><span class=pair>MM</span></div></body></html>";
+    const heap = std.testing.allocator;
+    const frame = try heap.create(Frame);
+    defer heap.destroy(frame);
+    frame.* = .{};
+    var provider = atomic_inline_test_provider;
+    provider.ordinary_stock_default_serif = true;
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = provider };
+    var receipt: Certification = .{};
+    try buildWithPreferences(heap, start ++ shell, body_fixture_options, prefs, null, &receipt, frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
+    try std.testing.expectEqual(@as(u32, 40 * 64), frame.lines[1].font.?.x_64);
+    const prior = frame.result;
+    const atom_first = frame.lines[0].font.?;
+    const atom_second = frame.lines[1].font.?;
+    const with_flex = try std.mem.replaceOwned(u8, heap, shell, "div.row{", "div.row{display:flex;");
+    defer heap.free(with_flex);
+    const flex_html = try std.mem.concat(heap, u8, &.{ start, with_flex });
+    defer heap.free(flex_html);
+    receipt = .{};
+    try buildWithPreferences(heap, flex_html, body_fixture_options, prefs, null, &receipt, frame);
+    try std.testing.expectEqualDeep(prior, frame.result);
+    try std.testing.expectEqual(atom_first.x_64, frame.lines[0].font.?.x_64);
+    try std.testing.expectEqual(atom_first.baseline_64, frame.lines[0].font.?.baseline_64);
+    try std.testing.expectEqual(atom_second.x_64, frame.lines[1].font.?.x_64);
+    try std.testing.expectEqual(atom_second.baseline_64, frame.lines[1].font.?.baseline_64);
+
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedDisplay, buildWithPreferences(heap, start ++ " lang=fr" ++ shell, body_fixture_options, prefs, null, &receipt, frame));
+    try std.testing.expectEqualDeep(prior, frame.result);
+    const other_html = try std.mem.concat(heap, u8, &.{ start, " lang=fr", with_flex });
+    defer heap.free(other_html);
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedOrdinaryDefaultShaping, buildWithPreferences(heap, other_html, body_fixture_options, prefs, null, &receipt, frame));
+    try std.testing.expectEqualDeep(prior, frame.result);
+}
+
+test "stock atomic line preserves intrinsic advance and authored nowrap without clipping" {
+    const prefix = "<!doctype html><html><head><style>html,body{margin:0}" ++
+        "div{width:26px;height:52px;line-height:20px;font-family:'Atomic Fixture';font-size:12px;";
+    const suffix = "}span{display:inline-block;height:24px;background:lime}" ++
+        "</style></head><body><div><span>MM</span><span>MMM</span></div></body></html>";
+    const heap = std.testing.allocator;
+    const frame = try heap.create(Frame);
+    defer heap.destroy(frame);
+    frame.* = .{};
+    var provider = atomic_inline_test_provider;
+    provider.ordinary_stock_default_serif = true;
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = provider };
+    var receipt: Certification = .{};
+    try buildWithPreferences(heap, prefix ++ "white-space:nowrap" ++ suffix, body_fixture_options, prefs, null, &receipt, frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
+    try std.testing.expectEqual(@as(u32, 14), frame.boxes[1].geometry.rect.width);
+    try std.testing.expectEqual(@as(u32, 14), frame.boxes[2].geometry.rect.x);
+    try std.testing.expectEqual(@as(u32, 21), frame.boxes[2].geometry.rect.width);
+    try std.testing.expectEqual(frame.lines[0].font.?.baseline_64, frame.lines[1].font.?.baseline_64);
+    receipt = .{};
+    try buildWithPreferences(heap, prefix ++ "white-space:normal" ++ suffix, body_fixture_options, prefs, null, &receipt, frame);
+    try std.testing.expectEqual(@as(u32, 0), frame.boxes[2].geometry.rect.x);
+    try std.testing.expect(frame.lines[0].font.?.baseline_64 < frame.lines[1].font.?.baseline_64);
+
+    const old = frame.result;
+    const last_before = frame.boxes[2].geometry.rect;
+    var narrow = body_fixture_options;
+    narrow.width = 30;
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedAtomicInlineScope,
+        buildWithPreferences(heap, prefix ++ "white-space:nowrap" ++ suffix, narrow, prefs, null, &receipt, frame));
+    try std.testing.expectEqualDeep(old, frame.result);
+    try std.testing.expectEqualDeep(last_before, frame.boxes[2].geometry.rect);
+}
+
+test "ordinary measured words survive flex growth, a fractional origin, and native baseline paint" {
+    const source = "<!doctype html><html><head><style>html,body{margin:0}" ++
+        "div.row{width:61px;height:35px;display:flex;align-items:baseline;font-family:'Atomic Fixture';font-size:12px;line-height:20px}" ++
+        "span{display:inline-block;width:10px;flex:1 1 auto;background:red}" ++
+        "span.lower{margin-top:4px;background:blue}</style></head><body>" ++
+        "<div class=row><span>MM</span><span class=lower>MM</span></div></body></html>";
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = atomic_inline_test_provider };
+    var frame: Frame = .{};
+    var receipt: Certification = .{};
+    try buildWithPreferences(a, source, body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
+    const first = frame.lines[0].font.?;
+    const second = frame.lines[1].font.?;
+    try std.testing.expectEqual(@as(u32, 14 * 64), first.advance_64);
+    try std.testing.expectEqual(first.advance_64, second.advance_64);
+    try std.testing.expectEqual(first.baseline_64, second.baseline_64);
+    try std.testing.expectEqual(@as(u32, 0), first.x_64);
+    try std.testing.expectEqual(@as(u32, 30 * 64 + 32), second.x_64);
+    try std.testing.expectEqualStrings("MM", frame.label(frame.boxes[2].geometry.id).?);
+    var absent = prefs;
+    absent.text_metrics = null;
+    receipt = .{};
+    const retained = frame.result;
+    try std.testing.expectError(error.UnsupportedFlexItemMetrics, buildWithPreferences(a, source, body_fixture_options, absent, null, &receipt, &frame));
+    try std.testing.expectEqualDeep(retained, frame.result);
+}
+
+test "ordinary measured words still consume a line under column reverse wrapping" {
+    const source = "<!doctype html><html><head><style>html,body{margin:0}" ++
+        "#stack{width:60px;height:34px;display:flex;flex-flow:column-reverse wrap;align-content:flex-start;" ++
+        "font-family:'Atomic Fixture';font-size:12px;line-height:20px}" ++
+        "div.item{width:30px;height:24px;background:green}</style></head><body>" ++
+        "<div id=stack><div class=item>12</div><div class=item>34</div></div></body></html>";
+    const prefs: Preferences = .{ .body_geometry = .standards_block_fixture, .text_metrics = atomic_inline_test_provider };
+    var receipt: Certification = .{};
+    var frame: Frame = .{};
+    try buildWithPreferences(a, source, body_fixture_options, prefs, null, &receipt, &frame);
+    try std.testing.expectEqual(@as(usize, 3), frame.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
+    const first = frame.lines[0].font.?;
+    const second = frame.lines[1].font.?;
+    try std.testing.expectEqual(@as(u32, 0), first.x_64);
+    try std.testing.expectEqual(@as(u32, 30 * 64), second.x_64);
+    try std.testing.expectEqual(first.baseline_64, second.baseline_64);
+    try std.testing.expectEqual(@as(i64, 23 * 64), first.baseline_64);
+}
 
 test "atomic child style baseline publishes the real text line and preserves the retained frame" {
     const start = "<!doctype html><html><head><style>html,body{margin:0}" ++

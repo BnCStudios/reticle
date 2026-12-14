@@ -1,0 +1,87 @@
+{
+  "counts": {
+    "archive_eligible_originals": 47,
+    "broad_runtime_modes": 5,
+    "broad_typed_grid_holds": 1,
+    "declaration_support": 53,
+    "frozen_actor": {
+      "checkpoints": 23,
+      "committed_revisions": 22,
+      "requests": 8,
+      "stale": 1
+    },
+    "host_cli_wires": 15,
+    "original_flex_css_held": 26,
+    "original_flex_css_passes": 22,
+    "retained_css_static_cases": 2067,
+    "retained_flex_default_results": 608
+  },
+  "cumulative_css": {
+    "git_blob": "749acbc256b9bce7ecc5bb8e1d50e9ffca02c1de",
+    "path": "zig-browser-compliance-v5/standards/native-css-stock-serif-flex-r4/release-css.json",
+    "sha256": "877f4c878ad0afbeb182cd2eb0650b0843d80558497b633eeee15dec26300d3e"
+  },
+  "engine_source_tree": "d90248473428ff200c79e8ed114c8b5021abc12b",
+  "frozen_offline_first_frames": {
+    "new": 0,
+    "passed": 2,
+    "total": 10
+  },
+  "inactive_or_unproved_scope_not_widened": true,
+  "named_renderer": "c0d4cfb08786c503dabdc7e24cf4e5c45161f8c58d89adadf26dd1d11e19e794",
+  "no_new_display_compositor_or_original_site_load": true,
+  "ordinary_renderer": "fd5622a235592fa88176321897c922d3e34abb1fc9ecdaa3dc76c2b13ce3ad95",
+  "original_sites_denominator": 10,
+  "original_sites_first_frame_count_unchanged": 2,
+  "parent": "da2a1532ccb65026f44a5dd565a605ad5a865c26",
+  "pinned_css": {
+    "new": 22,
+    "passed": 3102,
+    "total": 40514
+  },
+  "pinned_html_tree": {
+    "new": 0,
+    "passed": 1956,
+    "total": 1973
+  },
+  "pinned_js": {
+    "new": 0,
+    "passed": 12522,
+    "total": 53832
+  },
+  "pinned_wpt_manifest_sha256": "23694d9aff09428cb48cfcdd09f14d228eb2a2c117188c94aacaae13270775a9",
+  "pinned_wpt_source": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+  "previous_ledger_blob_sha": "c39fc0e8a6da0dc985f0a4c572123bcc5ac6a0d7",
+  "previous_ledger_path": "zig-browser-compliance-v5/standards/native-css-passive-contents-whitespace/release-css.json",
+  "schema": "browser2dot0/verified-narrow-css-stock-serif-flex-r4/1",
+  "source_projection": "139cc649d9a0e546b80161086bccafa9ae12bc1ad1220de66bbccdb1531eca4f",
+  "unchanged_prior_js_tree_html_tree_and_2_first_frames": true,
+  "uncredited_archive_mismatch_uniform_authored_and_dark_controls_preserved": true,
+  "verify": {
+    "compiled_source_only": "ea864406748e2088aeeb22f4e9c8bdcce928475867d0f777e1a5b8dc5cd23c12",
+    "frozen_runtime_leg": "01e7d0bb5626e0f3e96e30211279325488d2f2f85c1ed8bd01a156fdfe0a2960",
+    "frozen_static": "528177465a7b26b86677204b2615ba93e015d3d9df09c37339bdbab02f9826ff",
+    "frozen_static_pair_digest": "da99d638d8e00cc2621a19e60582df130406d62c578e9328f70296a1a95f17c8",
+    "host_cli": "a9b284ff2d005551275d70d21fc855383e37abb9de450f78688df6b9d37dcb0e",
+    "host_owners": "f93ec1980edaebb7a0e0c4e9f373cf27a0c7e20200df97493d401e8211169ddb",
+    "host_page": "a18fb895473da742ac63aaa64f19d4119aeb71dde8e7e2e46a9e9e8211d8385a",
+    "host_runtime": "4276d2c24c3d67c30ccad8ecf96b71fc7db436f0df5924343a86334d19006a86",
+    "named_compile": "da2eccd1e4843832bda28d0eec8e88b5a7db4241d0d3624acb11c20be1911554",
+    "named_elf": "c0d4cfb08786c503dabdc7e24cf4e5c45161f8c58d89adadf26dd1d11e19e794",
+    "named_replay": "dcfc097b07b41c60c802480e54b81ffff68f9a88a390b2e8605920f27337309d",
+    "named_wire": "179164cdde2ee19d786d687314c44709e1f0ddf443f671db4738749a5279f243",
+    "narrow_flex": "abfa01546a5cbae8a006bab27a32930e1f3286c390a2ebe7ed31a5d87b611864",
+    "ordinary": "504f7200d44fd8b4378838de8db356d0ca596e037280dedce3b3dbc047d9dd35",
+    "original_exact_subgates": {
+      "bootstrap": "735fd47b0f18bdf8ecddb03dc1cda1c15a23811e204670b5f02810b4452cb732",
+      "react": "88f2bfb9b9e4fe63f868af5278595208d71c9159946a3cdd6b416612546cd778",
+      "vercel": "1009fe9400e89639bf4cfc53bb5698f60012cfecf3114677428a405263ce05c9"
+    },
+    "originals": "15201ef43c493a43f2115763955b3f7048b7927b79ffc35586ed67727e8c4fc7",
+    "q53": "849b3099fc8af2e0523876309555d5e4d225c3d9dd0364787d483d38d44b9ead",
+    "runtime_grid_typed": "cc5207aec6332f35133127723ab69ec2a52fd78eb669d2b4a365e9620533713a",
+    "stage": "8853ab8bf003bde7e2140c7ab4a54ef7662b89ceb566770874712729d9e3aafd",
+    "stock_profile": "2ddacb0bbc9c3b6d4198f8fbbc18f43f6c08ac14485b166a95e3281e9f087466",
+    "unit_retention": "41ccf1b4df05eb899f1d7f9ee2a4b8629221eb90f4a14545d2968852397781ac"
+  }
+}

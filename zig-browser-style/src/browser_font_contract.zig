@@ -72,6 +72,9 @@ pub const TextMetricsProvider = struct {
     /// Explicit host-default upright face for one contained passive
     /// navigation line. Never a generic CSS family or fallback policy.
     position_passive_default_serif: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,
+    /// Host-only ordinary Chromium 158 default upright Serif; independent
+    /// of the existing passive navigation lease and all downloaded fonts.
+    ordinary_stock_default_serif: bool = false,
     ahem_x_height_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     font_zero_advance_64: ?*const fn (*const anyopaque, ?cascade.FontFamily.Computed, f64, f64) ?u32 = null,
     position_ascii: ?*const fn (*const anyopaque, FontRequest, []PositionedAsciiGlyph) ?FaceMetrics = null,

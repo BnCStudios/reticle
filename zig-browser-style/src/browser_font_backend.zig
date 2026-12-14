@@ -12,6 +12,7 @@ const ascii_identity = @import("sfnt_ascii_identity.zig");
 const ascii_run = @import("ascii_advance_run.zig");
 const pair_position = @import("sfnt_pair_position.zig");
 const passive_serif = @import("passive_default_serif.zig");
+const ordinary_serif = @import("ordinary_stock_serif.zig");
 pub const CapturedFonts = struct {
     pub const max_faces = capture.max_faces;
     pub const max_compressed = capture.max_compressed;
@@ -345,6 +346,7 @@ pub const FontSet = struct {
     captured: ?*CapturedFonts = null,
     stock: ?*StockCapture = null,
     passive_default_serif: ?*const PassiveDefaultSerif = null,
+    ordinary_stock_default_serif: bool = false,
     stock_italic: ?italic_latin.Face = null,
     bold: ?Face,
     ahem: ?Face = null,
@@ -371,6 +373,18 @@ pub const FontSet = struct {
         };
     }
 
+    /// Revocable to this FontSet, used only by certified immutable stdin.
+    /// Slots 1 and 2 are the actual pinned regular and bold outlines.
+    pub fn initOrdinaryStockSerif(regular: []const u8, bold: []const u8) !FontSet {
+        return .{
+            .regular = try parseFace(regular, ordinary_serif.regular_sha),
+            .bold = try parseFace(bold, ordinary_serif.bold_sha),
+            .regular_sfnt = regular,
+            .bold_sfnt = bold,
+            .ordinary_stock_default_serif = true,
+        };
+    }
+
     pub fn withCaptured(faces: *CapturedFonts) FontSet {
         return .{ .regular = null, .bold = null, .captured = faces };
     }
@@ -380,7 +394,7 @@ pub const FontSet = struct {
     }
 
     pub fn withPassiveDefaultSerif(self: *const FontSet, held: *const PassiveDefaultSerif) !FontSet {
-        if (self.regular == null or self.stock != null or self.captured != null or self.passive_default_serif != null)
+        if (self.regular == null or self.stock != null or self.captured != null or self.passive_default_serif != null or self.ordinary_stock_default_serif)
             return error.UncertifiedPassiveDefaultFont;
         // The lease is private to a synchronous passive frame builder.
         var copy = self.*;
@@ -623,6 +637,12 @@ pub const FontSet = struct {
             .measure_tailwind_ua_italic = if (stock.host.profile == .tailwind and self.stock_italic != null) measureTailwindItalic else null,
             .measure_tailwind_pre = if (stock.host.profile == .tailwind) measureTailwindPre else null,
             .archive_pre_fragment_inline_64 = archivePreFragmentInline64,
+        };
+        if (self.ordinary_stock_default_serif) return .{
+            .ctx = self,
+            .resolve = resolveOrdinaryStockSerif,
+            .position_local_ascii = positionOrdinaryStockSerif,
+            .ordinary_stock_default_serif = true,
         };
         return .{
             .ctx = self,
@@ -965,6 +985,22 @@ pub const FontSet = struct {
         if (total != scalar_len) return null;
         @memcpy(out[0..shaped.len], staged[0..shaped.len]);
         return .{ .cluster_count = @intCast(shaped.len), .width_64 = width, .face = face };
+    }
+
+    fn resolveOrdinaryStockSerif(ctx: *const anyopaque, req: font_contract.FontRequest) ?font_contract.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        if (!self.ordinary_stock_default_serif) return null;
+        const id = ordinary_serif.faceId(req) orelse return null;
+        const bytes = if (id == 1) self.regular_sfnt orelse return null else self.bold_sfnt orelse return null;
+        return ordinary_serif.nominal(self.faceAt(id) orelse return null, bytes, id, req);
+    }
+
+    fn positionOrdinaryStockSerif(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {
+        const self: *const FontSet = @ptrCast(@alignCast(ctx));
+        if (!self.ordinary_stock_default_serif) return null;
+        const id = ordinary_serif.faceId(req) orelse return null;
+        const bytes = if (id == 1) self.regular_sfnt orelse return null else self.bold_sfnt orelse return null;
+        return ordinary_serif.positioned(self.faceAt(id) orelse return null, bytes, id, req, out);
     }
 
     fn positionLocalAscii(ctx: *const anyopaque, req: font_contract.FontRequest, out: []font_contract.PositionedAsciiGlyph) ?font_contract.FaceMetrics {

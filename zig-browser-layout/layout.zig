@@ -635,6 +635,10 @@ const DefiniteFlexInline = OrdinaryInlineMath.DefiniteFlex;
 /// substitute to intrinsic sizing. It is not an author width, a child,
 /// a new stacking context, or suppression of actual text paint.
 pub const InitialSizeContainment = struct { inline_px: u32, block_px: u32 };
+/// A sole in-flow word is measured by the same verified face that will
+/// paint it. Merely setting flex_precise_text does not create this witness.
+pub const OwnedFlexWord = @import("owned_flex_word.zig").OwnedFlexWord;
+
 pub const Block = struct {
     /// A caller-bound, single text link can carry exact intrinsic geometry.
     owned_intrinsic_action: bool = false,
@@ -806,6 +810,7 @@ pub const Block = struct {
     // A measured passive anonymous text item may carry its used inline size
     // through flex reflow and paint without rounding at the line-break step.
     flex_precise_text: bool = false,
+    owned_flex_word: ?OwnedFlexWord = null,
     precise_ordinary_row: bool = false,
     precise_ordinary_text: bool = false,
     /// Typed intrinsic-width flex row owned by an already measured row.
@@ -3261,6 +3266,7 @@ const DeferredClear = struct { clearer: usize, floating_child: usize };
 
 const Prepared = struct {
     inline_line: ?inline_grid_text.Used = null,
+    owned_word_inline_overhang: bool = false,
     fit_content_children: bool = false,
     grid_content_offset_64: u32 = 0,
     deferred_root: ?DeferredClear = null,
@@ -3563,11 +3569,16 @@ const FlexCrossMeasurement = struct {
             return error.UnsupportedFractionalFlexGap;
         const width = main_64 - inset_64;
         item.model.content_width = width / subpixels_per_px;
-        if (block.flex_precise_text and width % subpixels_per_px != 0)
+        if (block.owned_flex_word) |word| {
+            if (!word.fitsInline(width)) return error.InvalidFlex;
+            item.model.inline_px64 = if (width % subpixels_per_px != 0) width else null;
+        } else if (block.flex_precise_text and width % subpixels_per_px != 0) {
             item.model.inline_px64 = width;
+        }
         var spans = spansFor(block, item.model, context.opt);
         var count: usize = 0;
         while (try spans.next()) |_| count += 1;
+        if (block.owned_flex_word != null and count != 1) return error.InvalidFlex;
         item.line_count = count;
         const content_64 = @as(u32, @intCast(count)) * lineHeight64(block, context.opt);
         item.height_64 = try item.model.boxHeight64(content_64);
@@ -3735,6 +3746,11 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             block.replaced_column_height_64.?
         else if (vertical and block.flex_flow_height_64 != null and !main_scrollable)
             @min(block.flex_flow_height_64.?, max_64)
+        else if (vertical and block.owned_flex_word != null and !main_scrollable)
+            block.owned_flex_word.?.automaticBlockMinimum(
+                if (specified) |px| px * subpixels_per_px else null,
+                max_64,
+            )
         else if (transferred != null and !main_scrollable)
             @min(max_64, @min(specified orelse max_viewport_axis, transferred.?) * subpixels_per_px)
         else if (item.flex_inline != null and !main_scrollable) minimum: {
@@ -3811,6 +3827,23 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
     // visible boxes; never infer scrolling, clipping or negative offsets.
     // Column overhang cannot yet paint across later flow siblings in the
     // correct stacking order. Keep that case atomic until it can.
+    // The all-text row has shaped one run per exact source child. Permit
+    // the same visible forward overhang a normal nowrap inline line uses;
+    // never use this path for clipping, reverse/vertical flow, or an
+    // unmeasured sibling. It still owes aperture validation after placement.
+    const visible_word_overhang = !vertical and !fractional and !mixed_inline and !reverse and
+        !row.wrap and !row.wrap_reverse and justify == .start and main_size != null and cross_size != null and
+        opt.margin_collapse != null and opt.scroll_y == 0 and !blocks[container].flex_item and
+        blocks[container].flow_parent == null and blocks[container].floating == null and
+        blocks[container].flex_overflow == .visible and blocks[container].text.len == 0 and
+        for (blocks[start..end]) |block| {
+            const word = block.owned_flex_word orelse break false;
+            const sizing = block.flex_sizing orelse FlexSizing{};
+            if (!word.ordinary_stock_serif or word.parent != blocks[container].id or
+                word.source != block.id or block.admitted_flex_owner != container or block.floating != null or
+                block.auto_margin.left or block.auto_margin.right or sizing.order != 0)
+                break false;
+        } else true;
     const visible_ratio_overhang = cross_size != null and (!vertical or end == blocks.len) and
         blocks[container].flex_overflow == .visible and
         (for (blocks[start..end]) |block| {
@@ -3862,7 +3895,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         .justify = justify,
         .align_content = if (row.align_content) |value| @fromBackingInt(@intCast(@backingInt(value))) else .stretch,
         .align_items = row.alignment,
-        .allow_visible_main_overflow = visible_ratio_overhang,
+        .allow_visible_main_overflow = visible_ratio_overhang or visible_word_overhang,
         .allow_distributed_visible_main_overflow = visible_distributed_overhang,
         .stock_passive_distribution = stock_distribution,
     }, positions[0 .. end - start], FlexCrossMeasurement{ .blocks = blocks[start..end], .items = prepared[start..end], .opt = opt, .vertical = vertical, .alignment = row.alignment, .definite_stretch_cross = if (row.wrap) null else cross_size }, FlexCrossMeasurement.used, if (blocks[container].gap_rule_stage != null) &rule_lines else null);
@@ -3923,6 +3956,10 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             item.inline_offset_px64 = @intCast(x_64 % subpixels_per_px);
         }
         const height = if (vertical) slot.main_size else slot.cross_size;
+        if (block.owned_flex_word) |word| {
+            if (item.line_count != 1 or !word.fits(used_content_64, height -| item.model.content_inset.vertical() * subpixels_per_px))
+                return error.InvalidFlex;
+        }
         if (block.owned_paired_cta_row) |paired| {
             if (!vertical or used_content_64 != paired.inline_64 or height != paired.block_64)
                 return error.UnsupportedFlexDescendantFlow;
@@ -3944,6 +3981,8 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
         item.y_64 = container_model.content_inset.top * subpixels_per_px + (if (vertical) slot.main else slot.cross);
         item.height_64 = height;
         item.parent = container;
+        item.owned_word_inline_overhang = visible_word_overhang and
+            @as(u64, x_64) + width_64 > container_model.exactWidth();
     }
 }
 
@@ -6078,6 +6117,37 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
                 else => return err,
             };
         };
+        if (block.owned_flex_word) |word| {
+            const parent = container orelse return error.InvalidFlex;
+            const host = blocks[parent];
+            const row = host.flex_row orelse return error.InvalidFlex;
+            const vertical = row.direction == .column or row.direction == .column_reverse;
+            const font = block.font orelse return error.InvalidFlex;
+            const ink = font.face.positioned_inline_ink orelse return error.InvalidFlex;
+            const strut = font.strutExtents() orelse return error.InvalidFlex;
+            const intrinsic = try intrinsicInlineSize(block);
+            if (word.source != block.id or word.parent != host.id or block.admitted_flex_owner != parent or
+                !block.flex_item or block.kind != .text or block.flow_parent != null or block.flex_row != null or
+                block.grid_item != null or block.grid_template != null or block.columns != null or block.rtl_containing or
+                block.white_space != .normal or block.overflow_wrap != .normal or block.forced_break or
+                block.inline_metric_runs.len != 0 or block.inline_advances_64.len != block.text.len or
+                block.flex_overflow != .visible or vertical == block.flex_precise_text or
+                !word.matches(.{
+                    .min = intrinsic.min_64,
+                    .max = intrinsic.max_64,
+                    .line = font.advanceY(),
+                    .baseline = @intCast(strut[0]),
+                    .ink_above = ink.above,
+                    .ink_below = ink.below,
+                    .ink_right = ink.right,
+                }))
+                return error.InvalidFlex;
+            // The column's cross-size must already have an authored
+            // definite basis. No auto-inline or second wrap pass is implied.
+            if (vertical and (block.content_width == null or !word.fitsInline(model.exactWidth())))
+                return error.InvalidFlex;
+            if (!vertical and flex_inline == null) return error.InvalidFlex;
+        }
         if (block.flex_overflow != .visible and !block.fit_auto_scroll) {
             const row = if (block.flex_item) blocks[container orelse return error.InvalidFlex].flex_row else null;
             if (row == null or ((row.?.direction != .row and row.?.direction != .row_reverse) and
@@ -6518,6 +6588,16 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             if (@as(u64, item.x) + item.model.content_inset.left + offset_x + item.columns.?.width > max_document_height)
                 return error.ColumnFragmentLimit;
         };
+    }
+    for (prepared[0..blocks.len]) |item| {
+        if (!item.owned_word_inline_overhang) continue;
+        const parent = prepared[item.parent orelse return error.InvalidFlex];
+        const left = @as(u64, item.x) * subpixels_per_px + item.inline_offset_px64;
+        const right = left + item.model.exactWidth() + item.model.content_inset.horizontal() * subpixels_per_px;
+        const bottom = @as(u64, item.y_64) + item.height_64;
+        if (right > @as(u64, opt.width) * subpixels_per_px or item.y_64 < parent.y_64 or
+            bottom > @as(u64, parent.y_64) + parent.height_64)
+            return error.UnsupportedFlexOverflow;
     }
     for (blocks, 0..) |block, i| if (block.fit_auto_scroll) {
         if (block.flex_item or block.flex_row == null or block.flex_row.?.direction != .column or

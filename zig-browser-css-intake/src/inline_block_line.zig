@@ -49,7 +49,15 @@ fn putLine(out: *Geometry, atoms: []const Atom, start: usize, end: usize, strut:
     out.used_height = baseline + below;
 }
 
+pub const InlinePolicy = enum { wrap, visible_single_line };
+
 pub fn layout(width: u32, strut: Strut, atoms: []const Atom, unchanged_on_error: *Geometry) !void {
+    return layoutWithPolicy(width, strut, atoms, .wrap, unchanged_on_error);
+}
+
+/// Visible single-line overflow is geometry, not clip/paint authority.
+/// The caller must check the real placement/aperture before publication.
+pub fn layoutWithPolicy(width: u32, strut: Strut, atoms: []const Atom, policy: InlinePolicy, unchanged_on_error: *Geometry) !void {
     if (width == 0 or width > max_used or strut.above > max_used or strut.below > max_used or
         atoms.len == 0 or atoms.len > limit) return error.UnprovedInlineGeometry;
     for (atoms) |a| {
@@ -58,9 +66,14 @@ pub fn layout(width: u32, strut: Strut, atoms: []const Atom, unchanged_on_error:
             a.gap_before > max_used or (a.last_line_baseline orelse 0) > a.height or
             (a.gap_before != 0 and !a.can_break_before))
             return error.UnprovedInlineGeometry;
-        if (a.margin.start + a.width + a.margin.end > width) return error.UnprovedInlineOverflow;
+        if (policy == .wrap and a.margin.start + a.width + a.margin.end > width) return error.UnprovedInlineOverflow;
     }
     var next: Geometry = .{};
+    if (policy == .visible_single_line) {
+        putLine(&next, atoms, 0, atoms.len, strut);
+        unchanged_on_error.* = next;
+        return;
+    }
     var head: usize = 0;
     var last_break: ?usize = null;
     var i: usize = 0;
@@ -120,4 +133,22 @@ test "uses actual supplied baseline, and invalid overflow does not publish parti
     try std.testing.expectError(error.UnprovedInlineOverflow, layout(40, .{ .above = 12, .below = 3 }, &no_break, &g));
     try std.testing.expectEqual(old, g.rects[0]);
     try std.testing.expectEqual(@as(u32, 26), g.used_height);
+}
+
+test "nowrap retains real gaps and fractional inline-end overflow without erasing wrap" {
+    const strut: Strut = .{ .above = 12 * 64, .below = 4 * 64 };
+    const atoms: [3]Atom = .{
+        .{ .width = 19 * 64 + 7, .height = 32 * 64, .last_line_baseline = strut.above },
+        .{ .width = 22 * 64, .height = 32 * 64, .last_line_baseline = strut.above, .gap_before = 4 * 64 },
+        .{ .width = 25 * 64 + 42, .height = 32 * 64, .last_line_baseline = strut.above },
+    };
+    var g: Geometry = .{};
+    try layoutWithPolicy(48 * 64, strut, &atoms, .visible_single_line, &g);
+    try std.testing.expectEqual(@as(usize, 1), g.lines);
+    try std.testing.expectEqual(@as(u32, 23 * 64 + 7), g.rects[1].x);
+    try std.testing.expectEqual(@as(u32, 70 * 64 + 49), g.rects[2].x + g.rects[2].width);
+    try std.testing.expectEqual(@as(u32, 32 * 64), g.used_height);
+    try layout(48 * 64, strut, &atoms, &g);
+    try std.testing.expectEqual(@as(usize, 2), g.lines);
+    try std.testing.expectEqual(@as(u32, 0), g.rects[2].x);
 }
