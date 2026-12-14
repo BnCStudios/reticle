@@ -93,8 +93,12 @@ pub fn mapGridTemplate(allocator: std.mem.Allocator, style: cascade.Style, stati
             (style.overflow_x orelse .visible) == .visible and (style.overflow_y orelse .visible) == .visible,
         .row_gap = style.row_gap orelse 0,
         .column_gap = style.flexGridColumnGap(),
-        .justify_items_at_start = style.justify_items == .start,
-        .justify_items_at_center = style.justify_items == .center,
+        .justify_items_inline = switch (style.justify_items orelse .normal) {
+            .normal, .stretch => .stretch,
+            .start => .start,
+            .center => .center,
+            .end => .end,
+        },
         .align_items_at_center = style.align_items == .center,
     };
 }
@@ -115,6 +119,24 @@ fn gridAuthoredLine(source: ?cascade.Grid.Line, parent: ?cascade.Grid.List, area
             break :name .{ .positive = (parent orelse return error.UnsupportedGridScope).resolveName(name, startward) orelse return error.UnsupportedGridScope };
         },
     };
+}
+
+/// Paint polarity is separate from layout participation. Never drop a
+/// zero-alpha box here, and never use this fact to bypass a paint gate.
+pub fn endTextPaint(style: cascade.Style) ?layout.GridEndTextPaint {
+    if ((style.white_space orelse .normal) != .nowrap or
+        (style.direction orelse .ltr) != .ltr or (style.position orelse .static) != .static or
+        (style.visibility orelse .visible) != .visible or
+        (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible or
+        style.hasUsedBorder() or style.hasCornerPaint() or style.background_image != null or
+        style.background_color != null or style.outline_style != null or style.box_shadow != null or
+        style.transform != null or style.translate != null or style.z_index != null or
+        style.animation_effect == .possible or (style.text_align orelse .start) != .start or
+        (style.text_transform orelse .none) != .none) return null;
+    const opacity = style.opacity orelse 1;
+    if (opacity == 0) return .transparent;
+    if (opacity == 1 and (style.filter orelse .none) == .none) return .ink;
+    return null;
 }
 
 pub fn gridSelfAlignment(specified: ?cascade.AlignSelf, inline_axis: bool) !?layout.GridItemAlignment {
@@ -169,4 +191,19 @@ test "Grid item minimum distinguishes a zero authored floor from the auto keywor
     try std.testing.expect(tmpl.columns[0] == .auto and tmpl.columns[1] == .auto);
     try std.testing.expectEqual(@as(u32, 0), tmpl.columns[2].auto_above);
     try std.testing.expectEqual(@as(u32, 11 * 64), tmpl.columns[3].auto_above);
+}
+
+test "Grid inline item default END is independent of content and child self alignment" {
+    const a = std.testing.allocator;
+    const parsed = try cascade.parse("div{display:grid;justify-items:end;justify-content:start}.item{justify-self:start}");
+    const parent = try parsed.compute(.{ .tag = "div" });
+    const child = try parsed.compute(.{ .tag = "div", .classes = &.{"item"} });
+    try std.testing.expectEqual(cascade.JustifyItems.end, parent.justify_items.?);
+    try std.testing.expectEqual(layout.GridItemAlignment.end, (try mapGridTemplate(a, parent, true)).justify_items_inline);
+    try std.testing.expectEqual(layout.GridItemAlignment.start, (try gridSelfAlignment(child.justify_self, true)).?);
+    try std.testing.expectEqual(layout.grid.Alignment.start, (try mapGridTemplate(a, parent, true)).align_columns);
+    try std.testing.expectEqual(layout.GridItemAlignment.stretch, (try mapGridTemplate(a, .{}, true)).justify_items_inline);
+    try std.testing.expectEqual(layout.GridEndTextPaint.transparent, endTextPaint(.{ .white_space = .nowrap, .opacity = 0 }).?);
+    try std.testing.expectEqual(layout.GridEndTextPaint.ink, endTextPaint(.{ .white_space = .nowrap }).?);
+    try std.testing.expect(endTextPaint(.{ .white_space = .nowrap, .opacity = 0.5 }) == null);
 }

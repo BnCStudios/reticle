@@ -2544,7 +2544,7 @@ const Plan = struct {
     grid_heading_margin_after_64: u32 = 0,
     card_weight_suffix: bool = false,
     blockified_legacy_inline_atomic: bool = false,
-    grid_item_at_start: bool = false,
+    grid_inline_default: layout.GridItemAlignment = .stretch,
     clipped_initial_indent: ?i32 = null,
     clipped_control_label: bool = false,
     closed_select: bool = false,
@@ -3474,8 +3474,8 @@ fn positiveGridSpanLines(lines: layout.grid.AuthoredLines) bool {
 /// a noncollapsed, disjoint placed lattice.
 fn positiveGridSpanTracks(grid: layout.GridTemplate, block: layout.Block) bool {
     if (grid.subgrid_columns or grid.column_repeat != null or grid.row_repeat != null or
-        grid.align_rows != .start or grid.align_columns != .start or grid.justify_items_at_start or
-        grid.justify_items_at_center or grid.align_items_at_center or grid.mode != .row_sparse or
+        grid.align_rows != .start or grid.align_columns != .start or
+        grid.justify_items_inline != .stretch or grid.align_items_at_center or grid.mode != .row_sparse or
         grid.row_gap == 0 or grid.column_gap == 0 or
         (block.content_width orelse 1) == 0 or (block.content_height orelse 0) == 0 or
         block.relative_width != null or block.relative_height != null or block.aspect_ratio != null or
@@ -3631,7 +3631,7 @@ fn authorizeRootIntrinsicGridSpans(doc: dom.Document, body: ?usize, plans: []con
         // axes or content-dependent percentages.
         if (grid.subgrid_columns or grid.column_repeat != null or grid.row_repeat != null or
             owner.style.grid_template_areas != null or grid.align_columns != .start or grid.align_rows != .start or
-            grid.justify_items_at_start or grid.justify_items_at_center or grid.align_items_at_center or grid.mode != .row_sparse)
+            grid.justify_items_inline != .stretch or grid.align_items_at_center or grid.mode != .row_sparse)
             continue;
         const has_auto_flex = for (grid.columns) |t| {
             if (t == .flex and t.flex.minimum_is_auto) break true;
@@ -17373,7 +17373,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             if (plans[parent].grid_template == null) return error.UnsupportedGridScope;
                             plans[state.owner.?].grid_item = try mapGridItem(style, plans[parent].style);
                             plans[state.owner.?].grid_owner = parent;
-                            plans[state.owner.?].grid_item_at_start = plans[parent].grid_template.?.justify_items_at_start;
+                            plans[state.owner.?].grid_inline_default = plans[parent].grid_template.?.justify_items_inline;
                         }
                         plans[state.owner.?].navigation_href = href;
                         plans[state.owner.?].inline_svg_child = sole_inline_picture;
@@ -18653,7 +18653,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     !prefs.recovered_static_html and !prefs.recovered_static_xhtml and
                     !plan.anonymous_body and !plan.generated and source_index < doc.nodes.len and states[source_index].english_default_latin and
                     (text.len >= 2 or !usedFontFeatures(strut).isNormal()) and text.len <= 256 and !allow_breaks and mixed == null and (!plan.flex_item or plan.owned_column_heading_text or plan.owned_column_caption_text or
-                    plan.blockified_grid_text or plan.grid_item_at_start or plan.grid_card_text != null) and
+                    plan.blockified_grid_text or plan.grid_inline_default == .start or plan.grid_card_text != null or
+                    (plan.grid_inline_default == .end and grid_projection.endTextPaint(plan.style) != null)) and
                     plan.columns == null and plan.navigation_href == null and plan.first_letter == null and strut.style.direction != .rtl and
                     no_decoration_ink and
                     (plan.style.text_transform orelse .none) == .none and (plan.style.text_align orelse .start) != .justify and
@@ -19030,6 +19031,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .grid_replaced_flex = if (plan.grid_replaced_svg) |svg| svg.fit else plan.grid_responsive_block,
             .grid_inline_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.justify_self, true) else null,
             .grid_block_self = if (plan.grid_item != null) try gridSelfAlignment(plan.style.align_self, false) else null,
+            .grid_end_text_paint = if (fixed_stock_interaction and trusted and !prefs.navigation_links and
+                plan.grid_inline_default == .end and plan.grid_item != null and plan.grid_owner != null and
+                !plan.generated and !plan.anonymous_body and !plan.block and plan.navigation_href == null and !nested_owner[plan_index] and
+                text.len != 0 and plan.first_letter == null and !unproved_direction)
+                grid_projection.endTextPaint(plan.style)
+            else
+                null,
             .grid_intrinsic_row_leaf = fixed_stock_interaction and plan.grid_item != null and !nested_owner[plan_index] and
                 !plan.block and !plan.generated and plan.grid_template == null and plan.flex_row == null and plan.columns == null,
             .grid_fractional_paint_leaf = fixed_stock_interaction and plan.grid_item != null and
@@ -20006,7 +20014,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     // The current square color emitter needs an integral horizontal
     // edge; precise transparent text can still use the native px64 track.
     for (plans[0..frontier.count], geometry[0..frontier.count]) |plan, box| {
-        if ((plan.solitary_inline_grid or plan.grid_item_at_start) and plan.style.background_color != null and
+        if ((plan.solitary_inline_grid or plan.grid_inline_default == .start) and plan.style.background_color != null and
             box.horizontal != null and box.horizontal.?.width_px64 % layout.subpixels_per_px != 0)
             return error.UnsupportedInlineGridScope;
     }

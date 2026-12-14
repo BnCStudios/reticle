@@ -24,6 +24,8 @@ const intrinsic_grid_tracks = @import("grid_intrinsic_tracks.zig");
 const flexible_grid_minimum = @import("grid_flex_minimum.zig");
 const GridNoninkSpan = @import("grid_nonink_span.zig");
 pub const GridItemAlignment = enum { stretch, start, center, end };
+const grid_end_text = @import("grid_end_text.zig");
+pub const GridEndTextPaint = grid_end_text.Paint;
 pub const GridTemplate = struct {
     pub const Repeat = grid.AutoRepeat;
     columns: []const grid.Track,
@@ -41,8 +43,7 @@ pub const GridTemplate = struct {
     stretch_rows: bool = true,
     align_columns: grid.Alignment = .start,
     align_rows: grid.Alignment = .start,
-    justify_items_at_start: bool = false,
-    justify_items_at_center: bool = false,
+    justify_items_inline: GridItemAlignment = .stretch,
     align_items_at_center: bool = false,
     allow_visible_overflow: bool = false,
     passive_root_track_overhang: ?GridOverhangSource = null,
@@ -722,6 +723,7 @@ pub const Block = struct {
     grid_item: ?grid.Item = null,
     grid_owner: ?usize = null,
     grid_inline_self: ?GridItemAlignment = null,
+    grid_end_text_paint: ?GridEndTextPaint = null,
     grid_block_self: ?GridItemAlignment = null,
     columns: ?multicol.Columns = null,
     floating: ?floats.Side = null,
@@ -1796,7 +1798,7 @@ fn prepareColumnSubgridScene(blocks: []const Block, opt: Options, prepared: []Pr
                     template.column_gap > max_viewport_axis or template.row_gap > max_viewport_axis or
                     (template.subgrid_column_gap orelse 0) > max_viewport_axis or template.auto_columns.len != 0 or template.auto_rows.len != 0 or template.mode != .row_sparse or
                     template.align_columns != .start or template.align_rows != .start or
-                    (template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center))
+                    (template.justify_items_inline != .stretch or template.align_items_at_center))
                     return error.UnsupportedGridScope;
                 break :upper .{ .container = .{
                     .columns = if (template.subgrid_columns) .subgrid else .{ .independent = template.columns },
@@ -4583,8 +4585,33 @@ fn provedGridCardText(child: Block) bool {
         (child.inline_metric_runs.len == 0 or completeDirectGridBand(child)) and !child.allow_visible_text_overflow;
 }
 
+/// Plain measured, non-action, no-wrap line. Its intrinsic advances are
+/// independent of opacity and must come from the existing text owner.
+fn measuredGridEndText(child: Block) bool {
+    return child.grid_end_text_paint != null and child.grid_item != null and child.flex_item and
+        child.text.len != 0 and child.font != null and child.font.?.valid() and child.white_space == .nowrap and
+        child.kind == .text and !child.owned_intrinsic_action and !child.disabled and
+        (child.grid_inline_self == null or child.grid_inline_self == .start or child.grid_inline_self == .end) and
+        (child.grid_block_self == null or child.grid_block_self == .stretch) and
+        !child.rtl_containing and !child.forced_break and child.overflow_wrap == .normal and
+        child.grid_template == null and child.flex_row == null and child.columns == null and
+        child.flow_parent == null and !child.flow_root and child.grid_flow_contents.len == 0 and
+        child.inline_metric_runs.len == 0 and child.grid_card_text == null and
+        child.grid_replaced_flex == null and child.replaced_line == null and child.inline_grid_line == null and
+        child.clipped_initial_indent == null and child.replaced_block_height_64 == null and
+        child.floating == null and child.clear_float == .none and child.content_width == null and
+        child.relative_width == null and child.fractional_width == null and child.intrinsic_width == null and
+        child.min_width == null and child.max_width == null and child.aspect_ratio == null and !child.stretch.any() and
+        child.content_height == null and child.relative_height == null and child.min_height == null and child.max_height == null and
+        !child.percent_padding.any() and child.border_width == 0 and child.border_edges == null and
+        std.meta.eql(child.margin, Margins{}) and std.meta.eql(child.auto_margin, AutoMargins{}) and
+        std.meta.eql(child.percent_margin, Margins{}) and std.meta.eql(child.padding orelse Insets{}, Insets{});
+}
+
 fn gridNaturalBlockContribution(child: Block, width_64: u32, opt: Options) LayoutError!u32 {
-    if (width_64 == 0 or (width_64 % subpixels_per_px != 0 and !provedGridCardText(child)))
+    const independent_end = measuredGridEndText(child);
+    if (width_64 == 0 or (width_64 % subpixels_per_px != 0 and !provedGridCardText(child) and !independent_end) or
+        (independent_end and width_64 < subpixels_per_px))
         return error.UnsupportedFractionalTrack;
     var local = opt;
     local.width = width_64 / subpixels_per_px;
@@ -4598,6 +4625,11 @@ fn gridNaturalBlockContribution(child: Block, width_64: u32, opt: Options) Layou
         if (!provedGridCardText(child) or width_64 <= edges) return error.UnsupportedOwnedGridCard;
         fit.inline_px64 = width_64 - edges;
         local.cell_width = @min(local.cell_width, @max(@as(u32, 1), fit.content_width));
+    } else if (independent_end) {
+        const intrinsic = try intrinsicInlineSize(child);
+        _ = try grid_end_text.offset(width_64, intrinsic.min_64, intrinsic.max_64);
+        fit.inline_px64 = width_64;
+        local.cell_width = @min(local.cell_width, local.width);
     }
     var lines = spansFor(child, fit, local);
     var height: u32 = 0;
@@ -5061,7 +5093,7 @@ fn settledPassiveTrackOverhang(source: ?GridOverhangSource, host_id: u32, templa
         roster.cells != selected.len or !template.allow_visible_overflow or template.subgrid_columns or
         template.column_repeat != null or template.row_repeat != null or
         template.align_columns != .start or template.align_rows != .start or
-        template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center or
+        template.justify_items_inline != .stretch or template.align_items_at_center or
         (template.mode != .row_sparse and template.mode != .column_sparse) or leading_rows != 0 or leading_cols != 0 or
         !fixedOrAutoOverhangTracks(template.rows) or !fixedOrAutoOverhangTracks(template.columns) or
         !fixedOrAutoOverhangTracks(template.auto_rows) or !fixedOrAutoOverhangTracks(template.auto_columns) or
@@ -5102,7 +5134,7 @@ fn hasContainedGridInkWithNeutralContributor(
     const source = template.passive_root_intrinsic_span orelse return false;
     if (!allowed or !flexible_grid_minimum.acceptsAxis(authored_columns) or
         template.align_columns != .start or template.align_rows != .start or
-        template.justify_items_at_start or template.justify_items_at_center or template.align_items_at_center or
+        template.justify_items_inline != .stretch or template.align_items_at_center or
         template.mode != .row_sparse or model.content_inset.horizontal() != 0 or model.content_inset.vertical() != 0 or
         model.inline_px64 != null or model.height_bounds.min != 0 or model.height_bounds.max != null or
         children.len > grid.max_items or placed.len != children.len or selected.len != children.len)
@@ -5301,8 +5333,9 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
     for (areas, 0..) |slot, i| {
         const area = slot.area;
         const owned_flow = children[i].grid_flow_contents.len != 0 or children[i].grid_replaced_flex != null or provedGridCardText(children[i]);
+        const exact_label = template.justify_items_inline == .end and measuredGridEndText(children[i]);
         if ((!owned_flow and area.height % subpixels_per_px != 0) or area.width == 0 or
-            ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !owned_flow and !fractionalGridPaintLeaf(children[i]) and
+            ((area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) and !owned_flow and !exact_label and !fractionalGridPaintLeaf(children[i]) and
                 !(columns_axis.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(children[i]))))
             return error.UnsupportedFractionalTrack;
         if (area.height == 0) {
@@ -5317,12 +5350,25 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
                 pad.vertical() != 0 or border.vertical() != 0 or child.percent_padding.any())
                 return error.UnsupportedGridScope;
         }
-        for (areas[0..i], children[0..i]) |previous, earlier| {
+        for (areas[0..i], children[0..i], selected[0..i]) |previous, earlier, earlier_item| {
             if (quiet_span and (children[i].transparent_grid_intrinsic_span_owner != null or earlier.transparent_grid_intrinsic_span_owner != null)) continue;
             const other = previous.area;
             if (area.x < other.x + other.width and other.x < area.x + area.width and
                 area.y < other.y + other.height and other.y < area.y + area.height)
-                return error.UnsupportedGridScope;
+            {
+                // These already measured items still contributed to track
+                // sizing. Alpha is only a overlap paint-admission input.
+                if (!exact_label or !measuredGridEndText(earlier) or !grid_end_text.sameCellPair(
+                    children[i].grid_end_text_paint.?,
+                    earlier.grid_end_text_paint.?,
+                    slot.cell,
+                    previous.cell,
+                    selected[i],
+                    earlier_item,
+                    area,
+                    other,
+                )) return error.UnsupportedGridScope;
+            }
         }
     }
     if (tracks_overhang) return .{ .border_height_64 = host_height_64, .tracks_overhang = true };
@@ -5680,7 +5726,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
         }
         const parent_grid_template = if (grid_area != null) blocks[container.?].grid_template else null;
         const grid_inline: GridItemAlignment = if (parent_grid_template) |template|
-            block.grid_inline_self orelse (if (template.justify_items_at_center) .center else if (template.justify_items_at_start) .start else .stretch)
+            block.grid_inline_self orelse template.justify_items_inline
         else
             .stretch;
         const grid_block: GridItemAlignment = if (parent_grid_template) |template|
@@ -5689,6 +5735,9 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             .stretch;
         const grid_item_inline_center = grid_inline == .center;
         const grid_item_inline_end = grid_inline == .end;
+        const exact_aligned_text = (grid_inline == .start or grid_inline == .end) and
+            parent_grid_template.?.justify_items_inline == .end and measuredGridEndText(block);
+        const exact_end_text = grid_item_inline_end and exact_aligned_text;
         const grid_item_block_center = grid_block == .center;
         const card_text = if (block.grid_card_text) |align_mode| owned: {
             const host = container orelse return error.UnsupportedOwnedGridCard;
@@ -5720,7 +5769,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
                 return error.UnsupportedGridScope;
             break :solved fit.stretch(area.width, area.height) catch return error.UnsupportedGridScope;
         } else null;
-        if (grid_item_inline_end) {
+        if (grid_item_inline_end and !exact_end_text) {
             // The area provides the anchor, not the width. Do not invent
             // an auto fit-content size or a direction-dependent position.
             if (block.kind != .text or block.text.len != 0 or block.content_width == null or
@@ -5882,7 +5931,9 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             if (area.x % subpixels_per_px != 0 or area.width % subpixels_per_px != 0) {
                 const measured_end = parent_grid_template.?.pinned_equal_flex_rounding and definiteEndSnapshotLeaf(block);
                 if (prepared[container.?].inline_offset_px64 != 0) return error.UnsupportedFractionalTrack;
-                if (measured_end) {
+                if (exact_aligned_text) {
+                    // Defer the fitted width to the actual shaped max-content.
+                } else if (measured_end) {
                     // The item's definite width survives; the exact area
                     // endpoint is consumed later by the normal alignment.
                     model.inline_px64 = model.content_width * subpixels_per_px;
@@ -5895,6 +5946,12 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             }
         }
         const grid_item_at_start = grid_inline == .start;
+        if (exact_end_text) {
+            const intrinsic = try intrinsicInlineSize(block);
+            _ = try grid_end_text.offset(grid_area.?.width, intrinsic.min_64, intrinsic.max_64);
+            model.content_width = intrinsic.max_64 / subpixels_per_px;
+            model.inline_px64 = intrinsic.max_64;
+        }
         if (grid_item_at_start and block.content_width == null and block.relative_width == null and
             block.fractional_width == null and block.intrinsic_width == null)
         {
@@ -6035,7 +6092,10 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
                     return error.UnsupportedFlexOverflow;
             }
         }
-        var spans = spansFor(block, text_model, local);
+        // Preserve the certified authored text input. The measured
+        // block copy can now contain the used row height; that is not
+        // an authored height and must not discard its exact inline width.
+        var spans = spansFor(if (exact_aligned_text) specified else block, text_model, local);
         const max_columns = text_model.content_width / opt.cell_width;
         var count: usize = 0;
         if (block.replaced_line != null and (!block.flex_item or block.text.len != 0 or block.kind != .text or
@@ -6336,7 +6396,7 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
         } else 0;
         if ((block.blockified_grid_text or block.grid_direct_inline_band) and (grid_area == null or count != 1))
             return error.UnsupportedGridScope;
-        if (grid_item_at_start and block.text.len != 0 and count != 1)
+        if ((grid_item_at_start or exact_end_text) and block.text.len != 0 and count != 1)
             return error.UnsupportedGridScope;
         prepared[i] = .{
             .model = model,
@@ -6382,7 +6442,9 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             const inline_size = model.exactWidth() + model.content_inset.horizontal() * subpixels_per_px;
             if (((grid_item_inline_center or grid_item_inline_end) and inline_size > area.width) or
                 (grid_item_block_center and box_height_64 > area.height)) return error.UnsupportedGridScope;
-            const inline_shift = if (replaced_flex) |used| used.margin_start_64 else if (grid_item_inline_end) area.width - inline_size else if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
+            const inline_shift = if (replaced_flex) |used| used.margin_start_64 else if (exact_end_text)
+                try grid_end_text.offset(area.width, inline_size, inline_size)
+            else if (grid_item_inline_end) area.width - inline_size else if (grid_item_inline_center) (area.width - inline_size) / 2 else 0;
             const block_shift = if (grid_item_block_center) (area.height - box_height_64) / 2 else 0;
             if ((grid_item_inline_center and (area.width - inline_size) % 2 != 0) or
                 (grid_item_block_center and (area.height - box_height_64) % 2 != 0)) return error.UnsupportedFractionalTrack;
@@ -7753,7 +7815,8 @@ fn fitContentChildren(blocks: []const Block, owner: usize) LayoutError!?InlineIn
 
 fn usesExactTextInline(block: Block) bool {
     return block.owned_intrinsic_action or block.owned_column_flex_text != null or block.flex_precise_text or
-        block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null;
+        block.precise_ordinary_text or block.owned_column_text or block.owned_grid_flow_leaf or block.grid_card_text != null or
+        measuredGridEndText(block);
 }
 
 fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
@@ -10170,6 +10233,48 @@ test "owned intrinsic relative title restores source boxes and anonymous line ow
     blocks[7].padding = .{ .left = 1 };
     try std.testing.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, opt, &boxes, &lines));
     try std.testing.expectEqualDeep(before, boxes);
+}
+
+test "inline END resolves both single-cell nowrap contributions without manufacturing an action" {
+    const font = fixtureProportionalFont();
+    const col = [_]grid.Track{.auto};
+    const place: grid.Item = .{ .authored = .{ .column_start = .{ .positive = 1 }, .row_start = .{ .positive = 1 } } };
+    var blocks = [_]Block{
+        .{ .id = 1, .text = "", .grid_template = .{ .columns = &col, .rows = &.{}, .justify_items_inline = .end, .stretch_columns = false } },
+        .{ .id = 2, .text = "i", .font = &font, .white_space = .nowrap, .flex_item = true, .grid_item = place, .grid_end_text_paint = .ink, .grid_intrinsic_row_leaf = true },
+        .{ .id = 3, .text = "Wi", .font = &font, .white_space = .nowrap, .flex_item = true, .grid_item = place, .grid_end_text_paint = .transparent, .grid_intrinsic_row_leaf = true },
+    };
+    const opt: Options = .{ .width = 80, .height = 48, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    var boxes: [3]Box = undefined;
+    var lines: [2]Line = undefined;
+    const first = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(usize, 2), first.lines_written);
+    try std.testing.expectEqual(@as(u32, 16), first.document_height);
+    try std.testing.expectEqual(@as(u32, 9 * 64), boxes[1].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 224), boxes[1].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 800), boxes[2].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 0), boxes[2].horizontal.?.x_px64);
+    try std.testing.expectEqual(@as(u32, 2), lines[0].node_id);
+    try std.testing.expectEqual(@as(u32, 3), lines[1].node_id);
+    try std.testing.expect(!boxes[1].actionable and !boxes[2].actionable);
+    blocks[1].text = "WW";
+    blocks[2].text = "i";
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 928), boxes[2].horizontal.?.x_px64);
+    blocks[2].grid_inline_self = .start;
+    _ = try layout(&blocks, opt, &boxes, &lines);
+    try std.testing.expectEqual(@as(u32, 0), boxes[2].horizontal.?.x_px64);
+    const retained = boxes;
+    const retained_lines = lines;
+    blocks[2].grid_end_text_paint = .ink;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(retained, boxes);
+    try std.testing.expectEqualDeep(retained_lines, lines);
+    blocks[2].grid_end_text_paint = .transparent;
+    blocks[2].kind = .link;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &lines));
+    try std.testing.expectEqualDeep(retained, boxes);
+    try std.testing.expectEqualDeep(retained_lines, lines);
 }
 
 test "definite justify-self end grid leaf anchors to its actual track end" {

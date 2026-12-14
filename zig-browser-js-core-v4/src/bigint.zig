@@ -149,6 +149,17 @@ pub fn format(value: integer.Const, buffer: []u8, fuel: *usize) Error![]const u8
     return buffer[0..value.toString(buffer, 10, .lower, &workspace)];
 }
 
+/// Same bounded limb store, caller-owned output, and calibrated work
+/// accounting as decimal formatting; no malloc or host Number conversion.
+pub fn formatRadix(value: integer.Const, base: u8, buffer: []u8, fuel: *usize) Error![]const u8 {
+    if (base < 2 or base > 36) return error.BigIntRangeError;
+    if (base == 10) return format(value, buffer, fuel);
+    try debit(fuel, value.limbs.len * value.limbs.len + 1);
+    if (buffer.len < value.sizeInBaseUpperBound(base)) return error.StringLimit;
+    var work: [integer.calcToStringLimbsBufferLen(value_limbs, 36)]Limb = undefined;
+    return buffer[0..value.toString(buffer, base, .lower, &work)];
+}
+
 pub fn compareNumber(value: integer.Const, number: f64) ?std.math.Order {
     if (std.math.isNan(number)) return null;
     if (std.math.isInf(number)) return if (number > 0) .lt else .gt;

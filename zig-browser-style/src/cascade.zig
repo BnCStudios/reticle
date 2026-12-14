@@ -115,7 +115,7 @@ pub const FlexDirection = Flex.Direction;
 pub const FlexWrap = Flex.Wrap;
 pub const JustifyContent = Flex.Justify;
 pub const AlignItems = Flex.Align;
-pub const JustifyItems = enum { normal, stretch, start, center };
+pub const JustifyItems = enum { normal, stretch, start, center, end };
 pub const AlignSelf = Flex.SelfAlignment;
 pub const FlexBasis = Flex.Basis;
 pub const WhiteSpace = enum { normal, nowrap, pre, pre_wrap, pre_line, break_spaces };
@@ -4832,7 +4832,7 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         else
             .{ .px = try signedPixels(value) },
         Stack => if (std.ascii.eqlIgnoreCase(value, "auto")) .auto else .{ .level = std.fmt.parseInt(i32, value, 10) catch return error.UnsupportedValue },
-        JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start }, .{ "center", .center } }),
+        JustifyItems => try keyword(value, JustifyItems, &.{ .{ "normal", .normal }, .{ "stretch", .stretch }, .{ "start", .start }, .{ "center", .center }, .{ "end", .end } }),
         Isolation => try keyword(value, Isolation, &.{ .{ "auto", .auto }, .{ "isolate", .isolate } }),
         MixBlendMode => try keyword(value, MixBlendMode, &.{ .{ "normal", .normal }, .{ "multiply", .multiply }, .{ "luminosity", .luminosity } }),
         Display => try renderDisplay(value),

@@ -17,6 +17,7 @@ const date_iso = @import("date_iso.zig");
 const array_like_index = @import("array_like_index.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
+const bigint_intrinsic = @import("bigint_intrinsic.zig");
 const wrapper_intrinsics = @import("wrapper_intrinsics.zig");
 const byte_base64 = @import("byte_base64.zig");
 const byte_hex = @import("byte_hex.zig");
@@ -154,6 +155,7 @@ pub const CallableRef = struct {
     const byte_native_base: u16 = 0xeb00;
     const date_native_base: u16 = 0xec00;
     const regexp_native_base: u16 = 0xed00;
+    const bigint_native_base: u16 = 0xee00;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -434,6 +436,8 @@ pub const State = struct {
     items: [max_bindings]Binding = undefined,
     len: usize = 0,
     bigints: bigint_core.Store = .{},
+    bigint_prototype: ?heap.Ref = null,
+    bigint_functions: [@typeInfo(bigint_intrinsic.Op).@"enum".field_names.len]?heap.Ref = @splat(null),
     objects: heap.Store(Value) = .{},
     callable_epoch: u64 = 0,
     symbols: [max_symbols]SymbolRecord = undefined,
@@ -3009,6 +3013,11 @@ const Parser = struct {
     }
 
     fn functionOwnValue(self: *Parser, ref: CallableRef, key: heap.Key, receiver: Value, materialize: bool) Error!?Value {
+        if (ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base)) |op| {
+            const owner = try self.bigIntFunctionOwner(op);
+            const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
+            return try self.concatReadCallableSpreadDescriptor(own, receiver);
+        }
         if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
             const owner = try self.regexpFunctionOwner(op);
             const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
@@ -3142,6 +3151,7 @@ const Parser = struct {
     }
 
     fn nativeFunctionSourceName(ref: CallableRef) ?[]const u8 {
+        if (ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base)) |op| return op.name();
         if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| return op.name();
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return op.functionName();
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| {
@@ -3213,6 +3223,8 @@ const Parser = struct {
     }
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        if (callable.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null)
+            return self.raiseNativeException(.TypeError);
         if (callable.methodAs(ReflectOperation, CallableRef.reflect_native_base) != null)
             return self.raiseNativeException(.TypeError);
         if (callable.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
@@ -3816,6 +3828,10 @@ const Parser = struct {
             try self.charge(true);
             return self.staticCall(native, receiver, args);
         }
+        if (ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base)) |op| {
+            try self.charge(true);
+            return self.bigIntInvoke(op, receiver, args);
+        }
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |native| {
             try self.charge(true);
             return self.mathIntrinsic(native, args);
@@ -4223,6 +4239,7 @@ const Parser = struct {
         if (!self.parser_dom_syntax) {
             if (std.mem.eql(u8, name, "Number")) return staticCallable(.Number);
             if (std.mem.eql(u8, name, "Boolean")) return staticCallable(.Boolean);
+            if (std.mem.eql(u8, name, "BigInt")) return bigIntCallable(.ctor);
         }
         if (std.mem.eql(u8, name, "Date")) return dateCallable(.Date);
         if (self.regexp_syntax and std.mem.eql(u8, name, "RegExp")) return regexpCallable(.ctor);
@@ -4471,7 +4488,8 @@ const Parser = struct {
         if (self.findBinding(tok.bytes) != null or numberConstant(tok.bytes) != null) return null;
         const root = tok.bytes;
         if (std.mem.eql(u8, root, "Reflect") or std.mem.eql(u8, root, "Math") or std.mem.eql(u8, root, "JSON") or
-            globalStaticMember(root) != null or (std.mem.eql(u8, root, "Function") and !self.parser_dom_syntax)) return null;
+            globalStaticMember(root) != null or (!self.parser_dom_syntax and
+                (std.mem.eql(u8, root, "Function") or std.mem.eql(u8, root, "BigInt")))) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null or byteGlobal(root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
         is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "Date") or std.mem.eql(u8, root, "DisposableStack") or
@@ -4845,6 +4863,121 @@ const Parser = struct {
         return .{ .number = if (prefix_form) after else before };
     }
 
+    fn bigIntCallable(op: bigint_intrinsic.Op) Value {
+        return .{ .callable = CallableRef.method(bigint_intrinsic.Op, op, CallableRef.bigint_native_base) };
+    }
+
+    fn bigIntPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.bigint_prototype) |known| return known;
+        const owner = try self.state.objects.create(.ordinary);
+        try self.state.objects.setPrototype(owner, .{ .object = try self.prototypeRoot(.ordinary) });
+        try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii("constructor"), bigIntCallable(.ctor));
+        inline for ([_]bigint_intrinsic.Op{ .toLocaleString, .toString, .valueOf }) |op|
+            try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii(op.name()), bigIntCallable(op));
+        try self.defineObjectTag(owner, "BigInt");
+        self.state.bigint_prototype = owner;
+        return owner;
+    }
+
+    fn bigIntFunctionOwner(self: *Parser, op: bigint_intrinsic.Op) Error!heap.Ref {
+        const slot = &self.state.bigint_functions[@backingInt(op)];
+        if (slot.*) |known| return known;
+        const owner = try self.nativeFunctionProperties(slot, op.name(), op.arity());
+        if (op == .ctor) {
+            try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = try self.bigIntPrototype() } });
+            inline for ([_]bigint_intrinsic.Op{ .asUintN, .asIntN }) |method|
+                try self.state.objects.seedIntrinsic(owner, try heap.Key.fromAscii(method.name()), bigIntCallable(method));
+        }
+        return owner;
+    }
+
+    fn bigIntNumberHint(self: *Parser, value: Value) Error!Value {
+        if (value == .object) {
+            // ToPrimitive observes @@toPrimitive first and exactly once.
+            if (try self.symbolPrimitiveOverride(value, "number")) |primitive| return primitive;
+            // The admitted ordinary Array prototype lives above an
+            // already materialized Object prototype. Initialize the real
+            // edge before ordinary lookup, preserving overrides/receivers.
+            if (self.state.array_prototype == null and (try self.actualPrototypeRoots(value.object)).array)
+                _ = try self.prototypeRoot(.array);
+            return self.ordinaryPrimitiveWithoutSymbol(value, .number);
+        }
+        if (value != .callable) return value;
+        const hook = try self.ordinaryCallableMember(value.callable, .{ .symbol = @backingInt(SymbolName.toPrimitive) }, false);
+        if (hook != .undefined and hook != .null) {
+            if (hook != .callable) return self.raiseNative(.TypeError);
+            const result = try self.callFunction(hook.callable, &.{.{ .string = try String.init("number") }}, value);
+            if (result == .object or result == .callable) return self.raiseNative(.TypeError);
+            return result;
+        }
+        for ([_][]const u8{ "valueOf", "toString" }) |member| {
+            const method = try self.ordinaryCallableMember(value.callable, try heap.Key.fromAscii(member), false);
+            if (method != .callable) continue;
+            const result = try self.callFunction(method.callable, &.{}, value);
+            if (result != .object and result != .callable) return result;
+        }
+        return self.raiseNative(.TypeError);
+    }
+
+    fn bigIntPrimitiveNumber(self: *Parser, value: Value) Error!f64 {
+        if (value == .bigint or value == .symbol) return self.raiseNativeException(.TypeError);
+        return toNumber(value);
+    }
+
+    fn bigIntFromPrimitive(self: *Parser, value: Value, allow_number: bool) Error!bigint_core.Ref {
+        switch (value) {
+            .bigint => |ref| return ref,
+            .number => |number| {
+                if (!allow_number) return self.raiseNativeException(.TypeError);
+                return bigint_core.fromNumber(&self.state.bigints, number) catch |err| return switch (err) {
+                    error.BigIntRangeError => self.raiseNativeException(.RangeError),
+                    else => |other| other,
+                };
+            },
+            .boolean => |flag| return bigint_core.fromNumber(&self.state.bigints, if (flag) 1 else 0),
+            .string => |text| return (try self.stringBigInt(text.slice())) orelse return self.raiseNativeException(.SyntaxError),
+            else => return self.raiseNativeException(.TypeError),
+        }
+    }
+
+    fn bigIntReceiver(self: *Parser, receiver: Value) Error!bigint_core.Ref {
+        const value = if (receiver == .object)
+            (try self.state.objects.boxedPrimitive(receiver.object)) orelse return self.raiseNativeException(.TypeError)
+        else
+            receiver;
+        return if (value == .bigint) value.bigint else self.raiseNativeException(.TypeError);
+    }
+
+    noinline fn bigIntInvoke(self: *Parser, op: bigint_intrinsic.Op, receiver: Value, args: []const Value) Error!Value {
+        if (self.parser_dom_syntax) return error.HostRejected;
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        switch (op) {
+            .ctor => return .{ .bigint = try self.bigIntFromPrimitive(try self.bigIntNumberHint(first), true) },
+            .asIntN, .asUintN => {
+                // ToIndex precedes ToBigInt, even when wrapping at width zero.
+                // The second conversion is not invoked on a first-step error.
+                const width = bigint_intrinsic.index(try self.bigIntPrimitiveNumber(try self.bigIntNumberHint(first))) orelse
+                    return self.raiseNative(.RangeError);
+                const second: Value = if (args.len > 1) args[1] else .undefined;
+                const ref = try self.bigIntFromPrimitive(try self.bigIntNumberHint(second), false);
+                return .{ .bigint = try bigint_core.wrap(&self.state.bigints, try self.state.bigints.get(ref), width, op == .asIntN, &self.budget) };
+            },
+            .valueOf => return .{ .bigint = try self.bigIntReceiver(receiver) },
+            .toString => {
+                const ref = try self.bigIntReceiver(receiver);
+                const base: u8 = if (first == .undefined) 10 else bigint_intrinsic.radix(
+                    try self.bigIntPrimitiveNumber(try self.bigIntNumberHint(first)),
+                ) orelse return self.raiseNative(.RangeError);
+                var bytes: [bigint_core.max_bits + 2]u8 = undefined;
+                return .{ .string = try String.init(try bigint_core.formatRadix(try self.state.bigints.get(ref), base, &bytes, &self.budget)) };
+            },
+            .toLocaleString => {
+                _ = try self.bigIntReceiver(receiver);
+                return error.UnsupportedSyntax; // Intl/locale formatting has no implementation in this VM.
+            },
+        }
+    }
+
     fn literalBigInt(self: *Parser, bytes: []const u8) Error!bigint_core.Ref {
         const digits = bytes[0 .. bytes.len - 1];
         if (digits.len >= 2 and digits[0] == '0') {
@@ -5206,6 +5339,8 @@ const Parser = struct {
     fn boxPrimitive(self: *Parser, primitive: Value) Error!heap.Ref {
         const box = try self.state.objects.createBox(primitive);
         if (primitive == .symbol) try self.state.objects.setPrototype(box, .{ .object = try self.symbolPrototype() });
+        if (primitive == .bigint and !self.parser_dom_syntax)
+            try self.state.objects.setPrototype(box, .{ .object = try self.bigIntPrototype() });
         return box;
     }
 
@@ -5327,7 +5462,8 @@ const Parser = struct {
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
             std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Number") or std.mem.eql(u8, name, "Boolean") or
             std.mem.eql(u8, name, "Date") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack") or
-            std.mem.eql(u8, name, "Reflect") or (self.regexp_syntax and std.mem.eql(u8, name, "RegExp"))))
+            std.mem.eql(u8, name, "Reflect") or (!self.parser_dom_syntax and std.mem.eql(u8, name, "BigInt")) or
+            (self.regexp_syntax and std.mem.eql(u8, name, "RegExp"))))
         {
             return self.constructMember(name, active);
         }
@@ -5398,6 +5534,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Boolean")) break :blk staticCallable(.Boolean);
             if (std.mem.eql(u8, name, "Date")) break :blk dateCallable(.Date);
             if (std.mem.eql(u8, name, "Reflect")) break :blk try self.reflectNamespace();
+            if (!self.parser_dom_syntax and std.mem.eql(u8, name, "BigInt")) break :blk bigIntCallable(.ctor);
             if (self.regexp_syntax and std.mem.eql(u8, name, "RegExp")) break :blk regexpCallable(.ctor);
             if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
             if (std.mem.eql(u8, name, "DisposableStack")) break :blk disposalCallable(.ctor);
@@ -5409,7 +5546,8 @@ const Parser = struct {
             if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
             if (target == .callable and (wrapperConstructorOp(target.callable) != null or
                 target.callable.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date or
-                target.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null))
+                target.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or
+                target.callable.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null))
             {
                 target = try self.ordinaryCallableMember(target.callable, member, true);
                 continue;
@@ -7434,7 +7572,7 @@ const Parser = struct {
     fn jsString(self: *Parser, value: Value) Error!String {
         if (value == .object) {
             const boxed = try self.state.objects.boxedPrimitive(value.object);
-            if (boxed != null and boxed.? == .symbol)
+            if (boxed != null and (boxed.? == .symbol or (boxed.? == .bigint and !self.parser_dom_syntax)))
                 return self.jsString(try self.hostedOrdinaryPrimitive(value, .string));
             if (boxed != null and (boxed.? == .number or boxed.? == .boolean or boxed.? == .string))
                 return (try self.boxedCoercion(value, .string)).string;
@@ -7478,7 +7616,9 @@ const Parser = struct {
         const roots = try self.actualPrototypeRoots(ref);
         const boxed = try self.state.objects.boxedPrimitive(ref);
         const virtual_box = if (boxed) |primitive|
-            if ((primitive == .number or primitive == .boolean or primitive == .string) and
+            if (primitive == .bigint and !self.parser_dom_syntax and
+                (try self.state.objects.prototype(ref)) != .standard) null
+            else if ((primitive == .number or primitive == .boolean or primitive == .string) and
                 (self.observedWrapperPrototype(primitive) != null or
                     (try self.state.objects.prototype(ref)) != .standard)) null else primitive
         else
@@ -8333,10 +8473,11 @@ const Parser = struct {
     }
 
     fn observableObjectTag(self: *Parser, receiver: Value) Error!Value {
-        // BigInt's prototype is not admitted in this slice. The unchanged
-        // standard edge still has its unobservable intrinsic data tag;
-        // a boxed BigInt with an explicit prototype sees that chain instead.
-        if (receiver == .bigint) return .{ .string = try String.init("BigInt") };
+        if (receiver == .bigint) {
+            if (!self.parser_dom_syntax) if (self.state.bigint_prototype) |proto|
+                return self.storedObjectTag(proto, receiver);
+            return .{ .string = try String.init("BigInt") };
+        }
         if (receiver == .object) {
             if (self.domBrand(receiver.object) != null) {
                 // Keep the existing DOM guard/lookup surface. Ordinary ECMAScript
@@ -9192,7 +9333,8 @@ const Parser = struct {
     }
 
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
-        return (if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| op != .ctor else false) or
+        return ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null or
+            (if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| op != .ctor else false) or
             (if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| !op.isConstructor() else false) or
             (if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| op != .ctor else false) or
             ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
@@ -9228,6 +9370,7 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base)) |op| return try self.bigIntFunctionOwner(op);
         if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| return try self.regexpFunctionOwner(op);
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return try self.byteFunctionOwner(op);
         if (isBoundFunction(ref)) return (try self.boundFunction(ref)).properties;
@@ -10166,7 +10309,8 @@ const Parser = struct {
     /// callables remain outside this ordinary integrity path.
     fn fullyBackedOrdinaryCallable(ref: CallableRef) bool {
         return wrapperConstructorOp(ref) != null or ref.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date or
-            ref.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
+            ref.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or
+            ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
     }
 
     fn objectIntegrity(self: *Parser, value: Value, operation: IntegrityOperation) Error!Value {
@@ -11905,6 +12049,7 @@ const Parser = struct {
                 .{ NumberMember, CallableRef.number_native_base, "number_functions" },
                 .{ date_time.Operation, CallableRef.date_native_base, "date_functions" },
                 .{ RegExpOp, CallableRef.regexp_native_base, "regexp_functions" },
+                .{ bigint_intrinsic.Op, CallableRef.bigint_native_base, "bigint_functions" },
                 .{ BoxedValueOf, CallableRef.boxed_value_native_base, "boxed_value_functions" },
                 .{ uri.Operation, CallableRef.uri_native_base, "uri_functions" },
                 .{ CollectionOp, CallableRef.collection_native_base, "collection_function_properties" },
@@ -12728,6 +12873,20 @@ const Parser = struct {
                 const name = try self.advance();
                 break :blk try optionalPropertyIdentifier(name);
             } else try self.nextPropertyKey(active);
+            if (active and receiver == .bigint and !self.parser_dom_syntax) {
+                const proto = try self.bigIntPrototype();
+                const member = try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = receiver });
+                if (try self.eat(.lparen)) {
+                    var args_buf: [max_args]Value = undefined;
+                    const args = try self.callArgs(&args_buf, true);
+                    if (member != .callable) return self.raiseNative(.TypeError);
+                    receiver = try self.callFunction(member.callable, args, receiver);
+                } else {
+                    this_value = .{ .value = receiver };
+                    receiver = member;
+                }
+                continue;
+            }
             if (active and receiver == .string and self.state.string_prototype != null) {
                 if (try stringOwnDescriptor(receiver.string, key)) |own| {
                     if (try self.eat(.lparen)) {
@@ -12796,6 +12955,7 @@ const Parser = struct {
                 (!self.parser_dom_syntax or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null) and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null or
                     receiver.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or
+                    receiver.callable.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null or
                     receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
                     receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
                     (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
@@ -14518,6 +14678,7 @@ const Parser = struct {
             }
         }
         if (self.findBinding(initial) != null or self.declarations.findFunction(initial) != null) return null;
+        if (!self.parser_dom_syntax and std.mem.eql(u8, initial, "BigInt")) return bigIntCallable(.ctor);
         if (std.mem.eql(u8, initial, "Symbol") and self.tok.kind == .dot) {
             const first = try self.nextPropertyKey(active);
             if (!active) {
@@ -14595,6 +14756,8 @@ const Parser = struct {
                 return self.valuePostfix(symbolIntrinsic(.Symbol), true);
             if (std.mem.eql(u8, initial, "Reflect"))
                 return self.valuePostfix(try self.reflectNamespace(), true);
+            if (!self.parser_dom_syntax and std.mem.eql(u8, initial, "BigInt"))
+                return self.valuePostfix(bigIntCallable(.ctor), true);
             if (std.meta.stringToEnum(CollectionKind, initial)) |kind|
                 return self.valuePostfix(collectionIntrinsic(kind.constructor()), true);
             if (std.mem.eql(u8, initial, "Function") and !self.parser_dom_syntax)
@@ -15565,8 +15728,12 @@ test "width wrapping uses finite ToIndex and primitive ToBigInt semantics" {
             "BigInt.asIntN(5000, -7n) === -7n && BigInt.asUintN(5000, 7n) === 7n",
         null,
     )).boolean);
-    try std.testing.expectError(error.BigIntRangeError, state.run("BigInt.asUintN(-1, 0n)", null));
-    try std.testing.expectError(error.BigIntTypeError, state.run("BigInt.asIntN(8, 3)", null));
+    try std.testing.expect((try state.run(
+        "let range = false; let type = false; " ++
+            "try { BigInt.asUintN(-1, 0n); } catch (e) { range = e instanceof RangeError; } " ++
+            "try { BigInt.asIntN(8, 3); } catch (e) { type = e instanceof TypeError; } range && type;",
+        null,
+    )).boolean);
     try std.testing.expectError(error.BigIntLimit, state.run("BigInt.asUintN(5000, -7n)", null));
 }
 
@@ -18275,4 +18442,9 @@ test "RegExpVm a committed literal retains its owned matcher across source lifet
     const next = "let r = carried.exec('WORD'); r[0]==='WORD' && r[1]==='WORD' && r.index===0;";
     const result = try state.run(next, null);
     try std.testing.expect(result == .boolean and result.boolean);
+}
+
+test {
+    _ = @import("bigint_intrinsic.zig");
+    _ = @import("bigint_intrinsic_cases.zig");
 }
