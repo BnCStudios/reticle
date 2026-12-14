@@ -2013,7 +2013,7 @@ pub const Program = struct {
             const work = try scratch_allocator.create(InlineDeclarationScratch);
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
-            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline(), false);
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline(), false, .{});
             // Inline values need the same generation-scoped frame consumer;
             // they cannot individually introduce a feature outside that scope.
             if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
@@ -2036,7 +2036,7 @@ pub const Program = struct {
             const work = try scratch_allocator.create(InlineDeclarationScratch);
             defer scratch_allocator.destroy(work);
             const compact: ?[]vars.Input = if (element.archive_attribute_budget) &work.compact_custom else null;
-            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline(), scope == .explicit_wide_foreground);
+            try parseDeclarationsIntoFor(&work.declarations, raw, compact, false, max_compact_ordinary_declarations, false, false, self.declaration_policy.forInline(), scope == .explicit_wide_foreground, .{});
             // Inline values need the same generation-scoped frame consumer;
             // they cannot individually introduce a feature outside that scope.
             if (work.declarations.has_scrollbar_appearance and !self.has_scrollbar_appearance)
@@ -7471,8 +7471,12 @@ fn parseScopedSynthesis(declarations: *Declarations, name: []const u8, value: []
 }
 
 fn parseDeclarationsWithStorageFor(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) ParseError!Declarations {
+    return parseDeclarationsWithValueAuthority(body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy, .{});
+}
+
+fn parseDeclarationsWithValueAuthority(body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy, value_authority: CaptureValueAuthority) ParseError!Declarations {
     var declarations: Declarations = undefined;
-    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy, false);
+    try parseDeclarationsIntoFor(&declarations, body, custom_storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy, false, value_authority);
     return declarations;
 }
 
@@ -8115,7 +8119,7 @@ noinline fn parseOrdinaryLonghand(declarations: *Declarations, name: []const u8,
     if (!matched) return error.UnsupportedProperty;
 }
 
-noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy, retain_qualified_lab: bool) ParseError!void {
+noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const u8, custom_storage: ?[]vars.Input, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy, retain_qualified_lab: bool, value_authority: CaptureValueAuthority) ParseError!void {
     // Compile-time work for the fixed property table; runtime declaration caps are unchanged.
     @setEvalBranchQuota(24000);
     declarations.* = .{};
@@ -8270,12 +8274,14 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
         const scrollbar = std.ascii.eqlIgnoreCase(name, "scrollbar-width") or std.ascii.eqlIgnoreCase(name, "scrollbar-gutter") or
             std.ascii.eqlIgnoreCase(name, "scrollbar-color");
-        if ((std.ascii.eqlIgnoreCase(name, "scale") or std.ascii.eqlIgnoreCase(name, "touch-action") or scrollbar) and
-            policy != .capture_passive_block_fit)
+        const author_scale = std.ascii.eqlIgnoreCase(name, "scale");
+        if ((std.ascii.eqlIgnoreCase(name, "touch-action") or scrollbar) and policy != .capture_passive_block_fit)
+            return error.UnsupportedProperty;
+        if (author_scale and !value_authority.independent_scale and policy != .capture_passive_block_fit)
             return error.UnsupportedProperty;
         if (scrollbar) declarations.has_scrollbar_appearance = true;
         if (std.ascii.eqlIgnoreCase(name, "touch-action")) declarations.has_touch_action = true;
-        if (std.ascii.eqlIgnoreCase(name, "scale")) declarations.has_author_scale = true;
+        if (author_scale) declarations.has_author_scale = true;
         if ((policy == .capture_passive_block_fit or policy.independentFitHeight()) and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
             std.ascii.eqlIgnoreCase(value, "fit-content"))
         {
@@ -8305,10 +8311,10 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
 }
 
 fn parseCompactDeclarations(body: []const u8, arena: std.mem.Allocator) (ParseError || error{OutOfMemory})!Declarations {
-    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false, .legacy);
+    return parseCompactDeclarationsFor(body, arena, false, max_compact_ordinary_declarations, false, false, .legacy, .{});
 }
 
-fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy) (ParseError || error{OutOfMemory})!Declarations {
+fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, containers: bool, ordinary_limit: usize, standard_adjust: bool, first_frame_transitions: bool, policy: DeclarationPolicy, value_authority: CaptureValueAuthority) (ParseError || error{OutOfMemory})!Declarations {
     var entries: DeclarationEntries = .{ .rest = body };
     var custom_count: usize = 0;
     var ordinary_count: usize = 0;
@@ -8328,7 +8334,7 @@ fn parseCompactDeclarationsFor(body: []const u8, arena: std.mem.Allocator, conta
     }
     const storage = try arena.alloc(vars.Input, custom_count);
     errdefer arena.free(storage);
-    return parseDeclarationsWithStorageFor(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy);
+    return parseDeclarationsWithValueAuthority(body, storage, containers, ordinary_limit, standard_adjust, first_frame_transitions, policy, value_authority);
 }
 
 fn betweenRules(source: []const u8) ParseError![]const u8 {
@@ -8681,6 +8687,16 @@ fn independentDeclarationPolicy(profile: SourceProfile) DeclarationPolicy {
 /// unrelated declaration, mask, history, or selector-family profiles.
 pub const CaptureSelectorAuthority = NativeInputParts.LinkedSelectorAuthority;
 
+/// Independent stylesheet value retention. This never appoints a
+/// selector, transformed paint, hit-test or containing-block owner.
+pub const CaptureValueAuthority = packed struct {
+    independent_scale: bool = false,
+
+    pub fn validFor(self: CaptureValueAuthority, profile: SourceProfile) bool {
+        return !self.independent_scale or (profile.certifiedLinked() and profile.linkedContainers() and !profile.nativeInputParts());
+    }
+};
+
 /// Build into caller-owned scratch. On failure this scratch must be discarded.
 /// Linked input must have been admitted by the caller under a separate
 /// transport capability. Rule, selector and value limits are identical.
@@ -8691,7 +8707,11 @@ pub fn parseInto(source: []const u8, profile: SourceProfile, program: *Program) 
 /// The caller binds this authority to the actual immutable connected
 /// input inventory. No generation/rendering API accepts an active part.
 pub fn parseIntoWithSelectorAuthority(source: []const u8, profile: SourceProfile, program: *Program, authority: CaptureSelectorAuthority) ParseError!void {
-    parseIntoPolicy(source, profile, program, null, null, null, authority) catch |err| switch (err) {
+    return parseIntoWithCaptureAuthorities(source, profile, program, authority, .{});
+}
+
+pub fn parseIntoWithCaptureAuthorities(source: []const u8, profile: SourceProfile, program: *Program, selector_authority: CaptureSelectorAuthority, value_authority: CaptureValueAuthority) ParseError!void {
+    parseIntoPolicy(source, profile, program, null, null, null, selector_authority, value_authority) catch |err| switch (err) {
         error.OutOfMemory => unreachable,
         else => |known| return known,
     };
@@ -8703,13 +8723,19 @@ pub fn parseCompactInto(source: []const u8, profile: SourceProfile, program: *Pr
 }
 
 pub fn parseCompactIntoWithSelectorAuthority(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena, null, null, authority);
+    return parseCompactIntoWithCaptureAuthorities(source, profile, program, arena, authority, .{});
+}
+
+/// The supported declaration choice is the same for compact and full
+/// author rules; selector authority remains an independent argument.
+pub fn parseCompactIntoWithCaptureAuthorities(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, selector_authority: CaptureSelectorAuthority, value_authority: CaptureValueAuthority) (ParseError || error{OutOfMemory})!void {
+    return parseIntoPolicy(source, profile, program, arena, null, null, selector_authority, value_authority);
 }
 
 /// Mark offsets refer to exact retained rule beginnings in certified bytes.
 /// A non-null empty list still distinguishes a source with declared layers.
 pub fn parseCompactLayeredInto(source: []const u8, profile: SourceProfile, program: *Program, arena: std.mem.Allocator, marks: []const RuleLayer) (ParseError || error{OutOfMemory})!void {
-    return parseIntoPolicy(source, profile, program, arena, marks, null, .{});
+    return parseIntoPolicy(source, profile, program, arena, marks, null, .{}, .{});
 }
 
 /// A caller that has certified exact linked bytes and complete static
@@ -8752,7 +8778,7 @@ pub fn parseMeasuredCertifiedCaptureFor(source: []const u8, program: *Program, a
 pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: ExactArchiveCapacity) (ParseError || error{OutOfMemory})!void {
     if (!profile.isTimelineFreeArchive() or source.len > max_linked_source) return error.SourceLimit;
     try measured.validate();
-    try parseCaptureWithCapacity(source, program, arena, marks, profile, measured, true, .{});
+    try parseCaptureWithCapacity(source, program, arena, marks, profile, measured, true, .{}, .{});
     program.sparse_invalid_registration_defaults = true;
 }
 
@@ -8762,19 +8788,23 @@ pub fn parseExactInitialArchiveCapture(source: []const u8, program: *Program, ar
 pub fn parseMeasuredQuietLinkedCapture(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, measured: ExactArchiveCapacity) (ParseError || error{OutOfMemory})!void {
     if (source.len > max_linked_source) return error.SourceLimit;
     try measured.validate();
-    try parseCaptureWithCapacity(source, program, arena, marks, .linked, measured, true, .{});
+    try parseCaptureWithCapacity(source, program, arena, marks, .linked, measured, true, .{}, .{});
 }
 
 pub fn parseCertifiedCaptureWithSelectorAuthority(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
+    return parseCertifiedCaptureWithCaptureAuthorities(source, program, arena, marks, profile, measured, authority, .{});
+}
+
+pub fn parseCertifiedCaptureWithCaptureAuthorities(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, measured: bool, selector_authority: CaptureSelectorAuthority, value_authority: CaptureValueAuthority) (ParseError || error{OutOfMemory})!void {
     if (!profile.certifiedLinked() or source.len > max_linked_source) return error.SourceLimit;
     try parseCaptureWithCapacity(source, program, arena, marks, profile, .{
         .rules = if (measured) try archiveCaptureRuleCount(source) else max_captured_rules,
         .selectors = max_captured_selectors,
         .compounds = max_captured_parts,
-    }, false, authority);
+    }, false, selector_authority, value_authority);
 }
 
-fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, capacity: ExactArchiveCapacity, require_exact: bool, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
+fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.mem.Allocator, marks: ?[]const RuleLayer, profile: SourceProfile, capacity: ExactArchiveCapacity, require_exact: bool, authority: CaptureSelectorAuthority, values: CaptureValueAuthority) (ParseError || error{OutOfMemory})!void {
     const rules = try arena.alloc(Rule, capacity.rules);
     errdefer arena.free(rules);
     const selectors = try arena.alloc(Selector, capacity.selectors);
@@ -8787,15 +8817,16 @@ fn parseCaptureWithCapacity(source: []const u8, program: *Program, arena: std.me
         .rules = rules,
         .selectors = selectors,
         .parts = parts,
-    }, authority);
+    }, authority, values);
     if (require_exact and (program.count != capacity.rules or program.selectors_count != capacity.selectors or
         program.parts_count != capacity.compounds)) return error.InvalidSyntax;
 }
 
-fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore, authority: CaptureSelectorAuthority) (ParseError || error{OutOfMemory})!void {
+fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program, compact_arena: ?std.mem.Allocator, marks: ?[]const RuleLayer, captured: ?CapturedStore, authority: CaptureSelectorAuthority, values: CaptureValueAuthority) (ParseError || error{OutOfMemory})!void {
     const byte_limit: usize = if (profile == .linked or profile.certifiedLinked()) max_linked_source else max_source;
     if (source.len > byte_limit) return error.SourceLimit;
     if (authority.any() and (!profile.linkedContainers() or profile.nativeInputParts())) return error.UnsupportedSelector;
+    if (!values.validFor(profile)) return error.UnsupportedProperty;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
     program.declaration_policy = if (profile == .initial_size_containment)
@@ -8867,8 +8898,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         };
         const containers = profile == .container_inline or profile.linkedContainers();
         const ordinary_limit: usize = if (profile.certifiedLinked()) max_certified_ordinary_declarations else max_compact_ordinary_declarations;
-        const declarations = parseDeclarationsWithStorageFor(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) catch |err| switch (err) {
-            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) else return err,
+        const declarations = parseDeclarationsWithValueAuthority(body, null, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy, values) catch |err| switch (err) {
+            error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy, values) else return err,
             else => return err,
         };
         if (profile == .recovered_size_and_boxless and declarations.style.display == .contents) {
@@ -13179,4 +13210,38 @@ test "recovered boxless profile isolates literal DIV display from containment an
     try std.testing.expectError(error.UnsupportedSelector, parseInto("div::before{display:contents}", .recovered_size_and_boxless, sheet));
     try std.testing.expectError(error.UnsupportedProperty, parseInto("div{scale:1}", .recovered_size_and_boxless, sheet));
     try std.testing.expectError(error.UnsupportedProperty, parseInto("div{touch-action:none}", .recovered_size_and_boxless, sheet));
+}
+
+
+test "independent linked scale retains exact variable winners without otherwise escalating its profile" {
+    const a = std.testing.allocator;
+    const sheet = try a.create(Program);
+    defer a.destroy(sheet);
+    const profile: SourceProfile = .container_certified_linked_shape_file_list_display_fit;
+    const scaled = ".scaled{--main-x:50%;--main-y:125%;scale:var(--main-x) var(--main-y)}";
+    try std.testing.expectError(error.UnsupportedProperty, parseInto(scaled, profile, sheet));
+    try std.testing.expectError(error.UnsupportedProperty, parseIntoWithCaptureAuthorities(scaled, .inline_only, sheet, .{}, .{ .independent_scale = true }));
+    for ([_][]const u8{ "div{touch-action:none}", "div{scrollbar-width:thin}" }) |held|
+        try std.testing.expectError(error.UnsupportedProperty,
+            parseIntoWithCaptureAuthorities(held, profile, sheet, .{}, .{ .independent_scale = true }));
+    try parseIntoWithCaptureAuthorities(scaled ++ ".identity{scale:var(--identity,100%)}" ++
+        ".empty{scale:3;scale:var(--unavailable)}.invalid{--wrong:4px;scale:3;scale:var(--wrong)}" ++
+        ".negative{scale:var(--reflection,-50%) 2}.depth{scale:50% 50% 125%}", profile, sheet, .{}, .{ .independent_scale = true });
+    try std.testing.expect(sheet.has_author_scale);
+    const cases = [_]struct { class: []const u8, expected: ?[3]f64 }{
+        .{ .class = "scaled", .expected = .{ 0.5, 1.25, 1 } },
+        .{ .class = "identity", .expected = .{ 1, 1, 1 } },
+        .{ .class = "empty", .expected = null },
+        .{ .class = "invalid", .expected = null },
+        .{ .class = "negative", .expected = .{ -0.5, 2, 1 } },
+        .{ .class = "depth", .expected = .{ 0.5, 0.5, 1.25 } },
+    };
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    for (cases) |case| {
+        const computed = try sheet.computeResolved(.{ .tag = "div", .classes = &.{case.class} }, &.{}, null, .{}, arena.allocator());
+        const actual = computed.style.scale orelse return error.TestExpectedEqual;
+        const expected: cssom_values.ScaleFactors = if (case.expected) |ratios| .{ .ratios = ratios } else .none;
+        try std.testing.expectEqualDeep(expected, actual);
+    }
 }

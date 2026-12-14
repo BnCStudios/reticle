@@ -998,6 +998,11 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                         button_rule.rule.index, button_rule.rule.offset, std.fmt.bytesToHex(button_rule.source_sha256, .lower),
                     }) catch {};
                 }
+                if (receipt.first_independent_scale_value) |scale_decl| {
+                    diagnostics.print("CSS retained independent scale value: normalized rule {d}, byte {d}, sha256 {s}; transformed paint unproved\n", .{
+                        scale_decl.rule.index, scale_decl.rule.offset, std.fmt.bytesToHex(scale_decl.source_sha256, .lower),
+                    }) catch {};
+                }
                 if (receipt.first_independent_list_display) |list_decl| {
                     diagnostics.print("CSS retained independent display:list-item: normalized rule {d}, byte {d}, sha256 {s}; used marker is separate\n", .{
                         list_decl.rule.index, list_decl.rule.offset, std.fmt.bytesToHex(list_decl.source_sha256, .lower),

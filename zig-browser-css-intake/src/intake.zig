@@ -8124,6 +8124,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         !prefs.recovered_parser_live_dom and prefs.owned_link_revision == null and !prefs.plain_root_programmatic and
         !prefs.plain_root_wheel and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null;
     const certified_capture_profile = if (supports_independent_fit_height) ordinary_capture_profile.withIndependentFitHeight() else ordinary_capture_profile;
+    // Retain an individual author scale only on an independently verified
+    // linked stylesheet. This permission does not admit inline declarations,
+    // appoint a paint group or relax the real source/hit/publication guards.
+    const value_authority: cascade.CaptureValueAuthority = .{
+        .independent_scale = authenticated_archive and supports_owned_principal_list and wide_capture_lists and
+            certified_capture_profile.linkedContainers() and !certified_capture_profile.nativeInputParts() and
+            !prefs.recovered_parser_live_dom and prefs.owned_link_revision == null and !prefs.plain_root_programmatic and
+            !prefs.plain_root_wheel and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null,
+    };
     const selector_authority: cascade.CaptureSelectorAuthority = census: {
         if (!supports_owned_principal_list or !wide_capture_lists or !certified_capture_profile.linkedContainers() or
             certified_capture_profile.nativeInputParts() or prefs.recovered_parser_live_dom or
@@ -8221,7 +8230,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         const bound_html_state = fixed_stock_interaction and fixed_capture_attributes and
             !prefs.recovered_static_html and !prefs.recovered_static_xhtml and source.len <= 128 * 1024 and
             std.unicode.utf8ValidateSlice(source) and std.mem.indexOfScalar(u8, source, 0) == null;
-        break :proof try certified.projectLayeredWithSelectorAuthority(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
+        break :proof try certified.projectLayeredWithCaptureAuthorities(proof_allocator, allocator, css[0..css_len], styles[0..count], .{
             .ctx = &selector_index,
             .contains = Presence.contains,
             .containsExactAttribute = Presence.containsExactAttribute,
@@ -8298,7 +8307,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, linked_offsets, if (mask_cascade_owned)
             .integral_svg_mask
         else
-            recovered_declarations orelse (if (wide_capture_lists) certified_capture_profile else .linked), mask_binding, selector_authority);
+            recovered_declarations orelse (if (wide_capture_lists) certified_capture_profile else .linked), mask_binding, selector_authority, value_authority);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -8364,9 +8373,9 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     else if (exact_initial_archive) |capacity|
         try cascade.parseExactInitialArchiveCapture(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, capacity)
     else if (measured_capture_rules or measured_managed_linked_rules)
-        try cascade.parseCertifiedCaptureWithSelectorAuthority(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, true, selector_authority)
+        try cascade.parseCertifiedCaptureWithCaptureAuthorities(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, true, selector_authority, value_authority)
     else if (wide_capture_lists)
-        try cascade.parseCertifiedCaptureWithSelectorAuthority(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, false, selector_authority)
+        try cascade.parseCertifiedCaptureWithCaptureAuthorities(compiler_source, sheet, proof_storage.allocator(), if (layer_plan.count != 0) layered_proof.out[0..layered_proof.written] else null, certified_capture_profile, false, selector_authority, value_authority)
     else if (receipt != null and layer_plan.count != 0)
         try cascade.parseCompactLayeredInto(compiler_source, source_profile, sheet, proof_storage.allocator(), layered_proof.out[0..layered_proof.written])
     else if (receipt != null)

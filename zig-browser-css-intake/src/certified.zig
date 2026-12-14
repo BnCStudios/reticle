@@ -60,6 +60,7 @@ pub const Receipt = struct {
     first_independent_inactive_file_selector: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_dormant_search_decoration: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_list_display: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    first_independent_scale_value: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_ordinary_button_type_where: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     dormant_temporal_reset_count: usize = 0,
     /// Preserve distinct identities and repeats in normalized source order.
@@ -97,7 +98,12 @@ pub const Receipt = struct {
         return self.dormant_temporal_resets[0..@min(self.dormant_temporal_reset_count, self.dormant_temporal_resets.len)];
     }
 
-    fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace) void {
+    fn recordRetained(self: *Receipt, parsed: *const cascade.Program, scope: cascade.SourceProfile, raw_rule: []const u8, source_trace: Trace, values: cascade.CaptureValueAuthority) void {
+        if (values.independent_scale and parsed.has_author_scale and self.first_independent_scale_value == null) {
+            var sha: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &sha, .{});
+            self.first_independent_scale_value = .{ .rule = source_trace, .source_sha256 = sha };
+        }
         std.debug.assert(parsed.count == 1);
         self.rules_admitted += 1;
         self.retained_selectors += parsed.selectors_count;
@@ -275,6 +281,12 @@ pub fn projectLayeredWithMaskOwner(allocator: std.mem.Allocator, scratch_backing
 /// The entry point passes this authority only after verifying the linked
 /// document's real parsed input census and immutable generation.
 pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner, selector_authority: cascade.CaptureSelectorAuthority) ![]const u8 {
+    return projectLayeredWithCaptureAuthorities(allocator, scratch_backing, source, style_attributes, proof_index, receipt, layers, selector_profile, offsets, css_profile, binding, selector_authority, .{});
+}
+
+pub fn projectLayeredWithCaptureAuthorities(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner, selector_authority: cascade.CaptureSelectorAuthority, value_authority: cascade.CaptureValueAuthority) ![]const u8 {
+    if (value_authority.independent_scale and (selector_profile != .chromium_158_linux_headless_stock or
+        offsets == null or !value_authority.validFor(css_profile))) return error.UncertifiedStylesheet;
     if (selector_authority.any() and (selector_profile != .chromium_158_linux_headless_stock or offsets == null or
         !css_profile.linkedContainers() or css_profile.nativeInputParts())) return error.UnprovedNativeControlParts;
     const owned_mask: ?svg_mask_inline.Witness = if (binding) |w| switch (w) {
@@ -646,7 +658,7 @@ pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch
                 press_pruned = projection.press;
             }
         }
-        const checked = cascade.parseIntoWithSelectorAuthority(rule, css_profile, parsed, selector_authority);
+        const checked = cascade.parseIntoWithCaptureAuthorities(rule, css_profile, parsed, selector_authority, value_authority);
         if (checked) |_| {} else |err| {
             if (css_profile.archiveEscapes() and (err == error.UnsupportedSelector or err == error.SelectorLimit) and
                 allArchivePositiveArmsAbsent(selector, index))
@@ -694,12 +706,12 @@ pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch
                 // Only the byte-exact rule, in the same source position, can
                 // use the exact compact path. Never project mixed declarations.
                 if (project_error == error.UnsupportedCustomProjection) {
-                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt, css_profile, selector_authority);
+                    try validateCompact(scratch.allocator(), rule, parsed, trace, receipt, css_profile, selector_authority, value_authority);
                     try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
                     if (rule.len > out.len - written) return error.CertificationLimit;
                     @memcpy(out[written..][0..rule.len], rule);
                     written += rule.len;
-                    receipt.recordRetained(parsed, css_profile, raw_normalized, trace);
+                    receipt.recordRetained(parsed, css_profile, raw_normalized, trace, value_authority);
                     receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
                     receipt.selector_branches_pruned_for_initial_press += press_pruned;
                     receipt.exact_compact_rules += 1;
@@ -724,11 +736,11 @@ pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch
             written += emitted.len;
             out[written] = '}';
             written += 1;
-            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile, selector_authority);
+            try validateCompact(scratch.allocator(), out[start..written], parsed, trace, receipt, css_profile, selector_authority, value_authority);
             try proveNativeControlParts(parsed, index, css_profile, receipt, trace);
             _ = scratch.reset(.free_all);
         }
-        receipt.recordRetained(parsed, css_profile, raw_normalized, trace);
+        receipt.recordRetained(parsed, css_profile, raw_normalized, trace, value_authority);
         receipt.selector_branches_pruned_for_initial_pointer += pointer_pruned;
         receipt.selector_branches_pruned_for_initial_press += press_pruned;
     }
@@ -783,8 +795,8 @@ fn allArchivePositiveArmsAbsent(selector: []const u8, index: Index) bool {
     return count != 0;
 }
 
-fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile, selector_authority: cascade.CaptureSelectorAuthority) !void {
-    cascade.parseCompactIntoWithSelectorAuthority(rule, css_profile, parsed, scratch, selector_authority) catch |err| {
+fn validateCompact(scratch: std.mem.Allocator, rule: []const u8, parsed: *cascade.Program, trace: Trace, receipt: *Receipt, css_profile: cascade.SourceProfile, selector_authority: cascade.CaptureSelectorAuthority, value_authority: cascade.CaptureValueAuthority) !void {
+    cascade.parseCompactIntoWithCaptureAuthorities(rule, css_profile, parsed, scratch, selector_authority, value_authority) catch |err| {
         if (err == error.OutOfMemory) return err;
         receipt.blocked = .{ .rule = trace, .reason = @errorName(err) };
         return error.UncertifiedStylesheet;
@@ -1884,4 +1896,43 @@ test "dormant spin reset preserves duplicate author order importance and ordinar
         try std.testing.expectEqual(target, trace.target);
         try std.testing.expectEqual(@as(?usize, ordinal - 1), offsets[ordinal - 1].compiled_ordinal);
     }
+}
+
+
+test "linked scale admission binds the original rule bytes and does not certify paint or inline effects" {
+    const a = std.testing.allocator;
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+    };
+    const context: u8 = 0;
+    const index: Index = .{ .ctx = &context, .contains = Oracle.present };
+    const source = ".paired{--x:50%;--y:125%;scale:var(--x) var(--y)}";
+    const profile: cascade.SourceProfile = .container_certified_linked_shape_file_list_display_fit;
+    var receipt: Receipt = .{};
+    var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
+    const values: cascade.CaptureValueAuthority = .{ .independent_scale = true };
+    try std.testing.expectError(error.UncertifiedStylesheet,
+        projectLayeredWithSelectorAuthority(a, a, source, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}));
+    try std.testing.expect(receipt.first_independent_scale_value == null);
+    receipt = .{};
+    offsets = .{.{ .flat_offset = 0 }};
+    try std.testing.expectError(error.UncertifiedStylesheet,
+        projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
+    receipt = .{};
+    offsets = .{.{ .flat_offset = 0 }};
+    const kept = try projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values);
+    defer a.free(kept);
+    try std.testing.expectEqualStrings(source, kept);
+    try std.testing.expectEqual(@as(?usize, 0), offsets[0].compiled_offset);
+    try std.testing.expectEqual(@as(usize, 1), receipt.rules_admitted);
+    const observed = receipt.first_independent_scale_value orelse return error.TestExpectedEqual;
+    try std.testing.expectEqualDeep(Trace{ .index = 1, .offset = 0 }, observed.rule);
+    var sha: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &sha, .{});
+    try std.testing.expectEqual(sha, observed.source_sha256);
+    receipt = .{};
+    offsets = .{.{ .flat_offset = 0 }};
+    try std.testing.expectError(error.UncertifiedStylesheet,
+        projectLayeredWithCaptureAuthorities(a, a, source, &.{"scale:50%"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
+    try std.testing.expect(receipt.first_independent_scale_value == null);
 }
