@@ -19,6 +19,7 @@ const geometry_records = @import("geometry_records.zig");
 const html_hidden_presentation = @import("html_hidden_presentation.zig");
 const font_contract = @import("browser_font_contract");
 const viewport_media = @import("media.zig");
+const recovered_boxless_inline = @import("recovered_boxless_inline.zig");
 const integrity = @import("integrity.zig");
 const fixed_style = @import("fixed_style_projection.zig");
 const declaration_support = @import("declaration_support.zig");
@@ -1731,6 +1732,11 @@ fn impliedShell(doc: dom.Document) ImpliedShell {
 
 fn inlineBlendDeclared(raw: ?[]const u8) bool {
     return std.ascii.findIgnoreCase(raw orelse return false, "mix-blend-mode") != null;
+}
+
+noinline fn proveRecoveredBoxlessCarrier(computed: *const cascade.Style) bool {
+    var proof_copy: cascade.Style = undefined;
+    return recovered_boxless_inline.carrierProofCopy(computed, &proof_copy) and boxlessCaptureStyle(proof_copy);
 }
 
 fn boxlessCaptureStyle(style: cascade.Style) bool {
@@ -5604,6 +5610,24 @@ fn compatibleTextRun(owner: cascade.Computed, descendant: cascade.Computed) !voi
         return error.UnsupportedMixedFontRun;
 }
 
+/// The composer already owns the body's anonymous strut. Keep boxless
+/// text with that strut only if it has the same actual inline metrics.
+/// Text color stays on the source fragment and follows normal painting.
+noinline fn requireBoxlessBodyInline(body: *const State, item: *const State) !void {
+    try compatibleTextRun(body.computed, item.computed);
+    if (weightFor(body.computed) != weightFor(item.computed) or
+        (body.ws orelse .normal) != (item.ws orelse .normal) or
+        (body.computed.style.direction orelse .ltr) != (item.computed.style.direction orelse .ltr) or
+        (body.computed.style.text_align orelse .start) != (item.computed.style.text_align orelse .start) or
+        (body.computed.style.text_align_last orelse .auto) != (item.computed.style.text_align_last orelse .auto) or
+        (body.computed.style.overflow_wrap orelse .normal) != (item.computed.style.overflow_wrap orelse .normal) or
+        (body.computed.style.word_break orelse .normal) != (item.computed.style.word_break orelse .normal) or
+        (item.computed.style.text_transform orelse .none) != .none or
+        (item.computed.style.text_decoration_line orelse .none) != .none or
+        hiddenVisibility(item.computed.style) or (item.computed.style.pointer_events orelse .auto) != .auto)
+        return error.UnsupportedContentsScope;
+}
+
 fn resolveTrustedMetrics(provider: TextMetricsProvider, computed: cascade.Computed, text: []const u8, allow_breaks: bool, allow_ahem: bool) !layout.TextMetrics {
     return resolveTrustedMetricsWithPunctuation(provider, computed, text, allow_breaks, allow_ahem, false, false);
 }
@@ -7586,6 +7610,7 @@ const PreparedDocument = struct {
     fixed_capture_attributes: bool,
     authenticated_archive: bool,
     fixed_stock_interaction: bool,
+    recovered_boxless: ?recovered_boxless_inline.Witness,
     recovered_passive_clip: ?recovered_passive_clip_input.Census,
     quiet_stock_geometry: bool,
     loaded_ahem: bool,
@@ -7992,9 +8017,26 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         prefs.body_geometry == .standards_block_fixture and options.scroll_y == 0 and
         !prefs.navigation_links and prefs.owner_execution == null and prefs.offline_images == null and
         candidate == null and linked_plan == null and layer_plan.count == 0;
+    // The clip census owns only passive nested empty blocks; a boxless
+    // inline carrier has a different, independently checked source owner.
+    const recovered_boxless: ?recovered_boxless_inline.Witness = boxless: {
+        if (!ordinary_size_containment or recovered_passive_clip != null or
+            prefs.capture_sheet_budget or prefs.expanded_capture_css_budget or
+            prefs.capture_faces != null or prefs.pinned_ahem != null or prefs.owned_root_scroll or
+            prefs.owned_keyboard_focus != null or prefs.owned_link_revision != null or prefs.owned_parent_href != null or
+            prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.programmatic_document != null or
+            prefs.exact_archive_owner_offer != null or prefs.pending_literal_figure != null or
+            prefs.owned_form_value != null or prefs.owned_form_submit_surface != null or
+            prefs.authored_container_generation != null or prefs.linked_container_generation != null or
+            prefs.scroll_behavior != .reject or prefs.initial_focus != .unproved or prefs.initial_pointer_outside or
+            prefs.text_metrics == null or !cascade.recoveredPassiveBoxlessCandidate(css[0..css_len]))
+            break :boxless null;
+        break :boxless recovered_boxless_inline.bind(doc, indexes);
+    };
     const recovered_declarations = cascade.SourceProfile.forRecoveredProperties(.{
         .size_containment = ordinary_size_containment,
         .passive_clip = recovered_passive_clip != null,
+        .passive_boxless = recovered_boxless != null,
     });
     const unaided_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
@@ -8473,6 +8515,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .fixed_capture_attributes = fixed_capture_attributes,
         .authenticated_archive = authenticated_archive,
         .fixed_stock_interaction = fixed_stock_interaction,
+        .recovered_boxless = recovered_boxless,
         .recovered_passive_clip = recovered_passive_clip,
         .quiet_stock_geometry = quiet_stock_geometry,
         .loaded_ahem = loaded_ahem,
@@ -10997,6 +11040,13 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
     }
     if (cursor.captured_section.pending != null) return error.UnprovedArchivedSectionResume;
+    if (prepared.recovered_boxless) |scope| {
+        if (states[scope.wrapper].computed.style.display == .contents) {
+            if (!states[scope.wrapper].boxless or states[scope.wrapper].owner != null) return error.UnsupportedContentsScope;
+            for (plans[0..frontier.count]) |plan|
+                if (plan.id == @as(u32, scope.wrapper) + 1) return error.UnsupportedContentsScope;
+        }
+    }
     const completed = if (prefs.owner_execution) |execution| terminal: {
         // This is the actual terminal source walker; a 509-owner prefix
         // or any failed specialized continuation cannot reach this call.
@@ -12419,6 +12469,17 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
             cursor.body_seen = true;
             frontier.body_index = i;
         }
+        // Only the measured physical line uses the projected edge. The
+        // actual DOM parent still provides all CSS, text and source state.
+        const recovered_inline_body = recovered_inline: {
+            const scope = prepared.recovered_boxless orelse break :recovered_inline null;
+            const parent = node.parent orelse break :recovered_inline null;
+            if (!trusted or !standards_body or unproved_direction or flex_item or grid_item or
+                state.within_flex_item or state.owner != null or state.positioned_parent != null or
+                cursor.generated_scope_count != 0)
+                break :recovered_inline null;
+            break :recovered_inline scope.inlineBody(parent, box_parent, frontier.body_index, states[parent].boxless);
+        };
         if (!state.hidden and node.kind == .element) {
             const tag = node.value;
             // Cheap scalar selection only. All three oversized generated
@@ -12520,6 +12581,16 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         !isDirectBodyChild(doc, i, frontier.body_index) or state.owner != null or
                         computed.style.display != .block or flex_item or grid_item))
                     return error.UnprovedHostedSvgObjectFit;
+                if (prepared.recovered_boxless) |scope| {
+                    if (computed.style.display == .contents and !scope.owns(i, frontier.body_index))
+                        return error.UnsupportedContentsScope;
+                    if (node.parent == scope.wrapper and states[scope.wrapper].boxless) {
+                        if (recovered_inline_body == null or !dom.eq(tag, "span") or generated.active() or generated.first_letter != null or
+                            (computed.style.display != null and computed.style.display != .inline_box) or
+                            !boxlessCaptureStyle(computed.style))
+                            return error.UnsupportedContentsScope;
+                    }
+                }
                 if (ordinary_html_hidden_hint and computed.style.display == .block and
                     ((computed.style.position orelse .static) != .static or generated.active() or generated.first_letter != null))
                     return error.UnprovedHtmlHiddenDisplay;
@@ -12632,10 +12703,17 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     continue;
                 };
                 if (computed.style.display == .contents) {
-                    if (!fixed_stock_interaction or !standards_body or !sheet.checked_capture_values or attrs != null or
+                    const recovered_carrier = if (prepared.recovered_boxless) |scope|
+                        scope.owns(i, frontier.body_index) and attrs != null and !sheet.has_generated and
+                        trusted and !unproved_direction and !flex_item and !state.within_flex_item and
+                        state.owner == null and state.positioned_parent == null and cursor.generated_scope_count == 0 and
+                        proveRecoveredBoxlessCarrier(&computed.style)
+                    else
+                        false;
+                    if ((!recovered_carrier and (!fixed_stock_interaction or !sheet.checked_capture_values or
+                        attrs != null or !boxlessCaptureStyle(computed.style))) or !standards_body or
                         prefs.navigation_links or grid_item or node_attrs.hidden or !dom.eq(tag, "div") or frontier.body_index == null or
-                        !isDescendant(doc, i, frontier.body_index.?) or generated.active() or generated.first_letter != null or
-                        !boxlessCaptureStyle(computed.style))
+                        !isDescendant(doc, i, frontier.body_index.?) or generated.active() or generated.first_letter != null)
                         return error.UnsupportedContentsScope;
                     for (element.attributes) |attribute| {
                         // Keep ordinary selector metadata. Any focus,
@@ -12715,8 +12793,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (acting and (computed.style.pointer_events orelse .auto) != (plans[owner].style.pointer_events orelse .auto))
                         return error.UnsupportedPointerEventsFragment;
                 }
-                const direct_body_inline = trusted and standards_body and isDirectBodyChild(doc, i, frontier.body_index) and
-                    isAny(tag, &.{ "span", "b", "strong", "br" });
+                const direct_body_inline = (trusted and standards_body and isDirectBodyChild(doc, i, frontier.body_index) and
+                    isAny(tag, &.{ "span", "b", "strong", "br" })) or
+                    (recovered_inline_body != null and dom.eq(tag, "span"));
                 const relative_bold = trusted and standards_body and isAny(tag, &.{ "b", "strong" }) and
                     (state.owner != null or direct_body_inline);
                 if (relative_bold and !computed.font_weight_authored and computed.style.display != .none and !node_attrs.hidden) {
@@ -16610,9 +16689,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     if (direct_body_inline and !generated.active() and
                         (style.display == null or style.display == .inline_box) and !hasBoxStyle(style))
                     {
-                        const owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, if (node.parent) |p| states[p] else frontier.fragment_state);
-                        const strut = if (node.parent) |p| states[p].computed else frontier.fragment_state.computed;
-                        try compatibleTextRun(strut, computed);
+                        const line_parent: *const State = if (recovered_inline_body) |body| projected: {
+                            try requireBoxlessBodyInline(&states[body], &state);
+                            break :projected &states[body];
+                        } else if (node.parent) |p| &states[p] else &frontier.fragment_state;
+                        const owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, line_parent.*);
+                        try compatibleTextRun(line_parent.computed, computed);
                         if (state.ws != parent_ws or
                             (state.computed.style.overflow_wrap orelse .normal) != (plans[owner].style.overflow_wrap orelse .normal))
                             return error.UnsupportedNestedStyle;
@@ -16931,7 +17013,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
         } else if (!state.hidden and node.kind == .text and state.owner == null) {
             const significant = dom.trim(node.value).len != 0 or state.ws == .pre or state.ws == .pre_wrap or state.ws == .break_spaces or
                 (state.ws == .pre_line and std.mem.indexOfAny(u8, node.value, "\r\n") != null);
-            if (standards_body and trusted and cursor.anonymous_body != null and isDirectBodyChild(doc, i, frontier.body_index)) {
+            if (recovered_inline_body) |body| {
+                if (significant or cursor.anonymous_body != null)
+                    try requireBoxlessBodyInline(&states[body], &state);
+            }
+            const source_body_text = isDirectBodyChild(doc, i, frontier.body_index);
+            if (standards_body and trusted and cursor.anonymous_body != null and (source_body_text or recovered_inline_body != null)) {
                 state.owner = cursor.anonymous_body;
             } else if (significant) {
                 if (cursor.generated_scope_count != 0) return error.UnsupportedGeneratedBox;
@@ -16966,8 +17053,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     plans[owner].admitted_flex_owner = admitted_flex_owner;
                     state.owner = owner;
                 } else if (standards_body) {
-                    if (!trusted or !isDirectBodyChild(doc, i, frontier.body_index)) return error.UnsupportedBodyAnonymousLine;
-                    state.owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, state);
+                    if (!trusted or (!source_body_text and recovered_inline_body == null)) return error.UnsupportedBodyAnonymousLine;
+                    const strut: *const State = if (recovered_inline_body) |body| &states[body] else &state;
+                    state.owner = try bodyInlinePlan(plans, &frontier.count, &cursor.anonymous_body, i, strut.*);
                 } else state.owner = try addPlan(plans, &frontier.count, i, state, false, .{});
             }
         }

@@ -250,3 +250,65 @@ test "recovered passive clip preserves normal flow for optional shell closes" {
         unowned_clip, opts, strict, null, &receipt, page));
     try std.testing.expectEqual(@as(usize, 0), page.result.boxes_written);
 }
+
+test "recovered passive boxless shorthand floats and positioning leave the inherited inline line" {
+    const Font = struct {
+        const context: u8 = 0;
+        fn resolve(_: *const anyopaque, request: intake.FontRequest) ?intake.FaceMetrics {
+            if (request.font_px != 12) return null;
+            return .{
+                .face_id = 71,
+                .ascent_64 = 640,
+                .descent_64 = 192,
+                .normal_line_height = 14,
+                .advances_64 = @splat(5 * layout.subpixels_per_px),
+            };
+        }
+    };
+    const fixture = struct {
+        const base = "<!doctype html><meta charset=utf-8><style>" ++
+            "body{margin:0;font-size:12px;line-height:14px}p{margin:0}" ++
+            "div.wrapper{display:contents;background:red;color:green}" ++
+            "div.wrapper>span{color:blue;display:inline}body>span{color:red}";
+        const end = "</style><p>Wi</p><div class=wrapper>P<span>A</span>S<span>S</span></div>";
+    };
+    const allocator = std.testing.allocator;
+    const opts: layout.Options = .{ .width = 128, .height = 64, .outer = 0, .padding = 0, .gap = 0 };
+    const prefs: intake.Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .recovered_static_html = true,
+        .text_metrics = .{ .ctx = &Font.context, .resolve = Font.resolve },
+    };
+    const frame = try allocator.create(intake.Frame);
+    defer allocator.destroy(frame);
+    frame.* = .{};
+    inline for ([_][]const u8{ "float:right", "position:absolute;right:0", "position:fixed;right:0" }) |layout_css| {
+        var receipt: intake.Certification = .{};
+        try prepare(allocator, fixture.base ++ "div.wrapper{" ++ layout_css ++ "}" ++ fixture.end, opts, prefs, &receipt, frame);
+        try std.testing.expectEqual(@as(usize, 2), frame.result.boxes_written);
+        try std.testing.expectEqual(@as(usize, 2), frame.result.lines_written);
+        const line = frame.boxes[1];
+        try std.testing.expectEqualStrings("PASS", frame.label(line.geometry.id).?);
+        try std.testing.expectEqual(@as(u32, 14), line.geometry.rect.y);
+        try std.testing.expect(!line.geometry.actionable and line.background_color == null and frame.hit(3, 17) == null);
+        const green: cascade.Color = .{ .r = 0, .g = 128, .b = 0 };
+        const blue: cascade.Color = .{ .r = 0, .g = 0, .b = 255 };
+        for ([_]cascade.Color{ green, blue, green, blue }, 0..) |color, j|
+            try std.testing.expectEqual(@as(?cascade.Color, color), frame.textColorAt(1, j));
+    }
+    const retained = frame.boxes[1].geometry;
+    const negative = [_]struct { source: []const u8, expected: anyerror }{
+        .{ .source = fixture.base ++ "div.wrapper>span{background-color:inherit}" ++ fixture.end, .expected = error.UnsupportedContentsScope },
+        .{ .source = fixture.base ++ "div.wrapper{font-size:14px}" ++ fixture.end, .expected = error.UnsupportedMixedFontRun },
+        .{ .source = fixture.base ++ "div.wrapper{position:sticky}" ++ fixture.end, .expected = error.UnsupportedContentsScope },
+        .{ .source = fixture.base ++ "body{display:contents}" ++ fixture.end, .expected = error.UncertifiedStylesheet },
+        .{ .source = fixture.base ++ "</style><p>Wi</p><div class=wrapper><button>Go</button>Text</div>", .expected = error.UncertifiedStylesheet },
+        .{ .source = fixture.base ++ "</style><p>Wi</p><div class=wrapper tabindex=0>Text</div>", .expected = error.UncertifiedStylesheet },
+    };
+    for (negative) |probe| {
+        var receipt: intake.Certification = .{};
+        try std.testing.expectError(probe.expected, prepare(allocator, probe.source, opts, prefs, &receipt, frame));
+        try std.testing.expectEqualDeep(retained, frame.boxes[1].geometry);
+    }
+}

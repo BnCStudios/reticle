@@ -7052,6 +7052,36 @@ const DeclarationEntry = struct {
     }
 };
 
+/// Select between two conservative immutable value profiles using actual
+/// declaration boundaries. This hint has no cascade, selector or box
+/// authority; the existing parser still validates every retained rule.
+pub noinline fn recoveredPassiveBoxlessCandidate(source: []const u8) bool {
+    if (source.len > max_source or std.ascii.findIgnoreCase(source, "contents") == null) return false;
+    var found = false;
+    var rest = betweenRules(source) catch return false;
+    while (rest.len != 0) {
+        const boundary = @import("rule_boundary.zig").find(rest) catch return false;
+        var entries: DeclarationEntries = .{ .rest = rest[boundary.open + 1 .. boundary.close] };
+        while (entries.next() catch return false) |raw| {
+            const entry = DeclarationEntry.split(raw) catch return false;
+            // Never select this alternative for a containment document.
+            if (std.ascii.eqlIgnoreCase(entry.name, "contain") or
+                std.ascii.startsWithIgnoreCase(entry.name, "contain-intrinsic-") or
+                std.ascii.eqlIgnoreCase(entry.name, "content-visibility") or
+                std.ascii.eqlIgnoreCase(entry.name, "overflow-clip-margin")) return false;
+            if (!std.ascii.eqlIgnoreCase(entry.name, "display")) continue;
+            var value = entry.value;
+            if (vars.importantAt(value) catch return false) |bang| {
+                if (!std.ascii.eqlIgnoreCase(trim(value[bang + 1 ..]), "important")) continue;
+                value = trim(value[0..bang]);
+            }
+            found = found or std.ascii.eqlIgnoreCase(value, "contents");
+        }
+        rest = betweenRules(rest[boundary.close + 1 ..]) catch return false;
+    }
+    return found;
+}
+
 const HorizontalLogicalSizing = @import("horizontal_logical_sizing.zig");
 const StaticIdentity = enum { text_size_adjust, tap_highlight_color, horizontal_writing_mode };
 
@@ -7351,6 +7381,7 @@ const DeclarationPolicy = enum {
     initial_size_containment,
     recovered_passive_clip,
     recovered_size_and_clip,
+    recovered_size_and_boxless,
     capture,
     capture_synthesis,
     capture_shape_modes,
@@ -7382,18 +7413,21 @@ const DeclarationPolicy = enum {
     }
 
     fn initialSizeContainment(self: DeclarationPolicy) bool {
-        return self == .initial_size_containment or self == .recovered_size_and_clip;
+        return self == .initial_size_containment or self == .recovered_size_and_clip or self == .recovered_size_and_boxless;
     }
 
     fn passiveOverflowClip(self: DeclarationPolicy) bool {
         return self == .recovered_passive_clip or self == .recovered_size_and_clip;
     }
 
+    fn allowsLiteralBoxless(self: DeclarationPolicy) bool {
+        return self == .recovered_size_and_boxless or self.checkedCapture();
+    }
     fn forInline(self: DeclarationPolicy) DeclarationPolicy {
         return switch (self) {
             .capture_fit_list_display => .capture_list_display,
             .capture_fit_shape_list_display => .capture_shape_list_display,
-            .initial_size_containment => .legacy,
+            .initial_size_containment, .recovered_size_and_boxless => .legacy,
             .recovered_size_and_clip => .recovered_passive_clip,
             else => self,
         };
@@ -7837,7 +7871,8 @@ noinline fn parseOrdinaryLayout(declarations: *Declarations, name: []const u8, v
     return false;
 }
 
-noinline fn parseOrdinaryVisual(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool, standard_adjust: bool, checked_capture_values: bool) ParseError!bool {
+noinline fn parseOrdinaryVisual(declarations: *Declarations, name: []const u8, value: []const u8, deferred: bool, important: bool, standard_adjust: bool, policy: DeclarationPolicy) ParseError!bool {
+    const checked_capture_values = policy.checkedCapture();
     @setEvalBranchQuota(24000);
     const inherits = std.ascii.eqlIgnoreCase(value, "inherit");
     if (std.ascii.eqlIgnoreCase(name, "background")) {
@@ -8059,7 +8094,7 @@ noinline fn parseOrdinaryVisual(declarations: *Declarations, name: []const u8, v
     if (checked_capture_values and provablyInvalidCaptureDeclaration(name, value))
         return true;
     if (std.ascii.eqlIgnoreCase(name, "display") and std.ascii.eqlIgnoreCase(value, "contents")) {
-        if (!checked_capture_values) return error.UnsupportedValue;
+        if (!policy.allowsLiteralBoxless()) return error.UnsupportedValue;
         declarations.put("display", comptime fieldIndex("display"), .contents, important);
         return true;
     }
@@ -8263,7 +8298,7 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         }
         if (try parseOrdinaryFront(declarations, name, value, deferred, important, containers, standard_adjust, first_frame_transitions, policy.checkedCapture())) continue;
         if (try parseOrdinaryLayout(declarations, name, value, deferred, important)) continue;
-        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy.checkedCapture())) continue;
+        if (try parseOrdinaryVisual(declarations, name, value, deferred, important, standard_adjust, policy)) continue;
         try parseOrdinaryLonghand(declarations, name, value, deferred, important);
     }
     if (custom_storage) |storage| declarations.compact_custom = storage[0..declarations.custom_count];
@@ -8472,6 +8507,8 @@ pub fn parse(source: []const u8) ParseError!Program {
 pub const SourceProfile = enum {
     inline_only,
     initial_size_containment,
+    /// Literal boxless display on a typed DIV subject, not capture authority.
+    recovered_size_and_boxless,
     recovered_passive_clip,
     recovered_size_and_clip,
     integral_svg_mask,
@@ -8506,9 +8543,14 @@ pub const SourceProfile = enum {
 
     /// Only properties with independently established eligibility are
     /// retained. This never carries resource, selector-state or widget authority.
-    pub fn forRecoveredProperties(eligible: struct { size_containment: bool, passive_clip: bool }) ?SourceProfile {
-        if (eligible.size_containment) return if (eligible.passive_clip) .recovered_size_and_clip else .initial_size_containment;
-        return if (eligible.passive_clip) .recovered_passive_clip else null;
+    pub fn forRecoveredProperties(eligible: struct { size_containment: bool, passive_clip: bool, passive_boxless: bool = false }) ?SourceProfile {
+        // Leave the already-owned passive clip pair untouched, even for
+        // inconsistent facts. Boxless is an independent ordinary text
+        // owner, never a new combined clip/contents rendering pathway.
+        if (eligible.passive_clip)
+            return if (eligible.size_containment) .recovered_size_and_clip else .recovered_passive_clip;
+        if (!eligible.size_containment) return null;
+        return if (eligible.passive_boxless) .recovered_size_and_boxless else .initial_size_containment;
     }
 
     pub fn retainsRecoveredPassiveClip(profile: SourceProfile) bool {
@@ -8762,6 +8804,8 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
         .recovered_passive_clip
     else if (profile == .recovered_size_and_clip)
         .recovered_size_and_clip
+    else if (profile == .recovered_size_and_boxless)
+        .recovered_size_and_boxless
     else if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
@@ -8827,6 +8871,13 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
             error.DeclarationLimit => if (compact_arena) |arena| try parseCompactDeclarationsFor(body, arena, containers, ordinary_limit, profile.certifiedLinked(), profile.isTimelineFreeArchive(), program.declaration_policy) else return err,
             else => return err,
         };
+        if (profile == .recovered_size_and_boxless and declarations.style.display == .contents) {
+            for (program.selectorView()[selectors.start..selectors.end]) |selector| {
+                const subject = &program.partView()[selector.parts.end - 1];
+                if (selector.generated != null or !std.ascii.eqlIgnoreCase(subject.tag orelse "", "div"))
+                    return error.UnsupportedSelector;
+            }
+        }
         if (isFitHeight(declarations.style.height)) {
             if (program.declaration_policy.independentFitHeight()) {
                 program.has_independent_fit_height = true;
@@ -13085,4 +13136,47 @@ test "recovered ordinary CSS composes property proof without merging inline auth
     try std.testing.expect(!program.declaration_policy.forInline().initialSizeContainment());
     try checkRecoveredPassiveClipInline(margin);
     try std.testing.expectError(error.UnsupportedProperty, checkRecoveredPassiveClipInline(sizes));
+}
+
+test "recovered boxless profile isolates literal DIV display from containment and capture" {
+    const allocator = std.testing.allocator;
+    const sheet = try allocator.create(Program);
+    defer allocator.destroy(sheet);
+    const original = "div{display: contents;position:fixed;right:0;background:red}";
+    try std.testing.expect(recoveredPassiveBoxlessCandidate(original));
+    try std.testing.expect(recoveredPassiveBoxlessCandidate("body>DIV.a { DISPLAY: CONTENTS !important }"));
+    try std.testing.expect(!recoveredPassiveBoxlessCandidate("/* div{display:contents} */p{color:green}"));
+    try std.testing.expect(!recoveredPassiveBoxlessCandidate("div{--sample:contents;display:block}"));
+    try std.testing.expect(!recoveredPassiveBoxlessCandidate("div{display:contents;contain:size}"));
+    try std.testing.expect(!recoveredPassiveBoxlessCandidate("div{display:contents;contain-intrinsic-size:4px}"));
+    try std.testing.expect(!recoveredPassiveBoxlessCandidate("div{display:contents;content-visibility:auto}"));
+    try parseInto(original, .recovered_size_and_boxless, sheet);
+    const d = try sheet.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(Display.contents, d.display.?);
+    try std.testing.expectEqual(Position.fixed, d.position.?);
+    try std.testing.expectEqual(BackgroundClip.border_box, d.background_clip.?);
+    try std.testing.expectEqual(@as(u8, 255), d.background_color.?.r);
+    try std.testing.expect(!sheet.checked_capture_values and sheet.initialSizeContainedBlocks());
+    try std.testing.expect(!SourceProfile.recovered_size_and_boxless.retainsRecoveredPassiveClip());
+    try std.testing.expect(sheet.declaration_policy.forInline() == .legacy);
+    try std.testing.expectEqual(SourceProfile.recovered_size_and_boxless, SourceProfile.forRecoveredProperties(.{
+        .size_containment = true, .passive_clip = false, .passive_boxless = true,
+    }).?);
+    try std.testing.expectEqual(SourceProfile.recovered_size_and_clip, SourceProfile.forRecoveredProperties(.{
+        .size_containment = true, .passive_clip = true, .passive_boxless = true,
+    }).?);
+    try std.testing.expectEqual(SourceProfile.recovered_passive_clip, SourceProfile.forRecoveredProperties(.{
+        .size_containment = false, .passive_clip = true, .passive_boxless = true,
+    }).?);
+    try std.testing.expect(SourceProfile.forRecoveredProperties(.{
+        .size_containment = false, .passive_clip = false, .passive_boxless = true,
+    }) == null);
+    try std.testing.expect(!recoveredPassiveBoxlessCandidate("div{display:contents;overflow-clip-margin:3px}"));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("div{overflow-clip-margin:3px}", .recovered_size_and_boxless, sheet));
+    try std.testing.expectError(error.UnsupportedValue, parseInto(original, .initial_size_containment, sheet));
+    try std.testing.expectError(error.UnsupportedValue, parseInto(original, .inline_only, sheet));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("div,body{display:contents}", .recovered_size_and_boxless, sheet));
+    try std.testing.expectError(error.UnsupportedSelector, parseInto("div::before{display:contents}", .recovered_size_and_boxless, sheet));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("div{scale:1}", .recovered_size_and_boxless, sheet));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("div{touch-action:none}", .recovered_size_and_boxless, sheet));
 }

@@ -6,6 +6,11 @@ pub const OwnedDomProperties = owned_dom.Properties;
 pub const OwnedClickRoute = owned_dom.Route;
 const json_lex = @import("json_lex.zig");
 const template_lex = @import("template_lex.zig");
+const regexp_lex = @import("regexp_literal.zig");
+const regexp_ascii = @import("regexp_ascii.zig");
+const regexp_slot = @import("regexp_ascii_slot.zig");
+const regexp_vm = @import("regexp_ascii_vm.zig");
+const RegExpSlots = regexp_slot.Slots(heap.Store(Value));
 const heap = @import("object_heap.zig");
 const date_time = @import("date_time.zig");
 const date_iso = @import("date_iso.zig");
@@ -148,6 +153,7 @@ pub const CallableRef = struct {
     const function_native_base: u16 = 0xea00;
     const byte_native_base: u16 = 0xeb00;
     const date_native_base: u16 = 0xec00;
+    const regexp_native_base: u16 = 0xed00;
 
     fn method(comptime T: type, item: T, base: u16) CallableRef {
         return .{ .index = base + @as(u16, @backingInt(item)), .epoch = 0 };
@@ -419,6 +425,9 @@ pub const State = struct {
     function_owners: [@typeInfo(Parser.FunctionOp).@"enum".field_names.len]?heap.Ref = @splat(null),
     array_prototype: ?heap.Ref = null,
     date_prototype: ?heap.Ref = null,
+    regexp_prototype: ?heap.Ref = null,
+    regexp_functions: [@typeInfo(Parser.RegExpOp).@"enum".field_names.len]?heap.Ref = @splat(null),
+    regexp_slots: RegExpSlots = .{},
     date_functions: [@typeInfo(date_time.Operation).@"enum".field_names.len]?heap.Ref = @splat(null),
     reflect_namespace: ?heap.Ref = null,
     reflect_functions: [@typeInfo(Parser.ReflectOperation).@"enum".field_names.len]?heap.Ref = @splat(null),
@@ -557,13 +566,18 @@ pub const State = struct {
         phase.* = .parse;
         const strict = try strictDirective(source);
         const parser_dom_syntax = if (host) |h| h.parser_dom != null else false;
-        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = null, .declarations = declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax };
+        // Standalone VM or the existing stock Test262 assertion host only.
+        // A generic callback host also covers parser writes and legacy page events.
+        const regexp_syntax = if (host) |h| !parser_dom_syntax and h.test262_errors and
+            h.inspect_js_code_units and h.fixture_heap_verdict != null and
+            h.call_with_view != null and h.call == null else true;
+        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = null, .declarations = declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax };
         try validate.start();
         _ = try validate.program(false);
         try declarations.validateVarScopes();
         try declarations.validateFunctionBindings(scratch);
         phase.* = .setup;
-        execute.* = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = host, .declarations = declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax };
+        execute.* = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = host, .declarations = declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax };
         execute.owned_dom_bindings = bindings;
         if (parser_dom_syntax) {
             const profile = host.?;
@@ -734,12 +748,17 @@ const Kind = enum {
     question,
     optional_dot,
     escaped_name,
+    regexp_literal,
     template_start,
     template_continuation,
     colon,
 };
 
 const Token = struct { kind: Kind, bytes: []const u8, newline_before: bool };
+
+fn provisionalSlash(kind: Kind) bool {
+    return kind == .div or kind == .div_assign;
+}
 
 fn unicodeLineTerminator(bytes: []const u8) bool {
     return bytes.len >= 3 and bytes[0] == 0xe2 and bytes[1] == 0x80 and
@@ -819,6 +838,30 @@ const Lexer = struct {
             if (digitForRadix(self.peek(0) orelse return error.InvalidSyntax, 16) == null) return error.InvalidSyntax;
             self.pos += 1;
         }
+    }
+
+    // The grammar has selected a PrimaryExpression, so a provisional '/'
+    // or '/=' at this cursor cannot be a DivPunctuator. Keep trivia, token
+    // fuel and template state on the same lexer; only the raw end changes.
+    fn promoteRegExpPrimary(self: *Lexer, provisional: Token) Error!Token {
+        std.debug.assert(provisionalSlash(provisional.kind));
+        const at = self.pos - provisional.bytes.len;
+        const goal: regexp_lex.Goal = if (self.templates.markers != 0)
+            .input_element_reg_exp_or_template_tail
+        else
+            .input_element_reg_exp;
+        const literal = (regexp_lex.scan(self.source, at, goal, regexp_lex.asciiIdentifierPart) catch |err|
+            return switch (err) {
+                error.InvalidSourceCharacter => error.InvalidString,
+                error.UnterminatedRegExp => error.InvalidSyntax,
+                error.UnclassifiedFlagBoundary => error.UnsupportedSyntax,
+            }) orelse return error.InvalidSyntax;
+        self.pos = literal.token.end;
+        return .{
+            .kind = .regexp_literal,
+            .bytes = self.source[literal.token.start..literal.token.end],
+            .newline_before = provisional.newline_before,
+        };
     }
 
     fn next(self: *Lexer) Error!Token {
@@ -1273,6 +1316,7 @@ const Parser = struct {
     declarations: *Declarations,
     validating: bool = false,
     parser_dom_syntax: bool = false,
+    regexp_syntax: bool = false,
     owned_dom_bindings: ?OwnedBindings = null,
     owned_click_serial: u32 = 0,
     owned_click: ?owned_event.Turn = null,
@@ -1746,6 +1790,18 @@ const Parser = struct {
 
     fn afterPattern(self: *const Parser) Error!Cursor {
         return patternEnd(self.mark());
+    }
+
+    fn assignmentPatternEnd(self: *const Parser) Error!?Cursor {
+        if (self.regexp_syntax and self.tok.kind == .lbracket) {
+            var look = self.tokens;
+            var first = try look.next();
+            while (first.kind == .comma) first = try look.next();
+            // An array assignment target cannot begin with a bare '/'.
+            // Let the ordinary array parser own it, not delimiter scanning.
+            if (provisionalSlash(first.kind)) return null;
+        }
+        return try patternEnd(self.mark());
     }
 
     fn patternEnd(initial: Cursor) Error!Cursor {
@@ -2928,6 +2984,11 @@ const Parser = struct {
     }
 
     fn functionOwnValue(self: *Parser, ref: CallableRef, key: heap.Key, receiver: Value, materialize: bool) Error!?Value {
+        if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
+            const owner = try self.regexpFunctionOwner(op);
+            const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
+            return try self.concatReadCallableSpreadDescriptor(own, receiver);
+        }
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
             const owner = try self.byteFunctionOwner(op);
             const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return null;
@@ -3056,6 +3117,7 @@ const Parser = struct {
     }
 
     fn nativeFunctionSourceName(ref: CallableRef) ?[]const u8 {
+        if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| return op.name();
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return op.functionName();
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| {
             return switch (op) {
@@ -3126,6 +3188,10 @@ const Parser = struct {
     }
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        if (callable.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
+            if (op == .ctor) return;
+            return self.raiseNativeException(.TypeError);
+        }
         if (callable.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
             if (op.isConstructor()) return;
             return self.raiseNativeException(.TypeError);
@@ -3184,6 +3250,11 @@ const Parser = struct {
         if (isBoundFunction(target)) return self.constructBoundFunction(target, args, new_target);
         if (target.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date)
             return self.constructDate(target, args, new_target);
+        if (target.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
+            if (op != .ctor) return self.raiseNative(.TypeError);
+            if (!std.meta.eql(target, new_target)) return error.UnsupportedSyntax;
+            return self.callFunction(target, args, .undefined);
+        }
         if (wrapperConstructorOp(target)) |kind| {
             try self.requireConstructor(new_target);
             const first: Value = if (args.len == 0) .undefined else args[0];
@@ -3630,6 +3701,10 @@ const Parser = struct {
             try self.charge(true);
             return self.numberIntrinsic(native, receiver, args);
         }
+        if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
+            try self.charge(true);
+            return self.regexpInvoke(op, receiver, args);
+        }
         if (ref.index == CallableRef.boolean_native_base and ref.epoch == 0) {
             try self.charge(true);
             return self.primitiveBoxMethod(.Boolean, receiver, .toString, args);
@@ -4023,6 +4098,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Boolean")) return staticCallable(.Boolean);
         }
         if (std.mem.eql(u8, name, "Date")) return dateCallable(.Date);
+        if (self.regexp_syntax and std.mem.eql(u8, name, "RegExp")) return regexpCallable(.ctor);
         if (members < 2) return null;
         var look = self.tokens;
         const prototype = switch (self.tok.kind) {
@@ -4135,17 +4211,25 @@ const Parser = struct {
             return if (after.kind == .arrow) true else null;
         }
         if (self.tok.kind != .lparen) return null;
+        var token = try look.next();
+        // A formal parameter cannot start at this primary. In a grouping
+        // expression the real parser will choose the goal for the slash.
+        if (self.regexp_syntax and provisionalSlash(token.kind)) return null;
         var nest: usize = 1;
-        while (nest > 0) {
-            switch ((try look.next()).kind) {
+        while (true) {
+            switch (token.kind) {
                 .lparen => {
                     nest += 1;
                     if (nest > max_depth) return error.DepthLimit;
                 },
-                .rparen => nest -= 1,
+                .rparen => {
+                    nest -= 1;
+                    if (nest == 0) break;
+                },
                 .eof => return null,
                 else => {},
             }
+            token = try look.next();
         }
         return if ((try look.next()).kind == .arrow) false else null;
     }
@@ -4181,10 +4265,11 @@ const Parser = struct {
                 return self.assignment(target, active);
             }
             if (patternStarts(self.tok.kind)) {
-                const after = try self.afterPattern();
-                if (after.token.kind == .assign) {
-                    defer self.member_this = null;
-                    return self.destructuringAssignment(after, active);
+                if (try self.assignmentPatternEnd()) |after| {
+                    if (after.token.kind == .assign) {
+                        defer self.member_this = null;
+                        return self.destructuringAssignment(after, active);
+                    }
                 }
             }
         }
@@ -4262,7 +4347,8 @@ const Parser = struct {
             globalStaticMember(root) != null or (std.mem.eql(u8, root, "Function") and !self.parser_dom_syntax)) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null or byteGlobal(root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
-        is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "Date") or std.mem.eql(u8, root, "DisposableStack");
+        is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "Date") or std.mem.eql(u8, root, "DisposableStack") or
+            (self.regexp_syntax and std.mem.eql(u8, root, "RegExp"));
         if (std.meta.stringToEnum(heap.ErrorClass, tok.bytes)) |class|
             is_function = is_function or class != .Test262Error or self.hasTest262Errors();
         tok = try tokens.next();
@@ -4344,8 +4430,10 @@ const Parser = struct {
         defer self.depth -= 1;
         self.member_this = null;
         if (try self.memberUpdateHead()) |head| return self.updateMember(head, active);
+        if (self.regexp_syntax and provisionalSlash(self.tok.kind)) self.tok = try self.tokens.promoteRegExpPrimary(self.tok);
         const tok = try self.advance();
         return switch (tok.kind) {
+            .regexp_literal => self.regexpLiteral(tok, active),
             .null => self.valuePostfix(.null, active),
             .undefined => self.valuePostfix(.undefined, active),
             .true => self.valuePostfix(.{ .boolean = true }, active),
@@ -4869,6 +4957,8 @@ const Parser = struct {
         if (bound) |target| return self.instanceOfWithConstructor(candidate, target);
         if (byteGlobal(known.bytes)) |op| return self.instanceOfWithConstructor(candidate, op.callable());
         if (std.mem.eql(u8, known.bytes, "Date")) return self.instanceOfWithConstructor(candidate, dateCallable(.Date));
+        if (self.regexp_syntax and std.mem.eql(u8, known.bytes, "RegExp"))
+            return self.instanceOfWithConstructor(candidate, regexpCallable(.ctor));
         if (std.mem.eql(u8, known.bytes, "Function") and !self.parser_dom_syntax)
             return .{ .boolean = candidate == .callable and candidate.callable.methodAs(FunctionOp, CallableRef.function_native_base) != .proto };
         if (std.mem.eql(u8, known.bytes, "Symbol")) {
@@ -5109,7 +5199,8 @@ const Parser = struct {
         const starts_member = self.tok.kind == .dot or self.tok.kind == .lbracket;
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
             std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Number") or std.mem.eql(u8, name, "Boolean") or
-            std.mem.eql(u8, name, "Date") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack")))
+            std.mem.eql(u8, name, "Date") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack") or
+            (self.regexp_syntax and std.mem.eql(u8, name, "RegExp"))))
         {
             return self.constructMember(name, active);
         }
@@ -5152,6 +5243,8 @@ const Parser = struct {
             const date = dateCallable(.Date).callable;
             return self.constructDate(date, args, date);
         }
+        if (self.regexp_syntax and std.mem.eql(u8, name, "RegExp"))
+            return self.callFunction(regexpCallable(.ctor).callable, args, .undefined);
         if (std.mem.eql(u8, name, "DisposableStack")) return self.makeDisposableStack();
         if (std.mem.eql(u8, name, "Iterator")) return self.raiseNative(.TypeError); // Abstract base constructor.
         if (std.meta.stringToEnum(uri.Operation, name) != null) return self.raiseNative(.TypeError);
@@ -5177,6 +5270,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Number")) break :blk staticCallable(.Number);
             if (std.mem.eql(u8, name, "Boolean")) break :blk staticCallable(.Boolean);
             if (std.mem.eql(u8, name, "Date")) break :blk dateCallable(.Date);
+            if (self.regexp_syntax and std.mem.eql(u8, name, "RegExp")) break :blk regexpCallable(.ctor);
             if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
             if (std.mem.eql(u8, name, "DisposableStack")) break :blk disposalCallable(.ctor);
             return error.UnsupportedSyntax;
@@ -5186,7 +5280,8 @@ const Parser = struct {
             if (!active) continue;
             if (target == .undefined or target == .null) return self.raiseNative(.TypeError);
             if (target == .callable and (wrapperConstructorOp(target.callable) != null or
-                target.callable.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date))
+                target.callable.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date or
+                target.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null))
             {
                 target = try self.ordinaryCallableMember(target.callable, member, true);
                 continue;
@@ -8015,6 +8110,7 @@ const Parser = struct {
                 if (try self.state.objects.isArguments(ref)) break :tag "Arguments";
                 if (try self.state.objects.errorClass(ref) != null) break :tag "Error";
                 if (try self.state.objects.dateValue(ref) != null) break :tag "Date";
+                if (try self.regexpBrand(receiver)) break :tag "RegExp";
                 if (try self.state.objects.boxedPrimitive(ref)) |primitive|
                     break :tag try self.objectTag(primitive);
                 break :tag "Object";
@@ -8968,7 +9064,8 @@ const Parser = struct {
     }
 
     fn nonConstructibleIntrinsic(ref: CallableRef) bool {
-        return (if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| !op.isConstructor() else false) or
+        return (if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| op != .ctor else false) or
+            (if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| !op.isConstructor() else false) or
             (if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| op != .ctor else false) or
             ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
@@ -9002,6 +9099,7 @@ const Parser = struct {
     }
 
     fn reflectFunctionProperties(self: *Parser, ref: CallableRef) Error!?heap.Ref {
+        if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| return try self.regexpFunctionOwner(op);
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| return try self.byteFunctionOwner(op);
         if (isBoundFunction(ref)) return (try self.boundFunction(ref)).properties;
         if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return try self.functionOwner(op);
@@ -9938,7 +10036,8 @@ const Parser = struct {
     /// and the two admitted wrapper constructors. Other native and class
     /// callables remain outside this ordinary integrity path.
     fn fullyBackedOrdinaryCallable(ref: CallableRef) bool {
-        return wrapperConstructorOp(ref) != null or ref.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
+        return wrapperConstructorOp(ref) != null or ref.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date or
+            ref.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or isBoundFunction(ref) or (ref.epoch != 0 and !isClassCallable(ref));
     }
 
     fn objectIntegrity(self: *Parser, value: Value, operation: IntegrityOperation) Error!Value {
@@ -11676,6 +11775,7 @@ const Parser = struct {
                 .{ ArrayMember, CallableRef.array_native_base, "array_functions" },
                 .{ NumberMember, CallableRef.number_native_base, "number_functions" },
                 .{ date_time.Operation, CallableRef.date_native_base, "date_functions" },
+                .{ RegExpOp, CallableRef.regexp_native_base, "regexp_functions" },
                 .{ BoxedValueOf, CallableRef.boxed_value_native_base, "boxed_value_functions" },
                 .{ uri.Operation, CallableRef.uri_native_base, "uri_functions" },
                 .{ CollectionOp, CallableRef.collection_native_base, "collection_function_properties" },
@@ -12558,6 +12658,7 @@ const Parser = struct {
             if (active and receiver == .callable and
                 (!self.parser_dom_syntax or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null) and
                 (isBoundFunction(receiver.callable) or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null or
+                    receiver.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or
                     receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
                     receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
                     (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
@@ -13053,13 +13154,12 @@ const Parser = struct {
     }
 
     fn stringIsRegExp(self: *Parser, value: Value) Error!bool {
-        if ((value != .object and value != .callable) or !self.observesStringProtocols()) return false;
-        const matcher = try self.stringProtocolGet(value, .{ .symbol = @backingInt(SymbolName.match) });
-        if (matcher != .undefined) return matcher.truthy();
-        // The underlying RegExpMatcher internal slot is not admitted.
-        // The regex parser still explicitly refuses literal/constructor
-        // syntax; an ordinary object cannot acquire that internal slot.
-        return false;
+        if (value != .object and value != .callable) return false;
+        if (self.observesStringProtocols()) {
+            const matcher = try self.stringProtocolGet(value, .{ .symbol = @backingInt(SymbolName.match) });
+            if (matcher != .undefined) return matcher.truthy();
+        }
+        return self.regexpBrand(value);
     }
 
     fn stringProtocolCall(self: *Parser, op: string_protocol.Operation, receiver: Value, args: []const Value) Error!?Value {
@@ -13097,6 +13197,10 @@ const Parser = struct {
             return self.primitiveBoxMethod(.String, receiver, if (method == .valueOf) .valueOf else .toString, args);
         if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
         const protocol = stringProtocolMember(method);
+        // A branded RegExp must not fall through to String's literal
+        // replacement/split implementation while its Symbol methods are out.
+        if (protocol != null and args.len > 0 and try self.regexpBrand(args[0]))
+            return error.UnsupportedSyntax;
         if (protocol) |op| if (try self.stringProtocolCall(op, receiver, args)) |value| return value;
         const text = try self.stringArgument(receiver);
         if (protocol) |op| if (op.requiresNativeFallback()) return error.UnsupportedSyntax;
@@ -13841,6 +13945,228 @@ const Parser = struct {
         return .{ .object = owner };
     }
 
+    const RegExpOp = regexp_vm.Operation;
+
+    fn regexpCallable(op: RegExpOp) Value {
+        return .{ .callable = CallableRef.method(RegExpOp, op, CallableRef.regexp_native_base) };
+    }
+
+    fn regexpBoundaryError(err: regexp_slot.Error) Error {
+        return switch (err) {
+            error.InvalidPattern => error.InvalidSyntax,
+            error.UnsupportedPattern, error.UnsupportedFlags, error.UnsupportedSubject,
+            error.PatternLimit, error.NestingLimit => error.UnsupportedSyntax,
+            error.AlreadyInitialized, error.InvalidWrapperKind, error.MissingRegExpSlot,
+            error.InvalidObjectRef => error.InvalidObjectRef,
+            error.WorkLimit => error.WorkLimit,
+            error.ObjectLimit => error.ObjectLimit,
+            error.PropertyLimit => error.PropertyLimit,
+            error.InvalidPropertyKey => error.InvalidPropertyKey,
+            error.InvalidArrayLength => error.InvalidArrayLength,
+            error.PropertyNotWritable => error.PropertyNotWritable,
+            error.IncompatibleDescriptor => error.IncompatibleDescriptor,
+            error.ObjectNotExtensible => error.ObjectNotExtensible,
+            error.AccessorReadRequired => error.AccessorReadRequired,
+        };
+    }
+
+    fn regexpLiteral(self: *Parser, tok: Token, active: bool) Error!Value {
+        if (!self.regexp_syntax) return error.UnsupportedSyntax;
+        const delimiter = std.mem.lastIndexOfScalar(u8, tok.bytes, '/') orelse return error.InvalidSyntax;
+        if (delimiter == 0) return error.InvalidSyntax;
+        const body = tok.bytes[1..delimiter];
+        const flags = tok.bytes[delimiter + 1 ..];
+        regexp_vm.flagsSupported(flags) catch |err| return switch (err) {
+            error.InvalidFlags => error.InvalidSyntax,
+            error.UnsupportedFlags => error.UnsupportedSyntax,
+        };
+        if (self.validating) {
+            _ = regexp_ascii.compile(body, flags) catch |err| return regexpBoundaryError(err);
+        }
+        if (!active) return self.valuePostfix(.undefined, false);
+        const value = try self.createRegExp(body, flags, false);
+        return self.valuePostfix(value, true);
+    }
+
+    noinline fn regexpPrototype(self: *Parser) Error!heap.Ref {
+        if (self.state.regexp_prototype) |owner| return owner;
+        const objects = &self.state.objects;
+        // Seed actual prototype values/getters, never recognize method names
+        // on arbitrary heap objects. Preflight the stored getter descriptors.
+        const getter_count = @typeInfo(RegExpOp).@"enum".field_names.len - 4;
+        if (getter_count > heap.max_properties - objects.property_count) return error.PropertyLimit;
+        const owner = try objects.create(.ordinary);
+        try objects.seedIntrinsic(owner, try heap.Key.fromAscii("constructor"), regexpCallable(.ctor));
+        inline for (@typeInfo(RegExpOp).@"enum".field_names) |field| {
+            const op = @field(RegExpOp, field);
+            if (op != .ctor) {
+                const key = try heap.Key.fromAscii(field);
+                if (op.isAccessor()) {
+                    try self.applyOwnDescriptor(owner, key, .{ .getter = regexpCallable(op), .configurable = true });
+                } else try objects.seedIntrinsic(owner, key, regexpCallable(op));
+            }
+        }
+        self.state.regexp_prototype = owner;
+        return owner;
+    }
+
+    fn regexpFunctionOwner(self: *Parser, op: RegExpOp) Error!heap.Ref {
+        if (!self.regexp_syntax) return error.UnsupportedSyntax;
+        const slot = &self.state.regexp_functions[@backingInt(op)];
+        if (slot.*) |owner| return owner;
+        if (op != .ctor) return self.nativeFunctionProperties(slot, op.name(), op.arity());
+        const proto = try self.regexpPrototype();
+        const owner = try self.nativeFunctionProperties(slot, op.name(), op.arity());
+        try self.applyOwnDescriptor(owner, try heap.Key.fromAscii("prototype"), .{ .value = .{ .object = proto } });
+        return owner;
+    }
+
+    fn createRegExp(self: *Parser, body: []const u8, flags: []const u8, dynamic: bool) Error!Value {
+        if (!self.regexp_syntax) return error.UnsupportedSyntax;
+        if (dynamic) regexp_vm.flagsSupported(flags) catch |err| return switch (err) {
+            error.InvalidFlags => self.raiseNative(.SyntaxError),
+            error.UnsupportedFlags => error.UnsupportedSyntax,
+        };
+        const prepared = RegExpSlots.prepare(body, flags, &self.budget) catch |err| {
+            if (dynamic and err == error.InvalidPattern) return self.raiseNative(.SyntaxError);
+            return regexpBoundaryError(err);
+        };
+        const objects = &self.state.objects;
+        const fresh_prototype = self.state.regexp_prototype == null;
+        const objects_needed: usize = if (fresh_prototype) 2 else 1;
+        const property_count: usize = 1 + (if (fresh_prototype) @typeInfo(RegExpOp).@"enum".field_names.len - 4 else 0);
+        if (objects_needed > heap.max_objects - objects.object_count) return error.ObjectLimit;
+        if (property_count > heap.max_properties - objects.property_count) return error.PropertyLimit;
+        if (objects_needed + property_count > self.budget) return error.WorkLimit;
+        self.budget -= objects_needed + property_count;
+        const prototype = try self.regexpPrototype();
+        const ref = try objects.create(.ordinary);
+        try objects.setPrototype(ref, .{ .object = prototype });
+        try self.applyOwnDescriptor(ref, try heap.Key.fromAscii("lastIndex"), .{
+            .value = .{ .number = 0 },
+            .writable = true,
+        });
+        self.state.regexp_slots.installPrepared(objects, ref, &prepared) catch |err| return regexpBoundaryError(err);
+        return .{ .object = ref };
+    }
+
+    fn regexpBrand(self: *Parser, value: Value) Error!bool {
+        if (!self.regexp_syntax or value != .object or self.state.regexp_prototype == null) return false;
+        return self.state.regexp_slots.contains(&self.state.objects, value.object) catch |err| return regexpBoundaryError(err);
+    }
+
+    fn requireRegExp(self: *Parser, value: Value) Error!heap.Ref {
+        if (!try self.regexpBrand(value)) return self.raiseNativeException(.TypeError);
+        return value.object;
+    }
+
+    // Ordinary Get using the existing property graph, including getters and
+    // dynamic callable owners. No property or receiver name can skip hooks.
+    fn regexpGet(self: *Parser, receiver: Value, name: []const u8) Error!Value {
+        const key = try heap.Key.fromAscii(name);
+        return switch (receiver) {
+            .object => |object| self.propertyGet(.{ .object = object, .key = key }),
+            .callable => |callable| self.ordinaryCallableMember(callable, key, false),
+            else => self.raiseNative(.TypeError),
+        };
+    }
+
+    fn regexpString(self: *Parser, value: Value) Error!String {
+        return self.stringArgument(value) catch |err| switch (err) {
+            error.SymbolTypeError => self.raiseNativeException(.TypeError),
+            else => err,
+        };
+    }
+
+    noinline fn regexpBuiltinExec(self: *Parser, ref: heap.Ref, subject: *const String) Error!Value {
+        const last = try self.regexpGet(.{ .object = ref }, "lastIndex");
+        // Nonglobal/nonsticky only. ToLength's ToNumber is observable even
+        // here; its clamp/truncation is pure and the specification discards it.
+        _ = self.ordinaryNumber(last) catch |err| switch (err) {
+            error.SymbolTypeError => return self.raiseNativeException(.TypeError),
+            else => return err,
+        };
+        const matched = (self.state.regexp_slots.findMatch(&self.state.objects, ref, subject.slice(), &self.budget) catch |err|
+            return regexpBoundaryError(err)) orelse return .null;
+        return regexp_vm.ResultArray(Value, String, Error).create(&self.state.objects, subject, &matched, &self.budget);
+    }
+
+    fn isRegExpReceiverObject(value: Value) bool {
+        return value == .object or value == .callable;
+    }
+
+    noinline fn regexpInvoke(self: *Parser, op: RegExpOp, receiver: Value, args: []const Value) Error!Value {
+        if (!self.regexp_syntax) return error.UnsupportedSyntax;
+        if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
+        defer self.native_dispatch_depth.leave();
+        const first: Value = if (args.len > 0) args[0] else .undefined;
+        switch (op) {
+            .ctor => {
+                // First independent constructor scope: strings or undefined
+                // only; RegExp cloning, object protocol and subclassing are out.
+                const flags: Value = if (args.len > 1) args[1] else .undefined;
+                if ((first != .undefined and first != .string) or
+                    (flags != .undefined and flags != .string)) return error.UnsupportedSyntax;
+                return self.createRegExp(if (first == .string) first.string.slice() else "",
+                    if (flags == .string) flags.string.slice() else "", true);
+            },
+            .exec => {
+                const ref = try self.requireRegExp(receiver);
+                const subject = try self.regexpString(first);
+                return self.regexpBuiltinExec(ref, &subject);
+            },
+            .@"test" => {
+                if (!isRegExpReceiverObject(receiver)) return self.raiseNative(.TypeError);
+                const subject = try self.regexpString(first);
+                const exec = try self.regexpGet(receiver, "exec");
+                const result = if (exec == .callable)
+                    try self.callFunction(exec.callable, &.{.{ .string = subject }}, receiver)
+                else
+                    try self.regexpBuiltinExec(try self.requireRegExp(receiver), &subject);
+                // Never substitute a Boolean matcher for the default exec.
+                // It allocates a real Array and shares ordinary call effects.
+                if (result == .null) return .{ .boolean = false };
+                if (!isRegExpReceiverObject(result)) return self.raiseNative(.TypeError);
+                return .{ .boolean = true };
+            },
+            .flags => {
+                if (!isRegExpReceiverObject(receiver)) return self.raiseNative(.TypeError);
+                var out: String = .{};
+                for ([_]RegExpOp{ .hasIndices, .global, .ignoreCase, .multiline, .dotAll, .unicode, .unicodeSets, .sticky },
+                    "dgimsuvy") |flag, letter|
+                {
+                    if ((try self.regexpGet(receiver, @tagName(flag))).truthy()) try out.append(&.{letter});
+                }
+                return .{ .string = out };
+            },
+            .toString => {
+                if (!isRegExpReceiverObject(receiver)) return self.raiseNative(.TypeError);
+                const source = try self.regexpString(try self.regexpGet(receiver, "source"));
+                const flags = try self.regexpString(try self.regexpGet(receiver, "flags"));
+                var text = try String.init("/");
+                try text.append(source.slice());
+                try text.append("/");
+                try text.append(flags.slice());
+                return .{ .string = text };
+            },
+            .source, .hasIndices, .global, .ignoreCase, .multiline, .dotAll, .unicode, .unicodeSets, .sticky => {
+                const prototype = self.state.regexp_prototype;
+                if (receiver == .object and prototype != null and receiver.object.identity(prototype.?)) {
+                    if (op == .source) return .{ .string = try String.init("(?:)") };
+                    return .undefined;
+                }
+                const ref = try self.requireRegExp(receiver);
+                const original = self.state.regexp_slots.original(&self.state.objects, ref) catch |err|
+                    return regexpBoundaryError(err);
+                return switch (op) {
+                    .source => .{ .string = try String.init(if (original.len == 0) "(?:)" else original.body()) },
+                    .ignoreCase => .{ .boolean = original.ignore_case },
+                    else => .{ .boolean = false },
+                };
+            },
+        }
+    }
+
     fn dateCallable(op: date_time.Operation) Value {
         return .{ .callable = CallableRef.method(date_time.Operation, op, CallableRef.date_native_base) };
     }
@@ -14108,6 +14434,8 @@ const Parser = struct {
             if (std.mem.eql(u8, initial, "DisposableStack")) return self.valuePostfix(disposalCallable(.ctor), true);
             if (byteGlobal(initial)) |op| return self.valuePostfix(op.callable(), true);
             if (std.mem.eql(u8, initial, "Date")) return self.valuePostfix(dateCallable(.Date), true);
+            if (self.regexp_syntax and std.mem.eql(u8, initial, "RegExp"))
+                return self.valuePostfix(regexpCallable(.ctor), true);
             const ctor: ?ObjectIntrinsic = if (std.mem.eql(u8, initial, "Object")) .Object else if (std.mem.eql(u8, initial, "Array")) .Array else null;
             if (ctor) |native| {
                 var look = self.tokens;
@@ -17747,4 +18075,22 @@ test "array pattern preserves a consumer throw over its iterator close" {
         null,
     );
     try std.testing.expect(result.boolean);
+}
+
+
+test "RegExpVm ordinary complete scripts preserve matcher and runtime observations" {
+    const cases = @import("regexp_ascii_vm_cases.zig");
+    for (cases.ordinary) |source| {
+        var state: State = .{};
+        const result = try state.run(source, null);
+        try std.testing.expect(result == .boolean and result.boolean);
+    }
+}
+
+test "RegExpVm a committed literal retains its owned matcher across source lifetimes" {
+    var state: State = .{};
+    _ = try state.run("let carried = /(work|word)/i;", null);
+    const next = "let r = carried.exec('WORD'); r[0]==='WORD' && r[1]==='WORD' && r.index===0;";
+    const result = try state.run(next, null);
+    try std.testing.expect(result == .boolean and result.boolean);
 }
