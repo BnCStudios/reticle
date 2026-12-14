@@ -609,6 +609,7 @@ pub const OwnedInitialBlockExtent = struct {
 };
 
 pub const OrdinaryInlineMath = @import("ordinary_inline_math.zig");
+const ParentOwnedFlex = @import("parent_owned_flex.zig");
 const DefiniteFlexInline = OrdinaryInlineMath.DefiniteFlex;
 
 /// A proved ordinary size-contained leaf contributes this empty-content
@@ -789,6 +790,7 @@ pub const Block = struct {
     precise_ordinary_text: bool = false,
     /// Typed intrinsic-width flex row owned by an already measured row.
     nested_max_row: bool = false,
+    parent_assigned_row: bool = false,
     /// For fixed rows an automatic item minimum must be proven, not guessed.
     fixed_intrinsic_flex: bool = false,
     /// Measured, not authored, content width used only while replaying a
@@ -1238,14 +1240,26 @@ fn layoutMeasured(blocks: []const Block, opt: Options, boxes: []Box, lines: []Li
 /// per actual input, not the largest possible fixed stack reservation.
 /// Layout admission and every local formatting-context cap remain unchanged.
 pub fn layoutWithAllocatedScratch(a: std.mem.Allocator, blocks: []const Block, opt: Options, boxes: []Box, lines: []Line) (std.mem.Allocator.Error || LayoutError)!Result {
+    return layoutAllocated(a, blocks, opt, boxes, lines, 0, null);
+}
+
+/// Preserve the normal caller-owned scratch path while recording the
+/// optional transaction-local exact used width tape.
+pub fn layoutWithAllocatedInlineMeasurements(a: std.mem.Allocator, blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: []InlineMeasurement) (std.mem.Allocator.Error || LayoutError)!Result {
+    if (generation == 0) return error.InvalidNode;
+    if (measurements.len < blocks.len) return error.BufferCapacity;
+    return layoutAllocated(a, blocks, opt, boxes, lines, generation, measurements);
+}
+
+fn layoutAllocated(a: std.mem.Allocator, blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, generation: u64, measurements: ?[]InlineMeasurement) (std.mem.Allocator.Error || LayoutError)!Result {
     // Keep error precedence of the compatibility path, including an
     // unsupported owned-grid scope before its large-input refusal.
-    if (blocks.len > max_blocks) return layout(blocks, opt, boxes, lines);
+    if (blocks.len > max_blocks) return layoutMeasured(blocks, opt, boxes, lines, generation, measurements);
     const bytes = std.math.mul(usize, blocks.len, @sizeOf(Prepared)) catch return error.InputLimit;
     if (bytes > max_blocks * @sizeOf(Prepared)) return error.InputLimit;
     const prepared = try a.alloc(Prepared, blocks.len);
     defer a.free(prepared);
-    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, 0, null, prepared, a);
+    return layoutMeasuredOnScratch(blocks, opt, boxes, lines, generation, measurements, prepared, a);
 }
 
 /// A proof from immutable ordinary intake, for normal flow geometry only.
@@ -1924,10 +1938,10 @@ noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Opt
             return error.UnsupportedFlexDescendantFlow;
         has_descendants = has_descendants or owners[i] != null;
     }
-    const has_fixed_intrinsic_items = for (blocks) |block| {
-        if ((block.fixed_intrinsic_flex or block.sticky_fill_row) and block.flex_item) break true;
+    const has_detached_flex_items = for (blocks) |block| {
+        if ((block.fixed_intrinsic_flex or block.sticky_fill_row or block.parent_assigned_row) and block.flex_item) break true;
     } else false;
-    if (has_fixed_intrinsic_items) {
+    if (has_detached_flex_items) {
         if (has_descendants or witnesses or opt.margin_collapse == null) return error.UnsupportedFlexDescendantFlow;
         if (w.counted != null) return measureNestedFlexItemsOnScratch(blocks, opt, prepared, w);
         return measureNestedFlexItems(blocks, opt, prepared);
@@ -2869,6 +2883,67 @@ fn measureNestedFlexItems(blocks: []const Block, opt: Options, prepared: []Prepa
     });
 }
 
+/// Independently validate the one ordinary row nested in this outer parent.
+fn checkParentAssignedRow(blocks: []const Block, parent: usize, current: usize) LayoutError!void {
+    const held = error.UnsupportedFlexDescendantFlow;
+    const root = &blocks[parent];
+    const item = &blocks[current];
+    const outer = root.flex_row orelse return held;
+    const inner = item.flex_row orelse return held;
+    const width_min = item.min_width orelse return held;
+    const sizing = item.flex_sizing orelse return held;
+    if (!item.parent_assigned_row or root.parent_assigned_row or root.flex_item or root.grid_item != null or
+        root.kind != .text or root.text.len != 0 or root.content_height != null or root.relative_height != null or
+        root.max_height != null or root.min_height != null or root.fractional_width != null or root.intrinsic_width != null or
+        root.fit_auto_scroll or root.flex_overflow != .visible or root.gap_rule_stage != null or
+        outer.direction != .row or outer.wrap or outer.wrap_reverse or outer.alignment != .start or outer.justify != .start or
+        inner.direction != .row or inner.wrap_reverse or inner.alignment != .start or inner.justify != .start or
+        inner.align_content != null or item.kind != .text or item.text.len != 0 or item.grid_item != null or
+        item.flow_parent != null or item.content_width != null or item.relative_width != null or item.fractional_width != null or
+        item.intrinsic_width != null or item.content_height != null or item.relative_height != null or
+        item.min_height != null or item.max_height != null or item.max_width != null or width_min != .px or width_min.px != 0 or
+        item.aspect_ratio != null or item.stretch.any() or item.fit_auto_scroll or item.rtl_containing or
+        item.flex_overflow != .visible or item.gap_rule_stage != null or item.percent_padding.any() or
+        !std.meta.eql(item.margin, Margins{}) or !std.meta.eql(item.auto_margin, AutoMargins{}) or
+        !std.meta.eql(item.percent_margin, Margins{}) or item.box_sizing != .content_box or
+        sizing.basis != .px or sizing.order != 0 or sizing.alignment_override != null)
+        return held;
+    _ = ParentOwnedFlex.Source.init(root.id, item.id) catch return held;
+    var saw_leaf = false;
+    for (blocks[current + 1 ..]) |candidate| if (candidate.admitted_flex_owner == current) {
+        if (!directAssignedFlexLeaf(candidate, true)) return held;
+        saw_leaf = true;
+    };
+    if (!saw_leaf) return held;
+    for (blocks[parent + 1 ..], parent + 1 ..) |candidate, at| {
+        if (at == current or candidate.admitted_flex_owner != parent) continue;
+        // An unresolved sibling intrinsic size cannot influence this
+        // first source-owned width proof. Its principal is real, not cloned.
+        if (!directAssignedFlexLeaf(candidate, false)) return held;
+    }
+}
+
+fn directAssignedFlexLeaf(leaf: Block, local: bool) bool {
+    const sizing = leaf.flex_sizing orelse return false;
+    const fixed_main = switch (sizing.basis) {
+        .px => |value| value != 0,
+        .percent => |value| local and value != 0 and value <= 100,
+        else => false,
+    };
+    return fixed_main and leaf.flex_item and !leaf.parent_assigned_row and leaf.kind == .text and leaf.text.len == 0 and
+        leaf.font == null and leaf.flex_row == null and leaf.grid_item == null and leaf.grid_template == null and
+        leaf.flow_parent == null and leaf.content_width == null and leaf.relative_width == null and leaf.fractional_width == null and
+        leaf.min_width == null and leaf.max_width == null and leaf.intrinsic_width == null and leaf.aspect_ratio == null and
+        (leaf.content_height orelse 0) > 0 and leaf.relative_height == null and leaf.min_height == null and leaf.max_height == null and
+        leaf.flex_overflow == .visible and !leaf.stretch.any() and !leaf.percent_padding.any() and !leaf.rtl_containing and
+        leaf.gap_rule_stage == null and leaf.replaced_line == null and leaf.replaced_block_height_64 == null and
+        leaf.replaced_column_height_64 == null and leaf.columns == null and leaf.floating == null and leaf.clear_float == .none and
+        std.meta.eql(leaf.padding orelse Insets{}, Insets{}) and std.meta.eql(leaf.margin, Margins{}) and
+        std.meta.eql(leaf.auto_margin, AutoMargins{}) and std.meta.eql(leaf.percent_margin, Margins{}) and
+        leaf.border_width == 0 and (leaf.border_edges == null or std.meta.eql(leaf.border_edges.?, Insets{})) and
+        sizing.grow == 0 and sizing.shrink == 0 and sizing.order == 0 and sizing.alignment_override == null;
+}
+
 noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options, prepared: []Prepared, w: FlexWorkspace) LayoutError!Result {
     const total = blocks.len;
     const holders = w.bits[0..total];
@@ -2878,6 +2953,13 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
         if (!item.flex_item or item.flex_row == null) continue;
         const parent = item.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
         if (parent >= i) return error.UnsupportedFlexDescendantFlow;
+        if (item.parent_assigned_row) {
+            if (holders[parent] or host_count == 7) return error.UnsupportedFlexDescendantFlow;
+            try checkParentAssignedRow(blocks, parent, i);
+            holders[i] = true;
+            host_count += 1;
+            continue;
+        }
         // The full fill group is detached first. Its intrinsic child must
         // then be solved against the independently resolved local fill axis.
         if (item.sticky_intrinsic_member and holders[parent] and blocks[parent].sticky_fill_row) continue;
@@ -2921,6 +3003,9 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
         host_count += 1;
     }
     if (host_count == 0) return w.measure(blocks, opt, prepared, false);
+    const assigned_rows = for (blocks) |b| {
+        if (b.parent_assigned_row and b.flex_item) break true;
+    } else false;
     const detached = w.owners[0..total];
     @memset(detached, null);
     for (blocks, 0..) |item, i| {
@@ -2942,7 +3027,7 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
         }
         if (item.flow_parent) |parent| outer[count].flow_parent = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
         if (item.admitted_flex_owner) |parent| outer[count].admitted_flex_owner = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
-        if (w.counted != null) if (item.grid_owner) |parent| {
+        if (w.counted != null or assigned_rows) if (item.grid_owner) |parent| {
             if (parent >= i) return error.UnsupportedGridScope;
             outer[count].grid_owner = slots[parent] orelse return error.UnsupportedGridScope;
         };
@@ -2957,6 +3042,14 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
     var inner_lines: usize = 0;
     for (holders[0..blocks.len], 0..) |ok, i| if (ok) {
         widths[i] = scratch[slots[i].?].model.exactWidth();
+        if (blocks[i].parent_assigned_row) {
+            const parent = blocks[i].admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
+            widths[parent] = scratch[slots[parent] orelse return error.UnsupportedFlexDescendantFlow].model.exactWidth();
+            const inset = scratch[slots[i].?].model.content_inset.horizontal() * subpixels_per_px;
+            const source = ParentOwnedFlex.Source.init(blocks[parent].id, blocks[i].id) catch return error.UnsupportedFlexDescendantFlow;
+            _ = ParentOwnedFlex.Basis.bind(source, widths[parent], widths[i], inset, max_viewport_axis * subpixels_per_px)
+                catch return error.UnsupportedFlexDescendantFlow;
+        }
     };
     for (holders[0..blocks.len], 0..) |ok, i| {
         if (!ok) continue;
@@ -2978,14 +3071,15 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
         sub[0].margin = .{};
         sub[0].percent_margin = .{};
         sub[0].relative_width = null;
-        const exact_detached = host.fractional_sidebar_member and !host.nested_max_row;
+        const exact_detached = host.parent_assigned_row or (host.fractional_sidebar_member and !host.nested_max_row);
         if (widths[i] % subpixels_per_px != 0 and !exact_detached and !host.nested_max_row)
             return error.UnsupportedFlexDescendantFlow;
         sub[0].content_width = if (host.nested_max_row or exact_detached) null else widths[i] / subpixels_per_px;
         if (host.nested_max_row) sub[0].measured_nested_row_inline_64 = widths[i];
         if (exact_detached) {
             const parent = blocks[host.admitted_flex_owner.?];
-            if (!parent.fit_auto_scroll or parent.flow_parent == null) return error.UnsupportedFlexDescendantFlow;
+            if (!host.parent_assigned_row and (!parent.fit_auto_scroll or parent.flow_parent == null))
+                return error.UnsupportedFlexDescendantFlow;
             sub[0].measured_detached_flex_inline_64 = widths[i];
         }
         sub[0].box_sizing = .content_box;
@@ -3012,7 +3106,7 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
             n += 1;
         }
         if (host.flex_row.?.direction == .row) {
-            if ((!host.nested_max_row and !host.sticky_fill_row and n != 3) or n < 2 or (host.sticky_fill_row and n > 17))
+            if ((!host.parent_assigned_row and !host.nested_max_row and !host.sticky_fill_row and n != 3) or n < 2 or (host.sticky_fill_row and n > 17))
                 return error.UnsupportedFlexDescendantFlow;
             var direct_items: usize = 0;
             var owned_rows: usize = 0;
@@ -3072,9 +3166,19 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
         if (slots[i]) |slot| {
             const box = scratch[slot];
             if (holders[i] and (box.model.exactWidth() != widths[i] or box.height_64 != heights[i] or
-                (!blocks[i].nested_max_row and !blocks[i].fractional_sidebar_member and
+                (!blocks[i].parent_assigned_row and !blocks[i].nested_max_row and !blocks[i].fractional_sidebar_member and
                     (box.inline_offset_px64 != 0 or box.y_64 % subpixels_per_px != 0))))
                 return error.UnsupportedFlexDescendantFlow;
+            if (holders[i] and blocks[i].parent_assigned_row) {
+                const parent = blocks[i].admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
+                const parent_slot = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
+                const source = ParentOwnedFlex.Source.init(blocks[parent].id, blocks[i].id) catch return error.UnsupportedFlexDescendantFlow;
+                const basis = ParentOwnedFlex.Basis.bind(source, widths[parent], widths[i],
+                    box.model.content_inset.horizontal() * subpixels_per_px, max_viewport_axis * subpixels_per_px)
+                    catch return error.UnsupportedFlexDescendantFlow;
+                basis.retain(source, scratch[parent_slot].model.exactWidth(), box.model.exactWidth())
+                    catch return error.UnsupportedFlexDescendantFlow;
+            }
             prepared[i] = box;
         } else {
             const owner = prepared[detached[i].?];
@@ -3547,7 +3651,12 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             else if (specified orelse transferred) |px| px * subpixels_per_px else auto_main_64,
             .content => if (specified == null and transferred != null) transferred.? * subpixels_per_px else auto_main_64,
             .px => |value| (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px,
-            .percent => |ratio| if (main_size) |size| basis: {
+            .percent => |ratio| if (blocks[container].parent_assigned_row and
+                blocks[container].measured_detached_flex_inline_64 != null and !vertical)
+                ParentOwnedFlex.percentBasis(container_model.exactWidth(), ratio,
+                    if (block.box_sizing == .border_box) inset * subpixels_per_px else 0,
+                    max_viewport_axis * subpixels_per_px) catch return error.UnsupportedFlexDescendantFlow
+            else if (main_size) |size| basis: {
                 const value = try percentageWidth(ratio, size);
                 break :basis (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px;
             } else auto_main_64,
@@ -7805,6 +7914,268 @@ const SpanCursor = union(enum) {
     }
 };
 
+const measured_line_balance = @import("measured_line_balance.zig");
+pub const OrdinaryMeasuredBalancePlan = measured_line_balance.Plan;
+pub const OrdinaryMeasuredBalanceError = LayoutError || error{UnprovedOrdinaryMeasuredBalance};
+const measured_balance_text_cap = 1024;
+
+/// Read-only successor proposal over the initial native greedy layout of
+/// a plain immutable principal text leaf. Nothing inserts it into a frame.
+/// Both measurements must identify the same owner and style generation;
+/// any missing witness keeps the current rendering admission refusal.
+pub noinline fn inspectOrdinaryMeasuredBalance(
+    block: *const Block,
+    scope: IndependentInlineScope,
+    settled: InlineMeasurement,
+    box: Box,
+    frame_lines: []const Line,
+) OrdinaryMeasuredBalanceError!?OrdinaryMeasuredBalancePlan {
+    const fail = error.UnprovedOrdinaryMeasuredBalance;
+    const font = block.font orelse return fail;
+    if (block.id == 0 or settled.owner_id != block.id or box.id != block.id or box.actionable or
+        block.kind != .text or block.text.len == 0 or block.text.len > measured_balance_text_cap or
+        block.content_width == null or block.fractional_width != null or block.flow_parent != null or
+        block.content_height != null or block.min_height != null or block.max_height != null or block.ordinary_inline_math != null or
+        block.flow_root or block.rtl_containing or block.percent_padding.any() or
+        block.initial_size_containment != null or block.clip_contained_child_overflow or block.owned_contained_parent != null or
+        block.flex_item or block.flex_row != null or block.grid_item != null or block.grid_template != null or block.columns != null or
+        block.floating != null or block.clear_float != .none or block.replaced_line != null or
+        block.white_space != .normal or block.overflow_wrap != .normal or block.forced_break or
+        block.inline_metric_runs.len != 0 or block.inline_advances_64.len != 0 or block.owned_intrinsic_action or
+        block.clipped_initial_indent != null or block.owned_clipped_scrollport or
+        font.trim != null or font.calibrated_baseline_64 != null or font.alignment == .justify or
+        font.alignment_last == .justify or font.strutExtents() == null or !font.canFitInkInLine() or
+        box.continuations != null or box.visible_text_overflow or box.horizontal != null or box.precise != null or
+        box.line_count == 0 or box.first_line > frame_lines.len or box.line_count > frame_lines.len - box.first_line)
+        return fail;
+    const independent = (try measureIndependentInline(block.*, scope)) orelse return fail;
+    if (!independent.confirms(settled) or settled.content_px64 == 0 or settled.content_px64 % subpixels_per_px != 0 or
+        settled.border_box_px64 != @as(u64, box.rect.width) * subpixels_per_px)
+        return fail;
+
+    // Verify the same simple ASCII space opportunities before the cursor or
+    // scoring step. Rule-specific wrapping, offsets and substitute fonts
+    // are not silently relabeled as ordinary text.
+    var advances: [measured_balance_text_cap]u32 = undefined;
+    if (block.text[0] == ' ' or block.text[block.text.len - 1] == ' ') return fail;
+    for (block.text, 0..) |ch, i| {
+        if (!std.ascii.isAlphanumeric(ch) and (ch != ' ' or block.text[i - 1] == ' ')) return fail;
+        const glyph = block.clusterAt(i) orelse return fail;
+        if (glyph.byte_len != 1 or glyph.advance_64 == 0) return fail;
+        advances[i] = glyph.advance_64;
+    }
+    const edges = block.border_edges orelse Insets.uniform(block.border_width);
+    const padding = block.padding orelse return fail;
+    const x0_64 = (@as(u64, box.rect.x) + padding.left + edges.left) * subpixels_per_px;
+    // This is the same cursor, text and width consumed by normal native
+    // layout. Compare each span to the captured physical line before the
+    // alternative partition can see any metrics.
+    var greedy: TrustedSpans = .{
+        .text = block.text,
+        .font = font,
+        .width_64 = settled.content_px64,
+        .white_space = .normal,
+        .overflow_wrap = .normal,
+        .simple_wrap = simpleWrapForBlock(block.*),
+        .forced_break = false,
+        .inline_advances_64 = &.{},
+        .inline_metric_runs = &.{},
+    };
+    var ends: [measured_line_balance.max_lines]u16 = undefined;
+    var last_top: ?u32 = null;
+    for (frame_lines[box.first_line..][0..box.line_count], 0..) |line, i| {
+        const span = (try greedy.next()) orelse return fail;
+        const f = line.font orelse return fail;
+        const free = settled.content_px64 - span.advance_64;
+        const native_alignment = if (span.end == block.text.len) (font.alignment_last orelse font.alignment) else font.alignment;
+        const native_shift: u32 = switch (native_alignment) {
+            .left => 0,
+            .center => free / 2,
+            .right => free,
+            .justify => return fail,
+        };
+        if (x0_64 + native_shift != f.x_64 or
+            (last_top == null and f.top_64 != @as(u64, box.rect.y + padding.top + edges.top) * subpixels_per_px))
+            return fail;
+        if (line.node_id != block.id or line.byte_start != span.start or line.byte_end != span.end or
+            f.face_id != font.face.face_id or f.font_px != font.font_px or f.advance_64 != span.advance_64 or
+            f.baseline_64 != @as(i64, f.top_64) + font.baseline(0) or f.justification_64 != 0 or f.justification_slots != 0 or f.line_height_64 != font.advanceY() or
+            (if (last_top) |top| @as(u64, top) + font.advanceY() != f.top_64 else false))
+            return fail;
+        last_top = f.top_64;
+        if (i < ends.len) ends[i] = @intCast(span.end);
+    }
+    if (try greedy.next() != null) return fail;
+    // Match the complete occupied line tape to the actual block extent.
+    // Last ordinary leaves can carry permission to overflow, but using
+    // that permission would break this equality or the actual box flag.
+    const last = last_top orelse return fail;
+    if (@as(u64, last) + font.advanceY() + (@as(u64, padding.bottom) + edges.bottom) * subpixels_per_px !=
+        (@as(u64, box.rect.y) + box.rect.height) * subpixels_per_px)
+        return fail;
+    if (box.line_count > ends.len) return null;
+    return measured_line_balance.fromAsciiAdvances(block.text, advances[0..block.text.len], settled.content_px64, ends[0..box.line_count]) catch return fail;
+}
+
+test "ordinary measured balance inspects real greedy lines without changing native geometry" {
+    var font = fixtureProportionalFont();
+    font.face.advances_64 = @splat(16 * subpixels_per_px);
+    font.face.advances_64[0] = 4 * subpixels_per_px;
+    const block: Block = .{ .id = 4, .text = "A B C D E F", .content_width = 76, .padding = .{ .left = 3, .right = 5 }, .font = &font };
+    const opt: Options = .{ .width = 100, .height = 60, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const scope: IndependentInlineScope = .{
+        .generation = 17,
+        .flow_index = 0,
+        .containing = .{ .initial_containing_block_px = opt.width },
+        .ordinary_unfragmented_no_scrollbar = true,
+    };
+    var boxes: [1]Box = undefined;
+    var lines: [2]Line = undefined;
+    var measured: [1]InlineMeasurement = undefined;
+    const laid_out = try layoutWithInlineMeasurements(&.{block}, opt, &boxes, &lines, scope.generation, &measured);
+    try std.testing.expectEqual(@as(usize, 2), laid_out.lines_written);
+    try std.testing.expectEqualStrings("A B C D", block.text[lines[0].byte_start..lines[0].byte_end]);
+    try std.testing.expectEqual(@as(u32, 84), boxes[0].rect.width);
+    const before_boxes = boxes;
+    const before_lines = lines;
+    const proposal = (try inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &lines)).?;
+    try std.testing.expectEqual(@as(u8, 2), proposal.count);
+    try std.testing.expectEqualStrings("A B C", block.text[proposal.lines[0].begin..proposal.lines[0].end]);
+    try std.testing.expectEqualStrings("D E F", block.text[proposal.lines[1].begin..proposal.lines[1].end]);
+    try std.testing.expectEqual(@as(u32, 56 * subpixels_per_px), proposal.lines[0].used_64);
+    try std.testing.expectEqualDeep(before_boxes, boxes);
+    try std.testing.expectEqualDeep(before_lines, lines);
+
+    var invalid = measured[0];
+    invalid.generation += 1;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        inspectOrdinaryMeasuredBalance(&block, scope, invalid, boxes[0], &lines));
+    invalid = measured[0];
+    invalid.content_px64 -= subpixels_per_px;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        inspectOrdinaryMeasuredBalance(&block, scope, invalid, boxes[0], &lines));
+    var other = block;
+    other.forced_break = true;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        inspectOrdinaryMeasuredBalance(&other, scope, measured[0], boxes[0], &lines));
+    other = block;
+    other.overflow_wrap = .anywhere;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        inspectOrdinaryMeasuredBalance(&other, scope, measured[0], boxes[0], &lines));
+    var shifted = lines;
+    shifted[0].byte_end -= 1;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &shifted));
+    shifted = lines;
+    shifted[1].font.?.top_64 += 1;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &shifted));
+}
+
+/// Commit new soft break ranges to the already-owned line slots. Horizontal
+/// alignment still uses the original used width. Vertical flow, baselines,
+/// boxes, sibling slots and the immutable text are not modified.
+pub noinline fn balanceOrdinaryMeasuredLines(
+    block: *const Block,
+    scope: IndependentInlineScope,
+    settled: InlineMeasurement,
+    box: Box,
+    frame_lines: []Line,
+) OrdinaryMeasuredBalanceError!void {
+    const fail = error.UnprovedOrdinaryMeasuredBalance;
+    if (box.line_count < 2 or box.line_count > measured_line_balance.max_lines or
+        box.visible == null or !std.meta.eql(box.visible.?, box.rect))
+        return fail;
+    const plan = (try inspectOrdinaryMeasuredBalance(block, scope, settled, box, frame_lines)) orelse return;
+    if (plan.count != box.line_count) return fail;
+    const metrics = block.font orelse return fail;
+    const padding = block.padding orelse return fail;
+    const edges = block.border_edges orelse Insets.uniform(block.border_width);
+    const origin_64 = (@as(u64, box.rect.x) + padding.left + edges.left) * subpixels_per_px;
+    var staged: [measured_line_balance.max_lines]Line = undefined;
+    const owned = frame_lines[box.first_line..][0..box.line_count];
+    for (plan.lines[0..plan.count], owned, 0..) |chosen, old_line, row| {
+        var line = old_line;
+        const last = row + 1 == plan.count;
+        if (chosen.begin >= chosen.end or chosen.end > block.text.len or
+            (last != (chosen.end == block.text.len)) or chosen.used_64 > settled.content_px64)
+            return fail;
+        const free = settled.content_px64 - chosen.used_64;
+        const shift = switch (if (last) metrics.alignment_last orelse metrics.alignment else metrics.alignment) {
+            .left => 0,
+            .center => free / 2,
+            .right => free,
+            .justify => return fail,
+        };
+        const x_64 = std.math.cast(u32, origin_64 + shift) orelse return fail;
+        line.byte_start = chosen.begin;
+        line.byte_end = chosen.end;
+        line.font.?.x_64 = x_64;
+        line.font.?.advance_64 = chosen.used_64;
+        line.rect.x = x_64 / subpixels_per_px;
+        line.rect.width = ceilPx(x_64 % subpixels_per_px + chosen.used_64);
+        if (@as(u64, line.rect.x) + line.rect.width > @as(u64, box.rect.x) + box.rect.width)
+            return fail;
+        staged[row] = line;
+    }
+    @memcpy(owned, staged[0..plan.count]);
+}
+
+test "ordinary production balance rebinds measured ranges without moving a centered leaf or sibling" {
+    var metrics = fixtureProportionalFont();
+    metrics.face.advances_64 = @splat(16 * subpixels_per_px);
+    metrics.face.advances_64[0] = 4 * subpixels_per_px;
+    metrics.alignment = .center;
+    const root: Block = .{
+        .id = 4, .text = "A B C D E F", .content_width = 76,
+        .padding = .{ .top = 2, .left = 3, .right = 5 }, .font = &metrics,
+    };
+    const sibling: Block = .{ .id = 5, .text = "", .content_width = 20, .content_height = 4, .padding = .{} };
+    const options: Options = .{ .width = 100, .height = 150, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const generation = 17;
+    const scope: IndependentInlineScope = .{
+        .generation = generation, .flow_index = 0,
+        .containing = .{ .initial_containing_block_px = options.width },
+        .ordinary_unfragmented_no_scrollbar = true,
+    };
+    var boxes: [2]Box = undefined;
+    var lines: [2]Line = undefined;
+    var measurements: [2]InlineMeasurement = undefined;
+    const result = try layoutWithAllocatedInlineMeasurements(std.testing.allocator, &.{ root, sibling }, options, &boxes, &lines, generation, &measurements);
+    try std.testing.expectEqual(@as(usize, 2), result.lines_written);
+    const before_boxes = boxes;
+    const before = lines;
+    var stale = measurements[0];
+    stale.generation += 1;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        balanceOrdinaryMeasuredLines(&root, scope, stale, boxes[0], &lines));
+    try std.testing.expectEqualDeep(before, lines);
+    var overflowing = boxes[0];
+    overflowing.visible_text_overflow = true;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        balanceOrdinaryMeasuredLines(&root, scope, measurements[0], overflowing, &lines));
+    overflowing = boxes[0];
+    overflowing.rect.height -= 1;
+    overflowing.visible = overflowing.rect;
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
+        balanceOrdinaryMeasuredLines(&root, scope, measurements[0], overflowing, &lines));
+    try std.testing.expectEqualDeep(before, lines);
+    // The last-leaf capability is not exercised: the measured ink rows
+    // remain fully contained in a real unchanged auto block.
+    var terminal = root;
+    terminal.allow_visible_text_overflow = true;
+    try balanceOrdinaryMeasuredLines(&terminal, scope, measurements[0], boxes[0], &lines);
+    try std.testing.expectEqualDeep(before_boxes, boxes);
+    try std.testing.expectEqualStrings("A B C", root.text[lines[0].byte_start..lines[0].byte_end]);
+    try std.testing.expectEqualStrings("D E F", root.text[lines[1].byte_start..lines[1].byte_end]);
+    try std.testing.expectEqual(@as(u32, (3 + 10) * subpixels_per_px), lines[0].font.?.x_64);
+    for (before, lines) |normal, balanced| {
+        try std.testing.expectEqual(normal.font.?.baseline_64, balanced.font.?.baseline_64);
+        try std.testing.expectEqual(normal.rect.y, balanced.rect.y);
+        try std.testing.expectEqual(normal.rect.height, balanced.rect.height);
+    }
+}
+
 fn simpleLetterHyphen(text: []const u8, at: usize) bool {
     return at != 0 and at + 1 < text.len and text[at] == '-' and
         std.ascii.isAlphabetic(text[at - 1]) and std.ascii.isAlphabetic(text[at + 1]);
@@ -10796,4 +11167,43 @@ test "ordinary passive clip inline permit binds only its actual wider leaf" {
     try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 100, .height = 100 }, boxes[1].rect);
     try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 170, .height = 145 }, boxes[2].rect);
     try std.testing.expect(!boxes[2].actionable);
+}
+
+
+test "ordinary parent assigned row binds its used basis and advances the actual next sibling" {
+    const t = std.testing;
+    const blocks = [_]Block{
+        .{ .id = 1, .text = "", .margin = .{ .left = 17, .right = 17 }, .padding = .{ .top = 4, .left = 9, .right = 9 } },
+        .{ .id = 2, .text = "", .flow_parent = 0, .margin = .{ .top = 7 }, .flex_row = .{ .alignment = .start, .column_gap = 9 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_height = 13,
+            .flex_sizing = .{ .basis = .{ .px = 41 }, .grow = 0, .shrink = 0 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .parent_assigned_row = true,
+            .padding = .{ .left = 5, .right = 5 }, .min_width = .{ .px = 0 },
+            .flex_sizing = .{ .basis = .{ .px = 0 }, .grow = 1, .shrink = 1 },
+            .flex_row = .{ .alignment = .start, .column_gap = 5, .row_gap = 3, .wrap = true } },
+        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_height = 12,
+            .flex_sizing = .{ .basis = .{ .px = 85 }, .grow = 0, .shrink = 0 } },
+        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_height = 10,
+            .flex_sizing = .{ .basis = .{ .percent = 50 }, .grow = 0, .shrink = 0 } },
+        .{ .id = 7, .text = "", .flow_parent = 0, .content_width = 29, .content_height = 5, .margin = .{ .top = 11 } },
+    };
+    var boxes: [blocks.len]Box = undefined;
+    var lines: [1]Line = undefined;
+    const inputs = [_]struct { w: u32, width_64: u32, x: u32, tile_y: u32, following_y: u32 }{
+        .{ .w = 289, .width_64 = 88 * 64 + 32, .x = 81, .tile_y = 26, .following_y = 47 },
+        .{ .w = 417, .width_64 = 152 * 64 + 32, .x = 171, .tile_y = 11, .following_y = 35 },
+    };
+    for (inputs) |measure_at| {
+        const out = try layout(&blocks, .{
+            .width = measure_at.w, .height = 152, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{},
+        }, &boxes, &lines);
+        try t.expectEqual(@as(usize, blocks.len), out.boxes_written);
+        try t.expectEqual(@as(usize, 0), out.lines_written);
+        const tile = boxes[5];
+        const axis = tile.horizontal orelse return error.TestUnexpectedResult;
+        try t.expectEqual(measure_at.width_64, axis.width_px64);
+        try t.expectEqual(measure_at.x, tile.rect.x);
+        try t.expectEqual(measure_at.tile_y, tile.rect.y);
+        try t.expectEqual(measure_at.following_y, boxes[6].rect.y);
+    }
 }

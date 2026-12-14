@@ -498,6 +498,8 @@ pub const StyledBox = struct {
     /// Paint authority for a passive fractional opaque box. Its logical
     /// geometry stays in the normal layout result and is never snapped.
     stock_fractional_opaque_rect: bool = false,
+    /// One source-qualified passive leaf keeps its used inline coordinates.
+    parent_assigned_flex_solid: bool = false,
     stock_root_border_band: ?RootBorderBand = null,
     paint_sticky_inset_band: bool = false,
     inline_svg_line: ?InlineSvgLine = null,
@@ -2340,6 +2342,7 @@ const Plan = struct {
     style: cascade.Style,
     border_edges: ?BorderEdges = null,
     flex_row: ?layout.FlexRow = null,
+    parent_assigned_row: bool = false,
     empty_flex_context: ?empty_flex_leaf.Owned = null,
     grid_template: ?layout.GridTemplate = null,
     grid_item: ?layout.grid.Item = null,
@@ -2712,6 +2715,7 @@ fn shapeUnsupportedInGrid(style: cascade.Style) bool {
 }
 
 const flex_projection = @import("flex_projection.zig");
+const parent_owned_flex_source = @import("parent_owned_flex_source.zig");
 const mapFlexRow = flex_projection.mapFlexRow;
 const mapFlexItem = flex_projection.mapFlexItem;
 const onlyFlexInlineAuto = flex_projection.onlyFlexInlineAuto;
@@ -4850,7 +4854,10 @@ const BodyFlow = struct {
             break :clipped try layout.layoutPassiveClipInline(blocks, local, boxes, lines, offer);
         } else null;
         const result = clipped_layout orelse if (measurements) |actual|
-            try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
+            if (scratch_allocator) |allocator|
+                try layout.layoutWithAllocatedInlineMeasurements(allocator, blocks, local, boxes, lines, generation, actual)
+            else
+                try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
         else if (scratch_allocator) |allocator|
             try layout.layoutWithAllocatedScratch(allocator, blocks, local, boxes, lines)
         else
@@ -15423,7 +15430,39 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             if (!isAny(attr.name, &.{ "id", "class", "style" })) break :leaf null;
                         break :leaf empty_flex_leaf.Owned.bind(doc, i, host.id, &style, style.white_space orelse state.ws orelse .normal);
                     };
-                    if (is_flex and empty_flex_context == null and !owned_column_heading_text and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
+                    const parent_assigned_row = assigned: {
+                        if (!is_flex or is_grid or !flex_item or grid_item or state.within_flex_item or
+                            !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or
+                            !prefs.fragmentless_initial_snapshot or prefs.navigation_links or prefs.offline_images != null or
+                            prefs.owner_execution != null or prefs.owned_form_value != null or container_stage != null or
+                            options.scroll_y != 0 or unproved_direction or is_float or clear or is_flow_root or is_multicol or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            !parent_owned_flex_source.neutralTag(tag) or !parent_owned_flex_source.saneAttrs(element) or
+                            !parent_owned_flex_source.item(style) or !rowStyleBase(style) or !fixedSubtreeStyle(style) or
+                            !zeroRowMargins(style) or hasPhysicalBorder(style) or percentagePaddingFor(style).any() or style.z_index != null)
+                            break :assigned false;
+                        const par = node.parent orelse break :assigned false;
+                        const slot = admitted_flex_owner orelse break :assigned false;
+                        if (slot >= frontier.count or plans[slot].id != @as(u32, par) + 1 or
+                            plans[slot].generated or plans[slot].block or plans[slot].flex_item or
+                            plans[slot].grid_template != null or plans[slot].grid_item != null or plans[slot].flex_row == null or
+                            plans[slot].anonymous_body or plans[slot].navigation_href != null or
+                            !parent_owned_flex_source.neutralTag(doc.nodes[par].value) or
+                            !parent_owned_flex_source.row(plans[slot].style, true) or !fixedSubtreeStyle(plans[slot].style) or
+                            !parent_owned_flex_source.closedLeaves(doc, i))
+                            break :assigned false;
+                        break :assigned true;
+                    };
+                    if (admitted_flex_owner) |slot| if (plans[slot].parent_assigned_row) {
+                        if (!flex_item or grid_item or is_flex or is_float or clear or is_flow_root or is_multicol or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            node.parent == null or plans[slot].id != @as(u32, node.parent.?) + 1 or
+                            !parent_owned_flex_source.neutralTag(tag) or !parent_owned_flex_source.saneAttrs(element) or
+                            !parent_owned_flex_source.leaf(style) or !rowStyleBase(style) or !fixedSubtreeStyle(style) or
+                            !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or style.z_index != null)
+                            return error.UnsupportedFlexItem;
+                    };
+                    if (is_flex and !parent_assigned_row and empty_flex_context == null and !owned_column_heading_text and rounded_svg_child == null and rounded_svg_owner == null and card_owner == null and !ordered_grid_column and !grid_replaced_host and !nested_column_subgrid and !centered_grid_child and !nested_flex_item and !sticky_fill_row and !sticky_intrinsic_member and !sticky_transparent_member and sticky_single_text_child == null and !max_content_toolbar and !fixed_intrinsic_flex and !owned_intrinsic_inner and anchor_flex_holder == null and primary_flex_holder == null and nested_isolation_svg_holder == null and (!standards_body or flex_item or state.within_flex_item or
                         generated.active() or opacity != 1 or style.text_decoration_line == .underline or
                         (grid_holder == null and nested_flex_holder == null and capped_flex_holder == null and fixed_flex_holder == null and sticky_flex_holder == null and (state.owner != null or !isDirectBodyChild(doc, i, frontier.body_index))) or
                         !isAny(tag, &.{ "main", "div", "section", "article", "nav", "aside", "header", "footer" })))
@@ -16552,7 +16591,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 state.positioned_parent = owner;
                             }
                             state.admitted_flex_parent = owner;
-                            if (nested_flex_item or sticky_fill_row or sticky_intrinsic_member or sticky_transparent_member or sticky_single_text_child != null or sticky_svg_anchor or max_content_toolbar or fixed_intrinsic_flex) {
+                            if (parent_assigned_row or nested_flex_item or sticky_fill_row or sticky_intrinsic_member or sticky_transparent_member or sticky_single_text_child != null or sticky_svg_anchor or max_content_toolbar or fixed_intrinsic_flex) {
+                                plans[owner].parent_assigned_row = parent_assigned_row;
                                 plans[owner].sticky_fill_row = sticky_fill_row;
                                 plans[owner].sticky_intrinsic_member = sticky_intrinsic_member;
                                 plans[owner].sticky_transparent_member = sticky_transparent_member;
@@ -16563,6 +16603,13 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 plans[owner].fixed_intrinsic_flex = fixed_intrinsic_flex;
                                 plans[owner].admitted_flex_owner = admitted_flex_owner;
                                 plans[owner].flex_main_scrollable = false;
+                            }
+                            if (parent_assigned_row) {
+                                // The same principal is the parent's item and
+                                // the immediate children's formatting owner.
+                                // Do not copy the parent's passive ancestry.
+                                state.owner = null;
+                                state.within_flex_item = false;
                             }
                             if (fixed_flex_holder) |parent| {
                                 plans[owner].fixed_nested_row = plans[parent].id != frontier.fixed_subtree_node.? + 1;
@@ -18692,6 +18739,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             .sticky_row_action_text = plan.sticky_row_action_text,
             .sticky_backdrop_row = plan.sticky_backdrop_row,
             .fixed_intrinsic_flex = plan.fixed_intrinsic_flex,
+            .parent_assigned_row = plan.parent_assigned_row,
             .owned_intrinsic_row = plan.owned_intrinsic_row,
             .owned_grid_flow_root = plan.owned_grid_flow_root,
             .owned_grid_flow_leaf = plan.owned_grid_flow_leaf,
@@ -19424,6 +19472,41 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         }
         break :bounded @as(?struct { first: usize, end: usize }, .{ .first = region.first, .end = region.end });
     } else null;
+    // An ordinary rooted recovered scene can retain its existing allocation
+    // path while requesting actual widths for a passive balanced text leaf.
+    // Never ask for a measured tape on an active or different layout owner.
+    const balance_generation: u64 = balance: {
+        if (!standards_body or !trusted or receipt == null or attrs == null or loader != null or
+            !prefs.recovered_static_html or prefs.recovered_parser_live_dom or prefs.recovered_static_xhtml or
+            prepared.authenticated_archive or prefs.navigation_links or prefs.plain_root_programmatic or
+            prefs.plain_root_wheel or prefs.owned_root_scroll or prefs.scroll_behavior != .reject or
+            prefs.reference_runtime != .chromium_158_linux_headless_stock or unproved_direction or
+            !frontier.root_viewport_overflow_visible or options.scroll_y != 0 or any_positioned or
+            container_stage != null or fixed_group != null or frontier.count > 64)
+            break :balance 0;
+        const body = frontier.body_flow orelse break :balance 0;
+        if (body.passive_clip != null) break :balance 0;
+        var candidate_balance: bool = false;
+        for (plans[0..frontier.count], blocks[0..frontier.count]) |plan, block| {
+            if (plan.generated or plan.anonymous_body or plan.flex_item or plan.grid_item != null or
+                plan.flow_parent != null or plan.auto_visibility or plan.paint_containment or
+                plan.navigation_href != null or block.kind != .text or block.flow_root or
+                block.flex_row != null or block.grid_template != null or block.columns != null or
+                block.floating != null or block.clear_float != .none or block.flex_overflow != .visible or
+                hasTranslation(plan.style))
+                break :balance 0;
+            if (plan.style.text_wrap_style == .balance and plan.white_space == .normal and
+                block.text.len != 0 and block.content_width != null)
+                candidate_balance = true;
+        }
+        if (!candidate_balance) break :balance 0;
+        // Inline-only source, with no loader: this revision covers the
+        // style and text as well as the source traversal from which both came.
+        var digest: [32]u8 = undefined;
+        _ = std.fmt.hexToBytes(&digest, &receipt.?.document_sha256) catch return error.UnsupportedTextWrapBalance;
+        break :balance std.mem.readInt(u64, digest[0..8], .little) | 1;
+    };
+    var balance_widths: ?[]const layout.InlineMeasurement = null;
     next.result = if (fixed_group) |group| joined: {
         const flow = frontier.body_flow orelse return error.UnsupportedFixedScope;
         const fixed_subtree = @import("fixed_subtree.zig");
@@ -19486,6 +19569,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         receipt.?.container_frame = confirmed;
         next.certification = receipt.?.*;
         break :measured laid;
+    } else if (balance_generation != 0) balanced: {
+        const flow = frontier.body_flow orelse return error.UnsupportedTextWrapBalance;
+        const actual = try proof_storage.allocator().alloc(layout.InlineMeasurement, frontier.count);
+        const laid = try flow.applyScratch(allocator, blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines,
+            &next.body_geometry, &next.body_geometry_precision, balance_generation, actual);
+        balance_widths = actual;
+        break :balanced laid;
     } else if (frontier.body_flow) |flow| positioned_layout: {
         var final_flow = flow;
         final_flow.svg_origins = &next.positioned_svg_origins;
@@ -19914,14 +20004,37 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 next.lines[box.first_line].byte_start != 0 or next.lines[box.first_line].byte_end != block.text.len))
             return error.UnsupportedOrdinaryBolderText;
         if (plan.style.text_wrap_style == .balance and plan.white_space != .nowrap and plan.white_space != .pre and block.text.len != 0) {
-            // Balance cannot repartition a complete one-line text run.
-            // Require actual measured shaping and no continuation or
-            // overflow before using this equality, never a selector guess.
             if (!standards_body or receipt == null or plan.white_space != .normal or
-                block.font == null or box.line_count != 1 or box.visible_text_overflow or
-                box.continuations != null or next.lines[box.first_line].font == null or
-                next.lines[box.first_line].byte_end - next.lines[box.first_line].byte_start != block.text.len)
+                block.font == null or box.line_count == 0 or box.visible_text_overflow or box.continuations != null)
                 return error.UnsupportedTextWrapBalance;
+            if (box.line_count == 1) {
+                // A complete measured single line cannot repartition.
+                const line = next.lines[box.first_line];
+                if (line.font == null or line.byte_start != 0 or line.byte_end != block.text.len)
+                    return error.UnsupportedTextWrapBalance;
+            } else {
+                const actual = balance_widths orelse return error.UnsupportedTextWrapBalance;
+                const flow = frontier.body_flow orelse return error.UnsupportedTextWrapBalance;
+                if (positioned_runs[i] != null or plan.clipped_initial_indent != null or
+                    plan.passive_clip != null or plan.capped_paragraph_text or plan.owned_summary_paragraph or
+                    hiddenVisibility(plan.style) or (plan.style.position orelse .static) != .static or
+                    (plan.style.opacity orelse 1) != 1 or (plan.style.filter orelse .none) != .none or
+                    plan.style.backdrop_filter != null or plan.style.clip_path != null or plan.style.clip != null or
+                    plan.style.outline_style != null or plan.style.box_shadow != null or plan.style.hasCornerPaint() or
+                    hasBackgroundImage(plan.style) or (plan.style.text_transform orelse .none) != .none or
+                    (plan.style.text_decoration_line orelse .none) != .none or
+                    (plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible or
+                    (block.font.?.face.face_id != 1 and block.font.?.face.face_id != 2) or
+                    block.font.?.alignment != .left or block.font.?.alignment_last != null or
+                    !@import("ordinary_balance_source.zig").literalLeaf(doc, plan.id, frontier.body_index, block.text))
+                    return error.UnsupportedTextWrapBalance;
+                layout.balanceOrdinaryMeasuredLines(&block, .{
+                    .generation = balance_generation,
+                    .flow_index = i,
+                    .containing = .{ .initial_containing_block_px = flow.width },
+                    .ordinary_unfragmented_no_scrollbar = true,
+                }, actual[i], box, next.lines[0..next.result.lines_written]) catch return error.UnsupportedTextWrapBalance;
+            }
         }
         if (block.font) |font| if (font.trim != null) {
             if (box.line_count != 1 or box.visible_text_overflow or box.continuations != null or
@@ -20535,6 +20648,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     blocks[parent].stock_passive_flex_distribution and (box.horizontal != null or box.precise != null)
                 else
                     false),
+            .parent_assigned_flex_solid = box.horizontal != null and (if (blocks[i].admitted_flex_owner) |parent|
+                blocks[parent].parent_assigned_row and (plan.style.background_color != null)
+            else
+                false),
             .snap_rectangular_css_paint = has_measured_nested_row and !plan.block and !plan.generated and
                 box.continuations == null and resolved_background == null and !hasTranslation(plan.style) and
                 ((plan.style.opacity orelse 1) == 1 or plan.passive_flex_rule) and !plan.style.hasCornerPaint() and plan.style.box_shadow == null and

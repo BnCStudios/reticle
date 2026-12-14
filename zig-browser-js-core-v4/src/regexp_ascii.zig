@@ -1,6 +1,6 @@
-//! Bounded ASCII RegExp search. The finite atom compiler lowers classes,
-//! consuming escapes, concatenation, groups, alternation and finite atomic
-//! repeats to the same acyclic graph for Boolean and ordered-span matching.
+//! Bounded ASCII RegExp search. Epsilon edges always descend in state ID;
+//! an unbounded atomic repeat has one self-edge that consumes a byte.
+//! Both Boolean and ordered-span matching use this same graph.
 //! RegExpExec and JS observable state are separate.
 const std = @import("std");
 const ordered = @import("regexp_ascii_span.zig");
@@ -26,6 +26,7 @@ const Node = union(enum) {
     literal: struct { byte: u8, next: Id },
     dot: Id,
     char_class: struct { mask: u8, next: Id },
+    repeat: struct { atom: atoms.Atom, greedy: bool, next: Id },
     choice: struct { left: Id, right: Id },
     capture: struct { group: CaptureId, entry: bool, next: Id },
 };
@@ -38,11 +39,13 @@ pub const Program = struct {
     ignore_case: bool,
     capture_count: usize,
     max_width: usize,
+    has_loops: bool,
 
     /// First viable start, then first viable branch in source order.
     /// Captures are byte ranges, which equal UTF-16 indices in this domain.
     pub fn findMatch(self: *const Program, input: []const u8, work: *usize) Error!?Match {
         try validateInput(input, work);
+        if (self.has_loops) return ordered.findLoop(Match, Set, max_pattern_bytes, Error, spend, canonical, self, input, work);
         return ordered.find(Match, Set, max_pattern_bytes, Error, spend, canonical, self, input, work);
     }
 
@@ -61,8 +64,8 @@ pub const Program = struct {
             const byte: ?u8 = if (offset < input.len) canonical(input[offset], self.ignore_case) else null;
             var next = Set.empty;
 
-            // Every edge targets a lower ID. Thus one descending pass
-            // obtains the epsilon closure without recursion or a worklist.
+            // Every epsilon edge targets a lower ID. Repeat edges only
+            // return to the same ID in the next byte row, never this row.
             var id = self.count;
             while (id > 0) {
                 id -= 1;
@@ -82,6 +85,10 @@ pub const Program = struct {
                     },
                     .char_class => |atom| {
                         if (byte) |c| if (atoms.accepts(self.masks[atom.mask], c)) next.set(atom.next);
+                    },
+                    .repeat => |loop| {
+                        active.set(loop.next);
+                        if (atoms.consumes(loop.atom, &self.masks, byte)) next.set(id);
                     },
                     .capture => |capture| active.set(capture.next),
                 }
@@ -138,6 +145,7 @@ fn compileImpl(pattern: []const u8, flags: []const u8, work: ?*usize) Error!Prog
             .ignore_case = ignore_case,
             .capture_count = scanned.capture_count,
             .max_width = 0,
+            .has_loops = false,
         },
     };
     @memcpy(parser.program.masks[0..scanned.mask_len], scanned.masks[0..scanned.mask_len]);
@@ -183,15 +191,27 @@ const Parser = struct {
     fn term(self: *Parser, value: atoms.Term, continuation: Id) Error!Id {
         var current = continuation;
         const rep = value.repeat;
-        // Each optional iteration consumes exactly one ASCII code unit.
-        // The skip edge exits the entire quantifier; the take edge attempts
-        // its remaining iterations. Prioritize only a viable continuation
-        // in either direction, not the atom's local prefix.
-        for (0..@as(usize, rep.max - rep.min)) |_| {
-            const take = try self.atom(value.atom, current);
-            current = try self.emit(.{ .choice = .{
-                .left = if (rep.greedy) take else continuation,
-                .right = if (rep.greedy) continuation else take,
+        if (rep.max) |max| {
+            // Optional finite iterations still descend along both branches.
+            for (0..@as(usize, max - rep.min)) |_| {
+                const take = try self.atom(value.atom, current);
+                current = try self.emit(.{ .choice = .{
+                    .left = if (rep.greedy) take else continuation,
+                    .right = if (rep.greedy) continuation else take,
+                } });
+            }
+        } else {
+            self.program.has_loops = true;
+            const compiled: atoms.Atom = switch (value.atom) {
+                .literal => |byte| .{ .literal = canonical(byte, self.program.ignore_case) },
+                else => value.atom,
+            };
+            // One epsilon exit to the outer continuation; retrying this
+            // exact atom is only possible in the next input-byte row.
+            current = try self.emit(.{ .repeat = .{
+                .atom = compiled,
+                .greedy = rep.greedy,
+                .next = continuation,
             } });
         }
         for (0..@as(usize, rep.min)) |_| current = try self.atom(value.atom, current);

@@ -1,0 +1,51 @@
+{
+  "authored_balance_refused": 1,
+  "authored_balance_rendered": 3,
+  "authored_flex_controls_refused": 2,
+  "authored_flex_positive": 6,
+  "frozen_offline_first_frames": {
+    "new": 0,
+    "passed": 2,
+    "total": 10
+  },
+  "named_headless_replay": {
+    "checkpoints": 23,
+    "committed_revisions": 22,
+    "requests": 8,
+    "stale": 1
+  },
+  "named_headless_sha256": "105d7640f3e275d4e21fd85b3c515f4d88d41915c1f0084540cfa875f9a45d53",
+  "native_desktop_verified": false,
+  "normal_evidence_sha256": {
+    "balance": "e78ba3c8f69a6d33090879a482969fda5a6dc74f427382ee8164130bc4feea7c",
+    "flex": "86ed25946cbefa6986c667d89bb5906d97765dd76295e2c5592a7c225ab3770f",
+    "headless_build": "550f9041095cfdecffaf920abca5726afc69a747a7f486885da76e733acddef1",
+    "headless_replay": "ad156ab8ce649d73c19402862ea6b2d26b9d8649b99dac9f7031257ef134febe",
+    "host_cli": "93265b2a87a102d0d022c3762a2c238d0485a39a1f2b79cc1ca3666472a48d93",
+    "host_owners": "dafcd9b0ec2607e911afa736e063fb2ec8ee8dc7aecc8b41a7748360fd3d7f95",
+    "normal_build": "06eb891eaa3733dfd29a0f3f10eab1dd81c9becbc98f769bf371c4174c0106b2",
+    "runtime": "d69de14813a542f8b2d1bb0737cf1e18c0a22783f7fe5a089e35e3ef32e83c19",
+    "units": "e698ba77700b77d901f9f559e02dc269031482d07cb660cf725d9af3d15e9661",
+    "viewport_stylesheets": "92cc26fea8e00e1def5d7e29ed38cbc053696e6ca7274a9c07ad96b924669454"
+  },
+  "normal_renderer_sha256": "84d32620f3dedcf0bedc0b83679a8269321baaec2fb7ff10394d94ac6135b1f4",
+  "parent": "377e1b905df4dfda724a479e0d4538fd82208f8c",
+  "pinned_css": {
+    "new": 0,
+    "passed": 3080,
+    "total": 40514
+  },
+  "pinned_html_tree": {
+    "new": 0,
+    "passed": 1956,
+    "total": 1973
+  },
+  "retained_css_replay_results": 2067,
+  "retained_named_root_units": 138,
+  "schema": "browser2dot0/ordinary-parent-assigned-flex-balance/1",
+  "scope": "Typed nested Flex using parent-assigned size and bounded glyph-measured text balancing.",
+  "source_projection": "b57697f58eb1e9158431df3c4a9b9b8fe84a8681cd6f6a6d6b16b903e6695a5a",
+  "viewport_stylesheet_expected_refusals": 5,
+  "viewport_stylesheet_positive": 4,
+  "whole_site_replay_rerun": false
+}

@@ -1071,6 +1071,33 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
         if (owned_inset) |material| {
             try addEvent(&events, allocator, instances.count, material);
             decorated = true;
+        } else if (item.parent_assigned_flex_solid) {
+            const rgb = item.background_color orelse return error.UnsupportedFractionalFlexGap;
+            const used = box.horizontal orelse return error.UnsupportedFractionalFlexGap;
+            if (rgb.a != 255 or box.id != item.source_node or box.actionable or box.line_count != 0 or
+                item.hidden_box_paint or box.continuations != null or item.border_width != 0 or
+                (item.border_edges != null and !std.meta.eql(item.border_edges.?.widths(), layout.Insets{})) or
+                item.opacity != 1 or item.outline != null or item.control or item.control_group != null or
+                item.background_clip != .border_box or !cascade.PaintRadius.squareAll(item.radii) or
+                item.exterior_shadow != null or item.inset_shadow != null or item.line_scroll_clip != null or
+                material_owner.background.* != null or page.svg_graphics[box_index] != null or
+                scale_groups.len != 0 or options.scroll_y != 0)
+                return error.UnsupportedFractionalFlexGap;
+            if (box.visible) |shown| {
+                if (!std.meta.eql(shown, box.rect) or box.visible_precise != null or box.precise != null or
+                    used.width_px64 == 0 or used.content_px64 != used.width_px64 or
+                    @as(u64, used.x_px64) + used.width_px64 > @as(u64, options.width) * 64)
+                    return error.UnsupportedFractionalFlexGap;
+                // Keep the finalized mathematical width. The renderer
+                // may not replace it with a viewport-rounded integer.
+                try instances.push(.{
+                    .kind = @backingInt(Kind.rect),
+                    .rect = .{ float(used.x_px64) / 64, float(shown.y), float(used.width_px64) / 64, float(shown.height) },
+                    .fill_rgba = colorOf(rgb),
+                    .node_id = box.id,
+                });
+                decorated = true;
+            }
         } else if (item.stock_fractional_opaque_rect) {
             const rgb = item.background_color orelse return error.UnsupportedFractionalFlexGap;
             if (rgb.a != 255 or box.actionable or box.line_count != 0 or item.hidden_box_paint or box.continuations != null or

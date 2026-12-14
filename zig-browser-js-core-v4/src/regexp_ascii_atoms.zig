@@ -1,5 +1,5 @@
 //! ASCII-only lexical atoms for the bounded VM RegExp compiler. Brackets,
-//! escapes and finite atom quantifiers must be owned before the matcher
+//! escapes and consuming atom quantifiers must be owned before the matcher
 //! sees any grouping or alternation. This file never visits the subject.
 const std = @import("std");
 
@@ -12,7 +12,11 @@ pub const Error = error{ InvalidPattern, UnsupportedPattern, PatternLimit, Nesti
 pub const Mask = u128;
 const MaskId = u8;
 
-pub const Repeat = struct { min: u8 = 1, max: u8 = 1, greedy: bool = true };
+pub const Repeat = struct {
+    min: u8 = 1,
+    max: ?u8 = 1, // null means no upper bound; only consuming atoms reach this type.
+    greedy: bool = true,
+};
 pub const Atom = union(enum) { literal: u8, dot, class: MaskId };
 pub const Term = struct { atom: Atom, repeat: Repeat };
 pub const Token = union(enum) {
@@ -65,6 +69,15 @@ fn fold(mask: Mask, ignore_case: bool) Mask {
 
 pub fn accepts(mask: Mask, byte: u8) bool {
     return mask & one(byte) != 0; // The matcher first validates the entire subject as ASCII.
+}
+
+pub fn consumes(value: Atom, masks: []const Mask, byte: ?u8) bool {
+    const c = byte orelse return false;
+    return switch (value) {
+        .literal => |literal| c == literal,
+        .dot => dotMatches(c),
+        .class => |index| accepts(masks[index], c),
+    };
 }
 
 pub fn dotMatches(byte: u8) bool {
@@ -167,7 +180,7 @@ fn decimal(raw: []const u8, at: *usize) Error!u8 {
     return @intCast(n);
 }
 
-fn finiteRepeat(raw: []const u8, at: *usize) Error!Repeat {
+fn atomRepeat(raw: []const u8, at: *usize) Error!Repeat {
     if (at.* == raw.len) return .{};
     var result: Repeat = .{};
     switch (raw[at.*]) {
@@ -181,13 +194,17 @@ fn finiteRepeat(raw: []const u8, at: *usize) Error!Repeat {
             result.max = result.min;
             if (at.* < raw.len and raw[at.*] == ',') {
                 at.* += 1;
-                result.max = try decimal(raw, at); // '{n,}' is deliberately not admitted.
+                result.max = if (at.* < raw.len and raw[at.*] == '}') null else try decimal(raw, at);
             }
             if (at.* == raw.len or raw[at.*] != '}') return error.UnsupportedPattern;
-            if (result.min > result.max) return error.InvalidPattern;
+            if (result.max) |max| if (result.min > max) return error.InvalidPattern;
             at.* += 1;
         },
-        '*', '+' => return error.UnsupportedPattern,
+        '*', '+' => {
+            result.min = if (raw[at.*] == '*') 0 else 1;
+            at.* += 1;
+            result.max = null;
+        },
         else => return result,
     }
     if (at.* < raw.len and raw[at.*] == '?') {
@@ -244,7 +261,7 @@ pub fn scan(raw: []const u8, ignore_case: bool) Error!Pattern {
                     '^', '$', '*', '+', '?', ']', '{', '}', '/' => return error.UnsupportedPattern,
                     else => .{ .literal = c },
                 };
-                try out.emit(.{ .term = .{ .atom = atom, .repeat = try finiteRepeat(raw, &at) } });
+                try out.emit(.{ .term = .{ .atom = atom, .repeat = try atomRepeat(raw, &at) } });
             },
         }
     }
