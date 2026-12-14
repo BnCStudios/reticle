@@ -7642,7 +7642,9 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 
 // Borrowed synchronously from buildDocument; the index, compiled sheet,
 // stylesheet buffers and proof allocator stay owned by its live transaction.
+const dormant_touch_owner = @import("independent_dormant_touch.zig");
 const PreparedDocument = struct {
+    dormant_touch: ?*const dormant_touch_owner.Proof,
     owned_keyboard_count: usize,
     form_value_node: ?u16,
     form_submit_facts: ?owned_form.SubmitFacts,
@@ -8127,11 +8129,13 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // Retain an individual author scale only on an independently verified
     // linked stylesheet. This permission does not admit inline declarations,
     // appoint a paint group or relax the real source/hit/publication guards.
+    const independent_linked_values = authenticated_archive and supports_owned_principal_list and wide_capture_lists and
+        certified_capture_profile.linkedContainers() and !certified_capture_profile.nativeInputParts() and
+        !prefs.recovered_parser_live_dom and prefs.owned_link_revision == null and !prefs.plain_root_programmatic and
+        !prefs.plain_root_wheel and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null;
     const value_authority: cascade.CaptureValueAuthority = .{
-        .independent_scale = authenticated_archive and supports_owned_principal_list and wide_capture_lists and
-            certified_capture_profile.linkedContainers() and !certified_capture_profile.nativeInputParts() and
-            !prefs.recovered_parser_live_dom and prefs.owned_link_revision == null and !prefs.plain_root_programmatic and
-            !prefs.plain_root_wheel and !prefs.owned_root_scroll and prefs.owned_keyboard_focus == null,
+        .independent_dormant_touch = independent_linked_values and prefs.initial_focus == .fresh_scripts_off and prefs.initial_pointer_outside,
+        .independent_scale = independent_linked_values,
     };
     const selector_authority: cascade.CaptureSelectorAuthority = census: {
         if (!supports_owned_principal_list or !wide_capture_lists or !certified_capture_profile.linkedContainers() or
@@ -8388,16 +8392,16 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         prefs.plain_root_programmatic or prefs.plain_root_wheel or prefs.owned_root_scroll or
         prefs.owned_keyboard_focus != null or options.scroll_y != 0))
         return error.UnprovedScrollbarProfile;
-    if (sheet.has_touch_action) {
-        _ = try cascade.TouchAction.Initial.seal(
+    const touch_frame: ?cascade.TouchAction.Initial = if (sheet.has_touch_action)
+        try cascade.TouchAction.Initial.seal(
             prefs.linked_container_generation orelse 0,
             fixed_stock_interaction and prefs.initial_focus == .fresh_scripts_off and attrs == null,
             prefs.initial_pointer_outside,
             options.scroll_y == 0 and candidate == null,
             prefs.navigation_links or prefs.owned_link_revision != null or prefs.plain_root_programmatic or
                 prefs.plain_root_wheel or prefs.owned_root_scroll or prefs.owned_keyboard_focus != null,
-        );
-    }
+        )
+    else null;
     if (timeline_free_archive) if (receipt) |trace| {
         trace.initial_transition_declarations += sheet.initialTransitionDeclarations();
     };
@@ -8533,6 +8537,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (!supports_independent_fit_height) return error.UnprovedFitHeightOwner;
         try @import("independent_fit_height.zig").verify(allocator, doc, indexes, sheet, linked_offsets orelse return error.UnprovedFitHeightOwner);
     }
+    const dormant_touch: ?*const dormant_touch_owner.Proof = if (sheet.has_independent_dormant_touch) no_target: {
+        if (!value_authority.independent_dormant_touch or implied_shell != .none)
+            return error.UnprovedDormantTouchOwner;
+        const result = try proof_storage.allocator().create(dormant_touch_owner.Proof);
+        try dormant_touch_owner.prove(allocator, source, doc, indexes, sheet,
+            linked_offsets orelse return error.UnprovedDormantTouchOwner,
+            touch_frame orelse return error.UnprovedDormantTouchOwner, result);
+        break :no_target result;
+    } else null;
     const trusted = prefs.text_metrics != null;
     const rtl_profile = trusted and receipt != null and prefs.body_geometry == .standards_block_fixture and
         prefs.authored_container_generation == null and !prefs.navigation_links and
@@ -8557,6 +8570,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // CSS proof/parsing and layout planning have separate stack lifetimes.
     // All allocations and cleanup still belong to this live transaction.
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
+        .dormant_touch = dormant_touch,
         .owned_keyboard_count = owned_keyboard_count,
         .form_value_node = form_value_node,
         .form_submit_facts = form_submit_facts,
@@ -11177,6 +11191,18 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             return DocumentOwnerExecution.held;
         try execution.bindFrame(try next.owners(), options);
     }
+    if (prepared.dormant_touch) |proof| {
+        if (!prepared.sheet.has_independent_dormant_touch or next.touch_policy != null)
+            return error.UnprovedDormantTouchOwner;
+        try proof.verifyUsed(doc, prefs.linked_container_generation orelse 0, next.boxes[0..next.result.boxes_written]);
+        if (receipt) |trace| {
+            trace.proved_dormant_touch_subjects = proof.count;
+            if (proof.first()) |row| trace.first_proved_dormant_touch = .{
+                .subject = row.subject, .suppressor = row.suppressor,
+                .subject_open = row.subject_open, .suppressor_open = row.suppressor_open,
+            };
+        }
+    } else if (prepared.sheet.has_independent_dormant_touch) return error.UnprovedDormantTouchOwner;
     transferRenderFrame(out, next);
 }
 
@@ -21393,7 +21419,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     try @import("owned_scale_capture.zig").publish(doc, states, plans[0..frontier.count], placements[0..frontier.count], next, options, fixed_stock_interaction);
     if (prepared.sheet.has_scrollbar_appearance)
         next.retained_scrollbar_chrome = try owned_scrollbar_chrome.capture(doc, states, prefs.linked_container_generation orelse 0);
-    if (prepared.sheet.has_touch_action) {
+    if (prepared.sheet.has_touch_action and !prepared.sheet.has_independent_dormant_touch) {
         var capture: TouchPolicyCapture = .{ .frame = try cascade.TouchAction.Initial.seal(
             prefs.linked_container_generation orelse 0,
             fixed_stock_interaction and prefs.initial_focus == .fresh_scripts_off,

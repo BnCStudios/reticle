@@ -61,6 +61,11 @@ pub const Receipt = struct {
     first_independent_dormant_search_decoration: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_list_display: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     first_independent_scale_value: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    first_dormant_touch_value: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
+    /// Set only after final ordinary used owners exclude the actual computed
+    /// display:none subtree; unrelated late failures cannot make this claim.
+    proved_dormant_touch_subjects: ?usize = null,
+    first_proved_dormant_touch: ?struct { subject: u32, suppressor: u32, subject_open: usize, suppressor_open: usize } = null,
     first_ordinary_button_type_where: ?struct { rule: Trace, source_sha256: [32]u8 } = null,
     dormant_temporal_reset_count: usize = 0,
     /// Preserve distinct identities and repeats in normalized source order.
@@ -103,6 +108,11 @@ pub const Receipt = struct {
             var sha: [32]u8 = undefined;
             std.crypto.hash.sha2.Sha256.hash(raw_rule, &sha, .{});
             self.first_independent_scale_value = .{ .rule = source_trace, .source_sha256 = sha };
+        }
+        if (values.independent_dormant_touch and parsed.has_independent_dormant_touch and self.first_dormant_touch_value == null) {
+            var sha: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(raw_rule, &sha, .{});
+            self.first_dormant_touch_value = .{ .rule = source_trace, .source_sha256 = sha };
         }
         std.debug.assert(parsed.count == 1);
         self.rules_admitted += 1;
@@ -285,7 +295,7 @@ pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch
 }
 
 pub fn projectLayeredWithCaptureAuthorities(allocator: std.mem.Allocator, scratch_backing: std.mem.Allocator, source: []const u8, style_attributes: []const []const u8, proof_index: Index, receipt: *Receipt, layers: ?*Layers, selector_profile: cascade.SelectorParseProfile, offsets: ?[]RetainedOffset, css_profile: cascade.SourceProfile, binding: ?MaskOwner, selector_authority: cascade.CaptureSelectorAuthority, value_authority: cascade.CaptureValueAuthority) ![]const u8 {
-    if (value_authority.independent_scale and (selector_profile != .chromium_158_linux_headless_stock or
+    if ((value_authority.independent_scale or value_authority.independent_dormant_touch) and (selector_profile != .chromium_158_linux_headless_stock or
         offsets == null or !value_authority.validFor(css_profile))) return error.UncertifiedStylesheet;
     if (selector_authority.any() and (selector_profile != .chromium_158_linux_headless_stock or offsets == null or
         !css_profile.linkedContainers() or css_profile.nativeInputParts())) return error.UnprovedNativeControlParts;
@@ -1935,4 +1945,37 @@ test "linked scale admission binds the original rule bytes and does not certify 
     try std.testing.expectError(error.UncertifiedStylesheet,
         projectLayeredWithCaptureAuthorities(a, a, source, &.{"scale:50%"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
     try std.testing.expect(receipt.first_independent_scale_value == null);
+}
+
+test "dormant touch linked certification binds retained bytes but cannot certify an owner" {
+    const a = std.testing.allocator;
+    const Oracle = struct {
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+    };
+    const context: u8 = 0;
+    const index: Index = .{ .ctx = &context, .contains = Oracle.present };
+    const source = ".target{touch-action:manipulation}";
+    const profile: cascade.SourceProfile = .container_certified_linked_shape_file_list_display_fit;
+    var receipt: Receipt = .{};
+    var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
+    const values: cascade.CaptureValueAuthority = .{ .independent_dormant_touch = true };
+    try std.testing.expectError(error.UncertifiedStylesheet,
+        projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
+    receipt = .{};
+    offsets = .{.{ .flat_offset = 0 }};
+    try std.testing.expectError(error.UncertifiedStylesheet,
+        projectLayeredWithCaptureAuthorities(a, a, source, &.{"touch-action:manipulation"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
+    try std.testing.expect(receipt.first_dormant_touch_value == null);
+    receipt = .{};
+    offsets = .{.{ .flat_offset = 0 }};
+    const kept = try projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values);
+    defer a.free(kept);
+    try std.testing.expectEqualStrings(source, kept);
+    try std.testing.expectEqual(@as(?usize, 0), offsets[0].compiled_offset);
+    const observed = receipt.first_dormant_touch_value orelse return error.TestExpectedEqual;
+    try std.testing.expectEqualDeep(Trace{ .index = 1, .offset = 0 }, observed.rule);
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    try std.testing.expectEqual(digest, observed.source_sha256);
+    try std.testing.expect(receipt.first_proved_dormant_touch == null and receipt.proved_dormant_touch_subjects == null);
 }

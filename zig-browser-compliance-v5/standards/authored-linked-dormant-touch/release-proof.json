@@ -1,0 +1,47 @@
+{
+  "actual_next_property": "scrollbar-width: none",
+  "actual_next_rule": 2382,
+  "actual_site": "https://vercel.com/",
+  "computed_dormancy_on_original_proven": false,
+  "frozen_offline_first_frames": {
+    "new": 0,
+    "passed": 2,
+    "total": 10
+  },
+  "headless_replay_counts": {
+    "checkpoints": 23,
+    "committed_revisions": 22,
+    "requests": 8,
+    "stale": 1
+  },
+  "parent": "7941896064e8fa75393b1214c677c2019e10abcd",
+  "pinned_css": {
+    "new": 0,
+    "passed": 3080,
+    "total": 40514
+  },
+  "pinned_html_tree": {
+    "new": 0,
+    "passed": 1956,
+    "total": 1973
+  },
+  "pinned_js": {
+    "new": 0,
+    "passed": 12522,
+    "total": 53832
+  },
+  "renderer_sha256": "03c6b5f3499da4afdf9fe9bd1ac85de3b378aa5a1b97c6086763edb8debb9dda",
+  "retained_author_property": "touch-action: manipulation",
+  "schema": "browser2dot0/linked-literal-dormant-touch/1",
+  "scope": "Retain exact linked literal touch manipulation only under a separate actual display-none and final no-target source fence; no new gesture or navigation capability.",
+  "source_projection": "aa424b809d1ab394f214419d526ab4957ef50d0818c0c5cc6df0263725dfc8de",
+  "verify": {
+    "focused": "b384b557bf1b588e5a1c06135f9f5c31ea644c553f967e0f1e06fbb9aac8363c",
+    "named_compile": "83c3332c2d2d1768b24c3063b8c58412c2d7440f9798d971587a5faf2af99f69",
+    "named_replay": "7924237bf1712c89f2a0508ae246f6fb05ef67605d4c790b8d1c4efb7140d68f",
+    "runtime": "05963c33bfef8b2bdc84d87c3c47be79a4624271db4808d2f8826c1758dcb385",
+    "units": "a21bd6ad250e796332e83b3888668441cd384497216ad22e3b7e7175694bc694",
+    "vercel_exact_pair": "6faf81d5863829b0919ba41d8d15117f3ec1046ad735bc10f7ea4494119cca64"
+  },
+  "whole_frame_proven": false
+}

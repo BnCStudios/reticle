@@ -1003,6 +1003,12 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
                         scale_decl.rule.index, scale_decl.rule.offset, std.fmt.bytesToHex(scale_decl.source_sha256, .lower),
                     }) catch {};
                 }
+                if (receipt.first_dormant_touch_value) |touch_decl| {
+                    diagnostics.print("CSS retained provisional dormant touch value: normalized rule {d}, byte {d}, sha256 {s}; not gesture authority\n", .{
+                        touch_decl.rule.index, touch_decl.rule.offset, std.fmt.bytesToHex(touch_decl.source_sha256, .lower),
+                    }) catch {};
+                }
+                writeDormantTouchOwner(diagnostics, &receipt);
                 if (receipt.first_independent_list_display) |list_decl| {
                     diagnostics.print("CSS retained independent display:list-item: normalized rule {d}, byte {d}, sha256 {s}; used marker is separate\n", .{
                         list_decl.rule.index, list_decl.rule.offset, std.fmt.bytesToHex(list_decl.source_sha256, .lower),
@@ -1035,6 +1041,7 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
             }
             return err;
         };
+        if (certify_static) writeDormantTouchOwner(diagnostics, &receipt);
     }
 
     // No partial document is published on CSS, layout, or paint failure.
@@ -1043,6 +1050,14 @@ fn run(init: std.process.Init, diagnostics: *std.Io.Writer) !void {
     try stdout.interface.writeAll(snapshot.written());
     try stdout.interface.writeByte('\n');
     try stdout.interface.flush();
+}
+
+fn writeDormantTouchOwner(diagnostics: *std.Io.Writer, receipt: *const paint.Certification) void {
+    if (receipt.first_proved_dormant_touch) |owner| {
+        diagnostics.print("CSS ordinary dormant touch owner: subject {d} byte {d}, computed display:none at {d} byte {d}, no used target\n", .{
+            owner.subject, owner.subject_open, owner.suppressor, owner.suppressor_open,
+        }) catch {};
+    }
 }
 
 const JourneyHost = struct {

@@ -1503,6 +1503,7 @@ pub const Program = struct {
     has_passive_intrinsic_height: bool = false,
     has_independent_fit_height: bool = false,
     has_touch_action: bool = false,
+    has_independent_dormant_touch: bool = false,
     has_author_scale: bool = false,
     has_scrollbar_appearance: bool = false,
     font_viewport: ?FontViewport = null,
@@ -1654,6 +1655,11 @@ pub const Program = struct {
             if (try matchesChain(self.partView()[selector.parts.start..selector.parts.end], element, ancestors)) return true;
         }
         return false;
+    }
+
+    pub fn ruleDeclaresDormantTouch(self: *const Program, ordinal: usize) bool {
+        return self.has_independent_dormant_touch and ordinal < self.count and
+            self.ruleView()[ordinal].declarations.has_touch_action;
     }
 
     pub fn ruleDeclaresOrdinaryListDisplay(self: *const Program, ordinal: usize) bool {
@@ -8275,12 +8281,17 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         const scrollbar = std.ascii.eqlIgnoreCase(name, "scrollbar-width") or std.ascii.eqlIgnoreCase(name, "scrollbar-gutter") or
             std.ascii.eqlIgnoreCase(name, "scrollbar-color");
         const author_scale = std.ascii.eqlIgnoreCase(name, "scale");
-        if ((std.ascii.eqlIgnoreCase(name, "touch-action") or scrollbar) and policy != .capture_passive_block_fit)
+        const author_touch = std.ascii.eqlIgnoreCase(name, "touch-action");
+        // Literal manipulation only. A separate late proof is mandatory
+        // even when a retained declaration happens to lose the cascade.
+        if (scrollbar and policy != .capture_passive_block_fit) return error.UnsupportedProperty;
+        if (author_touch and policy != .capture_passive_block_fit and
+            (!value_authority.independent_dormant_touch or contains_var or !std.ascii.eqlIgnoreCase(value, "manipulation")))
             return error.UnsupportedProperty;
         if (author_scale and !value_authority.independent_scale and policy != .capture_passive_block_fit)
             return error.UnsupportedProperty;
         if (scrollbar) declarations.has_scrollbar_appearance = true;
-        if (std.ascii.eqlIgnoreCase(name, "touch-action")) declarations.has_touch_action = true;
+        if (author_touch) declarations.has_touch_action = true;
         if (author_scale) declarations.has_author_scale = true;
         if ((policy == .capture_passive_block_fit or policy.independentFitHeight()) and !contains_var and std.ascii.eqlIgnoreCase(name, "height") and
             std.ascii.eqlIgnoreCase(value, "fit-content"))
@@ -8691,9 +8702,11 @@ pub const CaptureSelectorAuthority = NativeInputParts.LinkedSelectorAuthority;
 /// selector, transformed paint, hit-test or containing-block owner.
 pub const CaptureValueAuthority = packed struct {
     independent_scale: bool = false,
+    independent_dormant_touch: bool = false,
 
     pub fn validFor(self: CaptureValueAuthority, profile: SourceProfile) bool {
-        return !self.independent_scale or (profile.certifiedLinked() and profile.linkedContainers() and !profile.nativeInputParts());
+        return !(self.independent_scale or self.independent_dormant_touch) or
+            (profile.certifiedLinked() and profile.linkedContainers() and !profile.nativeInputParts());
     }
 };
 
@@ -8856,6 +8869,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_passive_intrinsic_height = false;
     program.has_independent_fit_height = false;
     program.has_touch_action = false;
+    program.has_independent_dormant_touch = false;
     program.has_author_scale = false;
     program.has_scrollbar_appearance = false;
     program.font_viewport = null;
@@ -8916,6 +8930,12 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
                 for (program.selectorView()[selectors.start..selectors.end]) |selector|
                     if (selector.generated != null) return error.UnsupportedUsedIntrinsicBlockSize;
             } else program.has_passive_intrinsic_height = true;
+        }
+        if (declarations.has_touch_action and values.independent_dormant_touch) {
+            // Only true principal targets have a separate no-box proof.
+            for (program.selectorView()[selectors.start..selectors.end]) |selector|
+                if (selector.generated != null) return error.UnsupportedProperty;
+            program.has_independent_dormant_touch = true;
         }
         program.has_touch_action = program.has_touch_action or declarations.has_touch_action;
         program.has_author_scale = program.has_author_scale or declarations.has_author_scale;
