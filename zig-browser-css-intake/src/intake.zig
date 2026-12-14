@@ -1,5 +1,6 @@
 const owned_keyboard = @import("owned_keyboard_focus.zig");
 const archive_trace = @import("archive_trace.zig").log;
+const ordinary_flow_corner = @import("ordinary_flow_corner.zig");
 const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
@@ -210,6 +211,7 @@ pub const CharacterReference = source_attributes.CharacterReference;
 pub const CharacterReferenceResolver = source_attributes.CharacterReferenceResolver;
 pub const OfflineImageCapture = @import("offline_image_capture.zig");
 const ResponsiveResource = OfflineImageCapture.Responsive;
+const ResponsiveUnavailable = OfflineImageCapture.ResponsiveUnavailable;
 const programmatic_document = @import("programmatic_document_proof.zig");
 pub const ProgrammaticDocumentProof = programmatic_document.Proof;
 pub const InitialSelectionProof = programmatic_document.InitialSelection;
@@ -471,6 +473,7 @@ pub fn paintPairIntersects(box: layout.Box, layers: [2]cascade.ExteriorList.Laye
     }, effects, options.width, options.height, options.scroll_y);
 }
 pub const StyledBox = struct {
+    ordinary_flow_corner_basis: ?ordinary_flow_corner.Basis = null,
     /// Only the separately authenticated link mutation may publish this.
     owned_intrinsic_action: bool = false,
     same_owner_rounded_inset: ?SameOwnerRoundedInset = null,
@@ -2310,6 +2313,7 @@ const passive_clip_scene = @import("passive_clip_scene.zig");
 const recovered_passive_clip_input = @import("recovered_passive_clip_input.zig");
 
 const Plan = struct {
+    ordinary_flow_corner_source: ?ordinary_flow_corner.Source = null,
     authored_form_container: bool = false,
     authored_form_submit: bool = false,
     owned_text_value: bool = false,
@@ -2417,6 +2421,7 @@ const Plan = struct {
     verified_failed_image_box: bool = false,
     html_indexed_img: ?*const html_indexed_image.Image = null,
     unpainted_responsive_image: bool = false,
+    settled_responsive_failure: ?struct { source: u32, response: ResponsiveUnavailable.Response } = null,
     pending_replacement: ?struct { source: u32, selection: responsive_image_sizes.Result } = null,
     terminal_block_height_64: ?u32 = null,
     owned_initial_block_extent: ?layout.OwnedInitialBlockExtent = null,
@@ -2717,6 +2722,7 @@ fn shapeUnsupportedInGrid(style: cascade.Style) bool {
 
 const flex_projection = @import("flex_projection.zig");
 const parent_owned_flex_source = @import("parent_owned_flex_source.zig");
+const parent_assigned_block_source = @import("parent_assigned_block_source.zig");
 const mapFlexRow = flex_projection.mapFlexRow;
 const mapFlexItem = flex_projection.mapFlexItem;
 const onlyFlexInlineAuto = flex_projection.onlyFlexInlineAuto;
@@ -10682,6 +10688,7 @@ noinline fn certifySeparateOriginalPaint(owned: InitialSectionsPosition, doc: do
 }
 
 const RenderOwnerFrontier = struct {
+    unbound_ordinary_corner: bool = false,
     steps_pending: ?*StepsPending = null,
     measured_steps_badges: ?*StepsBadgeTape = null,
     ordinary_affine_count: usize = 0,
@@ -10973,6 +10980,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
     defer allocator.destroy(frontier);
     frontier.steps_pending = null;
     frontier.measured_steps_badges = null;
+    frontier.unbound_ordinary_corner = false;
     frontier.ordinary_affine_count = 0; // Allocator.create does not initialize field defaults.
     frontier.inline_blend_pending = inline_blend_pending;
     frontier.isolation_host_count = 0;
@@ -11088,6 +11096,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         }
     }
     if (cursor.captured_section.pending != null) return error.UnprovedArchivedSectionResume;
+    if (frontier.unbound_ordinary_corner) return error.UnsupportedCornerPaintScope;
     if (prepared.recovered_boxless) |scope| {
         if (states[scope.wrapper].computed.style.display == .contents) {
             if (!states[scope.wrapper].boxless or states[scope.wrapper].owner != null) return error.UnsupportedContentsScope;
@@ -12455,6 +12464,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
     // source-bound one-shot linked render. It never contributes to flow.
     const quiet_fixed_rows = quiet_stock_geometry and prefs.allowsProgrammaticCss(.literal_inert_metadata);
     for (doc.nodes[cursor.next..], cursor.next..) |node, i| {
+        if (frontier.unbound_ordinary_corner) return error.UnsupportedCornerPaintScope;
         while (cursor.generated_scope_count != 0) {
             const scope = cursor.generated_scopes[cursor.generated_scope_count - 1];
             if (isDescendant(doc, i, scope.index)) break;
@@ -14294,10 +14304,36 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (dom.eq(tag, "a") and node_attrs.href != null) return error.UnsupportedFragmentedAction;
                         if (is_multicol) return error.UnsupportedMulticolScope;
                     };
-                    if (style.hasCornerPaint() and rounded_svg_child == null and (!standards_body or state.owner != null or button or horizontal_rule or
+                    const corner_scope = style.hasCornerPaint() and rounded_svg_child == null and (!standards_body or state.owner != null or button or horizontal_rule or
                         is_flex or generated.active() or cursor.generated_scope_count != 0 or
-                        (!closed_select and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" }))))
-                        return error.UnsupportedCornerPaintScope;
+                        (!closed_select and !isAny(tag, &.{ "div", "main", "section", "article", "header", "footer", "nav", "aside", "p" })));
+                    const flow_corner: ?ordinary_flow_corner.Source = if (corner_scope) corner: {
+                        const prior = state.owner orelse return error.UnsupportedCornerPaintScope;
+                        const parent = node.parent orelse return error.UnsupportedCornerPaintScope;
+                        const parent_source = @as(u32, parent) + 1;
+                        if (!trusted or !standards_body or !fixed_stock_interaction or prefs.navigation_links or
+                            prefs.owned_keyboard_focus != null or prefs.owned_form_value != null or prefs.owned_form_submit_surface != null or
+                            prefs.owned_link_revision != null or prefs.programmatic_document != null or prefs.owned_root_scroll or
+                            prefs.plain_root_programmatic or prefs.plain_root_wheel or options.scroll_y != 0 or
+                            container_stage != null or state.button or button or horizontal_rule or
+                            flex_item or grid_item or is_flex or is_flow_root or is_multicol or is_float or clear or
+                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
+                            !dom.eq(tag, "div") or prior >= frontier.count or plans[prior].id != parent_source or
+                            hasTranslation(style) or style.scale != null or hasBackgroundImage(style) or hiddenVisibility(style) or
+                            !std.meta.eql(paddingFor(style, 0) orelse layout.Insets{}, layout.Insets{}) or percentagePaddingFor(style).any())
+                            return error.UnsupportedCornerPaintScope;
+                        for (element.attributes) |attribute|
+                            if (isAny(attribute.name, &.{ "tabindex", "contenteditable", "role", "autofocus" }))
+                                return error.UnsupportedCornerPaintScope;
+                        break :corner ordinary_flow_corner.Source.offer(@intCast(i + 1), parent_source, prior, &style) orelse
+                            return error.UnsupportedCornerPaintScope;
+                    } else null;
+                    var bound_flow_corner = false;
+                    defer if (flow_corner != null and !bound_flow_corner) {
+                        // Another formatting branch may not inherit this
+                        // paint-only proof, even if it returns a box.
+                        frontier.unbound_ordinary_corner = true;
+                    };
                     if (hasTranslation(style)) {
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                             state.owner != null or generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or
@@ -15437,31 +15473,27 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             if (!isAny(attr.name, &.{ "id", "class", "style" })) break :leaf null;
                         break :leaf empty_flex_leaf.Owned.bind(doc, i, host.id, &style, style.white_space orelse state.ws orelse .normal);
                     };
-                    const parent_assigned_block: ?layout.ParentAssignedBlockFlow = assigned: {
+                    const parent_assigned_block = assigned: {
                         if (is_flex or is_grid or !flex_item or grid_item or state.within_flex_item or
                             !fixed_stock_interaction or !fixed_capture_attributes or !standards_body or
                             !prefs.fragmentless_initial_snapshot or prefs.navigation_links or prefs.offline_images != null or
                             prefs.owner_execution != null or prefs.owned_form_value != null or container_stage != null or
                             options.scroll_y != 0 or unproved_direction or is_float or clear or is_flow_root or is_multicol or
                             generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
-                            position != .static or !parent_owned_flex_source.neutralTag(tag) or
-                            !parent_owned_flex_source.saneAttrs(element) or !parent_owned_flex_source.blockItem(style) or
-                            !rowStyleBase(style) or !fixedSubtreeStyle(style) or !zeroRowMargins(style) or
+                            position != .static or !rowStyleBase(style) or !fixedSubtreeStyle(style) or !zeroRowMargins(style) or
                             hasPhysicalBorder(style) or percentagePaddingFor(style).any() or style.z_index != null or style.hasCornerPaint())
                             break :assigned null;
-                        const par = node.parent orelse break :assigned null;
                         const slot = admitted_flex_owner orelse break :assigned null;
-                        if (slot >= frontier.count or plans[slot].id != @as(u32, par) + 1 or
-                            plans[slot].generated or plans[slot].block or plans[slot].flex_item or
-                            plans[slot].grid_template != null or plans[slot].grid_item != null or plans[slot].flex_row == null or
-                            plans[slot].parent_assigned_row or plans[slot].parent_assigned_block != null or
-                            plans[slot].anonymous_body or plans[slot].navigation_href != null or
-                            !parent_owned_flex_source.neutralTag(doc.nodes[par].value) or
-                            !parent_owned_flex_source.row(plans[slot].style, true) or !fixedSubtreeStyle(plans[slot].style))
-                            break :assigned null;
-                        const count = parent_owned_flex_source.closedBlockLeafCount(doc, i, layout.parent_assigned_block_child_limit) orelse break :assigned null;
-                        const block_source = layout.ParentAssignedBlockFlow.Source.init(plans[slot].id, @as(u32, @intCast(i)) + 1) catch break :assigned null;
-                        break :assigned .{ .source = block_source, .direct_children = count };
+                        if (slot >= frontier.count) break :assigned null;
+                        const owner = &plans[slot];
+                        break :assigned parent_assigned_block_source.proveMember(doc, i, element, style, .{
+                            .id = owner.id,
+                            .style = &owner.style,
+                            .snapshot_slot = !owner.generated and !owner.block and !owner.flex_item and
+                                owner.grid_template == null and owner.grid_item == null and owner.flex_row != null and
+                                !owner.parent_assigned_row and owner.parent_assigned_block == null and
+                                !owner.anonymous_body and owner.navigation_href == null and fixedSubtreeStyle(owner.style),
+                        });
                     };
                     const parent_assigned_row = assigned: {
                         if (!is_flex or is_grid or !flex_item or grid_item or state.within_flex_item or
@@ -15674,14 +15706,13 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const assigned_block_child = child: {
                         const slot = state.owner orelse break :child false;
                         const proof = plans[slot].parent_assigned_block orelse break :child false;
-                        const par = node.parent orelse return error.UnsupportedFlexItem;
-                        if (!state.within_flex_item or !standards_body or flex_item or grid_item or is_flex or is_float or clear or
-                            is_flow_root or is_multicol or position != .static or node.parent == null or proof.source.member != @as(u32, par) + 1 or
-                            generated.active() or generated.first_letter != null or cursor.generated_scope_count != 0 or
-                            !normalBlockTag(tag) or !parent_owned_flex_source.saneAttrs(element) or
-                            !parent_owned_flex_source.blockLeaf(style) or !rowStyleBase(style) or !fixedSubtreeStyle(style) or
-                            !zeroRowMargins(style) or !zeroIntrinsicPadding(style) or hasPhysicalBorder(style) or
-                            style.z_index != null or style.hasCornerPaint()) return error.UnsupportedFlexItem;
+                        try parent_assigned_block_source.requireLeaf(proof, node.parent, element, style,
+                            state.within_flex_item and standards_body and !flex_item and !grid_item and !is_flex and !is_float and !clear and
+                                !is_flow_root and !is_multicol and position == .static and
+                                !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
+                                normalBlockTag(tag) and rowStyleBase(style) and fixedSubtreeStyle(style) and
+                                zeroRowMargins(style) and zeroIntrinsicPadding(style) and !hasPhysicalBorder(style) and
+                                style.z_index == null and !style.hasCornerPaint());
                         break :child true;
                     };
                     const ordinary_flex_descendant = assigned_block_child or owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
@@ -16098,7 +16129,15 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 @as(u32, @intCast(i)) + 1,
                                 selection,
                             );
-                            const dimensions = if (pending) null else try ResponsiveResource.requireCompletedJpeg(selection, image_scope.availableJpegHeader(selection.route));
+                            const unavailable = if (!pending and fixed_stock_interaction and fixed_capture_attributes and
+                                receipt != null and prefs.fragmentless_initial_snapshot and !prefs.navigation_links and
+                                prefs.owner_execution == null and !is_flex and !is_float and !clear and !is_multicol and
+                                (style.object_fit orelse .fill) == .fill)
+                                image_scope.selectedResponsiveUnavailable(selection.route)
+                            else
+                                null;
+                            const dimensions = if (pending or unavailable != null) null else
+                                try ResponsiveResource.requireCompletedJpeg(selection, image_scope.availableJpegHeader(selection.route));
                             if (state.owner) |owner| grid_block_image: {
                                 const host = &plans[owner];
                                 const parent = node.parent orelse break :grid_block_image;
@@ -16152,11 +16191,14 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 host.grid_responsive_block = .{
                                     .host_kind = .ordinary_block,
                                     .inline_mode = .stretch_box,
+                                    .fixed_single_track = if (unavailable != null) .settled_negative else .closed,
                                     .max_inline_64 = w * layout.subpixels_per_px,
                                     .ratio_inline = @intCast(w),
                                     .ratio_block = @intCast(h),
                                 };
                                 if (pending) host.pending_replacement = .{ .source = @intCast(i + 1), .selection = selection };
+                                if (unavailable) |response|
+                                    host.settled_responsive_failure = .{ .source = @intCast(i + 1), .response = response };
                                 state.paint_clipped = true;
                                 states[i] = state;
                                 continue;
@@ -16178,14 +16220,29 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 style.width == null or style.width.? != .px or style.width.?.px == 0)
                                 return error.UnprovedResponsiveImageGeometry;
                             var has_lazy = false;
+                            var unavailable_width: ?u32 = null;
+                            var unavailable_height: ?u32 = null;
                             for (element.attributes) |attr| {
                                 if (dom.eq(attr.name, "loading")) {
                                     if (has_lazy or !dom.eq(attr.value, "lazy")) return error.UnprovedResponsiveImageGeometry;
                                     has_lazy = true;
+                                } else if (unavailable != null and dom.eq(attr.name, "width")) {
+                                    if (unavailable_width != null) return error.UnprovedResponsiveImageGeometry;
+                                    unavailable_width = try html_image.attrsDimension(attr.value);
+                                } else if (unavailable != null and dom.eq(attr.name, "height")) {
+                                    if (unavailable_height != null) return error.UnprovedResponsiveImageGeometry;
+                                    unavailable_height = try html_image.attrsDimension(attr.value);
                                 } else if (!isAny(attr.name, &.{ "src", "srcset", "sizes", "alt", "class", "id", "style", "decoding" }))
                                     return error.UnprovedResponsiveImageGeometry;
                             }
                             if (!has_lazy) return error.UnprovedResponsiveImageGeometry;
+                            if (unavailable != null) {
+                                const w = unavailable_width orelse return error.UnprovedResponsiveImageGeometry;
+                                const h = unavailable_height orelse return error.UnprovedResponsiveImageGeometry;
+                                if (w == 0 or h == 0 or w > layout.max_viewport_axis or h > layout.max_viewport_axis or
+                                    !computed.height_authored)
+                                    return error.UnprovedResponsiveImageGeometry;
+                            }
                             const used_height = fixedHeight(style.height) orelse return error.UnprovedResponsiveImageGeometry;
                             if (used_height == 0) return error.UnprovedResponsiveImageGeometry;
                             const used_width = style.width.?.px;
@@ -16194,6 +16251,8 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             const owner = try addPlan(plans, &frontier.count, i, state, false, style);
                             plans[owner].replaced_block_size = .{ .width = used_width, .height_64 = used_height * layout.subpixels_per_px };
                             plans[owner].unpainted_responsive_image = true;
+                            if (unavailable) |response|
+                                plans[owner].settled_responsive_failure = .{ .source = @intCast(i + 1), .response = response };
                             if (pending) plans[owner].pending_replacement = .{ .source = @intCast(i + 1), .selection = selection };
                             state.paint_clipped = true;
                             states[i] = state;
@@ -16921,6 +16980,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         }
                         plans[state.owner.?].first_letter = generated.first_letter;
                         plans[state.owner.?].flow_parent = nested_parent;
+                        if (flow_corner) |owned| {
+                            if (nested_parent == null or nested_parent.? != owned.parent_slot) return error.UnsupportedCornerPaintScope;
+                            plans[state.owner.?].ordinary_flow_corner_source = owned;
+                            bound_flow_corner = true;
+                        }
                         plans[state.owner.?].parent_assigned_block = parent_assigned_block;
                         if (owned_grid_flow_parent) |owner| {
                             if (nested_parent != owner) return error.UnsupportedGridScope;
@@ -17294,24 +17358,15 @@ noinline fn bindGeneratedBackgroundOwners(census: *pending_background.Census, do
     }
 }
 
-/// Bind the authored replaced child to the paint-stage native geometry.
-noinline fn provePendingReplacement(
-    capture: *const OfflineImageCapture.Capture,
+/// Validate the shared effect/placement chain without admitting requests.
+noinline fn proveResponsiveEffectChain(
     source: u32,
-    selected: responsive_image_sizes.Result,
-    plan: Plan,
-    native: layout.Box,
+    plan: *const Plan,
     plans: []const Plan,
     placements: []const positioned.Placement,
     doc: dom.Document,
     states: []const State,
-    options: layout.Options,
-    document_hex: [64]u8,
-) !OfflineImageCapture.Stage.Proof {
-    if (source == 0 or source > doc.nodes.len or plan.id == 0 or plan.generated or plan.anonymous_body or
-        options.scroll_y != 0 or native.id != plan.id or native.visible != null or native.actionable or
-        native.line_count != 0 or native.continuations != null)
-        return error.UnprovedPendingResponsiveGeometry;
+) !void {
     var parent: ?u16 = @intCast(source - 1);
     var levels: usize = 0;
     while (parent) |owner| : (parent = doc.nodes[owner].parent) {
@@ -17346,6 +17401,27 @@ noinline fn provePendingReplacement(
             (owner == source - 1 and (hasPhysicalBorder(owner_style) or owner_style.hasCornerPaint())))
             return error.UnprovedPendingResponsiveGeometry;
     }
+}
+
+/// Bind the authored replaced child to the paint-stage native geometry.
+noinline fn provePendingReplacement(
+    capture: *const OfflineImageCapture.Capture,
+    source: u32,
+    selected: responsive_image_sizes.Result,
+    plan: Plan,
+    native: layout.Box,
+    plans: []const Plan,
+    placements: []const positioned.Placement,
+    doc: dom.Document,
+    states: []const State,
+    options: layout.Options,
+    document_hex: [64]u8,
+) !OfflineImageCapture.Stage.Proof {
+    if (source == 0 or source > doc.nodes.len or plan.id == 0 or plan.generated or plan.anonymous_body or
+        options.scroll_y != 0 or native.id != plan.id or native.visible != null or native.actionable or
+        native.line_count != 0 or native.continuations != null)
+        return error.UnprovedPendingResponsiveGeometry;
+    try proveResponsiveEffectChain(source, &plan, plans, placements, doc, states);
     var held_box = native;
     const reserve: ResponsiveResource.AuthorReserve = if (plan.grid_responsive_block) |fit| exact: {
         const p = doc.nodes[source - 1].parent orelse return error.UnprovedPendingResponsiveGeometry;
@@ -20666,7 +20742,15 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             break :paint if (plans[owner].capped_nested_row) owner else null;
         };
         const decoration = if (plan.summary_label_source) |label| states[label].computed.style else plan.style;
+        const ordinary_corner_basis = if (plan.ordinary_flow_corner_source) |owned| basis: {
+            const parent = plan.flow_parent orelse return error.UnsupportedCornerPaintScope;
+            if (parent >= i or resolved_background != null or plan.generated or plan.block or
+                plan.overflow_hidden_bfc or plan.passive_clip != null)
+                return error.UnsupportedCornerPaintScope;
+            break :basis try owned.bind(plan.id, parent, plans[parent].id, &plan.style, box);
+        } else null;
         next.boxes[i] = .{
+            .ordinary_flow_corner_basis = ordinary_corner_basis,
             .rounded_svg_text_owner = if (plan.rounded_svg_text_owner) |owner| @intCast(owner) else null,
             .programmatic_viewport_fixed = (prefs.plain_root_programmatic or prefs.owned_root_scroll) and placements[i].position == .fixed,
             .inline_underline = inline_underline,
@@ -20798,6 +20882,32 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (box.actionable or child.margin_start_64 != 0 or child.natural_block_64 > raw.height_64 or
                 options.scroll_y != 0 or raw.y_64 < options.height * layout.subpixels_per_px)
                 return error.UnprovedResponsiveImagePaint;
+        }
+        if (plan.settled_responsive_failure) |held| {
+            const captured = prefs.offline_images orelse return error.UnprovedResponsiveImageResource;
+            const settled = captured.selectedResponsiveUnavailable(held.response.path) orelse
+                return error.UnprovedResponsiveImageResource;
+            if (!settled.eql(held.response) or held.source == 0 or held.source > doc.nodes.len or
+                !dom.eq(doc.nodes[held.source - 1].value, "img") or box.id != plan.id or plan.generated or plan.anonymous_body)
+                return error.UnprovedResponsiveImagePaint;
+            proveResponsiveEffectChain(held.source, &plan, plans[0..frontier.count], placements[0..frontier.count], doc, states) catch
+                return error.UnprovedResponsiveImagePaint;
+            const inline_64 = if (box.horizontal) |width| width.width_px64 else box.rect.width * layout.subpixels_per_px;
+            const block_64 = if (plan.grid_responsive_block) |fit| blk: {
+                const parent = doc.nodes[held.source - 1].parent orelse return error.UnprovedResponsiveImagePaint;
+                if (plan.id != @as(u32, parent) + 1 or held.source == plan.id or box.horizontal == null)
+                    return error.UnprovedResponsiveImagePaint;
+                const used = fit.measure(inline_64) catch return error.UnprovedResponsiveImagePaint;
+                if (used.margin_start_64 != 0 or used.inline_64 != inline_64) return error.UnprovedResponsiveImagePaint;
+                break :blk used.natural_block_64;
+            } else blk: {
+                const used = plan.replaced_block_size orelse return error.UnprovedResponsiveImagePaint;
+                if (held.source != plan.id or !plan.unpainted_responsive_image or
+                    used.width * layout.subpixels_per_px != inline_64)
+                    return error.UnprovedResponsiveImagePaint;
+                break :blk used.height_64;
+            };
+            try ResponsiveUnavailable.proveInitialOutside(box, options, inline_64, block_64);
         }
         if (plan.html_indexed_img) |image| {
             const rect = try html_indexed_image.unscaledRect(box, options, image);

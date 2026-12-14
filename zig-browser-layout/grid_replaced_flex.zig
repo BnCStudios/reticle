@@ -11,6 +11,27 @@ pub const Fit = struct {
     ratio_block: u16,
     host_kind: enum { flex, ordinary_block } = .flex,
     inline_mode: enum { fit_end, stretch_box } = .fit_end,
+    fixed_single_track: enum { closed, settled_negative } = .closed,
+
+    /// One definite fixed length has no inline intrinsic growth to resolve.
+    /// Only an already authenticated terminal negative may take that branch.
+    /// Pending reservations and positive images keep the original flex span.
+    pub fn admitsOrdinaryInlineScope(self: Fit, tracks: []const grid.Track, row_span: usize) bool {
+        if (self.host_kind != .ordinary_block or self.inline_mode != .stretch_box) return false;
+        if (tracks.len == 1) {
+            if (self.fixed_single_track != .settled_negative or row_span != 1) return false;
+            return switch (tracks[0]) {
+                .fixed => |value| switch (value) {
+                    .px_64 => |pixels| pixels > 0 and pixels <= self.max_inline_64 and pixels <= grid.max_extent,
+                    .percent => false,
+                },
+                else => false,
+            };
+        }
+        if (tracks.len < 2) return false;
+        for (tracks) |track| if (track != .flex) return false;
+        return true;
+    }
 
     pub const Error = error{UnsupportedGridReplacedFlex};
     pub const Sizing = struct {
@@ -58,4 +79,24 @@ test "a stretched Grid host refuses a narrower centered replacement without its 
     const fit: Fit = .{ .max_inline_64 = 216 * 64, .ratio_inline = 8, .ratio_block = 9, .inline_mode = .stretch_box };
     try std.testing.expectEqual(Fit.Use{ .inline_64 = 13824, .block_64 = 27596, .margin_start_64 = 0 }, try fit.stretch(13824, 27596));
     try std.testing.expectError(error.UnsupportedGridReplacedFlex, fit.stretch(13825, 27596));
+}
+
+
+test "only a settled negative owns one definite fixed inline track and its unchanged neighboring row height" {
+    const base: Fit = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700,
+        .host_kind = .ordinary_block, .inline_mode = .stretch_box };
+    const lone = [_]grid.Track{.{ .fixed = .{ .px_64 = 32405 } }};
+    const neg: Fit = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700,
+        .host_kind = .ordinary_block, .inline_mode = .stretch_box, .fixed_single_track = .settled_negative };
+    try std.testing.expect(!base.admitsOrdinaryInlineScope(&lone, 1));
+    try std.testing.expect(neg.admitsOrdinaryInlineScope(&lone, 1));
+    try std.testing.expectEqual(Fit.Sizing{ .inline_64 = 32405, .natural_block_64 = 16202, .margin_start_64 = 0 }, try neg.measure(32405));
+    try std.testing.expect(!neg.admitsOrdinaryInlineScope(&lone, 2));
+    try std.testing.expect(!neg.admitsOrdinaryInlineScope(&.{.auto}, 1));
+    try std.testing.expect(!neg.admitsOrdinaryInlineScope(&.{.{ .fixed = .{ .percent = 50 } }}, 1));
+    try std.testing.expect(!neg.admitsOrdinaryInlineScope(&.{.{ .fixed = .{ .px_64 = 1400 * 64 + 1 } }}, 1));
+    const flex: grid.Track = .{ .flex = .{ .minimum = .{ .px_64 = 0 }, .factor = grid.scale } };
+    try std.testing.expect(!neg.admitsOrdinaryInlineScope(&.{flex}, 1));
+    try std.testing.expect(!neg.admitsOrdinaryInlineScope(&.{ lone[0], flex }, 1));
+    try std.testing.expect(base.admitsOrdinaryInlineScope(&.{ flex, flex }, 2));
 }

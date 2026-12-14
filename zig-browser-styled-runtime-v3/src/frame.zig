@@ -1005,6 +1005,7 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
             continue;
         }
         if (item.native_plate) |plate| {
+            if (item.ordinary_flow_corner_basis != null) return error.UnsupportedCornerPaintScope;
             // Paint-only representation of a certified fully visible
             // physical child. It neither changes flow nor emits actions.
             const rect = box.visible orelse return error.UnprovedNativePlate;
@@ -1071,6 +1072,28 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
         if (owned_inset) |material| {
             try addEvent(&events, allocator, instances.count, material);
             decorated = true;
+        } else if (item.ordinary_flow_corner_basis) |basis| {
+            const rgb = item.background_color orelse return error.UnsupportedCornerPaintScope;
+            if (basis.source != item.source_node or basis.source != box.id or control or box.actionable or
+                item.control_group != null or item.hidden_box_paint or item.opacity != 1 or item.border_width != 0 or
+                (item.border_edges != null and !std.meta.eql(item.border_edges.?.widths(), layout.Insets{})) or
+                item.background_clip != .border_box or item.outline != null or item.inset_shadow != null or
+                item.exterior_shadow != null or item.line_scroll_clip != null or
+                material_owner.background.* != null or page.svg_graphics[box_index] != null or
+                scale_groups.len != 0 or options.scroll_y != 0)
+                return error.UnsupportedCornerPaintScope;
+            if (box.visible != null) {
+                const w = @as(f64, @floatFromInt(basis.width64)) / 64;
+                const h = @as(f64, @floatFromInt(basis.height64)) / 64;
+                try addRounded(&events, allocator, instances.count, .{
+                    .x = @as(f64, @floatFromInt(basis.x64)) / 64,
+                    .y = @as(f64, @floatFromInt(basis.y64)) / 64,
+                    .w = w,
+                    .h = h,
+                    .radii = try cascade.PaintRadius.resolve(item.radii, w, h),
+                }, null, colorOf(rgb));
+                decorated = true;
+            }
         } else if (item.parent_assigned_flex_solid) {
             const rgb = item.background_color orelse return error.UnsupportedFractionalFlexGap;
             const used = box.horizontal orelse return error.UnsupportedFractionalFlexGap;

@@ -25,6 +25,7 @@ pub const jpeg_header = @import("jpeg_header.zig");
 pub const InitialPicture = @import("html_picture_initial.zig");
 pub const ResponsiveSizes = @import("responsive_image_sizes.zig");
 pub const Responsive = @import("responsive_resource_lifecycle.zig");
+pub const ResponsiveUnavailable = @import("responsive_unavailable.zig");
 pub const PendingOnly = @import("pending_only_roster.zig");
 
 /// One explicitly authorized route on the initial, scripts-off local replay.
@@ -360,6 +361,23 @@ pub const Capture = struct {
     pub fn unavailableSrc(self: *const Capture, src: []const u8) ?Status {
         const path = if (std.mem.startsWith(u8, src, self.origin)) src[self.origin.len..] else src;
         return if (bg.rootResourcePath(path)) read(self, path) else null;
+    }
+
+    /// Same ordinary verified incoming status observation, narrowed to the
+    /// exact selected responsive path. No response, not-authorized response,
+    /// or a pending reservation never creates settled negative evidence.
+    pub fn selectedResponsiveUnavailable(self: *const Capture, path: []const u8) ?ResponsiveUnavailable.Response {
+        if (!self.verified or self.envelope != .ordinary or self.stage != null or self.batch != null or
+            self.pending_only != null or self.pending_literal_png_index != null or !bg.rootResourcePath(path))
+            return null;
+        for (self.routes) |row| {
+            if (!std.mem.eql(u8, row.path, path)) continue;
+            if (row.jpeg_header != null or row.picture != null or row.png != null or row.svg != null or
+                row.bytes != null or row.picture_geometry != null)
+                return null;
+            return .{ .path = row.path, .status = row.status orelse return null };
+        }
+        return null;
     }
 
     pub fn availableJpegHeader(self: *const Capture, src: []const u8) ?jpeg_header.Dimensions {

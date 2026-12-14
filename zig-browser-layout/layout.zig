@@ -611,12 +611,12 @@ pub const OwnedInitialBlockExtent = struct {
 pub const OrdinaryInlineMath = @import("ordinary_inline_math.zig");
 const ParentOwnedFlex = @import("parent_owned_flex.zig");
 
-pub const parent_assigned_block_child_limit: usize = 24;
-pub const ParentAssignedBlockFlow = struct {
-    pub const Source = ParentOwnedFlex.Source;
-    source: Source,
-    direct_children: u8,
-};
+const AssignedBlock = @import("parent_assigned_block.zig");
+pub const parent_assigned_block_child_limit = AssignedBlock.child_limit;
+pub const ParentAssignedBlockFlow = AssignedBlock.Flow;
+const BlockReflow = AssignedBlock.Reflow(Block, Insets, Margins, AutoMargins, directAssignedFlexLeaf, plainOwnedFlowChild, .{
+    .subpixels_per_px = subpixels_per_px, .max_axis_px = max_viewport_axis,
+});
 const DefiniteFlexInline = OrdinaryInlineMath.DefiniteFlex;
 
 /// A proved ordinary size-contained leaf contributes this empty-content
@@ -1948,7 +1948,7 @@ noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Opt
     }
     var has_parent_assigned_block = false;
     for (blocks, 0..) |block, original| if (block.parent_assigned_block) |proof| {
-        try validateAssignedOrdinaryBlock(blocks, owners, original, proof);
+        try BlockReflow.validateRoster(blocks, owners, original, proof);
         has_parent_assigned_block = true;
     };
     const has_detached_flex_items = for (blocks) |block| {
@@ -2174,22 +2174,8 @@ noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Opt
             return error.UnsupportedFlexDescendantFlow;
         if (host.parent_assigned_block) |proof| {
             const parent = host.admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
-            const inset = (host.padding orelse Insets.uniform(opt.padding)).horizontal() * subpixels_per_px;
-            const offered = ParentOwnedFlex.Basis.bind(proof.source, used_width[parent], used_width[original],
-                inset, max_viewport_axis * subpixels_per_px)
-                catch return error.UnsupportedFlexDescendantFlow;
-            for (inner[0..count]) |*child| {
-                if (child.relative_width != null) {
-                    const width = try assignedOrdinaryChildWidth(child.*, offered.member_content_64);
-                    // Store the already settled width in the existing exact
-                    // decimal-width channel: 1/64 px = 15625 × 10^-6 px.
-                    child.relative_width = null;
-                    child.fractional_width = .{
-                        .significand = @as(u64, width) * @divExact(1_000_000, subpixels_per_px),
-                        .scale = 6, .unit = .px,
-                    };
-                }
-            }
+            const inset = (host.padding orelse Insets.uniform(opt.padding)).horizontal();
+            try BlockReflow.settleChildren(proof, .{ .parent_64 = used_width[parent], .member_64 = used_width[original] }, inset, inner[0..count]);
             precise_rows[original] = true;
         } else if (host.kind != .text or host.text.len != 0 or host.grid_item != null or host.flex_row != null or
             host.flow_parent != null or (host.content_width == null and host.relative_width == null and host.fractional_width == null and !measured_column_member and !intrinsic_owned and definiteFlexInline(&host) == null) or
@@ -2211,9 +2197,8 @@ noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Opt
         outer[outer_slot[original].?].flex_flow_height_64 = used.document_height_64 orelse used.document_height * subpixels_per_px;
         inner_lines = std.math.add(usize, inner_lines, used.lines_written) catch return error.InputLimit;
         for (internal_to_original[0..count], 0..) |i, j| {
-            if (host.parent_assigned_block != null and
-                scratch[j].model.exactWidth() != (try assignedOrdinaryChildWidth(blocks[i], used_width[original])))
-                return error.UnsupportedFlexDescendantFlow;
+            if (host.parent_assigned_block != null)
+                try BlockReflow.requireChildWidth(blocks[i], used_width[original], scratch[j].model.exactWidth());
             prepared[i] = scratch[j];
             if (owned) |proof| if (proof.titleForItem(i)) |title| {
                 try attachOwnedTitle(blocks[title.text], scratch[j], opt, &prepared[title.wrapper], &prepared[title.text]);
@@ -2229,13 +2214,12 @@ noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Opt
                 if (blocks[original].parent_assigned_block) |proof| {
                     const parent = blocks[original].admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
                     const parent_slot = outer_slot[parent] orelse return error.UnsupportedFlexDescendantFlow;
-                    const offer = ParentOwnedFlex.Basis.bind(proof.source, used_width[parent], used_width[original],
-                        host.model.content_inset.horizontal() * subpixels_per_px, max_viewport_axis * subpixels_per_px)
-                        catch return error.UnsupportedFlexDescendantFlow;
-                    offer.retain(proof.source, scratch[parent_slot].model.exactWidth(), host.model.exactWidth())
-                        catch return error.UnsupportedFlexDescendantFlow;
-                    if (host.height_64 != @as(u64, height) + host.model.content_inset.vertical() * subpixels_per_px)
-                        return error.UnsupportedFlexDescendantFlow;
+                    try BlockReflow.requireFinal(proof, .{ .parent_64 = used_width[parent], .member_64 = used_width[original] }, height, .{
+                        .width = .{ .parent_64 = scratch[parent_slot].model.exactWidth(), .member_64 = host.model.exactWidth() },
+                        .horizontal_inset_px = host.model.content_inset.horizontal(),
+                        .vertical_inset_px = host.model.content_inset.vertical(),
+                        .height_64 = host.height_64,
+                    });
                 }
                 if (definiteFlexInline(&blocks[original])) |recipe| {
                     const source_owner = blocks[original].admitted_flex_owner orelse return error.UnsupportedFractionalWidthScope;
@@ -2273,73 +2257,6 @@ noinline fn prepareOrdinaryFlexSubtreesOnScratch(blocks: []const Block, opt: Opt
     result.boxes_written = blocks.len;
     result.lines_written = std.math.add(usize, result.lines_written, inner_lines) catch return error.InputLimit;
     return result;
-}
-
-/// The source receipt and layout graph independently name the same direct
-/// children. This is ordinary block flow inside an assigned Flex item, not
-/// a new Flex formatting context or a guess at its automatic minimum.
-fn validateAssignedOrdinaryBlock(blocks: []const Block, owners: []const ?usize, at: usize, proof: ParentAssignedBlockFlow) LayoutError!void {
-    const held = error.UnsupportedFlexDescendantFlow;
-    const member = blocks[at];
-    const p = member.admitted_flex_owner orelse return held;
-    if (p >= at or proof.direct_children == 0 or proof.direct_children > parent_assigned_block_child_limit)
-        return held;
-    const parent = blocks[p];
-    const row = parent.flex_row orelse return held;
-    const min = member.min_width orelse return held;
-    const flex = member.flex_sizing orelse return held;
-    if (proof.source.parent != parent.id or proof.source.member != member.id or parent.id == 0 or member.id <= parent.id or
-        parent.flex_item or parent.grid_item != null or parent.kind != .text or parent.text.len != 0 or
-        parent.content_height != null or parent.relative_height != null or parent.min_height != null or parent.max_height != null or
-        parent.fractional_width != null or parent.intrinsic_width != null or parent.fit_auto_scroll or parent.flex_overflow != .visible or
-        parent.gap_rule_stage != null or row.direction != .row or row.wrap or row.wrap_reverse or row.alignment != .start or
-        row.justify != .start or !member.flex_item or member.parent_assigned_row or member.flex_row != null or member.grid_item != null or
-        member.kind != .text or member.text.len != 0 or member.flow_parent != null or member.content_width != null or
-        member.relative_width != null or member.fractional_width != null or member.content_height != null or member.relative_height != null or
-        member.min_height != null or member.max_height != null or member.max_width != null or member.intrinsic_width != null or
-        member.aspect_ratio != null or member.stretch.any() or member.fit_auto_scroll or member.rtl_containing or
-        member.flex_overflow != .visible or member.gap_rule_stage != null or member.percent_padding.any() or member.box_sizing != .content_box or
-        member.border_width != 0 or (member.border_edges != null and !std.meta.eql(member.border_edges.?, Insets{})) or
-        !std.meta.eql(member.margin, Margins{}) or !std.meta.eql(member.percent_margin, Margins{}) or
-        !std.meta.eql(member.auto_margin, AutoMargins{}) or min != .px or min.px != 0 or
-        flex.basis != .px or flex.basis.px != 0 or flex.grow == 0 or flex.order != 0 or flex.alignment_override != null)
-        return held;
-    for (blocks[p + 1 ..], p + 1 ..) |peer, i| if (i != at and peer.admitted_flex_owner == p) {
-        if (!directAssignedFlexLeaf(peer, false)) return held;
-    };
-    var found: usize = 0;
-    for (blocks[at + 1 ..], at + 1 ..) |child, i| if (owners[i] == at) {
-        if (child.flow_parent != at or child.flex_sizing != null or
-            !plainOwnedFlowChildForAssignedBlock(child)) return held;
-        found += 1;
-    };
-    if (found != proof.direct_children) return held;
-}
-
-fn plainOwnedFlowChildForAssignedBlock(child: Block) bool {
-    if ((child.content_height orelse 0) == 0 or child.font != null or child.text.len != 0 or
-        child.flex_sizing != null or child.border_width != 0 or
-        (child.border_edges != null and !std.meta.eql(child.border_edges.?, Insets{})) or
-        !std.meta.eql(child.padding orelse Insets{}, Insets{}) or !std.meta.eql(child.margin, Margins{}))
-        return false;
-    if (child.relative_width) |fraction| {
-        if (fraction == 0 or fraction > 100 or child.content_width != null) return false;
-    } else if ((child.content_width orelse 0) == 0) return false;
-    var shape = child;
-    shape.content_width = null;
-    shape.relative_width = null;
-    return plainOwnedFlowChild(shape);
-}
-
-fn assignedOrdinaryChildWidth(child: Block, member_px64: u32) LayoutError!u32 {
-    const width = if (child.relative_width) |percent|
-        ParentOwnedFlex.percentBasis(member_px64, percent, 0, max_viewport_axis * subpixels_per_px)
-            catch return error.UnsupportedFlexDescendantFlow
-    else
-        std.math.mul(u32, child.content_width orelse return error.UnsupportedFlexDescendantFlow, subpixels_per_px)
-            catch return error.UnsupportedFlexDescendantFlow;
-    if (width == 0 or width > member_px64) return error.UnsupportedFlexDescendantFlow;
-    return width;
 }
 
 const OwnedTitle = struct { item: usize, wrapper: usize, text: usize };
@@ -5240,18 +5157,14 @@ fn prepareGrid(host_id: u32, template: GridTemplate, model: BoxModel, children: 
     // numbering and the placement order above always saw the full grid.
     const col_tracks = compactAutoFit(cols_staging[0..placement.columns], template.column_repeat, template.columns.len, col_explicit, leading.columns, cells, selected, true);
     const row_tracks = compactAutoFit(rows_staging[0..placement.rows], template.row_repeat, template.rows.len, row_explicit, leading.rows, cells, selected, false);
-    // The compact ordinary replacement has no independent inline
-    // intrinsic contribution only in a multi-flex-track span. Do not
-    // let the empty carrier stand in for single-track or intrinsic sizing.
+    // Compact replacements must not invent inline intrinsic
+    // contributions. Their owner validates the known-definite corridor.
     for (children, cells, selected) |child, cell, item| {
         const replacement = child.grid_replaced_flex orelse continue;
         if (replacement.host_kind != .ordinary_block) continue;
-        if (replacement.inline_mode != .stretch_box or item.column_span < 2 or
-            cell.column + item.column_span > col_tracks.len)
+        if (cell.column + item.column_span > col_tracks.len or
+            !replacement.admitsOrdinaryInlineScope(col_tracks[cell.column .. cell.column + item.column_span], item.row_span))
             return error.UnsupportedGridScope;
-        for (col_tracks[cell.column .. cell.column + item.column_span]) |track| {
-            if (track != .flex) return error.UnsupportedGridScope;
-        }
     }
     const passive_spans_allowed = !template.subgrid_columns and template.column_repeat == null and template.row_repeat == null and
         leading.rows == 0 and leading.columns == 0 and !template.checked_dual_text_halves;
@@ -11324,36 +11237,28 @@ test "ordinary parent assigned row binds its used basis and advances the actual 
 }
 
 test "parent assigned ordinary block flow keeps percentage width and following sibling height" {
-    const t = std.testing;
+    try @import("parent_assigned_block_test.zig").exercise(@This());
+}
+
+test "settled unavailable compact Grid replacement advances the real following block across one fixed column" {
+    const cols = [_]grid.Track{ .{ .fixed = .{ .px_64 = 100 * 64 } }, .{ .fixed = .{ .px_64 = 32405 } } };
     var blocks = [_]Block{
-        .{ .id = 1, .text = "", .flex_row = .{ .alignment = .start, .column_gap = 9 } },
-        .{ .id = 2, .text = "", .flex_item = true, .admitted_flex_owner = 0, .content_height = 13,
-            .flex_sizing = .{ .basis = .{ .px = 41 }, .grow = 0, .shrink = 0 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 0,
-            .parent_assigned_block = .{ .source = try ParentAssignedBlockFlow.Source.init(1, 3), .direct_children = 2 },
-            .padding = .{ .left = 5, .right = 5 }, .min_width = .{ .px = 0 },
-            .flex_sizing = .{ .basis = .{ .px = 0 }, .grow = 1, .shrink = 1 } },
-        .{ .id = 4, .text = "", .flow_parent = 2, .content_width = 85, .content_height = 12 },
-        .{ .id = 5, .text = "", .flow_parent = 2, .relative_width = 50, .content_height = 10 },
-        .{ .id = 6, .text = "", .content_width = 29, .content_height = 5, .margin = .{ .top = 11 } },
+        .{ .id = 1, .text = "", .content_height = 1696 },
+        .{ .id = 2, .text = "", .grid_template = .{ .columns = &cols, .rows = &.{} } },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } },
+            .grid_replaced_flex = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700,
+                .host_kind = .ordinary_block, .inline_mode = .stretch_box, .fixed_single_track = .settled_negative } },
+        .{ .id = 4, .text = "", .content_height = 16 },
     };
-    var boxes: [6]Box = undefined;
-    for ([_]struct { offer: u32, width: u32 }{
-        .{ .offer = 237, .width = 88 * 64 + 32 }, .{ .offer = 365, .width = 152 * 64 + 32 },
-    }) |one| {
-        const opt: Options = .{ .width = one.offer, .height = 152, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
-        _ = try layout(&blocks, opt, &boxes, &.{});
-        const percentage = boxes[4].horizontal orelse return error.TestUnexpectedResult;
-        try t.expectEqual(one.width, percentage.width_px64);
-        try t.expectEqual(@as(u32, 55 * 64), percentage.x_px64);
-        try t.expectEqual(Rect{ .x = 55, .y = 0, .width = 85, .height = 12 }, boxes[3].rect);
-        try t.expectEqual(@as(u32, 12), boxes[4].rect.y);
-        try t.expectEqual(@as(u32, 22), boxes[2].rect.height);
-        try t.expectEqual(@as(u32, 33), boxes[5].rect.y);
-    }
-    const saved = boxes;
-    blocks[2].parent_assigned_block.?.direct_children = 1;
-    const same: Options = .{ .width = 365, .height = 152, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
-    try t.expectError(error.UnsupportedFlexDescendantFlow, layout(&blocks, same, &boxes, &.{}));
-    try t.expectEqualDeep(saved, boxes);
+    const opt: Options = .{ .width = 1280, .height = 800, .gap = 0, .padding = 0, .outer = 0, .margin_collapse = .{} };
+    var boxes: [4]Box = undefined;
+    _ = try layout(&blocks, opt, &boxes, &.{});
+    try std.testing.expectEqual(@as(u32, 32405), boxes[2].horizontal.?.width_px64);
+    try std.testing.expectEqual(@as(u32, 16202), boxes[2].precise.?.height_64);
+    try std.testing.expectEqual(@as(u32, 1696 * 64 + 16202), boxes[3].precise.?.y_64);
+    try std.testing.expect(boxes[2].visible == null);
+    const before = boxes;
+    blocks[2].grid_replaced_flex.?.fixed_single_track = .closed;
+    try std.testing.expectError(error.UnsupportedGridScope, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqualDeep(before, boxes);
 }
