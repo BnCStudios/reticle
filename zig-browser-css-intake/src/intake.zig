@@ -1,6 +1,7 @@
 const owned_keyboard = @import("owned_keyboard_focus.zig");
 const archive_trace = @import("archive_trace.zig").log;
 const ordinary_flow_corner = @import("ordinary_flow_corner.zig");
+const assigned_grid_corner = @import("assigned_grid_corner.zig");
 const std = @import("std");
 const datetime_hosts = @import("datetime_hosts.zig");
 const stages = @import("container_frame_stage.zig");
@@ -11853,6 +11854,43 @@ noinline fn retainedMeasuredStepsProseParent(ctx: *const RenderOwnerContext, fro
     return false;
 }
 
+/// Admit a passive normal-flow corner only as the originally measured
+/// outer block of a direct Grid item. The collector's shared item marker
+/// must not make this descendant a Flex/Grid item or clear the inherited
+/// scope for any speaker, control, shell, PRE, or sibling.
+noinline fn retainedAssignedGridCorner(ctx: *const RenderOwnerContext, frontier: *const RenderOwnerFrontier, offered: ordinary_flow_corner.Source, style: *const cascade.Style) ?assigned_grid_corner.Claim {
+    const execution = ctx.prefs.owner_execution orelse return null;
+    const steps = frontier.steps_pending orelse return null;
+    const root_slot = steps.actual_slot orelse return null;
+    const at = offered.parent_slot;
+    if ((execution.phase != .collecting and execution.phase != .collected and execution.phase != .geometry) or
+        !ctx.prepared.authenticated_archive or !ctx.prepared.fixed_stock_interaction or
+        ctx.prefs.navigation_links or ctx.options.scroll_y != 0 or ctx.container_stage != null or
+        root_slot >= at or at >= frontier.count or ctx.plans[root_slot].id != steps.mixed.source or
+        ctx.plans[root_slot].grid_template == null)
+        return null;
+    const root_style = &ctx.plans[root_slot].style;
+    if ((root_style.align_items != null and root_style.align_items.? != .normal and root_style.align_items.? != .stretch) or
+        (root_style.justify_items != null and root_style.justify_items.? != .normal and root_style.justify_items.? != .stretch))
+        return null;
+    const host = &ctx.plans[at];
+    if (host.id != offered.parent_source or host.grid_owner != root_slot or !host.flex_item or
+        host.grid_item == null or host.flow_parent != null or host.generated or host.block or
+        host.navigation_href != null or host.first_letter != null or host.flow_root or
+        host.flex_row != null or host.grid_template != null or host.columns != null or
+        (host.style.position orelse .static) != .static or (host.style.display orelse .block) != .block or
+        host.style.width != null or host.style.height != null or host.style.min_width != null or host.style.max_width != null or
+        host.style.min_height != null or host.style.max_height != null or host.style.aspect_ratio != null or
+        !zeroRowMargins(host.style) or !zeroIntrinsicPadding(host.style) or hasPhysicalBorder(host.style) or
+        (host.style.align_self != null and host.style.align_self.? != .auto and host.style.align_self.? != .normal and host.style.align_self.? != .stretch) or
+        (host.style.justify_self != null and host.style.justify_self.? != .auto and host.style.justify_self.? != .normal and host.style.justify_self.? != .stretch) or
+        style.width != null or style.height != null or style.min_width != null or style.max_width != null or
+        style.min_height != null or style.max_height != null or style.aspect_ratio != null or
+        !zeroRowMargins(style.*) or !zeroIntrinsicPadding(style.*) or hasPhysicalBorder(style.*))
+        return null;
+    return assigned_grid_corner.Claim.locate(ctx.doc, &steps.measure, offered.source, offered.parent_source, steps.mixed.source);
+}
+
 noinline fn collectMeasuredStepsBadge(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, cursor: *RenderOwnerCursor, outer: usize, wrapper_slot: usize, state: *const State, computed: *const cascade.Computed, generated: *const GeneratedBoxes) !bool {
     const held = error.UnprovedMeasuredStepsBadgeSource;
     const owner = frontier.steps_pending orelse return false;
@@ -15715,7 +15753,11 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 style.z_index == null and !style.hasCornerPaint());
                         break :child true;
                     };
-                    const ordinary_flex_descendant = assigned_block_child or owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
+                    const assigned_grid_corner_child = if (flow_corner) |offered|
+                        state.within_flex_item and retainedAssignedGridCorner(ctx, frontier, offered, &style) != null
+                    else
+                        false;
+                    const ordinary_flex_descendant = assigned_grid_corner_child or assigned_block_child or owned_grid_flow_parent != null or (owned_flex_chain != null and !is_flex) or scope: {
                         if (!state.within_flex_item or !standards_body or receipt == null or is_flex or is_float or clear or
                             is_flow_root or position != .static or generated.active() or cursor.generated_scope_count != 0 or
                             opacity != 1 or hasTranslation(style) or style.hasCornerPaint() or style.hasColumns() or
@@ -20747,7 +20789,13 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             if (parent >= i or resolved_background != null or plan.generated or plan.block or
                 plan.overflow_hidden_bfc or plan.passive_clip != null)
                 return error.UnsupportedCornerPaintScope;
-            break :basis try owned.bind(plan.id, parent, plans[parent].id, &plan.style, box);
+            const basis = try owned.bind(plan.id, parent, plans[parent].id, &plan.style, box);
+            if (frontier.steps_pending) |steps| if (steps.actual_slot != null and plans[parent].grid_owner == steps.actual_slot) {
+                const assigned = retainedAssignedGridCorner(ctx, frontier, owned, &plan.style) orelse
+                    return error.UnsupportedCornerPaintScope;
+                try assigned.bindGeometry(basis, settled_geometry[parent]);
+            };
+            break :basis basis;
         } else null;
         next.boxes[i] = .{
             .ordinary_flow_corner_basis = ordinary_corner_basis,
