@@ -1291,6 +1291,7 @@ fn initialLogicalEdge(comptime field: []const u8) @typeInfo(@FieldType(Style, fi
 
 const Declarations = struct {
     author_font_reset: bool = false,
+    has_independent_scrollbar_none: bool = false,
     has_touch_action: bool = false,
     has_author_scale: bool = false,
     has_scrollbar_appearance: bool = false,
@@ -1504,6 +1505,7 @@ pub const Program = struct {
     has_independent_fit_height: bool = false,
     has_touch_action: bool = false,
     has_independent_dormant_touch: bool = false,
+    has_independent_scrollbar_none: bool = false,
     has_author_scale: bool = false,
     has_scrollbar_appearance: bool = false,
     font_viewport: ?FontViewport = null,
@@ -1660,6 +1662,11 @@ pub const Program = struct {
     pub fn ruleDeclaresDormantTouch(self: *const Program, ordinal: usize) bool {
         return self.has_independent_dormant_touch and ordinal < self.count and
             self.ruleView()[ordinal].declarations.has_touch_action;
+    }
+
+    pub fn ruleDeclaresIndependentScrollbarNone(self: *const Program, ordinal: usize) bool {
+        return self.has_independent_scrollbar_none and ordinal < self.count and
+            self.ruleView()[ordinal].declarations.has_independent_scrollbar_none;
     }
 
     pub fn ruleDeclaresOrdinaryListDisplay(self: *const Program, ordinal: usize) bool {
@@ -8278,13 +8285,23 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // The compact standalone scope does not certify CSS-wide rollback
         // or all across otherwise unimplemented SVG properties.
         if (policy == .integral_svg_mask and std.ascii.eqlIgnoreCase(name, "all")) return error.UnsupportedValue;
-        const scrollbar = std.ascii.eqlIgnoreCase(name, "scrollbar-width") or std.ascii.eqlIgnoreCase(name, "scrollbar-gutter") or
+        const scrollbar_width = std.ascii.eqlIgnoreCase(name, "scrollbar-width");
+        const scrollbar = scrollbar_width or std.ascii.eqlIgnoreCase(name, "scrollbar-gutter") or
             std.ascii.eqlIgnoreCase(name, "scrollbar-color");
         const author_scale = std.ascii.eqlIgnoreCase(name, "scale");
         const author_touch = std.ascii.eqlIgnoreCase(name, "touch-action");
         // Literal manipulation only. A separate late proof is mandatory
         // even when a retained declaration happens to lose the cascade.
-        if (scrollbar and policy != .capture_passive_block_fit) return error.UnsupportedProperty;
+        if (scrollbar and policy != .capture_passive_block_fit) {
+            if (!value_authority.independent_scrollbar_none or !scrollbar_width or contains_var or
+                !std.ascii.eqlIgnoreCase(value, "none"))
+                return error.UnsupportedProperty;
+            // Do not enable the legacy coupled intrinsic/controls profile.
+            // The ordinary final frame must separately prove the used owner.
+            declarations.has_independent_scrollbar_none = true;
+            declarations.put("scrollbar_width", comptime fieldIndex("scrollbar_width"), Scrollbar.Width.none, important);
+            continue;
+        }
         if (author_touch and policy != .capture_passive_block_fit and
             (!value_authority.independent_dormant_touch or contains_var or !std.ascii.eqlIgnoreCase(value, "manipulation")))
             return error.UnsupportedProperty;
@@ -8703,9 +8720,14 @@ pub const CaptureSelectorAuthority = NativeInputParts.LinkedSelectorAuthority;
 pub const CaptureValueAuthority = packed struct {
     independent_scale: bool = false,
     independent_dormant_touch: bool = false,
+    independent_scrollbar_none: bool = false,
+
+    pub fn any(self: CaptureValueAuthority) bool {
+        return self.independent_scale or self.independent_dormant_touch or self.independent_scrollbar_none;
+    }
 
     pub fn validFor(self: CaptureValueAuthority, profile: SourceProfile) bool {
-        return !(self.independent_scale or self.independent_dormant_touch) or
+        return !self.any() or
             (profile.certifiedLinked() and profile.linkedContainers() and !profile.nativeInputParts());
     }
 };
@@ -8870,6 +8892,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     program.has_independent_fit_height = false;
     program.has_touch_action = false;
     program.has_independent_dormant_touch = false;
+    program.has_independent_scrollbar_none = false;
     program.has_author_scale = false;
     program.has_scrollbar_appearance = false;
     program.font_viewport = null;
@@ -8936,6 +8959,12 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
             for (program.selectorView()[selectors.start..selectors.end]) |selector|
                 if (selector.generated != null) return error.UnsupportedProperty;
             program.has_independent_dormant_touch = true;
+        }
+        if (declarations.has_independent_scrollbar_none) {
+            // Do not interpret a pseudo or terminal UA part as an ordinary scrollbox.
+            for (program.selectorView()[selectors.start..selectors.end]) |selector|
+                if (selector.generated != null) return error.UnsupportedProperty;
+            program.has_independent_scrollbar_none = true;
         }
         program.has_touch_action = program.has_touch_action or declarations.has_touch_action;
         program.has_author_scale = program.has_author_scale or declarations.has_author_scale;

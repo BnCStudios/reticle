@@ -56,7 +56,7 @@ fn inspectInline(a: std.mem.Allocator, source: []const u8) !tree.DocumentObserva
     // The VM state is large; keeping it in the document arena avoids placing
     // the adapter on the browser's callers' stacks.
     const adapter = try a.create(Adapter);
-    adapter.* = .{};
+    adapter.* = .{ .observe_forms = true };
     return tree.observeDocumentWithParserTree(a, source, limits, .{ .ctx = adapter, .run = Adapter.run });
 }
 
@@ -64,4 +64,8 @@ fn inspectWrites(a: std.mem.Allocator, source: []const u8) !tree.DocumentObserva
     const writer = try a.create(Writer);
     writer.* = .{};
     return tree.observeDocumentWithParserWrites(a, source, limits, .{ .ctx = writer, .run = Writer.run });
+}
+
+test {
+    _ = @import("form_collection_realm_test.zig");
 }

@@ -209,6 +209,19 @@ pub const Value = union(enum) {
     }
 };
 
+/// Synchronous read-only form questions. No command, URL, mutation, event
+/// or additional script admission is representable in this interface.
+pub const ParserFormRole = enum { other, form, control };
+pub const ParserFormPick = union(enum) { none, one: u16, multiple };
+pub const ParserFormQuery = union(enum) {
+    role,
+    owner,
+    count: ?[]const u8,
+    at: struct { index: u32, name: ?[]const u8 },
+    named: []const u8,
+};
+pub const ParserFormResult = union(enum) { role: ParserFormRole, owner: ?u16, count: usize, at: ?u16, named: ParserFormPick };
+
 /// Script tree capabilities for an explicit, synchronous parser diagnostic.
 pub const ParserDom = struct {
     ctx: *anyopaque,
@@ -220,10 +233,18 @@ pub const ParserDom = struct {
     set_attribute: *const fn (*anyopaque, u16, []const u8, []const u8) anyerror!void,
     remove: *const fn (*anyopaque, u16) anyerror!void,
     append_to_document: *const fn (*anyopaque, u16) anyerror!void,
+    read_form: ?*const fn (*anyopaque, u16, ParserFormQuery, *usize) anyerror!ParserFormResult = null,
 };
 
-const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item, addEventListener, preventDefault };
-const ParserDomObject = union(enum) { document, element: u16, named_collection: String, click_event: u32 };
+const ParserDomMethod = enum { getElementById, getElementsByTagName, querySelector, appendChild, getAttribute, setAttribute, remove, item, addEventListener, preventDefault, namedItem };
+const ParserDomObject = union(enum) {
+    document,
+    element: u16,
+    named_collection: String,
+    click_event: u32,
+    form_collection: u16,
+    form_name_view: struct { form: u16, key: String },
+};
 
 /// Host callbacks must stage their own effects. State only commits its own bindings.
 pub const Host = struct {
@@ -612,6 +633,10 @@ const OwnedEngine = struct {
     parser: Parser = undefined,
 
     pub fn start(self: *OwnedEngine, source: []const u8, dom: ParserDom, properties: *const OwnedDomProperties, listeners: *owned_dom.Listeners) Error!void {
+        // Form inspection borrows a parser tree for one synchronous turn.
+        // The retained event realm must never acquire that capability, even
+        // if an embedder accidentally supplies it.
+        if (dom.read_form != null) return error.HostRejected;
         var phase: ?FailurePhase = null;
         _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners });
     }
@@ -3491,6 +3516,14 @@ const Parser = struct {
                 .click_event => |serial| candidate == .click_event and candidate.click_event == serial,
                 .element => |id| candidate == .element and candidate.element == id,
                 .named_collection => |name| candidate == .named_collection and std.mem.eql(u8, candidate.named_collection.slice(), name.slice()),
+                .form_collection => |form| candidate == .form_collection and candidate.form_collection == form,
+                // Cache by owner identity plus exact lookup name, not by
+                // current members or the mutable value of the form's id.
+                // Form IDs belong only to this parser turn. String owns its
+                // bytes, so no tree or attribute borrow escapes that turn.
+                .form_name_view => |view| candidate == .form_name_view and
+                    candidate.form_name_view.form == view.form and
+                    std.mem.eql(u8, candidate.form_name_view.key.slice(), view.key.slice()),
             };
             if (same) return .{ .object = .{ .slot = @intCast(slot), .epoch = self.state.objects.epoch } };
         }
@@ -3524,8 +3557,84 @@ const Parser = struct {
         });
     }
 
+    fn domFormRead(self: *Parser, dom: ParserDom, id: u16, q: ParserFormQuery) Error!ParserFormResult {
+        const call = dom.read_form orelse return error.HostRejected;
+        return call(dom.ctx, id, q, &self.budget) catch |err| switch (err) {
+            error.WorkLimit => error.WorkLimit,
+            else => error.HostRejected,
+        };
+    }
+
+    fn domFormLength(self: *Parser, dom: ParserDom, form: u16, name: ?[]const u8) Error!Value {
+        const result = try self.domFormRead(dom, form, .{ .count = name });
+        if (result != .count) return error.HostRejected;
+        return .{ .number = @floatFromInt(result.count) };
+    }
+
+    fn domFormAt(self: *Parser, dom: ParserDom, form: u16, index: u32, name: ?[]const u8, missing: Value) Error!Value {
+        const result = try self.domFormRead(dom, form, .{ .at = .{ .index = index, .name = name } });
+        if (result != .at) return error.HostRejected;
+        return self.domElement(result.at, missing);
+    }
+
+    fn domFormName(self: *Parser, dom: ParserDom, form: u16, key: String, missing: Value) Error!Value {
+        const result = try self.domFormRead(dom, form, .{ .named = key.slice() });
+        if (result != .named) return error.HostRejected;
+        return switch (result.named) {
+            .none => missing,
+            .one => |id| self.domElement(id, missing),
+            .multiple => self.domObject(.{ .form_name_view = .{ .form = form, .key = key } }),
+        };
+    }
+
+    fn domFormMember(self: *Parser, dom: ParserDom, owner: ParserDomObject, key: heap.Key) Error!?Value {
+        if (dom.read_form == null) return null;
+        switch (owner) {
+            .form_collection, .form_name_view => {
+                const form = if (owner == .form_collection) owner.form_collection else owner.form_name_view.form;
+                const filter = if (owner == .form_name_view) owner.form_name_view.key.slice() else null;
+                if (key == .index) return try self.domFormAt(dom, form, key.index, filter, .undefined);
+                if (key != .name) return error.HostRejected;
+                if (std.mem.eql(u8, key.name.slice(), "length")) return try self.domFormLength(dom, form, filter);
+                if (std.mem.eql(u8, key.name.slice(), "item"))
+                    return .{ .callable = CallableRef.method(ParserDomMethod, .item, CallableRef.parser_dom_native_base) };
+                // Prototype/RadioNodeList.value and generic WebIDL
+                // reflection are not silently represented as undefined.
+                if (owner == .form_name_view) return error.HostRejected;
+                if (std.mem.eql(u8, key.name.slice(), "namedItem"))
+                    return .{ .callable = CallableRef.method(ParserDomMethod, .namedItem, CallableRef.parser_dom_native_base) };
+                // HTMLCollection does not override inherited Object members
+                // with ID/name hits. Do not claim those generic prototypes.
+                for ([_][]const u8{
+                    "constructor", "toString", "toLocaleString", "valueOf", "hasOwnProperty", "isPrototypeOf",
+                    "propertyIsEnumerable", "__proto__", "__defineGetter__", "__defineSetter__",
+                    "__lookupGetter__", "__lookupSetter__",
+                }) |builtin_name| if (std.mem.eql(u8, key.name.slice(), builtin_name)) return error.HostRejected;
+                return try self.domFormName(dom, form, try String.init(key.name.slice()), .undefined);
+            },
+            .element => |id| {
+                if (key != .name) return null;
+                const name = key.name.slice();
+                if (!std.mem.eql(u8, name, "form") and !std.mem.eql(u8, name, "length") and !std.mem.eql(u8, name, "elements"))
+                    return null;
+                const role = try self.domFormRead(dom, id, .role);
+                if (role != .role) return error.HostRejected;
+                if (role.role == .control and std.mem.eql(u8, name, "form")) {
+                    const result = try self.domFormRead(dom, id, .owner);
+                    if (result != .owner) return error.HostRejected;
+                    return try self.domElement(result.owner, .null);
+                }
+                if (role.role == .form and std.mem.eql(u8, name, "length")) return try self.domFormLength(dom, id, null);
+                if (role.role == .form and std.mem.eql(u8, name, "elements")) return try self.domObject(.{ .form_collection = id });
+                return null;
+            },
+            else => return null,
+        }
+    }
+
     fn domMember(self: *Parser, owner: ParserDomObject, key: heap.Key) Error!Value {
         const dom = (self.host orelse return error.HostRejected).parser_dom orelse return error.HostRejected;
+        if (try self.domFormMember(dom, owner, key)) |member| return member;
         if (key == .index and owner == .named_collection)
             return self.domElement(dom.by_tag(dom.ctx, owner.named_collection.slice(), key.index), .undefined);
         if (key != .name) return error.HostRejected;
@@ -3550,7 +3659,7 @@ const Parser = struct {
             .getAttribute, .setAttribute, .remove => owner == .element,
             .addEventListener => (owner == .element or owner == .document) and self.owned_dom_bindings != null,
             .item => owner == .named_collection,
-            .preventDefault => false,
+            .preventDefault, .namedItem => false,
         };
         if (!allowed) return error.HostRejected;
         return .{ .callable = CallableRef.method(ParserDomMethod, method, CallableRef.parser_dom_native_base) };
@@ -3626,7 +3735,7 @@ const Parser = struct {
                 try bindings.listeners.add(switch (owner) {
                     .element => |id| .{ .element = id },
                     .document => .document,
-                    .named_collection, .click_event => unreachable,
+                    .named_collection, .click_event, .form_collection, .form_name_view => unreachable,
                 }, ref, capture);
                 return .undefined;
             },
@@ -3646,9 +3755,25 @@ const Parser = struct {
                 return .undefined;
             },
             .item => {
-                if (owner != .named_collection) return self.raiseNative(.TypeError);
-                const n = try self.ordinaryNumber(args[0]);
-                return self.domElement(dom.by_tag(dom.ctx, owner.named_collection.slice(), @bitCast(toInt32(n))), .null);
+                switch (owner) {
+                    .named_collection => |name| {
+                        const n = try self.ordinaryNumber(args[0]);
+                        return self.domElement(dom.by_tag(dom.ctx, name.slice(), @bitCast(toInt32(n))), .null);
+                    },
+                    .form_collection => |id| {
+                        const n = try self.ordinaryNumber(args[0]);
+                        return self.domFormAt(dom, id, @bitCast(toInt32(n)), null, .null);
+                    },
+                    .form_name_view => |view| {
+                        const n = try self.ordinaryNumber(args[0]);
+                        return self.domFormAt(dom, view.form, @bitCast(toInt32(n)), view.key.slice(), .null);
+                    },
+                    else => return self.raiseNative(.TypeError),
+                }
+            },
+            .namedItem => {
+                if (owner != .form_collection) return self.raiseNative(.TypeError);
+                return self.domFormName(dom, owner.form_collection, try self.domString(args[0]), .null);
             },
         }
     }

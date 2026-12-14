@@ -42,6 +42,9 @@ pub fn build(b: *std.Build) void {
     });
     cli.root_module.addImport("intake", module);
     b.installArtifact(cli);
+    // Explicit host test; the calibrated font and proof code do not join
+    // the installed CLI, ordinary tests, or freestanding intake boundary.
+    addTrustedScrollbarGate(b);
     const native = b.addRunArtifact(b.addTest(.{ .root_module = module, .use_llvm = backend, .use_lld = backend }));
     const font_contract_test = b.addTest(.{ .root_module = module.import_table.get("browser_font_contract").?, .use_llvm = backend, .use_lld = backend });
     b.step("test-font-contract", "Check the shared font request and capture handshake").dependOn(&b.addRunArtifact(font_contract_test).step);
@@ -193,4 +196,44 @@ pub fn build(b: *std.Build) void {
     }) });
     pure.root_module.addImport("intake", core(b, pure_target, .ReleaseSafe));
     audit.dependOn(&pure.step);
+}
+
+fn addTrustedScrollbarGate(b: *std.Build) void {
+    const host = b.graph.host;
+    const intake = core(b, host, .ReleaseSafe);
+    const trusted_text = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-style/src/browser_font_backend.zig"),
+        .target = host,
+        .optimize = .ReleaseSafe,
+    });
+    trusted_text.addImport("browser_font_contract", intake.import_table.get("browser_font_contract").?);
+    const fixture_files = b.addWriteFiles();
+    // Intake's ordinary unit imports this same source by relative path.
+    // Give the host a distinct generated module root with the exact bytes.
+    const authored_cases = b.createModule(.{
+        .root_source_file = fixture_files.addCopyFile(
+            b.path("src/independent_scrollbar_none_product_test.zig"),
+            "authored-scrollbar-cases.zig",
+        ),
+        .target = host,
+        .optimize = .ReleaseSafe,
+    });
+    const root = b.createModule(.{
+        .root_source_file = b.path("test/trusted_scrollbar_none.zig"),
+        .target = host,
+        .optimize = .ReleaseSafe,
+    });
+    root.addImport("intake", intake);
+    inline for (.{ "cascade", "layout" }) |name| root.addImport(name, intake.import_table.get(name).?);
+    root.addImport("trusted_text", trusted_text);
+    root.addImport("scrollbar_cases", authored_cases);
+    const probe = b.addExecutable(.{
+        .name = "trusted-scrollbar-none-fixture",
+        .root_module = root,
+        .use_llvm = false,
+        .use_lld = false,
+    });
+    const run = b.addRunArtifact(probe);
+    b.step("test-independent-scrollbar-none", "Verify closed scrollbar-width:none, exact Noto text, and preserved hit ownership")
+        .dependOn(&run.step);
 }

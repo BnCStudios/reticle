@@ -1,0 +1,72 @@
+{
+  "counts": {
+    "broad_runtime_modes": 6,
+    "existing_alt_authored_cases": 14,
+    "existing_alt_historical_requests": 26,
+    "focused_form_native_observations": 20,
+    "focused_form_native_tests": 8,
+    "focused_same_input_chromium_form_documents": 4,
+    "frozen_css_regressions_retained": 2067,
+    "named_loopback": {
+      "checkpoints": 23,
+      "committed_revisions": 22,
+      "requests": 8,
+      "stale": 1
+    },
+    "ordinary_retained_named_rows": 133,
+    "ordinary_retained_raw_unit_rows": 145,
+    "ordinary_retained_unnamed_rows": 12
+  },
+  "frozen_offline_first_frames": {
+    "new": 0,
+    "passed": 2,
+    "total": 10
+  },
+  "no_real_display_compositor_proof": true,
+  "ordinary_renderer": "9c92004cb1ec6dcf9557775242f00f497cbcc8d84141d9e33ee515739bd58330",
+  "parent": "70d053dca275991d635f3ed218b73d9aa0341351",
+  "pinned_css": {
+    "new": 0,
+    "passed": 3080,
+    "total": 40514
+  },
+  "pinned_html_tree": {
+    "new": 0,
+    "passed": 1956,
+    "total": 1973
+  },
+  "pinned_js": {
+    "new": 0,
+    "passed": 12522,
+    "total": 53832
+  },
+  "react": {
+    "archived_html_and_css_success": 2,
+    "historical_empty_404_responses": 39,
+    "new_original_frame": false,
+    "positive_image_profile_not_claimed": true,
+    "retained_existing_offline_frame": true,
+    "url": "https://react.dev/"
+  },
+  "schema": "browser2dot0/verified-scrollbar-and-live-forms/1",
+  "scope": "Support hidden scrollbars for a verified non-active CSS owner; keep live form collection identity for the existing explicit offline parser inspection. No new transport, scripts, live submission, or action authority.",
+  "source_projection": "117c77030f01ac7bdccd798c307a078a7769ba3c51055e4f08e4f38e266d0bd4",
+  "vercel": {
+    "exact_archived_responses": 4,
+    "new_original_frame": false,
+    "next_refusal": "justify-items: end",
+    "no_frame_observed": true,
+    "url": "https://vercel.com/"
+  },
+  "verify": {
+    "alt": "b86a736b52e0565e51ea61ef005361af05e62f20ce8a2ca1ec331dd81044b66e",
+    "broad_runtime": "1dc3e044d5cdd852a6699820e4d5b82c16cd3d306dc4e85fd9574937e3d78198",
+    "broad_units": "b6c2c4b015d645d12bd1b31ecc9c06118cce671d65c41c8f4c77b2da9f4d6842",
+    "focused": "04cf829fde469ba805490db2cc2cbe15278a73aa6dc7b212143b35fad7049964",
+    "named_compile": "66e88e9c93198cb94eab8c76d1922884e9cc5e0524f3ff46baf71601e9be1d01",
+    "named_replay": "ce6be3f1d61d9a20e85712b08c8cfdf8f812a4103e61c3cf8197571ddd9d6d17",
+    "ordinary": "e2ea8ceca1835438b881736b5166dc49a5d41d95cab07f3db48875df6c241cc9",
+    "react_legacy": "88ca9f6bbf4d23777f1dca88e0513ff9c2a046d995c6a0fa43330e7c316e972e",
+    "vercel": "e53ad5914b9878e97c8bb3c771b0adf80f69c31d7b3279b4758de6adf4ecea44"
+  }
+}

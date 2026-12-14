@@ -33,6 +33,7 @@ const normal_position_projection = @import("normal_position_projection.zig");
 pub const SourceAttachment = @import("source_attachment.zig");
 const used_transform = @import("used_transform.zig");
 const owned_scrollbar_chrome = @import("owned_scrollbar_chrome.zig");
+const independent_scrollbar = @import("independent_scrollbar_none.zig");
 const pending_background = @import("pending_background_capture.zig");
 const generated_background_debt = @import("generated_background_debt.zig");
 const positioned_svg_origin = @import("positioned_svg_origin.zig");
@@ -770,6 +771,7 @@ pub const Frame = struct {
     scale_paint: cascade.ScalePaint.Store = .{},
     touch_policy: ?TouchPolicyCapture = null,
     retained_scrollbar_chrome: ?owned_scrollbar_chrome.Store = null,
+    retained_scrollbar_none: ?independent_scrollbar.Summary = null,
     backdrops: BackdropLedger = .{},
     isolated_initial_backdrop: ?u32 = null,
     badge_source_paint: ?BadgeSourcePaint = null,
@@ -7813,6 +7815,7 @@ fn stockIntrinsicRow(alloc: std.mem.Allocator, scratch: std.mem.Allocator, doc: 
 const dormant_touch_owner = @import("independent_dormant_touch.zig");
 const PreparedDocument = struct {
     dormant_touch: ?*const dormant_touch_owner.Proof,
+    scrollbar_none: ?*const independent_scrollbar.Proof,
     owned_keyboard_count: usize,
     form_value_node: ?u16,
     form_submit_facts: ?owned_form.SubmitFacts,
@@ -8304,6 +8307,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     const value_authority: cascade.CaptureValueAuthority = .{
         .independent_dormant_touch = independent_linked_values and prefs.initial_focus == .fresh_scripts_off and prefs.initial_pointer_outside,
         .independent_scale = independent_linked_values,
+        .independent_scrollbar_none = independent_linked_values and prefs.initial_focus == .fresh_scripts_off and
+            prefs.initial_pointer_outside,
     };
     const selector_authority: cascade.CaptureSelectorAuthority = census: {
         if (!supports_owned_principal_list or !wide_capture_lists or !certified_capture_profile.linkedContainers() or
@@ -8714,6 +8719,15 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             touch_frame orelse return error.UnprovedDormantTouchOwner, result);
         break :no_target result;
     } else null;
+    const scrollbar_none: ?*const independent_scrollbar.Proof = if (sheet.has_independent_scrollbar_none) claimed: {
+        if (!value_authority.independent_scrollbar_none or implied_shell != .none or sheet.has_scrollbar_appearance)
+            return error.UnprovedScrollbarWidthOwner;
+        const proof = try proof_storage.allocator().create(independent_scrollbar.Proof);
+        try independent_scrollbar.prove(allocator, source, doc, indexes, sheet,
+            linked_offsets orelse return error.UnprovedScrollbarWidthOwner,
+            prefs.linked_container_generation orelse return error.UnprovedScrollbarWidthOwner, proof);
+        break :claimed proof;
+    } else null;
     const trusted = prefs.text_metrics != null;
     const rtl_profile = trusted and receipt != null and prefs.body_geometry == .standards_block_fixture and
         prefs.authored_container_generation == null and !prefs.navigation_links and
@@ -8739,6 +8753,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     // All allocations and cleanup still belong to this live transaction.
     return renderPreparedDocument(allocator, source, doc, attrs, options, prefs, loader, receipt, out, .{
         .dormant_touch = dormant_touch,
+        .scrollbar_none = scrollbar_none,
         .owned_keyboard_count = owned_keyboard_count,
         .form_value_node = form_value_node,
         .form_submit_facts = form_submit_facts,
@@ -11018,7 +11033,7 @@ fn transferSpecializedFrame(out: *Frame, next: *const Frame, sheet: *const casca
     // Specialized emitters do not own transform/touch policy state.
     if (sheet.has_author_scale) return error.UnprovedScaleSourcePaint;
     if (sheet.has_touch_action) return error.UnsupportedActiveGesture;
-    if (sheet.has_scrollbar_appearance) return error.UnprovedScrollbarProfile;
+    if (sheet.has_scrollbar_appearance or sheet.has_independent_scrollbar_none) return error.UnprovedScrollbarProfile;
     if (sheet.requiresNativeShapeRendering()) return error.UnprovedSpecializedSvgShapeUsage;
     transferRenderFrame(out, next);
 }
@@ -11371,6 +11386,14 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
             };
         }
     } else if (prepared.sheet.has_independent_dormant_touch) return error.UnprovedDormantTouchOwner;
+    if (prepared.scrollbar_none) |proof| {
+        if (!prepared.sheet.has_independent_scrollbar_none or next.retained_scrollbar_chrome != null)
+            return error.UnprovedScrollbarWidthOwner;
+        const used = try proof.verifyUsed(doc, prefs.linked_container_generation orelse 0,
+            states, plans[0..frontier.count], next.boxes[0..next.result.boxes_written]);
+        next.retained_scrollbar_none = used;
+        if (receipt) |trace| trace.proved_scrollbar_none = used;
+    } else if (prepared.sheet.has_independent_scrollbar_none) return error.UnprovedScrollbarWidthOwner;
     transferRenderFrame(out, next);
 }
 
@@ -29544,6 +29567,10 @@ test "authenticated class decoding preserves ampersand tokens and real class abs
     try std.testing.expect(!Presence.contains(&index, .class, "@container/main"));
     try Presence.add(alloc, &index.classes, &index.classes_unknown, "ambiguous&not-decoded", false);
     try std.testing.expect(Presence.contains(&index, .class, "@container/main"));
+}
+
+test "scrollbar-width:none authenticated ordinary entry point preserves native frames and separate holds" {
+    try @import("independent_scrollbar_none_product_test.zig").run(@This(), body_fixture_options);
 }
 
 test "authenticated timeline-free archive preserves native initial paint with real transition declarations" {

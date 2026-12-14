@@ -11,6 +11,7 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
         state: vm.State = .{},
         invoked: bool = false,
         mutation_policy: MutationPolicy = .observation,
+        observe_forms: bool = false,
 
         const Invocation = struct { tree: browser.ScriptTree, policy: MutationPolicy };
 
@@ -20,6 +21,8 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
             // reentrant document.write are modeled together.
             if (self.invoked) return error.UnsupportedCrossScriptDomRealm;
             self.invoked = true;
+            const allow_form_reads = self.observe_forms and self.mutation_policy == .observation;
+            if (allow_form_reads) tree.enableFormObservation();
             var borrowed: Invocation = .{ .tree = tree, .policy = self.mutation_policy };
             _ = try self.state.run(script, .{ .ctx = &borrowed, .parser_dom = .{
                 .ctx = &borrowed,
@@ -31,6 +34,7 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
                 .set_attribute = setAttribute,
                 .remove = remove,
                 .append_to_document = appendToDocument,
+                .read_form = if (allow_form_reads) readForm else null,
             } });
         }
 
@@ -40,6 +44,27 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
 
         fn invocation(ctx: *anyopaque) *Invocation {
             return @ptrCast(@alignCast(ctx));
+        }
+
+        fn readForm(ctx: *anyopaque, handle: u16, q: vm.ParserFormQuery, fuel: *usize) !vm.ParserFormResult {
+            const query: browser.live_form.Query = switch (q) {
+                .role => .role,
+                .owner => .owner,
+                .count => |name| .{ .count = name },
+                .at => |at| .{ .at = .{ .index = at.index, .name = at.name } },
+                .named => |name| .{ .named = name },
+            };
+            return switch (try borrow(ctx).readForm(@fromBackingInt(handle), query, fuel)) {
+                .role => |role| .{ .role = switch (role) { .other => .other, .form => .form, .control => .control } },
+                .owner => |id_value| .{ .owner = id_value },
+                .count => |amount| .{ .count = amount },
+                .at => |id_value| .{ .at = id_value },
+                .named => |pick| .{ .named = switch (pick) {
+                    .none => .none,
+                    .one => |id_value| .{ .one = id_value },
+                    .multiple => .multiple,
+                } },
+            };
         }
 
         fn localAttribute(name: []const u8) bool {

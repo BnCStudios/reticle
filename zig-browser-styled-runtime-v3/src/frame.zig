@@ -520,7 +520,7 @@ fn bufferedAction(page: *const intake.Frame, index: usize, label: []const u8, id
 
 noinline fn bindBufferedOrdinaryMetadata(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: u32, identities: ?ActionIdentity, limits: BufferedFrameLimits) !BufferedFrameMetadata {
     if (page.pending_responsive_aperture or page.owned_preview_replay != null or page.backdrops.count != 0 or
-        page.touch_policy != null or page.retained_scrollbar_chrome != null or page.local_polygon != null or
+        page.touch_policy != null or page.retained_scrollbar_chrome != null or page.retained_scrollbar_none != null or page.local_polygon != null or
         page.calibrated_peel != null or page.calibrated_svg_rect != null or page.card_decoration_count != 0 or page.card_raster_count != 0)
         return error.UnprovedBufferedOwner;
     const doc = try page.owners();

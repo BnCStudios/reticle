@@ -19,6 +19,7 @@ fn inhibitsFrameset(bytes: []const u8, policy: TextPolicy) bool {
 const token = @import("tokenizer.zig");
 const parser_input = @import("parser_input.zig");
 const forms = @import("form_owner.zig");
+pub const live_form = @import("live_form_index.zig");
 pub const character_refs = @import("text_refs.zig");
 const refs = character_refs;
 pub const byte_input = @import("html_bytes.zig");
@@ -78,6 +79,8 @@ const Node = struct {
     text: std.ArrayList(u8) = .empty,
     formatting_boundary: ?usize = null,
     parser_form_owner: ?Id = null,
+    form_hint_epoch: u8 = 0,
+    form_move_epoch: u8 = 0,
     template_mode: TemplateMode = .initial,
     parent: ?Id,
     separate: bool = false,
@@ -554,6 +557,21 @@ pub const ScriptTree = struct {
         return null;
     }
 
+    pub fn enableFormObservation(self: ScriptTree) void {
+        self.builder.form_observation = true;
+    }
+
+    pub fn readForm(self: ScriptTree, handle: ScriptNode, query: live_form.Query, fuel: *usize) !live_form.Result {
+        if (!self.builder.form_observation) return error.UnsupportedFormTreeScope;
+        const id = try self.element(handle);
+        const view: FormView = .{ .tree = self.builder };
+        if (query == .role) return .{ .role = (try view.describe(id, fuel)).role };
+        const root = try view.rootOf(id, fuel);
+        const connected = self.builder.document_root == @as(?Id, root);
+        try self.builder.form_index.ensure(self.builder.a, view, root, connected, fuel);
+        return self.builder.form_index.read(view, id, query, fuel);
+    }
+
     fn matchesTagQuery(node: Node, name: []const u8) bool {
         return node.kind == .element and (std.mem.eql(u8, name, "*") or
             (if (node.ns == .html) eq(node.value, name) else std.mem.eql(u8, node.value, name)));
@@ -636,11 +654,13 @@ pub const ScriptTree = struct {
             };
             node.attributes = copy;
         }
+        if (node.ns == .html and std.ascii.eqlIgnoreCase(name, "form")) node.parser_form_owner = null;
+        self.builder.form_index.invalidate();
     }
 
     pub fn remove(self: ScriptTree, handle: ScriptNode) !void {
         const id = try self.element(handle);
-        try self.builder.chargeScriptMutation(0);
+        try self.builder.chargeTreeScriptMove(id);
         if (id == self.builder.document_root) self.builder.document_root = null;
         self.builder.detach(id);
     }
@@ -653,9 +673,68 @@ pub const ScriptTree = struct {
             if (current == id) return;
             return error.ParserDocumentHasElement;
         }
-        try self.builder.chargeScriptMutation(0);
+        try self.builder.chargeTreeScriptMove(id);
         self.builder.detach(id);
         self.builder.document_root = id;
+    }
+};
+
+/// Real linked tree, not a shadow list or guessed row-offset identity.
+const FormView = struct {
+    tree: *const Builder,
+
+    pub fn size(self: FormView) usize {
+        return self.tree.nodes.items.len;
+    }
+
+    pub fn next(self: FormView, root: Id, id: Id) ?Id {
+        const n = self.tree.nodes.items[id];
+        return self.tree.nextDescendant(root, id, n.kind == .element and n.ns == .html and eq(n.value, "template"));
+    }
+
+    fn rootOf(self: FormView, id: Id, fuel: *usize) !Id {
+        var current = id;
+        while (self.tree.nodes.items[current].parent) |up| {
+            try live_form.charge(fuel, 1);
+            const n = self.tree.nodes.items[up];
+            // Template contents are a different disconnected DOM fragment;
+            // this host cannot retrieve that fragment's element handles.
+            if (n.ns == .html and eq(n.value, "template")) return error.UnsupportedFormTreeScope;
+            current = up;
+        }
+        return current;
+    }
+
+    pub fn describe(self: FormView, id: Id, fuel: *usize) !live_form.Node {
+        try live_form.charge(fuel, 1);
+        const n = self.tree.nodes.items[id];
+        const hint: ?Id = if (n.parser_form_owner) |owner_id|
+            if (n.form_move_epoch <= n.form_hint_epoch and self.tree.nodes.items[owner_id].form_move_epoch <= n.form_hint_epoch)
+                owner_id
+            else
+                null
+        else
+            null;
+        var info: live_form.Node = .{ .parent = n.parent, .parser_hint = hint };
+        if (n.kind != .element) return info;
+        if (n.ns == .html) {
+            if (eq(n.value, "form")) {
+                info.role = .form;
+            } else if (forms.isControl(n.value)) {
+                info.role = .control;
+                info.included = true;
+            }
+        }
+        for (n.attributes) |attr| {
+            try live_form.charge(fuel, 1);
+            if (attr.namespace != null) continue;
+            if (std.mem.eql(u8, attr.name, "id")) info.id = attr.value;
+            if (std.mem.eql(u8, attr.name, "name")) info.name = attr.value;
+            if (std.mem.eql(u8, attr.name, "form")) info.explicit = attr.value;
+            if (info.role == .control and eq(n.value, "input") and std.mem.eql(u8, attr.name, "type") and
+                std.ascii.eqlIgnoreCase(attr.value, "image")) info.included = false;
+        }
+        return info;
     }
 };
 
@@ -685,7 +764,7 @@ fn buildDocumentWithScripts(allocator: Allocator, source: []const u8, limits: Li
 fn buildDocumentWithPolicy(allocator: Allocator, source: []const u8, limits: Limits, detailed: bool, retain_comments: bool, retain_instructions: bool, scripting: ParserScripting, writer: ?ScriptMode, policy: TextPolicy) !Builder {
     if (source.len > limits.bytes) return error.InputTooLarge;
     if (!std.unicode.utf8ValidateSlice(source)) return error.InvalidUtf8;
-    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null, .parser_input = .{ .current_len = source.len }, .text_policy = policy };
+    var b: Builder = .{ .a = allocator, .limits = limits, .scanner = .{ .source = source }, .detailed = detailed, .retain_comments = retain_comments, .retain_instructions = retain_instructions, .parser_scripting = scripting, .has_script_writer = writer != null, .retain_form_hints = writer == null or writer.? == .tree, .parser_input = .{ .current_len = source.len }, .text_policy = policy };
     errdefer b.deinit();
     b.html = try b.insert(null, null, .element, "html", .html);
     b.document_root = b.html;
@@ -741,6 +820,9 @@ const Builder = struct {
     fragment: bool = false,
     attribute_tokens: usize = 0,
     has_script_writer: bool = false,
+    retain_form_hints: bool = true,
+    form_index: live_form.Index = .{},
+    form_observation: bool = false,
     parser_scripts_run: usize = 0,
     parser_input: parser_input.Input = .{ .current_len = 0 },
     parser_mutations: u8 = 0,
@@ -781,6 +863,7 @@ const Builder = struct {
     }
 
     fn deinit(self: *Builder) void {
+        self.form_index.deinit(self.a);
         self.parser_input.deinit(self.a);
         self.nodes.deinit(self.a);
         self.open.deinit(self.a);
@@ -874,6 +957,7 @@ const Builder = struct {
     fn insert(self: *Builder, parent: ?Id, before: ?Id, typ: dom.Kind, value: []const u8, ns: Namespace) !Id {
         if (self.nodes.items.len >= self.limits.nodes) return error.NodeLimit;
         const id: Id = @intCast(self.nodes.items.len);
+        self.form_index.invalidate();
         try self.nodes.append(self.a, .{ .kind = typ, .value = value, .ns = ns, .parent = parent, .next = before });
         const p = parent orelse return id;
         const previous = if (before) |sibling| self.nodes.items[sibling].previous else self.nodes.items[p].last;
@@ -883,7 +967,26 @@ const Builder = struct {
         return id;
     }
 
+    // Live provenance is versioned against the actual moved subtree. The
+    // scan is linear in that subtree and is charged to the existing script
+    // mutation budget before any revision or linked-tree effect is visible.
+    fn chargeTreeScriptMove(self: *Builder, id: Id) !void {
+        if (!self.form_observation) return self.chargeScriptMutation(0);
+        const limit = 16 * 1024 - self.parser_mutation_bytes;
+        var count: usize = 0;
+        var cursor: ?Id = id;
+        while (cursor) |n| : (cursor = self.nextDescendant(id, n, false)) {
+            if (count == limit) return error.ParserMutationLimit;
+            count += 1;
+        }
+        try self.chargeScriptMutation(count);
+        cursor = id;
+        while (cursor) |n| : (cursor = self.nextDescendant(id, n, false))
+            self.nodes.items[n].form_move_epoch = self.parser_mutations;
+    }
+
     fn detach(self: *Builder, id: Id) void {
+        self.form_index.invalidate();
         const n = self.nodes.items[id];
         if (n.parent) |parent| {
             if (n.previous) |prev| self.nodes.items[prev].next = n.next else self.nodes.items[parent].first = n.next;
@@ -1767,10 +1870,11 @@ const Builder = struct {
         try self.setAuthored(id, t, true);
         if (ns == .html and eq(name, "selectedcontent")) self.has_selected_content = true;
         if (self.phase == .body and ns == .html and eq(name, "input") and !self.inputIsHidden(id)) self.frameset_ok = false;
-        if (!self.fragment and !self.has_script_writer and self.form != null and ns == .html and
+        if (!self.fragment and self.retain_form_hints and self.form != null and ns == .html and
             forms.isControl(name) and !self.hasLiteralTemplate() and !hasAttribute(self.nodes.items[id], "form"))
         {
             self.nodes.items[id].parser_form_owner = self.form;
+            self.nodes.items[id].form_hint_epoch = self.parser_mutations;
         }
         if (ns == .html and eq(name, "form") and !self.hasLiteralTemplate()) self.form = id;
         if (ns == .html and (token.isVoid(name) or one(name, &.{ "frame", "basefont", "bgsound", "keygen" })) or ns != .html and t.self_closing) return;
@@ -3340,4 +3444,8 @@ test "emitted whitespace and html start preserve the after-body document locatio
     try std.testing.expectEqual(@as(?Id, 0), result.rows[4].parent);
     try std.testing.expectEqualStrings("doc", result.rows[5].value);
     try std.testing.expectEqual(@as(?Id, null), result.rows[5].parent);
+}
+
+test {
+    _ = @import("live_form_real_tree_test.zig");
 }

@@ -71,7 +71,7 @@ pub fn project(page: *const intake.Frame, slot: usize, item: intake.StyledBox, o
         host.border_width != 0 or host.outline != null or !sharp(host.geometry) or
         host.exterior_shadow != null or host.inset_shadow != null or page.background_svgs[scene.host_slot] != null or
         page.svg_graphics[scene.host_slot] != null or page.backdrops.count != 0 or page.scale_paint.ink_count != 0 or
-        page.local_polygon != null or page.card_raster_count != 0 or page.retained_scrollbar_chrome != null)
+        page.local_polygon != null or page.card_raster_count != 0 or page.retained_scrollbar_chrome != null or page.retained_scrollbar_none != null)
         return error.UnprovedGridSolidMaterial;
     if (!sharp(box) or item.control or item.hidden_box_paint or item.outline != null or item.exterior_shadow != null or
         item.inset_shadow != null or item.border_image != null or item.inline_bands != null or item.gap_rules != null or
