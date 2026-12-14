@@ -3,6 +3,7 @@
 //! remain grammar errors regardless of implementation coverage.
 
 pub const Flags = struct {
+    has_indices: bool,
     global: bool,
     ignore_case: bool,
     multiline: bool,
@@ -39,8 +40,9 @@ pub fn decode(text: []const u8) Error!Flags {
         seen |= mask;
     }
     if ((seen & (bit(.u) | bit(.v))) == (bit(.u) | bit(.v))) return error.InvalidFlags;
-    if (seen & ~(bit(.g) | bit(.i) | bit(.m) | bit(.y)) != 0) return error.UnsupportedFlags;
+    if (seen & ~(bit(.d) | bit(.g) | bit(.i) | bit(.m) | bit(.y)) != 0) return error.UnsupportedFlags;
     return .{
+        .has_indices = seen & bit(.d) != 0,
         .global = seen & bit(.g) != 0,
         .ignore_case = seen & bit(.i) != 0,
         .multiline = seen & bit(.m) != 0,

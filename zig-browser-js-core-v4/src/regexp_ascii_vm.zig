@@ -3,6 +3,7 @@
 const heap = @import("object_heap.zig");
 const regex = @import("regexp_ascii.zig");
 const modes = @import("regexp_ascii_flags.zig");
+const indices = @import("regexp_ascii_indices.zig");
 
 pub const Operation = enum {
     ctor,
@@ -70,14 +71,16 @@ pub fn ResultArray(comptime Value: type, comptime Text: type, comptime Fault: ty
             total.* += increment;
         }
 
-        pub fn create(objects: *heap.Store(Value), subject: *const Text, match: *const regex.Match, budget: *usize) Fault!Value {
+        pub fn create(objects: *heap.Store(Value), subject: *const Text, match: *const regex.Match, include_indices: bool, budget: *usize) Fault!Value {
             const raw = subject.slice();
             if (match.capture_count > regex.max_captures) return error.InvalidSyntax;
-            if (objects.object_count == heap.max_objects) return error.ObjectLimit;
-            const own_count = match.capture_count + 4; // [0], captures, index, input, groups
+            const extra = if (include_indices) indices.footprint(match) else indices.Footprint{};
+            const needed_objects = 1 + extra.objects;
+            if (needed_objects > heap.max_objects - objects.object_count) return error.ObjectLimit;
+            const own_count = match.capture_count + 4 + extra.properties;
             if (own_count > heap.max_properties - objects.property_count) return error.PropertyLimit;
             var fuel: usize = 0;
-            try charge(&fuel, own_count + 1, budget.*);
+            try charge(&fuel, own_count + needed_objects, budget.*);
             try charge(&fuel, raw.len, budget.*);
             try charge(&fuel, try rangeLength(raw, match.overall), budget.*);
             for (match.captures[0..match.capture_count]) |capture| {
@@ -99,6 +102,10 @@ pub fn ResultArray(comptime Value: type, comptime Text: type, comptime Fault: ty
                 else
                     .undefined; // Explicit own element, not an array hole.
                 try objects.put(result, .{ .index = @intCast(i) }, value);
+            }
+            if (include_indices) {
+                const value = try indices.Array(Value, Fault).create(objects, match);
+                try objects.put(result, try heap.Key.fromAscii("indices"), value);
             }
             return .{ .object = result };
         }

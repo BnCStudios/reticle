@@ -3188,6 +3188,8 @@ const Parser = struct {
     }
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        if (callable.methodAs(ReflectOperation, CallableRef.reflect_native_base) != null)
+            return self.raiseNativeException(.TypeError);
         if (callable.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
             if (op == .ctor) return;
             return self.raiseNativeException(.TypeError);
@@ -5200,7 +5202,7 @@ const Parser = struct {
         if (starts_member and (!active or self.findBinding(name) != null or self.declarations.findFunction(name) != null or
             std.mem.eql(u8, name, "Array") or std.mem.eql(u8, name, "Object") or std.mem.eql(u8, name, "Map") or std.mem.eql(u8, name, "Set") or std.mem.eql(u8, name, "String") or std.mem.eql(u8, name, "Number") or std.mem.eql(u8, name, "Boolean") or
             std.mem.eql(u8, name, "Date") or std.mem.eql(u8, name, "Iterator") or std.mem.eql(u8, name, "DisposableStack") or
-            (self.regexp_syntax and std.mem.eql(u8, name, "RegExp"))))
+            std.mem.eql(u8, name, "Reflect") or (self.regexp_syntax and std.mem.eql(u8, name, "RegExp"))))
         {
             return self.constructMember(name, active);
         }
@@ -5232,7 +5234,7 @@ const Parser = struct {
         var storage: [max_args]Value = undefined;
         const args = if (try self.eat(.lparen)) try self.callArgs(&storage, active) else &[_]Value{};
         if (!active) return .undefined;
-        if (bound == null and std.mem.eql(u8, name, "Symbol")) return self.raiseNative(.TypeError);
+        if (bound == null and (std.mem.eql(u8, name, "Symbol") or std.mem.eql(u8, name, "Reflect"))) return self.raiseNative(.TypeError);
         if (bound) |target| {
             if (target != .callable) return self.raiseNative(.TypeError);
             if (nonConstructibleIntrinsic(target.callable)) return self.raiseNative(.TypeError);
@@ -5270,6 +5272,7 @@ const Parser = struct {
             if (std.mem.eql(u8, name, "Number")) break :blk staticCallable(.Number);
             if (std.mem.eql(u8, name, "Boolean")) break :blk staticCallable(.Boolean);
             if (std.mem.eql(u8, name, "Date")) break :blk dateCallable(.Date);
+            if (std.mem.eql(u8, name, "Reflect")) break :blk try self.reflectNamespace();
             if (self.regexp_syntax and std.mem.eql(u8, name, "RegExp")) break :blk regexpCallable(.ctor);
             if (std.mem.eql(u8, name, "Iterator")) break :blk iteratorCallable(.ctor);
             if (std.mem.eql(u8, name, "DisposableStack")) break :blk disposalCallable(.ctor);
@@ -9068,6 +9071,7 @@ const Parser = struct {
             (if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| !op.isConstructor() else false) or
             (if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| op != .ctor else false) or
             ref.methodAs(SymbolOp, CallableRef.symbol_native_base) != null or
+            ref.methodAs(ReflectOperation, CallableRef.reflect_native_base) != null or
             ref.methodAs(uri.Operation, CallableRef.uri_native_base) != null or
             (if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| op != .ctor else false) or
             (if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |op| op != .ctor else false) or
@@ -12564,8 +12568,16 @@ const Parser = struct {
                 var arguments: [max_args]Value = undefined;
                 const args = try self.callArgs(&arguments, active);
                 if (active) {
-                    if (receiver != .callable)
-                        return if (entered_optional or (this_value != null and this_value.?.super_read)) self.raiseNative(.TypeError) else error.InvalidOperands;
+                    if (receiver != .callable) {
+                        const reflect_object = if (self.state.reflect_namespace) |ref|
+                            receiver == .object and ref.identity(receiver.object)
+                        else
+                            false;
+                        return if (entered_optional or reflect_object or (this_value != null and this_value.?.super_read))
+                            self.raiseNative(.TypeError)
+                        else
+                            error.InvalidOperands;
+                    }
                     const ref = receiver.callable;
                     receiver = try self.callFunction(ref, args, if (this_value) |original| original.value else .undefined);
                 }
@@ -14116,7 +14128,7 @@ const Parser = struct {
             return regexpBoundaryError(err);
         if (stateful) try self.regexpSetLastIndex(ref, key, if (matched) |m| m.overall.end else 0);
         const result = matched orelse return .null;
-        return regexp_vm.ResultArray(Value, String, Error).create(&self.state.objects, subject, &result, &self.budget);
+        return regexp_vm.ResultArray(Value, String, Error).create(&self.state.objects, subject, &result, original.flags.has_indices, &self.budget);
     }
 
     fn isRegExpReceiverObject(value: Value) bool {
@@ -14188,6 +14200,7 @@ const Parser = struct {
                     return regexpBoundaryError(err);
                 return switch (op) {
                     .source => .{ .string = try String.init(if (original.len == 0) "(?:)" else original.body()) },
+                    .hasIndices => .{ .boolean = original.flags.has_indices },
                     .global => .{ .boolean = original.flags.global },
                     .ignoreCase => .{ .boolean = original.flags.ignore_case },
                     .multiline => .{ .boolean = original.flags.multiline },
