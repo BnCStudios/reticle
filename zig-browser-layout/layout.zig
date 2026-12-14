@@ -1125,6 +1125,7 @@ pub const LayoutError = error{
     UnsupportedTextIndent,
     UnsupportedMulticolScope,
     UnsupportedFloatScope,
+    UnsupportedPassiveClipInline,
 } || flex_rows.Error || grid.Error || multicol.Error || floats.Error || GapRuleGeometry.Error;
 
 pub const InlineMeasurement = struct {
@@ -1245,6 +1246,72 @@ pub fn layoutWithAllocatedScratch(a: std.mem.Allocator, blocks: []const Block, o
     const prepared = try a.alloc(Prepared, blocks.len);
     defer a.free(prepared);
     return layoutMeasuredOnScratch(blocks, opt, boxes, lines, 0, null, prepared, a);
+}
+
+/// A proof from immutable ordinary intake, for normal flow geometry only.
+/// It cannot authorize clipping, resources, interaction, or positioned paint.
+pub const PassiveClipInlineOwner = struct {
+    host_slot: usize,
+    leaf_slot: usize,
+    host_source: u32,
+    leaf_source: u32,
+
+    fn check(self: PassiveClipInlineOwner, blocks: []const Block, opt: Options) LayoutError!void {
+        if (blocks.len < 2 or blocks.len > 3 or self.leaf_slot != blocks.len - 1 or
+            self.host_slot != self.leaf_slot - 1 or self.host_source == 0 or self.leaf_source <= self.host_source or
+            opt.outer != 0 or opt.padding != 0 or opt.gap != 0 or opt.scroll_y != 0 or opt.margin_collapse == null)
+            return error.UnsupportedPassiveClipInline;
+        const host = blocks[self.host_slot];
+        const leaf = blocks[self.leaf_slot];
+        const authored_host = host.content_width orelse return error.UnsupportedPassiveClipInline;
+        const authored_leaf = leaf.content_width orelse return error.UnsupportedPassiveClipInline;
+        if (host.id != self.host_source or leaf.id != self.leaf_source or !host.allow_visible_child_overflow or
+            authored_host == 0 or authored_leaf == 0 or authored_leaf > opt.width or
+            (host.content_height orelse 0) == 0 or (leaf.content_height orelse 0) == 0 or
+            host.content_height.? > opt.height or leaf.content_height.? > opt.height)
+            return error.UnsupportedPassiveClipInline;
+        for (blocks, 0..) |row, slot| {
+            const expected_parent: ?usize = if (slot == 0) null else slot - 1;
+            if (row.flow_parent != expected_parent or row.kind != .text or row.text.len != 0 or row.font != null or
+                row.disabled or row.flow_root or row.floating != null or row.clear_float != .none or row.rtl_containing or
+                row.flex_item or row.flex_row != null or row.grid_item != null or row.grid_template != null or
+                row.owned_grid_flow_root or row.owned_grid_flow_leaf or row.grid_flow_contents.len != 0 or
+                row.columns != null or row.column_spanner or row.flex_overflow != .visible or
+                row.owned_clipped_scrollport or row.clip_contained_child_overflow or row.initial_size_containment != null or
+                row.fractional_width != null or row.relative_width != null or row.relative_height != null or
+                row.intrinsic_width != null or row.min_width != null or row.max_width != null or row.min_height != null or row.max_height != null or
+                row.aspect_ratio != null or row.stretch.any() or row.ordinary_inline_math != null or
+                row.replaced_line != null or row.replaced_block_height_64 != null or row.replaced_column_height_64 != null or
+                row.terminal_block_height_64 != null or row.measured_compound_row != null or row.owned_initial_block_extent != null or
+                !std.meta.eql(row.margin, Margins{}) or !std.meta.eql(row.percent_margin, Margins{}) or
+                !std.meta.eql(row.auto_margin, AutoMargins{}) or row.percent_padding.any() or
+                !std.meta.eql(row.padding orelse Insets{}, Insets{}) or
+                row.border_width != 0 or !std.meta.eql(row.border_edges orelse Insets{}, Insets{}))
+                return error.UnsupportedPassiveClipInline;
+        }
+        if (blocks.len == 3 and (blocks[0].content_width != null or blocks[0].content_height != null))
+            return error.UnsupportedPassiveClipInline;
+    }
+};
+
+/// Preserve ordinary measurement for all earlier clip inputs that do not
+/// need this specific widening, or do not meet the new constraint.
+pub fn needsPassiveClipInline(blocks: []const Block, opt: Options, owner: PassiveClipInlineOwner) bool {
+    owner.check(blocks, opt) catch return false;
+    return blocks[owner.leaf_slot].content_width.? > blocks[owner.host_slot].content_width.?;
+}
+
+/// The normal compatibility measurement and emit path, restricted to the
+/// original two blocks (plus their optional ordinary auto-sized wrapper).
+/// Intake remains responsible for final document-space aperture and paint.
+pub fn layoutPassiveClipInline(blocks: []const Block, opt: Options, boxes: []Box, lines: []Line, owner: PassiveClipInlineOwner) LayoutError!Result {
+    try owner.check(blocks, opt);
+    var prepared: [3]Prepared = undefined;
+    const used = prepared[0..blocks.len];
+    const preflight = try measureIntoPhases(blocks, opt, used, false, null, &.{}, .{ .compatibility = owner });
+    if (preflight.boxes_written != blocks.len or preflight.lines_written != 0)
+        return error.UnsupportedPassiveClipInline;
+    return emitPreparedLayout(blocks, opt, boxes, lines, 0, null, used, preflight);
 }
 
 /// Separate document layout prerequisite for proven flat ordinary owners.
@@ -5123,7 +5190,7 @@ fn measureInto(blocks: []const Block, opt: Options, prepared: []Prepared, exact_
 
 fn measureIntoAtGridBasis(blocks: []const Block, opt: Options, prepared: []Prepared, exact_inline_witnesses: bool, grid_basis_64: ?u32) LayoutError!Result {
     var grid_areas: [max_blocks]grid.Placed = undefined;
-    return measureIntoPhases(blocks, opt, prepared, exact_inline_witnesses, grid_basis_64, &grid_areas, .compatibility);
+    return measureIntoPhases(blocks, opt, prepared, exact_inline_witnesses, grid_basis_64, &grid_areas, .{ .compatibility = null });
 }
 
 const CountedPhases = struct {
@@ -5136,7 +5203,7 @@ const CountedPhases = struct {
 };
 
 const LayoutPhases = union(enum) {
-    compatibility,
+    compatibility: ?PassiveClipInlineOwner,
     flat_document,
     counted_outer: CountedPhases,
 };
@@ -5191,6 +5258,10 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
     var visible_grid: ?usize = null;
     var visible_grid_track_end: ?usize = null;
     var counted_grid_seen = false;
+    const passive_inline: ?PassiveClipInlineOwner = switch (phases) {
+        .compatibility => |owner| owner,
+        else => null,
+    };
     for (blocks, 0..) |specified, i| {
         var grid_area: ?grid.Rect = null;
         var block = specified;
@@ -5567,7 +5638,20 @@ noinline fn measureIntoPhases(blocks: []const Block, opt: Options, prepared: []P
             if (blocks[p].owned_auto_column_gap != null) p else null
         else
             null;
-        var model = if (owned_column_parent) |p|
+        const passive_containing_end: ?u32 = if (passive_inline) |owner| permitted: {
+            if (i != owner.leaf_slot) break :permitted null;
+            const parent = block.flow_parent orelse return error.UnsupportedPassiveClipInline;
+            if (parent != owner.host_slot or block.id != owner.leaf_source or blocks[parent].id != owner.host_source or
+                local.width != prepared[parent].model.content_width or prepared[parent].model.inline_px64 != null or
+                !std.meta.eql(prepared[parent].model.content_inset, Insets{}))
+                return error.UnsupportedPassiveClipInline;
+            // Keep local.width as the actual parent width. This separate
+            // bound only certifies the independently authored wider leaf.
+            break :permitted opt.width;
+        } else null;
+        var model = if (passive_containing_end) |limit|
+            try modelForBlockWithPassiveLimit(local, block, 0, null, limit)
+        else if (owned_column_parent) |p|
             try modelForOwnedColumnItem(local, block, prepared[p].model, blocks[p].owned_auto_column_start)
         else if (block.capped_nested_row) capped: {
             const parent = block.flow_parent orelse return nestedFlexExactHold(20, block.id, 0);
@@ -7529,6 +7613,10 @@ fn modelFor(opt: Options, block: Block) LayoutError!BoxModel {
 }
 
 fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic: ?InlineIntrinsic) LayoutError!BoxModel {
+    return modelForBlockWithPassiveLimit(opt, block, child_minimum, child_intrinsic, null);
+}
+
+fn modelForBlockWithPassiveLimit(opt: Options, block: Block, child_minimum: u32, child_intrinsic: ?InlineIntrinsic, passive_limit: ?u32) LayoutError!BoxModel {
     if (block.fractional_width != null) return error.UnsupportedFractionalWidthScope;
     const pads = block.padding orelse Insets.uniform(opt.padding);
     const edges = block.border_edges orelse Insets.uniform(block.border_width);
@@ -7619,8 +7707,13 @@ fn modelForBlock(opt: Options, block: Block, child_minimum: u32, child_intrinsic
     const spanner_overflow = block.column_spanner and block.content_width != null and block.relative_width == null and
         !block.auto_margin.left and !block.auto_margin.right and !block.rtl_containing and
         block.min_width == null and block.max_width == null;
-    if ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and width > available or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
-        ((!spanner_overflow and (!block.flex_item or block.text.len != 0)) and x + width + inset.horizontal() > @as(i64, opt.width) - if (is_owned_card) block.margin.right else @as(i64, 0)))
+    const independently_bounded = if (passive_limit) |limit|
+        width <= limit and x + width + inset.horizontal() <= @as(i64, limit)
+    else
+        false;
+    const enforce_parent_fit = !spanner_overflow and (!block.flex_item or block.text.len != 0) and !independently_bounded;
+    if ((enforce_parent_fit and width > available) or (block.text.len != 0 and width < if (block.font == null) opt.cell_width else @as(u32, 1)) or
+        (enforce_parent_fit and x + width + inset.horizontal() > @as(i64, opt.width) - if (is_owned_card) block.margin.right else @as(i64, 0)))
         return error.InvalidMetrics;
     if (((block.flex_item and block.grid_item == null and block.aspect_ratio == null) or block.flex_row != null) and (block.relative_height != null or block.min_height != null or block.max_height != null))
         return error.InvalidFlex;
@@ -10660,4 +10753,47 @@ test "Grid item minimum lays out breakable text using actual intermediate column
     try std.testing.expectEqual(@as(usize, 2), result.lines_written);
     try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 60, .height = 20 }, boxes[1].rect);
     try std.testing.expectEqual(Rect{ .x = 70, .y = 0, .width = 20, .height = 20 }, boxes[2].rect);
+}
+
+
+test "ordinary passive clip inline permit binds only its actual wider leaf" {
+    const opt: Options = .{ .width = 260, .height = 260, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
+    const blocks = [_]Block{
+        .{ .id = 10, .text = "" },
+        .{ .id = 22, .text = "", .flow_parent = 0, .content_width = 100, .content_height = 100, .allow_visible_child_overflow = true },
+        .{ .id = 29, .text = "", .flow_parent = 1, .content_width = 170, .content_height = 145 },
+    };
+    const offer: PassiveClipInlineOwner = .{ .host_slot = 1, .leaf_slot = 2, .host_source = 22, .leaf_source = 29 };
+    const sentinel: Box = .{ .id = 4000, .rect = .{ .x = 0, .y = 0, .width = 0, .height = 0 }, .visible = null, .actionable = false, .first_line = 0, .line_count = 0 };
+    var boxes: [3]Box = @splat(sentinel);
+    try std.testing.expectError(error.InvalidMetrics, layout(&blocks, opt, &boxes, &.{}));
+    try std.testing.expectEqual(sentinel, boxes[2]);
+
+    var wrong = offer;
+    wrong.host_source = 10;
+    try std.testing.expectError(error.UnsupportedPassiveClipInline, layoutPassiveClipInline(&blocks, opt, &boxes, &.{}, wrong));
+    try std.testing.expectEqual(sentinel, boxes[2]);
+    var wrong_parent = blocks;
+    wrong_parent[2].flow_parent = 0;
+    try std.testing.expectError(error.UnsupportedPassiveClipInline, layoutPassiveClipInline(&wrong_parent, opt, &boxes, &.{}, offer));
+    try std.testing.expectEqual(sentinel, boxes[2]);
+    var too_wide = blocks;
+    too_wide[2].content_width = 261;
+    try std.testing.expectError(error.UnsupportedPassiveClipInline, layoutPassiveClipInline(&too_wide, opt, &boxes, &.{}, offer));
+    try std.testing.expectEqual(sentinel, boxes[2]);
+
+    try std.testing.expect(needsPassiveClipInline(&blocks, opt, offer));
+    try std.testing.expect(!needsPassiveClipInline(&blocks, opt, wrong));
+    try std.testing.expect(!needsPassiveClipInline(&too_wide, opt, offer));
+    var fitting = blocks;
+    fitting[2].content_width = 100;
+    try std.testing.expect(!needsPassiveClipInline(&fitting, opt, offer));
+    const used = try layoutPassiveClipInline(&blocks, opt, &boxes, &.{}, offer);
+    try std.testing.expectEqual(@as(usize, 3), used.boxes_written);
+    try std.testing.expectEqual(@as(usize, 0), used.lines_written);
+    try std.testing.expectEqual(@as(u32, 100), used.document_height);
+    try std.testing.expectEqual(@as(?u32, 145 * subpixels_per_px), used.visible_child_overflow_end_64);
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 100, .height = 100 }, boxes[1].rect);
+    try std.testing.expectEqual(Rect{ .x = 0, .y = 0, .width = 170, .height = 145 }, boxes[2].rect);
+    try std.testing.expect(!boxes[2].actionable);
 }

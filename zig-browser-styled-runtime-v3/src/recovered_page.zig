@@ -181,3 +181,72 @@ test "recover gates risky scope before preparing any frame" {
     try std.testing.expectError(error.UncertifiedStylesheet, prepare(a, "<div></div>", opts, prefs, &r, frame));
     try std.testing.expectEqual(@as(usize, 0), frame.result.boxes_written);
 }
+
+test "recovered passive clip preserves normal flow for optional shell closes" {
+    const a = std.testing.allocator;
+    const opts: layout.Options = .{ .width = 180, .height = 140, .outer = 0, .padding = 0, .gap = 0 };
+    const FixtureFont = struct {
+        // There is no material text in this proof. Fail if a renderer asks
+        // for a glyph instead of inventing synthetic text metrics.
+        const anchor: u8 = 0;
+        fn resolve(_: *const anyopaque, _: intake.FontRequest) ?intake.FaceMetrics {
+            return null;
+        }
+    };
+    const prefs: intake.Preferences = .{
+        .body_geometry = .standards_block_fixture,
+        .recovered_static_html = true,
+        .reference_runtime = .chromium_158_linux_headless_stock,
+        .text_metrics = .{ .ctx = &FixtureFont.anchor, .resolve = FixtureFont.resolve },
+    };
+    const source = "<!doctype html><html class='owner'><meta charset=utf-8><style>" ++
+        "body{margin:0}.carrier{overflow-clip-margin:7px}" ++
+        ".host{width:50px;height:40px;overflow:clip;overflow-clip-margin:inherit}" ++
+        ".ink{width:75px;height:65px;background:green}</style>";
+    const scene = "<div class=carrier><div class=host><div class=ink></div></div></div>";
+    const page = try a.create(intake.Frame);
+    defer a.destroy(page);
+    page.* = .{};
+    var receipt: intake.Certification = .{};
+    try prepare(a, source ++ scene, opts, prefs, &receipt, page);
+    try std.testing.expectEqualStrings("static-css-admission-v1/standards-body/recovered-html/trusted-typography", receipt.scope);
+    try std.testing.expectEqual(@as(usize, 3), page.result.boxes_written);
+    try std.testing.expectEqual(@as(usize, 0), page.result.lines_written);
+    try std.testing.expectEqual(@as(u32, 40), page.body_geometry.?.height);
+    try std.testing.expectEqual(@as(u32, 47), page.result.document_height);
+    try std.testing.expectEqual(layout.Rect{ .x = 0, .y = 0, .width = 75, .height = 65 }, page.boxes[2].geometry.rect);
+    try std.testing.expectEqual(@as(?layout.Rect, .{ .x = 0, .y = 0, .width = 57, .height = 47 }), page.boxes[2].geometry.visible);
+    for (page.boxes[0..page.result.boxes_written]) |box| {
+        try std.testing.expect(!box.geometry.actionable);
+    }
+
+    // A focusable host is not a passive source. Do not partially emit it
+    // or treat a failed passive proof as an unclipped rectangular fallback.
+    page.* = .{};
+    receipt = .{};
+    try std.testing.expectError(error.UncertifiedStylesheet, prepare(a,
+        source ++ "<div class=carrier><div class=host tabindex=0><div class=ink></div></div></div>",
+        opts, prefs, &receipt, page));
+    try std.testing.expectEqual(@as(usize, 0), page.result.boxes_written);
+    try std.testing.expectEqualStrings("UnsupportedProperty", receipt.blocked.?.reason);
+
+    // A real two-axis CSS clip with no typed clip-margin winner must
+    // remain unsupported in the recovered route and ordinary strict
+    // intake alike. Neither raw .clip nor static paint is a proof.
+    const unowned_clip = "<!doctype html><style>body{margin:0}" ++
+        ".host{width:50px;height:40px;overflow:clip}" ++
+        ".ink{width:75px;height:65px;background:green}</style>" ++
+        "<div class=host><div class=ink></div></div>";
+    page.* = .{};
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedFlexOverflow, prepare(a, unowned_clip, opts, prefs, &receipt, page));
+    try std.testing.expectEqual(@as(usize, 0), page.result.boxes_written);
+
+    var strict = prefs;
+    strict.recovered_static_html = false;
+    page.* = .{};
+    receipt = .{};
+    try std.testing.expectError(error.UnsupportedFlexOverflow, intake.buildWithPreferences(a,
+        unowned_clip, opts, strict, null, &receipt, page));
+    try std.testing.expectEqual(@as(usize, 0), page.result.boxes_written);
+}

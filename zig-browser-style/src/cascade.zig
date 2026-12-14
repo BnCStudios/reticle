@@ -455,6 +455,8 @@ pub const SvgMaskMode = enum {
         };
     }
 };
+pub const PassiveClipMargin = @import("passive_clip_margin.zig").Value;
+
 pub const Overflow = enum {
     visible,
     clip,
@@ -606,6 +608,7 @@ pub const Style = struct {
     flex_shrink: ?f64 = null,
     overflow_x: ?Overflow = null,
     overflow_y: ?Overflow = null,
+    overflow_clip_margin: ?PassiveClipMargin = null,
     order: ?i32 = null,
     // Bounded flex used gaps in CSS px (normal maps to 0 for flex).
     row_gap: ?u32 = null,
@@ -1397,6 +1400,10 @@ pub fn checkLinkedCaptureInlineFor(raw: []const u8, profile: SourceProfile) Pars
     _ = try parseDeclarationsWithStorageFor(raw, &custom, false, max_compact_ordinary_declarations, false, false, independentDeclarationPolicy(profile));
 }
 
+pub fn checkRecoveredPassiveClipInline(raw: []const u8) ParseError!void {
+    _ = try parseDeclarationsWithStorageFor(raw, null, false, max_compact_ordinary_declarations, false, false, .recovered_passive_clip);
+}
+
 pub fn checkIntegralSvgMaskInline(raw: []const u8) ParseError!void {
     _ = try parseDeclarationsWithStorageFor(raw, null, false, max_compact_ordinary_declarations, false, false, .integral_svg_mask);
 }
@@ -1671,7 +1678,7 @@ pub const Program = struct {
     }
 
     pub fn initialSizeContainedBlocks(self: *const Program) bool {
-        return self.declaration_policy == .initial_size_containment;
+        return self.declaration_policy.initialSizeContainment();
     }
 
     pub fn ruleOwnsVectorHint(self: *const Program, ordinal: usize) bool {
@@ -4498,6 +4505,7 @@ fn initialLonghand(comptime field: []const u8) @FieldType(Style, field) {
     if (comptime std.mem.eql(u8, field, "text_box_trim")) return .none;
     if (comptime std.mem.eql(u8, field, "box_decoration_break")) return .slice;
     if (comptime std.mem.eql(u8, field, "text_box_edge")) return .{};
+    if (comptime std.mem.eql(u8, field, "overflow_clip_margin")) return .{};
     if (comptime std.mem.eql(u8, field, "text_overflow")) return .clip;
     if (comptime std.mem.eql(u8, field, "text_indent")) return 0;
     if (comptime std.mem.eql(u8, field, "animation_effect")) return .none;
@@ -4721,6 +4729,8 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         if (!std.ascii.eqlIgnoreCase(unit, "px") or amount < -256 or amount > 256) return error.UnsupportedValue;
         return .{ .px = amount };
     }
+    if (comptime std.mem.eql(u8, field, "overflow_clip_margin"))
+        return PassiveClipMargin.parse(value) catch return error.UnsupportedValue;
     const T = @typeInfo(@FieldType(Style, field)).optional.child;
     return switch (T) {
         TextTransform => try keyword(value, TextTransform, &.{ .{ "none", .none }, .{ "uppercase", .uppercase }, .{ "lowercase", .lowercase }, .{ "capitalize", .capitalize } }),
@@ -7339,6 +7349,8 @@ const synthesis_axes = .{
 const DeclarationPolicy = enum {
     legacy,
     initial_size_containment,
+    recovered_passive_clip,
+    recovered_size_and_clip,
     capture,
     capture_synthesis,
     capture_shape_modes,
@@ -7369,11 +7381,20 @@ const DeclarationPolicy = enum {
         return self == .capture_fit_list_display or self == .capture_fit_shape_list_display;
     }
 
+    fn initialSizeContainment(self: DeclarationPolicy) bool {
+        return self == .initial_size_containment or self == .recovered_size_and_clip;
+    }
+
+    fn passiveOverflowClip(self: DeclarationPolicy) bool {
+        return self == .recovered_passive_clip or self == .recovered_size_and_clip;
+    }
+
     fn forInline(self: DeclarationPolicy) DeclarationPolicy {
         return switch (self) {
             .capture_fit_list_display => .capture_list_display,
             .capture_fit_shape_list_display => .capture_shape_list_display,
             .initial_size_containment => .legacy,
+            .recovered_size_and_clip => .recovered_passive_clip,
             else => self,
         };
     }
@@ -8103,6 +8124,8 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
         // importance/layer/var semantics. CSSOM's property names are not
         // rewritten. Compact and inline paths share this same boundary.
         const name = if (custom) entry.name else HorizontalLogicalSizing.physicalProperty(canonicalProperty(entry.name));
+        if (!policy.passiveOverflowClip() and std.ascii.eqlIgnoreCase(name, "overflow-clip-margin"))
+            return error.UnsupportedProperty;
         if (!custom and FontShorthand.exactWord(name, "font all font-style font-synthesis font-synthesis-style"))
             declarations.author_font_reset = true;
         var value = entry.value;
@@ -8224,7 +8247,7 @@ noinline fn parseDeclarationsIntoFor(declarations: *Declarations, body: []const 
             declarations.put("height", comptime fieldIndex("height"), @as(Height, .fit_content), important);
             continue;
         }
-        if (policy == .initial_size_containment and std.ascii.eqlIgnoreCase(name, "contain-intrinsic-size")) {
+        if (policy.initialSizeContainment() and std.ascii.eqlIgnoreCase(name, "contain-intrinsic-size")) {
             // Ordinary recovered static sheets only. The archive policy
             // still owns remembered, none and CSS-wide representations here.
             if (deferred) return error.UnsupportedProperty;
@@ -8449,6 +8472,8 @@ pub fn parse(source: []const u8) ParseError!Program {
 pub const SourceProfile = enum {
     inline_only,
     initial_size_containment,
+    recovered_passive_clip,
+    recovered_size_and_clip,
     integral_svg_mask,
     neutral_grayscale_probe,
     linked,
@@ -8478,6 +8503,17 @@ pub const SourceProfile = enum {
     archive_history_free_certified_linked,
     archive_initial_certified_linked,
     archive_initial_history_free_certified_linked,
+
+    /// Only properties with independently established eligibility are
+    /// retained. This never carries resource, selector-state or widget authority.
+    pub fn forRecoveredProperties(eligible: struct { size_containment: bool, passive_clip: bool }) ?SourceProfile {
+        if (eligible.size_containment) return if (eligible.passive_clip) .recovered_size_and_clip else .initial_size_containment;
+        return if (eligible.passive_clip) .recovered_passive_clip else null;
+    }
+
+    pub fn retainsRecoveredPassiveClip(profile: SourceProfile) bool {
+        return profile == .recovered_passive_clip or profile == .recovered_size_and_clip;
+    }
 
     pub fn certifiedLinked(profile: SourceProfile) bool {
         return profile == .certified_linked or profile == .history_free_certified_linked or profile.archiveEscapes();
@@ -8720,7 +8756,13 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (authority.any() and (!profile.linkedContainers() or profile.nativeInputParts())) return error.UnsupportedSelector;
     program.certify_values = false;
     program.checked_capture_values = profile.certifiedLinked();
-    program.declaration_policy = if (profile == .initial_size_containment) .initial_size_containment else if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
+    program.declaration_policy = if (profile == .initial_size_containment)
+        .initial_size_containment
+    else if (profile == .recovered_passive_clip)
+        .recovered_passive_clip
+    else if (profile == .recovered_size_and_clip)
+        .recovered_size_and_clip
+    else if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
     program.border_device_snap_1x = false;
     program.css_initial_border_none = false;
     program.generated_after_inline_margin_64 = false;
@@ -12997,4 +13039,50 @@ test "borrowed actual root-only line lease cannot authorize affine containing ge
 
 test {
     _ = @import("grid_shorthand_cascade_test.zig");
+}
+
+test "recovered ordinary CSS composes property proof without merging inline authority" {
+    const a = std.testing.allocator;
+    const program = try a.create(Program);
+    defer a.destroy(program);
+    const none = SourceProfile.forRecoveredProperties(.{ .size_containment = false, .passive_clip = false });
+    const size = SourceProfile.forRecoveredProperties(.{ .size_containment = true, .passive_clip = false }).?;
+    const clip = SourceProfile.forRecoveredProperties(.{ .size_containment = false, .passive_clip = true }).?;
+    const both = SourceProfile.forRecoveredProperties(.{ .size_containment = true, .passive_clip = true }).?;
+    try std.testing.expectEqual(@as(?SourceProfile, null), none);
+    try std.testing.expectEqual(SourceProfile.initial_size_containment, size);
+    try std.testing.expectEqual(SourceProfile.recovered_passive_clip, clip);
+    try std.testing.expectEqual(SourceProfile.recovered_size_and_clip, both);
+    try std.testing.expect(!size.retainsRecoveredPassiveClip() and clip.retainsRecoveredPassiveClip() and both.retainsRecoveredPassiveClip());
+    try std.testing.expect(!both.certifiedLinked() and !both.linkedContainers());
+
+    const sizes = "contain-intrinsic-size:37px 21px";
+    const margin = "overflow-clip-margin:content-box 3px";
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("div{" ++ margin ++ "}", size, program));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("div{" ++ sizes ++ "}", clip, program));
+    try std.testing.expectError(error.UnsupportedProperty, parseInto("div{" ++ margin ++ "}", .inline_only, program));
+    try parseInto("div{" ++ sizes ++ "}", size, program);
+    try std.testing.expect(program.initialSizeContainedBlocks());
+    const size_value = try program.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(@as(?u32, 37), size_value.contain_intrinsic_width.?.fallback_px);
+    try std.testing.expectEqual(@as(?u32, 21), size_value.contain_intrinsic_height.?.fallback_px);
+    try std.testing.expectEqual(@as(?PassiveClipMargin, null), size_value.overflow_clip_margin);
+
+    try parseInto("div{" ++ margin ++ "}", clip, program);
+    try std.testing.expect(!program.initialSizeContainedBlocks());
+    const clip_value = try program.compute(.{ .tag = "div" });
+    const expected_clip: ?PassiveClipMargin = .{ .box = .content_box, .pixels = 3 };
+    try std.testing.expectEqual(expected_clip, clip_value.overflow_clip_margin);
+    try std.testing.expect(clip_value.contain_intrinsic_width == null and clip_value.contain_intrinsic_height == null);
+
+    try parseInto("div{" ++ sizes ++ ";" ++ margin ++ "}", both, program);
+    try std.testing.expect(program.initialSizeContainedBlocks());
+    const combined = try program.compute(.{ .tag = "div" });
+    try std.testing.expectEqual(size_value.contain_intrinsic_width, combined.contain_intrinsic_width);
+    try std.testing.expectEqual(size_value.contain_intrinsic_height, combined.contain_intrinsic_height);
+    try std.testing.expectEqual(expected_clip, combined.overflow_clip_margin);
+    try std.testing.expect(program.declaration_policy.forInline().passiveOverflowClip());
+    try std.testing.expect(!program.declaration_policy.forInline().initialSizeContainment());
+    try checkRecoveredPassiveClipInline(margin);
+    try std.testing.expectError(error.UnsupportedProperty, checkRecoveredPassiveClipInline(sizes));
 }

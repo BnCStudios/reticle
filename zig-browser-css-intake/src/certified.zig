@@ -372,6 +372,8 @@ pub fn projectLayeredWithSelectorAuthority(allocator: std.mem.Allocator, scratch
             cascade.checkIntegralSvgMaskInline(raw)
         else if (css_profile.certifiedLinked())
             cascade.checkLinkedCaptureInlineFor(raw, css_profile)
+        else if (css_profile.retainsRecoveredPassiveClip())
+            cascade.checkRecoveredPassiveClipInline(raw)
         else
             cascade.checkInline(raw)) catch |err| {
             if (receipt.admitted_mask_definition != null) {

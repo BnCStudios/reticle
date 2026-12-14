@@ -1342,6 +1342,57 @@ fn indexElements(
     }
 }
 
+// A closed ordinary source chain is the first ownership proof. The
+// optional HTML block carrier stays in normal flow and contributes its
+// real computed (inheritable) clip-margin without owning an aperture.
+fn bindPassiveClipScene(doc: dom.Document, body: ?usize, census: recovered_passive_clip_input.Census, plans: []const Plan, blocks: []const layout.Block) !passive_clip_scene.Binding {
+    const refused = error.UnsupportedPassiveClipScene;
+    if (plans.len < 2 or plans.len > 3 or blocks.len != plans.len or plans.len != census.count or body != @as(usize, census.body))
+        return refused;
+    for (plans, census.source[0..census.count]) |plan, original| if (plan.id != original) return refused;
+    const host_slot = plans.len - 2;
+    const leaf_slot = plans.len - 1;
+    const host = plans[host_slot];
+    const leaf = plans[leaf_slot];
+    const value = host.passive_clip orelse return refused;
+    if (leaf.flow_parent != host_slot or blocks[leaf_slot].flow_parent != host_slot or
+        !blocks[host_slot].allow_visible_child_overflow or blocks[host_slot].content_height == null or
+        blocks[host_slot].content_width == null or blocks[leaf_slot].content_height == null or
+        blocks[leaf_slot].content_width == null or host.style.overflow_x != .clip or host.style.overflow_y != .clip or
+        leaf.style.background_color == null or leaf.style.background_color.?.a != 255)
+        return refused;
+    for (plans, blocks, 0..) |plan, block, slot| {
+        var inert_plane = plan.style;
+        if (slot == host_slot) {
+            // We already bound its two .clip winners above. Do the
+            // existing plain-paint safety check without that one effect.
+            inert_plane.overflow_x = null;
+            inert_plane.overflow_y = null;
+        }
+        if (plan.id == 0 or plan.id > doc.nodes.len or doc.nodes[plan.id - 1].kind != .element or
+            !normalBlockTag(doc.nodes[plan.id - 1].value) or plan.id != block.id or block.kind != .text or block.text.len != 0 or
+            plan.block or plan.disabled or plan.paint_containment or plan.auto_visibility or plan.navigation_href != null or
+            plan.generated or plan.anonymous_body or plan.grid_item != null or plan.grid_template != null or
+            plan.flex_item or plan.flex_row != null or plan.columns != null or plan.first_letter != null or
+            plan.svg_picture != null or plan.inline_svg_line != null or plan.style.border_image_source != null or
+            (slot != host_slot and plan.passive_clip != null) or (plan.style.display orelse .block) != .block or
+            (plan.style.position orelse .static) != .static or (plan.style.visibility orelse .visible) != .visible or
+            plan.style.z_index != null or plan.style.isolation == .isolate or !fixedSubtreeStyle(inert_plane) or
+            plan.style.hasCornerPaint() or hasPhysicalBorder(plan.style) or hasBackgroundImage(plan.style) or
+            (plan.style.background_clip orelse .border_box) != .border_box or
+            (plan.style.mix_blend_mode orelse .normal) != .normal or
+            plan.style.outline_style != null or plan.style.box_shadow != null or block.percent_padding.any() or
+            !std.meta.eql(block.margin, layout.Margins{}) or !std.meta.eql(block.auto_margin, layout.AutoMargins{}) or
+            (slot != host_slot and ((plan.style.overflow_x orelse .visible) != .visible or (plan.style.overflow_y orelse .visible) != .visible)))
+            return refused;
+        if (slot != 0 and doc.nodes[plan.id - 1].parent != @as(u16, @intCast(plans[slot - 1].id - 1))) return refused;
+    }
+    if (!isDirectBodyChild(doc, plans[0].id - 1, body) or
+        (host_slot != 0 and (host.flow_parent != 0 or blocks[0].content_height != null or blocks[0].relative_height != null)))
+        return refused;
+    return .{ .host_slot = host_slot, .leaf_slot = leaf_slot, .host_source = host.id, .leaf_source = leaf.id, .value = value };
+}
+
 fn clippedContainedRect(raw: ?layout.Rect, scope: ?layout.Rect) ?layout.Rect {
     const child = raw orelse return null;
     const b = scope orelse return null;
@@ -2246,12 +2297,15 @@ fn cardDecorationBound(rect: layout.OwnedGridCard.Rect) !pending_background.Boun
 
 const authored_form_surface = @import("authored_form_surface.zig");
 const source_control_surface = @import("source_control_surface.zig");
+const passive_clip_scene = @import("passive_clip_scene.zig");
+const recovered_passive_clip_input = @import("recovered_passive_clip_input.zig");
 
 const Plan = struct {
     authored_form_container: bool = false,
     authored_form_submit: bool = false,
     owned_text_value: bool = false,
     source_control: ?source_control_surface.Kind = null,
+    passive_clip: ?cascade.PassiveClipMargin = null,
     inline_bands_anchor: ?u16 = null,
     owned_positioned_inline_band: bool = false,
     owned_ordinary_inline_band: bool = false,
@@ -4671,6 +4725,7 @@ const BodyFlow = struct {
     viewport_overflow_visible: bool,
     svg_origins: ?*positioned_svg_origin.Store = null,
     static_inline_body_owner: ?positioned.RootBody = null,
+    passive_clip: ?passive_clip_scene.Binding = null,
 
     fn fromStyle(style: cascade.Style, viewport_width: u32) !BodyFlow {
         if (hasBackgroundImage(style)) return error.UnsupportedBackgroundSvgScope;
@@ -4745,7 +4800,18 @@ const BodyFlow = struct {
 
     fn applyScratch(self: BodyFlow, scratch_allocator: ?std.mem.Allocator, blocks: []const layout.Block, opt: layout.Options, boxes: []layout.Box, lines: []layout.Line, body: *?layout.Rect, body_precise: *?layout.VerticalGeometry, generation: u64, measurements: ?[]layout.InlineMeasurement) !layout.Result {
         const local = try self.contentOptions(opt);
-        const result = if (measurements) |actual|
+        const clipped_layout: ?layout.Result = if (self.passive_clip) |proof| clipped: {
+            if (measurements != null or opt.scroll_y != 0) return error.UnsupportedPassiveClipScene;
+            const offer: layout.PassiveClipInlineOwner = .{
+                .host_slot = proof.host_slot,
+                .leaf_slot = proof.leaf_slot,
+                .host_source = proof.host_source,
+                .leaf_source = proof.leaf_source,
+            };
+            if (!layout.needsPassiveClipInline(blocks, local, offer)) break :clipped null;
+            break :clipped try layout.layoutPassiveClipInline(blocks, local, boxes, lines, offer);
+        } else null;
+        const result = clipped_layout orelse if (measurements) |actual|
             try layout.layoutWithInlineMeasurements(blocks, local, boxes, lines, generation, actual)
         else if (scratch_allocator) |allocator|
             try layout.layoutWithAllocatedScratch(allocator, blocks, local, boxes, lines)
@@ -4852,7 +4918,11 @@ const BodyFlow = struct {
             }
         }
         var scroll_end: i64 = flow_height_64;
-        if (result.visible_child_overflow_end_64) |end| {
+        if (self.passive_clip) |binding| {
+            const clipped_end = try binding.close(boxes[0..result.boxes_written], blocks, opt, result.visible_child_overflow_end_64, y);
+            result.visible_child_overflow_end_64 = clipped_end;
+            if (clipped_end) |end| scroll_end = @max(scroll_end, end);
+        } else if (result.visible_child_overflow_end_64) |end| {
             const shifted = @as(i64, end) + @as(i64, y) * scale;
             if (shifted > layout.max_document_height * scale) return error.UnsupportedBodyGeometry;
             result.visible_child_overflow_end_64 = @intCast(shifted);
@@ -7516,6 +7586,7 @@ const PreparedDocument = struct {
     fixed_capture_attributes: bool,
     authenticated_archive: bool,
     fixed_stock_interaction: bool,
+    recovered_passive_clip: ?recovered_passive_clip_input.Census,
     quiet_stock_geometry: bool,
     loaded_ahem: bool,
     trusted: bool,
@@ -7624,6 +7695,20 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     defer archive_classes.deinit();
     const broad_classes = authenticated_archive and prefs.capture_faces.?.broad_class_inventory;
     try indexElements(source, attrs, doc, indexes, &attribute_buffer, previous_element, implied_shell, prefs.recovered_static_xhtml, if (authenticated_archive) archive_classes.allocator() else null, react_metadata, broad_classes, owned_anchor, prefs.owned_link_revision);
+    // This premise is specific to preexisting, recovered, immutable
+    // HTML input. It carries no focus, pointer, loading or scroll facts.
+    const recovered_passive_clip = if (attrs != null and receipt != null and loader == null and
+        prefs.recovered_static_html and !prefs.recovered_static_xhtml and !prefs.recovered_parser_live_dom and
+        prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
+        prefs.text_metrics != null and options.scroll_y == 0 and prefs.scroll_behavior == .reject and
+        !prefs.initial_pointer_outside and prefs.initial_focus == .unproved and !prefs.navigation_links and
+        prefs.owned_keyboard_focus == null and prefs.programmatic_document == null and !prefs.owned_root_scroll and
+        !prefs.plain_root_wheel and !prefs.plain_root_programmatic and prefs.capture_faces == null and
+        prefs.pinned_ahem == null and !prefs.capture_sheet_budget and prefs.offline_images == null and
+        prefs.linked_container_generation == null and prefs.authored_container_generation == null and prefs.owner_execution == null)
+        recovered_passive_clip_input.scan(doc, attrs.?)
+    else
+        null;
     const fixed_stock_interaction = receipt != null and attrs == null and
         prefs.reference_runtime == .chromium_158_linux_headless_stock and prefs.body_geometry == .standards_block_fixture and
         prefs.initial_pointer_outside and prefs.scroll_behavior == .static_fixed_offset and initialFocusAbsent(prefs, source);
@@ -7907,6 +7992,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         prefs.body_geometry == .standards_block_fixture and options.scroll_y == 0 and
         !prefs.navigation_links and prefs.owner_execution == null and prefs.offline_images == null and
         candidate == null and linked_plan == null and layer_plan.count == 0;
+    const recovered_declarations = cascade.SourceProfile.forRecoveredProperties(.{
+        .size_containment = ordinary_size_containment,
+        .passive_clip = recovered_passive_clip != null,
+    });
     const unaided_capture_profile: cascade.SourceProfile = if (native_input_owners != null)
         .container_certified_linked_passive_block_fit
     else if (passive_file_pseudo)
@@ -8109,7 +8198,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         }, trace, if (layer_plan.count != 0) &layered_proof else null, switch (prefs.reference_runtime) {
             .chromium_158_linux_headless_stock => .chromium_158_linux_headless_stock,
             .unspecified => .portable,
-        }, linked_offsets, if (mask_cascade_owned) .integral_svg_mask else if (ordinary_size_containment) .initial_size_containment else if (wide_capture_lists) certified_capture_profile else .linked, mask_binding, selector_authority);
+        }, linked_offsets, if (mask_cascade_owned)
+            .integral_svg_mask
+        else
+            recovered_declarations orelse (if (wide_capture_lists) certified_capture_profile else .linked), mask_binding, selector_authority);
     } else css[0..css_len];
     // This envelope certifies inline effects on individual elements only.
     // Reject stylesheet effects until equivalent paint ownership is tracked.
@@ -8119,7 +8211,10 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
     for (indexes) |entry| if (inlineBlendDeclared(entry.attrs.style)) {
         inline_blend_pending += 1;
     };
-    const source_profile: cascade.SourceProfile = if (mask_cascade_owned) .integral_svg_mask else if (ordinary_size_containment) .initial_size_containment else if (loader != null) .linked else .inline_only;
+    const source_profile: cascade.SourceProfile = if (mask_cascade_owned)
+        .integral_svg_mask
+    else
+        recovered_declarations orelse (if (loader != null) .linked else .inline_only);
     // Authentication of the document/origin/path/stylesheet transcript by
     // the existing asset broker grants rule storage only. In particular it
     // must not turn on CSS features restricted to other archive profiles.
@@ -8378,6 +8473,7 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         .fixed_capture_attributes = fixed_capture_attributes,
         .authenticated_archive = authenticated_archive,
         .fixed_stock_interaction = fixed_stock_interaction,
+        .recovered_passive_clip = recovered_passive_clip,
         .quiet_stock_geometry = quiet_stock_geometry,
         .loaded_ahem = loaded_ahem,
         .trusted = trusted,
@@ -13726,6 +13822,20 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         if (i != parent_node + 1) break :port null;
                         break :port parent;
                     };
+                    const passive_clip = style.overflow_clip_margin != null and overflow_x == .clip and overflow_y == .clip and
+                        receipt != null and trusted and standards_body and !unproved_direction and
+                        !authenticated_archive and container_stage == null and !prefs.navigation_links and !prefs.owned_root_scroll and
+                        prefs.programmatic_document == null and prefs.owned_keyboard_focus == null and !prefs.plain_root_programmatic and
+                        options.scroll_y == 0 and !flex_item and !grid_item and !state.within_flex_item and
+                        !paint_containment and !contain_active and !generated.active() and generated.first_letter == null and
+                        cursor.generated_scope_count == 0 and normalBlockTag(tag) and
+                        (if (prepared.recovered_passive_clip) |census| census.contains(@as(u32, @intCast(i)) + 1) else false);
+                    // Inheritance must see the computed margin on an
+                    // overflow:visible normal wrapper. That wrapper does
+                    // not itself own a used clip or any explicit BFC.
+                    if (style.overflow_clip_margin != null and !passive_clip and
+                        (overflow_x != .visible or overflow_y != .visible or paint_containment or contain_active))
+                        return error.UnsupportedPassiveClipScene;
                     const sticky_clip = sticky_profile and !flex_item and overflow_x == .clip and overflow_y == .clip;
                     const quiet_flex_svg = quiet_stock_geometry and prefs.allowsProgrammaticCss(.immutable_html) and
                         flex_item and !grid_item and !state.within_flex_item and admitted_flex_owner != null;
@@ -13921,7 +14031,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             continue;
                         }
                     }
-                    if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and !sticky_clip and !fit_auto_scroll and !svg_leaf and !signed_tabs and !sticky_svg_anchor and owned_auto_port == null and
+                    if ((overflow_x != .visible or overflow_y != .visible) and !hidden_bfc and !sticky_clip and !fit_auto_scroll and !svg_leaf and !signed_tabs and !passive_clip and !sticky_svg_anchor and owned_auto_port == null and
                         (!flex_item or grid_item or overflow_x == .scroll or overflow_y == .scroll or style.hasCornerPaint()))
                         return error.UnsupportedFlexOverflow;
                     if (is_grid and (opacity != 1 or cursor.generated_scope_count != 0 or shapeUnsupportedInGrid(style)))
@@ -16552,6 +16662,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         state.disabled = button and indexes[i].element.?.disabled;
                         state.owner = try addPlan(plans, &frontier.count, i, state, button, style);
                         if (source_control) |control| plans[state.owner.?].source_control = control.kind;
+                        if (passive_clip) plans[state.owner.?].passive_clip = style.overflow_clip_margin;
                         plans[state.owner.?].authored_form_container = authored_form_role == .form;
                         if (authored_form_role == .submit_button and prepared.form_submit_facts != null)
                             plans[state.owner.?].authored_form_submit = true;
@@ -18452,7 +18563,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 plans[plan.admitted_flex_owner.?].flex_row.?.justify == .space_between and
                 plans[plan.admitted_flex_owner.?].admitted_flex_owner != null and
                 plans[plans[plan.admitted_flex_owner.?].admitted_flex_owner.?].fit_auto_scroll),
-            .flex_overflow = if (plan.signed_tabs or plan.rounded_svg_child != null or (if (frontier.responsive_table) |t| t.plan == plan_index else false) or plan.overflow_hidden_bfc or (has_scope_sticky and !plan.flex_item and plan.style.overflow_x == .clip and plan.style.overflow_y == .clip))
+            .flex_overflow = if (plan.signed_tabs or plan.rounded_svg_child != null or (if (frontier.responsive_table) |t| t.plan == plan_index else false) or plan.overflow_hidden_bfc or plan.passive_clip != null or (has_scope_sticky and !plan.flex_item and plan.style.overflow_x == .clip and plan.style.overflow_y == .clip))
                 .visible
             else if ((plan.style.overflow_x orelse cascade.Overflow.visible).scrollable() or
                 (plan.style.overflow_y orelse cascade.Overflow.visible).scrollable())
@@ -18843,7 +18954,12 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
             }
         }
     } else for (placements[0..frontier.count], plans[0..frontier.count]) |p, plan| {
-        if (p.sticky_port == .clip and !plan.flex_item and !plan.signed_tabs) return error.UnsupportedFlexOverflow;
+        if (p.sticky_port != .clip or plan.flex_item or plan.signed_tabs) continue;
+        // A typed static clip still owes the independent used-paint
+        // proof below. Do not declare its overflow visible or treat an
+        // unowned clip as a passive one.
+        if (p.position == .static and plan.passive_clip != null) continue;
+        return error.UnsupportedFlexOverflow;
     }
     for (plans[0..frontier.count], blocks[0..frontier.count], placements[0..frontier.count], sticky_inset_band[0..frontier.count]) |plan, box, placement, inset_band| if (plan.style.box_shadow) |shadow| {
         const certified_shadow = standards_body and receipt != null and
@@ -19093,6 +19209,16 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         block.allow_visible_text_overflow = i + 1 == frontier.count and block.kind == .text and block.text.len != 0 and
             block.aspect_ratio == null and block.flex_overflow == .visible and !plans[i].style.hasCornerPaint() and
             block.font != null;
+    };
+    for (plans[0..frontier.count]) |plan| if (plan.passive_clip != null) {
+        const body = if (frontier.body_flow) |*flow| flow else return error.UnsupportedPassiveClipScene;
+        const census = prepared.recovered_passive_clip orelse return error.UnsupportedPassiveClipScene;
+        if (!simple_overflow_scope or any_positioned or !frontier.root_viewport_overflow_visible or !body.viewport_overflow_visible or body.passive_clip != null or
+            frontier.responsive_table != null or frontier.fixed_subtree_node != null or container_stage != null)
+            return error.UnsupportedPassiveClipScene;
+        const proof = try bindPassiveClipScene(doc, frontier.body_index, census, plans[0..frontier.count], blocks[0..frontier.count]);
+        body.passive_clip = proof;
+        break;
     };
     if (frontier.responsive_table) |*table| {
         const flow = frontier.body_flow orelse return error.UnsupportedResponsiveTableScope;
