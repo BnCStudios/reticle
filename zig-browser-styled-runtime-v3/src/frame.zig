@@ -92,7 +92,56 @@ pub fn snapshotWithPreferences(allocator: std.mem.Allocator, source: []const u8,
 }
 
 pub fn snapshotWithTrustedFonts(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, output: *std.Io.Writer) !void {
-    return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, null, null, output);
+    return snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, null, null, null, null, output);
+}
+
+const owned_form_paint_projection = @import("owned_form_paint_projection.zig");
+pub const OwnedFormBgraRevision = @import("owned_form_native_bgra.zig").Revision;
+pub const OwnedFormBgraEvidence = owned_form_paint_projection.Evidence;
+const OwnedBgraDraft = struct {
+    revision: OwnedFormBgraRevision,
+    evidence: ?OwnedFormBgraEvidence = null,
+};
+const owned_window_form_doc = "6376b1f909c6b5d210d49f697e5092e5d87c6c2f407ec4426657ba8fb35c9a4a";
+const owned_window_result_doc = "c70f05e6c76e11f02b05e403e7a28015de5e8eb4dbbdd5fcbaccd75bdf4c26f9";
+
+/// Opt-in proof only for the existing, exact, authored passive search/form
+/// loopback documents. Same certified paint plan before either writer runs.
+/// Does not interpret or accept a new URL, document class, script, or loader.
+pub fn snapshotWithOwnedFormBgra(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, revision: OwnedFormBgraRevision, output: *std.Io.Writer) !OwnedFormBgraEvidence {
+    if (options.width != 420 or options.height != 260 or options.scroll_y != 0 or revision.revision == 0 or
+        std.mem.allEqual(u8, &revision.nonce, 0) or preferences.owner_execution != null or
+        preferences.body_geometry != .standards_block_fixture or !preferences.fragmentless_initial_snapshot or
+        preferences.recovered_static_html or preferences.recovered_static_xhtml or preferences.recovered_parser_live_dom or
+        preferences.owned_root_scroll or preferences.offline_images != null or preferences.pinned_ahem != null)
+        return error.UnsupportedOwnedBurinSource;
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(source, &digest, .{});
+    const hex = std.fmt.bytesToHex(digest, .lower);
+    var own_surface: ?OwnedFormSubmitSurface = null;
+    var p = preferences;
+    if (std.mem.eql(u8, &hex, owned_window_form_doc)) {
+        const proof = p.owned_form_value orelse return error.UnsupportedOwnedBurinSource;
+        if (p.owned_form_submit_surface == null or !std.mem.eql(u8, &proof.document_sha256, &digest))
+            return error.UnsupportedOwnedBurinSource;
+        p.owned_form_submit_surface = &own_surface;
+    } else if (!std.mem.eql(u8, &hex, owned_window_result_doc) or p.owned_form_value != null or p.owned_form_submit_surface != null) {
+        return error.UnsupportedOwnedBurinSource;
+    }
+
+    var private_cert = receipt.*;
+    var draft: OwnedBgraDraft = .{ .revision = revision };
+    errdefer if (draft.evidence) |*prepared| prepared.frame.deinit();
+    var private: std.Io.Writer.Allocating = .init(allocator);
+    defer private.deinit();
+    try snapshotImpl(allocator, source, options, p, loader, &private_cert, fonts, null, null, null, &draft, &private.writer);
+    const evidence = draft.evidence orelse return error.UnsupportedOwnedBurinSource;
+    if (preferences.owned_form_submit_surface != null and own_surface == null)
+        return error.UnsupportedOwnedBurinSource;
+    try output.writeAll(private.written());
+    receipt.* = private_cert;
+    if (preferences.owned_form_submit_surface) |surface| surface.* = own_surface;
+    return evidence;
 }
 
 pub const DocumentOwnerExecution = intake.DocumentOwnerExecution;
@@ -116,7 +165,7 @@ pub fn snapshotWithDocumentOwnerExecution(allocator: std.mem.Allocator, source: 
     defer if (private_cert) |candidate| a.destroy(candidate);
     var private: std.Io.Writer.Allocating = .init(a);
     defer private.deinit();
-    try snapshotImpl(allocator, source, options, prefs, loader, private_cert, fonts, null, null, null, &private.writer);
+    try snapshotImpl(allocator, source, options, prefs, loader, private_cert, fonts, null, null, null, null, &private.writer);
     const proof = try execution.finish();
     try output.writeAll(private.written());
     if (receipt) |caller| caller.* = private_cert.?.*;
@@ -128,13 +177,13 @@ pub const OwnedScrollCertificate = @import("owned_scroll_extent.zig").Certified;
 pub fn ownedScrollSnapshot(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: StylesheetLoader, receipt: *Certification, fonts: *const TrustedFonts, output: *std.Io.Writer) !OwnedScrollCertificate {
     if (!preferences.owned_root_scroll) return error.UnsupportedOwnedScrollScope;
     var certificate: OwnedScrollCertificate = undefined;
-    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &certificate, null, null, output);
+    try snapshotImpl(allocator, source, options, preferences, loader, receipt, fonts, &certificate, null, null, null, output);
     return certificate;
 }
 
 /// Paint a local initial frame using the live, connected parser tree.
 pub fn snapshotRecoveredParserLive(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, prefs: Preferences, receipt: *Certification, executor: browser_tree.ParserTreeExecutor, output: *std.Io.Writer) !void {
-    return snapshotImpl(allocator, source, options, prefs, null, receipt, null, null, executor, null, output);
+    return snapshotImpl(allocator, source, options, prefs, null, receipt, null, null, executor, null, null, output);
 }
 
 /// Native intake may retain this frame only for the explicitly scoped mixed
@@ -186,11 +235,11 @@ pub fn preparePrivateLiteralAperture(allocator: std.mem.Allocator, source: []con
     // The retention-only arm never paints, reads the pending PNG, or
     // publishes a completed snapshot through this discard writer.
     var discard: std.Io.Writer.Discarding = .init(&.{});
-    try snapshotImpl(allocator, source, options, preferences, loader, &receipt, fonts, null, null, &held, &discard.writer);
+    try snapshotImpl(allocator, source, options, preferences, loader, &receipt, fonts, null, null, &held, null, &discard.writer);
     return .{ .page = held orelse return error.UnprovedPendingLiteralFigureGeometry, .options = options, .fonts = fonts };
 }
 
-fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, scroll_certificate: ?*OwnedScrollCertificate, executor: ?browser_tree.ParserTreeExecutor, hold_literal: ?*?*intake.Frame, output: *std.Io.Writer) !void {
+fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layout.Options, preferences: Preferences, loader: ?StylesheetLoader, receipt: ?*Certification, fonts: ?*const TrustedFonts, scroll_certificate: ?*OwnedScrollCertificate, executor: ?browser_tree.ParserTreeExecutor, hold_literal: ?*?*intake.Frame, owned_bgra: ?*OwnedBgraDraft, output: *std.Io.Writer) !void {
     var prefs = preferences;
     prefs.copy_stroke_publication = .hold;
     if (prefs.recovered_parser_live_dom != (executor != null)) return error.InvalidStageTree;
@@ -268,6 +317,13 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
         return;
     }
     const active_owner = prefs.owner_execution orelse if (automatic) |offer| (if (offer.phase != .idle) offer else null) else null;
+    if (owned_bgra) |draft| {
+        if (active_owner != null or page.pending_responsive_aperture or page.pending_literal_figure_proof != null or
+            page.pending_opaque_roster != null or page.badge_source_paint != null or executor != null or scroll_certificate != null)
+            return error.UnsupportedOwnedBurinSource;
+        const generation = if (prefs.navigation_links) null else prefs.authored_container_generation orelse prefs.linked_container_generation orelse 1;
+        return paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, null, draft, output);
+    }
     if (active_owner) |execution| {
         if (page.pending_responsive_aperture or page.pending_literal_figure_proof != null or page.pending_opaque_roster != null or executor != null or scroll_certificate != null)
             return DocumentOwnerExecution.held;
@@ -283,11 +339,11 @@ fn snapshotImpl(allocator: std.mem.Allocator, source: []const u8, options: layou
         if (automatic != null and execution == automatic.?) {
             var atomic: std.Io.Writer.Allocating = .init(execution.allocator());
             defer atomic.deinit();
-            try paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, execution, &atomic.writer);
+            try paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, execution, null, &atomic.writer);
             _ = try execution.finish();
             return output.writeAll(atomic.written());
         }
-        return paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, execution, output);
+        return paintFrameWithOwnerExecution(allocator, page, options, generation, null, fonts, null, null, null, null, execution, null, output);
     }
     if (page.badge_source_paint) |bound| {
         if (page.pending_responsive_aperture) return error.UnprovedPendingResponsiveGeometry;
@@ -748,10 +804,10 @@ fn paintGapRules(
 }
 
 fn paintPreparedFrameObserved(allocator: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, opaque_scope: ?*const OfflineImageCapture.PendingOnly.Witness, output: *std.Io.Writer) !void {
-    return paintFrameWithOwnerExecution(allocator, page, options, generation, identities, fonts, capsule_replay, svg_replay, literal_scope, opaque_scope, null, output);
+    return paintFrameWithOwnerExecution(allocator, page, options, generation, identities, fonts, capsule_replay, svg_replay, literal_scope, opaque_scope, null, null, output);
 }
 
-fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, opaque_scope: ?*const OfflineImageCapture.PendingOnly.Witness, execution: ?*DocumentOwnerExecution.Execution, output: *std.Io.Writer) !void {
+fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.Frame, options: layout.Options, generation: ?u32, identities: ?ActionIdentity, fonts: ?*const TrustedFonts, capsule_replay: ?*CapsuleReplay, svg_replay: ?*SvgInkReplay, literal_scope: ?*const PendingLiteralFigureProof, opaque_scope: ?*const OfflineImageCapture.PendingOnly.Witness, execution: ?*DocumentOwnerExecution.Execution, owned_bgra: ?*OwnedBgraDraft, output: *std.Io.Writer) !void {
     const allocator = if (execution) |owner| owner.allocator() else backing;
     if (page.pending_opaque_roster) |owner| {
         const observed = opaque_scope orelse return error.UnprovedPendingResponsiveGeometry;
@@ -1471,6 +1527,14 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
             if (event.material == .wide_pre_band and event.material.wide_pre_band.own == expected) count_pre += 1;
         }
         if (count_pre != 1) return error.UnprovedWidePreBand;
+    }
+    if (owned_bgra) |draft| {
+        if (draft.evidence != null or action_count != 0 or execution != null or svg_replay != null or
+            capsule_replay != null or literal_scope != null or opaque_scope != null)
+            return error.UnsupportedOwnedBurinSource;
+        const same_fonts = fonts orelse return error.UnsupportedOwnedBurinSource;
+        draft.evidence = try owned_form_paint_projection.stage(backing, draft.revision, options.width, options.height, canvas_color,
+            instances.storage[0..instances.count], events.items, same_fonts);
     }
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();
