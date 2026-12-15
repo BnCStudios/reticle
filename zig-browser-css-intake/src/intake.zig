@@ -14690,6 +14690,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                         frontier.unbound_ordinary_corner = true;
                     };
                     if (hasTranslation(style)) {
+                        try used_transform.requireDiagonalLeaf(doc, i, &style);
                         if (!standards_body or unproved_direction or button or horizontal_rule or flex_item or is_flex or
                             state.owner != null or generated.active() or cursor.generated_scope_count != 0 or opacity != 1 or
                             !isDirectBodyChild(doc, i, frontier.body_index) or
@@ -20289,7 +20290,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
         const t = try used_transform.compose(plan.style.transform, plan.style.translate);
         const unit = layout.subpixels_per_px;
         if (t.reflected() or t.exchange != null) {
-            // Only an opaque rectangular leaf is invariant under reflection.
+            // An axis-aligned image of a uniform, opaque leaf remains a filled rectangle.
             const block = blocks[i];
             const color = plan.style.background_color orelse return error.UnsupportedTranslationScope;
             if (color.a != 255 or block.text.len != 0 or plan.svg_picture != null or plan.grid_template != null or

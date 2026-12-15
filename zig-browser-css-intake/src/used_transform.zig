@@ -31,6 +31,7 @@ pub fn bind(t: cascade.Translate.Value, style: cascade.Style, box: layout.Box, o
             (style.backdrop_filter != null and style.backdrop_filter.? != .none) or
             (style.mix_blend_mode orelse .normal) != .normal)
             return error.UnsupportedTranslationScope;
+        if (t.exchange.? == .diagonal) return diagonalRect(t, style, box, options);
         const axis = cascade.AxisExchange.Transform.fromTyped(t) catch return error.UnsupportedTranslationPrecision;
         const used = axis.bind(style.transform_origin, .{
             .x = @as(i64, box.rect.x) * unit,
@@ -51,6 +52,55 @@ pub fn bind(t: cascade.Translate.Value, style: cascade.Style, box: layout.Box, o
     const raw = box.precise orelse layout.VerticalGeometry.fromRect(box.rect);
     const shift = t.boundaryShift(style.transform_origin, @floatFromInt(box.rect.width), @as(f64, @floatFromInt(raw.height_64)) / unit) catch return error.UnsupportedTranslationPrecision;
     return .{ .shift = shift };
+}
+
+fn integralEdge(value: f64, cap: u32) !u32 {
+    if (!std.math.isFinite(value) or value < 0 or value > @as(f64, @floatFromInt(cap)) or @trunc(value) != value)
+        return error.UnsupportedTranslationPrecision;
+    return @intFromFloat(value);
+}
+
+/// Validate the original source, not merely its flat plan. A descendant
+/// positioned against a transformed containing block cannot be detached
+/// and painted as a sibling. A native control is likewise not a CSS block.
+pub fn requireDiagonalLeaf(doc: anytype, index: usize, style: *const cascade.Style) !void {
+    const t = style.transform orelse return;
+    const shape = t.exchange orelse return;
+    if (shape != .diagonal) return;
+    if ((style.display orelse .block) != .block or (style.float orelse .none) != .none or
+        (style.position orelse .static) != .static or (style.visibility orelse .visible) != .visible or
+        (style.content_visibility orelse .visible) != .visible or style.contain != null or style.scale != null or
+        (style.overflow_x orelse .visible) != .visible or (style.overflow_y orelse .visible) != .visible)
+        return error.UnsupportedTranslationScope;
+    for (doc.nodes[index + 1 ..]) |child| {
+        if (child.parent != @as(u16, @intCast(index))) continue;
+        if (child.kind != .text) return error.UnsupportedTranslationScope;
+        for (child.value) |ch| switch (ch) {
+            ' ', '\t', '\n', '\r', '\x0c' => {},
+            else => return error.UnsupportedTranslationScope,
+        };
+    }
+}
+
+/// The caller has proved uniform opaque ink and will check the final
+/// overlap in document order. Only exact integer edges can use the
+/// current rectangle tape; never round a fractional edge into a pass.
+fn diagonalRect(t: cascade.Translate.Value, style: cascade.Style, box: layout.Box, options: layout.Options) !Projection {
+    if (box.horizontal != null or box.visible_precise != null or box.continuations != null or
+        box.column_bands != null or box.column_decoration != null or box.visible_text_overflow or
+        (box.resolved_percent_padding != null and !std.meta.eql(box.resolved_percent_padding.?, layout.Insets{})) or
+        !std.meta.eql(box.visible orelse return error.UnsupportedTranslationScope, box.rect))
+        return error.UnsupportedTranslationScope;
+    const mapped = cascade.DiagonalTransform.bind(t, style.transform_origin, .{
+        @floatFromInt(box.rect.x), @floatFromInt(box.rect.y),
+    }, .{
+        @floatFromInt(box.rect.width), @floatFromInt(box.rect.height),
+    }) catch return error.UnsupportedTranslationPrecision;
+    const left = try integralEdge(mapped.min[0], options.width);
+    const top = try integralEdge(mapped.min[1], options.height);
+    const right = try integralEdge(mapped.max[0], options.width);
+    const bottom = try integralEdge(mapped.max[1], options.height);
+    return .{ .exchange = .{ .x = left, .y = top, .width = right - left, .height = bottom - top } };
 }
 
 const used_box: layout.Box = .{
@@ -95,4 +145,31 @@ test "axis exchange keeps precision and effect admission separate" {
     var scroll = viewport;
     scroll.scroll_y = 1;
     try std.testing.expectError(error.UnsupportedTranslationScope, bind(exchange, style, used_box, scroll));
+}
+
+test "diagonal leaf uses the real border, not a scale of its parent coordinates" {
+    const t = try cascade.DiagonalTransform.parse("translateX(25%) scale(.5,2)");
+    const style: cascade.Style = .{ .transform = t };
+    var box = used_box;
+    box.visible = box.rect;
+    try std.testing.expectEqual(layout.Rect{ .x = 40, .y = 25, .width = 10, .height = 60 }, (try bind(t, style, box, viewport)).exchange);
+    try std.testing.expectError(error.UnsupportedAxisExchange, cascade.AxisExchange.Transform.fromTyped(t));
+    try std.testing.expectError(error.UnsupportedValue, t.boundaryShift(null, 20, 30));
+    box.actionable = true;
+    try std.testing.expectError(error.UnsupportedTranslationScope, bind(t, style, box, viewport));
+    box.actionable = false;
+    box.line_count = 1;
+    try std.testing.expectError(error.UnsupportedTranslationScope, bind(t, style, box, viewport));
+    box.line_count = 0;
+    box.visible.?.width -= 1;
+    try std.testing.expectError(error.UnsupportedTranslationScope, bind(t, style, box, viewport));
+}
+
+test "unowned fractional edges and viewport overhang refuse rather than round or crop" {
+    var box = used_box;
+    box.visible = box.rect;
+    for ([_][]const u8{ "scaleY(.5)", "scaleX(8)", "matrix(1,0,0,1,0,-41)" }) |raw| {
+        const t = try cascade.DiagonalTransform.parse(raw);
+        try std.testing.expectError(error.UnsupportedTranslationPrecision, bind(t, .{ .transform = t }, box, viewport));
+    }
 }

@@ -38,6 +38,7 @@ pub const Transform = struct {
 
     pub fn fromTyped(value: translate.Value) E!Transform {
         const exchange = value.exchange orelse return error.UnsupportedAxisExchange;
+        if (exchange == .diagonal) return error.UnsupportedAxisExchange;
         return .{
             .x_from_y = switch (exchange) {
                 .negative_positive, .negative_negative => .negative,

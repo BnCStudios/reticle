@@ -410,6 +410,7 @@ pub const TouchAction = @import("touch_action.zig");
 pub const Scrollbar = @import("scrollbar_appearance.zig");
 pub const AffineGeometry = @import("affine_matrix.zig");
 pub const AxisExchange = @import("axis_exchange.zig");
+pub const DiagonalTransform = @import("diagonal_transform.zig");
 pub const SvgLab = @import("svg_vector_lab.zig").Lab;
 pub const SvgFill = union(enum) { none, current_color, rgb: Color, vector_lab: SvgLab };
 pub const SvgStrokeWidth = struct {
@@ -4768,7 +4769,12 @@ fn parseLonghand(comptime field: []const u8, value: []const u8) ParseError!@type
         Scrollbar.Width => Scrollbar.width(value) catch return error.UnsupportedValue,
         Scrollbar.Gutter => Scrollbar.gutter(value) catch return error.UnsupportedValue,
         Scrollbar.Material => Scrollbar.material(value, .{}) catch return error.UnsupportedValue,
-        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) Translate.list(value) catch ((if (AxisExchange.Transform.parse(value)) |v| v.typed() else |_| Translate.listWithPlanarRotation(value) catch return error.UnsupportedValue)) else try Translate.individual(value),
+        Translate.Value => if (comptime std.mem.eql(u8, field, "transform")) transform: {
+            if (Translate.list(value)) |v| break :transform v else |_| {}
+            if (AxisExchange.Transform.parse(value)) |v| break :transform v.typed() else |_| {}
+            if (Translate.listWithPlanarRotation(value)) |v| break :transform v else |_| {}
+            break :transform try DiagonalTransform.parse(value);
+        } else try Translate.individual(value),
         PaintRadius.Pair => try PaintRadius.corner(value),
         ContainerType => try keyword(value, ContainerType, &.{ .{ "normal", .normal }, .{ "inline-size", .inline_size }, .{ "size", .size }, .{ "initial", .normal }, .{ "unset", .normal } }),
         Appearance => try keyword(value, Appearance, &.{ .{ "none", .none }, .{ "auto", .auto }, .{ "button", .button }, .{ "initial", .none }, .{ "unset", .none } }),

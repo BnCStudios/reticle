@@ -13,7 +13,7 @@ pub const Axis = struct {
     em: f64 = 0,
     rem: f64 = 0,
 
-    fn plus(a: Axis, b: Axis) E!Axis {
+    pub fn plus(a: Axis, b: Axis) E!Axis {
         const n: Axis = .{ .px = a.px + b.px, .percent = a.percent + b.percent, .em = a.em + b.em, .rem = a.rem + b.rem };
         if (@abs(n.px) > 32768 or @abs(n.percent) > 10000 or @abs(n.em) > 32768 or @abs(n.rem) > 32768) return error.UnsupportedValue;
         return n;
@@ -29,7 +29,16 @@ pub const Axis = struct {
         return @intFromFloat(exact);
     }
 };
-pub const Exchange = enum { positive_positive, positive_negative, negative_positive, negative_negative };
+/// Non-scalar rectangular footprints share one material admission gate.
+/// A diagonal is never a legacy signed axis swap; its consumer must
+/// explicitly handle both coefficients or refuse.
+pub const Exchange = union(enum) {
+    positive_positive,
+    positive_negative,
+    negative_positive,
+    negative_negative,
+    diagonal: [2]f64,
+};
 pub const Value = struct {
     enabled: bool = false,
     // A composite identity list is non-none and still carries a CSS
@@ -72,7 +81,7 @@ fn eq(a: []const u8, b: []const u8) bool {
 fn trim(raw: []const u8) []const u8 {
     return std.mem.trim(u8, raw, " \t\r\n\x0c");
 }
-fn axis(raw: []const u8) E!Axis {
+pub fn axis(raw: []const u8) E!Axis {
     const n = font.parse(trim(raw)) orelse return error.UnsupportedValue;
     const v = switch (n.unit) {
         .px => Axis{ .px = n.magnitude },
