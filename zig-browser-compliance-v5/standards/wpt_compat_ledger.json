@@ -1,0 +1,279 @@
+{
+  "schema": 1,
+  "scope": "Pinned WPT HTML/CSS/DOM compatibility and unsupported-feature ledger. Evidence classes are strictly separated; no cross-suite or standards-compliance percentage is claimed.",
+  "standards_compliance_claimed": false,
+  "pins": {
+    "wpt_upstream": "https://github.com/web-platform-tests/wpt",
+    "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32",
+    "wpt_manifest_sha256": "23694d9aff09428cb48cfcdd09f14d228eb2a2c117188c94aacaae13270775a9",
+    "wpt_manifest_version": 9,
+    "test262_revision": "169bb1606b2fa39589677883e833eb5ebf210cd9",
+    "census_path": "zig-browser-compliance-v5/standards/visual-v34/full-suite-census.json",
+    "census_sha256": "fe62fc886f988efc18f1c5f932966128889b7245b9d0d1eafc482ead8a8cf4b6"
+  },
+  "evidence_classes": {
+    "parser_subset": "Pinned HTML5 inert tokenizer/tree-builder .dat subset. Distinct unit from WPT html/ manifest variants; never pooled with WPT html/ or standards compliance.",
+    "offline_fixture": "Locally authored synthetic fixtures and bounded contract suites. Not WPT, not external-site runs, and not standards compliance.",
+    "real_browser_evidence": "Paired differential runs against pinned Chromium on pinned WPT/Test262 manifests or archived offline sites. Lower-bound evidence for declared runners only.",
+    "standards_compliance": "Full-inventory standards compliance claim. Not claimed for any lane in this ledger."
+  },
+  "non_poolable_overlaps": [
+    {
+      "primary_lane": "wpt_html",
+      "overlapping_lane": "html_parser_dat",
+      "reason": "WPT html/ counts manifest test variants (11,453) across testharness/reftest/crashtest/manual/print-reftest; html5lib .dat records (1,973 across 62 files) are a parser-only unit and cannot be added to or substituted for WPT html/."
+    },
+    {
+      "primary_lane": "test262_standalone",
+      "overlapping_lane": "wpt_vendored_test262",
+      "overlapping_count": 53891,
+      "reason": "The WPT manifest includes 53,891 vendored Test262 variants alongside 80,434 non-Test262 variants (134,325 total). Vendored Test262 overlaps the separately pinned standalone Test262 suite (53,832) and cannot be double-counted."
+    },
+    {
+      "primary_lane": "wpt_css_sealed_default",
+      "overlapping_lane": "conformance_v3_authored",
+      "reason": "Authored offline fixtures verify declared project contracts and known gaps, never WPT or rendered browser compliance."
+    }
+  ],
+  "lanes": [
+    {
+      "id": "wpt_css_sealed_default",
+      "title": "WPT CSS (sealed default native reftest runner)",
+      "domain": "css",
+      "evidence_class": "real_browser_evidence",
+      "unit": "wpt_manifest_variant",
+      "census_directory": "css",
+      "denominator": 40514,
+      "exercised": 4716,
+      "passed": 136,
+      "mismatches": 63,
+      "inconclusive": 3,
+      "unsupported": 4514,
+      "skipped": 0,
+      "not_run": 35798,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-compliance-v5/standards/upstream-v40/suite-scorecard.json",
+      "source_receipt_sha256": "3d9b6b32eb92896e425c73972c062971f54c86f0981358c0a8943601c0ade17e",
+      "cumulative_note": "Expanded same-pin WPT CSS profiles reached 3,018/40,514 verified paired passes in native-product-flows-wave378/receipt.json (distinct from this sealed default runner row).",
+      "runner_breakdown": {
+        "reftest": 26553,
+        "testharness": 8412,
+        "visual": 2710,
+        "crashtest": 1269,
+        "manual": 1150,
+        "print-reftest": 420
+      }
+    },
+    {
+      "id": "wpt_html",
+      "title": "WPT HTML (full pinned html/ manifest inventory)",
+      "domain": "html",
+      "evidence_class": "real_browser_evidence",
+      "unit": "wpt_manifest_variant",
+      "census_directory": "html",
+      "denominator": 11453,
+      "exercised": 0,
+      "passed": 0,
+      "mismatches": 0,
+      "inconclusive": 0,
+      "unsupported": 0,
+      "skipped": 358,
+      "not_run": 11095,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-compliance-v5/standards/visual-v34/full-suite-census.json",
+      "source_receipt_sha256": "fe62fc886f988efc18f1c5f932966128889b7245b9d0d1eafc482ead8a8cf4b6",
+      "skip_breakdown": {
+        "manual_tests_excluded_from_automated_runner": 358
+      },
+      "runner_breakdown": {
+        "testharness": 9293,
+        "reftest": 1565,
+        "manual": 358,
+        "crashtest": 220,
+        "print-reftest": 17
+      }
+    },
+    {
+      "id": "wpt_dom",
+      "title": "WPT DOM (full pinned dom/ manifest inventory)",
+      "domain": "dom",
+      "evidence_class": "real_browser_evidence",
+      "unit": "wpt_manifest_variant",
+      "census_directory": "dom",
+      "denominator": 871,
+      "exercised": 0,
+      "passed": 0,
+      "mismatches": 0,
+      "inconclusive": 0,
+      "unsupported": 0,
+      "skipped": 0,
+      "not_run": 871,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-compliance-v5/standards/visual-v34/full-suite-census.json",
+      "source_receipt_sha256": "fe62fc886f988efc18f1c5f932966128889b7245b9d0d1eafc482ead8a8cf4b6",
+      "runner_breakdown": {
+        "testharness": 817,
+        "crashtest": 49,
+        "reftest": 5
+      }
+    },
+    {
+      "id": "html_parser_dat",
+      "title": "HTML5 parser .dat corpus (primary document-tree projection)",
+      "domain": "html_parser",
+      "evidence_class": "parser_subset",
+      "unit": "html5lib_dat_record",
+      "census_directory": null,
+      "denominator": 1973,
+      "exercised": 1109,
+      "passed": 1105,
+      "mismatches": 4,
+      "inconclusive": 0,
+      "unsupported": 0,
+      "skipped": 864,
+      "not_run": 0,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-compliance-v5/standards/upstream-v40/suite-scorecard.json",
+      "source_receipt_sha256": "3d9b6b32eb92896e425c73972c062971f54c86f0981358c0a8943601c0ade17e",
+      "cumulative_note": "Expanded inert parser lanes reached 1,956/1,973 verified tree matches in native-product-flows-wave378/receipt.json; still strictly a parser_subset and never pooled with WPT html/ (11,453).",
+      "skip_breakdown": {
+        "excluded_active_or_resource_markup": 380,
+        "excluded_fragment": 195,
+        "excluded_tree_projection": 110,
+        "excluded_unsafe_file": 109,
+        "excluded_unapproved_tag": 62,
+        "excluded_script_mode": 8
+      }
+    },
+    {
+      "id": "test262_standalone",
+      "title": "Standalone Test262 JavaScript files (sealed baseline profile)",
+      "domain": "javascript",
+      "evidence_class": "real_browser_evidence",
+      "unit": "test262_source_file",
+      "census_directory": null,
+      "denominator": 53832,
+      "exercised": 399,
+      "passed": 399,
+      "mismatches": 0,
+      "inconclusive": 0,
+      "unsupported": 0,
+      "skipped": 0,
+      "not_run": 53433,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-compliance-v5/standards/upstream-v40/suite-scorecard.json",
+      "source_receipt_sha256": "3d9b6b32eb92896e425c73972c062971f54c86f0981358c0a8943601c0ade17e",
+      "cumulative_note": "Expanded same-pin Test262 profiles reached 10,920/53,832 verified files in native-product-flows-wave378/receipt.json."
+    },
+    {
+      "id": "conformance_v3_authored",
+      "title": "Authored local fixture corpus (zig-browser-conformance-v3)",
+      "domain": "offline_contracts",
+      "evidence_class": "offline_fixture",
+      "unit": "authored_fixture",
+      "census_directory": null,
+      "denominator": 13,
+      "exercised": 13,
+      "passed": 7,
+      "mismatches": 0,
+      "inconclusive": 0,
+      "unsupported": 6,
+      "skipped": 0,
+      "not_run": 0,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-conformance-v3/fixtures.json",
+      "source_receipt_sha256": "51a93fa4495407ada745401a186b2de1d998f29e45ffd50d8e109a5169af667d"
+    },
+    {
+      "id": "real_site_offline_first_frame",
+      "title": "Archived real-site offline first frames (scripts off)",
+      "domain": "real_site_render",
+      "evidence_class": "real_browser_evidence",
+      "unit": "archived_site_first_frame",
+      "census_directory": null,
+      "denominator": 10,
+      "exercised": 10,
+      "passed": 1,
+      "mismatches": 9,
+      "inconclusive": 0,
+      "unsupported": 0,
+      "skipped": 0,
+      "not_run": 0,
+      "allows_pooling": false,
+      "fallback_to_reference_browser": false,
+      "source_receipt": "zig-browser-compliance-v5/standards/native-product-flows-wave378/receipt.json",
+      "source_receipt_sha256": "79053e8c6f8103749679b7864589f2b113dd66321b100e2ea90ad6f3338befab"
+    }
+  ],
+  "unsupported_features": [
+    {
+      "id": "css_sealed_reftest_unsupported_features",
+      "lane_id": "wpt_css_sealed_default",
+      "evidence_class": "real_browser_evidence",
+      "feature": "Unimplemented CSS layout, visual, print-reftest, and testharness modules",
+      "status": "unsupported",
+      "affected_count": 4514,
+      "reason": "4,514 of 4,716 sealed default-mode CSS reftests hit explicit engine-unsupported CSS properties, selectors, or layout features and fail closed without routing to Chromium; 35,798 additional CSS variants (including 8,412 testharness, 2,710 visual, 1,269 crashtest, 1,150 manual, 420 print-reftest, and un-enrolled reftests) remain not_run outside the sealed default runner."
+    },
+    {
+      "id": "wpt_html_testharness_and_browser_apis",
+      "lane_id": "wpt_html",
+      "evidence_class": "real_browser_evidence",
+      "feature": "WPT html/ testharness (9,293), reftest (1,565), crashtest (220), and print-reftest (17) web platform APIs",
+      "status": "not_run",
+      "affected_count": 11095,
+      "reason": "Full WPT html/ requires live testharness.js execution, browsing contexts, navigation, forms, media, canvas, and Web APIs not yet wired into an automated native WPT harness; 358 manual tests are skipped as non-automatable."
+    },
+    {
+      "id": "wpt_html_manual_tests",
+      "lane_id": "wpt_html",
+      "evidence_class": "real_browser_evidence",
+      "feature": "WPT html/ manual tests",
+      "status": "skipped",
+      "affected_count": 358,
+      "reason": "Manual WPT tests require interactive human inspection and are excluded from automated headless execution."
+    },
+    {
+      "id": "wpt_dom_testharness_and_events",
+      "lane_id": "wpt_dom",
+      "evidence_class": "real_browser_evidence",
+      "feature": "WPT dom/ testharness (817), crashtest (49), and reftest (5) live DOM/Event/Range/MutationObserver APIs",
+      "status": "not_run",
+      "affected_count": 871,
+      "reason": "No automated WPT dom/ testharness runner is yet connected to the native JS+DOM host; all 871 pinned WPT dom/ variants are explicitly tracked as not_run with zero hidden fallback."
+    },
+    {
+      "id": "html_parser_dat_excluded_subclasses",
+      "lane_id": "html_parser_dat",
+      "evidence_class": "parser_subset",
+      "feature": "Active/resource markup (380), fragment mode (195), extended tree projections (110), unsafe files (109), unapproved tags (62), and explicit script-mode cases (8)",
+      "status": "skipped",
+      "affected_count": 864,
+      "reason": "Excluded from the sealed primary document-tree projection lane to maintain strict inert-markup isolation; fragment and raw-text projections are tracked separately without double-counting."
+    },
+    {
+      "id": "test262_outside_sealed_profile",
+      "lane_id": "test262_standalone",
+      "evidence_class": "real_browser_evidence",
+      "feature": "Un-enrolled standalone Test262 ECMAScript suites (intl402, annexB, staging, and remaining language/built-ins)",
+      "status": "not_run",
+      "affected_count": 53433,
+      "reason": "Outside the sealed 399-file baseline adapter; supplemental same-pin Test262 expansions are tracked separately without altering the fixed 53,832 denominator."
+    },
+    {
+      "id": "conformance_v3_documented_gaps",
+      "lane_id": "conformance_v3_authored",
+      "evidence_class": "offline_fixture",
+      "feature": "Strict-subset authored fixture gaps (mismatched tags, omitted <li> end tags, first-<legend> fieldset exception, link activation, aria-label override, incomplete named entity table)",
+      "status": "unsupported",
+      "affected_count": 6,
+      "reason": "Six pinned divergences in zig-browser-conformance-v3/fixtures.json fail closed and are regression-checked rather than silently skipped."
+    }
+  ]
+}
