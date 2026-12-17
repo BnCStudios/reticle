@@ -499,7 +499,9 @@ pub const State = struct {
 
     const Remap = struct { old: bigint_core.Ref, new: bigint_core.Ref };
 
-    fn moveValue(old: *const bigint_core.Store, new: *bigint_core.Store, remaps: *[max_bindings + heap.max_properties + 2 * collection_capacity + 1]Remap, used: *usize, value: *Value) Error!void {
+    const max_remaps = max_bindings + heap.max_properties + heap.max_objects + 2 * collection_capacity + 1;
+
+    fn moveValue(old: *const bigint_core.Store, new: *bigint_core.Store, remaps: *[max_remaps]Remap, used: *usize, value: *Value) Error!void {
         if (value.* != .bigint) return;
         const old_ref = value.bigint;
         for (remaps[0..used.*]) |map| {
@@ -521,12 +523,15 @@ pub const State = struct {
         if (self.bigints.epoch == std.math.maxInt(u64)) return error.BigIntLimit;
         // Only live roots and the returned value cross the transaction.
         var new: bigint_core.Store = .{ .epoch = self.bigints.epoch + 1 };
-        var remaps: [max_bindings + heap.max_properties + 2 * collection_capacity + 1]Remap = undefined;
+        var remaps: [max_remaps]Remap = undefined;
         var used: usize = 0;
         for (self.items[0..self.len]) |*binding| try moveValue(&self.bigints, &new, &remaps, &used, &binding.value);
         var index: usize = 0;
         while (self.objects.valueAt(index)) |value| : (index += 1)
             try moveValue(&self.bigints, &new, &remaps, &used, value);
+        var obj_index: usize = 0;
+        while (self.objects.boxedValueAt(obj_index)) |boxed| : (obj_index += 1)
+            if (boxed.*) |*value| try moveValue(&self.bigints, &new, &remaps, &used, value);
         for (&self.collection_entries) |*slot| if (slot.*) |*entry| {
             try moveValue(&self.bigints, &new, &remaps, &used, &entry.key);
             try moveValue(&self.bigints, &new, &remaps, &used, &entry.value);
@@ -1720,6 +1725,7 @@ const Parser = struct {
         const value = self.statement(true) catch |err| switch (err) {
             error.ScriptThrow => return .{ .thrown = self.thrown },
             error.BigIntTypeError, error.SymbolTypeError => return .{ .thrown = try self.makeError(.TypeError, &.{}) },
+            error.BigIntRangeError => return .{ .thrown = try self.makeError(.RangeError, &.{}) },
             else => return err,
         };
         return .{ .value = value, .flow = self.loop_flow, .returned = self.return_value };
@@ -4584,7 +4590,7 @@ const Parser = struct {
             .true => self.valuePostfix(.{ .boolean = true }, active),
             .false => self.valuePostfix(.{ .boolean = false }, active),
             .radix_num => self.valuePostfix(.{ .number = parseRadix(tok.bytes) }, active),
-            .bigint_literal => if (active) .{ .bigint = try self.literalBigInt(tok.bytes) } else .undefined,
+            .bigint_literal => self.valuePostfix(if (active) .{ .bigint = try self.literalBigInt(tok.bytes) } else .undefined, active),
             .legacy_octal => .{ .number = parseIntegerRadix(tok.bytes, 3) },
             .reserved => if (std.mem.eql(u8, tok.bytes, "super")) self.literalSuperRead(active) else error.UnsupportedSyntax,
             .escaped_name => error.UnsupportedSyntax,
@@ -4656,8 +4662,10 @@ const Parser = struct {
                 const v = try self.prefix(active);
                 if (!active) break :blk .undefined;
                 if (tok.kind == .bang) break :blk .{ .boolean = !v.truthy() };
-                if (v == .bigint) {
-                    const ref = v.bigint;
+                if (v == .callable) return error.UnsupportedSyntax;
+                const primitive = if (v == .object) try self.boxedCoercion(v, .number) else v;
+                if (primitive == .bigint) {
+                    const ref = primitive.bigint;
                     const store = &self.state.bigints;
                     break :blk switch (tok.kind) {
                         .plus => error.BigIntTypeError,
@@ -4666,8 +4674,6 @@ const Parser = struct {
                         else => unreachable,
                     };
                 }
-                if (v == .callable) return error.UnsupportedSyntax;
-                const primitive = if (v == .object) try self.boxedCoercion(v, .number) else v;
                 const n = try toNumber(primitive);
                 break :blk .{ .number = switch (tok.kind) {
                     .minus => -n,
@@ -4848,15 +4854,15 @@ const Parser = struct {
         const i: ?usize = if (implicit_args) null else self.findBinding(name);
         const before_value = if (implicit_args) try self.implicitArgumentValue() else try self.bindingValue(i);
         if (i) |index| if (self.state.items[index].immutable) return error.ImmutableBinding;
-        if (before_value == .bigint) {
-            const store = &self.state.bigints;
-            const result = try bigint_core.apply(store, if (op == .inc) .add else .sub, try store.get(before_value.bigint), bigint_core.one, &self.budget);
-            const value: Value = .{ .bigint = result };
-            if (implicit_args) try self.setImplicitArgumentValue(value) else self.setBinding(i.?, value);
-            return if (prefix_form) value else before_value;
-        }
         if (before_value == .callable) return error.UnsupportedSyntax;
         const numeric_source = if (before_value == .object) try self.boxedCoercion(before_value, .number) else before_value;
+        if (numeric_source == .bigint) {
+            const store = &self.state.bigints;
+            const result = try bigint_core.apply(store, if (op == .inc) .add else .sub, try store.get(numeric_source.bigint), bigint_core.one, &self.budget);
+            const value: Value = .{ .bigint = result };
+            if (implicit_args) try self.setImplicitArgumentValue(value) else self.setBinding(i.?, value);
+            return if (prefix_form) value else numeric_source;
+        }
         const before = try toNumber(numeric_source);
         const after = if (op == .inc) before + 1 else before - 1;
         if (implicit_args) try self.setImplicitArgumentValue(.{ .number = after }) else self.setBinding(i.?, .{ .number = after });
@@ -5315,7 +5321,7 @@ const Parser = struct {
             if (try self.symbolPrimitiveOverride(object, @tagName(hint))) |coerced|
                 return if (hint == .number) coerced else .{ .string = try self.jsString(coerced) };
         }
-        return if (hint == .number) primitive else .{ .string = try toString(primitive) };
+        return if (hint == .number) primitive else .{ .string = try self.jsString(primitive) };
     }
 
     fn convertedNumber(self: *Parser, value: Value) Error!f64 {
@@ -5670,10 +5676,10 @@ const Parser = struct {
                     self.collectionConstructorStep(kind, adder.callable, receiver, item) catch |err| {
                         // IteratorClose on a throw retains the original error
                         // even if retrieving or calling return throws.
-                        if (err == error.ScriptThrow or err == error.BigIntTypeError or err == error.SymbolTypeError) {
+                        if (err == error.ScriptThrow or err == error.BigIntTypeError or err == error.BigIntRangeError or err == error.SymbolTypeError) {
                             const held = self.thrown;
                             self.setKeysClose(iterator) catch |closing| switch (closing) {
-                                error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => {},
+                                error.ScriptThrow, error.BigIntTypeError, error.BigIntRangeError, error.SymbolTypeError => {},
                                 else => return closing,
                             };
                             self.thrown = held;
@@ -5916,6 +5922,7 @@ const Parser = struct {
                 const next = switch (err) {
                     error.ScriptThrow => self.thrown,
                     error.BigIntTypeError, error.SymbolTypeError => try self.makeError(.TypeError, &.{}),
+                    error.BigIntRangeError => try self.makeError(.RangeError, &.{}),
                     else => return err,
                 };
                 thrown = if (thrown) |previous| try self.makeSuppressedError(&.{ next, previous }, null) else next;
@@ -6334,7 +6341,7 @@ const Parser = struct {
                 try self.iteratorCloseOnThrow(item.record(), err);
             } else {
                 self.setKeysClose(item.record()) catch |err| switch (err) {
-                    error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => completion = err,
+                    error.ScriptThrow, error.BigIntTypeError, error.BigIntRangeError, error.SymbolTypeError => completion = err,
                     else => return err,
                 };
             }
@@ -7724,6 +7731,7 @@ const Parser = struct {
         const pass = pass: {
             _ = self.callFunction(args[1].callable, &.{}, .undefined) catch |err| switch (err) {
                 error.BigIntTypeError, error.SymbolTypeError => break :pass expected == .TypeError,
+                error.BigIntRangeError => break :pass expected == .RangeError,
                 error.ScriptThrow => {
                     if (self.thrown != .object) break :pass false;
                     const thrown = self.thrown.object;
@@ -10232,12 +10240,12 @@ const Parser = struct {
     // or calling return throws. Capacity and policy refusals are not JS throws.
     fn iteratorCloseOnThrow(self: *Parser, iterator: IteratorRecord, err: Error) Error!void {
         switch (err) {
-            error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => {},
+            error.ScriptThrow, error.BigIntTypeError, error.BigIntRangeError, error.SymbolTypeError => {},
             else => return,
         }
         const held = self.thrown;
         self.setKeysClose(iterator) catch |closing| switch (closing) {
-            error.ScriptThrow, error.BigIntTypeError, error.SymbolTypeError => {},
+            error.ScriptThrow, error.BigIntTypeError, error.BigIntRangeError, error.SymbolTypeError => {},
             else => return closing,
         };
         self.thrown = held;

@@ -147,6 +147,11 @@ pub fn Store(comptime Value: type) type {
             return &self.properties[i].value;
         }
 
+        pub fn boxedValueAt(self: *Self, i: usize) ?*?Value {
+            if (i >= self.object_count) return null;
+            return &self.objects[i].boxed;
+        }
+
         pub fn create(self: *Self, type_: Kind) Error!Ref {
             if (self.object_count == max_objects) return error.ObjectLimit;
             const ref: Ref = .{ .slot = self.object_count, .epoch = self.epoch };

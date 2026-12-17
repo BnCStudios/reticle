@@ -295,3 +295,55 @@ test "seeded arithmetic stays canonical and replays exactly" {
         }
     }
 }
+
+test "beyond-u128 arithmetic shifts exponents wrapping and bounds stay deterministic" {
+    var store: Store = .{};
+    var fuel: usize = 65536;
+    const base = try parse(&store, 16, "10000000000000000000000000000000000000000000000000000000000000001", false, &fuel);
+    const neg_base = try store.flip(base);
+    const three = try parse(&store, 10, "3", false, &fuel);
+    const neg_three = try store.flip(three);
+
+    // Division and remainder signs beyond u128: a == (a / b) * b + (a % b)
+    const q = try apply(&store, .div, try store.get(neg_base), try store.get(three), &fuel);
+    const r = try apply(&store, .rem, try store.get(neg_base), try store.get(three), &fuel);
+    try std.testing.expect(!(try store.get(q)).positive);
+    try std.testing.expect(!(try store.get(r)).positive);
+    const prod = try apply(&store, .mul, try store.get(q), try store.get(three), &fuel);
+    const recon = try apply(&store, .add, try store.get(prod), try store.get(r), &fuel);
+    try std.testing.expect((try store.get(recon)).order(try store.get(neg_base)) == .eq);
+
+    // Division/remainder by zero and negative exponent report BigIntRangeError
+    const zero_ref = try parse(&store, 10, "0", false, &fuel);
+    try std.testing.expectError(error.BigIntRangeError, apply(&store, .div, try store.get(base), try store.get(zero_ref), &fuel));
+    try std.testing.expectError(error.BigIntRangeError, apply(&store, .rem, try store.get(base), try store.get(zero_ref), &fuel));
+    try std.testing.expectError(error.BigIntRangeError, apply(&store, .power, try store.get(base), try store.get(neg_three), &fuel));
+
+    // Negative arithmetic right shift rounds toward -infinity (two's complement)
+    const one_ref = try parse(&store, 10, "1", false, &fuel);
+    const shifted = try apply(&store, .shr, try store.get(neg_base), try store.get(one_ref), &fuel);
+    const expected_shift = try parse(&store, 16, "8000000000000000000000000000000000000000000000000000000000000001", true, &fuel);
+    try std.testing.expect((try store.get(shifted)).order(try store.get(expected_shift)) == .eq);
+
+    // Exponent bounds at exact max_bits (2^4095 fits; 2^4096 exceeds max_bits)
+    const two = try parse(&store, 10, "2", false, &fuel);
+    const e4095 = try parse(&store, 10, "4095", false, &fuel);
+    const e4096 = try parse(&store, 10, "4096", false, &fuel);
+    const p4095 = try apply(&store, .power, try store.get(two), try store.get(e4095), &fuel);
+    try std.testing.expectEqual(@as(usize, 4096), (try store.get(p4095)).bitCountAbs());
+    try std.testing.expectError(error.BigIntLimit, apply(&store, .power, try store.get(two), try store.get(e4096), &fuel));
+
+    // compareNumber with subnormals, signed zero, infinities, NaN
+    try std.testing.expectEqual(@as(?std.math.Order, .lt), compareNumber(try store.get(zero_ref), 5e-324));
+    try std.testing.expectEqual(@as(?std.math.Order, .gt), compareNumber(try store.get(zero_ref), -5e-324));
+    try std.testing.expectEqual(@as(?std.math.Order, .eq), compareNumber(try store.get(zero_ref), -0.0));
+    try std.testing.expectEqual(@as(?std.math.Order, .lt), compareNumber(try store.get(base), std.math.inf(f64)));
+    try std.testing.expectEqual(@as(?std.math.Order, .gt), compareNumber(try store.get(neg_base), -std.math.inf(f64)));
+    try std.testing.expectEqual(@as(?std.math.Order, null), compareNumber(try store.get(base), std.math.nan(f64)));
+
+    // Low fuel fails deterministically without corrupting store
+    const before_len = store.len;
+    var tiny_fuel: usize = 1;
+    try std.testing.expectError(error.WorkLimit, apply(&store, .mul, try store.get(base), try store.get(base), &tiny_fuel));
+    try std.testing.expectEqual(before_len, store.len);
+}

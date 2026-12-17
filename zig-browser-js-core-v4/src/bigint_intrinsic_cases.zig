@@ -62,3 +62,52 @@ test "BigInt width uses transaction-owned results and leaves resource errors non
     try std.testing.expectEqualStrings("18446744073709551615", try state.formatBigInt(after, &digits));
     try std.testing.expectError(error.StaleBigInt, state.formatBigInt(before, &digits));
 }
+
+test "BigInt arithmetic RangeError is catchable and preserves failed compound targets" {
+    try check(
+        "let hits = 0; " ++
+            "try { 1n / 0n; } catch (e) { if (e instanceof RangeError) hits += 1; } " ++
+            "try { 1n % 0n; } catch (e) { if (e instanceof RangeError) hits += 2; } " ++
+            "try { 2n ** (-1n); } catch (e) { if (e instanceof RangeError) hits += 4; } " ++
+            "try { (-1n) ** (-1n); } catch (e) { if (e instanceof RangeError) hits += 8; } " ++
+            "let x = 7n; try { x /= 0n; } catch (e) { if (e instanceof RangeError && x === 7n) hits += 16; } " ++
+            "hits === 31;",
+    );
+}
+
+test "boxed BigInt unary update parseInt and literal postfix work without panicking" {
+    try check(
+        "let plus_err = false; " ++
+            "try { +Object(1n); } catch (e) { plus_err = e instanceof TypeError; } " ++
+            "let x = Object(10n); const post = x++; const pre = ++x; const dec = --x; " ++
+            "plus_err && -Object(5n) === -5n && ~Object(5n) === -6n && " ++
+            "post === 10n && pre === 12n && dec === 11n && x === 11n && " ++
+            "parseInt(Object(123n)) === 123 && parseFloat(Object(123n)) === 123 && " ++
+            "10n.toString() === '10' && 0xffn.toString(16) === 'ff' && 10n.valueOf() === 10n;",
+    );
+}
+
+test "boxed BigInt survives cross-transaction compaction and rolls back on exhaustion" {
+    var state: vm.State = .{};
+    _ = try state.run("var boxed = Object(123456789012345678901234567890n);", null);
+    const v1 = try state.run("boxed.valueOf() === 123456789012345678901234567890n && boxed + 1n === 123456789012345678901234567891n;", null);
+    try std.testing.expect(v1 == .boolean and v1.boolean);
+
+    const before_epoch = state.bigints.epoch;
+    var phase: ?vm.FailurePhase = null;
+    try std.testing.expectError(error.BigIntLimit, state.runBudgetWithPhase("boxed = Object(1n); 1n << 4096n;", null, 4096, &phase));
+    try std.testing.expectEqual(@as(?vm.FailurePhase, .runtime), phase);
+    try std.testing.expectEqual(before_epoch, state.bigints.epoch);
+
+    try std.testing.expectError(error.WorkLimit, state.runBudgetWithPhase("boxed = Object(2n); while (true) {}", null, 32, &phase));
+    try std.testing.expectEqual(@as(?vm.FailurePhase, .runtime), phase);
+    try std.testing.expectEqual(before_epoch, state.bigints.epoch);
+
+    try std.testing.expectError(error.InvalidSyntax, state.runBudgetWithPhase("01n", null, 256, &phase));
+    try std.testing.expectEqual(@as(?vm.FailurePhase, .parse), phase);
+    try std.testing.expectError(error.InvalidSyntax, state.runBudgetWithPhase("-2n ** 3n", null, 256, &phase));
+    try std.testing.expectEqual(@as(?vm.FailurePhase, .parse), phase);
+
+    const v2 = try state.run("boxed.valueOf() === 123456789012345678901234567890n;", null);
+    try std.testing.expect(v2 == .boolean and v2.boolean);
+}
