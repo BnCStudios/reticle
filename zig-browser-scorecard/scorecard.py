@@ -9,6 +9,7 @@ from collections import defaultdict
 ENGINES = ("zig", "chromium")
 ACTORS = ("human", "agent")
 KINDS = ("synthetic_demo", "actual_browser")
+EVIDENCE_CLASSES = ("offline_fixture", "real_browser_evidence", "standards_compliance")
 METRICS = ("wrong_target_actions", "stale_rejections", "retries",
            "observation_count", "observation_bytes")
 MIN_COMPARISON_ROUNDS = 20
@@ -35,9 +36,22 @@ def p95(values):
     return sorted(values)[math.ceil(.95 * len(values)) - 1]
 
 
+def default_evidence_class(kind):
+    return "real_browser_evidence" if kind == "actual_browser" else "offline_fixture"
+
+
 def summary(rows, expected):
     total = len(rows)
+    if total == 0:
+        status = "untested"
+    elif total < expected:
+        status = "partial"
+    elif sum(r["correct"] for r in rows) == total:
+        status = "verified"
+    else:
+        status = "failed"
     return {
+        "status": status,
         "observed": total, "expected": expected, "missing": expected - total,
         "correct": sum(r["correct"] for r in rows),
         **{name: sum(r[name] for r in rows) for name in METRICS},
@@ -51,6 +65,8 @@ def summary(rows, expected):
 def score(spec, runs):
     require(type(spec.get("schema")) is int and spec["schema"] == 1, "expected schema 1")
     require(spec.get("kind") in KINDS, "unknown experiment kind")
+    evidence_class = spec.get("evidence_class", default_evidence_class(spec["kind"]))
+    require(evidence_class in EVIDENCE_CLASSES, "unknown evidence_class")
     require(nonempty(spec.get("experiment_id")), "missing experiment ID")
     rounds = spec.get("rounds")
     require(integer(rounds) and 1 <= rounds <= 10000, "rounds must be in 1..10000")
@@ -78,6 +94,8 @@ def score(spec, runs):
         engine, actor, case, trial = (row.get(k) for k in ("engine", "actor", "case", "round"))
         require(row.get("experiment_id") == spec["experiment_id"] and
                 row.get("kind") == spec["kind"], f"run {line}: experiment/kind mismatch")
+        row_class = row.get("evidence_class", default_evidence_class(row["kind"]))
+        require(row_class == evidence_class, f"run {line}: evidence_class mismatch")
         require(engine in ENGINES and actor in ACTORS and case in cases and
                 integer(trial) and 1 <= trial <= rounds, f"run {line}: outside frozen roster")
         ident = (engine, actor, case, trial)
@@ -108,6 +126,8 @@ def score(spec, runs):
     blocked = []
     if spec["kind"] != "actual_browser":
         blocked.append("synthetic_demo_only")
+    if evidence_class != "real_browser_evidence" and spec["kind"] == "actual_browser":
+        blocked.append(f"evidence_class_{evidence_class}_not_comparable")
     if not same_setup:
         blocked.append("setups_not_equivalent")
     if any(x[e]["missing"] for x in breakdown for e in ENGINES):
@@ -129,6 +149,7 @@ def score(spec, runs):
                 for stat in ("median", "p95_nearest_rank")
             }
     return {"experiment_id": spec["experiment_id"], "kind": spec["kind"],
+            "evidence_class": evidence_class,
             "scope": "Frozen fixtures and actor routes only; no full-browser superiority claim.",
             "speed_comparison_eligible": not blocked, "comparison_blockers": blocked,
             "per_case_and_actor": breakdown, "exact_outcome_mismatches": mismatches}
