@@ -5,12 +5,14 @@ const loopback = @import("loopback_nav.zig");
 const State = struct {
     markers: nav.MarkerStore = .{},
     marker_bufs: [2][2][64]u8 = undefined,
+    storage: nav.OriginStorage = .{},
     sessions: [2]loopback.LiveNavigator = undefined,
 
     fn initInPlace(self: *State, io: std.Io, ports: loopback.OriginPorts) !void {
         self.markers = .{};
-        try self.sessions[0].initInPlace(io, ports, .a, &self.markers);
-        try self.sessions[1].initInPlace(io, ports, .b, &self.markers);
+        self.storage = .{};
+        try self.sessions[0].initInPlace(io, ports, .a, &self.markers, &self.storage);
+        try self.sessions[1].initInPlace(io, ports, .b, &self.markers, &self.storage);
     }
 
     fn session(self: *State, which: nav.Session) *loopback.LiveNavigator {
@@ -59,6 +61,7 @@ fn emitSnapshot(
         .origin = snap.page.origin.url(),
         .title = snap.page.doc.title,
         .visible_marker = snap.visible_marker,
+        .storage_count = snap.storage_count,
         .history_index = snap.history_index,
         .history_len = snap.history_len,
         .can_back = snap.can_back,
@@ -89,6 +92,34 @@ fn dispatch(state: *State, w: *std.Io.Writer, line: []const u8) !void {
         try expectEnd(&args);
         try state.seedMarker(session_id, origin, marker);
         try emit(w, .{ .ok = true });
+    } else if (std.mem.eql(u8, command, "store_set")) {
+        const key = try readArg(&args);
+        const val = try readArg(&args);
+        try expectEnd(&args);
+        const origin = try browser.storageSet(key, val);
+        try emit(w, .{
+            .ok = true,
+            .origin = origin.url(),
+            .storage_count = state.storage.count(session_id, origin),
+        });
+    } else if (std.mem.eql(u8, command, "store_get")) {
+        const key = try readArg(&args);
+        try expectEnd(&args);
+        const found = try browser.storageGet(key);
+        try emit(w, .{
+            .origin = found.origin.url(),
+            .key = key,
+            .value = found.value,
+        });
+    } else if (std.mem.eql(u8, command, "store_del")) {
+        const key = try readArg(&args);
+        try expectEnd(&args);
+        const result = try browser.storageRemove(key);
+        try emit(w, .{
+            .deleted = result.deleted,
+            .origin = result.origin.url(),
+            .storage_count = state.storage.count(session_id, result.origin),
+        });
     } else if (std.mem.eql(u8, command, "goto")) {
         const url = try readArg(&args);
         try expectEnd(&args);

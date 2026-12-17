@@ -2,7 +2,8 @@
 
 A Zig 0.17.1 bounded navigation package with two cleanly separated execution
 paths sharing the same URL/origin allowlist, redirect bounds, document parser,
-and per-(session, origin) marker store:
+per-(session, origin) marker store, and bounded per-(session, origin) KV
+storage:
 
 1. **Offline replay fixture (`navigation-fixture`, `src/navigation.zig`, `src/corpus.zig`):**
    Freestanding-safe (`aarch64-freestanding`) navigator over four embedded
@@ -10,10 +11,11 @@ and per-(session, origin) marker store:
 2. **Live Sluice loopback (`navigation-loopback`, `src/loopback_nav.zig`, `src/loopback_cli.zig`):**
    Drives the same bounded navigation lifecycle over real IPv4 `127.0.0.1` TCP
    loopback sockets through the pinned Sluice HTTP/1.1 client, supporting live
-   GETs, bounded same-origin redirects (up to 4 hops, loop rejection,
-   cross-origin redirect rejection), zero-refetch Back/Forward, atomic rejected
-   loads that preserve the committed frame and forward branch, and per-origin /
-   per-session marker isolation.
+   GETs, bounded same-origin redirects (`301`/`302`/`303`/`307`/`308`, up to 4
+   hops, loop and cross-origin redirect rejection), zero-refetch Back/Forward,
+   atomic rejected loads (4xx, 5xx, oversize, malformed, and socket timeout
+   rollback preserving the committed frame, forward branch, and storage), and
+   strict per-origin / per-session storage isolation.
 
 Run:
 

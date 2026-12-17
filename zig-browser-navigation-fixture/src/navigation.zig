@@ -6,6 +6,9 @@ pub const max_routes = 32;
 pub const max_redirects = 4;
 pub const max_history = 32;
 pub const max_url = 256;
+pub const max_storage_entries = 8;
+pub const max_storage_key = 32;
+pub const max_storage_value = 64;
 
 pub const Origin = enum {
     alpha,
@@ -114,6 +117,112 @@ pub const MarkerStore = struct {
 
     pub fn get(self: *const MarkerStore, session: Session, origin: Origin) ?[]const u8 {
         return self.values[@backingInt(session)][@backingInt(origin)];
+    }
+};
+
+fn validStorageKey(key: []const u8) bool {
+    if (key.len == 0 or key.len > max_storage_key) return false;
+    for (key) |c| {
+        if (!(std.ascii.isAlphanumeric(c) or c == '.' or c == '-' or c == '_')) return false;
+    }
+    return true;
+}
+
+fn validStorageValue(value: []const u8) bool {
+    return value.len > 0 and value.len <= max_storage_value and std.unicode.utf8ValidateSlice(value);
+}
+
+pub const StorageCell = struct {
+    key_buf: [max_storage_key]u8 = undefined,
+    key_len: usize = 0,
+    val_buf: [max_storage_value]u8 = undefined,
+    val_len: usize = 0,
+
+    fn key(self: *const StorageCell) []const u8 {
+        return self.key_buf[0..self.key_len];
+    }
+
+    fn value(self: *const StorageCell) []const u8 {
+        return self.val_buf[0..self.val_len];
+    }
+};
+
+pub const OriginStorage = struct {
+    buckets: [2][2][max_storage_entries]StorageCell = @splat(@splat(@splat(.{}))),
+
+    pub fn assertInvariants(self: *const OriginStorage) void {
+        for (self.buckets) |session_buckets| {
+            for (session_buckets) |bucket| {
+                for (bucket, 0..) |cell, i| {
+                    if (cell.key_len == 0) {
+                        std.debug.assert(cell.val_len == 0);
+                        continue;
+                    }
+                    std.debug.assert(cell.key_len <= max_storage_key);
+                    std.debug.assert(cell.val_len > 0 and cell.val_len <= max_storage_value);
+                    for (bucket[0..i]) |prev| {
+                        if (prev.key_len == 0) continue;
+                        std.debug.assert(!eql(u8, prev.key(), cell.key()));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn set(self: *OriginStorage, session: Session, origin: Origin, key: []const u8, value: []const u8) !void {
+        self.assertInvariants();
+        if (!validStorageKey(key)) return error.InvalidStorageKey;
+        if (!validStorageValue(value)) return error.InvalidStorageValue;
+        const bucket = &self.buckets[@backingInt(session)][@backingInt(origin)];
+        var free_slot: ?*StorageCell = null;
+        for (bucket) |*cell| {
+            if (cell.key_len == 0) {
+                if (free_slot == null) free_slot = cell;
+            } else if (eql(u8, cell.key(), key)) {
+                free_slot = cell;
+                break;
+            }
+        }
+        const target = free_slot orelse return error.StorageFull;
+        @memcpy(target.key_buf[0..key.len], key);
+        target.key_len = key.len;
+        @memcpy(target.val_buf[0..value.len], value);
+        target.val_len = value.len;
+        self.assertInvariants();
+    }
+
+    pub fn get(self: *const OriginStorage, session: Session, origin: Origin, key: []const u8) !?[]const u8 {
+        self.assertInvariants();
+        if (!validStorageKey(key)) return error.InvalidStorageKey;
+        const bucket = &self.buckets[@backingInt(session)][@backingInt(origin)];
+        for (bucket) |*cell| {
+            if (cell.key_len > 0 and eql(u8, cell.key(), key)) return cell.value();
+        }
+        return null;
+    }
+
+    pub fn remove(self: *OriginStorage, session: Session, origin: Origin, key: []const u8) !bool {
+        self.assertInvariants();
+        if (!validStorageKey(key)) return error.InvalidStorageKey;
+        const bucket = &self.buckets[@backingInt(session)][@backingInt(origin)];
+        for (bucket) |*cell| {
+            if (cell.key_len > 0 and eql(u8, cell.key(), key)) {
+                cell.key_len = 0;
+                cell.val_len = 0;
+                self.assertInvariants();
+                return true;
+            }
+        }
+        return false;
+    }
+
+    pub fn count(self: *const OriginStorage, session: Session, origin: Origin) usize {
+        self.assertInvariants();
+        var total: usize = 0;
+        for (self.buckets[@backingInt(session)][@backingInt(origin)]) |cell| {
+            if (cell.key_len > 0) total += 1;
+        }
+        return total;
     }
 };
 
@@ -336,4 +445,33 @@ test "history has a hard bound and a new branch replaces forward history" {
     const branched = try nav.current();
     try std.testing.expectEqual(@as(usize, max_history - 1), branched.history_len);
     try std.testing.expectEqualStrings("B", branched.page.doc.title);
+}
+
+test "origin storage isolates sessions and origins with hard entry cap" {
+    var store: OriginStorage = .{};
+    try store.set(.a, .alpha, "theme", "dark");
+    try store.set(.a, .beta, "theme", "light");
+    try store.set(.b, .alpha, "theme", "solar");
+
+    try std.testing.expectEqualStrings("dark", (try store.get(.a, .alpha, "theme")).?);
+    try std.testing.expectEqualStrings("light", (try store.get(.a, .beta, "theme")).?);
+    try std.testing.expectEqualStrings("solar", (try store.get(.b, .alpha, "theme")).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), try store.get(.b, .beta, "theme"));
+
+    try store.set(.a, .alpha, "theme", "midnight");
+    try std.testing.expectEqualStrings("midnight", (try store.get(.a, .alpha, "theme")).?);
+    try std.testing.expectEqual(@as(usize, 1), store.count(.a, .alpha));
+
+    try std.testing.expect(try store.remove(.a, .alpha, "theme"));
+    try std.testing.expect(!(try store.remove(.a, .alpha, "theme")));
+    try std.testing.expectEqual(@as(usize, 0), store.count(.a, .alpha));
+
+    var key_buf: [8]u8 = undefined;
+    for (0..max_storage_entries) |i| {
+        const key = std.fmt.bufPrint(&key_buf, "k{d}", .{i}) catch unreachable;
+        try store.set(.a, .alpha, key, "v");
+    }
+    try std.testing.expectError(error.StorageFull, store.set(.a, .alpha, "overflow", "v"));
+    try std.testing.expectError(error.InvalidStorageKey, store.set(.a, .alpha, "bad key", "v"));
+    try std.testing.expectError(error.InvalidStorageValue, store.set(.a, .alpha, "ok", ""));
 }

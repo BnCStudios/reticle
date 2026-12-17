@@ -72,6 +72,7 @@ pub const LiveTrace = struct {
 pub const LiveSnapshot = struct {
     page: *const LivePage,
     visible_marker: ?[]const u8,
+    storage_count: usize,
     history_len: usize,
     history_index: usize,
     can_back: bool,
@@ -83,6 +84,7 @@ pub const LiveNavigator = struct {
     ports: OriginPorts,
     session: nav.Session,
     markers: *const nav.MarkerStore,
+    storage: *nav.OriginStorage,
     pages: [nav.max_history]LivePage = undefined,
     len: usize = 0,
     index: usize = 0,
@@ -93,12 +95,14 @@ pub const LiveNavigator = struct {
         ports: OriginPorts,
         session: nav.Session,
         markers: *const nav.MarkerStore,
+        storage: *nav.OriginStorage,
     ) !void {
         try ports.validate();
         self.io = io;
         self.ports = ports;
         self.session = session;
         self.markers = markers;
+        self.storage = storage;
         self.len = 0;
         self.index = 0;
         self.assertInvariants();
@@ -107,6 +111,7 @@ pub const LiveNavigator = struct {
     pub fn assertInvariants(self: *const LiveNavigator) void {
         std.debug.assert(self.ports.alpha >= 1024 and self.ports.beta >= 1024);
         std.debug.assert(self.len <= nav.max_history);
+        self.storage.assertInvariants();
         if (self.len == 0) {
             std.debug.assert(self.index == 0);
         } else {
@@ -126,11 +131,34 @@ pub const LiveNavigator = struct {
         return .{
             .page = page,
             .visible_marker = self.markers.get(self.session, page.origin),
+            .storage_count = self.storage.count(self.session, page.origin),
             .history_len = self.len,
             .history_index = self.index,
             .can_back = self.index > 0,
             .can_forward = self.index + 1 < self.len,
         };
+    }
+
+    pub fn storageSet(self: *LiveNavigator, key: []const u8, value: []const u8) !nav.Origin {
+        const snap = try self.current();
+        try self.storage.set(self.session, snap.page.origin, key, value);
+        self.assertInvariants();
+        return snap.page.origin;
+    }
+
+    pub fn storageGet(self: *const LiveNavigator, key: []const u8) !struct { origin: nav.Origin, value: ?[]const u8 } {
+        const snap = try self.current();
+        return .{
+            .origin = snap.page.origin,
+            .value = try self.storage.get(self.session, snap.page.origin, key),
+        };
+    }
+
+    pub fn storageRemove(self: *LiveNavigator, key: []const u8) !struct { origin: nav.Origin, deleted: bool } {
+        const snap = try self.current();
+        const deleted = try self.storage.remove(self.session, snap.page.origin, key);
+        self.assertInvariants();
+        return .{ .origin = snap.page.origin, .deleted = deleted };
     }
 
     pub fn navigate(self: *LiveNavigator, address: []const u8) !LiveTrace {
@@ -221,7 +249,7 @@ pub const LiveNavigator = struct {
                 continue;
             }
 
-            if (response.status != 200) return error.UnsupportedStatus;
+            try checkResponseStatus(response.status);
             try validateHtmlHeaders(&response);
             if (response.body.len == 0 or response.body.len > document.max_bytes) return error.DocumentTooLarge;
             _ = try document.parse(response.body);
@@ -250,6 +278,13 @@ pub fn isRedirectStatus(status: u16) bool {
     };
 }
 
+pub fn checkResponseStatus(status: u16) !void {
+    if (status == 200) return;
+    if (status >= 400 and status <= 499) return error.HttpClientError;
+    if (status >= 500 and status <= 599) return error.HttpServerError;
+    return error.UnsupportedStatus;
+}
+
 fn validateHtmlHeaders(response: anytype) !void {
     const content_type = response.getHeader("Content-Type") orelse return error.NotHtml;
     const end = std.mem.indexOfScalar(u8, content_type, ';') orelse content_type.len;
@@ -269,13 +304,20 @@ test "origin port policy rejects privileged ports and maps origins cleanly" {
     try std.testing.expectError(error.InvalidPort, (OriginPorts{ .alpha = 18080, .beta = 1023 }).validate());
 }
 
-test "redirect status classification and HTML header validation enforce strict rules" {
+test "redirect status classification, HTTP status errors, and HTML header validation enforce strict rules" {
     for ([_]u16{ 301, 302, 303, 307, 308 }) |code| {
         try std.testing.expect(isRedirectStatus(code));
     }
     for ([_]u16{ 200, 204, 300, 304, 404, 500 }) |code| {
         try std.testing.expect(!isRedirectStatus(code));
     }
+
+    try checkResponseStatus(200);
+    try std.testing.expectError(error.HttpClientError, checkResponseStatus(400));
+    try std.testing.expectError(error.HttpClientError, checkResponseStatus(404));
+    try std.testing.expectError(error.HttpServerError, checkResponseStatus(500));
+    try std.testing.expectError(error.HttpServerError, checkResponseStatus(503));
+    try std.testing.expectError(error.UnsupportedStatus, checkResponseStatus(204));
 
     const FakeResponse = struct {
         mime: ?[]const u8,
