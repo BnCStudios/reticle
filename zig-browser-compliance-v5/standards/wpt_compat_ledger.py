@@ -2,8 +2,8 @@
 
 Enforces strict separation across parser_subset, offline_fixture, real_browser_evidence,
 and standards_compliance, exact exercised/denominator/mismatch/skip conservation against
-visual-v34/full-suite-census.json, no hidden fallback to a reference browser, and
-regression detection against a baseline ledger.
+visual-v34/full-suite-census.json, no hidden fallback to a reference browser, non-poolable
+slice accounting for newly merged Zig slices, and regression detection against a baseline ledger.
 """
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
@@ -35,6 +36,7 @@ REQUIRED_WPT_LANES = {
     "test262_standalone": (None, "real_browser_evidence", "test262_source_file"),
 }
 ALLOWED_UNSUPPORTED_STATUSES = frozenset({"unsupported", "skipped", "not_run"})
+HEX40_RE = re.compile(r"^[0-9a-f]{40}$")
 
 STANDARDS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = STANDARDS_DIR.parents[1]
@@ -59,12 +61,18 @@ def _require_non_neg_int(obj: dict[str, Any], key: str, ctx: str) -> int:
     return val
 
 
+def _require_hex40(val: Any, ctx: str) -> str:
+    if not isinstance(val, str) or not HEX40_RE.match(val):
+        raise LedgerError(f"{ctx}: expected 40-char lowercase hex commit SHA, got {val!r}")
+    return val
+
+
 def validate_ledger(
     ledger: dict[str, Any],
     census: dict[str, Any],
     census_sha256: str,
 ) -> dict[str, Any]:
-    """Validate schema, pins, census denominators, conservation, separation, and gap docs."""
+    """Validate schema, pins, census denominators, conservation, separation, slices, and gap docs."""
     if not isinstance(ledger, dict):
         raise LedgerError("Ledger root must be a JSON object")
 
@@ -129,6 +137,9 @@ def validate_ledger(
             raise LedgerError(f"{lane_id}: allows_pooling must be false")
         if lane.get("fallback_to_reference_browser") is not False:
             raise LedgerError(f"{lane_id}: fallback_to_reference_browser must be false (G13 no-hidden-fallback)")
+
+        if "commit_sha" in lane and lane["commit_sha"] is not None:
+            _require_hex40(lane["commit_sha"], f"{lane_id}.commit_sha")
 
         denom = _require_non_neg_int(lane, "denominator", lane_id)
         exercised = _require_non_neg_int(lane, "exercised", lane_id)
@@ -207,6 +218,71 @@ def validate_ledger(
     if ("test262_standalone", "wpt_vendored_test262") not in overlap_pairs:
         raise LedgerError("non_poolable_overlaps must guard (test262_standalone, wpt_vendored_test262)")
 
+    merged_slices_count = 0
+    if "merged_zig_slices" in ledger:
+        ms = ledger["merged_zig_slices"]
+        if not isinstance(ms, dict):
+            raise LedgerError("merged_zig_slices must be a JSON object")
+        _require_hex40(ms.get("base_sha"), "merged_zig_slices.base_sha")
+        _require_hex40(ms.get("head_sha"), "merged_zig_slices.head_sha")
+        slices = ms.get("slices")
+        if not isinstance(slices, list) or not slices:
+            raise LedgerError("merged_zig_slices.slices must be a non-empty list")
+        seen_slice_ids: set[str] = set()
+        seen_slice_lanes: set[str] = set()
+        for sl in slices:
+            if not isinstance(sl, dict):
+                raise LedgerError("Each merged_zig_slices entry must be a JSON object")
+            sl_id = sl.get("id")
+            if not isinstance(sl_id, str) or not sl_id or sl_id in seen_slice_ids:
+                raise LedgerError(f"Invalid or duplicate merged slice id: {sl_id!r}")
+            seen_slice_ids.add(sl_id)
+
+            sl_lane_id = sl.get("lane_id")
+            if not isinstance(sl_lane_id, str) or sl_lane_id not in lanes_by_id:
+                raise LedgerError(f"{sl_id}: unknown lane_id {sl_lane_id!r}")
+            if sl_lane_id in seen_slice_lanes:
+                raise LedgerError(f"{sl_id}: duplicate slice mapping for lane {sl_lane_id!r}")
+            seen_slice_lanes.add(sl_lane_id)
+
+            sl_lane = lanes_by_id[sl_lane_id]
+            if sl_lane["evidence_class"] != "offline_fixture":
+                raise LedgerError(
+                    f"{sl_id}: merged Zig slice lane {sl_lane_id!r} must have evidence_class='offline_fixture', "
+                    f"got {sl_lane['evidence_class']!r}"
+                )
+
+            if sl.get("wpt_credit_claimed") is not False:
+                raise LedgerError(f"{sl_id}: wpt_credit_claimed must be false for offline_fixture slices")
+
+            commits = sl.get("commits")
+            if not isinstance(commits, list) or not commits:
+                raise LedgerError(f"{sl_id}: commits must be a non-empty list")
+            for idx, sha in enumerate(commits):
+                _require_hex40(sha, f"{sl_id}.commits[{idx}]")
+
+            components = sl.get("components")
+            if not isinstance(components, list) or not components or not all(
+                isinstance(c, str) and c.strip() for c in components
+            ):
+                raise LedgerError(f"{sl_id}: components must be a non-empty list of strings")
+
+            non_poolable_with = sl.get("non_poolable_with")
+            if not isinstance(non_poolable_with, str) or non_poolable_with not in lanes_by_id:
+                raise LedgerError(f"{sl_id}: unknown non_poolable_with lane {non_poolable_with!r}")
+            if lanes_by_id[non_poolable_with]["evidence_class"] != "real_browser_evidence":
+                raise LedgerError(
+                    f"{sl_id}: non_poolable_with lane {non_poolable_with!r} must be real_browser_evidence"
+                )
+            if (non_poolable_with, sl_lane_id) not in overlap_pairs:
+                raise LedgerError(
+                    f"{sl_id}: non_poolable_overlaps must guard ({non_poolable_with}, {sl_lane_id})"
+                )
+
+            if not isinstance(sl.get("summary"), str) or not sl["summary"].strip():
+                raise LedgerError(f"{sl_id}: missing summary")
+        merged_slices_count = len(slices)
+
     unsupported_features = ledger.get("unsupported_features")
     if not isinstance(unsupported_features, list) or not unsupported_features:
         raise LedgerError("unsupported_features must be a non-empty list")
@@ -247,6 +323,7 @@ def validate_ledger(
         "wpt_revision": pins["wpt_revision"],
         "test262_revision": pins["test262_revision"],
         "lane_count": len(lanes),
+        "merged_zig_slices": merged_slices_count,
         "unsupported_feature_entries": len(unsupported_features),
         "lanes": {
             lid: {
@@ -295,12 +372,19 @@ def check_regression(baseline: dict[str, Any], candidate: dict[str, Any]) -> lis
         if c["exercised"] < b["exercised"]:
             errors.append(f"{lid}: exercised count dropped from {b['exercised']} to {c['exercised']}")
 
+    if "merged_zig_slices" in baseline:
+        base_slices = {s["id"] for s in baseline["merged_zig_slices"].get("slices", [])}
+        cand_slices = {s["id"] for s in candidate.get("merged_zig_slices", {}).get("slices", [])}
+        for sid in sorted(base_slices - cand_slices):
+            errors.append(f"Merged Zig slice removed in candidate: {sid}")
+
     return errors
 
 
 def render_markdown(ledger: dict[str, Any]) -> str:
     """Render deterministic Markdown report with strict evidence-class separation."""
     pins = ledger["pins"]
+    lanes_by_id = {lane["id"]: lane for lane in ledger["lanes"]}
     lines = [
         "# Pinned WPT HTML/CSS/DOM Compatibility & Unsupported-Feature Ledger",
         "",
@@ -328,6 +412,27 @@ def render_markdown(ledger: dict[str, Any]) -> str:
             f"| {lane['inconclusive']:,} | {lane['unsupported']:,} | {lane['skipped']:,} "
             f"| {lane['not_run']:,} | {lane['denominator']:,} | {pct:.2f}% |"
         )
+
+    if "merged_zig_slices" in ledger:
+        ms = ledger["merged_zig_slices"]
+        lines.extend([
+            "",
+            "## Newly Merged Zig Slices (Offline Fixture Evidence — Non-Poolable)",
+            "",
+            f"Audited range on `zig`: `{ms['base_sha'][:8]}`..`{ms['head_sha'][:8]}`. "
+            "Each slice is accounted strictly as `offline_fixture` evidence with `wpt_credit_claimed: false`.",
+            "",
+            "| Slice ID | Lane | Commits | Passed / Exercised | Non-Poolable With | WPT Credit | Summary |",
+            "|---|---|---|---:|---|---|---|",
+        ])
+        for sl in ms["slices"]:
+            lane = lanes_by_id[sl["lane_id"]]
+            commit_str = ", ".join(f"`{sha[:8]}`" for sha in sl["commits"])
+            lines.append(
+                f"| `{sl['id']}` | `{sl['lane_id']}` | {commit_str} "
+                f"| {lane['passed']:,} / {lane['exercised']:,} "
+                f"| `{sl['non_poolable_with']}` | `false` | {sl['summary']} |"
+            )
 
     lines.extend([
         "",
