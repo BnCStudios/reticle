@@ -5,17 +5,23 @@ pub const max_depth = 16;
 pub const max_listeners = 128;
 pub const max_queued = 32;
 pub const max_drain_dispatches = max_queued;
+pub const max_microtasks = 32;
+pub const max_microtask_budget = 64;
 
 pub const NodeId = u32;
 pub const ListenerId = u32;
+pub const MicrotaskId = u32;
 pub const Kind = enum { click, input, change, focus, blur, key_down, key_up, submit };
 pub const Phase = enum { capturing, at_target, bubbling };
+pub const Modality = enum { agent, pointer, keyboard };
+
 pub const Event = struct {
     kind: Kind,
     target: NodeId,
     cancelable: bool = true,
     bubbles: bool = true,
 };
+
 pub const Listener = struct {
     node: NodeId,
     kind: Kind,
@@ -28,6 +34,31 @@ pub const Listener = struct {
         return self.node == other.node and self.kind == other.kind and self.id == other.id and self.capture == other.capture;
     }
 };
+
+pub const MicrotaskRequest = struct {
+    node: NodeId,
+    tag: u32,
+};
+
+pub const Microtask = struct {
+    id: MicrotaskId,
+    node: NodeId,
+    tag: u32,
+    cancelled: bool = false,
+};
+
+pub const MicrotaskContext = struct {
+    microtask: Microtask,
+    generation: u32,
+};
+
+pub const MicrotaskFlow = struct {
+    enqueue_event: ?Event = null,
+    enqueue_microtask: ?MicrotaskRequest = null,
+    cancel_microtask: ?MicrotaskId = null,
+    cancel_node_microtasks: ?NodeId = null,
+};
+
 pub const Context = struct {
     event: Event,
     current_target: NodeId,
@@ -35,17 +66,23 @@ pub const Context = struct {
     listener: Listener,
     default_prevented: bool,
 };
+
 pub const Flow = struct {
     prevent_default: bool = false,
     stop_propagation: bool = false,
     stop_immediate: bool = false,
     enqueue: ?Event = null,
+    enqueue_microtask: ?MicrotaskRequest = null,
+    cancel_microtask: ?MicrotaskId = null,
+    cancel_node_microtasks: ?NodeId = null,
 };
+
 pub const Result = struct {
     default_prevented: bool = false,
     propagation_stopped: bool = false,
     invoked: usize = 0,
 };
+
 pub const DrainResult = struct {
     dispatched: usize = 0,
     invoked: usize = 0,
@@ -53,15 +90,42 @@ pub const DrainResult = struct {
     any_default_prevented: bool = false,
     any_propagation_stopped: bool = false,
 };
+
+pub const MicrotaskDrainResult = struct {
+    executed: usize = 0,
+    cancelled_skipped: usize = 0,
+    enqueued_events: usize = 0,
+};
+
+pub const TurnDrainResult = struct {
+    dispatched: usize = 0,
+    invoked: usize = 0,
+    microtasks_executed: usize = 0,
+    microtasks_cancelled: usize = 0,
+    first_default_prevented: bool = false,
+    any_default_prevented: bool = false,
+    any_propagation_stopped: bool = false,
+};
+
+pub const VisibleControl = struct {
+    node: NodeId,
+    enabled: bool = true,
+    visible: bool = true,
+};
+
 const Node = struct { id: NodeId, parent: ?NodeId, depth: usize };
 
 pub const State = struct {
     nodes: [max_nodes]Node = undefined,
     listeners: [max_listeners]Listener = undefined,
     queued: [max_queued]Event = undefined,
+    microtasks: [max_microtasks]Microtask = undefined,
     node_count: usize = 0,
     listener_count: usize = 0,
     queue_count: usize = 0,
+    microtask_count: usize = 0,
+    next_microtask_id: MicrotaskId = 1,
+    generation: u32 = 1,
 
     fn node(self: *const State, id: NodeId) ?Node {
         for (self.nodes[0..self.node_count]) |n| if (n.id == id) return n;
@@ -72,6 +136,9 @@ pub const State = struct {
         std.debug.assert(self.node_count <= max_nodes);
         std.debug.assert(self.listener_count <= max_listeners);
         std.debug.assert(self.queue_count <= max_queued);
+        std.debug.assert(self.microtask_count <= max_microtasks);
+        std.debug.assert(self.next_microtask_id >= 1);
+        std.debug.assert(self.generation >= 1);
         for (self.nodes[0..self.node_count], 0..) |n, i| {
             std.debug.assert(n.id != 0);
             std.debug.assert(n.depth >= 1 and n.depth <= max_depth);
@@ -90,6 +157,12 @@ pub const State = struct {
         }
         for (self.queued[0..self.queue_count]) |event| {
             std.debug.assert(self.node(event.target) != null);
+        }
+        for (self.microtasks[0..self.microtask_count], 0..) |task, i| {
+            std.debug.assert(task.id != 0);
+            std.debug.assert(task.id < self.next_microtask_id);
+            std.debug.assert(self.node(task.node) != null);
+            for (self.microtasks[0..i]) |prev| std.debug.assert(prev.id != task.id);
         }
     }
 
@@ -140,6 +213,106 @@ pub const State = struct {
         return event;
     }
 
+    pub fn enqueueMicrotask(self: *State, request: MicrotaskRequest) !MicrotaskId {
+        if (self.node(request.node) == null) return error.UnknownTarget;
+        if (self.microtask_count == max_microtasks) return error.MicrotaskQueueLimit;
+        const id = self.next_microtask_id;
+        const next_id = std.math.add(MicrotaskId, id, 1) catch return error.MicrotaskIdExhausted;
+        self.microtasks[self.microtask_count] = .{
+            .id = id,
+            .node = request.node,
+            .tag = request.tag,
+            .cancelled = false,
+        };
+        self.microtask_count += 1;
+        self.next_microtask_id = next_id;
+        return id;
+    }
+
+    pub fn cancelMicrotask(self: *State, id: MicrotaskId) bool {
+        if (id == 0) return false;
+        for (self.microtasks[0..self.microtask_count]) |*task| {
+            if (task.id == id and !task.cancelled) {
+                task.cancelled = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    pub fn cancelMicrotasksForNode(self: *State, target_node: NodeId) usize {
+        var cancelled: usize = 0;
+        for (self.microtasks[0..self.microtask_count]) |*task| {
+            if (task.node == target_node and !task.cancelled) {
+                task.cancelled = true;
+                cancelled += 1;
+            }
+        }
+        return cancelled;
+    }
+
+    pub fn cancelAllMicrotasks(self: *State) usize {
+        var cancelled: usize = 0;
+        for (self.microtasks[0..self.microtask_count]) |*task| {
+            if (!task.cancelled) {
+                task.cancelled = true;
+                cancelled += 1;
+            }
+        }
+        return cancelled;
+    }
+
+    fn popMicrotask(self: *State) Microtask {
+        const task = self.microtasks[0];
+        std.mem.copyForwards(Microtask, self.microtasks[0 .. self.microtask_count - 1], self.microtasks[1..self.microtask_count]);
+        self.microtask_count -= 1;
+        return task;
+    }
+
+    fn drainMicrotasksInPlace(
+        self: *State,
+        budget_remaining: *usize,
+        host: anytype,
+        comptime callback: anytype,
+    ) !MicrotaskDrainResult {
+        var summary: MicrotaskDrainResult = .{};
+        while (self.microtask_count > 0) {
+            const task = self.popMicrotask();
+            if (task.cancelled) {
+                summary.cancelled_skipped += 1;
+                continue;
+            }
+            if (budget_remaining.* == 0) return error.MicrotaskBudgetExceeded;
+            budget_remaining.* -= 1;
+            const flow: MicrotaskFlow = try callback(host, MicrotaskContext{
+                .microtask = task,
+                .generation = self.generation,
+            });
+            summary.executed += 1;
+            if (flow.cancel_microtask) |cancel_id| _ = self.cancelMicrotask(cancel_id);
+            if (flow.cancel_node_microtasks) |cancel_node| _ = self.cancelMicrotasksForNode(cancel_node);
+            if (flow.enqueue_microtask) |req| _ = try self.enqueueMicrotask(req);
+            if (flow.enqueue_event) |ev| {
+                try self.enqueue(ev);
+                summary.enqueued_events += 1;
+            }
+        }
+        return summary;
+    }
+
+    pub fn drainMicrotasks(
+        self: *State,
+        max_steps: usize,
+        host: anytype,
+        comptime callback: anytype,
+    ) !MicrotaskDrainResult {
+        var next = self.*;
+        var budget: usize = @min(max_steps, max_microtask_budget);
+        const summary = try next.drainMicrotasksInPlace(&budget, host, callback);
+        self.* = next;
+        return summary;
+    }
+
     pub fn dispatchNext(self: *State, host: anytype, comptime callback: anytype) !?Result {
         if (self.queue_count == 0) return null;
         var next = self.*;
@@ -163,6 +336,69 @@ pub const State = struct {
             if (result.default_prevented) summary.any_default_prevented = true;
             if (result.propagation_stopped) summary.any_propagation_stopped = true;
         }
+        self.* = next;
+        return summary;
+    }
+
+    pub fn dispatchDrainWithMicrotasks(
+        self: *State,
+        max_dispatches: usize,
+        max_microtasks_total: usize,
+        host: anytype,
+        comptime event_cb: anytype,
+        comptime microtask_cb: anytype,
+    ) !TurnDrainResult {
+        var next = self.*;
+        var summary: TurnDrainResult = .{};
+        const dispatch_limit = @min(max_dispatches, max_drain_dispatches);
+        var microtask_budget: usize = @min(max_microtasks_total, max_microtask_budget);
+        while (next.queue_count > 0 or next.microtask_count > 0) {
+            if (next.queue_count > 0) {
+                if (summary.dispatched >= dispatch_limit) return error.DispatchBudgetExceeded;
+                const event = next.popQueued();
+                const result = try next.run(event, host, event_cb);
+                if (summary.dispatched == 0) summary.first_default_prevented = result.default_prevented;
+                summary.dispatched += 1;
+                summary.invoked += result.invoked;
+                if (result.default_prevented) summary.any_default_prevented = true;
+                if (result.propagation_stopped) summary.any_propagation_stopped = true;
+            }
+            if (next.microtask_count > 0) {
+                const mt = try next.drainMicrotasksInPlace(&microtask_budget, host, microtask_cb);
+                summary.microtasks_executed += mt.executed;
+                summary.microtasks_cancelled += mt.cancelled_skipped;
+            }
+        }
+        self.* = next;
+        return summary;
+    }
+
+    pub fn dispatchVisibleAction(
+        self: *State,
+        expected_generation: u32,
+        control: VisibleControl,
+        modality: Modality,
+        max_dispatches: usize,
+        max_microtasks_total: usize,
+        host: anytype,
+        comptime event_cb: anytype,
+        comptime microtask_cb: anytype,
+    ) !TurnDrainResult {
+        _ = modality;
+        if (expected_generation != self.generation) return error.StaleGeneration;
+        if (!control.visible or !control.enabled) return error.InactiveControl;
+        if (self.node(control.node) == null) return error.UnknownTarget;
+        const next_gen = std.math.add(u32, self.generation, 1) catch return error.GenerationExhausted;
+        var next = self.*;
+        try next.enqueue(.{ .kind = .click, .target = control.node });
+        const summary = try next.dispatchDrainWithMicrotasks(
+            max_dispatches,
+            max_microtasks_total,
+            host,
+            event_cb,
+            microtask_cb,
+        );
+        next.generation = next_gen;
         self.* = next;
         return summary;
     }
@@ -217,6 +453,9 @@ pub const State = struct {
                 .listener = item,
                 .default_prevented = result.default_prevented,
             });
+            if (flow.cancel_microtask) |cancel_id| _ = self.cancelMicrotask(cancel_id);
+            if (flow.cancel_node_microtasks) |cancel_node| _ = self.cancelMicrotasksForNode(cancel_node);
+            if (flow.enqueue_microtask) |req| _ = try self.enqueueMicrotask(req);
             if (flow.enqueue) |follow_up| try self.enqueue(follow_up);
             if (flow.prevent_default and event.cancelable and !item.passive) result.default_prevented = true;
             if (flow.stop_propagation or flow.stop_immediate) result.propagation_stopped = true;

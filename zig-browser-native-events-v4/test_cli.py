@@ -38,6 +38,40 @@ class EventFixture(unittest.TestCase):
         self.assertEqual(success["trace"], retry["trace"])
         self.assertEqual(success["first"], retry["first"])
 
+    def test_microtask_checkpoint_and_node_cancellation(self):
+        p = invoke("microtask")
+        self.assertEqual(0, p.returncode, p.stderr)
+        output = json.loads(p.stdout)
+        self.assertEqual(2, output["generation"])
+        self.assertEqual(2, output["summary"]["dispatched"])
+        self.assertEqual(5, output["summary"]["invoked"])
+        self.assertEqual(1, output["summary"]["microtasks_executed"])
+        self.assertEqual(1, output["summary"]["microtasks_cancelled"])
+        self.assertEqual(0, output["queue_remaining"])
+        self.assertEqual(0, output["microtasks_remaining"])
+        self.assertEqual(
+            [
+                {"kind": "event", "id": 10, "node": 1},
+                {"kind": "event", "id": 30, "node": 3},
+                {"kind": "event", "id": 21, "node": 2},
+                {"kind": "microtask", "id": 202, "node": 3},
+                {"kind": "event", "id": 40, "node": 3},
+                {"kind": "event", "id": 41, "node": 1},
+            ],
+            output["trace"],
+        )
+        self.assertEqual(p.stdout, invoke("microtask").stdout)
+
+    def test_visible_action_parity_across_modalities(self):
+        p = invoke("parity")
+        self.assertEqual(0, p.returncode, p.stderr)
+        output = json.loads(p.stdout)
+        self.assertTrue(output["parity"])
+        self.assertEqual(2, output["generation"])
+        self.assertEqual(1, output["summary"]["microtasks_executed"])
+        self.assertEqual(1, output["summary"]["microtasks_cancelled"])
+        self.assertEqual(p.stdout, invoke("parity").stdout)
+
     def test_unknown_fixture_rejected_without_a_frame(self):
         result = invoke("unknown")
         self.assertNotEqual(result.returncode, 0)

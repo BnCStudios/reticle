@@ -1,6 +1,7 @@
 const std = @import("std");
 const ev = @import("events.zig");
 const t = std.testing;
+
 const Host = struct {
     log: [ev.max_listeners]u32 = undefined,
     used: usize = 0,
@@ -10,18 +11,45 @@ const Host = struct {
     failure: ?u32 = null,
     enqueue_on: ?u32 = null,
     enqueue_event: ?ev.Event = null,
+    mt_on: ?u32 = null,
+    mt_req: ?ev.MicrotaskRequest = null,
+    cancel_mt_id: ?ev.MicrotaskId = null,
+    cancel_mt_on: ?u32 = null,
+    cancel_node_on: ?u32 = null,
+    cancel_node_id: ?ev.NodeId = null,
+    mt_fail_tag: ?u32 = null,
+    mt_spawn_on_tag: ?u32 = null,
+    mt_spawn_req: ?ev.MicrotaskRequest = null,
+    mt_enqueue_on_tag: ?u32 = null,
+    mt_enqueue_ev: ?ev.Event = null,
 
-    fn callback(self: *Host, context: ev.Context) !ev.Flow {
+    fn record(self: *Host, id: u32) void {
         if (self.used < self.log.len) {
-            self.log[self.used] = context.listener.id;
+            self.log[self.used] = id;
             self.used += 1;
         }
+    }
+
+    fn callback(self: *Host, context: ev.Context) !ev.Flow {
+        self.record(context.listener.id);
         if (self.failure == context.listener.id) return error.BadListener;
         return .{
             .prevent_default = self.cancel == context.listener.id,
             .stop_propagation = self.stop == context.listener.id,
             .stop_immediate = self.stop == context.listener.id and self.immediate,
             .enqueue = if (self.enqueue_on == context.listener.id) self.enqueue_event else null,
+            .enqueue_microtask = if (self.mt_on == context.listener.id) self.mt_req else null,
+            .cancel_microtask = if (self.cancel_mt_on == context.listener.id) self.cancel_mt_id else null,
+            .cancel_node_microtasks = if (self.cancel_node_on == context.listener.id) self.cancel_node_id else null,
+        };
+    }
+
+    fn onMicrotask(self: *Host, context: ev.MicrotaskContext) !ev.MicrotaskFlow {
+        self.record(context.microtask.tag);
+        if (self.mt_fail_tag == context.microtask.tag) return error.BadMicrotask;
+        return .{
+            .enqueue_microtask = if (self.mt_spawn_on_tag == context.microtask.tag) self.mt_spawn_req else null,
+            .enqueue_event = if (self.mt_enqueue_on_tag == context.microtask.tag) self.mt_enqueue_ev else null,
         };
     }
 };
@@ -75,8 +103,11 @@ test "depth and capacity reject without adding entries" {
     try t.expectError(error.ListenerLimit, state.addListener(.{ .node = 1, .kind = .click, .id = 500 }));
     for (0..ev.max_queued) |_| try state.enqueue(.{ .target = 1, .kind = .input });
     try t.expectError(error.QueueLimit, state.enqueue(.{ .target = 1, .kind = .input }));
+    for (0..ev.max_microtasks) |i| _ = try state.enqueueMicrotask(.{ .node = 1, .tag = @intCast(i + 1) });
+    try t.expectError(error.MicrotaskQueueLimit, state.enqueueMicrotask(.{ .node = 1, .tag = 999 }));
     try t.expectEqual(ev.max_queued, state.queue_count);
     try t.expectEqual(ev.max_listeners, state.listener_count);
+    try t.expectEqual(ev.max_microtasks, state.microtask_count);
     state.assertInvariants();
 }
 
@@ -144,15 +175,129 @@ test "dispatchDrain budget exhaustion and mid-drain error roll back atomically" 
     state.assertInvariants();
 }
 
-test "seeded adversarial sequence preserves state invariants across mutations and rollbacks" {
+test "microtask checkpoint runs between queued events and honors id, node, and all cancellation" {
+    var state = try fixture();
+    try state.addListener(.{ .node = 2, .kind = .click, .id = 10 });
+    try state.addListener(.{ .node = 2, .kind = .change, .id = 20 });
+
+    const m1 = try state.enqueueMicrotask(.{ .node = 1, .tag = 101 });
+    const m2 = try state.enqueueMicrotask(.{ .node = 2, .tag = 102 });
+    const m3 = try state.enqueueMicrotask(.{ .node = 2, .tag = 103 });
+    try t.expect(state.cancelMicrotask(m2));
+    try t.expect(!state.cancelMicrotask(m2));
+    try t.expect(m1 != m3);
+
+    try state.enqueue(.{ .target = 2, .kind = .click });
+    try state.enqueue(.{ .target = 2, .kind = .change });
+
+    var host: Host = .{
+        .mt_on = 10,
+        .mt_req = .{ .node = 2, .tag = 104 },
+    };
+    const turn = try state.dispatchDrainWithMicrotasks(4, 8, &host, Host.callback, Host.onMicrotask);
+    try t.expectEqual(@as(usize, 2), turn.dispatched);
+    try t.expectEqual(@as(usize, 2), turn.invoked);
+    try t.expectEqual(@as(usize, 3), turn.microtasks_executed);
+    try t.expectEqual(@as(usize, 1), turn.microtasks_cancelled);
+    try t.expectEqualSlices(u32, &.{ 10, 101, 103, 104, 20 }, host.log[0..host.used]);
+    try t.expectEqual(@as(usize, 0), state.microtask_count);
+
+    _ = try state.enqueueMicrotask(.{ .node = 1, .tag = 201 });
+    _ = try state.enqueueMicrotask(.{ .node = 2, .tag = 202 });
+    _ = try state.enqueueMicrotask(.{ .node = 2, .tag = 203 });
+    try t.expectEqual(@as(usize, 2), state.cancelMicrotasksForNode(2));
+    try t.expectEqual(@as(usize, 1), state.cancelAllMicrotasks());
+    host = .{};
+    const drained = try state.drainMicrotasks(8, &host, Host.onMicrotask);
+    try t.expectEqual(@as(usize, 0), drained.executed);
+    try t.expectEqual(@as(usize, 3), drained.cancelled_skipped);
+    state.assertInvariants();
+}
+
+test "microtask budget exhaustion and callback error roll back entire turn atomically" {
+    var state = try fixture();
+    try state.addListener(.{ .node = 2, .kind = .click, .id = 10, .once = true });
+    try state.enqueue(.{ .target = 2, .kind = .click });
+
+    var runaway: Host = .{
+        .mt_on = 10,
+        .mt_req = .{ .node = 2, .tag = 500 },
+        .mt_spawn_on_tag = 500,
+        .mt_spawn_req = .{ .node = 2, .tag = 500 },
+    };
+    try t.expectError(
+        error.MicrotaskBudgetExceeded,
+        state.dispatchDrainWithMicrotasks(4, 2, &runaway, Host.callback, Host.onMicrotask),
+    );
+    try t.expectEqual(@as(usize, 1), state.queue_count);
+    try t.expectEqual(@as(usize, 1), state.listener_count);
+    try t.expectEqual(@as(usize, 0), state.microtask_count);
+
+    var failing: Host = .{
+        .mt_on = 10,
+        .mt_req = .{ .node = 2, .tag = 600 },
+        .mt_fail_tag = 600,
+    };
+    try t.expectError(
+        error.BadMicrotask,
+        state.dispatchDrainWithMicrotasks(4, 4, &failing, Host.callback, Host.onMicrotask),
+    );
+    try t.expectEqual(@as(usize, 1), state.queue_count);
+    try t.expectEqual(@as(usize, 1), state.listener_count);
+    try t.expectEqual(@as(usize, 0), state.microtask_count);
+    state.assertInvariants();
+}
+
+test "visible action parity across agent, pointer, and keyboard enforces generation and active state" {
+    const modalities = [_]ev.Modality{ .agent, .pointer, .keyboard };
+    var baseline: Host = .{};
+    var baseline_turn: ev.TurnDrainResult = .{};
+
+    for (modalities, 0..) |modality, idx| {
+        var state = try fixture();
+        try state.addListener(.{ .node = 1, .kind = .click, .id = 10, .capture = true });
+        try state.addListener(.{ .node = 2, .kind = .click, .id = 20 });
+        try state.addListener(.{ .node = 1, .kind = .click, .id = 30 });
+
+        try t.expectError(
+            error.StaleGeneration,
+            state.dispatchVisibleAction(2, .{ .node = 2 }, modality, 4, 4, &baseline, Host.callback, Host.onMicrotask),
+        );
+        try t.expectError(
+            error.InactiveControl,
+            state.dispatchVisibleAction(1, .{ .node = 2, .enabled = false }, modality, 4, 4, &baseline, Host.callback, Host.onMicrotask),
+        );
+        try t.expectError(
+            error.InactiveControl,
+            state.dispatchVisibleAction(1, .{ .node = 2, .visible = false }, modality, 4, 4, &baseline, Host.callback, Host.onMicrotask),
+        );
+
+        var host: Host = .{
+            .mt_on = 20,
+            .mt_req = .{ .node = 2, .tag = 77 },
+        };
+        const turn = try state.dispatchVisibleAction(1, .{ .node = 2 }, modality, 4, 4, &host, Host.callback, Host.onMicrotask);
+        try t.expectEqual(@as(u32, 2), state.generation);
+        if (idx == 0) {
+            baseline = host;
+            baseline_turn = turn;
+        } else {
+            try t.expectEqual(baseline_turn, turn);
+            try t.expectEqualSlices(u32, baseline.log[0..baseline.used], host.log[0..host.used]);
+        }
+        state.assertInvariants();
+    }
+}
+
+test "seeded adversarial sequence preserves state invariants across mutations, microtasks, and rollbacks" {
     var prng = std.Random.DefaultPrng.init(0x5eed_2026_1216);
     const rand = prng.random();
     var state: ev.State = .{};
     try state.addNode(1, null);
     var next_node: ev.NodeId = 2;
     var next_listener: ev.ListenerId = 1;
-    for (0..250) |_| {
-        const op = rand.uintLessThan(u8, 6);
+    for (0..300) |_| {
+        const op = rand.uintLessThan(u8, 9);
         switch (op) {
             0 => {
                 const parent_idx = rand.uintLessThan(usize, state.node_count);
@@ -191,6 +336,23 @@ test "seeded adversarial sequence preserves state invariants across mutations an
                 }) catch {};
             },
             4 => {
+                const target_idx = rand.uintLessThan(usize, state.node_count);
+                _ = state.enqueueMicrotask(.{
+                    .node = state.nodes[target_idx].id,
+                    .tag = rand.uintLessThan(u32, 16) + 1,
+                }) catch {};
+            },
+            5 => {
+                if (state.microtask_count > 0) {
+                    const idx = rand.uintLessThan(usize, state.microtask_count);
+                    _ = state.cancelMicrotask(state.microtasks[idx].id);
+                }
+            },
+            6 => {
+                const target_idx = rand.uintLessThan(usize, state.node_count);
+                _ = state.cancelMicrotasksForNode(state.nodes[target_idx].id);
+            },
+            7 => {
                 var host: Host = .{
                     .stop = if (rand.boolean() and next_listener > 1) rand.intRangeLessThan(u32, 1, next_listener) else null,
                     .immediate = rand.boolean(),
@@ -202,8 +364,9 @@ test "seeded adversarial sequence preserves state invariants across mutations an
             else => {
                 var host: Host = .{
                     .failure = if (rand.uintLessThan(u8, 4) == 0 and next_listener > 1) rand.intRangeLessThan(u32, 1, next_listener) else null,
+                    .mt_fail_tag = if (rand.uintLessThan(u8, 4) == 0) rand.uintLessThan(u32, 16) + 1 else null,
                 };
-                _ = state.dispatchDrain(4, &host, Host.callback) catch {};
+                _ = state.dispatchDrainWithMicrotasks(4, 8, &host, Host.callback, Host.onMicrotask) catch {};
             },
         }
         state.assertInvariants();

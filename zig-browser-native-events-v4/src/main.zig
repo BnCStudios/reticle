@@ -1,7 +1,8 @@
 const std = @import("std");
 const ev = @import("events.zig");
 
-const Mode = enum { journey, quiet, rollback };
+const Mode = enum { journey, quiet, rollback, microtask, parity };
+
 const TraceEntry = struct {
     listener: ev.ListenerId,
     target: ev.NodeId,
@@ -9,6 +10,13 @@ const TraceEntry = struct {
     phase: ev.Phase,
     pre_canceled: bool,
 };
+
+const TurnEntry = struct {
+    kind: enum { event, microtask },
+    id: u32,
+    node: ev.NodeId,
+};
+
 const Host = struct {
     entries: [ev.max_listeners * 2]TraceEntry = undefined,
     count: usize = 0,
@@ -29,6 +37,35 @@ const Host = struct {
     }
 };
 
+const TurnHost = struct {
+    entries: [64]TurnEntry = undefined,
+    count: usize = 0,
+
+    fn push(self: *TurnHost, entry: TurnEntry) !void {
+        if (self.count == self.entries.len) return error.TraceLimit;
+        self.entries[self.count] = entry;
+        self.count += 1;
+    }
+
+    fn onEvent(self: *TurnHost, context: ev.Context) !ev.Flow {
+        try self.push(.{ .kind = .event, .id = context.listener.id, .node = context.current_target });
+        return switch (context.listener.id) {
+            10 => .{ .enqueue_microtask = .{ .node = 2, .tag = 101 } },
+            30 => .{ .enqueue_microtask = .{ .node = 3, .tag = 202 } },
+            21 => .{ .cancel_node_microtasks = 2 },
+            else => .{},
+        };
+    }
+
+    fn onMicrotask(self: *TurnHost, context: ev.MicrotaskContext) !ev.MicrotaskFlow {
+        try self.push(.{ .kind = .microtask, .id = context.microtask.tag, .node = context.microtask.node });
+        if (context.microtask.tag == 202) {
+            return .{ .enqueue_event = .{ .kind = .change, .target = 3, .bubbles = true } };
+        }
+        return .{};
+    }
+};
+
 fn fixture() !ev.State {
     var s: ev.State = .{};
     try s.addNode(1, null);
@@ -45,10 +82,90 @@ fn fixture() !ev.State {
     return s;
 }
 
+fn turnFixture() !ev.State {
+    var s: ev.State = .{};
+    try s.addNode(1, null);
+    try s.addNode(2, 1);
+    try s.addNode(3, 2);
+    try s.addListener(.{ .node = 1, .kind = .click, .id = 10, .capture = true });
+    try s.addListener(.{ .node = 3, .kind = .click, .id = 30 });
+    try s.addListener(.{ .node = 2, .kind = .click, .id = 21 });
+    try s.addListener(.{ .node = 3, .kind = .change, .id = 40 });
+    try s.addListener(.{ .node = 1, .kind = .change, .id = 41 });
+    return s;
+}
+
 fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     if (args.len != 2) return error.Usage;
     const mode = std.meta.stringToEnum(Mode, args[1]) orelse return error.Usage;
+    var buf: [4096]u8 = undefined;
+    var out = std.Io.File.stdout().writer(init.io, &buf);
+
+    if (mode == .microtask or mode == .parity) {
+        if (mode == .microtask) {
+            var state = try turnFixture();
+            var host: TurnHost = .{};
+            const summary = try state.dispatchVisibleAction(
+                1,
+                .{ .node = 3, .enabled = true, .visible = true },
+                .agent,
+                8,
+                8,
+                &host,
+                TurnHost.onEvent,
+                TurnHost.onMicrotask,
+            );
+            try std.json.Stringify.value(.{
+                .generation = state.generation,
+                .summary = summary,
+                .queue_remaining = state.queue_count,
+                .microtasks_remaining = state.microtask_count,
+                .trace = host.entries[0..host.count],
+            }, .{}, &out.interface);
+        } else {
+            const modalities = [_]ev.Modality{ .agent, .pointer, .keyboard };
+            var first_host: TurnHost = .{};
+            var first_summary: ev.TurnDrainResult = .{};
+            var first_gen: u32 = 0;
+            for (modalities, 0..) |modality, i| {
+                var state = try turnFixture();
+                var host: TurnHost = .{};
+                const summary = try state.dispatchVisibleAction(
+                    1,
+                    .{ .node = 3, .enabled = true, .visible = true },
+                    modality,
+                    8,
+                    8,
+                    &host,
+                    TurnHost.onEvent,
+                    TurnHost.onMicrotask,
+                );
+                if (i == 0) {
+                    first_host = host;
+                    first_summary = summary;
+                    first_gen = state.generation;
+                } else {
+                    if (state.generation != first_gen) return error.ParityMismatch;
+                    if (!std.meta.eql(summary, first_summary)) return error.ParityMismatch;
+                    if (host.count != first_host.count) return error.ParityMismatch;
+                    for (host.entries[0..host.count], first_host.entries[0..first_host.count]) |a, b| {
+                        if (!std.meta.eql(a, b)) return error.ParityMismatch;
+                    }
+                }
+            }
+            try std.json.Stringify.value(.{
+                .parity = true,
+                .generation = first_gen,
+                .summary = first_summary,
+                .trace = first_host.entries[0..first_host.count],
+            }, .{}, &out.interface);
+        }
+        try out.interface.writeByte('\n');
+        try out.interface.flush();
+        return;
+    }
+
     var state = try fixture();
     var host: Host = .{};
     try state.enqueue(.{ .target = 3, .kind = .click, .bubbles = mode != .quiet, .cancelable = mode != .quiet });
@@ -72,8 +189,6 @@ fn run(init: std.process.Init) !void {
     staged = host;
     const second = (try state.dispatchNext(&staged, Host.callback)) orelse return error.MissingEvent;
     host = staged;
-    var buf: [4096]u8 = undefined;
-    var out = std.Io.File.stdout().writer(init.io, &buf);
     try std.json.Stringify.value(.{
         .first = first,
         .second = second,
