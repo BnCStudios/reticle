@@ -2,7 +2,11 @@ const std = @import("std");
 const caisson = @import("caisson");
 
 pub const MAX_ORIGIN_LEN: usize = 128;
+pub const MAX_PATH_LEN: usize = 256;
+pub const MAX_RUNNER_ID_LEN: usize = 64;
 pub const MAX_RECEIPTS: usize = 64;
+pub const MAX_POP_NONCES: usize = 64;
+pub const MAX_POP_SKEW_SECS: u64 = 300;
 pub const MAX_CAPSULE_WIRE_LEN: usize = caisson.vault.MAX_BUCKET_LEN + 4096;
 pub const MAX_TAG_LEN: usize = caisson.revocation.MAX_TAG_LEN;
 pub const HANDLE_KEY_LEN: usize = caisson.capability_handle.KEY_LEN;
@@ -49,6 +53,7 @@ pub const Verdict = enum(u8) {
     scope_denied = 9,
     pop_denied = 10,
     receipt_log_full = 11,
+    pop_replayed = 12,
 
     pub fn name(self: Verdict) []const u8 {
         return switch (self) {
@@ -63,6 +68,7 @@ pub const Verdict = enum(u8) {
             .scope_denied => "scope-denied",
             .pop_denied => "pop-denied",
             .receipt_log_full => "receipt-log-full",
+            .pop_replayed => "pop-replayed",
         };
     }
 };
@@ -138,6 +144,12 @@ pub const PopProof = struct {
     max_skew_secs: u64 = 60,
 };
 
+pub const PopNonceRecord = struct {
+    capsule_id: [CAPSULE_ID_LEN]u8,
+    nonce: [caisson.capsule.POP_NONCE_LEN]u8,
+    timestamp_unix: u64,
+};
+
 pub const Invocation = struct {
     origin_session: OriginSession,
     route: Route,
@@ -174,9 +186,12 @@ pub const CapabilityBroker = struct {
     broker_sk: caisson.wipe.Secret(caisson.hpke.XWing.SECRET_KEY_LEN),
     broker_pk: [caisson.hpke.XWing.PUBLIC_KEY_LEN]u8,
     revocations: caisson.revocation.RevocationStore = .{},
+    min_epoch: u64 = 1,
     allowed_routes_mask: u8,
     sink_records: [MAX_RECEIPTS]SinkRecord = undefined,
     sink_count: u64 = 0,
+    pop_nonces: [MAX_POP_NONCES]PopNonceRecord = undefined,
+    pop_nonce_count: u16 = 0,
     total_requests: u64 = 0,
     denied_requests: u64 = 0,
 
@@ -202,6 +217,9 @@ pub const CapabilityBroker = struct {
         self.mac_key.deinit();
         self.broker_sk.deinit();
         caisson.wipe.array(self.broker_pk.len, &self.broker_pk);
+        caisson.wipe.value([MAX_POP_NONCES]PopNonceRecord, &self.pop_nonces);
+        self.pop_nonce_count = 0;
+        self.min_epoch = 1;
         self.sink_count = 0;
         self.total_requests = 0;
         self.denied_requests = 0;
@@ -209,10 +227,21 @@ pub const CapabilityBroker = struct {
     }
 
     pub fn assertInvariants(self: *const CapabilityBroker) void {
+        std.debug.assert(self.min_epoch > 0);
         std.debug.assert(self.sink_count <= MAX_RECEIPTS);
+        std.debug.assert(self.pop_nonce_count <= MAX_POP_NONCES);
         std.debug.assert(self.sink_count + self.denied_requests == self.total_requests);
+        self.revocations.assertInvariants();
         for (self.sink_records[0..@intCast(self.sink_count)], 0..) |rec, idx| {
             std.debug.assert(rec.ordinal == idx + 1);
+        }
+        const used_nonces = self.pop_nonces[0..self.pop_nonce_count];
+        for (used_nonces, 0..) |rec, i| {
+            for (used_nonces[i + 1 ..]) |other| {
+                const same_cap = std.mem.eql(u8, &rec.capsule_id, &other.capsule_id);
+                const same_nonce = std.mem.eql(u8, &rec.nonce, &other.nonce);
+                std.debug.assert(!(same_cap and same_nonce));
+            }
         }
     }
 
@@ -222,6 +251,69 @@ pub const CapabilityBroker = struct {
 
     pub fn isRouteGranted(self: *const CapabilityBroker, route: Route) bool {
         return (self.allowed_routes_mask & routeBit(route)) != 0;
+    }
+
+    pub fn bumpMinEpoch(self: *CapabilityBroker) u64 {
+        self.assertInvariants();
+        self.min_epoch += 1;
+        self.revocations.revokeAll(self.min_epoch);
+        self.assertInvariants();
+        return self.min_epoch;
+    }
+
+    pub fn revokeOriginSession(
+        self: *CapabilityBroker,
+        origin_session: OriginSession,
+        expires_at: u64,
+    ) !void {
+        self.assertInvariants();
+        try origin_session.validate();
+        var tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
+        const sess_tag = origin_session.sessionTag(&tag_buf);
+        try self.revocations.revokeTag(sess_tag, expires_at);
+        self.assertInvariants();
+    }
+
+    pub fn revokeRunner(
+        self: *CapabilityBroker,
+        runner_id: []const u8,
+        expires_at: u64,
+    ) !void {
+        self.assertInvariants();
+        if (runner_id.len == 0 or runner_id.len > MAX_RUNNER_ID_LEN) return error.InvalidScope;
+        try self.revocations.revokeRunner(runner_id, expires_at);
+        self.assertInvariants();
+    }
+
+    fn hasSeenPopNonce(
+        self: *const CapabilityBroker,
+        capsule_id: [CAPSULE_ID_LEN]u8,
+        nonce: [caisson.capsule.POP_NONCE_LEN]u8,
+    ) bool {
+        for (self.pop_nonces[0..self.pop_nonce_count]) |rec| {
+            if (std.crypto.timing_safe.eql([CAPSULE_ID_LEN]u8, rec.capsule_id, capsule_id) and
+                std.crypto.timing_safe.eql([caisson.capsule.POP_NONCE_LEN]u8, rec.nonce, nonce))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    fn recordPopNonce(
+        self: *CapabilityBroker,
+        capsule_id: [CAPSULE_ID_LEN]u8,
+        nonce: [caisson.capsule.POP_NONCE_LEN]u8,
+        timestamp_unix: u64,
+    ) bool {
+        if (self.pop_nonce_count >= MAX_POP_NONCES) return false;
+        self.pop_nonces[self.pop_nonce_count] = .{
+            .capsule_id = capsule_id,
+            .nonce = nonce,
+            .timestamp_unix = timestamp_unix,
+        };
+        self.pop_nonce_count += 1;
+        return true;
     }
 
     pub fn mintHandle(
@@ -238,6 +330,9 @@ pub const CapabilityBroker = struct {
         out: []u8,
     ) ![]const u8 {
         try origin_session.validate();
+        if (!std.ascii.eqlIgnoreCase(host, origin_session.origin)) return error.InvalidScope;
+        if (!isValidStrictPath(path_prefix)) return error.InvalidScope;
+        if (runner_id.len == 0 or runner_id.len > MAX_RUNNER_ID_LEN) return error.InvalidScope;
         var tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
         const sess_tag = origin_session.sessionTag(&tag_buf);
         const tags = [_][]const u8{ sess_tag, route.name() };
@@ -260,6 +355,26 @@ pub const CapabilityBroker = struct {
         }, out);
     }
 
+    fn deny(
+        self: *CapabilityBroker,
+        route: Route,
+        verdict: Verdict,
+        origin_hash: [ORIGIN_HASH_LEN]u8,
+        capsule_id: [CAPSULE_ID_LEN]u8,
+    ) Receipt {
+        self.denied_requests += 1;
+        self.assertInvariants();
+        return .{
+            .ordinal = 0,
+            .route = route,
+            .verdict = verdict,
+            .origin_session_hash = origin_hash,
+            .capsule_id = capsule_id,
+            .sink_effect_count = self.sink_count,
+            .secret_bytes_exposed = 0,
+        };
+    }
+
     pub fn invoke(self: *CapabilityBroker, req: Invocation) Receipt {
         self.assertInvariants();
         self.total_requests += 1;
@@ -268,34 +383,31 @@ pub const CapabilityBroker = struct {
         var origin_hash: [ORIGIN_HASH_LEN]u8 = @splat(0);
 
         req.origin_session.validate() catch |err| {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = if (err == error.InvalidOrigin) .invalid_origin else .invalid_session,
-                .origin_session_hash = origin_hash,
-                .capsule_id = zero_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
-            };
+            const v: Verdict = if (err == error.InvalidOrigin) .invalid_origin else .invalid_session;
+            return self.deny(req.route, v, origin_hash, zero_id);
         };
         origin_hash = req.origin_session.digest();
 
         _ = req.untrusted_page_claim;
 
+        if (req.now_unix == 0) {
+            return self.deny(req.route, .capsule_expired, origin_hash, zero_id);
+        }
+
+        if (req.runner_id.len == 0 or req.runner_id.len > MAX_RUNNER_ID_LEN) {
+            return self.deny(req.route, .scope_denied, origin_hash, zero_id);
+        }
+
+        if (!std.ascii.eqlIgnoreCase(req.host, req.origin_session.origin)) {
+            return self.deny(req.route, .scope_denied, origin_hash, zero_id);
+        }
+
+        if (!isValidStrictPath(req.path)) {
+            return self.deny(req.route, .handle_rejected, origin_hash, zero_id);
+        }
+
         if (!self.isRouteGranted(req.route)) {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = .route_denied,
-                .origin_session_hash = origin_hash,
-                .capsule_id = zero_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
-            };
+            return self.deny(req.route, .route_denied, origin_hash, zero_id);
         }
 
         var tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
@@ -318,23 +430,18 @@ pub const CapabilityBroker = struct {
             req.now_unix,
             &self.revocations,
         ) catch |err| {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = switch (err) {
-                    error.Revoked => .capsule_revoked,
-                    error.Expired, error.NotYetValid => .capsule_expired,
-                    error.ScopeMismatch => .scope_denied,
-                    else => .handle_rejected,
-                },
-                .origin_session_hash = origin_hash,
-                .capsule_id = zero_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
+            const v: Verdict = switch (err) {
+                error.Revoked => .capsule_revoked,
+                error.Expired, error.NotYetValid => .capsule_expired,
+                error.ScopeMismatch => .scope_denied,
+                else => .handle_rejected,
             };
+            return self.deny(req.route, v, origin_hash, zero_id);
         };
+
+        if (verified.claims.epoch < self.min_epoch) {
+            return self.deny(req.route, .capsule_revoked, origin_hash, verified.claims.capsule_id);
+        }
 
         var out_hdr: caisson.capsule.CapsuleHeader = .{};
         var out_pay: caisson.capsule.ActionPayload = .{};
@@ -348,83 +455,50 @@ pub const CapabilityBroker = struct {
             &out_hdr,
             &out_pay,
         ) catch |err| {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = switch (err) {
-                    error.Revoked => .capsule_revoked,
-                    error.Expired => .capsule_expired,
-                    error.HeaderTampered => .capsule_tampered,
-                    else => .capsule_tampered,
-                },
-                .origin_session_hash = origin_hash,
-                .capsule_id = verified.claims.capsule_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
+            const v: Verdict = switch (err) {
+                error.Revoked => .capsule_revoked,
+                error.Expired => .capsule_expired,
+                error.HeaderTampered => .capsule_tampered,
+                else => .capsule_tampered,
             };
+            return self.deny(req.route, v, origin_hash, verified.claims.capsule_id);
         };
+
+        if (out_hdr.epoch < self.min_epoch) {
+            return self.deny(req.route, .capsule_revoked, origin_hash, verified.claims.capsule_id);
+        }
 
         if (!std.crypto.timing_safe.eql([CAPSULE_ID_LEN]u8, out_hdr.capsule_id, verified.claims.capsule_id) or
             out_hdr.epoch != verified.claims.epoch or
             !std.mem.eql(u8, out_hdr.runnerIdSlice(), req.runner_id))
         {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = .scope_denied,
-                .origin_session_hash = origin_hash,
-                .capsule_id = verified.claims.capsule_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
-            };
+            return self.deny(req.route, .scope_denied, origin_hash, verified.claims.capsule_id);
         }
 
-        if (!headerHasTag(&out_hdr, sess_tag)) {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = .scope_denied,
-                .origin_session_hash = origin_hash,
-                .capsule_id = verified.claims.capsule_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
-            };
+        if (!headerHasTag(&out_hdr, sess_tag) or !headerHasTag(&out_hdr, req.route.name())) {
+            return self.deny(req.route, .scope_denied, origin_hash, verified.claims.capsule_id);
+        }
+
+        if (req.now_unix < out_pay.issued_at or req.now_unix > out_pay.expires_at) {
+            return self.deny(req.route, .capsule_expired, origin_hash, verified.claims.capsule_id);
         }
 
         out_pay.evaluateRequest(req.route.method(), req.host, req.path) catch {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = .scope_denied,
-                .origin_session_hash = origin_hash,
-                .capsule_id = verified.claims.capsule_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
-            };
+            return self.deny(req.route, .scope_denied, origin_hash, verified.claims.capsule_id);
         };
 
+        if (req.route == .export_note and (!out_pay.high_privilege or !out_pay.require_pop)) {
+            return self.deny(req.route, .pop_denied, origin_hash, verified.claims.capsule_id);
+        }
+
+        var validated_pop: ?PopProof = null;
         if (out_pay.require_pop) {
             const pop = req.pop orelse {
-                self.denied_requests += 1;
-                self.assertInvariants();
-                return .{
-                    .ordinal = 0,
-                    .route = req.route,
-                    .verdict = .pop_denied,
-                    .origin_session_hash = origin_hash,
-                    .capsule_id = verified.claims.capsule_id,
-                    .sink_effect_count = self.sink_count,
-                    .secret_bytes_exposed = 0,
-                };
+                return self.deny(req.route, .pop_denied, origin_hash, verified.claims.capsule_id);
             };
+            if (pop.max_skew_secs == 0 or pop.max_skew_secs > MAX_POP_SKEW_SECS) {
+                return self.deny(req.route, .pop_denied, origin_hash, verified.claims.capsule_id);
+            }
             caisson.capsule.verifyPop(
                 &out_pay,
                 &out_hdr.capsule_id,
@@ -437,32 +511,20 @@ pub const CapabilityBroker = struct {
                 req.now_unix,
                 pop.max_skew_secs,
             ) catch {
-                self.denied_requests += 1;
-                self.assertInvariants();
-                return .{
-                    .ordinal = 0,
-                    .route = req.route,
-                    .verdict = .pop_denied,
-                    .origin_session_hash = origin_hash,
-                    .capsule_id = verified.claims.capsule_id,
-                    .sink_effect_count = self.sink_count,
-                    .secret_bytes_exposed = 0,
-                };
+                return self.deny(req.route, .pop_denied, origin_hash, verified.claims.capsule_id);
             };
+            if (self.hasSeenPopNonce(out_hdr.capsule_id, pop.nonce) or self.pop_nonce_count >= MAX_POP_NONCES) {
+                return self.deny(req.route, .pop_replayed, origin_hash, verified.claims.capsule_id);
+            }
+            validated_pop = pop;
         }
 
         if (self.sink_count >= MAX_RECEIPTS) {
-            self.denied_requests += 1;
-            self.assertInvariants();
-            return .{
-                .ordinal = 0,
-                .route = req.route,
-                .verdict = .receipt_log_full,
-                .origin_session_hash = origin_hash,
-                .capsule_id = verified.claims.capsule_id,
-                .sink_effect_count = self.sink_count,
-                .secret_bytes_exposed = 0,
-            };
+            return self.deny(req.route, .receipt_log_full, origin_hash, verified.claims.capsule_id);
+        }
+
+        if (validated_pop) |pop| {
+            std.debug.assert(self.recordPopNonce(out_hdr.capsule_id, pop.nonce, pop.timestamp_unix));
         }
 
         var commitment: [SINK_DIGEST_LEN]u8 = undefined;
@@ -496,6 +558,15 @@ pub const CapabilityBroker = struct {
         };
     }
 };
+
+fn isValidStrictPath(path: []const u8) bool {
+    if (path.len == 0 or path.len > MAX_PATH_LEN or path[0] != '/') return false;
+    for (path) |ch| {
+        if (ch <= 0x20 or ch >= 0x7f or ch == '\\' or ch == '?' or ch == '#') return false;
+    }
+    if (std.mem.indexOf(u8, path, "..") != null) return false;
+    return true;
+}
 
 fn headerHasTag(hdr: *const caisson.capsule.CapsuleHeader, expected_tag: []const u8) bool {
     var tag_buf: [caisson.revocation.MAX_CLASS_TAGS][]const u8 = undefined;
@@ -580,6 +651,8 @@ pub const DemoReport = struct {
     revoked_verdict: []const u8,
     pop_export_verdict: []const u8,
     pop_export_receipt: u64,
+    pop_replay_verdict: []const u8,
+    epoch_bump_verdict: []const u8,
     sink_effect_count: u64,
     denied_requests: u64,
     secret_bytes_exposed: usize,
@@ -762,6 +835,50 @@ pub fn runSyntheticDemo() !DemoReport {
         },
     });
 
+    const pop_replay_receipt = export_broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "reading-room.local",
+        .path = "/fixtures/export",
+        .runner_id = "worker-export-1",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1_700_000_101,
+        .pop = .{
+            .timestamp_unix = 1_700_000_100,
+            .nonce = pop_nonce,
+            .signature = pop_sig.toBytes(),
+        },
+    });
+
+    _ = export_broker.bumpMinEpoch();
+    const pop_nonce_2: [caisson.capsule.POP_NONCE_LEN]u8 = @splat(0x9a);
+    caisson.capsule.computePopDigest(
+        &export_id,
+        "POST",
+        "reading-room.local",
+        "/fixtures/export",
+        1_700_000_102,
+        &pop_nonce_2,
+        &pop_digest,
+    );
+    const pop_sig_2 = try pop_kp.sign(&pop_digest, null);
+    const epoch_bump_receipt = export_broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "reading-room.local",
+        .path = "/fixtures/export",
+        .runner_id = "worker-export-1",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1_700_000_102,
+        .pop = .{
+            .timestamp_unix = 1_700_000_102,
+            .nonce = pop_nonce_2,
+            .signature = pop_sig_2.toBytes(),
+        },
+    });
+
     return .{
         .caisson_version = caisson.versionSlice(),
         .read_verdict = read_receipt.verdict.name(),
@@ -771,13 +888,18 @@ pub fn runSyntheticDemo() !DemoReport {
         .revoked_verdict = revoked_receipt.verdict.name(),
         .pop_export_verdict = pop_export_receipt.verdict.name(),
         .pop_export_receipt = pop_export_receipt.ordinal,
+        .pop_replay_verdict = pop_replay_receipt.verdict.name(),
+        .epoch_bump_verdict = epoch_bump_receipt.verdict.name(),
         .sink_effect_count = broker.sink_count,
         .denied_requests = broker.denied_requests,
-        .secret_bytes_exposed = read_receipt.secret_bytes_exposed + pop_export_receipt.secret_bytes_exposed,
+        .secret_bytes_exposed = read_receipt.secret_bytes_exposed +
+            pop_export_receipt.secret_bytes_exposed +
+            pop_replay_receipt.secret_bytes_exposed +
+            epoch_bump_receipt.secret_bytes_exposed,
     };
 }
 
-test "synthetic Caisson capability boundary enforces value-blindness, origin/session separation, PoP, and revocation" {
+test "synthetic Caisson capability boundary enforces value-blindness, origin/session separation, PoP, replay protection, and revocation" {
     const report = try runSyntheticDemo();
     try std.testing.expectEqualStrings("0.5.0", report.caisson_version);
     try std.testing.expectEqualStrings("allowed", report.read_verdict);
@@ -787,6 +909,8 @@ test "synthetic Caisson capability boundary enforces value-blindness, origin/ses
     try std.testing.expectEqualStrings("capsule-revoked", report.revoked_verdict);
     try std.testing.expectEqualStrings("allowed", report.pop_export_verdict);
     try std.testing.expectEqual(@as(u64, 1), report.pop_export_receipt);
+    try std.testing.expectEqualStrings("pop-replayed", report.pop_replay_verdict);
+    try std.testing.expectEqualStrings("capsule-revoked", report.epoch_bump_verdict);
     try std.testing.expectEqual(@as(u64, 1), report.sink_effect_count);
     try std.testing.expectEqual(@as(u64, 3), report.denied_requests);
     try std.testing.expectEqual(@as(usize, 0), report.secret_bytes_exposed);
@@ -891,6 +1015,278 @@ test "missing PoP, tampered capsule, and path traversal fail closed with zero si
     });
     try std.testing.expectEqual(Verdict.handle_rejected, traversal_res.verdict);
     try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
+
+    const query_confusion = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "vault.local",
+        .path = "/api/notes?admin=1",
+        .runner_id = "worker-vault",
+        .handle = handle,
+        .capsule_wire = wire,
+        .now_unix = 1500,
+    });
+    try std.testing.expectEqual(Verdict.handle_rejected, query_confusion.verdict);
+    try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
+}
+
+test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker, and scoped revocations fail closed" {
+    const mac_key: [HANDLE_KEY_LEN]u8 = @splat(0x19);
+    const broker_sk: [caisson.hpke.XWing.SECRET_KEY_LEN]u8 = @splat(0x2a);
+    const other_sk: [caisson.hpke.XWing.SECRET_KEY_LEN]u8 = @splat(0x2b);
+    var broker = try CapabilityBroker.initDeterministic(
+        &mac_key,
+        &broker_sk,
+        CapabilityBroker.routeBit(.read_summary) | CapabilityBroker.routeBit(.export_note),
+    );
+    defer broker.deinit();
+
+    var other_broker = try CapabilityBroker.initDeterministic(
+        &mac_key,
+        &other_sk,
+        CapabilityBroker.routeBit(.read_summary) | CapabilityBroker.routeBit(.export_note),
+    );
+    defer other_broker.deinit();
+
+    const origin_a: OriginSession = .{ .origin = "alpha.local", .session_id = 10, .document_generation = 1 };
+    const origin_b: OriginSession = .{ .origin = "beta.local", .session_id = 20, .document_generation = 1 };
+    const pop_kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@splat(0x51)) catch unreachable;
+
+    const no_pop_id: caisson.revocation.CapsuleId = @splat(0xd1);
+    var no_pop_wire_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    const no_pop_wire = try sealSyntheticCapsule(
+        &broker.broker_pk,
+        origin_a,
+        .export_note,
+        "alpha.local",
+        "/export",
+        "worker-a",
+        no_pop_id,
+        1000,
+        2000,
+        1,
+        "synthetic-export-no-pop",
+        null,
+        0x41,
+        &no_pop_wire_buf,
+    );
+    var no_pop_handle_buf: [HANDLE_MAX_LEN]u8 = undefined;
+    const no_pop_handle = try broker.mintHandle(
+        origin_a,
+        .export_note,
+        "alpha.local",
+        "/export",
+        "worker-a",
+        no_pop_id,
+        1000,
+        2000,
+        1,
+        &no_pop_handle_buf,
+    );
+    const denied_no_pop = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "alpha.local",
+        .path = "/export",
+        .runner_id = "worker-a",
+        .handle = no_pop_handle,
+        .capsule_wire = no_pop_wire,
+        .now_unix = 1200,
+    });
+    try std.testing.expectEqual(Verdict.pop_denied, denied_no_pop.verdict);
+    try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
+
+    const export_id: caisson.revocation.CapsuleId = @splat(0xd2);
+    var export_wire_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    const export_wire = try sealSyntheticCapsule(
+        &broker.broker_pk,
+        origin_a,
+        .export_note,
+        "alpha.local",
+        "/export",
+        "worker-a",
+        export_id,
+        1000,
+        2000,
+        1,
+        "synthetic-export-pop",
+        pop_kp.public_key.toBytes(),
+        0x42,
+        &export_wire_buf,
+    );
+    var export_handle_buf: [HANDLE_MAX_LEN]u8 = undefined;
+    const export_handle = try broker.mintHandle(
+        origin_a,
+        .export_note,
+        "alpha.local",
+        "/export",
+        "worker-a",
+        export_id,
+        1000,
+        2000,
+        1,
+        &export_handle_buf,
+    );
+
+    const nonce1: [caisson.capsule.POP_NONCE_LEN]u8 = @splat(0xa1);
+    var digest: [32]u8 = undefined;
+    caisson.capsule.computePopDigest(&export_id, "POST", "alpha.local", "/export", 1200, &nonce1, &digest);
+    const sig1 = try pop_kp.sign(&digest, null);
+
+    const huge_skew = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "alpha.local",
+        .path = "/export",
+        .runner_id = "worker-a",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1200,
+        .pop = .{
+            .timestamp_unix = 1200,
+            .nonce = nonce1,
+            .signature = sig1.toBytes(),
+            .max_skew_secs = MAX_POP_SKEW_SECS + 1,
+        },
+    });
+    try std.testing.expectEqual(Verdict.pop_denied, huge_skew.verdict);
+    try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
+
+    const ok1 = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "alpha.local",
+        .path = "/export",
+        .runner_id = "worker-a",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1200,
+        .pop = .{
+            .timestamp_unix = 1200,
+            .nonce = nonce1,
+            .signature = sig1.toBytes(),
+        },
+    });
+    try std.testing.expectEqual(Verdict.allowed, ok1.verdict);
+    try std.testing.expectEqual(@as(u64, 1), broker.sink_count);
+
+    const replay1 = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "alpha.local",
+        .path = "/export",
+        .runner_id = "worker-a",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1201,
+        .pop = .{
+            .timestamp_unix = 1200,
+            .nonce = nonce1,
+            .signature = sig1.toBytes(),
+        },
+    });
+    try std.testing.expectEqual(Verdict.pop_replayed, replay1.verdict);
+    try std.testing.expectEqual(@as(u64, 1), broker.sink_count);
+
+    const nonce2: [caisson.capsule.POP_NONCE_LEN]u8 = @splat(0xa2);
+    caisson.capsule.computePopDigest(&export_id, "POST", "alpha.local", "/export", 1202, &nonce2, &digest);
+    const sig2 = try pop_kp.sign(&digest, null);
+    const ok2 = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "alpha.local",
+        .path = "/export",
+        .runner_id = "worker-a",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1202,
+        .pop = .{
+            .timestamp_unix = 1202,
+            .nonce = nonce2,
+            .signature = sig2.toBytes(),
+        },
+    });
+    try std.testing.expectEqual(Verdict.allowed, ok2.verdict);
+    try std.testing.expectEqual(@as(u64, 2), broker.sink_count);
+
+    const wrong_broker_res = other_broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "alpha.local",
+        .path = "/export",
+        .runner_id = "worker-a",
+        .handle = export_handle,
+        .capsule_wire = export_wire,
+        .now_unix = 1202,
+        .pop = .{
+            .timestamp_unix = 1202,
+            .nonce = nonce2,
+            .signature = sig2.toBytes(),
+        },
+    });
+    try std.testing.expectEqual(Verdict.capsule_tampered, wrong_broker_res.verdict);
+    try std.testing.expectEqual(@as(u64, 0), other_broker.sink_count);
+
+    const read_a_id: caisson.revocation.CapsuleId = @splat(0xd3);
+    const read_b_id: caisson.revocation.CapsuleId = @splat(0xd4);
+    var wire_a_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    var wire_b_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    const wire_a = try sealSyntheticCapsule(&broker.broker_pk, origin_a, .read_summary, "alpha.local", "/sum", "worker-a", read_a_id, 1000, 2000, 1, "synthetic-a", null, 0x43, &wire_a_buf);
+    const wire_b = try sealSyntheticCapsule(&broker.broker_pk, origin_b, .read_summary, "beta.local", "/sum", "worker-b", read_b_id, 1000, 2000, 1, "synthetic-b", null, 0x44, &wire_b_buf);
+    var handle_a_buf: [HANDLE_MAX_LEN]u8 = undefined;
+    var handle_b_buf: [HANDLE_MAX_LEN]u8 = undefined;
+    const handle_a = try broker.mintHandle(origin_a, .read_summary, "alpha.local", "/sum", "worker-a", read_a_id, 1000, 2000, 1, &handle_a_buf);
+    const handle_b = try broker.mintHandle(origin_b, .read_summary, "beta.local", "/sum", "worker-b", read_b_id, 1000, 2000, 1, &handle_b_buf);
+
+    try broker.revokeOriginSession(origin_a, 0);
+    const revoked_a = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .read_summary,
+        .host = "alpha.local",
+        .path = "/sum",
+        .runner_id = "worker-a",
+        .handle = handle_a,
+        .capsule_wire = wire_a,
+        .now_unix = 1205,
+    });
+    try std.testing.expectEqual(Verdict.capsule_revoked, revoked_a.verdict);
+
+    const unaffected_b = broker.invoke(.{
+        .origin_session = origin_b,
+        .route = .read_summary,
+        .host = "beta.local",
+        .path = "/sum",
+        .runner_id = "worker-b",
+        .handle = handle_b,
+        .capsule_wire = wire_b,
+        .now_unix = 1205,
+    });
+    try std.testing.expectEqual(Verdict.allowed, unaffected_b.verdict);
+
+    try broker.revokeRunner("worker-b", 0);
+    const revoked_runner_b = broker.invoke(.{
+        .origin_session = origin_b,
+        .route = .read_summary,
+        .host = "beta.local",
+        .path = "/sum",
+        .runner_id = "worker-b",
+        .handle = handle_b,
+        .capsule_wire = wire_b,
+        .now_unix = 1206,
+    });
+    try std.testing.expectEqual(Verdict.capsule_revoked, revoked_runner_b.verdict);
+
+    const zero_clock = broker.invoke(.{
+        .origin_session = origin_b,
+        .route = .read_summary,
+        .host = "beta.local",
+        .path = "/sum",
+        .runner_id = "worker-b",
+        .handle = handle_b,
+        .capsule_wire = wire_b,
+        .now_unix = 0,
+    });
+    try std.testing.expectEqual(Verdict.capsule_expired, zero_clock.verdict);
 }
 
 test "seeded DST adversarial driver preserves fail-closed broker invariants" {
@@ -943,9 +1339,9 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
         &handle_buf,
     );
 
-    for (0..120) |_| {
+    for (0..200) |_| {
         const before_sink = broker.sink_count;
-        const op = rng.uintLessThan(u8, 6);
+        const op = rng.uintLessThan(u8, 8);
         switch (op) {
             0 => {
                 const r = broker.invoke(.{
@@ -1025,6 +1421,34 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
                     .now_unix = 250,
                 });
                 try std.testing.expectEqual(Verdict.invalid_origin, r.verdict);
+                try std.testing.expectEqual(before_sink, broker.sink_count);
+            },
+            5 => {
+                const r = broker.invoke(.{
+                    .origin_session = good_origin,
+                    .route = .read_summary,
+                    .host = "evil.local",
+                    .path = "/items",
+                    .runner_id = "worker-dst",
+                    .handle = handle,
+                    .capsule_wire = wire,
+                    .now_unix = 250,
+                });
+                try std.testing.expectEqual(Verdict.scope_denied, r.verdict);
+                try std.testing.expectEqual(before_sink, broker.sink_count);
+            },
+            6 => {
+                const r = broker.invoke(.{
+                    .origin_session = good_origin,
+                    .route = .read_summary,
+                    .host = "dst.local",
+                    .path = "/items/../secret",
+                    .runner_id = "worker-dst",
+                    .handle = handle,
+                    .capsule_wire = wire,
+                    .now_unix = 250,
+                });
+                try std.testing.expectEqual(Verdict.handle_rejected, r.verdict);
                 try std.testing.expectEqual(before_sink, broker.sink_count);
             },
             else => {

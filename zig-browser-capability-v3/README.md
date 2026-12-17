@@ -11,12 +11,14 @@ only (zero live credentials, zero network I/O):
 2. **Value-blind Caisson action capsule boundary (`src/boundary.zig`)**: Pins
    the real `caisson` 0.5.0 Zig package (`capability_handle`, `capsule`,
    `revocation`, `hpke`, `wipe`). Requests carry typed origin/session/generation
-   identities and MAC-authenticated `csn_cap_v1.` handles. The broker verifies
-   the handle, checks pre-unseal revocations, unseals the synthetic X-Wing
-   (`ML-KEM-768 + X25519`) Action Capsule into a stack-local buffer wiped on
-   exit, enforces host/method/path/PoP caveats, and records only a value-blind
-   receipt ordinal. Denied requests produce zero sink side effects, and no
-   secret bytes ever appear in receipts or serialized output.
+   identities and MAC-authenticated `csn_cap_v1.` handles. The broker enforces
+   same-origin host binding, strict path hygiene, pre-unseal revocations
+   (capsule, session-tag, runner, and global `min_epoch` floor), post-quantum
+   X-Wing (`ML-KEM-768 + X25519`) Action Capsule unseal into a stack-local
+   buffer wiped on exit, mandatory Ed25519 PoP with capped skew
+   (`MAX_POP_SKEW_SECS = 300`) and bounded replay protection (`MAX_POP_NONCES = 64`),
+   and value-blind receipt ordinals. Denied requests produce zero sink side
+   effects, and no secret bytes ever appear in receipts or serialized output.
 
 Keep beside `zig-browser-live-form` and `zig-headless`. Requires Python 3.10+
 and Zig 0.17.1; set `ZIG` to an absolute compiler path if needed.

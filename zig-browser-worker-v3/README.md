@@ -21,12 +21,15 @@ python3 -B controller.py demo
    `RLIMIT_CORE`, `RLIMIT_FSIZE`), wall-clock deadlines, and `SIGKILL`/`SIGSTOP`
    fault injection. Commits only after validated data, terminal marker, EOF,
    and clean worker exit.
-2. **Origin/session separation & bounded work kernel (`src/isolation.zig`)**:
-   Maps each `(origin, session_id)` to a dedicated statically-allocated worker
-   slot (`MAX_WORKERS = 16`). Enforces explicit work budgets (`max_bytes`,
-   `max_nodes`, `max_steps`, `max_wall_ms`), monotonic generation commits,
-   unique action handles, global capability epoch invalidation, and atomic
-   rollback on every fault or rejection. Holds zero credential values and
+2. **Origin/session separation, cancellation & bounded cleanup (`src/isolation.zig`)**:
+   Maps each normalized `(origin, session_id)` to a dedicated statically-allocated
+   worker slot (`MAX_WORKERS = 16`) with two-phase bounded work (`beginWork` /
+   `commit`), explicit per-slot budgets (`max_bytes`, `max_nodes`, `max_steps`,
+   `max_wall_ms`) and supervisor-wide in-flight byte cap
+   (`MAX_TOTAL_IN_FLIGHT_BYTES`), targeted `cancelWork` / `revokeOrigin` /
+   `revokeSession` / `bumpGlobalEpoch` invalidation with immediate reservation
+   release and late-commit rejection, and deterministic slot scrubbing/reclamation
+   (`reclaimSlot` / `reclaimAllInactive`). Holds zero credential values and
    compiles cleanly for `aarch64-freestanding`.
 
 This is a loopback-free local fixture and process/isolation boundary, not a

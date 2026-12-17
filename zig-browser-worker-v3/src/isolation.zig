@@ -4,6 +4,7 @@ pub const MAX_WORKERS: usize = 16;
 pub const MAX_ORIGIN_LEN: usize = 128;
 pub const MAX_NODES: usize = 128;
 pub const MAX_BYTES: usize = 8192;
+pub const MAX_TOTAL_IN_FLIGHT_BYTES: u32 = MAX_BYTES * 4;
 pub const MAX_STEPS: u32 = 4096;
 pub const MAX_WALL_MS: u32 = 2000;
 pub const DIGEST_LEN: usize = 16;
@@ -14,9 +15,14 @@ pub const Error = error{
     InvalidBudget,
     WorkerTableFull,
     WorkerNotFound,
+    WorkerBusy,
+    WorkerCancelled,
+    WorkerExhausted,
+    SlotInUse,
     OriginSessionMismatch,
     EpochStale,
     BudgetExceeded,
+    GlobalBudgetExceeded,
     InvalidFrame,
     StaleGeneration,
     DuplicateActionHandle,
@@ -76,10 +82,22 @@ pub const FaultKind = enum(u8) {
     budget_overrun = 4,
 };
 
+pub const CancelReason = enum(u8) {
+    user_navigation = 1,
+    origin_switch = 2,
+    deadline_exceeded = 3,
+    budget_exhausted = 4,
+    epoch_revoked = 5,
+    supervisor_shutdown = 6,
+};
+
 pub const WorkerState = enum(u8) {
     empty = 0,
     ready = 1,
-    terminated = 2,
+    running = 2,
+    cancelled = 3,
+    exhausted = 4,
+    terminated = 5,
 };
 
 pub const CommittedFrame = struct {
@@ -96,10 +114,15 @@ pub const WorkerSlot = struct {
     session_id: u64 = 0,
     capability_epoch: u64 = 0,
     budget: WorkBudget = .{},
+    in_flight_bytes: u32 = 0,
+    active_task_id: u64 = 0,
+    last_cancel_reason: ?CancelReason = null,
     committed: CommittedFrame = .{},
     commits_total: u64 = 0,
     rejects_total: u64 = 0,
     terminations_total: u64 = 0,
+    cancellations_total: u64 = 0,
+    exhaustions_total: u64 = 0,
 
     pub fn originSlice(self: *const WorkerSlot) []const u8 {
         return self.origin_buf[0..@min(@as(usize, self.origin_len), MAX_ORIGIN_LEN)];
@@ -115,7 +138,11 @@ pub const WorkerSlot = struct {
         if (self.state == .empty) {
             std.debug.assert(self.origin_len == 0);
             std.debug.assert(self.session_id == 0);
+            std.debug.assert(self.in_flight_bytes == 0);
+            std.debug.assert(self.active_task_id == 0);
             std.debug.assert(self.committed.generation == 0);
+            for (self.origin_buf) |b| std.debug.assert(b == 0);
+            for (self.committed.frame_digest) |b| std.debug.assert(b == 0);
             return;
         }
         std.debug.assert(self.origin_len > 0);
@@ -123,21 +150,40 @@ pub const WorkerSlot = struct {
         std.debug.assert(self.capability_epoch > 0);
         std.debug.assert(self.committed.generation == self.commits_total);
         std.debug.assert(self.committed.action_count <= self.committed.node_count);
+        if (self.state == .running) {
+            std.debug.assert(self.in_flight_bytes > 0 and self.in_flight_bytes <= self.budget.max_bytes);
+            std.debug.assert(self.active_task_id > 0);
+        } else {
+            std.debug.assert(self.in_flight_bytes == 0);
+            std.debug.assert(self.active_task_id == 0);
+        }
     }
 };
 
 pub const WorkerSupervisor = struct {
     slots: [MAX_WORKERS]WorkerSlot = @splat(.{}),
     active_count: u8 = 0,
+    running_count: u8 = 0,
+    total_in_flight_bytes: u32 = 0,
     global_epoch: u64 = 1,
+    next_task_id: u64 = 1,
+    reclaimed_total: u64 = 0,
 
     pub fn assertInvariants(self: *const WorkerSupervisor) void {
         std.debug.assert(self.global_epoch > 0);
+        std.debug.assert(self.next_task_id > 0);
+        std.debug.assert(self.total_in_flight_bytes <= MAX_TOTAL_IN_FLIGHT_BYTES);
         var live: u8 = 0;
+        var running: u8 = 0;
+        var sum_bytes: u32 = 0;
         for (&self.slots, 0..) |*slot, i| {
             slot.assertInvariants();
             if (slot.state != .empty) {
                 live += 1;
+                if (slot.state == .running) {
+                    running += 1;
+                    sum_bytes += slot.in_flight_bytes;
+                }
                 for (self.slots[i + 1 ..]) |*other| {
                     if (other.state != .empty) {
                         std.debug.assert(!slot.matchesIdentity(other.originSlice(), other.session_id));
@@ -146,6 +192,19 @@ pub const WorkerSupervisor = struct {
             }
         }
         std.debug.assert(live == self.active_count);
+        std.debug.assert(running == self.running_count);
+        std.debug.assert(sum_bytes == self.total_in_flight_bytes);
+    }
+
+    fn releaseInFlight(self: *WorkerSupervisor, slot: *WorkerSlot) void {
+        if (slot.state == .running) {
+            std.debug.assert(self.running_count > 0);
+            std.debug.assert(self.total_in_flight_bytes >= slot.in_flight_bytes);
+            self.total_in_flight_bytes -= slot.in_flight_bytes;
+            self.running_count -= 1;
+            slot.in_flight_bytes = 0;
+            slot.active_task_id = 0;
+        }
     }
 
     pub fn spawn(
@@ -161,9 +220,11 @@ pub const WorkerSupervisor = struct {
 
         for (&self.slots, 0..) |*slot, idx| {
             if (slot.matchesIdentity(origin, session_id)) {
+                if (slot.state == .running) return error.WorkerBusy;
                 slot.state = .ready;
                 slot.capability_epoch = self.global_epoch;
                 slot.budget = budget;
+                slot.last_cancel_reason = null;
                 self.assertInvariants();
                 return @intCast(idx);
             }
@@ -189,9 +250,114 @@ pub const WorkerSupervisor = struct {
         return error.WorkerTableFull;
     }
 
+    pub fn beginWork(
+        self: *WorkerSupervisor,
+        slot_id: u8,
+        origin: []const u8,
+        session_id: u64,
+        capability_epoch: u64,
+        request_bytes: u32,
+    ) Error!u64 {
+        self.assertInvariants();
+        if (slot_id >= MAX_WORKERS or self.slots[slot_id].state == .empty) {
+            return error.WorkerNotFound;
+        }
+        const slot = &self.slots[slot_id];
+
+        if (!slot.matchesIdentity(origin, session_id)) {
+            slot.rejects_total += 1;
+            self.assertInvariants();
+            return error.OriginSessionMismatch;
+        }
+
+        switch (slot.state) {
+            .ready => {},
+            .running => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.WorkerBusy;
+            },
+            .cancelled => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.WorkerCancelled;
+            },
+            .exhausted => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.WorkerExhausted;
+            },
+            .terminated, .empty => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.EpochStale;
+            },
+        }
+
+        if (slot.capability_epoch < self.global_epoch or capability_epoch != self.global_epoch) {
+            slot.rejects_total += 1;
+            self.assertInvariants();
+            return error.EpochStale;
+        }
+
+        if (request_bytes == 0 or request_bytes > slot.budget.max_bytes) {
+            slot.state = .exhausted;
+            slot.last_cancel_reason = .budget_exhausted;
+            slot.exhaustions_total += 1;
+            slot.rejects_total += 1;
+            self.assertInvariants();
+            return error.BudgetExceeded;
+        }
+
+        if (self.total_in_flight_bytes + request_bytes > MAX_TOTAL_IN_FLIGHT_BYTES) {
+            slot.state = .exhausted;
+            slot.last_cancel_reason = .budget_exhausted;
+            slot.exhaustions_total += 1;
+            slot.rejects_total += 1;
+            self.assertInvariants();
+            return error.GlobalBudgetExceeded;
+        }
+
+        const task_id = self.next_task_id;
+        self.next_task_id += 1;
+        slot.state = .running;
+        slot.in_flight_bytes = request_bytes;
+        slot.active_task_id = task_id;
+        self.total_in_flight_bytes += request_bytes;
+        self.running_count += 1;
+        self.assertInvariants();
+        return task_id;
+    }
+
+    pub fn cancelWork(self: *WorkerSupervisor, slot_id: u8, reason: CancelReason) Error!void {
+        self.assertInvariants();
+        if (slot_id >= MAX_WORKERS or self.slots[slot_id].state == .empty) {
+            return error.WorkerNotFound;
+        }
+        const slot = &self.slots[slot_id];
+        self.releaseInFlight(slot);
+        slot.last_cancel_reason = reason;
+        if (reason == .budget_exhausted) {
+            slot.state = .exhausted;
+            slot.exhaustions_total += 1;
+        } else {
+            slot.state = .cancelled;
+        }
+        slot.cancellations_total += 1;
+        self.assertInvariants();
+    }
+
     pub fn bumpGlobalEpoch(self: *WorkerSupervisor) u64 {
         self.assertInvariants();
         self.global_epoch += 1;
+        for (&self.slots) |*slot| {
+            if (slot.state == .running) {
+                self.releaseInFlight(slot);
+                slot.state = .cancelled;
+                slot.last_cancel_reason = .epoch_revoked;
+                slot.cancellations_total += 1;
+            }
+        }
         self.assertInvariants();
         return self.global_epoch;
     }
@@ -201,9 +367,77 @@ pub const WorkerSupervisor = struct {
         if (slot_id >= MAX_WORKERS or self.slots[slot_id].state == .empty) {
             return error.WorkerNotFound;
         }
-        self.slots[slot_id].state = .terminated;
-        self.slots[slot_id].terminations_total += 1;
+        const slot = &self.slots[slot_id];
+        self.releaseInFlight(slot);
+        slot.state = .terminated;
+        slot.terminations_total += 1;
         self.assertInvariants();
+    }
+
+    pub fn revokeOrigin(self: *WorkerSupervisor, origin: []const u8) Error!u8 {
+        self.assertInvariants();
+        try validateOrigin(origin);
+        var affected: u8 = 0;
+        for (&self.slots) |*slot| {
+            if (slot.state != .empty and std.ascii.eqlIgnoreCase(slot.originSlice(), origin)) {
+                self.releaseInFlight(slot);
+                slot.state = .cancelled;
+                slot.last_cancel_reason = .origin_switch;
+                slot.cancellations_total += 1;
+                affected += 1;
+            }
+        }
+        self.assertInvariants();
+        return affected;
+    }
+
+    pub fn revokeSession(self: *WorkerSupervisor, session_id: u64) Error!u8 {
+        self.assertInvariants();
+        if (session_id == 0) return error.InvalidSession;
+        var affected: u8 = 0;
+        for (&self.slots) |*slot| {
+            if (slot.state != .empty and slot.session_id == session_id) {
+                self.releaseInFlight(slot);
+                slot.state = .cancelled;
+                slot.last_cancel_reason = .epoch_revoked;
+                slot.cancellations_total += 1;
+                affected += 1;
+            }
+        }
+        self.assertInvariants();
+        return affected;
+    }
+
+    pub fn reclaimSlot(self: *WorkerSupervisor, slot_id: u8) Error!void {
+        self.assertInvariants();
+        if (slot_id >= MAX_WORKERS or self.slots[slot_id].state == .empty) {
+            return error.WorkerNotFound;
+        }
+        const slot = &self.slots[slot_id];
+        if (slot.state == .ready or slot.state == .running) {
+            return error.SlotInUse;
+        }
+        slot.* = .{};
+        std.debug.assert(self.active_count > 0);
+        self.active_count -= 1;
+        self.reclaimed_total += 1;
+        self.assertInvariants();
+    }
+
+    pub fn reclaimAllInactive(self: *WorkerSupervisor) u8 {
+        self.assertInvariants();
+        var reclaimed: u8 = 0;
+        for (&self.slots) |*slot| {
+            if (slot.state == .terminated or slot.state == .cancelled or slot.state == .exhausted) {
+                slot.* = .{};
+                std.debug.assert(self.active_count > 0);
+                self.active_count -= 1;
+                self.reclaimed_total += 1;
+                reclaimed += 1;
+            }
+        }
+        self.assertInvariants();
+        return reclaimed;
     }
 
     pub fn commit(
@@ -224,42 +458,77 @@ pub const WorkerSupervisor = struct {
             return error.OriginSessionMismatch;
         }
 
-        if (slot.state != .ready or
-            slot.capability_epoch < self.global_epoch or
+        switch (slot.state) {
+            .ready, .running => {},
+            .cancelled => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.WorkerCancelled;
+            },
+            .exhausted => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.WorkerExhausted;
+            },
+            .terminated, .empty => {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.EpochStale;
+            },
+        }
+
+        if (slot.capability_epoch < self.global_epoch or
             candidate.capability_epoch != self.global_epoch)
         {
+            self.releaseInFlight(slot);
             slot.rejects_total += 1;
             self.assertInvariants();
             return error.EpochStale;
         }
 
         if (fault != .none) {
+            self.releaseInFlight(slot);
+            if (fault == .budget_overrun) {
+                slot.state = .exhausted;
+                slot.last_cancel_reason = .budget_exhausted;
+                slot.exhaustions_total += 1;
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.BudgetExceeded;
+            }
             slot.state = .terminated;
             slot.terminations_total += 1;
             slot.rejects_total += 1;
             self.assertInvariants();
-            return if (fault == .budget_overrun) error.BudgetExceeded else error.InvalidFrame;
+            return error.InvalidFrame;
         }
 
         if (candidate.usage.bytes > slot.budget.max_bytes or
             candidate.usage.nodes > slot.budget.max_nodes or
             candidate.usage.steps > slot.budget.max_steps or
-            candidate.usage.wall_ms > slot.budget.max_wall_ms)
+            candidate.usage.wall_ms > slot.budget.max_wall_ms or
+            candidate.nodes.len > candidate.usage.nodes)
         {
-            slot.state = .terminated;
-            slot.terminations_total += 1;
+            self.releaseInFlight(slot);
+            slot.state = .exhausted;
+            slot.last_cancel_reason = .budget_exhausted;
+            slot.exhaustions_total += 1;
             slot.rejects_total += 1;
             self.assertInvariants();
             return error.BudgetExceeded;
         }
 
         if (candidate.generation != slot.committed.generation + 1) {
+            self.releaseInFlight(slot);
+            slot.state = .ready;
             slot.rejects_total += 1;
             self.assertInvariants();
             return error.StaleGeneration;
         }
 
         const validated = validateNodes(candidate.nodes, slot.budget.max_nodes) catch |err| {
+            self.releaseInFlight(slot);
+            slot.state = .ready;
             slot.rejects_total += 1;
             self.assertInvariants();
             return err;
@@ -268,6 +537,8 @@ pub const WorkerSupervisor = struct {
         var digest: [DIGEST_LEN]u8 = undefined;
         computeFrameDigest(candidate, &digest);
 
+        self.releaseInFlight(slot);
+        slot.state = .ready;
         slot.committed = .{
             .generation = candidate.generation,
             .node_count = validated.node_count,
@@ -372,6 +643,8 @@ pub const DemoReport = struct {
     fault_preserved_generation: bool,
     budget_overrun_blocked: bool,
     epoch_bump_blocked_stale_worker: bool,
+    cancelled_late_commit_blocked: bool,
+    reclaimed_slots: u8,
     recovered_generation: u64,
 };
 
@@ -386,6 +659,7 @@ pub fn runSyntheticDemo() !DemoReport {
         .{ .kind = .button, .parent = 0, .action_handle = 1 },
     };
 
+    _ = try sup.beginWork(slot_a, "reading-room.local", 101, 1, 512);
     const committed_a1 = try sup.commit(slot_a, .{
         .origin = "reading-room.local",
         .session_id = 101,
@@ -439,11 +713,31 @@ pub fn runSyntheticDemo() !DemoReport {
     }
 
     _ = try sup.spawn("reading-room.local", 101, .{});
-    const recovered = try sup.commit(slot_a, .{
+    _ = try sup.beginWork(slot_a, "reading-room.local", 101, new_epoch, 512);
+    try sup.cancelWork(slot_a, .user_navigation);
+    var cancelled_blocked = false;
+    if (sup.commit(slot_a, .{
         .origin = "reading-room.local",
         .session_id = 101,
         .capability_epoch = new_epoch,
         .generation = 2,
+        .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
+        .nodes = &valid_nodes,
+    }, .none)) |_| {} else |err| {
+        cancelled_blocked = err == error.WorkerCancelled;
+    }
+
+    const temp_slot = try sup.spawn("ephemeral.local", 303, .{});
+    try sup.cancelWork(temp_slot, .budget_exhausted);
+    const reclaimed = sup.reclaimAllInactive();
+
+    const recovered_slot = try sup.spawn("reading-room.local", 101, .{});
+    _ = try sup.beginWork(recovered_slot, "reading-room.local", 101, new_epoch, 512);
+    const recovered = try sup.commit(recovered_slot, .{
+        .origin = "reading-room.local",
+        .session_id = 101,
+        .capability_epoch = new_epoch,
+        .generation = 1,
         .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
         .nodes = &valid_nodes,
     }, .none);
@@ -455,11 +749,13 @@ pub fn runSyntheticDemo() !DemoReport {
         .fault_preserved_generation = fault_preserved,
         .budget_overrun_blocked = budget_blocked,
         .epoch_bump_blocked_stale_worker = epoch_blocked,
+        .cancelled_late_commit_blocked = cancelled_blocked,
+        .reclaimed_slots = reclaimed,
         .recovered_generation = recovered.generation,
     };
 }
 
-test "synthetic worker supervisor enforces origin/session separation, budgets, epoch invalidation, and atomic rollback" {
+test "synthetic worker supervisor enforces origin/session separation, budgets, epoch invalidation, cancellation, and cleanup" {
     const report = try runSyntheticDemo();
     try std.testing.expectEqual(@as(u64, 1), report.slot_a_generation);
     try std.testing.expectEqual(@as(u64, 0), report.slot_b_generation);
@@ -467,10 +763,12 @@ test "synthetic worker supervisor enforces origin/session separation, budgets, e
     try std.testing.expect(report.fault_preserved_generation);
     try std.testing.expect(report.budget_overrun_blocked);
     try std.testing.expect(report.epoch_bump_blocked_stale_worker);
-    try std.testing.expectEqual(@as(u64, 2), report.recovered_generation);
+    try std.testing.expect(report.cancelled_late_commit_blocked);
+    try std.testing.expectEqual(@as(u8, 2), report.reclaimed_slots);
+    try std.testing.expectEqual(@as(u64, 1), report.recovered_generation);
 }
 
-test "duplicate action handles, invalid parent links, and stale generations fail closed without mutating committed frame" {
+test "duplicate action handles, invalid parent links, under-reported node usage, and stale generations fail closed" {
     var sup: WorkerSupervisor = .{};
     const slot = try sup.spawn("strict.local", 9, .{});
     const good_nodes = [_]FrameNode{
@@ -522,38 +820,178 @@ test "duplicate action handles, invalid parent links, and stale generations fail
         .nodes = &good_nodes,
     }, .none));
 
+    try std.testing.expectError(error.BudgetExceeded, sup.commit(slot, .{
+        .origin = "strict.local",
+        .session_id = 9,
+        .capability_epoch = 1,
+        .generation = 2,
+        .usage = .{ .bytes = 128, .nodes = 1, .steps = 10, .wall_ms = 5 },
+        .nodes = &good_nodes,
+    }, .none));
+
     const after = try sup.readCommitted(slot, "strict.local", 9);
     try std.testing.expectEqual(c1.generation, after.generation);
     try std.testing.expectEqualSlices(u8, &c1.frame_digest, &after.frame_digest);
 }
 
-test "seeded DST adversarial driver preserves worker isolation and atomic commit invariants" {
+test "cross-origin and cross-session isolation matrix enforces strict slot separation and targeted revocation" {
+    var sup: WorkerSupervisor = .{};
+    const a_s1 = try sup.spawn("Alpha.Local", 1, .{});
+    const a_s2 = try sup.spawn("alpha.local", 2, .{});
+    const b_s1 = try sup.spawn("beta.local", 1, .{});
+    try std.testing.expect(a_s1 != a_s2);
+    try std.testing.expect(a_s1 != b_s1);
+    try std.testing.expect(a_s2 != b_s1);
+
+    const same_slot = try sup.spawn("ALPHA.LOCAL", 1, .{});
+    try std.testing.expectEqual(a_s1, same_slot);
+
+    const nodes = [_]FrameNode{
+        .{ .kind = .root, .parent = null },
+        .{ .kind = .button, .parent = 0, .action_handle = 1 },
+    };
+
+    const ca1 = try sup.commit(a_s1, .{
+        .origin = "alpha.local",
+        .session_id = 1,
+        .capability_epoch = 1,
+        .generation = 1,
+        .usage = .{ .bytes = 200, .nodes = 2, .steps = 20, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none);
+    const ca2 = try sup.commit(a_s2, .{
+        .origin = "alpha.local",
+        .session_id = 2,
+        .capability_epoch = 1,
+        .generation = 1,
+        .usage = .{ .bytes = 200, .nodes = 2, .steps = 20, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none);
+    const cb1 = try sup.commit(b_s1, .{
+        .origin = "beta.local",
+        .session_id = 1,
+        .capability_epoch = 1,
+        .generation = 1,
+        .usage = .{ .bytes = 200, .nodes = 2, .steps = 20, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none);
+
+    try std.testing.expect(!std.mem.eql(u8, &ca1.frame_digest, &ca2.frame_digest));
+    try std.testing.expect(!std.mem.eql(u8, &ca1.frame_digest, &cb1.frame_digest));
+
+    try std.testing.expectError(error.OriginSessionMismatch, sup.beginWork(a_s1, "beta.local", 1, 1, 128));
+    try std.testing.expectError(error.OriginSessionMismatch, sup.beginWork(a_s1, "alpha.local", 2, 1, 128));
+    try std.testing.expectError(error.OriginSessionMismatch, sup.readCommitted(a_s1, "alpha.local", 2));
+    try std.testing.expectError(error.OriginSessionMismatch, sup.readCommitted(b_s1, "alpha.local", 1));
+
+    _ = try sup.beginWork(a_s1, "alpha.local", 1, 1, 1024);
+    _ = try sup.beginWork(a_s2, "alpha.local", 2, 1, 1024);
+    _ = try sup.beginWork(b_s1, "beta.local", 1, 1, 1024);
+    try std.testing.expectEqual(@as(u32, 3072), sup.total_in_flight_bytes);
+
+    const revoked_alpha = try sup.revokeOrigin("ALPHA.LOCAL");
+    try std.testing.expectEqual(@as(u8, 2), revoked_alpha);
+    try std.testing.expectEqual(@as(u32, 1024), sup.total_in_flight_bytes);
+    try std.testing.expectEqual(@as(u8, 1), sup.running_count);
+
+    try std.testing.expectError(error.WorkerCancelled, sup.commit(a_s1, .{
+        .origin = "alpha.local",
+        .session_id = 1,
+        .capability_epoch = 1,
+        .generation = 2,
+        .usage = .{ .bytes = 200, .nodes = 2, .steps = 20, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none));
+
+    const cb2 = try sup.commit(b_s1, .{
+        .origin = "beta.local",
+        .session_id = 1,
+        .capability_epoch = 1,
+        .generation = 2,
+        .usage = .{ .bytes = 200, .nodes = 2, .steps = 20, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none);
+    try std.testing.expectEqual(@as(u64, 2), cb2.generation);
+    try std.testing.expectEqual(@as(u32, 0), sup.total_in_flight_bytes);
+
+    _ = try sup.spawn("alpha.local", 1, .{});
+    const revoked_s1 = try sup.revokeSession(1);
+    try std.testing.expectEqual(@as(u8, 2), revoked_s1);
+    try std.testing.expectEqual(WorkerState.cancelled, sup.slots[b_s1].state);
+    try std.testing.expectEqual(WorkerState.cancelled, sup.slots[a_s1].state);
+    sup.assertInvariants();
+}
+
+test "bounded worker cancellation, global resource exhaustion, and slot reclamation leave zero leaked state" {
+    var sup: WorkerSupervisor = .{};
+    var slots: [MAX_WORKERS]u8 = undefined;
+    for (0..MAX_WORKERS) |i| {
+        var name_buf: [32]u8 = undefined;
+        const origin = std.fmt.bufPrint(&name_buf, "origin-{d}.local", .{i}) catch unreachable;
+        slots[i] = try sup.spawn(origin, @as(u64, i + 1), .{});
+    }
+    try std.testing.expectEqual(@as(u8, MAX_WORKERS), sup.active_count);
+    try std.testing.expectError(error.WorkerTableFull, sup.spawn("overflow.local", 999, .{}));
+
+    for (0..4) |i| {
+        var name_buf: [32]u8 = undefined;
+        const origin = std.fmt.bufPrint(&name_buf, "origin-{d}.local", .{i}) catch unreachable;
+        _ = try sup.beginWork(slots[i], origin, @as(u64, i + 1), 1, MAX_BYTES);
+    }
+    try std.testing.expectEqual(MAX_TOTAL_IN_FLIGHT_BYTES, sup.total_in_flight_bytes);
+    try std.testing.expectEqual(@as(u8, 4), sup.running_count);
+
+    try std.testing.expectError(error.GlobalBudgetExceeded, sup.beginWork(slots[4], "origin-4.local", 5, 1, 1));
+    try std.testing.expectEqual(WorkerState.exhausted, sup.slots[slots[4]].state);
+    try std.testing.expectError(error.SlotInUse, sup.reclaimSlot(slots[0]));
+
+    for (0..4) |i| {
+        try sup.cancelWork(slots[i], .deadline_exceeded);
+    }
+    try std.testing.expectEqual(@as(u32, 0), sup.total_in_flight_bytes);
+    try std.testing.expectEqual(@as(u8, 0), sup.running_count);
+
+    const reclaimed = sup.reclaimAllInactive();
+    try std.testing.expectEqual(@as(u8, 5), reclaimed);
+    try std.testing.expectEqual(@as(u8, MAX_WORKERS - 5), sup.active_count);
+
+    for (0..5) |i| {
+        try std.testing.expectEqual(WorkerState.empty, sup.slots[slots[i]].state);
+        try std.testing.expectError(error.WorkerNotFound, sup.readCommitted(slots[i], "origin-0.local", 1));
+    }
+
+    const fresh_slot = try sup.spawn("recovered.local", 1000, .{});
+    try std.testing.expect(fresh_slot < MAX_WORKERS);
+    _ = try sup.beginWork(fresh_slot, "recovered.local", 1000, 1, 1024);
+    try std.testing.expectEqual(@as(u32, 1024), sup.total_in_flight_bytes);
+    try sup.terminate(fresh_slot);
+    try std.testing.expectEqual(@as(u32, 0), sup.total_in_flight_bytes);
+    try sup.reclaimSlot(fresh_slot);
+    sup.assertInvariants();
+}
+
+test "seeded DST adversarial driver preserves worker isolation, cancellation, and exhaustion cleanup invariants" {
     var prng = std.Random.DefaultPrng.init(0xb20c_0701_dead_beef);
     const rng = prng.random();
 
     var sup: WorkerSupervisor = .{};
-    const origins = [_][]const u8{ "alpha.local", "beta.local", "gamma.local" };
+    const origins = [_][]const u8{ "alpha.local", "beta.local", "gamma.local", "delta.local" };
     const good_nodes = [_]FrameNode{
         .{ .kind = .root, .parent = null },
         .{ .kind = .button, .parent = 0, .action_handle = 1 },
     };
 
-    var slots: [3]u8 = undefined;
-    for (origins, 0..) |origin, i| {
-        slots[i] = try sup.spawn(origin, @as(u64, i + 1), .{});
-    }
-
-    for (0..250) |_| {
-        const idx = rng.uintLessThan(usize, 3);
-        const slot_id = slots[idx];
+    for (0..500) |_| {
+        const idx = rng.uintLessThan(usize, origins.len);
         const origin = origins[idx];
         const session_id: u64 = idx + 1;
-        const before = try sup.readCommitted(slot_id, origin, session_id);
-        const op = rng.uintLessThan(u8, 6);
+        const op = rng.uintLessThan(u8, 9);
 
         switch (op) {
             0 => {
-                _ = try sup.spawn(origin, session_id, .{});
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
+                _ = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 256) catch continue;
                 const c = try sup.commit(slot_id, .{
                     .origin = origin,
                     .session_id = session_id,
@@ -565,7 +1003,9 @@ test "seeded DST adversarial driver preserves worker isolation and atomic commit
                 try std.testing.expectEqual(before.generation + 1, c.generation);
             },
             1 => {
-                const other = origins[(idx + 1) % 3];
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
+                const other = origins[(idx + 1) % origins.len];
                 try std.testing.expectError(error.OriginSessionMismatch, sup.commit(slot_id, .{
                     .origin = other,
                     .session_id = session_id,
@@ -578,18 +1018,24 @@ test "seeded DST adversarial driver preserves worker isolation and atomic commit
                 try std.testing.expectEqual(before.generation, after.generation);
             },
             2 => {
-                _ = sup.commit(slot_id, .{
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
+                _ = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 512) catch continue;
+                try sup.cancelWork(slot_id, .deadline_exceeded);
+                try std.testing.expectError(error.WorkerCancelled, sup.commit(slot_id, .{
                     .origin = origin,
                     .session_id = session_id,
                     .capability_epoch = sup.global_epoch,
                     .generation = before.generation + 1,
                     .usage = .{ .bytes = 256, .nodes = 2, .steps = 32, .wall_ms = 8 },
                     .nodes = &good_nodes,
-                }, .terminated_after_reply) catch {};
+                }, .none));
                 const after = try sup.readCommitted(slot_id, origin, session_id);
                 try std.testing.expectEqual(before.generation, after.generation);
             },
             3 => {
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
                 _ = sup.commit(slot_id, .{
                     .origin = origin,
                     .session_id = session_id,
@@ -603,16 +1049,19 @@ test "seeded DST adversarial driver preserves worker isolation and atomic commit
             },
             4 => {
                 _ = sup.bumpGlobalEpoch();
-                try std.testing.expectError(error.EpochStale, sup.commit(slot_id, .{
-                    .origin = origin,
-                    .session_id = session_id,
-                    .capability_epoch = sup.global_epoch - 1,
-                    .generation = before.generation + 1,
-                    .usage = .{ .bytes = 256, .nodes = 2, .steps = 32, .wall_ms = 8 },
-                    .nodes = &good_nodes,
-                }, .none));
+            },
+            5 => {
+                _ = try sup.revokeOrigin(origin);
+            },
+            6 => {
+                _ = try sup.revokeSession(session_id);
+            },
+            7 => {
+                _ = sup.reclaimAllInactive();
             },
             else => {
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
                 try sup.terminate(slot_id);
                 const after = try sup.readCommitted(slot_id, origin, session_id);
                 try std.testing.expectEqual(before.generation, after.generation);
