@@ -27,6 +27,7 @@ pub fn build(b: *std.Build) void {
     core.addImport("intake", intake);
     core.addImport("vm", vm);
     core.addImport("events", events);
+    core.addAnonymousImport("parity_fixture", .{ .root_source_file = b.path("fixtures/parity.html") });
     const self_hosted = b.option(bool, "self-hosted-native", "Use Zig's self-hosted backend for native CLI and test builds") orelse false;
     const backend: ?bool = if (self_hosted) false else null;
     const cli = b.addExecutable(.{
@@ -42,12 +43,24 @@ pub fn build(b: *std.Build) void {
     });
     cli.root_module.addImport("page", core);
     b.installArtifact(cli);
+    const sinebar_dep = b.dependency("sinebar", .{ .target = target, .optimize = optimize });
+    const replay_mod = b.createModule(.{
+        .root_source_file = b.path("src/replay.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    replay_mod.addImport("page", core);
+    replay_mod.addImport("sinebar", sinebar_dep.module("sinebar"));
+    replay_mod.addAnonymousImport("parity_fixture", .{ .root_source_file = b.path("fixtures/parity.html") });
+    replay_mod.addAnonymousImport("confirm_fixture", .{ .root_source_file = b.path("fixtures/confirm.html") });
+    const replay_tests = b.addRunArtifact(b.addTest(.{ .root_module = replay_mod, .use_llvm = backend, .use_lld = backend }));
     const cli_tests = b.addSystemCommand(&.{ "python3", "-B", "test/test_cli.py" });
     cli_tests.addArtifactArg(cli);
     const native = b.addRunArtifact(b.addTest(.{ .root_module = core, .use_llvm = backend, .use_lld = backend }));
     const fmt = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build.zig") }, .check = true });
-    const audit = b.step("audit", "Run native and actual CLI tests");
+    const audit = b.step("audit", "Run native, Sinebar replay, and actual CLI tests");
     audit.dependOn(&fmt.step);
     audit.dependOn(&cli_tests.step);
     audit.dependOn(&native.step);
+    audit.dependOn(&replay_tests.step);
 }

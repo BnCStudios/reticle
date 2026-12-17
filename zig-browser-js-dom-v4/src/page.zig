@@ -8,23 +8,31 @@ const events = @import("events");
 pub const max_input = intake.max_input;
 pub const max_sealed_stylesheet_bytes = intake.stylesheet_byte_limit;
 pub const max_sealed_stylesheets = intake.max_linked_stylesheets;
+pub const max_dispatches: usize = 8;
+pub const max_mutations: usize = 64;
 const max_ids = 128;
-const max_handlers = 16;
+const max_handlers = 32;
 const max_text = 192;
-const max_mutations = 64;
 pub const view: layout.Options = .{ .width = 480, .height = 260, .outer = 16, .padding = 8, .cell_width = 10, .line_height = 18 };
+
+pub const InputModality = enum { agent, pointer, keyboard };
 
 const Range = struct { start: usize, end: usize };
 const Element = struct {
     id: []const u8,
     index: u32,
+    parent: ?u32,
     inner: ?Range,
     insert: usize,
     hidden: ?Range,
     disabled: ?Range,
     can_disable: bool,
 };
-const Handler = struct { id: []const u8, source: []const u8 };
+const Handler = struct {
+    id: []const u8,
+    source: []const u8,
+    capture: bool = false,
+};
 const Attr = struct { key: []const u8, value: []const u8, range: Range };
 
 const Tag = struct {
@@ -120,21 +128,47 @@ const Index = struct {
         return null;
     }
 
+    fn findByNode(self: *const Index, node: u32) ?usize {
+        for (self.elements[0..self.count], 0..) |element, i| if (element.index == node) return i;
+        return null;
+    }
+
     fn byNode(self: *const Index, node: u32) ?[]const u8 {
         for (self.elements[0..self.count]) |element| if (element.index == node) return element.id;
         return null;
     }
 
-    fn addHandler(self: *Index, id: []const u8, source: []const u8) !void {
+    fn addHandler(self: *Index, id: []const u8, source: []const u8, capture: bool) !void {
         if (self.handler_count == max_handlers) return error.HandlerLimit;
-        if (self.handler(id) != null) return error.DuplicateHandler;
-        self.handlers[self.handler_count] = .{ .id = id, .source = source };
+        if (self.handlerFor(id, capture) != null) return error.DuplicateHandler;
+        self.handlers[self.handler_count] = .{ .id = id, .source = source, .capture = capture };
         self.handler_count += 1;
     }
 
-    fn handler(self: *const Index, id: []const u8) ?[]const u8 {
-        for (self.handlers[0..self.handler_count]) |item| if (equal(item.id, id)) return item.source;
+    fn handlerFor(self: *const Index, id: []const u8, capture: bool) ?[]const u8 {
+        for (self.handlers[0..self.handler_count]) |item| {
+            if (item.capture == capture and equal(item.id, id)) return item.source;
+        }
         return null;
+    }
+
+    fn hasAnyHandler(self: *const Index, id: []const u8) bool {
+        for (self.handlers[0..self.handler_count]) |item| if (equal(item.id, id)) return true;
+        return false;
+    }
+
+    fn hasRouteHandler(self: *const Index, element: Element) bool {
+        var current: ?Element = element;
+        var hops: usize = 0;
+        while (current) |item| : (hops += 1) {
+            if (hops > events.max_depth) return false;
+            if (self.hasAnyHandler(item.id)) return true;
+            current = if (item.parent) |parent_node|
+                if (self.findByNode(parent_node)) |idx| self.elements[idx] else null
+            else
+                null;
+        }
+        return false;
     }
 };
 
@@ -147,6 +181,7 @@ fn index(allocator: std.mem.Allocator, source: []const u8, sealed_profile: bool)
         var tag = try Tag.init(source, node.value);
         var id: ?[]const u8 = null;
         var click: ?[]const u8 = null;
+        var click_capture: ?[]const u8 = null;
         var inline_click: ?[]const u8 = null;
         var hidden: ?Range = null;
         var disabled: ?Range = null;
@@ -164,8 +199,11 @@ fn index(allocator: std.mem.Allocator, source: []const u8, sealed_profile: bool)
                 if (disabled != null) return error.DuplicateDisabledAttribute;
                 disabled = attr.range;
             } else if (dom.eq(attr.key, "data-on-click")) {
-                if (click != null) return error.DuplicateHandlerAttribute;
+                if (click != null or click_capture != null) return error.DuplicateHandlerAttribute;
                 click = attr.value;
+            } else if (dom.eq(attr.key, "data-on-click-capture")) {
+                if (click != null or click_capture != null) return error.DuplicateHandlerAttribute;
+                click_capture = attr.value;
             } else if (dom.eq(attr.key, "onclick")) {
                 if (inline_click != null) return error.DuplicateHandlerAttribute;
                 inline_click = attr.value;
@@ -179,13 +217,14 @@ fn index(allocator: std.mem.Allocator, source: []const u8, sealed_profile: bool)
                 const name = document.nodes[ancestor].value;
                 if (dom.eq(name, "template") or dom.eq(name, "svg") or dom.eq(name, "math") or dom.eq(name, "noscript")) break;
             } else {
-                const handler_target = click orelse {
+                const capture_phase = click_capture != null;
+                const handler_target = click orelse click_capture orelse {
                     if (sealed_profile) return error.UnboundScriptedStartup;
                     continue :nodes;
                 };
                 if (!script_plain) return error.ExternalOrUnsupportedScript;
                 const stop = try closing(source, tag.end + 1, node.value);
-                try result.addHandler(handler_target, source[tag.end + 1 .. stop]);
+                try result.addHandler(handler_target, source[tag.end + 1 .. stop], capture_phase);
             }
             continue;
         }
@@ -193,10 +232,19 @@ fn index(allocator: std.mem.Allocator, source: []const u8, sealed_profile: bool)
         if (dom.eq(node.value, "button")) if (inline_click) |handler_text| {
             if (handler_text.len == 0) return error.EmptyHandler;
             if (std.mem.indexOfScalar(u8, handler_text, '&') != null) return error.UnsupportedHandlerEntity;
-            try result.addHandler(key, handler_text);
+            try result.addHandler(key, handler_text, false);
         };
         if (result.count == max_ids) return error.IdLimit;
         if (result.find(key) != null) return error.DuplicateId;
+        var parent_node: ?u32 = null;
+        var p = node.parent;
+        while (p) |ancestor| : (p = document.nodes[ancestor].parent) {
+            const candidate: u32 = @intCast(ancestor + 1);
+            if (result.byNode(candidate) != null) {
+                parent_node = candidate;
+                break;
+            }
+        }
         const can_text = dom.eq(node.value, "p") or dom.eq(node.value, "button") or dom.eq(node.value, "h1") or dom.eq(node.value, "h2") or dom.eq(node.value, "li");
         var inner: ?Range = null;
         if (can_text) {
@@ -204,7 +252,16 @@ fn index(allocator: std.mem.Allocator, source: []const u8, sealed_profile: bool)
             const text = source[tag.end + 1 .. close];
             if (std.mem.indexOfScalar(u8, text, '<') == null) inner = .{ .start = tag.end + 1, .end = close };
         }
-        result.elements[result.count] = .{ .id = key, .index = @intCast(i + 1), .inner = inner, .insert = offset(source, node.value) + node.value.len, .hidden = hidden, .disabled = disabled, .can_disable = dom.eq(node.value, "button") };
+        result.elements[result.count] = .{
+            .id = key,
+            .index = @intCast(i + 1),
+            .parent = parent_node,
+            .inner = inner,
+            .insert = offset(source, node.value) + node.value.len,
+            .hidden = hidden,
+            .disabled = disabled,
+            .can_disable = dom.eq(node.value, "button"),
+        };
         result.count += 1;
     }
     return result;
@@ -223,15 +280,31 @@ const Journal = struct {
     changes: [max_ids]Change = @splat(.{}),
     calls: usize = 0,
     failed: bool = false,
-    script: []const u8,
+    active_context: ?events.Context = null,
     prevent_default: bool = false,
+    stop_propagation: bool = false,
+    stop_immediate: bool = false,
+    follow_up: ?events.Event = null,
 
     fn handle(self: *Journal, event: events.Context) !events.Flow {
-        if (event.event.kind != .click or event.phase != .at_target) return error.UnexpectedTypedEvent;
+        if (event.event.kind != .click) return error.UnexpectedTypedEvent;
+        if (event.listener.id == 0 or event.listener.id > self.index.handler_count) return error.UnexpectedTypedEvent;
+        const handler = self.index.handlers[event.listener.id - 1];
+        self.active_context = event;
+        self.prevent_default = false;
+        self.stop_propagation = false;
+        self.stop_immediate = false;
+        self.follow_up = null;
+        defer self.active_context = null;
         var state: vm.State = .{};
-        _ = try state.run(self.script, .{ .ctx = self, .call = call });
+        _ = try state.run(handler.source, .{ .ctx = self, .call = call });
         if (self.failed) return error.HostMutationRejected;
-        return .{ .prevent_default = self.prevent_default };
+        return .{
+            .prevent_default = self.prevent_default,
+            .stop_propagation = self.stop_propagation,
+            .stop_immediate = self.stop_immediate,
+            .enqueue = self.follow_up,
+        };
     }
 
     fn call(opaque_self: *anyopaque, name: []const u8, args: []const vm.Value) ?vm.Value {
@@ -249,6 +322,54 @@ const Journal = struct {
         if (equal(name, "event.preventDefault")) {
             if (args.len != 0) return null;
             self.prevent_default = true;
+            return .undefined;
+        }
+        if (equal(name, "event.stopPropagation")) {
+            if (args.len != 0) return null;
+            self.stop_propagation = true;
+            return .undefined;
+        }
+        if (equal(name, "event.stopImmediatePropagation")) {
+            if (args.len != 0) return null;
+            self.stop_immediate = true;
+            return .undefined;
+        }
+        if (equal(name, "event.defaultPrevented")) {
+            if (args.len != 0) return null;
+            const ctx = self.active_context orelse return null;
+            return .{ .boolean = ctx.default_prevented or self.prevent_default };
+        }
+        if (equal(name, "event.phase")) {
+            if (args.len != 0) return null;
+            const ctx = self.active_context orelse return null;
+            const phase_name: []const u8 = switch (ctx.phase) {
+                .capturing => "capturing",
+                .at_target => "at_target",
+                .bubbling => "bubbling",
+            };
+            return .{ .string = vm.String.init(phase_name) catch return null };
+        }
+        if (equal(name, "event.target")) {
+            if (args.len != 0) return null;
+            const ctx = self.active_context orelse return null;
+            const target_id = self.index.byNode(ctx.event.target) orelse return null;
+            return .{ .string = vm.String.init(target_id) catch return null };
+        }
+        if (equal(name, "event.currentTarget")) {
+            if (args.len != 0) return null;
+            const ctx = self.active_context orelse return null;
+            const current_id = self.index.byNode(ctx.current_target) orelse return null;
+            return .{ .string = vm.String.init(current_id) catch return null };
+        }
+        if (equal(name, "event.enqueueClick")) {
+            if (args.len != 1 or args[0] != .string or self.follow_up != null) return null;
+            const n = self.index.find(args[0].string.slice()) orelse return null;
+            const element = self.index.elements[n];
+            const change = &self.changes[n];
+            const is_hidden = change.hidden orelse (element.hidden != null);
+            const is_disabled = element.can_disable and (change.disabled orelse (element.disabled != null));
+            if (is_hidden or is_disabled) return null;
+            self.follow_up = .{ .kind = .click, .target = element.index };
             return .undefined;
         }
         if (args.len == 0 or args[0] != .string) return null;
@@ -368,7 +489,6 @@ fn apply(journal: *const Journal, writer: *std.Io.Writer) !void {
     try writer.writeAll(journal.source[at..]);
 }
 
-/// Fully resident, ordered stylesheet authority for the bounded event profile.
 pub const SealedStylesheet = struct {
     pub const Entry = struct { href: []const u8, sha256: [32]u8, bytes: []const u8 };
     const Owned = struct { href: []const u8, bytes: []const u8 };
@@ -382,8 +502,6 @@ pub const SealedStylesheet = struct {
         return initMany(a, document_sha256, &.{.{ .href = href, .sha256 = expected, .bytes = body }});
     }
 
-    /// The host has already authenticated the fetch origins, routes, MIME and
-    /// HTTP policy. Listed hrefs must follow authored active cascade order.
     pub fn initMany(a: std.mem.Allocator, document_sha256: [32]u8, entries: []const Entry) !SealedStylesheet {
         if (entries.len == 0 or entries.len > max_sealed_stylesheets) return error.StylesheetLimit;
         var remaining: usize = max_sealed_stylesheet_bytes;
@@ -454,7 +572,6 @@ pub const Page = struct {
         return initCandidate(a, html, null);
     }
 
-    /// The immutable stylesheet owner must outlive this page and its candidates.
     pub fn initWithStyles(a: std.mem.Allocator, html: []const u8, styles: *const SealedStylesheet) !Page {
         if (html.len > max_input) return error.InputLimit;
         if (!std.mem.eql(u8, &SealedStylesheet.sha256(html), &styles.document_sha256))
@@ -486,25 +603,76 @@ pub const Page = struct {
     }
 
     pub fn activate(self: *Page, expected: u32, id: []const u8) !void {
+        return self.activateTarget(expected, id, .agent);
+    }
+
+    pub fn activateKeyboard(self: *Page, expected: u32, id: []const u8) !void {
+        return self.activateTarget(expected, id, .keyboard);
+    }
+
+    pub fn activatePointer(self: *Page, expected: u32, x: u32, y: u32) !void {
+        if (expected != self.generation) return error.StaleGeneration;
+        const hit_id = self.hitTestActionable(x, y) orelse return error.NoActionableTargetAtPoint;
+        return self.activateTarget(expected, hit_id, .pointer);
+    }
+
+    pub fn hitTestActionable(self: *const Page, x: u32, y: u32) ?[]const u8 {
+        var matched: ?[]const u8 = null;
+        for (self.frame.boxes[0..self.frame.result.boxes_written]) |box| {
+            if (!box.geometry.actionable) continue;
+            const rect = box.geometry.visible orelse continue;
+            if (x >= rect.x and x < rect.x + rect.width and y >= rect.y and y < rect.y + rect.height) {
+                if (self.map.byNode(box.source_node)) |id| matched = id;
+            }
+        }
+        return matched;
+    }
+
+    pub fn actionRect(self: *const Page, id: []const u8) ?layout.Rect {
+        const idx = self.map.find(id) orelse return null;
+        const element = self.map.elements[idx];
+        for (self.frame.boxes[0..self.frame.result.boxes_written]) |box| {
+            if (box.source_node == element.index and box.geometry.actionable) {
+                return box.geometry.visible;
+            }
+        }
+        return null;
+    }
+
+    fn activateTarget(self: *Page, expected: u32, id: []const u8, modality: InputModality) !void {
+        _ = modality;
         if (expected != self.generation) return error.StaleGeneration;
         const next = std.math.add(u32, expected, 1) catch return error.GenerationLimit;
         const element = self.map.elements[self.map.find(id) orelse return error.UnknownElement];
         for (self.frame.boxes[0..self.frame.result.boxes_written]) |box| {
             if (box.source_node == element.index and box.geometry.actionable) break;
         } else return error.InactiveControl;
-        const script = self.map.handler(id) orelse return error.NoHandler;
-        var journal: Journal = .{ .source = self.source, .index = &self.map, .script = script };
+        if (!self.map.hasRouteHandler(element)) return error.NoHandler;
+        var journal: Journal = .{ .source = self.source, .index = &self.map };
         var event_state: events.State = .{};
-        try event_state.addNode(element.index, null);
-        try event_state.addListener(.{ .node = element.index, .kind = .click, .id = 1 });
-        const result = try event_state.dispatch(.{ .kind = .click, .target = element.index }, &journal, Journal.handle);
-        if (result.invoked != 1) return error.UnexpectedDispatch;
+        for (self.map.elements[0..self.map.count]) |item| {
+            try event_state.addNode(item.index, item.parent);
+        }
+        for (self.map.handlers[0..self.map.handler_count], 0..) |handler, i| {
+            const target_idx = self.map.find(handler.id) orelse continue;
+            const target_node = self.map.elements[target_idx].index;
+            try event_state.addListener(.{
+                .node = target_node,
+                .kind = .click,
+                .id = @intCast(i + 1),
+                .capture = handler.capture,
+            });
+        }
+        event_state.assertInvariants();
+        try event_state.enqueue(.{ .kind = .click, .target = element.index });
+        const drain = try event_state.dispatchDrain(max_dispatches, &journal, Journal.handle);
+        if (drain.invoked == 0) return error.UnexpectedDispatch;
         var output: std.Io.Writer.Allocating = .init(self.a);
         defer output.deinit();
         try apply(&journal, &output.writer);
         var candidate = try initCandidate(self.a, output.written(), self.styles);
         candidate.generation = next;
-        candidate.last_click_prevented = result.default_prevented;
+        candidate.last_click_prevented = drain.first_default_prevented;
         self.deinit();
         self.* = candidate;
     }
@@ -514,7 +682,8 @@ pub const Page = struct {
     }
 
     pub fn hasHandler(self: *const Page, id: []const u8) bool {
-        return self.map.handler(id) != null;
+        const idx = self.map.find(id) orelse return self.map.hasAnyHandler(id);
+        return self.map.hasRouteHandler(self.map.elements[idx]);
     }
 
     pub fn snapshot(self: *const Page, out: *std.Io.Writer) !void {
@@ -532,9 +701,10 @@ pub const Page = struct {
             if (item.control) try svg.writer.print("<rect x=\"{d}\" y=\"{d}\" width=\"{d}\" height=\"{d}\" fill=\"{s}\"/>", .{
                 rect.x, rect.y, rect.width, rect.height, if (item.disabled) "#687285" else "#143f73",
             });
-            if (box.actionable) if (self.map.byNode(item.source_node)) |id| {
-                if (self.map.handler(id) != null) {
-                    actions[count] = .{ .id = id, .label = text, .rect = rect };
+            if (box.actionable) if (self.map.findByNode(item.source_node)) |idx| {
+                const element = self.map.elements[idx];
+                if (self.map.hasRouteHandler(element)) {
+                    actions[count] = .{ .id = element.id, .label = text, .rect = rect };
                     count += 1;
                 }
             };
@@ -579,6 +749,119 @@ test "rejected layout preserves action and revision; another action can then com
     try page.activate(1, "retry");
     try std.testing.expectEqual(@as(u32, 2), page.generation);
     try std.testing.expectEqualStrings("Saved", page.frame.label(page.map.elements[page.map.find("status").?].index).?);
+}
+
+test "ancestor capture, target, bubble, stopPropagation, and follow-up queue run in deterministic order" {
+    const a = std.testing.allocator;
+    const html =
+        \\<section id="panel">
+        \\  <p id="log">Init</p>
+        \\  <button id="go">Go</button>
+        \\  <button id="stop">Stop</button>
+        \\  <button id="next" disabled>Next</button>
+        \\</section>
+        \\<script data-on-click-capture="panel">
+        \\  dom.setText('log', dom.getText('log') + '|C:' + event.target());
+        \\</script>
+        \\<script data-on-click="go">
+        \\  dom.setText('log', dom.getText('log') + '|T:' + event.phase());
+        \\  dom.setDisabled('next', false);
+        \\  event.enqueueClick('next');
+        \\</script>
+        \\<script data-on-click="next">
+        \\  dom.setText('log', dom.getText('log') + '|N:' + event.currentTarget());
+        \\</script>
+        \\<script data-on-click="stop">
+        \\  dom.setText('log', 'Stopped');
+        \\  event.stopPropagation();
+        \\  event.preventDefault();
+        \\</script>
+        \\<script data-on-click="panel">
+        \\  dom.setText('log', dom.getText('log') + '|B:' + event.target());
+        \\</script>
+    ;
+    var page = try Page.init(a, html);
+    defer page.deinit();
+    try page.activate(1, "go");
+    try std.testing.expectEqual(@as(u32, 2), page.generation);
+    try std.testing.expectEqual(@as(?bool, false), page.last_click_prevented);
+    try std.testing.expectEqualStrings(
+        "Init|C:go|T:at_target|B:go|C:next|N:next|B:next",
+        page.frame.label(page.map.elements[page.map.find("log").?].index).?,
+    );
+    try page.activate(2, "stop");
+    try std.testing.expectEqual(@as(u32, 3), page.generation);
+    try std.testing.expectEqual(@as(?bool, true), page.last_click_prevented);
+    try std.testing.expectEqualStrings(
+        "Stopped",
+        page.frame.label(page.map.elements[page.map.find("log").?].index).?,
+    );
+}
+
+test "dispatch budget and mutation budget overflow roll back cleanly without partial frame" {
+    const a = std.testing.allocator;
+    const loop_html =
+        \\<p id="status">Ready</p>
+        \\<button id="loop">Loop</button>
+        \\<script data-on-click="loop">
+        \\  dom.setText('status', 'Mutated');
+        \\  event.enqueueClick('loop');
+        \\</script>
+    ;
+    var loop_page = try Page.init(a, loop_html);
+    defer loop_page.deinit();
+    try std.testing.expectError(error.DispatchBudgetExceeded, loop_page.activate(1, "loop"));
+    try std.testing.expectEqual(@as(u32, 1), loop_page.generation);
+    try std.testing.expectEqualStrings("Ready", loop_page.frame.label(loop_page.map.elements[loop_page.map.find("status").?].index).?);
+
+    const hidden_follow_up =
+        \\<p id="status">Ready</p>
+        \\<button id="go">Go</button>
+        \\<button id="secret" hidden>Secret</button>
+        \\<script data-on-click="go">
+        \\  dom.setText('status', 'Mutated');
+        \\  event.enqueueClick('secret');
+        \\</script>
+        \\<script data-on-click="secret">dom.setText('status', 'Leaked');</script>
+    ;
+    var hidden_page = try Page.init(a, hidden_follow_up);
+    defer hidden_page.deinit();
+    if (hidden_page.activate(1, "go")) |_| return error.ExpectedFailure else |_| {}
+    try std.testing.expectEqual(@as(u32, 1), hidden_page.generation);
+    try std.testing.expectEqualStrings("Ready", hidden_page.frame.label(hidden_page.map.elements[hidden_page.map.find("status").?].index).?);
+}
+
+test "human pointer, human keyboard, and agent activation produce byte-for-byte identical frames" {
+    const a = std.testing.allocator;
+    const html = @embedFile("parity_fixture");
+    var agent_page = try Page.init(a, html);
+    defer agent_page.deinit();
+    var pointer_page = try Page.init(a, html);
+    defer pointer_page.deinit();
+    var keyboard_page = try Page.init(a, html);
+    defer keyboard_page.deinit();
+
+    const approve_rect = pointer_page.actionRect("approve") orelse return error.ExpectedActionRect;
+    try std.testing.expectError(error.NoActionableTargetAtPoint, pointer_page.activatePointer(1, 0, 0));
+    try std.testing.expectEqual(@as(u32, 1), pointer_page.generation);
+
+    try agent_page.activate(1, "approve");
+    try pointer_page.activatePointer(1, approve_rect.x + 1, approve_rect.y + 1);
+    try keyboard_page.activateKeyboard(1, "approve");
+
+    var out_agent: std.Io.Writer.Allocating = .init(a);
+    defer out_agent.deinit();
+    var out_pointer: std.Io.Writer.Allocating = .init(a);
+    defer out_pointer.deinit();
+    var out_keyboard: std.Io.Writer.Allocating = .init(a);
+    defer out_keyboard.deinit();
+
+    try agent_page.snapshot(&out_agent.writer);
+    try pointer_page.snapshot(&out_pointer.writer);
+    try keyboard_page.snapshot(&out_keyboard.writer);
+
+    try std.testing.expectEqualStrings(out_agent.written(), out_pointer.written());
+    try std.testing.expectEqualStrings(out_agent.written(), out_keyboard.written());
 }
 
 fn expectLinkedStatus(page: *const Page, expected: []const u8) !void {

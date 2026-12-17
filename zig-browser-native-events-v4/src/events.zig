@@ -4,6 +4,7 @@ pub const max_nodes = 64;
 pub const max_depth = 16;
 pub const max_listeners = 128;
 pub const max_queued = 32;
+pub const max_drain_dispatches = max_queued;
 
 pub const NodeId = u32;
 pub const ListenerId = u32;
@@ -38,11 +39,19 @@ pub const Flow = struct {
     prevent_default: bool = false,
     stop_propagation: bool = false,
     stop_immediate: bool = false,
+    enqueue: ?Event = null,
 };
 pub const Result = struct {
     default_prevented: bool = false,
     propagation_stopped: bool = false,
     invoked: usize = 0,
+};
+pub const DrainResult = struct {
+    dispatched: usize = 0,
+    invoked: usize = 0,
+    first_default_prevented: bool = false,
+    any_default_prevented: bool = false,
+    any_propagation_stopped: bool = false,
 };
 const Node = struct { id: NodeId, parent: ?NodeId, depth: usize };
 
@@ -59,7 +68,31 @@ pub const State = struct {
         return null;
     }
 
-    /// Parent must already be registered. No reparenting or cycles.
+    pub fn assertInvariants(self: *const State) void {
+        std.debug.assert(self.node_count <= max_nodes);
+        std.debug.assert(self.listener_count <= max_listeners);
+        std.debug.assert(self.queue_count <= max_queued);
+        for (self.nodes[0..self.node_count], 0..) |n, i| {
+            std.debug.assert(n.id != 0);
+            std.debug.assert(n.depth >= 1 and n.depth <= max_depth);
+            for (self.nodes[0..i]) |prev| std.debug.assert(prev.id != n.id);
+            if (n.parent) |p| {
+                const parent = self.node(p) orelse unreachable;
+                std.debug.assert(parent.depth + 1 == n.depth);
+            } else {
+                std.debug.assert(n.depth == 1);
+            }
+        }
+        for (self.listeners[0..self.listener_count], 0..) |item, i| {
+            std.debug.assert(item.id != 0);
+            std.debug.assert(self.node(item.node) != null);
+            for (self.listeners[0..i]) |prev| std.debug.assert(!prev.same(item));
+        }
+        for (self.queued[0..self.queue_count]) |event| {
+            std.debug.assert(self.node(event.target) != null);
+        }
+    }
+
     pub fn addNode(self: *State, id: NodeId, parent: ?NodeId) !void {
         if (id == 0) return error.InvalidNode;
         if (self.node(id) != null) return error.DuplicateNode;
@@ -70,7 +103,6 @@ pub const State = struct {
         self.node_count += 1;
     }
 
-    /// Duplicate identity is ignored, without replacing flags or reordering.
     pub fn addListener(self: *State, item: Listener) !void {
         if (item.id == 0) return error.InvalidListener;
         if (self.node(item.node) == null) return error.UnknownTarget;
@@ -101,20 +133,40 @@ pub const State = struct {
         self.queue_count += 1;
     }
 
-    /// Dispatches oldest queued event; an error leaves the queue and listeners
-    /// unchanged. The host must independently stage any callback side effects.
+    fn popQueued(self: *State) Event {
+        const event = self.queued[0];
+        std.mem.copyForwards(Event, self.queued[0 .. self.queue_count - 1], self.queued[1..self.queue_count]);
+        self.queue_count -= 1;
+        return event;
+    }
+
     pub fn dispatchNext(self: *State, host: anytype, comptime callback: anytype) !?Result {
         if (self.queue_count == 0) return null;
         var next = self.*;
-        const result = try next.run(next.queued[0], host, callback);
-        std.mem.copyForwards(Event, next.queued[0 .. next.queue_count - 1], next.queued[1..next.queue_count]);
-        next.queue_count -= 1;
+        const event = next.popQueued();
+        const result = try next.run(event, host, callback);
         self.* = next;
         return result;
     }
 
-    /// Host should point to staged context for atomic mutation on callback errors.
-    /// Do not reenter or mutate this State from a callback.
+    pub fn dispatchDrain(self: *State, max_dispatches: usize, host: anytype, comptime callback: anytype) !DrainResult {
+        var next = self.*;
+        var summary: DrainResult = .{};
+        const limit = @min(max_dispatches, max_drain_dispatches);
+        while (next.queue_count > 0) {
+            if (summary.dispatched >= limit) return error.DispatchBudgetExceeded;
+            const event = next.popQueued();
+            const result = try next.run(event, host, callback);
+            if (summary.dispatched == 0) summary.first_default_prevented = result.default_prevented;
+            summary.dispatched += 1;
+            summary.invoked += result.invoked;
+            if (result.default_prevented) summary.any_default_prevented = true;
+            if (result.propagation_stopped) summary.any_propagation_stopped = true;
+        }
+        self.* = next;
+        return summary;
+    }
+
     pub fn dispatch(self: *State, event: Event, host: anytype, comptime callback: anytype) !Result {
         var next = self.*;
         const result = try next.run(event, host, callback);
@@ -165,6 +217,7 @@ pub const State = struct {
                 .listener = item,
                 .default_prevented = result.default_prevented,
             });
+            if (flow.enqueue) |follow_up| try self.enqueue(follow_up);
             if (flow.prevent_default and event.cancelable and !item.passive) result.default_prevented = true;
             if (flow.stop_propagation or flow.stop_immediate) result.propagation_stopped = true;
             if (flow.stop_immediate) return;

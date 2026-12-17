@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  #status { color: #254a7f; }
+  #approve { width: 140px; height: 40px; }
+  #cancel { width: 140px; height: 40px; }
+  #finalize { width: 140px; height: 40px; }
+</style>
+</head>
+<body>
+<section id="panel">
+  <h1 id="title">Dispatch Review</h1>
+  <p id="status">Pending</p>
+  <button id="approve">Approve</button>
+  <button id="cancel">Cancel</button>
+  <button id="finalize" disabled>Finalize</button>
+</section>
+<script data-on-click-capture="panel">
+  if (event.phase() === 'capturing') {
+    dom.setText('title', 'Captured ' + event.target());
+  }
+</script>
+<script data-on-click="approve">
+  if (!event.defaultPrevented()) {
+    dom.setText('status', 'Approved');
+    dom.setDisabled('approve', true);
+    dom.setDisabled('finalize', false);
+    event.enqueueClick('finalize');
+  }
+</script>
+<script data-on-click="finalize">
+  if (dom.getText('status') === 'Approved') {
+    dom.setText('status', 'Finalized');
+    dom.setDisabled('finalize', true);
+  }
+</script>
+<script data-on-click="cancel">
+  dom.setText('status', 'Cancelled');
+  event.stopPropagation();
+  event.preventDefault();
+</script>
+<script data-on-click="panel">
+  if (event.target() === 'finalize') {
+    dom.setText('status', dom.getText('status') + ' (verified)');
+  }
+</script>
+</body>
+</html>

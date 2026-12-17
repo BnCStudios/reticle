@@ -16,8 +16,10 @@ fn run(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const snapshot = args.len == 2 and std.mem.eql(u8, args[1], "snapshot");
     const activate = args.len == 4 and std.mem.eql(u8, args[1], "activate");
+    const keyboard = args.len == 4 and std.mem.eql(u8, args[1], "keyboard");
+    const pointer = args.len == 5 and std.mem.eql(u8, args[1], "pointer");
     const sequence = args.len >= 4 and args.len <= 66 and args.len % 2 == 0 and std.mem.eql(u8, args[1], "sequence");
-    if (!snapshot and !activate and !sequence) return error.ExpectedCommand;
+    if (!snapshot and !activate and !keyboard and !pointer and !sequence) return error.ExpectedCommand;
     const a = init.gpa;
     var buffer: [4096]u8 = undefined;
     var stdin = std.Io.File.stdin().reader(init.io, &buffer);
@@ -25,7 +27,15 @@ fn run(init: std.process.Init) !void {
     defer a.free(input);
     var browser = try page.Page.init(a, input);
     defer browser.deinit();
-    if (!snapshot) {
+    if (keyboard) {
+        try browser.activateKeyboard(try std.fmt.parseInt(u32, args[2], 10), args[3]);
+    } else if (pointer) {
+        try browser.activatePointer(
+            try std.fmt.parseInt(u32, args[2], 10),
+            try std.fmt.parseInt(u32, args[3], 10),
+            try std.fmt.parseInt(u32, args[4], 10),
+        );
+    } else if (!snapshot) {
         var i: usize = 2;
         while (i < args.len) : (i += 2) try browser.activate(try std.fmt.parseInt(u32, args[i], 10), args[i + 1]);
     }

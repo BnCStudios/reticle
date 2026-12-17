@@ -1,0 +1,13 @@
+.{
+    .name = .zig_browser_js_dom_v4,
+    .version = "0.1.0",
+    .fingerprint = 0x43440577eb72ec88,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .sinebar = .{
+            .url = "git+https://github.com/William-BnCRocks/sinebar#8a98a2c0a006d92377f7ccf24c7a23f77ca9e126",
+            .hash = "sinebar-0.1.0-X9PGUZrGEQDkBXS7QZ6MDlowPxGN3JwNbic8vWJ8ed09",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "fixtures", "test" },
+}

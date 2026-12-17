@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 
 CLI = sys.argv.pop(1)
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "confirm.html"
+PARITY_FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "parity.html"
 SVG = "{http://www.w3.org/2000/svg}"
 
 def command(html, *args):
@@ -127,6 +128,34 @@ class DomCli(unittest.TestCase):
         b = command(FIXTURE.read_bytes(), *argv)
         self.assertEqual(a.returncode, 0, a.stderr)
         self.assertEqual(a.stdout, b.stdout)
+
+    def test_human_pointer_keyboard_and_agent_parity_on_controlled_fixture(self):
+        seed = PARITY_FIXTURE.read_bytes()
+        baseline, _ = state(seed, "snapshot")
+        approve = next(a for a in baseline["actions"] if a["id"] == "approve")
+        rect = approve["rect"]
+        agent = command(seed, "activate", "1", "approve")
+        pointer = command(seed, "pointer", "1", str(rect["x"] + 2), str(rect["y"] + 2))
+        keyboard = command(seed, "keyboard", "1", "approve")
+        self.assertEqual(agent.returncode, 0, agent.stderr)
+        self.assertEqual(pointer.returncode, 0, pointer.stderr)
+        self.assertEqual(keyboard.returncode, 0, keyboard.stderr)
+        self.assertEqual(agent.stdout, pointer.stdout)
+        self.assertEqual(agent.stdout, keyboard.stdout)
+        payload = json.loads(agent.stdout)
+        svg = ET.fromstring(payload["svg"])
+        texts = [t.text for t in svg.findall(f"{SVG}text")]
+        self.assertIn("Finalized (verified)", texts)
+        miss = command(seed, "pointer", "1", "0", "0")
+        self.assertEqual((miss.returncode, miss.stdout), (1, b""))
+        self.assertIn(b"NoActionableTargetAtPoint", miss.stderr)
+
+    def test_bounded_follow_up_budget_overflow_fails_closed(self):
+        seed = b'''<p id="status">Ready</p><button id="loop">Loop</button>
+            <script data-on-click="loop">dom.setText('status','Mutated'); event.enqueueClick('loop');</script>'''
+        r = command(seed, "activate", "1", "loop")
+        self.assertEqual((r.returncode, r.stdout), (1, b""))
+        self.assertIn(b"DispatchBudgetExceeded", r.stderr)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
