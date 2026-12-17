@@ -21,6 +21,7 @@ pub const Error = error{
     SlotInUse,
     OriginSessionMismatch,
     EpochStale,
+    StaleTask,
     BudgetExceeded,
     GlobalBudgetExceeded,
     InvalidFrame,
@@ -70,6 +71,7 @@ pub const CandidateFrame = struct {
     session_id: u64,
     capability_epoch: u64,
     generation: u64,
+    task_id: ?u64 = null,
     usage: WorkUsage,
     nodes: []const FrameNode,
 };
@@ -477,10 +479,23 @@ pub const WorkerSupervisor = struct {
             },
         }
 
+        if (candidate.task_id) |tid| {
+            if (slot.state != .running or tid == 0 or tid != slot.active_task_id) {
+                slot.rejects_total += 1;
+                self.assertInvariants();
+                return error.StaleTask;
+            }
+        }
+
         if (slot.capability_epoch < self.global_epoch or
             candidate.capability_epoch != self.global_epoch)
         {
             self.releaseInFlight(slot);
+            if (slot.state == .running) {
+                slot.state = .cancelled;
+                slot.last_cancel_reason = .epoch_revoked;
+                slot.cancellations_total += 1;
+            }
             slot.rejects_total += 1;
             self.assertInvariants();
             return error.EpochStale;
@@ -503,7 +518,17 @@ pub const WorkerSupervisor = struct {
             return error.InvalidFrame;
         }
 
-        if (candidate.usage.bytes > slot.budget.max_bytes or
+        if (candidate.usage.bytes == 0) {
+            self.releaseInFlight(slot);
+            slot.state = .ready;
+            slot.rejects_total += 1;
+            self.assertInvariants();
+            return error.InvalidFrame;
+        }
+
+        const reserved_overrun = slot.state == .running and candidate.usage.bytes > slot.in_flight_bytes;
+        if (reserved_overrun or
+            candidate.usage.bytes > slot.budget.max_bytes or
             candidate.usage.nodes > slot.budget.max_nodes or
             candidate.usage.steps > slot.budget.max_steps or
             candidate.usage.wall_ms > slot.budget.max_wall_ms or
@@ -569,9 +594,20 @@ pub const WorkerSupervisor = struct {
 
 fn validateOrigin(origin: []const u8) Error!void {
     if (origin.len == 0 or origin.len > MAX_ORIGIN_LEN) return error.InvalidOrigin;
+    if (origin[0] == '.' or origin[origin.len - 1] == '.') return error.InvalidOrigin;
+    var prev_dot = false;
     for (origin) |ch| {
-        if (ch <= 0x20 or ch >= 0x7f or ch == '*' or ch == '/' or ch == '\\' or ch == '@') {
+        if (ch <= 0x20 or ch >= 0x7f or
+            ch == '*' or ch == '/' or ch == '\\' or ch == '@' or
+            ch == '?' or ch == '#' or ch == '%' or ch == ':')
+        {
             return error.InvalidOrigin;
+        }
+        if (ch == '.') {
+            if (prev_dot) return error.InvalidOrigin;
+            prev_dot = true;
+        } else {
+            prev_dot = false;
         }
     }
 }
@@ -644,6 +680,8 @@ pub const DemoReport = struct {
     budget_overrun_blocked: bool,
     epoch_bump_blocked_stale_worker: bool,
     cancelled_late_commit_blocked: bool,
+    stale_task_blocked: bool,
+    reservation_overrun_blocked: bool,
     reclaimed_slots: u8,
     recovered_generation: u64,
 };
@@ -659,12 +697,13 @@ pub fn runSyntheticDemo() !DemoReport {
         .{ .kind = .button, .parent = 0, .action_handle = 1 },
     };
 
-    _ = try sup.beginWork(slot_a, "reading-room.local", 101, 1, 512);
+    const task_a1 = try sup.beginWork(slot_a, "reading-room.local", 101, 1, 512);
     const committed_a1 = try sup.commit(slot_a, .{
         .origin = "reading-room.local",
         .session_id = 101,
         .capability_epoch = 1,
         .generation = 1,
+        .task_id = task_a1,
         .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
         .nodes = &valid_nodes,
     }, .none);
@@ -713,7 +752,7 @@ pub fn runSyntheticDemo() !DemoReport {
     }
 
     _ = try sup.spawn("reading-room.local", 101, .{});
-    _ = try sup.beginWork(slot_a, "reading-room.local", 101, new_epoch, 512);
+    const stale_task = try sup.beginWork(slot_a, "reading-room.local", 101, new_epoch, 512);
     try sup.cancelWork(slot_a, .user_navigation);
     var cancelled_blocked = false;
     if (sup.commit(slot_a, .{
@@ -721,6 +760,7 @@ pub fn runSyntheticDemo() !DemoReport {
         .session_id = 101,
         .capability_epoch = new_epoch,
         .generation = 2,
+        .task_id = stale_task,
         .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
         .nodes = &valid_nodes,
     }, .none)) |_| {} else |err| {
@@ -728,16 +768,42 @@ pub fn runSyntheticDemo() !DemoReport {
     }
 
     const temp_slot = try sup.spawn("ephemeral.local", 303, .{});
-    try sup.cancelWork(temp_slot, .budget_exhausted);
+    const temp_task = try sup.beginWork(temp_slot, "ephemeral.local", 303, new_epoch, 64);
+    var reservation_overrun_blocked = false;
+    if (sup.commit(temp_slot, .{
+        .origin = "ephemeral.local",
+        .session_id = 303,
+        .capability_epoch = new_epoch,
+        .generation = 1,
+        .task_id = temp_task,
+        .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
+        .nodes = &valid_nodes,
+    }, .none)) |_| {} else |err| {
+        reservation_overrun_blocked = err == error.BudgetExceeded;
+    }
     const reclaimed = sup.reclaimAllInactive();
 
     const recovered_slot = try sup.spawn("reading-room.local", 101, .{});
-    _ = try sup.beginWork(recovered_slot, "reading-room.local", 101, new_epoch, 512);
+    const fresh_task = try sup.beginWork(recovered_slot, "reading-room.local", 101, new_epoch, 512);
+    var stale_task_blocked = false;
+    if (sup.commit(recovered_slot, .{
+        .origin = "reading-room.local",
+        .session_id = 101,
+        .capability_epoch = new_epoch,
+        .generation = 1,
+        .task_id = stale_task,
+        .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
+        .nodes = &valid_nodes,
+    }, .none)) |_| {} else |err| {
+        stale_task_blocked = err == error.StaleTask;
+    }
+
     const recovered = try sup.commit(recovered_slot, .{
         .origin = "reading-room.local",
         .session_id = 101,
         .capability_epoch = new_epoch,
         .generation = 1,
+        .task_id = fresh_task,
         .usage = .{ .bytes = 512, .nodes = 3, .steps = 64, .wall_ms = 12 },
         .nodes = &valid_nodes,
     }, .none);
@@ -750,6 +816,8 @@ pub fn runSyntheticDemo() !DemoReport {
         .budget_overrun_blocked = budget_blocked,
         .epoch_bump_blocked_stale_worker = epoch_blocked,
         .cancelled_late_commit_blocked = cancelled_blocked,
+        .stale_task_blocked = stale_task_blocked,
+        .reservation_overrun_blocked = reservation_overrun_blocked,
         .reclaimed_slots = reclaimed,
         .recovered_generation = recovered.generation,
     };
@@ -764,6 +832,8 @@ test "synthetic worker supervisor enforces origin/session separation, budgets, e
     try std.testing.expect(report.budget_overrun_blocked);
     try std.testing.expect(report.epoch_bump_blocked_stale_worker);
     try std.testing.expect(report.cancelled_late_commit_blocked);
+    try std.testing.expect(report.stale_task_blocked);
+    try std.testing.expect(report.reservation_overrun_blocked);
     try std.testing.expectEqual(@as(u8, 2), report.reclaimed_slots);
     try std.testing.expectEqual(@as(u64, 1), report.recovered_generation);
 }
@@ -834,6 +904,100 @@ test "duplicate action handles, invalid parent links, under-reported node usage,
     try std.testing.expectEqualSlices(u8, &c1.frame_digest, &after.frame_digest);
 }
 
+test "stale task_id replay, reservation overrun bypass, and malformed origins fail closed without disturbing active work" {
+    var sup: WorkerSupervisor = .{};
+
+    const bad_origins = [_][]const u8{
+        "",
+        ".leading.local",
+        "trailing.local.",
+        "double..dot.local",
+        "port.local:8080",
+        "query.local?x=1",
+        "frag.local#sec",
+        "pct%2e.local",
+    };
+    for (bad_origins) |bad| {
+        try std.testing.expectError(error.InvalidOrigin, sup.spawn(bad, 1, .{}));
+    }
+
+    const slot = try sup.spawn("strict-task.local", 11, .{});
+    const nodes = [_]FrameNode{
+        .{ .kind = .root, .parent = null },
+        .{ .kind = .button, .parent = 0, .action_handle = 4 },
+    };
+
+    try std.testing.expectError(error.StaleTask, sup.commit(slot, .{
+        .origin = "strict-task.local",
+        .session_id = 11,
+        .capability_epoch = 1,
+        .generation = 1,
+        .task_id = 999,
+        .usage = .{ .bytes = 128, .nodes = 2, .steps = 10, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none));
+
+    const task1 = try sup.beginWork(slot, "strict-task.local", 11, 1, 256);
+    try sup.cancelWork(slot, .user_navigation);
+    _ = try sup.spawn("strict-task.local", 11, .{});
+    const task2 = try sup.beginWork(slot, "strict-task.local", 11, 1, 256);
+    try std.testing.expect(task2 > task1);
+
+    try std.testing.expectError(error.StaleTask, sup.commit(slot, .{
+        .origin = "strict-task.local",
+        .session_id = 11,
+        .capability_epoch = 1,
+        .generation = 1,
+        .task_id = task1,
+        .usage = .{ .bytes = 128, .nodes = 2, .steps = 10, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none));
+    try std.testing.expectEqual(WorkerState.running, sup.slots[slot].state);
+    try std.testing.expectEqual(task2, sup.slots[slot].active_task_id);
+    try std.testing.expectEqual(@as(u32, 256), sup.total_in_flight_bytes);
+
+    const committed = try sup.commit(slot, .{
+        .origin = "strict-task.local",
+        .session_id = 11,
+        .capability_epoch = 1,
+        .generation = 1,
+        .task_id = task2,
+        .usage = .{ .bytes = 256, .nodes = 2, .steps = 10, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none);
+    try std.testing.expectEqual(@as(u64, 1), committed.generation);
+    try std.testing.expectEqual(@as(u32, 0), sup.total_in_flight_bytes);
+
+    const task3 = try sup.beginWork(slot, "strict-task.local", 11, 1, 128);
+    try std.testing.expectError(error.BudgetExceeded, sup.commit(slot, .{
+        .origin = "strict-task.local",
+        .session_id = 11,
+        .capability_epoch = 1,
+        .generation = 2,
+        .task_id = task3,
+        .usage = .{ .bytes = 512, .nodes = 2, .steps = 10, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none));
+    try std.testing.expectEqual(WorkerState.exhausted, sup.slots[slot].state);
+    try std.testing.expectEqual(@as(u32, 0), sup.total_in_flight_bytes);
+
+    _ = try sup.spawn("strict-task.local", 11, .{});
+    const task4 = try sup.beginWork(slot, "strict-task.local", 11, 1, 128);
+    try std.testing.expectError(error.InvalidFrame, sup.commit(slot, .{
+        .origin = "strict-task.local",
+        .session_id = 11,
+        .capability_epoch = 1,
+        .generation = 2,
+        .task_id = task4,
+        .usage = .{ .bytes = 0, .nodes = 2, .steps = 10, .wall_ms = 5 },
+        .nodes = &nodes,
+    }, .none));
+    try std.testing.expectEqual(@as(u32, 0), sup.total_in_flight_bytes);
+    const after = try sup.readCommitted(slot, "strict-task.local", 11);
+    try std.testing.expectEqual(committed.generation, after.generation);
+    sup.assertInvariants();
+}
+
 test "cross-origin and cross-session isolation matrix enforces strict slot separation and targeted revocation" {
     var sup: WorkerSupervisor = .{};
     const a_s1 = try sup.spawn("Alpha.Local", 1, .{});
@@ -886,7 +1050,7 @@ test "cross-origin and cross-session isolation matrix enforces strict slot separ
 
     _ = try sup.beginWork(a_s1, "alpha.local", 1, 1, 1024);
     _ = try sup.beginWork(a_s2, "alpha.local", 2, 1, 1024);
-    _ = try sup.beginWork(b_s1, "beta.local", 1, 1, 1024);
+    const b_task = try sup.beginWork(b_s1, "beta.local", 1, 1, 1024);
     try std.testing.expectEqual(@as(u32, 3072), sup.total_in_flight_bytes);
 
     const revoked_alpha = try sup.revokeOrigin("ALPHA.LOCAL");
@@ -908,6 +1072,7 @@ test "cross-origin and cross-session isolation matrix enforces strict slot separ
         .session_id = 1,
         .capability_epoch = 1,
         .generation = 2,
+        .task_id = b_task,
         .usage = .{ .bytes = 200, .nodes = 2, .steps = 20, .wall_ms = 5 },
         .nodes = &nodes,
     }, .none);
@@ -981,22 +1146,23 @@ test "seeded DST adversarial driver preserves worker isolation, cancellation, an
         .{ .kind = .button, .parent = 0, .action_handle = 1 },
     };
 
-    for (0..500) |_| {
+    for (0..600) |_| {
         const idx = rng.uintLessThan(usize, origins.len);
         const origin = origins[idx];
         const session_id: u64 = idx + 1;
-        const op = rng.uintLessThan(u8, 9);
+        const op = rng.uintLessThan(u8, 11);
 
         switch (op) {
             0 => {
                 const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
                 const before = try sup.readCommitted(slot_id, origin, session_id);
-                _ = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 256) catch continue;
+                const tid = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 256) catch continue;
                 const c = try sup.commit(slot_id, .{
                     .origin = origin,
                     .session_id = session_id,
                     .capability_epoch = sup.global_epoch,
                     .generation = before.generation + 1,
+                    .task_id = tid,
                     .usage = .{ .bytes = 256, .nodes = 2, .steps = 32, .wall_ms = 8 },
                     .nodes = &good_nodes,
                 }, .none);
@@ -1020,13 +1186,14 @@ test "seeded DST adversarial driver preserves worker isolation, cancellation, an
             2 => {
                 const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
                 const before = try sup.readCommitted(slot_id, origin, session_id);
-                _ = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 512) catch continue;
+                const tid = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 512) catch continue;
                 try sup.cancelWork(slot_id, .deadline_exceeded);
                 try std.testing.expectError(error.WorkerCancelled, sup.commit(slot_id, .{
                     .origin = origin,
                     .session_id = session_id,
                     .capability_epoch = sup.global_epoch,
                     .generation = before.generation + 1,
+                    .task_id = tid,
                     .usage = .{ .bytes = 256, .nodes = 2, .steps = 32, .wall_ms = 8 },
                     .nodes = &good_nodes,
                 }, .none));
@@ -1058,6 +1225,46 @@ test "seeded DST adversarial driver preserves worker isolation, cancellation, an
             },
             7 => {
                 _ = sup.reclaimAllInactive();
+            },
+            8 => {
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
+                const tid = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 128) catch continue;
+                try std.testing.expectError(error.BudgetExceeded, sup.commit(slot_id, .{
+                    .origin = origin,
+                    .session_id = session_id,
+                    .capability_epoch = sup.global_epoch,
+                    .generation = before.generation + 1,
+                    .task_id = tid,
+                    .usage = .{ .bytes = 512, .nodes = 2, .steps = 32, .wall_ms = 8 },
+                    .nodes = &good_nodes,
+                }, .none));
+                const after = try sup.readCommitted(slot_id, origin, session_id);
+                try std.testing.expectEqual(before.generation, after.generation);
+            },
+            9 => {
+                const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
+                const before = try sup.readCommitted(slot_id, origin, session_id);
+                const tid = sup.beginWork(slot_id, origin, session_id, sup.global_epoch, 256) catch continue;
+                try std.testing.expectError(error.StaleTask, sup.commit(slot_id, .{
+                    .origin = origin,
+                    .session_id = session_id,
+                    .capability_epoch = sup.global_epoch,
+                    .generation = before.generation + 1,
+                    .task_id = tid - 1,
+                    .usage = .{ .bytes = 128, .nodes = 2, .steps = 32, .wall_ms = 8 },
+                    .nodes = &good_nodes,
+                }, .none));
+                const c = try sup.commit(slot_id, .{
+                    .origin = origin,
+                    .session_id = session_id,
+                    .capability_epoch = sup.global_epoch,
+                    .generation = before.generation + 1,
+                    .task_id = tid,
+                    .usage = .{ .bytes = 128, .nodes = 2, .steps = 32, .wall_ms = 8 },
+                    .nodes = &good_nodes,
+                }, .none);
+                try std.testing.expectEqual(before.generation + 1, c.generation);
             },
             else => {
                 const slot_id = sup.spawn(origin, session_id, .{}) catch continue;
