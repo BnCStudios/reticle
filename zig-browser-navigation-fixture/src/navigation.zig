@@ -17,6 +17,12 @@ pub const Origin = enum {
             .beta => "https://beta.test",
         };
     }
+
+    pub fn fromName(value: []const u8) !Origin {
+        if (eql(u8, value, "alpha") or eql(u8, value, Origin.alpha.url())) return .alpha;
+        if (eql(u8, value, "beta") or eql(u8, value, Origin.beta.url())) return .beta;
+        return error.UnsupportedOrigin;
+    }
 };
 
 pub const Session = enum {
@@ -37,7 +43,7 @@ pub const Route = struct {
     location: ?[]const u8 = null,
 };
 
-const Url = struct { origin: Origin, path: []const u8 };
+pub const Url = struct { origin: Origin, path: []const u8 };
 
 pub fn parseUrl(address: []const u8) !Url {
     if (address.len > max_url) return error.UrlTooLong;
@@ -53,7 +59,7 @@ pub fn parseUrl(address: []const u8) !Url {
     return error.UnsupportedOrigin;
 }
 
-fn checkPath(path: []const u8) !void {
+pub fn checkPath(path: []const u8) !void {
     if (path.len == 0 or path[0] != '/' or path.len > max_url or std.mem.startsWith(u8, path, "//"))
         return error.UnsupportedPath;
     var names = std.mem.splitScalar(u8, path, '/');
@@ -64,6 +70,14 @@ fn checkPath(path: []const u8) !void {
                 return error.UnsupportedPath;
         }
     }
+}
+
+pub fn formatUrl(target: Url, buf: *[max_url]u8) ![]const u8 {
+    const base = target.origin.url();
+    if (base.len + target.path.len > max_url) return error.UrlTooLong;
+    @memcpy(buf[0..base.len], base);
+    @memcpy(buf[base.len..][0..target.path.len], target.path);
+    return buf[0 .. base.len + target.path.len];
 }
 
 pub const Router = struct {
@@ -98,7 +112,7 @@ pub const MarkerStore = struct {
         self.values[@backingInt(session)][@backingInt(origin)] = marker;
     }
 
-    fn get(self: *const MarkerStore, session: Session, origin: Origin) ?[]const u8 {
+    pub fn get(self: *const MarkerStore, session: Session, origin: Origin) ?[]const u8 {
         return self.values[@backingInt(session)][@backingInt(origin)];
     }
 };
@@ -140,7 +154,17 @@ pub const Navigator = struct {
         return .{ .router = router, .session = session, .markers = markers };
     }
 
+    pub fn assertInvariants(self: *const Navigator) void {
+        std.debug.assert(self.len <= max_history);
+        if (self.len == 0) {
+            std.debug.assert(self.index == 0);
+        } else {
+            std.debug.assert(self.index < self.len);
+        }
+    }
+
     pub fn current(self: *const Navigator) !Snapshot {
+        self.assertInvariants();
         if (self.len == 0) return error.NoPage;
         const page = &self.pages[self.index];
         return .{
@@ -162,11 +186,21 @@ pub const Navigator = struct {
     }
 
     pub fn back(self: *Navigator) !void {
+        self.assertInvariants();
         if (self.len == 0 or self.index == 0) return error.NoHistory;
         self.index -= 1;
+        self.assertInvariants();
+    }
+
+    pub fn forward(self: *Navigator) !void {
+        self.assertInvariants();
+        if (self.len == 0 or self.index + 1 >= self.len) return error.NoHistory;
+        self.index += 1;
+        self.assertInvariants();
     }
 
     fn commit(self: *Navigator, requested: Url) !Trace {
+        self.assertInvariants();
         const slot = if (self.len == 0) 0 else self.index + 1;
         if (slot == self.pages.len) return error.HistoryLimit;
 
@@ -186,6 +220,7 @@ pub const Navigator = struct {
                     self.pages[slot] = .{ .url = route.url, .origin = next.origin, .doc = doc };
                     self.index = slot;
                     self.len = slot + 1;
+                    self.assertInvariants();
                     return trace;
                 },
                 302 => {
@@ -202,7 +237,7 @@ pub const Navigator = struct {
     }
 };
 
-fn resolveTarget(base: Origin, target: []const u8) !Url {
+pub fn resolveTarget(base: Origin, target: []const u8) !Url {
     if (target.len > max_url) return error.UrlTooLong;
     if (target.len > 0 and target[0] == '/') {
         try checkPath(target);
@@ -231,6 +266,9 @@ test "relative navigation resolves exactly and cross-origin document uses its ow
     try std.testing.expectEqualStrings("beta-a", (try first.current()).visible_marker.?);
     try first.back();
     try std.testing.expectEqualStrings("alpha-a", (try first.current()).visible_marker.?);
+    try first.forward();
+    try std.testing.expectEqualStrings("beta-a", (try first.current()).visible_marker.?);
+    try std.testing.expectError(error.NoHistory, first.forward());
 }
 
 test "redirect failure is atomic and successful redirect commits only destination" {
