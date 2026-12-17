@@ -260,7 +260,10 @@ pub const InlineMathStore = struct {
     const RootLine = union(enum) { unseen, unknown, definite: f64 };
 
     fn rootLinePx(self: *const InlineMathStore) ?f64 {
-        return switch (self.line_root) { .definite => |px| px, else => null };
+        return switch (self.line_root) {
+            .definite => |px| px,
+            else => null,
+        };
     }
 
     noinline fn observeRootLine(self: *InlineMathStore, px: ?f64) ParseError!void {
@@ -6772,6 +6775,12 @@ noinline fn putLonghand(declarations: *Declarations, comptime field: []const u8,
             return error.UnsupportedValue;
         return declarations.put(field, index, parseLonghand(field, value) catch return, important);
     }
+    if (comptime @FieldType(Style, field) == ?WordBreak) {
+        if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, WordBreak.normal, important);
+        if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
+            return declarations.putInherit(field, index, important);
+        return declarations.put(field, index, try parseLonghand(field, value), important);
+    }
     if (comptime std.mem.eql(u8, field, "overflow_wrap")) {
         if (std.ascii.eqlIgnoreCase(value, "initial")) return declarations.put(field, index, .normal, important);
         if (std.ascii.eqlIgnoreCase(value, "inherit") or std.ascii.eqlIgnoreCase(value, "unset"))
@@ -12992,8 +13001,8 @@ test "independent dormant spin pair retains exact terminals but never active gen
 
 test "horizontal logical sizes and physical counterparts share the one true dimension cascade" {
     const sheet = try parse("main{writing-mode:horizontal-tb;direction:rtl;" ++
-        "width:90px;inline-size:100px;min-inline-size:35px;max-width:75%;max-inline-size:80%;" ++
-        "height:30px;block-size:40px;min-height:2px;min-block-size:5px;max-block-size:60px}" ++
+        "width:90px;inline-size:100px;min-inline-size:35px;max-width:75%;max-inline-size:80%}" ++
+        "main{height:30px;block-size:40px;min-height:2px;min-block-size:5px;max-block-size:60px}" ++
         "#important{inline-size:55px!important;width:99px} .physical{width:62px}");
     const normal = try sheet.compute(.{ .tag = "main" });
     try std.testing.expectEqual(@as(?Width, .{ .px = 100 }), normal.width);
@@ -13059,10 +13068,10 @@ test "definite lh rlh bind to their winning document, parent or current metrics"
     const memory = arena.allocator();
     var sheet = try parse(
         ":root{width:2rlh;font-size:20px;line-height:1.5}" ++
-        "section{font-size:50%;line-height:160%;height:2lh;max-width:2rlh}" ++
-        "article{height:2lh;width:2rlh;font-size:calc(50% + .5lh + .5rlh);line-height:calc(25% + .5lh + .25rlh)}" ++
-        "p{font:1lh/2rlh Ahem;width:1lh;height:2rlh}" ++
-        "aside{font-size:10px;line-height:125%;min-height:1rlh;width:99px;width:-1lh!important}",
+            "section{font-size:50%;line-height:160%;height:2lh;max-width:2rlh}" ++
+            "article{height:2lh;width:2rlh;font-size:calc(50% + .5lh + .5rlh);line-height:calc(25% + .5lh + .25rlh)}" ++
+            "p{font:1lh/2rlh Ahem;width:1lh;height:2rlh}" ++
+            "aside{font-size:10px;line-height:125%;min-height:1rlh;width:99px;width:-1lh!important}",
     );
     const html: Element = .{ .tag = "html", .root = true };
     const section: Element = .{ .tag = "section" };
@@ -13246,16 +13255,24 @@ test "recovered boxless profile isolates literal DIV display from containment an
     try std.testing.expect(!SourceProfile.recovered_size_and_boxless.retainsRecoveredPassiveClip());
     try std.testing.expect(sheet.declaration_policy.forInline() == .legacy);
     try std.testing.expectEqual(SourceProfile.recovered_size_and_boxless, SourceProfile.forRecoveredProperties(.{
-        .size_containment = true, .passive_clip = false, .passive_boxless = true,
+        .size_containment = true,
+        .passive_clip = false,
+        .passive_boxless = true,
     }).?);
     try std.testing.expectEqual(SourceProfile.recovered_size_and_clip, SourceProfile.forRecoveredProperties(.{
-        .size_containment = true, .passive_clip = true, .passive_boxless = true,
+        .size_containment = true,
+        .passive_clip = true,
+        .passive_boxless = true,
     }).?);
     try std.testing.expectEqual(SourceProfile.recovered_passive_clip, SourceProfile.forRecoveredProperties(.{
-        .size_containment = false, .passive_clip = true, .passive_boxless = true,
+        .size_containment = false,
+        .passive_clip = true,
+        .passive_boxless = true,
     }).?);
     try std.testing.expect(SourceProfile.forRecoveredProperties(.{
-        .size_containment = false, .passive_clip = false, .passive_boxless = true,
+        .size_containment = false,
+        .passive_clip = false,
+        .passive_boxless = true,
     }) == null);
     try std.testing.expect(!recoveredPassiveBoxlessCandidate("div{display:contents;overflow-clip-margin:3px}"));
     try std.testing.expectError(error.UnsupportedProperty, parseInto("div{overflow-clip-margin:3px}", .recovered_size_and_boxless, sheet));
@@ -13267,7 +13284,6 @@ test "recovered boxless profile isolates literal DIV display from containment an
     try std.testing.expectError(error.UnsupportedProperty, parseInto("div{touch-action:none}", .recovered_size_and_boxless, sheet));
 }
 
-
 test "independent linked scale retains exact variable winners without otherwise escalating its profile" {
     const a = std.testing.allocator;
     const sheet = try a.create(Program);
@@ -13277,8 +13293,7 @@ test "independent linked scale retains exact variable winners without otherwise 
     try std.testing.expectError(error.UnsupportedProperty, parseInto(scaled, profile, sheet));
     try std.testing.expectError(error.UnsupportedProperty, parseIntoWithCaptureAuthorities(scaled, .inline_only, sheet, .{}, .{ .independent_scale = true }));
     for ([_][]const u8{ "div{touch-action:none}", "div{scrollbar-width:thin}" }) |held|
-        try std.testing.expectError(error.UnsupportedProperty,
-            parseIntoWithCaptureAuthorities(held, profile, sheet, .{}, .{ .independent_scale = true }));
+        try std.testing.expectError(error.UnsupportedProperty, parseIntoWithCaptureAuthorities(held, profile, sheet, .{}, .{ .independent_scale = true }));
     try parseIntoWithCaptureAuthorities(scaled ++ ".identity{scale:var(--identity,100%)}" ++
         ".empty{scale:3;scale:var(--unavailable)}.invalid{--wrong:4px;scale:3;scale:var(--wrong)}" ++
         ".negative{scale:var(--reflection,-50%) 2}.depth{scale:50% 50% 125%}", profile, sheet, .{}, .{ .independent_scale = true });
@@ -13299,4 +13314,78 @@ test "independent linked scale retains exact variable winners without otherwise 
         const expected: cssom_values.ScaleFactors = if (case.expected) |ratios| .{ .ratios = ratios } else .none;
         try std.testing.expectEqualDeep(expected, actual);
     }
+}
+
+test "word-break handles CSS-wide keywords, inline overrides, and variable fallbacks" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sheet = try parse("main{word-break:break-all}" ++
+        ".reset{word-break:initial}" ++
+        ".keep{word-break:inherit}" ++
+        ".unset{word-break:unset}" ++
+        ".fallback{word-break:var(--missing,break-word)}" ++
+        ".invalid{--bad:keep-all;word-break:normal;word-break:var(--bad)}");
+    const parent = try sheet.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_all), parent.style.word_break);
+    const reset = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"reset"} }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .normal), reset.style.word_break);
+    const keep = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"keep"} }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_all), keep.style.word_break);
+    const unset = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"unset"} }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_all), unset.style.word_break);
+    const inline_reset = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"keep"} }, &.{.{ .tag = "main" }}, "word-break:initial", parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .normal), inline_reset.style.word_break);
+    const fallback = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"fallback"} }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_word), fallback.style.word_break);
+    const invalid = try sheet.computeResolved(.{ .tag = "div", .classes = &.{"invalid"} }, &.{.{ .tag = "main" }}, null, parent, a);
+    try std.testing.expectEqual(@as(?WordBreak, .break_all), invalid.style.word_break);
+    try std.testing.expectError(error.UnsupportedValue, parse("div{word-break:revert}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{word-break:revert-layer}"));
+    try std.testing.expectError(error.UnsupportedValue, parse("div{word-break:keep-all}"));
+}
+
+test "compact arena retains full horizontal logical sizing rule while inline_only enforces max_declarations" {
+    const single_rule = "main{writing-mode:horizontal-tb;direction:rtl;" ++
+        "width:90px;inline-size:100px;min-inline-size:35px;max-width:75%;max-inline-size:80%;" ++
+        "height:30px;block-size:40px;min-height:2px;min-block-size:5px;max-block-size:60px}";
+    try std.testing.expectError(error.DeclarationLimit, parse(single_rule));
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const program = try std.testing.allocator.create(Program);
+    defer std.testing.allocator.destroy(program);
+    try parseCompactIntoWithSelectorAuthority(single_rule, .linked, program, arena.allocator(), .{});
+    const normal = (try program.computeResolved(.{ .tag = "main" }, &.{}, null, .{}, arena.allocator())).style;
+    try std.testing.expectEqual(@as(?Width, .{ .px = 100 }), normal.width);
+    try std.testing.expectEqual(@as(?Width, .{ .px = 35 }), normal.min_width);
+    try std.testing.expectEqual(@as(?Width, .{ .percent = 80 }), normal.max_width);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 40 }), normal.height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 5 }), normal.min_height);
+    try std.testing.expectEqual(@as(?Height, .{ .px = 60 }), normal.max_height);
+}
+
+test "bounded flex and alignment shorthands honor CSS-wide resets, important, and longhand precedence" {
+    const sheet = try parse(".box{display:flex;flex-flow:row wrap;gap:12px 18px;place-content:center space-between}" ++
+        ".override{gap:4px!important;row-gap:9px;flex-wrap:nowrap!important;justify-content:flex-end}" ++
+        ".reset{gap:initial;flex-flow:unset;place-content:initial}");
+    const base = try sheet.compute(.{ .tag = "div", .classes = &.{"box"} });
+    try std.testing.expectEqual(Display.flex, base.display.?);
+    try std.testing.expectEqual(FlexDirection.row, base.flex_direction.?);
+    try std.testing.expectEqual(FlexWrap.wrap, base.flex_wrap.?);
+    try std.testing.expectEqual(@as(?u32, 12), base.row_gap);
+    try std.testing.expectEqual(@as(u32, 18), base.flexGridColumnGap());
+    try std.testing.expectEqual(JustifyContent.center, base.align_content.?);
+    try std.testing.expectEqual(JustifyContent.space_between, base.justify_content.?);
+    const over = try sheet.compute(.{ .tag = "div", .classes = &.{ "box", "override" } });
+    try std.testing.expectEqual(FlexWrap.nowrap, over.flex_wrap.?);
+    try std.testing.expectEqual(@as(?u32, 4), over.row_gap);
+    try std.testing.expectEqual(@as(u32, 4), over.flexGridColumnGap());
+    try std.testing.expectEqual(JustifyContent.flex_end, over.justify_content.?);
+    const reset = try sheet.compute(.{ .tag = "div", .classes = &.{ "box", "reset" } });
+    try std.testing.expectEqual(FlexDirection.row, reset.flex_direction.?);
+    try std.testing.expectEqual(FlexWrap.nowrap, reset.flex_wrap.?);
+    try std.testing.expectEqual(@as(?u32, 0), reset.row_gap);
+    try std.testing.expectEqual(@as(u32, 0), reset.flexGridColumnGap());
+    try std.testing.expectEqual(JustifyContent.normal, reset.align_content.?);
+    try std.testing.expectEqual(JustifyContent.normal, reset.justify_content.?);
 }
