@@ -1,0 +1,13 @@
+.{
+    .name = .zig_browser_capability_v3,
+    .version = "0.1.0",
+    .fingerprint = 0xcfc351bfc3d2443e,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .caisson = .{
+            .url = "git+https://github.com/William-BnCRocks/caisson#e7a8207df7b2c214aa335851c1c8eaef4c85fb97",
+            .hash = "caisson-0.5.0-8Vve7cERGAAYR9Sx8OHEIVVTExYEoV8RiwiIk5Ha-drE",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "capability.py", "test_capability.py", "run-tests.sh" },
+}

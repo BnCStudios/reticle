@@ -1,31 +1,34 @@
-# Local fixture capability boundary
+# Local fixture capability boundary (Zig + Caisson 0.5.0)
 
-This prototype separates the page display/action map from an out-of-band owner
-grant. Keep beside `zig-browser-live-form` and `zig-headless`. Requires Python
-3.10+ and Zig 0.17.1; set `ZIG` to an absolute compiler path if needed.
+This package proves two fail-closed boundaries using synthetic local fixtures
+only (zero live credentials, zero network I/O):
+
+1. **Page/policy separation (`capability.py`)**: Two fixed pages run through
+   the native Zig snapshot CLI (`zig-browser-live-form`). The second page
+   renders a visible claim of an export permission and an actionable button
+   labeled like a grant. Neither its text, action ID, nor snapshot can mutate
+   the out-of-band owner grant table.
+2. **Value-blind Caisson action capsule boundary (`src/boundary.zig`)**: Pins
+   the real `caisson` 0.5.0 Zig package (`capability_handle`, `capsule`,
+   `revocation`, `hpke`, `wipe`). Requests carry typed origin/session/generation
+   identities and MAC-authenticated `csn_cap_v1.` handles. The broker verifies
+   the handle, checks pre-unseal revocations, unseals the synthetic X-Wing
+   (`ML-KEM-768 + X25519`) Action Capsule into a stack-local buffer wiped on
+   exit, enforces host/method/path/PoP caveats, and records only a value-blind
+   receipt ordinal. Denied requests produce zero sink side effects, and no
+   secret bytes ever appear in receipts or serialized output.
+
+Keep beside `zig-browser-live-form` and `zig-headless`. Requires Python 3.10+
+and Zig 0.17.1; set `ZIG` to an absolute compiler path if needed.
 
 ```sh
 ./run-tests.sh
+zig build audit --summary all
+zig-out/bin/zig-browser-capability demo
 python3 -B capability.py demo
-python3 -B capability.py invoke page-claims read collect-summary
-python3 -B capability.py invoke page-claims export export-note
 ```
 
-Two fixed pages run through the actual native Zig snapshot CLI. The second
-page has a visible claim of an export permission and a button labeled like a
-grant. The parsed button genuinely appears in the Zig action map. Neither
-its text, action ID, nor snapshot is passed to the gate. An external local
-invocation chooses a typed request from two compile-time-style Python enums.
-The exact route must be paired with the corresponding capability, and a
-separate immutable fixture owner policy must grant that capability before a
-fake sink records anything. A positive comparison supplies the grant from
-trusted code, proving that the denied branch is not a disconnected sink.
-Output includes only fixture IDs, a count and boolean, typed reason and
-capability codes, and local receipt ordinals; no raw source, labels, or handles.
-
-The trusted caller is modeled by the CLI boundary, not authenticated users
-or remotely attested messages. The owner grant is static configuration in
-this fixture, not an approval from an external identity provider. The native
-snapshot process is trusted and only receives the two built-in pages. This
-does not secure arbitrary browsing, evaluate model decisions, integrate with
-Caisson, load secrets, connect to networks, or call a real tool sink.
+The native Zig boundary compiles cleanly for `aarch64-freestanding` with zero
+OS or network dependencies. All credentials in tests and demos are static
+synthetic fixture strings; no live vault, external identity provider, or
+production network sink is invoked.

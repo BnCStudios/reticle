@@ -1,0 +1,8 @@
+.{
+    .name = .zig_browser_worker_v3,
+    .version = "0.1.0",
+    .fingerprint = 0xb64da47744d85a35,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "controller.py", "worker.py", "test_worker.py", "run-tests.sh" },
+}
