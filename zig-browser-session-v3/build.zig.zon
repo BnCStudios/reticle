@@ -1,0 +1,13 @@
+.{
+    .name = .zig_browser_session_v3,
+    .version = "0.1.0",
+    .fingerprint = 0xbaec15d06a2f4e21,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .sluice = .{
+            .url = "git+https://github.com/William-BnCRocks/sluice#9486c19470e32bfa908fa3cef8dd0d85defb6fd9",
+            .hash = "sluice-0.3.0-ZuzMs51sLQAknYNyPCDjT5h8-wASocBR2aWwlb-6GkKd",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "test_cli.py", "README.md" },
+}
