@@ -27,3 +27,20 @@ pub export fn browser_media_decode_png_premul(ptr: [*]const u8, len: usize) u32 
     ) catch return 0;
     return @intCast(surf.pixelCount());
 }
+
+pub export fn browser_media_decode_jpeg(ptr: [*]const u8, len: usize) u32 {
+    const limits: media.Limits = .{
+        .max_width = 4,
+        .max_height = 4,
+        .max_pixels = 16,
+        .max_compressed_bytes = 4096,
+        .max_chunks = 64,
+    };
+    const surf = media.decodeJpegInto(
+        ptr[0..len],
+        limits,
+        .straight,
+        &rgba_buf,
+    ) catch return 0;
+    return @intCast(surf.pixelCount());
+}

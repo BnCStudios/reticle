@@ -1,0 +1,130 @@
+const std = @import("std");
+const surface = @import("surface.zig");
+const png = @import("png.zig");
+const jpeg = @import("jpeg.zig");
+
+pub const AlphaMode = surface.AlphaMode;
+pub const Limits = surface.Limits;
+pub const RgbaSurface = surface.RgbaSurface;
+
+pub const ImageDecodeError = png.DecodeError || jpeg.JpegError || error{
+    InvalidDataUri,
+    UnsupportedDataUri,
+    InvalidBase64,
+};
+
+/// Auto-sniffs PNG or JPEG magic bytes and decodes into an RGBA8888 surface
+/// (default `.straight` alpha mode) under strict `limits`.
+pub fn decodeImage(
+    allocator: std.mem.Allocator,
+    bytes: []const u8,
+    limits: Limits,
+) ImageDecodeError!RgbaSurface {
+    return decodeImageWithAlpha(allocator, bytes, limits, .straight);
+}
+
+/// Auto-sniffs PNG or JPEG magic bytes and decodes into an RGBA8888 surface
+/// with caller-selected `alpha_mode` under strict `limits`.
+pub fn decodeImageWithAlpha(
+    allocator: std.mem.Allocator,
+    bytes: []const u8,
+    limits: Limits,
+    alpha_mode: AlphaMode,
+) ImageDecodeError!RgbaSurface {
+    if (bytes.len > limits.max_compressed_bytes) return error.InputTooLarge;
+    if (bytes.len < 2) return error.TruncatedInput;
+
+    if (bytes.len >= png.png_signature.len and std.mem.eql(u8, bytes[0..png.png_signature.len], &png.png_signature)) {
+        return png.decode(allocator, bytes, limits, alpha_mode);
+    }
+    if (bytes[0] == 0xff and bytes[1] == 0xd8) {
+        return jpeg.decode(allocator, bytes, limits, alpha_mode);
+    }
+    return error.UnsupportedFormat;
+}
+
+const ExpectedImageKind = enum {
+    png,
+    jpeg,
+};
+
+/// Decodes a bounded `data:image/png;base64,...` or `data:image/jpeg;base64,...` URI
+/// into an RGBA8888 surface (default `.straight` alpha mode).
+pub fn decodeDataUri(
+    allocator: std.mem.Allocator,
+    uri: []const u8,
+    limits: Limits,
+) ImageDecodeError!RgbaSurface {
+    return decodeDataUriWithAlpha(allocator, uri, limits, .straight);
+}
+
+/// Decodes a bounded `data:image/png;base64,...` or `data:image/jpeg;base64,...` URI
+/// into an RGBA8888 surface with caller-selected `alpha_mode`.
+pub fn decodeDataUriWithAlpha(
+    allocator: std.mem.Allocator,
+    uri: []const u8,
+    limits: Limits,
+    alpha_mode: AlphaMode,
+) ImageDecodeError!RgbaSurface {
+    const trimmed = std.mem.trim(u8, uri, " \t\r\n");
+    if (trimmed.len < 5 or !std.ascii.eqlIgnoreCase(trimmed[0..5], "data:")) {
+        return error.InvalidDataUri;
+    }
+
+    const comma = std.mem.indexOfScalar(u8, trimmed[5..], ',') orelse return error.InvalidDataUri;
+    const meta = trimmed[5 .. 5 + comma];
+    const b64_raw = trimmed[5 + comma + 1 ..];
+
+    var parts = std.mem.splitScalar(u8, meta, ';');
+    const mime_raw = std.mem.trim(u8, parts.next() orelse return error.InvalidDataUri, " \t");
+    const expected_kind: ExpectedImageKind = if (std.ascii.eqlIgnoreCase(mime_raw, "image/png"))
+        .png
+    else if (std.ascii.eqlIgnoreCase(mime_raw, "image/jpeg") or std.ascii.eqlIgnoreCase(mime_raw, "image/jpg"))
+        .jpeg
+    else
+        return error.UnsupportedDataUri;
+
+    var is_base64 = false;
+    while (parts.next()) |param_raw| {
+        const param = std.mem.trim(u8, param_raw, " \t");
+        if (std.ascii.eqlIgnoreCase(param, "base64")) {
+            is_base64 = true;
+        }
+    }
+    if (!is_base64) return error.UnsupportedDataUri;
+
+    // Count non-whitespace base64 characters and enforce bounded payload cap before allocating.
+    var clean_len: usize = 0;
+    for (b64_raw) |ch| {
+        if (ch == ' ' or ch == '\t' or ch == '\r' or ch == '\n') continue;
+        clean_len += 1;
+    }
+    if (clean_len == 0) return error.TruncatedInput;
+
+    // Upper bound on base64 input size for limits.max_compressed_bytes: ceil(max / 3) * 4.
+    const max_b64_chars = ((limits.max_compressed_bytes / 3) +| 1) *| 4;
+    if (clean_len > max_b64_chars) return error.InputTooLarge;
+
+    const clean_b64 = try allocator.alloc(u8, clean_len);
+    defer allocator.free(clean_b64);
+
+    var ci: usize = 0;
+    for (b64_raw) |ch| {
+        if (ch == ' ' or ch == '\t' or ch == '\r' or ch == '\n') continue;
+        clean_b64[ci] = ch;
+        ci += 1;
+    }
+
+    const decoded_len = std.base64.standard.Decoder.calcSizeForSlice(clean_b64) catch return error.InvalidBase64;
+    if (decoded_len > limits.max_compressed_bytes) return error.InputTooLarge;
+
+    const decoded = try allocator.alloc(u8, decoded_len);
+    defer allocator.free(decoded);
+
+    std.base64.standard.Decoder.decode(decoded, clean_b64) catch return error.InvalidBase64;
+
+    return switch (expected_kind) {
+        .png => png.decode(allocator, decoded, limits, alpha_mode),
+        .jpeg => jpeg.decode(allocator, decoded, limits, alpha_mode),
+    };
+}

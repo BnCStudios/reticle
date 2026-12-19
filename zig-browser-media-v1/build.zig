@@ -38,8 +38,12 @@ pub fn build(b: *std.Build) void {
     const test_step = b.step("test", "Run media decoder unit and adversarial tests");
     test_step.dependOn(&b.addRunArtifact(unit).step);
 
+    const fmt_check_step = b.step("fmt-check", "Verify Zig formatting");
+    const fmt_check = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("src") }, .check = true });
+    fmt_check_step.dependOn(&fmt_check.step);
+
     const audit = b.step("audit", "Check formatting, freestanding boundary, and tests");
     audit.dependOn(freestanding_step);
     audit.dependOn(test_step);
-    audit.dependOn(&b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("src") }, .check = true }).step);
+    audit.dependOn(fmt_check_step);
 }

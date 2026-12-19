@@ -543,3 +543,259 @@ test "png decodes real Huffman+LZ77 compressed stream and rejects high-ratio def
     try appendChunk(&non_contig, t.allocator, "IEND", &.{});
     try t.expectError(error.NonContiguousIdat, media.decodePng(t.allocator, non_contig.items, .{}, .straight));
 }
+
+const jpeg_fixtures = @import("jpeg_fixtures.zig");
+
+fn expectRgbaClose(actual: []const u8, expected: []const u8, max_diff: u8) !void {
+    try t.expectEqual(expected.len, actual.len);
+    var i: usize = 0;
+    while (i < actual.len) : (i += 4) {
+        try t.expectEqual(@as(u8, 255), actual[i + 3]);
+        inline for (0..3) |c| {
+            const a: i16 = actual[i + c];
+            const b: i16 = expected[i + c];
+            const diff: u16 = @intCast(@abs(a - b));
+            if (diff > max_diff) {
+                std.debug.print(
+                    "pixel byte {d} channel {d}: got {d}, want {d} (diff {d} > {d})\n",
+                    .{ i / 4, c, actual[i + c], expected[i + c], diff, max_diff },
+                );
+                return error.PixelMismatch;
+            }
+        }
+    }
+}
+
+test "jpeg decodes baseline 4:4:4, 4:2:2, 4:2:0, grayscale, non-multiple-of-8, and DRI restart markers" {
+    const Case = struct { fx: jpeg_fixtures.Fixture, tol: u8 };
+    const cases = [_]Case{
+        .{ .fx = jpeg_fixtures.jpeg_444_13x9, .tol = 3 },
+        .{ .fx = jpeg_fixtures.jpeg_422_16x8, .tol = 12 },
+        .{ .fx = jpeg_fixtures.jpeg_420_17x13, .tol = 16 },
+        .{ .fx = jpeg_fixtures.jpeg_gray_9x7, .tol = 3 },
+        .{ .fx = jpeg_fixtures.jpeg_dri_16x16, .tol = 3 },
+    };
+
+    for (cases) |c| {
+        const fx = c.fx;
+        const hdr = try media.probeHeader(fx.jpeg);
+        try t.expectEqual(media.Format.jpeg, hdr.format);
+        try t.expectEqual(fx.width, hdr.width);
+        try t.expectEqual(fx.height, hdr.height);
+
+        var surf = try media.decodeJpeg(t.allocator, fx.jpeg, .{}, .straight);
+        defer surf.deinit(t.allocator);
+        surf.assertInvariants();
+        try t.expectEqual(fx.width, surf.width);
+        try t.expectEqual(fx.height, surf.height);
+        try t.expectEqual(media.AlphaMode.straight, surf.alpha_mode);
+        try expectRgbaClose(surf.pixels, fx.ref_rgba, c.tol);
+    }
+}
+
+test "jpeg decodeJpegInto zero-heap path and buffer bounds" {
+    const fx = jpeg_fixtures.jpeg_420_17x13;
+    var out_buf: [17 * 13 * 4]u8 = undefined;
+    const surf = try media.decodeJpegInto(fx.jpeg, .{}, .straight, &out_buf);
+    surf.assertInvariants();
+    try t.expectEqual(fx.width, surf.width);
+    try t.expectEqual(fx.height, surf.height);
+    try expectRgbaClose(surf.pixels, fx.ref_rgba, 16);
+
+    var tiny_buf: [16]u8 = undefined;
+    try t.expectError(error.OutputBufferTooSmall, media.decodeJpegInto(fx.jpeg, .{}, .straight, &tiny_buf));
+}
+
+test "decodeImage auto-sniffs PNG and JPEG and rejects unknown or truncated inputs" {
+    const png_bytes = [_]u8{ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x06, 0x00, 0x00, 0x00, 0xc4, 0x0f, 0xbe, 0x8b, 0x00, 0x00, 0x00, 0x1c, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xb8, 0xb7, 0x76, 0xdf, 0x7f, 0x01, 0x05, 0x83, 0x06, 0x5c, 0x34, 0x03, 0x3e, 0x49, 0x10, 0xcd, 0x30, 0x2c, 0x4c, 0x00, 0x00, 0x7b, 0xc4, 0x85, 0x01, 0x2d, 0x39, 0x7b, 0x9b, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82 };
+
+    var png_surf = try media.decodeImage(t.allocator, &png_bytes, .{});
+    defer png_surf.deinit(t.allocator);
+    try t.expectEqual(@as(u32, 8), png_surf.width);
+    try t.expectEqual(@as(u32, 8), png_surf.height);
+    try t.expectEqual([4]u8{ 0xde, 0xad, 0xbe, 0xff }, png_surf.pixelAt(0, 0));
+
+    var jpeg_surf = try media.decodeImage(t.allocator, jpeg_fixtures.jpeg_444_13x9.jpeg, .{});
+    defer jpeg_surf.deinit(t.allocator);
+    try t.expectEqual(@as(u32, 13), jpeg_surf.width);
+    try t.expectEqual(@as(u32, 9), jpeg_surf.height);
+    try expectRgbaClose(jpeg_surf.pixels, jpeg_fixtures.jpeg_444_13x9.ref_rgba, 3);
+
+    try t.expectError(error.TruncatedInput, media.decodeImage(t.allocator, &.{}, .{}));
+    try t.expectError(error.MissingImageData, media.decodeImage(t.allocator, &.{ 0xff, 0xd8 }, .{}));
+    try t.expectError(error.UnsupportedFormat, media.decodeImage(t.allocator, "GIF89a\x01\x00\x01\x00", .{}));
+    try t.expectError(error.UnsupportedFormat, media.decodeImage(t.allocator, "RIFF\x00\x00\x00\x00WEBP", .{}));
+}
+
+test "decodeDataUri decodes base64 PNG and JPEG and enforces MIME, base64, and size bounds" {
+    const png_bytes = [_]u8{ 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x08, 0x08, 0x06, 0x00, 0x00, 0x00, 0xc4, 0x0f, 0xbe, 0x8b, 0x00, 0x00, 0x00, 0x1c, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xb8, 0xb7, 0x76, 0xdf, 0x7f, 0x01, 0x05, 0x83, 0x06, 0x5c, 0x34, 0x03, 0x3e, 0x49, 0x10, 0xcd, 0x30, 0x2c, 0x4c, 0x00, 0x00, 0x7b, 0xc4, 0x85, 0x01, 0x2d, 0x39, 0x7b, 0x9b, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82 };
+
+    const png_b64_len = std.base64.standard.Encoder.calcSize(png_bytes.len);
+    const png_b64 = try t.allocator.alloc(u8, png_b64_len);
+    defer t.allocator.free(png_b64);
+    _ = std.base64.standard.Encoder.encode(png_b64, &png_bytes);
+
+    const png_uri = try std.fmt.allocPrint(t.allocator, "data:image/png;base64,{s}", .{png_b64});
+    defer t.allocator.free(png_uri);
+    var png_surf = try media.decodeDataUri(t.allocator, png_uri, .{});
+    defer png_surf.deinit(t.allocator);
+    try t.expectEqual(@as(u32, 8), png_surf.width);
+    try t.expectEqual([4]u8{ 0xde, 0xad, 0xbe, 0xff }, png_surf.pixelAt(0, 0));
+
+    const jpg = jpeg_fixtures.jpeg_gray_9x7;
+    const jpg_b64_len = std.base64.standard.Encoder.calcSize(jpg.jpeg.len);
+    const jpg_b64 = try t.allocator.alloc(u8, jpg_b64_len);
+    defer t.allocator.free(jpg_b64);
+    _ = std.base64.standard.Encoder.encode(jpg_b64, jpg.jpeg);
+
+    // Case-insensitive scheme/media type + embedded whitespace in base64 payload.
+    const jpg_uri = try std.fmt.allocPrint(t.allocator, "DATA:IMAGE/JPEG;BASE64, {s}\r\n{s} ", .{ jpg_b64[0..16], jpg_b64[16..] });
+    defer t.allocator.free(jpg_uri);
+    var jpg_surf = try media.decodeDataUri(t.allocator, jpg_uri, .{});
+    defer jpg_surf.deinit(t.allocator);
+    try t.expectEqual(jpg.width, jpg_surf.width);
+    try t.expectEqual(jpg.height, jpg_surf.height);
+    try expectRgbaClose(jpg_surf.pixels, jpg.ref_rgba, 3);
+
+    // MIME mismatch: JPEG bytes declared as image/png.
+    const mismatch_uri = try std.fmt.allocPrint(t.allocator, "data:image/png;base64,{s}", .{jpg_b64});
+    defer t.allocator.free(mismatch_uri);
+    try t.expectError(error.InvalidSignature, media.decodeDataUri(t.allocator, mismatch_uri, .{}));
+
+    // MIME mismatch: PNG bytes declared as image/jpeg.
+    const mismatch_uri2 = try std.fmt.allocPrint(t.allocator, "data:image/jpeg;base64,{s}", .{png_b64});
+    defer t.allocator.free(mismatch_uri2);
+    try t.expectError(error.InvalidSignature, media.decodeDataUri(t.allocator, mismatch_uri2, .{}));
+
+    // Bound enforcement before decoding/allocating.
+    try t.expectError(error.InputTooLarge, media.decodeDataUri(t.allocator, jpg_uri, .{ .max_compressed_bytes = 64 }));
+
+    // Invalid URI / non-base64 / unsupported MIME / bad base64.
+    try t.expectError(error.InvalidDataUri, media.decodeDataUri(t.allocator, "https://example.com/a.png", .{}));
+    try t.expectError(error.InvalidDataUri, media.decodeDataUri(t.allocator, "data:image/png;base64", .{}));
+    try t.expectError(error.UnsupportedDataUri, media.decodeDataUri(t.allocator, "data:image/png,rawbytes", .{}));
+    try t.expectError(error.UnsupportedDataUri, media.decodeDataUri(t.allocator, "data:text/plain;base64,SGVsbG8=", .{}));
+    try t.expectError(error.InvalidBase64, media.decodeDataUri(t.allocator, "data:image/png;base64,!!!invalid!!!", .{}));
+    try t.expectError(error.InvalidBase64, media.decodeDataUri(t.allocator, "data:image/png;base64,ABC", .{}));
+}
+
+test "jpeg rejects progressive, invalid tables, limits, corrupt restart markers, and marker floods" {
+    // Progressive SOF2 rejected.
+    try t.expectError(error.UnsupportedFormat, media.decodeJpeg(t.allocator, &jpeg_fixtures.jpeg_progressive_8x8, .{}, .straight));
+
+    // Dimension and pixel limits enforced.
+    try t.expectError(error.DimensionsExceedLimit, media.decodeJpeg(t.allocator, jpeg_fixtures.jpeg_420_17x13.jpeg, .{ .max_width = 16 }, .straight));
+    try t.expectError(error.PixelBudgetExceeded, media.decodeJpeg(t.allocator, jpeg_fixtures.jpeg_420_17x13.jpeg, .{ .max_pixels = 100 }, .straight));
+    try t.expectError(error.InputTooLarge, media.decodeJpeg(t.allocator, jpeg_fixtures.jpeg_420_17x13.jpeg, .{ .max_compressed_bytes = 100 }, .straight));
+
+    // 16-bit DQT rejected.
+    var dqt16: [137]u8 = @splat(0x01);
+    @memcpy(dqt16[0..7], &[_]u8{ 0xff, 0xd8, 0xff, 0xdb, 0x00, 0x83, 0x10 });
+    @memcpy(dqt16[135..137], &[_]u8{ 0xff, 0xd9 });
+    try t.expectError(error.UnsupportedFormat, media.decodeJpeg(t.allocator, &dqt16, .{}, .straight));
+
+    // Zero quantization value rejected.
+    var dqt_zero: [73]u8 = @splat(0x01);
+    @memcpy(dqt_zero[0..8], &[_]u8{ 0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x00 });
+    @memcpy(dqt_zero[71..73], &[_]u8{ 0xff, 0xd9 });
+    try t.expectError(error.InvalidQuantTable, media.decodeJpeg(t.allocator, &dqt_zero, .{}, .straight));
+
+    // Oversized Huffman code-space (3 symbols of length 1 > 2 slots) rejected.
+    const bad_dht = [_]u8{
+        0xff, 0xd8,
+        0xff, 0xc4, 0x00, 0x16, // DHT len=22 (2 + 1 + 16 + 3)
+        0x00, // class=0 (DC), id=0
+        0x03,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x00,
+        0x01,
+        0x02,
+        0xff,
+        0xd9,
+    };
+    try t.expectError(error.InvalidHuffmanTable, media.decodeJpeg(t.allocator, &bad_dht, .{}, .straight));
+
+    // Marker flood rejected by max_chunks.
+    var flood: std.ArrayList(u8) = .empty;
+    defer flood.deinit(t.allocator);
+    try flood.appendSlice(t.allocator, &.{ 0xff, 0xd8 });
+    for (0..20) |_| {
+        try flood.appendSlice(t.allocator, &.{ 0xff, 0xfe, 0x00, 0x02 }); // empty COM
+    }
+    try flood.appendSlice(t.allocator, &.{ 0xff, 0xd9 });
+    try t.expectError(error.TooManyMarkers, media.decodeJpeg(t.allocator, flood.items, .{ .max_chunks = 8 }, .straight));
+
+    // Corrupt restart marker (mutate first RST0 0xFF 0xD0 -> 0xFF 0xD5).
+    const dri_copy = try t.allocator.dupe(u8, jpeg_fixtures.jpeg_dri_16x16.jpeg);
+    defer t.allocator.free(dri_copy);
+    var mutated = false;
+    var idx: usize = 0;
+    while (idx + 1 < dri_copy.len) : (idx += 1) {
+        if (dri_copy[idx] == 0xff and dri_copy[idx + 1] == 0xd0) {
+            dri_copy[idx + 1] = 0xd5;
+            mutated = true;
+            break;
+        }
+    }
+    try t.expect(mutated);
+    try t.expectError(error.InvalidRestartMarker, media.decodeJpeg(t.allocator, dri_copy, .{}, .straight));
+}
+
+test "jpeg truncation sweep and deterministic mutation fuzz never panic or leak" {
+    const targets = [_][]const u8{
+        jpeg_fixtures.jpeg_420_17x13.jpeg,
+        jpeg_fixtures.jpeg_dri_16x16.jpeg,
+    };
+    for (targets) |bytes| {
+        for (0..bytes.len) |cut| {
+            if (media.decodeJpeg(t.allocator, bytes[0..cut], .{
+                .max_width = 64,
+                .max_height = 64,
+                .max_pixels = 4096,
+                .max_compressed_bytes = 4096,
+            }, .straight)) |*surf| {
+                var owned = surf.*;
+                owned.assertInvariants();
+                owned.deinit(t.allocator);
+            } else |_| {}
+        }
+    }
+
+    var prng = std.Random.DefaultPrng.init(0x9e37_79b9_7f4a_7c15);
+    const rand = prng.random();
+    const work = try t.allocator.dupe(u8, jpeg_fixtures.jpeg_444_13x9.jpeg);
+    defer t.allocator.free(work);
+
+    for (0..256) |_| {
+        @memcpy(work, jpeg_fixtures.jpeg_444_13x9.jpeg);
+        const flips = rand.intRangeAtMost(usize, 1, 6);
+        for (0..flips) |_| {
+            const pos = rand.uintLessThan(usize, work.len);
+            work[pos] ^= rand.int(u8);
+        }
+        if (media.decodeJpeg(t.allocator, work, .{
+            .max_width = 64,
+            .max_height = 64,
+            .max_pixels = 4096,
+            .max_compressed_bytes = 4096,
+        }, .straight)) |*surf| {
+            var owned = surf.*;
+            owned.assertInvariants();
+            owned.deinit(t.allocator);
+        } else |_| {}
+    }
+}
