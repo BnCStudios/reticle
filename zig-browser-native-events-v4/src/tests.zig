@@ -17,11 +17,20 @@ const Host = struct {
     cancel_mt_on: ?u32 = null,
     cancel_node_on: ?u32 = null,
     cancel_node_id: ?ev.NodeId = null,
+    add_listener_on: ?u32 = null,
+    add_listener: ?ev.Listener = null,
+    remove_listener_on: ?u32 = null,
+    remove_listener: ?ev.Listener = null,
     mt_fail_tag: ?u32 = null,
     mt_spawn_on_tag: ?u32 = null,
     mt_spawn_req: ?ev.MicrotaskRequest = null,
     mt_enqueue_on_tag: ?u32 = null,
     mt_enqueue_ev: ?ev.Event = null,
+    mt_cancel_id_on_tag: ?u32 = null,
+    mt_cancel_id: ?ev.MicrotaskId = null,
+    mt_cancel_node_on_tag: ?u32 = null,
+    mt_cancel_node: ?ev.NodeId = null,
+    last_modality: ?ev.Modality = null,
 
     fn record(self: *Host, id: u32) void {
         if (self.used < self.log.len) {
@@ -32,6 +41,7 @@ const Host = struct {
 
     fn callback(self: *Host, context: ev.Context) !ev.Flow {
         self.record(context.listener.id);
+        self.last_modality = context.event.modality;
         if (self.failure == context.listener.id) return error.BadListener;
         return .{
             .prevent_default = self.cancel == context.listener.id,
@@ -41,6 +51,8 @@ const Host = struct {
             .enqueue_microtask = if (self.mt_on == context.listener.id) self.mt_req else null,
             .cancel_microtask = if (self.cancel_mt_on == context.listener.id) self.cancel_mt_id else null,
             .cancel_node_microtasks = if (self.cancel_node_on == context.listener.id) self.cancel_node_id else null,
+            .add_listener = if (self.add_listener_on == context.listener.id) self.add_listener else null,
+            .remove_listener = if (self.remove_listener_on == context.listener.id) self.remove_listener else null,
         };
     }
 
@@ -50,6 +62,8 @@ const Host = struct {
         return .{
             .enqueue_microtask = if (self.mt_spawn_on_tag == context.microtask.tag) self.mt_spawn_req else null,
             .enqueue_event = if (self.mt_enqueue_on_tag == context.microtask.tag) self.mt_enqueue_ev else null,
+            .cancel_microtask = if (self.mt_cancel_id_on_tag == context.microtask.tag) self.mt_cancel_id else null,
+            .cancel_node_microtasks = if (self.mt_cancel_node_on_tag == context.microtask.tag) self.mt_cancel_node else null,
         };
     }
 };
@@ -278,6 +292,7 @@ test "visible action parity across agent, pointer, and keyboard enforces generat
         };
         const turn = try state.dispatchVisibleAction(1, .{ .node = 2 }, modality, 4, 4, &host, Host.callback, Host.onMicrotask);
         try t.expectEqual(@as(u32, 2), state.generation);
+        try t.expectEqual(@as(?ev.Modality, modality), host.last_modality);
         if (idx == 0) {
             baseline = host;
             baseline_turn = turn;
@@ -287,6 +302,153 @@ test "visible action parity across agent, pointer, and keyboard enforces generat
         }
         state.assertInvariants();
     }
+}
+
+test "mid-dispatch add_listener and remove_listener persist across commit and honor phase snapshot" {
+    var state = try fixture();
+    const added: ev.Listener = .{ .node = 2, .kind = .click, .id = 3 };
+    const removed: ev.Listener = .{ .node = 2, .kind = .click, .id = 2 };
+    try state.addListener(.{ .node = 2, .kind = .click, .id = 1 });
+    try state.addListener(removed);
+
+    var host: Host = .{
+        .add_listener_on = 1,
+        .add_listener = added,
+        .remove_listener_on = 1,
+        .remove_listener = removed,
+    };
+    const first = try state.dispatch(.{ .target = 2, .kind = .click }, &host, Host.callback);
+    try t.expectEqual(@as(usize, 1), first.invoked);
+    try t.expectEqualSlices(u32, &.{1}, host.log[0..host.used]);
+    try t.expectEqual(@as(usize, 2), state.listener_count);
+
+    host = .{};
+    const second = try state.dispatch(.{ .target = 2, .kind = .click }, &host, Host.callback);
+    try t.expectEqual(@as(usize, 2), second.invoked);
+    try t.expectEqualSlices(u32, &.{ 1, 3 }, host.log[0..host.used]);
+    state.assertInvariants();
+}
+
+test "mid-dispatch add_listener for a later phase fires in that phase and persists" {
+    var state = try fixture();
+    try state.addListener(.{ .node = 1, .kind = .click, .id = 10, .capture = true });
+    var host: Host = .{
+        .add_listener_on = 10,
+        .add_listener = .{ .node = 1, .kind = .click, .id = 30 },
+    };
+    const res = try state.dispatch(.{ .target = 2, .kind = .click }, &host, Host.callback);
+    try t.expectEqual(@as(usize, 2), res.invoked);
+    try t.expectEqualSlices(u32, &.{ 10, 30 }, host.log[0..host.used]);
+    try t.expectEqual(@as(usize, 2), state.listener_count);
+    state.assertInvariants();
+}
+
+test "failed visible action after callback side effects bumps generation and blocks replay" {
+    var state = try fixture();
+    try state.addListener(.{ .node = 2, .kind = .click, .id = 1, .once = true });
+    var host: Host = .{
+        .enqueue_on = 1,
+        .enqueue_event = .{ .target = 2, .kind = .click },
+    };
+    try t.expectError(
+        error.DispatchBudgetExceeded,
+        state.dispatchVisibleAction(1, .{ .node = 2 }, .agent, 1, 4, &host, Host.callback, Host.onMicrotask),
+    );
+    try t.expectEqual(@as(usize, 1), host.used);
+    try t.expectEqual(@as(u32, 2), state.generation);
+    try t.expectEqual(@as(usize, 0), state.queue_count);
+    try t.expectEqual(@as(usize, 1), state.listener_count);
+
+    try t.expectError(
+        error.StaleGeneration,
+        state.dispatchVisibleAction(1, .{ .node = 2 }, .agent, 1, 4, &host, Host.callback, Host.onMicrotask),
+    );
+    try t.expectEqual(@as(usize, 1), host.used);
+    state.assertInvariants();
+}
+
+test "failed visible action on microtask budget exhaustion bumps generation and blocks replay" {
+    var state = try fixture();
+    try state.addListener(.{ .node = 2, .kind = .click, .id = 10, .once = true });
+    var host: Host = .{
+        .mt_on = 10,
+        .mt_req = .{ .node = 2, .tag = 500 },
+        .mt_spawn_on_tag = 500,
+        .mt_spawn_req = .{ .node = 2, .tag = 500 },
+    };
+    try t.expectError(
+        error.MicrotaskBudgetExceeded,
+        state.dispatchVisibleAction(1, .{ .node = 2 }, .pointer, 4, 2, &host, Host.callback, Host.onMicrotask),
+    );
+    try t.expectEqual(@as(u32, 2), state.generation);
+    const invoked_before_replay = host.used;
+    try t.expect(invoked_before_replay > 0);
+    try t.expectError(
+        error.StaleGeneration,
+        state.dispatchVisibleAction(1, .{ .node = 2 }, .pointer, 4, 2, &host, Host.callback, Host.onMicrotask),
+    );
+    try t.expectEqual(invoked_before_replay, host.used);
+    state.assertInvariants();
+}
+
+test "callback microtask cancellation is scoped to owner node" {
+    var state = try fixture();
+    try state.addListener(.{ .node = 1, .kind = .click, .id = 10, .capture = true });
+    try state.addListener(.{ .node = 2, .kind = .click, .id = 20 });
+
+    const m_node1 = try state.enqueueMicrotask(.{ .node = 1, .tag = 101 });
+    const m_node2 = try state.enqueueMicrotask(.{ .node = 2, .tag = 202 });
+    try state.enqueue(.{ .target = 2, .kind = .click });
+
+    var host: Host = .{
+        .cancel_mt_on = 10,
+        .cancel_mt_id = m_node2,
+        .cancel_node_on = 20,
+        .cancel_node_id = 1,
+    };
+    const turn = try state.dispatchDrainWithMicrotasks(4, 8, &host, Host.callback, Host.onMicrotask);
+    try t.expectEqual(@as(usize, 2), turn.microtasks_executed);
+    try t.expectEqual(@as(usize, 0), turn.microtasks_cancelled);
+    try t.expectEqualSlices(u32, &.{ 10, 20, 101, 202 }, host.log[0..host.used]);
+    try t.expect(m_node1 != m_node2);
+
+    _ = try state.enqueueMicrotask(.{ .node = 1, .tag = 301 });
+    const m_other = try state.enqueueMicrotask(.{ .node = 2, .tag = 302 });
+    const m_same = try state.enqueueMicrotask(.{ .node = 1, .tag = 303 });
+    var mt_host: Host = .{
+        .mt_cancel_id_on_tag = 301,
+        .mt_cancel_id = m_other,
+    };
+    const cross = try state.drainMicrotasks(8, &mt_host, Host.onMicrotask);
+    try t.expectEqual(@as(usize, 3), cross.executed);
+    try t.expectEqual(@as(usize, 0), cross.cancelled_skipped);
+
+    _ = try state.enqueueMicrotask(.{ .node = 1, .tag = 401 });
+    const m_owned = try state.enqueueMicrotask(.{ .node = 1, .tag = 402 });
+    mt_host = .{
+        .mt_cancel_id_on_tag = 401,
+        .mt_cancel_id = m_owned,
+    };
+    const owned = try state.drainMicrotasks(8, &mt_host, Host.onMicrotask);
+    try t.expectEqual(@as(usize, 1), owned.executed);
+    try t.expectEqual(@as(usize, 1), owned.cancelled_skipped);
+    try t.expect(m_same != 0);
+    state.assertInvariants();
+}
+
+test "next_microtask_id wraps cleanly past maxInt without permanent exhaustion" {
+    var state = try fixture();
+    state.next_microtask_id = std.math.maxInt(ev.MicrotaskId);
+    const id_max = try state.enqueueMicrotask(.{ .node = 1, .tag = 1 });
+    const id_one = try state.enqueueMicrotask(.{ .node = 1, .tag = 2 });
+    try t.expectEqual(std.math.maxInt(ev.MicrotaskId), id_max);
+    try t.expectEqual(@as(ev.MicrotaskId, 1), id_one);
+    state.assertInvariants();
+
+    state.next_microtask_id = 1;
+    const id_two = try state.enqueueMicrotask(.{ .node = 1, .tag = 3 });
+    try t.expectEqual(@as(ev.MicrotaskId, 2), id_two);
+    state.assertInvariants();
 }
 
 test "seeded adversarial sequence preserves state invariants across mutations, microtasks, and rollbacks" {
