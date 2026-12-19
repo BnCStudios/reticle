@@ -1,0 +1,103 @@
+const std = @import("std");
+const box = @import("box.zig");
+const paint_list = @import("paint_list.zig");
+
+const NodeId = box.NodeId;
+const LayoutTree = box.LayoutTree;
+const DisplayList = paint_list.DisplayList;
+
+pub const HitResult = struct {
+    node_id: NodeId,
+    interactive: bool,
+    local_x: f32,
+    local_y: f32,
+};
+
+/// Returns the topmost visible node with `pointer_events = true` under `(x, y)`
+/// by walking the deterministic `DisplayList` in reverse paint order (respecting
+/// stacking contexts, `z-index`, `push_clip`/`pop_clip`, and scroll offsets).
+pub fn hitTest(tree: *const LayoutTree, x: f32, y: f32) ?HitResult {
+    var list = DisplayList.init(tree.allocator);
+    defer list.deinit();
+    paint_list.buildDisplayList(tree, &list) catch return null;
+    return hitTestDisplayList(tree, &list, x, y);
+}
+
+/// Faster variant when the caller already has a freshly built `DisplayList`.
+pub fn hitTestDisplayList(tree: *const LayoutTree, list: *const DisplayList, x: f32, y: f32) ?HitResult {
+    var clip_stack: std.ArrayList(box.Rect) = .empty;
+    defer clip_stack.deinit(tree.allocator);
+
+    // Precompute active clip per command by scanning forward once.
+    const allowed = tree.allocator.alloc(bool, list.commands.items.len) catch return null;
+    defer tree.allocator.free(allowed);
+
+    for (list.commands.items, 0..) |cmd, i| {
+        switch (cmd.kind) {
+            .push_clip => {
+                const next_clip = if (clip_stack.items.len > 0)
+                    clip_stack.items[clip_stack.items.len - 1].intersect(cmd.rect)
+                else
+                    cmd.rect;
+                clip_stack.append(tree.allocator, next_clip) catch return null;
+                allowed[i] = false;
+            },
+            .pop_clip => {
+                if (clip_stack.items.len > 0) _ = clip_stack.pop();
+                allowed[i] = false;
+            },
+            .push_opacity, .pop_opacity => {
+                allowed[i] = false;
+            },
+            else => {
+                allowed[i] = if (clip_stack.items.len > 0)
+                    clip_stack.items[clip_stack.items.len - 1].contains(x, y)
+                else
+                    true;
+            },
+        }
+    }
+
+    // Walk in reverse paint order so higher z-index / later painted items win.
+    var i: usize = list.commands.items.len;
+    while (i > 0) {
+        i -= 1;
+        if (!allowed[i]) continue;
+        const cmd = list.commands.items[i];
+        if (cmd.node_id == box.invalid_node or cmd.node_id >= tree.nodes.items.len) continue;
+        if (!cmd.rect.contains(x, y)) continue;
+        const n = tree.nodes.items[cmd.node_id];
+        if (!n.style.visible or !n.style.pointer_events or n.style.display == .none) continue;
+        return .{
+            .node_id = cmd.node_id,
+            .interactive = n.interactive,
+            .local_x = x - cmd.rect.x,
+            .local_y = y - cmd.rect.y,
+        };
+    }
+    return null;
+}
+
+/// Scrolls a scrollable container (`overflow: scroll|auto`) by `(dx, dy)` and clamps
+/// to `[0, max(0, scroll_size - padding_size)]`. Returns true if the offset changed.
+pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
+    if (node_id >= tree.nodes.items.len) return false;
+    const n = &tree.nodes.items[node_id];
+    if (!n.style.overflow_x.scrolls() and !n.style.overflow_y.scrolls()) return false;
+
+    const old_x = n.scroll_x;
+    const old_y = n.scroll_y;
+    const pad = n.geom.padding;
+
+    if (n.style.overflow_x.scrolls()) {
+        const max_sx = @max(0.0, n.geom.scroll_size.w - pad.w);
+        n.scroll_x = std.math.clamp(n.scroll_x + box.sanitizeFinite(dx), 0.0, max_sx);
+    }
+    if (n.style.overflow_y.scrolls()) {
+        const max_sy = @max(0.0, n.geom.scroll_size.h - pad.h);
+        n.scroll_y = std.math.clamp(n.scroll_y + box.sanitizeFinite(dy), 0.0, max_sy);
+    }
+
+    n.geom.scroll_offset = .{ .w = n.scroll_x, .h = n.scroll_y };
+    return (n.scroll_x != old_x) or (n.scroll_y != old_y);
+}
