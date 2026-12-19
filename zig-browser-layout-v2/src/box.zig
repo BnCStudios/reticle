@@ -524,9 +524,26 @@ pub const LayoutTree = struct {
     }
 
     pub fn shiftSubtree(self: *LayoutTree, id: NodeId, dx: f32, dy: f32, depth: usize) void {
+        self.shiftSubtreeImpl(id, dx, dy, depth, false, true);
+    }
+
+    pub fn shiftSubtreeExcludingFixed(self: *LayoutTree, id: NodeId, dx: f32, dy: f32, depth: usize) void {
+        self.shiftSubtreeImpl(id, dx, dy, depth, true, true);
+    }
+
+    fn shiftSubtreeImpl(
+        self: *LayoutTree,
+        id: NodeId,
+        dx: f32,
+        dy: f32,
+        depth: usize,
+        skip_fixed_descendants: bool,
+        is_root_call: bool,
+    ) void {
         if (dx == 0 and dy == 0) return;
         if (id >= self.nodes.items.len or depth > max_depth) return;
         const n = &self.nodes.items[id];
+        if (skip_fixed_descendants and !is_root_call and n.style.position == .fixed) return;
         n.geom.content.x += dx;
         n.geom.content.y += dy;
         n.geom.padding.x += dx;
@@ -546,7 +563,7 @@ pub const LayoutTree = struct {
             }
         }
         for (n.children.items) |cid| {
-            self.shiftSubtree(cid, dx, dy, depth + 1);
+            self.shiftSubtreeImpl(cid, dx, dy, depth + 1, skip_fixed_descendants, false);
         }
     }
 };
@@ -720,36 +737,43 @@ pub fn resolveImageSize(
     const ih = sanitizeNonNeg(intrinsic_h);
     const style_ratio = style.effectiveAspectRatio();
 
+    const pad_border_h = style.padding.horiz() + style.border.horiz();
+    const pad_border_v = style.padding.vert() + style.border.vert();
+
     var w: f32 = 0;
     var h: f32 = 0;
     if (spec_raw.w != null and spec_raw.h != null) {
-        w = spec_raw.w.?;
-        h = spec_raw.h.?;
+        w = clampAxis(spec_raw.w.?, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
+        h = clampAxis(spec_raw.h.?, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v);
     } else if (spec_raw.w) |sw| {
-        w = sw;
-        if (style_ratio != null) {
-            h = resolveAspectRatioHeight(style, sw) orelse ih;
-        } else {
-            h = if (iw > 0) sw * (ih / iw) else ih;
-        }
+        w = clampAxis(sw, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
+        const derived_h: f32 = if (style_ratio != null)
+            resolveAspectRatioHeight(style, w) orelse ih
+        else if (iw > 0)
+            w * (ih / iw)
+        else
+            ih;
+        h = clampAxis(derived_h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v);
     } else if (spec_raw.h) |sh| {
-        h = sh;
-        if (style_ratio != null) {
-            w = resolveAspectRatioWidth(style, sh) orelse iw;
-        } else {
-            w = if (ih > 0) sh * (iw / ih) else iw;
-        }
+        h = clampAxis(sh, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v);
+        const derived_w: f32 = if (style_ratio != null)
+            resolveAspectRatioWidth(style, h) orelse iw
+        else if (ih > 0)
+            h * (iw / ih)
+        else
+            iw;
+        w = clampAxis(derived_w, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
     } else {
-        w = iw;
-        if (style_ratio != null and iw > 0) {
-            h = resolveAspectRatioHeight(style, iw) orelse ih;
-        } else {
-            h = ih;
-        }
+        w = clampAxis(iw, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
+        const derived_h: f32 = if (style_ratio != null and w > 0)
+            resolveAspectRatioHeight(style, w) orelse ih
+        else if (iw > 0)
+            w * (ih / iw)
+        else
+            ih;
+        h = clampAxis(derived_h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v);
     }
 
-    w = clampAxis(w, style.min_width, style.max_width, containing_w, style.box_sizing, style.padding.horiz() + style.border.horiz());
-    h = clampAxis(h, style.min_height, style.max_height, containing_h, style.box_sizing, style.padding.vert() + style.border.vert());
     return .{ .w = w, .h = h };
 }
 

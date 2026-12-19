@@ -167,7 +167,7 @@ fn updateStickySubtree(
         const prev_dx = tree.nodes.items[id].geom.sticky_dx;
         const prev_dy = tree.nodes.items[id].geom.sticky_dy;
         if (prev_dx != 0 or prev_dy != 0) {
-            tree.shiftSubtree(id, -prev_dx, -prev_dy, depth);
+            tree.shiftSubtreeExcludingFixed(id, -prev_dx, -prev_dy, depth);
             tree.nodes.items[id].geom.sticky_dx = 0;
             tree.nodes.items[id].geom.sticky_dy = 0;
         }
@@ -181,42 +181,55 @@ fn updateStickySubtree(
         const cb_min_y = parent_cb.y;
         const cb_max_y = @max(parent_cb.y, parent_cb.bottom() - orig.h);
 
-        if (s.left.resolveSigned(scrollport.w)) |l| {
-            const desired_x = scrollport.x + l;
-            if (target_x < desired_x) {
-                target_x = @min(desired_x, @max(orig.x, cb_max_x));
+        const left_limit: ?f32 = if (s.left.resolveSigned(scrollport.w)) |l| scrollport.x + l else null;
+        const right_limit: ?f32 = if (s.right.resolveSigned(scrollport.w)) |r| scrollport.right() - r - orig.w else null;
+        const overconstrained_x = (left_limit != null and right_limit != null and left_limit.? > right_limit.?);
+        if (right_limit) |rl| {
+            if (!overconstrained_x and target_x > rl) {
+                target_x = @max(rl, @min(orig.x, cb_min_x));
             }
-        } else if (s.right.resolveSigned(scrollport.w)) |r| {
-            const desired_x = scrollport.right() - r - orig.w;
-            if (target_x > desired_x) {
-                target_x = @max(desired_x, @min(orig.x, cb_min_x));
+        }
+        if (left_limit) |ll| {
+            if (target_x < ll) {
+                target_x = @min(ll, @max(orig.x, cb_max_x));
             }
         }
 
-        if (s.top.resolveSigned(scrollport.h)) |t| {
-            const desired_y = scrollport.y + t;
-            if (target_y < desired_y) {
-                target_y = @min(desired_y, @max(orig.y, cb_max_y));
+        const top_limit: ?f32 = if (s.top.resolveSigned(scrollport.h)) |t| scrollport.y + t else null;
+        const bottom_limit: ?f32 = if (s.bottom.resolveSigned(scrollport.h)) |b| scrollport.bottom() - b - orig.h else null;
+        const overconstrained_y = (top_limit != null and bottom_limit != null and top_limit.? > bottom_limit.?);
+        if (bottom_limit) |bl| {
+            if (!overconstrained_y and target_y > bl) {
+                target_y = @max(bl, @min(orig.y, cb_min_y));
             }
-        } else if (s.bottom.resolveSigned(scrollport.h)) |b| {
-            const desired_y = scrollport.bottom() - b - orig.h;
-            if (target_y > desired_y) {
-                target_y = @max(desired_y, @min(orig.y, cb_min_y));
+        }
+        if (top_limit) |tl| {
+            if (target_y < tl) {
+                target_y = @min(tl, @max(orig.y, cb_max_y));
             }
         }
 
         const dx = target_x - orig.x;
         const dy = target_y - orig.y;
         if (dx != 0 or dy != 0) {
-            tree.shiftSubtree(id, dx, dy, depth);
+            tree.shiftSubtreeExcludingFixed(id, dx, dy, depth);
             tree.nodes.items[id].geom.sticky_dx = dx;
             tree.nodes.items[id].geom.sticky_dy = dy;
         }
     }
 
     const n = tree.nodes.items[id];
-    const next_cb = n.geom.content;
-    const next_sp: Rect = if (id != tree.root and (s.overflow_x.scrolls() or s.overflow_y.scrolls()))
+    const is_scroller = s.overflow_x.scrolls() or s.overflow_y.scrolls();
+    const next_cb: Rect = if (is_scroller)
+        .{
+            .x = n.geom.content.x,
+            .y = n.geom.content.y,
+            .w = if (s.overflow_x.scrolls()) @max(n.geom.content.w, n.geom.scroll_size.w - s.padding.horiz()) else n.geom.content.w,
+            .h = if (s.overflow_y.scrolls()) @max(n.geom.content.h, n.geom.scroll_size.h - s.padding.vert()) else n.geom.content.h,
+        }
+    else
+        n.geom.content;
+    const next_sp: Rect = if (id != tree.root and is_scroller)
         .{
             .x = n.geom.padding.x + n.scroll_x,
             .y = n.geom.padding.y + n.scroll_y,

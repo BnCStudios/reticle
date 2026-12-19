@@ -1071,3 +1071,370 @@ test "OOM sweep across sticky, overflow-x/y, aspect-ratio, flex, and grid leaves
     }
     try std.testing.expect(fail_idx < 128);
 }
+
+test "hardening: sticky direct scroller child, fixed descendant preservation, and opposing insets" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    // 1. Direct sticky child of a scroll container sticks across full scroll_size,
+    // while a sticky child of an intermediate section is still bounded by that section.
+    var tree = layout.LayoutTree.init(allocator, 400, 300);
+    defer tree.deinit();
+
+    const doc = try tree.addNode(.document, .{});
+    const scroller = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .height = .{ .px = 100 },
+        .overflow_y = .scroll,
+    });
+    const direct_sticky = try tree.addNode(.element, .{
+        .position = .sticky,
+        .top = .{ .px = 5 },
+        .width = .{ .px = 200 },
+        .height = .{ .px = 20 },
+    });
+    const fixed_inside_sticky = try tree.addNode(.element, .{
+        .position = .fixed,
+        .top = .{ .px = 12 },
+        .left = .{ .px = 300 },
+        .width = .{ .px = 40 },
+        .height = .{ .px = 20 },
+    });
+    const tall_body = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .height = .{ .px = 380 },
+    });
+
+    try tree.appendChild(doc, scroller);
+    try tree.appendChild(scroller, direct_sticky);
+    try tree.appendChild(direct_sticky, fixed_inside_sticky);
+    try tree.appendChild(scroller, tall_body);
+
+    try layout.layoutTree(&tree, fb.measurer());
+    // At scroll_y = 0, orig.y = 0 < top_limit (5), so direct_sticky starts stuck at y = 5.
+    try std.testing.expectApproxEqAbs(@as(f32, 5), tree.nodes.items[direct_sticky].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 12), tree.nodes.items[fixed_inside_sticky].geom.border.y, 0.01);
+
+    // Scroll down 200px (well past scroller's 100px viewport height): direct_sticky must stick at y = 205.
+    try std.testing.expect(layout.scrollBy(&tree, scroller, 0, 200));
+    try std.testing.expectApproxEqAbs(@as(f32, 205), tree.nodes.items[direct_sticky].geom.border.y, 0.01);
+    // Fixed descendant inside sticky must NOT be displaced by sticky shift.
+    try std.testing.expectApproxEqAbs(@as(f32, 12), tree.nodes.items[fixed_inside_sticky].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 300), tree.nodes.items[fixed_inside_sticky].geom.border.x, 0.01);
+
+    // Scroll back to 0: direct_sticky returns to y = 5, fixed descendant still stays at y = 12.
+    try std.testing.expect(layout.scrollBy(&tree, scroller, 0, -200));
+    try std.testing.expectApproxEqAbs(@as(f32, 5), tree.nodes.items[direct_sticky].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 12), tree.nodes.items[fixed_inside_sticky].geom.border.y, 0.01);
+
+    // 2. Opposing sticky insets (both top & bottom, and oversized element rule).
+    var otree = layout.LayoutTree.init(allocator, 400, 300);
+    defer otree.deinit();
+    const odoc = try otree.addNode(.document, .{});
+    const oscroll = try otree.addNode(.element, .{
+        .width = .{ .px = 100 },
+        .height = .{ .px = 100 },
+        .overflow_y = .scroll,
+    });
+    const sp1 = try otree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 150 } });
+    const both_tb = try otree.addNode(.element, .{
+        .position = .sticky,
+        .top = .{ .px = 10 },
+        .bottom = .{ .px = 10 },
+        .width = .{ .px = 100 },
+        .height = .{ .px = 20 },
+    });
+    const sp2 = try otree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 200 } });
+    try otree.appendChild(odoc, oscroll);
+    try otree.appendChild(oscroll, sp1);
+    try otree.appendChild(oscroll, both_tb);
+    try otree.appendChild(oscroll, sp2);
+
+    try layout.layoutTree(&otree, fb.measurer());
+    // At scroll_y = 0, orig.y = 150 > bottom_limit (100 - 10 - 20 = 70): sticks to bottom at y = 70!
+    try std.testing.expectApproxEqAbs(@as(f32, 70), otree.nodes.items[both_tb].geom.border.y, 0.01);
+
+    // At scroll_y = 200, orig.y = 150 < top_limit (200 + 10 = 210): sticks to top at y = 210!
+    try std.testing.expect(layout.scrollBy(&otree, oscroll, 0, 200));
+    try std.testing.expectApproxEqAbs(@as(f32, 210), otree.nodes.items[both_tb].geom.border.y, 0.01);
+
+    // Oversized sticky element (h=120 > scrollport.h=100 - top 10 - bottom 10): top takes precedence, bottom ignored.
+    var big_tree = layout.LayoutTree.init(allocator, 400, 300);
+    defer big_tree.deinit();
+    const bdoc = try big_tree.addNode(.document, .{});
+    const bscroll = try big_tree.addNode(.element, .{
+        .width = .{ .px = 100 },
+        .height = .{ .px = 100 },
+        .overflow_y = .scroll,
+    });
+    const bsp = try big_tree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 40 } });
+    const big_sticky = try big_tree.addNode(.element, .{
+        .position = .sticky,
+        .top = .{ .px = 10 },
+        .bottom = .{ .px = 10 },
+        .width = .{ .px = 100 },
+        .height = .{ .px = 120 },
+    });
+    const bsp2 = try big_tree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 200 } });
+    try big_tree.appendChild(bdoc, bscroll);
+    try big_tree.appendChild(bscroll, bsp);
+    try big_tree.appendChild(bscroll, big_sticky);
+    try big_tree.appendChild(bscroll, bsp2);
+    try layout.layoutTree(&big_tree, fb.measurer());
+    // At scroll_y = 0, orig.y = 40 >= top_limit (10); bottom is ignored because oversized, so stays at y = 40.
+    try std.testing.expectApproxEqAbs(@as(f32, 40), big_tree.nodes.items[big_sticky].geom.border.y, 0.01);
+    // Scroll down 60: top_limit = 70 > orig.y (40) -> sticks to top at y = 70.
+    try std.testing.expect(layout.scrollBy(&big_tree, bscroll, 0, 60));
+    try std.testing.expectApproxEqAbs(@as(f32, 70), big_tree.nodes.items[big_sticky].geom.border.y, 0.01);
+}
+
+test "hardening: resolveImageSize clamps driving axis first and overflow-clipping aspect-ratio containers clip" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    // Finding #4: width: 200; max_width: 100; aspect_ratio: 2.0 -> 100 x 50 (not 100 x 100).
+    const sz_w = layout.resolveImageSize(.{
+        .width = .{ .px = 200 },
+        .max_width = .{ .px = 100 },
+        .aspect_ratio = 2.0,
+    }, 400, 400, 500, 500);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), sz_w.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 50), sz_w.h, 0.01);
+
+    // Height-driven: height: 200; max_height: 80; aspect_ratio: 2.0 -> 160 x 80.
+    const sz_h = layout.resolveImageSize(.{
+        .height = .{ .px = 200 },
+        .max_height = .{ .px = 80 },
+        .aspect_ratio = 2.0,
+    }, 400, 400, 500, 500);
+    try std.testing.expectApproxEqAbs(@as(f32, 160), sz_h.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 80), sz_h.h, 0.01);
+
+    // Finding #11: aspect-ratio container with overflow_y: .scroll stays at ratio_h and scrolls.
+    var tree = layout.LayoutTree.init(allocator, 400, 400);
+    defer tree.deinit();
+    const doc = try tree.addNode(.document, .{});
+    const ar_scroll = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .aspect_ratio = 2.0,
+        .overflow_y = .scroll,
+    });
+    const tall_child = try tree.addNode(.element, .{ .width = .{ .px = 200 }, .height = .{ .px = 250 } });
+    const ar_vis = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .aspect_ratio = 2.0,
+        .overflow_y = .visible,
+    });
+    const tall_child_2 = try tree.addNode(.element, .{ .width = .{ .px = 200 }, .height = .{ .px = 250 } });
+
+    try tree.appendChild(doc, ar_scroll);
+    try tree.appendChild(ar_scroll, tall_child);
+    try tree.appendChild(doc, ar_vis);
+    try tree.appendChild(ar_vis, tall_child_2);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[ar_scroll].geom.border.h, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 250), tree.nodes.items[ar_scroll].geom.scroll_size.h, 0.01);
+    try std.testing.expect(layout.scrollBy(&tree, ar_scroll, 0, 200));
+    try std.testing.expectApproxEqAbs(@as(f32, 150), tree.nodes.items[ar_scroll].scroll_y, 0.01);
+
+    // Visible overflow still expands to fit tall content.
+    try std.testing.expectApproxEqAbs(@as(f32, 250), tree.nodes.items[ar_vis].geom.border.h, 0.01);
+}
+
+test "hardening: flexbox iterative freeze-and-redistribute on grow and shrink constraints" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    var tree = layout.LayoutTree.init(allocator, 500, 400);
+    defer tree.deinit();
+    const doc = try tree.addNode(.document, .{});
+
+    // Grow: 300px container, two grow=1 items, item 1 max_width=80 -> 80px and 220px.
+    const grow_row = try tree.addNode(.element, .{
+        .display = .flex,
+        .width = .{ .px = 300 },
+        .height = .{ .px = 40 },
+    });
+    const g1 = try tree.addNode(.element, .{ .flex_grow = 1, .flex_basis = .{ .px = 0 }, .max_width = .{ .px = 80 } });
+    const g2 = try tree.addNode(.element, .{ .flex_grow = 1, .flex_basis = .{ .px = 0 } });
+
+    // Shrink: 200px container, two 150px shrink=1 items, item 1 min_width=120 -> 120px and 80px.
+    const shrink_row = try tree.addNode(.element, .{
+        .display = .flex,
+        .width = .{ .px = 200 },
+        .height = .{ .px = 40 },
+    });
+    const s1 = try tree.addNode(.element, .{ .flex_basis = .{ .px = 150 }, .flex_shrink = 1, .min_width = .{ .px = 120 } });
+    const s2 = try tree.addNode(.element, .{ .flex_basis = .{ .px = 150 }, .flex_shrink = 1 });
+
+    try tree.appendChild(doc, grow_row);
+    try tree.appendChild(grow_row, g1);
+    try tree.appendChild(grow_row, g2);
+    try tree.appendChild(doc, shrink_row);
+    try tree.appendChild(shrink_row, s1);
+    try tree.appendChild(shrink_row, s2);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    try std.testing.expectApproxEqAbs(@as(f32, 80), tree.nodes.items[g1].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 220), tree.nodes.items[g2].geom.border.w, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 120), tree.nodes.items[s1].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 80), tree.nodes.items[s2].geom.border.w, 0.01);
+}
+
+test "hardening: grid implicit col expansion, fr freeze, pct height, scroll preservation, and image non-stretch" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    // Findings #6, #7, #8, #9, #10 combined in targeted grids.
+    var tree = layout.LayoutTree.init(allocator, 500, 600);
+    defer tree.deinit();
+    const doc = try tree.addNode(.document, .{});
+
+    // 1. Finding #6: Phase 2 row-only placement extends implicit column instead of overlapping col 0.
+    const col2 = try layout.parseTrackList(allocator, "100px 100px");
+    defer allocator.free(col2);
+    const g_p2 = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 300 },
+        .grid_template_columns = col2,
+    });
+    const occ1 = try tree.addNode(.element, .{ .grid_row_start = 1, .grid_column_start = 1, .height = .{ .px = 20 } });
+    const occ2 = try tree.addNode(.element, .{ .grid_row_start = 1, .grid_column_start = 2, .height = .{ .px = 20 } });
+    const row_only = try tree.addNode(.element, .{ .grid_row_start = 1, .height = .{ .px = 20 } });
+    try tree.appendChild(doc, g_p2);
+    try tree.appendChild(g_p2, occ1);
+    try tree.appendChild(g_p2, occ2);
+    try tree.appendChild(g_p2, row_only);
+
+    // 2. Finding #7: Definite-height fr row freeze when intrinsic min exceeds share (200px total, 1fr 1fr, row0 min 120 -> 120 + 80).
+    const rows_fr = try layout.parseTrackList(allocator, "1fr 1fr");
+    defer allocator.free(rows_fr);
+    const col1 = try layout.parseTrackList(allocator, "200px");
+    defer allocator.free(col1);
+    const g_fr = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 200 },
+        .height = .{ .px = 200 },
+        .grid_template_columns = col1,
+        .grid_template_rows = rows_fr,
+    });
+    const fr_tall = try tree.addNode(.element, .{ .height = .{ .px = 120 } });
+    const fr_short = try tree.addNode(.element, .{});
+    try tree.appendChild(doc, g_fr);
+    try tree.appendChild(g_fr, fr_tall);
+    try tree.appendChild(g_fr, fr_short);
+
+    // 3. Findings #8, #9, #10: percentage height against span_h, scroll preservation, and image non-stretch.
+    const rows_fixed = try layout.parseTrackList(allocator, "100px 200px");
+    defer allocator.free(rows_fixed);
+    const cols_3 = try layout.parseTrackList(allocator, "100px 100px 100px");
+    defer allocator.free(cols_3);
+    const g_cells = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 300 },
+        .height = .{ .px = 300 },
+        .grid_template_columns = cols_3,
+        .grid_template_rows = rows_fixed,
+    });
+    // Row 0 (100px): height: 50% -> 50px (NOT 50% of 300 = 150px).
+    const pct_item = try tree.addNode(.element, .{
+        .grid_row_start = 1,
+        .grid_column_start = 1,
+        .height = .{ .pct = 50 },
+    });
+    // Row 0 (100px): scrollable height: auto grid item with 240px child.
+    const scroll_cell = try tree.addNode(.element, .{
+        .grid_row_start = 1,
+        .grid_column_start = 2,
+        .overflow_y = .scroll,
+    });
+    const scroll_inner = try tree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 240 } });
+    try tree.appendChild(scroll_cell, scroll_inner);
+    // Row 1 (200px): image with intrinsic 200x100, width 100 -> stays 100x50 (not stretched to 200).
+    const img_cell = try tree.addImage(99, 200, 100, .{
+        .grid_row_start = 2,
+        .grid_column_start = 1,
+        .width = .{ .px = 100 },
+    });
+
+    try tree.appendChild(doc, g_cells);
+    try tree.appendChild(g_cells, pct_item);
+    try tree.appendChild(g_cells, scroll_cell);
+    try tree.appendChild(g_cells, img_cell);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    // Finding #6: row_only placed in implicit col 2 (x = 200), not overlapping col 0.
+    try std.testing.expectApproxEqAbs(@as(f32, 200), tree.nodes.items[row_only].geom.border.x, 0.01);
+
+    // Finding #7: fr_short gets 80px (y = g_fr.y + 120), total height = 200px.
+    try std.testing.expectApproxEqAbs(tree.nodes.items[g_fr].geom.border.y + 120.0, tree.nodes.items[fr_short].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 80), tree.nodes.items[fr_short].geom.border.h, 0.01);
+
+    // Finding #8: pct_item resolves 50% against row 0 (100px) -> 50px.
+    try std.testing.expectApproxEqAbs(@as(f32, 50), tree.nodes.items[pct_item].geom.border.h, 0.01);
+
+    // Finding #9: scroll_cell stretched/shrunk to 100px, scrollable to 60px, and relayout preserves scroll_y == 60.
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[scroll_cell].geom.border.h, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 240), tree.nodes.items[scroll_cell].geom.scroll_size.h, 0.01);
+    try std.testing.expect(layout.scrollBy(&tree, scroll_cell, 0, 60));
+    try std.testing.expectApproxEqAbs(@as(f32, 60), tree.nodes.items[scroll_cell].scroll_y, 0.01);
+    try layout.layoutTree(&tree, fb.measurer());
+    try std.testing.expectApproxEqAbs(@as(f32, 60), tree.nodes.items[scroll_cell].scroll_y, 0.01);
+
+    // Finding #10: image in grid cell keeps intrinsic aspect ratio 100x50 instead of stretching to 200px.
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[img_cell].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 50), tree.nodes.items[img_cell].geom.border.h, 0.01);
+}
+
+test "hardening: checkAllAllocationFailures OOM coverage for flex freeze and grid fr/pct paths" {
+    const Run = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const fb = makeFallback();
+            const cols = try layout.parseTrackList(allocator, "100px 1fr");
+            defer allocator.free(cols);
+            const rows = try layout.parseTrackList(allocator, "1fr 1fr");
+            defer allocator.free(rows);
+
+            var tree = layout.LayoutTree.init(allocator, 400, 300);
+            defer tree.deinit();
+
+            const doc = try tree.addNode(.document, .{});
+            const flex_row = try tree.addNode(.element, .{
+                .display = .flex,
+                .width = .{ .px = 300 },
+                .height = .{ .px = 40 },
+            });
+            const f1 = try tree.addNode(.element, .{ .flex_grow = 1, .flex_basis = .{ .px = 0 }, .max_width = .{ .px = 80 } });
+            const f2 = try tree.addNode(.element, .{ .flex_grow = 1, .flex_basis = .{ .px = 0 } });
+            try tree.appendChild(doc, flex_row);
+            try tree.appendChild(flex_row, f1);
+            try tree.appendChild(flex_row, f2);
+
+            const grid = try tree.addNode(.element, .{
+                .display = .grid,
+                .width = .{ .px = 300 },
+                .height = .{ .px = 200 },
+                .grid_template_columns = cols,
+                .grid_template_rows = rows,
+            });
+            const g1 = try tree.addNode(.element, .{ .height = .{ .px = 120 } });
+            const g2 = try tree.addNode(.element, .{ .height = .{ .pct = 50 } });
+            try tree.appendChild(doc, grid);
+            try tree.appendChild(grid, g1);
+            try tree.appendChild(grid, g2);
+
+            try layout.layoutTree(&tree, fb.measurer());
+
+            var dl = layout.DisplayList.init(allocator);
+            defer dl.deinit();
+            try layout.buildDisplayList(&tree, &dl);
+        }
+    };
+
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, Run.run, .{});
+}

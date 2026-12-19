@@ -64,7 +64,7 @@ pub fn layoutNode(
     var ch: f32 = if (specified_h) |sh|
         sh
     else if (box.resolveAspectRatioHeight(style, cw)) |ratio_h|
-        @max(auto_h, ratio_h)
+        (if (style.overflow_y.clips()) ratio_h else @max(auto_h, ratio_h))
     else
         auto_h;
 
@@ -83,31 +83,36 @@ pub fn layoutNode(
     }
 
     // Track scroll_size and clamp scroll offsets independently for overflow-x / overflow-y.
-    if (style.overflow_x.clips() or style.overflow_y.clips()) {
-        const pad_rect = tree.nodes.items[id].geom.padding;
-        var max_r: f32 = pad_rect.x + pad_rect.w;
-        var max_b: f32 = pad_rect.y + pad_rect.h;
-        accumulateScrollExtents(tree, id, &max_r, &max_b, depth);
+    finalizeScrollBounds(tree, id, depth);
+}
 
-        tree.nodes.items[id].geom.scroll_size = .{
-            .w = @max(pad_rect.w, max_r - pad_rect.x),
-            .h = @max(pad_rect.h, max_b - pad_rect.y),
-        };
-        const max_sx: f32 = if (style.overflow_x.scrolls())
-            @max(0.0, tree.nodes.items[id].geom.scroll_size.w - pad_rect.w)
-        else
-            0.0;
-        const max_sy: f32 = if (style.overflow_y.scrolls())
-            @max(0.0, tree.nodes.items[id].geom.scroll_size.h - pad_rect.h)
-        else
-            0.0;
-        tree.nodes.items[id].scroll_x = std.math.clamp(tree.nodes.items[id].scroll_x, 0.0, max_sx);
-        tree.nodes.items[id].scroll_y = std.math.clamp(tree.nodes.items[id].scroll_y, 0.0, max_sy);
-        tree.nodes.items[id].geom.scroll_offset = .{
-            .w = tree.nodes.items[id].scroll_x,
-            .h = tree.nodes.items[id].scroll_y,
-        };
-    }
+pub fn finalizeScrollBounds(tree: *LayoutTree, id: NodeId, depth: usize) void {
+    if (id >= tree.nodes.items.len) return;
+    const style = tree.nodes.items[id].style;
+    if (!style.overflow_x.clips() and !style.overflow_y.clips()) return;
+    const pad_rect = tree.nodes.items[id].geom.padding;
+    var max_r: f32 = pad_rect.x + pad_rect.w;
+    var max_b: f32 = pad_rect.y + pad_rect.h;
+    accumulateScrollExtents(tree, id, &max_r, &max_b, depth);
+
+    tree.nodes.items[id].geom.scroll_size = .{
+        .w = @max(pad_rect.w, max_r - pad_rect.x),
+        .h = @max(pad_rect.h, max_b - pad_rect.y),
+    };
+    const max_sx: f32 = if (style.overflow_x.scrolls())
+        @max(0.0, tree.nodes.items[id].geom.scroll_size.w - pad_rect.w)
+    else
+        0.0;
+    const max_sy: f32 = if (style.overflow_y.scrolls())
+        @max(0.0, tree.nodes.items[id].geom.scroll_size.h - pad_rect.h)
+    else
+        0.0;
+    tree.nodes.items[id].scroll_x = std.math.clamp(tree.nodes.items[id].scroll_x, 0.0, max_sx);
+    tree.nodes.items[id].scroll_y = std.math.clamp(tree.nodes.items[id].scroll_y, 0.0, max_sy);
+    tree.nodes.items[id].geom.scroll_offset = .{
+        .w = tree.nodes.items[id].scroll_x,
+        .h = tree.nodes.items[id].scroll_y,
+    };
 }
 
 fn accumulateScrollExtents(

@@ -79,6 +79,8 @@ const PlacedCell = struct {
     row: usize,
     col_span: usize,
     row_span: usize,
+    saved_scroll_x: f32 = 0,
+    saved_scroll_y: f32 = 0,
 };
 
 pub fn layoutGrid(
@@ -95,7 +97,7 @@ pub fn layoutGrid(
     const col_gap = box.sanitizeNonNeg(cs.column_gap);
     const row_gap = box.sanitizeNonNeg(cs.row_gap);
 
-    const num_cols: usize = @max(1, @min(if (cs.grid_template_columns.len > 0) cs.grid_template_columns.len else 1, box.max_grid_tracks));
+    var num_cols: usize = @max(1, @min(if (cs.grid_template_columns.len > 0) cs.grid_template_columns.len else 1, box.max_grid_tracks));
     const child_count = tree.nodes.items[container_id].children.items.len;
     if (child_count == 0) return 0;
     if (child_count > box.max_grid_cells) return error.TooManyCells;
@@ -139,29 +141,29 @@ pub fn layoutGrid(
         if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
         if (s.grid_row_start == 0 or s.grid_column_start > 0) continue;
 
-        const c_span: usize = @max(1, @min(@as(usize, s.grid_column_span), num_cols));
+        const c_span: usize = @max(1, @min(@as(usize, s.grid_column_span), box.max_grid_tracks));
         const r_span: usize = @max(1, @min(@as(usize, s.grid_row_span), box.max_grid_tracks));
         const row: usize = @min(@as(usize, s.grid_row_start - 1), box.max_grid_tracks - 1);
         if (row + r_span > box.max_grid_tracks) return error.TooManyTracks;
 
         var col: usize = 0;
         var found = false;
-        while (col + c_span <= num_cols) : (col += 1) {
+        while (col + c_span <= box.max_grid_tracks) : (col += 1) {
             if (isFree(&occupied, col, row, c_span, r_span)) {
                 found = true;
                 break;
             }
         }
-        if (!found) col = 0;
-        const clamped_c_span = @min(c_span, num_cols - col);
+        if (!found) return error.TooManyTracks;
+        num_cols = @max(num_cols, col + c_span);
 
-        try markOccupied(tree.allocator, &occupied, col, row, clamped_c_span, r_span);
+        try markOccupied(tree.allocator, &occupied, col, row, c_span, r_span);
         max_row_count = @max(max_row_count, row + r_span);
         try placed.append(tree.allocator, .{
             .id = cid,
             .col = col,
             .row = row,
-            .col_span = clamped_c_span,
+            .col_span = c_span,
             .row_span = r_span,
         });
     }
@@ -259,15 +261,21 @@ pub fn layoutGrid(
         };
     }
 
-    // Measure each item inside its spanned column width.
+    // Measure each item inside its spanned column width, preserving scroll offsets for relayout.
     const cell_avail_h = spec_h orelse containing_h;
-    for (placed.items) |cell| {
+    for (placed.items) |*cell| {
+        cell.saved_scroll_x = tree.nodes.items[cell.id].scroll_x;
+        cell.saved_scroll_y = tree.nodes.items[cell.id].scroll_y;
         var span_w: f32 = 0;
         for (0..cell.col_span) |k| {
             if (k > 0) span_w += col_gap;
             span_w += col_widths[cell.col + k];
         }
-        try flow.layoutNode(tree, cell.id, content_x + col_x[cell.col], content_y, span_w, cell_avail_h, measurer, depth);
+        const s = tree.nodes.items[cell.id].style;
+        // Avoid inflating auto/fr rows with percentage heights resolved against the entire grid;
+        // percentage heights are resolved against the final spanned row area in the placement pass.
+        const measure_h: f32 = if (s.height == .pct) 0.0 else cell_avail_h;
+        try flow.layoutNode(tree, cell.id, content_x + col_x[cell.col], content_y, span_w, measure_h, measurer, depth);
     }
 
     // Expand intrinsic (`auto` / `fr`) row tracks for single-row items first, then spanning items.
@@ -315,12 +323,46 @@ pub fn layoutGrid(
     }
     if (total_fr > 0) {
         if (avail_row_h) |ah| {
-            const rem = @max(0.0, ah - non_fr_sum);
-            const fr_unit = rem / total_fr;
-            for (0..max_row_count) |r| {
-                const tr = rowTrackDef(cs.grid_template_rows, r);
-                if (tr == .fr) {
-                    row_heights[r] = @max(row_heights[r], box.sanitizeNonNeg(tr.fr) * fr_unit);
+            const frozen_fr = try tree.allocator.alloc(bool, max_row_count);
+            defer tree.allocator.free(frozen_fr);
+            @memset(frozen_fr, false);
+
+            var iter: usize = 0;
+            while (iter <= max_row_count) : (iter += 1) {
+                var used_h: f32 = non_fr_sum;
+                var active_fr: f32 = 0;
+                for (0..max_row_count) |r| {
+                    const tr = rowTrackDef(cs.grid_template_rows, r);
+                    if (tr == .fr) {
+                        if (frozen_fr[r]) {
+                            used_h += row_heights[r];
+                        } else {
+                            active_fr += box.sanitizeNonNeg(tr.fr);
+                        }
+                    }
+                }
+                if (active_fr <= 0) break;
+                const fr_unit = @max(0.0, ah - used_h) / active_fr;
+
+                var froze_any = false;
+                for (0..max_row_count) |r| {
+                    const tr = rowTrackDef(cs.grid_template_rows, r);
+                    if (tr == .fr and !frozen_fr[r]) {
+                        const share = box.sanitizeNonNeg(tr.fr) * fr_unit;
+                        if (row_heights[r] > share + 1.0e-4) {
+                            frozen_fr[r] = true;
+                            froze_any = true;
+                        }
+                    }
+                }
+                if (!froze_any) {
+                    for (0..max_row_count) |r| {
+                        const tr = rowTrackDef(cs.grid_template_rows, r);
+                        if (tr == .fr and !frozen_fr[r]) {
+                            row_heights[r] = box.sanitizeNonNeg(tr.fr) * fr_unit;
+                        }
+                    }
+                    break;
                 }
             }
         } else {
@@ -350,8 +392,14 @@ pub fn layoutGrid(
         ry += row_heights[r] + (if (r + 1 < max_row_count) row_gap else 0);
     }
 
-    // Final placement pass with row-span height stretching and cross-axis alignment.
+    // Final placement pass with percentage-height relayout, row-span height stretching,
+    // scroll-offset preservation, and cross-axis alignment.
     for (placed.items) |cell| {
+        var span_w: f32 = 0;
+        for (0..cell.col_span) |k| {
+            if (k > 0) span_w += col_gap;
+            span_w += col_widths[cell.col + k];
+        }
         var span_h: f32 = 0;
         for (0..cell.row_span) |k| {
             if (k > 0) span_h += row_gap;
@@ -359,8 +407,16 @@ pub fn layoutGrid(
         }
 
         const s = tree.nodes.items[cell.id].style;
+        const needs_pct_relayout = (s.height == .pct) or (s.min_height == .pct) or (s.max_height == .pct);
+        if (needs_pct_relayout) {
+            removeSubtreeLineRuns(tree, cell.id, depth);
+            tree.nodes.items[cell.id].scroll_x = cell.saved_scroll_x;
+            tree.nodes.items[cell.id].scroll_y = cell.saved_scroll_y;
+            try flow.layoutNode(tree, cell.id, content_x + col_x[cell.col], content_y + row_y[cell.row], span_w, span_h, measurer, depth);
+        }
+
         const align_mode = s.effectiveAlign(cs.align_items);
-        if (align_mode == .stretch and s.height == .auto and s.effectiveAspectRatio() == null) {
+        if (align_mode == .stretch and s.height == .auto and s.effectiveAspectRatio() == null and tree.nodes.items[cell.id].kind != .image) {
             const avail_inner_h = @max(0.0, span_h - s.margin.vert() - s.border.vert() - s.padding.vert());
             const stretched_h = box.clampAxis(
                 avail_inner_h,
@@ -383,9 +439,30 @@ pub fn layoutGrid(
         const target_x = content_x + col_x[cell.col];
         const target_y = content_y + row_y[cell.row] + align_dy;
         tree.shiftSubtree(cell.id, target_x - gm.x, target_y - gm.y, depth);
+
+        if (s.overflow_x.clips() or s.overflow_y.clips()) {
+            tree.nodes.items[cell.id].scroll_x = cell.saved_scroll_x;
+            tree.nodes.items[cell.id].scroll_y = cell.saved_scroll_y;
+            flow.finalizeScrollBounds(tree, cell.id, depth);
+        }
     }
 
     return ry;
+}
+
+fn removeSubtreeLineRuns(tree: *LayoutTree, id: NodeId, depth: usize) void {
+    if (depth > box.max_depth or id >= tree.nodes.items.len) return;
+    var i: usize = 0;
+    while (i < tree.line_runs.items.len) {
+        if (tree.line_runs.items[i].node_id == id) {
+            _ = tree.line_runs.orderedRemove(i);
+        } else {
+            i += 1;
+        }
+    }
+    for (tree.nodes.items[id].children.items) |cid| {
+        removeSubtreeLineRuns(tree, cid, depth + 1);
+    }
 }
 
 fn rowTrackDef(defs: []const TrackSize, row: usize) TrackSize {

@@ -185,16 +185,115 @@ pub fn layoutFlex(
         }
 
         if (container_main > 0) {
-            const free = container_main - used_main;
-            if (free > 0 and total_grow > 0) {
-                for (slice) |*it| {
-                    it.main_size = it.base_main + free * (it.grow / total_grow);
+            const initial_free = container_main - used_main;
+            const growing = initial_free > 0;
+            if ((growing and total_grow > 0) or (initial_free < 0 and total_shrink_weighted > 0)) {
+                const frozen = try tree.allocator.alloc(bool, count);
+                defer tree.allocator.free(frozen);
+                const clamped_vals = try tree.allocator.alloc(f32, count);
+                defer tree.allocator.free(clamped_vals);
+                const targets = try tree.allocator.alloc(f32, count);
+                defer tree.allocator.free(targets);
+
+                for (slice, 0..) |*it, k| {
+                    const s = tree.nodes.items[it.id].style;
+                    const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
+                    const inflexible = (growing and it.grow == 0) or (!growing and it.shrink == 0);
+                    if (inflexible) {
+                        frozen[k] = true;
+                        it.main_size = clampFlexAxisBorder(
+                            it.base_main,
+                            if (is_row) s.min_width else s.min_height,
+                            if (is_row) s.max_width else s.max_height,
+                            if (is_row) content_w else child_avail_h,
+                            s.box_sizing,
+                            pad_border_main,
+                        );
+                    } else {
+                        frozen[k] = false;
+                        it.main_size = it.base_main;
+                    }
                 }
-            } else if (free < 0 and total_shrink_weighted > 0) {
-                const deficit = -free;
-                for (slice) |*it| {
-                    const weight = (it.shrink * it.base_main) / total_shrink_weighted;
-                    it.main_size = @max(0.0, it.base_main - deficit * weight);
+
+                var iter: usize = 0;
+                while (iter <= count) : (iter += 1) {
+                    var rem_free: f32 = container_main - gaps_total;
+                    var sum_factor: f32 = 0;
+                    var unfrozen_count: usize = 0;
+                    for (slice, 0..) |it, k| {
+                        rem_free -= it.margin_main_start + it.margin_main_end;
+                        if (frozen[k]) {
+                            rem_free -= it.main_size;
+                        } else {
+                            rem_free -= it.base_main;
+                            sum_factor += if (growing) it.grow else (it.shrink * it.base_main);
+                            unfrozen_count += 1;
+                        }
+                    }
+                    if (unfrozen_count == 0) break;
+                    if (sum_factor <= 0) {
+                        for (slice, 0..) |*it, k| {
+                            if (frozen[k]) continue;
+                            const s = tree.nodes.items[it.id].style;
+                            const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
+                            it.main_size = clampFlexAxisBorder(
+                                it.base_main,
+                                if (is_row) s.min_width else s.min_height,
+                                if (is_row) s.max_width else s.max_height,
+                                if (is_row) content_w else child_avail_h,
+                                s.box_sizing,
+                                pad_border_main,
+                            );
+                            frozen[k] = true;
+                        }
+                        break;
+                    }
+
+                    var total_violation: f32 = 0;
+                    for (slice, 0..) |it, k| {
+                        if (frozen[k]) continue;
+                        const s = tree.nodes.items[it.id].style;
+                        const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
+                        const target: f32 = if (growing)
+                            it.base_main + @max(0.0, rem_free) * (it.grow / sum_factor)
+                        else
+                            @max(0.0, it.base_main - @max(0.0, -rem_free) * ((it.shrink * it.base_main) / sum_factor));
+                        const clamped = clampFlexAxisBorder(
+                            target,
+                            if (is_row) s.min_width else s.min_height,
+                            if (is_row) s.max_width else s.max_height,
+                            if (is_row) content_w else child_avail_h,
+                            s.box_sizing,
+                            pad_border_main,
+                        );
+                        targets[k] = target;
+                        clamped_vals[k] = clamped;
+                        total_violation += clamped - target;
+                    }
+
+                    if (@abs(total_violation) < 1.0e-4) {
+                        for (slice, 0..) |*it, k| {
+                            if (!frozen[k]) it.main_size = clamped_vals[k];
+                        }
+                        break;
+                    }
+
+                    var froze_any = false;
+                    for (slice, 0..) |*it, k| {
+                        if (frozen[k]) continue;
+                        const v = clamped_vals[k] - targets[k];
+                        if ((total_violation > 0 and v > 0) or (total_violation < 0 and v < 0)) {
+                            it.main_size = clamped_vals[k];
+                            frozen[k] = true;
+                            froze_any = true;
+                        }
+                    }
+                    if (!froze_any) {
+                        for (slice, 0..) |*it, k| {
+                            if (!frozen[k]) it.main_size = clamped_vals[k];
+                        }
+                        break;
+                    }
                 }
             } else {
                 for (slice) |*it| {
