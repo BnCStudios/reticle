@@ -14,6 +14,7 @@ pub const Event = struct {
     cancelable: bool = true,
     target: dom.NodeId = dom.none,
     current_target: dom.NodeId = dom.none,
+    related_target: dom.NodeId = dom.none,
     phase: Phase = .none,
     default_prevented: bool = false,
     propagation_stopped: bool = false,

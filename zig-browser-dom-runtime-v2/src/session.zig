@@ -672,12 +672,30 @@ pub const PageSession = struct {
         });
     }
 
+    pub fn focus(self: *PageSession, node_id: dom.NodeId) events.EventError!bool {
+        return self.doc.focusWithEvents(node_id, &self.events);
+    }
+
+    pub fn blur(self: *PageSession) events.EventError!bool {
+        return self.doc.blurWithEvents(&self.events);
+    }
+
     pub fn drainMicrotasks(self: *PageSession) usize {
         var ran: usize = 0;
-        while (self.microtasks.items.len > 0 and ran < self.limits.max_microtasks) {
-            const task = self.microtasks.orderedRemove(0);
-            task.callback(task.ctx, self);
-            ran += 1;
+        while (ran < self.limits.max_microtasks) {
+            if (self.microtasks.items.len > 0) {
+                const task = self.microtasks.orderedRemove(0);
+                task.callback(task.ctx, self);
+                ran += 1;
+                continue;
+            }
+            if (self.doc.hasPendingMutationRecords()) {
+                const delivered = self.doc.deliverMutationRecords();
+                if (delivered == 0) break;
+                ran += delivered;
+                continue;
+            }
+            break;
         }
         return ran;
     }

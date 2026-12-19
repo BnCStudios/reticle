@@ -1,6 +1,7 @@
 pub const dom = @import("dom.zig");
 pub const events = @import("events.zig");
 pub const forms = @import("forms.zig");
+pub const observer = @import("observer.zig");
 pub const session = @import("session.zig");
 
 pub const Limits = dom.Limits;
@@ -15,6 +16,13 @@ pub const Phase = events.Phase;
 pub const Event = events.Event;
 pub const ListenerOptions = events.ListenerOptions;
 pub const EventDispatcher = events.EventDispatcher;
+
+pub const MutationType = observer.MutationType;
+pub const MutationObserverInit = observer.MutationObserverInit;
+pub const MutationRecord = observer.MutationRecord;
+pub const MutationCallback = observer.MutationCallback;
+pub const MutationError = observer.MutationError;
+pub const MutationObserver = observer.MutationObserver;
 
 pub const FormSubmissionRequest = forms.FormSubmissionRequest;
 

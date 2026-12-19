@@ -355,3 +355,353 @@ test "FailingAllocator OOM sweep produces zero leaks" {
         }
     }.run, .{});
 }
+
+test "MutationObserver: childList, attributes, characterData, subtree, filter, takeRecords, microtask delivery" {
+    const html =
+        \\<html><body>
+        \\  <div id="root" data-a="1" data-b="2">
+        \\    <p id="p">hello</p>
+        \\  </div>
+        \\</body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const root_el = doc.getElementById("root").?;
+    const p_el = doc.getElementById("p").?;
+    const text_id = doc.get(p_el).?.first_child;
+
+    // Invalid option combinations must fail closed.
+    const RecCollector = struct {
+        deliveries: usize = 0,
+        child_list_count: usize = 0,
+        attr_count: usize = 0,
+        char_data_count: usize = 0,
+        last_attr_ok: bool = false,
+        last_old_ok: bool = false,
+        last_char_old_ok: bool = false,
+        last_added: rt.NodeId = rt.none,
+        last_removed: rt.NodeId = rt.none,
+
+        fn onMutation(ctx: ?*anyopaque, records: []const rt.MutationRecord, _: *rt.MutationObserver) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            self.deliveries += 1;
+            for (records) |r| {
+                switch (r.kind) {
+                    .childList => {
+                        self.child_list_count += 1;
+                        if (r.added_nodes.len > 0) self.last_added = r.added_nodes[0];
+                        if (r.removed_nodes.len > 0) self.last_removed = r.removed_nodes[0];
+                    },
+                    .attributes => {
+                        self.attr_count += 1;
+                        if (r.attribute_name) |an| {
+                            self.last_attr_ok = std.mem.eql(u8, an, "data-a");
+                        }
+                        if (r.old_value) |ov| {
+                            self.last_old_ok = std.mem.eql(u8, ov, "1");
+                        }
+                    },
+                    .characterData => {
+                        self.char_data_count += 1;
+                        if (r.old_value) |ov| {
+                            self.last_char_old_ok = std.mem.eql(u8, ov, "hello");
+                        }
+                    },
+                }
+            }
+        }
+    };
+
+    var col = RecCollector{};
+    var obs = rt.MutationObserver.init(std.testing.allocator, RecCollector.onMutation, &col);
+    defer obs.deinit();
+
+    try std.testing.expectError(error.InvalidOptions, obs.observe(&doc, root_el, .{}));
+    try std.testing.expectError(error.InvalidOptions, obs.observe(&doc, root_el, .{
+        .attributes = false,
+        .attribute_old_value = true,
+    }));
+    try std.testing.expectError(error.InvalidOptions, obs.observe(&doc, root_el, .{
+        .character_data = false,
+        .character_data_old_value = true,
+    }));
+
+    // Observe subtree with childList + filtered attributes (implicit attributes=true) + characterDataOldValue (implicit characterData=true).
+    const filter = [_][]const u8{"data-a"};
+    try obs.observe(&doc, root_el, .{
+        .child_list = true,
+        .subtree = true,
+        .attribute_old_value = true,
+        .attribute_filter = &filter,
+        .character_data_old_value = true,
+    });
+
+    // Filtered out attribute change should not enqueue a record.
+    try doc.setAttribute(root_el, "data-b", "22");
+    try std.testing.expectEqual(@as(usize, 0), obs.pendingCount());
+
+    // Matching attribute change, text mutation, and childList add/remove.
+    try doc.setAttribute(root_el, "data-a", "100");
+    try doc.setTextContent(text_id, "world");
+    const span = try doc.createElement("span");
+    try doc.appendChild(p_el, span);
+    _ = try doc.removeChild(p_el, span);
+
+    try std.testing.expectEqual(@as(usize, 4), obs.pendingCount());
+    try std.testing.expect(doc.hasPendingMutationRecords());
+
+    // Deliver via microtask checkpoint.
+    const delivered = doc.deliverMutationRecords();
+    try std.testing.expectEqual(@as(usize, 1), delivered);
+    try std.testing.expectEqual(@as(usize, 1), col.deliveries);
+    try std.testing.expectEqual(@as(usize, 2), col.child_list_count);
+    try std.testing.expectEqual(@as(usize, 1), col.attr_count);
+    try std.testing.expectEqual(@as(usize, 1), col.char_data_count);
+    try std.testing.expect(col.last_attr_ok);
+    try std.testing.expect(col.last_old_ok);
+    try std.testing.expect(col.last_char_old_ok);
+    try std.testing.expectEqual(span, col.last_added);
+    try std.testing.expectEqual(span, col.last_removed);
+    try std.testing.expectEqual(@as(usize, 0), obs.pendingCount());
+
+    // takeRecords() drains synchronously and prevents duplicate callback delivery.
+    try doc.setAttribute(root_el, "data-a", "200");
+    const taken = try obs.takeRecords(std.testing.allocator);
+    defer {
+        for (taken) |*r| r.deinit(std.testing.allocator);
+        std.testing.allocator.free(taken);
+    }
+    try std.testing.expectEqual(@as(usize, 1), taken.len);
+    try std.testing.expectEqualStrings("100", taken[0].old_value.?);
+    try std.testing.expectEqual(@as(usize, 0), doc.deliverMutationRecords());
+
+    // disconnect() clears pending records and stops observing.
+    try doc.setAttribute(root_el, "data-a", "300");
+    try std.testing.expectEqual(@as(usize, 1), obs.pendingCount());
+    obs.disconnect();
+    try std.testing.expectEqual(@as(usize, 0), obs.pendingCount());
+    try doc.setAttribute(root_el, "data-a", "400");
+    try std.testing.expectEqual(@as(usize, 0), obs.pendingCount());
+}
+
+test "MutationObserver: PageSession microtask integration and observer limit" {
+    var mock = rt.MockFetcher.init(std.testing.allocator);
+    defer mock.deinit();
+    try mock.addRoute(.{
+        .url = "https://mo.test/",
+        .body = "<html><body><div id=\"box\"></div></body></html>",
+    });
+
+    var sess = try rt.PageSession.init(std.testing.allocator, mock.fetcher(), .{
+        .dom = .{ .max_mutation_observers = 2 },
+    });
+    defer sess.deinit();
+    _ = try sess.navigate("https://mo.test/");
+
+    const box = sess.doc.getElementById("box").?;
+    var count: usize = 0;
+    const cb = struct {
+        fn run(ctx: ?*anyopaque, records: []const rt.MutationRecord, _: *rt.MutationObserver) void {
+            const c: *usize = @ptrCast(@alignCast(ctx.?));
+            c.* += records.len;
+        }
+    }.run;
+
+    var o1 = rt.MutationObserver.init(std.testing.allocator, cb, &count);
+    defer o1.deinit();
+    var o2 = rt.MutationObserver.init(std.testing.allocator, cb, &count);
+    defer o2.deinit();
+    var o3 = rt.MutationObserver.init(std.testing.allocator, cb, &count);
+    defer o3.deinit();
+
+    try o1.observe(&sess.doc, box, .{ .child_list = true });
+    try o2.observe(&sess.doc, box, .{ .child_list = true });
+    try std.testing.expectError(error.ObserverLimitExceeded, o3.observe(&sess.doc, box, .{ .child_list = true }));
+
+    try sess.doc.setInnerHTML(box, "<b>hi</b><i>there</i>");
+    _ = sess.drainMicrotasks();
+    // Both o1 and o2 receive 1 consolidated childList record.
+    try std.testing.expectEqual(@as(usize, 2), count);
+}
+
+test "Focus & tabindex: focusability rules, activeElement, tab order, and focus/blur events" {
+    const html =
+        \\<html><body>
+        \\  <div id="plain">Plain</div>
+        \\  <div id="neg" tabindex="-1">Programmatic</div>
+        \\  <div id="zero" tabindex="0">TabZero</div>
+        \\  <button id="b2" tabindex="2">Second</button>
+        \\  <input id="i1" tabindex="1" type="text"/>
+        \\  <input id="ihid" type="hidden"/>
+        \\  <button id="dis" disabled>Disabled</button>
+        \\  <div id="hidwrap" hidden><button id="hidbtn">HiddenChild</button></div>
+        \\  <a id="nolink">NoHref</a>
+        \\  <a id="link" href="/go">Link</a>
+        \\</body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const plain = doc.getElementById("plain").?;
+    const neg = doc.getElementById("neg").?;
+    const zero = doc.getElementById("zero").?;
+    const b2 = doc.getElementById("b2").?;
+    const inp1 = doc.getElementById("i1").?;
+    const ihid = doc.getElementById("ihid").?;
+    const dis = doc.getElementById("dis").?;
+    const hidbtn = doc.getElementById("hidbtn").?;
+    const nolink = doc.getElementById("nolink").?;
+    const link = doc.getElementById("link").?;
+
+    // Focusability & tabbability checks.
+    try std.testing.expect(!doc.isFocusable(plain));
+    try std.testing.expect(!doc.isFocusable(ihid));
+    try std.testing.expect(!doc.isFocusable(dis));
+    try std.testing.expect(!doc.isFocusable(hidbtn));
+    try std.testing.expect(!doc.isFocusable(nolink));
+    try std.testing.expect(doc.isFocusable(neg));
+    try std.testing.expect(!doc.isTabbable(neg));
+    try std.testing.expect(doc.isFocusable(zero));
+    try std.testing.expect(doc.isTabbable(zero));
+    try std.testing.expect(doc.isFocusable(link));
+    try std.testing.expect(doc.isTabbable(link));
+
+    // Sequential tab order: i1 (1), b2 (2), zero (0), link (native 0).
+    const order = try doc.focusableOrder(std.testing.allocator);
+    defer std.testing.allocator.free(order);
+    try std.testing.expectEqual(@as(usize, 4), order.len);
+    try std.testing.expectEqual(inp1, order[0]);
+    try std.testing.expectEqual(b2, order[1]);
+    try std.testing.expectEqual(zero, order[2]);
+    try std.testing.expectEqual(link, order[3]);
+
+    // Programmatic focus on tabindex="-1" works and matches CSS :focus.
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
+    try std.testing.expect(!doc.focus(plain));
+    try std.testing.expect(doc.focus(neg));
+    try std.testing.expectEqual(@as(?rt.NodeId, neg), doc.activeElement());
+    try std.testing.expectEqual(@as(?rt.NodeId, neg), try doc.querySelector(std.testing.allocator, ":focus"));
+
+    // Event dispatch order: blur (non-bubbling) -> focusout (bubbling) -> focus (non-bubbling) -> focusin (bubbling).
+    var disp = rt.EventDispatcher.init(std.testing.allocator, 64);
+    defer disp.deinit();
+
+    const Trace = struct {
+        buf: [32]u8 = @splat(0),
+        len: usize = 0,
+        last_rel_focus: rt.NodeId = rt.none,
+        fn push(self: *@This(), c: u8) void {
+            self.buf[self.len] = c;
+            self.len += 1;
+        }
+    };
+    var trace = Trace{};
+
+    _ = try disp.addEventListener(neg, "blur", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const t: *Trace = @ptrCast(@alignCast(ctx.?));
+            t.push('b');
+        }
+    }.cb, &trace, .{});
+    _ = try disp.addEventListener(doc.body_id, "blur", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const t: *Trace = @ptrCast(@alignCast(ctx.?));
+            t.push('X'); // blur must not bubble
+        }
+    }.cb, &trace, .{});
+    _ = try disp.addEventListener(doc.body_id, "focusout", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const t: *Trace = @ptrCast(@alignCast(ctx.?));
+            t.push('O');
+        }
+    }.cb, &trace, .{});
+    _ = try disp.addEventListener(inp1, "focus", struct {
+        fn cb(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const t: *Trace = @ptrCast(@alignCast(ctx.?));
+            t.push('f');
+            t.last_rel_focus = ev.related_target;
+        }
+    }.cb, &trace, .{});
+    _ = try disp.addEventListener(doc.body_id, "focusin", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const t: *Trace = @ptrCast(@alignCast(ctx.?));
+            t.push('I');
+        }
+    }.cb, &trace, .{});
+
+    try std.testing.expect(try doc.focusWithEvents(inp1, &disp));
+    try std.testing.expectEqual(@as(?rt.NodeId, inp1), doc.activeElement());
+    try std.testing.expectEqualStrings("bOfI", trace.buf[0..trace.len]);
+    try std.testing.expectEqual(neg, trace.last_rel_focus);
+
+    // focusNext advances from i1 -> b2; disabling b2 clears activeElement.
+    try std.testing.expectEqual(@as(?rt.NodeId, b2), try doc.focusNext(&disp));
+    try doc.setAttribute(b2, "disabled", "");
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
+
+    // blurWithEvents on focused element clears focus and dispatches blur + focusout.
+    try std.testing.expect(doc.focus(neg));
+    trace.len = 0;
+    try std.testing.expect(try doc.blurWithEvents(&disp));
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
+    try std.testing.expectEqualStrings("bO", trace.buf[0..trace.len]);
+}
+
+test "FailingAllocator OOM sweep for MutationObserver and focus/tabindex" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const html = "<html><body><div id=\"w\"><input id=\"a\" tabindex=\"1\"/><button id=\"b\">Go</button><p id=\"t\">hi</p></div></body></html>";
+            var doc = try rt.Dom.loadHtml(allocator, html, .{});
+            defer doc.deinit();
+
+            const w = doc.getElementById("w").?;
+            const a = doc.getElementById("a").?;
+            const b = doc.getElementById("b").?;
+            const t = doc.getElementById("t").?;
+            const tnode = doc.get(t).?.first_child;
+
+            var seen: usize = 0;
+            var obs = rt.MutationObserver.init(allocator, struct {
+                fn cb(ctx: ?*anyopaque, recs: []const rt.MutationRecord, _: *rt.MutationObserver) void {
+                    const s: *usize = @ptrCast(@alignCast(ctx.?));
+                    s.* += recs.len;
+                }
+            }.cb, &seen);
+            defer obs.deinit();
+
+            const flt = [_][]const u8{ "data-k", "class" };
+            try obs.observe(&doc, w, .{
+                .child_list = true,
+                .subtree = true,
+                .attribute_old_value = true,
+                .attribute_filter = &flt,
+                .character_data_old_value = true,
+            });
+
+            try doc.setAttribute(a, "data-k", "v1");
+            try doc.setAttribute(a, "data-k", "v2");
+            try doc.setTextContent(tnode, "bye");
+            const s = try doc.createElement("span");
+            try doc.appendChild(w, s);
+            _ = try doc.removeChild(w, s);
+
+            const taken = try obs.takeRecords(allocator);
+            defer {
+                for (taken) |*r| r.deinit(allocator);
+                allocator.free(taken);
+            }
+
+            try doc.setAttribute(b, "class", "active");
+            _ = doc.deliverMutationRecords();
+
+            var disp = rt.EventDispatcher.init(allocator, 32);
+            defer disp.deinit();
+            const order = try doc.focusableOrder(allocator);
+            defer allocator.free(order);
+            _ = try doc.focusWithEvents(a, &disp);
+            _ = try doc.focusNext(&disp);
+            _ = try doc.blurWithEvents(&disp);
+        }
+    }.run, .{});
+}
