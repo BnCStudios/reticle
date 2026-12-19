@@ -207,6 +207,129 @@ fn testCssLinearGradientBackground(allocator: std.mem.Allocator) !void {
     try expect(right.b > 200 and right.r < 60);
 }
 
+fn testBorderRadiusPerCornerAndOverlap(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #asym {
+        \\    width: 60px; height: 40px;
+        \\    background-color: #16a34a;
+        \\    border-top-left-radius: 16px;
+        \\    border-top-right-radius: 0px;
+        \\    border-bottom-right-radius: 16px;
+        \\    border-bottom-left-radius: 0px;
+        \\  }
+        \\</style></head><body><div id="asym"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 60 });
+    defer page.deinit();
+
+    // Top-left (1, 1) and bottom-right (58, 38) are rounded -> clipped to white background.
+    const tl = page.framebuffer.getPixel(1, 1);
+    try expectEq(u8, 0xff, tl.r);
+    try expectEq(u8, 0xff, tl.g);
+    const br = page.framebuffer.getPixel(58, 38);
+    try expectEq(u8, 0xff, br.r);
+    try expectEq(u8, 0xff, br.g);
+
+    // Top-right (58, 1) and bottom-left (1, 38) are sharp -> green box fill (#16a34a).
+    const tr = page.framebuffer.getPixel(58, 1);
+    try expectEq(u8, 0x16, tr.r);
+    try expectEq(u8, 0xa3, tr.g);
+    const bl = page.framebuffer.getPixel(1, 38);
+    try expectEq(u8, 0x16, bl.r);
+    try expectEq(u8, 0xa3, bl.g);
+}
+
+fn testBorderRadiusOverflowHiddenClip(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #clip {
+        \\    width: 60px; height: 60px;
+        \\    border-radius: 20px;
+        \\    overflow-x: hidden; overflow-y: hidden;
+        \\    background-color: #10b981;
+        \\  }
+        \\  #child { width: 60px; height: 60px; background-color: #dc2626; }
+        \\</style></head><body><div id="clip"><div id="child"></div></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Outer corner (1, 1) of child must be clipped by parent's rounded overflow clip -> white.
+    const corner = page.framebuffer.getPixel(1, 1);
+    try expectEq(u8, 0xff, corner.r);
+    try expectEq(u8, 0xff, corner.g);
+    try expectEq(u8, 0xff, corner.b);
+
+    // Center (30, 30) shows red child (#dc2626).
+    const center = page.framebuffer.getPixel(30, 30);
+    try expectEq(u8, 0xdc, center.r);
+    try expectEq(u8, 0x26, center.g);
+}
+
+fn testLinearGradientKeywordsAndRepeating(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #vert { width: 60px; height: 40px; background-image: linear-gradient(to bottom, #00ff00, #0000ff); }
+        \\  #rep { width: 80px; height: 20px; background-image: repeating-linear-gradient(90deg, #ff0000 0px, #ff0000 10px, #0000ff 10px, #0000ff 20px); }
+        \\</style></head><body><div id="vert"></div><div id="rep"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 60 });
+    defer page.deinit();
+
+    // Vertical gradient: top is green, bottom is blue.
+    const top_px = page.framebuffer.getPixel(30, 2);
+    const bot_px = page.framebuffer.getPixel(30, 37);
+    try expect(top_px.g > 200 and top_px.b < 60);
+    try expect(bot_px.b > 200 and bot_px.g < 60);
+
+    // Repeating stripes on #rep (y=50): x=5 red, x=15 blue, x=25 red, x=35 blue.
+    const s0 = page.framebuffer.getPixel(5, 50);
+    const s1 = page.framebuffer.getPixel(15, 50);
+    const s2 = page.framebuffer.getPixel(25, 50);
+    const s3 = page.framebuffer.getPixel(35, 50);
+    try expect(s0.r > 200 and s0.b < 60);
+    try expect(s1.b > 200 and s1.r < 60);
+    try expect(s2.r > 200 and s2.b < 60);
+    try expect(s3.b > 200 and s3.r < 60);
+}
+
+fn testSvgPaintDeterminismAndHitTest(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #0f172a; }
+        \\  #hero {
+        \\    width: 100px; height: 60px;
+        \\    border-radius: 12px;
+        \\    background-image: linear-gradient(to bottom right, #2563eb, #9333ea);
+        \\  }
+        \\</style></head><body>
+        \\  <div id="hero">
+        \\    <svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="14" fill="#facc15"/></svg>
+        \\  </div>
+        \\</body></html>
+    ;
+    var p1 = try render.renderPage(allocator, src, .{ .viewport_width = 120, .viewport_height = 80 });
+    defer p1.deinit();
+    var p2 = try render.renderPage(allocator, src, .{ .viewport_width = 120, .viewport_height = 80 });
+    defer p2.deinit();
+
+    const h1 = runner.fnv1a64(p1.framebuffer.pixels);
+    const h2 = runner.fnv1a64(p2.framebuffer.pixels);
+    try expectEq(u64, h1, h2);
+
+    // Hit-test inside #hero returns a valid layout node.
+    const hit = render.hitTestPage(&p1.page, 50, 30);
+    try expect(hit != null);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .svg_render,
@@ -218,8 +341,6 @@ pub const cases = [_]TestCase{
         .subsystem = .svg_render,
         .id = "render/css-border-radius-clip",
         .name = "CSS border-radius clips outer corner pixels on HTML boxes",
-        .expected_xfail = true,
-        .xfail_reason = "zig-browser-render-v2 rasterizer does not yet clip CSS border-radius corners on HTML boxes (repro: #card { width: 80px; height: 60px; background-color: #2563eb; border-radius: 14px; })",
         .run_fn = testCssBorderRadiusClip,
     },
     .{
@@ -256,8 +377,30 @@ pub const cases = [_]TestCase{
         .subsystem = .svg_render,
         .id = "render/css-linear-gradient",
         .name = "CSS background-image: linear-gradient(...) rasterization",
-        .expected_xfail = true,
-        .xfail_reason = "zig-browser-render-v2 rasterizes SVG gradients but does not yet paint CSS background-image: linear-gradient() (repro: background-image: linear-gradient(90deg, #ff0000, #0000ff))",
         .run_fn = testCssLinearGradientBackground,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/border-radius-per-corner-and-overlap",
+        .name = "Per-corner border-radius longhands (asymmetric rounded vs sharp corners)",
+        .run_fn = testBorderRadiusPerCornerAndOverlap,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/border-radius-overflow-hidden-clip",
+        .name = "Rounded overflow: hidden clips child pixels outside corner arcs",
+        .run_fn = testBorderRadiusOverflowHiddenClip,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/linear-gradient-keywords-and-repeating",
+        .name = "CSS linear-gradient(to bottom) and repeating-linear-gradient() tiling",
+        .run_fn = testLinearGradientKeywordsAndRepeating,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/svg-paint-determinism-and-hit-test",
+        .name = "Combined CSS gradient + border-radius + inline SVG pixel determinism and hit-test",
+        .run_fn = testSvgPaintDeterminismAndHitTest,
     },
 };

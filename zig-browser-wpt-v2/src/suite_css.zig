@@ -199,6 +199,137 @@ fn testCalcLengthEvaluation(_: std.mem.Allocator) !void {
     try expectApprox(120.0, px, 0.01);
 }
 
+fn testCalcMixedUnitsAndNesting(_: std.mem.Allocator) !void {
+    const ctx = css.LengthContext{
+        .em_px = 20,
+        .rem_px = 16,
+        .viewport_width = 800,
+        .viewport_height = 600,
+        .percent_base = 400,
+    };
+
+    const mixed = css.values.parseLength("calc(100% - 20px)") orelse return error.UnsupportedCalc;
+    try expect(mixed.is_calc);
+    try expectApprox(380.0, mixed.toPx(ctx), 0.01);
+    try expectApprox(480.0, mixed.toPx(.{ .percent_base = 500 }), 0.01);
+
+    const multi = css.values.parseLength("calc(50vw + 2rem - 10px)") orelse return error.UnsupportedCalc;
+    try expectApprox(422.0, multi.toPx(ctx), 0.01);
+
+    const nested = css.values.parseLength("calc((10px + 5px) * 2)") orelse return error.UnsupportedCalc;
+    try expectApprox(30.0, nested.toPx(ctx), 0.01);
+
+    const unary = css.values.parseLength("calc(-(10px + 5px) + 25px)") orelse return error.UnsupportedCalc;
+    try expectApprox(10.0, unary.toPx(ctx), 0.01);
+
+    // Invalid calc expressions must fail closed.
+    try expect(css.values.parseLength("calc()") == null);
+    try expect(css.values.parseLength("calc(10px / 0)") == null);
+    try expect(css.values.parseLength("calc(10px * 20px)") == null);
+    try expect(css.values.parseLength("calc(10px+20px)") == null);
+}
+
+fn testAtSupportsCombinatorsAndMedia(allocator: std.mem.Allocator) !void {
+    const src =
+        \\@supports (display: grid) { .g { display: grid; } }
+        \\@supports (display: bogus-layout) { .skip1 { display: block; } }
+        \\@supports not (display: bogus-layout) { .ok-not { color: green; } }
+        \\@supports (display: flex) and (color: #112233) { .ok-and { display: flex; } }
+        \\@supports (display: bogus) or (width: calc(100px + 20px)) { .ok-or { width: calc(100px + 20px); } }
+        \\@supports (display: grid) and (display: flex) or (color: red) { .skip-mixed { color: orange; } }
+        \\@supports (--theme-gap: 8px) { .ok-var { gap: 8px; } }
+        \\@media (min-width: 800px) { @supports (display: grid) { .media-supports { display: grid; } } }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    try expectEq(usize, 6, sheet.rules.len);
+    try expectStr(".g", sheet.rules[0].selectors[0]);
+    try expectStr(".ok-not", sheet.rules[1].selectors[0]);
+    try expectStr(".ok-and", sheet.rules[2].selectors[0]);
+    try expectStr(".ok-or", sheet.rules[3].selectors[0]);
+    try expectStr(".ok-var", sheet.rules[4].selectors[0]);
+    try expectStr(".media-supports", sheet.rules[5].selectors[0]);
+    try expect(sheet.rules[5].matchesMedia(.{ .viewport_width = 1000 }));
+    try expect(!sheet.rules[5].matchesMedia(.{ .viewport_width = 500 }));
+}
+
+fn testIsWhereSpecificityAndForgiving(allocator: std.mem.Allocator) !void {
+    const elems = [_]css.Element{
+        .{ .tag = "article" },
+        .{ .tag = "h2", .id = "hero", .classes = &.{"title"}, .parent = 0 },
+        .{ .tag = "p", .parent = 0 },
+    };
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    // :where() has zero specificity; :is() takes max specificity of its arguments.
+    const where_sel = try css.selector.parseSelector(aa, ":where(#hero, .title, h2)", 4);
+    try expect(css.selector.matches(where_sel, &elems, 1));
+    try expect(where_sel.specificity().eql(.{ .a = 0, .b = 0, .c = 0 }));
+
+    const is_sel = try css.selector.parseSelector(aa, ":is(#hero, .title, h2)", 4);
+    try expect(css.selector.matches(is_sel, &elems, 1));
+    try expect(is_sel.specificity().eql(.{ .a = 1, .b = 0, .c = 0 }));
+
+    // Forgiving selector list skips unknown pseudo-classes without invalidating the list.
+    const forgiving = try css.selector.parseSelector(aa, ":is(h2, :totally-unknown)", 4);
+    try expect(css.selector.matches(forgiving, &elems, 1));
+
+    var sheet = try css.parser.parseStylesheet(allocator,
+        \\:where(#hero) { color: gray; }
+        \\h2 { color: navy; }
+        \\:is(#hero, h3) { background-color: gold; }
+        \\.title { background-color: silver; }
+    , .{});
+    defer sheet.deinit();
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet, .origin = .author }};
+    var computed = try css.cascade.computeElementStyle(allocator, &elems, 1, &sources, null, null, .{}, .{});
+    defer computed.deinit();
+    try expectStr("navy", computed.get("color") orelse return error.MissingColor);
+    try expectStr("gold", computed.get("background-color") orelse return error.MissingBg);
+}
+
+fn testRootCustomPropsAndImportanceLadder(allocator: std.mem.Allocator) !void {
+    const elems = [_]css.Element{
+        .{ .tag = "html", .parent = null },
+        .{ .tag = "body", .parent = 0 },
+        .{ .tag = "div", .parent = 1 },
+    };
+
+    var ua_sheet = try css.parser.parseStylesheet(allocator, "div { visibility: hidden !important; }", .{});
+    defer ua_sheet.deinit();
+    var author_sheet = try css.parser.parseStylesheet(allocator,
+        \\:root { --brand: #114488; color: var(--brand); }
+        \\div { background-color: var(--brand); color: purple !important; visibility: visible; }
+    , .{});
+    defer author_sheet.deinit();
+
+    const sources = [_]css.cascade.StyleSheetSource{
+        .{ .sheet = &ua_sheet, .origin = .user_agent },
+        .{ .sheet = &author_sheet, .origin = .author },
+    };
+    const inlines = [_]?[]const u8{
+        null,
+        null,
+        "color: orange; visibility: visible !important;",
+    };
+
+    const styles = try css.cascade.computeStylesForTree(allocator, &elems, &sources, &inlines, .{}, .{});
+    defer {
+        for (styles) |*st| st.deinit();
+        allocator.free(styles);
+    }
+
+    try expectStr("#114488", styles[0].getCustomProp("--brand") orelse return error.MissingBrand);
+    try expectStr("#114488", styles[2].get("background-color") orelse return error.MissingBg);
+    // Author !important beats inline normal; UA !important beats inline !important.
+    try expectStr("purple", styles[2].get("color") orelse return error.MissingColor);
+    try expectStr("hidden", styles[2].get("visibility") orelse return error.MissingVisibility);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .css,
@@ -240,32 +371,48 @@ pub const cases = [_]TestCase{
         .subsystem = .css,
         .id = "css/selector-root-pseudo",
         .name = "CSS :root pseudo-class matches document root element",
-        .expected_xfail = true,
-        .xfail_reason = "zig-browser-css-v2 selector matcher does not yet implement :root pseudo-class (repro: :root { color: #111; } on <html>)",
         .run_fn = testRootPseudoClass,
     },
     .{
         .subsystem = .css,
         .id = "css/at-supports",
         .name = "@supports feature query conditional rule",
-        .expected_xfail = true,
-        .xfail_reason = "zig-browser-css-v2 skips @supports conditional blocks (repro: @supports (display: grid) { .g { display: grid; } })",
         .run_fn = testAtSupportsRule,
     },
     .{
         .subsystem = .css,
         .id = "css/selector-is-where",
         .name = "Selectors Level 4 :is() / :where() selector lists",
-        .expected_xfail = true,
-        .xfail_reason = "zig-browser-css-v2 does not yet implement :is()/:where() pseudo-classes (repro: :is(h1, h2, h3))",
         .run_fn = testIsWhereSelectors,
     },
     .{
         .subsystem = .css,
         .id = "css/values-calc",
         .name = "CSS Values calc() expression evaluation",
-        .expected_xfail = true,
-        .xfail_reason = "zig-browser-css-v2 values.parseLength does not yet evaluate calc() expressions (repro: calc(100px + 20px))",
         .run_fn = testCalcLengthEvaluation,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/calc-mixed-units-and-nesting",
+        .name = "CSS calc() mixed units (%, vw, rem), nested parens, unary minus, and invalid rejection",
+        .run_fn = testCalcMixedUnitsAndNesting,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/at-supports-combinators-and-media",
+        .name = "@supports boolean combinators (not/and/or), custom props, and nested @media",
+        .run_fn = testAtSupportsCombinatorsAndMedia,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/is-where-specificity-and-forgiving",
+        .name = ":is() max specificity, :where() zero specificity, and forgiving selector lists",
+        .run_fn = testIsWhereSpecificityAndForgiving,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/root-custom-props-cascade",
+        .name = ":root custom property propagation and UA/Author/Inline !important precedence",
+        .run_fn = testRootCustomPropsAndImportanceLadder,
     },
 };

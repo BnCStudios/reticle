@@ -232,6 +232,39 @@ fn testOverflowScrollAndDisplayListClip(allocator: std.mem.Allocator) !void {
     try expect(saw_push_clip);
 }
 
+fn testMinMaxClampingAndJustifySpaceBetween(allocator: std.mem.Allocator) !void {
+    const fb = makeMeasurer();
+    var tree = layout.LayoutTree.init(allocator, 500, 400);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 500 } });
+    const clamped = try tree.addNode(.element, .{
+        .width = .{ .px = 450 },
+        .max_width = .{ .px = 300 },
+        .height = .{ .px = 20 },
+        .min_height = .{ .px = 60 },
+    });
+    const bar = try tree.addNode(.element, .{
+        .display = .flex,
+        .width = .{ .px = 300 },
+        .height = .{ .px = 40 },
+        .justify_content = .space_between,
+    });
+    const left_item = try tree.addNode(.element, .{ .width = .{ .px = 50 }, .height = .{ .px = 40 } });
+    const right_item = try tree.addNode(.element, .{ .width = .{ .px = 50 }, .height = .{ .px = 40 } });
+    try tree.appendChild(bar, left_item);
+    try tree.appendChild(bar, right_item);
+    try tree.appendChild(root, clamped);
+    try tree.appendChild(root, bar);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    try expectApprox(300.0, tree.nodes.items[clamped].geom.border.w, 0.01);
+    try expectApprox(60.0, tree.nodes.items[clamped].geom.border.h, 0.01);
+    try expectApprox(0.0, tree.nodes.items[left_item].geom.border.x, 0.5);
+    try expectApprox(250.0, tree.nodes.items[right_item].geom.border.x, 0.5);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .layout,
@@ -268,5 +301,11 @@ pub const cases = [_]TestCase{
         .id = "layout/overflow-scroll-clip",
         .name = "overflow: scroll clamping and display-list clip commands",
         .run_fn = testOverflowScrollAndDisplayListClip,
+    },
+    .{
+        .subsystem = .layout,
+        .id = "layout/min-max-clamping-and-justify",
+        .name = "min-height/max-width clamping and flex justify-content: space-between",
+        .run_fn = testMinMaxClampingAndJustifySpaceBetween,
     },
 };

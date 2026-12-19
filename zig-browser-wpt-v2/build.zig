@@ -15,6 +15,7 @@ fn createStackModules(
     render_v2: *std.Build.Module,
     js_v2: *std.Build.Module,
     dom_runtime_v2: *std.Build.Module,
+    storage_v2: *std.Build.Module,
 } {
     const html_v2 = b.createModule(.{
         .root_source_file = b.path("../zig-browser-html-v2/src/root.zig"),
@@ -79,6 +80,11 @@ fn createStackModules(
             .{ .name = "net_v1", .module = net_v1 },
         },
     });
+    const storage_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-storage-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
 
     return .{
         .html_v2 = html_v2,
@@ -91,6 +97,7 @@ fn createStackModules(
         .render_v2 = render_v2,
         .js_v2 = js_v2,
         .dom_runtime_v2 = dom_runtime_v2,
+        .storage_v2 = storage_v2,
     };
 }
 
@@ -112,6 +119,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "render_v2", .module = stack.render_v2 },
             .{ .name = "js_v2", .module = stack.js_v2 },
             .{ .name = "dom_runtime_v2", .module = stack.dom_runtime_v2 },
+            .{ .name = "storage_v2", .module = stack.storage_v2 },
         },
     });
 
@@ -178,6 +186,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "render_v2", .module = fs_stack.render_v2 },
             .{ .name = "js_v2", .module = fs_stack.js_v2 },
             .{ .name = "dom_runtime_v2", .module = fs_stack.dom_runtime_v2 },
+            .{ .name = "storage_v2", .module = fs_stack.storage_v2 },
         },
     });
     const fs_obj = b.addObject(.{

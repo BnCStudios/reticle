@@ -3,11 +3,12 @@
 Standalone pure-Zig 0.17.1 real-web conformance, visual-regression, and micro-benchmark harness covering:
 
 - **HTML5 Parsing & Tree Construction** (`zig-browser-html-v2`)
-- **CSS Cascade, Specificity, Selectors & Custom Properties** (`zig-browser-css-v2`)
+- **CSS Cascade, Specificity, Selectors, `@supports`, `calc()` & Custom Properties** (`zig-browser-css-v2`)
 - **Layout Geometry** (`zig-browser-layout-v2`)
 - **SVG + Render Pixel Assertions** (`zig-browser-svg-v1`, `zig-browser-render-v2`)
 - **Test262-Style JS Engine** (`zig-browser-js-v2`)
-- **DOM Runtime & Forms** (`zig-browser-dom-runtime-v2`)
+- **DOM Runtime, MutationObserver, Focus/Tabindex & Forms** (`zig-browser-dom-runtime-v2`)
+- **Storage, Origin Isolation & Security Boundaries** (`zig-browser-storage-v2`)
 - **5 Realistic Multi-Component Full-Page Fixtures** (end-to-end HTML + CSS + inline SVG -> deterministic PNG)
 
 ## Usage

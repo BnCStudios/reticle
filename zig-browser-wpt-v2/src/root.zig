@@ -9,6 +9,7 @@ pub const suite_layout = @import("suite_layout.zig");
 pub const suite_render = @import("suite_render.zig");
 pub const suite_js = @import("suite_js.zig");
 pub const suite_dom = @import("suite_dom.zig");
+pub const suite_storage = @import("suite_storage.zig");
 pub const fixtures = @import("fixtures.zig");
 pub const bench = @import("bench.zig");
 
@@ -30,6 +31,7 @@ pub fn runAllSuites(allocator: std.mem.Allocator) !SuiteReport {
     try runner.runCases(allocator, &suite_render.cases, &report);
     try runner.runCases(allocator, &suite_js.cases, &report);
     try runner.runCases(allocator, &suite_dom.cases, &report);
+    try runner.runCases(allocator, &suite_storage.cases, &report);
     try runner.runCases(allocator, &fixtures.cases, &report);
 
     return report;

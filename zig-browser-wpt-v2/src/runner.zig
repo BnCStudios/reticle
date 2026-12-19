@@ -9,9 +9,10 @@ pub const Subsystem = enum(u8) {
     svg_render,
     js_engine,
     dom_runtime,
+    storage_security,
     fixtures,
 
-    pub const all = [_]Subsystem{ .html5, .css, .layout, .svg_render, .js_engine, .dom_runtime, .fixtures };
+    pub const all = [_]Subsystem{ .html5, .css, .layout, .svg_render, .js_engine, .dom_runtime, .storage_security, .fixtures };
     pub const count: usize = all.len;
 
     pub fn label(self: Subsystem) []const u8 {
@@ -22,6 +23,7 @@ pub const Subsystem = enum(u8) {
             .svg_render => "SVG & Render Pixels",
             .js_engine => "JS Engine (Test262)",
             .dom_runtime => "DOM Runtime & Forms",
+            .storage_security => "Storage & Security",
             .fixtures => "Multi-Component Fixtures",
         };
     }
@@ -34,6 +36,7 @@ pub const Subsystem = enum(u8) {
             .svg_render => "svg_render",
             .js_engine => "js_engine",
             .dom_runtime => "dom_runtime",
+            .storage_security => "storage_security",
             .fixtures => "fixtures",
         };
     }
