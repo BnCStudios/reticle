@@ -2,7 +2,7 @@ const boundary = @import("boundary");
 
 export fn capability_boundary_check(session_id: u64, generation: u64) usize {
     const origin_session: boundary.OriginSession = .{
-        .origin = "freestanding.local",
+        .origin = "https://freestanding.local",
         .session_id = session_id,
         .document_generation = generation,
     };

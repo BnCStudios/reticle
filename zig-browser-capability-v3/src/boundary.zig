@@ -7,12 +7,14 @@ pub const MAX_RUNNER_ID_LEN: usize = 64;
 pub const MAX_RECEIPTS: usize = 64;
 pub const MAX_POP_NONCES: usize = 64;
 pub const MAX_TRACKED_SESSIONS: usize = 32;
+pub const MAX_ISSUED_CAPSULES: usize = 64;
 pub const MAX_POP_SKEW_SECS: u64 = 300;
 pub const MAX_CAPSULE_WIRE_LEN: usize = caisson.vault.MAX_BUCKET_LEN + 4096;
 pub const MAX_TAG_LEN: usize = caisson.revocation.MAX_TAG_LEN;
 pub const HANDLE_KEY_LEN: usize = caisson.capability_handle.KEY_LEN;
 pub const HANDLE_MAX_LEN: usize = caisson.capability_handle.MAX_HANDLE_LEN;
 pub const CAPSULE_ID_LEN: usize = caisson.revocation.CAPSULE_ID_LEN;
+pub const CAPSULE_MAC_LEN: usize = 16;
 pub const ORIGIN_HASH_LEN: usize = 16;
 pub const SINK_DIGEST_LEN: usize = 16;
 
@@ -56,6 +58,7 @@ pub const Verdict = enum(u8) {
     receipt_log_full = 11,
     pop_replayed = 12,
     stale_generation = 13,
+    pop_table_full = 14,
 
     pub fn name(self: Verdict) []const u8 {
         return switch (self) {
@@ -72,6 +75,7 @@ pub const Verdict = enum(u8) {
             .receipt_log_full => "receipt-log-full",
             .pop_replayed => "pop-replayed",
             .stale_generation => "stale-generation",
+            .pop_table_full => "pop-table-full",
         };
     }
 };
@@ -93,26 +97,14 @@ pub const OriginSession = struct {
     document_generation: u64,
 
     pub fn validate(self: OriginSession) Error!void {
-        if (self.origin.len == 0 or self.origin.len > MAX_ORIGIN_LEN) {
-            return error.InvalidOrigin;
-        }
+        try validateOrigin(self.origin);
         if (self.session_id == 0 or self.document_generation == 0) {
             return error.InvalidSession;
         }
-        if (self.origin[0] == '.' or self.origin[self.origin.len - 1] == '.') {
-            return error.InvalidOrigin;
-        }
-        if (std.mem.indexOf(u8, self.origin, "..") != null) {
-            return error.InvalidOrigin;
-        }
-        for (self.origin) |ch| {
-            if (ch <= 0x20 or ch >= 0x7f or
-                ch == '*' or ch == '/' or ch == '\\' or ch == '@' or
-                ch == '?' or ch == '#' or ch == '%' or ch == ':')
-            {
-                return error.InvalidOrigin;
-            }
-        }
+    }
+
+    pub fn hostSlice(self: OriginSession) []const u8 {
+        return extractOriginHost(self.origin) orelse "";
     }
 
     pub fn digest(self: OriginSession) [ORIGIN_HASH_LEN]u8 {
@@ -150,7 +142,8 @@ pub const SessionGenerationFloor = struct {
     origin_buf: [MAX_ORIGIN_LEN]u8 = @splat(0),
     origin_len: u8 = 0,
     session_id: u64 = 0,
-    min_generation: u64 = 0,
+    current_generation: u64 = 0,
+    last_used_tick: u64 = 0,
 
     pub fn originSlice(self: *const SessionGenerationFloor) []const u8 {
         return self.origin_buf[0..@min(@as(usize, self.origin_len), MAX_ORIGIN_LEN)];
@@ -225,6 +218,10 @@ pub const CapabilityBroker = struct {
     pop_nonce_count: u16 = 0,
     session_floors: [MAX_TRACKED_SESSIONS]SessionGenerationFloor = @splat(.{}),
     tracked_session_count: u8 = 0,
+    access_clock: u64 = 0,
+    issued_capsule_macs: [MAX_ISSUED_CAPSULES][CAPSULE_MAC_LEN]u8 = @splat(@splat(0)),
+    issued_capsule_count: u8 = 0,
+    issued_capsule_cursor: u8 = 0,
     total_requests: u64 = 0,
     denied_requests: u64 = 0,
 
@@ -252,8 +249,12 @@ pub const CapabilityBroker = struct {
         caisson.wipe.array(self.broker_pk.len, &self.broker_pk);
         caisson.wipe.value([MAX_POP_NONCES]PopNonceRecord, &self.pop_nonces);
         caisson.wipe.value([MAX_TRACKED_SESSIONS]SessionGenerationFloor, &self.session_floors);
+        caisson.wipe.value([MAX_ISSUED_CAPSULES][CAPSULE_MAC_LEN]u8, &self.issued_capsule_macs);
         self.pop_nonce_count = 0;
         self.tracked_session_count = 0;
+        self.access_clock = 0;
+        self.issued_capsule_count = 0;
+        self.issued_capsule_cursor = 0;
         self.min_epoch = 1;
         self.sink_count = 0;
         self.total_requests = 0;
@@ -266,6 +267,8 @@ pub const CapabilityBroker = struct {
         std.debug.assert(self.sink_count <= MAX_RECEIPTS);
         std.debug.assert(self.pop_nonce_count <= MAX_POP_NONCES);
         std.debug.assert(self.tracked_session_count <= MAX_TRACKED_SESSIONS);
+        std.debug.assert(self.issued_capsule_count <= MAX_ISSUED_CAPSULES);
+        std.debug.assert(self.issued_capsule_cursor < MAX_ISSUED_CAPSULES);
         std.debug.assert(self.sink_count + self.denied_requests == self.total_requests);
         self.revocations.assertInvariants();
         for (self.sink_records[0..@intCast(self.sink_count)], 0..) |rec, idx| {
@@ -285,7 +288,8 @@ pub const CapabilityBroker = struct {
                 active_sessions += 1;
                 std.debug.assert(entry.origin_len > 0 and entry.origin_len <= MAX_ORIGIN_LEN);
                 std.debug.assert(entry.session_id > 0);
-                std.debug.assert(entry.min_generation > 0);
+                std.debug.assert(entry.current_generation > 0);
+                std.debug.assert(entry.last_used_tick > 0 and entry.last_used_tick <= self.access_clock);
                 for (self.session_floors[i + 1 ..]) |*other| {
                     if (other.active) {
                         std.debug.assert(!entry.matches(other.originSlice(), other.session_id));
@@ -312,6 +316,85 @@ pub const CapabilityBroker = struct {
         return self.min_epoch;
     }
 
+    fn nextAccessTick(self: *CapabilityBroker) u64 {
+        self.access_clock += 1;
+        return self.access_clock;
+    }
+
+    fn insertOrEvictSession(
+        self: *CapabilityBroker,
+        origin: []const u8,
+        session_id: u64,
+        generation: u64,
+    ) void {
+        const tick = self.nextAccessTick();
+        for (&self.session_floors) |*entry| {
+            if (!entry.active) {
+                entry.* = .{
+                    .active = true,
+                    .origin_len = @intCast(origin.len),
+                    .session_id = session_id,
+                    .current_generation = generation,
+                    .last_used_tick = tick,
+                };
+                for (origin, 0..) |ch, i| {
+                    entry.origin_buf[i] = std.ascii.toLower(ch);
+                }
+                self.tracked_session_count += 1;
+                return;
+            }
+        }
+
+        var lru_idx: usize = 0;
+        var min_tick: u64 = self.session_floors[0].last_used_tick;
+        for (self.session_floors[1..], 1..) |entry, i| {
+            if (entry.last_used_tick < min_tick) {
+                min_tick = entry.last_used_tick;
+                lru_idx = i;
+            }
+        }
+        const victim = &self.session_floors[lru_idx];
+        victim.* = .{
+            .active = true,
+            .origin_len = @intCast(origin.len),
+            .session_id = session_id,
+            .current_generation = generation,
+            .last_used_tick = tick,
+        };
+        for (origin, 0..) |ch, i| {
+            victim.origin_buf[i] = std.ascii.toLower(ch);
+        }
+    }
+
+    pub fn registerSession(
+        self: *CapabilityBroker,
+        origin: []const u8,
+        session_id: u64,
+        generation: u64,
+    ) Error!void {
+        self.assertInvariants();
+        const probe: OriginSession = .{
+            .origin = origin,
+            .session_id = session_id,
+            .document_generation = generation,
+        };
+        try probe.validate();
+
+        for (&self.session_floors) |*entry| {
+            if (entry.matches(origin, session_id)) {
+                if (generation != entry.current_generation) {
+                    return error.StaleGeneration;
+                }
+                entry.last_used_tick = self.nextAccessTick();
+                self.assertInvariants();
+                return;
+            }
+        }
+
+        self.insertOrEvictSession(origin, session_id, generation);
+        self.assertInvariants();
+    }
+
     pub fn advanceDocumentGeneration(
         self: *CapabilityBroker,
         origin: []const u8,
@@ -328,41 +411,81 @@ pub const CapabilityBroker = struct {
 
         for (&self.session_floors) |*entry| {
             if (entry.matches(origin, session_id)) {
-                if (new_generation <= entry.min_generation) {
+                if (new_generation <= entry.current_generation) {
                     return error.StaleGeneration;
                 }
-                entry.min_generation = new_generation;
+                entry.current_generation = new_generation;
+                entry.last_used_tick = self.nextAccessTick();
                 self.assertInvariants();
                 return;
             }
         }
 
-        for (&self.session_floors) |*entry| {
-            if (!entry.active) {
-                entry.* = .{
-                    .active = true,
-                    .origin_len = @intCast(origin.len),
-                    .session_id = session_id,
-                    .min_generation = new_generation,
-                };
-                for (origin, 0..) |ch, i| {
-                    entry.origin_buf[i] = std.ascii.toLower(ch);
-                }
-                self.tracked_session_count += 1;
-                self.assertInvariants();
-                return;
-            }
-        }
-        return error.SessionTableFull;
+        self.insertOrEvictSession(origin, session_id, new_generation);
+        self.assertInvariants();
     }
 
-    fn minGenerationFor(self: *const CapabilityBroker, origin: []const u8, session_id: u64) u64 {
+    pub fn currentGenerationFor(self: *const CapabilityBroker, origin: []const u8, session_id: u64) ?u64 {
         for (&self.session_floors) |*entry| {
             if (entry.matches(origin, session_id)) {
-                return entry.min_generation;
+                return entry.current_generation;
             }
         }
-        return 1;
+        return null;
+    }
+
+    fn touchSession(self: *CapabilityBroker, origin: []const u8, session_id: u64) void {
+        for (&self.session_floors) |*entry| {
+            if (entry.matches(origin, session_id)) {
+                entry.last_used_tick = self.nextAccessTick();
+                return;
+            }
+        }
+    }
+
+    fn computeCapsuleMac(self: *const CapabilityBroker, capsule_wire: []const u8) [CAPSULE_MAC_LEN]u8 {
+        var h = std.crypto.hash.Blake3.init(.{});
+        defer caisson.wipe.value(std.crypto.hash.Blake3, &h);
+        h.update("b20-capsule-mac-v1\x00");
+        h.update(self.mac_key.asSlice()[0..HANDLE_KEY_LEN]);
+        h.update(&self.broker_pk);
+        h.update(capsule_wire);
+        var out: [CAPSULE_MAC_LEN]u8 = undefined;
+        h.final(&out);
+        return out;
+    }
+
+    fn capsuleMacTag(mac: *const [CAPSULE_MAC_LEN]u8, out: *[MAX_TAG_LEN]u8) []const u8 {
+        const hex = "0123456789abcdef";
+        out[0] = 'c';
+        out[1] = '-';
+        for (0..15) |i| {
+            out[2 + i * 2] = hex[mac[i] >> 4];
+            out[2 + i * 2 + 1] = hex[mac[i] & 0x0f];
+        }
+        return out[0..32];
+    }
+
+    fn recordIssuedCapsuleMac(self: *CapabilityBroker, mac: [CAPSULE_MAC_LEN]u8) void {
+        for (self.issued_capsule_macs[0..self.issued_capsule_count]) |existing| {
+            if (std.crypto.timing_safe.eql([CAPSULE_MAC_LEN]u8, existing, mac)) {
+                return;
+            }
+        }
+        self.issued_capsule_macs[self.issued_capsule_cursor] = mac;
+        self.issued_capsule_cursor = @intCast((@as(usize, self.issued_capsule_cursor) + 1) % MAX_ISSUED_CAPSULES);
+        if (self.issued_capsule_count < MAX_ISSUED_CAPSULES) {
+            self.issued_capsule_count += 1;
+        }
+    }
+
+    fn hasIssuedCapsuleMac(self: *const CapabilityBroker, mac: [CAPSULE_MAC_LEN]u8) bool {
+        for (self.issued_capsule_macs[0..self.issued_capsule_count]) |existing| {
+            if (std.crypto.timing_safe.eql([CAPSULE_MAC_LEN]u8, existing, mac)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     pub fn revokeOriginSession(
@@ -387,6 +510,20 @@ pub const CapabilityBroker = struct {
         if (runner_id.len == 0 or runner_id.len > MAX_RUNNER_ID_LEN) return error.InvalidScope;
         try self.revocations.revokeRunner(runner_id, expires_at);
         self.assertInvariants();
+    }
+
+    fn evictExpiredPopNonces(self: *CapabilityBroker, now_unix: u64) void {
+        var write_idx: usize = 0;
+        const count = @as(usize, self.pop_nonce_count);
+        for (0..count) |i| {
+            const rec = self.pop_nonces[i];
+            const expired = now_unix > rec.timestamp_unix and (now_unix - rec.timestamp_unix) > MAX_POP_SKEW_SECS;
+            if (!expired) {
+                self.pop_nonces[write_idx] = rec;
+                write_idx += 1;
+            }
+        }
+        self.pop_nonce_count = @intCast(write_idx);
     }
 
     fn hasSeenPopNonce(
@@ -421,7 +558,7 @@ pub const CapabilityBroker = struct {
     }
 
     pub fn mintHandle(
-        self: *const CapabilityBroker,
+        self: *CapabilityBroker,
         origin_session: OriginSession,
         route: Route,
         host: []const u8,
@@ -431,20 +568,32 @@ pub const CapabilityBroker = struct {
         issued_at: u64,
         expires_at: u64,
         epoch: u64,
+        capsule_wire: []const u8,
         out: []u8,
     ) ![]const u8 {
+        self.assertInvariants();
         try origin_session.validate();
-        if (!std.ascii.eqlIgnoreCase(host, origin_session.origin)) return error.InvalidScope;
+        if (!std.ascii.eqlIgnoreCase(host, origin_session.hostSlice())) return error.InvalidScope;
         if (!isValidStrictPath(path_prefix)) return error.InvalidScope;
         if (runner_id.len == 0 or runner_id.len > MAX_RUNNER_ID_LEN) return error.InvalidScope;
         if (epoch < self.min_epoch) return error.InvalidScope;
         if (issued_at == 0 or expires_at <= issued_at) return error.InvalidScope;
-        if (origin_session.document_generation < self.minGenerationFor(origin_session.origin, origin_session.session_id)) {
+        if (capsule_wire.len == 0 or capsule_wire.len > MAX_CAPSULE_WIRE_LEN) return error.InvalidInput;
+
+        const current_gen = self.currentGenerationFor(origin_session.origin, origin_session.session_id) orelse {
+            return error.InvalidSession;
+        };
+        if (origin_session.document_generation != current_gen) {
             return error.StaleGeneration;
         }
+
         var tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
         const sess_tag = origin_session.sessionTag(&tag_buf);
-        const tags = [_][]const u8{ sess_tag, route.name() };
+        const cap_mac = self.computeCapsuleMac(capsule_wire);
+        var cap_tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
+        const cap_tag = capsuleMacTag(&cap_mac, &cap_tag_buf);
+        const tags = [_][]const u8{ sess_tag, route.name(), cap_tag };
+
         const scope: caisson.capability_handle.Scope = .{
             .host = host,
             .method_mask = route.methodMask(),
@@ -453,7 +602,7 @@ pub const CapabilityBroker = struct {
             .runner_id = runner_id,
             .class_tags = &tags,
         };
-        return caisson.capability_handle.mint(self.mac_key.asSlice()[0..HANDLE_KEY_LEN], .{
+        const handle = try caisson.capability_handle.mint(self.mac_key.asSlice()[0..HANDLE_KEY_LEN], .{
             .sdk_prefix = "b20_",
             .flags = caisson.capability_handle.FLAG_STRICT_PATH,
             .capsule_id = capsule_id,
@@ -462,6 +611,10 @@ pub const CapabilityBroker = struct {
             .epoch = epoch,
             .scope = scope,
         }, out);
+        self.recordIssuedCapsuleMac(cap_mac);
+        self.touchSession(origin_session.origin, origin_session.session_id);
+        self.assertInvariants();
+        return handle;
     }
 
     fn deny(
@@ -499,7 +652,10 @@ pub const CapabilityBroker = struct {
 
         _ = req.untrusted_page_claim;
 
-        if (req.origin_session.document_generation < self.minGenerationFor(req.origin_session.origin, req.origin_session.session_id)) {
+        const current_gen = self.currentGenerationFor(req.origin_session.origin, req.origin_session.session_id) orelse {
+            return self.deny(req.route, .invalid_session, origin_hash, zero_id);
+        };
+        if (req.origin_session.document_generation != current_gen) {
             return self.deny(req.route, .stale_generation, origin_hash, zero_id);
         }
 
@@ -511,7 +667,7 @@ pub const CapabilityBroker = struct {
             return self.deny(req.route, .scope_denied, origin_hash, zero_id);
         }
 
-        if (!std.ascii.eqlIgnoreCase(req.host, req.origin_session.origin)) {
+        if (!std.ascii.eqlIgnoreCase(req.host, req.origin_session.hostSlice())) {
             return self.deny(req.route, .scope_denied, origin_hash, zero_id);
         }
 
@@ -523,9 +679,16 @@ pub const CapabilityBroker = struct {
             return self.deny(req.route, .route_denied, origin_hash, zero_id);
         }
 
+        if (req.capsule_wire.len == 0 or req.capsule_wire.len > MAX_CAPSULE_WIRE_LEN) {
+            return self.deny(req.route, .capsule_tampered, origin_hash, zero_id);
+        }
+
         var tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
         const sess_tag = req.origin_session.sessionTag(&tag_buf);
-        const tags = [_][]const u8{ sess_tag, req.route.name() };
+        const cap_mac = self.computeCapsuleMac(req.capsule_wire);
+        var cap_tag_buf: [MAX_TAG_LEN]u8 = @splat(0);
+        const cap_tag = capsuleMacTag(&cap_mac, &cap_tag_buf);
+        const tags = [_][]const u8{ sess_tag, req.route.name(), cap_tag };
 
         const expected_scope: caisson.capability_handle.Scope = .{
             .host = req.host,
@@ -546,7 +709,7 @@ pub const CapabilityBroker = struct {
             const v: Verdict = switch (err) {
                 error.Revoked => .capsule_revoked,
                 error.Expired, error.NotYetValid => .capsule_expired,
-                error.ScopeMismatch => .scope_denied,
+                error.ScopeMismatch => if (!self.hasIssuedCapsuleMac(cap_mac)) .capsule_tampered else .scope_denied,
                 else => .handle_rejected,
             };
             return self.deny(req.route, v, origin_hash, zero_id);
@@ -630,8 +793,12 @@ pub const CapabilityBroker = struct {
             ) catch {
                 return self.deny(req.route, .pop_denied, origin_hash, verified.claims.capsule_id);
             };
-            if (self.hasSeenPopNonce(out_hdr.capsule_id, pop.nonce) or self.pop_nonce_count >= MAX_POP_NONCES) {
+            self.evictExpiredPopNonces(req.now_unix);
+            if (self.hasSeenPopNonce(out_hdr.capsule_id, pop.nonce)) {
                 return self.deny(req.route, .pop_replayed, origin_hash, verified.claims.capsule_id);
+            }
+            if (self.pop_nonce_count >= MAX_POP_NONCES) {
+                return self.deny(req.route, .pop_table_full, origin_hash, verified.claims.capsule_id);
             }
             validated_pop = pop;
         }
@@ -643,6 +810,8 @@ pub const CapabilityBroker = struct {
         if (validated_pop) |pop| {
             std.debug.assert(self.recordPopNonce(out_hdr.capsule_id, pop.nonce, pop.timestamp_unix));
         }
+
+        self.touchSession(req.origin_session.origin, req.origin_session.session_id);
 
         var commitment: [SINK_DIGEST_LEN]u8 = undefined;
         var h = std.crypto.hash.Blake3.init(.{});
@@ -675,6 +844,64 @@ pub const CapabilityBroker = struct {
         };
     }
 };
+
+fn extractOriginHost(origin: []const u8) ?[]const u8 {
+    const rest = if (origin.len > 8 and std.ascii.eqlIgnoreCase(origin[0..8], "https://"))
+        origin[8..]
+    else if (origin.len > 7 and std.ascii.eqlIgnoreCase(origin[0..7], "http://"))
+        origin[7..]
+    else
+        return null;
+    if (rest.len == 0) return null;
+    if (std.mem.indexOfScalar(u8, rest, ':')) |colon_idx| {
+        return rest[0..colon_idx];
+    }
+    return rest;
+}
+
+pub fn validateOrigin(origin: []const u8) Error!void {
+    if (origin.len == 0 or origin.len > MAX_ORIGIN_LEN) {
+        return error.InvalidOrigin;
+    }
+    const rest = if (origin.len > 8 and std.ascii.eqlIgnoreCase(origin[0..8], "https://"))
+        origin[8..]
+    else if (origin.len > 7 and std.ascii.eqlIgnoreCase(origin[0..7], "http://"))
+        origin[7..]
+    else
+        return error.InvalidOrigin;
+
+    if (rest.len == 0) return error.InvalidOrigin;
+
+    var host = rest;
+    if (std.mem.indexOfScalar(u8, rest, ':')) |colon_idx| {
+        host = rest[0..colon_idx];
+        const port_str = rest[colon_idx + 1 ..];
+        if (port_str.len == 0 or port_str.len > 5 or port_str[0] == '0') {
+            return error.InvalidOrigin;
+        }
+        var port_val: u32 = 0;
+        for (port_str) |ch| {
+            if (ch < '0' or ch > '9') return error.InvalidOrigin;
+            port_val = port_val * 10 + (ch - '0');
+        }
+        if (port_val == 0 or port_val > 65535) return error.InvalidOrigin;
+    }
+
+    if (host.len == 0 or host[0] == '.' or host[host.len - 1] == '.') {
+        return error.InvalidOrigin;
+    }
+    if (std.mem.indexOf(u8, host, "..") != null) {
+        return error.InvalidOrigin;
+    }
+    for (host) |ch| {
+        if (ch <= 0x20 or ch >= 0x7f or
+            ch == '*' or ch == '/' or ch == '\\' or ch == '@' or
+            ch == '?' or ch == '#' or ch == '%' or ch == ':')
+        {
+            return error.InvalidOrigin;
+        }
+    }
+}
 
 fn isValidStrictPath(path: []const u8) bool {
     if (path.len == 0 or path.len > MAX_PATH_LEN or path[0] != '/') return false;
@@ -766,6 +993,7 @@ pub const DemoReport = struct {
     read_receipt: u64,
     page_claim_export_verdict: []const u8,
     cross_origin_verdict: []const u8,
+    forged_capsule_verdict: []const u8,
     revoked_verdict: []const u8,
     pop_export_verdict: []const u8,
     pop_export_receipt: u64,
@@ -788,15 +1016,18 @@ pub fn runSyntheticDemo() !DemoReport {
     defer broker.deinit();
 
     const origin_a: OriginSession = .{
-        .origin = "reading-room.local",
+        .origin = "https://reading-room.local",
         .session_id = 101,
         .document_generation = 1,
     };
     const origin_b: OriginSession = .{
-        .origin = "other-origin.local",
+        .origin = "https://other-origin.local",
         .session_id = 202,
         .document_generation = 1,
     };
+
+    try broker.registerSession(origin_a.origin, origin_a.session_id, origin_a.document_generation);
+    try broker.registerSession(origin_b.origin, origin_b.session_id, origin_b.document_generation);
 
     const synthetic_read_secret = "synthetic-fixture-only-never-exposed-read-token";
     const synthetic_export_secret = "synthetic-fixture-only-never-exposed-export-token";
@@ -831,6 +1062,7 @@ pub fn runSyntheticDemo() !DemoReport {
         1_700_000_000,
         1_700_003_600,
         1,
+        read_wire,
         &read_handle_buf,
     );
 
@@ -872,6 +1104,34 @@ pub fn runSyntheticDemo() !DemoReport {
         .now_unix = 1_700_000_100,
     });
 
+    var forged_wire_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    const forged_wire = try sealSyntheticCapsule(
+        &broker.broker_pk,
+        origin_a,
+        .read_summary,
+        "reading-room.local",
+        "/fixtures/summary",
+        "worker-reading-1",
+        read_id,
+        1_700_000_000,
+        1_700_003_600,
+        1,
+        "attacker-forged-secret",
+        null,
+        0x19,
+        &forged_wire_buf,
+    );
+    const forged_receipt = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .read_summary,
+        .host = "reading-room.local",
+        .path = "/fixtures/summary",
+        .runner_id = "worker-reading-1",
+        .handle = read_handle,
+        .capsule_wire = forged_wire,
+        .now_unix = 1_700_000_100,
+    });
+
     try broker.revocations.revokeCapsule(read_id, 0);
     const revoked_receipt = broker.invoke(.{
         .origin_session = origin_a,
@@ -884,7 +1144,7 @@ pub fn runSyntheticDemo() !DemoReport {
         .now_unix = 1_700_000_100,
     });
 
-    try broker.advanceDocumentGeneration("reading-room.local", 101, 2);
+    try broker.advanceDocumentGeneration("https://reading-room.local", 101, 2);
     const stale_gen_receipt = broker.invoke(.{
         .origin_session = origin_a,
         .route = .read_summary,
@@ -902,6 +1162,7 @@ pub fn runSyntheticDemo() !DemoReport {
         CapabilityBroker.routeBit(.export_note),
     );
     defer export_broker.deinit();
+    try export_broker.registerSession(origin_a.origin, origin_a.session_id, origin_a.document_generation);
 
     const pop_kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@splat(0x71)) catch unreachable;
     const export_id: caisson.revocation.CapsuleId = @splat(0xbb);
@@ -934,6 +1195,7 @@ pub fn runSyntheticDemo() !DemoReport {
         1_700_000_000,
         1_700_003_600,
         1,
+        export_wire,
         &export_handle_buf,
     );
 
@@ -1016,6 +1278,7 @@ pub fn runSyntheticDemo() !DemoReport {
         .read_receipt = read_receipt.ordinal,
         .page_claim_export_verdict = claim_export_receipt.verdict.name(),
         .cross_origin_verdict = cross_origin_receipt.verdict.name(),
+        .forged_capsule_verdict = forged_receipt.verdict.name(),
         .revoked_verdict = revoked_receipt.verdict.name(),
         .pop_export_verdict = pop_export_receipt.verdict.name(),
         .pop_export_receipt = pop_export_receipt.ordinal,
@@ -1032,13 +1295,14 @@ pub fn runSyntheticDemo() !DemoReport {
     };
 }
 
-test "synthetic Caisson capability boundary enforces value-blindness, origin/session separation, PoP, replay protection, and revocation" {
+test "synthetic Caisson capability boundary enforces value-blindness, origin/session separation, MAC binding, PoP, replay protection, and revocation" {
     const report = try runSyntheticDemo();
     try std.testing.expectEqualStrings("0.5.0", report.caisson_version);
     try std.testing.expectEqualStrings("allowed", report.read_verdict);
     try std.testing.expectEqual(@as(u64, 1), report.read_receipt);
     try std.testing.expectEqualStrings("route-denied", report.page_claim_export_verdict);
     try std.testing.expectEqualStrings("scope-denied", report.cross_origin_verdict);
+    try std.testing.expectEqualStrings("capsule-tampered", report.forged_capsule_verdict);
     try std.testing.expectEqualStrings("capsule-revoked", report.revoked_verdict);
     try std.testing.expectEqualStrings("allowed", report.pop_export_verdict);
     try std.testing.expectEqual(@as(u64, 1), report.pop_export_receipt);
@@ -1046,7 +1310,7 @@ test "synthetic Caisson capability boundary enforces value-blindness, origin/ses
     try std.testing.expectEqualStrings("capsule-revoked", report.epoch_bump_verdict);
     try std.testing.expectEqualStrings("stale-generation", report.stale_generation_verdict);
     try std.testing.expectEqual(@as(u64, 1), report.sink_effect_count);
-    try std.testing.expectEqual(@as(u64, 4), report.denied_requests);
+    try std.testing.expectEqual(@as(u64, 5), report.denied_requests);
     try std.testing.expectEqual(@as(usize, 0), report.secret_bytes_exposed);
 
     var json_out: [1024]u8 = undefined;
@@ -1057,7 +1321,7 @@ test "synthetic Caisson capability boundary enforces value-blindness, origin/ses
     try std.testing.expect(std.mem.indexOf(u8, written, "never-exposed") == null);
 }
 
-test "missing PoP, tampered capsule, and path traversal fail closed with zero sink side effects" {
+test "missing PoP, tampered capsule, forged capsule, and path traversal fail closed with zero sink side effects" {
     const mac_key: [HANDLE_KEY_LEN]u8 = @splat(0x13);
     const broker_sk: [caisson.hpke.XWing.SECRET_KEY_LEN]u8 = @splat(0x29);
     var broker = try CapabilityBroker.initDeterministic(
@@ -1068,10 +1332,12 @@ test "missing PoP, tampered capsule, and path traversal fail closed with zero si
     defer broker.deinit();
 
     const origin_a: OriginSession = .{
-        .origin = "vault.local",
+        .origin = "https://vault.local:8443",
         .session_id = 7,
         .document_generation = 3,
     };
+    try broker.registerSession(origin_a.origin, origin_a.session_id, origin_a.document_generation);
+
     const pop_kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@splat(0x88)) catch unreachable;
     const cap_id: caisson.revocation.CapsuleId = @splat(0xcc);
 
@@ -1104,6 +1370,7 @@ test "missing PoP, tampered capsule, and path traversal fail closed with zero si
         1000,
         2000,
         1,
+        wire,
         &handle_buf,
     );
 
@@ -1135,6 +1402,36 @@ test "missing PoP, tampered capsule, and path traversal fail closed with zero si
         .now_unix = 1500,
     });
     try std.testing.expectEqual(Verdict.capsule_tampered, tampered_res.verdict);
+    try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
+
+    var forged_wire_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    const forged_wire = try sealSyntheticCapsule(
+        &broker.broker_pk,
+        origin_a,
+        .export_note,
+        "vault.local",
+        "/api/notes",
+        "worker-vault",
+        cap_id,
+        1000,
+        2000,
+        1,
+        "forged-attacker-secret",
+        pop_kp.public_key.toBytes(),
+        0x39,
+        &forged_wire_buf,
+    );
+    const forged_res = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "vault.local",
+        .path = "/api/notes",
+        .runner_id = "worker-vault",
+        .handle = handle,
+        .capsule_wire = forged_wire,
+        .now_unix = 1500,
+    });
+    try std.testing.expectEqual(Verdict.capsule_tampered, forged_res.verdict);
     try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
 
     const traversal_res = broker.invoke(.{
@@ -1208,8 +1505,12 @@ test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker,
     );
     defer other_broker.deinit();
 
-    const origin_a: OriginSession = .{ .origin = "alpha.local", .session_id = 10, .document_generation = 1 };
-    const origin_b: OriginSession = .{ .origin = "beta.local", .session_id = 20, .document_generation = 1 };
+    const origin_a: OriginSession = .{ .origin = "https://alpha.local", .session_id = 10, .document_generation = 1 };
+    const origin_b: OriginSession = .{ .origin = "https://beta.local", .session_id = 20, .document_generation = 1 };
+    try broker.registerSession(origin_a.origin, origin_a.session_id, origin_a.document_generation);
+    try broker.registerSession(origin_b.origin, origin_b.session_id, origin_b.document_generation);
+    try other_broker.registerSession(origin_a.origin, origin_a.session_id, origin_a.document_generation);
+
     const pop_kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@splat(0x51)) catch unreachable;
 
     const no_pop_id: caisson.revocation.CapsuleId = @splat(0xd1);
@@ -1241,6 +1542,7 @@ test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker,
         1000,
         2000,
         1,
+        no_pop_wire,
         &no_pop_handle_buf,
     );
     const denied_no_pop = broker.invoke(.{
@@ -1285,6 +1587,7 @@ test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker,
         1000,
         2000,
         1,
+        export_wire,
         &export_handle_buf,
     );
 
@@ -1395,8 +1698,8 @@ test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker,
     const wire_b = try sealSyntheticCapsule(&broker.broker_pk, origin_b, .read_summary, "beta.local", "/sum", "worker-b", read_b_id, 1000, 2000, 1, "synthetic-b", null, 0x44, &wire_b_buf);
     var handle_a_buf: [HANDLE_MAX_LEN]u8 = undefined;
     var handle_b_buf: [HANDLE_MAX_LEN]u8 = undefined;
-    const handle_a = try broker.mintHandle(origin_a, .read_summary, "alpha.local", "/sum", "worker-a", read_a_id, 1000, 2000, 1, &handle_a_buf);
-    const handle_b = try broker.mintHandle(origin_b, .read_summary, "beta.local", "/sum", "worker-b", read_b_id, 1000, 2000, 1, &handle_b_buf);
+    const handle_a = try broker.mintHandle(origin_a, .read_summary, "alpha.local", "/sum", "worker-a", read_a_id, 1000, 2000, 1, wire_a, &handle_a_buf);
+    const handle_b = try broker.mintHandle(origin_b, .read_summary, "beta.local", "/sum", "worker-b", read_b_id, 1000, 2000, 1, wire_b, &handle_b_buf);
 
     try broker.revokeOriginSession(origin_a, 0);
     const revoked_a = broker.invoke(.{
@@ -1449,7 +1752,7 @@ test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker,
     try std.testing.expectEqual(Verdict.capsule_expired, zero_clock.verdict);
 }
 
-test "stale document generation, cross-origin, cross-runner, and stale-epoch capability escalations fail closed" {
+test "untracked sessions, future generations, stale generations, cross-scheme/port origins, and LRU eviction fail closed" {
     const mac_key: [HANDLE_KEY_LEN]u8 = @splat(0x61);
     const broker_sk: [caisson.hpke.XWing.SECRET_KEY_LEN]u8 = @splat(0x62);
     var broker = try CapabilityBroker.initDeterministic(
@@ -1459,10 +1762,13 @@ test "stale document generation, cross-origin, cross-runner, and stale-epoch cap
     );
     defer broker.deinit();
 
-    const gen1_s1: OriginSession = .{ .origin = "docs.local", .session_id = 10, .document_generation = 1 };
-    const gen2_s1: OriginSession = .{ .origin = "docs.local", .session_id = 10, .document_generation = 2 };
-    const gen1_s2: OriginSession = .{ .origin = "docs.local", .session_id = 20, .document_generation = 1 };
-    const other_origin: OriginSession = .{ .origin = "evil.local", .session_id = 10, .document_generation = 1 };
+    const gen1_s1: OriginSession = .{ .origin = "https://docs.local", .session_id = 10, .document_generation = 1 };
+    const gen2_s1: OriginSession = .{ .origin = "https://docs.local", .session_id = 10, .document_generation = 2 };
+    const gen3_s1: OriginSession = .{ .origin = "https://docs.local", .session_id = 10, .document_generation = 3 };
+    const http_s1: OriginSession = .{ .origin = "http://docs.local", .session_id = 10, .document_generation = 1 };
+    const port_s1: OriginSession = .{ .origin = "https://docs.local:8443", .session_id = 10, .document_generation = 1 };
+    const gen1_s2: OriginSession = .{ .origin = "https://docs.local", .session_id = 20, .document_generation = 1 };
+    const other_origin: OriginSession = .{ .origin = "https://evil.local", .session_id = 10, .document_generation = 1 };
 
     const id_g1: caisson.revocation.CapsuleId = @splat(0xe1);
     const id_g2: caisson.revocation.CapsuleId = @splat(0xe2);
@@ -1478,9 +1784,67 @@ test "stale document generation, cross-origin, cross-runner, and stale-epoch cap
     var h_g1_buf: [HANDLE_MAX_LEN]u8 = undefined;
     var h_g2_buf: [HANDLE_MAX_LEN]u8 = undefined;
     var h_s2_buf: [HANDLE_MAX_LEN]u8 = undefined;
-    const h_g1 = try broker.mintHandle(gen1_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g1, 1000, 3000, 1, &h_g1_buf);
-    const h_g2 = try broker.mintHandle(gen2_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g2, 1000, 3000, 1, &h_g2_buf);
-    const h_s2 = try broker.mintHandle(gen1_s2, .read_summary, "docs.local", "/doc", "worker-2", id_s2, 1000, 3000, 1, &h_s2_buf);
+
+    try std.testing.expectError(error.InvalidSession, broker.mintHandle(gen1_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g1, 1000, 3000, 1, wire_g1, &h_g1_buf));
+
+    const untracked_invoke = broker.invoke(.{
+        .origin_session = gen1_s1,
+        .route = .read_summary,
+        .host = "docs.local",
+        .path = "/doc",
+        .runner_id = "worker-1",
+        .handle = "b20_csn_cap_v1.untracked",
+        .capsule_wire = wire_g1,
+        .now_unix = 1500,
+    });
+    try std.testing.expectEqual(Verdict.invalid_session, untracked_invoke.verdict);
+
+    try broker.registerSession(gen1_s1.origin, gen1_s1.session_id, gen1_s1.document_generation);
+    try broker.registerSession(gen1_s2.origin, gen1_s2.session_id, gen1_s2.document_generation);
+    try broker.registerSession(http_s1.origin, http_s1.session_id, http_s1.document_generation);
+    try broker.registerSession(port_s1.origin, port_s1.session_id, port_s1.document_generation);
+    try broker.registerSession(other_origin.origin, other_origin.session_id, other_origin.document_generation);
+
+    try std.testing.expectError(error.StaleGeneration, broker.mintHandle(gen2_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g2, 1000, 3000, 1, wire_g2, &h_g2_buf));
+
+    const h_g1 = try broker.mintHandle(gen1_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g1, 1000, 3000, 1, wire_g1, &h_g1_buf);
+    const h_s2 = try broker.mintHandle(gen1_s2, .read_summary, "docs.local", "/doc", "worker-2", id_s2, 1000, 3000, 1, wire_s2, &h_s2_buf);
+
+    const future_invoke = broker.invoke(.{
+        .origin_session = gen3_s1,
+        .route = .read_summary,
+        .host = "docs.local",
+        .path = "/doc",
+        .runner_id = "worker-1",
+        .handle = h_g1,
+        .capsule_wire = wire_g1,
+        .now_unix = 1500,
+    });
+    try std.testing.expectEqual(Verdict.stale_generation, future_invoke.verdict);
+
+    const cross_scheme = broker.invoke(.{
+        .origin_session = http_s1,
+        .route = .read_summary,
+        .host = "docs.local",
+        .path = "/doc",
+        .runner_id = "worker-1",
+        .handle = h_g1,
+        .capsule_wire = wire_g1,
+        .now_unix = 1500,
+    });
+    try std.testing.expectEqual(Verdict.scope_denied, cross_scheme.verdict);
+
+    const cross_port = broker.invoke(.{
+        .origin_session = port_s1,
+        .route = .read_summary,
+        .host = "docs.local",
+        .path = "/doc",
+        .runner_id = "worker-1",
+        .handle = h_g1,
+        .capsule_wire = wire_g1,
+        .now_unix = 1500,
+    });
+    try std.testing.expectEqual(Verdict.scope_denied, cross_port.verdict);
 
     const ok_g1 = broker.invoke(.{
         .origin_session = gen1_s1,
@@ -1519,10 +1883,11 @@ test "stale document generation, cross-origin, cross-runner, and stale-epoch cap
     });
     try std.testing.expectEqual(Verdict.scope_denied, cross_origin_host.verdict);
 
-    try broker.advanceDocumentGeneration("DOCS.LOCAL", 10, 2);
-    try std.testing.expectError(error.StaleGeneration, broker.advanceDocumentGeneration("docs.local", 10, 2));
-    try std.testing.expectError(error.StaleGeneration, broker.advanceDocumentGeneration("docs.local", 10, 1));
-    try std.testing.expectError(error.StaleGeneration, broker.mintHandle(gen1_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g1, 1000, 3000, 1, &h_g1_buf));
+    try broker.advanceDocumentGeneration("https://DOCS.LOCAL", 10, 2);
+    try std.testing.expectError(error.StaleGeneration, broker.advanceDocumentGeneration("https://docs.local", 10, 2));
+    try std.testing.expectError(error.StaleGeneration, broker.advanceDocumentGeneration("https://docs.local", 10, 1));
+    try std.testing.expectError(error.StaleGeneration, broker.mintHandle(gen1_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g1, 1000, 3000, 1, wire_g1, &h_g1_buf));
+    const h_g2 = try broker.mintHandle(gen2_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g2, 1000, 3000, 1, wire_g2, &h_g2_buf);
 
     const stale_replay = broker.invoke(.{
         .origin_session = gen1_s1,
@@ -1562,7 +1927,7 @@ test "stale document generation, cross-origin, cross-runner, and stale-epoch cap
     try std.testing.expectEqual(Verdict.allowed, unaffected_s2.verdict);
 
     _ = broker.bumpMinEpoch();
-    try std.testing.expectError(error.InvalidScope, broker.mintHandle(gen2_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g2, 1000, 3000, 1, &h_g2_buf));
+    try std.testing.expectError(error.InvalidScope, broker.mintHandle(gen2_s1, .read_summary, "docs.local", "/doc", "worker-1", id_g2, 1000, 3000, 1, wire_g2, &h_g2_buf));
     const stale_epoch = broker.invoke(.{
         .origin_session = gen2_s1,
         .route = .read_summary,
@@ -1575,6 +1940,113 @@ test "stale document generation, cross-origin, cross-runner, and stale-epoch cap
     });
     try std.testing.expectEqual(Verdict.capsule_revoked, stale_epoch.verdict);
     try std.testing.expectEqual(@as(u64, 3), broker.sink_count);
+
+    for (0..MAX_TRACKED_SESSIONS + 8) |i| {
+        try broker.registerSession("https://lru.local", @as(u64, i + 100), 1);
+    }
+    try std.testing.expectEqual(@as(u8, MAX_TRACKED_SESSIONS), broker.tracked_session_count);
+    try std.testing.expect(broker.currentGenerationFor("https://lru.local", 100) == null);
+    try std.testing.expectEqual(@as(?u64, 1), broker.currentGenerationFor("https://lru.local", MAX_TRACKED_SESSIONS + 107));
+    broker.assertInvariants();
+}
+
+test "PoP nonce table evicts expired entries and reports pop-table-full instead of pop-replayed when saturated" {
+    const mac_key: [HANDLE_KEY_LEN]u8 = @splat(0x71);
+    const broker_sk: [caisson.hpke.XWing.SECRET_KEY_LEN]u8 = @splat(0x72);
+    var broker = try CapabilityBroker.initDeterministic(
+        &mac_key,
+        &broker_sk,
+        CapabilityBroker.routeBit(.export_note),
+    );
+    defer broker.deinit();
+
+    const origin_a: OriginSession = .{ .origin = "https://pop.local", .session_id = 5, .document_generation = 1 };
+    try broker.registerSession(origin_a.origin, origin_a.session_id, origin_a.document_generation);
+
+    const pop_kp = std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@splat(0x66)) catch unreachable;
+    const export_id: caisson.revocation.CapsuleId = @splat(0xf1);
+    var wire_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
+    const wire = try sealSyntheticCapsule(
+        &broker.broker_pk,
+        origin_a,
+        .export_note,
+        "pop.local",
+        "/export",
+        "worker-pop",
+        export_id,
+        1000,
+        5000,
+        1,
+        "synthetic-pop-saturation",
+        pop_kp.public_key.toBytes(),
+        0x55,
+        &wire_buf,
+    );
+    var handle_buf: [HANDLE_MAX_LEN]u8 = undefined;
+    const handle = try broker.mintHandle(
+        origin_a,
+        .export_note,
+        "pop.local",
+        "/export",
+        "worker-pop",
+        export_id,
+        1000,
+        5000,
+        1,
+        wire,
+        &handle_buf,
+    );
+
+    for (0..MAX_POP_NONCES) |i| {
+        var nonce: [caisson.capsule.POP_NONCE_LEN]u8 = @splat(0);
+        std.mem.writeInt(u64, nonce[0..8], @as(u64, i + 1), .little);
+        try std.testing.expect(broker.recordPopNonce(export_id, nonce, 1500));
+    }
+
+    const fresh_nonce: [caisson.capsule.POP_NONCE_LEN]u8 = @splat(0xee);
+    var digest: [32]u8 = undefined;
+    caisson.capsule.computePopDigest(&export_id, "POST", "pop.local", "/export", 1505, &fresh_nonce, &digest);
+    const sig = try pop_kp.sign(&digest, null);
+
+    const full_res = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "pop.local",
+        .path = "/export",
+        .runner_id = "worker-pop",
+        .handle = handle,
+        .capsule_wire = wire,
+        .now_unix = 1505,
+        .pop = .{
+            .timestamp_unix = 1505,
+            .nonce = fresh_nonce,
+            .signature = sig.toBytes(),
+        },
+    });
+    try std.testing.expectEqual(Verdict.pop_table_full, full_res.verdict);
+    try std.testing.expectEqual(@as(u64, 0), broker.sink_count);
+
+    const later_now: u64 = 1500 + MAX_POP_SKEW_SECS + 10;
+    caisson.capsule.computePopDigest(&export_id, "POST", "pop.local", "/export", later_now, &fresh_nonce, &digest);
+    const sig_later = try pop_kp.sign(&digest, null);
+    const evicted_ok = broker.invoke(.{
+        .origin_session = origin_a,
+        .route = .export_note,
+        .host = "pop.local",
+        .path = "/export",
+        .runner_id = "worker-pop",
+        .handle = handle,
+        .capsule_wire = wire,
+        .now_unix = later_now,
+        .pop = .{
+            .timestamp_unix = later_now,
+            .nonce = fresh_nonce,
+            .signature = sig_later.toBytes(),
+        },
+    });
+    try std.testing.expectEqual(Verdict.allowed, evicted_ok.verdict);
+    try std.testing.expectEqual(@as(u16, 1), broker.pop_nonce_count);
+    broker.assertInvariants();
 }
 
 test "seeded DST adversarial driver preserves fail-closed broker invariants" {
@@ -1591,10 +2063,12 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
     defer broker.deinit();
 
     const good_origin: OriginSession = .{
-        .origin = "dst.local",
+        .origin = "https://dst.local",
         .session_id = 42,
         .document_generation = 1,
     };
+    try broker.registerSession(good_origin.origin, good_origin.session_id, good_origin.document_generation);
+
     const cap_id: caisson.revocation.CapsuleId = @splat(0x5a);
     var wire_buf: [MAX_CAPSULE_WIRE_LEN]u8 = undefined;
     const wire = try sealSyntheticCapsule(
@@ -1624,6 +2098,7 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
         100,
         500,
         1,
+        wire,
         &handle_buf,
     );
 
@@ -1652,7 +2127,7 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
             },
             1 => {
                 const r = broker.invoke(.{
-                    .origin_session = .{ .origin = "dst.local", .session_id = 42, .document_generation = 2 },
+                    .origin_session = .{ .origin = "https://dst.local", .session_id = 42, .document_generation = 2 },
                     .route = .read_summary,
                     .host = "dst.local",
                     .path = "/items",
@@ -1661,7 +2136,7 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
                     .capsule_wire = wire,
                     .now_unix = 250,
                 });
-                try std.testing.expectEqual(Verdict.scope_denied, r.verdict);
+                try std.testing.expectEqual(Verdict.stale_generation, r.verdict);
                 try std.testing.expectEqual(before_sink, broker.sink_count);
             },
             2 => {
@@ -1699,7 +2174,7 @@ test "seeded DST adversarial driver preserves fail-closed broker invariants" {
             },
             4 => {
                 const r = broker.invoke(.{
-                    .origin_session = .{ .origin = "*.evil.local", .session_id = 42, .document_generation = 1 },
+                    .origin_session = .{ .origin = "https://*.evil.local", .session_id = 42, .document_generation = 1 },
                     .route = .read_summary,
                     .host = "dst.local",
                     .path = "/items",
