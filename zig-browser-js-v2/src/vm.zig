@@ -12,6 +12,7 @@ const compiler = @import("compiler.zig");
 const value = @import("value.zig");
 const builtins = @import("builtins.zig");
 const regexp = @import("regexp.zig");
+const url = @import("url.zig");
 
 pub const Value = value.Value;
 
@@ -21,6 +22,9 @@ pub const Limits = struct {
     max_stack_size: usize = 4096,
     max_microtasks: usize = 1024,
     max_console_bytes: usize = 256 * 1024,
+    max_json_depth: usize = 64,
+    max_json_bytes: usize = 2 * 1024 * 1024,
+    initial_now_ms: i64 = 0,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
     regexp: regexp.ExecLimits = .{},
@@ -61,6 +65,7 @@ pub const Vm = struct {
     console_buf: std.ArrayListUnmanaged(u8) = .empty,
     instruction_count: usize = 0,
     call_depth: usize = 0,
+    virtual_now_ms: i64 = 0,
     thrown: ?Value = null,
     array_proto: *value.JsObject,
     string_proto: *value.JsObject,
@@ -68,6 +73,8 @@ pub const Vm = struct {
     set_proto: *value.JsObject,
     promise_proto: *value.JsObject,
     regexp_proto: *value.JsObject,
+    url_proto: *value.JsObject,
+    url_search_params_proto: *value.JsObject,
     object_proto: *value.JsObject,
 
     pub fn init(backing: std.mem.Allocator, limits: Limits) Error!Vm {
@@ -83,18 +90,23 @@ pub const Vm = struct {
         const set_proto = try heap.newObject(object_proto);
         const promise_proto = try heap.newObject(object_proto);
         const regexp_proto = try heap.newObject(object_proto);
+        const url_proto = try heap.newObject(object_proto);
+        const url_search_params_proto = try heap.newObject(object_proto);
 
         var vm = Vm{
             .backing = backing,
             .limits = limits,
             .heap = heap,
             .global_env = global_env,
+            .virtual_now_ms = limits.initial_now_ms,
             .array_proto = array_proto,
             .string_proto = string_proto,
             .map_proto = map_proto,
             .set_proto = set_proto,
             .promise_proto = promise_proto,
             .regexp_proto = regexp_proto,
+            .url_proto = url_proto,
+            .url_search_params_proto = url_search_params_proto,
             .object_proto = object_proto,
         };
         heap_moved = true;
@@ -117,6 +129,18 @@ pub const Vm = struct {
 
     pub fn resetInstructionCount(self: *Vm) void {
         self.instruction_count = 0;
+    }
+
+    pub fn setNowMs(self: *Vm, ms: i64) void {
+        self.virtual_now_ms = ms;
+    }
+
+    pub fn advanceNowMs(self: *Vm, delta_ms: i64) void {
+        self.virtual_now_ms +|= delta_ms;
+    }
+
+    pub fn nowMs(self: *const Vm) i64 {
+        return self.virtual_now_ms;
     }
 
     pub fn consoleOutput(self: *const Vm) []const u8 {
@@ -269,6 +293,56 @@ pub const Vm = struct {
                 if (self.regexp_proto.get(key)) |v| return v;
                 return .undefined;
             },
+            .url => |u| {
+                if (std.mem.eql(u8, key, "protocol")) {
+                    const p = try std.fmt.allocPrint(self.backing, "{s}:", .{u.scheme});
+                    defer self.backing.free(p);
+                    return .{ .string = try self.heap.newString(p) };
+                }
+                if (std.mem.eql(u8, key, "username")) return .{ .string = try self.heap.newString(u.username) };
+                if (std.mem.eql(u8, key, "password")) return .{ .string = try self.heap.newString(u.password) };
+                if (std.mem.eql(u8, key, "hostname")) return .{ .string = try self.heap.newString(u.hostname) };
+                if (std.mem.eql(u8, key, "port")) return .{ .string = try self.heap.newString(u.port) };
+                if (std.mem.eql(u8, key, "host")) {
+                    const h = try u.formatHostAlloc(self.backing);
+                    defer self.backing.free(h);
+                    return .{ .string = try self.heap.newString(h) };
+                }
+                if (std.mem.eql(u8, key, "origin")) {
+                    const o = try u.formatOriginAlloc(self.backing);
+                    defer self.backing.free(o);
+                    return .{ .string = try self.heap.newString(o) };
+                }
+                if (std.mem.eql(u8, key, "pathname")) return .{ .string = try self.heap.newString(u.pathname) };
+                if (std.mem.eql(u8, key, "search")) {
+                    const s = try u.formatSearchAlloc(self.backing);
+                    defer self.backing.free(s);
+                    return .{ .string = try self.heap.newString(s) };
+                }
+                if (std.mem.eql(u8, key, "hash")) {
+                    if (u.hash.len == 0) return .{ .string = try self.heap.newString("") };
+                    const h = try std.fmt.allocPrint(self.backing, "#{s}", .{u.hash});
+                    defer self.backing.free(h);
+                    return .{ .string = try self.heap.newString(h) };
+                }
+                if (std.mem.eql(u8, key, "href")) {
+                    const href = try u.formatHrefAlloc(self.backing);
+                    defer self.backing.free(href);
+                    return .{ .string = try self.heap.newString(href) };
+                }
+                if (std.mem.eql(u8, key, "searchParams")) {
+                    return .{ .url_search_params = u.search_params };
+                }
+                if (self.url_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .url_search_params => |p| {
+                if (std.mem.eql(u8, key, "size")) {
+                    return .{ .number = @floatFromInt(p.entries.items.len) };
+                }
+                if (self.url_search_params_proto.get(key)) |v| return v;
+                return .undefined;
+            },
             .err => |e| {
                 if (std.mem.eql(u8, key, "name")) return .{ .string = try self.heap.newString(e.name) };
                 if (std.mem.eql(u8, key, "message")) return .{ .string = try self.heap.newString(e.message) };
@@ -305,8 +379,12 @@ pub const Vm = struct {
         const key = key_str.bytes;
 
         switch (obj) {
-            .object => |o| try o.set(self.heap.alloc(), key, val),
+            .object => |o| {
+                if (o.frozen) return;
+                try o.set(self.heap.alloc(), key, val);
+            },
             .array => |arr| {
+                if (arr.frozen) return;
                 if (std.mem.eql(u8, key, "length")) {
                     const n = val.toNumber();
                     if (!std.math.isNan(n) and n >= 0) {
@@ -339,6 +417,27 @@ pub const Vm = struct {
                         r.last_index = @intFromFloat(@trunc(n));
                     }
                     return;
+                }
+            },
+            .url => |u| {
+                const s = (try self.valueToString(val)).bytes;
+                if (std.mem.eql(u8, key, "pathname")) {
+                    const norm = url.normalizePath(self.backing, s) catch return;
+                    defer self.backing.free(norm);
+                    u.pathname = try self.heap.alloc().dupe(u8, norm);
+                } else if (std.mem.eql(u8, key, "hash")) {
+                    const stripped = if (s.len > 0 and s[0] == '#') s[1..] else s;
+                    u.hash = try self.heap.alloc().dupe(u8, stripped);
+                } else if (std.mem.eql(u8, key, "search")) {
+                    const parsed = url.parseQuery(self.backing, s) catch return;
+                    defer url.freeParams(self.backing, parsed);
+                    u.search_params.entries.items.len = 0;
+                    for (parsed) |p| {
+                        try u.search_params.entries.append(self.heap.alloc(), .{
+                            .key = try self.heap.alloc().dupe(u8, p.key),
+                            .val = try self.heap.alloc().dupe(u8, p.val),
+                        });
+                    }
                 }
             },
             .function => |f| {
@@ -390,7 +489,7 @@ pub const Vm = struct {
                 const instance = try self.heap.newObject(proto);
                 const res = try self.callValue(callee, .{ .object = instance }, args);
                 return switch (res) {
-                    .object, .array, .function, .map, .set, .promise, .regexp, .err => res,
+                    .object, .array, .function, .map, .set, .promise, .regexp, .url, .url_search_params, .err => res,
                     else => .{ .object = instance },
                 };
             },
@@ -627,6 +726,14 @@ pub const Vm = struct {
                             try arr_val.array.items.append(self.heap.alloc(), .{ .string = ch });
                         }
                     },
+                    .url_search_params => |p| {
+                        for (p.entries.items) |e| {
+                            const pair = try self.heap.newArray();
+                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.key) });
+                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.val) });
+                            try arr_val.array.items.append(self.heap.alloc(), .{ .array = pair });
+                        }
+                    },
                     else => return self.throwJsError("TypeError", "Value is not iterable"),
                 }
             },
@@ -691,6 +798,8 @@ pub const Vm = struct {
                 var deleted = true;
                 if (obj == .object) {
                     deleted = obj.object.delete(key_str.bytes);
+                } else if (obj == .array and obj.array.frozen) {
+                    deleted = false;
                 }
                 try self.push(.{ .bool_val = deleted });
             },
@@ -981,11 +1090,30 @@ pub const Vm = struct {
                 const ctor = try self.pop();
                 const obj = try self.pop();
                 var matches = false;
-                if (obj == .regexp and ctor == .native_fn) {
+                if (ctor == .native_fn) {
                     if (ctor.native_fn.props) |pr| {
                         if (pr.get("prototype")) |pv| {
-                            if (pv == .object and pv.object == self.regexp_proto) {
-                                matches = true;
+                            if (pv == .object) {
+                                matches = switch (obj) {
+                                    .regexp => pv.object == self.regexp_proto,
+                                    .url => pv.object == self.url_proto,
+                                    .url_search_params => pv.object == self.url_search_params_proto,
+                                    .array => pv.object == self.array_proto,
+                                    .map => pv.object == self.map_proto,
+                                    .set => pv.object == self.set_proto,
+                                    .promise => pv.object == self.promise_proto,
+                                    .object => |o| blk: {
+                                        var cur = o.proto;
+                                        var depth: usize = 0;
+                                        while (cur) |p| : (depth += 1) {
+                                            if (depth >= 64) break;
+                                            if (p == pv.object) break :blk true;
+                                            cur = p.proto;
+                                        }
+                                        break :blk false;
+                                    },
+                                    else => false,
+                                };
                             }
                         }
                     }
@@ -1043,6 +1171,14 @@ pub const Vm = struct {
                             const pair = try self.heap.newArray();
                             try pair.items.append(self.heap.alloc(), e.key);
                             try pair.items.append(self.heap.alloc(), e.val);
+                            try arr.items.append(self.heap.alloc(), .{ .array = pair });
+                        }
+                    },
+                    .url_search_params => |p| {
+                        for (p.entries.items) |e| {
+                            const pair = try self.heap.newArray();
+                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.key) });
+                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.val) });
                             try arr.items.append(self.heap.alloc(), .{ .array = pair });
                         }
                     },

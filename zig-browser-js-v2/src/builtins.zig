@@ -4,6 +4,8 @@ const std = @import("std");
 const value = @import("value.zig");
 const vm_mod = @import("vm.zig");
 const regexp = @import("regexp.zig");
+const json = @import("json.zig");
+const url = @import("url.zig");
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -49,18 +51,27 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, object_ctor, "keys", objectKeys);
     try addFnStatic(vm, object_ctor, "values", objectValues);
     try addFnStatic(vm, object_ctor, "entries", objectEntries);
+    try addFnStatic(vm, object_ctor, "fromEntries", objectFromEntries);
     try addFnStatic(vm, object_ctor, "assign", objectAssign);
     try addFnStatic(vm, object_ctor, "create", objectCreate);
+    try addFnStatic(vm, object_ctor, "hasOwn", objectHasOwn);
+    try addFnStatic(vm, object_ctor, "freeze", objectFreeze);
+    try addFnStatic(vm, object_ctor, "isFrozen", objectIsFrozen);
     try vm.setGlobal("Object", .{ .native_fn = object_ctor });
 
-    // Array.prototype (18 methods)
+    // Array.prototype
     try addNative(vm, vm.array_proto, "map", arrayMap);
     try addNative(vm, vm.array_proto, "filter", arrayFilter);
     try addNative(vm, vm.array_proto, "reduce", arrayReduce);
+    try addNative(vm, vm.array_proto, "reduceRight", arrayReduceRight);
     try addNative(vm, vm.array_proto, "forEach", arrayForEach);
     try addNative(vm, vm.array_proto, "find", arrayFind);
+    try addNative(vm, vm.array_proto, "findIndex", arrayFindIndex);
     try addNative(vm, vm.array_proto, "some", arraySome);
     try addNative(vm, vm.array_proto, "every", arrayEvery);
+    try addNative(vm, vm.array_proto, "flat", arrayFlat);
+    try addNative(vm, vm.array_proto, "flatMap", arrayFlatMap);
+    try addNative(vm, vm.array_proto, "at", arrayAt);
     try addNative(vm, vm.array_proto, "slice", arraySlice);
     try addNative(vm, vm.array_proto, "splice", arraySplice);
     try addNative(vm, vm.array_proto, "push", arrayPush);
@@ -81,11 +92,15 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, array_ctor, "of", arrayOf);
     try vm.setGlobal("Array", .{ .native_fn = array_ctor });
 
-    // String.prototype (11 methods)
+    // String.prototype
     try addNative(vm, vm.string_proto, "slice", stringSlice);
+    try addNative(vm, vm.string_proto, "substring", stringSubstring);
     try addNative(vm, vm.string_proto, "split", stringSplit);
     try addNative(vm, vm.string_proto, "trim", stringTrim);
+    try addNative(vm, vm.string_proto, "trimStart", stringTrimStart);
+    try addNative(vm, vm.string_proto, "trimEnd", stringTrimEnd);
     try addNative(vm, vm.string_proto, "replace", stringReplace);
+    try addNative(vm, vm.string_proto, "replaceAll", stringReplaceAll);
     try addNative(vm, vm.string_proto, "match", stringMatch);
     try addNative(vm, vm.string_proto, "startsWith", stringStartsWith);
     try addNative(vm, vm.string_proto, "endsWith", stringEndsWith);
@@ -94,6 +109,10 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.string_proto, "toLowerCase", stringToLowerCase);
     try addNative(vm, vm.string_proto, "toUpperCase", stringToUpperCase);
     try addNative(vm, vm.string_proto, "charAt", stringCharAt);
+    try addNative(vm, vm.string_proto, "at", stringAt);
+    try addNative(vm, vm.string_proto, "padStart", stringPadStart);
+    try addNative(vm, vm.string_proto, "padEnd", stringPadEnd);
+    try addNative(vm, vm.string_proto, "repeat", stringRepeat);
 
     // String constructor + statics
     const string_ctor = try vm.heap.newNativeFn("String", stringCtor, null);
@@ -138,10 +157,10 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, math_obj, "sign", mathSign);
     try vm.setGlobal("Math", .{ .object = math_obj });
 
-    // JSON object
+    // JSON object (strict RFC 8259)
     const json_obj = try vm.heap.newObject(vm.object_proto);
-    try addNative(vm, json_obj, "parse", jsonParse);
-    try addNative(vm, json_obj, "stringify", jsonStringify);
+    try addNative(vm, json_obj, "parse", json.parse);
+    try addNative(vm, json_obj, "stringify", json.stringify);
     try vm.setGlobal("JSON", .{ .object = json_obj });
 
     // Map
@@ -187,6 +206,35 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     const regexp_ctor = try vm.heap.newNativeFn("RegExp", regExpCtor, null);
     try addFnStaticVal(vm, regexp_ctor, "prototype", .{ .object = vm.regexp_proto });
     try vm.setGlobal("RegExp", .{ .native_fn = regexp_ctor });
+
+    // URLSearchParams
+    try addNative(vm, vm.url_search_params_proto, "get", uspGet);
+    try addNative(vm, vm.url_search_params_proto, "getAll", uspGetAll);
+    try addNative(vm, vm.url_search_params_proto, "has", uspHas);
+    try addNative(vm, vm.url_search_params_proto, "set", uspSet);
+    try addNative(vm, vm.url_search_params_proto, "append", uspAppend);
+    try addNative(vm, vm.url_search_params_proto, "delete", uspDelete);
+    try addNative(vm, vm.url_search_params_proto, "sort", uspSort);
+    try addNative(vm, vm.url_search_params_proto, "keys", uspKeys);
+    try addNative(vm, vm.url_search_params_proto, "values", uspValues);
+    try addNative(vm, vm.url_search_params_proto, "entries", uspEntries);
+    try addNative(vm, vm.url_search_params_proto, "forEach", uspForEach);
+    try addNative(vm, vm.url_search_params_proto, "toString", uspToString);
+    const usp_ctor = try vm.heap.newNativeFn("URLSearchParams", uspCtor, null);
+    try addFnStaticVal(vm, usp_ctor, "prototype", .{ .object = vm.url_search_params_proto });
+    try vm.setGlobal("URLSearchParams", .{ .native_fn = usp_ctor });
+
+    // URL
+    try addNative(vm, vm.url_proto, "toString", urlToString);
+    try addNative(vm, vm.url_proto, "toJSON", urlToString);
+    const url_ctor = try vm.heap.newNativeFn("URL", urlCtor, null);
+    try addFnStaticVal(vm, url_ctor, "prototype", .{ .object = vm.url_proto });
+    try vm.setGlobal("URL", .{ .native_fn = url_ctor });
+
+    // Date (deterministic virtual-clock hook)
+    const date_obj = try vm.heap.newObject(vm.object_proto);
+    try addNative(vm, date_obj, "now", dateNow);
+    try vm.setGlobal("Date", .{ .object = date_obj });
 
     // Error constructors
     try vm.defineHostFn("Error", null, errorCtor);
@@ -266,7 +314,6 @@ fn globalParseFloat(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const 
     const trimmed = std.mem.trimStart(u8, s.bytes, " \t\n\r\x0c\x0b");
     if (trimmed.len == 0) return .{ .number = std.math.nan(f64) };
 
-    // Parse longest valid numeric prefix.
     var end: usize = 0;
     if (end < trimmed.len and (trimmed[end] == '+' or trimmed[end] == '-')) end += 1;
     var has_digit = false;
@@ -322,6 +369,54 @@ fn objectHasOwnProperty(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, arg
         return .{ .bool_val = this_val.object.getOwn(key.bytes) != null };
     }
     return .{ .bool_val = false };
+}
+
+fn objectHasOwn(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (args.len == 0 or args[0].isNullish()) {
+        return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
+    }
+    const key = if (args.len > 1) (try vm.valueToString(args[1])).bytes else "undefined";
+    const found = switch (args[0]) {
+        .object => |o| o.getOwn(key) != null,
+        .array => |a| blk: {
+            if (std.mem.eql(u8, key, "length")) break :blk true;
+            if (std.fmt.parseInt(usize, key, 10)) |idx| {
+                break :blk idx < a.items.items.len;
+            } else |_| {}
+            if (a.props) |pr| break :blk pr.getOwn(key) != null;
+            break :blk false;
+        },
+        .string => |s| blk: {
+            if (std.mem.eql(u8, key, "length")) break :blk true;
+            if (std.fmt.parseInt(usize, key, 10)) |idx| {
+                break :blk idx < s.bytes.len;
+            } else |_| {}
+            break :blk false;
+        },
+        else => false,
+    };
+    return .{ .bool_val = found };
+}
+
+fn objectFreeze(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    if (args.len == 0) return .undefined;
+    switch (args[0]) {
+        .object => |o| o.frozen = true,
+        .array => |a| a.frozen = true,
+        else => {},
+    }
+    return args[0];
+}
+
+fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    if (args.len == 0) return .{ .bool_val = true };
+    return .{ .bool_val = switch (args[0]) {
+        .object => |o| o.frozen,
+        .array => |a| a.frozen,
+        .undefined, .null_val, .bool_val, .number, .string => true,
+        else => false,
+    } };
 }
 
 fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -384,6 +479,46 @@ fn objectEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
         }
     }
     return .{ .array = out };
+}
+
+fn objectFromEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (args.len == 0 or args[0].isNullish()) {
+        return vm.throwJsError("TypeError", "Object.fromEntries requires an iterable");
+    }
+    const obj = try vm.heap.newObject(vm.object_proto);
+    switch (args[0]) {
+        .array => |arr| {
+            for (arr.items.items) |entry| {
+                if (entry == .array) {
+                    const k_val = if (entry.array.items.items.len > 0) entry.array.items.items[0] else .undefined;
+                    const v_val = if (entry.array.items.items.len > 1) entry.array.items.items[1] else .undefined;
+                    const ks = try vm.valueToString(k_val);
+                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
+                } else if (entry == .object) {
+                    const k_val = entry.object.get("0") orelse .undefined;
+                    const v_val = entry.object.get("1") orelse .undefined;
+                    const ks = try vm.valueToString(k_val);
+                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
+                } else {
+                    return vm.throwJsError("TypeError", "Iterator value is not an entry object");
+                }
+            }
+        },
+        .map => |m| {
+            for (m.entries.items) |e| {
+                const ks = try vm.valueToString(e.key);
+                try obj.set(vm.heap.alloc(), ks.bytes, e.val);
+            }
+        },
+        .url_search_params => |p| {
+            for (p.entries.items) |e| {
+                try obj.set(vm.heap.alloc(), e.key, .{ .string = try vm.heap.newString(e.val) });
+            }
+        },
+        else => return vm.throwJsError("TypeError", "Object.fromEntries argument is not iterable"),
+    }
+    return .{ .object = obj };
 }
 
 fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -455,6 +590,14 @@ fn arrayFrom(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
                 try out.items.append(vm.heap.alloc(), .{ .string = ch });
             }
         },
+        .url_search_params => |p| {
+            for (p.entries.items) |e| {
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
+                try out.items.append(vm.heap.alloc(), .{ .array = pair });
+            }
+        },
         else => {},
     }
     if (args.len >= 2 and (args[1] == .function or args[1] == .native_fn)) {
@@ -487,6 +630,24 @@ fn normalizeIndex(val: Value, len: usize) usize {
     }
     const clamped: usize = if (n >= @as(f64, @floatFromInt(len))) len else @intFromFloat(@trunc(n));
     return clamped;
+}
+
+fn resolveAtIndex(val: Value, len: usize) ?usize {
+    const n = val.toNumber();
+    if (std.math.isNan(n)) return if (len > 0) 0 else null;
+    if (std.math.isInf(n)) return null;
+    const tr = @trunc(n);
+    const k = if (tr >= 0) tr else @as(f64, @floatFromInt(len)) + tr;
+    if (k < 0 or k >= @as(f64, @floatFromInt(len))) return null;
+    return @intFromFloat(k);
+}
+
+fn arrayAt(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    const idx_val = if (args.len > 0) args[0] else Value{ .number = 0.0 };
+    const idx = resolveAtIndex(idx_val, arr.items.items.len) orelse return .undefined;
+    return arr.items.items[idx];
 }
 
 fn arrayMap(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -553,6 +714,33 @@ fn arrayReduce(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     return acc;
 }
 
+fn arrayReduceRight(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.reduceRight requires a callback");
+    const cb = args[0];
+    const items = arr.items.items;
+    var acc: Value = undefined;
+    var idx: usize = items.len;
+    if (args.len >= 2) {
+        acc = args[1];
+    } else {
+        if (items.len == 0) return vm.throwJsError("TypeError", "Reduce of empty array with no initial value");
+        idx -= 1;
+        acc = items[idx];
+    }
+    while (idx > 0) {
+        idx -= 1;
+        acc = try vm.callValue(cb, .undefined, &.{
+            acc,
+            items[idx],
+            .{ .number = @floatFromInt(idx) },
+            this_val,
+        });
+    }
+    return acc;
+}
+
 fn arrayForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
@@ -583,6 +771,22 @@ fn arrayFind(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
         if (res.isTruthy()) return item;
     }
     return .undefined;
+}
+
+fn arrayFindIndex(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.findIndex requires a callback");
+    const cb = args[0];
+    for (arr.items.items, 0..) |item, i| {
+        const res = try vm.callValue(cb, .undefined, &.{
+            item,
+            .{ .number = @floatFromInt(i) },
+            this_val,
+        });
+        if (res.isTruthy()) return .{ .number = @floatFromInt(i) };
+    }
+    return .{ .number = -1.0 };
 }
 
 fn arraySome(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -617,6 +821,63 @@ fn arrayEvery(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     return .{ .bool_val = true };
 }
 
+fn flattenInto(vm: *Vm, out: *value.JsArray, src: *const value.JsArray, depth: usize, cur_depth: usize) vm_mod.Error!void {
+    if (cur_depth >= 64) return vm.throwJsError("RangeError", "Array.prototype.flat nesting too deep");
+    for (src.items.items) |item| {
+        if (item == .array and depth > 0) {
+            try flattenInto(vm, out, item.array, depth - 1, cur_depth + 1);
+        } else {
+            if (out.items.items.len >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
+            try out.items.append(vm.heap.alloc(), item);
+        }
+    }
+}
+
+fn arrayFlat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    var depth: usize = 1;
+    if (args.len > 0 and args[0] != .undefined) {
+        const n = args[0].toNumber();
+        if (std.math.isNan(n) or n <= 0) {
+            depth = 0;
+        } else if (std.math.isInf(n) or n > 64.0) {
+            depth = 64;
+        } else {
+            depth = @intFromFloat(@trunc(n));
+        }
+    }
+    const out = try vm.heap.newArray();
+    try flattenInto(vm, out, arr, depth, 0);
+    return .{ .array = out };
+}
+
+fn arrayFlatMap(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.flatMap requires a callback");
+    const cb = args[0];
+    const out = try vm.heap.newArray();
+    const len = arr.items.items.len;
+    for (0..len) |i| {
+        const mapped = try vm.callValue(cb, .undefined, &.{
+            arr.items.items[i],
+            .{ .number = @floatFromInt(i) },
+            this_val,
+        });
+        if (mapped == .array) {
+            for (mapped.array.items.items) |sub| {
+                if (out.items.items.len >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
+                try out.items.append(vm.heap.alloc(), sub);
+            }
+        } else {
+            if (out.items.items.len >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
+            try out.items.append(vm.heap.alloc(), mapped);
+        }
+    }
+    return .{ .array = out };
+}
+
 fn arraySlice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
@@ -633,6 +894,7 @@ fn arraySlice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
 fn arraySplice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
+    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
     const len = arr.items.items.len;
     const removed = try vm.heap.newArray();
     if (args.len == 0) return .{ .array = removed };
@@ -661,6 +923,7 @@ fn arraySplice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
 fn arrayPush(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
+    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
     for (args) |a| try arr.items.append(vm.heap.alloc(), a);
     return .{ .number = @floatFromInt(arr.items.items.len) };
 }
@@ -668,6 +931,7 @@ fn arrayPush(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
 fn arrayPop(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
+    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
     if (arr.items.items.len == 0) return .undefined;
     return arr.items.pop().?;
 }
@@ -675,6 +939,7 @@ fn arrayPop(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Valu
 fn arrayShift(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
+    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
     if (arr.items.items.len == 0) return .undefined;
     return arr.items.orderedRemove(0);
 }
@@ -682,6 +947,7 @@ fn arrayShift(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Va
 fn arrayUnshift(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
+    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
     for (args, 0..) |a, i| {
         try arr.items.insert(vm.heap.alloc(), i, a);
     }
@@ -751,9 +1017,9 @@ fn arrayConcat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
 fn arraySort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
+    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
     const cmp_fn: ?Value = if (args.len > 0 and (args[0] == .function or args[0] == .native_fn)) args[0] else null;
     const items = arr.items.items;
-    // Insertion sort: deterministic, stable, and allows fallible JS comparator calls.
     var i: usize = 1;
     while (i < items.len) : (i += 1) {
         const key = items[i];
@@ -813,6 +1079,26 @@ fn stringSlice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     return .{ .string = try vm.heap.newString(s[start..end]) };
 }
 
+fn clampSubstringIdx(val: Value, len: usize) usize {
+    const n = val.toNumber();
+    if (std.math.isNan(n) or n <= 0) return 0;
+    if (std.math.isInf(n) or n >= @as(f64, @floatFromInt(len))) return len;
+    return @intFromFloat(@trunc(n));
+}
+
+fn stringSubstring(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    var start = if (args.len > 0 and args[0] != .undefined) clampSubstringIdx(args[0], s.len) else 0;
+    var end = if (args.len > 1 and args[1] != .undefined) clampSubstringIdx(args[1], s.len) else s.len;
+    if (start > end) {
+        const tmp = start;
+        start = end;
+        end = tmp;
+    }
+    return .{ .string = try vm.heap.newString(s[start..end]) };
+}
+
 fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
@@ -838,7 +1124,6 @@ fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
             const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
             const m = maybe_m orelse break;
 
-            // Avoid matching empty string at the very start/end in a degenerate loop.
             if (m.start == m.end and m.end == last_end) {
                 if (search_pos >= s.len) break;
                 search_pos += 1;
@@ -848,7 +1133,6 @@ fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
             try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[last_end..m.start]) });
             if (out.items.items.len >= limit) return .{ .array = out };
 
-            // Include capture groups per ECMAScript String.prototype.split.
             var g: usize = 1;
             while (g < m.capture_count and out.items.items.len < limit) : (g += 1) {
                 const sp = m.captures[g];
@@ -894,6 +1178,20 @@ fn stringTrim(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Va
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
     const t = std.mem.trim(u8, s, " \t\n\r\x0c\x0b");
+    return .{ .string = try vm.heap.newString(t) };
+}
+
+fn stringTrimStart(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    const t = std.mem.trimStart(u8, s, " \t\n\r\x0c\x0b");
+    return .{ .string = try vm.heap.newString(t) };
+}
+
+fn stringTrimEnd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    const t = std.mem.trimEnd(u8, s, " \t\n\r\x0c\x0b");
     return .{ .string = try vm.heap.newString(t) };
 }
 
@@ -1046,6 +1344,75 @@ fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     return .{ .string = try vm.heap.newString(s) };
 }
 
+fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    if (args.len == 0) return .{ .string = try vm.heap.newString(s) };
+
+    if (args[0] == .regexp) {
+        if (!args[0].regexp.compiled.flags.global) {
+            return vm.throwJsError("TypeError", "String.prototype.replaceAll called with a non-global RegExp");
+        }
+        return try stringReplace(vm_ptr, null, this_val, args);
+    }
+
+    const repl_arg = if (args.len >= 2) args[1] else Value.undefined;
+    const is_fn = repl_arg == .function or repl_arg == .native_fn;
+    const needle = (try vm.valueToString(args[0])).bytes;
+    const repl = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
+
+    var buf: std.ArrayListUnmanaged(u8) = .empty;
+    defer buf.deinit(vm.backing);
+
+    if (needle.len == 0) {
+        var pos: usize = 0;
+        while (pos <= s.len) : (pos += 1) {
+            if (is_fn) {
+                const cb_args = [_]Value{
+                    .{ .string = try vm.heap.newString("") },
+                    .{ .number = @floatFromInt(pos) },
+                    .{ .string = try vm.heap.newString(s) },
+                };
+                const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
+                const cb_str = try vm.valueToString(cb_res);
+                if (buf.items.len + cb_str.bytes.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+                try buf.appendSlice(vm.backing, cb_str.bytes);
+            } else {
+                if (buf.items.len + repl.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+                try buf.appendSlice(vm.backing, repl);
+            }
+            if (pos < s.len) try buf.append(vm.backing, s[pos]);
+        }
+        return .{ .string = try vm.heap.newString(buf.items) };
+    }
+
+    var pos: usize = 0;
+    while (pos <= s.len) {
+        if (std.mem.indexOfPos(u8, s, pos, needle)) |idx| {
+            try buf.appendSlice(vm.backing, s[pos..idx]);
+            if (is_fn) {
+                const cb_args = [_]Value{
+                    .{ .string = try vm.heap.newString(needle) },
+                    .{ .number = @floatFromInt(idx) },
+                    .{ .string = try vm.heap.newString(s) },
+                };
+                const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
+                const cb_str = try vm.valueToString(cb_res);
+                if (buf.items.len + cb_str.bytes.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+                try buf.appendSlice(vm.backing, cb_str.bytes);
+            } else {
+                if (buf.items.len + repl.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+                try buf.appendSlice(vm.backing, repl);
+            }
+            pos = idx + needle.len;
+        } else {
+            try buf.appendSlice(vm.backing, s[pos..]);
+            break;
+        }
+    }
+    return .{ .string = try vm.heap.newString(buf.items) };
+}
+
 fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
@@ -1150,6 +1517,85 @@ fn stringCharAt(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
     const idx: usize = @intFromFloat(@trunc(n));
     if (idx >= s.len) return .{ .string = try vm.heap.newString("") };
     return .{ .string = try vm.heap.newString(s[idx .. idx + 1]) };
+}
+
+fn stringAt(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    const idx_val = if (args.len > 0) args[0] else Value{ .number = 0.0 };
+    const idx = resolveAtIndex(idx_val, s.len) orelse return .undefined;
+    return .{ .string = try vm.heap.newString(s[idx .. idx + 1]) };
+}
+
+fn stringPadImpl(vm: *Vm, s: []const u8, args: []const Value, pad_start: bool) vm_mod.Error!Value {
+    if (args.len == 0) return .{ .string = try vm.heap.newString(s) };
+    const n = args[0].toNumber();
+    if (std.math.isNan(n) or n <= @as(f64, @floatFromInt(s.len))) {
+        return .{ .string = try vm.heap.newString(s) };
+    }
+    if (std.math.isInf(n)) return error.StringLimitExceeded;
+    const target_len: usize = @intFromFloat(@trunc(n));
+    if (vm.heap.string_bytes + target_len > vm.heap.limits.max_string_bytes) {
+        return error.StringLimitExceeded;
+    }
+
+    const pad_str: []const u8 = if (args.len >= 2 and args[1] != .undefined)
+        (try vm.valueToString(args[1])).bytes
+    else
+        " ";
+    if (pad_str.len == 0) return .{ .string = try vm.heap.newString(s) };
+
+    const pad_needed = target_len - s.len;
+    const buf = try vm.backing.alloc(u8, target_len);
+    defer vm.backing.free(buf);
+
+    if (pad_start) {
+        var i: usize = 0;
+        while (i < pad_needed) : (i += 1) {
+            buf[i] = pad_str[i % pad_str.len];
+        }
+        @memcpy(buf[pad_needed..], s);
+    } else {
+        @memcpy(buf[0..s.len], s);
+        var i: usize = 0;
+        while (i < pad_needed) : (i += 1) {
+            buf[s.len + i] = pad_str[i % pad_str.len];
+        }
+    }
+    return .{ .string = try vm.heap.newString(buf) };
+}
+
+fn stringPadStart(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    return try stringPadImpl(vm, s, args, true);
+}
+
+fn stringPadEnd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    return try stringPadImpl(vm, s, args, false);
+}
+
+fn stringRepeat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    const n = if (args.len > 0) args[0].toNumber() else 0.0;
+    if (std.math.isNan(n) or n == 0.0) return .{ .string = try vm.heap.newString("") };
+    if (n < 0 or std.math.isInf(n)) return vm.throwJsError("RangeError", "Invalid count value for String.prototype.repeat");
+    const count: usize = @intFromFloat(@trunc(n));
+    if (count == 0 or s.len == 0) return .{ .string = try vm.heap.newString("") };
+    const total = std.math.mul(usize, s.len, count) catch return error.StringLimitExceeded;
+    if (vm.heap.string_bytes + total > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+
+    const buf = try vm.backing.alloc(u8, total);
+    defer vm.backing.free(buf);
+    var offset: usize = 0;
+    for (0..count) |_| {
+        @memcpy(buf[offset .. offset + s.len], s);
+        offset += s.len;
+    }
+    return .{ .string = try vm.heap.newString(buf) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1267,262 +1713,6 @@ fn mathSign(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerr
     const n = args[0].toNumber();
     if (std.math.isNan(n) or n == 0.0) return .{ .number = n };
     return .{ .number = if (n > 0.0) 1.0 else -1.0 };
-}
-
-// ---------------------------------------------------------------------------
-// JSON
-// ---------------------------------------------------------------------------
-
-const JsonParser = struct {
-    vm: *Vm,
-    src: []const u8,
-    pos: usize = 0,
-    depth: usize = 0,
-
-    const max_depth = 64;
-
-    fn skipWs(self: *JsonParser) void {
-        while (self.pos < self.src.len) : (self.pos += 1) {
-            switch (self.src[self.pos]) {
-                ' ', '\t', '\r', '\n' => {},
-                else => break,
-            }
-        }
-    }
-
-    fn parseValue(self: *JsonParser) vm_mod.Error!Value {
-        self.skipWs();
-        if (self.pos >= self.src.len) return self.vm.throwJsError("SyntaxError", "Unexpected end of JSON input");
-        if (self.depth >= max_depth) return self.vm.throwJsError("RangeError", "JSON nesting too deep");
-
-        return switch (self.src[self.pos]) {
-            '{' => self.parseObject(),
-            '[' => self.parseArray(),
-            '"' => .{ .string = try self.parseString() },
-            't' => self.parseLiteral("true", .{ .bool_val = true }),
-            'f' => self.parseLiteral("false", .{ .bool_val = false }),
-            'n' => self.parseLiteral("null", .null_val),
-            '-', '0'...'9' => self.parseNumber(),
-            else => self.vm.throwJsError("SyntaxError", "Unexpected token in JSON"),
-        };
-    }
-
-    fn parseLiteral(self: *JsonParser, lit: []const u8, val: Value) vm_mod.Error!Value {
-        if (std.mem.startsWith(u8, self.src[self.pos..], lit)) {
-            self.pos += lit.len;
-            return val;
-        }
-        return self.vm.throwJsError("SyntaxError", "Invalid JSON literal");
-    }
-
-    fn parseNumber(self: *JsonParser) vm_mod.Error!Value {
-        const start = self.pos;
-        if (self.pos < self.src.len and self.src[self.pos] == '-') self.pos += 1;
-        while (self.pos < self.src.len and self.src[self.pos] >= '0' and self.src[self.pos] <= '9') self.pos += 1;
-        if (self.pos < self.src.len and self.src[self.pos] == '.') {
-            self.pos += 1;
-            while (self.pos < self.src.len and self.src[self.pos] >= '0' and self.src[self.pos] <= '9') self.pos += 1;
-        }
-        if (self.pos < self.src.len and (self.src[self.pos] == 'e' or self.src[self.pos] == 'E')) {
-            self.pos += 1;
-            if (self.pos < self.src.len and (self.src[self.pos] == '+' or self.src[self.pos] == '-')) self.pos += 1;
-            while (self.pos < self.src.len and self.src[self.pos] >= '0' and self.src[self.pos] <= '9') self.pos += 1;
-        }
-        const n = std.fmt.parseFloat(f64, self.src[start..self.pos]) catch {
-            return self.vm.throwJsError("SyntaxError", "Invalid JSON number");
-        };
-        return .{ .number = n };
-    }
-
-    fn parseString(self: *JsonParser) vm_mod.Error!*value.JsString {
-        if (self.pos >= self.src.len or self.src[self.pos] != '"') {
-            return self.vm.throwJsError("SyntaxError", "Expected JSON string");
-        }
-        self.pos += 1;
-        var buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(self.vm.backing);
-
-        while (self.pos < self.src.len) {
-            const c = self.src[self.pos];
-            self.pos += 1;
-            if (c == '"') return try self.vm.heap.newString(buf.items);
-            if (c == '\\') {
-                if (self.pos >= self.src.len) return self.vm.throwJsError("SyntaxError", "Unterminated escape in JSON string");
-                const esc = self.src[self.pos];
-                self.pos += 1;
-                switch (esc) {
-                    '"' => try buf.append(self.vm.backing, '"'),
-                    '\\' => try buf.append(self.vm.backing, '\\'),
-                    '/' => try buf.append(self.vm.backing, '/'),
-                    'b' => try buf.append(self.vm.backing, 0x08),
-                    'f' => try buf.append(self.vm.backing, 0x0c),
-                    'n' => try buf.append(self.vm.backing, '\n'),
-                    'r' => try buf.append(self.vm.backing, '\r'),
-                    't' => try buf.append(self.vm.backing, '\t'),
-                    'u' => {
-                        if (self.pos + 4 > self.src.len) return self.vm.throwJsError("SyntaxError", "Invalid unicode escape in JSON");
-                        const cp = std.fmt.parseInt(u21, self.src[self.pos .. self.pos + 4], 16) catch {
-                            return self.vm.throwJsError("SyntaxError", "Invalid unicode escape in JSON");
-                        };
-                        self.pos += 4;
-                        var enc: [4]u8 = undefined;
-                        const n = std.unicode.utf8Encode(cp, &enc) catch 0;
-                        try buf.appendSlice(self.vm.backing, enc[0..n]);
-                    },
-                    else => return self.vm.throwJsError("SyntaxError", "Invalid escape in JSON string"),
-                }
-            } else {
-                try buf.append(self.vm.backing, c);
-            }
-        }
-        return self.vm.throwJsError("SyntaxError", "Unterminated JSON string");
-    }
-
-    fn parseArray(self: *JsonParser) vm_mod.Error!Value {
-        self.depth += 1;
-        defer self.depth -= 1;
-        self.pos += 1; // '['
-        const arr = try self.vm.heap.newArray();
-        self.skipWs();
-        if (self.pos < self.src.len and self.src[self.pos] == ']') {
-            self.pos += 1;
-            return .{ .array = arr };
-        }
-        while (true) {
-            const val = try self.parseValue();
-            try arr.items.append(self.vm.heap.alloc(), val);
-            self.skipWs();
-            if (self.pos >= self.src.len) return self.vm.throwJsError("SyntaxError", "Unterminated JSON array");
-            if (self.src[self.pos] == ']') {
-                self.pos += 1;
-                return .{ .array = arr };
-            }
-            if (self.src[self.pos] != ',') return self.vm.throwJsError("SyntaxError", "Expected ',' in JSON array");
-            self.pos += 1;
-        }
-    }
-
-    fn parseObject(self: *JsonParser) vm_mod.Error!Value {
-        self.depth += 1;
-        defer self.depth -= 1;
-        self.pos += 1; // '{'
-        const obj = try self.vm.heap.newObject(self.vm.object_proto);
-        self.skipWs();
-        if (self.pos < self.src.len and self.src[self.pos] == '}') {
-            self.pos += 1;
-            return .{ .object = obj };
-        }
-        while (true) {
-            self.skipWs();
-            const key = try self.parseString();
-            self.skipWs();
-            if (self.pos >= self.src.len or self.src[self.pos] != ':') {
-                return self.vm.throwJsError("SyntaxError", "Expected ':' in JSON object");
-            }
-            self.pos += 1;
-            const val = try self.parseValue();
-            try obj.set(self.vm.heap.alloc(), key.bytes, val);
-            self.skipWs();
-            if (self.pos >= self.src.len) return self.vm.throwJsError("SyntaxError", "Unterminated JSON object");
-            if (self.src[self.pos] == '}') {
-                self.pos += 1;
-                return .{ .object = obj };
-            }
-            if (self.src[self.pos] != ',') return self.vm.throwJsError("SyntaxError", "Expected ',' in JSON object");
-            self.pos += 1;
-        }
-    }
-};
-
-fn jsonParse(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0) return vm.throwJsError("SyntaxError", "JSON.parse requires input");
-    const s = try vm.valueToString(args[0]);
-    var jp = JsonParser{ .vm = vm, .src = s.bytes };
-    const val = try jp.parseValue();
-    jp.skipWs();
-    if (jp.pos != jp.src.len) return vm.throwJsError("SyntaxError", "Unexpected trailing characters in JSON");
-    return val;
-}
-
-fn appendJsonString(alloc: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), bytes: []const u8) !void {
-    try out.append(alloc, '"');
-    for (bytes) |c| {
-        switch (c) {
-            '"' => try out.appendSlice(alloc, "\\\""),
-            '\\' => try out.appendSlice(alloc, "\\\\"),
-            '\n' => try out.appendSlice(alloc, "\\n"),
-            '\r' => try out.appendSlice(alloc, "\\r"),
-            '\t' => try out.appendSlice(alloc, "\\t"),
-            0x08 => try out.appendSlice(alloc, "\\b"),
-            0x0c => try out.appendSlice(alloc, "\\f"),
-            else => {
-                if (c < 0x20) {
-                    var tmp: [6]u8 = undefined;
-                    const s = std.fmt.bufPrint(&tmp, "\\u{x:0>4}", .{c}) catch unreachable;
-                    try out.appendSlice(alloc, s);
-                } else {
-                    try out.append(alloc, c);
-                }
-            },
-        }
-    }
-    try out.append(alloc, '"');
-}
-
-fn stringifyVal(vm: *Vm, out: *std.ArrayListUnmanaged(u8), val: Value, depth: usize) vm_mod.Error!void {
-    if (depth >= 64) return vm.throwJsError("TypeError", "JSON.stringify maximum nesting depth exceeded");
-    switch (val) {
-        .null_val => try out.appendSlice(vm.backing, "null"),
-        .bool_val => |b| try out.appendSlice(vm.backing, if (b) "true" else "false"),
-        .number => |n| {
-            if (std.math.isNan(n) or std.math.isInf(n)) {
-                try out.appendSlice(vm.backing, "null");
-            } else {
-                const s = try value.formatNumberAlloc(vm.backing, n);
-                defer vm.backing.free(s);
-                try out.appendSlice(vm.backing, s);
-            }
-        },
-        .string => |s| try appendJsonString(vm.backing, out, s.bytes),
-        .array => |arr| {
-            try out.append(vm.backing, '[');
-            for (arr.items.items, 0..) |item, i| {
-                if (i > 0) try out.append(vm.backing, ',');
-                if (item == .undefined or item == .function or item == .native_fn) {
-                    try out.appendSlice(vm.backing, "null");
-                } else {
-                    try stringifyVal(vm, out, item, depth + 1);
-                }
-            }
-            try out.append(vm.backing, ']');
-        },
-        .object => |obj| {
-            try out.append(vm.backing, '{');
-            var first = true;
-            for (obj.props.items) |p| {
-                if (p.val == .undefined or p.val == .function or p.val == .native_fn) continue;
-                if (!first) try out.append(vm.backing, ',');
-                first = false;
-                try appendJsonString(vm.backing, out, p.key);
-                try out.append(vm.backing, ':');
-                try stringifyVal(vm, out, p.val, depth + 1);
-            }
-            try out.append(vm.backing, '}');
-        },
-        else => try out.appendSlice(vm.backing, "{}"),
-    }
-}
-
-fn jsonStringify(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0 or args[0] == .undefined or args[0] == .function or args[0] == .native_fn) {
-        return .undefined;
-    }
-    var out: std.ArrayListUnmanaged(u8) = .empty;
-    defer out.deinit(vm.backing);
-    try stringifyVal(vm, &out, args[0], 0);
-    return .{ .string = try vm.heap.newString(out.items) };
 }
 
 // ---------------------------------------------------------------------------
@@ -1931,4 +2121,296 @@ fn regExpToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .regexp) return vm.throwJsError("TypeError", "RegExp.prototype.toString called on non-RegExp");
     return .{ .string = try vm.valueToString(this_val) };
+}
+
+// ---------------------------------------------------------------------------
+// URL & URLSearchParams
+// ---------------------------------------------------------------------------
+
+fn appendParamChecked(vm: *Vm, p: *value.JsUrlSearchParams, key: []const u8, val: []const u8) vm_mod.Error!void {
+    if (p.entries.items.len >= url.MAX_PARAMS) {
+        return vm.throwJsError("RangeError", "URLSearchParams parameter limit exceeded");
+    }
+    try p.entries.append(vm.heap.alloc(), .{
+        .key = try vm.heap.alloc().dupe(u8, key),
+        .val = try vm.heap.alloc().dupe(u8, val),
+    });
+}
+
+fn uspCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try vm.heap.newUrlSearchParams();
+    if (args.len == 0 or args[0] == .undefined) return .{ .url_search_params = p };
+
+    switch (args[0]) {
+        .url_search_params => |src| {
+            for (src.entries.items) |e| {
+                try appendParamChecked(vm, p, e.key, e.val);
+            }
+        },
+        .array => |arr| {
+            for (arr.items.items) |pair| {
+                if (pair != .array or pair.array.items.items.len != 2) {
+                    return vm.throwJsError("TypeError", "URLSearchParams sequence entry must be a [key, value] pair");
+                }
+                const k = (try vm.valueToString(pair.array.items.items[0])).bytes;
+                const v = (try vm.valueToString(pair.array.items.items[1])).bytes;
+                try appendParamChecked(vm, p, k, v);
+            }
+        },
+        .object => |obj| {
+            for (obj.props.items) |prop| {
+                const v = (try vm.valueToString(prop.val)).bytes;
+                try appendParamChecked(vm, p, prop.key, v);
+            }
+        },
+        else => {
+            const raw = (try vm.valueToString(args[0])).bytes;
+            const parsed = url.parseQuery(vm.backing, raw) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return vm.throwJsError("RangeError", "Invalid or oversized URLSearchParams input"),
+            };
+            defer url.freeParams(vm.backing, parsed);
+            for (parsed) |entry| {
+                try appendParamChecked(vm, p, entry.key, entry.val);
+            }
+        },
+    }
+    return .{ .url_search_params = p };
+}
+
+fn requireUsp(vm: *Vm, this_val: Value) vm_mod.Error!*value.JsUrlSearchParams {
+    if (this_val != .url_search_params) return vm.throwJsError("TypeError", "Expected URLSearchParams receiver");
+    return this_val.url_search_params;
+}
+
+fn uspGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    if (args.len == 0) return .null_val;
+    const key = (try vm.valueToString(args[0])).bytes;
+    for (p.entries.items) |e| {
+        if (std.mem.eql(u8, e.key, key)) {
+            return .{ .string = try vm.heap.newString(e.val) };
+        }
+    }
+    return .null_val;
+}
+
+fn uspGetAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    const out = try vm.heap.newArray();
+    if (args.len == 0) return .{ .array = out };
+    const key = (try vm.valueToString(args[0])).bytes;
+    for (p.entries.items) |e| {
+        if (std.mem.eql(u8, e.key, key)) {
+            try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
+        }
+    }
+    return .{ .array = out };
+}
+
+fn uspHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    if (args.len == 0) return .{ .bool_val = false };
+    const key = (try vm.valueToString(args[0])).bytes;
+    const has_val_filter = args.len >= 2 and args[1] != .undefined;
+    const val_filter = if (has_val_filter) (try vm.valueToString(args[1])).bytes else "";
+    for (p.entries.items) |e| {
+        if (std.mem.eql(u8, e.key, key)) {
+            if (!has_val_filter or std.mem.eql(u8, e.val, val_filter)) {
+                return .{ .bool_val = true };
+            }
+        }
+    }
+    return .{ .bool_val = false };
+}
+
+fn uspAppend(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    if (args.len < 2) return vm.throwJsError("TypeError", "URLSearchParams.prototype.append requires 2 arguments");
+    const k = (try vm.valueToString(args[0])).bytes;
+    const v = (try vm.valueToString(args[1])).bytes;
+    try appendParamChecked(vm, p, k, v);
+    return .undefined;
+}
+
+fn uspSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    if (args.len < 2) return vm.throwJsError("TypeError", "URLSearchParams.prototype.set requires 2 arguments");
+    const k = (try vm.valueToString(args[0])).bytes;
+    const v = (try vm.valueToString(args[1])).bytes;
+    const owned_v = try vm.heap.alloc().dupe(u8, v);
+
+    var found = false;
+    var i: usize = 0;
+    while (i < p.entries.items.len) {
+        if (std.mem.eql(u8, p.entries.items[i].key, k)) {
+            if (!found) {
+                p.entries.items[i].val = owned_v;
+                found = true;
+                i += 1;
+            } else {
+                _ = p.entries.orderedRemove(i);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    if (!found) {
+        try appendParamChecked(vm, p, k, v);
+    }
+    return .undefined;
+}
+
+fn uspDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    if (args.len == 0) return .undefined;
+    const k = (try vm.valueToString(args[0])).bytes;
+    const has_val_filter = args.len >= 2 and args[1] != .undefined;
+    const val_filter = if (has_val_filter) (try vm.valueToString(args[1])).bytes else "";
+    var i: usize = 0;
+    while (i < p.entries.items.len) {
+        if (std.mem.eql(u8, p.entries.items[i].key, k) and
+            (!has_val_filter or std.mem.eql(u8, p.entries.items[i].val, val_filter)))
+        {
+            _ = p.entries.orderedRemove(i);
+        } else {
+            i += 1;
+        }
+    }
+    return .undefined;
+}
+
+fn uspSort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    const items = p.entries.items;
+    // Stable insertion sort by key.
+    var i: usize = 1;
+    while (i < items.len) : (i += 1) {
+        const key_entry = items[i];
+        var j: usize = i;
+        while (j > 0 and std.mem.order(u8, items[j - 1].key, key_entry.key) == .gt) {
+            items[j] = items[j - 1];
+            j -= 1;
+        }
+        items[j] = key_entry;
+    }
+    return .undefined;
+}
+
+fn uspKeys(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    const out = try vm.heap.newArray();
+    for (p.entries.items) |e| {
+        try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
+    }
+    return .{ .array = out };
+}
+
+fn uspValues(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    const out = try vm.heap.newArray();
+    for (p.entries.items) |e| {
+        try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
+    }
+    return .{ .array = out };
+}
+
+fn uspEntries(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    const out = try vm.heap.newArray();
+    for (p.entries.items) |e| {
+        const pair = try vm.heap.newArray();
+        try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
+        try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
+        try out.items.append(vm.heap.alloc(), .{ .array = pair });
+    }
+    return .{ .array = out };
+}
+
+fn uspForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    if (args.len == 0) return vm.throwJsError("TypeError", "URLSearchParams.prototype.forEach requires a callback");
+    for (p.entries.items) |e| {
+        _ = try vm.callValue(args[0], .undefined, &.{
+            .{ .string = try vm.heap.newString(e.val) },
+            .{ .string = try vm.heap.newString(e.key) },
+            this_val,
+        });
+    }
+    return .undefined;
+}
+
+fn uspToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const p = try requireUsp(vm, this_val);
+    const formatted = try p.formatAlloc(vm.backing);
+    defer vm.backing.free(formatted);
+    return .{ .string = try vm.heap.newString(formatted) };
+}
+
+fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (args.len == 0) return vm.throwJsError("TypeError", "URL constructor requires at least 1 argument");
+    const input = (try vm.valueToString(args[0])).bytes;
+
+    var base_parsed: ?url.ParsedUrl = null;
+    defer if (base_parsed) |*bp| bp.deinit(vm.backing);
+
+    if (args.len >= 2 and args[1] != .undefined) {
+        const base_str = (try vm.valueToString(args[1])).bytes;
+        base_parsed = url.parseUrl(vm.backing, base_str, null) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return vm.throwJsError("TypeError", "Invalid base URL"),
+        };
+    }
+
+    var parsed = url.parseUrl(vm.backing, input, if (base_parsed) |*bp| bp else null) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return vm.throwJsError("TypeError", "Invalid URL"),
+    };
+    defer parsed.deinit(vm.backing);
+
+    const params = try vm.heap.newUrlSearchParams();
+    if (parsed.search.len > 0) {
+        const qp = url.parseQuery(vm.backing, parsed.search) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return vm.throwJsError("RangeError", "URL query exceeds budget"),
+        };
+        defer url.freeParams(vm.backing, qp);
+        for (qp) |entry| {
+            try appendParamChecked(vm, params, entry.key, entry.val);
+        }
+    }
+
+    const u = try vm.heap.newUrl(&parsed, params);
+    return .{ .url = u };
+}
+
+fn urlToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .url) return vm.throwJsError("TypeError", "Expected URL receiver");
+    const href = try this_val.url.formatHrefAlloc(vm.backing);
+    defer vm.backing.free(href);
+    return .{ .string = try vm.heap.newString(href) };
+}
+
+// ---------------------------------------------------------------------------
+// Date (deterministic virtual-clock hook)
+// ---------------------------------------------------------------------------
+
+fn dateNow(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    return .{ .number = @floatFromInt(vm.virtual_now_ms) };
 }

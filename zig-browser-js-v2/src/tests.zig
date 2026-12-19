@@ -542,3 +542,352 @@ fn regexpOomWorkload(allocator: std.mem.Allocator) anyerror!void {
 test "RegExp FailingAllocator OOM sweep has zero leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, regexpOomWorkload, .{});
 }
+
+test "JSON.parse and JSON.stringify RFC 8259 compliance, reviver/replacer/space, circular refs, and budgets" {
+    var eng = try js.Engine.init(testing.allocator, .{
+        .max_json_depth = 8,
+        .max_json_bytes = 256,
+    });
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\// Valid RFC 8259 parsing + surrogate pair + escapes
+        \\const parsed = JSON.parse('{"a":1,"b":-2.5e2,"c":[true,false,null],"s":"hi\\n\\t\\"\\\\\\u0041\\uD83D\\uDE00"}');
+        \\const parseOk =
+        \\  parsed.a === 1 &&
+        \\  parsed.b === -250 &&
+        \\  parsed.c.length === 3 &&
+        \\  parsed.c[0] === true &&
+        \\  parsed.c[1] === false &&
+        \\  parsed.c[2] === null &&
+        \\  parsed.s === "hi\n\t\"\\A\u{1F600}";
+        \\
+        \\// Strict RFC 8259 rejections
+        \\const strictRejectOk =
+        \\  catches("SyntaxError", () => JSON.parse("01")) &&
+        \\  catches("SyntaxError", () => JSON.parse("-01")) &&
+        \\  catches("SyntaxError", () => JSON.parse("1.")) &&
+        \\  catches("SyntaxError", () => JSON.parse(".5")) &&
+        \\  catches("SyntaxError", () => JSON.parse("+1")) &&
+        \\  catches("SyntaxError", () => JSON.parse('{"a":1,}')) &&
+        \\  catches("SyntaxError", () => JSON.parse("[1,2] extra")) &&
+        \\  catches("SyntaxError", () => JSON.parse('"line1\nline2"')) &&
+        \\  catches("SyntaxError", () => JSON.parse('"\\x41"'));
+        \\
+        \\// Reviver
+        \\const revived = JSON.parse('{"keep":2,"drop":3,"nested":{"v":4}}', (k, v) => {
+        \\  if (k === "drop") return undefined;
+        \\  if (typeof v === "number") return v * 10;
+        \\  return v;
+        \\});
+        \\const reviverOk =
+        \\  revived.keep === 20 &&
+        \\  !Object.hasOwn(revived, "drop") &&
+        \\  revived.nested.v === 40;
+        \\
+        \\// Stringify basics, toJSON, replacer fn, replacer array, space indent
+        \\const custom = { toJSON() { return { ok: true, n: 7 }; } };
+        \\const sBasic = JSON.stringify({ a: 1, b: undefined, c: [1, undefined, NaN, Infinity], d: custom });
+        \\const sReplacerFn = JSON.stringify({ a: 1, b: 2, secret: 9 }, (k, v) => k === "secret" ? undefined : v);
+        \\const sReplacerArr = JSON.stringify({ a: 1, b: 2, c: 3 }, ["c", "a"]);
+        \\const sPretty = JSON.stringify({ x: [1, 2], empty: {} }, null, 2);
+        \\const stringifyOk =
+        \\  sBasic === '{"a":1,"c":[1,null,null,null],"d":{"ok":true,"n":7}}' &&
+        \\  sReplacerFn === '{"a":1,"b":2}' &&
+        \\  sReplacerArr === '{"c":3,"a":1}' &&
+        \\  sPretty === '{\n  "x": [\n    1,\n    2\n  ],\n  "empty": {}\n}';
+        \\
+        \\// Circular reference fail-closed TypeError
+        \\const cycObj = { name: "loop" };
+        \\cycObj.self = cycObj;
+        \\const cycArr = [1];
+        \\cycArr.push(cycArr);
+        \\const circularOk =
+        \\  catches("TypeError", () => JSON.stringify(cycObj)) &&
+        \\  catches("TypeError", () => JSON.stringify(cycArr));
+        \\
+        \\// Depth & output size budgets
+        \\const deepJson = "[[[[[[[[[1]]]]]]]]]";
+        \\const deepObj = { a: { a: { a: { a: { a: { a: { a: { a: { a: 1 } } } } } } } } };
+        \\const bigStr = "x".repeat(300);
+        \\const budgetOk =
+        \\  catches("RangeError", () => JSON.parse(deepJson)) &&
+        \\  catches("RangeError", () => JSON.parse('"' + bigStr + '"')) &&
+        \\  catches("RangeError", () => JSON.stringify(deepObj)) &&
+        \\  catches("RangeError", () => JSON.stringify(bigStr));
+        \\
+        \\parseOk && strictRejectOk && reviverOk && stringifyOk && circularOk && budgetOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "Object statics: entries, fromEntries, assign, hasOwn, freeze, isFrozen" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\const base = { inherited: 1 };
+        \\const child = Object.create(base);
+        \\child.own = 2;
+        \\const hasOwnOk =
+        \\  Object.hasOwn(child, "own") === true &&
+        \\  Object.hasOwn(child, "inherited") === false &&
+        \\  Object.hasOwn(child, "missing") === false &&
+        \\  Object.hasOwn([10, 20], "1") === true &&
+        \\  Object.hasOwn([10, 20], "5") === false;
+        \\
+        \\const fromArr = Object.fromEntries([["x", 10], ["y", 20]]);
+        \\const fromParams = Object.fromEntries(new URLSearchParams("a=1&b=two"));
+        \\const entriesRoundtrip = Object.entries(fromArr).map(p => p[0] + ":" + p[1]).join(",");
+        \\const assigned = Object.assign({ k: 0 }, fromArr, { y: 99 });
+        \\const entriesOk =
+        \\  fromArr.x === 10 && fromArr.y === 20 &&
+        \\  fromParams.a === "1" && fromParams.b === "two" &&
+        \\  entriesRoundtrip === "x:10,y:20" &&
+        \\  assigned.k === 0 && assigned.x === 10 && assigned.y === 99;
+        \\
+        \\const obj = { a: 1 };
+        \\const beforeFreeze = Object.isFrozen(obj);
+        \\const returned = Object.freeze(obj);
+        \\obj.a = 2;
+        \\obj.b = 3;
+        \\delete obj.a;
+        \\const arr = Object.freeze([1, 2, 3]);
+        \\arr[0] = 99;
+        \\const freezeOk =
+        \\  beforeFreeze === false &&
+        \\  returned === obj &&
+        \\  Object.isFrozen(obj) === true &&
+        \\  obj.a === 1 &&
+        \\  !Object.hasOwn(obj, "b") &&
+        \\  Object.isFrozen(arr) === true &&
+        \\  arr[0] === 1 &&
+        \\  catches("TypeError", () => arr.push(4)) &&
+        \\  catches("TypeError", () => arr.pop()) &&
+        \\  catches("TypeError", () => arr.shift()) &&
+        \\  catches("TypeError", () => arr.unshift(0)) &&
+        \\  catches("TypeError", () => arr.splice(0, 1)) &&
+        \\  catches("TypeError", () => arr.sort()) &&
+        \\  Object.isFrozen(42) === true &&
+        \\  Object.isFrozen("hi") === true;
+        \\
+        \\hasOwnOk && entriesOk && freezeOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "Array.prototype and String.prototype real-web methods" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\// Array.prototype
+        \\const f1 = [1, [2, 3], [4, [5]]].flat();
+        \\const f2 = [1, [2, [3, [4]]]].flat(2);
+        \\const fInf = [1, [2, [3, [4]]]].flat(Infinity);
+        \\const f0 = [1, [2]].flat(0);
+        \\const fm = [1, 2, 3].flatMap(x => [x, x * 10]);
+        \\const fi1 = [10, 20, 30, 20].findIndex(x => x === 20);
+        \\const fi2 = [10, 20].findIndex(x => x > 100);
+        \\const rr1 = ["a", "b", "c"].reduceRight((acc, v) => acc + v);
+        \\const rr2 = [1, 2, 3].reduceRight((acc, v) => acc + ":" + v, "S");
+        \\const atArr = [10, 20, 30];
+        \\const arrayOk =
+        \\  JSON.stringify(f1) === "[1,2,3,4,[5]]" &&
+        \\  JSON.stringify(f2) === "[1,2,3,[4]]" &&
+        \\  JSON.stringify(fInf) === "[1,2,3,4]" &&
+        \\  JSON.stringify(f0) === "[1,[2]]" &&
+        \\  JSON.stringify(fm) === "[1,10,2,20,3,30]" &&
+        \\  fi1 === 1 && fi2 === -1 &&
+        \\  rr1 === "cba" && rr2 === "S:3:2:1" &&
+        \\  catches("TypeError", () => [].reduceRight((a, b) => a + b)) &&
+        \\  atArr.at(0) === 10 && atArr.at(-1) === 30 && atArr.at(-3) === 10 && atArr.at(5) === undefined && atArr.at(-4) === undefined;
+        \\
+        \\// String.prototype
+        \\const s = "hello";
+        \\const strOk =
+        \\  s.at(0) === "h" && s.at(-1) === "o" && s.at(10) === undefined && s.at(-10) === undefined &&
+        \\  "5".padStart(3, "0") === "005" &&
+        \\  "abc".padStart(6, "12") === "121abc" &&
+        \\  "abc".padStart(2, "0") === "abc" &&
+        \\  "5".padEnd(3, "0") === "500" &&
+        \\  "abc".padEnd(6, "12") === "abc121" &&
+        \\  "ab".repeat(3) === "ababab" &&
+        \\  "ab".repeat(0) === "" &&
+        \\  catches("RangeError", () => "ab".repeat(-1)) &&
+        \\  "abcdef".substring(1, 4) === "bcd" &&
+        \\  "abcdef".substring(4, 1) === "bcd" &&
+        \\  "abcdef".substring(-2, 3) === "abc" &&
+        \\  "a-b-c-b".replaceAll("b", "X") === "a-X-c-X" &&
+        \\  "ab".replaceAll("", "-") === "-a-b-" &&
+        \\  "a1b2c3".replaceAll(/\d/g, "#") === "a#b#c#" &&
+        \\  catches("TypeError", () => "a1b2".replaceAll(/\d/, "#")) &&
+        \\  "  \t\nhi  \n".trimStart() === "hi  \n" &&
+        \\  "  \t\nhi  \n".trimEnd() === "  \t\nhi";
+        \\
+        \\arrayOk && strOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "URL and URLSearchParams parsing, relative resolution, live sync, and iteration" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\const u = new URL("https://Example.COM:443/a/b/../c?x=1&y=hello+world#sec");
+        \\const basicOk =
+        \\  (u instanceof URL) &&
+        \\  u.protocol === "https:" &&
+        \\  u.hostname === "example.com" &&
+        \\  u.port === "" &&
+        \\  u.host === "example.com" &&
+        \\  u.origin === "https://example.com" &&
+        \\  u.pathname === "/a/c" &&
+        \\  u.search === "?x=1&y=hello+world" &&
+        \\  u.hash === "#sec" &&
+        \\  u.href === "https://example.com/a/c?x=1&y=hello+world#sec" &&
+        \\  u.toString() === u.href &&
+        \\  JSON.stringify(u) === '"' + u.href + '"';
+        \\
+        \\// Relative resolution & non-default port
+        \\const rel = new URL("../api/v2?q=test#top", "http://localhost:8080/app/page.html");
+        \\const relOk =
+        \\  rel.origin === "http://localhost:8080" &&
+        \\  rel.host === "localhost:8080" &&
+        \\  rel.port === "8080" &&
+        \\  rel.pathname === "/api/v2" &&
+        \\  rel.search === "?q=test" &&
+        \\  rel.hash === "#top";
+        \\
+        \\// Live searchParams <-> URL synchronization
+        \\const sp = u.searchParams;
+        \\const liveBefore = (sp instanceof URLSearchParams) && sp.get("y") === "hello world" && sp.size === 2;
+        \\sp.append("x", "2");
+        \\sp.set("z", "a b");
+        \\const liveAfterMut =
+        \\  sp.getAll("x").join(",") === "1,2" &&
+        \\  u.search === "?x=1&y=hello+world&x=2&z=a+b" &&
+        \\  u.href === "https://example.com/a/c?x=1&y=hello+world&x=2&z=a+b#sec";
+        \\u.search = "?fresh=yes";
+        \\u.hash = "newfrag";
+        \\u.pathname = "docs/index.html";
+        \\const liveAfterSet =
+        \\  sp.get("fresh") === "yes" &&
+        \\  sp.size === 1 &&
+        \\  u.hash === "#newfrag" &&
+        \\  u.pathname === "/docs/index.html";
+        \\
+        \\// Standalone URLSearchParams constructors & methods
+        \\const p1 = new URLSearchParams([["b", "2"], ["a", "1"], ["b", "3"]]);
+        \\p1.sort();
+        \\const pairs = [];
+        \\for (const kv of p1) {
+        \\  pairs.push(kv[0] + "=" + kv[1]);
+        \\}
+        \\const visited = [];
+        \\p1.forEach((v, k) => visited.push(k + ":" + v));
+        \\p1.delete("b", "2");
+        \\const pObj = new URLSearchParams({ k1: "v1", k2: "v 2" });
+        \\const paramsOk =
+        \\  pairs.join("&") === "a=1&b=2&b=3" &&
+        \\  visited.join(",") === "a:1,b:2,b:3" &&
+        \\  p1.has("b", "3") === true &&
+        \\  p1.has("b", "2") === false &&
+        \\  p1.toString() === "a=1&b=3" &&
+        \\  pObj.toString() === "k1=v1&k2=v+2" &&
+        \\  pObj.keys().join(",") === "k1,k2" &&
+        \\  pObj.values().join(",") === "v1,v 2" &&
+        \\  pObj.entries().length === 2;
+        \\
+        \\const invalidOk =
+        \\  catches("TypeError", () => new URL("not a valid url")) &&
+        \\  catches("TypeError", () => new URL("/rel", "also-invalid"));
+        \\
+        \\basicOk && relOk && liveBefore && liveAfterMut && liveAfterSet && paramsOk && invalidOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "Date.now deterministic virtual clock hook" {
+    var eng = try js.Engine.init(testing.allocator, .{
+        .initial_now_ms = 1_700_000_000_000,
+    });
+    defer eng.deinit();
+
+    try testing.expectEqual(@as(i64, 1_700_000_000_000), eng.nowMs());
+    const t0 = try eng.eval("Date.now()");
+    try testing.expect(t0 == .number and t0.number == 1_700_000_000_000.0);
+
+    eng.advanceNowMs(5_500);
+    try testing.expectEqual(@as(i64, 1_700_000_005_500), eng.nowMs());
+    const t1 = try eng.eval("Date.now()");
+    try testing.expect(t1 == .number and t1.number == 1_700_000_005_500.0);
+
+    eng.setNowMs(42);
+    try testing.expectEqual(@as(i64, 42), eng.nowMs());
+    const t2 = try eng.eval("Date.now()");
+    try testing.expect(t2 == .number and t2.number == 42.0);
+}
+
+fn stdlibJsonOomWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+    const res = try eng.eval(
+        \\const obj = JSON.parse('{"a":[1,2],"s":"ok\\u0021"}');
+        \\JSON.stringify(obj, ["a", "s"], 2);
+    );
+    try testing.expect(res == .string);
+}
+
+test "JSON FailingAllocator OOM sweep has zero leaks" {
+    try testing.checkAllAllocationFailures(testing.allocator, stdlibJsonOomWorkload, .{});
+}
+
+fn stdlibUrlOomWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+    const res = try eng.eval(
+        \\const u = new URL("../x?a=1&b=hi+there#h", "https://example.com/dir/page");
+        \\u.searchParams.append("c", "3");
+        \\u.searchParams.sort();
+        \\u.href;
+    );
+    try testing.expect(res == .string);
+    try testing.expectEqualStrings("https://example.com/x?a=1&b=hi+there&c=3#h", res.string.bytes);
+}
+
+test "URL and URLSearchParams FailingAllocator OOM sweep has zero leaks" {
+    try testing.checkAllAllocationFailures(testing.allocator, stdlibUrlOomWorkload, .{});
+}
+
+fn stdlibCollectionsOomWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+    const res = try eng.eval(
+        \\const o = Object.freeze(Object.fromEntries([["k", [1, [2]].flat().flatMap(x => [x, x]).at(-1)]]));
+        \\String(o.k).padStart(3, "0").replaceAll("0", "x");
+    );
+    try testing.expect(res == .string);
+    try testing.expectEqualStrings("xx2", res.string.bytes);
+}
+
+test "Object/Array/String stdlib FailingAllocator OOM sweep has zero leaks" {
+    try testing.checkAllAllocationFailures(testing.allocator, stdlibCollectionsOomWorkload, .{});
+}

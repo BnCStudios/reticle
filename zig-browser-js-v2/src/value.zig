@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const regexp = @import("regexp.zig");
+const url = @import("url.zig");
 
 pub const HeapLimits = struct {
     max_heap_objects: usize = 50_000,
@@ -28,6 +29,8 @@ pub const Value = union(enum) {
     set: *JsSet,
     promise: *JsPromise,
     regexp: *JsRegExp,
+    url: *JsUrl,
+    url_search_params: *JsUrlSearchParams,
     err: *JsError,
 
     pub fn isTruthy(self: Value) bool {
@@ -97,6 +100,8 @@ pub const Value = union(enum) {
             .set => |va| va == b.set,
             .promise => |va| va == b.promise,
             .regexp => |va| va == b.regexp,
+            .url => |va| va == b.url,
+            .url_search_params => |va| va == b.url_search_params,
             .err => |va| va == b.err,
         };
     }
@@ -147,6 +152,8 @@ pub const Value = union(enum) {
             .set => try allocator.dupe(u8, "[object Set]"),
             .promise => try allocator.dupe(u8, "[object Promise]"),
             .regexp => |r| try std.fmt.allocPrint(allocator, "/{s}/{s}", .{ r.source, r.flags_str }),
+            .url => |u| try u.formatHrefAlloc(allocator),
+            .url_search_params => |p| try p.formatAlloc(allocator),
             .object => try allocator.dupe(u8, "[object Object]"),
         };
     }
@@ -176,6 +183,7 @@ pub const Property = struct {
 pub const JsObject = struct {
     props: std.ArrayListUnmanaged(Property) = .empty,
     proto: ?*JsObject = null,
+    frozen: bool = false,
 
     pub fn getOwn(self: *const JsObject, key: []const u8) ?Value {
         for (self.props.items) |p| {
@@ -196,6 +204,7 @@ pub const JsObject = struct {
     }
 
     pub fn set(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !void {
+        if (self.frozen) return;
         for (self.props.items) |*p| {
             if (std.mem.eql(u8, p.key, key)) {
                 p.val = val;
@@ -207,6 +216,7 @@ pub const JsObject = struct {
     }
 
     pub fn delete(self: *JsObject, key: []const u8) bool {
+        if (self.frozen) return false;
         for (self.props.items, 0..) |p, i| {
             if (std.mem.eql(u8, p.key, key)) {
                 _ = self.props.orderedRemove(i);
@@ -220,6 +230,7 @@ pub const JsObject = struct {
 pub const JsArray = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
     props: ?*JsObject = null,
+    frozen: bool = false,
 };
 
 pub const JsFunction = struct {
@@ -333,6 +344,69 @@ pub const JsRegExp = struct {
     flags_str: []const u8,
     compiled: regexp.Compiled,
     last_index: usize = 0,
+};
+
+pub const SearchParamEntry = struct {
+    key: []const u8,
+    val: []const u8,
+};
+
+pub const JsUrlSearchParams = struct {
+    entries: std.ArrayListUnmanaged(SearchParamEntry) = .empty,
+
+    pub fn formatAlloc(self: *const JsUrlSearchParams, allocator: std.mem.Allocator) ![]u8 {
+        var out: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer out.deinit(allocator);
+        for (self.entries.items, 0..) |entry, i| {
+            if (i > 0) try out.append(allocator, '&');
+            try url.encodeFormComponent(allocator, &out, entry.key);
+            try out.append(allocator, '=');
+            try url.encodeFormComponent(allocator, &out, entry.val);
+        }
+        return try out.toOwnedSlice(allocator);
+    }
+};
+
+pub const JsUrl = struct {
+    scheme: []const u8,
+    username: []const u8,
+    password: []const u8,
+    hostname: []const u8,
+    port: []const u8,
+    pathname: []const u8,
+    hash: []const u8,
+    search_params: *JsUrlSearchParams,
+
+    pub fn formatHostAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
+        return try url.formatHost(allocator, self.hostname, self.port);
+    }
+
+    pub fn formatOriginAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
+        return try url.formatOrigin(allocator, self.scheme, self.hostname, self.port);
+    }
+
+    pub fn formatSearchAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
+        const encoded = try self.search_params.formatAlloc(allocator);
+        defer allocator.free(encoded);
+        if (encoded.len == 0) return try allocator.dupe(u8, "");
+        return try std.fmt.allocPrint(allocator, "?{s}", .{encoded});
+    }
+
+    pub fn formatHrefAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
+        const encoded = try self.search_params.formatAlloc(allocator);
+        defer allocator.free(encoded);
+        return try url.formatHref(
+            allocator,
+            self.scheme,
+            self.username,
+            self.password,
+            self.hostname,
+            self.port,
+            self.pathname,
+            encoded,
+            self.hash,
+        );
+    }
 };
 
 pub const JsError = struct {
@@ -493,6 +567,29 @@ pub const Heap = struct {
             .last_index = 0,
         };
         return r;
+    }
+
+    pub fn newUrlSearchParams(self: *Heap) HeapError!*JsUrlSearchParams {
+        try self.countObj();
+        const p = try self.alloc().create(JsUrlSearchParams);
+        p.* = .{};
+        return p;
+    }
+
+    pub fn newUrl(self: *Heap, parsed: *const url.ParsedUrl, params: *JsUrlSearchParams) HeapError!*JsUrl {
+        try self.countObj();
+        const u = try self.alloc().create(JsUrl);
+        u.* = .{
+            .scheme = try self.alloc().dupe(u8, parsed.scheme),
+            .username = try self.alloc().dupe(u8, parsed.username),
+            .password = try self.alloc().dupe(u8, parsed.password),
+            .hostname = try self.alloc().dupe(u8, parsed.hostname),
+            .port = try self.alloc().dupe(u8, parsed.port),
+            .pathname = try self.alloc().dupe(u8, parsed.pathname),
+            .hash = try self.alloc().dupe(u8, parsed.hash),
+            .search_params = params,
+        };
+        return u;
     }
 
     pub fn newError(self: *Heap, name: []const u8, message: []const u8) HeapError!*JsError {

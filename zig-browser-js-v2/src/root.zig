@@ -13,6 +13,7 @@ pub const value = @import("value.zig");
 pub const vm = @import("vm.zig");
 pub const builtins = @import("builtins.zig");
 pub const regexp = @import("regexp.zig");
+pub const url = @import("url.zig");
 
 pub const Value = value.Value;
 pub const Limits = vm.Limits;
@@ -64,6 +65,18 @@ pub const Engine = struct {
         self.inner.resetInstructionCount();
     }
 
+    pub fn setNowMs(self: *Engine, ms: i64) void {
+        self.inner.setNowMs(ms);
+    }
+
+    pub fn advanceNowMs(self: *Engine, delta_ms: i64) void {
+        self.inner.advanceNowMs(delta_ms);
+    }
+
+    pub fn nowMs(self: *const Engine) i64 {
+        return self.inner.nowMs();
+    }
+
     pub fn lastException(self: *const Engine) ?Value {
         return self.inner.thrown;
     }
@@ -79,4 +92,5 @@ pub const Engine = struct {
 
 test {
     _ = @import("tests.zig");
+    _ = @import("url.zig");
 }
