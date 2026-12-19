@@ -400,6 +400,30 @@ pub fn parseLength(raw: []const u8) ?Length {
         if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .pt };
     }
+    if (std.ascii.endsWithIgnoreCase(s, "pc")) {
+        const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        const px = v * 16.0;
+        if (!std.math.isFinite(px)) return null;
+        return .{ .value = px, .unit = .px };
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "in")) {
+        const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        const px = v * 96.0;
+        if (!std.math.isFinite(px)) return null;
+        return .{ .value = px, .unit = .px };
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "cm")) {
+        const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        const px = v * (96.0 / 2.54);
+        if (!std.math.isFinite(px)) return null;
+        return .{ .value = px, .unit = .px };
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "mm")) {
+        const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        const px = v * (96.0 / 25.4);
+        if (!std.math.isFinite(px)) return null;
+        return .{ .value = px, .unit = .px };
+    }
     return null;
 }
 
@@ -605,6 +629,10 @@ const CalcParser = struct {
         }
         if (std.ascii.eqlIgnoreCase(unit, "px")) return .{ .length = .{ .px = num } };
         if (std.ascii.eqlIgnoreCase(unit, "pt")) return .{ .length = .{ .px = num * (96.0 / 72.0) } };
+        if (std.ascii.eqlIgnoreCase(unit, "pc")) return .{ .length = .{ .px = num * 16.0 } };
+        if (std.ascii.eqlIgnoreCase(unit, "in")) return .{ .length = .{ .px = num * 96.0 } };
+        if (std.ascii.eqlIgnoreCase(unit, "cm")) return .{ .length = .{ .px = num * (96.0 / 2.54) } };
+        if (std.ascii.eqlIgnoreCase(unit, "mm")) return .{ .length = .{ .px = num * (96.0 / 25.4) } };
         if (std.ascii.eqlIgnoreCase(unit, "em")) return .{ .length = .{ .em = num } };
         if (std.ascii.eqlIgnoreCase(unit, "rem")) return .{ .length = .{ .rem = num } };
         if (std.ascii.eqlIgnoreCase(unit, "vw")) return .{ .length = .{ .vw = num } };
@@ -844,15 +872,11 @@ pub fn expandShorthand(
     if (std.ascii.eqlIgnoreCase(property, "padding")) {
         return try expandBox4(allocator, value, "padding-top", "padding-right", "padding-bottom", "padding-left");
     }
+    if (std.ascii.eqlIgnoreCase(property, "inset")) {
+        return try expandBox4(allocator, value, "top", "right", "bottom", "left");
+    }
     if (std.ascii.eqlIgnoreCase(property, "border-radius")) {
-        return try expandBox4(
-            allocator,
-            value,
-            "border-top-left-radius",
-            "border-top-right-radius",
-            "border-bottom-right-radius",
-            "border-bottom-left-radius",
-        );
+        return try expandBorderRadius(allocator, value);
     }
     if (std.ascii.eqlIgnoreCase(property, "gap")) {
         return try expandGap(allocator, value);
@@ -940,6 +964,25 @@ fn expandBox4(
     out[2] = .{ .property = p2, .value = v2 };
     out[3] = .{ .property = p3, .value = v3 };
     return out;
+}
+
+fn expandBorderRadius(allocator: std.mem.Allocator, value: []const u8) !?[]PropertyDecl {
+    // Support CSS `border-radius: h1 h2 ... / v1 v2 ...` by expanding the horizontal radii
+    // while rejecting malformed multi-slash values.
+    var horiz = parser.trimCss(value);
+    if (std.mem.indexOfScalar(u8, horiz, '/')) |slash| {
+        const after = parser.trimCss(horiz[slash + 1 ..]);
+        if (after.len == 0 or std.mem.indexOfScalar(u8, after, '/') != null) return null;
+        horiz = parser.trimCss(horiz[0..slash]);
+    }
+    return try expandBox4(
+        allocator,
+        horiz,
+        "border-top-left-radius",
+        "border-top-right-radius",
+        "border-bottom-right-radius",
+        "border-bottom-left-radius",
+    );
 }
 
 fn expandGap(allocator: std.mem.Allocator, value: []const u8) !?[]PropertyDecl {
@@ -1040,6 +1083,10 @@ fn expandFlex(allocator: std.mem.Allocator, value: []const u8) !?[]PropertyDecl 
         if (std.ascii.eqlIgnoreCase(toks[0], "none")) {
             grow = "0";
             shrink = "0";
+            basis = "auto";
+        } else if (std.ascii.eqlIgnoreCase(toks[0], "initial")) {
+            grow = "0";
+            shrink = "1";
             basis = "auto";
         } else if (std.ascii.eqlIgnoreCase(toks[0], "auto")) {
             grow = "1";

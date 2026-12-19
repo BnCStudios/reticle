@@ -665,3 +665,323 @@ test "oom: zero leaks on allocation failure across parser, selectors, and cascad
     };
     try testing.checkAllAllocationFailures(testing.allocator, OomCtx.run, .{});
 }
+
+test "selectors level 4: nth-child, nth-last-child, An+B of S, and of-type pseudos" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    // Parent <ul> with 6 children: li.item, li.item.hi, span.hi, li.item, li.item.hi, p
+    const elems = [_]css.Element{
+        .{ .tag = "ul", .parent = null },
+        .{ .tag = "li", .parent = 0, .prev_sibling = null, .next_sibling = 2, .classes = &.{"item"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 1, .next_sibling = 3, .classes = &.{ "item", "hi" } },
+        .{ .tag = "span", .parent = 0, .prev_sibling = 2, .next_sibling = 4, .classes = &.{"hi"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 3, .next_sibling = 5, .classes = &.{"item"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 4, .next_sibling = 6, .classes = &.{ "item", "hi" } },
+        .{ .tag = "p", .parent = 0, .prev_sibling = 5, .next_sibling = null },
+    };
+
+    // Negative A (-n+3 matches first 3 children: indices 1, 2, 3)
+    const first_three = try css.selector.parseSelector(aa, ":nth-child(-n+3)", 4);
+    try std.testing.expect(css.selector.matches(first_three, &elems, 1));
+    try std.testing.expect(css.selector.matches(first_three, &elems, 2));
+    try std.testing.expect(css.selector.matches(first_three, &elems, 3));
+    try std.testing.expect(!css.selector.matches(first_three, &elems, 4));
+
+    // -2n+6 matches positions 6, 4, 2
+    const neg_step = try css.selector.parseSelector(aa, ":nth-child(-2n + 6)", 4);
+    try std.testing.expect(!css.selector.matches(neg_step, &elems, 1));
+    try std.testing.expect(css.selector.matches(neg_step, &elems, 2));
+    try std.testing.expect(!css.selector.matches(neg_step, &elems, 3));
+    try std.testing.expect(css.selector.matches(neg_step, &elems, 4));
+    try std.testing.expect(!css.selector.matches(neg_step, &elems, 5));
+    try std.testing.expect(css.selector.matches(neg_step, &elems, 6));
+
+    // :nth-last-child(odd) matches from end: pos 6(1), 4(3), 2(5)
+    const last_odd = try css.selector.parseSelector(aa, ":nth-last-child(odd)", 4);
+    try std.testing.expect(css.selector.matches(last_odd, &elems, 6));
+    try std.testing.expect(!css.selector.matches(last_odd, &elems, 5));
+    try std.testing.expect(css.selector.matches(last_odd, &elems, 4));
+    try std.testing.expect(css.selector.matches(last_odd, &elems, 2));
+
+    // :nth-child(2n+1 of .hi): matching .hi children are indices 2 (#1), 3 (#2), 5 (#3) -> odd matches 2 and 5
+    const nth_of = try css.selector.parseSelector(aa, ":nth-child(2n+1 of .hi)", 4);
+    try std.testing.expect(!css.selector.matches(nth_of, &elems, 1));
+    try std.testing.expect(css.selector.matches(nth_of, &elems, 2));
+    try std.testing.expect(!css.selector.matches(nth_of, &elems, 3));
+    try std.testing.expect(css.selector.matches(nth_of, &elems, 5));
+    // Specificity of :nth-child(An+B of .hi) = (0, 1, 0) + (0, 1, 0) = (0, 2, 0)
+    try std.testing.expect(nth_of.specificity().eql(.{ .a = 0, .b = 2, .c = 0 }));
+
+    // :nth-last-child(1 of li.hi): last li.hi is index 5
+    const nth_last_of = try css.selector.parseSelector(aa, ":nth-last-child(1 of li.hi)", 4);
+    try std.testing.expect(!css.selector.matches(nth_last_of, &elems, 2));
+    try std.testing.expect(css.selector.matches(nth_last_of, &elems, 5));
+    try std.testing.expect(nth_last_of.specificity().eql(.{ .a = 0, .b = 2, .c = 1 }));
+
+    // :nth-of-type / :first-of-type / :last-of-type / :only-of-type / :only-child
+    try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "li:first-of-type", 4), &elems, 1));
+    try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "li:last-of-type", 4), &elems, 5));
+    try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "li:nth-of-type(even)", 4), &elems, 2));
+    try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "li:nth-last-of-type(2)", 4), &elems, 4));
+    try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "p:only-of-type", 4), &elems, 6));
+    try std.testing.expect(!css.selector.matches(try css.selector.parseSelector(aa, "p:only-child", 4), &elems, 6));
+
+    // NthExpr integer overflow safety
+    const extreme = css.NthExpr{ .a = -1, .b = std.math.minInt(i32) };
+    try std.testing.expect(!extreme.matches(0));
+    try std.testing.expect(!extreme.matches(1));
+}
+
+test "selectors level 4: complex :not(), forgiving :is()/:where(), depth limits, and malformed inputs" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const elems = [_]css.Element{
+        .{ .tag = "nav", .parent = null },
+        .{ .tag = "a", .parent = 0, .classes = &.{"primary"} },
+        .{ .tag = "main", .parent = null },
+        .{ .tag = "a", .parent = 2, .classes = &.{"secondary"} },
+    };
+
+    // Complex selector inside :not()
+    const not_nav_a = try css.selector.parseSelector(aa, "a:not(nav > a)", 4);
+    try std.testing.expect(!css.selector.matches(not_nav_a, &elems, 1));
+    try std.testing.expect(css.selector.matches(not_nav_a, &elems, 3));
+    // Specificity of a:not(nav > a) = (0,0,1) + (0,0,2) = (0,0,3)
+    try std.testing.expect(not_nav_a.specificity().eql(.{ .a = 0, .b = 0, .c = 3 }));
+
+    // Strict :not() rejects invalid selector arguments
+    try std.testing.expectError(error.InvalidSelector, css.selector.parseSelector(aa, "a:not(.ok, :bogus-pseudo)", 4));
+    try std.testing.expectError(error.InvalidSelector, css.selector.parseSelector(aa, "a:not()", 4));
+
+    // Forgiving :is() and :where() skip invalid items while keeping valid ones
+    const is_forgiving = try css.selector.parseSelector(aa, ":is(:unknown, nav > a.primary)", 4);
+    try std.testing.expect(css.selector.matches(is_forgiving, &elems, 1));
+    try std.testing.expect(is_forgiving.specificity().eql(.{ .a = 0, .b = 1, .c = 2 }));
+
+    const where_zero = try css.selector.parseSelector(aa, ":where(#hero, nav > a.primary, :unknown)", 4);
+    try std.testing.expect(css.selector.matches(where_zero, &elems, 1));
+    try std.testing.expect(where_zero.specificity().eql(.{ .a = 0, .b = 0, .c = 0 }));
+
+    // Strict recursion depth limit
+    try std.testing.expectError(
+        error.NestingLimitExceeded,
+        css.selector.parseSelector(aa, ":is(:not(:where(:is(div))))", 3),
+    );
+    try std.testing.expectError(
+        error.NestingLimitExceeded,
+        css.selector.parseSelector(aa, ":nth-child(1 of :nth-child(1 of div))", 1),
+    );
+
+    // Malformed An+B and adversarial selector syntax
+    try std.testing.expect(css.selector.parseNthExpr("2n 1") == null);
+    try std.testing.expect(css.selector.parseNthExpr("2 n+1") == null);
+    try std.testing.expect(css.selector.parseNthExpr("2n+-1") == null);
+    try std.testing.expect(css.selector.parseNthExpr("2n+") == null);
+    try std.testing.expect(css.selector.parseNthExpr("1.5n") == null);
+    try std.testing.expect(css.selector.parseNthExpr("") == null);
+
+    const bad_sels = [_][]const u8{
+        "",
+        "> div",
+        "div >",
+        "div >> p",
+        "div:nth-child()",
+        "div:nth-child(2n 1)",
+        "div:nth-child(1 of )",
+        "div[attr=",
+        "div:is(",
+    };
+    for (bad_sels) |bad| {
+        try std.testing.expectError(error.InvalidSelector, css.selector.parseSelector(aa, bad, 4));
+    }
+
+    // Out-of-bounds parent/sibling indices must not panic
+    const corrupted = [_]css.Element{
+        .{ .tag = "div", .parent = 999, .prev_sibling = 999, .next_sibling = 999 },
+    };
+    const child_sel = try css.selector.parseSelector(aa, "section > div", 4);
+    try std.testing.expect(!css.selector.matches(child_sel, &corrupted, 0));
+    try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "div:nth-child(1)", 4), &corrupted, 0));
+}
+
+test "media queries level 4: range syntax, height, reduced-motion, orientation, and boolean logic" {
+    const src =
+        \\.box { display: block; color: black; animation: spin 1s; padding: 8px; }
+        \\@media (width >= 768px) { .box { display: flex; } }
+        \\@media (400px <= width <= 1024px) { .box { color: blue; } }
+        \\@media (min-height: 600px) and (max-height: 900px) { .box { margin-top: 12px; } }
+        \\@media (prefers-reduced-motion: reduce) { .box { animation: none; } }
+        \\@media (orientation: portrait) { .box { padding: 4px; } }
+        \\@media (orientation: landscape) and (prefers-color-scheme: dark) { .box { background-color: #111111; } }
+        \\@media (width < 500px), (prefers-color-scheme: dark) { .box { border-color: gold; } }
+        \\@media not (prefers-reduced-motion: reduce) { .box { transition: opacity 0.2s; } }
+        \\@media ((width > 1200px) or (height >= 1000px)) { .box { max-width: 1400px; } }
+    ;
+    var sheet = try css.parser.parseStylesheet(std.testing.allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"box"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    // Tablet portrait, dark, reduced-motion: 800x900
+    var tablet = try css.cascade.computeElementStyle(std.testing.allocator, &elems, 0, &sources, null, null, .{
+        .viewport_width = 800,
+        .viewport_height = 900,
+        .color_scheme = .dark,
+        .reduced_motion = .reduce,
+    }, .{});
+    defer tablet.deinit();
+
+    try std.testing.expectEqualStrings("flex", tablet.get("display").?);
+    try std.testing.expectEqualStrings("blue", tablet.get("color").?);
+    try std.testing.expectEqualStrings("12px", tablet.get("margin-top").?);
+    try std.testing.expectEqualStrings("none", tablet.get("animation").?);
+    try std.testing.expectEqualStrings("4px", tablet.get("padding-top").?);
+    try std.testing.expect(tablet.get("background-color") == null);
+    try std.testing.expectEqualStrings("gold", tablet.get("border-color").?);
+    try std.testing.expect(tablet.get("transition") == null);
+    try std.testing.expect(tablet.get("max-width") == null);
+
+    // Wide desktop landscape, dark, normal motion: 1280x720
+    var desktop = try css.cascade.computeElementStyle(std.testing.allocator, &elems, 0, &sources, null, null, .{
+        .viewport_width = 1280,
+        .viewport_height = 720,
+        .color_scheme = .dark,
+        .reduced_motion = .no_preference,
+    }, .{});
+    defer desktop.deinit();
+
+    try std.testing.expectEqualStrings("flex", desktop.get("display").?);
+    try std.testing.expectEqualStrings("black", desktop.get("color").?); // 1280 > 1024
+    try std.testing.expectEqualStrings("#111111", desktop.get("background-color").?);
+    try std.testing.expectEqualStrings("opacity 0.2s", desktop.get("transition").?);
+    try std.testing.expectEqualStrings("1400px", desktop.get("max-width").?);
+
+    // Adversarial & malformed @media queries fail closed without panicking
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    const bad_queries = [_][]const u8{
+        "(400px <= width >= 1024px)",
+        "(width == 800px)",
+        "(width >= NaNpx)",
+        "(unknown-feature: 10px)",
+        "bogus and (width >= 100px)",
+        "(width >= 100px",
+        "()",
+        "not",
+        "(width >= 100px) and",
+        "((((((((((((((((((width >= 1px))))))))))))))))))",
+    };
+    const ctx = css.MediaContext{ .viewport_width = 800, .viewport_height = 600 };
+    for (bad_queries) |bq| {
+        const mq = try css.parser.parseMediaQuery(aa, bq);
+        try std.testing.expect(!mq.matches(ctx));
+    }
+}
+
+test "shorthands (inset, border-radius, flex, gap, margin/padding) and calc() unit edge cases" {
+    const src =
+        \\.panel {
+        \\  inset: 10px 20px 30px;
+        \\  left: 44px;
+        \\  border-radius: 8px 16px / 4px 12px;
+        \\  border-bottom-left-radius: 2px;
+        \\  flex: initial;
+        \\  flex-grow: 3;
+        \\  gap: 12px 24px;
+        \\  row-gap: 6px;
+        \\  margin: 1in 2pc;
+        \\  padding: calc(1in - 16px) calc(2cm + 0mm);
+        \\}
+    ;
+    var sheet = try css.parser.parseStylesheet(std.testing.allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"panel"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var st = try css.cascade.computeElementStyle(std.testing.allocator, &elems, 0, &sources, null, null, .{}, .{});
+    defer st.deinit();
+
+    // inset + left override
+    try std.testing.expectEqualStrings("10px", st.get("top").?);
+    try std.testing.expectEqualStrings("20px", st.get("right").?);
+    try std.testing.expectEqualStrings("30px", st.get("bottom").?);
+    try std.testing.expectEqualStrings("44px", st.get("left").?);
+
+    // elliptical border-radius + corner longhand override
+    try std.testing.expectEqualStrings("8px", st.get("border-top-left-radius").?);
+    try std.testing.expectEqualStrings("16px", st.get("border-top-right-radius").?);
+    try std.testing.expectEqualStrings("8px", st.get("border-bottom-right-radius").?);
+    try std.testing.expectEqualStrings("2px", st.get("border-bottom-left-radius").?);
+
+    // flex: initial + flex-grow override
+    try std.testing.expectEqualStrings("3", st.get("flex-grow").?);
+    try std.testing.expectEqualStrings("1", st.get("flex-shrink").?);
+    try std.testing.expectEqualStrings("auto", st.get("flex-basis").?);
+
+    // gap + row-gap override
+    try std.testing.expectEqualStrings("6px", st.get("row-gap").?);
+    try std.testing.expectEqualStrings("24px", st.get("column-gap").?);
+
+    // Absolute units and calc() edge cases
+    const lctx = css.LengthContext{};
+    try std.testing.expectApproxEqAbs(@as(f32, 96.0), st.getLengthPx("margin-top", lctx).?, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 32.0), st.getLengthPx("margin-right", lctx).?, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 80.0), st.getLengthPx("padding-top", lctx).?, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 2.0 * (96.0 / 2.54)), st.getLengthPx("padding-right", lctx).?, 0.1);
+
+    // calc() invalid / overflow rejection
+    try std.testing.expect(css.values.parseLength("calc(0 + 10px)") == null);
+    try std.testing.expect(css.values.parseLength("calc(1e38px * 10)") == null);
+    try std.testing.expect(css.values.parseLength("calc(10px / (2 - 2))") == null);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), css.values.parseLength("calc(0px + 0%)").?.toPx(lctx), 0.01);
+    try std.testing.expect(css.parser.evalSupportsCondition("(inset: 10px 20px)"));
+}
+
+fn oomCssFullPipelineWorkload(allocator: std.mem.Allocator) anyerror!void {
+    const src =
+        \\:root { --accent: #2563eb; }
+        \\@media (400px <= width <= 1280px) and (prefers-color-scheme: dark) {
+        \\  ul > li:nth-child(2n+1 of .active):not(.disabled) {
+        \\    inset: 4px 8px;
+        \\    border-radius: 6px / 3px;
+        \\    flex: initial;
+        \\    color: var(--accent, #000000);
+        \\    width: calc(50% - 10px);
+        \\  }
+        \\}
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{
+        .{ .tag = "ul", .parent = null },
+        .{ .tag = "li", .parent = 0, .prev_sibling = null, .next_sibling = 2, .classes = &.{"active"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 1, .next_sibling = null, .classes = &.{ "active", "disabled" } },
+    };
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+    const inlines = [_]?[]const u8{ null, "left: 12px;", null };
+
+    const styles = try css.cascade.computeStylesForTree(
+        allocator,
+        &elems,
+        &sources,
+        &inlines,
+        .{ .viewport_width = 800, .viewport_height = 600, .color_scheme = .dark },
+        .{},
+    );
+    defer {
+        for (styles) |*st| st.deinit();
+        allocator.free(styles);
+    }
+}
+
+test "FailingAllocator OOM sweep across stylesheet parse, selectors, media queries, and cascade" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, oomCssFullPipelineWorkload, .{});
+}

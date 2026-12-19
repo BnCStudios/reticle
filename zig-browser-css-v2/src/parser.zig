@@ -18,18 +18,118 @@ pub const ColorScheme = enum {
     dark,
 };
 
+pub const ReducedMotion = enum {
+    no_preference,
+    reduce,
+};
+
+pub const Orientation = enum {
+    portrait,
+    landscape,
+};
+
+pub const MediaAxis = enum {
+    width,
+    height,
+};
+
+pub const MediaRangeOp = enum {
+    lt,
+    lte,
+    eq,
+    gte,
+    gt,
+
+    pub fn eval(self: MediaRangeOp, lhs: f32, rhs: f32) bool {
+        return switch (self) {
+            .lt => lhs < rhs,
+            .lte => lhs <= rhs,
+            .eq => lhs == rhs,
+            .gte => lhs >= rhs,
+            .gt => lhs > rhs,
+        };
+    }
+
+    pub fn flip(self: MediaRangeOp) MediaRangeOp {
+        return switch (self) {
+            .lt => .gt,
+            .lte => .gte,
+            .eq => .eq,
+            .gte => .lte,
+            .gt => .lt,
+        };
+    }
+};
+
+pub const MediaRange = struct {
+    axis: MediaAxis,
+    op: MediaRangeOp,
+    value: f32,
+};
+
 pub const MediaContext = struct {
     viewport_width: f32 = 1280.0,
     viewport_height: f32 = 720.0,
     color_scheme: ColorScheme = .light,
+    reduced_motion: ReducedMotion = .no_preference,
 };
 
 pub const MediaFeature = union(enum) {
     min_width: f32,
     max_width: f32,
+    min_height: f32,
+    max_height: f32,
+    range: MediaRange,
     prefers_color_scheme: ColorScheme,
+    prefers_reduced_motion: ReducedMotion,
+    orientation: Orientation,
+    group_or: []const MediaCondition,
+    group_and: []const MediaFeature,
+    negated_cond: *const MediaCondition,
     always_false,
     always_true,
+
+    pub fn matches(self: MediaFeature, ctx: MediaContext) bool {
+        return self.matchesDepth(ctx, 0);
+    }
+
+    fn matchesDepth(self: MediaFeature, ctx: MediaContext, depth: u8) bool {
+        if (depth >= 16) return false;
+        return switch (self) {
+            .min_width => |w| ctx.viewport_width >= w,
+            .max_width => |w| ctx.viewport_width <= w,
+            .min_height => |h| ctx.viewport_height >= h,
+            .max_height => |h| ctx.viewport_height <= h,
+            .range => |r| blk: {
+                const actual = switch (r.axis) {
+                    .width => ctx.viewport_width,
+                    .height => ctx.viewport_height,
+                };
+                break :blk r.op.eval(actual, r.value);
+            },
+            .prefers_color_scheme => |cs| ctx.color_scheme == cs,
+            .prefers_reduced_motion => |rm| ctx.reduced_motion == rm,
+            .orientation => |ori| switch (ori) {
+                .portrait => ctx.viewport_height >= ctx.viewport_width,
+                .landscape => ctx.viewport_width > ctx.viewport_height,
+            },
+            .group_or => |conds| blk: {
+                for (conds) |c| {
+                    if (c.matchesDepth(ctx, depth + 1)) break :blk true;
+                }
+                break :blk false;
+            },
+            .group_and => |feats| blk: {
+                for (feats) |f| {
+                    if (!f.matchesDepth(ctx, depth + 1)) break :blk false;
+                }
+                break :blk true;
+            },
+            .negated_cond => |cond| !cond.matchesDepth(ctx, depth + 1),
+            .always_false => false,
+            .always_true => true,
+        };
+    }
 };
 
 pub const MediaCondition = struct {
@@ -37,16 +137,14 @@ pub const MediaCondition = struct {
     features: []const MediaFeature = &.{},
 
     pub fn matches(self: MediaCondition, ctx: MediaContext) bool {
+        return self.matchesDepth(ctx, 0);
+    }
+
+    fn matchesDepth(self: MediaCondition, ctx: MediaContext, depth: u8) bool {
+        if (depth >= 16) return false;
         var result = true;
         for (self.features) |feat| {
-            const ok = switch (feat) {
-                .min_width => |w| ctx.viewport_width >= w,
-                .max_width => |w| ctx.viewport_width <= w,
-                .prefers_color_scheme => |cs| ctx.color_scheme == cs,
-                .always_false => false,
-                .always_true => true,
-            };
-            if (!ok) {
+            if (!feat.matchesDepth(ctx, depth + 1)) {
                 result = false;
                 break;
             }
@@ -774,6 +872,8 @@ fn splitSelectorList(allocator: std.mem.Allocator, raw: []const u8, max_sels: us
     return list.toOwnedSlice(allocator);
 }
 
+const max_media_cond_depth: u8 = 16;
+
 pub fn parseMediaQuery(allocator: std.mem.Allocator, raw: []const u8) !MediaQuery {
     const trimmed = trimCss(raw);
     if (trimmed.len == 0) return .{ .conditions = &.{} };
@@ -781,67 +881,222 @@ pub fn parseMediaQuery(allocator: std.mem.Allocator, raw: []const u8) !MediaQuer
     var conds: std.ArrayList(MediaCondition) = .empty;
     errdefer conds.deinit(allocator);
 
-    var it = std.mem.splitScalar(u8, trimmed, ',');
-    while (it.next()) |part_raw| {
-        const part = trimCss(part_raw);
+    var pos: usize = 0;
+    var seg_start: usize = 0;
+    var pdepth: usize = 0;
+    var quote: u8 = 0;
+    while (pos <= trimmed.len) : (pos += 1) {
+        const at_end = (pos == trimmed.len);
+        if (!at_end) {
+            const c = trimmed[pos];
+            if (quote != 0) {
+                if (c == '\\' and pos + 1 < trimmed.len) {
+                    pos += 1;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                pdepth += 1;
+                continue;
+            }
+            if (c == ')' and pdepth > 0) {
+                pdepth -= 1;
+                continue;
+            }
+            if (c != ',' or pdepth > 0) continue;
+        }
+        const part = trimCss(trimmed[seg_start..pos]);
+        seg_start = pos + 1;
         if (part.len == 0) continue;
-        try conds.append(allocator, try parseMediaCondition(allocator, part));
+        try conds.append(allocator, try parseMediaConditionDepth(allocator, part, 0));
     }
 
     return .{ .conditions = try conds.toOwnedSlice(allocator) };
 }
 
-fn parseMediaCondition(allocator: std.mem.Allocator, raw: []const u8) !MediaCondition {
-    var rest = trimCss(raw);
+fn parseMediaConditionDepth(allocator: std.mem.Allocator, raw: []const u8, depth: u8) std.mem.Allocator.Error!MediaCondition {
+    if (depth >= max_media_cond_depth) {
+        const f = try allocator.alloc(MediaFeature, 1);
+        f[0] = .always_false;
+        return .{ .negated = false, .features = f };
+    }
+
+    var rest = stripCommentsInline(trimCss(raw));
+    if (rest.len == 0) {
+        const f = try allocator.alloc(MediaFeature, 1);
+        f[0] = .always_false;
+        return .{ .negated = false, .features = f };
+    }
+
     var negated = false;
     if (startsWithWordIgnoreCase(rest, "not")) {
         negated = true;
-        rest = trimCss(rest[3..]);
+        rest = stripCommentsInline(trimCss(rest[3..]));
     } else if (startsWithWordIgnoreCase(rest, "only")) {
-        rest = trimCss(rest[4..]);
+        rest = stripCommentsInline(trimCss(rest[4..]));
+    }
+    if (rest.len == 0) {
+        const f = try allocator.alloc(MediaFeature, 1);
+        f[0] = .always_false;
+        return .{ .negated = false, .features = f };
+    }
+
+    // Split top-level `or` branches when present.
+    var or_branches: std.ArrayList(MediaCondition) = .empty;
+    errdefer or_branches.deinit(allocator);
+    var saw_or = false;
+    {
+        var scan: usize = 0;
+        var seg_start: usize = 0;
+        var pdepth: usize = 0;
+        while (scan < rest.len) : (scan += 1) {
+            const c = rest[scan];
+            if (c == '(') {
+                pdepth += 1;
+            } else if (c == ')' and pdepth > 0) {
+                pdepth -= 1;
+            } else if (pdepth == 0 and scan > 0 and isWhitespace(rest[scan - 1]) and
+                scan + 2 < rest.len and
+                (rest[scan] == 'o' or rest[scan] == 'O') and
+                (rest[scan + 1] == 'r' or rest[scan + 1] == 'R') and
+                (isWhitespace(rest[scan + 2]) or rest[scan + 2] == '('))
+            {
+                saw_or = true;
+                const seg = trimCss(rest[seg_start..scan]);
+                try or_branches.append(allocator, try parseMediaAndChain(allocator, seg, depth + 1));
+                seg_start = scan + 2;
+                scan += 1;
+            }
+        }
+        if (saw_or) {
+            const tail = trimCss(rest[seg_start..]);
+            try or_branches.append(allocator, try parseMediaAndChain(allocator, tail, depth + 1));
+            const feat = try allocator.alloc(MediaFeature, 1);
+            feat[0] = .{ .group_or = try or_branches.toOwnedSlice(allocator) };
+            return .{ .negated = negated, .features = feat };
+        }
+    }
+
+    var cond = try parseMediaAndChain(allocator, rest, depth);
+    cond.negated = negated;
+    return cond;
+}
+
+fn parseMediaAndChain(allocator: std.mem.Allocator, rest: []const u8, depth: u8) std.mem.Allocator.Error!MediaCondition {
+    if (depth >= max_media_cond_depth or rest.len == 0) {
+        const f = try allocator.alloc(MediaFeature, 1);
+        f[0] = .always_false;
+        return .{ .negated = false, .features = f };
     }
 
     var features: std.ArrayList(MediaFeature) = .empty;
     errdefer features.deinit(allocator);
 
     var i: usize = 0;
+    var expect_operand = true;
+    var saw_media_type = false;
+
     while (i < rest.len) {
-        while (i < rest.len and isWhitespace(rest[i])) : (i += 1) {}
+        i = skipWsAndComments(rest, i);
         if (i >= rest.len) break;
 
         if (rest[i] == '(') {
-            const start = i + 1;
-            var depth: usize = 1;
-            i += 1;
-            while (i < rest.len and depth > 0) : (i += 1) {
-                if (rest[i] == '(') depth += 1 else if (rest[i] == ')') depth -= 1;
-            }
-            const end = if (depth == 0 and i > 0) i - 1 else i;
-            const inner = trimCss(rest[start..end]);
-            try features.append(allocator, parseMediaFeature(inner));
+            const close = findBalancedParen(rest, i) orelse {
+                try features.append(allocator, .always_false);
+                break;
+            };
+            const inner = stripCommentsInline(trimCss(rest[i + 1 .. close]));
+            i = close + 1;
+            try features.append(allocator, try parseMediaParen(allocator, inner, depth + 1));
+            expect_operand = false;
         } else {
             const wstart = i;
-            while (i < rest.len and !isWhitespace(rest[i]) and rest[i] != '(') : (i += 1) {}
+            while (i < rest.len and !isWhitespace(rest[i]) and rest[i] != '(' and rest[i] != ')') : (i += 1) {}
             const word = rest[wstart..i];
-            if (std.ascii.eqlIgnoreCase(word, "and") or std.ascii.eqlIgnoreCase(word, "all") or std.ascii.eqlIgnoreCase(word, "screen")) {
+            if (std.ascii.eqlIgnoreCase(word, "and")) {
+                if (expect_operand) {
+                    try features.append(allocator, .always_false);
+                    break;
+                }
+                expect_operand = true;
                 continue;
             }
-            if (std.ascii.eqlIgnoreCase(word, "print")) {
-                try features.append(allocator, .always_false);
+            if (std.ascii.eqlIgnoreCase(word, "not")) {
+                i = skipWsAndComments(rest, i);
+                if (i >= rest.len or rest[i] != '(') {
+                    try features.append(allocator, .always_false);
+                    break;
+                }
+                const close = findBalancedParen(rest, i) orelse {
+                    try features.append(allocator, .always_false);
+                    break;
+                };
+                const inner = stripCommentsInline(trimCss(rest[i + 1 .. close]));
+                i = close + 1;
+                const sub_ptr = try allocator.create(MediaCondition);
+                sub_ptr.* = try parseMediaConditionDepth(allocator, inner, depth + 1);
+                try features.append(allocator, .{ .negated_cond = sub_ptr });
+                expect_operand = false;
+                continue;
             }
+            if (!saw_media_type and features.items.len == 0) {
+                saw_media_type = true;
+                expect_operand = false;
+                if (std.ascii.eqlIgnoreCase(word, "all") or std.ascii.eqlIgnoreCase(word, "screen")) {
+                    continue;
+                }
+                try features.append(allocator, .always_false);
+                continue;
+            }
+            // Unknown trailing token fails closed.
+            try features.append(allocator, .always_false);
+            break;
         }
     }
 
+    if (expect_operand) {
+        try features.append(allocator, .always_false);
+    }
+
     return .{
-        .negated = negated,
+        .negated = false,
         .features = try features.toOwnedSlice(allocator),
     };
 }
 
-fn parseMediaFeature(inner: []const u8) MediaFeature {
+fn parseMediaParen(allocator: std.mem.Allocator, inner: []const u8, depth: u8) std.mem.Allocator.Error!MediaFeature {
+    if (depth >= max_media_cond_depth or inner.len == 0) return .always_false;
+
+    // Nested parenthesized condition: `((width >= 500px) or (prefers-color-scheme: dark))` or `(not (...))`
+    if (inner[0] == '(' or startsWithWordIgnoreCase(inner, "not")) {
+        const sub = try parseMediaConditionDepth(allocator, inner, depth + 1);
+        if (sub.negated) {
+            const sub_ptr = try allocator.create(MediaCondition);
+            sub_ptr.* = .{ .negated = false, .features = sub.features };
+            return .{ .negated_cond = sub_ptr };
+        }
+        return .{ .group_and = sub.features };
+    }
+
+    // Check for Media Queries Level 4 range syntax (`<`, `<=`, `=`, `>=`, `>`) when no top-level colon.
+    if (std.mem.indexOfScalar(u8, inner, ':') == null) {
+        return try parseMediaRangeFeature(allocator, inner);
+    }
+
+    return parseMediaColonFeature(inner);
+}
+
+fn parseMediaColonFeature(inner: []const u8) MediaFeature {
     const colon = std.mem.indexOfScalar(u8, inner, ':') orelse return .always_false;
     const name = trimCss(inner[0..colon]);
     const val = trimCss(inner[colon + 1 ..]);
+    if (name.len == 0 or val.len == 0) return .always_false;
 
     if (std.ascii.eqlIgnoreCase(name, "min-width")) {
         const px = parseMediaPx(val) orelse return .always_false;
@@ -851,10 +1106,111 @@ fn parseMediaFeature(inner: []const u8) MediaFeature {
         const px = parseMediaPx(val) orelse return .always_false;
         return .{ .max_width = px };
     }
+    if (std.ascii.eqlIgnoreCase(name, "width")) {
+        const px = parseMediaPx(val) orelse return .always_false;
+        return .{ .range = .{ .axis = .width, .op = .eq, .value = px } };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "min-height")) {
+        const px = parseMediaPx(val) orelse return .always_false;
+        return .{ .min_height = px };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "max-height")) {
+        const px = parseMediaPx(val) orelse return .always_false;
+        return .{ .max_height = px };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "height")) {
+        const px = parseMediaPx(val) orelse return .always_false;
+        return .{ .range = .{ .axis = .height, .op = .eq, .value = px } };
+    }
     if (std.ascii.eqlIgnoreCase(name, "prefers-color-scheme")) {
         if (std.ascii.eqlIgnoreCase(val, "dark")) return .{ .prefers_color_scheme = .dark };
         if (std.ascii.eqlIgnoreCase(val, "light")) return .{ .prefers_color_scheme = .light };
         return .always_false;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "prefers-reduced-motion")) {
+        if (std.ascii.eqlIgnoreCase(val, "reduce")) return .{ .prefers_reduced_motion = .reduce };
+        if (std.ascii.eqlIgnoreCase(val, "no-preference")) return .{ .prefers_reduced_motion = .no_preference };
+        return .always_false;
+    }
+    if (std.ascii.eqlIgnoreCase(name, "orientation")) {
+        if (std.ascii.eqlIgnoreCase(val, "portrait")) return .{ .orientation = .portrait };
+        if (std.ascii.eqlIgnoreCase(val, "landscape")) return .{ .orientation = .landscape };
+        return .always_false;
+    }
+    return .always_false;
+}
+
+const RangeOpSpan = struct {
+    start: usize,
+    end: usize,
+    op: MediaRangeOp,
+};
+
+fn findNextRangeOp(s: []const u8, from: usize) ?RangeOpSpan {
+    var i = from;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (c == '<') {
+            if (i + 1 < s.len and s[i + 1] == '=') {
+                return .{ .start = i, .end = i + 2, .op = .lte };
+            }
+            return .{ .start = i, .end = i + 1, .op = .lt };
+        }
+        if (c == '>') {
+            if (i + 1 < s.len and s[i + 1] == '=') {
+                return .{ .start = i, .end = i + 2, .op = .gte };
+            }
+            return .{ .start = i, .end = i + 1, .op = .gt };
+        }
+        if (c == '=') {
+            return .{ .start = i, .end = i + 1, .op = .eq };
+        }
+    }
+    return null;
+}
+
+fn parseMediaAxis(name: []const u8) ?MediaAxis {
+    if (std.ascii.eqlIgnoreCase(name, "width")) return .width;
+    if (std.ascii.eqlIgnoreCase(name, "height")) return .height;
+    return null;
+}
+
+fn parseMediaRangeFeature(allocator: std.mem.Allocator, inner: []const u8) !MediaFeature {
+    const first_op = findNextRangeOp(inner, 0) orelse return .always_false;
+    const lhs = trimCss(inner[0..first_op.start]);
+    const after_first = inner[first_op.end..];
+
+    if (findNextRangeOp(after_first, 0)) |second_op_rel| {
+        // Double-bounded range: e.g. `400px <= width <= 1024px` or `1024px >= width >= 400px`.
+        if (findNextRangeOp(after_first, second_op_rel.end) != null) return .always_false;
+        const mid = trimCss(after_first[0..second_op_rel.start]);
+        const rhs = trimCss(after_first[second_op_rel.end..]);
+
+        // Both operators must point in the same direction (both < / <=, or both > / >=).
+        const both_lt = (first_op.op == .lt or first_op.op == .lte) and
+            (second_op_rel.op == .lt or second_op_rel.op == .lte);
+        const both_gt = (first_op.op == .gt or first_op.op == .gte) and
+            (second_op_rel.op == .gt or second_op_rel.op == .gte);
+        if (!both_lt and !both_gt) return .always_false;
+
+        const axis = parseMediaAxis(mid) orelse return .always_false;
+        const v1 = parseMediaPx(lhs) orelse return .always_false;
+        const v2 = parseMediaPx(rhs) orelse return .always_false;
+
+        const pair = try allocator.alloc(MediaFeature, 2);
+        pair[0] = .{ .range = .{ .axis = axis, .op = first_op.op.flip(), .value = v1 } };
+        pair[1] = .{ .range = .{ .axis = axis, .op = second_op_rel.op, .value = v2 } };
+        return .{ .group_and = pair };
+    }
+
+    const rhs = trimCss(after_first);
+    if (parseMediaAxis(lhs)) |axis| {
+        const val = parseMediaPx(rhs) orelse return .always_false;
+        return .{ .range = .{ .axis = axis, .op = first_op.op, .value = val } };
+    }
+    if (parseMediaAxis(rhs)) |axis| {
+        const val = parseMediaPx(lhs) orelse return .always_false;
+        return .{ .range = .{ .axis = axis, .op = first_op.op.flip(), .value = val } };
     }
     return .always_false;
 }
@@ -863,12 +1219,43 @@ fn parseMediaPx(raw: []const u8) ?f32 {
     const s = trimCss(raw);
     if (s.len == 0) return null;
     if (std.ascii.endsWithIgnoreCase(s, "px")) {
-        return std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch null;
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        return if (std.math.isFinite(v)) v else null;
     }
-    if (std.ascii.endsWithIgnoreCase(s, "em") or std.ascii.endsWithIgnoreCase(s, "rem")) {
-        const n = if (std.ascii.endsWithIgnoreCase(s, "rem")) s[0 .. s.len - 3] else s[0 .. s.len - 2];
-        const v = std.fmt.parseFloat(f32, trimCss(n)) catch return null;
-        return v * 16.0;
+    if (std.ascii.endsWithIgnoreCase(s, "rem")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 3])) catch return null;
+        const px = v * 16.0;
+        return if (std.math.isFinite(px)) px else null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "em")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        const px = v * 16.0;
+        return if (std.math.isFinite(px)) px else null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "pt")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        const px = v * (96.0 / 72.0);
+        return if (std.math.isFinite(px)) px else null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "pc")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        const px = v * 16.0;
+        return if (std.math.isFinite(px)) px else null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "in")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        const px = v * 96.0;
+        return if (std.math.isFinite(px)) px else null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "cm")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        const px = v * (96.0 / 2.54);
+        return if (std.math.isFinite(px)) px else null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "mm")) {
+        const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch return null;
+        const px = v * (96.0 / 25.4);
+        return if (std.math.isFinite(px)) px else null;
     }
     const v = std.fmt.parseFloat(f32, s) catch return null;
     if (v == 0.0) return 0.0;
@@ -1071,7 +1458,7 @@ fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
             matchesAnyIgnoreCase(val, &.{ "auto", "none", "normal", "min-content", "max-content", "fit-content" }) or
             values.parseLength(val) != null;
     }
-    if (matchesAnyIgnoreCase(prop, &.{ "margin", "padding", "gap", "border-radius", "border-width" })) {
+    if (matchesAnyIgnoreCase(prop, &.{ "margin", "padding", "gap", "border-radius", "border-width", "inset" })) {
         return isCssWideKeyword(val) or isVarRef(val) or isMultiLengthValue(val);
     }
     if (matchesAnyIgnoreCase(prop, &.{ "opacity", "z-index", "flex-grow", "flex-shrink", "order", "line-height" })) {

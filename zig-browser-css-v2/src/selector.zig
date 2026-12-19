@@ -30,13 +30,21 @@ pub const NthExpr = struct {
     b: i32,
 
     pub fn matches(self: NthExpr, index_1based: usize) bool {
-        const idx: i32 = @intCast(index_1based);
-        if (self.a == 0) return idx == self.b;
-        const diff = idx - self.b;
-        if (@rem(diff, self.a) != 0) return false;
-        const n = @divExact(diff, self.a);
+        if (index_1based == 0) return false;
+        const idx: i64 = std.math.cast(i64, index_1based) orelse return false;
+        const a64: i64 = self.a;
+        const b64: i64 = self.b;
+        if (a64 == 0) return idx == b64;
+        const diff = idx - b64;
+        if (@rem(diff, a64) != 0) return false;
+        const n = @divExact(diff, a64);
         return n >= 0;
     }
+};
+
+pub const NthOfSelector = struct {
+    expr: NthExpr,
+    selectors: []const ComplexSelector,
 };
 
 pub const Specificity = struct {
@@ -46,9 +54,9 @@ pub const Specificity = struct {
 
     pub fn add(self: Specificity, other: Specificity) Specificity {
         return .{
-            .a = self.a + other.a,
-            .b = self.b + other.b,
-            .c = self.c + other.c,
+            .a = self.a +| other.a,
+            .b = self.b +| other.b,
+            .c = self.c +| other.c,
         };
     }
 
@@ -67,8 +75,17 @@ pub const PseudoClass = union(enum) {
     root,
     first_child,
     last_child,
+    only_child,
+    first_of_type,
+    last_of_type,
+    only_of_type,
     nth_child: NthExpr,
-    not_selector: []const CompoundSelector,
+    nth_last_child: NthExpr,
+    nth_of_type: NthExpr,
+    nth_last_of_type: NthExpr,
+    nth_child_of: NthOfSelector,
+    nth_last_child_of: NthOfSelector,
+    not_selector: []const ComplexSelector,
     is_selector: []const ComplexSelector,
     where_selector: []const ComplexSelector,
     hover,
@@ -93,7 +110,7 @@ pub const CompoundSelector = struct {
         };
         for (self.pseudos) |p| {
             switch (p) {
-                .not_selector => |args| {
+                .not_selector, .is_selector => |args| {
                     var best = Specificity{};
                     for (args) |arg| {
                         const cs = arg.specificity();
@@ -101,16 +118,17 @@ pub const CompoundSelector = struct {
                     }
                     s = s.add(best);
                 },
-                .is_selector => |args| {
+                .nth_child_of, .nth_last_child_of => |nth_of| {
+                    s.b +|= 1;
                     var best = Specificity{};
-                    for (args) |arg| {
+                    for (nth_of.selectors) |arg| {
                         const cs = arg.specificity();
                         if (cs.order(best) == .gt) best = cs;
                     }
                     s = s.add(best);
                 },
                 .where_selector => {},
-                else => s.b += 1,
+                else => s.b +|= 1,
             }
         }
         return s;
@@ -162,6 +180,8 @@ pub const SelectorError = error{
     NestingLimitExceeded,
     OutOfMemory,
 };
+
+const max_match_depth: u8 = 32;
 
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
     return parseSelectorAtDepth(allocator, raw, 0, max_not_depth);
@@ -371,34 +391,43 @@ fn parsePseudoClass(
     if (std.ascii.eqlIgnoreCase(name, "root")) return .root;
     if (std.ascii.eqlIgnoreCase(name, "first-child")) return .first_child;
     if (std.ascii.eqlIgnoreCase(name, "last-child")) return .last_child;
+    if (std.ascii.eqlIgnoreCase(name, "only-child")) return .only_child;
+    if (std.ascii.eqlIgnoreCase(name, "first-of-type")) return .first_of_type;
+    if (std.ascii.eqlIgnoreCase(name, "last-of-type")) return .last_of_type;
+    if (std.ascii.eqlIgnoreCase(name, "only-of-type")) return .only_of_type;
     if (std.ascii.eqlIgnoreCase(name, "hover")) return .hover;
     if (std.ascii.eqlIgnoreCase(name, "focus")) return .focus;
     if (std.ascii.eqlIgnoreCase(name, "disabled")) return .disabled;
     if (std.ascii.eqlIgnoreCase(name, "checked")) return .checked;
 
-    if (std.ascii.eqlIgnoreCase(name, "nth-child")) {
+    if (std.ascii.eqlIgnoreCase(name, "nth-child") or std.ascii.eqlIgnoreCase(name, "nth-last-child")) {
+        const is_last = std.ascii.eqlIgnoreCase(name, "nth-last-child");
+        const inner = try readParenContent(s, i);
+        if (splitNthOf(inner)) |split| {
+            if (depth >= max_not_depth) return error.NestingLimitExceeded;
+            const expr = parseNthExpr(split.anb) orelse return error.InvalidSelector;
+            const of_sels = try parseStrictSelectorList(allocator, split.of_selector, depth + 1, max_not_depth);
+            return if (is_last)
+                .{ .nth_last_child_of = .{ .expr = expr, .selectors = of_sels } }
+            else
+                .{ .nth_child_of = .{ .expr = expr, .selectors = of_sels } };
+        }
+        const expr = parseNthExpr(inner) orelse return error.InvalidSelector;
+        return if (is_last) .{ .nth_last_child = expr } else .{ .nth_child = expr };
+    }
+
+    if (std.ascii.eqlIgnoreCase(name, "nth-of-type") or std.ascii.eqlIgnoreCase(name, "nth-last-of-type")) {
+        const is_last = std.ascii.eqlIgnoreCase(name, "nth-last-of-type");
         const inner = try readParenContent(s, i);
         const expr = parseNthExpr(inner) orelse return error.InvalidSelector;
-        return .{ .nth_child = expr };
+        return if (is_last) .{ .nth_last_of_type = expr } else .{ .nth_of_type = expr };
     }
 
     if (std.ascii.eqlIgnoreCase(name, "not")) {
         if (depth >= max_not_depth) return error.NestingLimitExceeded;
         const inner = try readParenContent(s, i);
-        var args: std.ArrayList(CompoundSelector) = .empty;
-        errdefer args.deinit(allocator);
-
-        var j: usize = 0;
-        while (j < inner.len) {
-            _ = skipWs(inner, &j);
-            if (j >= inner.len) break;
-            const c = try parseCompound(allocator, inner, &j, depth + 1, max_not_depth);
-            try args.append(allocator, c);
-            _ = skipWs(inner, &j);
-            if (j < inner.len and inner[j] == ',') j += 1;
-        }
-        if (args.items.len == 0) return error.InvalidSelector;
-        return .{ .not_selector = try args.toOwnedSlice(allocator) };
+        const args = try parseStrictSelectorList(allocator, inner, depth + 1, max_not_depth);
+        return .{ .not_selector = args };
     }
 
     if (std.ascii.eqlIgnoreCase(name, "is")) {
@@ -416,6 +445,127 @@ fn parsePseudoClass(
     }
 
     return error.InvalidSelector;
+}
+
+const NthOfSplit = struct {
+    anb: []const u8,
+    of_selector: []const u8,
+};
+
+fn splitNthOf(inner: []const u8) ?NthOfSplit {
+    var paren_depth: usize = 0;
+    var bracket_depth: usize = 0;
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < inner.len) : (i += 1) {
+        const c = inner[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < inner.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+            continue;
+        }
+        if (c == '(') {
+            paren_depth += 1;
+            continue;
+        }
+        if (c == ')' and paren_depth > 0) {
+            paren_depth -= 1;
+            continue;
+        }
+        if (c == '[') {
+            bracket_depth += 1;
+            continue;
+        }
+        if (c == ']' and bracket_depth > 0) {
+            bracket_depth -= 1;
+            continue;
+        }
+        if (paren_depth == 0 and bracket_depth == 0 and i > 0 and parser.isWhitespace(inner[i - 1])) {
+            if (i + 2 < inner.len and
+                (inner[i] == 'o' or inner[i] == 'O') and
+                (inner[i + 1] == 'f' or inner[i + 1] == 'F') and
+                parser.isWhitespace(inner[i + 2]))
+            {
+                return .{
+                    .anb = parser.trimCss(inner[0..i]),
+                    .of_selector = parser.trimCss(inner[i + 2 ..]),
+                };
+            }
+        }
+    }
+    return null;
+}
+
+fn parseStrictSelectorList(
+    allocator: std.mem.Allocator,
+    inner: []const u8,
+    depth: u8,
+    max_not_depth: u8,
+) SelectorError![]const ComplexSelector {
+    const trimmed = parser.trimCss(inner);
+    if (trimmed.len == 0) return error.InvalidSelector;
+
+    var args: std.ArrayList(ComplexSelector) = .empty;
+    errdefer args.deinit(allocator);
+
+    var pos: usize = 0;
+    var seg_start: usize = 0;
+    var paren_depth: usize = 0;
+    var bracket_depth: usize = 0;
+    var quote: u8 = 0;
+
+    while (pos <= trimmed.len) : (pos += 1) {
+        const at_end = (pos == trimmed.len);
+        if (!at_end) {
+            const c = trimmed[pos];
+            if (quote != 0) {
+                if (c == '\\' and pos + 1 < trimmed.len) {
+                    pos += 1;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                paren_depth += 1;
+                continue;
+            }
+            if (c == ')' and paren_depth > 0) {
+                paren_depth -= 1;
+                continue;
+            }
+            if (c == '[') {
+                bracket_depth += 1;
+                continue;
+            }
+            if (c == ']' and bracket_depth > 0) {
+                bracket_depth -= 1;
+                continue;
+            }
+            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
+        }
+
+        const item = parser.trimCss(trimmed[seg_start..pos]);
+        seg_start = pos + 1;
+        if (item.len == 0) return error.InvalidSelector;
+
+        const parsed = try parseSelectorAtDepth(allocator, item, depth, max_not_depth);
+        try args.append(allocator, parsed);
+    }
+
+    if (args.items.len == 0) return error.InvalidSelector;
+    return args.toOwnedSlice(allocator);
 }
 
 fn parseForgivingSelectorList(
@@ -520,41 +670,72 @@ pub fn parseNthExpr(raw: []const u8) ?NthExpr {
 
     const n_idx_opt = std.mem.indexOfAny(u8, s, "nN");
     if (n_idx_opt == null) {
+        // Pure integer B (optional leading +/- followed by ASCII digits only).
+        var j: usize = 0;
+        if (s[j] == '+' or s[j] == '-') j += 1;
+        if (j >= s.len) return null;
+        for (s[j..]) |c| {
+            if (!std.ascii.isDigit(c)) return null;
+        }
         const b = std.fmt.parseInt(i32, s, 10) catch return null;
         return .{ .a = 0, .b = b };
     }
 
     const n_idx = n_idx_opt.?;
-    const a_str = parser.trimCss(s[0..n_idx]);
+    // Per CSS Syntax Level 3 An+B, no whitespace is allowed between A and 'n'.
+    const a_str = s[0..n_idx];
     const a: i32 = if (a_str.len == 0 or std.mem.eql(u8, a_str, "+"))
         1
     else if (std.mem.eql(u8, a_str, "-"))
         -1
-    else
-        std.fmt.parseInt(i32, a_str, 10) catch return null;
+    else blk: {
+        var j: usize = 0;
+        if (a_str[j] == '+' or a_str[j] == '-') j += 1;
+        if (j >= a_str.len) return null;
+        for (a_str[j..]) |c| {
+            if (!std.ascii.isDigit(c)) return null;
+        }
+        break :blk std.fmt.parseInt(i32, a_str, 10) catch return null;
+    };
 
     const rest = parser.trimCss(s[n_idx + 1 ..]);
     if (rest.len == 0) return .{ .a = a, .b = 0 };
 
-    var b_str_buf: [32]u8 = undefined;
-    var blen: usize = 0;
-    for (rest) |c| {
-        if (parser.isWhitespace(c)) continue;
-        if (blen >= b_str_buf.len) return null;
-        b_str_buf[blen] = c;
-        blen += 1;
+    // Must begin with '+' or '-' followed by optional whitespace and unsigned digits.
+    const sign_char = rest[0];
+    if (sign_char != '+' and sign_char != '-') return null;
+    const digits = parser.trimCss(rest[1..]);
+    if (digits.len == 0) return null;
+    for (digits) |c| {
+        if (!std.ascii.isDigit(c)) return null;
     }
-    const b = std.fmt.parseInt(i32, b_str_buf[0..blen], 10) catch return null;
+
+    var b_buf: [16]u8 = undefined;
+    if (1 + digits.len > b_buf.len) return null;
+    b_buf[0] = sign_char;
+    @memcpy(b_buf[1 .. 1 + digits.len], digits);
+    const b = std.fmt.parseInt(i32, b_buf[0 .. 1 + digits.len], 10) catch return null;
     return .{ .a = a, .b = b };
 }
 
 pub fn matches(sel: ComplexSelector, elements: []const Element, index: usize) bool {
-    if (sel.parts.len == 0 or index >= elements.len) return false;
-    return matchFrom(sel.parts, sel.parts.len - 1, elements, index);
+    return matchesDepth(sel, elements, index, 0);
 }
 
-fn matchFrom(parts: []const SelectorPart, part_idx: usize, elements: []const Element, elem_idx: usize) bool {
-    if (!matchesCompound(parts[part_idx].compound, elements, elem_idx)) return false;
+fn matchesDepth(sel: ComplexSelector, elements: []const Element, index: usize, depth: u8) bool {
+    if (depth >= max_match_depth or sel.parts.len == 0 or index >= elements.len) return false;
+    return matchFrom(sel.parts, sel.parts.len - 1, elements, index, depth);
+}
+
+fn matchFrom(
+    parts: []const SelectorPart,
+    part_idx: usize,
+    elements: []const Element,
+    elem_idx: usize,
+    depth: u8,
+) bool {
+    if (elem_idx >= elements.len) return false;
+    if (!matchesCompoundDepth(parts[part_idx].compound, elements, elem_idx, depth)) return false;
     if (part_idx == 0) return true;
 
     const comb = parts[part_idx - 1].combinator_after orelse return false;
@@ -563,28 +744,30 @@ fn matchFrom(parts: []const SelectorPart, part_idx: usize, elements: []const Ele
     switch (comb) {
         .child => {
             const p = elem.parent orelse return false;
-            return matchFrom(parts, part_idx - 1, elements, p);
+            if (p >= elements.len) return false;
+            return matchFrom(parts, part_idx - 1, elements, p, depth);
         },
         .descendant => {
             var cur = elem.parent;
             var steps: usize = 0;
             while (cur) |p| : (steps += 1) {
-                if (steps >= elements.len) return false;
-                if (matchFrom(parts, part_idx - 1, elements, p)) return true;
+                if (steps >= elements.len or p >= elements.len) return false;
+                if (matchFrom(parts, part_idx - 1, elements, p, depth)) return true;
                 cur = elements[p].parent;
             }
             return false;
         },
         .adjacent_sibling => {
             const prev = elem.prev_sibling orelse return false;
-            return matchFrom(parts, part_idx - 1, elements, prev);
+            if (prev >= elements.len) return false;
+            return matchFrom(parts, part_idx - 1, elements, prev, depth);
         },
         .general_sibling => {
             var cur = elem.prev_sibling;
             var steps: usize = 0;
             while (cur) |prev| : (steps += 1) {
-                if (steps >= elements.len) return false;
-                if (matchFrom(parts, part_idx - 1, elements, prev)) return true;
+                if (steps >= elements.len or prev >= elements.len) return false;
+                if (matchFrom(parts, part_idx - 1, elements, prev, depth)) return true;
                 cur = elements[prev].prev_sibling;
             }
             return false;
@@ -593,6 +776,11 @@ fn matchFrom(parts: []const SelectorPart, part_idx: usize, elements: []const Ele
 }
 
 pub fn matchesCompound(comp: CompoundSelector, elements: []const Element, elem_idx: usize) bool {
+    return matchesCompoundDepth(comp, elements, elem_idx, 0);
+}
+
+fn matchesCompoundDepth(comp: CompoundSelector, elements: []const Element, elem_idx: usize, depth: u8) bool {
+    if (depth >= max_match_depth or elem_idx >= elements.len) return false;
     const elem = elements[elem_idx];
 
     if (comp.tag) |t| {
@@ -620,7 +808,7 @@ pub fn matchesCompound(comp: CompoundSelector, elements: []const Element, elem_i
     }
 
     for (comp.pseudos) |pseudo| {
-        if (!matchesPseudo(pseudo, elements, elem_idx)) return false;
+        if (!matchesPseudo(pseudo, elements, elem_idx, depth)) return false;
     }
 
     return true;
@@ -671,35 +859,83 @@ fn matchesAttr(matcher: AttrMatcher, attrs: []const Attribute) bool {
     };
 }
 
-fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize) bool {
+fn matchesAnySelector(sels: []const ComplexSelector, elements: []const Element, idx: usize, depth: u8) bool {
+    for (sels) |sel| {
+        if (matchesDepth(sel, elements, idx, depth + 1)) return true;
+    }
+    return false;
+}
+
+fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
+    const elem = elements[elem_idx];
+    var pos: usize = 1;
+    var cur = elem.prev_sibling;
+    var steps: usize = 0;
+    while (cur) |prev| : (steps += 1) {
+        if (steps >= elements.len or prev >= elements.len) break;
+        if (!same_tag_only or std.ascii.eqlIgnoreCase(elements[prev].tag, elem.tag)) {
+            pos += 1;
+        }
+        cur = elements[prev].prev_sibling;
+    }
+    return pos;
+}
+
+fn countNextSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
+    const elem = elements[elem_idx];
+    var pos: usize = 1;
+    var cur = elem.next_sibling;
+    var steps: usize = 0;
+    while (cur) |next| : (steps += 1) {
+        if (steps >= elements.len or next >= elements.len) break;
+        if (!same_tag_only or std.ascii.eqlIgnoreCase(elements[next].tag, elem.tag)) {
+            pos += 1;
+        }
+        cur = elements[next].next_sibling;
+    }
+    return pos;
+}
+
+fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize, depth: u8) bool {
     const elem = elements[elem_idx];
     return switch (pseudo) {
         .root => elem.parent == null,
         .first_child => elem.prev_sibling == null,
         .last_child => elem.next_sibling == null,
-        .nth_child => |expr| blk: {
+        .only_child => elem.prev_sibling == null and elem.next_sibling == null,
+        .first_of_type => countPrevSiblings(elements, elem_idx, true) == 1,
+        .last_of_type => countNextSiblings(elements, elem_idx, true) == 1,
+        .only_of_type => countPrevSiblings(elements, elem_idx, true) == 1 and countNextSiblings(elements, elem_idx, true) == 1,
+        .nth_child => |expr| expr.matches(countPrevSiblings(elements, elem_idx, false)),
+        .nth_last_child => |expr| expr.matches(countNextSiblings(elements, elem_idx, false)),
+        .nth_of_type => |expr| expr.matches(countPrevSiblings(elements, elem_idx, true)),
+        .nth_last_of_type => |expr| expr.matches(countNextSiblings(elements, elem_idx, true)),
+        .nth_child_of => |nth_of| blk: {
+            if (!matchesAnySelector(nth_of.selectors, elements, elem_idx, depth)) break :blk false;
             var pos: usize = 1;
             var cur = elem.prev_sibling;
             var steps: usize = 0;
             while (cur) |prev| : (steps += 1) {
-                if (steps >= elements.len) break;
-                pos += 1;
+                if (steps >= elements.len or prev >= elements.len) break;
+                if (matchesAnySelector(nth_of.selectors, elements, prev, depth)) pos += 1;
                 cur = elements[prev].prev_sibling;
             }
-            break :blk expr.matches(pos);
+            break :blk nth_of.expr.matches(pos);
         },
-        .not_selector => |args| blk: {
-            for (args) |arg| {
-                if (matchesCompound(arg, elements, elem_idx)) break :blk false;
+        .nth_last_child_of => |nth_of| blk: {
+            if (!matchesAnySelector(nth_of.selectors, elements, elem_idx, depth)) break :blk false;
+            var pos: usize = 1;
+            var cur = elem.next_sibling;
+            var steps: usize = 0;
+            while (cur) |next| : (steps += 1) {
+                if (steps >= elements.len or next >= elements.len) break;
+                if (matchesAnySelector(nth_of.selectors, elements, next, depth)) pos += 1;
+                cur = elements[next].next_sibling;
             }
-            break :blk true;
+            break :blk nth_of.expr.matches(pos);
         },
-        .is_selector, .where_selector => |args| blk: {
-            for (args) |arg| {
-                if (matches(arg, elements, elem_idx)) break :blk true;
-            }
-            break :blk false;
-        },
+        .not_selector => |args| !matchesAnySelector(args, elements, elem_idx, depth),
+        .is_selector, .where_selector => |args| matchesAnySelector(args, elements, elem_idx, depth),
         .hover => elem.state.hover,
         .focus => elem.state.focus,
         .disabled => elem.state.disabled,
