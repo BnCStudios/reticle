@@ -1,0 +1,215 @@
+//! WPT-style HTML5 Parsing & Tree Construction conformance suite.
+
+const std = @import("std");
+const html = @import("html_v2");
+const runner = @import("runner.zig");
+
+const TestCase = runner.TestCase;
+const expect = runner.expect;
+const expectEq = runner.expectEq;
+const expectStr = runner.expectStr;
+
+fn countTag(doc: *const html.Document, tag: []const u8) usize {
+    var n: usize = 0;
+    for (doc.nodes.items) |node| {
+        if (node.kind == .element and std.mem.eql(u8, node.tag, tag)) n += 1;
+    }
+    return n;
+}
+
+fn findFirstTag(doc: *const html.Document, tag: []const u8) ?html.tree.NodeId {
+    for (doc.nodes.items, 0..) |node, i| {
+        if (node.kind == .element and std.mem.eql(u8, node.tag, tag)) return @intCast(i);
+    }
+    return null;
+}
+
+fn childElementCount(doc: *const html.Document, parent_id: html.tree.NodeId) usize {
+    var n: usize = 0;
+    var cur = doc.nodes.items[parent_id].first_child;
+    while (cur != html.tree.none) : (cur = doc.nodes.items[cur].next_sibling) {
+        if (doc.nodes.items[cur].kind == .element) n += 1;
+    }
+    return n;
+}
+
+fn testImplicitHtmlHeadBody(allocator: std.mem.Allocator) !void {
+    var doc = try html.parse(allocator, "<title>Hi</title><p>Hello", .{});
+    defer doc.deinit();
+
+    try expect(doc.html_id != html.tree.none);
+    try expect(doc.head_id != html.tree.none);
+    try expect(doc.body_id != html.tree.none);
+    const title_id = findFirstTag(&doc, "title") orelse return error.MissingTitle;
+    try expectEq(html.tree.NodeId, doc.head_id, doc.nodes.items[title_id].parent);
+    const p_id = findFirstTag(&doc, "p") orelse return error.MissingParagraph;
+    try expectEq(html.tree.NodeId, doc.body_id, doc.nodes.items[p_id].parent);
+}
+
+fn testMalformedNestingPAutoClose(allocator: std.mem.Allocator) !void {
+    var doc = try html.parse(allocator, "<p>First<div>Block</div><p>Second<p>Third", .{});
+    defer doc.deinit();
+
+    try expectEq(usize, 3, countTag(&doc, "p"));
+    try expectEq(usize, 1, countTag(&doc, "div"));
+    const div_id = findFirstTag(&doc, "div").?;
+    // <div> must implicitly close the first <p> and sit directly under <body>.
+    try expectEq(html.tree.NodeId, doc.body_id, doc.nodes.items[div_id].parent);
+}
+
+fn testListAndTableAutoClose(allocator: std.mem.Allocator) !void {
+    var doc = try html.parse(allocator, "<ul><li>A<li>B<li>C</ul><table><tr><td>1<td>2<tr><td>3</table>", .{});
+    defer doc.deinit();
+
+    const ul_id = findFirstTag(&doc, "ul").?;
+    try expectEq(usize, 3, childElementCount(&doc, ul_id));
+    try expectEq(usize, 2, countTag(&doc, "tr"));
+    try expectEq(usize, 3, countTag(&doc, "td"));
+}
+
+fn testVoidElementsNeverPush(allocator: std.mem.Allocator) !void {
+    var doc = try html.parse(allocator, "<div><meta charset=utf-8><br><hr><img src=a.png><input type=text><p>After</p></div>", .{});
+    defer doc.deinit();
+
+    const div_id = findFirstTag(&doc, "div").?;
+    const br_id = findFirstTag(&doc, "br").?;
+    const p_id = findFirstTag(&doc, "p").?;
+    try expectEq(html.tree.NodeId, html.tree.none, doc.nodes.items[br_id].first_child);
+    try expectEq(html.tree.NodeId, div_id, doc.nodes.items[p_id].parent);
+}
+
+fn testTemplateElementParsing(allocator: std.mem.Allocator) !void {
+    var doc = try html.parse(allocator, "<body><template id=\"tpl\"><div class=\"card\"><span>Item</span></div></template><p>Live</p></body>", .{});
+    defer doc.deinit();
+
+    const tpl_id = findFirstTag(&doc, "template") orelse return error.MissingTemplate;
+    const div_id = findFirstTag(&doc, "div") orelse return error.MissingDiv;
+    try expectEq(html.tree.NodeId, tpl_id, doc.nodes.items[div_id].parent);
+    const p_id = findFirstTag(&doc, "p") orelse return error.MissingP;
+    try expectEq(html.tree.NodeId, doc.body_id, doc.nodes.items[p_id].parent);
+}
+
+fn testForeignContentSvgAndMath(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<div>
+        \\  <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><rect x="1" y="1" width="4" height="4"/></svg>
+        \\  <math><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow></math>
+        \\</div>
+    ;
+    var doc = try html.parse(allocator, src, .{});
+    defer doc.deinit();
+
+    const svg_id = findFirstTag(&doc, "svg") orelse return error.MissingSvg;
+    const circle_id = findFirstTag(&doc, "circle") orelse return error.MissingCircle;
+    const rect_id = findFirstTag(&doc, "rect") orelse return error.MissingRect;
+    try expectEq(html.tree.NodeId, svg_id, doc.nodes.items[circle_id].parent);
+    try expectEq(html.tree.NodeId, svg_id, doc.nodes.items[rect_id].parent);
+
+    const math_id = findFirstTag(&doc, "math") orelse return error.MissingMath;
+    const mrow_id = findFirstTag(&doc, "mrow") orelse return error.MissingMrow;
+    try expectEq(html.tree.NodeId, math_id, doc.nodes.items[mrow_id].parent);
+}
+
+fn testHtml5Entities(allocator: std.mem.Allocator) !void {
+    const decoded = try html.entities.decodeAlloc(
+        allocator,
+        "&amp; &lt; &gt; &quot; &copy; &#65; &#x42; &#x20AC; &#128;",
+        false,
+        4096,
+    );
+    defer allocator.free(decoded);
+    // &#128; remaps via Windows-1252 to U+20AC (€).
+    try expectStr("& < > \" \u{00A9} A B \u{20AC} \u{20AC}", decoded);
+}
+
+fn testCommentsRawtextRcdataAndDuplicateAttrs(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!-- normal comment --><?bogus comment?>
+        \\<style>.a { content: "<b>not a tag</b>"; }</style>
+        \\<script>if (a < b && c > d) { const s = "</p>"; }</script>
+        \\<textarea><span>literal &amp; text</span></textarea>
+        \\<div ID="first" id="second" data-x=val></div>
+    ;
+    var doc = try html.parse(allocator, src, .{});
+    defer doc.deinit();
+
+    // Duplicate attribute first-wins + lowercased names.
+    const div_id = findFirstTag(&doc, "div").?;
+    const id_val = doc.getAttr(div_id, "id") orelse return error.MissingIdAttr;
+    try expectStr("first", id_val);
+
+    // Script RAWTEXT must not create a <p> element.
+    try expectEq(usize, 0, countTag(&doc, "p"));
+    // Textarea RCDATA must not create a <span> element, and should decode &amp;.
+    try expectEq(usize, 0, countTag(&doc, "span"));
+    const ta_id = findFirstTag(&doc, "textarea").?;
+    const ta_text = try doc.textContent(ta_id, allocator);
+    defer allocator.free(ta_text);
+    try expect(std.mem.indexOf(u8, ta_text, "literal & text") != null);
+}
+
+fn testAdoptionAgencyMisnestedFormatting(allocator: std.mem.Allocator) !void {
+    // HTML5 Adoption Agency Algorithm: `<b>1<i>2</b>3</i>` must reopen `<i>`
+    // outside `<b>` so `3` is still inside a cloned `<i>` element (2 `<i>` nodes).
+    var doc = try html.parse(allocator, "<p><b>1<i>2</b>3</i></p>", .{});
+    defer doc.deinit();
+
+    try expectEq(usize, 2, countTag(&doc, "i"));
+}
+
+pub const cases = [_]TestCase{
+    .{
+        .subsystem = .html5,
+        .id = "html5/implicit-structure",
+        .name = "Implicit html/head/body synthesis",
+        .run_fn = testImplicitHtmlHeadBody,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/malformed-p-autoclose",
+        .name = "Block element implicitly closes open <p>",
+        .run_fn = testMalformedNestingPAutoClose,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/list-table-autoclose",
+        .name = "Implicit <li>, <tr>, <td> auto-closing",
+        .run_fn = testListAndTableAutoClose,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/void-elements",
+        .name = "Void elements (<meta>, <br>, <hr>, <img>, <input>) never push onto open stack",
+        .run_fn = testVoidElementsNeverPush,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/template-element",
+        .name = "<template> preserves nested subtree without leaking siblings",
+        .run_fn = testTemplateElementParsing,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/foreign-content-svg-mathml",
+        .name = "Inline <svg> and <math> foreign content tree structure",
+        .run_fn = testForeignContentSvgAndMath,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/entities-decode",
+        .name = "Named, decimal, hex, and Windows-1252 remapped HTML5 entities",
+        .run_fn = testHtml5Entities,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/comments-rawtext-rcdata-attrs",
+        .name = "Comments, RAWTEXT, RCDATA, and first-wins duplicate attributes",
+        .run_fn = testCommentsRawtextRcdataAndDuplicateAttrs,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/adoption-agency-reopen",
+        .name = "Adoption agency clones misnested formatting elements (<b>1<i>2</b>3</i>)",
+        .run_fn = testAdoptionAgencyMisnestedFormatting,
+    },
+};

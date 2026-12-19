@@ -1,0 +1,189 @@
+const std = @import("std");
+
+fn createStackModules(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) struct {
+    html_v2: *std.Build.Module,
+    css_v2: *std.Build.Module,
+    font_v1: *std.Build.Module,
+    layout_v2: *std.Build.Module,
+    media_v1: *std.Build.Module,
+    net_v1: *std.Build.Module,
+    svg_v1: *std.Build.Module,
+    render_v2: *std.Build.Module,
+    js_v2: *std.Build.Module,
+    dom_runtime_v2: *std.Build.Module,
+} {
+    const html_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-html-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const css_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-css-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const font_v1 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-font-v1/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const layout_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-layout-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const media_v1 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-media-v1/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const net_v1 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-net-v1/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const svg_v1 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-svg-v1/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const render_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-render-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "html_v2", .module = html_v2 },
+            .{ .name = "css_v2", .module = css_v2 },
+            .{ .name = "font_v1", .module = font_v1 },
+            .{ .name = "layout_v2", .module = layout_v2 },
+            .{ .name = "media_v1", .module = media_v1 },
+            .{ .name = "svg_v1", .module = svg_v1 },
+        },
+    });
+    const js_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-js-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const dom_runtime_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-dom-runtime-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "html_v2", .module = html_v2 },
+            .{ .name = "css_v2", .module = css_v2 },
+            .{ .name = "net_v1", .module = net_v1 },
+        },
+    });
+
+    return .{
+        .html_v2 = html_v2,
+        .css_v2 = css_v2,
+        .font_v1 = font_v1,
+        .layout_v2 = layout_v2,
+        .media_v1 = media_v1,
+        .net_v1 = net_v1,
+        .svg_v1 = svg_v1,
+        .render_v2 = render_v2,
+        .js_v2 = js_v2,
+        .dom_runtime_v2 = dom_runtime_v2,
+    };
+}
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+
+    const stack = createStackModules(b, target, optimize);
+
+    const wpt_mod = b.addModule("zig_browser_wpt_v2", .{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "html_v2", .module = stack.html_v2 },
+            .{ .name = "css_v2", .module = stack.css_v2 },
+            .{ .name = "layout_v2", .module = stack.layout_v2 },
+            .{ .name = "svg_v1", .module = stack.svg_v1 },
+            .{ .name = "render_v2", .module = stack.render_v2 },
+            .{ .name = "js_v2", .module = stack.js_v2 },
+            .{ .name = "dom_runtime_v2", .module = stack.dom_runtime_v2 },
+        },
+    });
+
+    const exe_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "wpt_v2", .module = wpt_mod },
+        },
+    });
+
+    const exe = b.addExecutable(.{
+        .name = "zig-browser-wpt-v2",
+        .root_module = exe_mod,
+    });
+    b.installArtifact(exe);
+
+    const run_cmd = b.addRunArtifact(exe);
+    const json_out = b.option(bool, "json", "Output scorecard as JSON") orelse false;
+    if (json_out) {
+        run_cmd.addArg("--json");
+    }
+    const run_step = b.step("run", "Run the full conformance scorecard and benchmarks");
+    run_step.dependOn(&run_cmd.step);
+
+    const test_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "wpt_v2", .module = wpt_mod },
+        },
+    });
+
+    const tests = b.addTest(.{
+        .root_module = test_mod,
+    });
+    const run_tests = b.addRunArtifact(tests);
+    const test_step = b.step("test", "Run conformance, fixture, and benchmark tests");
+    test_step.dependOn(&run_tests.step);
+
+    const fmt_check = b.addFmt(.{
+        .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src") },
+        .check = true,
+    });
+    const fmt_step = b.step("fmt-check", "Check Zig source formatting");
+    fmt_step.dependOn(&fmt_check.step);
+
+    const fs_target = b.resolveTargetQuery(.{
+        .cpu_arch = .aarch64,
+        .os_tag = .freestanding,
+    });
+    const fs_stack = createStackModules(b, fs_target, .ReleaseSafe);
+    const fs_mod = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = fs_target,
+        .optimize = .ReleaseSafe,
+        .imports = &.{
+            .{ .name = "html_v2", .module = fs_stack.html_v2 },
+            .{ .name = "css_v2", .module = fs_stack.css_v2 },
+            .{ .name = "layout_v2", .module = fs_stack.layout_v2 },
+            .{ .name = "svg_v1", .module = fs_stack.svg_v1 },
+            .{ .name = "render_v2", .module = fs_stack.render_v2 },
+            .{ .name = "js_v2", .module = fs_stack.js_v2 },
+            .{ .name = "dom_runtime_v2", .module = fs_stack.dom_runtime_v2 },
+        },
+    });
+    const fs_obj = b.addObject(.{
+        .name = "zig_browser_wpt_v2_freestanding",
+        .root_module = fs_mod,
+    });
+    const fs_step = b.step("freestanding", "Verify aarch64-freestanding ReleaseSafe compilation");
+    fs_step.dependOn(&fs_obj.step);
+}

@@ -1,0 +1,13 @@
+.{
+    .name = .zig_browser_wpt_v2,
+    .version = "0.1.0",
+    .fingerprint = 0x6750d0851d36c414,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "src",
+    },
+}
