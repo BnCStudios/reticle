@@ -14,7 +14,7 @@ test "all conformance suites pass with zero unexpected failures or xpass" {
     var report = try wpt.runAllSuites(allocator);
     defer report.deinit();
 
-    try std.testing.expect(report.totals.pass >= 100);
+    try std.testing.expect(report.totals.pass >= 125);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xfail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.fail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xpass);
@@ -94,6 +94,7 @@ fn oomReportAndSuiteWorkload(allocator: std.mem.Allocator) anyerror!void {
     const sample_cases = [_]wpt.TestCase{
         wpt.suite_html.cases[0],
         wpt.suite_css.cases[0],
+        wpt.suite_css.cases[17],
         wpt.suite_layout.cases[0],
         wpt.suite_js.cases[14],
         wpt.suite_js.cases[25],

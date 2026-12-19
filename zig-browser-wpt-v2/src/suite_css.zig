@@ -398,6 +398,312 @@ fn testVarNestedFallbackAndCycleGuard(allocator: std.mem.Allocator) !void {
     try expect(div_style.get("background-color") != null);
 }
 
+fn testNthChildOfSelectorAndSpecificity(allocator: std.mem.Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const elems = [_]css.Element{
+        .{ .tag = "ul", .parent = null },
+        .{ .tag = "li", .parent = 0, .prev_sibling = null, .next_sibling = 2, .classes = &.{"item"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 1, .next_sibling = 3, .classes = &.{ "item", "hi" } },
+        .{ .tag = "span", .parent = 0, .prev_sibling = 2, .next_sibling = 4, .classes = &.{"hi"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 3, .next_sibling = 5, .classes = &.{"item"} },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 4, .next_sibling = 6, .classes = &.{ "item", "hi" } },
+        .{ .tag = "p", .parent = 0, .prev_sibling = 5, .next_sibling = null },
+    };
+
+    // Negative An+B (-n+3 matches positions 1, 2, 3)
+    const first_three = try css.selector.parseSelector(aa, ":nth-child(-n+3)", 4);
+    try expect(css.selector.matches(first_three, &elems, 1));
+    try expect(css.selector.matches(first_three, &elems, 3));
+    try expect(!css.selector.matches(first_three, &elems, 4));
+
+    // :nth-child(2n+1 of .hi): matching .hi children are indices 2 (#1), 3 (#2), 5 (#3) -> odd matches 2 and 5
+    const nth_of = try css.selector.parseSelector(aa, ":nth-child(2n+1 of .hi)", 4);
+    try expect(!css.selector.matches(nth_of, &elems, 1));
+    try expect(css.selector.matches(nth_of, &elems, 2));
+    try expect(!css.selector.matches(nth_of, &elems, 3));
+    try expect(css.selector.matches(nth_of, &elems, 5));
+    try expect(nth_of.specificity().eql(.{ .a = 0, .b = 2, .c = 0 }));
+
+    // :nth-last-child(1 of li.hi): last li.hi is index 5, specificity = (0, 2, 1)
+    const nth_last_of = try css.selector.parseSelector(aa, ":nth-last-child(1 of li.hi)", 4);
+    try expect(!css.selector.matches(nth_last_of, &elems, 2));
+    try expect(css.selector.matches(nth_last_of, &elems, 5));
+    try expect(nth_last_of.specificity().eql(.{ .a = 0, .b = 2, .c = 1 }));
+}
+
+fn testOfTypeAndOnlyChildPseudos(allocator: std.mem.Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const elems = [_]css.Element{
+        .{ .tag = "section", .parent = null },
+        .{ .tag = "li", .parent = 0, .prev_sibling = null, .next_sibling = 2 },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 1, .next_sibling = 3 },
+        .{ .tag = "span", .parent = 0, .prev_sibling = 2, .next_sibling = 4 },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 3, .next_sibling = 5 },
+        .{ .tag = "li", .parent = 0, .prev_sibling = 4, .next_sibling = null },
+        .{ .tag = "div", .parent = null },
+        .{ .tag = "em", .parent = 6, .prev_sibling = null, .next_sibling = null },
+    };
+
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "li:first-of-type", 4), &elems, 1));
+    try expect(!css.selector.matches(try css.selector.parseSelector(aa, "li:first-of-type", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "li:last-of-type", 4), &elems, 5));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "li:nth-of-type(even)", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "li:nth-of-type(even)", 4), &elems, 5));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "li:nth-last-of-type(2)", 4), &elems, 4));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "span:only-of-type", 4), &elems, 3));
+    try expect(!css.selector.matches(try css.selector.parseSelector(aa, "span:only-child", 4), &elems, 3));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "em:only-child", 4), &elems, 7));
+}
+
+fn testComplexNotSelectorAndStrictness(allocator: std.mem.Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const elems = [_]css.Element{
+        .{ .tag = "nav", .parent = null },
+        .{ .tag = "a", .parent = 0, .classes = &.{"primary"} },
+        .{ .tag = "main", .parent = null },
+        .{ .tag = "a", .parent = 2, .classes = &.{"secondary"} },
+    };
+
+    const not_nav_a = try css.selector.parseSelector(aa, "a:not(nav > a)", 4);
+    try expect(!css.selector.matches(not_nav_a, &elems, 1));
+    try expect(css.selector.matches(not_nav_a, &elems, 3));
+    try expect(not_nav_a.specificity().eql(.{ .a = 0, .b = 0, .c = 3 }));
+
+    // Strict :not() must reject invalid selector list arguments.
+    try expect(if (css.selector.parseSelector(aa, "a:not(.ok, :bogus-pseudo)", 4)) |_| false else |err| err == error.InvalidSelector);
+    try expect(if (css.selector.parseSelector(aa, "a:not()", 4)) |_| false else |err| err == error.InvalidSelector);
+}
+
+fn testForgivingIsWhereComplexAndDepth(allocator: std.mem.Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const elems = [_]css.Element{
+        .{ .tag = "nav", .parent = null },
+        .{ .tag = "a", .id = "cta", .parent = 0, .classes = &.{"primary"} },
+    };
+
+    const is_forgiving = try css.selector.parseSelector(aa, ":is(:unknown-pseudo, nav > a.primary)", 4);
+    try expect(css.selector.matches(is_forgiving, &elems, 1));
+    try expect(is_forgiving.specificity().eql(.{ .a = 0, .b = 1, .c = 2 }));
+
+    const where_zero = try css.selector.parseSelector(aa, ":where(#cta, nav > a.primary, :unknown-pseudo)", 4);
+    try expect(css.selector.matches(where_zero, &elems, 1));
+    try expect(where_zero.specificity().eql(.{ .a = 0, .b = 0, .c = 0 }));
+
+    // Recursion depth limit is strictly enforced.
+    try expect(if (css.selector.parseSelector(aa, ":is(:not(:where(:is(div))))", 3)) |_| false else |err| err == error.NestingLimitExceeded);
+}
+
+fn testMediaRangeSyntaxSingleAndDouble(allocator: std.mem.Allocator) !void {
+    const src =
+        \\.box { display: block; color: black; margin-top: 0px; }
+        \\@media (width >= 768px) { .box { display: flex; } }
+        \\@media (400px <= width <= 1024px) { .box { color: blue; } }
+        \\@media (min-height: 600px) and (max-height: 900px) { .box { margin-top: 12px; } }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"box"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var mid = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{
+        .viewport_width = 800,
+        .viewport_height = 750,
+    }, .{});
+    defer mid.deinit();
+    try expectStr("flex", mid.get("display") orelse return error.MissingDisplay);
+    try expectStr("blue", mid.get("color") orelse return error.MissingColor);
+    try expectStr("12px", mid.get("margin-top") orelse return error.MissingMarginTop);
+
+    var wide = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{
+        .viewport_width = 1280,
+        .viewport_height = 950,
+    }, .{});
+    defer wide.deinit();
+    try expectStr("flex", wide.get("display") orelse return error.MissingDisplay);
+    try expectStr("black", wide.get("color") orelse return error.MissingColor);
+    try expectStr("0px", wide.get("margin-top") orelse return error.MissingMarginTop);
+}
+
+fn testMediaPrefersColorSchemeAndReducedMotion(allocator: std.mem.Allocator) !void {
+    const src =
+        \\.card { background-color: white; animation: spin 1s; transition: none; }
+        \\@media (prefers-color-scheme: dark) { .card { background-color: #111111; } }
+        \\@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+        \\@media not (prefers-reduced-motion: reduce) { .card { transition: opacity 0.2s; } }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"card"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var dark_reduced = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{
+        .color_scheme = .dark,
+        .reduced_motion = .reduce,
+    }, .{});
+    defer dark_reduced.deinit();
+    try expectStr("#111111", dark_reduced.get("background-color") orelse return error.MissingBg);
+    try expectStr("none", dark_reduced.get("animation") orelse return error.MissingAnimation);
+    try expectStr("none", dark_reduced.get("transition") orelse return error.MissingTransition);
+
+    var light_normal = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{
+        .color_scheme = .light,
+        .reduced_motion = .no_preference,
+    }, .{});
+    defer light_normal.deinit();
+    try expectStr("white", light_normal.get("background-color") orelse return error.MissingBg);
+    try expectStr("spin 1s", light_normal.get("animation") orelse return error.MissingAnimation);
+    try expectStr("opacity 0.2s", light_normal.get("transition") orelse return error.MissingTransition);
+}
+
+fn testMediaOrientationAndBooleanCombinators(allocator: std.mem.Allocator) !void {
+    const src =
+        \\.view { padding-top: 8px; border-color: gray; max-width: 800px; }
+        \\@media (orientation: portrait) { .view { padding-top: 4px; } }
+        \\@media (width < 500px), (orientation: landscape) { .view { border-color: gold; } }
+        \\@media ((width > 1200px) or (height >= 1000px)) { .view { max-width: 1400px; } }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"view"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    // Portrait tall tablet (800x1024)
+    var portrait = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{
+        .viewport_width = 800,
+        .viewport_height = 1024,
+    }, .{});
+    defer portrait.deinit();
+    try expectStr("4px", portrait.get("padding-top") orelse return error.MissingPadding);
+    try expectStr("gray", portrait.get("border-color") orelse return error.MissingBorder);
+    try expectStr("1400px", portrait.get("max-width") orelse return error.MissingMaxWidth);
+
+    // Landscape desktop (1280x720)
+    var landscape = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{
+        .viewport_width = 1280,
+        .viewport_height = 720,
+    }, .{});
+    defer landscape.deinit();
+    try expectStr("8px", landscape.get("padding-top") orelse return error.MissingPadding);
+    try expectStr("gold", landscape.get("border-color") orelse return error.MissingBorder);
+    try expectStr("1400px", landscape.get("max-width") orelse return error.MissingMaxWidth);
+}
+
+fn testMediaMalformedFailClosed(allocator: std.mem.Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const bad_queries = [_][]const u8{
+        "(400px <= width >= 1024px)",
+        "(width == 800px)",
+        "(width >= NaNpx)",
+        "(unknown-feature: 10px)",
+        "bogus and (width >= 100px)",
+        "(width >= 100px",
+        "()",
+        "not",
+        "(width >= 100px) and",
+        "((((((((((((((((((width >= 1px))))))))))))))))))",
+    };
+    const ctx = css.MediaContext{ .viewport_width = 800, .viewport_height = 600 };
+    for (bad_queries) |q| {
+        const mq = try css.parser.parseMediaQuery(aa, q);
+        try expect(!mq.matches(ctx));
+    }
+}
+
+fn testShorthandInsetAndLonghandOverride(allocator: std.mem.Allocator) !void {
+    const src =
+        \\.overlay {
+        \\  inset: 10px 20px 30px;
+        \\  left: 44px;
+        \\}
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"overlay"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var st = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{}, .{});
+    defer st.deinit();
+
+    try expectStr("10px", st.get("top") orelse return error.MissingTop);
+    try expectStr("20px", st.get("right") orelse return error.MissingRight);
+    try expectStr("30px", st.get("bottom") orelse return error.MissingBottom);
+    try expectStr("44px", st.get("left") orelse return error.MissingLeft);
+    try expect(css.parser.evalSupportsCondition("(inset: 10px 20px)"));
+}
+
+fn testShorthandEllipticalBorderRadiusAndFlexInitial(allocator: std.mem.Allocator) !void {
+    const src =
+        \\.chip {
+        \\  border-radius: 8px 16px / 4px 12px;
+        \\  border-bottom-left-radius: 2px;
+        \\  flex: initial;
+        \\  flex-grow: 3;
+        \\  gap: 12px 24px;
+        \\  row-gap: 6px;
+        \\}
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{.{ .tag = "div", .classes = &.{"chip"} }};
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var st = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{}, .{});
+    defer st.deinit();
+
+    try expectStr("8px", st.get("border-top-left-radius") orelse return error.MissingRadius);
+    try expectStr("16px", st.get("border-top-right-radius") orelse return error.MissingRadius);
+    try expectStr("8px", st.get("border-bottom-right-radius") orelse return error.MissingRadius);
+    try expectStr("2px", st.get("border-bottom-left-radius") orelse return error.MissingRadius);
+    try expectStr("3", st.get("flex-grow") orelse return error.MissingFlex);
+    try expectStr("1", st.get("flex-shrink") orelse return error.MissingFlex);
+    try expectStr("auto", st.get("flex-basis") orelse return error.MissingFlex);
+    try expectStr("6px", st.get("row-gap") orelse return error.MissingGap);
+    try expectStr("24px", st.get("column-gap") orelse return error.MissingGap);
+}
+
+fn testAbsoluteUnitsAndCalcHardening(_: std.mem.Allocator) !void {
+    const lctx = css.LengthContext{
+        .em_px = 16,
+        .rem_px = 16,
+        .viewport_width = 800,
+        .viewport_height = 600,
+        .percent_base = 200,
+    };
+
+    try expectApprox(96.0, (css.values.parseLength("1in") orelse return error.InvalidLen).toPx(lctx), 0.01);
+    try expectApprox(32.0, (css.values.parseLength("2pc") orelse return error.InvalidLen).toPx(lctx), 0.01);
+    try expectApprox(96.0 / 2.54, (css.values.parseLength("1cm") orelse return error.InvalidLen).toPx(lctx), 0.05);
+    try expectApprox(96.0 / 25.4, (css.values.parseLength("1mm") orelse return error.InvalidLen).toPx(lctx), 0.05);
+    try expectApprox(80.0, (css.values.parseLength("calc(1in - 16px)") orelse return error.InvalidLen).toPx(lctx), 0.01);
+    try expectApprox(100.0 + 96.0 / 2.54, (css.values.parseLength("calc(50% + 1cm)") orelse return error.InvalidLen).toPx(lctx), 0.05);
+    try expectApprox(0.0, (css.values.parseLength("calc(0px + 0%)") orelse return error.InvalidLen).toPx(lctx), 0.01);
+
+    // Invalid / overflow / unitless addition in calc() must fail closed.
+    try expect(css.values.parseLength("calc(0 + 10px)") == null);
+    try expect(css.values.parseLength("calc(1e38px * 10)") == null);
+    try expect(css.values.parseLength("calc(10px / (2 - 2))") == null);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .css,
@@ -500,5 +806,71 @@ pub const cases = [_]TestCase{
         .id = "css/var-nested-fallback-and-cycle-guard",
         .name = "Chained var() nested fallbacks and cyclic custom property termination",
         .run_fn = testVarNestedFallbackAndCycleGuard,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/nth-child-of-selector-and-specificity",
+        .name = "Selectors L4 :nth-child / :nth-last-child(An+B of S), negative step, and specificity",
+        .run_fn = testNthChildOfSelectorAndSpecificity,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/of-type-and-only-child-pseudos",
+        .name = "Structural :first-of-type, :last-of-type, :nth-of-type, :only-of-type, and :only-child",
+        .run_fn = testOfTypeAndOnlyChildPseudos,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/complex-not-selector-and-strictness",
+        .name = "Complex selector inside :not(), specificity accumulation, and strict error rejection",
+        .run_fn = testComplexNotSelectorAndStrictness,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/forgiving-is-where-complex-and-depth",
+        .name = "Forgiving complex :is()/:where() lists, zero specificity, and depth bounds",
+        .run_fn = testForgivingIsWhereComplexAndDepth,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/media-range-syntax-single-and-double",
+        .name = "@media L4 single/double range syntax (width >=, 400px <= width <= 1024px) and height",
+        .run_fn = testMediaRangeSyntaxSingleAndDouble,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/media-prefers-color-scheme-and-reduced-motion",
+        .name = "@media prefers-color-scheme and prefers-reduced-motion (including negation)",
+        .run_fn = testMediaPrefersColorSchemeAndReducedMotion,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/media-orientation-and-boolean-combinators",
+        .name = "@media orientation (portrait/landscape) with parenthesized or/comma boolean logic",
+        .run_fn = testMediaOrientationAndBooleanCombinators,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/media-malformed-fail-closed",
+        .name = "Malformed, unknown, and deeply nested @media queries fail closed without panic",
+        .run_fn = testMediaMalformedFailClosed,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/shorthand-inset-and-longhand-override",
+        .name = "CSS inset 1-4 value shorthand expansion, longhand override, and @supports check",
+        .run_fn = testShorthandInsetAndLonghandOverride,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/shorthand-elliptical-border-radius-and-flex-initial",
+        .name = "Elliptical border-radius (/), flex: initial, and gap longhand cascade overrides",
+        .run_fn = testShorthandEllipticalBorderRadiusAndFlexInitial,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/absolute-units-and-calc-hardening",
+        .name = "Absolute CSS units (in, pc, cm, mm) in calc() and overflow/div-by-zero rejection",
+        .run_fn = testAbsoluteUnitsAndCalcHardening,
     },
 };

@@ -330,6 +330,360 @@ fn testSvgPaintDeterminismAndHitTest(allocator: std.mem.Allocator) !void {
     try expect(hit != null);
 }
 
+fn testBoxShadowOuterSpreadAndCutout(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #card {
+        \\    margin-top: 20px; margin-left: 20px; width: 40px; height: 40px;
+        \\    background-color: rgba(0, 128, 255, 0.5);
+        \\    border-radius: 8px;
+        \\    box-shadow: 10px 10px 0px 4px rgba(0, 0, 0, 0.5);
+        \\  }
+        \\</style></head><body><div id="card"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 100, .viewport_height = 100 });
+    defer page.deinit();
+
+    // Box interior (40, 40): 50% blue over white, NOT darkened by outer shadow cutout.
+    const inside = page.framebuffer.getPixel(40, 40);
+    try expect(inside.b > 245);
+    try expect(inside.r >= 120 and inside.r <= 136);
+
+    // Outer shadow spread region at (66, 66): 50% black over white -> ~128 neutral gray.
+    const sh = page.framebuffer.getPixel(66, 66);
+    try expect(sh.r >= 122 and sh.r <= 134);
+    try expectEq(u8, sh.r, sh.g);
+    try expectEq(u8, sh.g, sh.b);
+
+    // Far outside shadow at (5, 5): untouched white.
+    const far = page.framebuffer.getPixel(5, 5);
+    try expectEq(u8, 255, far.r);
+    try expectEq(u8, 255, far.g);
+    try expectEq(u8, 255, far.b);
+}
+
+fn testBoxShadowBlurFalloff(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #b {
+        \\    margin-top: 20px; margin-left: 20px; width: 40px; height: 40px;
+        \\    background-color: #ffffff;
+        \\    box-shadow: 0px 6px 12px 0px rgba(0, 0, 0, 0.9);
+        \\  }
+        \\</style></head><body><div id="b"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 100, .viewport_height = 100 });
+    defer page.deinit();
+
+    const near_px = page.framebuffer.getPixel(40, 62);
+    const mid_px = page.framebuffer.getPixel(40, 68);
+    const far_px = page.framebuffer.getPixel(40, 88);
+    try expect(near_px.r < 180);
+    try expect(near_px.r < mid_px.r);
+    try expect(mid_px.r < far_px.r);
+    try expectEq(u8, 255, far_px.r);
+}
+
+fn testBoxShadowInsetAndMultiStacking(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #box {
+        \\    margin-top: 10px; margin-left: 10px; width: 60px; height: 60px;
+        \\    background-color: #ffffff; border-radius: 10px;
+        \\    box-shadow: inset 8px 8px 4px 0px rgba(255, 0, 0, 0.8), 4px 4px 0px 0px #00ff00, 10px 10px 0px 0px #0000ff;
+        \\  }
+        \\</style></head><body><div id="box"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 100, .viewport_height = 100 });
+    defer page.deinit();
+
+    // Inset shadow near top-left inside box (22, 14) tints red.
+    const in_edge = page.framebuffer.getPixel(22, 14);
+    try expect(in_edge.r > 200 and in_edge.g < 180 and in_edge.b < 180);
+
+    // Center of box (45, 45) remains white.
+    const center = page.framebuffer.getPixel(45, 45);
+    try expectEq(u8, 255, center.r);
+    try expectEq(u8, 255, center.g);
+    try expectEq(u8, 255, center.b);
+
+    // Multi-shadow stacking: first outer shadow (#00ff00 at +4,+4) paints over second (#0000ff at +10,+10).
+    const first_layer = page.framebuffer.getPixel(72, 45);
+    try expectEq(u8, 0, first_layer.r);
+    try expectEq(u8, 255, first_layer.g);
+    try expectEq(u8, 0, first_layer.b);
+
+    // Beyond +4 but within +10: second outer shadow (#0000ff) is visible.
+    const second_layer = page.framebuffer.getPixel(77, 45);
+    try expectEq(u8, 0, second_layer.r);
+    try expectEq(u8, 0, second_layer.g);
+    try expectEq(u8, 255, second_layer.b);
+}
+
+fn testOpacityGroupCompositingOcclusion(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #group { position: relative; width: 60px; height: 60px; opacity: 0.5; }
+        \\  #red { position: absolute; top: 0px; left: 0px; width: 40px; height: 40px; background-color: #ff0000; }
+        \\  #blue { position: absolute; top: 10px; left: 10px; width: 40px; height: 40px; background-color: #0000ff; }
+        \\</style></head><body>
+        \\  <div id="group"><div id="red"></div><div id="blue"></div></div>
+        \\</body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Non-overlapping red region (5, 5): 50% red over white -> (255, ~128, ~128).
+    const red_only = page.framebuffer.getPixel(5, 5);
+    try expectEq(u8, 255, red_only.r);
+    try expect(red_only.g >= 125 and red_only.g <= 130);
+    try expect(red_only.b >= 125 and red_only.b <= 130);
+
+    // Overlapping region (20, 20): opaque blue occludes red inside offscreen group -> (~128, ~128, 255), zero red bleed.
+    const overlap = page.framebuffer.getPixel(20, 20);
+    try expect(overlap.r >= 125 and overlap.r <= 130);
+    try expect(overlap.g >= 125 and overlap.g <= 130);
+    try expectEq(u8, 255, overlap.b);
+}
+
+fn testOpacityNestedAndZeroSubtree(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #outer { width: 40px; height: 20px; opacity: 0.5; }
+        \\  #inner { width: 40px; height: 20px; background-color: #000000; opacity: 0.5; }
+        \\  #hidden { width: 40px; height: 20px; background-color: #ff0000; opacity: 0; }
+        \\</style></head><body>
+        \\  <div id="outer"><div id="inner"></div></div>
+        \\  <div id="hidden"></div>
+        \\</body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 60, .viewport_height = 60 });
+    defer page.deinit();
+
+    // Nested opacity 0.5 * 0.5 = 0.25 black over white -> ~191 gray.
+    const nested = page.framebuffer.getPixel(20, 10);
+    try expect(nested.r >= 188 and nested.r <= 194);
+    try expectEq(u8, nested.r, nested.g);
+    try expectEq(u8, nested.g, nested.b);
+
+    // opacity: 0 subtree leaves background white untouched.
+    const zero_op = page.framebuffer.getPixel(20, 30);
+    try expectEq(u8, 255, zero_op.r);
+    try expectEq(u8, 255, zero_op.g);
+    try expectEq(u8, 255, zero_op.b);
+}
+
+fn testRadialGradientCircleAndSymmetry(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #circ {
+        \\    width: 80px; height: 80px; border-radius: 16px;
+        \\    background-image: radial-gradient(circle closest-side, #ff0000 0%, #0000ff 100%);
+        \\  }
+        \\</style></head><body><div id="circ"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 96, .viewport_height = 96 });
+    defer page.deinit();
+
+    // Outer corner (1, 1) clipped to white by border-radius.
+    const corner = page.framebuffer.getPixel(1, 1);
+    try expectEq(u8, 255, corner.r);
+    try expectEq(u8, 255, corner.g);
+    try expectEq(u8, 255, corner.b);
+
+    // Center (40, 40) is red; edge (78, 40) is blue.
+    const center = page.framebuffer.getPixel(40, 40);
+    try expect(center.r > 235 and center.b < 20);
+    const edge = page.framebuffer.getPixel(78, 40);
+    try expect(edge.b > 235 and edge.r < 20);
+
+    // Circular symmetry on +x vs +y at r=20 from (40, 40).
+    const dx = page.framebuffer.getPixel(60, 40);
+    const dy = page.framebuffer.getPixel(40, 60);
+    try expect(@abs(@as(i16, dx.r) - @as(i16, dy.r)) <= 3);
+    try expect(@abs(@as(i16, dx.b) - @as(i16, dy.b)) <= 3);
+}
+
+fn testRadialGradientEllipsePositionAndDegenerate(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #ell { width: 100px; height: 40px; background-image: radial-gradient(ellipse closest-side at 30% 50%, #00ff00 0%, #000000 100%); }
+        \\  #deg { width: 40px; height: 20px; background-image: radial-gradient(circle 0px, #ff0000, #0000ff); }
+        \\</style></head><body><div id="ell"></div><div id="deg"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 110, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Focal point at (30, 20) is green; far right (95, 20) is black.
+    const focal = page.framebuffer.getPixel(30, 20);
+    try expect(focal.g > 230 and focal.r < 20);
+    const far = page.framebuffer.getPixel(95, 20);
+    try expectEq(u8, 0, far.r);
+    try expectEq(u8, 0, far.g);
+    try expectEq(u8, 0, far.b);
+
+    // Degenerate 0px radius fills with last stop color (#0000ff).
+    const deg = page.framebuffer.getPixel(20, 50);
+    try expectEq(u8, 0, deg.r);
+    try expectEq(u8, 0, deg.g);
+    try expectEq(u8, 255, deg.b);
+}
+
+fn testRepeatingRadialGradientRings(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #rep { width: 80px; height: 80px; background-image: repeating-radial-gradient(circle, #000000 0px, #000000 8px, #ffffff 8px, #ffffff 16px); }
+        \\</style></head><body><div id="rep"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Center (40, 40): r=4 black, r=12 white, r=20 black, r=28 white.
+    try expectEq(u8, 0, page.framebuffer.getPixel(44, 40).r);
+    try expectEq(u8, 255, page.framebuffer.getPixel(52, 40).r);
+    try expectEq(u8, 0, page.framebuffer.getPixel(60, 40).r);
+    try expectEq(u8, 255, page.framebuffer.getPixel(68, 40).r);
+}
+
+fn testBordersDashedAndDotted(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #dash { margin-top: 6px; margin-left: 6px; width: 88px; height: 28px; border: 4px dashed #dc2626; }
+        \\  #dot { margin-top: 8px; margin-left: 6px; width: 88px; height: 28px; border: 6px dotted #1d4ed8; }
+        \\</style></head><body><div id="dash"></div><div id="dot"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 120, .viewport_height = 100 });
+    defer page.deinit();
+
+    const dash_lid = page.page.findLayoutNodeById("dash") orelse return error.MissingDashNode;
+    const dash_r = page.page.tree.nodes.items[dash_lid].geom.border;
+    var dash_on: usize = 0;
+    var dash_off: usize = 0;
+    const dash_y: u32 = @intFromFloat(dash_r.y + 1.0);
+    var x: u32 = @intFromFloat(dash_r.x);
+    const dash_x1: u32 = @intFromFloat(dash_r.x + dash_r.w);
+    while (x < dash_x1) : (x += 1) {
+        const p = page.framebuffer.getPixel(x, dash_y);
+        if (p.r == 0xdc and p.g == 0x26 and p.b == 0x26) dash_on += 1;
+        if (p.r == 255 and p.g == 255 and p.b == 255) dash_off += 1;
+    }
+    try expect(dash_on > 20 and dash_off > 10);
+
+    const dot_lid = page.page.findLayoutNodeById("dot") orelse return error.MissingDotNode;
+    const dot_r = page.page.tree.nodes.items[dot_lid].geom.border;
+    var dot_on: usize = 0;
+    var dot_off: usize = 0;
+    const dot_y: u32 = @intFromFloat(dot_r.y + 3.0);
+    x = @intFromFloat(dot_r.x);
+    const dot_x1: u32 = @intFromFloat(dot_r.x + dot_r.w);
+    while (x < dot_x1) : (x += 1) {
+        const p = page.framebuffer.getPixel(x, dot_y);
+        if (p.b > 180 and p.r < 60) dot_on += 1;
+        if (p.r == 255 and p.g == 255 and p.b == 255) dot_off += 1;
+    }
+    try expect(dot_on > 15 and dot_off > 15);
+}
+
+fn testBordersRoundedDashedAndMixedSides(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #rdash { margin-top: 6px; margin-left: 6px; width: 88px; height: 36px; border-radius: 14px; border: 4px dashed #16a34a; }
+        \\  #mixed {
+        \\    margin-top: 8px; margin-left: 6px; width: 88px; height: 32px;
+        \\    border-top-width: 4px; border-right-width: 4px; border-bottom-width: 4px; border-left-width: 4px;
+        \\    border-top-style: solid; border-right-style: dashed; border-bottom-style: dotted; border-left-style: none;
+        \\    border-color: #111827;
+        \\  }
+        \\</style></head><body><div id="rdash"></div><div id="mixed"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 120, .viewport_height = 120 });
+    defer page.deinit();
+
+    // Rounded dashed border: outer corner clipped to white, top edge has green dashes + white gaps.
+    const rdash_lid = page.page.findLayoutNodeById("rdash") orelse return error.MissingRdashNode;
+    const rdash_r = page.page.tree.nodes.items[rdash_lid].geom.border;
+    const corner = page.framebuffer.getPixel(@intFromFloat(rdash_r.x), @intFromFloat(rdash_r.y));
+    try expectEq(u8, 255, corner.r);
+    var on: usize = 0;
+    var off: usize = 0;
+    const ry: u32 = @intFromFloat(rdash_r.y + 1.5);
+    var x: u32 = @intFromFloat(rdash_r.x + 14.0);
+    const rx1: u32 = @intFromFloat(rdash_r.x + rdash_r.w - 14.0);
+    while (x < rx1) : (x += 1) {
+        const p = page.framebuffer.getPixel(x, ry);
+        if (p.g > 130 and p.r < 60) on += 1;
+        if (p.r == 255 and p.g == 255 and p.b == 255) off += 1;
+    }
+    try expect(on > 10 and off > 5);
+
+    // Mixed per-side borders: left (`none`) stays white, top (`solid`) is dark (#111827), bottom (`dotted`) alternates.
+    const mix_lid = page.page.findLayoutNodeById("mixed") orelse return error.MissingMixedNode;
+    const mix_r = page.page.tree.nodes.items[mix_lid].geom.border;
+    const left_mid = page.framebuffer.getPixel(@intFromFloat(mix_r.x + 1.0), @intFromFloat(mix_r.y + mix_r.h * 0.5));
+    try expectEq(u8, 255, left_mid.r);
+    const top_mid = page.framebuffer.getPixel(@intFromFloat(mix_r.x + mix_r.w * 0.5), @intFromFloat(mix_r.y + 1.0));
+    try expectEq(u8, 0x11, top_mid.r);
+}
+
+fn testCombinedEffectsDeterminismAndHostileBounds(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #f8fafc; }
+        \\  #card {
+        \\    margin-top: 12px; margin-left: 12px; width: 72px; height: 48px;
+        \\    border-radius: 12px;
+        \\    border: 3px dotted #1e40af;
+        \\    background-image: radial-gradient(circle at 35% 35%, #fef08a, #f97316 65%, #be123c);
+        \\    box-shadow: 0px 4px 8px 1px rgba(15, 23, 42, 0.45), inset 2px 2px 4px 0px rgba(255, 255, 255, 0.5);
+        \\    opacity: 0.85;
+        \\  }
+        \\</style></head><body><div id="card"></div></body></html>
+    ;
+    var p1 = try render.renderPage(allocator, src, .{ .viewport_width = 104, .viewport_height = 80 });
+    defer p1.deinit();
+    var p2 = try render.renderPage(allocator, src, .{ .viewport_width = 104, .viewport_height = 80 });
+    defer p2.deinit();
+
+    try expectEq(u64, runner.fnv1a64(p1.framebuffer.pixels), runner.fnv1a64(p2.framebuffer.pixels));
+    try expect(std.mem.eql(u8, p1.framebuffer.pixels, p2.framebuffer.pixels));
+
+    // Extreme/malformed effects fail safely without panicking or leaking.
+    const hostile =
+        \\<style>
+        \\  #x {
+        \\    width: 0px; height: 0px; border-radius: 99999px;
+        \\    border: 999px dashed #000;
+        \\    box-shadow: 99999px 99999px 9999px -9999px #000, inset 0 0 500px 500px rgba(0,0,0,0.5);
+        \\    background-image: radial-gradient(ellipse 0px 0px at 500% -500%, #f00, #00f);
+        \\    opacity: -5;
+        \\  }
+        \\</style><div id="x"></div>
+    ;
+    var hp = try render.renderPage(allocator, hostile, .{ .viewport_width = 64, .viewport_height = 48 });
+    hp.deinit();
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .svg_render,
@@ -402,5 +756,71 @@ pub const cases = [_]TestCase{
         .id = "render/svg-paint-determinism-and-hit-test",
         .name = "Combined CSS gradient + border-radius + inline SVG pixel determinism and hit-test",
         .run_fn = testSvgPaintDeterminismAndHitTest,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/box-shadow-outer-spread-and-cutout",
+        .name = "Outer box-shadow with offset, spread, and border-radius interior cutout",
+        .run_fn = testBoxShadowOuterSpreadAndCutout,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/box-shadow-blur-falloff",
+        .name = "Blurred outer box-shadow monotonic luminance falloff",
+        .run_fn = testBoxShadowBlurFalloff,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/box-shadow-inset-and-multi-stacking",
+        .name = "Inset box-shadow clipping and multi-shadow front-to-back stacking order",
+        .run_fn = testBoxShadowInsetAndMultiStacking,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/opacity-group-compositing-occlusion",
+        .name = "Offscreen opacity group compositing occludes overlapping children without bleed",
+        .run_fn = testOpacityGroupCompositingOcclusion,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/opacity-nested-and-zero-subtree",
+        .name = "Nested multiplicative opacity layers and opacity: 0 subtree skip",
+        .run_fn = testOpacityNestedAndZeroSubtree,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/radial-gradient-circle-and-symmetry",
+        .name = "CSS radial-gradient(circle closest-side) symmetry and rounded clipping",
+        .run_fn = testRadialGradientCircleAndSymmetry,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/radial-gradient-ellipse-and-position",
+        .name = "CSS radial-gradient(ellipse at 30% 50%) focal point and 0px degenerate fallback",
+        .run_fn = testRadialGradientEllipsePositionAndDegenerate,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/repeating-radial-gradient-rings",
+        .name = "CSS repeating-radial-gradient() concentric ring tiling",
+        .run_fn = testRepeatingRadialGradientRings,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/borders-dashed-and-dotted",
+        .name = "Straight dashed and dotted CSS border ink/gap rasterization",
+        .run_fn = testBordersDashedAndDotted,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/borders-rounded-dashed-and-mixed-sides",
+        .name = "Rounded dashed border and mixed per-side solid/dashed/dotted/none borders",
+        .run_fn = testBordersRoundedDashedAndMixedSides,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/combined-effects-determinism",
+        .name = "Combined box-shadow, radial-gradient, dotted border, and opacity determinism",
+        .run_fn = testCombinedEffectsDeterminismAndHostileBounds,
     },
 };
