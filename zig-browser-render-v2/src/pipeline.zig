@@ -5,6 +5,7 @@ const font_v1 = @import("font_v1");
 const layout_v2 = @import("layout_v2");
 const media_v1 = @import("media_v1");
 const svg_v1 = @import("svg_v1");
+const gradient = @import("gradient.zig");
 
 pub const max_viewport_dim: u32 = 4096;
 pub const max_viewport_pixels: u64 = 4096 * 4096;
@@ -46,6 +47,15 @@ pub const RenderOptions = struct {
     max_images: usize = max_images,
 };
 
+pub const max_gradients: usize = 512;
+
+/// Per-layout-node paint metadata not represented in `layout_v2.LayoutStyle`.
+pub const NodePaintExtra = struct {
+    corner_radii: gradient.CornerRadiiSpec = .{},
+    gradient_index: ?u32 = null,
+    has_solid_bg: bool = true,
+};
+
 pub const PageContext = struct {
     allocator: std.mem.Allocator,
     doc: html_v2.Document,
@@ -53,6 +63,8 @@ pub const PageContext = struct {
     display_list: layout_v2.DisplayList,
     images: std.ArrayList(DecodedImage) = .empty,
     layout_to_dom: std.ArrayList(html_v2.tree.NodeId) = .empty,
+    node_extras: std.ArrayList(NodePaintExtra) = .empty,
+    gradients: std.ArrayList(gradient.LinearGradient) = .empty,
     track_slices: std.ArrayList([]layout_v2.TrackSize) = .empty,
     text_arena: std.heap.ArenaAllocator,
     font: ?font_v1.Font = null,
@@ -62,6 +74,8 @@ pub const PageContext = struct {
         self.images.deinit(self.allocator);
         for (self.track_slices.items) |sl| self.allocator.free(sl);
         self.track_slices.deinit(self.allocator);
+        self.gradients.deinit(self.allocator);
+        self.node_extras.deinit(self.allocator);
         self.layout_to_dom.deinit(self.allocator);
         self.display_list.deinit();
         self.tree.deinit();
@@ -75,6 +89,16 @@ pub const PageContext = struct {
             if (img.id == image_id) return img;
         }
         return null;
+    }
+
+    pub fn nodeExtra(self: *const PageContext, node_id: layout_v2.NodeId) ?*const NodePaintExtra {
+        if (node_id >= self.node_extras.items.len) return null;
+        return &self.node_extras.items[node_id];
+    }
+
+    pub fn getGradient(self: *const PageContext, index: u32) ?*const gradient.LinearGradient {
+        if (index >= self.gradients.items.len) return null;
+        return &self.gradients.items[index];
     }
 
     /// Finds the first layout node whose originating HTML element has the given `id` attribute.
@@ -303,23 +327,27 @@ pub fn buildPage(
         .min_height = .{ .px = vp_h },
         .background_color = options.background,
     };
+    var root_extra: NodePaintExtra = .{};
     if (body_dom < dom_count) {
         if (dom_to_elem[body_dom]) |bei| {
             if (computed[bei]) |*bcs| {
-                root_style = try mapComputedStyle(&page, bcs, 16.0, vp_w, vp_h);
+                const mapped = try mapComputedStyle(&page, bcs, 16.0, vp_w, vp_h);
+                root_style = mapped.style;
+                root_extra = mapped.extra;
                 if (root_style.width == .auto) root_style.width = .{ .px = vp_w };
                 if (root_style.min_height == .auto and root_style.height == .auto) {
                     root_style.min_height = .{ .px = vp_h };
                 }
                 if (!root_style.background_color.isVisible()) {
                     root_style.background_color = options.background;
+                    root_extra.has_solid_bg = true;
                 }
             }
         }
     }
 
     const root_layout_id = try page.tree.addNode(.document, root_style);
-    try page.layout_to_dom.append(allocator, body_dom);
+    try appendNodeMeta(&page, body_dom, root_extra);
 
     var ctx = BuildCtx{
         .page = &page,
@@ -385,7 +413,7 @@ const BuildCtx = struct {
                 ts.max_height = .auto;
                 ts.position = .static;
                 const tid = try self.page.tree.addText(dn.text, ts);
-                try self.page.layout_to_dom.append(self.page.allocator, dom_id);
+                try appendNodeMeta(self.page, dom_id, .{});
                 self.page.tree.nodes.items[tid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
                 try self.page.tree.appendChild(parent_layout, tid);
                 return;
@@ -398,22 +426,24 @@ const BuildCtx = struct {
 
         const ei = self.dom_to_elem[dom_id] orelse return;
         const cs_ptr: ?*const css_v2.ComputedStyle = if (self.computed[ei]) |*cs| cs else null;
-        const style = if (cs_ptr) |cs|
+        const mapped = if (cs_ptr) |cs|
             try mapComputedStyle(self.page, cs, parent_style.font_size, self.vp_w, self.vp_h)
         else
-            layout_v2.LayoutStyle{};
+            MappedStyle{};
+        const style = mapped.style;
+        const extra = mapped.extra;
 
         if (style.display == .none) return;
 
         // Inline <svg>: serialize subtree and rasterize via svg_v1.
         if (std.mem.eql(u8, dn.tag, "svg")) {
-            try self.buildSvgElement(dom_id, parent_layout, style);
+            try self.buildSvgElement(dom_id, parent_layout, style, extra);
             return;
         }
 
         // Replaced <img>: decode from data: URI or preloaded resource map.
         if (std.mem.eql(u8, dn.tag, "img")) {
-            try self.buildImgElement(dom_id, parent_layout, style);
+            try self.buildImgElement(dom_id, parent_layout, style, extra);
             return;
         }
 
@@ -426,7 +456,7 @@ const BuildCtx = struct {
             self.page.doc.hasAttr(dom_id, "tabindex");
 
         const lid = try self.page.tree.addNode(.element, style);
-        try self.page.layout_to_dom.append(self.page.allocator, dom_id);
+        try appendNodeMeta(self.page, dom_id, extra);
         self.page.tree.nodes.items[lid].interactive = is_interactive;
         try self.page.tree.appendChild(parent_layout, lid);
 
@@ -445,7 +475,7 @@ const BuildCtx = struct {
                 ts.width = .auto;
                 ts.height = .auto;
                 const tid = try self.page.tree.addText(label, ts);
-                try self.page.layout_to_dom.append(self.page.allocator, dom_id);
+                try appendNodeMeta(self.page, dom_id, .{});
                 self.page.tree.nodes.items[tid].interactive = true;
                 try self.page.tree.appendChild(lid, tid);
             }
@@ -464,6 +494,7 @@ const BuildCtx = struct {
         dom_id: html_v2.tree.NodeId,
         parent_layout: layout_v2.NodeId,
         in_style: layout_v2.LayoutStyle,
+        extra: NodePaintExtra,
     ) RenderError!void {
         var style = in_style;
         const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
@@ -488,7 +519,7 @@ const BuildCtx = struct {
         }
 
         const lid = try self.page.tree.addImage(img_id, iw, ih, style);
-        try self.page.layout_to_dom.append(self.page.allocator, dom_id);
+        try appendNodeMeta(self.page, dom_id, extra);
         self.page.tree.nodes.items[lid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
         try self.page.tree.appendChild(parent_layout, lid);
     }
@@ -498,6 +529,7 @@ const BuildCtx = struct {
         dom_id: html_v2.tree.NodeId,
         parent_layout: layout_v2.NodeId,
         in_style: layout_v2.LayoutStyle,
+        extra: NodePaintExtra,
     ) RenderError!void {
         const style = in_style;
         const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
@@ -534,7 +566,7 @@ const BuildCtx = struct {
         }
 
         const lid = try self.page.tree.addImage(img_id, iw, ih, style);
-        try self.page.layout_to_dom.append(self.page.allocator, dom_id);
+        try appendNodeMeta(self.page, dom_id, extra);
         self.page.tree.nodes.items[lid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
         try self.page.tree.appendChild(parent_layout, lid);
     }
@@ -642,14 +674,25 @@ fn appendStylesheet(
     try sheets.append(allocator, .{ .sheet = sh, .origin = origin });
 }
 
+const MappedStyle = struct {
+    style: layout_v2.LayoutStyle = .{},
+    extra: NodePaintExtra = .{},
+};
+
+fn appendNodeMeta(page: *PageContext, dom_id: html_v2.tree.NodeId, extra: NodePaintExtra) RenderError!void {
+    try page.layout_to_dom.append(page.allocator, dom_id);
+    try page.node_extras.append(page.allocator, extra);
+}
+
 fn mapComputedStyle(
     page: *PageContext,
     cs: *const css_v2.ComputedStyle,
     parent_font_size: f32,
     vp_w: f32,
     vp_h: f32,
-) RenderError!layout_v2.LayoutStyle {
+) RenderError!MappedStyle {
     var out: layout_v2.LayoutStyle = .{};
+    var extra: NodePaintExtra = .{};
 
     // Font size first so `em` resolves accurately.
     const base_ctx: css_v2.LengthContext = .{
@@ -739,9 +782,8 @@ fn mapComputedStyle(
         .bottom = @max(0.0, getEdgePx(cs, "border-bottom-width", len_ctx)),
         .left = @max(0.0, getEdgePx(cs, "border-left-width", len_ctx)),
     };
-    if (cs.getLengthPx("border-radius", len_ctx)) |br| {
-        if (std.math.isFinite(br) and br > 0) out.border_radius = br;
-    }
+    extra.corner_radii = extractCornerRadii(cs, len_ctx);
+    out.border_radius = extra.corner_radii.maxPxHint();
 
     if (cs.get("line-height")) |lh_str| {
         if (css_v2.values.parseLength(lh_str)) |lh_len| {
@@ -763,6 +805,21 @@ fn mapComputedStyle(
     }
     if (cs.getColor("background-color")) |cv| {
         out.background_color = resolveColorValue(cv, out.color);
+    }
+    if (cs.get("background-image") orelse cs.get("background")) |bg_raw| {
+        if (gradient.parseLinearGradient(bg_raw, out.color, len_ctx)) |grad| {
+            if (page.gradients.items.len < max_gradients) {
+                const gi: u32 = @intCast(page.gradients.items.len);
+                try page.gradients.append(page.allocator, grad);
+                extra.gradient_index = gi;
+                if (!out.background_color.isVisible()) {
+                    // Emit a background display command at the exact stacking slot
+                    // while skipping solid fill in raster.zig.
+                    extra.has_solid_bg = false;
+                    out.background_color = .{ .r = 0, .g = 0, .b = 0, .a = 1 };
+                }
+            }
+        }
     }
     if (cs.getColor("border-color") orelse cs.getColor("border-top-color")) |cv| {
         out.border_color = resolveColorValue(cv, out.color);
@@ -830,7 +887,34 @@ fn mapComputedStyle(
         out.grid_row_span = parsed.span;
     }
 
-    return out;
+    return .{ .style = out, .extra = extra };
+}
+
+fn extractCornerRadii(cs: *const css_v2.ComputedStyle, len_ctx: css_v2.LengthContext) gradient.CornerRadiiSpec {
+    var radii: gradient.CornerRadiiSpec = .{};
+    var has_longhand = false;
+    if (cs.get("border-top-left-radius")) |v| {
+        radii.tl = gradient.parseCornerRadiusValue(v, len_ctx);
+        has_longhand = true;
+    }
+    if (cs.get("border-top-right-radius")) |v| {
+        radii.tr = gradient.parseCornerRadiusValue(v, len_ctx);
+        has_longhand = true;
+    }
+    if (cs.get("border-bottom-right-radius")) |v| {
+        radii.br = gradient.parseCornerRadiusValue(v, len_ctx);
+        has_longhand = true;
+    }
+    if (cs.get("border-bottom-left-radius")) |v| {
+        radii.bl = gradient.parseCornerRadiusValue(v, len_ctx);
+        has_longhand = true;
+    }
+    if (!has_longhand) {
+        if (cs.get("border-radius")) |sh| {
+            radii = gradient.parseBorderRadiusShorthand(sh, len_ctx);
+        }
+    }
+    return radii;
 }
 
 fn resolveColorValue(cv: css_v2.ColorValue, current: layout_v2.Color) layout_v2.Color {

@@ -314,3 +314,228 @@ test "viewport bounds, malformed inputs, and FailingAllocator OOM sweep leave ze
     }
     try std.testing.expect(fail_idx < 120);
 }
+
+fn fnv1a64(bytes: []const u8) u64 {
+    var h: u64 = 0xcbf29ce484222325;
+    for (bytes) |b| {
+        h ^= b;
+        h *%= 0x100000001b3;
+    }
+    return h;
+}
+
+test "CSS border-radius shorthand, per-corner radii, overlap scaling, and rounded overflow clip" {
+    const allocator = std.testing.allocator;
+
+    // 1. Exact rounded-rect corner clipping repro: corner (10, 10) must stay white.
+    const card_html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #card { margin-top: 10px; margin-left: 10px; width: 80px; height: 60px; background-color: #2563eb; border-radius: 14px; }
+        \\</style></head><body><div id="card"></div></body></html>
+    ;
+    var r1 = try render.renderPage(allocator, card_html, .{
+        .viewport_width = 120,
+        .viewport_height = 100,
+    });
+    defer r1.deinit();
+
+    const corner = r1.framebuffer.getPixel(10, 10);
+    try std.testing.expectEqual(@as(u8, 0xff), corner.r);
+    try std.testing.expectEqual(@as(u8, 0xff), corner.g);
+    try std.testing.expectEqual(@as(u8, 0xff), corner.b);
+
+    const center = r1.framebuffer.getPixel(50, 40);
+    try std.testing.expectEqual(@as(u8, 0x25), center.r);
+    try std.testing.expectEqual(@as(u8, 0x63), center.g);
+    try std.testing.expectEqual(@as(u8, 0xeb), center.b);
+
+    // 2. Asymmetric per-corner radii: only top-left is rounded (20px); other 3 corners are sharp.
+    const asym_html =
+        \\<style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #box { width: 80px; height: 60px; background-color: #16a34a; border-top-left-radius: 20px; border-top-right-radius: 0px; border-bottom-right-radius: 0px; border-bottom-left-radius: 0px; }
+        \\</style>
+        \\<div id="box"></div>
+    ;
+    var r2 = try render.renderPage(allocator, asym_html, .{
+        .viewport_width = 100,
+        .viewport_height = 80,
+    });
+    defer r2.deinit();
+
+    // Top-left (1, 1) clipped to white; top-right (78, 1) and bottom-left (1, 58) remain green.
+    const tl = r2.framebuffer.getPixel(1, 1);
+    try std.testing.expectEqual(@as(u8, 0xff), tl.r);
+    try std.testing.expectEqual(@as(u8, 0xff), tl.g);
+    try std.testing.expectEqual(@as(u8, 0xff), tl.b);
+
+    const tr = r2.framebuffer.getPixel(78, 1);
+    try std.testing.expectEqual(@as(u8, 0x16), tr.r);
+    try std.testing.expectEqual(@as(u8, 0xa3), tr.g);
+    try std.testing.expectEqual(@as(u8, 0x4a), tr.b);
+
+    const bl = r2.framebuffer.getPixel(1, 58);
+    try std.testing.expectEqual(@as(u8, 0x16), bl.r);
+    try std.testing.expectEqual(@as(u8, 0xa3), bl.g);
+    try std.testing.expectEqual(@as(u8, 0x4a), bl.b);
+
+    // 3. CSS Backgrounds & Borders Level 3 §5.5 overlap clamping + 50% circle + overflow: hidden child clip.
+    const clamped = render.CornerRadiiSpec.uniformPx(9999.0).resolve(80.0, 40.0);
+    try std.testing.expectApproxEqAbs(@as(f32, 20.0), clamped.tl_x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 20.0), clamped.tl_y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 20.0), clamped.br_x, 0.01);
+
+    const clip_html =
+        \\<style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #wrap { width: 60px; height: 60px; border-radius: 50%; overflow: hidden; background-color: #000000; }
+        \\  #child { width: 60px; height: 60px; background-color: #ef4444; }
+        \\</style>
+        \\<div id="wrap"><div id="child"></div></div>
+    ;
+    var r3 = try render.renderPage(allocator, clip_html, .{
+        .viewport_width = 80,
+        .viewport_height = 80,
+    });
+    defer r3.deinit();
+
+    // Corner (2, 2) is outside the 50% circle, so red child must be clipped out -> stays white.
+    const clipped_corner = r3.framebuffer.getPixel(2, 2);
+    try std.testing.expectEqual(@as(u8, 0xff), clipped_corner.r);
+    try std.testing.expectEqual(@as(u8, 0xff), clipped_corner.g);
+    try std.testing.expectEqual(@as(u8, 0xff), clipped_corner.b);
+
+    // Center (30, 30) is inside the circle -> red child visible.
+    const inner_center = r3.framebuffer.getPixel(30, 30);
+    try std.testing.expectEqual(@as(u8, 0xef), inner_center.r);
+    try std.testing.expectEqual(@as(u8, 0x44), inner_center.g);
+    try std.testing.expectEqual(@as(u8, 0x44), inner_center.b);
+}
+
+test "CSS linear-gradient rasterization: angles, keywords, multi-stop, repeating, rounded clip, opacity, and solid bg compositing" {
+    const allocator = std.testing.allocator;
+
+    // 1. Exact horizontal linear-gradient repro (90deg, red -> blue).
+    const grad_html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #grad { width: 80px; height: 40px; background-image: linear-gradient(90deg, #ff0000, #0000ff); }
+        \\</style></head><body><div id="grad"></div></body></html>
+    ;
+    var r1 = try render.renderPage(allocator, grad_html, .{
+        .viewport_width = 80,
+        .viewport_height = 40,
+    });
+    defer r1.deinit();
+
+    const left_px = r1.framebuffer.getPixel(4, 20);
+    const right_px = r1.framebuffer.getPixel(75, 20);
+    try std.testing.expect(left_px.r > 200 and left_px.b < 60);
+    try std.testing.expect(right_px.b > 200 and right_px.r < 60);
+
+    // 2. Default direction (to bottom), multi-stop, rounded-rect clip, opacity, and compositing over solid bg.
+    const rich_html =
+        \\<style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #g1 { width: 80px; height: 60px; border-radius: 16px; background-image: linear-gradient(to bottom, #ff0000 0%, #00ff00 50%, #0000ff 100%); }
+        \\  #g2 { width: 80px; height: 40px; background-color: #00ff00; background-image: linear-gradient(to right, rgba(255, 0, 0, 1), rgba(255, 0, 0, 0)); }
+        \\  #g3 { width: 80px; height: 20px; background-image: repeating-linear-gradient(0.25turn, #000000 0px, #000000 10px, #ffffff 10px, #ffffff 20px); }
+        \\</style>
+        \\<div id="g1"></div>
+        \\<div id="g2"></div>
+        \\<div id="g3"></div>
+    ;
+    var r2 = try render.renderPage(allocator, rich_html, .{
+        .viewport_width = 100,
+        .viewport_height = 140,
+    });
+    defer r2.deinit();
+
+    // g1 corner (1, 1) clipped by border-radius -> white.
+    const g1_corner = r2.framebuffer.getPixel(1, 1);
+    try std.testing.expectEqual(@as(u8, 0xff), g1_corner.r);
+    try std.testing.expectEqual(@as(u8, 0xff), g1_corner.g);
+    try std.testing.expectEqual(@as(u8, 0xff), g1_corner.b);
+
+    // g1 top-center (40, 2) red, middle (40, 30) green, bottom (40, 57) blue.
+    const g1_top = r2.framebuffer.getPixel(40, 2);
+    const g1_mid = r2.framebuffer.getPixel(40, 30);
+    const g1_bot = r2.framebuffer.getPixel(40, 57);
+    try std.testing.expect(g1_top.r > 200 and g1_top.g < 60);
+    try std.testing.expect(g1_mid.g > 200 and g1_mid.r < 40 and g1_mid.b < 40);
+    try std.testing.expect(g1_bot.b > 200 and g1_bot.g < 60);
+
+    // g2 composites transparent red stop over solid green background-color -> right edge is green.
+    const g2_left = r2.framebuffer.getPixel(2, 80);
+    const g2_right = r2.framebuffer.getPixel(77, 80);
+    try std.testing.expect(g2_left.r > 220 and g2_left.g < 40);
+    try std.testing.expect(g2_right.g > 220 and g2_right.r < 40);
+
+    // g3 repeating stripes (10px black, 10px white): x=5 black, x=15 white, x=25 black, x=35 white.
+    try std.testing.expectEqual(@as(u8, 0), r2.framebuffer.getPixel(5, 110).r);
+    try std.testing.expectEqual(@as(u8, 255), r2.framebuffer.getPixel(15, 110).r);
+    try std.testing.expectEqual(@as(u8, 0), r2.framebuffer.getPixel(25, 110).r);
+    try std.testing.expectEqual(@as(u8, 255), r2.framebuffer.getPixel(35, 110).r);
+
+    // 3. Parser unit checks: corner keywords, rad/grad/turn angles, monotonic stop clamping, and malformed rejection.
+    const ctx: @import("css_v2").LengthContext = .{};
+    const diag = render.gradient.parseLinearGradient("linear-gradient(to top right, #ff0000 30%, #00ff00 10%, #0000ff)", layout_v2.Color.black, ctx) orelse return error.TestUnexpectedResult;
+    var stops_buf: [render.gradient.max_stops]render.gradient.ResolvedStop = undefined;
+    const n = diag.resolveStops(100.0, &stops_buf);
+    try std.testing.expectEqual(@as(usize, 3), n);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), stops_buf[0].t, 1e-4);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.3), stops_buf[1].t, 1e-4); // clamped up to 0.3
+    try std.testing.expectApproxEqAbs(@as(f32, 1.0), stops_buf[2].t, 1e-4);
+
+    try std.testing.expect(render.gradient.parseLinearGradient("linear-gradient(#ff0000)", layout_v2.Color.black, ctx) == null);
+    try std.testing.expect(render.gradient.parseLinearGradient("linear-gradient(90deg, notacolor, #000)", layout_v2.Color.black, ctx) == null);
+    try std.testing.expect(render.gradient.parseLinearGradient("linear-gradient(unclosed", layout_v2.Color.black, ctx) == null);
+}
+
+test "border-radius and linear-gradient pixel-hash determinism and FailingAllocator OOM sweep" {
+    const base = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #hero {
+        \\    margin-top: 8px; margin-left: 8px; width: 100px; height: 56px;
+        \\    border-radius: 12px 4px 16px 8px;
+        \\    border-top-width: 2px; border-right-width: 2px; border-bottom-width: 2px; border-left-width: 2px;
+        \\    border-color: #0f172a;
+        \\    background-color: #334155;
+        \\    background-image: linear-gradient(135deg, rgba(59, 130, 246, 0.9), #8b5cf6 60%, #ec4899);
+        \\    opacity: 0.95;
+        \\  }
+        \\</style></head><body><div id="hero"></div></body></html>
+    ;
+
+    var run_a = try render.renderPage(base, html, .{ .viewport_width = 128, .viewport_height = 80 });
+    defer run_a.deinit();
+    var run_b = try render.renderPage(base, html, .{ .viewport_width = 128, .viewport_height = 80 });
+    defer run_b.deinit();
+
+    const hash_a = fnv1a64(run_a.framebuffer.pixels);
+    const hash_b = fnv1a64(run_b.framebuffer.pixels);
+    try std.testing.expectEqual(hash_a, hash_b);
+    try std.testing.expectEqualSlices(u8, run_a.framebuffer.pixels, run_b.framebuffer.pixels);
+
+    var fail_idx: usize = 0;
+    while (fail_idx < 160) : (fail_idx += 1) {
+        var failing = std.testing.FailingAllocator.init(base, .{ .fail_index = fail_idx });
+        var rp = render.renderPage(failing.allocator(), html, .{
+            .viewport_width = 64,
+            .viewport_height = 48,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        rp.deinit();
+        break;
+    }
+    try std.testing.expect(fail_idx < 160);
+}
