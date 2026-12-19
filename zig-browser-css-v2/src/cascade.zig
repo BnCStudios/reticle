@@ -133,7 +133,10 @@ pub fn computeElementStyle(
 
             var matched_spec: ?selector.Specificity = null;
             for (rule.selectors) |sel_str| {
-                const parsed = selector.parseSelector(aa, sel_str, limits.max_not_depth) catch continue;
+                const parsed = selector.parseSelector(aa, sel_str, limits.max_not_depth) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => continue,
+                };
                 if (selector.matches(parsed, elements, index)) {
                     const sp = parsed.specificity();
                     if (matched_spec == null or sp.order(matched_spec.?) == .gt) {
@@ -246,7 +249,10 @@ pub fn computeElementStyle(
         var cp_view = std.StringHashMap([]const u8).init(aa);
         var cp_vit = result.custom_props.iterator();
         while (cp_vit.next()) |e| try cp_view.put(e.key_ptr.*, e.value_ptr.*);
-        const resolved = values.resolveVars(aa, raw_val, &cp_view, limits) catch continue;
+        const resolved = values.resolveVars(aa, raw_val, &cp_view, limits) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => continue,
+        };
         try result.properties.put(aa, prop, resolved);
     }
 
@@ -266,7 +272,7 @@ fn applyDecl(
     }
 
     const lower_prop = try std.ascii.allocLowerString(aa, property);
-    if (values.expandShorthand(aa, lower_prop, value) catch null) |expanded| {
+    if (try values.expandShorthand(aa, lower_prop, value)) |expanded| {
         for (expanded) |sub| {
             const sub_name = try std.ascii.allocLowerString(aa, sub.property);
             try setWinner(aa, winners, sub_name, sub.value, key);
@@ -306,7 +312,10 @@ pub fn computeStylesForTree(
     limits: parser.Limits,
 ) ![]ComputedStyle {
     const styles = try allocator.alloc(ComputedStyle, elements.len);
-    const computed = try allocator.alloc(bool, elements.len);
+    const computed = allocator.alloc(bool, elements.len) catch |err| {
+        allocator.free(styles);
+        return err;
+    };
     defer allocator.free(computed);
     @memset(computed, false);
 

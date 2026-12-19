@@ -435,3 +435,233 @@ test "bounds and malformed input: zero panics, zero leaks" {
     var sheet = try css.parser.parseStylesheet(testing.allocator, malformed, .{});
     defer sheet.deinit();
 }
+
+test "selectors: :root pseudo-class matching, specificity, and cascade custom properties" {
+    const elems = [_]css.Element{
+        .{ .tag = "html", .parent = null },
+        .{ .tag = "body", .parent = 0 },
+        .{ .tag = "div", .parent = 1 },
+    };
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const root_sel = try css.selector.parseSelector(aa, ":root", 4);
+    try testing.expect(css.selector.matches(root_sel, &elems, 0));
+    try testing.expect(!css.selector.matches(root_sel, &elems, 1));
+    try testing.expect(!css.selector.matches(root_sel, &elems, 2));
+    try testing.expect(root_sel.specificity().eql(.{ .a = 0, .b = 1, .c = 0 }));
+
+    const html_root = try css.selector.parseSelector(aa, "html:root", 4);
+    try testing.expect(css.selector.matches(html_root, &elems, 0));
+    try testing.expect(html_root.specificity().eql(.{ .a = 0, .b = 1, .c = 1 }));
+
+    var sheet = try css.parser.parseStylesheet(testing.allocator,
+        \\:root { --brand: #114488; color: var(--brand); }
+        \\div { background-color: var(--brand); }
+    , .{});
+    defer sheet.deinit();
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet, .origin = .author }};
+    const inlines = [_]?[]const u8{ null, null, null };
+
+    const styles = try css.cascade.computeStylesForTree(testing.allocator, &elems, &sources, &inlines, .{}, .{});
+    defer {
+        for (styles) |*s| s.deinit();
+        testing.allocator.free(styles);
+    }
+    try testing.expectEqualStrings("#114488", styles[0].getCustomProp("--brand").?);
+    try testing.expectEqualStrings("#114488", styles[2].get("background-color").?);
+}
+
+test "selectors: :is() and :where() matching, forgiving lists, specificity, and cascade" {
+    const elems = [_]css.Element{
+        .{ .tag = "article" },
+        .{ .tag = "h2", .id = "hero", .classes = &.{"title"}, .parent = 0 },
+        .{ .tag = "p", .parent = 0 },
+    };
+
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const is_sel = try css.selector.parseSelector(aa, ":is(h1, h2, h3)", 4);
+    try testing.expect(css.selector.matches(is_sel, &elems, 1));
+    try testing.expect(!css.selector.matches(is_sel, &elems, 2));
+    try testing.expect(is_sel.specificity().eql(.{ .a = 0, .b = 0, .c = 1 }));
+
+    const where_sel = try css.selector.parseSelector(aa, ":where(#hero, .title, h2)", 4);
+    try testing.expect(css.selector.matches(where_sel, &elems, 1));
+    try testing.expect(where_sel.specificity().eql(.{ .a = 0, .b = 0, .c = 0 }));
+
+    const is_max_spec = try css.selector.parseSelector(aa, ":is(#hero, .title, h2)", 4);
+    try testing.expect(is_max_spec.specificity().eql(.{ .a = 1, .b = 0, .c = 0 }));
+
+    // Complex selectors inside :is()
+    const complex_is = try css.selector.parseSelector(aa, ":is(section > h2, article > h2)", 4);
+    try testing.expect(css.selector.matches(complex_is, &elems, 1));
+    try testing.expect(complex_is.specificity().eql(.{ .a = 0, .b = 0, .c = 2 }));
+
+    // Forgiving selector list skips unknown pseudo-classes without invalidating the whole list
+    const forgiving = try css.selector.parseSelector(aa, ":is(h2, :totally-unknown)", 4);
+    try testing.expect(css.selector.matches(forgiving, &elems, 1));
+
+    const all_unknown = try css.selector.parseSelector(aa, ":where(:totally-unknown)", 4);
+    try testing.expect(!css.selector.matches(all_unknown, &elems, 1));
+
+    // Nesting limit enforcement
+    try testing.expectError(
+        error.NestingLimitExceeded,
+        css.selector.parseSelector(aa, ":is(:is(:is(h2)))", 2),
+    );
+
+    // Cascade specificity proof: :where(#hero) loses to h2, :is(#hero, h2) beats .title
+    var sheet = try css.parser.parseStylesheet(testing.allocator,
+        \\:where(#hero) { color: gray; }
+        \\h2 { color: navy; }
+        \\:is(#hero, h3) { background-color: gold; }
+        \\.title { background-color: silver; }
+    , .{});
+    defer sheet.deinit();
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet, .origin = .author }};
+    var computed = try css.cascade.computeElementStyle(testing.allocator, &elems, 1, &sources, null, null, .{}, .{});
+    defer computed.deinit();
+    try testing.expectEqualStrings("navy", computed.get("color").?);
+    try testing.expectEqualStrings("gold", computed.get("background-color").?);
+}
+
+test "parser: @supports conditional rules, boolean combinators, and @media nesting" {
+    const src =
+        \\@supports (display: grid) {
+        \\  .g { display: grid; }
+        \\}
+        \\@supports (display: bogus-layout) {
+        \\  .skip1 { display: block; }
+        \\}
+        \\@supports (nonexistent-prop: 123) {
+        \\  .skip2 { color: red; }
+        \\}
+        \\@supports not (display: bogus-layout) {
+        \\  .ok-not { color: green; }
+        \\}
+        \\@supports (display: flex) and (color: #112233) {
+        \\  .ok-and { display: flex; }
+        \\}
+        \\@supports (display: bogus) or (width: calc(100px + 20px)) {
+        \\  .ok-or { width: calc(100px + 20px); }
+        \\}
+        \\@supports ((display: grid) and (not (fake-prop: 1))) {
+        \\  .ok-nested { opacity: 0.9; }
+        \\}
+        \\@supports (display: grid) and (display: flex) or (color: red) {
+        \\  .skip-mixed { color: orange; }
+        \\}
+        \\@supports (--theme-gap: 8px) {
+        \\  .ok-var { gap: 8px; }
+        \\}
+        \\@media (min-width: 800px) {
+        \\  @supports (display: grid) {
+        \\    .media-supports { display: grid; }
+        \\  }
+        \\}
+    ;
+
+    var sheet = try css.parser.parseStylesheet(testing.allocator, src, .{});
+    defer sheet.deinit();
+
+    try testing.expectEqual(@as(usize, 7), sheet.rules.len);
+    try testing.expectEqualStrings(".g", sheet.rules[0].selectors[0]);
+    try testing.expectEqualStrings(".ok-not", sheet.rules[1].selectors[0]);
+    try testing.expectEqualStrings(".ok-and", sheet.rules[2].selectors[0]);
+    try testing.expectEqualStrings(".ok-or", sheet.rules[3].selectors[0]);
+    try testing.expectEqualStrings(".ok-nested", sheet.rules[4].selectors[0]);
+    try testing.expectEqualStrings(".ok-var", sheet.rules[5].selectors[0]);
+    try testing.expectEqualStrings(".media-supports", sheet.rules[6].selectors[0]);
+    try testing.expect(sheet.rules[6].matchesMedia(.{ .viewport_width = 1000 }));
+    try testing.expect(!sheet.rules[6].matchesMedia(.{ .viewport_width = 500 }));
+}
+
+test "values: calc() length evaluation, mixed units, nesting, and error rejection" {
+    const ctx = css.LengthContext{
+        .em_px = 20,
+        .rem_px = 16,
+        .viewport_width = 800,
+        .viewport_height = 600,
+        .percent_base = 400,
+    };
+
+    const add_px = css.values.parseLength("calc(100px + 20px)").?;
+    try testing.expect(!add_px.is_calc);
+    try testing.expectEqual(css.LengthUnit.px, add_px.unit);
+    try testing.expectApproxEqAbs(@as(f32, 120.0), add_px.toPx(ctx), 0.01);
+
+    try testing.expectApproxEqAbs(@as(f32, 80.0), css.values.parseLength("calc(100px - 20px)").?.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 30.0), css.values.parseLength("calc(2 * 15px)").?.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 30.0), css.values.parseLength("calc(15px * 2)").?.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 25.0), css.values.parseLength("calc(100px / 4)").?.toPx(ctx), 0.01);
+
+    // Mixed units preserved for context-dependent evaluation
+    const mixed = css.values.parseLength("calc(100% - 20px)").?;
+    try testing.expect(mixed.is_calc);
+    try testing.expectApproxEqAbs(@as(f32, 380.0), mixed.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 480.0), mixed.toPx(.{ .percent_base = 500 }), 0.01);
+
+    // Multi-unit expression with vw, rem, em, pt
+    try testing.expectApproxEqAbs(
+        @as(f32, 400.0 + 32.0 - 10.0),
+        css.values.parseLength("calc(50vw + 2rem - 10px)").?.toPx(ctx),
+        0.01,
+    );
+    try testing.expectApproxEqAbs(
+        @as(f32, 40.0 + 16.0),
+        css.values.parseLength("calc(2em + 12pt)").?.toPx(ctx),
+        0.01,
+    );
+
+    // Nested parens, nested calc(), and unary signs
+    try testing.expectApproxEqAbs(@as(f32, 30.0), css.values.parseLength("calc((10px + 5px) * 2)").?.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 20.0), css.values.parseLength("calc(calc(10px + 5px) + 5px)").?.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 20.0), css.values.parseLength("calc(-10px + 30px)").?.toPx(ctx), 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 10.0), css.values.parseLength("calc(-(10px + 5px) + 25px)").?.toPx(ctx), 0.01);
+
+    // Invalid calc expressions must return null
+    try testing.expect(css.values.parseLength("calc()") == null);
+    try testing.expect(css.values.parseLength("calc(10px / 0)") == null);
+    try testing.expect(css.values.parseLength("calc(10px * 20px)") == null);
+    try testing.expect(css.values.parseLength("calc(10px / 2px)") == null);
+    try testing.expect(css.values.parseLength("calc(10px + 5)") == null);
+    try testing.expect(css.values.parseLength("calc(10 + 20)") == null);
+    try testing.expect(css.values.parseLength("calc(10px+20px)") == null);
+    try testing.expect(css.values.parseLength("calc(10px) + calc(20px)") == null);
+    try testing.expect(css.values.parseLength("calc((((((((((((((((((10px))))))))))))))))))") == null);
+}
+
+test "oom: zero leaks on allocation failure across parser, selectors, and cascade" {
+    const OomCtx = struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const src =
+                \\:root { --pad: 12px; }
+                \\@supports (display: grid) {
+                \\  :is(h1, h2, .lead) { display: grid; width: calc(100% - 20px); }
+                \\  :where(h2) { color: blue; }
+                \\}
+            ;
+            var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+            defer sheet.deinit();
+
+            const elems = [_]css.Element{
+                .{ .tag = "html" },
+                .{ .tag = "h2", .classes = &.{"lead"}, .parent = 0 },
+            };
+            const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet, .origin = .author }};
+            const inlines = [_]?[]const u8{ null, null };
+
+            const styles = try css.cascade.computeStylesForTree(allocator, &elems, &sources, &inlines, .{}, .{});
+            defer {
+                for (styles) |*s| s.deinit();
+                allocator.free(styles);
+            }
+        }
+    };
+    try testing.checkAllAllocationFailures(testing.allocator, OomCtx.run, .{});
+}

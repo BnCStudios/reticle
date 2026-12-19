@@ -36,11 +36,72 @@ pub const LengthContext = struct {
     percent_base: f32 = 0.0,
 };
 
+pub const CalcTerms = struct {
+    px: f32 = 0.0,
+    em: f32 = 0.0,
+    rem: f32 = 0.0,
+    percent: f32 = 0.0,
+    vw: f32 = 0.0,
+    vh: f32 = 0.0,
+
+    pub fn add(self: CalcTerms, other: CalcTerms) CalcTerms {
+        return .{
+            .px = self.px + other.px,
+            .em = self.em + other.em,
+            .rem = self.rem + other.rem,
+            .percent = self.percent + other.percent,
+            .vw = self.vw + other.vw,
+            .vh = self.vh + other.vh,
+        };
+    }
+
+    pub fn sub(self: CalcTerms, other: CalcTerms) CalcTerms {
+        return .{
+            .px = self.px - other.px,
+            .em = self.em - other.em,
+            .rem = self.rem - other.rem,
+            .percent = self.percent - other.percent,
+            .vw = self.vw - other.vw,
+            .vh = self.vh - other.vh,
+        };
+    }
+
+    pub fn scale(self: CalcTerms, factor: f32) CalcTerms {
+        return .{
+            .px = self.px * factor,
+            .em = self.em * factor,
+            .rem = self.rem * factor,
+            .percent = self.percent * factor,
+            .vw = self.vw * factor,
+            .vh = self.vh * factor,
+        };
+    }
+
+    pub fn isFinite(self: CalcTerms) bool {
+        return std.math.isFinite(self.px) and
+            std.math.isFinite(self.em) and
+            std.math.isFinite(self.rem) and
+            std.math.isFinite(self.percent) and
+            std.math.isFinite(self.vw) and
+            std.math.isFinite(self.vh);
+    }
+};
+
 pub const Length = struct {
     value: f32,
     unit: LengthUnit,
+    is_calc: bool = false,
+    calc_terms: CalcTerms = .{},
 
     pub fn toPx(self: Length, ctx: LengthContext) f32 {
+        if (self.is_calc) {
+            return self.calc_terms.px +
+                self.calc_terms.em * ctx.em_px +
+                self.calc_terms.rem * ctx.rem_px +
+                (self.calc_terms.percent / 100.0) * ctx.percent_base +
+                (self.calc_terms.vw / 100.0) * ctx.viewport_width +
+                (self.calc_terms.vh / 100.0) * ctx.viewport_height;
+        }
         return switch (self.unit) {
             .px => self.value,
             .em => self.value * ctx.em_px,
@@ -294,39 +355,326 @@ pub fn parseLength(raw: []const u8) ?Length {
     const s = parser.trimCss(raw);
     if (s.len == 0) return null;
 
+    if (std.ascii.startsWithIgnoreCase(s, "calc(") and s[s.len - 1] == ')') {
+        const close = findMatchingParen(s, 4) orelse return null;
+        if (close != s.len - 1) return null;
+        return parseCalcLength(s[5 .. s.len - 1]);
+    }
+
     if (std.mem.eql(u8, s, "0") or std.mem.eql(u8, s, "+0") or std.mem.eql(u8, s, "-0") or std.mem.eql(u8, s, "0.0")) {
         return .{ .value = 0.0, .unit = .px };
     }
 
     if (s[s.len - 1] == '%') {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 1]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .percent };
     }
     if (std.ascii.endsWithIgnoreCase(s, "rem")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 3]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .rem };
     }
     if (std.ascii.endsWithIgnoreCase(s, "px")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .px };
     }
     if (std.ascii.endsWithIgnoreCase(s, "em")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .em };
     }
     if (std.ascii.endsWithIgnoreCase(s, "vh")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .vh };
     }
     if (std.ascii.endsWithIgnoreCase(s, "vw")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .vw };
     }
     if (std.ascii.endsWithIgnoreCase(s, "pt")) {
         const v = std.fmt.parseFloat(f32, s[0 .. s.len - 2]) catch return null;
+        if (!std.math.isFinite(v)) return null;
         return .{ .value = v, .unit = .pt };
     }
     return null;
+}
+
+const max_calc_depth: u8 = 16;
+
+const CalcVal = union(enum) {
+    number: f32,
+    length: CalcTerms,
+};
+
+const CalcParser = struct {
+    input: []const u8,
+    pos: usize = 0,
+
+    fn skipWs(self: *CalcParser) bool {
+        const start = self.pos;
+        while (self.pos < self.input.len and parser.isWhitespace(self.input[self.pos])) : (self.pos += 1) {}
+        return self.pos > start;
+    }
+
+    fn parseExpr(self: *CalcParser, depth: u8) ?CalcVal {
+        if (depth >= max_calc_depth) return null;
+        var acc = self.parseTerm(depth) orelse return null;
+
+        while (true) {
+            const ws_before = self.skipWs();
+            if (self.pos >= self.input.len) break;
+            const op = self.input[self.pos];
+            if (op != '+' and op != '-') break;
+            // CSS Values 4 requires whitespace on both sides of binary + and -.
+            if (!ws_before) return null;
+            self.pos += 1;
+            const ws_after = self.skipWs();
+            if (!ws_after) return null;
+
+            const rhs = self.parseTerm(depth) orelse return null;
+            acc = switch (acc) {
+                .number => |ln| switch (rhs) {
+                    .number => |rn| blk: {
+                        const res = if (op == '+') ln + rn else ln - rn;
+                        if (!std.math.isFinite(res)) return null;
+                        break :blk .{ .number = res };
+                    },
+                    .length => return null,
+                },
+                .length => |ll| switch (rhs) {
+                    .length => |rl| blk: {
+                        const res = if (op == '+') ll.add(rl) else ll.sub(rl);
+                        if (!res.isFinite()) return null;
+                        break :blk .{ .length = res };
+                    },
+                    .number => return null,
+                },
+            };
+        }
+        return acc;
+    }
+
+    fn parseTerm(self: *CalcParser, depth: u8) ?CalcVal {
+        var acc = self.parseFactor(depth) orelse return null;
+
+        while (true) {
+            const saved_pos = self.pos;
+            _ = self.skipWs();
+            if (self.pos >= self.input.len) {
+                self.pos = saved_pos;
+                break;
+            }
+            const op = self.input[self.pos];
+            if (op != '*' and op != '/') {
+                self.pos = saved_pos;
+                break;
+            }
+            self.pos += 1;
+            _ = self.skipWs();
+
+            const rhs = self.parseFactor(depth) orelse return null;
+            if (op == '*') {
+                acc = switch (acc) {
+                    .number => |ln| switch (rhs) {
+                        .number => |rn| blk: {
+                            const res = ln * rn;
+                            if (!std.math.isFinite(res)) return null;
+                            break :blk .{ .number = res };
+                        },
+                        .length => |rl| blk: {
+                            const res = rl.scale(ln);
+                            if (!res.isFinite()) return null;
+                            break :blk .{ .length = res };
+                        },
+                    },
+                    .length => |ll| switch (rhs) {
+                        .number => |rn| blk: {
+                            const res = ll.scale(rn);
+                            if (!res.isFinite()) return null;
+                            break :blk .{ .length = res };
+                        },
+                        .length => return null,
+                    },
+                };
+            } else {
+                const denom = switch (rhs) {
+                    .number => |rn| rn,
+                    .length => return null,
+                };
+                if (denom == 0.0 or !std.math.isFinite(denom)) return null;
+                acc = switch (acc) {
+                    .number => |ln| blk: {
+                        const res = ln / denom;
+                        if (!std.math.isFinite(res)) return null;
+                        break :blk .{ .number = res };
+                    },
+                    .length => |ll| blk: {
+                        const res = ll.scale(1.0 / denom);
+                        if (!res.isFinite()) return null;
+                        break :blk .{ .length = res };
+                    },
+                };
+            }
+        }
+        return acc;
+    }
+
+    fn parseFactor(self: *CalcParser, depth: u8) ?CalcVal {
+        _ = self.skipWs();
+        if (self.pos >= self.input.len) return null;
+
+        if (self.pos + 5 <= self.input.len and std.ascii.eqlIgnoreCase(self.input[self.pos .. self.pos + 5], "calc(")) {
+            self.pos += 5;
+            const val = self.parseExpr(depth + 1) orelse return null;
+            _ = self.skipWs();
+            if (self.pos >= self.input.len or self.input[self.pos] != ')') return null;
+            self.pos += 1;
+            return val;
+        }
+
+        if (self.input[self.pos] == '(') {
+            self.pos += 1;
+            const val = self.parseExpr(depth + 1) orelse return null;
+            _ = self.skipWs();
+            if (self.pos >= self.input.len or self.input[self.pos] != ')') return null;
+            self.pos += 1;
+            return val;
+        }
+
+        if ((self.input[self.pos] == '+' or self.input[self.pos] == '-') and
+            self.pos + 1 < self.input.len and
+            (self.input[self.pos + 1] == '(' or
+                (self.pos + 6 <= self.input.len and std.ascii.eqlIgnoreCase(self.input[self.pos + 1 .. self.pos + 6], "calc("))))
+        {
+            const neg = (self.input[self.pos] == '-');
+            self.pos += 1;
+            const inner = self.parseFactor(depth + 1) orelse return null;
+            if (!neg) return inner;
+            return switch (inner) {
+                .number => |n| .{ .number = -n },
+                .length => |l| .{ .length = l.scale(-1.0) },
+            };
+        }
+
+        return self.parseNumericOrDimension();
+    }
+
+    fn parseNumericOrDimension(self: *CalcParser) ?CalcVal {
+        const start = self.pos;
+        if (self.pos < self.input.len and (self.input[self.pos] == '+' or self.input[self.pos] == '-')) {
+            self.pos += 1;
+        }
+        const digits_start = self.pos;
+        while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+        var has_digits = self.pos > digits_start;
+        if (self.pos < self.input.len and self.input[self.pos] == '.') {
+            self.pos += 1;
+            const frac_start = self.pos;
+            while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+            if (self.pos > frac_start) has_digits = true;
+        }
+        if (!has_digits) return null;
+
+        if (self.pos < self.input.len and (self.input[self.pos] == 'e' or self.input[self.pos] == 'E')) {
+            var look = self.pos + 1;
+            if (look < self.input.len and (self.input[look] == '+' or self.input[look] == '-')) look += 1;
+            if (look < self.input.len and std.ascii.isDigit(self.input[look])) {
+                self.pos = look;
+                while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+            }
+        }
+
+        const num_str = self.input[start..self.pos];
+        const num = std.fmt.parseFloat(f32, num_str) catch return null;
+        if (!std.math.isFinite(num)) return null;
+
+        if (self.pos < self.input.len and self.input[self.pos] == '%') {
+            self.pos += 1;
+            return .{ .length = .{ .percent = num } };
+        }
+
+        const unit_start = self.pos;
+        while (self.pos < self.input.len and std.ascii.isAlphabetic(self.input[self.pos])) : (self.pos += 1) {}
+        const unit = self.input[unit_start..self.pos];
+        if (unit.len == 0) {
+            return .{ .number = num };
+        }
+        if (std.ascii.eqlIgnoreCase(unit, "px")) return .{ .length = .{ .px = num } };
+        if (std.ascii.eqlIgnoreCase(unit, "pt")) return .{ .length = .{ .px = num * (96.0 / 72.0) } };
+        if (std.ascii.eqlIgnoreCase(unit, "em")) return .{ .length = .{ .em = num } };
+        if (std.ascii.eqlIgnoreCase(unit, "rem")) return .{ .length = .{ .rem = num } };
+        if (std.ascii.eqlIgnoreCase(unit, "vw")) return .{ .length = .{ .vw = num } };
+        if (std.ascii.eqlIgnoreCase(unit, "vh")) return .{ .length = .{ .vh = num } };
+        return null;
+    }
+};
+
+fn parseCalcLength(inner: []const u8) ?Length {
+    const trimmed = parser.trimCss(inner);
+    if (trimmed.len == 0) return null;
+
+    var p = CalcParser{ .input = trimmed };
+    const val = p.parseExpr(0) orelse return null;
+    _ = p.skipWs();
+    if (p.pos != p.input.len) return null;
+
+    const terms = switch (val) {
+        .length => |t| t,
+        .number => return null,
+    };
+    if (!terms.isFinite()) return null;
+
+    var nonzero_count: u8 = 0;
+    var single_unit: LengthUnit = .px;
+    var single_val: f32 = 0.0;
+
+    if (terms.px != 0.0) {
+        nonzero_count += 1;
+        single_unit = .px;
+        single_val = terms.px;
+    }
+    if (terms.em != 0.0) {
+        nonzero_count += 1;
+        single_unit = .em;
+        single_val = terms.em;
+    }
+    if (terms.rem != 0.0) {
+        nonzero_count += 1;
+        single_unit = .rem;
+        single_val = terms.rem;
+    }
+    if (terms.percent != 0.0) {
+        nonzero_count += 1;
+        single_unit = .percent;
+        single_val = terms.percent;
+    }
+    if (terms.vw != 0.0) {
+        nonzero_count += 1;
+        single_unit = .vw;
+        single_val = terms.vw;
+    }
+    if (terms.vh != 0.0) {
+        nonzero_count += 1;
+        single_unit = .vh;
+        single_val = terms.vh;
+    }
+
+    if (nonzero_count == 0) {
+        return .{ .value = 0.0, .unit = .px };
+    }
+    if (nonzero_count == 1) {
+        return .{ .value = single_val, .unit = single_unit };
+    }
+    return .{
+        .value = 0.0,
+        .unit = .px,
+        .is_calc = true,
+        .calc_terms = terms,
+    };
 }
 
 pub fn resolveVars(

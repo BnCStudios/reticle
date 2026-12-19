@@ -1,4 +1,5 @@
 const std = @import("std");
+const values = @import("values.zig");
 
 pub const Limits = struct {
     max_input_bytes: usize = 256 * 1024,
@@ -482,6 +483,31 @@ fn parseBlock(
                     try active_media.append(aa, mq);
                     try parseBlock(tok, input, aa, rules, active_media, next_order, depth + 1, limits);
                     _ = active_media.pop();
+                } else if (std.ascii.eqlIgnoreCase(t.text, "@supports")) {
+                    const prelude_start = tok.pos;
+                    var brace_found = false;
+                    var prelude_end = tok.pos;
+                    while (true) {
+                        const pt = try tok.next();
+                        if (pt.kind == .eof) break;
+                        if (pt.kind == .semicolon) break;
+                        if (pt.kind == .lbrace) {
+                            prelude_end = pt.start;
+                            brace_found = true;
+                            break;
+                        }
+                    }
+                    if (!brace_found) continue;
+                    if (depth >= limits.max_media_depth) {
+                        try skipBalancedBlock(tok);
+                        continue;
+                    }
+                    const cond_text = trimCss(input[prelude_start..prelude_end]);
+                    if (evalSupportsCondition(cond_text)) {
+                        try parseBlock(tok, input, aa, rules, active_media, next_order, depth + 1, limits);
+                    } else {
+                        try skipBalancedBlock(tok);
+                    }
                 } else {
                     try skipUnknownAtRule(tok);
                 }
@@ -874,4 +900,353 @@ fn stripCommentsInline(s: []const u8) []const u8 {
         }
     }
     return out;
+}
+
+const max_supports_depth: u8 = 16;
+
+pub fn evalSupportsCondition(raw: []const u8) bool {
+    return evalSupportsConditionDepth(raw, 0);
+}
+
+fn evalSupportsConditionDepth(raw: []const u8, depth: u8) bool {
+    if (depth >= max_supports_depth) return false;
+    const s = stripCommentsInline(trimCss(raw));
+    if (s.len == 0) return false;
+
+    if (startsWithWordIgnoreCase(s, "not")) {
+        const rest = stripCommentsInline(trimCss(s[3..]));
+        if (rest.len == 0 or rest[0] != '(') return false;
+        const close = findBalancedParen(rest, 0) orelse return false;
+        if (stripCommentsInline(trimCss(rest[close + 1 ..])).len != 0) return false;
+        return !evalSupportsInParens(rest[1..close], depth + 1);
+    }
+
+    var pos: usize = 0;
+    if (s[pos] != '(') return false;
+    const first_close = findBalancedParen(s, pos) orelse return false;
+    var acc = evalSupportsInParens(s[pos + 1 .. first_close], depth + 1);
+    pos = first_close + 1;
+
+    var op_mode: enum { none, op_and, op_or } = .none;
+    while (true) {
+        pos = skipWsAndComments(s, pos);
+        if (pos >= s.len) break;
+
+        if (startsWithWordIgnoreCase(s[pos..], "and")) {
+            if (op_mode == .op_or) return false;
+            op_mode = .op_and;
+            pos += 3;
+        } else if (startsWithWordIgnoreCase(s[pos..], "or")) {
+            if (op_mode == .op_and) return false;
+            op_mode = .op_or;
+            pos += 2;
+        } else {
+            return false;
+        }
+
+        pos = skipWsAndComments(s, pos);
+        if (pos >= s.len or s[pos] != '(') return false;
+        const close = findBalancedParen(s, pos) orelse return false;
+        const rhs = evalSupportsInParens(s[pos + 1 .. close], depth + 1);
+        pos = close + 1;
+
+        acc = switch (op_mode) {
+            .op_and => acc and rhs,
+            .op_or => acc or rhs,
+            .none => unreachable,
+        };
+    }
+
+    return acc;
+}
+
+fn evalSupportsInParens(raw: []const u8, depth: u8) bool {
+    if (depth >= max_supports_depth) return false;
+    const inner = stripCommentsInline(trimCss(raw));
+    if (inner.len == 0) return false;
+
+    if (inner[0] == '(' or startsWithWordIgnoreCase(inner, "not")) {
+        return evalSupportsConditionDepth(inner, depth + 1);
+    }
+
+    const colon = findTopLevelColon(inner) orelse return false;
+    const prop = stripCommentsInline(trimCss(inner[0..colon]));
+    var val = stripCommentsInline(trimCss(inner[colon + 1 ..]));
+    if (prop.len == 0 or val.len == 0) return false;
+    if (stripImportant(val)) |stripped| {
+        val = stripped;
+    }
+    if (val.len == 0) return false;
+    return supportsDeclaration(prop, val);
+}
+
+fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
+    if (!isValidPropertyName(prop)) return false;
+    if (!hasBalancedDelimiters(val)) return false;
+
+    if (std.mem.startsWith(u8, prop, "--")) {
+        return prop.len > 2 and val.len > 0;
+    }
+
+    if (std.ascii.eqlIgnoreCase(prop, "display")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "block",      "inline",      "inline-block", "flex",      "inline-flex",
+            "grid",       "inline-grid", "none",         "table",     "table-row",
+            "table-cell", "list-item",   "contents",     "flow-root",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "position")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "static", "relative", "absolute", "fixed", "sticky",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "box-sizing")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "content-box", "border-box",
+        });
+    }
+    if (matchesAnyIgnoreCase(prop, &.{ "overflow", "overflow-x", "overflow-y" })) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "visible", "hidden", "scroll", "auto", "clip",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "visibility")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "visible", "hidden", "collapse",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "flex-direction")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "row", "row-reverse", "column", "column-reverse",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "flex-wrap")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "nowrap", "wrap", "wrap-reverse",
+        });
+    }
+    if (matchesAnyIgnoreCase(prop, &.{
+        "justify-content", "align-items",  "align-content", "align-self",
+        "justify-items",   "justify-self", "place-items",   "place-content",
+    })) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "flex-start",    "flex-end",     "start",        "end",     "center",
+            "space-between", "space-around", "space-evenly", "stretch", "baseline",
+            "normal",        "auto",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "text-align")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "left", "right", "center", "justify", "start", "end",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "font-style")) {
+        return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, &.{
+            "normal", "italic", "oblique",
+        });
+    }
+    if (std.ascii.eqlIgnoreCase(prop, "font-weight")) {
+        if (isCssWideKeyword(val) or isVarRef(val)) return true;
+        if (matchesAnyIgnoreCase(val, &.{ "normal", "bold", "bolder", "lighter" })) return true;
+        const n = std.fmt.parseFloat(f32, val) catch return false;
+        return std.math.isFinite(n) and n >= 1.0 and n <= 1000.0;
+    }
+    if (matchesAnyIgnoreCase(prop, &.{
+        "color",             "background-color",   "border-color",
+        "border-top-color",  "border-right-color", "border-bottom-color",
+        "border-left-color", "outline-color",
+    })) {
+        return isCssWideKeyword(val) or isVarRef(val) or values.parseColor(val) != null;
+    }
+    if (matchesAnyIgnoreCase(prop, &.{
+        "width",          "height",       "min-width",      "max-width",
+        "min-height",     "max-height",   "margin-top",     "margin-right",
+        "margin-bottom",  "margin-left",  "padding-top",    "padding-right",
+        "padding-bottom", "padding-left", "top",            "right",
+        "bottom",         "left",         "font-size",      "row-gap",
+        "column-gap",     "flex-basis",   "letter-spacing", "word-spacing",
+        "text-indent",
+    })) {
+        return isCssWideKeyword(val) or isVarRef(val) or
+            matchesAnyIgnoreCase(val, &.{ "auto", "none", "normal", "min-content", "max-content", "fit-content" }) or
+            values.parseLength(val) != null;
+    }
+    if (matchesAnyIgnoreCase(prop, &.{ "margin", "padding", "gap", "border-radius", "border-width" })) {
+        return isCssWideKeyword(val) or isVarRef(val) or isMultiLengthValue(val);
+    }
+    if (matchesAnyIgnoreCase(prop, &.{ "opacity", "z-index", "flex-grow", "flex-shrink", "order", "line-height" })) {
+        if (isCssWideKeyword(val) or isVarRef(val)) return true;
+        if (matchesAnyIgnoreCase(val, &.{ "auto", "normal" })) return true;
+        if (values.parseLength(val) != null) return true;
+        const n = std.fmt.parseFloat(f32, val) catch return false;
+        return std.math.isFinite(n);
+    }
+    if (matchesAnyIgnoreCase(prop, &.{
+        "grid-template-columns", "grid-template-rows", "grid-column",       "grid-row",
+        "grid-area",             "grid-auto-flow",     "grid-auto-columns", "grid-auto-rows",
+        "background",            "background-image",   "background-size",   "background-position",
+        "background-repeat",     "border",             "border-top",        "border-right",
+        "border-bottom",         "border-left",        "border-style",      "font",
+        "font-family",           "text-decoration",    "text-transform",    "white-space",
+        "word-break",            "overflow-wrap",      "box-shadow",        "transform",
+        "transition",            "animation",          "cursor",            "pointer-events",
+        "user-select",           "content",            "float",             "clear",
+        "vertical-align",        "aspect-ratio",       "flex",              "flex-flow",
+        "object-fit",            "outline",            "list-style",        "list-style-type",
+    })) {
+        return true;
+    }
+    return false;
+}
+
+fn isCssWideKeyword(val: []const u8) bool {
+    return matchesAnyIgnoreCase(val, &.{ "inherit", "initial", "unset", "revert" });
+}
+
+fn isVarRef(val: []const u8) bool {
+    return std.ascii.startsWithIgnoreCase(val, "var(") and val[val.len - 1] == ')';
+}
+
+fn matchesAnyIgnoreCase(val: []const u8, choices: []const []const u8) bool {
+    for (choices) |c| {
+        if (std.ascii.eqlIgnoreCase(val, c)) return true;
+    }
+    return false;
+}
+
+fn isMultiLengthValue(val: []const u8) bool {
+    var i: usize = 0;
+    var count: usize = 0;
+    while (i < val.len) {
+        while (i < val.len and isWhitespace(val[i])) : (i += 1) {}
+        if (i >= val.len) break;
+        const start = i;
+        var pdepth: usize = 0;
+        while (i < val.len) : (i += 1) {
+            const c = val[i];
+            if (c == '(') {
+                pdepth += 1;
+            } else if (c == ')' and pdepth > 0) {
+                pdepth -= 1;
+            } else if (isWhitespace(c) and pdepth == 0) {
+                break;
+            }
+        }
+        const tok_slice = val[start..i];
+        if (!std.ascii.eqlIgnoreCase(tok_slice, "auto") and values.parseLength(tok_slice) == null) {
+            return false;
+        }
+        count += 1;
+        if (count > 4) return false;
+    }
+    return count > 0;
+}
+
+fn hasBalancedDelimiters(s: []const u8) bool {
+    var pdepth: usize = 0;
+    var bdepth: usize = 0;
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < s.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+        } else if (c == '(') {
+            pdepth += 1;
+        } else if (c == ')') {
+            if (pdepth == 0) return false;
+            pdepth -= 1;
+        } else if (c == '[') {
+            bdepth += 1;
+        } else if (c == ']') {
+            if (bdepth == 0) return false;
+            bdepth -= 1;
+        }
+    }
+    return quote == 0 and pdepth == 0 and bdepth == 0;
+}
+
+fn findBalancedParen(s: []const u8, open_idx: usize) ?usize {
+    if (open_idx >= s.len or s[open_idx] != '(') return null;
+    var depth: usize = 0;
+    var quote: u8 = 0;
+    var i = open_idx;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < s.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+        } else if (c == '(') {
+            depth += 1;
+        } else if (c == ')') {
+            depth -= 1;
+            if (depth == 0) return i;
+        }
+    }
+    return null;
+}
+
+fn findTopLevelColon(s: []const u8) ?usize {
+    var pdepth: usize = 0;
+    var bdepth: usize = 0;
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < s.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+        } else if (c == '(') {
+            pdepth += 1;
+        } else if (c == ')' and pdepth > 0) {
+            pdepth -= 1;
+        } else if (c == '[') {
+            bdepth += 1;
+        } else if (c == ']' and bdepth > 0) {
+            bdepth -= 1;
+        } else if (c == ':' and pdepth == 0 and bdepth == 0) {
+            return i;
+        }
+    }
+    return null;
+}
+
+fn skipWsAndComments(s: []const u8, start: usize) usize {
+    var i = start;
+    while (i < s.len) {
+        if (isWhitespace(s[i])) {
+            i += 1;
+            continue;
+        }
+        if (s[i] == '/' and i + 1 < s.len and s[i + 1] == '*') {
+            i += 2;
+            while (i + 1 < s.len and !(s[i] == '*' and s[i + 1] == '/')) : (i += 1) {}
+            if (i + 1 < s.len) i += 2 else i = s.len;
+            continue;
+        }
+        break;
+    }
+    return i;
 }

@@ -64,10 +64,13 @@ pub const Specificity = struct {
 };
 
 pub const PseudoClass = union(enum) {
+    root,
     first_child,
     last_child,
     nth_child: NthExpr,
     not_selector: []const CompoundSelector,
+    is_selector: []const ComplexSelector,
+    where_selector: []const ComplexSelector,
     hover,
     focus,
     disabled,
@@ -98,6 +101,15 @@ pub const CompoundSelector = struct {
                     }
                     s = s.add(best);
                 },
+                .is_selector => |args| {
+                    var best = Specificity{};
+                    for (args) |arg| {
+                        const cs = arg.specificity();
+                        if (cs.order(best) == .gt) best = cs;
+                    }
+                    s = s.add(best);
+                },
+                .where_selector => {},
                 else => s.b += 1,
             }
         }
@@ -152,6 +164,15 @@ pub const SelectorError = error{
 };
 
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
+    return parseSelectorAtDepth(allocator, raw, 0, max_not_depth);
+}
+
+fn parseSelectorAtDepth(
+    allocator: std.mem.Allocator,
+    raw: []const u8,
+    depth: u8,
+    max_not_depth: u8,
+) SelectorError!ComplexSelector {
     const trimmed = parser.trimCss(raw);
     if (trimmed.len == 0) return error.InvalidSelector;
 
@@ -167,7 +188,7 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_dept
 
         const c = trimmed[i];
         if (c == '>' or c == '+' or c == '~') {
-            if (parts.items.len == 0) return error.InvalidSelector;
+            if (parts.items.len == 0 or pending_comb != null) return error.InvalidSelector;
             pending_comb = switch (c) {
                 '>' => .child,
                 '+' => .adjacent_sibling,
@@ -185,7 +206,7 @@ pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_dept
             pending_comb = null;
         }
 
-        const compound = try parseCompound(allocator, trimmed, &i, 0, max_not_depth);
+        const compound = try parseCompound(allocator, trimmed, &i, depth, max_not_depth);
         try parts.append(allocator, .{ .compound = compound, .combinator_after = null });
     }
 
@@ -203,9 +224,13 @@ fn parseCompound(
     var tag: ?[]const u8 = null;
     var universal = false;
     var ids: std.ArrayList([]const u8) = .empty;
+    errdefer ids.deinit(allocator);
     var classes: std.ArrayList([]const u8) = .empty;
+    errdefer classes.deinit(allocator);
     var attrs: std.ArrayList(AttrMatcher) = .empty;
+    errdefer attrs.deinit(allocator);
     var pseudos: std.ArrayList(PseudoClass) = .empty;
+    errdefer pseudos.deinit(allocator);
     var consumed_any = false;
 
     while (i.* < s.len) {
@@ -343,6 +368,7 @@ fn parsePseudoClass(
     const name = readIdent(s, i);
     if (name.len == 0) return error.InvalidSelector;
 
+    if (std.ascii.eqlIgnoreCase(name, "root")) return .root;
     if (std.ascii.eqlIgnoreCase(name, "first-child")) return .first_child;
     if (std.ascii.eqlIgnoreCase(name, "last-child")) return .last_child;
     if (std.ascii.eqlIgnoreCase(name, "hover")) return .hover;
@@ -375,7 +401,87 @@ fn parsePseudoClass(
         return .{ .not_selector = try args.toOwnedSlice(allocator) };
     }
 
+    if (std.ascii.eqlIgnoreCase(name, "is")) {
+        if (depth >= max_not_depth) return error.NestingLimitExceeded;
+        const inner = try readParenContent(s, i);
+        const args = try parseForgivingSelectorList(allocator, inner, depth + 1, max_not_depth);
+        return .{ .is_selector = args };
+    }
+
+    if (std.ascii.eqlIgnoreCase(name, "where")) {
+        if (depth >= max_not_depth) return error.NestingLimitExceeded;
+        const inner = try readParenContent(s, i);
+        const args = try parseForgivingSelectorList(allocator, inner, depth + 1, max_not_depth);
+        return .{ .where_selector = args };
+    }
+
     return error.InvalidSelector;
+}
+
+fn parseForgivingSelectorList(
+    allocator: std.mem.Allocator,
+    inner: []const u8,
+    depth: u8,
+    max_not_depth: u8,
+) SelectorError![]const ComplexSelector {
+    if (inner.len == 0) return error.InvalidSelector;
+
+    var args: std.ArrayList(ComplexSelector) = .empty;
+    errdefer args.deinit(allocator);
+
+    var pos: usize = 0;
+    var seg_start: usize = 0;
+    var paren_depth: usize = 0;
+    var bracket_depth: usize = 0;
+    var quote: u8 = 0;
+
+    while (pos <= inner.len) : (pos += 1) {
+        const at_end = (pos == inner.len);
+        if (!at_end) {
+            const c = inner[pos];
+            if (quote != 0) {
+                if (c == '\\' and pos + 1 < inner.len) {
+                    pos += 1;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                paren_depth += 1;
+                continue;
+            }
+            if (c == ')' and paren_depth > 0) {
+                paren_depth -= 1;
+                continue;
+            }
+            if (c == '[') {
+                bracket_depth += 1;
+                continue;
+            }
+            if (c == ']' and bracket_depth > 0) {
+                bracket_depth -= 1;
+                continue;
+            }
+            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
+        }
+
+        const item = parser.trimCss(inner[seg_start..pos]);
+        seg_start = pos + 1;
+        if (item.len == 0) continue;
+
+        const parsed = parseSelectorAtDepth(allocator, item, depth, max_not_depth) catch |err| switch (err) {
+            error.InvalidSelector => continue,
+            error.NestingLimitExceeded, error.OutOfMemory => return err,
+        };
+        try args.append(allocator, parsed);
+    }
+
+    return args.toOwnedSlice(allocator);
 }
 
 fn readParenContent(s: []const u8, i: *usize) SelectorError![]const u8 {
@@ -383,8 +489,24 @@ fn readParenContent(s: []const u8, i: *usize) SelectorError![]const u8 {
     i.* += 1;
     const start = i.*;
     var depth: usize = 1;
+    var quote: u8 = 0;
     while (i.* < s.len and depth > 0) : (i.* += 1) {
-        if (s[i.*] == '(') depth += 1 else if (s[i.*] == ')') depth -= 1;
+        const c = s[i.*];
+        if (quote != 0) {
+            if (c == '\\' and i.* + 1 < s.len) {
+                i.* += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+        } else if (c == '(') {
+            depth += 1;
+        } else if (c == ')') {
+            depth -= 1;
+        }
     }
     if (depth != 0) return error.InvalidSelector;
     return parser.trimCss(s[start .. i.* - 1]);
@@ -552,6 +674,7 @@ fn matchesAttr(matcher: AttrMatcher, attrs: []const Attribute) bool {
 fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize) bool {
     const elem = elements[elem_idx];
     return switch (pseudo) {
+        .root => elem.parent == null,
         .first_child => elem.prev_sibling == null,
         .last_child => elem.next_sibling == null,
         .nth_child => |expr| blk: {
@@ -570,6 +693,12 @@ fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize
                 if (matchesCompound(arg, elements, elem_idx)) break :blk false;
             }
             break :blk true;
+        },
+        .is_selector, .where_selector => |args| blk: {
+            for (args) |arg| {
+                if (matches(arg, elements, elem_idx)) break :blk true;
+            }
+            break :blk false;
         },
         .hover => elem.state.hover,
         .focus => elem.state.focus,

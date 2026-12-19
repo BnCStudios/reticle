@@ -13,6 +13,7 @@ pub const Declaration = parser.Declaration;
 pub const Token = parser.Token;
 pub const TokenKind = parser.TokenKind;
 pub const Tokenizer = parser.Tokenizer;
+pub const evalSupportsCondition = parser.evalSupportsCondition;
 
 pub const Combinator = selector.Combinator;
 pub const AttrOp = selector.AttrOp;
@@ -29,6 +30,7 @@ pub const Element = selector.Element;
 pub const Color = values.Color;
 pub const ColorValue = values.ColorValue;
 pub const LengthUnit = values.LengthUnit;
+pub const CalcTerms = values.CalcTerms;
 pub const Length = values.Length;
 pub const LengthContext = values.LengthContext;
 pub const PropertyDecl = values.PropertyDecl;
