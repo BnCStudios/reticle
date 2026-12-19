@@ -10,9 +10,10 @@ pub const Subsystem = enum(u8) {
     js_engine,
     dom_runtime,
     storage_security,
+    devtools,
     fixtures,
 
-    pub const all = [_]Subsystem{ .html5, .css, .layout, .svg_render, .js_engine, .dom_runtime, .storage_security, .fixtures };
+    pub const all = [_]Subsystem{ .html5, .css, .layout, .svg_render, .js_engine, .dom_runtime, .storage_security, .devtools, .fixtures };
     pub const count: usize = all.len;
 
     pub fn label(self: Subsystem) []const u8 {
@@ -24,6 +25,7 @@ pub const Subsystem = enum(u8) {
             .js_engine => "JS Engine (Test262)",
             .dom_runtime => "DOM Runtime & Forms",
             .storage_security => "Storage & Security",
+            .devtools => "DevTools Protocol (CDP)",
             .fixtures => "Multi-Component Fixtures",
         };
     }
@@ -37,6 +39,7 @@ pub const Subsystem = enum(u8) {
             .js_engine => "js_engine",
             .dom_runtime => "dom_runtime",
             .storage_security => "storage_security",
+            .devtools => "devtools",
             .fixtures => "fixtures",
         };
     }

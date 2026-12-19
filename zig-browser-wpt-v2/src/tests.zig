@@ -14,8 +14,8 @@ test "all conformance suites pass with zero unexpected failures or xpass" {
     var report = try wpt.runAllSuites(allocator);
     defer report.deinit();
 
-    try std.testing.expect(report.totals.pass >= 65);
-    try std.testing.expectEqual(@as(u32, 1), report.totals.xfail);
+    try std.testing.expect(report.totals.pass >= 80);
+    try std.testing.expectEqual(@as(u32, 0), report.totals.xfail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.fail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xpass);
     try std.testing.expect(!report.hasUnexpectedFailures());
@@ -72,7 +72,8 @@ test "Markdown and JSON scorecard formatters produce structured output" {
     defer allocator.free(md);
     try std.testing.expect(std.mem.indexOf(u8, md, "## Conformance Summary") != null);
     try std.testing.expect(std.mem.indexOf(u8, md, "Storage & Security") != null);
-    try std.testing.expect(std.mem.indexOf(u8, md, "## Documented Spec Gaps (XFail)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, md, "DevTools Protocol (CDP)") != null);
+    try std.testing.expect(std.mem.indexOf(u8, md, "## Documented Spec Gaps (XFail)") == null);
     try std.testing.expect(std.mem.indexOf(u8, md, "## Multi-Component Web Fixtures") != null);
     try std.testing.expect(std.mem.indexOf(u8, md, "## Micro-Benchmarks") != null);
 
@@ -80,6 +81,7 @@ test "Markdown and JSON scorecard formatters produce structured output" {
     defer allocator.free(json);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"totals\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"storage_security\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, json, "\"devtools\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"subsystems\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"fixtures\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"benchmarks\"") != null);

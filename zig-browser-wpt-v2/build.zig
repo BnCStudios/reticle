@@ -16,6 +16,7 @@ fn createStackModules(
     js_v2: *std.Build.Module,
     dom_runtime_v2: *std.Build.Module,
     storage_v2: *std.Build.Module,
+    devtools_v2: *std.Build.Module,
 } {
     const html_v2 = b.createModule(.{
         .root_source_file = b.path("../zig-browser-html-v2/src/root.zig"),
@@ -85,6 +86,19 @@ fn createStackModules(
         .target = target,
         .optimize = optimize,
     });
+    const devtools_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-devtools-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "html_v2", .module = html_v2 },
+            .{ .name = "css_v2", .module = css_v2 },
+            .{ .name = "layout_v2", .module = layout_v2 },
+            .{ .name = "dom_runtime_v2", .module = dom_runtime_v2 },
+            .{ .name = "render_v2", .module = render_v2 },
+            .{ .name = "js_v2", .module = js_v2 },
+        },
+    });
 
     return .{
         .html_v2 = html_v2,
@@ -98,6 +112,7 @@ fn createStackModules(
         .js_v2 = js_v2,
         .dom_runtime_v2 = dom_runtime_v2,
         .storage_v2 = storage_v2,
+        .devtools_v2 = devtools_v2,
     };
 }
 
@@ -120,6 +135,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "js_v2", .module = stack.js_v2 },
             .{ .name = "dom_runtime_v2", .module = stack.dom_runtime_v2 },
             .{ .name = "storage_v2", .module = stack.storage_v2 },
+            .{ .name = "devtools_v2", .module = stack.devtools_v2 },
         },
     });
 
@@ -187,6 +203,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "js_v2", .module = fs_stack.js_v2 },
             .{ .name = "dom_runtime_v2", .module = fs_stack.dom_runtime_v2 },
             .{ .name = "storage_v2", .module = fs_stack.storage_v2 },
+            .{ .name = "devtools_v2", .module = fs_stack.devtools_v2 },
         },
     });
     const fs_obj = b.addObject(.{
