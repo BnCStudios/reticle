@@ -67,6 +67,8 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.array_proto, "forEach", arrayForEach);
     try addNative(vm, vm.array_proto, "find", arrayFind);
     try addNative(vm, vm.array_proto, "findIndex", arrayFindIndex);
+    try addNative(vm, vm.array_proto, "findLast", arrayFindLast);
+    try addNative(vm, vm.array_proto, "findLastIndex", arrayFindLastIndex);
     try addNative(vm, vm.array_proto, "some", arraySome);
     try addNative(vm, vm.array_proto, "every", arrayEvery);
     try addNative(vm, vm.array_proto, "flat", arrayFlat);
@@ -183,7 +185,9 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.set_proto, "delete", setDelete);
     try addNative(vm, vm.set_proto, "clear", setClear);
     try addNative(vm, vm.set_proto, "forEach", setForEach);
+    try addNative(vm, vm.set_proto, "keys", setValues);
     try addNative(vm, vm.set_proto, "values", setValues);
+    try addNative(vm, vm.set_proto, "entries", setEntries);
     const set_ctor = try vm.heap.newNativeFn("Set", setCtor, null);
     try addFnStaticVal(vm, set_ctor, "prototype", .{ .object = vm.set_proto });
     try vm.setGlobal("Set", .{ .native_fn = set_ctor });
@@ -197,6 +201,8 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, promise_ctor, "resolve", promiseResolve);
     try addFnStatic(vm, promise_ctor, "reject", promiseReject);
     try addFnStatic(vm, promise_ctor, "all", promiseAll);
+    try addFnStatic(vm, promise_ctor, "allSettled", promiseAllSettled);
+    try addFnStatic(vm, promise_ctor, "race", promiseRace);
     try vm.setGlobal("Promise", .{ .native_fn = promise_ctor });
 
     // RegExp
@@ -470,13 +476,26 @@ fn objectEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     const out = try vm.heap.newArray();
     if (args.len == 0) return .{ .array = out };
-    if (args[0] == .object) {
-        for (args[0].object.props.items) |p| {
-            const pair = try vm.heap.newArray();
-            try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(p.key) });
-            try pair.items.append(vm.heap.alloc(), p.val);
-            try out.items.append(vm.heap.alloc(), .{ .array = pair });
-        }
+    switch (args[0]) {
+        .object => |o| {
+            for (o.props.items) |p| {
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(p.key) });
+                try pair.items.append(vm.heap.alloc(), p.val);
+                try out.items.append(vm.heap.alloc(), .{ .array = pair });
+            }
+        },
+        .array => |a| {
+            var buf: [32]u8 = undefined;
+            for (a.items.items, 0..) |it, i| {
+                const k = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(k) });
+                try pair.items.append(vm.heap.alloc(), it);
+                try out.items.append(vm.heap.alloc(), .{ .array = pair });
+            }
+        },
+        else => {},
     }
     return .{ .array = out };
 }
@@ -780,6 +799,50 @@ fn arrayFindIndex(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const cb = args[0];
     for (arr.items.items, 0..) |item, i| {
         const res = try vm.callValue(cb, .undefined, &.{
+            item,
+            .{ .number = @floatFromInt(i) },
+            this_val,
+        });
+        if (res.isTruthy()) return .{ .number = @floatFromInt(i) };
+    }
+    return .{ .number = -1.0 };
+}
+
+fn arrayFindLast(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    if (args.len == 0 or (args[0] != .function and args[0] != .native_fn)) {
+        return vm.throwJsError("TypeError", "Array.prototype.findLast requires a callback");
+    }
+    const cb = args[0];
+    const this_arg = if (args.len > 1) args[1] else .undefined;
+    var i: usize = arr.items.items.len;
+    while (i > 0) {
+        i -= 1;
+        const item = arr.items.items[i];
+        const res = try vm.callValue(cb, this_arg, &.{
+            item,
+            .{ .number = @floatFromInt(i) },
+            this_val,
+        });
+        if (res.isTruthy()) return item;
+    }
+    return .undefined;
+}
+
+fn arrayFindLastIndex(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try requireArray(vm, this_val);
+    if (args.len == 0 or (args[0] != .function and args[0] != .native_fn)) {
+        return vm.throwJsError("TypeError", "Array.prototype.findLastIndex requires a callback");
+    }
+    const cb = args[0];
+    const this_arg = if (args.len > 1) args[1] else .undefined;
+    var i: usize = arr.items.items.len;
+    while (i > 0) {
+        i -= 1;
+        const item = arr.items.items[i];
+        const res = try vm.callValue(cb, this_arg, &.{
             item,
             .{ .number = @floatFromInt(i) },
             this_val,
@@ -1719,15 +1782,70 @@ fn mathSign(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerr
 // Map & Set
 // ---------------------------------------------------------------------------
 
+fn mapSetEntryBounded(vm: *Vm, m: *value.JsMap, k: Value, v: Value) vm_mod.Error!void {
+    m.setBounded(vm.heap.alloc(), k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.CollectionLimitExceeded => {
+            return vm.throwJsError("RangeError", "Map maximum size exceeded");
+        },
+    };
+}
+
+fn setAddItemBounded(vm: *Vm, s: *value.JsSet, v: Value) vm_mod.Error!void {
+    s.addBounded(vm.heap.alloc(), v, vm.limits.max_collection_entries) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.CollectionLimitExceeded => {
+            return vm.throwJsError("RangeError", "Set maximum size exceeded");
+        },
+    };
+}
+
+fn insertMapEntryValue(vm: *Vm, m: *value.JsMap, entry: Value) vm_mod.Error!void {
+    switch (entry) {
+        .array => |a| {
+            const k = if (a.items.items.len > 0) a.items.items[0] else .undefined;
+            const v = if (a.items.items.len > 1) a.items.items[1] else .undefined;
+            try mapSetEntryBounded(vm, m, k, v);
+        },
+        .object => |o| {
+            const k = o.get("0") orelse .undefined;
+            const v = o.get("1") orelse .undefined;
+            try mapSetEntryBounded(vm, m, k, v);
+        },
+        else => {
+            return vm.throwJsError("TypeError", "Iterator value is not an entry object");
+        },
+    }
+}
+
 fn mapCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const m = try vm.heap.newMap();
-    if (args.len > 0 and args[0] == .array) {
-        for (args[0].array.items.items) |entry| {
-            if (entry == .array and entry.array.items.items.len >= 2) {
-                try m.set(vm.heap.alloc(), entry.array.items.items[0], entry.array.items.items[1]);
+    if (args.len == 0 or args[0].isNullish()) return .{ .map = m };
+    switch (args[0]) {
+        .array => |arr| {
+            for (arr.items.items) |entry| {
+                try insertMapEntryValue(vm, m, entry);
             }
-        }
+        },
+        .map => |other| {
+            for (other.entries.items) |e| {
+                try mapSetEntryBounded(vm, m, e.key, e.val);
+            }
+        },
+        .set => |s| {
+            for (s.items.items) |entry| {
+                try insertMapEntryValue(vm, m, entry);
+            }
+        },
+        .url_search_params => |p| {
+            for (p.entries.items) |e| {
+                const ks = Value{ .string = try vm.heap.newString(e.key) };
+                const vs = Value{ .string = try vm.heap.newString(e.val) };
+                try mapSetEntryBounded(vm, m, ks, vs);
+            }
+        },
+        else => return vm.throwJsError("TypeError", "Map constructor argument is not iterable"),
     }
     return .{ .map = m };
 }
@@ -1744,7 +1862,7 @@ fn mapSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
     const k = if (args.len > 0) args[0] else .undefined;
     const v = if (args.len > 1) args[1] else .undefined;
-    try this_val.map.set(vm.heap.alloc(), k, v);
+    try mapSetEntryBounded(vm, this_val.map, k, v);
     return this_val;
 }
 
@@ -1772,9 +1890,14 @@ fn mapClear(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Valu
 fn mapForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
-    if (args.len == 0) return vm.throwJsError("TypeError", "Map.prototype.forEach requires a callback");
-    for (this_val.map.entries.items) |e| {
-        _ = try vm.callValue(args[0], .undefined, &.{ e.val, e.key, this_val });
+    if (args.len == 0 or (args[0] != .function and args[0] != .native_fn)) {
+        return vm.throwJsError("TypeError", "Map.prototype.forEach requires a callback");
+    }
+    const this_arg = if (args.len > 1) args[1] else .undefined;
+    var i: usize = 0;
+    while (i < this_val.map.entries.items.len) : (i += 1) {
+        const e = this_val.map.entries.items[i];
+        _ = try vm.callValue(args[0], this_arg, &.{ e.val, e.key, this_val });
     }
     return .undefined;
 }
@@ -1811,8 +1934,37 @@ fn mapEntries(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Va
 fn setCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try vm.heap.newSet();
-    if (args.len > 0 and args[0] == .array) {
-        for (args[0].array.items.items) |it| try s.add(vm.heap.alloc(), it);
+    if (args.len == 0 or args[0].isNullish()) return .{ .set = s };
+    switch (args[0]) {
+        .array => |arr| {
+            for (arr.items.items) |it| try setAddItemBounded(vm, s, it);
+        },
+        .set => |other| {
+            for (other.items.items) |it| try setAddItemBounded(vm, s, it);
+        },
+        .map => |m| {
+            for (m.entries.items) |e| {
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), e.key);
+                try pair.items.append(vm.heap.alloc(), e.val);
+                try setAddItemBounded(vm, s, .{ .array = pair });
+            }
+        },
+        .string => |str| {
+            for (0..str.bytes.len) |i| {
+                const ch = try vm.heap.newString(str.bytes[i .. i + 1]);
+                try setAddItemBounded(vm, s, .{ .string = ch });
+            }
+        },
+        .url_search_params => |p| {
+            for (p.entries.items) |e| {
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
+                try setAddItemBounded(vm, s, .{ .array = pair });
+            }
+        },
+        else => return vm.throwJsError("TypeError", "Set constructor argument is not iterable"),
     }
     return .{ .set = s };
 }
@@ -1821,7 +1973,7 @@ fn setAdd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
     const v = if (args.len > 0) args[0] else .undefined;
-    try this_val.set.add(vm.heap.alloc(), v);
+    try setAddItemBounded(vm, this_val.set, v);
     return this_val;
 }
 
@@ -1849,9 +2001,14 @@ fn setClear(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Valu
 fn setForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
-    if (args.len == 0) return vm.throwJsError("TypeError", "Set.prototype.forEach requires a callback");
-    for (this_val.set.items.items) |it| {
-        _ = try vm.callValue(args[0], .undefined, &.{ it, it, this_val });
+    if (args.len == 0 or (args[0] != .function and args[0] != .native_fn)) {
+        return vm.throwJsError("TypeError", "Set.prototype.forEach requires a callback");
+    }
+    const this_arg = if (args.len > 1) args[1] else .undefined;
+    var i: usize = 0;
+    while (i < this_val.set.items.items.len) : (i += 1) {
+        const it = this_val.set.items.items[i];
+        _ = try vm.callValue(args[0], this_arg, &.{ it, it, this_val });
     }
     return .undefined;
 }
@@ -1864,6 +2021,19 @@ fn setValues(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Val
     return .{ .array = out };
 }
 
+fn setEntries(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
+    const out = try vm.heap.newArray();
+    for (this_val.set.items.items) |it| {
+        const pair = try vm.heap.newArray();
+        try pair.items.append(vm.heap.alloc(), it);
+        try pair.items.append(vm.heap.alloc(), it);
+        try out.items.append(vm.heap.alloc(), .{ .array = pair });
+    }
+    return .{ .array = out };
+}
+
 // ---------------------------------------------------------------------------
 // Promise
 // ---------------------------------------------------------------------------
@@ -1872,13 +2042,14 @@ fn promiseResolveCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []cons
     const vm = vmFromOpaque(vm_ptr);
     const p: *value.JsPromise = @ptrCast(@alignCast(ctx.?));
     const val = if (args.len > 0) args[0] else .undefined;
-    try vm.settlePromise(p, true, val);
+    try vm.resolvePromise(p, val);
     return .undefined;
 }
 
 fn promiseRejectCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const p: *value.JsPromise = @ptrCast(@alignCast(ctx.?));
+    if (p.state != .pending or p.resolving) return .undefined;
     const reason = if (args.len > 0) args[0] else .undefined;
     try vm.settlePromise(p, false, reason);
     return .undefined;
@@ -1899,7 +2070,9 @@ fn promiseCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
         if (err == error.JsException) {
             const exc = vm.thrown orelse .undefined;
             vm.thrown = null;
-            try vm.settlePromise(p, false, exc);
+            if (p.state == .pending and !p.resolving) {
+                try vm.settlePromise(p, false, exc);
+            }
             return .{ .promise = p };
         }
         return err;
@@ -1924,33 +2097,224 @@ fn promiseReject(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     return .{ .promise = p };
 }
 
+fn collectIterableToArray(vm: *Vm, val: Value) vm_mod.Error!?*value.JsArray {
+    const out = try vm.heap.newArray();
+    switch (val) {
+        .array => |a| {
+            for (a.items.items) |it| try out.items.append(vm.heap.alloc(), it);
+        },
+        .set => |s| {
+            for (s.items.items) |it| try out.items.append(vm.heap.alloc(), it);
+        },
+        .map => |m| {
+            for (m.entries.items) |e| {
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), e.key);
+                try pair.items.append(vm.heap.alloc(), e.val);
+                try out.items.append(vm.heap.alloc(), .{ .array = pair });
+            }
+        },
+        .string => |s| {
+            for (0..s.bytes.len) |i| {
+                const ch = try vm.heap.newString(s.bytes[i .. i + 1]);
+                try out.items.append(vm.heap.alloc(), .{ .string = ch });
+            }
+        },
+        .url_search_params => |p| {
+            for (p.entries.items) |e| {
+                const pair = try vm.heap.newArray();
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
+                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
+                try out.items.append(vm.heap.alloc(), .{ .array = pair });
+            }
+        },
+        else => return null,
+    }
+    return out;
+}
+
+const PromiseAllState = struct {
+    out_p: *value.JsPromise,
+    results: *value.JsArray,
+    remaining: usize,
+    settled: bool = false,
+};
+
+const PromiseAllSlot = struct {
+    state: *PromiseAllState,
+    index: usize,
+};
+
+fn promiseAllFulfillCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const slot: *PromiseAllSlot = @ptrCast(@alignCast(ctx.?));
+    const st = slot.state;
+    if (st.settled) return .undefined;
+    st.results.items.items[slot.index] = if (args.len > 0) args[0] else .undefined;
+    st.remaining -= 1;
+    if (st.remaining == 0) {
+        st.settled = true;
+        try vm.settlePromise(st.out_p, true, .{ .array = st.results });
+    }
+    return .undefined;
+}
+
+fn promiseAllRejectCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const st: *PromiseAllState = @ptrCast(@alignCast(ctx.?));
+    if (st.settled) return .undefined;
+    st.settled = true;
+    const reason = if (args.len > 0) args[0] else .undefined;
+    try vm.settlePromise(st.out_p, false, reason);
+    return .undefined;
+}
+
 fn promiseAll(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const out_p = try vm.heap.newPromise();
+    const iterable = if (args.len > 0) args[0] else .undefined;
+    const collected = (try collectIterableToArray(vm, iterable)) orelse {
+        const err_obj = try vm.heap.newError("TypeError", "Promise.all argument is not iterable");
+        try vm.settlePromise(out_p, false, .{ .err = err_obj });
+        return .{ .promise = out_p };
+    };
+    const items = collected.items.items;
     const results = try vm.heap.newArray();
-    if (args.len == 0 or args[0] != .array) {
+    if (items.len == 0) {
         try vm.settlePromise(out_p, true, .{ .array = results });
         return .{ .promise = out_p };
     }
-    const items = args[0].array.items.items;
-    for (items) |it| {
-        if (it == .promise) {
-            if (it.promise.state == .rejected) {
-                try vm.settlePromise(out_p, false, it.promise.result);
-                return .{ .promise = out_p };
-            }
-            try results.items.append(vm.heap.alloc(), it.promise.result);
-        } else {
-            try results.items.append(vm.heap.alloc(), it);
-        }
+    try results.items.appendNTimes(vm.heap.alloc(), .undefined, items.len);
+
+    const st = try vm.heap.alloc().create(PromiseAllState);
+    st.* = .{
+        .out_p = out_p,
+        .results = results,
+        .remaining = items.len,
+        .settled = false,
+    };
+    const on_rej = try vm.heap.newNativeFn("allReject", promiseAllRejectCb, @ptrCast(st));
+
+    for (items, 0..) |it, idx| {
+        const slot = try vm.heap.alloc().create(PromiseAllSlot);
+        slot.* = .{ .state = st, .index = idx };
+        const on_ful = try vm.heap.newNativeFn("allFulfill", promiseAllFulfillCb, @ptrCast(slot));
+        const p = if (it == .promise) it.promise else blk: {
+            const wrapped = try vm.heap.newPromise();
+            try vm.settlePromise(wrapped, true, it);
+            break :blk wrapped;
+        };
+        _ = try attachReaction(vm, p, .{ .native_fn = on_ful }, .{ .native_fn = on_rej });
     }
-    try vm.settlePromise(out_p, true, .{ .array = results });
     return .{ .promise = out_p };
 }
 
-fn attachReaction(vm: *Vm, p: *value.JsPromise, on_ful: Value, on_rej: Value) vm_mod.Error!Value {
+fn promiseAllSettledFulfillCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const slot: *PromiseAllSlot = @ptrCast(@alignCast(ctx.?));
+    const st = slot.state;
+    const entry = try vm.heap.newObject(vm.object_proto);
+    try entry.set(vm.heap.alloc(), "status", .{ .string = try vm.heap.newString("fulfilled") });
+    try entry.set(vm.heap.alloc(), "value", if (args.len > 0) args[0] else .undefined);
+    st.results.items.items[slot.index] = .{ .object = entry };
+    st.remaining -= 1;
+    if (st.remaining == 0) {
+        try vm.settlePromise(st.out_p, true, .{ .array = st.results });
+    }
+    return .undefined;
+}
+
+fn promiseAllSettledRejectCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const slot: *PromiseAllSlot = @ptrCast(@alignCast(ctx.?));
+    const st = slot.state;
+    const entry = try vm.heap.newObject(vm.object_proto);
+    try entry.set(vm.heap.alloc(), "status", .{ .string = try vm.heap.newString("rejected") });
+    try entry.set(vm.heap.alloc(), "reason", if (args.len > 0) args[0] else .undefined);
+    st.results.items.items[slot.index] = .{ .object = entry };
+    st.remaining -= 1;
+    if (st.remaining == 0) {
+        try vm.settlePromise(st.out_p, true, .{ .array = st.results });
+    }
+    return .undefined;
+}
+
+fn promiseAllSettled(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const out_p = try vm.heap.newPromise();
+    const iterable = if (args.len > 0) args[0] else .undefined;
+    const collected = (try collectIterableToArray(vm, iterable)) orelse {
+        const err_obj = try vm.heap.newError("TypeError", "Promise.allSettled argument is not iterable");
+        try vm.settlePromise(out_p, false, .{ .err = err_obj });
+        return .{ .promise = out_p };
+    };
+    const items = collected.items.items;
+    const results = try vm.heap.newArray();
+    if (items.len == 0) {
+        try vm.settlePromise(out_p, true, .{ .array = results });
+        return .{ .promise = out_p };
+    }
+    try results.items.appendNTimes(vm.heap.alloc(), .undefined, items.len);
+
+    const st = try vm.heap.alloc().create(PromiseAllState);
+    st.* = .{
+        .out_p = out_p,
+        .results = results,
+        .remaining = items.len,
+        .settled = false,
+    };
+
+    for (items, 0..) |it, idx| {
+        const slot = try vm.heap.alloc().create(PromiseAllSlot);
+        slot.* = .{ .state = st, .index = idx };
+        const on_ful = try vm.heap.newNativeFn("allSettledFulfill", promiseAllSettledFulfillCb, @ptrCast(slot));
+        const on_rej = try vm.heap.newNativeFn("allSettledReject", promiseAllSettledRejectCb, @ptrCast(slot));
+        const p = if (it == .promise) it.promise else blk: {
+            const wrapped = try vm.heap.newPromise();
+            try vm.settlePromise(wrapped, true, it);
+            break :blk wrapped;
+        };
+        _ = try attachReaction(vm, p, .{ .native_fn = on_ful }, .{ .native_fn = on_rej });
+    }
+    return .{ .promise = out_p };
+}
+
+fn promiseRace(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const out_p = try vm.heap.newPromise();
+    const iterable = if (args.len > 0) args[0] else .undefined;
+    const collected = (try collectIterableToArray(vm, iterable)) orelse {
+        const err_obj = try vm.heap.newError("TypeError", "Promise.race argument is not iterable");
+        try vm.settlePromise(out_p, false, .{ .err = err_obj });
+        return .{ .promise = out_p };
+    };
+    const items = collected.items.items;
+    if (items.len == 0) return .{ .promise = out_p };
+
+    const on_ful = try vm.heap.newNativeFn("raceResolve", promiseResolveCb, @ptrCast(out_p));
+    const on_rej = try vm.heap.newNativeFn("raceReject", promiseRejectCb, @ptrCast(out_p));
+    for (items) |it| {
+        const p = if (it == .promise) it.promise else blk: {
+            const wrapped = try vm.heap.newPromise();
+            try vm.settlePromise(wrapped, true, it);
+            break :blk wrapped;
+        };
+        _ = try attachReaction(vm, p, .{ .native_fn = on_ful }, .{ .native_fn = on_rej });
+    }
+    return .{ .promise = out_p };
+}
+
+fn attachReactionKind(
+    vm: *Vm,
+    p: *value.JsPromise,
+    kind: value.PromiseReactionKind,
+    on_ful: Value,
+    on_rej: Value,
+) vm_mod.Error!Value {
+    p.handled = true;
     const next_p = try vm.heap.newPromise();
     const reaction = value.PromiseReaction{
+        .kind = kind,
         .on_fulfilled = on_ful,
         .on_rejected = on_rej,
         .next_promise = next_p,
@@ -1965,6 +2329,10 @@ fn attachReaction(vm: *Vm, p: *value.JsPromise, on_ful: Value, on_rej: Value) vm
         });
     }
     return .{ .promise = next_p };
+}
+
+fn attachReaction(vm: *Vm, p: *value.JsPromise, on_ful: Value, on_rej: Value) vm_mod.Error!Value {
+    return try attachReactionKind(vm, p, .then, on_ful, on_rej);
 }
 
 fn promiseThen(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -1986,7 +2354,7 @@ fn promiseFinally(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .promise) return vm.throwJsError("TypeError", "Expected Promise receiver");
     const cb = if (args.len > 0) args[0] else .undefined;
-    return try attachReaction(vm, this_val.promise, cb, cb);
+    return try attachReactionKind(vm, this_val.promise, .finally, cb, .undefined);
 }
 
 // ---------------------------------------------------------------------------

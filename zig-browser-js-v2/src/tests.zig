@@ -891,3 +891,307 @@ fn stdlibCollectionsOomWorkload(allocator: std.mem.Allocator) anyerror!void {
 test "Object/Array/String stdlib FailingAllocator OOM sweep has zero leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, stdlibCollectionsOomWorkload, .{});
 }
+
+test "Map and Set SameValueZero, iterables, keys/values/entries, and bounded capacity" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\// Map SameValueZero: NaN equals NaN, -0 equals +0, object identity distinct
+        \\const objA = { id: 1 };
+        \\const objB = { id: 1 };
+        \\const m = new Map([[NaN, "nan1"], [-0, "zero1"], [objA, "a"]]);
+        \\m.set(NaN, "nan2").set(0, "zero2").set(objB, "b");
+        \\const svzOk =
+        \\  m.size === 4 &&
+        \\  m.get(NaN) === "nan2" &&
+        \\  m.has(NaN) === true &&
+        \\  m.get(0) === "zero2" &&
+        \\  m.get(-0) === "zero2" &&
+        \\  m.get(objA) === "a" &&
+        \\  m.get(objB) === "b";
+        \\
+        \\// Insertion order preserved on update, moved to end on delete + re-insert
+        \\const order = new Map([["a", 1], ["b", 2], ["c", 3]]);
+        \\order.set("b", 20);
+        \\order.delete("a");
+        \\order.set("a", 10);
+        \\const spreadPairs = [...order].map(p => p[0] + ":" + p[1]).join(",");
+        \\const feAcc = [];
+        \\const ctx = { tag: "M" };
+        \\order.forEach(function(v, k) { feAcc.push(this.tag + ":" + k + "=" + v); }, ctx);
+        \\const cloneMap = new Map(order);
+        \\const fromUsp = new Map(new URLSearchParams("x=1&y=2"));
+        \\const emptyNull = new Map(null);
+        \\const orderOk =
+        \\  spreadPairs === "b:20,c:3,a:10" &&
+        \\  order.keys().join(",") === "b,c,a" &&
+        \\  order.values().join(",") === "20,3,10" &&
+        \\  order.entries().map(e => e[0]).join(",") === "b,c,a" &&
+        \\  feAcc.join("|") === "M:b=20|M:c=3|M:a=10" &&
+        \\  cloneMap.size === 3 &&
+        \\  cloneMap.get("b") === 20 &&
+        \\  fromUsp.get("y") === "2" &&
+        \\  emptyNull.size === 0;
+        \\
+        \\// Set SameValueZero, keys/values/entries, string & Set iterables
+        \\const s = new Set([NaN, NaN, -0, +0, "x", "x"]);
+        \\const fromStr = new Set("abca");
+        \\const cloneSet = new Set(fromStr);
+        \\const setFe = [];
+        \\fromStr.forEach(function(v, k) { setFe.push(this.p + v + k); }, { p: "!" });
+        \\const setOk =
+        \\  s.size === 3 &&
+        \\  s.has(NaN) === true &&
+        \\  s.has(0) === true &&
+        \\  fromStr.size === 3 &&
+        \\  fromStr.keys().join("") === "abc" &&
+        \\  fromStr.values().join("") === "abc" &&
+        \\  fromStr.entries().map(e => e[0] + ":" + e[1]).join(",") === "a:a,b:b,c:c" &&
+        \\  [...cloneSet].join("") === "abc" &&
+        \\  setFe.join(",") === "!aa,!bb,!cc";
+        \\
+        \\// Invalid constructor arguments throw TypeError
+        \\const errOk =
+        \\  catches("TypeError", () => new Map(123)) &&
+        \\  catches("TypeError", () => new Map([42])) &&
+        \\  catches("TypeError", () => new Set(123));
+        \\
+        \\svzOk && orderOk && setOk && errOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+
+    // Bounded max_collection_entries enforcement for Map and Set
+    var bounded = try js.Engine.init(testing.allocator, .{ .max_collection_entries = 3 });
+    defer bounded.deinit();
+
+    const cap_ok = try bounded.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const m = new Map([["a", 1], ["b", 2], ["c", 3]]);
+        \\// Updating existing key stays within cap
+        \\m.set("b", 22);
+        \\const mapCap = m.size === 3 && m.get("b") === 22 && catches("RangeError", () => m.set("d", 4));
+        \\const mapCtorCap = catches("RangeError", () => new Map([["1", 1], ["2", 2], ["3", 3], ["4", 4]]));
+        \\
+        \\const s = new Set([1, 2, 3]);
+        \\s.add(2); // duplicate stays within cap
+        \\const setCap = s.size === 3 && catches("RangeError", () => s.add(4));
+        \\const setCtorCap = catches("RangeError", () => new Set([1, 2, 3, 4]));
+        \\mapCap && mapCtorCap && setCap && setCtorCap;
+    );
+    try testing.expect(cap_ok == .bool_val and cap_ok.bool_val);
+}
+
+test "Promise adoption, finally pass-through, all/allSettled/race, and unhandled rejections" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    _ = try eng.eval(
+        \\let log = [];
+        \\
+        \\// 1. Executor adoption + idempotency
+        \\let resolveInner;
+        \\const inner = new Promise((res) => { resolveInner = res; });
+        \\const outer = new Promise((res, rej) => {
+        \\  res(inner);
+        \\  rej("ignored-after-resolve");
+        \\});
+        \\outer.then(v => log.push("adopt:" + v));
+        \\resolveInner("ok42");
+        \\
+        \\// 2. .finally() receives 0 args, preserves fulfillment & rejection, and overrides on throw
+        \\let finFulArgs = -1;
+        \\Promise.resolve("orig-val")
+        \\  .finally(function() { finFulArgs = 0; return "ignored"; })
+        \\  .then(v => log.push("fin-ful:" + v + ":" + finFulArgs));
+        \\
+        \\Promise.reject("orig-err")
+        \\  .finally(() => "ignored-on-reject")
+        \\  .catch(e => log.push("fin-rej:" + e));
+        \\
+        \\Promise.resolve("ok")
+        \\  .finally(() => { throw new Error("fin-boom"); })
+        \\  .catch(e => log.push("fin-throw:" + e.message));
+        \\
+        \\// 3. Promise.all with pending promises settling out of order preserves index order
+        \\let r1, r2;
+        \\const p1 = new Promise(r => { r1 = r; });
+        \\const p2 = new Promise(r => { r2 = r; });
+        \\Promise.all([p1, "imm", p2]).then(arr => log.push("all:" + arr.join(",")));
+        \\r2("second");
+        \\r1("first");
+        \\
+        \\Promise.all([]).then(arr => log.push("all-empty:" + arr.length));
+        \\Promise.all(123).catch(e => log.push("all-bad:" + e.name));
+        \\
+        \\// 4. Promise.allSettled
+        \\let sFul, sRej;
+        \\const ps1 = new Promise(r => { sFul = r; });
+        \\const ps2 = new Promise((_, j) => { sRej = j; });
+        \\Promise.allSettled([ps1, ps2, 99]).then(res => {
+        \\  log.push("settled:" + res.map(x => x.status + "=" + (x.status === "fulfilled" ? x.value : x.reason)).join("|"));
+        \\});
+        \\sRej("nope");
+        \\sFul("yep");
+        \\
+        \\// 5. Promise.race (fulfill wins, reject wins, empty stays pending)
+        \\let raceA, raceB;
+        \\const ra = new Promise(r => { raceA = r; });
+        \\const rb = new Promise(r => { raceB = r; });
+        \\Promise.race([ra, rb]).then(v => log.push("race-ok:" + v));
+        \\raceB("fast");
+        \\raceA("slow");
+        \\
+        \\let rRej;
+        \\const rr = new Promise((_, j) => { rRej = j; });
+        \\const never = new Promise(() => {});
+        \\Promise.race([never, rr]).catch(e => log.push("race-rej:" + e));
+        \\rRej("err-first");
+        \\
+        \\let emptyRaceSettled = false;
+        \\Promise.race([]).then(() => { emptyRaceSettled = true; }, () => { emptyRaceSettled = true; });
+        \\
+        \\// 6. Handled vs unhandled rejections
+        \\const handledP = Promise.reject("was-handled");
+        \\handledP.catch(() => {});
+        \\Promise.reject("unhandled-reason");
+    );
+
+    try eng.drainMicrotasks();
+
+    const summary = try eng.eval(
+        \\const map = {};
+        \\for (const item of log) map[item] = true;
+        \\const ok =
+        \\  map["adopt:ok42"] === true &&
+        \\  map["fin-ful:orig-val:0"] === true &&
+        \\  map["fin-rej:orig-err"] === true &&
+        \\  map["fin-throw:fin-boom"] === true &&
+        \\  map["all:first,imm,second"] === true &&
+        \\  map["all-empty:0"] === true &&
+        \\  map["all-bad:TypeError"] === true &&
+        \\  map["settled:fulfilled=yep|rejected=nope|fulfilled=99"] === true &&
+        \\  map["race-ok:fast"] === true &&
+        \\  map["race-rej:err-first"] === true &&
+        \\  emptyRaceSettled === false;
+        \\ok;
+    );
+    try testing.expect(summary == .bool_val and summary.bool_val);
+
+    // Exactly 1 unhandled rejection ("unhandled-reason")
+    const unhandled = eng.unhandledRejections();
+    try testing.expectEqual(@as(usize, 1), unhandled.len);
+    try testing.expect(unhandled[0] == .string);
+    try testing.expectEqualStrings("unhandled-reason", unhandled[0].string.bytes);
+    eng.clearUnhandledRejections();
+    try testing.expectEqual(@as(usize, 0), eng.unhandledRejections().len);
+}
+
+test "Promise hostile microtask depth, cycle detection, and unhandled rejection cap" {
+    // 1. Hostile infinite microtask chain fails closed via max_microtask_depth
+    {
+        var eng = try js.Engine.init(testing.allocator, .{
+            .max_microtasks = 512,
+            .max_microtask_depth = 8,
+        });
+        defer eng.deinit();
+
+        _ = try eng.eval(
+            \\function spin() {
+            \\  return Promise.resolve().then(spin);
+            \\}
+            \\spin();
+        );
+        try testing.expectError(error.MicrotaskLimitExceeded, eng.drainMicrotasks());
+        // Queue was cleanly reset so subsequent drains succeed.
+        try eng.drainMicrotasks();
+    }
+
+    // 2. Self-resolution cycle rejects with TypeError
+    {
+        var eng = try js.Engine.init(testing.allocator, .{});
+        defer eng.deinit();
+
+        _ = try eng.eval(
+            \\let cycleErr = "";
+            \\let p;
+            \\p = Promise.resolve().then(() => p);
+            \\p.catch(e => { cycleErr = e.name; });
+        );
+        try eng.drainMicrotasks();
+        const res = try eng.eval("cycleErr");
+        try testing.expect(res == .string);
+        try testing.expectEqualStrings("TypeError", res.string.bytes);
+    }
+
+    // 3. Unhandled rejections list is strictly capped by max_unhandled_rejections
+    {
+        var eng = try js.Engine.init(testing.allocator, .{ .max_unhandled_rejections = 3 });
+        defer eng.deinit();
+
+        _ = try eng.eval(
+            \\for (let i = 0; i < 10; i++) Promise.reject("r" + i);
+        );
+        try eng.drainMicrotasks();
+        try testing.expectEqual(@as(usize, 3), eng.unhandledRejections().len);
+    }
+}
+
+test "ES6+ Array.prototype.findLast/findLastIndex and Object.entries on arrays" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const nums = [5, 12, 50, 130, 44];
+        \\const ctx = { min: 45 };
+        \\const lastVal = nums.findLast(function(x) { return x > this.min; }, ctx);
+        \\const lastIdx = nums.findLastIndex(function(x) { return x > this.min; }, ctx);
+        \\const noneVal = nums.findLast(x => x > 999);
+        \\const noneIdx = nums.findLastIndex(x => x > 999);
+        \\
+        \\const arrEntries = Object.entries(["a", "b"]).map(p => p[0] + ":" + p[1]).join(",");
+        \\const objMerged = Object.assign({ a: 1 }, null, undefined, { b: 2 }, { a: 3, c: 4 });
+        \\const fromMap = Object.fromEntries(new Map([["k1", 10], ["k2", 20]]));
+        \\
+        \\lastVal === 130 &&
+        \\  lastIdx === 3 &&
+        \\  noneVal === undefined &&
+        \\  noneIdx === -1 &&
+        \\  catches("TypeError", () => nums.findLast(123)) &&
+        \\  catches("TypeError", () => nums.findLastIndex(null)) &&
+        \\  arrEntries === "0:a,1:b" &&
+        \\  objMerged.a === 3 && objMerged.b === 2 && objMerged.c === 4 &&
+        \\  fromMap.k1 === 10 && fromMap.k2 === 20;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+fn collectionsAndPromisesOomWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+    _ = try eng.eval(
+        \\const m = new Map([["a", 1], ["b", 2]]);
+        \\const s = new Set("aba");
+        \\let out = "";
+        \\Promise.allSettled([Promise.resolve(m.size), Promise.reject(s.size)])
+        \\  .finally(() => {})
+        \\  .then(r => { out = r.map(x => x.status).join(",") + ":" + [1, 2, 3].findLast(x => x > 1); });
+    );
+    try eng.drainMicrotasks();
+    const res = try eng.eval("out");
+    try testing.expect(res == .string);
+    try testing.expectEqualStrings("fulfilled,rejected:3", res.string.bytes);
+}
+
+test "Map, Set, Promise, and findLast FailingAllocator OOM sweep has zero leaks" {
+    try testing.checkAllAllocationFailures(testing.allocator, collectionsAndPromisesOomWorkload, .{});
+}

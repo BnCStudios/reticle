@@ -264,6 +264,16 @@ pub const MapEntry = struct {
     val: Value,
 };
 
+pub const CollectionError = error{
+    OutOfMemory,
+    CollectionLimitExceeded,
+};
+
+fn normalizeZero(v: Value) Value {
+    if (v == .number and v.number == 0.0) return .{ .number = 0.0 };
+    return v;
+}
+
 pub const JsMap = struct {
     entries: std.ArrayListUnmanaged(MapEntry) = .empty,
 
@@ -275,13 +285,28 @@ pub const JsMap = struct {
     }
 
     pub fn set(self: *JsMap, alloc: std.mem.Allocator, key: Value, val: Value) !void {
+        self.setBounded(alloc, key, val, std.math.maxInt(usize)) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.CollectionLimitExceeded => unreachable,
+        };
+    }
+
+    pub fn setBounded(
+        self: *JsMap,
+        alloc: std.mem.Allocator,
+        key: Value,
+        val: Value,
+        max_entries: usize,
+    ) CollectionError!void {
+        const norm_key = normalizeZero(key);
         for (self.entries.items) |*e| {
-            if (e.key.sameValueZero(key)) {
+            if (e.key.sameValueZero(norm_key)) {
                 e.val = val;
                 return;
             }
         }
-        try self.entries.append(alloc, .{ .key = key, .val = val });
+        if (self.entries.items.len >= max_entries) return error.CollectionLimitExceeded;
+        try self.entries.append(alloc, .{ .key = norm_key, .val = val });
     }
 
     pub fn delete(self: *JsMap, key: Value) bool {
@@ -306,8 +331,22 @@ pub const JsSet = struct {
     }
 
     pub fn add(self: *JsSet, alloc: std.mem.Allocator, val: Value) !void {
-        if (self.has(val)) return;
-        try self.items.append(alloc, val);
+        self.addBounded(alloc, val, std.math.maxInt(usize)) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.CollectionLimitExceeded => unreachable,
+        };
+    }
+
+    pub fn addBounded(
+        self: *JsSet,
+        alloc: std.mem.Allocator,
+        val: Value,
+        max_entries: usize,
+    ) CollectionError!void {
+        const norm_val = normalizeZero(val);
+        if (self.has(norm_val)) return;
+        if (self.items.items.len >= max_entries) return error.CollectionLimitExceeded;
+        try self.items.append(alloc, norm_val);
     }
 
     pub fn delete(self: *JsSet, val: Value) bool {
@@ -327,15 +366,26 @@ pub const PromiseState = enum {
     rejected,
 };
 
+pub const PromiseReactionKind = enum {
+    then,
+    finally,
+    pass_through,
+};
+
 pub const PromiseReaction = struct {
+    kind: PromiseReactionKind = .then,
     on_fulfilled: Value,
     on_rejected: Value,
     next_promise: *JsPromise,
+    pass_fulfilled: bool = false,
+    pass_arg: Value = .undefined,
 };
 
 pub const JsPromise = struct {
     state: PromiseState = .pending,
     result: Value = .undefined,
+    handled: bool = false,
+    resolving: bool = false,
     reactions: std.ArrayListUnmanaged(PromiseReaction) = .empty,
 };
 

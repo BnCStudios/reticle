@@ -81,6 +81,14 @@ pub const Engine = struct {
         return self.inner.thrown;
     }
 
+    pub fn unhandledRejections(self: *const Engine) []const Value {
+        return self.inner.unhandledRejections();
+    }
+
+    pub fn clearUnhandledRejections(self: *Engine) void {
+        self.inner.clearUnhandledRejections();
+    }
+
     pub fn makeString(self: *Engine, bytes: []const u8) Error!Value {
         return .{ .string = try self.inner.heap.newString(bytes) };
     }
