@@ -1,6 +1,8 @@
 pub const console = @import("console.zig");
 pub const timers = @import("timers.zig");
 pub const bridge = @import("bridge.zig");
+pub const security = @import("security.zig");
+pub const devtools = @import("devtools.zig");
 pub const engine = @import("engine.zig");
 
 pub const ConsoleLevel = console.ConsoleLevel;
@@ -9,6 +11,14 @@ pub const ConsoleRing = console.ConsoleRing;
 
 pub const TimerQueue = timers.TimerQueue;
 pub const TimerEntry = timers.TimerEntry;
+
+pub const SsrfMode = security.SsrfMode;
+pub const SecurityError = security.SecurityError;
+pub const ResponseHeaders = security.ResponseHeaders;
+
+pub const TraceCategory = devtools.TraceCategory;
+pub const TraceEntry = devtools.TraceEntry;
+pub const TraceLog = devtools.TraceLog;
 
 pub const EngineLimits = engine.EngineLimits;
 pub const EngineOptions = engine.EngineOptions;

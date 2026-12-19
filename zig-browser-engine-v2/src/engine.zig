@@ -6,10 +6,14 @@ const html_v2 = @import("html_v2");
 const css_v2 = @import("css_v2");
 const layout_v2 = @import("layout_v2");
 const net_v1 = @import("net_v1");
+const storage_v2 = @import("storage_v2");
+const devtools_v2 = @import("devtools_v2");
 
 const console_mod = @import("console.zig");
 const timers_mod = @import("timers.zig");
 const bridge_mod = @import("bridge.zig");
+const security_mod = @import("security.zig");
+const devtools_mod = @import("devtools.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -22,6 +26,8 @@ pub const max_scripts_per_page: usize = 128;
 pub const EngineLimits = struct {
     dom: dom_runtime_v2.Limits = .{},
     js: js_v2.Limits = .{},
+    cookies: storage_v2.CookieLimits = .{},
+    storage: storage_v2.StorageLimits = .{},
     max_listeners: usize = 1024,
     max_wrappers: usize = 4096,
     max_history: usize = 64,
@@ -30,6 +36,10 @@ pub const EngineLimits = struct {
     max_console_message_bytes: usize = 2048,
     max_timers: usize = 256,
     max_timer_fires_per_tick: usize = 128,
+    max_devtools_events: usize = 256,
+    max_trace_entries: usize = 256,
+    max_trace_detail_bytes: usize = 512,
+    max_devtools_message_bytes: usize = devtools_v2.json_rpc.max_message_bytes,
 };
 
 pub const EngineOptions = struct {
@@ -40,6 +50,8 @@ pub const EngineOptions = struct {
     font_bytes: ?[]const u8 = null,
     resources: []const render_v2.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
+    ssrf_mode: security_mod.SsrfMode = .disabled,
+    initial_epoch_s: i64 = 1_700_000_000,
     limits: EngineLimits = .{},
 };
 
@@ -50,6 +62,8 @@ pub const EngineError = error{
     SerializeLimitExceeded,
     FormNotFound,
     NoFocusedInput,
+    SsrfBlocked,
+    InvalidUrl,
     OutOfMemory,
 };
 
@@ -81,31 +95,41 @@ pub const DomSummary = struct {
     active_timers: usize,
     history_len: usize,
     history_index: ?usize,
+    cookie_count: usize = 0,
+    csp_violations: usize = 0,
+    trace_entries: usize = 0,
 };
 
 const HistorySnapshot = struct {
     url: []u8,
     html: []u8,
+    csp_header: ?[]u8 = null,
 
     fn deinit(self: *HistorySnapshot, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         allocator.free(self.html);
+        if (self.csp_header) |c| allocator.free(c);
     }
 };
 
 const RouteEntry = struct {
     url: []u8,
     html: []u8,
+    set_cookies: [][]u8 = &.{},
+    csp_header: ?[]u8 = null,
 
     fn deinit(self: *RouteEntry, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         allocator.free(self.html);
+        for (self.set_cookies) |c| allocator.free(c);
+        if (self.set_cookies.len > 0) allocator.free(self.set_cookies);
+        if (self.csp_header) |c| allocator.free(c);
     }
 };
 
 /// Heap-allocated inner state so host pointers inside JS closures and DOM
 /// event listeners remain permanently valid even if `BrowserEngine` is moved.
-const EngineState = struct {
+pub const EngineState = struct {
     allocator: std.mem.Allocator,
     options: EngineOptions,
     dom: Dom,
@@ -113,6 +137,11 @@ const EngineState = struct {
     console: console_mod.ConsoleRing,
     timers: timers_mod.TimerQueue,
     js: js_v2.Engine,
+    profile: storage_v2.ProfileSnapshot,
+    current_origin: storage_v2.Origin,
+    csp: ?storage_v2.CspPolicy = null,
+    epoch_s: i64,
+    devtools: devtools_mod.DevToolsBridge,
     bridge: bridge_mod.Bridge,
     cached_page: ?render_v2.PageContext = null,
     rendered_generation: u64 = 0,
@@ -140,33 +169,53 @@ pub const BrowserEngine = struct {
         }
 
         const st = try allocator.create(EngineState);
-        errdefer allocator.destroy(st);
+        var moved = false;
+        errdefer if (!moved) allocator.destroy(st);
 
         var dom_tree = try Dom.initEmpty(allocator, options.limits.dom);
-        errdefer dom_tree.deinit();
+        errdefer if (!moved) dom_tree.deinit();
 
         var events = dom_runtime_v2.EventDispatcher.init(allocator, options.limits.max_listeners);
-        errdefer events.deinit();
+        errdefer if (!moved) events.deinit();
 
         var console = try console_mod.ConsoleRing.init(
             allocator,
             options.limits.max_console_entries,
             options.limits.max_console_message_bytes,
         );
-        errdefer console.deinit();
+        errdefer if (!moved) console.deinit();
 
         var timers = timers_mod.TimerQueue.init(
             allocator,
             options.limits.max_timers,
             options.limits.max_timer_fires_per_tick,
         );
-        errdefer timers.deinit();
+        errdefer if (!moved) timers.deinit();
 
         var js = try js_v2.Engine.init(allocator, options.limits.js);
-        errdefer js.deinit();
+        errdefer if (!moved) js.deinit();
+
+        var profile_snap = storage_v2.ProfileSnapshot.init(
+            allocator,
+            options.limits.cookies,
+            options.limits.storage,
+        );
+        errdefer if (!moved) profile_snap.deinit();
+
+        var origin = try storage_v2.Origin.initOpaque(allocator);
+        errdefer if (!moved) origin.deinit(allocator);
+
+        var devtools = devtools_mod.DevToolsBridge.init(
+            allocator,
+            options.limits.max_devtools_events,
+            options.limits.max_trace_entries,
+            options.limits.max_trace_detail_bytes,
+            options.limits.max_devtools_message_bytes,
+        );
+        errdefer if (!moved) devtools.deinit();
 
         const init_url = try allocator.dupe(u8, "about:blank");
-        errdefer allocator.free(init_url);
+        errdefer if (!moved) allocator.free(init_url);
 
         st.* = .{
             .allocator = allocator,
@@ -176,9 +225,28 @@ pub const BrowserEngine = struct {
             .console = console,
             .timers = timers,
             .js = js,
+            .profile = profile_snap,
+            .current_origin = origin,
+            .epoch_s = options.initial_epoch_s,
+            .devtools = devtools,
             .bridge = undefined,
             .current_url = init_url,
         };
+        moved = true;
+        var bridge_ready = false;
+        errdefer {
+            if (bridge_ready) st.bridge.deinit();
+            st.devtools.deinit();
+            st.current_origin.deinit(allocator);
+            st.profile.deinit();
+            st.js.deinit();
+            st.timers.deinit();
+            st.console.deinit();
+            st.events.deinit();
+            st.dom.deinit();
+            allocator.free(st.current_url);
+            allocator.destroy(st);
+        }
 
         st.bridge = try bridge_mod.Bridge.init(
             allocator,
@@ -187,10 +255,15 @@ pub const BrowserEngine = struct {
             &st.console,
             &st.timers,
             &st.js,
+            &st.profile,
+            &st.current_origin,
+            &st.current_url,
+            &st.epoch_s,
+            &st.devtools,
             options.limits.max_wrappers,
             options.limits.max_listeners,
         );
-        errdefer st.bridge.deinit();
+        bridge_ready = true;
 
         try st.bridge.install();
         return .{ .state = st };
@@ -201,6 +274,10 @@ pub const BrowserEngine = struct {
         const alloc = st.allocator;
         if (st.cached_page) |*p| p.deinit();
         st.bridge.deinit();
+        st.devtools.deinit();
+        if (st.csp) |*c| c.deinit();
+        st.current_origin.deinit(alloc);
+        st.profile.deinit();
         st.js.deinit();
         st.timers.deinit();
         st.console.deinit();
@@ -233,6 +310,204 @@ pub const BrowserEngine = struct {
         return self.state.current_url;
     }
 
+    pub fn currentOrigin(self: *const BrowserEngine) *const storage_v2.Origin {
+        return &self.state.current_origin;
+    }
+
+    pub fn profile(self: *BrowserEngine) *storage_v2.ProfileSnapshot {
+        return &self.state.profile;
+    }
+
+    pub fn epochSeconds(self: *const BrowserEngine) i64 {
+        return self.state.epoch_s;
+    }
+
+    pub fn advanceEpochSeconds(self: *BrowserEngine, delta_s: i64) void {
+        self.state.epoch_s +|= delta_s;
+        self.state.profile.cookies.purgeExpired(self.state.epoch_s);
+        self.state.bridge.refreshDocumentCookie() catch {};
+    }
+
+    pub fn setSsrfMode(self: *BrowserEngine, mode: security_mod.SsrfMode) void {
+        self.state.options.ssrf_mode = mode;
+    }
+
+    pub fn checkUrlAllowed(self: *BrowserEngine, raw_url: []const u8) security_mod.SecurityError!void {
+        const st = self.state;
+        security_mod.checkUrl(st.allocator, st.options.ssrf_mode, raw_url) catch |err| {
+            if (err == error.SsrfBlocked) {
+                st.devtools.noteSsrfBlock(st.epoch_s, st.timers.now_ms, raw_url) catch |terr| {
+                    if (terr == error.OutOfMemory) return error.OutOfMemory;
+                };
+            }
+            return err;
+        };
+    }
+
+    pub fn setCookieHeader(
+        self: *BrowserEngine,
+        url: []const u8,
+        set_cookie: []const u8,
+        is_http_api: bool,
+    ) !storage_v2.cookie.CookieSetResult {
+        const st = self.state;
+        const res = try st.profile.cookies.setCookie(url, set_cookie, st.epoch_s, is_http_api);
+        try st.bridge.refreshDocumentCookie();
+        return res;
+    }
+
+    pub fn cookieHeaderAlloc(
+        self: *const BrowserEngine,
+        allocator: std.mem.Allocator,
+        url: []const u8,
+        ctx: storage_v2.cookie.CookieAccessContext,
+    ) ![]u8 {
+        const st = self.state;
+        return st.profile.cookies.cookieHeaderAlloc(allocator, url, st.epoch_s, ctx);
+    }
+
+    pub fn getStorageItem(
+        self: *const BrowserEngine,
+        area: storage_v2.StorageArea,
+        key: []const u8,
+    ) !?[]const u8 {
+        return self.state.profile.storage.getItem(area, &self.state.current_origin, key);
+    }
+
+    pub fn setStorageItem(
+        self: *BrowserEngine,
+        area: storage_v2.StorageArea,
+        key: []const u8,
+        value: []const u8,
+    ) !void {
+        const st = self.state;
+        try st.profile.storage.setItem(area, &st.current_origin, key, value);
+        try st.bridge.refreshStorageLengths();
+    }
+
+    pub fn exportProfileSnapshot(self: *const BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
+        return self.state.profile.serialize(allocator);
+    }
+
+    pub fn importProfileSnapshot(self: *BrowserEngine, bytes: []const u8) !void {
+        const st = self.state;
+        var restored = try storage_v2.ProfileSnapshot.deserialize(
+            st.allocator,
+            bytes,
+            st.options.limits.cookies,
+            st.options.limits.storage,
+        );
+        errdefer restored.deinit();
+
+        st.profile.deinit();
+        st.profile = restored;
+        try st.bridge.refreshDocumentCookie();
+        try st.bridge.refreshStorageLengths();
+    }
+
+    pub fn setCspHeader(self: *BrowserEngine, header_value: ?[]const u8) !void {
+        const st = self.state;
+        if (header_value) |hdr| {
+            var parsed = try storage_v2.CspPolicy.parse(st.allocator, hdr);
+            errdefer parsed.deinit();
+            if (st.csp) |*old| old.deinit();
+            st.csp = parsed;
+        } else {
+            if (st.csp) |*old| old.deinit();
+            st.csp = null;
+        }
+    }
+
+    pub fn cspPolicy(self: *const BrowserEngine) ?*const storage_v2.CspPolicy {
+        if (self.state.csp) |*c| return c;
+        return null;
+    }
+
+    pub fn cspViolations(self: *const BrowserEngine) []const storage_v2.policy.CspViolation {
+        if (self.state.csp) |*c| return c.violations.items;
+        return &.{};
+    }
+
+    pub fn checkCsp(
+        self: *BrowserEngine,
+        directive: storage_v2.policy.Directive,
+        target_url: ?[]const u8,
+        nonce: ?[]const u8,
+    ) !bool {
+        const st = self.state;
+        if (st.csp) |*csp| {
+            const allowed = try csp.enforce(directive, &st.current_origin, target_url, nonce);
+            if (!allowed) {
+                try st.devtools.noteCspViolation(
+                    st.epoch_s,
+                    st.timers.now_ms,
+                    directive,
+                    target_url orelse "inline",
+                );
+            }
+            return allowed;
+        }
+        return true;
+    }
+
+    pub fn checkCorsActual(
+        self: *const BrowserEngine,
+        allocator: std.mem.Allocator,
+        target_url: []const u8,
+        method: []const u8,
+        credentials: bool,
+        resp: storage_v2.policy.CorsResponseHeaders,
+    ) !storage_v2.policy.CorsDecision {
+        var target_origin = try storage_v2.Origin.fromUrl(allocator, target_url);
+        defer target_origin.deinit(allocator);
+        return storage_v2.policy.validateActualResponse(allocator, .{
+            .request_origin = &self.state.current_origin,
+            .target_origin = &target_origin,
+            .method = method,
+            .credentials = credentials,
+        }, resp);
+    }
+
+    pub fn checkCorsPreflight(
+        self: *const BrowserEngine,
+        allocator: std.mem.Allocator,
+        target_url: []const u8,
+        method: []const u8,
+        credentials: bool,
+        headers: []const storage_v2.policy.HeaderPair,
+        resp: storage_v2.policy.CorsResponseHeaders,
+    ) !storage_v2.policy.CorsDecision {
+        var target_origin = try storage_v2.Origin.fromUrl(allocator, target_url);
+        defer target_origin.deinit(allocator);
+        return storage_v2.policy.validatePreflightResponse(allocator, .{
+            .request_origin = &self.state.current_origin,
+            .target_origin = &target_origin,
+            .method = method,
+            .credentials = credentials,
+            .headers = headers,
+        }, resp);
+    }
+
+    pub fn devtoolsDispatch(self: *BrowserEngine, allocator: std.mem.Allocator, raw_json: []const u8) ![]u8 {
+        return devtools_mod.dispatchCdp(self, allocator, raw_json);
+    }
+
+    pub fn popDevToolsEvent(self: *BrowserEngine) ?[]u8 {
+        return self.state.devtools.events.popFront();
+    }
+
+    pub fn devtoolsEventCount(self: *const BrowserEngine) usize {
+        return self.state.devtools.events.len();
+    }
+
+    pub fn traceLog(self: *const BrowserEngine) *const devtools_mod.TraceLog {
+        return &self.state.devtools.trace;
+    }
+
+    pub fn clearTraceLog(self: *BrowserEngine) void {
+        self.state.devtools.trace.clear();
+    }
+
     pub fn lastSubmission(self: *const BrowserEngine) ?*const SubmissionRecord {
         if (self.state.last_submission) |*s| return s;
         return null;
@@ -255,25 +530,108 @@ pub const BrowserEngine = struct {
     }
 
     pub fn addRoute(self: *BrowserEngine, url: []const u8, html: []const u8) !void {
+        return self.addRouteWithHeaders(url, html, .{});
+    }
+
+    pub fn addRouteWithHeaders(
+        self: *BrowserEngine,
+        url: []const u8,
+        html: []const u8,
+        headers: security_mod.ResponseHeaders,
+    ) !void {
         const st = self.state;
+        const alloc = st.allocator;
+
+        const new_cookies = try dupeStringSlice(alloc, headers.set_cookies);
+        errdefer freeStringSlice(alloc, new_cookies);
+        const new_csp: ?[]u8 = if (headers.content_security_policy) |c| try alloc.dupe(u8, c) else null;
+        errdefer if (new_csp) |c| alloc.free(c);
+
         for (st.routes.items) |*r| {
             if (std.mem.eql(u8, r.url, url)) {
-                const new_html = try st.allocator.dupe(u8, html);
-                st.allocator.free(r.html);
+                const new_html = try alloc.dupe(u8, html);
+                alloc.free(r.html);
                 r.html = new_html;
+                freeStringSlice(alloc, r.set_cookies);
+                r.set_cookies = new_cookies;
+                if (r.csp_header) |old_c| alloc.free(old_c);
+                r.csp_header = new_csp;
                 return;
             }
         }
         if (st.routes.items.len >= st.options.limits.max_routes) return error.RouteLimitExceeded;
-        const u_dup = try st.allocator.dupe(u8, url);
-        errdefer st.allocator.free(u_dup);
-        const h_dup = try st.allocator.dupe(u8, html);
-        errdefer st.allocator.free(h_dup);
-        try st.routes.append(st.allocator, .{ .url = u_dup, .html = h_dup });
+        const u_dup = try alloc.dupe(u8, url);
+        errdefer alloc.free(u_dup);
+        const h_dup = try alloc.dupe(u8, html);
+        errdefer alloc.free(h_dup);
+        try st.routes.append(alloc, .{
+            .url = u_dup,
+            .html = h_dup,
+            .set_cookies = new_cookies,
+            .csp_header = new_csp,
+        });
+    }
+
+    fn navigateMatchedRoute(self: *BrowserEngine, url: []const u8, route: *const RouteEntry) !void {
+        const st = self.state;
+        const u_copy = try st.allocator.dupe(u8, url);
+        defer st.allocator.free(u_copy);
+        const h_copy = try st.allocator.dupe(u8, route.html);
+        defer st.allocator.free(h_copy);
+        const csp_copy: ?[]u8 = if (route.csp_header) |c| try st.allocator.dupe(u8, c) else null;
+        defer if (csp_copy) |c| st.allocator.free(c);
+        const ck_copy = try dupeStringSlice(st.allocator, route.set_cookies);
+        defer freeStringSlice(st.allocator, ck_copy);
+
+        const ck_const = try st.allocator.alloc([]const u8, ck_copy.len);
+        defer st.allocator.free(ck_const);
+        for (ck_copy, 0..) |c, i| ck_const[i] = c;
+
+        try self.navigateHtmlWithHeaders(u_copy, h_copy, .{
+            .set_cookies = ck_const,
+            .content_security_policy = csp_copy,
+        });
+    }
+
+    pub fn navigateToRoute(self: *BrowserEngine, url: []const u8) !bool {
+        try self.checkUrlAllowed(url);
+        if (std.mem.eql(u8, url, "about:blank")) {
+            try self.navigateHtmlWithHeaders(url, "<!doctype html><html><head></head><body></body></html>", .{});
+            return true;
+        }
+        const route = self.findRouteEntry(url) orelse return false;
+        try self.navigateMatchedRoute(route.url, route);
+        return true;
     }
 
     pub fn navigateHtml(self: *BrowserEngine, url: []const u8, html: []const u8) !void {
+        return self.navigateHtmlWithHeaders(url, html, .{});
+    }
+
+    pub fn navigateHtmlWithHeaders(
+        self: *BrowserEngine,
+        url: []const u8,
+        html: []const u8,
+        headers: security_mod.ResponseHeaders,
+    ) !void {
         const st = self.state;
+        try self.checkUrlAllowed(url);
+
+        // Apply HTTP Set-Cookie headers before loading the document so inline scripts see them.
+        for (headers.set_cookies) |sc| {
+            _ = try st.profile.cookies.setCookie(url, sc, st.epoch_s, true);
+        }
+
+        // Prepare history snapshot before mutating state so OOM leaves history intact.
+        const u_snap = try st.allocator.dupe(u8, url);
+        errdefer st.allocator.free(u_snap);
+        const h_snap = try st.allocator.dupe(u8, html);
+        errdefer st.allocator.free(h_snap);
+        const csp_snap: ?[]u8 = if (headers.content_security_policy) |c| try st.allocator.dupe(u8, c) else null;
+        errdefer if (csp_snap) |c| st.allocator.free(c);
+
+        try self.loadDocumentInternal(url, html, headers.content_security_policy);
+
         // Truncate any forward history when navigating to a new page.
         if (st.history_index) |idx| {
             var trim_idx = idx + 1;
@@ -287,14 +645,12 @@ pub const BrowserEngine = struct {
             _ = st.history.orderedRemove(0);
         }
 
-        const u_snap = try st.allocator.dupe(u8, url);
-        errdefer st.allocator.free(u_snap);
-        const h_snap = try st.allocator.dupe(u8, html);
-        errdefer st.allocator.free(h_snap);
-        try st.history.append(st.allocator, .{ .url = u_snap, .html = h_snap });
+        try st.history.append(st.allocator, .{
+            .url = u_snap,
+            .html = h_snap,
+            .csp_header = csp_snap,
+        });
         st.history_index = st.history.items.len - 1;
-
-        try self.loadDocumentInternal(url, html);
     }
 
     pub fn back(self: *BrowserEngine) !bool {
@@ -304,7 +660,7 @@ pub const BrowserEngine = struct {
         const next_idx = idx - 1;
         st.history_index = next_idx;
         const snap = st.history.items[next_idx];
-        try self.loadDocumentInternal(snap.url, snap.html);
+        try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
         return true;
     }
 
@@ -315,7 +671,7 @@ pub const BrowserEngine = struct {
         const next_idx = idx + 1;
         st.history_index = next_idx;
         const snap = st.history.items[next_idx];
-        try self.loadDocumentInternal(snap.url, snap.html);
+        try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
         return true;
     }
 
@@ -323,22 +679,48 @@ pub const BrowserEngine = struct {
         const st = self.state;
         const idx = st.history_index orelse return false;
         const snap = st.history.items[idx];
-        try self.loadDocumentInternal(snap.url, snap.html);
+        try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
         return true;
     }
 
-    fn loadDocumentInternal(self: *BrowserEngine, url: []const u8, html: []const u8) !void {
+    fn loadDocumentInternal(
+        self: *BrowserEngine,
+        url: []const u8,
+        html: []const u8,
+        csp_header: ?[]const u8,
+    ) !void {
         const st = self.state;
         const alloc = st.allocator;
 
+        var swapped = false;
         var new_dom = try Dom.loadHtml(alloc, html, st.options.limits.dom);
-        errdefer new_dom.deinit();
+        errdefer if (!swapped) new_dom.deinit();
 
         var new_js = try js_v2.Engine.init(alloc, st.options.limits.js);
-        errdefer new_js.deinit();
+        errdefer if (!swapped) new_js.deinit();
 
         const new_url = try alloc.dupe(u8, url);
-        errdefer alloc.free(new_url);
+        errdefer if (!swapped) alloc.free(new_url);
+
+        var new_origin = try storage_v2.Origin.fromUrl(alloc, url);
+        errdefer if (!swapped) new_origin.deinit(alloc);
+
+        // Parse CSP from HTTP header, or fall back to <meta http-equiv="Content-Security-Policy">.
+        var new_csp: ?storage_v2.CspPolicy = null;
+        errdefer if (!swapped) {
+            if (new_csp) |*c| c.deinit();
+        };
+        if (csp_header) |hdr| {
+            new_csp = storage_v2.CspPolicy.parse(alloc, hdr) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => null,
+            };
+        } else if (findMetaCsp(&new_dom)) |meta_csp| {
+            new_csp = storage_v2.CspPolicy.parse(alloc, meta_csp) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => null,
+            };
+        }
 
         // Commit swap cleanly.
         if (st.cached_page) |*p| {
@@ -358,6 +740,13 @@ pub const BrowserEngine = struct {
         alloc.free(st.current_url);
         st.current_url = new_url;
 
+        st.current_origin.deinit(alloc);
+        st.current_origin = new_origin;
+
+        if (st.csp) |*old_csp| old_csp.deinit();
+        st.csp = new_csp;
+        swapped = true;
+
         st.focused_node = none;
         st.scroll_x = 0;
         st.scroll_y = 0;
@@ -365,7 +754,37 @@ pub const BrowserEngine = struct {
         st.rendered_generation = 0;
 
         try st.bridge.install();
+        try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
+        try self.auditSubresourceCsp();
         try self.executeInlineScripts();
+    }
+
+    fn auditSubresourceCsp(self: *BrowserEngine) !void {
+        const st = self.state;
+        if (st.csp == null) return;
+
+        // Check <img src="..."> against img-src.
+        const imgs = try st.dom.getElementsByTagName(st.allocator, "img");
+        defer st.allocator.free(imgs);
+        for (imgs) |iid| {
+            const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
+            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
+            defer st.allocator.free(resolved);
+            _ = try self.checkCsp(.img_src, resolved, null);
+        }
+
+        // Check <link rel="stylesheet" href="..."> against style-src.
+        const links = try st.dom.getElementsByTagName(st.allocator, "link");
+        defer st.allocator.free(links);
+        for (links) |lid| {
+            const rel = st.dom.getAttribute(lid, "rel") orelse continue;
+            if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, rel, " \t\r\n"), "stylesheet")) continue;
+            const raw_href = st.dom.getAttribute(lid, "href") orelse continue;
+            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_href);
+            defer st.allocator.free(resolved);
+            const nonce = st.dom.getAttribute(lid, "nonce");
+            _ = try self.checkCsp(.style_src, resolved, nonce);
+        }
     }
 
     fn executeInlineScripts(self: *BrowserEngine) !void {
@@ -386,7 +805,14 @@ pub const BrowserEngine = struct {
                     continue;
                 }
             }
-            if (st.dom.hasAttribute(sid, "src")) {
+            const nonce = st.dom.getAttribute(sid, "nonce");
+            if (st.dom.getAttribute(sid, "src")) |raw_src| {
+                const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
+                defer st.allocator.free(resolved);
+                if (!(try self.checkCsp(.script_src, resolved, nonce))) {
+                    st.console.push(.err, "csp blocked external script") catch {};
+                    continue;
+                }
                 // External script tags without inline content are skipped unless preloaded.
                 const inline_code = try st.dom.getTextContent(st.allocator, sid);
                 defer st.allocator.free(inline_code);
@@ -396,7 +822,13 @@ pub const BrowserEngine = struct {
             defer st.allocator.free(code);
             if (std.mem.trim(u8, code, " \t\r\n").len == 0) continue;
 
+            if (!(try self.checkCsp(.script_src, null, nonce))) {
+                st.console.push(.err, "csp blocked inline script") catch {};
+                continue;
+            }
+
             _ = self.evalJs(code) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
                 const msg = std.fmt.allocPrint(st.allocator, "script error: {s}", .{@errorName(err)}) catch null;
                 if (msg) |m| {
                     defer st.allocator.free(m);
@@ -410,6 +842,7 @@ pub const BrowserEngine = struct {
     pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_v2.Value {
         const st = self.state;
         try st.bridge.syncWrappersToDom();
+        try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
         st.js.resetInstructionCount();
         const val = try st.js.eval(source);
         try st.js.drainMicrotasks();
@@ -429,13 +862,16 @@ pub const BrowserEngine = struct {
             try st.bridge.syncWrappersToDom();
             st.js.resetInstructionCount();
             _ = st.js.inner.callValue(next.callback, .undefined, &.{}) catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
                 const msg = std.fmt.allocPrint(st.allocator, "timer error: {s}", .{@errorName(err)}) catch null;
                 if (msg) |m| {
                     defer st.allocator.free(m);
                     st.console.push(.err, m) catch {};
                 }
             };
-            st.js.drainMicrotasks() catch {};
+            st.js.drainMicrotasks() catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+            };
             try st.bridge.syncWrappersToDom();
             fired += 1;
         }
@@ -491,6 +927,7 @@ pub const BrowserEngine = struct {
         st.rendered_generation = st.dom.generation;
         st.layout_dirty = false;
         st.layout_rebuilds += 1;
+        try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .layout, "rebuild", st.current_url);
         return &st.cached_page.?;
     }
 
@@ -652,6 +1089,8 @@ pub const BrowserEngine = struct {
         );
         defer req.deinit(st.allocator);
 
+        try self.checkUrlAllowed(req.url);
+
         const url_dup = try st.allocator.dupe(u8, req.url);
         errdefer st.allocator.free(url_dup);
         const body_dup = try st.allocator.dupe(u8, req.body);
@@ -665,13 +1104,7 @@ pub const BrowserEngine = struct {
         };
 
         // Navigate if a registered route matches the submitted URL.
-        if (self.findRoute(req.url)) |route_html| {
-            const target_u = try st.allocator.dupe(u8, req.url);
-            defer st.allocator.free(target_u);
-            const target_h = try st.allocator.dupe(u8, route_html);
-            defer st.allocator.free(target_h);
-            try self.navigateHtml(target_u, target_h);
-        }
+        _ = try self.navigateToRoute(req.url);
         return true;
     }
 
@@ -687,22 +1120,24 @@ pub const BrowserEngine = struct {
             break :blk href;
         };
 
+        try self.checkUrlAllowed(resolved);
+
         const dup_href = try st.allocator.dupe(u8, resolved);
         if (st.last_navigated_href) |old| st.allocator.free(old);
         st.last_navigated_href = dup_href;
 
-        const matched_html = self.findRoute(resolved) orelse self.findRoute(href) orelse return false;
-        const target_u = try st.allocator.dupe(u8, resolved);
-        defer st.allocator.free(target_u);
-        const target_h = try st.allocator.dupe(u8, matched_html);
-        defer st.allocator.free(target_h);
-        try self.navigateHtml(target_u, target_h);
+        if (std.mem.eql(u8, resolved, "about:blank")) {
+            try self.navigateHtmlWithHeaders(resolved, "<!doctype html><html><head></head><body></body></html>", .{});
+            return true;
+        }
+        const route = self.findRouteEntry(resolved) orelse self.findRouteEntry(href) orelse return false;
+        try self.navigateMatchedRoute(resolved, route);
         return true;
     }
 
-    fn findRoute(self: *const BrowserEngine, url: []const u8) ?[]const u8 {
-        for (self.state.routes.items) |r| {
-            if (std.mem.eql(u8, r.url, url)) return r.html;
+    fn findRouteEntry(self: *const BrowserEngine, url: []const u8) ?*const RouteEntry {
+        for (self.state.routes.items) |*r| {
+            if (std.mem.eql(u8, r.url, url)) return r;
         }
         return null;
     }
@@ -734,6 +1169,9 @@ pub const BrowserEngine = struct {
             .active_timers = st.timers.activeCount(),
             .history_len = st.history.items.len,
             .history_index = st.history_index,
+            .cookie_count = st.profile.cookies.count(),
+            .csp_violations = self.cspViolations().len,
+            .trace_entries = st.devtools.trace.len(),
         };
     }
 
@@ -744,6 +1182,40 @@ pub const BrowserEngine = struct {
         return page.tree.nodes.items[lid].geom.border;
     }
 };
+
+fn findMetaCsp(doc: *const Dom) ?[]const u8 {
+    for (doc.nodes.items, 0..) |n, idx| {
+        if (n.kind != .element or !std.mem.eql(u8, n.tag, "meta")) continue;
+        const nid: NodeId = @intCast(idx);
+        const equiv = doc.getAttribute(nid, "http-equiv") orelse continue;
+        if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, equiv, " \t\r\n"), "content-security-policy")) {
+            if (doc.getAttribute(nid, "content")) |content| {
+                if (content.len > 0) return content;
+            }
+        }
+    }
+    return null;
+}
+
+fn dupeStringSlice(allocator: std.mem.Allocator, items: []const []const u8) ![][]u8 {
+    if (items.len == 0) return &.{};
+    const out = try allocator.alloc([]u8, items.len);
+    var filled: usize = 0;
+    errdefer {
+        for (out[0..filled]) |s| allocator.free(s);
+        allocator.free(out);
+    }
+    for (items) |item| {
+        out[filled] = try allocator.dupe(u8, item);
+        filled += 1;
+    }
+    return out;
+}
+
+fn freeStringSlice(allocator: std.mem.Allocator, items: [][]u8) void {
+    for (items) |s| allocator.free(s);
+    if (items.len > 0) allocator.free(items);
+}
 
 fn resolveRenderHitToDom(page: *const render_v2.PageContext, hit_dom: html_v2.tree.NodeId) ?NodeId {
     var cur = hit_dom;

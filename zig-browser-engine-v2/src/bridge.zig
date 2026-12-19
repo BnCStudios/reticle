@@ -3,6 +3,8 @@ const dom_runtime_v2 = @import("dom_runtime_v2");
 const js_v2 = @import("js_v2");
 const console_mod = @import("console.zig");
 const timers_mod = @import("timers.zig");
+const storage_v2 = @import("storage_v2");
+const devtools_mod = @import("devtools.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -44,6 +46,11 @@ pub const Bridge = struct {
     console: *console_mod.ConsoleRing,
     timers: *timers_mod.TimerQueue,
     js: *js_v2.Engine,
+    profile: *storage_v2.ProfileSnapshot,
+    current_origin: *storage_v2.Origin,
+    current_url: *[]u8,
+    epoch_s: *i64,
+    devtools: *devtools_mod.DevToolsBridge,
     max_wrappers: usize,
     wrappers: std.ArrayList(WrapperEntry) = .empty,
     listeners: []JsListener,
@@ -51,7 +58,10 @@ pub const Bridge = struct {
     doc_obj: ?*JsObject = null,
     element_proto: ?*JsObject = null,
     class_list_proto: ?*JsObject = null,
+    local_storage_obj: ?*JsObject = null,
+    session_storage_obj: ?*JsObject = null,
     last_title: []u8 = &.{},
+    last_cookie: []u8 = &.{},
     syncing: bool = false,
 
     pub fn init(
@@ -61,6 +71,11 @@ pub const Bridge = struct {
         console: *console_mod.ConsoleRing,
         timers: *timers_mod.TimerQueue,
         js: *js_v2.Engine,
+        profile: *storage_v2.ProfileSnapshot,
+        current_origin: *storage_v2.Origin,
+        current_url: *[]u8,
+        epoch_s: *i64,
+        devtools: *devtools_mod.DevToolsBridge,
         max_wrappers: usize,
         max_listeners: usize,
     ) !Bridge {
@@ -82,6 +97,11 @@ pub const Bridge = struct {
             .console = console,
             .timers = timers,
             .js = js,
+            .profile = profile,
+            .current_origin = current_origin,
+            .current_url = current_url,
+            .epoch_s = epoch_s,
+            .devtools = devtools,
             .max_wrappers = max_wrappers,
             .listeners = listeners,
         };
@@ -103,9 +123,15 @@ pub const Bridge = struct {
             self.allocator.free(self.last_title);
             self.last_title = &.{};
         }
+        if (self.last_cookie.len > 0) {
+            self.allocator.free(self.last_cookie);
+            self.last_cookie = &.{};
+        }
         self.doc_obj = null;
         self.element_proto = null;
         self.class_list_proto = null;
+        self.local_storage_obj = null;
+        self.session_storage_obj = null;
         self.syncing = false;
     }
 
@@ -177,7 +203,69 @@ pub const Bridge = struct {
         }
 
         self.doc_obj = doc_obj;
+        try self.refreshDocumentCookie();
         try vm.setGlobal("document", .{ .object = doc_obj });
+
+        // 6. localStorage and sessionStorage
+        const storage_proto = try vm.heap.newObject(vm.object_proto);
+        try addHostMethod(vm, storage_proto, "getItem", self, jsStorageGetItem);
+        try addHostMethod(vm, storage_proto, "setItem", self, jsStorageSetItem);
+        try addHostMethod(vm, storage_proto, "removeItem", self, jsStorageRemoveItem);
+        try addHostMethod(vm, storage_proto, "clear", self, jsStorageClear);
+        try addHostMethod(vm, storage_proto, "key", self, jsStorageKey);
+
+        const local_obj = try vm.heap.newObject(storage_proto);
+        try local_obj.set(ha, "__zbe_storage_area", .{ .number = 0 });
+        self.local_storage_obj = local_obj;
+        try vm.setGlobal("localStorage", .{ .object = local_obj });
+
+        const session_obj = try vm.heap.newObject(storage_proto);
+        try session_obj.set(ha, "__zbe_storage_area", .{ .number = 1 });
+        self.session_storage_obj = session_obj;
+        try vm.setGlobal("sessionStorage", .{ .object = session_obj });
+
+        try self.refreshStorageLengths();
+
+        // 7. location object
+        const loc_obj = try vm.heap.newObject(vm.object_proto);
+        try loc_obj.set(ha, "href", .{ .string = try vm.heap.newString(self.current_url.*) });
+        const origin_str = try self.current_origin.serialize(self.allocator);
+        defer self.allocator.free(origin_str);
+        try loc_obj.set(ha, "origin", .{ .string = try vm.heap.newString(origin_str) });
+        try vm.setGlobal("location", .{ .object = loc_obj });
+    }
+
+    pub fn refreshDocumentCookie(self: *Bridge) !void {
+        const doc_obj = self.doc_obj orelse return;
+        const vm = &self.js.inner;
+        const cookie_hdr = try self.profile.cookies.cookieHeaderAlloc(
+            self.allocator,
+            self.current_url.*,
+            self.epoch_s.*,
+            .{ .is_http_api = false, .is_same_site = true },
+        );
+        if (self.last_cookie.len > 0) self.allocator.free(self.last_cookie);
+        self.last_cookie = cookie_hdr;
+        try doc_obj.set(vm.heap.alloc(), "cookie", .{ .string = try vm.heap.newString(self.last_cookie) });
+    }
+
+    pub fn refreshStorageLengths(self: *Bridge) !void {
+        const vm = &self.js.inner;
+        const ha = vm.heap.alloc();
+        if (self.local_storage_obj) |obj| {
+            const n = self.profile.storage.length(.local, self.current_origin) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => 0,
+            };
+            try obj.set(ha, "length", .{ .number = @floatFromInt(n) });
+        }
+        if (self.session_storage_obj) |obj| {
+            const n = self.profile.storage.length(.session, self.current_origin) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => 0,
+            };
+            try obj.set(ha, "length", .{ .number = @floatFromInt(n) });
+        }
     }
 
     /// Commits any JS property assignments (`textContent`, `innerHTML`, `className`,
@@ -189,7 +277,7 @@ pub const Bridge = struct {
 
         const vm = &self.js.inner;
 
-        // 1. Sync document.title
+        // 1. Sync document.title and document.cookie
         if (self.doc_obj) |doc_obj| {
             if (doc_obj.getOwn("title")) |tval| {
                 const tstr = try vm.valueToString(tval);
@@ -198,6 +286,27 @@ pub const Bridge = struct {
                     const dup = try self.allocator.dupe(u8, tstr.bytes);
                     if (self.last_title.len > 0) self.allocator.free(self.last_title);
                     self.last_title = dup;
+                }
+            }
+            if (doc_obj.getOwn("cookie")) |cval| {
+                const cstr = try vm.valueToString(cval);
+                if (!std.mem.eql(u8, cstr.bytes, self.last_cookie)) {
+                    _ = try self.profile.cookies.setCookie(
+                        self.current_url.*,
+                        cstr.bytes,
+                        self.epoch_s.*,
+                        false,
+                    );
+                    self.devtools.trace.record(
+                        self.epoch_s.*,
+                        self.timers.now_ms,
+                        .cookie,
+                        "document.cookie.set",
+                        self.current_url.*,
+                    ) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                    };
+                    try self.refreshDocumentCookie();
                 }
             }
         }
@@ -274,7 +383,9 @@ pub const Bridge = struct {
             if (self.last_title.len > 0) self.allocator.free(self.last_title);
             self.last_title = cur_title;
             try doc_obj.set(vm.heap.alloc(), "title", .{ .string = try vm.heap.newString(self.last_title) });
+            try self.refreshDocumentCookie();
         }
+        try self.refreshStorageLengths();
     }
 
     pub fn wrapNode(self: *Bridge, node_id: NodeId) !Value {
@@ -792,4 +903,98 @@ fn jsClassListContains(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     if (args.len == 0) return .{ .bool_val = false };
     const s = try vm.valueToString(args[0]);
     return .{ .bool_val = bridge.dom.classListContains(nid, s.bytes) };
+}
+
+// ---------------------------------------------------------------------------
+// Web Storage (localStorage / sessionStorage) bindings
+// ---------------------------------------------------------------------------
+
+fn extractStorageArea(this_val: Value) storage_v2.StorageArea {
+    if (this_val == .object) {
+        if (this_val.object.getOwn("__zbe_storage_area")) |v| {
+            if (v == .number and v.number >= 0.5) return .session;
+        }
+    }
+    return .local;
+}
+
+fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const area = extractStorageArea(this_val);
+    if (args.len == 0) return .null_val;
+    const key_str = try vm.valueToString(args[0]);
+    const val = try bridge.profile.storage.getItem(area, bridge.current_origin, key_str.bytes);
+    if (val) |v| {
+        return .{ .string = try vm.heap.newString(v) };
+    }
+    return .null_val;
+}
+
+fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const area = extractStorageArea(this_val);
+    if (args.len < 2) return .undefined;
+    const key_str = try vm.valueToString(args[0]);
+    const val_str = try vm.valueToString(args[1]);
+    try bridge.profile.storage.setItem(area, bridge.current_origin, key_str.bytes, val_str.bytes);
+    try bridge.refreshStorageLengths();
+    try bridge.devtools.trace.record(
+        bridge.epoch_s.*,
+        bridge.timers.now_ms,
+        .storage,
+        if (area == .local) "localStorage.setItem" else "sessionStorage.setItem",
+        key_str.bytes,
+    );
+    return .undefined;
+}
+
+fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const area = extractStorageArea(this_val);
+    if (args.len == 0) return .undefined;
+    const key_str = try vm.valueToString(args[0]);
+    try bridge.profile.storage.removeItem(area, bridge.current_origin, key_str.bytes);
+    try bridge.refreshStorageLengths();
+    try bridge.devtools.trace.record(
+        bridge.epoch_s.*,
+        bridge.timers.now_ms,
+        .storage,
+        if (area == .local) "localStorage.removeItem" else "sessionStorage.removeItem",
+        key_str.bytes,
+    );
+    return .undefined;
+}
+
+fn jsStorageClear(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const area = extractStorageArea(this_val);
+    try bridge.profile.storage.clear(area, bridge.current_origin);
+    try bridge.refreshStorageLengths();
+    try bridge.devtools.trace.record(
+        bridge.epoch_s.*,
+        bridge.timers.now_ms,
+        .storage,
+        if (area == .local) "localStorage.clear" else "sessionStorage.clear",
+        bridge.current_url.*,
+    );
+    return .undefined;
+}
+
+fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const area = extractStorageArea(this_val);
+    if (args.len == 0) return .null_val;
+    const idx_f = args[0].toNumber();
+    if (!std.math.isFinite(idx_f) or idx_f < 0 or idx_f >= @as(f64, @floatFromInt(std.math.maxInt(u32)))) {
+        return .null_val;
+    }
+    const idx: usize = @intFromFloat(idx_f);
+    if (try bridge.profile.storage.key(area, bridge.current_origin, idx)) |k| {
+        return .{ .string = try vm.heap.newString(k) };
+    }
+    return .null_val;
 }

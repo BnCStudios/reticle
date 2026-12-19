@@ -11,6 +11,8 @@ const SiblingModules = struct {
     dom_runtime_v2: *std.Build.Module,
     render_v2: *std.Build.Module,
     js_v2: *std.Build.Module,
+    storage_v2: *std.Build.Module,
+    devtools_v2: *std.Build.Module,
 };
 
 fn createSiblingModules(
@@ -85,6 +87,26 @@ fn createSiblingModules(
         .optimize = optimize,
     });
 
+    const storage_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-storage-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const devtools_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-devtools-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "html_v2", .module = html_v2 },
+            .{ .name = "css_v2", .module = css_v2 },
+            .{ .name = "layout_v2", .module = layout_v2 },
+            .{ .name = "dom_runtime_v2", .module = dom_runtime_v2 },
+            .{ .name = "render_v2", .module = render_v2 },
+            .{ .name = "js_v2", .module = js_v2 },
+        },
+    });
+
     return .{
         .html_v2 = html_v2,
         .css_v2 = css_v2,
@@ -96,6 +118,8 @@ fn createSiblingModules(
         .dom_runtime_v2 = dom_runtime_v2,
         .render_v2 = render_v2,
         .js_v2 = js_v2,
+        .storage_v2 = storage_v2,
+        .devtools_v2 = devtools_v2,
     };
 }
 
@@ -114,6 +138,8 @@ pub fn build(b: *std.Build) void {
         .{ .name = "layout_v2", .module = sib.layout_v2 },
         .{ .name = "media_v1", .module = sib.media_v1 },
         .{ .name = "net_v1", .module = sib.net_v1 },
+        .{ .name = "storage_v2", .module = sib.storage_v2 },
+        .{ .name = "devtools_v2", .module = sib.devtools_v2 },
     };
 
     const engine_mod = b.addModule("zig_browser_engine_v2", .{
@@ -161,6 +187,8 @@ pub fn build(b: *std.Build) void {
             .{ .name = "js_v2", .module = sib.js_v2 },
             .{ .name = "layout_v2", .module = sib.layout_v2 },
             .{ .name = "media_v1", .module = sib.media_v1 },
+            .{ .name = "storage_v2", .module = sib.storage_v2 },
+            .{ .name = "devtools_v2", .module = sib.devtools_v2 },
         },
     });
     const tests = b.addTest(.{
@@ -195,6 +223,8 @@ pub fn build(b: *std.Build) void {
             .{ .name = "layout_v2", .module = fs_sib.layout_v2 },
             .{ .name = "media_v1", .module = fs_sib.media_v1 },
             .{ .name = "net_v1", .module = fs_sib.net_v1 },
+            .{ .name = "storage_v2", .module = fs_sib.storage_v2 },
+            .{ .name = "devtools_v2", .module = fs_sib.devtools_v2 },
         },
     });
     const fs_obj = b.addObject(.{
