@@ -1,4 +1,5 @@
 const std = @import("std");
+const render_v2 = @import("render_v2");
 const engine_mod = @import("engine_v2");
 const media_v1 = @import("media_v1");
 const layout_v2 = @import("layout_v2");
@@ -939,4 +940,353 @@ test "CDP Storage.clearDataForOrigin clears target origin and rejects malformed 
     try engine.navigateHtml("https://a.example/p", "<!doctype html><html><body></body></html>");
     const va = try engine.evalJs("localStorage.getItem('ka')");
     try std.testing.expect(va == .null_val);
+}
+
+fn oomEnsureLayoutScenario(alloc: std.mem.Allocator) !void {
+    var engine = try BrowserEngine.init(alloc, .{
+        .viewport_width = 160,
+        .viewport_height = 120,
+    });
+    defer engine.deinit();
+
+    try engine.navigateHtml(
+        "https://oom-layout.test/",
+        "<!doctype html><html><body><div id='box'>Hello</div></body></html>",
+    );
+    _ = try engine.ensureLayout();
+
+    // Mutate DOM to force a second layout rebuild + trace allocation while cached_page exists.
+    _ = try engine.evalJs("document.getElementById('box').textContent = 'Updated';");
+    _ = try engine.ensureLayout();
+}
+
+test "OOM resilience in ensureLayout never double-frees cached_page" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, oomEnsureLayoutScenario, .{});
+}
+
+fn oomImportProfileScenario(alloc: std.mem.Allocator, snapshot_bytes: []const u8) !void {
+    var engine = try BrowserEngine.init(alloc, .{
+        .viewport_width = 120,
+        .viewport_height = 80,
+    });
+    defer engine.deinit();
+
+    try engine.navigateHtmlWithHeaders(
+        "https://oom-profile.test/app",
+        "<!doctype html><html><body><script>localStorage.setItem('old','1');</script></body></html>",
+        .{ .set_cookies = &.{"prev=1; Path=/"} },
+    );
+    try engine.importProfileSnapshot(snapshot_bytes);
+}
+
+test "OOM resilience in importProfileSnapshot preserves previous profile without UAF" {
+    const alloc = std.testing.allocator;
+    var seed = try BrowserEngine.init(alloc, .{});
+    defer seed.deinit();
+    try seed.navigateHtmlWithHeaders(
+        "https://oom-profile.test/app",
+        "<!doctype html><html><body><script>localStorage.setItem('newk','newv'); sessionStorage.setItem('sk','sv');</script></body></html>",
+        .{ .set_cookies = &.{"next=2; Path=/"} },
+    );
+    const snap = try seed.exportProfileSnapshot(alloc);
+    defer alloc.free(snap);
+
+    try std.testing.checkAllAllocationFailures(alloc, oomImportProfileScenario, .{snap});
+}
+
+fn oomNavigateHistoryScenario(alloc: std.mem.Allocator) !void {
+    var engine = try BrowserEngine.init(alloc, .{
+        .viewport_width = 120,
+        .viewport_height = 80,
+    });
+    defer engine.deinit();
+
+    try engine.navigateHtml("https://hist.test/1", "<!doctype html><html><body>1</body></html>");
+    try engine.navigateHtml("https://hist.test/2", "<!doctype html><html><body>2</body></html>");
+    try engine.navigateHtml("https://hist.test/3", "<!doctype html><html><body>3</body></html>");
+
+    const summary = engine.domSummary();
+    try std.testing.expectEqual(@as(usize, 3), summary.history_len);
+    try std.testing.expectEqual(@as(?usize, 2), summary.history_index);
+    try std.testing.expectEqualStrings("https://hist.test/3", engine.currentUrl());
+}
+
+test "OOM resilience in navigateHtmlWithHeaders keeps history_index synced" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, oomNavigateHistoryScenario, .{});
+}
+
+test "CSP img-src blocks disallowed image resources in ensureLayout including after DOM mutations" {
+    const alloc = std.testing.allocator;
+    const tiny_svg = "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='#ff0000'/></svg>";
+    const resources = [_]render_v2.ResourceEntry{
+        .{ .url = "https://site.test/ok.svg", .bytes = tiny_svg },
+        .{ .url = "https://evil.test/bad.svg", .bytes = tiny_svg },
+    };
+
+    var engine = try BrowserEngine.init(alloc, .{
+        .viewport_width = 200,
+        .viewport_height = 120,
+        .resources = &resources,
+    });
+    defer engine.deinit();
+
+    const html =
+        \\<!doctype html><html><body>
+        \\  <img id="good" src="https://site.test/ok.svg" width="8" height="8">
+        \\  <img id="bad" src="https://evil.test/bad.svg" width="8" height="8">
+        \\</body></html>
+    ;
+    try engine.navigateHtmlWithHeaders("https://site.test/index.html", html, .{
+        .content_security_policy = "default-src 'self'; img-src 'self'",
+    });
+
+    const page1 = try engine.ensureLayout();
+    try std.testing.expectEqual(@as(usize, 1), page1.images.items.len);
+    try std.testing.expectEqual(@as(usize, 1), engine.cspViolations().len);
+
+    // Mutate DOM to point the good image at a disallowed origin; ensureLayout must block it too.
+    _ = try engine.evalJs("document.getElementById('good').setAttribute('src', 'https://evil.test/bad.svg');");
+    const page2 = try engine.ensureLayout();
+    try std.testing.expectEqual(@as(usize, 0), page2.images.items.len);
+    try std.testing.expect(engine.cspViolations().len >= 2);
+}
+
+test "document.cookie getter and setter preserve multiple writes and jar semantics within one script" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+
+    try engine.navigateHtml("https://cookies.test/app", "<!doctype html><html><body></body></html>");
+
+    // Multiple writes + immediate read inside a single evalJs.
+    const res = try engine.evalJs(
+        \\document.cookie = "a=1; Path=/";
+        \\document.cookie = "b=2; Path=/";
+        \\document.cookie = "blocked=3; HttpOnly";
+        \\const literal = "document.cookie = 'fake=9'";
+        \\document.cookie + "|" + literal;
+    );
+    try std.testing.expect(res == .string);
+    try std.testing.expectEqualStrings("a=1; b=2|document.cookie = 'fake=9'", res.string.bytes);
+
+    // Deleting a cookie via Max-Age=0 takes effect immediately on subsequent read.
+    const after_del = try engine.evalJs(
+        \\document['cookie'] = "a=1; Path=/; Max-Age=0";
+        \\document['cookie'];
+    );
+    try std.testing.expect(after_del == .string);
+    try std.testing.expectEqualStrings("b=2", after_del.string.bytes);
+}
+
+test "CDP Tracing.end freezes snapshot against post-end activity and Tracing.getTrace calls" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{
+        .limits = .{ .max_trace_entries = 4 },
+    });
+    defer engine.deinit();
+
+    try engine.navigateHtml("https://trace.test/start", "<!doctype html><html><body></body></html>");
+
+    const r_start = try engine.devtoolsDispatch(alloc, "{\"id\":1,\"method\":\"Tracing.start\"}");
+    defer alloc.free(r_start);
+    _ = try engine.evalJs("1 + 1");
+    const r_end = try engine.devtoolsDispatch(alloc, "{\"id\":2,\"method\":\"Tracing.end\"}");
+    defer alloc.free(r_end);
+
+    // Flood the live trace ring with post-end events (exceeding max_trace_entries = 4).
+    for (0..8) |_| {
+        _ = try engine.evalJs("2 + 2");
+    }
+
+    const t1 = try engine.devtoolsDispatch(alloc, "{\"id\":3,\"method\":\"Tracing.getTrace\"}");
+    defer alloc.free(t1);
+    const t2 = try engine.devtoolsDispatch(alloc, "{\"id\":4,\"method\":\"Tracing.getTrace\"}");
+    defer alloc.free(t2);
+
+    // Snapshot contains the pre-end eval and neither post-end activity nor Tracing.getTrace itself.
+    try std.testing.expect(std.mem.indexOf(u8, t1, "\"category\":\"script\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, t1, "Tracing.getTrace") == null);
+    // Repeated reads return the same frozen event list (ignoring the JSON-RPC id field).
+    const ev1 = t1[std.mem.indexOf(u8, t1, "\"events\":").?..];
+    const ev2 = t2[std.mem.indexOf(u8, t2, "\"events\":").?..];
+    try std.testing.expectEqualStrings(ev1, ev2);
+}
+
+test "CDP Storage.getCookies enumerates profile and Network.getCookies filters by params.urls" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+
+    try engine.navigateHtmlWithHeaders(
+        "https://alpha.test/app",
+        "<!doctype html><html><body></body></html>",
+        .{ .set_cookies = &.{"a=1; Path=/app"} },
+    );
+    try engine.navigateHtmlWithHeaders(
+        "https://beta.test/",
+        "<!doctype html><html><body></body></html>",
+        .{ .set_cookies = &.{"b=2; Path=/; HttpOnly"} },
+    );
+
+    // Storage.getCookies enumerates all profile cookies regardless of current URL.
+    const all_ck = try engine.devtoolsDispatch(alloc, "{\"id\":1,\"method\":\"Storage.getCookies\"}");
+    defer alloc.free(all_ck);
+    try std.testing.expect(std.mem.indexOf(u8, all_ck, "\"name\":\"a\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, all_ck, "\"name\":\"b\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, all_ck, "\"domain\":\"alpha.test\"") != null);
+
+    // Network.getCookies with params.urls filters to matching URLs only.
+    const alpha_only = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":2,\"method\":\"Network.getCookies\",\"params\":{\"urls\":[\"https://alpha.test/app\"]}}",
+    );
+    defer alloc.free(alpha_only);
+    try std.testing.expect(std.mem.indexOf(u8, alpha_only, "\"name\":\"a\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, alpha_only, "\"name\":\"b\"") == null);
+
+    // Network.getCookies with empty urls array returns empty list.
+    const empty_ck = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":3,\"method\":\"Network.getCookies\",\"params\":{\"urls\":[]}}",
+    );
+    defer alloc.free(empty_ck);
+    try std.testing.expect(std.mem.indexOf(u8, empty_ck, "\"cookies\":[]") != null);
+
+    // Invalid params.urls type returns -32602.
+    const bad_urls = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":4,\"method\":\"Network.getCookies\",\"params\":{\"urls\":\"https://alpha.test\"}}",
+    );
+    defer alloc.free(bad_urls);
+    try std.testing.expect(std.mem.indexOf(u8, bad_urls, "-32602") != null);
+}
+
+test "CDP Storage.getUsageAndQuota respects params.origin and scopes cookieCount to origin" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+
+    try engine.navigateHtmlWithHeaders(
+        "https://alpha.test/",
+        "<!doctype html><html><body><script>localStorage.setItem('k1','v1');</script></body></html>",
+        .{ .set_cookies = &.{"ca=1; Path=/"} },
+    );
+    try engine.navigateHtmlWithHeaders(
+        "https://beta.test/",
+        "<!doctype html><html><body><script>localStorage.setItem('b1','1'); localStorage.setItem('b2','2');</script></body></html>",
+        .{ .set_cookies = &.{ "cb1=1; Path=/", "cb2=2; Path=/" } },
+    );
+
+    // Query alpha.test while currently on beta.test.
+    const alpha_usage = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":1,\"method\":\"Storage.getUsageAndQuota\",\"params\":{\"origin\":\"https://alpha.test\"}}",
+    );
+    defer alloc.free(alpha_usage);
+    try std.testing.expect(std.mem.indexOf(u8, alpha_usage, "\"origin\":\"https://alpha.test\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, alpha_usage, "\"localStorageLength\":1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, alpha_usage, "\"cookieCount\":1") != null);
+
+    // Query beta.test (default current origin).
+    const beta_usage = try engine.devtoolsDispatch(alloc, "{\"id\":2,\"method\":\"Storage.getUsageAndQuota\"}");
+    defer alloc.free(beta_usage);
+    try std.testing.expect(std.mem.indexOf(u8, beta_usage, "\"localStorageLength\":2") != null);
+    try std.testing.expect(std.mem.indexOf(u8, beta_usage, "\"cookieCount\":2") != null);
+
+    // Invalid origin returns -32602.
+    const bad_usage = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":3,\"method\":\"Storage.getUsageAndQuota\",\"params\":{\"origin\":\"not-valid\"}}",
+    );
+    defer alloc.free(bad_usage);
+    try std.testing.expect(std.mem.indexOf(u8, bad_usage, "-32602") != null);
+}
+
+test "CDP Storage.clearDataForOrigin respects params.storageTypes" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+
+    try engine.navigateHtmlWithHeaders(
+        "https://clear.test/",
+        "<!doctype html><html><body><script>localStorage.setItem('lk','lv'); sessionStorage.setItem('sk','sv');</script></body></html>",
+        .{ .set_cookies = &.{"ck=cv; Path=/"} },
+    );
+
+    // Clear only local_storage; session_storage and cookies must remain.
+    const r1 = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":1,\"method\":\"Storage.clearDataForOrigin\",\"params\":{\"origin\":\"https://clear.test\",\"storageTypes\":\"local_storage\"}}",
+    );
+    defer alloc.free(r1);
+    try std.testing.expect(std.mem.indexOf(u8, r1, "\"error\"") == null);
+    try std.testing.expect((try engine.evalJs("localStorage.getItem('lk')")) == .null_val);
+    const sk_val = try engine.evalJs("sessionStorage.getItem('sk')");
+    try std.testing.expect(sk_val == .string and std.mem.eql(u8, sk_val.string.bytes, "sv"));
+    try std.testing.expectEqual(@as(usize, 1), engine.domSummary().cookie_count);
+
+    // Clear only cookies; session_storage must remain.
+    const r2 = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":2,\"method\":\"Storage.clearDataForOrigin\",\"params\":{\"origin\":\"https://clear.test\",\"storageTypes\":\"cookies\"}}",
+    );
+    defer alloc.free(r2);
+    try std.testing.expectEqual(@as(usize, 0), engine.domSummary().cookie_count);
+    const sk_val2 = try engine.evalJs("sessionStorage.getItem('sk')");
+    try std.testing.expect(sk_val2 == .string and std.mem.eql(u8, sk_val2.string.bytes, "sv"));
+
+    // Unknown storageType returns -32602.
+    const r_bad = try engine.devtoolsDispatch(
+        alloc,
+        "{\"id\":3,\"method\":\"Storage.clearDataForOrigin\",\"params\":{\"origin\":\"https://clear.test\",\"storageTypes\":\"bogus_storage\"}}",
+    );
+    defer alloc.free(r_bad);
+    try std.testing.expect(std.mem.indexOf(u8, r_bad, "-32602") != null);
+}
+
+test "CDP Page.loadEventFired is emitted after subresource CSP audit and inline scripts" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+
+    const r1 = try engine.devtoolsDispatch(alloc, "{\"id\":1,\"method\":\"Page.enable\"}");
+    defer alloc.free(r1);
+    const r2 = try engine.devtoolsDispatch(alloc, "{\"id\":2,\"method\":\"Security.enable\"}");
+    defer alloc.free(r2);
+
+    try engine.navigateHtmlWithHeaders(
+        "https://order.test/",
+        "<!doctype html><html><body><img src='https://evil.test/x.png'><script>console.log('blocked');</script></body></html>",
+        .{ .content_security_policy = "default-src 'self'" },
+    );
+
+    var csp_idx: ?usize = null;
+    var load_idx: ?usize = null;
+    var i: usize = 0;
+    while (engine.popDevToolsEvent()) |ev| : (i += 1) {
+        defer alloc.free(ev);
+        if (std.mem.indexOf(u8, ev, "Security.cspViolation") != null) csp_idx = i;
+        if (std.mem.indexOf(u8, ev, "Page.loadEventFired") != null) load_idx = i;
+    }
+    try std.testing.expect(csp_idx != null);
+    try std.testing.expect(load_idx != null);
+    try std.testing.expect(csp_idx.? < load_idx.?);
+}
+
+test "CDP DOM.getOuterHTML escapes attribute values and text content" {
+    const alloc = std.testing.allocator;
+    var engine = try BrowserEngine.init(alloc, .{});
+    defer engine.deinit();
+
+    try engine.navigateHtml("https://escape.test/", "<!doctype html><html><body><div id='x'></div></body></html>");
+    const nid = engine.dom().getElementById("x").?;
+    try engine.dom().setAttribute(nid, "data-info", "a&b \"quoted\" <tag>");
+
+    const req = try std.fmt.allocPrint(alloc, "{{\"id\":1,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}", .{nid});
+    defer alloc.free(req);
+    const resp = try engine.devtoolsDispatch(alloc, req);
+    defer alloc.free(resp);
+
+    // JSON string encodes quotes as \" so the HTML attribute contains &amp;, &quot;, &lt;, &gt;.
+    try std.testing.expect(std.mem.indexOf(u8, resp, "data-info=\\\"a&amp;b &quot;quoted&quot; &lt;tag&gt;\\\"") != null);
 }

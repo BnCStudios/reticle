@@ -145,6 +145,7 @@ pub const EngineState = struct {
     bridge: bridge_mod.Bridge,
     cached_page: ?render_v2.PageContext = null,
     rendered_generation: u64 = 0,
+    last_csp_audit_generation: u64 = 0,
     layout_dirty: bool = true,
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
@@ -397,12 +398,23 @@ pub const BrowserEngine = struct {
             st.options.limits.cookies,
             st.options.limits.storage,
         );
-        errdefer restored.deinit();
+        var committed = false;
+        errdefer if (!committed) restored.deinit();
 
-        st.profile.deinit();
+        const previous = st.profile;
         st.profile = restored;
+        errdefer if (!committed) {
+            st.profile = previous;
+            st.bridge.refreshDocumentCookie() catch {};
+            st.bridge.refreshStorageLengths() catch {};
+        };
+
         try st.bridge.refreshDocumentCookie();
         try st.bridge.refreshStorageLengths();
+
+        committed = true;
+        var old_profile = previous;
+        old_profile.deinit();
     }
 
     pub fn setCspHeader(self: *BrowserEngine, header_value: ?[]const u8) !void {
@@ -506,6 +518,7 @@ pub const BrowserEngine = struct {
 
     pub fn clearTraceLog(self: *BrowserEngine) void {
         self.state.devtools.trace.clear();
+        self.state.devtools.clearCompletedTrace();
     }
 
     pub fn lastSubmission(self: *const BrowserEngine) ?*const SubmissionRecord {
@@ -622,7 +635,10 @@ pub const BrowserEngine = struct {
             _ = try st.profile.cookies.setCookie(url, sc, st.epoch_s, true);
         }
 
-        // Prepare history snapshot before mutating state so OOM leaves history intact.
+        // Reserve history capacity and prepare snapshot before loading so OOM
+        // cannot desync history_index from currentUrl().
+        try st.history.ensureUnusedCapacity(st.allocator, 1);
+
         const u_snap = try st.allocator.dupe(u8, url);
         errdefer st.allocator.free(u_snap);
         const h_snap = try st.allocator.dupe(u8, html);
@@ -645,7 +661,7 @@ pub const BrowserEngine = struct {
             _ = st.history.orderedRemove(0);
         }
 
-        try st.history.append(st.allocator, .{
+        st.history.appendAssumeCapacity(.{
             .url = u_snap,
             .html = h_snap,
             .csp_header = csp_snap,
@@ -752,11 +768,14 @@ pub const BrowserEngine = struct {
         st.scroll_y = 0;
         st.layout_dirty = true;
         st.rendered_generation = 0;
+        st.last_csp_audit_generation = 0;
 
         try st.bridge.install();
         try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
         try self.auditSubresourceCsp();
+        st.last_csp_audit_generation = st.dom.generation;
         try self.executeInlineScripts();
+        try st.devtools.noteLoadCompleted(st.current_url);
     }
 
     fn auditSubresourceCsp(self: *BrowserEngine) !void {
@@ -843,8 +862,11 @@ pub const BrowserEngine = struct {
         const st = self.state;
         try st.bridge.syncWrappersToDom();
         try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
+        const rewritten = try bridge_mod.rewriteDocumentCookieSourceAlloc(st.allocator, source);
+        defer if (rewritten) |buf| st.allocator.free(buf);
+        const exec_source = rewritten orelse source;
         st.js.resetInstructionCount();
-        const val = try st.js.eval(source);
+        const val = try st.js.eval(exec_source);
         try st.js.drainMicrotasks();
         try st.bridge.syncWrappersToDom();
         return val;
@@ -889,19 +911,53 @@ pub const BrowserEngine = struct {
             return &st.cached_page.?;
         }
 
-        const serialized = try serializeDomForRender(st.allocator, &st.dom);
+        // Enforce img-src CSP for newly mutated DOM <img> nodes before building render inputs.
+        if (st.csp != null and st.dom.generation != st.last_csp_audit_generation) {
+            const imgs = try st.dom.getElementsByTagName(st.allocator, "img");
+            defer st.allocator.free(imgs);
+            for (imgs) |iid| {
+                const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
+                const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
+                defer st.allocator.free(resolved);
+                _ = try self.checkCsp(.img_src, resolved, null);
+            }
+            st.last_csp_audit_generation = st.dom.generation;
+        }
+
+        const csp_ptr: ?*const storage_v2.CspPolicy = if (st.csp) |*c| c else null;
+        const serialized = try serializeDomForRenderFiltered(
+            st.allocator,
+            &st.dom,
+            st.current_url,
+            &st.current_origin,
+            csp_ptr,
+        );
         defer st.allocator.free(serialized);
+
+        var filtered_resources: std.ArrayList(render_v2.ResourceEntry) = .empty;
+        defer filtered_resources.deinit(st.allocator);
+        const render_resources: []const render_v2.ResourceEntry = if (csp_ptr) |csp| blk: {
+            for (st.options.resources) |entry| {
+                const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, entry.url);
+                defer st.allocator.free(resolved);
+                if (csp.allows(.img_src, &st.current_origin, resolved, null)) {
+                    try filtered_resources.append(st.allocator, entry);
+                }
+            }
+            break :blk filtered_resources.items;
+        } else st.options.resources;
 
         var page = try render_v2.buildPage(st.allocator, serialized, .{
             .viewport_width = st.options.viewport_width,
             .viewport_height = st.options.viewport_height,
             .external_stylesheets = st.options.external_stylesheets,
-            .resources = st.options.resources,
+            .resources = render_resources,
             .font_bytes = st.options.font_bytes,
             .background = st.options.background,
             .color_scheme = st.options.color_scheme,
         });
-        errdefer page.deinit();
+        var committed = false;
+        errdefer if (!committed) page.deinit();
 
         if (page.tree.nodes.items.len > 0) {
             const root = &page.tree.nodes.items[0];
@@ -922,12 +978,15 @@ pub const BrowserEngine = struct {
             }
         }
 
+        // Perform fallible trace recording before transferring page ownership.
+        try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .layout, "rebuild", st.current_url);
+
         if (st.cached_page) |*old| old.deinit();
         st.cached_page = page;
+        committed = true;
         st.rendered_generation = st.dom.generation;
         st.layout_dirty = false;
         st.layout_rebuilds += 1;
-        try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .layout, "rebuild", st.current_url);
         return &st.cached_page.?;
     }
 
@@ -1235,11 +1294,37 @@ fn resolveRenderHitToDom(page: *const render_v2.PageContext, hit_dom: html_v2.tr
 /// Serializes a live `dom_runtime_v2.Dom` into HTML for `render_v2`, stamping
 /// `data-zbe-nid="<id>"` on each element for exact hit-test-to-DOM mapping and
 /// reflecting live `form_state` values/checked attributes.
+const RenderCspFilter = struct {
+    current_url: []const u8,
+    current_origin: *const storage_v2.Origin,
+    csp: *const storage_v2.CspPolicy,
+};
+
 pub fn serializeDomForRender(allocator: std.mem.Allocator, doc: *const Dom) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
     if (doc.root != none) {
-        try serializeNodeRec(allocator, doc, doc.root, &out, 0);
+        try serializeNodeRec(allocator, doc, doc.root, &out, 0, null);
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+fn serializeDomForRenderFiltered(
+    allocator: std.mem.Allocator,
+    doc: *const Dom,
+    current_url: []const u8,
+    current_origin: *const storage_v2.Origin,
+    csp: ?*const storage_v2.CspPolicy,
+) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    const filter: ?RenderCspFilter = if (csp) |c| .{
+        .current_url = current_url,
+        .current_origin = current_origin,
+        .csp = c,
+    } else null;
+    if (doc.root != none) {
+        try serializeNodeRec(allocator, doc, doc.root, &out, 0, filter);
     }
     return out.toOwnedSlice(allocator);
 }
@@ -1250,6 +1335,7 @@ fn serializeNodeRec(
     id: NodeId,
     out: *std.ArrayList(u8),
     depth: usize,
+    csp_filter: ?RenderCspFilter,
 ) !void {
     if (depth > doc.limits.max_depth) return;
     if (out.items.len >= max_serialize_bytes) return error.SerializeLimitExceeded;
@@ -1259,7 +1345,7 @@ fn serializeNodeRec(
         .document => {
             var child = n.first_child;
             while (child != none) {
-                try serializeNodeRec(allocator, doc, child, out, depth + 1);
+                try serializeNodeRec(allocator, doc, child, out, depth + 1, csp_filter);
                 child = doc.nodes.items[child].next_sibling;
             }
         },
@@ -1284,6 +1370,7 @@ fn serializeNodeRec(
             try out.appendSlice(allocator, id_str);
             try out.append(allocator, '"');
 
+            const is_img = std.ascii.eqlIgnoreCase(n.tag, "img");
             const has_live_value = n.form_state.value != null;
             const has_live_checked = n.form_state.checked != null;
 
@@ -1291,6 +1378,15 @@ fn serializeNodeRec(
                 if (std.ascii.eqlIgnoreCase(a.name, "data-zbe-nid")) continue;
                 if (has_live_value and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
                 if (has_live_checked and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
+                if (is_img and std.ascii.eqlIgnoreCase(a.name, "src")) {
+                    if (csp_filter) |f| {
+                        const resolved = try security_mod.resolveUrlAlloc(allocator, f.current_url, a.value);
+                        defer allocator.free(resolved);
+                        if (!f.csp.allows(.img_src, f.current_origin, resolved, null)) {
+                            continue;
+                        }
+                    }
+                }
                 try out.append(allocator, ' ');
                 try out.appendSlice(allocator, a.name);
                 try out.appendSlice(allocator, "=\"");
@@ -1321,7 +1417,7 @@ fn serializeNodeRec(
                 } else {
                     var child = n.first_child;
                     while (child != none) {
-                        try serializeNodeRec(allocator, doc, child, out, depth + 1);
+                        try serializeNodeRec(allocator, doc, child, out, depth + 1, csp_filter);
                         child = doc.nodes.items[child].next_sibling;
                     }
                 }

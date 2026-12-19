@@ -119,6 +119,28 @@ pub const TraceLog = struct {
         });
     }
 
+    pub fn clone(self: *const TraceLog, allocator: std.mem.Allocator) !TraceLog {
+        var copy = TraceLog.init(allocator, self.max_entries, self.max_detail_bytes);
+        errdefer copy.deinit();
+        copy.next_seq = self.next_seq;
+        try copy.entries.ensureTotalCapacity(allocator, self.entries.items.len);
+        for (self.entries.items) |e| {
+            const name_dup = try allocator.dupe(u8, e.name);
+            errdefer allocator.free(name_dup);
+            const detail_dup = try allocator.dupe(u8, e.detail);
+            errdefer allocator.free(detail_dup);
+            copy.entries.appendAssumeCapacity(.{
+                .seq = e.seq,
+                .epoch_s = e.epoch_s,
+                .virtual_ms = e.virtual_ms,
+                .category = e.category,
+                .name = name_dup,
+                .detail = detail_dup,
+            });
+        }
+        return copy;
+    }
+
     pub fn writeJson(self: *const TraceLog, w: *json_rpc.JsonWriter) !void {
         try w.byte('[');
         for (self.entries.items, 0..) |e, idx| {
@@ -145,6 +167,7 @@ pub const DevToolsBridge = struct {
     allocator: std.mem.Allocator,
     events: json_rpc.EventQueue,
     trace: TraceLog,
+    completed_trace: ?TraceLog = null,
     max_message_bytes: usize,
     frame_id: []const u8 = "main-frame",
     loader_seq: u64 = 1,
@@ -173,12 +196,23 @@ pub const DevToolsBridge = struct {
     pub fn deinit(self: *DevToolsBridge) void {
         self.events.deinit();
         self.trace.deinit();
+        if (self.completed_trace) |*ct| ct.deinit();
+    }
+
+    pub fn clearCompletedTrace(self: *DevToolsBridge) void {
+        if (self.completed_trace) |*ct| {
+            ct.deinit();
+            self.completed_trace = null;
+        }
     }
 
     pub fn noteNavigation(self: *DevToolsBridge, epoch_s: i64, virtual_ms: u64, url: []const u8) !void {
         self.loader_seq += 1;
         try self.trace.record(epoch_s, virtual_ms, .navigation, "navigate", url);
         try self.events.push("DOM.documentUpdated", "{}");
+    }
+
+    pub fn noteLoadCompleted(self: *DevToolsBridge, url: []const u8) !void {
         if (self.page_enabled) {
             var w = json_rpc.JsonWriter.init(self.allocator);
             defer w.deinit();
@@ -266,7 +300,9 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
         else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Params must be an object"),
     } else null;
 
-    try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .devtools, method, st.current_url);
+    if (!std.mem.eql(u8, method, "Tracing.getTrace")) {
+        try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .devtools, method, st.current_url);
+    }
 
     // Page domain
     if (std.mem.eql(u8, method, "Page.enable")) {
@@ -326,38 +362,17 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
     }
 
     // Storage / Network cookie inspection
-    if (std.mem.eql(u8, method, "Network.getCookies") or std.mem.eql(u8, method, "Storage.getCookies")) {
-        return handleGetCookies(engine, allocator, req_id, params);
+    if (std.mem.eql(u8, method, "Network.getCookies")) {
+        return handleNetworkGetCookies(engine, allocator, req_id, params);
+    }
+    if (std.mem.eql(u8, method, "Storage.getCookies")) {
+        return handleStorageGetCookies(engine, allocator, req_id, params);
     }
     if (std.mem.eql(u8, method, "Storage.getUsageAndQuota")) {
-        return handleStorageUsage(engine, allocator, req_id);
+        return handleStorageUsage(engine, allocator, req_id, params);
     }
     if (std.mem.eql(u8, method, "Storage.clearDataForOrigin")) {
-        var target_origin_owned: ?storage_v2.Origin = null;
-        defer if (target_origin_owned) |*o| o.deinit(allocator);
-
-        const target_origin: *const storage_v2.Origin = if (json_rpc.getStringParam(params, "origin")) |origin_str| blk: {
-            const parsed_origin = storage_v2.Origin.fromUrl(allocator, origin_str) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid origin"),
-            };
-            target_origin_owned = parsed_origin;
-            if (target_origin_owned.?.is_opaque) {
-                return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid origin");
-            }
-            break :blk &target_origin_owned.?;
-        } else &st.current_origin;
-
-        st.profile.storage.clear(.local, target_origin) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {},
-        };
-        st.profile.storage.clear(.session, target_origin) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {},
-        };
-        try st.bridge.refreshStorageLengths();
-        return json_rpc.formatResponse(allocator, req_id, "{}");
+        return handleStorageClearDataForOrigin(engine, allocator, req_id, params);
     }
 
     // Security domain
@@ -371,19 +386,35 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
 
     // Tracing domain
     if (std.mem.eql(u8, method, "Tracing.start")) {
+        st.devtools.clearCompletedTrace();
+        st.devtools.trace.clear();
         st.devtools.tracing_active = true;
         return json_rpc.formatResponse(allocator, req_id, "{}");
     }
     if (std.mem.eql(u8, method, "Tracing.end")) {
-        st.devtools.tracing_active = false;
+        var snapshot = try st.devtools.trace.clone(st.devtools.allocator);
+        var committed = false;
+        errdefer if (!committed) snapshot.deinit();
         try st.devtools.events.push("Tracing.tracingComplete", "{}");
+        st.devtools.clearCompletedTrace();
+        st.devtools.completed_trace = snapshot;
+        committed = true;
+        st.devtools.tracing_active = false;
         return json_rpc.formatResponse(allocator, req_id, "{}");
     }
     if (std.mem.eql(u8, method, "Tracing.getTrace")) {
         var w = json_rpc.JsonWriter.init(allocator);
         defer w.deinit();
         try w.raw("{\"events\":");
-        try st.devtools.trace.writeJson(&w);
+        if (!st.devtools.tracing_active) {
+            if (st.devtools.completed_trace) |*ct| {
+                try ct.writeJson(&w);
+            } else {
+                try st.devtools.trace.writeJson(&w);
+            }
+        } else {
+            try st.devtools.trace.writeJson(&w);
+        }
         try w.byte('}');
         return json_rpc.formatResponse(allocator, req_id, w.buf.items);
     }
@@ -656,7 +687,7 @@ fn handleDomGetOuterHTML(
         defer allocator.free(inner);
         try html_out.appendSlice(allocator, inner);
     } else if (n.kind == .text) {
-        try html_out.appendSlice(allocator, n.text);
+        try appendEscapedText(allocator, &html_out, n.text);
     } else if (n.kind == .element) {
         try html_out.append(allocator, '<');
         try html_out.appendSlice(allocator, n.tag);
@@ -664,7 +695,7 @@ fn handleDomGetOuterHTML(
             try html_out.append(allocator, ' ');
             try html_out.appendSlice(allocator, a.name);
             try html_out.appendSlice(allocator, "=\"");
-            try html_out.appendSlice(allocator, a.value);
+            try appendEscapedAttr(allocator, &html_out, a.value);
             try html_out.append(allocator, '"');
         }
         try html_out.append(allocator, '>');
@@ -850,65 +881,265 @@ fn handleRuntimeEvaluate(
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
-fn handleGetCookies(
+fn appendEscapedText(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {
+    for (s) |c| {
+        switch (c) {
+            '&' => try out.appendSlice(allocator, "&amp;"),
+            '<' => try out.appendSlice(allocator, "&lt;"),
+            '>' => try out.appendSlice(allocator, "&gt;"),
+            else => try out.append(allocator, c),
+        }
+    }
+}
+
+fn appendEscapedAttr(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {
+    for (s) |c| {
+        switch (c) {
+            '&' => try out.appendSlice(allocator, "&amp;"),
+            '"' => try out.appendSlice(allocator, "&quot;"),
+            '<' => try out.appendSlice(allocator, "&lt;"),
+            '>' => try out.appendSlice(allocator, "&gt;"),
+            else => try out.append(allocator, c),
+        }
+    }
+}
+
+fn cookieMatchesParsedUrl(
+    c: *const storage_v2.cookie.Cookie,
+    parsed_url: *const storage_v2.ParsedUrl,
+    now_epoch_s: i64,
+    include_http_only: bool,
+) bool {
+    if (c.isExpired(now_epoch_s)) return false;
+    if (!include_http_only and c.http_only) return false;
+    if (c.secure and !parsed_url.isSecureScheme()) return false;
+    if (parsed_url.host.len == 0) return false;
+    if (c.host_only) {
+        if (!std.mem.eql(u8, parsed_url.host, c.domain)) return false;
+    } else {
+        if (!storage_v2.cookie.domainMatches(parsed_url.host, c.domain)) return false;
+    }
+    return storage_v2.cookie.pathMatches(parsed_url.path, c.path);
+}
+
+fn cookieMatchesOrigin(
+    c: *const storage_v2.cookie.Cookie,
+    origin: *const storage_v2.Origin,
+    now_epoch_s: i64,
+) bool {
+    if (c.isExpired(now_epoch_s)) return false;
+    if (origin.is_opaque or origin.host.len == 0) return false;
+    const is_secure = std.ascii.eqlIgnoreCase(origin.scheme, "https") or std.ascii.eqlIgnoreCase(origin.scheme, "wss");
+    if (c.secure and !is_secure) return false;
+    if (c.host_only) {
+        return std.mem.eql(u8, origin.host, c.domain);
+    }
+    return storage_v2.cookie.domainMatches(origin.host, c.domain);
+}
+
+fn writeCookieJson(w: *json_rpc.JsonWriter, c: *const storage_v2.cookie.Cookie) !void {
+    try w.raw("{\"name\":");
+    try w.string(c.name);
+    try w.raw(",\"value\":");
+    try w.string(c.value);
+    try w.raw(",\"domain\":");
+    try w.string(c.domain);
+    try w.raw(",\"path\":");
+    try w.string(c.path);
+    try w.raw(",\"secure\":");
+    try w.boolean(c.secure);
+    try w.raw(",\"httpOnly\":");
+    try w.boolean(c.http_only);
+    try w.raw(",\"sameSite\":");
+    try w.string(switch (c.same_site) {
+        .strict => "Strict",
+        .lax => "Lax",
+        .none => "None",
+    });
+    try w.raw(",\"session\":");
+    try w.boolean(c.expires_epoch_s == null);
+    try w.raw(",\"expires\":");
+    try w.int(c.expires_epoch_s orelse -1);
+    try w.byte('}');
+}
+
+fn handleStorageGetCookies(
     engine: anytype,
     allocator: std.mem.Allocator,
     req_id: ?i64,
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    const target_url = json_rpc.getStringParam(params, "url") orelse st.current_url;
     const include_http_only = json_rpc.getBoolParam(params, "includeHttpOnly") orelse true;
-
-    const header = try st.profile.cookies.cookieHeaderAlloc(allocator, target_url, st.epoch_s, .{
-        .is_http_api = include_http_only,
-        .is_same_site = true,
-    });
-    defer allocator.free(header);
 
     var w = json_rpc.JsonWriter.init(allocator);
     defer w.deinit();
     try w.raw("{\"cookies\":[");
-    if (header.len > 0) {
-        var it = std.mem.splitSequence(u8, header, "; ");
-        var first = true;
-        while (it.next()) |pair| {
-            if (pair.len == 0) continue;
-            const eq = std.mem.indexOfScalar(u8, pair, '=') orelse continue;
-            if (!first) try w.byte(',');
-            first = false;
-            try w.raw("{\"name\":");
-            try w.string(pair[0..eq]);
-            try w.raw(",\"value\":");
-            try w.string(pair[eq + 1 ..]);
-            try w.byte('}');
-        }
+    var first = true;
+    for (st.profile.cookies.cookies.items) |*c| {
+        if (c.isExpired(st.epoch_s)) continue;
+        if (!include_http_only and c.http_only) continue;
+        if (!first) try w.byte(',');
+        first = false;
+        try writeCookieJson(&w, c);
     }
     try w.raw("]}");
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
-fn handleStorageUsage(engine: anytype, allocator: std.mem.Allocator, req_id: ?i64) ![]u8 {
+fn handleNetworkGetCookies(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
     const st = engine.state;
-    const origin_str = try st.current_origin.serialize(allocator);
+    const include_http_only = json_rpc.getBoolParam(params, "includeHttpOnly") orelse true;
+
+    var parsed_urls: std.ArrayList(storage_v2.ParsedUrl) = .empty;
+    defer {
+        for (parsed_urls.items) |*pu| pu.deinit(allocator);
+        parsed_urls.deinit(allocator);
+    }
+
+    if (params) |p| {
+        if (p.get("urls")) |urls_val| {
+            const arr = switch (urls_val) {
+                .array => |a| a,
+                else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "urls must be an array of strings"),
+            };
+            for (arr.items) |item| {
+                const u_str = switch (item) {
+                    .string => |s| s,
+                    else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "urls entries must be strings"),
+                };
+                var pu = storage_v2.ParsedUrl.parse(allocator, u_str) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid URL in urls"),
+                };
+                errdefer pu.deinit(allocator);
+                try parsed_urls.append(allocator, pu);
+            }
+        } else if (p.get("url")) |url_val| {
+            const u_str = switch (url_val) {
+                .string => |s| s,
+                else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "url must be a string"),
+            };
+            var pu = storage_v2.ParsedUrl.parse(allocator, u_str) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid URL"),
+            };
+            errdefer pu.deinit(allocator);
+            try parsed_urls.append(allocator, pu);
+        } else {
+            if (storage_v2.ParsedUrl.parse(allocator, st.current_url)) |pu_ok| {
+                var pu = pu_ok;
+                errdefer pu.deinit(allocator);
+                try parsed_urls.append(allocator, pu);
+            } else |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            }
+        }
+    } else {
+        if (storage_v2.ParsedUrl.parse(allocator, st.current_url)) |pu_ok| {
+            var pu = pu_ok;
+            errdefer pu.deinit(allocator);
+            try parsed_urls.append(allocator, pu);
+        } else |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        }
+    }
+
+    var w = json_rpc.JsonWriter.init(allocator);
+    defer w.deinit();
+    try w.raw("{\"cookies\":[");
+    var first = true;
+    for (st.profile.cookies.cookies.items) |*c| {
+        var matched = false;
+        for (parsed_urls.items) |*pu| {
+            if (cookieMatchesParsedUrl(c, pu, st.epoch_s, include_http_only)) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) continue;
+        if (!first) try w.byte(',');
+        first = false;
+        try writeCookieJson(&w, c);
+    }
+    try w.raw("]}");
+    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+}
+
+fn parseTargetOrigin(
+    allocator: std.mem.Allocator,
+    params: ?std.json.ObjectMap,
+    fallback: *const storage_v2.Origin,
+    owned_out: *?storage_v2.Origin,
+) error{ OutOfMemory, InvalidOrigin }!*const storage_v2.Origin {
+    if (params) |p| {
+        if (p.get("origin")) |ov| {
+            const origin_str = switch (ov) {
+                .string => |s| s,
+                else => return error.InvalidOrigin,
+            };
+            const parsed_origin = storage_v2.Origin.fromUrl(allocator, origin_str) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return error.InvalidOrigin,
+            };
+            owned_out.* = parsed_origin;
+            if (owned_out.*.?.is_opaque) {
+                return error.InvalidOrigin;
+            }
+            return &owned_out.*.?;
+        }
+    }
+    return fallback;
+}
+
+fn handleStorageUsage(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const st = engine.state;
+    var target_origin_owned: ?storage_v2.Origin = null;
+    defer if (target_origin_owned) |*o| o.deinit(allocator);
+
+    const target_origin = parseTargetOrigin(allocator, params, &st.current_origin, &target_origin_owned) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidOrigin => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid origin"),
+    };
+
+    const origin_str = try target_origin.serialize(allocator);
     defer allocator.free(origin_str);
 
-    const local_bytes = st.profile.storage.usedBytes(.local, &st.current_origin) catch |err| switch (err) {
+    const local_bytes = st.profile.storage.usedBytes(.local, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
-    const session_bytes = st.profile.storage.usedBytes(.session, &st.current_origin) catch |err| switch (err) {
+    const session_bytes = st.profile.storage.usedBytes(.session, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
-    const local_len = st.profile.storage.length(.local, &st.current_origin) catch |err| switch (err) {
+    const local_len = st.profile.storage.length(.local, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
-    const session_len = st.profile.storage.length(.session, &st.current_origin) catch |err| switch (err) {
+    const session_len = st.profile.storage.length(.session, target_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
+
+    var cookie_count: usize = 0;
+    for (st.profile.cookies.cookies.items) |*c| {
+        if (cookieMatchesOrigin(c, target_origin, st.epoch_s)) {
+            cookie_count += 1;
+        }
+    }
 
     var w = json_rpc.JsonWriter.init(allocator);
     defer w.deinit();
@@ -923,9 +1154,107 @@ fn handleStorageUsage(engine: anytype, allocator: std.mem.Allocator, req_id: ?i6
     try w.raw(",\"sessionStorageLength\":");
     try w.int(session_len);
     try w.raw(",\"cookieCount\":");
-    try w.int(st.profile.cookies.count());
+    try w.int(cookie_count);
     try w.byte('}');
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+}
+
+fn handleStorageClearDataForOrigin(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const st = engine.state;
+    var target_origin_owned: ?storage_v2.Origin = null;
+    defer if (target_origin_owned) |*o| o.deinit(allocator);
+
+    const target_origin = parseTargetOrigin(allocator, params, &st.current_origin, &target_origin_owned) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidOrigin => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid origin"),
+    };
+
+    var clear_local = false;
+    var clear_session = false;
+    var clear_cookies = false;
+
+    if (params != null and params.?.get("storageTypes") != null) {
+        const st_val = params.?.get("storageTypes").?;
+        const types_str = switch (st_val) {
+            .string => |s| s,
+            else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "storageTypes must be a string"),
+        };
+        var any_tok = false;
+        var it = std.mem.splitScalar(u8, types_str, ',');
+        while (it.next()) |raw_tok| {
+            const tok = std.mem.trim(u8, raw_tok, " \t\r\n");
+            if (tok.len == 0) continue;
+            any_tok = true;
+            if (std.mem.eql(u8, tok, "all")) {
+                clear_local = true;
+                clear_session = true;
+                clear_cookies = true;
+            } else if (std.mem.eql(u8, tok, "local_storage")) {
+                clear_local = true;
+            } else if (std.mem.eql(u8, tok, "session_storage")) {
+                clear_session = true;
+            } else if (std.mem.eql(u8, tok, "cookies")) {
+                clear_cookies = true;
+            } else if (std.mem.eql(u8, tok, "appcache") or
+                std.mem.eql(u8, tok, "file_systems") or
+                std.mem.eql(u8, tok, "indexeddb") or
+                std.mem.eql(u8, tok, "shader_cache") or
+                std.mem.eql(u8, tok, "websql") or
+                std.mem.eql(u8, tok, "service_workers") or
+                std.mem.eql(u8, tok, "cache_storage") or
+                std.mem.eql(u8, tok, "interest_groups") or
+                std.mem.eql(u8, tok, "shared_storage") or
+                std.mem.eql(u8, tok, "storage_buckets") or
+                std.mem.eql(u8, tok, "other"))
+            {
+                // Valid CDP storage type not persisted in this engine; no-op.
+            } else {
+                return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown storageTypes entry");
+            }
+        }
+        if (!any_tok) {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Empty storageTypes");
+        }
+    } else {
+        // Default when storageTypes is omitted: clear local and session storage.
+        clear_local = true;
+        clear_session = true;
+    }
+
+    if (clear_local) {
+        st.profile.storage.clear(.local, target_origin) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        };
+    }
+    if (clear_session) {
+        st.profile.storage.clear(.session, target_origin) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        };
+    }
+    if (clear_cookies) {
+        var idx: usize = 0;
+        while (idx < st.profile.cookies.cookies.items.len) {
+            const c = &st.profile.cookies.cookies.items[idx];
+            if (cookieMatchesOrigin(c, target_origin, st.epoch_s)) {
+                c.deinit(st.profile.cookies.allocator);
+                _ = st.profile.cookies.cookies.orderedRemove(idx);
+            } else {
+                idx += 1;
+            }
+        }
+        try st.bridge.refreshDocumentCookie();
+    }
+    if (clear_local or clear_session) {
+        try st.bridge.refreshStorageLengths();
+    }
+    return json_rpc.formatResponse(allocator, req_id, "{}");
 }
 
 fn handleSecurityGetViolations(engine: anytype, allocator: std.mem.Allocator, req_id: ?i64) ![]u8 {
