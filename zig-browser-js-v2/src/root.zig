@@ -12,6 +12,7 @@ pub const compiler = @import("compiler.zig");
 pub const value = @import("value.zig");
 pub const vm = @import("vm.zig");
 pub const builtins = @import("builtins.zig");
+pub const regexp = @import("regexp.zig");
 
 pub const Value = value.Value;
 pub const Limits = vm.Limits;

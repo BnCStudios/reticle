@@ -11,6 +11,7 @@ const parser = @import("parser.zig");
 const compiler = @import("compiler.zig");
 const value = @import("value.zig");
 const builtins = @import("builtins.zig");
+const regexp = @import("regexp.zig");
 
 pub const Value = value.Value;
 
@@ -22,6 +23,7 @@ pub const Limits = struct {
     max_console_bytes: usize = 256 * 1024,
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
+    regexp: regexp.ExecLimits = .{},
 };
 
 pub const Error = parser.Error || compiler.Error || value.HeapError || error{
@@ -30,6 +32,7 @@ pub const Error = parser.Error || compiler.Error || value.HeapError || error{
     StackOverflow,
     StackUnderflow,
     MicrotaskLimitExceeded,
+    RegExpBudgetExceeded,
     JsException,
 };
 
@@ -64,6 +67,7 @@ pub const Vm = struct {
     map_proto: *value.JsObject,
     set_proto: *value.JsObject,
     promise_proto: *value.JsObject,
+    regexp_proto: *value.JsObject,
     object_proto: *value.JsObject,
 
     pub fn init(backing: std.mem.Allocator, limits: Limits) Error!Vm {
@@ -78,6 +82,7 @@ pub const Vm = struct {
         const map_proto = try heap.newObject(object_proto);
         const set_proto = try heap.newObject(object_proto);
         const promise_proto = try heap.newObject(object_proto);
+        const regexp_proto = try heap.newObject(object_proto);
 
         var vm = Vm{
             .backing = backing,
@@ -89,6 +94,7 @@ pub const Vm = struct {
             .map_proto = map_proto,
             .set_proto = set_proto,
             .promise_proto = promise_proto,
+            .regexp_proto = regexp_proto,
             .object_proto = object_proto,
         };
         heap_moved = true;
@@ -214,6 +220,9 @@ pub const Vm = struct {
                     if (idx < arr.items.items.len) return arr.items.items[idx];
                     return .undefined;
                 } else |_| {}
+                if (arr.props) |pr| {
+                    if (pr.get(key)) |v| return v;
+                }
                 if (self.array_proto.get(key)) |v| return v;
                 return .undefined;
             },
@@ -247,6 +256,17 @@ pub const Vm = struct {
             },
             .promise => {
                 if (self.promise_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .regexp => |r| {
+                if (std.mem.eql(u8, key, "source")) return .{ .string = try self.heap.newString(r.source) };
+                if (std.mem.eql(u8, key, "flags")) return .{ .string = try self.heap.newString(r.flags_str) };
+                if (std.mem.eql(u8, key, "lastIndex")) return .{ .number = @floatFromInt(r.last_index) };
+                if (std.mem.eql(u8, key, "global")) return .{ .bool_val = r.compiled.flags.global };
+                if (std.mem.eql(u8, key, "ignoreCase")) return .{ .bool_val = r.compiled.flags.ignore_case };
+                if (std.mem.eql(u8, key, "multiline")) return .{ .bool_val = r.compiled.flags.multiline };
+                if (std.mem.eql(u8, key, "dotAll")) return .{ .bool_val = r.compiled.flags.dot_all };
+                if (self.regexp_proto.get(key)) |v| return v;
                 return .undefined;
             },
             .err => |e| {
@@ -305,6 +325,21 @@ pub const Vm = struct {
                     arr.items.items[idx] = val;
                     return;
                 } else |_| {}
+                if (arr.props == null) arr.props = try self.heap.newObject(self.object_proto);
+                try arr.props.?.set(self.heap.alloc(), key, val);
+            },
+            .regexp => |r| {
+                if (std.mem.eql(u8, key, "lastIndex")) {
+                    const n = val.toNumber();
+                    if (std.math.isNan(n) or n < 0) {
+                        r.last_index = 0;
+                    } else if (std.math.isInf(n)) {
+                        r.last_index = std.math.maxInt(usize);
+                    } else {
+                        r.last_index = @intFromFloat(@trunc(n));
+                    }
+                    return;
+                }
             },
             .function => |f| {
                 if (std.mem.eql(u8, key, "prototype") and val == .object) {
@@ -355,7 +390,7 @@ pub const Vm = struct {
                 const instance = try self.heap.newObject(proto);
                 const res = try self.callValue(callee, .{ .object = instance }, args);
                 return switch (res) {
-                    .object, .array, .function, .map, .set, .promise, .err => res,
+                    .object, .array, .function, .map, .set, .promise, .regexp, .err => res,
                     else => .{ .object = instance },
                 };
             },
@@ -380,6 +415,7 @@ pub const Vm = struct {
             error.StackOverflow => error.StackOverflow,
             error.StackUnderflow => error.StackUnderflow,
             error.MicrotaskLimitExceeded => error.MicrotaskLimitExceeded,
+            error.RegExpBudgetExceeded => error.RegExpBudgetExceeded,
             error.JsException => error.JsException,
             else => error.JsException,
         };
@@ -517,6 +553,7 @@ pub const Vm = struct {
                 switch (chunk.consts[inst.operand]) {
                     .number => |n| try self.push(.{ .number = n }),
                     .string => |s| try self.push(.{ .string = try self.heap.newString(s) }),
+                    .regex => return self.throwJsError("TypeError", "Unexpected regex constant"),
                     .func_proto => return self.throwJsError("TypeError", "Unexpected func_proto constant"),
                 }
             },
@@ -609,6 +646,16 @@ pub const Vm = struct {
             .make_object => {
                 const obj = try self.heap.newObject(self.object_proto);
                 try self.push(.{ .object = obj });
+            },
+            .make_regex => {
+                const rx = chunk.consts[inst.operand].regex;
+                const re_obj = self.heap.newRegExp(rx.pattern, rx.flags) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.HeapLimitExceeded => return error.HeapLimitExceeded,
+                    error.StringLimitExceeded => return error.StringLimitExceeded,
+                    else => return self.throwJsError("SyntaxError", "Invalid regular expression"),
+                };
+                try self.push(.{ .regexp = re_obj });
             },
             .object_set => {
                 const val = try self.pop();
@@ -934,7 +981,15 @@ pub const Vm = struct {
                 const ctor = try self.pop();
                 const obj = try self.pop();
                 var matches = false;
-                if (obj == .object and ctor == .function) {
+                if (obj == .regexp and ctor == .native_fn) {
+                    if (ctor.native_fn.props) |pr| {
+                        if (pr.get("prototype")) |pv| {
+                            if (pv == .object and pv.object == self.regexp_proto) {
+                                matches = true;
+                            }
+                        }
+                    }
+                } else if (obj == .object and ctor == .function) {
                     if (ctor.function.prototype) |target_proto| {
                         var cur = obj.object.proto;
                         var depth: usize = 0;

@@ -27,6 +27,7 @@ pub const TokenKind = enum {
     number,
     string,
     ident,
+    regex,
     template_no_sub,
     template_head,
     template_middle,
@@ -133,6 +134,7 @@ pub const TokenKind = enum {
 pub const Token = struct {
     kind: TokenKind,
     lexeme: []const u8,
+    regex_flags: []const u8 = "",
     number_val: f64 = 0,
     line: u32 = 1,
     had_newline_before: bool = false,
@@ -209,6 +211,7 @@ pub const Lexer = struct {
     /// Tracks nested `{` depth inside `${...}` template expressions.
     template_brace_stack: [32]u32 = @splat(0),
     template_depth: usize = 0,
+    prev_kind: ?TokenKind = null,
 
     pub fn init(allocator: std.mem.Allocator, src: []const u8, limits: Limits) Error!Lexer {
         if (src.len > limits.max_input_bytes) return error.InputTooLarge;
@@ -279,7 +282,36 @@ pub const Lexer = struct {
         return saw_nl;
     }
 
+    fn canStartRegex(prev: ?TokenKind) bool {
+        const k = prev orelse return true;
+        return switch (k) {
+            .ident,
+            .number,
+            .string,
+            .regex,
+            .template_no_sub,
+            .template_tail,
+            .kw_this,
+            .kw_true,
+            .kw_false,
+            .kw_null,
+            .kw_super,
+            .r_paren,
+            .r_bracket,
+            .plus_plus,
+            .minus_minus,
+            => false,
+            else => true,
+        };
+    }
+
     pub fn nextToken(self: *Lexer) Error!Token {
+        const tok = try self.nextTokenInner();
+        self.prev_kind = tok.kind;
+        return tok;
+    }
+
+    fn nextTokenInner(self: *Lexer) Error!Token {
         const had_nl = try self.skipWhitespaceAndComments();
         try self.countToken();
 
@@ -335,6 +367,11 @@ pub const Lexer = struct {
                 .line = start_line,
                 .had_newline_before = had_nl,
             };
+        }
+
+        // Regular expression literal.
+        if (c == '/' and canStartRegex(self.prev_kind)) {
+            return try self.lexRegex(start_line, had_nl);
         }
 
         // Operators and punctuation.
@@ -398,6 +435,52 @@ pub const Lexer = struct {
             },
             else => try out.append(self.allocator, esc),
         }
+    }
+
+    fn lexRegex(self: *Lexer, start_line: u32, had_nl: bool) Error!Token {
+        self.pos += 1; // skip opening '/'
+        const pat_start = self.pos;
+        var in_class = false;
+
+        while (self.pos < self.src.len) {
+            const ch = self.src[self.pos];
+            if (ch == '\n' or ch == '\r') return error.InvalidSyntax;
+            if (ch == '\\') {
+                self.pos += 1;
+                if (self.pos >= self.src.len or self.src[self.pos] == '\n' or self.src[self.pos] == '\r') {
+                    return error.InvalidSyntax;
+                }
+                self.pos += 1;
+                continue;
+            }
+            if (ch == '[' and !in_class) {
+                in_class = true;
+                self.pos += 1;
+                continue;
+            }
+            if (ch == ']' and in_class) {
+                in_class = false;
+                self.pos += 1;
+                continue;
+            }
+            if (ch == '/' and !in_class) {
+                const pattern = self.src[pat_start..self.pos];
+                if (pattern.len > self.limits.max_string_bytes) return error.StringTooLarge;
+                self.pos += 1; // skip closing '/'
+                const flags_start = self.pos;
+                while (self.pos < self.src.len and isIdentContinue(self.src[self.pos])) : (self.pos += 1) {}
+                const flags = self.src[flags_start..self.pos];
+                return .{
+                    .kind = .regex,
+                    .lexeme = pattern,
+                    .regex_flags = flags,
+                    .line = start_line,
+                    .had_newline_before = had_nl,
+                };
+            }
+            self.pos += 1;
+        }
+        return error.InvalidSyntax;
     }
 
     fn lexString(self: *Lexer, quote: u8, start_line: u32, had_nl: bool) Error!Token {

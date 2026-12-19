@@ -204,6 +204,10 @@ pub const ObjectProp = union(enum) {
 pub const Expr = union(enum) {
     number: f64,
     string: []const u8,
+    regex_lit: struct {
+        pattern: []const u8,
+        flags: []const u8,
+    },
     bool_lit: bool,
     null_lit,
     this_expr,
@@ -1078,6 +1082,10 @@ const Parser = struct {
             .string => blk: {
                 _ = self.advance();
                 break :blk try self.newExpr(.{ .string = tok.lexeme });
+            },
+            .regex => blk: {
+                _ = self.advance();
+                break :blk try self.newExpr(.{ .regex_lit = .{ .pattern = tok.lexeme, .flags = tok.regex_flags } });
             },
             .template_no_sub => blk: {
                 _ = self.advance();

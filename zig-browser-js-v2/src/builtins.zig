@@ -3,6 +3,7 @@
 const std = @import("std");
 const value = @import("value.zig");
 const vm_mod = @import("vm.zig");
+const regexp = @import("regexp.zig");
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -85,6 +86,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.string_proto, "split", stringSplit);
     try addNative(vm, vm.string_proto, "trim", stringTrim);
     try addNative(vm, vm.string_proto, "replace", stringReplace);
+    try addNative(vm, vm.string_proto, "match", stringMatch);
     try addNative(vm, vm.string_proto, "startsWith", stringStartsWith);
     try addNative(vm, vm.string_proto, "endsWith", stringEndsWith);
     try addNative(vm, vm.string_proto, "includes", stringIncludes);
@@ -177,6 +179,14 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, promise_ctor, "reject", promiseReject);
     try addFnStatic(vm, promise_ctor, "all", promiseAll);
     try vm.setGlobal("Promise", .{ .native_fn = promise_ctor });
+
+    // RegExp
+    try addNative(vm, vm.regexp_proto, "test", regExpTest);
+    try addNative(vm, vm.regexp_proto, "exec", regExpExec);
+    try addNative(vm, vm.regexp_proto, "toString", regExpToString);
+    const regexp_ctor = try vm.heap.newNativeFn("RegExp", regExpCtor, null);
+    try addFnStaticVal(vm, regexp_ctor, "prototype", .{ .object = vm.regexp_proto });
+    try vm.setGlobal("RegExp", .{ .native_fn = regexp_ctor });
 
     // Error constructors
     try vm.defineHostFn("Error", null, errorCtor);
@@ -811,13 +821,59 @@ fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
         try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s) });
         return .{ .array = out };
     }
-    const sep = (try vm.valueToString(args[0])).bytes;
     const limit: usize = if (args.len >= 2 and args[1] != .undefined) blk: {
         const n = args[1].toNumber();
         if (std.math.isNan(n) or n < 0) break :blk 0;
+        if (std.math.isInf(n)) break :blk std.math.maxInt(usize);
         break :blk @intFromFloat(@trunc(n));
     } else std.math.maxInt(usize);
 
+    if (limit == 0) return .{ .array = out };
+
+    if (args[0] == .regexp) {
+        const re = args[0].regexp;
+        var search_pos: usize = 0;
+        var last_end: usize = 0;
+        while (search_pos <= s.len and out.items.items.len < limit) {
+            const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
+            const m = maybe_m orelse break;
+
+            // Avoid matching empty string at the very start/end in a degenerate loop.
+            if (m.start == m.end and m.end == last_end) {
+                if (search_pos >= s.len) break;
+                search_pos += 1;
+                continue;
+            }
+
+            try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[last_end..m.start]) });
+            if (out.items.items.len >= limit) return .{ .array = out };
+
+            // Include capture groups per ECMAScript String.prototype.split.
+            var g: usize = 1;
+            while (g < m.capture_count and out.items.items.len < limit) : (g += 1) {
+                const sp = m.captures[g];
+                if (sp.isMatched()) {
+                    try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[sp.start..sp.end]) });
+                } else {
+                    try out.items.append(vm.heap.alloc(), .undefined);
+                }
+            }
+
+            last_end = m.end;
+            if (m.start == m.end) {
+                if (m.end >= s.len) break;
+                search_pos = m.end + 1;
+            } else {
+                search_pos = m.end;
+            }
+        }
+        if (out.items.items.len < limit) {
+            try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[last_end..]) });
+        }
+        return .{ .array = out };
+    }
+
+    const sep = (try vm.valueToString(args[0])).bytes;
     if (sep.len == 0) {
         for (0..s.len) |i| {
             if (out.items.items.len >= limit) break;
@@ -841,22 +897,192 @@ fn stringTrim(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Va
     return .{ .string = try vm.heap.newString(t) };
 }
 
+fn appendExpandedReplacement(
+    allocator: std.mem.Allocator,
+    buf: *std.ArrayListUnmanaged(u8),
+    input: []const u8,
+    m: regexp.Match,
+    repl: []const u8,
+) !void {
+    var i: usize = 0;
+    while (i < repl.len) {
+        if (repl[i] == '$' and i + 1 < repl.len) {
+            const next = repl[i + 1];
+            switch (next) {
+                '$' => {
+                    try buf.append(allocator, '$');
+                    i += 2;
+                    continue;
+                },
+                '&' => {
+                    try buf.appendSlice(allocator, input[m.start..m.end]);
+                    i += 2;
+                    continue;
+                },
+                '`' => {
+                    try buf.appendSlice(allocator, input[0..m.start]);
+                    i += 2;
+                    continue;
+                },
+                '\'' => {
+                    try buf.appendSlice(allocator, input[m.end..]);
+                    i += 2;
+                    continue;
+                },
+                '1'...'9' => {
+                    var idx: usize = next - '0';
+                    var adv: usize = 2;
+                    if (i + 2 < repl.len and repl[i + 2] >= '0' and repl[i + 2] <= '9') {
+                        const two = idx * 10 + (repl[i + 2] - '0');
+                        if (two < m.capture_count) {
+                            idx = two;
+                            adv = 3;
+                        }
+                    }
+                    if (idx < m.capture_count) {
+                        const sp = m.captures[idx];
+                        if (sp.isMatched()) {
+                            try buf.appendSlice(allocator, input[sp.start..sp.end]);
+                        }
+                        i += adv;
+                        continue;
+                    }
+                },
+                else => {},
+            }
+        }
+        try buf.append(allocator, repl[i]);
+        i += 1;
+    }
+}
+
 fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
     if (args.len == 0) return .{ .string = try vm.heap.newString(s) };
+
+    const repl_arg = if (args.len >= 2) args[1] else Value.undefined;
+    const is_fn = repl_arg == .function or repl_arg == .native_fn;
+
+    if (args[0] == .regexp) {
+        const re = args[0].regexp;
+        const global = re.compiled.flags.global;
+        if (global) re.last_index = 0;
+
+        const repl_str = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
+
+        var buf: std.ArrayListUnmanaged(u8) = .empty;
+        defer buf.deinit(vm.backing);
+
+        var search_pos: usize = 0;
+        var last_end: usize = 0;
+        var matched_any = false;
+
+        while (search_pos <= s.len) {
+            const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
+            const m = maybe_m orelse break;
+            matched_any = true;
+
+            try buf.appendSlice(vm.backing, s[last_end..m.start]);
+            if (is_fn) {
+                var cb_args: std.ArrayListUnmanaged(Value) = .empty;
+                defer cb_args.deinit(vm.backing);
+                try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s[m.start..m.end]) });
+                var g: usize = 1;
+                while (g < m.capture_count) : (g += 1) {
+                    const sp = m.captures[g];
+                    if (sp.isMatched()) {
+                        try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s[sp.start..sp.end]) });
+                    } else {
+                        try cb_args.append(vm.backing, .undefined);
+                    }
+                }
+                try cb_args.append(vm.backing, .{ .number = @floatFromInt(m.start) });
+                try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s) });
+                const cb_res = try vm.callValue(repl_arg, .undefined, cb_args.items);
+                const cb_str = try vm.valueToString(cb_res);
+                try buf.appendSlice(vm.backing, cb_str.bytes);
+            } else {
+                try appendExpandedReplacement(vm.backing, &buf, s, m, repl_str);
+            }
+
+            last_end = m.end;
+            if (!global) break;
+            if (m.start == m.end) {
+                if (m.end >= s.len) break;
+                search_pos = m.end + 1;
+            } else {
+                search_pos = m.end;
+            }
+        }
+
+        if (!matched_any) return .{ .string = try vm.heap.newString(s) };
+        try buf.appendSlice(vm.backing, s[last_end..]);
+        return .{ .string = try vm.heap.newString(buf.items) };
+    }
+
     const needle = (try vm.valueToString(args[0])).bytes;
-    const repl = if (args.len >= 2) (try vm.valueToString(args[1])).bytes else "undefined";
+    const repl = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
 
     if (std.mem.indexOf(u8, s, needle)) |idx| {
         var buf: std.ArrayListUnmanaged(u8) = .empty;
         defer buf.deinit(vm.backing);
         try buf.appendSlice(vm.backing, s[0..idx]);
-        try buf.appendSlice(vm.backing, repl);
+        if (is_fn) {
+            const cb_args = [_]Value{
+                .{ .string = try vm.heap.newString(needle) },
+                .{ .number = @floatFromInt(idx) },
+                .{ .string = try vm.heap.newString(s) },
+            };
+            const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
+            const cb_str = try vm.valueToString(cb_res);
+            try buf.appendSlice(vm.backing, cb_str.bytes);
+        } else {
+            try buf.appendSlice(vm.backing, repl);
+        }
         try buf.appendSlice(vm.backing, s[idx + needle.len ..]);
         return .{ .string = try vm.heap.newString(buf.items) };
     }
     return .{ .string = try vm.heap.newString(s) };
+}
+
+fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    const re: *value.JsRegExp = if (args.len > 0 and args[0] == .regexp)
+        args[0].regexp
+    else blk: {
+        const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
+        break :blk vm.heap.newRegExp(pat, "") catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.HeapLimitExceeded => return error.HeapLimitExceeded,
+            error.StringLimitExceeded => return error.StringLimitExceeded,
+            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
+        };
+    };
+
+    if (!re.compiled.flags.global) {
+        const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, 0, vm.limits.regexp);
+        const m = maybe_m orelse return .null_val;
+        return try buildMatchArray(vm, s, m);
+    }
+
+    re.last_index = 0;
+    const out = try vm.heap.newArray();
+    var search_pos: usize = 0;
+    while (search_pos <= s.len) {
+        const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
+        const m = maybe_m orelse break;
+        try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[m.start..m.end]) });
+        if (m.start == m.end) {
+            if (m.end >= s.len) break;
+            search_pos = m.end + 1;
+        } else {
+            search_pos = m.end;
+        }
+    }
+    if (out.items.items.len == 0) return .null_val;
+    return .{ .array = out };
 }
 
 fn stringStartsWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -1616,4 +1842,93 @@ fn consoleLog(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     }
     try vm.appendConsoleLine(line.items);
     return .undefined;
+}
+
+// ---------------------------------------------------------------------------
+// RegExp
+// ---------------------------------------------------------------------------
+
+fn buildMatchArray(vm: *Vm, input: []const u8, m: regexp.Match) vm_mod.Error!Value {
+    const arr = try vm.heap.newArray();
+    var i: usize = 0;
+    while (i < m.capture_count) : (i += 1) {
+        const sp = m.captures[i];
+        if (sp.isMatched()) {
+            try arr.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(input[sp.start..sp.end]) });
+        } else {
+            try arr.items.append(vm.heap.alloc(), .undefined);
+        }
+    }
+    const props = try vm.heap.newObject(vm.object_proto);
+    try props.set(vm.heap.alloc(), "index", .{ .number = @floatFromInt(m.start) });
+    try props.set(vm.heap.alloc(), "input", .{ .string = try vm.heap.newString(input) });
+    arr.props = props;
+    return .{ .array = arr };
+}
+
+fn regExpCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    var pattern: []const u8 = "";
+    var flags_str: []const u8 = "";
+
+    if (args.len > 0 and args[0] == .regexp) {
+        const src_re = args[0].regexp;
+        pattern = src_re.source;
+        if (args.len > 1 and args[1] != .undefined) {
+            flags_str = (try vm.valueToString(args[1])).bytes;
+        } else {
+            flags_str = src_re.flags_str;
+        }
+    } else {
+        if (args.len > 0 and args[0] != .undefined) {
+            pattern = (try vm.valueToString(args[0])).bytes;
+        }
+        if (args.len > 1 and args[1] != .undefined) {
+            flags_str = (try vm.valueToString(args[1])).bytes;
+        }
+    }
+
+    const re_obj = vm.heap.newRegExp(pattern, flags_str) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.HeapLimitExceeded => return error.HeapLimitExceeded,
+        error.StringLimitExceeded => return error.StringLimitExceeded,
+        else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
+    };
+    return .{ .regexp = re_obj };
+}
+
+fn regExpExec(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .regexp) return vm.throwJsError("TypeError", "RegExp.prototype.exec called on non-RegExp");
+    const re = this_val.regexp;
+    const input = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "undefined";
+
+    const global = re.compiled.flags.global;
+    const start_pos: usize = if (global) re.last_index else 0;
+    if (start_pos > input.len) {
+        if (global) re.last_index = 0;
+        return .null_val;
+    }
+
+    const maybe_m = try regexp.exec(vm.backing, &re.compiled, input, start_pos, vm.limits.regexp);
+    const m = maybe_m orelse {
+        if (global) re.last_index = 0;
+        return .null_val;
+    };
+
+    if (global) {
+        re.last_index = m.end;
+    }
+    return try buildMatchArray(vm, input, m);
+}
+
+fn regExpTest(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const res = try regExpExec(vm_ptr, null, this_val, args);
+    return .{ .bool_val = res != .null_val };
+}
+
+fn regExpToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .regexp) return vm.throwJsError("TypeError", "RegExp.prototype.toString called on non-RegExp");
+    return .{ .string = try vm.valueToString(this_val) };
 }

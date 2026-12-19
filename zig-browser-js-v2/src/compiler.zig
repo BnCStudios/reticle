@@ -37,6 +37,7 @@ pub const OpCode = enum(u8) {
     array_spread,
     array_slice_from,
     make_object,
+    make_regex,
     object_set,
     object_spread,
     get_prop,
@@ -121,6 +122,10 @@ pub const FuncProto = struct {
 pub const ConstVal = union(enum) {
     number: f64,
     string: []const u8,
+    regex: struct {
+        pattern: []const u8,
+        flags: []const u8,
+    },
     func_proto: FuncProto,
 };
 
@@ -670,6 +675,12 @@ const Compiler = struct {
             .string => |s| {
                 const ci = try self.addStringConst(cidx, s);
                 try self.emit(cidx, .push_const, ci);
+            },
+            .regex_lit => |rx| {
+                const pat = try self.alloc.dupe(u8, rx.pattern);
+                const flg = try self.alloc.dupe(u8, rx.flags);
+                const ci = try self.addConst(cidx, .{ .regex = .{ .pattern = pat, .flags = flg } });
+                try self.emit(cidx, .make_regex, ci);
             },
             .bool_lit => |b| try self.emit(cidx, if (b) .push_true else .push_false, 0),
             .null_lit => try self.emit(cidx, .push_null, 0),

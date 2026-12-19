@@ -1,6 +1,7 @@
 //! Tagged JavaScript values, lexical environments, heap objects, and budgets.
 
 const std = @import("std");
+const regexp = @import("regexp.zig");
 
 pub const HeapLimits = struct {
     max_heap_objects: usize = 50_000,
@@ -26,6 +27,7 @@ pub const Value = union(enum) {
     map: *JsMap,
     set: *JsSet,
     promise: *JsPromise,
+    regexp: *JsRegExp,
     err: *JsError,
 
     pub fn isTruthy(self: Value) bool {
@@ -94,6 +96,7 @@ pub const Value = union(enum) {
             .map => |va| va == b.map,
             .set => |va| va == b.set,
             .promise => |va| va == b.promise,
+            .regexp => |va| va == b.regexp,
             .err => |va| va == b.err,
         };
     }
@@ -143,6 +146,7 @@ pub const Value = union(enum) {
             .map => try allocator.dupe(u8, "[object Map]"),
             .set => try allocator.dupe(u8, "[object Set]"),
             .promise => try allocator.dupe(u8, "[object Promise]"),
+            .regexp => |r| try std.fmt.allocPrint(allocator, "/{s}/{s}", .{ r.source, r.flags_str }),
             .object => try allocator.dupe(u8, "[object Object]"),
         };
     }
@@ -215,6 +219,7 @@ pub const JsObject = struct {
 
 pub const JsArray = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
+    props: ?*JsObject = null,
 };
 
 pub const JsFunction = struct {
@@ -321,6 +326,13 @@ pub const JsPromise = struct {
     state: PromiseState = .pending,
     result: Value = .undefined,
     reactions: std.ArrayListUnmanaged(PromiseReaction) = .empty,
+};
+
+pub const JsRegExp = struct {
+    source: []const u8,
+    flags_str: []const u8,
+    compiled: regexp.Compiled,
+    last_index: usize = 0,
 };
 
 pub const JsError = struct {
@@ -463,6 +475,24 @@ pub const Heap = struct {
         const p = try self.alloc().create(JsPromise);
         p.* = .{};
         return p;
+    }
+
+    pub fn newRegExp(self: *Heap, pattern: []const u8, flags_str: []const u8) (HeapError || regexp.CompileError)!*JsRegExp {
+        try self.countObj();
+        const compiled = try regexp.compile(self.alloc(), pattern, flags_str);
+        var fbuf: [4]u8 = undefined;
+        const canon = compiled.flags.formatCanonical(&fbuf);
+        const src_text = if (pattern.len == 0) "(?:)" else pattern;
+        const owned_src = try self.alloc().dupe(u8, src_text);
+        const owned_flags = try self.alloc().dupe(u8, canon);
+        const r = try self.alloc().create(JsRegExp);
+        r.* = .{
+            .source = owned_src,
+            .flags_str = owned_flags,
+            .compiled = compiled,
+            .last_index = 0,
+        };
+        return r;
     }
 
     pub fn newError(self: *Heap, name: []const u8, message: []const u8) HeapError!*JsError {
