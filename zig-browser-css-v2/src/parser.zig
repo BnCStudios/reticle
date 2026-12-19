@@ -1,0 +1,877 @@
+const std = @import("std");
+
+pub const Limits = struct {
+    max_input_bytes: usize = 256 * 1024,
+    max_tokens: usize = 32_768,
+    max_rules: usize = 4_096,
+    max_selectors_per_rule: usize = 64,
+    max_declarations_per_rule: usize = 256,
+    max_media_depth: u8 = 4,
+    max_not_depth: u8 = 4,
+    max_var_depth: u8 = 16,
+    max_var_bytes: usize = 4_096,
+};
+
+pub const ColorScheme = enum {
+    light,
+    dark,
+};
+
+pub const MediaContext = struct {
+    viewport_width: f32 = 1280.0,
+    viewport_height: f32 = 720.0,
+    color_scheme: ColorScheme = .light,
+};
+
+pub const MediaFeature = union(enum) {
+    min_width: f32,
+    max_width: f32,
+    prefers_color_scheme: ColorScheme,
+    always_false,
+    always_true,
+};
+
+pub const MediaCondition = struct {
+    negated: bool = false,
+    features: []const MediaFeature = &.{},
+
+    pub fn matches(self: MediaCondition, ctx: MediaContext) bool {
+        var result = true;
+        for (self.features) |feat| {
+            const ok = switch (feat) {
+                .min_width => |w| ctx.viewport_width >= w,
+                .max_width => |w| ctx.viewport_width <= w,
+                .prefers_color_scheme => |cs| ctx.color_scheme == cs,
+                .always_false => false,
+                .always_true => true,
+            };
+            if (!ok) {
+                result = false;
+                break;
+            }
+        }
+        return if (self.negated) !result else result;
+    }
+};
+
+pub const MediaQuery = struct {
+    conditions: []const MediaCondition = &.{},
+
+    pub fn matches(self: MediaQuery, ctx: MediaContext) bool {
+        if (self.conditions.len == 0) return true;
+        for (self.conditions) |cond| {
+            if (cond.matches(ctx)) return true;
+        }
+        return false;
+    }
+};
+
+pub const Declaration = struct {
+    property: []const u8,
+    value: []const u8,
+    important: bool = false,
+};
+
+pub const Rule = struct {
+    selectors: []const []const u8,
+    declarations: []const Declaration,
+    media_queries: []const MediaQuery,
+    order: u32,
+
+    pub fn matchesMedia(self: Rule, ctx: MediaContext) bool {
+        for (self.media_queries) |mq| {
+            if (!mq.matches(ctx)) return false;
+        }
+        return true;
+    }
+};
+
+pub const StyleSheet = struct {
+    rules: []Rule,
+    arena: std.heap.ArenaAllocator,
+
+    pub fn deinit(self: *StyleSheet) void {
+        self.arena.deinit();
+    }
+};
+
+pub const TokenKind = enum {
+    ident,
+    at_keyword,
+    hash,
+    string,
+    url,
+    number,
+    percentage,
+    dimension,
+    function,
+    whitespace,
+    comment,
+    delim,
+    colon,
+    semicolon,
+    comma,
+    lbrace,
+    rbrace,
+    lparen,
+    rparen,
+    lbracket,
+    rbracket,
+    eof,
+};
+
+pub const Token = struct {
+    kind: TokenKind,
+    text: []const u8,
+    start: usize,
+    end: usize,
+};
+
+pub const ParseError = error{
+    InputTooLarge,
+    TokenLimitExceeded,
+    RuleLimitExceeded,
+    OutOfMemory,
+};
+
+pub const Tokenizer = struct {
+    input: []const u8,
+    pos: usize = 0,
+    tokens_emitted: usize = 0,
+    max_tokens: usize = 32_768,
+
+    pub fn init(input: []const u8, limits: Limits) ParseError!Tokenizer {
+        if (input.len > limits.max_input_bytes) return error.InputTooLarge;
+        return .{
+            .input = input,
+            .pos = 0,
+            .tokens_emitted = 0,
+            .max_tokens = limits.max_tokens,
+        };
+    }
+
+    pub fn next(self: *Tokenizer) ParseError!Token {
+        if (self.pos >= self.input.len) {
+            return .{ .kind = .eof, .text = "", .start = self.pos, .end = self.pos };
+        }
+        if (self.tokens_emitted >= self.max_tokens) return error.TokenLimitExceeded;
+        self.tokens_emitted += 1;
+
+        const start = self.pos;
+        const c = self.input[self.pos];
+
+        if (isWhitespace(c)) {
+            while (self.pos < self.input.len and isWhitespace(self.input[self.pos])) : (self.pos += 1) {}
+            return .{ .kind = .whitespace, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+        }
+
+        if (c == '/' and self.pos + 1 < self.input.len and self.input[self.pos + 1] == '*') {
+            self.pos += 2;
+            while (self.pos + 1 < self.input.len) {
+                if (self.input[self.pos] == '*' and self.input[self.pos + 1] == '/') {
+                    self.pos += 2;
+                    return .{ .kind = .comment, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+                }
+                self.pos += 1;
+            }
+            self.pos = self.input.len;
+            return .{ .kind = .comment, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+        }
+
+        if (c == '"' or c == '\'') {
+            return self.readString(c);
+        }
+
+        if (c == '#') {
+            self.pos += 1;
+            while (self.pos < self.input.len and (isIdentChar(self.input[self.pos]) or self.input[self.pos] == '\\')) {
+                if (self.input[self.pos] == '\\' and self.pos + 1 < self.input.len) {
+                    self.pos += 2;
+                } else {
+                    self.pos += 1;
+                }
+            }
+            return .{ .kind = .hash, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+        }
+
+        if (c == '@') {
+            self.pos += 1;
+            self.consumeIdentChars();
+            if (self.pos > start + 1) {
+                return .{ .kind = .at_keyword, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+            }
+            return .{ .kind = .delim, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+        }
+
+        if (isNumberStart(self.input, self.pos)) {
+            return self.readNumeric();
+        }
+
+        if (isIdentStart(self.input, self.pos)) {
+            self.consumeIdentChars();
+            const word = self.input[start..self.pos];
+            if (self.pos < self.input.len and self.input[self.pos] == '(') {
+                if (std.ascii.eqlIgnoreCase(word, "url")) {
+                    return self.readUrl(start);
+                }
+                self.pos += 1;
+                return .{ .kind = .function, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+            }
+            return .{ .kind = .ident, .text = word, .start = start, .end = self.pos };
+        }
+
+        self.pos += 1;
+        const kind: TokenKind = switch (c) {
+            ':' => .colon,
+            ';' => .semicolon,
+            ',' => .comma,
+            '{' => .lbrace,
+            '}' => .rbrace,
+            '(' => .lparen,
+            ')' => .rparen,
+            '[' => .lbracket,
+            ']' => .rbracket,
+            else => .delim,
+        };
+        return .{ .kind = kind, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+    }
+
+    fn readString(self: *Tokenizer, quote: u8) Token {
+        const start = self.pos;
+        self.pos += 1;
+        while (self.pos < self.input.len) {
+            const ch = self.input[self.pos];
+            if (ch == '\\') {
+                self.pos += 1;
+                if (self.pos < self.input.len) self.pos += 1;
+                continue;
+            }
+            if (ch == quote) {
+                self.pos += 1;
+                break;
+            }
+            if (ch == '\n' or ch == '\r') {
+                break;
+            }
+            self.pos += 1;
+        }
+        return .{ .kind = .string, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+    }
+
+    fn readUrl(self: *Tokenizer, start: usize) Token {
+        self.pos += 1;
+        while (self.pos < self.input.len and isWhitespace(self.input[self.pos])) : (self.pos += 1) {}
+        if (self.pos < self.input.len and (self.input[self.pos] == '"' or self.input[self.pos] == '\'')) {
+            const q = self.input[self.pos];
+            _ = self.readString(q);
+            while (self.pos < self.input.len and self.input[self.pos] != ')') {
+                if (self.input[self.pos] == '\\' and self.pos + 1 < self.input.len) {
+                    self.pos += 2;
+                } else {
+                    self.pos += 1;
+                }
+            }
+            if (self.pos < self.input.len and self.input[self.pos] == ')') self.pos += 1;
+        } else {
+            while (self.pos < self.input.len and self.input[self.pos] != ')') {
+                if (self.input[self.pos] == '\\' and self.pos + 1 < self.input.len) {
+                    self.pos += 2;
+                } else {
+                    self.pos += 1;
+                }
+            }
+            if (self.pos < self.input.len and self.input[self.pos] == ')') self.pos += 1;
+        }
+        return .{ .kind = .url, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+    }
+
+    fn readNumeric(self: *Tokenizer) Token {
+        const start = self.pos;
+        if (self.pos < self.input.len and (self.input[self.pos] == '+' or self.input[self.pos] == '-')) {
+            self.pos += 1;
+        }
+        while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+        if (self.pos + 1 < self.input.len and self.input[self.pos] == '.' and std.ascii.isDigit(self.input[self.pos + 1])) {
+            self.pos += 1;
+            while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+        }
+        if (self.pos < self.input.len and (self.input[self.pos] == 'e' or self.input[self.pos] == 'E')) {
+            var look = self.pos + 1;
+            if (look < self.input.len and (self.input[look] == '+' or self.input[look] == '-')) look += 1;
+            if (look < self.input.len and std.ascii.isDigit(self.input[look])) {
+                self.pos = look;
+                while (self.pos < self.input.len and std.ascii.isDigit(self.input[self.pos])) : (self.pos += 1) {}
+            }
+        }
+        if (self.pos < self.input.len and self.input[self.pos] == '%') {
+            self.pos += 1;
+            return .{ .kind = .percentage, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+        }
+        if (isIdentStart(self.input, self.pos)) {
+            self.consumeIdentChars();
+            return .{ .kind = .dimension, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+        }
+        return .{ .kind = .number, .text = self.input[start..self.pos], .start = start, .end = self.pos };
+    }
+
+    fn consumeIdentChars(self: *Tokenizer) void {
+        while (self.pos < self.input.len) {
+            const ch = self.input[self.pos];
+            if (ch == '\\' and self.pos + 1 < self.input.len) {
+                self.pos += 2;
+                continue;
+            }
+            if (isIdentChar(ch)) {
+                self.pos += 1;
+                continue;
+            }
+            break;
+        }
+    }
+};
+
+pub fn isWhitespace(c: u8) bool {
+    return c == ' ' or c == '\t' or c == '\n' or c == '\r' or c == '\x0c';
+}
+
+fn isIdentStartChar(c: u8) bool {
+    return std.ascii.isAlphabetic(c) or c == '_' or c >= 0x80;
+}
+
+fn isIdentChar(c: u8) bool {
+    return isIdentStartChar(c) or std.ascii.isDigit(c) or c == '-';
+}
+
+fn isIdentStart(input: []const u8, pos: usize) bool {
+    if (pos >= input.len) return false;
+    const c = input[pos];
+    if (isIdentStartChar(c)) return true;
+    if (c == '\\' and pos + 1 < input.len) return input[pos + 1] != '\n';
+    if (c == '-') {
+        if (pos + 1 >= input.len) return false;
+        const n = input[pos + 1];
+        return isIdentStartChar(n) or n == '-' or (n == '\\' and pos + 2 < input.len);
+    }
+    return false;
+}
+
+fn isNumberStart(input: []const u8, pos: usize) bool {
+    if (pos >= input.len) return false;
+    const c = input[pos];
+    if (std.ascii.isDigit(c)) return true;
+    if (c == '.' and pos + 1 < input.len and std.ascii.isDigit(input[pos + 1])) return true;
+    if ((c == '+' or c == '-') and pos + 1 < input.len) {
+        const n = input[pos + 1];
+        if (std.ascii.isDigit(n)) return true;
+        if (n == '.' and pos + 2 < input.len and std.ascii.isDigit(input[pos + 2])) return true;
+    }
+    return false;
+}
+
+pub fn unescapeString(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
+    var inner = raw;
+    if (inner.len >= 2 and (inner[0] == '"' or inner[0] == '\'')) {
+        const q = inner[0];
+        inner = inner[1..];
+        if (inner.len > 0 and inner[inner.len - 1] == q) {
+            inner = inner[0 .. inner.len - 1];
+        }
+    }
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    var i: usize = 0;
+    while (i < inner.len) {
+        if (inner[i] == '\\' and i + 1 < inner.len) {
+            i += 1;
+            const c = inner[i];
+            if (c == 'n') {
+                try out.append(allocator, '\n');
+                i += 1;
+            } else if (c == 't') {
+                try out.append(allocator, '\t');
+                i += 1;
+            } else if (c == 'r') {
+                try out.append(allocator, '\r');
+                i += 1;
+            } else if (std.ascii.isHex(c)) {
+                var val: u21 = 0;
+                var digits: usize = 0;
+                while (i < inner.len and digits < 6 and std.ascii.isHex(inner[i])) : (digits += 1) {
+                    const d = std.fmt.charToDigit(inner[i], 16) catch break;
+                    val = val * 16 + d;
+                    i += 1;
+                }
+                if (i < inner.len and isWhitespace(inner[i])) i += 1;
+                var buf: [4]u8 = undefined;
+                const cp: u21 = if (val == 0 or val > 0x10FFFF or (val >= 0xD800 and val <= 0xDFFF)) 0xFFFD else val;
+                const n = std.unicode.utf8Encode(cp, &buf) catch 0;
+                if (n > 0) try out.appendSlice(allocator, buf[0..n]);
+            } else {
+                try out.append(allocator, c);
+                i += 1;
+            }
+        } else {
+            try out.append(allocator, inner[i]);
+            i += 1;
+        }
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: Limits) ParseError!StyleSheet {
+    if (input.len > limits.max_input_bytes) return error.InputTooLarge;
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    errdefer arena.deinit();
+    const aa = arena.allocator();
+
+    var rules: std.ArrayList(Rule) = .empty;
+    var next_order: u32 = 0;
+    var active_media: std.ArrayList(MediaQuery) = .empty;
+
+    var tok = try Tokenizer.init(input, limits);
+    try parseBlock(&tok, input, aa, &rules, &active_media, &next_order, 0, limits);
+
+    return .{
+        .rules = try rules.toOwnedSlice(aa),
+        .arena = arena,
+    };
+}
+
+fn parseBlock(
+    tok: *Tokenizer,
+    input: []const u8,
+    aa: std.mem.Allocator,
+    rules: *std.ArrayList(Rule),
+    active_media: *std.ArrayList(MediaQuery),
+    next_order: *u32,
+    depth: u8,
+    limits: Limits,
+) ParseError!void {
+    while (true) {
+        const t = try tok.next();
+        switch (t.kind) {
+            .eof => return,
+            .rbrace => {
+                if (depth > 0) return;
+                continue;
+            },
+            .whitespace, .comment, .semicolon => continue,
+            .at_keyword => {
+                if (std.ascii.eqlIgnoreCase(t.text, "@media")) {
+                    const prelude_start = tok.pos;
+                    var brace_found = false;
+                    var prelude_end = tok.pos;
+                    while (true) {
+                        const pt = try tok.next();
+                        if (pt.kind == .eof) break;
+                        if (pt.kind == .semicolon) break;
+                        if (pt.kind == .lbrace) {
+                            prelude_end = pt.start;
+                            brace_found = true;
+                            break;
+                        }
+                    }
+                    if (!brace_found) continue;
+                    if (depth >= limits.max_media_depth) {
+                        try skipBalancedBlock(tok);
+                        continue;
+                    }
+                    const mq_text = trimCss(input[prelude_start..prelude_end]);
+                    const mq = try parseMediaQuery(aa, mq_text);
+                    try active_media.append(aa, mq);
+                    try parseBlock(tok, input, aa, rules, active_media, next_order, depth + 1, limits);
+                    _ = active_media.pop();
+                } else {
+                    try skipUnknownAtRule(tok);
+                }
+            },
+            else => {
+                const sel_start = t.start;
+                var sel_end = t.end;
+                var found_lbrace = false;
+                while (true) {
+                    const st = try tok.next();
+                    if (st.kind == .eof) return;
+                    if (st.kind == .lbrace) {
+                        sel_end = st.start;
+                        found_lbrace = true;
+                        break;
+                    }
+                    if (st.kind == .semicolon) {
+                        break;
+                    }
+                    if (st.kind == .rbrace) {
+                        if (depth > 0) return;
+                        break;
+                    }
+                }
+                if (!found_lbrace) continue;
+
+                const body_start = tok.pos;
+                var body_end = tok.pos;
+                var brace_depth: usize = 1;
+                while (true) {
+                    const bt = try tok.next();
+                    if (bt.kind == .eof) {
+                        body_end = bt.end;
+                        break;
+                    }
+                    if (bt.kind == .lbrace) {
+                        brace_depth += 1;
+                    } else if (bt.kind == .rbrace) {
+                        brace_depth -= 1;
+                        if (brace_depth == 0) {
+                            body_end = bt.start;
+                            break;
+                        }
+                    }
+                }
+
+                if (rules.items.len >= limits.max_rules) return error.RuleLimitExceeded;
+
+                const raw_selectors = input[sel_start..sel_end];
+                const selectors = try splitSelectorList(aa, raw_selectors, limits.max_selectors_per_rule);
+                if (selectors.len == 0) continue;
+
+                const raw_body = input[body_start..body_end];
+                const decls = try parseDeclarations(aa, raw_body, limits.max_declarations_per_rule);
+                const media_copy = try aa.dupe(MediaQuery, active_media.items);
+
+                try rules.append(aa, .{
+                    .selectors = selectors,
+                    .declarations = decls,
+                    .media_queries = media_copy,
+                    .order = next_order.*,
+                });
+                next_order.* += 1;
+            },
+        }
+    }
+}
+
+fn skipUnknownAtRule(tok: *Tokenizer) ParseError!void {
+    while (true) {
+        const t = try tok.next();
+        switch (t.kind) {
+            .eof, .semicolon => return,
+            .lbrace => {
+                try skipBalancedBlock(tok);
+                return;
+            },
+            else => continue,
+        }
+    }
+}
+
+fn skipBalancedBlock(tok: *Tokenizer) ParseError!void {
+    var depth: usize = 1;
+    while (depth > 0) {
+        const t = try tok.next();
+        switch (t.kind) {
+            .eof => return,
+            .lbrace => depth += 1,
+            .rbrace => depth -= 1,
+            else => continue,
+        }
+    }
+}
+
+pub fn parseInlineDeclarations(allocator: std.mem.Allocator, input: []const u8, limits: Limits) ParseError![]Declaration {
+    if (input.len > limits.max_input_bytes) return error.InputTooLarge;
+    return parseDeclarations(allocator, input, limits.max_declarations_per_rule);
+}
+
+pub fn parseDeclarations(allocator: std.mem.Allocator, raw: []const u8, max_decls: usize) ![]Declaration {
+    var decls: std.ArrayList(Declaration) = .empty;
+    errdefer decls.deinit(allocator);
+
+    var i: usize = 0;
+    var decl_start: usize = 0;
+    var paren_depth: usize = 0;
+    var bracket_depth: usize = 0;
+    var quote: u8 = 0;
+
+    while (i <= raw.len) : (i += 1) {
+        const at_end = (i == raw.len);
+        if (!at_end) {
+            const c = raw[i];
+            if (quote != 0) {
+                if (c == '\\' and i + 1 < raw.len) {
+                    i += 1;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '/' and i + 1 < raw.len and raw[i + 1] == '*') {
+                i += 2;
+                while (i + 1 < raw.len and !(raw[i] == '*' and raw[i + 1] == '/')) : (i += 1) {}
+                if (i + 1 < raw.len) i += 1;
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                paren_depth += 1;
+                continue;
+            }
+            if (c == ')' and paren_depth > 0) {
+                paren_depth -= 1;
+                continue;
+            }
+            if (c == '[') {
+                bracket_depth += 1;
+                continue;
+            }
+            if (c == ']' and bracket_depth > 0) {
+                bracket_depth -= 1;
+                continue;
+            }
+            if (c != ';' or paren_depth > 0 or bracket_depth > 0) continue;
+        }
+
+        const chunk = trimCss(raw[decl_start..i]);
+        decl_start = i + 1;
+        if (chunk.len == 0) continue;
+        if (decls.items.len >= max_decls) break;
+
+        if (parseSingleDeclaration(chunk)) |decl| {
+            try decls.append(allocator, decl);
+        }
+    }
+    return decls.toOwnedSlice(allocator);
+}
+
+fn parseSingleDeclaration(chunk: []const u8) ?Declaration {
+    const colon_idx = std.mem.indexOfScalar(u8, chunk, ':') orelse return null;
+    const prop = stripCommentsInline(trimCss(chunk[0..colon_idx]));
+    if (prop.len == 0) return null;
+    if (!isValidPropertyName(prop)) return null;
+
+    var val = trimCss(chunk[colon_idx + 1 ..]);
+    if (val.len == 0) return null;
+
+    var important = false;
+    if (stripImportant(val)) |stripped| {
+        val = stripped;
+        important = true;
+    }
+    if (val.len == 0) return null;
+    return .{
+        .property = prop,
+        .value = val,
+        .important = important,
+    };
+}
+
+fn isValidPropertyName(name: []const u8) bool {
+    if (name.len == 0) return false;
+    if (std.mem.startsWith(u8, name, "--")) return name.len > 2;
+    for (name) |c| {
+        if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_')) return false;
+    }
+    return true;
+}
+
+fn stripImportant(val: []const u8) ?[]const u8 {
+    const trimmed = trimCss(val);
+    if (trimmed.len < 10) return null;
+    const tail = trimmed[trimmed.len - 9 ..];
+    if (!std.ascii.eqlIgnoreCase(tail, "important")) return null;
+    var bang = trimmed.len - 9;
+    while (bang > 0 and isWhitespace(trimmed[bang - 1])) : (bang -= 1) {}
+    if (bang == 0 or trimmed[bang - 1] != '!') return null;
+    return trimCss(trimmed[0 .. bang - 1]);
+}
+
+fn splitSelectorList(allocator: std.mem.Allocator, raw: []const u8, max_sels: usize) ![][]const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    errdefer list.deinit(allocator);
+
+    var i: usize = 0;
+    var start: usize = 0;
+    var paren_depth: usize = 0;
+    var bracket_depth: usize = 0;
+    var quote: u8 = 0;
+
+    while (i <= raw.len) : (i += 1) {
+        const at_end = (i == raw.len);
+        if (!at_end) {
+            const c = raw[i];
+            if (quote != 0) {
+                if (c == '\\' and i + 1 < raw.len) {
+                    i += 1;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '/' and i + 1 < raw.len and raw[i + 1] == '*') {
+                i += 2;
+                while (i + 1 < raw.len and !(raw[i] == '*' and raw[i + 1] == '/')) : (i += 1) {}
+                if (i + 1 < raw.len) i += 1;
+                continue;
+            }
+            if (c == '(') {
+                paren_depth += 1;
+                continue;
+            }
+            if (c == ')' and paren_depth > 0) {
+                paren_depth -= 1;
+                continue;
+            }
+            if (c == '[') {
+                bracket_depth += 1;
+                continue;
+            }
+            if (c == ']' and bracket_depth > 0) {
+                bracket_depth -= 1;
+                continue;
+            }
+            if (c != ',' or paren_depth > 0 or bracket_depth > 0) continue;
+        }
+
+        const part = trimCss(raw[start..i]);
+        start = i + 1;
+        if (part.len == 0) continue;
+        if (list.items.len >= max_sels) break;
+        try list.append(allocator, part);
+    }
+
+    return list.toOwnedSlice(allocator);
+}
+
+pub fn parseMediaQuery(allocator: std.mem.Allocator, raw: []const u8) !MediaQuery {
+    const trimmed = trimCss(raw);
+    if (trimmed.len == 0) return .{ .conditions = &.{} };
+
+    var conds: std.ArrayList(MediaCondition) = .empty;
+    errdefer conds.deinit(allocator);
+
+    var it = std.mem.splitScalar(u8, trimmed, ',');
+    while (it.next()) |part_raw| {
+        const part = trimCss(part_raw);
+        if (part.len == 0) continue;
+        try conds.append(allocator, try parseMediaCondition(allocator, part));
+    }
+
+    return .{ .conditions = try conds.toOwnedSlice(allocator) };
+}
+
+fn parseMediaCondition(allocator: std.mem.Allocator, raw: []const u8) !MediaCondition {
+    var rest = trimCss(raw);
+    var negated = false;
+    if (startsWithWordIgnoreCase(rest, "not")) {
+        negated = true;
+        rest = trimCss(rest[3..]);
+    } else if (startsWithWordIgnoreCase(rest, "only")) {
+        rest = trimCss(rest[4..]);
+    }
+
+    var features: std.ArrayList(MediaFeature) = .empty;
+    errdefer features.deinit(allocator);
+
+    var i: usize = 0;
+    while (i < rest.len) {
+        while (i < rest.len and isWhitespace(rest[i])) : (i += 1) {}
+        if (i >= rest.len) break;
+
+        if (rest[i] == '(') {
+            const start = i + 1;
+            var depth: usize = 1;
+            i += 1;
+            while (i < rest.len and depth > 0) : (i += 1) {
+                if (rest[i] == '(') depth += 1 else if (rest[i] == ')') depth -= 1;
+            }
+            const end = if (depth == 0 and i > 0) i - 1 else i;
+            const inner = trimCss(rest[start..end]);
+            try features.append(allocator, parseMediaFeature(inner));
+        } else {
+            const wstart = i;
+            while (i < rest.len and !isWhitespace(rest[i]) and rest[i] != '(') : (i += 1) {}
+            const word = rest[wstart..i];
+            if (std.ascii.eqlIgnoreCase(word, "and") or std.ascii.eqlIgnoreCase(word, "all") or std.ascii.eqlIgnoreCase(word, "screen")) {
+                continue;
+            }
+            if (std.ascii.eqlIgnoreCase(word, "print")) {
+                try features.append(allocator, .always_false);
+            }
+        }
+    }
+
+    return .{
+        .negated = negated,
+        .features = try features.toOwnedSlice(allocator),
+    };
+}
+
+fn parseMediaFeature(inner: []const u8) MediaFeature {
+    const colon = std.mem.indexOfScalar(u8, inner, ':') orelse return .always_false;
+    const name = trimCss(inner[0..colon]);
+    const val = trimCss(inner[colon + 1 ..]);
+
+    if (std.ascii.eqlIgnoreCase(name, "min-width")) {
+        const px = parseMediaPx(val) orelse return .always_false;
+        return .{ .min_width = px };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "max-width")) {
+        const px = parseMediaPx(val) orelse return .always_false;
+        return .{ .max_width = px };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "prefers-color-scheme")) {
+        if (std.ascii.eqlIgnoreCase(val, "dark")) return .{ .prefers_color_scheme = .dark };
+        if (std.ascii.eqlIgnoreCase(val, "light")) return .{ .prefers_color_scheme = .light };
+        return .always_false;
+    }
+    return .always_false;
+}
+
+fn parseMediaPx(raw: []const u8) ?f32 {
+    const s = trimCss(raw);
+    if (s.len == 0) return null;
+    if (std.ascii.endsWithIgnoreCase(s, "px")) {
+        return std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 2])) catch null;
+    }
+    if (std.ascii.endsWithIgnoreCase(s, "em") or std.ascii.endsWithIgnoreCase(s, "rem")) {
+        const n = if (std.ascii.endsWithIgnoreCase(s, "rem")) s[0 .. s.len - 3] else s[0 .. s.len - 2];
+        const v = std.fmt.parseFloat(f32, trimCss(n)) catch return null;
+        return v * 16.0;
+    }
+    const v = std.fmt.parseFloat(f32, s) catch return null;
+    if (v == 0.0) return 0.0;
+    return null;
+}
+
+fn startsWithWordIgnoreCase(s: []const u8, word: []const u8) bool {
+    if (s.len < word.len) return false;
+    if (!std.ascii.eqlIgnoreCase(s[0..word.len], word)) return false;
+    if (s.len == word.len) return true;
+    return isWhitespace(s[word.len]) or s[word.len] == '(';
+}
+
+pub fn trimCss(s: []const u8) []const u8 {
+    var start: usize = 0;
+    var end: usize = s.len;
+    while (start < end and isWhitespace(s[start])) : (start += 1) {}
+    while (end > start and isWhitespace(s[end - 1])) : (end -= 1) {}
+    return s[start..end];
+}
+
+fn stripCommentsInline(s: []const u8) []const u8 {
+    var out = s;
+    while (std.mem.startsWith(u8, out, "/*")) {
+        if (std.mem.indexOf(u8, out[2..], "*/")) |idx| {
+            out = trimCss(out[idx + 4 ..]);
+        } else {
+            return "";
+        }
+    }
+    return out;
+}
