@@ -37,6 +37,8 @@ pub const DomError = error{
     HierarchyRequestError,
     NotFoundError,
     InvalidSelector,
+    InvalidCharacterError,
+    SyntaxError,
     NestingLimitExceeded,
     OutOfMemory,
 };
@@ -47,6 +49,30 @@ pub const NodeKind = enum {
     element,
     text,
     comment,
+};
+
+pub const ExtendedNodeKind = enum {
+    document,
+    doctype,
+    element,
+    text,
+    comment,
+    document_fragment,
+};
+
+pub const InsertPosition = enum {
+    beforebegin,
+    afterbegin,
+    beforeend,
+    afterend,
+
+    pub fn parse(raw: []const u8) ?InsertPosition {
+        if (std.ascii.eqlIgnoreCase(raw, "beforebegin")) return .beforebegin;
+        if (std.ascii.eqlIgnoreCase(raw, "afterbegin")) return .afterbegin;
+        if (std.ascii.eqlIgnoreCase(raw, "beforeend")) return .beforeend;
+        if (std.ascii.eqlIgnoreCase(raw, "afterend")) return .afterend;
+        return null;
+    }
 };
 
 pub const Attr = struct {
@@ -74,14 +100,44 @@ pub const Node = struct {
     prev_sibling: NodeId = none,
     next_sibling: NodeId = none,
     tag: []u8 = &.{},
+    namespace: []u8 = &.{},
     attrs: std.ArrayList(Attr) = .empty,
     text: []u8 = &.{},
     form_state: FormState = .{},
     hover: bool = false,
     focus: bool = false,
+    is_document_fragment: bool = false,
+
+    pub fn isDocumentFragment(self: *const Node) bool {
+        return self.kind == .document and self.is_document_fragment;
+    }
+
+    pub fn extendedKind(self: *const Node) ExtendedNodeKind {
+        if (self.isDocumentFragment()) return .document_fragment;
+        return switch (self.kind) {
+            .document => .document,
+            .doctype => .doctype,
+            .element => .element,
+            .text => .text,
+            .comment => .comment,
+        };
+    }
+
+    /// W3C DOM Node.nodeType numeric constant.
+    pub fn nodeType(self: *const Node) u16 {
+        if (self.isDocumentFragment()) return 11;
+        return switch (self.kind) {
+            .element => 1,
+            .text => 3,
+            .comment => 8,
+            .document => 9,
+            .doctype => 10,
+        };
+    }
 
     pub fn deinit(self: *Node, allocator: std.mem.Allocator) void {
         if (self.tag.len > 0) allocator.free(self.tag);
+        if (self.namespace.len > 0) allocator.free(self.namespace);
         if (self.text.len > 0) allocator.free(self.text);
         for (self.attrs.items) |a| {
             allocator.free(a.name);
@@ -110,6 +166,14 @@ pub const ClassList = struct {
 
     pub fn toggle(self: ClassList, class_name: []const u8) DomError!bool {
         return self.dom.classListToggle(self.node_id, class_name);
+    }
+
+    pub fn toggleForce(self: ClassList, class_name: []const u8, force: ?bool) DomError!bool {
+        return self.dom.classListToggleForce(self.node_id, class_name, force);
+    }
+
+    pub fn replace(self: ClassList, old_token: []const u8, new_token: []const u8) DomError!bool {
+        return self.dom.classListReplace(self.node_id, old_token, new_token);
     }
 };
 
@@ -214,6 +278,11 @@ pub const Dom = struct {
     pub fn getMut(self: *Dom, id: NodeId) ?*Node {
         if (id == none or id >= self.nodes.items.len) return null;
         return &self.nodes.items[id];
+    }
+
+    pub fn isDocumentFragment(self: *const Dom, id: NodeId) bool {
+        const n = self.get(id) orelse return false;
+        return n.isDocumentFragment();
     }
 
     pub fn classList(self: *Dom, id: NodeId) ClassList {
@@ -640,6 +709,13 @@ pub const Dom = struct {
         return id;
     }
 
+    fn rollbackNodes(self: *Dom, saved_len: usize) void {
+        while (self.nodes.items.len > saved_len) {
+            var last = self.nodes.pop().?;
+            last.deinit(self.allocator);
+        }
+    }
+
     pub fn createElement(self: *Dom, tag: []const u8) DomError!NodeId {
         if (tag.len == 0) return error.InvalidNode;
         const lower = try self.allocator.alloc(u8, tag.len);
@@ -658,6 +734,23 @@ pub const Dom = struct {
         return id;
     }
 
+    pub fn createComment(self: *Dom, text: []const u8) DomError!NodeId {
+        const dup: []u8 = if (text.len > 0) try self.allocator.dupe(u8, text) else &.{};
+        errdefer if (dup.len > 0) self.allocator.free(dup);
+        const id = try self.allocNode(.{ .kind = .comment, .text = dup });
+        self.markDirty();
+        return id;
+    }
+
+    pub fn createDocumentFragment(self: *Dom) DomError!NodeId {
+        const id = try self.allocNode(.{
+            .kind = .document,
+            .is_document_fragment = true,
+        });
+        self.markDirty();
+        return id;
+    }
+
     pub fn isAncestor(self: *const Dom, maybe_anc: NodeId, node_id: NodeId) bool {
         var cur = node_id;
         var steps: usize = 0;
@@ -667,6 +760,38 @@ pub const Dom = struct {
             cur = n.parent;
         }
         return false;
+    }
+
+    fn nodeDepth(self: *const Dom, id: NodeId) usize {
+        var depth: usize = 0;
+        var cur = id;
+        while (cur != none and depth <= self.limits.max_depth) {
+            const n = self.get(cur) orelse break;
+            if (n.parent == none) break;
+            depth += 1;
+            cur = n.parent;
+        }
+        return depth;
+    }
+
+    fn subtreeHeight(self: *const Dom, id: NodeId, max_remaining: usize) DomError!usize {
+        const n = self.get(id) orelse return 0;
+        var max_child_h: usize = 0;
+        var child = n.first_child;
+        while (child != none) {
+            if (max_remaining == 0) return error.NestingLimitExceeded;
+            const ch = try self.subtreeHeight(child, max_remaining - 1);
+            if (ch + 1 > max_child_h) max_child_h = ch + 1;
+            child = self.nodes.items[child].next_sibling;
+        }
+        return max_child_h;
+    }
+
+    fn validateInsertChildDepth(self: *const Dom, parent_id: NodeId, child_id: NodeId) DomError!void {
+        const p_depth = self.nodeDepth(parent_id);
+        if (p_depth >= self.limits.max_depth) return error.NestingLimitExceeded;
+        const remaining = self.limits.max_depth - p_depth - 1;
+        _ = try self.subtreeHeight(child_id, remaining);
     }
 
     fn detach(self: *Dom, child_id: NodeId) void {
@@ -692,11 +817,84 @@ pub const Dom = struct {
         c.next_sibling = none;
     }
 
+    fn validateFragmentTransfer(self: *const Dom, parent_id: NodeId, frag_id: NodeId) DomError!void {
+        if (parent_id == frag_id) return error.HierarchyRequestError;
+        if (self.isAncestor(frag_id, parent_id)) return error.HierarchyRequestError;
+        const frag = self.get(frag_id) orelse return error.InvalidNode;
+        var child = frag.first_child;
+        while (child != none) {
+            const cn = self.get(child) orelse return error.InvalidNode;
+            if (cn.kind == .document and !cn.is_document_fragment) return error.HierarchyRequestError;
+            if (self.isAncestor(child, parent_id)) return error.HierarchyRequestError;
+            try self.validateInsertChildDepth(parent_id, child);
+            child = cn.next_sibling;
+        }
+    }
+
+    fn transferFragmentChildrenBefore(
+        self: *Dom,
+        parent_id: NodeId,
+        frag_id: NodeId,
+        ref_child: NodeId,
+    ) DomError!void {
+        try self.validateFragmentTransfer(parent_id, frag_id);
+
+        var moved: std.ArrayList(NodeId) = .empty;
+        defer moved.deinit(self.allocator);
+        try self.collectDirectChildren(frag_id, &moved);
+        if (moved.items.len == 0) return;
+
+        // Empty the fragment atomically.
+        const frag_mut = self.getMut(frag_id).?;
+        frag_mut.first_child = none;
+        frag_mut.last_child = none;
+
+        // Splice moved chain into parent before ref_child (or at end if ref_child == none).
+        const prev_sib: NodeId = if (ref_child != none)
+            self.get(ref_child).?.prev_sibling
+        else
+            self.get(parent_id).?.last_child;
+
+        const first_moved = moved.items[0];
+        const last_moved = moved.items[moved.items.len - 1];
+
+        for (moved.items, 0..) |mid, idx| {
+            const mn = self.getMut(mid).?;
+            mn.parent = parent_id;
+            mn.prev_sibling = if (idx == 0) prev_sib else moved.items[idx - 1];
+            mn.next_sibling = if (idx + 1 < moved.items.len) moved.items[idx + 1] else ref_child;
+        }
+
+        if (prev_sib != none) {
+            self.getMut(prev_sib).?.next_sibling = first_moved;
+        } else {
+            self.getMut(parent_id).?.first_child = first_moved;
+        }
+
+        if (ref_child != none) {
+            self.getMut(ref_child).?.prev_sibling = last_moved;
+        } else {
+            self.getMut(parent_id).?.last_child = last_moved;
+        }
+
+        self.revalidateFocus();
+        self.markDirty();
+
+        try self.notifyChildList(frag_id, &.{}, moved.items, none, none);
+        try self.notifyChildList(parent_id, moved.items, &.{}, prev_sib, ref_child);
+    }
+
     pub fn appendChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!void {
         const p = self.get(parent_id) orelse return error.InvalidNode;
         const c_prev_state = self.get(child_id) orelse return error.InvalidNode;
         if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
+
+        if (c_prev_state.isDocumentFragment()) {
+            return self.transferFragmentChildrenBefore(parent_id, child_id, none);
+        }
+        if (c_prev_state.kind == .document) return error.HierarchyRequestError;
         if (self.isAncestor(child_id, parent_id)) return error.HierarchyRequestError;
+        try self.validateInsertChildDepth(parent_id, child_id);
 
         const old_parent = c_prev_state.parent;
         const old_prev = c_prev_state.prev_sibling;
@@ -735,8 +933,14 @@ pub const Dom = struct {
         const ref = self.get(ref_child) orelse return error.NotFoundError;
         if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
         if (ref.parent != parent_id) return error.NotFoundError;
+
+        if (c_prev_state.isDocumentFragment()) {
+            return self.transferFragmentChildrenBefore(parent_id, new_child, ref_child);
+        }
+        if (c_prev_state.kind == .document) return error.HierarchyRequestError;
         if (self.isAncestor(new_child, parent_id)) return error.HierarchyRequestError;
         if (new_child == ref_child) return;
+        try self.validateInsertChildDepth(parent_id, new_child);
 
         const old_parent = c_prev_state.parent;
         const old_prev = c_prev_state.prev_sibling;
@@ -769,6 +973,108 @@ pub const Dom = struct {
         try self.notifyChildList(parent_id, &added_arr, &.{}, prev, ref_child);
     }
 
+    pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child: NodeId) DomError!NodeId {
+        const p = self.get(parent_id) orelse return error.InvalidNode;
+        const nc = self.get(new_child) orelse return error.InvalidNode;
+        const oc = self.get(old_child) orelse return error.NotFoundError;
+        if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
+        if (oc.parent != parent_id) return error.NotFoundError;
+        if (new_child == old_child) return old_child;
+
+        const prev_sib = oc.prev_sibling;
+        const next_sib = oc.next_sibling;
+
+        if (nc.isDocumentFragment()) {
+            try self.validateFragmentTransfer(parent_id, new_child);
+
+            var moved: std.ArrayList(NodeId) = .empty;
+            defer moved.deinit(self.allocator);
+            try self.collectDirectChildren(new_child, &moved);
+
+            // Detach old_child first.
+            self.detach(old_child);
+
+            if (moved.items.len > 0) {
+                const frag_mut = self.getMut(new_child).?;
+                frag_mut.first_child = none;
+                frag_mut.last_child = none;
+
+                const first_moved = moved.items[0];
+                const last_moved = moved.items[moved.items.len - 1];
+                for (moved.items, 0..) |mid, idx| {
+                    const mn = self.getMut(mid).?;
+                    mn.parent = parent_id;
+                    mn.prev_sibling = if (idx == 0) prev_sib else moved.items[idx - 1];
+                    mn.next_sibling = if (idx + 1 < moved.items.len) moved.items[idx + 1] else next_sib;
+                }
+                if (prev_sib != none) {
+                    self.getMut(prev_sib).?.next_sibling = first_moved;
+                } else {
+                    self.getMut(parent_id).?.first_child = first_moved;
+                }
+                if (next_sib != none) {
+                    self.getMut(next_sib).?.prev_sibling = last_moved;
+                } else {
+                    self.getMut(parent_id).?.last_child = last_moved;
+                }
+            }
+
+            self.revalidateFocus();
+            self.markDirty();
+
+            if (moved.items.len > 0) {
+                try self.notifyChildList(new_child, &.{}, moved.items, none, none);
+            }
+            const removed_arr = [_]NodeId{old_child};
+            try self.notifyChildList(parent_id, moved.items, &removed_arr, prev_sib, next_sib);
+            return old_child;
+        }
+
+        if (nc.kind == .document) return error.HierarchyRequestError;
+        if (self.isAncestor(new_child, parent_id)) return error.HierarchyRequestError;
+        try self.validateInsertChildDepth(parent_id, new_child);
+
+        const old_nc_parent = nc.parent;
+        const old_nc_prev = nc.prev_sibling;
+        const old_nc_next = nc.next_sibling;
+
+        // If new_child was adjacent to old_child, recompute insertion anchors after detaching new_child.
+        self.detach(new_child);
+        if (old_nc_parent != none) {
+            const removed_nc = [_]NodeId{new_child};
+            try self.notifyChildList(old_nc_parent, &.{}, &removed_nc, old_nc_prev, old_nc_next);
+        }
+
+        const oc_after = self.get(old_child).?;
+        const anchor_prev = oc_after.prev_sibling;
+        const anchor_next = oc_after.next_sibling;
+        self.detach(old_child);
+
+        const new_mut = self.getMut(new_child).?;
+        new_mut.parent = parent_id;
+        new_mut.prev_sibling = anchor_prev;
+        new_mut.next_sibling = anchor_next;
+
+        if (anchor_prev != none) {
+            self.getMut(anchor_prev).?.next_sibling = new_child;
+        } else {
+            self.getMut(parent_id).?.first_child = new_child;
+        }
+        if (anchor_next != none) {
+            self.getMut(anchor_next).?.prev_sibling = new_child;
+        } else {
+            self.getMut(parent_id).?.last_child = new_child;
+        }
+
+        self.revalidateFocus();
+        self.markDirty();
+
+        const added_arr = [_]NodeId{new_child};
+        const removed_arr = [_]NodeId{old_child};
+        try self.notifyChildList(parent_id, &added_arr, &removed_arr, anchor_prev, anchor_next);
+        return old_child;
+    }
+
     pub fn removeChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!NodeId {
         _ = self.get(parent_id) orelse return error.InvalidNode;
         const child = self.get(child_id) orelse return error.NotFoundError;
@@ -782,6 +1088,197 @@ pub const Dom = struct {
         const removed_arr = [_]NodeId{child_id};
         try self.notifyChildList(parent_id, &.{}, &removed_arr, old_prev, old_next);
         return child_id;
+    }
+
+    pub fn cloneNode(self: *Dom, node_id: NodeId, deep: bool) DomError!NodeId {
+        _ = self.get(node_id) orelse return error.InvalidNode;
+        const saved_len = self.nodes.items.len;
+        errdefer self.rollbackNodes(saved_len);
+
+        const cloned = try self.cloneNodeRec(node_id, deep, 0);
+        self.markDirty();
+        return cloned;
+    }
+
+    fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!NodeId {
+        if (depth > self.limits.max_depth) return error.NestingLimitExceeded;
+        const src_snapshot = self.get(src_id) orelse return error.InvalidNode;
+        const kind = src_snapshot.kind;
+        const is_frag = src_snapshot.is_document_fragment;
+        const attr_count = src_snapshot.attrs.items.len;
+
+        var cloned = Node{
+            .kind = kind,
+            .is_document_fragment = is_frag,
+        };
+        var transferred = false;
+        errdefer if (!transferred) cloned.deinit(self.allocator);
+
+        if (src_snapshot.tag.len > 0) {
+            cloned.tag = try self.allocator.dupe(u8, src_snapshot.tag);
+        }
+        if (src_snapshot.namespace.len > 0) {
+            cloned.namespace = try self.allocator.dupe(u8, src_snapshot.namespace);
+        }
+        if (src_snapshot.text.len > 0) {
+            cloned.text = try self.allocator.dupe(u8, src_snapshot.text);
+        }
+        if (src_snapshot.form_state.value) |fv| {
+            cloned.form_state.value = try self.allocator.dupe(u8, fv);
+        }
+        cloned.form_state.checked = src_snapshot.form_state.checked;
+        cloned.form_state.selected_index = src_snapshot.form_state.selected_index;
+        cloned.form_state.disabled = src_snapshot.form_state.disabled;
+
+        if (attr_count > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
+        try cloned.attrs.ensureTotalCapacity(self.allocator, attr_count);
+        for (self.nodes.items[src_id].attrs.items) |a| {
+            const an = try self.allocator.dupe(u8, a.name);
+            errdefer self.allocator.free(an);
+            const av = try self.allocator.dupe(u8, a.value);
+            errdefer self.allocator.free(av);
+            try cloned.attrs.append(self.allocator, .{ .name = an, .value = av });
+        }
+
+        const new_id = try self.allocNode(cloned);
+        transferred = true;
+
+        if (deep) {
+            var child = self.nodes.items[src_id].first_child;
+            while (child != none) {
+                const next_child = self.nodes.items[child].next_sibling;
+                const child_clone = try self.cloneNodeRec(child, true, depth + 1);
+                // Link child directly into detached clone without emitting live observer noise.
+                const p_mut = self.getMut(new_id).?;
+                const last = p_mut.last_child;
+                if (last != none) {
+                    self.getMut(last).?.next_sibling = child_clone;
+                } else {
+                    p_mut.first_child = child_clone;
+                }
+                p_mut.last_child = child_clone;
+                const c_mut = self.getMut(child_clone).?;
+                c_mut.parent = new_id;
+                c_mut.prev_sibling = last;
+                c_mut.next_sibling = none;
+
+                child = next_child;
+            }
+        }
+        return new_id;
+    }
+
+    pub fn insertAdjacentElement(
+        self: *Dom,
+        target_id: NodeId,
+        position: InsertPosition,
+        element_id: NodeId,
+    ) DomError!NodeId {
+        const target = self.get(target_id) orelse return error.InvalidNode;
+        if (target.kind != .element) return error.InvalidNode;
+        const elem = self.get(element_id) orelse return error.InvalidNode;
+        if (elem.kind != .element) return error.InvalidNode;
+
+        switch (position) {
+            .beforebegin => {
+                const parent_id = target.parent;
+                if (parent_id == none) return error.HierarchyRequestError;
+                const parent = self.get(parent_id) orelse return error.HierarchyRequestError;
+                if (parent.kind == .document and !parent.is_document_fragment) return error.HierarchyRequestError;
+                try self.insertBefore(parent_id, element_id, target_id);
+            },
+            .afterbegin => {
+                try self.insertBefore(target_id, element_id, target.first_child);
+            },
+            .beforeend => {
+                try self.appendChild(target_id, element_id);
+            },
+            .afterend => {
+                const parent_id = target.parent;
+                if (parent_id == none) return error.HierarchyRequestError;
+                const parent = self.get(parent_id) orelse return error.HierarchyRequestError;
+                if (parent.kind == .document and !parent.is_document_fragment) return error.HierarchyRequestError;
+                try self.insertBefore(parent_id, element_id, target.next_sibling);
+            },
+        }
+        return element_id;
+    }
+
+    pub fn insertAdjacentHTML(
+        self: *Dom,
+        target_id: NodeId,
+        position: InsertPosition,
+        html_fragment: []const u8,
+    ) !void {
+        const target = self.get(target_id) orelse return error.InvalidNode;
+        if (target.kind != .element) return error.InvalidNode;
+
+        const dest_parent: NodeId = switch (position) {
+            .beforebegin, .afterend => blk: {
+                const pid = target.parent;
+                if (pid == none) return error.HierarchyRequestError;
+                const p = self.get(pid) orelse return error.HierarchyRequestError;
+                if (p.kind == .document and !p.is_document_fragment) return error.HierarchyRequestError;
+                break :blk pid;
+            },
+            .afterbegin, .beforeend => target_id,
+        };
+        const ref_child: NodeId = switch (position) {
+            .beforebegin => target_id,
+            .afterbegin => target.first_child,
+            .beforeend => none,
+            .afterend => target.next_sibling,
+        };
+
+        var parsed = try html_v2.parse(self.allocator, html_fragment, self.limits.htmlLimits());
+        defer parsed.deinit();
+
+        const src_container = if (parsed.body_id != html_v2.tree.none) parsed.body_id else parsed.root;
+        const saved_len = self.nodes.items.len;
+        errdefer self.rollbackNodes(saved_len);
+
+        var imported: std.ArrayList(NodeId) = .empty;
+        defer imported.deinit(self.allocator);
+
+        var child = parsed.get(src_container).first_child;
+        while (child != html_v2.tree.none) {
+            const c_new = try self.importSubtreeDetached(&parsed, child, 0);
+            try self.validateInsertChildDepth(dest_parent, c_new);
+            try imported.append(self.allocator, c_new);
+            child = parsed.get(child).next_sibling;
+        }
+        if (imported.items.len == 0) return;
+
+        // Splice imported nodes atomically before ref_child in dest_parent.
+        const prev_sib: NodeId = if (ref_child != none)
+            self.get(ref_child).?.prev_sibling
+        else
+            self.get(dest_parent).?.last_child;
+
+        const first_imp = imported.items[0];
+        const last_imp = imported.items[imported.items.len - 1];
+
+        for (imported.items, 0..) |nid, idx| {
+            const mn = self.getMut(nid).?;
+            mn.parent = dest_parent;
+            mn.prev_sibling = if (idx == 0) prev_sib else imported.items[idx - 1];
+            mn.next_sibling = if (idx + 1 < imported.items.len) imported.items[idx + 1] else ref_child;
+        }
+
+        if (prev_sib != none) {
+            self.getMut(prev_sib).?.next_sibling = first_imp;
+        } else {
+            self.getMut(dest_parent).?.first_child = first_imp;
+        }
+        if (ref_child != none) {
+            self.getMut(ref_child).?.prev_sibling = last_imp;
+        } else {
+            self.getMut(dest_parent).?.last_child = last_imp;
+        }
+
+        self.revalidateFocus();
+        self.markDirty();
+        try self.notifyChildList(dest_parent, imported.items, &.{}, prev_sib, ref_child);
     }
 
     pub fn getAttribute(self: *const Dom, id: NodeId, name: []const u8) ?[]const u8 {
@@ -855,6 +1352,15 @@ pub const Dom = struct {
         return false;
     }
 
+    fn validateClassToken(token: []const u8) DomError!void {
+        if (token.len == 0) return error.SyntaxError;
+        for (token) |c| {
+            if (c == ' ' or c == '\t' or c == '\n' or c == '\r' or c == '\x0c') {
+                return error.InvalidCharacterError;
+            }
+        }
+    }
+
     pub fn classListContains(self: *const Dom, id: NodeId, class_name: []const u8) bool {
         if (class_name.len == 0) return false;
         const raw = self.getAttribute(id, "class") orelse return false;
@@ -866,7 +1372,7 @@ pub const Dom = struct {
     }
 
     pub fn classListAdd(self: *Dom, id: NodeId, class_name: []const u8) DomError!bool {
-        if (class_name.len == 0) return false;
+        try validateClassToken(class_name);
         if (self.classListContains(id, class_name)) return false;
         const cur = self.getAttribute(id, "class") orelse "";
         const trimmed = std.mem.trim(u8, cur, " \t\n\r\x0c");
@@ -881,7 +1387,7 @@ pub const Dom = struct {
     }
 
     pub fn classListRemove(self: *Dom, id: NodeId, class_name: []const u8) DomError!bool {
-        if (class_name.len == 0) return false;
+        try validateClassToken(class_name);
         const cur = self.getAttribute(id, "class") orelse return false;
         var out: std.ArrayList(u8) = .empty;
         defer out.deinit(self.allocator);
@@ -902,11 +1408,70 @@ pub const Dom = struct {
     }
 
     pub fn classListToggle(self: *Dom, id: NodeId, class_name: []const u8) DomError!bool {
-        if (self.classListContains(id, class_name)) {
+        return self.classListToggleForce(id, class_name, null);
+    }
+
+    pub fn classListToggleForce(self: *Dom, id: NodeId, class_name: []const u8, force: ?bool) DomError!bool {
+        try validateClassToken(class_name);
+        const present = self.classListContains(id, class_name);
+        if (force) |f| {
+            if (f) {
+                if (!present) _ = try self.classListAdd(id, class_name);
+                return true;
+            } else {
+                if (present) _ = try self.classListRemove(id, class_name);
+                return false;
+            }
+        }
+        if (present) {
             _ = try self.classListRemove(id, class_name);
             return false;
         }
         _ = try self.classListAdd(id, class_name);
+        return true;
+    }
+
+    pub fn classListReplace(self: *Dom, id: NodeId, old_token: []const u8, new_token: []const u8) DomError!bool {
+        try validateClassToken(old_token);
+        try validateClassToken(new_token);
+        const cur = self.getAttribute(id, "class") orelse return false;
+
+        var tokens: std.ArrayList([]const u8) = .empty;
+        defer tokens.deinit(self.allocator);
+
+        var found = false;
+        var it = std.mem.tokenizeAny(u8, cur, " \t\n\r\x0c");
+        while (it.next()) |tok| {
+            if (std.mem.eql(u8, tok, old_token)) {
+                found = true;
+                var already = false;
+                for (tokens.items) |ex| {
+                    if (std.mem.eql(u8, ex, new_token)) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (!already) try tokens.append(self.allocator, new_token);
+            } else {
+                var already = false;
+                for (tokens.items) |ex| {
+                    if (std.mem.eql(u8, ex, tok)) {
+                        already = true;
+                        break;
+                    }
+                }
+                if (!already) try tokens.append(self.allocator, tok);
+            }
+        }
+        if (!found) return false;
+
+        var out: std.ArrayList(u8) = .empty;
+        defer out.deinit(self.allocator);
+        for (tokens.items, 0..) |tok, idx| {
+            if (idx > 0) try out.append(self.allocator, ' ');
+            try out.appendSlice(self.allocator, tok);
+        }
+        try self.setAttribute(id, "class", out.items);
         return true;
     }
 
@@ -939,7 +1504,7 @@ pub const Dom = struct {
 
     pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
         const n = self.get(id) orelse return error.InvalidNode;
-        if (n.kind == .text) {
+        if (n.kind == .text or n.kind == .comment) {
             const dup: []u8 = if (text.len > 0) try self.allocator.dupe(u8, text) else &.{};
             const nm = self.getMut(id).?;
             const old_text = nm.text;
@@ -1100,7 +1665,7 @@ pub const Dom = struct {
         }
     }
 
-    fn importSubtree(self: *Dom, parsed: *const html_v2.Document, src_id: html_v2.tree.NodeId, depth: usize) !NodeId {
+    fn importSubtreeDetached(self: *Dom, parsed: *const html_v2.Document, src_id: html_v2.tree.NodeId, depth: usize) !NodeId {
         if (depth > self.limits.max_depth) return error.HierarchyRequestError;
         const src = parsed.get(src_id);
 
@@ -1113,7 +1678,8 @@ pub const Dom = struct {
                 .comment => .comment,
             },
         };
-        errdefer n.deinit(self.allocator);
+        var transferred = false;
+        errdefer if (!transferred) n.deinit(self.allocator);
 
         if (src.tag.len > 0) n.tag = try self.allocator.dupe(u8, src.tag);
         if (src.text.len > 0) n.text = try self.allocator.dupe(u8, src.text);
@@ -1127,6 +1693,59 @@ pub const Dom = struct {
         }
 
         const new_id = try self.allocNode(n);
+        transferred = true;
+
+        var child = src.first_child;
+        while (child != html_v2.tree.none) {
+            const c_new = try self.importSubtreeDetached(parsed, child, depth + 1);
+            const p_mut = self.getMut(new_id).?;
+            const last = p_mut.last_child;
+            if (last != none) {
+                self.getMut(last).?.next_sibling = c_new;
+            } else {
+                p_mut.first_child = c_new;
+            }
+            p_mut.last_child = c_new;
+            const c_mut = self.getMut(c_new).?;
+            c_mut.parent = new_id;
+            c_mut.prev_sibling = last;
+            c_mut.next_sibling = none;
+
+            child = parsed.get(child).next_sibling;
+        }
+        return new_id;
+    }
+
+    fn importSubtree(self: *Dom, parsed: *const html_v2.Document, src_id: html_v2.tree.NodeId, depth: usize) !NodeId {
+        if (depth > self.limits.max_depth) return error.HierarchyRequestError;
+        const src = parsed.get(src_id);
+
+        var n = Node{
+            .kind = switch (src.kind) {
+                .document => .document,
+                .doctype => .doctype,
+                .element => .element,
+                .text => .text,
+                .comment => .comment,
+            },
+        };
+        var transferred = false;
+        errdefer if (!transferred) n.deinit(self.allocator);
+
+        if (src.tag.len > 0) n.tag = try self.allocator.dupe(u8, src.tag);
+        if (src.text.len > 0) n.text = try self.allocator.dupe(u8, src.text);
+        if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
+        for (src.attrs) |sa| {
+            const an = try self.allocator.dupe(u8, sa.name);
+            errdefer self.allocator.free(an);
+            const av = try self.allocator.dupe(u8, sa.value);
+            errdefer self.allocator.free(av);
+            try n.attrs.append(self.allocator, .{ .name = an, .value = av });
+        }
+
+        const new_id = try self.allocNode(n);
+        transferred = true;
+
         var child = src.first_child;
         while (child != html_v2.tree.none) {
             const c_new = try self.importSubtree(parsed, child, depth + 1);
@@ -1215,53 +1834,105 @@ pub const Dom = struct {
         }
     }
 
-    pub fn querySelector(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) !?NodeId {
-        const all = try self.querySelectorAll(allocator, selector_list);
-        defer allocator.free(all);
-        return if (all.len > 0) all[0] else null;
-    }
-
-    pub fn querySelectorAll(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) ![]NodeId {
-        var arena = std.heap.ArenaAllocator.init(allocator);
-        defer arena.deinit();
-        const aa = arena.allocator();
+    fn parseSelectorList(
+        self: *const Dom,
+        aa: std.mem.Allocator,
+        selector_list: []const u8,
+    ) ![]css_v2.ComplexSelector {
+        const trimmed_all = std.mem.trim(u8, selector_list, " \t\n\r\x0c");
+        if (trimmed_all.len == 0) return error.InvalidSelector;
 
         var selectors: std.ArrayList(css_v2.ComplexSelector) = .empty;
         var start: usize = 0;
         var paren_depth: usize = 0;
         var bracket_depth: usize = 0;
+        var quote: u8 = 0;
+        var escaped = false;
+
         for (selector_list, 0..) |c, idx| {
-            if (c == '(') paren_depth += 1 else if (c == ')' and paren_depth > 0) paren_depth -= 1 else if (c == '[') bracket_depth += 1 else if (c == ']' and bracket_depth > 0) bracket_depth -= 1 else if (c == ',' and paren_depth == 0 and bracket_depth == 0) {
-                const seg = selector_list[start..idx];
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (c == '\\') {
+                escaped = true;
+                continue;
+            }
+            if (quote != 0) {
+                if (c == quote) quote = 0;
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                paren_depth += 1;
+            } else if (c == ')') {
+                if (paren_depth == 0) return error.InvalidSelector;
+                paren_depth -= 1;
+            } else if (c == '[') {
+                bracket_depth += 1;
+            } else if (c == ']') {
+                if (bracket_depth == 0) return error.InvalidSelector;
+                bracket_depth -= 1;
+            } else if (c == ',' and paren_depth == 0 and bracket_depth == 0) {
+                const seg = std.mem.trim(u8, selector_list[start..idx], " \t\n\r\x0c");
+                if (seg.len == 0) return error.InvalidSelector;
                 const parsed = try css_v2.selector.parseSelector(aa, seg, self.limits.max_not_depth);
                 try selectors.append(aa, parsed);
                 start = idx + 1;
             }
         }
-        const last_seg = selector_list[start..];
+        if (quote != 0 or paren_depth != 0 or bracket_depth != 0 or escaped) {
+            return error.InvalidSelector;
+        }
+        const last_seg = std.mem.trim(u8, selector_list[start..], " \t\n\r\x0c");
+        if (last_seg.len == 0) return error.InvalidSelector;
         const last_parsed = try css_v2.selector.parseSelector(aa, last_seg, self.limits.max_not_depth);
         try selectors.append(aa, last_parsed);
+        return selectors.toOwnedSlice(aa);
+    }
 
-        // Collect all live elements in document order.
+    const SelectorSnapshot = struct {
+        elem_node_ids: []NodeId,
+        node_to_elem: []?usize,
+        css_elems: []css_v2.Element,
+    };
+
+    fn rootOfTree(self: *const Dom, start_id: NodeId) NodeId {
+        var cur = start_id;
+        var steps: usize = 0;
+        while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {
+            const n = self.get(cur) orelse break;
+            if (n.parent == none) return cur;
+            cur = n.parent;
+        }
+        return cur;
+    }
+
+    fn buildSelectorSnapshot(
+        self: *const Dom,
+        aa: std.mem.Allocator,
+        tree_root: NodeId,
+    ) !SelectorSnapshot {
         var elem_node_ids: std.ArrayList(NodeId) = .empty;
         const node_to_elem = try aa.alloc(?usize, self.nodes.items.len);
         @memset(node_to_elem, null);
 
-        if (self.root != none) {
-            try self.collectLiveElements(self.root, aa, &elem_node_ids, node_to_elem, 0);
+        if (tree_root != none) {
+            try self.collectLiveElements(tree_root, aa, &elem_node_ids, node_to_elem, 0);
         }
 
         const css_elems = try aa.alloc(css_v2.Element, elem_node_ids.items.len);
         for (elem_node_ids.items, 0..) |nid, eidx| {
             const node = &self.nodes.items[nid];
 
-            // Build attributes slice
             const attrs = try aa.alloc(css_v2.Attribute, node.attrs.items.len);
             for (node.attrs.items, 0..) |a, ai| {
                 attrs[ai] = .{ .name = a.name, .value = a.value };
             }
 
-            // Build class list slice
             var cls_list: std.ArrayList([]const u8) = .empty;
             if (self.getAttribute(nid, "class")) |raw_cls| {
                 var cit = std.mem.tokenizeAny(u8, raw_cls, " \t\n\r\x0c");
@@ -1275,7 +1946,6 @@ pub const Dom = struct {
             else
                 null;
 
-            // Find previous/next element siblings (skipping text/comment nodes).
             var prev_eidx: ?usize = null;
             var ps = node.prev_sibling;
             while (ps != none) {
@@ -1316,13 +1986,126 @@ pub const Dom = struct {
             };
         }
 
+        return .{
+            .elem_node_ids = try elem_node_ids.toOwnedSlice(aa),
+            .node_to_elem = node_to_elem,
+            .css_elems = css_elems,
+        };
+    }
+
+    pub fn matches(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !bool {
+        const node = self.get(element_id) orelse return error.InvalidNode;
+        if (node.kind != .element) return false;
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const aa = arena.allocator();
+
+        const selectors = try self.parseSelectorList(aa, selector_list);
+        const tree_root = self.rootOfTree(element_id);
+        const snap = try self.buildSelectorSnapshot(aa, tree_root);
+        const eidx = snap.node_to_elem[element_id] orelse return false;
+
+        for (selectors) |sel| {
+            if (css_v2.selector.matches(sel, snap.css_elems, eidx)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    pub fn closest(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !?NodeId {
+        const node = self.get(element_id) orelse return error.InvalidNode;
+        if (node.kind != .element) return null;
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const aa = arena.allocator();
+
+        const selectors = try self.parseSelectorList(aa, selector_list);
+        const tree_root = self.rootOfTree(element_id);
+        const snap = try self.buildSelectorSnapshot(aa, tree_root);
+
+        var cur: NodeId = element_id;
+        var steps: usize = 0;
+        while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {
+            const cn = self.get(cur) orelse break;
+            if (cn.kind == .element) {
+                if (snap.node_to_elem[cur]) |eidx| {
+                    for (selectors) |sel| {
+                        if (css_v2.selector.matches(sel, snap.css_elems, eidx)) {
+                            return cur;
+                        }
+                    }
+                }
+            }
+            cur = cn.parent;
+        }
+        return null;
+    }
+
+    pub fn querySelector(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) !?NodeId {
+        const all = try self.querySelectorAll(allocator, selector_list);
+        defer allocator.free(all);
+        return if (all.len > 0) all[0] else null;
+    }
+
+    pub fn querySelectorAll(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) ![]NodeId {
+        if (self.root == none) {
+            var arena = std.heap.ArenaAllocator.init(allocator);
+            defer arena.deinit();
+            _ = try self.parseSelectorList(arena.allocator(), selector_list);
+            return try allocator.alloc(NodeId, 0);
+        }
+        return self.querySelectorAllIn(allocator, self.root, selector_list);
+    }
+
+    pub fn querySelectorIn(
+        self: *const Dom,
+        allocator: std.mem.Allocator,
+        scope_id: NodeId,
+        selector_list: []const u8,
+    ) !?NodeId {
+        const all = try self.querySelectorAllIn(allocator, scope_id, selector_list);
+        defer allocator.free(all);
+        return if (all.len > 0) all[0] else null;
+    }
+
+    pub fn querySelectorAllIn(
+        self: *const Dom,
+        allocator: std.mem.Allocator,
+        scope_id: NodeId,
+        selector_list: []const u8,
+    ) ![]NodeId {
+        const scope_node = self.get(scope_id) orelse return error.InvalidNode;
+        if (scope_node.kind != .element and scope_node.kind != .document) {
+            return error.InvalidNode;
+        }
+
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const aa = arena.allocator();
+
+        const selectors = try self.parseSelectorList(aa, selector_list);
+        const tree_root = self.rootOfTree(scope_id);
+        const snap = try self.buildSelectorSnapshot(aa, tree_root);
+
+        // Collect candidate descendant element IDs inside scope_id (excluding scope_id itself).
+        var candidates: std.ArrayList(NodeId) = .empty;
+        var child = scope_node.first_child;
+        while (child != none) {
+            try self.collectSubtreeElementIds(child, aa, &candidates, 0);
+            child = self.nodes.items[child].next_sibling;
+        }
+
         var results: std.ArrayList(NodeId) = .empty;
         errdefer results.deinit(allocator);
 
-        for (elem_node_ids.items, 0..) |nid, eidx| {
+        for (candidates.items) |nid| {
             if (results.items.len >= self.limits.max_selector_results) break;
-            for (selectors.items) |sel| {
-                if (css_v2.selector.matches(sel, css_elems, eidx)) {
+            const eidx = snap.node_to_elem[nid] orelse continue;
+            for (selectors) |sel| {
+                if (css_v2.selector.matches(sel, snap.css_elems, eidx)) {
                     try results.append(allocator, nid);
                     break;
                 }
@@ -1330,6 +2113,25 @@ pub const Dom = struct {
         }
 
         return results.toOwnedSlice(allocator);
+    }
+
+    fn collectSubtreeElementIds(
+        self: *const Dom,
+        cur: NodeId,
+        aa: std.mem.Allocator,
+        out_ids: *std.ArrayList(NodeId),
+        depth: usize,
+    ) !void {
+        if (depth > self.limits.max_depth) return;
+        const n = self.get(cur) orelse return;
+        if (n.kind == .element) {
+            try out_ids.append(aa, cur);
+        }
+        var child = n.first_child;
+        while (child != none) {
+            try self.collectSubtreeElementIds(child, aa, out_ids, depth + 1);
+            child = self.nodes.items[child].next_sibling;
+        }
     }
 
     fn collectLiveElements(

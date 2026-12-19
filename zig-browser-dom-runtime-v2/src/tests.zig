@@ -705,3 +705,380 @@ test "FailingAllocator OOM sweep for MutationObserver and focus/tabindex" {
         }
     }.run, .{});
 }
+
+test "DocumentFragment: creation, atomic transfer via appendChild/insertBefore/replaceChild, and observer records" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<html><body><ul id=\"list\"><li id=\"first\">A</li><li id=\"last\">Z</li></ul></body></html>", .{});
+    defer doc.deinit();
+
+    const list = doc.getElementById("list").?;
+    const first = doc.getElementById("first").?;
+    const last = doc.getElementById("last").?;
+
+    const frag = try doc.createDocumentFragment();
+    try std.testing.expect(doc.isDocumentFragment(frag));
+    try std.testing.expectEqual(@as(u16, 11), doc.get(frag).?.nodeType());
+    try std.testing.expectEqual(rt.ExtendedNodeKind.document_fragment, doc.get(frag).?.extendedKind());
+
+    const item1 = try doc.createElement("li");
+    try doc.setTextContent(item1, "B");
+    const item2 = try doc.createElement("li");
+    try doc.setTextContent(item2, "C");
+    const note = try doc.createComment("mid");
+    try std.testing.expectEqual(@as(u16, 8), doc.get(note).?.nodeType());
+
+    try doc.appendChild(frag, item1);
+    try doc.appendChild(frag, note);
+    try doc.appendChild(frag, item2);
+
+    const RecStats = struct {
+        added_total: usize = 0,
+        removed_total: usize = 0,
+        records_seen: usize = 0,
+        fn onMut(ctx: ?*anyopaque, recs: []const rt.MutationRecord, _: *rt.MutationObserver) void {
+            const s: *@This() = @ptrCast(@alignCast(ctx.?));
+            for (recs) |r| {
+                s.records_seen += 1;
+                s.added_total += r.added_nodes.len;
+                s.removed_total += r.removed_nodes.len;
+            }
+        }
+    };
+    var stats = RecStats{};
+    var obs = rt.MutationObserver.init(std.testing.allocator, RecStats.onMut, &stats);
+    defer obs.deinit();
+    try obs.observe(&doc, list, .{ .child_list = true });
+
+    const gen_before = doc.generation;
+    try doc.insertBefore(list, frag, last);
+    try std.testing.expectEqual(gen_before + 1, doc.generation);
+    // Fragment is emptied after transfer.
+    try std.testing.expectEqual(rt.none, doc.get(frag).?.first_child);
+    try std.testing.expectEqual(rt.none, doc.get(frag).?.last_child);
+
+    const html_after = try doc.getInnerHTML(std.testing.allocator, list);
+    defer std.testing.allocator.free(html_after);
+    try std.testing.expectEqualStrings("<li id=\"first\">A</li><li>B</li><!--mid--><li>C</li><li id=\"last\">Z</li>", html_after);
+
+    _ = doc.deliverMutationRecords();
+    try std.testing.expectEqual(@as(usize, 1), stats.records_seen);
+    try std.testing.expectEqual(@as(usize, 3), stats.added_total);
+
+    // replaceChild with DocumentFragment replaces `first` with two items atomically.
+    const rep_frag = try doc.createDocumentFragment();
+    const r1 = try doc.createElement("li");
+    try doc.setTextContent(r1, "X");
+    const r2 = try doc.createElement("li");
+    try doc.setTextContent(r2, "Y");
+    try doc.appendChild(rep_frag, r1);
+    try doc.appendChild(rep_frag, r2);
+
+    const replaced = try doc.replaceChild(list, rep_frag, first);
+    try std.testing.expectEqual(first, replaced);
+    try std.testing.expectEqual(rt.none, doc.get(first).?.parent);
+    try std.testing.expectEqual(rt.none, doc.get(rep_frag).?.first_child);
+
+    const html_rep = try doc.getInnerHTML(std.testing.allocator, list);
+    defer std.testing.allocator.free(html_rep);
+    try std.testing.expectEqualStrings("<li>X</li><li>Y</li><li>B</li><!--mid--><li>C</li><li id=\"last\">Z</li>", html_rep);
+
+    // Appending an empty fragment is a clean no-op.
+    const gen_empty = doc.generation;
+    try doc.appendChild(list, rep_frag);
+    try std.testing.expectEqual(gen_empty, doc.generation);
+
+    // Cycle & document-child rejection.
+    try std.testing.expectError(error.HierarchyRequestError, doc.appendChild(list, doc.root));
+    try std.testing.expectError(error.HierarchyRequestError, doc.appendChild(frag, frag));
+}
+
+test "Selector & traversal ergonomics: matches, closest, scoped querySelectorIn/AllIn, quoted commas" {
+    const html =
+        \\<html><body>
+        \\  <section id="s1" class="card featured" data-tags="a,b">
+        \\    <ul class="items">
+        \\      <li id="l1" class="row">One</li>
+        \\      <li id="l2" class="row active">Two</li>
+        \\      <li id="l3" class="row">Three</li>
+        \\    </ul>
+        \\  </section>
+        \\  <section id="s2" class="card">
+        \\    <ul class="items">
+        \\      <li id="l4" class="row">Four</li>
+        \\    </ul>
+        \\  </section>
+        \\</body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const s1 = doc.getElementById("s1").?;
+    const s2 = doc.getElementById("s2").?;
+    const l1 = doc.getElementById("l1").?;
+    const l2 = doc.getElementById("l2").?;
+    const l3 = doc.getElementById("l3").?;
+    const l4 = doc.getElementById("l4").?;
+
+    // matches() with compound, attribute with quoted comma, :not(), :nth-child()
+    try std.testing.expect(try doc.matches(std.testing.allocator, s1, "section.card[data-tags=\"a,b\"]"));
+    try std.testing.expect(!(try doc.matches(std.testing.allocator, s2, "section.card[data-tags=\"a,b\"]")));
+    try std.testing.expect(try doc.matches(std.testing.allocator, l2, "ul.items > li.row.active:nth-child(2)"));
+    try std.testing.expect(try doc.matches(std.testing.allocator, l1, "li:first-child:not(.active)"));
+    try std.testing.expect(try doc.matches(std.testing.allocator, l3, "li:last-child"));
+
+    // closest() walks self -> ancestors
+    try std.testing.expectEqual(@as(?rt.NodeId, l2), try doc.closest(std.testing.allocator, l2, "li.active"));
+    try std.testing.expectEqual(@as(?rt.NodeId, s1), try doc.closest(std.testing.allocator, l2, "section.featured"));
+    try std.testing.expectEqual(@as(?rt.NodeId, null), try doc.closest(std.testing.allocator, l4, "section.featured"));
+
+    // Scoped querySelectorIn / querySelectorAllIn on Element
+    const s1_rows = try doc.querySelectorAllIn(std.testing.allocator, s1, "li.row");
+    defer std.testing.allocator.free(s1_rows);
+    try std.testing.expectEqual(@as(usize, 3), s1_rows.len);
+    try std.testing.expectEqual(l1, s1_rows[0]);
+    try std.testing.expectEqual(@as(?rt.NodeId, l4), try doc.querySelectorIn(std.testing.allocator, s2, "li.row"));
+
+    // Scoped querySelectorAllIn on DocumentFragment
+    const frag = try doc.createDocumentFragment();
+    const fp = try doc.createElement("p");
+    try doc.setAttribute(fp, "class", "note");
+    const fspan = try doc.createElement("span");
+    try doc.setAttribute(fspan, "class", "hi");
+    try doc.appendChild(fp, fspan);
+    try doc.appendChild(frag, fp);
+
+    const frag_hits = try doc.querySelectorAllIn(std.testing.allocator, frag, "p.note > span.hi");
+    defer std.testing.allocator.free(frag_hits);
+    try std.testing.expectEqual(@as(usize, 1), frag_hits.len);
+    try std.testing.expectEqual(fspan, frag_hits[0]);
+
+    // Invalid selector syntax fails closed
+    try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, ""));
+    try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, "div, "));
+    try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, "div[data-x=\"unterminated]"));
+    try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, "div:not(.a"));
+}
+
+test "DOM manipulation ergonomics: cloneNode, insertAdjacentElement/HTML, and classList replace/toggleForce" {
+    const html = "<html><body><div id=\"wrap\"><p id=\"mid\" class=\"a b a\">Hello</p></div></body></html>";
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const wrap = doc.getElementById("wrap").?;
+    const mid = doc.getElementById("mid").?;
+
+    // cloneNode shallow vs deep
+    const shallow = try doc.cloneNode(mid, false);
+    try std.testing.expectEqual(rt.none, doc.get(shallow).?.first_child);
+    try std.testing.expectEqualStrings("mid", doc.getAttribute(shallow, "id").?);
+
+    const deep = try doc.cloneNode(mid, true);
+    const deep_txt = try doc.getTextContent(std.testing.allocator, deep);
+    defer std.testing.allocator.free(deep_txt);
+    try std.testing.expectEqualStrings("Hello", deep_txt);
+
+    // insertAdjacentElement across all 4 positions
+    const bb = try doc.createElement("span");
+    try doc.setTextContent(bb, "BB");
+    const ab = try doc.createElement("i");
+    try doc.setTextContent(ab, "AB");
+    const be = try doc.createElement("b");
+    try doc.setTextContent(be, "BE");
+    const ae = try doc.createElement("em");
+    try doc.setTextContent(ae, "AE");
+
+    _ = try doc.insertAdjacentElement(mid, .beforebegin, bb);
+    _ = try doc.insertAdjacentElement(mid, .afterbegin, ab);
+    _ = try doc.insertAdjacentElement(mid, .beforeend, be);
+    _ = try doc.insertAdjacentElement(mid, .afterend, ae);
+
+    const wrap_html = try doc.getInnerHTML(std.testing.allocator, wrap);
+    defer std.testing.allocator.free(wrap_html);
+    try std.testing.expectEqualStrings(
+        "<span>BB</span><p id=\"mid\" class=\"a b a\"><i>AB</i>Hello<b>BE</b></p><em>AE</em>",
+        wrap_html,
+    );
+
+    // insertAdjacentHTML
+    try doc.insertAdjacentHTML(mid, rt.InsertPosition.parse("BeforeBegin").?, "<u>1</u>");
+    try doc.insertAdjacentHTML(mid, rt.InsertPosition.parse("AFTEREND").?, "<u>2</u>");
+    try std.testing.expectEqual(@as(?rt.InsertPosition, null), rt.InsertPosition.parse("invalid"));
+
+    const wrap_html2 = try doc.getInnerHTML(std.testing.allocator, wrap);
+    defer std.testing.allocator.free(wrap_html2);
+    try std.testing.expectEqualStrings(
+        "<span>BB</span><u>1</u><p id=\"mid\" class=\"a b a\"><i>AB</i>Hello<b>BE</b></p><u>2</u><em>AE</em>",
+        wrap_html2,
+    );
+
+    // Detached element rejects beforebegin/afterend
+    const detached = try doc.createElement("div");
+    try std.testing.expectError(error.HierarchyRequestError, doc.insertAdjacentHTML(detached, .beforebegin, "<b>x</b>"));
+    try std.testing.expectError(error.HierarchyRequestError, doc.insertAdjacentElement(detached, .afterend, shallow));
+
+    // classList replace (deduplicating), toggleForce, and whitespace/empty validation
+    const cl = doc.classList(mid);
+    try std.testing.expect(try cl.replace("a", "b"));
+    try std.testing.expectEqualStrings("b", doc.getAttribute(mid, "class").?);
+    try std.testing.expect(!(try cl.replace("missing", "c")));
+
+    try std.testing.expect(try cl.toggleForce("x", true));
+    try std.testing.expect(try cl.toggleForce("x", true));
+    try std.testing.expect(cl.contains("x"));
+    try std.testing.expect(!(try cl.toggleForce("x", false)));
+    try std.testing.expect(!cl.contains("x"));
+
+    try std.testing.expectError(error.SyntaxError, cl.add(""));
+    try std.testing.expectError(error.InvalidCharacterError, cl.add("bad class"));
+    try std.testing.expectError(error.InvalidCharacterError, cl.replace("b", "c\td"));
+}
+
+test "Event dispatch upgrades: passive listeners, stopImmediatePropagation, CustomEvent, re-entrancy & depth guard" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<html><body><div id=\"box\"><button id=\"btn\">OK</button></div></body></html>", .{});
+    defer doc.deinit();
+
+    var disp = rt.EventDispatcher.init(std.testing.allocator, 64);
+    defer disp.deinit();
+
+    const btn = doc.getElementById("btn").?;
+    const box = doc.getElementById("box").?;
+
+    // 1. Passive listener ignores preventDefault()
+    var passive_called = false;
+    const passive_id = try disp.addEventListener(btn, "wheel", struct {
+        fn cb(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const flag: *bool = @ptrCast(@alignCast(ctx.?));
+            flag.* = true;
+            ev.preventDefault();
+        }
+    }.cb, &passive_called, .{ .passive = true });
+
+    var wheel_ev = rt.Event{ .type_name = "wheel", .bubbles = true, .cancelable = true };
+    const wheel_ok = try disp.dispatch(&doc, btn, &wheel_ev);
+    try std.testing.expect(passive_called);
+    try std.testing.expect(wheel_ok);
+    try std.testing.expect(!wheel_ev.default_prevented);
+    try std.testing.expect(disp.removeEventListener(passive_id));
+
+    // 2. stopImmediatePropagation halts remaining listeners on same target & bubble
+    const Order = struct {
+        buf: [16]u8 = @splat(0),
+        len: usize = 0,
+        fn push(self: *@This(), c: u8) void {
+            self.buf[self.len] = c;
+            self.len += 1;
+        }
+    };
+    var ord = Order{};
+    const first_cb = struct {
+        fn cb(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const o: *Order = @ptrCast(@alignCast(ctx.?));
+            o.push('1');
+            ev.stopImmediatePropagation();
+        }
+    }.cb;
+    _ = try disp.addEventListener(btn, "tap", first_cb, &ord, .{});
+    _ = try disp.addEventListener(btn, "tap", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const o: *Order = @ptrCast(@alignCast(ctx.?));
+            o.push('2');
+        }
+    }.cb, &ord, .{});
+    _ = try disp.addEventListener(box, "tap", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const o: *Order = @ptrCast(@alignCast(ctx.?));
+            o.push('B');
+        }
+    }.cb, &ord, .{});
+
+    var tap_ev = rt.Event{ .type_name = "tap", .bubbles = true, .cancelable = true };
+    _ = try disp.dispatch(&doc, btn, &tap_ev);
+    try std.testing.expectEqualStrings("1", ord.buf[0..ord.len]);
+
+    // removeEventListenerByCallback removes first_cb; second dispatch now runs '2' and bubbles 'B'.
+    try std.testing.expect(disp.removeEventListenerByCallback(btn, "tap", first_cb, false));
+    ord.len = 0;
+    var tap_ev2 = rt.Event{ .type_name = "tap", .bubbles = true, .cancelable = true };
+    _ = try disp.dispatch(&doc, btn, &tap_ev2);
+    try std.testing.expectEqualStrings("2B", ord.buf[0..ord.len]);
+
+    // 3. Bounded CustomEvent payload
+    var big_buf: [rt.max_detail_bytes + 1]u8 = undefined;
+    @memset(&big_buf, 'x');
+    try std.testing.expectError(
+        error.DetailTooLarge,
+        rt.CustomEvent.initWithBytes(std.testing.allocator, "ping", &big_buf, true, true),
+    );
+
+    var ce = try rt.CustomEvent.initWithBytes(std.testing.allocator, "ping", "{\"ok\":true}", true, true);
+    defer ce.deinit();
+    var saw_payload = false;
+    _ = try disp.addEventListener(box, "ping", struct {
+        fn cb(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const ok: *bool = @ptrCast(@alignCast(ctx.?));
+            switch (ev.detail) {
+                .bytes => |b| ok.* = std.mem.eql(u8, b, "{\"ok\":true}"),
+                else => {},
+            }
+        }
+    }.cb, &saw_payload, .{});
+    _ = try disp.dispatchCustom(&doc, btn, &ce);
+    try std.testing.expect(saw_payload);
+
+    // 4. Re-entrant dispatch depth guard
+    const Reenter = struct {
+        disp: *rt.EventDispatcher,
+        target: rt.NodeId,
+        hits: usize = 0,
+        hit_limit: bool = false,
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, d: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            self.hits += 1;
+            var nested = rt.Event{ .type_name = "loop", .bubbles = false, .cancelable = false };
+            _ = self.disp.dispatch(d, self.target, &nested) catch |err| {
+                if (err == error.DispatchDepthExceeded) self.hit_limit = true;
+            };
+        }
+    };
+    var re = Reenter{ .disp = &disp, .target = btn };
+    _ = try disp.addEventListener(btn, "loop", Reenter.cb, &re, .{});
+    var loop_ev = rt.Event{ .type_name = "loop", .bubbles = false, .cancelable = false };
+    _ = try disp.dispatch(&doc, btn, &loop_ev);
+    try std.testing.expect(re.hit_limit);
+    try std.testing.expectEqual(@as(usize, rt.max_dispatch_depth), re.hits);
+}
+
+test "FailingAllocator OOM sweep for DocumentFragment, selectors, cloneNode, insertAdjacentHTML, and CustomEvent" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            var doc = try rt.Dom.loadHtml(allocator, "<html><body><div id=\"root\"><p id=\"p\" class=\"a\">hi</p></div></body></html>", .{});
+            defer doc.deinit();
+
+            const root_el = doc.getElementById("root").?;
+            const p_el = doc.getElementById("p").?;
+
+            const frag = try doc.createDocumentFragment();
+            const span = try doc.createElement("span");
+            try doc.setAttribute(span, "class", "x");
+            try doc.appendChild(frag, span);
+            try doc.appendChild(root_el, frag);
+
+            const cloned = try doc.cloneNode(p_el, true);
+            _ = try doc.insertAdjacentElement(p_el, .afterend, cloned);
+            try doc.insertAdjacentHTML(p_el, .beforebegin, "<b>ok</b>");
+
+            _ = try doc.classList(p_el).replace("a", "b");
+            _ = try doc.classList(p_el).toggleForce("c", true);
+
+            _ = try doc.matches(allocator, p_el, "div#root > p.b.c");
+            _ = try doc.closest(allocator, p_el, "div#root");
+            const scoped = try doc.querySelectorAllIn(allocator, root_el, "p, span.x");
+            defer allocator.free(scoped);
+
+            var disp = rt.EventDispatcher.init(allocator, 16);
+            defer disp.deinit();
+            var ce = try rt.CustomEvent.initWithBytes(allocator, "evt", "payload", true, true);
+            defer ce.deinit();
+            _ = try disp.dispatchCustom(&doc, p_el, &ce);
+        }
+    }.run, .{});
+}
