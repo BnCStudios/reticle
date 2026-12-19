@@ -33,7 +33,10 @@ pub fn build(b: *std.Build) void {
         "src/policy.zig",
         "src/decode.zig",
         "src/cookies.zig",
+        "src/url.zig",
+        "src/cache.zig",
         "src/client.zig",
+        "src/forms.zig",
         "src/root.zig",
     };
 

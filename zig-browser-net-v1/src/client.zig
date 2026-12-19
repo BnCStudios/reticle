@@ -3,6 +3,8 @@ const assert = std.debug.assert;
 const policy = @import("policy.zig");
 const decode = @import("decode.zig");
 const cookies = @import("cookies.zig");
+const url_mod = @import("url.zig");
+const cache_mod = @import("cache.zig");
 
 pub const max_url_bytes: usize = 1024;
 pub const max_host_bytes: usize = 256;
@@ -64,6 +66,34 @@ pub const ParsedUrl = struct {
 
     pub fn isIpv6Literal(self: *const ParsedUrl) bool {
         return std.mem.indexOfScalar(u8, self.host(), ':') != null;
+    }
+
+    pub fn formatOrigin(self: *const ParsedUrl, out: []u8) ![]const u8 {
+        var w: std.Io.Writer = .fixed(out);
+        const scheme_name = if (self.scheme == .https) "https" else "http";
+        const is_v6 = self.isIpv6Literal();
+        if (self.port == self.scheme.defaultPort()) {
+            if (is_v6) {
+                try w.print("{s}://[{s}]", .{ scheme_name, self.host() });
+            } else {
+                try w.print("{s}://{s}", .{ scheme_name, self.host() });
+            }
+        } else {
+            if (is_v6) {
+                try w.print("{s}://[{s}]:{d}", .{ scheme_name, self.host(), self.port });
+            } else {
+                try w.print("{s}://{s}:{d}", .{ scheme_name, self.host(), self.port });
+            }
+        }
+        return w.buffered();
+    }
+
+    pub fn formatCanonicalUrl(self: *const ParsedUrl, out: []u8) ![]const u8 {
+        const origin = try self.formatOrigin(out);
+        const p = self.path();
+        if (origin.len + p.len > out.len) return error.UrlTooLong;
+        @memcpy(out[origin.len .. origin.len + p.len], p);
+        return out[0 .. origin.len + p.len];
     }
 
     pub fn parse(raw: []const u8) !ParsedUrl {
@@ -260,7 +290,15 @@ pub const RequestOptions = struct {
     max_header_bytes: usize = max_header_bytes_default,
     timeout_ms: u32 = 10_000,
     cookies: ?*cookies.CookieJar = null,
+    /// Optional bounded in-memory HTTP cache for GET/HEAD caching & ETag/304 revalidation.
+    cache: ?*cache_mod.HttpCache = null,
     user_agent: []const u8 = "zig-browser-net/0.1",
+    /// Optional Referer header value (stripped automatically on HTTPS->HTTP redirect downgrade).
+    referer: ?[]const u8 = null,
+    /// Optional Accept-Language header value (also tracked for Vary matching).
+    accept_language: ?[]const u8 = null,
+    /// Optional Origin header value (also tracked for Vary matching).
+    origin_header: ?[]const u8 = null,
     /// Optional explicit wall-clock seconds override for deterministic callers.
     /// When null (default), reads `std.Io.Clock.real.now(io).toSeconds()` per hop.
     now_sec: ?i64 = null,
@@ -274,8 +312,16 @@ pub const Response = struct {
     content_type: decode.ContentType = .{},
     content_encoding: decode.ContentEncoding = .identity,
     was_chunked: bool = false,
+    from_cache: bool = false,
+    revalidated: bool = false,
+    etag_buf: [cache_mod.max_etag_bytes]u8 = @splat(0),
+    etag_len: usize = 0,
     body: []u8 = &.{},
     allocator: std.mem.Allocator,
+
+    pub fn etag(self: *const Response) []const u8 {
+        return self.etag_buf[0..self.etag_len];
+    }
 
     pub fn deinit(self: *Response) void {
         if (self.body.len > 0) {
@@ -284,6 +330,23 @@ pub const Response = struct {
         }
     }
 };
+
+fn buildVaryReq(opts: RequestOptions) cache_mod.VaryRequestHeaders {
+    return .{
+        .accept_encoding = "gzip, deflate",
+        .accept_language = opts.accept_language orelse "",
+        .origin = opts.origin_header orelse "",
+        .user_agent = opts.user_agent,
+        .accept = "",
+    };
+}
+
+fn containsCrLf(s: []const u8) bool {
+    for (s) |ch| {
+        if (ch == '\r' or ch == '\n') return true;
+    }
+    return false;
+}
 
 pub fn fetch(
     allocator: std.mem.Allocator,
@@ -296,11 +359,16 @@ pub fn fetch(
     assert(opts.max_header_bytes >= 1024);
 
     if (opts.timeout_ms == 0) return error.Timeout;
+    if (opts.referer) |r| if (containsCrLf(r)) return error.InvalidHeaderValue;
+    if (opts.accept_language) |al| if (containsCrLf(al)) return error.InvalidHeaderValue;
+    if (opts.origin_header) |oh| if (containsCrLf(oh)) return error.InvalidHeaderValue;
 
     var current_url = try ParsedUrl.parse(url_raw);
     var current_method = opts.method;
     var current_body = opts.body;
     var current_ct = opts.content_type;
+    var current_referer_buf: [max_url_bytes]u8 = undefined;
+    var current_referer: ?[]const u8 = opts.referer;
     const origin_host_init = current_url;
 
     const start_awake = std.Io.Clock.awake.now(io);
@@ -315,6 +383,56 @@ pub fn fetch(
         const effective_now_sec: i64 = opts.now_sec orelse std.Io.Clock.real.now(io).toSeconds();
         const is_same_site = std.ascii.eqlIgnoreCase(current_url.host(), origin_host_init.host());
 
+        var origin_buf: [cache_mod.max_origin_bytes]u8 = undefined;
+        var canon_buf: [max_url_bytes]u8 = undefined;
+        const vary_req = buildVaryReq(opts);
+
+        var if_none_match_buf: [cache_mod.max_etag_bytes]u8 = undefined;
+        var if_none_match: ?[]const u8 = null;
+
+        // Consult opt-in HTTP cache on GET/HEAD; invalidate on unsafe methods (RFC 9111 §4.4).
+        if (opts.cache) |http_cache| {
+            const orig_slice = current_url.formatOrigin(&origin_buf) catch "";
+            const canon_slice = current_url.formatCanonicalUrl(&canon_buf) catch "";
+            if (orig_slice.len > 0 and canon_slice.len > 0) {
+                if (!current_method.isSafe()) {
+                    http_cache.invalidate(orig_slice, canon_slice);
+                } else {
+                    switch (http_cache.lookup(orig_slice, canon_slice, vary_req, effective_now_sec)) {
+                        .fresh => |entry| {
+                            const body_copy: []u8 = if (current_method == .HEAD or entry.body.len == 0) &.{} else blk: {
+                                const c = try allocator.alloc(u8, entry.body.len);
+                                @memcpy(c, entry.body);
+                                break :blk c;
+                            };
+                            var resp: Response = .{
+                                .status = entry.status,
+                                .redirects_followed = redirects,
+                                .final_url = current_url,
+                                .content_type = entry.content_type,
+                                .content_encoding = .identity,
+                                .was_chunked = false,
+                                .from_cache = true,
+                                .revalidated = false,
+                                .body = body_copy,
+                                .allocator = allocator,
+                            };
+                            @memcpy(resp.etag_buf[0..entry.etag_len], entry.etag());
+                            resp.etag_len = entry.etag_len;
+                            return resp;
+                        },
+                        .stale_revalidate => |entry| {
+                            if (entry.etag_len > 0 and entry.etag_len <= if_none_match_buf.len) {
+                                @memcpy(if_none_match_buf[0..entry.etag_len], entry.etag());
+                                if_none_match = if_none_match_buf[0..entry.etag_len];
+                            }
+                        },
+                        .miss => {},
+                    }
+                }
+            }
+        }
+
         const hop = try fetchSingleHopWithDeadline(
             allocator,
             io,
@@ -322,6 +440,8 @@ pub fn fetch(
             current_method,
             current_body,
             current_ct,
+            current_referer,
+            if_none_match,
             is_same_site,
             effective_now_sec,
             deadline_awake,
@@ -333,6 +453,28 @@ pub fn fetch(
             if (hop.body.len > 0) allocator.free(hop.body);
             if (redirects >= opts.max_redirects) return error.TooManyRedirects;
             const next_url = try ParsedUrl.resolveLocation(&current_url, hop.location[0..hop.location_len]);
+
+            // Downgrade or strip Referer on redirect per strict-origin-when-cross-origin.
+            if (current_referer) |ref_str| {
+                if (url_mod.Url.parse(ref_str)) |ref_u| {
+                    var next_href_buf: [max_url_bytes]u8 = undefined;
+                    if (next_url.formatCanonicalUrl(&next_href_buf)) |nh| {
+                        if (url_mod.Url.parse(nh)) |next_u| {
+                            if (url_mod.computeReferer(&ref_u, &next_u, &current_referer_buf)) |maybe_ref| {
+                                current_referer = maybe_ref;
+                            } else |_| {
+                                current_referer = null;
+                            }
+                        } else |_| {
+                            current_referer = null;
+                        }
+                    } else |_| {
+                        current_referer = null;
+                    }
+                } else |_| {
+                    current_referer = null;
+                }
+            }
 
             // RFC 9110 redirect method downgrade rules:
             // 301/302: POST -> GET; 303: non-GET/HEAD -> GET; 307/308: preserve method & body.
@@ -360,16 +502,87 @@ pub fn fetch(
             continue;
         }
 
-        return .{
+        // Handle 304 Not Modified conditional revalidation merge against cache.
+        if (hop.status == 304 and if_none_match != null and opts.cache != null) {
+            const http_cache = opts.cache.?;
+            const orig_slice = current_url.formatOrigin(&origin_buf) catch "";
+            const canon_slice = current_url.formatCanonicalUrl(&canon_buf) catch "";
+            if (orig_slice.len > 0 and canon_slice.len > 0) {
+                if (http_cache.applyNotModified(.{
+                    .origin = orig_slice,
+                    .canonical_url = canon_slice,
+                    .vary_req = vary_req,
+                    .has_cache_control = hop.has_cache_control,
+                    .cache_control = hop.cache_control,
+                    .etag = hop.etag[0..hop.etag_len],
+                    .has_content_type = hop.has_content_type,
+                    .content_type = hop.content_type,
+                    .has_vary = hop.has_vary,
+                    .vary_header = hop.vary[0..hop.vary_len],
+                    .now_sec = effective_now_sec,
+                })) |merged| {
+                    if (hop.body.len > 0) allocator.free(hop.body);
+                    const body_copy: []u8 = if (current_method == .HEAD or merged.body.len == 0) &.{} else blk: {
+                        const c = try allocator.alloc(u8, merged.body.len);
+                        @memcpy(c, merged.body);
+                        break :blk c;
+                    };
+                    var resp: Response = .{
+                        .status = merged.status,
+                        .redirects_followed = redirects,
+                        .final_url = current_url,
+                        .content_type = merged.content_type,
+                        .content_encoding = .identity,
+                        .was_chunked = false,
+                        .from_cache = true,
+                        .revalidated = true,
+                        .body = body_copy,
+                        .allocator = allocator,
+                    };
+                    @memcpy(resp.etag_buf[0..merged.etag_len], merged.etag());
+                    resp.etag_len = merged.etag_len;
+                    return resp;
+                }
+            }
+        }
+
+        // Populate cache on cacheable GET responses (or invalidate on no-store).
+        if (opts.cache) |http_cache| {
+            if (current_method == .GET) {
+                const orig_slice = current_url.formatOrigin(&origin_buf) catch "";
+                const canon_slice = current_url.formatCanonicalUrl(&canon_buf) catch "";
+                if (orig_slice.len > 0 and canon_slice.len > 0) {
+                    _ = http_cache.store(.{
+                        .origin = orig_slice,
+                        .canonical_url = canon_slice,
+                        .status = hop.status,
+                        .content_type = hop.content_type,
+                        .cache_control = hop.cache_control,
+                        .etag = hop.etag[0..hop.etag_len],
+                        .vary_header = hop.vary[0..hop.vary_len],
+                        .vary_req = vary_req,
+                        .body = hop.body,
+                        .now_sec = effective_now_sec,
+                    }) catch {};
+                }
+            }
+        }
+
+        var resp: Response = .{
             .status = hop.status,
             .redirects_followed = redirects,
             .final_url = current_url,
             .content_type = hop.content_type,
             .content_encoding = hop.content_encoding,
             .was_chunked = hop.was_chunked,
+            .from_cache = false,
+            .revalidated = false,
             .body = hop.body,
             .allocator = allocator,
         };
+        @memcpy(resp.etag_buf[0..hop.etag_len], hop.etag[0..hop.etag_len]);
+        resp.etag_len = hop.etag_len;
+        return resp;
     }
 }
 
@@ -377,9 +590,17 @@ const HopResult = struct {
     status: u16 = 0,
     location: [max_url_bytes]u8 = @splat(0),
     location_len: usize = 0,
+    has_content_type: bool = false,
     content_type: decode.ContentType = .{},
     content_encoding: decode.ContentEncoding = .identity,
     was_chunked: bool = false,
+    has_cache_control: bool = false,
+    cache_control: cache_mod.CacheControl = .{},
+    etag: [cache_mod.max_etag_bytes]u8 = @splat(0),
+    etag_len: usize = 0,
+    has_vary: bool = false,
+    vary: [cache_mod.max_vary_header_bytes]u8 = @splat(0),
+    vary_len: usize = 0,
     body: []u8 = &.{},
 };
 
@@ -394,6 +615,8 @@ fn fetchSingleHopWithDeadline(
     method: Method,
     req_body: []const u8,
     req_ct: ?[]const u8,
+    referer: ?[]const u8,
+    if_none_match: ?[]const u8,
     is_same_site: bool,
     effective_now_sec: i64,
     deadline_awake: std.Io.Timestamp,
@@ -426,6 +649,8 @@ fn fetchSingleHopWithDeadline(
         method,
         req_body,
         req_ct,
+        referer,
+        if_none_match,
         is_same_site,
         effective_now_sec,
         deadline_awake,
@@ -521,6 +746,8 @@ fn fetchSingleHop(
     method: Method,
     req_body: []const u8,
     req_ct: ?[]const u8,
+    referer: ?[]const u8,
+    if_none_match: ?[]const u8,
     is_same_site: bool,
     effective_now_sec: i64,
     deadline_awake: std.Io.Timestamp,
@@ -577,6 +804,8 @@ fn fetchSingleHop(
             method,
             req_body,
             req_ct,
+            referer,
+            if_none_match,
             is_same_site,
             effective_now_sec,
             opts,
@@ -592,6 +821,8 @@ fn fetchSingleHop(
         method,
         req_body,
         req_ct,
+        referer,
+        if_none_match,
         is_same_site,
         effective_now_sec,
         opts,
@@ -637,6 +868,23 @@ fn parseStrictContentLength(existing: ?usize, raw_value: []const u8) !usize {
     return result.?;
 }
 
+fn appendVaryHeader(hop: *HopResult, v: []const u8) void {
+    hop.has_vary = true;
+    if (v.len == 0) return;
+    if (hop.vary_len == 0) {
+        const n = @min(v.len, hop.vary.len);
+        @memcpy(hop.vary[0..n], v[0..n]);
+        hop.vary_len = n;
+        return;
+    }
+    if (hop.vary_len + 2 + v.len <= hop.vary.len) {
+        hop.vary[hop.vary_len] = ',';
+        hop.vary[hop.vary_len + 1] = ' ';
+        @memcpy(hop.vary[hop.vary_len + 2 .. hop.vary_len + 2 + v.len], v);
+        hop.vary_len += 2 + v.len;
+    }
+}
+
 fn executeHttp1Exchange(
     allocator: std.mem.Allocator,
     reader: *std.Io.Reader,
@@ -646,6 +894,8 @@ fn executeHttp1Exchange(
     method: Method,
     req_body: []const u8,
     req_ct: ?[]const u8,
+    referer: ?[]const u8,
+    if_none_match: ?[]const u8,
     is_same_site: bool,
     effective_now_sec: i64,
     opts: RequestOptions,
@@ -655,6 +905,18 @@ fn executeHttp1Exchange(
     try writeHostHeader(writer, target);
     try writer.print("User-Agent: {s}\r\n", .{opts.user_agent});
     try writer.writeAll("Accept-Encoding: gzip, deflate\r\n");
+    if (opts.accept_language) |al| {
+        if (al.len > 0) try writer.print("Accept-Language: {s}\r\n", .{al});
+    }
+    if (opts.origin_header) |oh| {
+        if (oh.len > 0) try writer.print("Origin: {s}\r\n", .{oh});
+    }
+    if (referer) |ref_val| {
+        if (ref_val.len > 0) try writer.print("Referer: {s}\r\n", .{ref_val});
+    }
+    if (if_none_match) |etag_val| {
+        if (etag_val.len > 0) try writer.print("If-None-Match: {s}\r\n", .{etag_val});
+    }
     try writer.writeAll("Connection: close\r\n");
 
     const cookie_path = target.pathWithoutQuery();
@@ -746,6 +1008,7 @@ fn executeHttp1Exchange(
                 @memcpy(hop.location[0..v.len], v);
                 hop.location_len = v.len;
             } else if (std.ascii.eqlIgnoreCase(k, "content-type")) {
+                hop.has_content_type = true;
                 hop.content_type = decode.ContentType.parse(v);
             } else if (std.ascii.eqlIgnoreCase(k, "content-encoding")) {
                 hop.content_encoding = decode.ContentEncoding.parse(v);
@@ -755,6 +1018,16 @@ fn executeHttp1Exchange(
                 }
             } else if (std.ascii.eqlIgnoreCase(k, "content-length")) {
                 content_length = try parseStrictContentLength(content_length, v);
+            } else if (std.ascii.eqlIgnoreCase(k, "cache-control")) {
+                hop.has_cache_control = true;
+                hop.cache_control.merge(v);
+            } else if (std.ascii.eqlIgnoreCase(k, "etag")) {
+                if (v.len > 0 and v.len <= hop.etag.len) {
+                    @memcpy(hop.etag[0..v.len], v);
+                    hop.etag_len = v.len;
+                }
+            } else if (std.ascii.eqlIgnoreCase(k, "vary")) {
+                appendVaryHeader(&hop, v);
             } else if (std.ascii.eqlIgnoreCase(k, "set-cookie")) {
                 if (opts.cookies) |jar| {
                     _ = jar.storeSetCookie(
@@ -1083,6 +1356,54 @@ fn testHandlerEdgeCases(req: []const u8, w: *std.Io.Writer, stop_flag: *std.atom
     }
 }
 
+var cache_test_hits: std.atomic.Value(usize) = std.atomic.Value(usize).init(0);
+
+fn testHandlerCacheAndReferer(req: []const u8, w: *std.Io.Writer, stop_flag: *std.atomic.Value(bool)) void {
+    _ = stop_flag;
+    _ = cache_test_hits.fetchAdd(1, .acq_rel);
+
+    if (std.mem.startsWith(u8, req, "GET /cached ")) {
+        if (std.mem.indexOf(u8, req, "If-None-Match: \"etag-1\"") != null) {
+            w.writeAll(
+                "HTTP/1.1 304 Not Modified\r\n" ++
+                    "ETag: \"etag-1\"\r\n" ++
+                    "Cache-Control: public, max-age=120\r\n" ++
+                    "Connection: close\r\n\r\n",
+            ) catch {};
+        } else {
+            const body = "CACHED_ASSET_V1";
+            w.print(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/css\r\nETag: \"etag-1\"\r\nCache-Control: public, max-age=30\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}",
+                .{ body.len, body },
+            ) catch {};
+        }
+    } else if (std.mem.startsWith(u8, req, "GET /no-store ")) {
+        const body = "SECRET_LIVE_BODY";
+        w.print(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: no-store\r\nETag: \"never\"\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}",
+            .{ body.len, body },
+        ) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /vary-lang ")) {
+        const is_fr = std.mem.indexOf(u8, req, "Accept-Language: fr") != null;
+        const body = if (is_fr) "BONJOUR" else "HELLO";
+        w.print(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nCache-Control: max-age=60\r\nVary: Accept-Language\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}",
+            .{ body.len, body },
+        ) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /check-referer ")) {
+        const has_ref = std.mem.indexOf(u8, req, "Referer:") != null;
+        const body = if (has_ref) "HAS_REFERER" else "NO_REFERER";
+        w.print(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}",
+            .{ body.len, body },
+        ) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /redir-ref ")) {
+        w.writeAll(
+            "HTTP/1.1 302 Found\r\nLocation: /check-referer\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        ) catch {};
+    }
+}
+
 test "url parsing handles query without slash ipv6 host brackets and query-only redirects" {
     const u_query = try ParsedUrl.parse("http://127.0.0.1:8080?x=1");
     try std.testing.expectEqualStrings("127.0.0.1", u_query.host());
@@ -1232,7 +1553,119 @@ test "live loopback framing edge cases 1xx early hints headers cap chunked keepa
         error.Timeout,
         fetch(std.testing.allocator, std.testing.io, u_stall, .{ .timeout_ms = 100 }),
     );
-    // Note: srv configured for 10 requests, only 9 sent -> tests early finish() without hanging!
+}
+
+test "live loopback http cache 304 revalidation no-store vary and referer downgrade" {
+    cache_test_hits.store(0, .release);
+    var srv = try TestServer.start(std.testing.io, testHandlerCacheAndReferer, 12);
+    try srv.spawn();
+    defer srv.finish();
+
+    var http_cache = cache_mod.HttpCache.init(std.testing.allocator, .{});
+    defer http_cache.deinit();
+
+    var url_buf: [128]u8 = undefined;
+    const u_cached = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/cached", .{srv.port});
+
+    // 1. Initial miss -> 200 OK stored in cache (network hits = 1)
+    var r1 = try fetch(std.testing.allocator, std.testing.io, u_cached, .{
+        .cache = &http_cache,
+        .now_sec = 1000,
+    });
+    defer r1.deinit();
+    try std.testing.expectEqual(@as(u16, 200), r1.status);
+    try std.testing.expect(!r1.from_cache);
+    try std.testing.expectEqualStrings("\"etag-1\"", r1.etag());
+    try std.testing.expectEqualStrings("CACHED_ASSET_V1", r1.body);
+    try std.testing.expectEqual(@as(usize, 1), cache_test_hits.load(.acquire));
+
+    // 2. Fresh cache hit at t=1010 -> 0 additional network calls
+    var r2 = try fetch(std.testing.allocator, std.testing.io, u_cached, .{
+        .cache = &http_cache,
+        .now_sec = 1010,
+    });
+    defer r2.deinit();
+    try std.testing.expectEqual(@as(u16, 200), r2.status);
+    try std.testing.expect(r2.from_cache);
+    try std.testing.expect(!r2.revalidated);
+    try std.testing.expectEqualStrings("CACHED_ASSET_V1", r2.body);
+    try std.testing.expectEqual(@as(usize, 1), cache_test_hits.load(.acquire));
+
+    // 3. Stale at t=1050 -> sends If-None-Match -> server returns 304 Not Modified -> merged & refreshed
+    var r3 = try fetch(std.testing.allocator, std.testing.io, u_cached, .{
+        .cache = &http_cache,
+        .now_sec = 1050,
+    });
+    defer r3.deinit();
+    try std.testing.expectEqual(@as(u16, 200), r3.status);
+    try std.testing.expect(r3.from_cache);
+    try std.testing.expect(r3.revalidated);
+    try std.testing.expectEqualStrings("CACHED_ASSET_V1", r3.body);
+    try std.testing.expectEqual(@as(usize, 2), cache_test_hits.load(.acquire));
+
+    // 4. Merged max-age=120 keeps entry fresh at t=1150 (0 additional network calls)
+    var r4 = try fetch(std.testing.allocator, std.testing.io, u_cached, .{
+        .cache = &http_cache,
+        .now_sec = 1150,
+    });
+    defer r4.deinit();
+    try std.testing.expect(r4.from_cache);
+    try std.testing.expect(!r4.revalidated);
+    try std.testing.expectEqual(@as(usize, 2), cache_test_hits.load(.acquire));
+
+    // 5. Cache-Control: no-store must never be cached (hits server both times)
+    const u_nostore = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/no-store", .{srv.port});
+    var ns1 = try fetch(std.testing.allocator, std.testing.io, u_nostore, .{
+        .cache = &http_cache,
+        .now_sec = 1150,
+    });
+    defer ns1.deinit();
+    try std.testing.expect(!ns1.from_cache);
+    try std.testing.expectEqualStrings("SECRET_LIVE_BODY", ns1.body);
+
+    var ns2 = try fetch(std.testing.allocator, std.testing.io, u_nostore, .{
+        .cache = &http_cache,
+        .now_sec = 1151,
+    });
+    defer ns2.deinit();
+    try std.testing.expect(!ns2.from_cache);
+    try std.testing.expectEqual(@as(usize, 4), cache_test_hits.load(.acquire));
+
+    // 6. Vary: Accept-Language isolates en vs fr variants
+    const u_vary = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/vary-lang", .{srv.port});
+    var v_en = try fetch(std.testing.allocator, std.testing.io, u_vary, .{
+        .cache = &http_cache,
+        .accept_language = "en",
+        .now_sec = 1200,
+    });
+    defer v_en.deinit();
+    try std.testing.expectEqualStrings("HELLO", v_en.body);
+
+    var v_fr = try fetch(std.testing.allocator, std.testing.io, u_vary, .{
+        .cache = &http_cache,
+        .accept_language = "fr",
+        .now_sec = 1201,
+    });
+    defer v_fr.deinit();
+    try std.testing.expect(!v_fr.from_cache);
+    try std.testing.expectEqualStrings("BONJOUR", v_fr.body);
+
+    var v_fr_hit = try fetch(std.testing.allocator, std.testing.io, u_vary, .{
+        .cache = &http_cache,
+        .accept_language = "fr",
+        .now_sec = 1202,
+    });
+    defer v_fr_hit.deinit();
+    try std.testing.expect(v_fr_hit.from_cache);
+    try std.testing.expectEqualStrings("BONJOUR", v_fr_hit.body);
+
+    // 7. Redirect with HTTPS Referer to HTTP strips Referer cleanly
+    const u_redir = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/redir-ref", .{srv.port});
+    var r_ref = try fetch(std.testing.allocator, std.testing.io, u_redir, .{
+        .referer = "https://secure.example.com/private",
+    });
+    defer r_ref.deinit();
+    try std.testing.expectEqualStrings("NO_REFERER", r_ref.body);
 }
 
 test "network policy blocks public ip by default and blocks ssrf ips in public_web mode" {
