@@ -1,5 +1,5 @@
 //! Unit and integration tests verifying zero leaks, zero unexpected failures,
-//! deterministic fixture PNGs, benchmarks, and Markdown/JSON report generation.
+//! deterministic fixture PNGs, benchmarks, OOM resilience, and Markdown/JSON reports.
 
 const std = @import("std");
 const wpt = @import("wpt_v2");
@@ -14,7 +14,7 @@ test "all conformance suites pass with zero unexpected failures or xpass" {
     var report = try wpt.runAllSuites(allocator);
     defer report.deinit();
 
-    try std.testing.expect(report.totals.pass >= 80);
+    try std.testing.expect(report.totals.pass >= 100);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xfail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.fail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xpass);
@@ -85,4 +85,27 @@ test "Markdown and JSON scorecard formatters produce structured output" {
     try std.testing.expect(std.mem.indexOf(u8, json, "\"subsystems\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"fixtures\"") != null);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"benchmarks\"") != null);
+}
+
+fn oomReportAndSuiteWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var report = wpt.SuiteReport.init(allocator);
+    defer report.deinit();
+
+    const sample_cases = [_]wpt.TestCase{
+        wpt.suite_html.cases[0],
+        wpt.suite_css.cases[0],
+        wpt.suite_layout.cases[0],
+        wpt.suite_js.cases[14],
+        wpt.suite_js.cases[25],
+    };
+    try wpt.runner.runCases(allocator, &sample_cases, &report);
+
+    const md = try wpt.runner.formatMarkdownReport(allocator, &report, &.{}, &.{});
+    defer allocator.free(md);
+    const json = try wpt.runner.formatJsonReport(allocator, &report, &.{}, &.{});
+    defer allocator.free(json);
+}
+
+test "FailingAllocator OOM sweep across runner, formatters, and core suites has zero leaks" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, oomReportAndSuiteWorkload, .{});
 }

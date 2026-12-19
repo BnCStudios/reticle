@@ -157,6 +157,57 @@ fn testAdoptionAgencyMisnestedFormatting(allocator: std.mem.Allocator) !void {
     try expectEq(usize, 2, countTag(&doc, "i"));
 }
 
+fn testAttrQuotingAndBooleanAttrs(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<input type="checkbox" name='opt-1' value=yes disabled checked data-empty="">
+    ;
+    var doc = try html.parse(allocator, src, .{});
+    defer doc.deinit();
+
+    const inp = findFirstTag(&doc, "input") orelse return error.MissingInput;
+    try expectStr("checkbox", doc.getAttr(inp, "type") orelse return error.MissingType);
+    try expectStr("opt-1", doc.getAttr(inp, "name") orelse return error.MissingName);
+    try expectStr("yes", doc.getAttr(inp, "value") orelse return error.MissingValue);
+    try expectStr("", doc.getAttr(inp, "disabled") orelse return error.MissingDisabled);
+    try expectStr("", doc.getAttr(inp, "checked") orelse return error.MissingChecked);
+    try expectStr("", doc.getAttr(inp, "data-empty") orelse return error.MissingDataEmpty);
+}
+
+fn testDoctypeAndHeadingSelfClosingVoid(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!DOCTYPE html>
+        \\<html><body>
+        \\  <h1>Title</h1><hr/><p>Line 1<br/>Line 2</p>
+        \\  <dl><dt>Term<dd>Def 1<dt>Term 2<dd>Def 2</dl>
+        \\</body></html>
+    ;
+    var doc = try html.parse(allocator, src, .{});
+    defer doc.deinit();
+
+    const h1 = findFirstTag(&doc, "h1") orelse return error.MissingH1;
+    const hr = findFirstTag(&doc, "hr") orelse return error.MissingHr;
+    const p = findFirstTag(&doc, "p") orelse return error.MissingP;
+    try expectEq(html.tree.NodeId, doc.body_id, doc.nodes.items[h1].parent);
+    try expectEq(html.tree.NodeId, doc.body_id, doc.nodes.items[hr].parent);
+    try expectEq(html.tree.NodeId, doc.body_id, doc.nodes.items[p].parent);
+    try expectEq(usize, 2, countTag(&doc, "dt"));
+    try expectEq(usize, 2, countTag(&doc, "dd"));
+}
+
+fn testEntityEdgeCasesAndNumericBounds(allocator: std.mem.Allocator) !void {
+    const decoded = try html.entities.decodeAlloc(
+        allocator,
+        "&unknownEntity; &#0; &#x1F680; &amp",
+        false,
+        4096,
+    );
+    defer allocator.free(decoded);
+
+    try expect(std.mem.indexOf(u8, decoded, "&unknownEntity;") != null);
+    try expect(std.mem.indexOf(u8, decoded, "\u{FFFD}") != null);
+    try expect(std.mem.indexOf(u8, decoded, "\u{1F680}") != null);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .html5,
@@ -211,5 +262,23 @@ pub const cases = [_]TestCase{
         .id = "html5/adoption-agency-reopen",
         .name = "Adoption agency clones misnested formatting elements (<b>1<i>2</b>3</i>)",
         .run_fn = testAdoptionAgencyMisnestedFormatting,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/attr-quoting-and-boolean-attrs",
+        .name = "Double, single, unquoted, empty, and boolean HTML5 attributes",
+        .run_fn = testAttrQuotingAndBooleanAttrs,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/doctype-self-closing-void-dl",
+        .name = "DOCTYPE, self-closing void tags (<hr/>, <br/>), and <dt>/<dd> auto-closing",
+        .run_fn = testDoctypeAndHeadingSelfClosingVoid,
+    },
+    .{
+        .subsystem = .html5,
+        .id = "html5/entity-edge-cases-numeric-bounds",
+        .name = "Unknown entity preservation, &#0; U+FFFD replacement, and astral Unicode code points",
+        .run_fn = testEntityEdgeCasesAndNumericBounds,
     },
 };

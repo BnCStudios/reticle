@@ -330,6 +330,74 @@ fn testRootCustomPropsAndImportanceLadder(allocator: std.mem.Allocator) !void {
     try expectStr("hidden", styles[2].get("visibility") orelse return error.MissingVisibility);
 }
 
+fn testAttributeSelectorsAndSiblingCombinators(allocator: std.mem.Allocator) !void {
+    const attrs_a = [_]css.Attribute{
+        .{ .name = "href", .value = "https://example.com/docs/guide.pdf" },
+        .{ .name = "data-role", .value = "primary nav-link" },
+        .{ .name = "lang", .value = "en-US" },
+    };
+    const elems = [_]css.Element{
+        .{ .tag = "nav", .parent = null },
+        .{ .tag = "h2", .parent = 0, .prev_sibling = null, .next_sibling = 2 },
+        .{ .tag = "a", .parent = 0, .prev_sibling = 1, .next_sibling = 3, .attrs = &attrs_a },
+        .{ .tag = "span", .parent = 0, .prev_sibling = 2, .next_sibling = null },
+    };
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "a[href^=\"https://\"]", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "a[href$=\".pdf\"]", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "a[href*=\"/docs/\"]", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "a[data-role~=\"nav-link\"]", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "a[lang|=\"en\"]", 4), &elems, 2));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "h2 + a", 4), &elems, 2));
+    try expect(!css.selector.matches(try css.selector.parseSelector(aa, "h2 + span", 4), &elems, 3));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "h2 ~ span", 4), &elems, 3));
+}
+
+fn testFirstLastChildAndStatePseudos(allocator: std.mem.Allocator) !void {
+    const elems = [_]css.Element{
+        .{ .tag = "form", .parent = null },
+        .{ .tag = "input", .parent = 0, .prev_sibling = null, .next_sibling = 2, .state = .{ .focus = true, .checked = true } },
+        .{ .tag = "button", .parent = 0, .prev_sibling = 1, .next_sibling = null, .state = .{ .disabled = true, .hover = true } },
+    };
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "input:first-child:focus:checked", 4), &elems, 1));
+    try expect(!css.selector.matches(try css.selector.parseSelector(aa, "input:last-child", 4), &elems, 1));
+    try expect(css.selector.matches(try css.selector.parseSelector(aa, "button:last-child:disabled:hover", 4), &elems, 2));
+    try expect(!css.selector.matches(try css.selector.parseSelector(aa, "button:first-child", 4), &elems, 2));
+}
+
+fn testVarNestedFallbackAndCycleGuard(allocator: std.mem.Allocator) !void {
+    const src =
+        \\html { --a: var(--b); --b: var(--a); --ok: #00aa55; }
+        \\div { color: var(--missing1, var(--missing2, var(--ok))); background-color: var(--a, #cccccc); }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{
+        .{ .tag = "html", .parent = null },
+        .{ .tag = "div", .parent = 0 },
+    };
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var root_style = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{}, .{});
+    defer root_style.deinit();
+    var div_style = try css.cascade.computeElementStyle(allocator, &elems, 1, &sources, null, &root_style, .{}, .{});
+    defer div_style.deinit();
+
+    try expectStr("#00aa55", div_style.get("color") orelse return error.MissingColor);
+    // Cycle guard terminates without infinite recursion and resolves cleanly.
+    try expect(div_style.get("background-color") != null);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .css,
@@ -414,5 +482,23 @@ pub const cases = [_]TestCase{
         .id = "css/root-custom-props-cascade",
         .name = ":root custom property propagation and UA/Author/Inline !important precedence",
         .run_fn = testRootCustomPropsAndImportanceLadder,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/attribute-selectors-and-siblings",
+        .name = "Attribute selectors (^=, $=, *=, ~=, |=) and sibling combinators (+, ~)",
+        .run_fn = testAttributeSelectorsAndSiblingCombinators,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/first-last-child-and-state-pseudos",
+        .name = ":first-child, :last-child, :focus, :checked, :disabled, and :hover matching",
+        .run_fn = testFirstLastChildAndStatePseudos,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/var-nested-fallback-and-cycle-guard",
+        .name = "Chained var() nested fallbacks and cyclic custom property termination",
+        .run_fn = testVarNestedFallbackAndCycleGuard,
     },
 };

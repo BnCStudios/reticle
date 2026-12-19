@@ -6,6 +6,7 @@ const runner = @import("runner.zig");
 
 const TestCase = runner.TestCase;
 const expect = runner.expect;
+const expectEq = runner.expectEq;
 const expectApproxF64 = runner.expectApproxF64;
 const expectStr = runner.expectStr;
 
@@ -275,6 +276,335 @@ fn testRegExpRedosStepBudget(allocator: std.mem.Allocator) !void {
     try expect(vm_res == error.RegExpBudgetExceeded);
 }
 
+fn testJsonParseRfc8259EscapesNested(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const parsed = JSON.parse('{"a":1,"b":-2.5e2,"c":[true,false,null,{"k":0}],"s":"hi\\n\\t\\"\\\\\\u0041\\uD83D\\uDE00"}');
+        \\parsed.a === 1 &&
+        \\parsed.b === -250 &&
+        \\parsed.c.length === 4 &&
+        \\parsed.c[0] === true &&
+        \\parsed.c[1] === false &&
+        \\parsed.c[2] === null &&
+        \\parsed.c[3].k === 0 &&
+        \\parsed.s === "hi\n\t\"\\A\u{1F600}"
+    );
+    try expect(ok);
+}
+
+fn testJsonParseInvalidSyntaxErrors(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\function throwsSyntax(fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === "SyntaxError"; }
+        \\}
+        \\throwsSyntax(() => JSON.parse("01")) &&
+        \\throwsSyntax(() => JSON.parse("-01")) &&
+        \\throwsSyntax(() => JSON.parse("1.")) &&
+        \\throwsSyntax(() => JSON.parse(".5")) &&
+        \\throwsSyntax(() => JSON.parse("+1")) &&
+        \\throwsSyntax(() => JSON.parse('{"a":1,}')) &&
+        \\throwsSyntax(() => JSON.parse("[1,2] extra")) &&
+        \\throwsSyntax(() => JSON.parse('"line1\nline2"')) &&
+        \\throwsSyntax(() => JSON.parse('"\\x41"'))
+    );
+    try expect(ok);
+}
+
+fn testJsonParseReviver(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const revived = JSON.parse('{"keep":2,"drop":3,"nested":{"v":4}}', (k, v) => {
+        \\  if (k === "drop") return undefined;
+        \\  if (typeof v === "number") return v * 10;
+        \\  return v;
+        \\});
+        \\revived.keep === 20 &&
+        \\!Object.hasOwn(revived, "drop") &&
+        \\revived.nested.v === 40
+    );
+    try expect(ok);
+}
+
+fn testJsonStringifyReplacerSpaceToJson(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const custom = { toJSON() { return { ok: true, n: 7 }; } };
+        \\const sBasic = JSON.stringify({ a: 1, b: undefined, c: [1, undefined, NaN, Infinity], d: custom });
+        \\const sReplacerFn = JSON.stringify({ a: 1, b: 2, secret: 9 }, (k, v) => k === "secret" ? undefined : v);
+        \\const sReplacerArr = JSON.stringify({ a: 1, b: 2, c: 3 }, ["c", "a"]);
+        \\const sPretty = JSON.stringify({ x: [1, 2], empty: {} }, null, 2);
+        \\sBasic === '{"a":1,"c":[1,null,null,null],"d":{"ok":true,"n":7}}' &&
+        \\sReplacerFn === '{"a":1,"b":2}' &&
+        \\sReplacerArr === '{"c":3,"a":1}' &&
+        \\sPretty === '{\n  "x": [\n    1,\n    2\n  ],\n  "empty": {}\n}'
+    );
+    try expect(ok);
+}
+
+fn testJsonCircularAndBudgets(allocator: std.mem.Allocator) !void {
+    var eng = try js.Engine.init(allocator, .{
+        .max_json_depth = 8,
+        .max_json_bytes = 256,
+    });
+    defer eng.deinit();
+
+    const val = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const cycObj = { name: "loop" };
+        \\cycObj.self = cycObj;
+        \\const cycArr = [1];
+        \\cycArr.push(cycArr);
+        \\const deepJson = "[[[[[[[[[1]]]]]]]]]";
+        \\const deepObj = { a: { a: { a: { a: { a: { a: { a: { a: { a: 1 } } } } } } } } };
+        \\const bigStr = "x".repeat(300);
+        \\catches("TypeError", () => JSON.stringify(cycObj)) &&
+        \\catches("TypeError", () => JSON.stringify(cycArr)) &&
+        \\catches("RangeError", () => JSON.parse(deepJson)) &&
+        \\catches("RangeError", () => JSON.parse('"' + bigStr + '"')) &&
+        \\catches("RangeError", () => JSON.stringify(deepObj)) &&
+        \\catches("RangeError", () => JSON.stringify(bigStr))
+    );
+    if (val != .bool_val) return error.ExpectedBool;
+    try expect(val.bool_val);
+}
+
+fn testObjectHasOwnEntriesFromEntries(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const base = { inherited: 1 };
+        \\const child = Object.create(base);
+        \\child.own = 2;
+        \\const fromArr = Object.fromEntries([["x", 10], ["y", 20]]);
+        \\const fromParams = Object.fromEntries(new URLSearchParams("a=1&b=two"));
+        \\const entriesStr = Object.entries(fromArr).map(p => p[0] + ":" + p[1]).join(",");
+        \\const assigned = Object.assign({ k: 0 }, fromArr, { y: 99 });
+        \\Object.hasOwn(child, "own") === true &&
+        \\Object.hasOwn(child, "inherited") === false &&
+        \\Object.hasOwn(child, "missing") === false &&
+        \\Object.hasOwn([10, 20], "1") === true &&
+        \\Object.hasOwn([10, 20], "5") === false &&
+        \\fromArr.x === 10 && fromArr.y === 20 &&
+        \\fromParams.a === "1" && fromParams.b === "two" &&
+        \\entriesStr === "x:10,y:20" &&
+        \\assigned.k === 0 && assigned.x === 10 && assigned.y === 99
+    );
+    try expect(ok);
+}
+
+fn testObjectFreezeAndIsFrozen(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const obj = { a: 1 };
+        \\const beforeFreeze = Object.isFrozen(obj);
+        \\const returned = Object.freeze(obj);
+        \\obj.a = 2;
+        \\obj.b = 3;
+        \\delete obj.a;
+        \\const arr = Object.freeze([1, 2, 3]);
+        \\arr[0] = 99;
+        \\beforeFreeze === false &&
+        \\returned === obj &&
+        \\Object.isFrozen(obj) === true &&
+        \\obj.a === 1 &&
+        \\!Object.hasOwn(obj, "b") &&
+        \\Object.isFrozen(arr) === true &&
+        \\arr[0] === 1 &&
+        \\catches("TypeError", () => arr.push(4)) &&
+        \\catches("TypeError", () => arr.pop()) &&
+        \\catches("TypeError", () => arr.shift()) &&
+        \\catches("TypeError", () => arr.unshift(0)) &&
+        \\catches("TypeError", () => arr.splice(0, 1)) &&
+        \\catches("TypeError", () => arr.sort()) &&
+        \\Object.isFrozen(42) === true &&
+        \\Object.isFrozen("hi") === true
+    );
+    try expect(ok);
+}
+
+fn testArrayFlatFlatMapAt(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const f1 = [1, [2, 3], [4, [5]]].flat();
+        \\const f2 = [1, [2, [3, [4]]]].flat(2);
+        \\const fInf = [1, [2, [3, [4]]]].flat(Infinity);
+        \\const f0 = [1, [2]].flat(0);
+        \\const fm = [1, 2, 3].flatMap(x => [x, x * 10]);
+        \\const atArr = [10, 20, 30];
+        \\JSON.stringify(f1) === "[1,2,3,4,[5]]" &&
+        \\JSON.stringify(f2) === "[1,2,3,[4]]" &&
+        \\JSON.stringify(fInf) === "[1,2,3,4]" &&
+        \\JSON.stringify(f0) === "[1,[2]]" &&
+        \\JSON.stringify(fm) === "[1,10,2,20,3,30]" &&
+        \\atArr.at(0) === 10 &&
+        \\atArr.at(-1) === 30 &&
+        \\atArr.at(-3) === 10 &&
+        \\atArr.at(5) === undefined &&
+        \\atArr.at(-4) === undefined
+    );
+    try expect(ok);
+}
+
+fn testArrayFindIndexReduceRight(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const fi1 = [10, 20, 30, 20].findIndex(x => x === 20);
+        \\const fi2 = [10, 20].findIndex(x => x > 100);
+        \\const rr1 = ["a", "b", "c"].reduceRight((acc, v) => acc + v);
+        \\const rr2 = [1, 2, 3].reduceRight((acc, v) => acc + ":" + v, "S");
+        \\fi1 === 1 &&
+        \\fi2 === -1 &&
+        \\rr1 === "cba" &&
+        \\rr2 === "S:3:2:1" &&
+        \\catches("TypeError", () => [].reduceRight((a, b) => a + b))
+    );
+    try expect(ok);
+}
+
+fn testStringAtPadRepeatTrim(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const s = "hello";
+        \\s.at(0) === "h" &&
+        \\s.at(-1) === "o" &&
+        \\s.at(10) === undefined &&
+        \\s.at(-10) === undefined &&
+        \\"5".padStart(3, "0") === "005" &&
+        \\"abc".padStart(6, "12") === "121abc" &&
+        \\"abc".padStart(2, "0") === "abc" &&
+        \\"5".padEnd(3, "0") === "500" &&
+        \\"abc".padEnd(6, "12") === "abc121" &&
+        \\"ab".repeat(3) === "ababab" &&
+        \\"ab".repeat(0) === "" &&
+        \\catches("RangeError", () => "ab".repeat(-1)) &&
+        \\"  \t\nhi  \n".trimStart() === "hi  \n" &&
+        \\"  \t\nhi  \n".trimEnd() === "  \t\nhi"
+    );
+    try expect(ok);
+}
+
+fn testStringSubstringAndReplaceAll(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\"abcdef".substring(1, 4) === "bcd" &&
+        \\"abcdef".substring(4, 1) === "bcd" &&
+        \\"abcdef".substring(-2, 3) === "abc" &&
+        \\"a-b-c-b".replaceAll("b", "X") === "a-X-c-X" &&
+        \\"ab".replaceAll("", "-") === "-a-b-" &&
+        \\"a1b2c3".replaceAll(/\d/g, "#") === "a#b#c#" &&
+        \\catches("TypeError", () => "a1b2".replaceAll(/\d/, "#"))
+    );
+    try expect(ok);
+}
+
+fn testUrlParseNormalizeAndRelative(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\const u = new URL("https://Example.COM:443/a/b/../c?x=1&y=hello+world#sec");
+        \\const rel = new URL("../api/v2?q=test#top", "http://localhost:8080/app/page.html");
+        \\(u instanceof URL) &&
+        \\u.protocol === "https:" &&
+        \\u.hostname === "example.com" &&
+        \\u.port === "" &&
+        \\u.host === "example.com" &&
+        \\u.origin === "https://example.com" &&
+        \\u.pathname === "/a/c" &&
+        \\u.search === "?x=1&y=hello+world" &&
+        \\u.hash === "#sec" &&
+        \\u.href === "https://example.com/a/c?x=1&y=hello+world#sec" &&
+        \\u.toString() === u.href &&
+        \\JSON.stringify(u) === '"' + u.href + '"' &&
+        \\rel.origin === "http://localhost:8080" &&
+        \\rel.host === "localhost:8080" &&
+        \\rel.port === "8080" &&
+        \\rel.pathname === "/api/v2" &&
+        \\rel.search === "?q=test" &&
+        \\rel.hash === "#top" &&
+        \\catches("TypeError", () => new URL("not a valid url")) &&
+        \\catches("TypeError", () => new URL("/rel", "also-invalid"))
+    );
+    try expect(ok);
+}
+
+fn testUrlSearchParamsLiveSync(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const u = new URL("https://example.com/a/c?x=1&y=hello+world#sec");
+        \\const sp = u.searchParams;
+        \\const beforeOk = (sp instanceof URLSearchParams) && sp.get("y") === "hello world" && sp.size === 2;
+        \\sp.append("x", "2");
+        \\sp.set("z", "a b");
+        \\const mutOk =
+        \\  sp.getAll("x").join(",") === "1,2" &&
+        \\  u.search === "?x=1&y=hello+world&x=2&z=a+b" &&
+        \\  u.href === "https://example.com/a/c?x=1&y=hello+world&x=2&z=a+b#sec";
+        \\u.search = "?fresh=yes";
+        \\u.hash = "newfrag";
+        \\u.pathname = "docs/index.html";
+        \\const setOk =
+        \\  sp.get("fresh") === "yes" &&
+        \\  sp.size === 1 &&
+        \\  u.hash === "#newfrag" &&
+        \\  u.pathname === "/docs/index.html";
+        \\beforeOk && mutOk && setOk
+    );
+    try expect(ok);
+}
+
+fn testUrlSearchParamsConstructorsAndIteration(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const p1 = new URLSearchParams([["b", "2"], ["a", "1"], ["b", "3"]]);
+        \\p1.sort();
+        \\const pairs = [];
+        \\for (const kv of p1) {
+        \\  pairs.push(kv[0] + "=" + kv[1]);
+        \\}
+        \\const visited = [];
+        \\p1.forEach((v, k) => visited.push(k + ":" + v));
+        \\p1.delete("b", "2");
+        \\const pObj = new URLSearchParams({ k1: "v1", k2: "v 2" });
+        \\pairs.join("&") === "a=1&b=2&b=3" &&
+        \\visited.join(",") === "a:1,b:2,b:3" &&
+        \\p1.has("b", "3") === true &&
+        \\p1.has("b", "2") === false &&
+        \\p1.toString() === "a=1&b=3" &&
+        \\pObj.toString() === "k1=v1&k2=v+2" &&
+        \\pObj.keys().join(",") === "k1,k2" &&
+        \\pObj.values().join(",") === "v1,v 2" &&
+        \\pObj.entries().length === 2
+    );
+    try expect(ok);
+}
+
+fn testDateNowDeterministicClock(allocator: std.mem.Allocator) !void {
+    var eng = try js.Engine.init(allocator, .{
+        .initial_now_ms = 1_700_000_000_000,
+    });
+    defer eng.deinit();
+
+    try expectEq(i64, 1_700_000_000_000, eng.nowMs());
+    const t0 = try eng.eval("Date.now()");
+    if (t0 != .number) return error.ExpectedNumber;
+    try expectApproxF64(1_700_000_000_000.0, t0.number, 0.0);
+
+    eng.advanceNowMs(5_500);
+    try expectEq(i64, 1_700_000_005_500, eng.nowMs());
+    const t1 = try eng.eval("Date.now()");
+    if (t1 != .number) return error.ExpectedNumber;
+    try expectApproxF64(1_700_000_005_500.0, t1.number, 0.0);
+
+    eng.setNowMs(42);
+    try expectEq(i64, 42, eng.nowMs());
+    const t2 = try eng.eval("Date.now()");
+    if (t2 != .number) return error.ExpectedNumber;
+    try expectApproxF64(42.0, t2.number, 0.0);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .js_engine,
@@ -359,5 +689,95 @@ pub const cases = [_]TestCase{
         .id = "js/regexp-redos-step-budget",
         .name = "Adversarial ReDoS pattern fails closed under bounded step budget",
         .run_fn = testRegExpRedosStepBudget,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/json-parse-rfc8259-escapes-nested",
+        .name = "RFC 8259 JSON.parse nested structures, numbers, escapes, and surrogate pairs",
+        .run_fn = testJsonParseRfc8259EscapesNested,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/json-parse-invalid-syntax-errors",
+        .name = "Strict RFC 8259 malformed JSON rejections throw SyntaxError",
+        .run_fn = testJsonParseInvalidSyntaxErrors,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/json-parse-reviver",
+        .name = "JSON.parse reviver transforms values and deletes undefined keys",
+        .run_fn = testJsonParseReviver,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/json-stringify-replacer-space-tojson",
+        .name = "JSON.stringify toJSON, replacer fn/array, and pretty space indentation",
+        .run_fn = testJsonStringifyReplacerSpaceToJson,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/json-circular-and-budgets",
+        .name = "JSON circular reference TypeError and bounded depth/bytes RangeError",
+        .run_fn = testJsonCircularAndBudgets,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/object-hasown-entries-fromentries",
+        .name = "Object.hasOwn, Object.entries, Object.fromEntries, and Object.assign",
+        .run_fn = testObjectHasOwnEntriesFromEntries,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/object-freeze-and-isfrozen",
+        .name = "Object.freeze and Object.isFrozen immutability on objects, arrays, and primitives",
+        .run_fn = testObjectFreezeAndIsFrozen,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/array-flat-flatmap-at",
+        .name = "Array.prototype.flat (0/1/2/Infinity), flatMap, and at() negative indexing",
+        .run_fn = testArrayFlatFlatMapAt,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/array-findindex-reduceright",
+        .name = "Array.prototype.findIndex and reduceRight (incl. empty-array TypeError)",
+        .run_fn = testArrayFindIndexReduceRight,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/string-at-pad-repeat-trim",
+        .name = "String.prototype.at, padStart/padEnd, repeat, trimStart, and trimEnd",
+        .run_fn = testStringAtPadRepeatTrim,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/string-substring-and-replaceall",
+        .name = "String.prototype.substring clamping/swapping and replaceAll (string + /g RegExp)",
+        .run_fn = testStringSubstringAndReplaceAll,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/url-parse-normalize-and-relative",
+        .name = "WHATWG URL parsing, host normalization, relative resolution, and invalid TypeError",
+        .run_fn = testUrlParseNormalizeAndRelative,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/url-searchparams-live-sync",
+        .name = "Live bidirectional URL.searchParams synchronization and URL setters",
+        .run_fn = testUrlSearchParamsLiveSync,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/urlsearchparams-constructors-and-iteration",
+        .name = "Standalone URLSearchParams constructors, sort, delete/has value filter, and iteration",
+        .run_fn = testUrlSearchParamsConstructorsAndIteration,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/date-now-deterministic-clock",
+        .name = "Date.now() deterministic virtual clock initialization, advance, and set",
+        .run_fn = testDateNowDeterministicClock,
     },
 };
