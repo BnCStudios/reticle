@@ -539,3 +539,360 @@ test "border-radius and linear-gradient pixel-hash determinism and FailingAlloca
     }
     try std.testing.expect(fail_idx < 160);
 }
+
+test "CSS box-shadow: outer, blurred, spread, inset, multi-layer, border-radius clip, and parser bounds" {
+    const allocator = std.testing.allocator;
+
+    // 1. Sharp outer shadow with offset, spread, alpha, and border-radius cutout.
+    const sharp_html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #card {
+        \\    margin-top: 20px; margin-left: 20px; width: 40px; height: 40px;
+        \\    background-color: rgba(0, 128, 255, 0.5);
+        \\    border-radius: 8px;
+        \\    box-shadow: 10px 10px 0px 4px rgba(0, 0, 0, 0.5);
+        \\  }
+        \\</style></head><body><div id="card"></div></body></html>
+    ;
+    var r1 = try render.renderPage(allocator, sharp_html, .{ .viewport_width = 100, .viewport_height = 100 });
+    defer r1.deinit();
+
+    // Box interior (40, 40): only semi-transparent blue over white (128, 192, 255), NOT darkened by outer shadow.
+    const inside = r1.framebuffer.getPixel(40, 40);
+    try std.testing.expect(inside.b > 245);
+    try std.testing.expect(inside.r >= 120 and inside.r <= 136);
+
+    // Outer shadow visible region at (66, 66): 50% black over white -> ~128 gray.
+    const sh_px = r1.framebuffer.getPixel(66, 66);
+    try std.testing.expect(sh_px.r >= 122 and sh_px.r <= 134);
+    try std.testing.expectEqual(sh_px.r, sh_px.g);
+    try std.testing.expectEqual(sh_px.g, sh_px.b);
+
+    // Far outside shadow at (5, 5): pure white.
+    const far = r1.framebuffer.getPixel(5, 5);
+    try std.testing.expectEqual(@as(u8, 255), far.r);
+    try std.testing.expectEqual(@as(u8, 255), far.g);
+    try std.testing.expectEqual(@as(u8, 255), far.b);
+
+    // 2. Blurred outer shadow monotonic falloff.
+    const blur_html =
+        \\<style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #b { margin-top: 20px; margin-left: 20px; width: 40px; height: 40px; background-color: #ffffff; box-shadow: 0px 6px 12px 0px rgba(0, 0, 0, 0.9); }
+        \\</style>
+        \\<div id="b"></div>
+    ;
+    var r2 = try render.renderPage(allocator, blur_html, .{ .viewport_width = 100, .viewport_height = 100 });
+    defer r2.deinit();
+
+    const near_blur = r2.framebuffer.getPixel(40, 62);
+    const mid_blur = r2.framebuffer.getPixel(40, 68);
+    const far_blur = r2.framebuffer.getPixel(40, 88);
+    try std.testing.expect(near_blur.r < 180);
+    try std.testing.expect(near_blur.r < mid_blur.r);
+    try std.testing.expect(mid_blur.r < far_blur.r);
+    try std.testing.expectEqual(@as(u8, 255), far_blur.r);
+
+    // 3. Inset shadow (sharp + blurred) clipped to padding box and multi-layer ordering.
+    const inset_html =
+        \\<style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #in {
+        \\    margin-top: 10px; margin-left: 10px; width: 60px; height: 60px;
+        \\    background-color: #ffffff; border-radius: 10px;
+        \\    box-shadow: inset 8px 8px 4px 0px rgba(255, 0, 0, 0.8), 6px 6px 0px 0px #0000ff;
+        \\  }
+        \\</style>
+        \\<div id="in"></div>
+    ;
+    var r3 = try render.renderPage(allocator, inset_html, .{ .viewport_width = 100, .viewport_height = 100 });
+    defer r3.deinit();
+
+    // Near top-left inside box (22, 14): tinted red by inset shadow.
+    const in_edge = r3.framebuffer.getPixel(22, 14);
+    try std.testing.expect(in_edge.r > 200 and in_edge.g < 180 and in_edge.b < 180);
+
+    // Center of box (45, 45): white background unaffected by inset shadow.
+    const in_center = r3.framebuffer.getPixel(45, 45);
+    try std.testing.expectEqual(@as(u8, 255), in_center.r);
+    try std.testing.expectEqual(@as(u8, 255), in_center.g);
+    try std.testing.expectEqual(@as(u8, 255), in_center.b);
+
+    // Outside box at (73, 45): blue outer shadow visible.
+    const out_sh = r3.framebuffer.getPixel(73, 45);
+    try std.testing.expectEqual(@as(u8, 0), out_sh.r);
+    try std.testing.expectEqual(@as(u8, 0), out_sh.g);
+    try std.testing.expectEqual(@as(u8, 255), out_sh.b);
+
+    // 4. Parser validation and clamping.
+    const ctx: @import("css_v2").LengthContext = .{};
+    var buf: [render.effects.max_shadows_per_node]render.BoxShadow = undefined;
+    try std.testing.expectEqual(@as(usize, 0), render.effects.parseBoxShadow("none", layout_v2.Color.black, ctx, &buf));
+    try std.testing.expectEqual(@as(usize, 0), render.effects.parseBoxShadow("4px 4px -2px #000", layout_v2.Color.black, ctx, &buf));
+    try std.testing.expectEqual(@as(usize, 0), render.effects.parseBoxShadow("4px", layout_v2.Color.black, ctx, &buf));
+    try std.testing.expectEqual(@as(usize, 1), render.effects.parseBoxShadow("99999px -99999px 9999px 9999px #123456", layout_v2.Color.black, ctx, &buf));
+    try std.testing.expectEqual(render.effects.max_shadow_offset_px, buf[0].offset_x);
+    try std.testing.expectEqual(-render.effects.max_shadow_offset_px, buf[0].offset_y);
+    try std.testing.expectEqual(render.effects.max_shadow_blur_px, buf[0].blur_radius);
+    try std.testing.expectEqual(render.effects.max_shadow_spread_px, buf[0].spread_radius);
+}
+
+test "opacity offscreen group compositing: Porter-Duff source-over occlusion, nesting, and zero skip" {
+    const allocator = std.testing.allocator;
+
+    // Overlapping opaque red + opaque blue children inside an `opacity: 0.5` parent.
+    // True group compositing renders blue completely over red in an offscreen premultiplied
+    // layer, then composites once at 0.5 over white -> (128, 128, 255), with NO red bleed.
+    const group_html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #group { position: relative; width: 60px; height: 60px; opacity: 0.5; }
+        \\  #red { position: absolute; top: 0px; left: 0px; width: 40px; height: 40px; background-color: #ff0000; }
+        \\  #blue { position: absolute; top: 10px; left: 10px; width: 40px; height: 40px; background-color: #0000ff; }
+        \\  #outer { width: 40px; height: 20px; opacity: 0.5; }
+        \\  #inner { width: 40px; height: 20px; background-color: #000000; opacity: 0.5; }
+        \\  #hidden { width: 40px; height: 20px; background-color: #ff0000; opacity: 0; }
+        \\</style></head><body>
+        \\  <div id="group"><div id="red"></div><div id="blue"></div></div>
+        \\  <div id="outer"><div id="inner"></div></div>
+        \\  <div id="hidden"></div>
+        \\</body></html>
+    ;
+    var rendered = try render.renderPage(allocator, group_html, .{
+        .viewport_width = 80,
+        .viewport_height = 120,
+        .background = layout_v2.Color.white,
+    });
+    defer rendered.deinit();
+
+    // Non-overlapping red region (5, 5): 50% red over white -> (255, 128, 128).
+    const red_only = rendered.framebuffer.getPixel(5, 5);
+    try std.testing.expectEqual(@as(u8, 255), red_only.r);
+    try std.testing.expect(red_only.g >= 125 and red_only.g <= 130);
+    try std.testing.expect(red_only.b >= 125 and red_only.b <= 130);
+
+    // Overlapping region (20, 20): MUST be 50% pure blue over white -> (128, 128, 255), r == g!
+    const overlap = rendered.framebuffer.getPixel(20, 20);
+    try std.testing.expect(overlap.r >= 125 and overlap.r <= 130);
+    try std.testing.expect(overlap.g >= 125 and overlap.g <= 130);
+    try std.testing.expectEqual(@as(u8, 255), overlap.b);
+
+    // Nested opacity 0.5 * 0.5 = 0.25 black over white -> ~191 gray.
+    const nested = rendered.framebuffer.getPixel(20, 70);
+    try std.testing.expect(nested.r >= 188 and nested.r <= 194);
+    try std.testing.expectEqual(nested.r, nested.g);
+    try std.testing.expectEqual(nested.g, nested.b);
+
+    // opacity: 0 subtree leaves white untouched.
+    const zero_op = rendered.framebuffer.getPixel(20, 90);
+    try std.testing.expectEqual(@as(u8, 255), zero_op.r);
+    try std.testing.expectEqual(@as(u8, 255), zero_op.g);
+    try std.testing.expectEqual(@as(u8, 255), zero_op.b);
+}
+
+test "CSS radial-gradient: circle, ellipse, position, repeating, rounded clip, and degenerate zero-radius" {
+    const allocator = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #circ { width: 80px; height: 80px; border-radius: 16px; background-image: radial-gradient(circle closest-side, #ff0000 0%, #0000ff 100%); }
+        \\  #ell { width: 100px; height: 40px; background-image: radial-gradient(ellipse closest-side at 30% 50%, #00ff00 0%, #000000 100%); }
+        \\  #rep { width: 80px; height: 80px; background-image: repeating-radial-gradient(circle, #000000 0px, #000000 8px, #ffffff 8px, #ffffff 16px); }
+        \\  #deg { width: 40px; height: 20px; background-image: radial-gradient(circle 0px, #ff0000, #0000ff); }
+        \\</style></head><body>
+        \\  <div id="circ"></div>
+        \\  <div id="ell"></div>
+        \\  <div id="rep"></div>
+        \\  <div id="deg"></div>
+        \\</body></html>
+    ;
+    var rendered = try render.renderPage(allocator, html, .{
+        .viewport_width = 120,
+        .viewport_height = 240,
+    });
+    defer rendered.deinit();
+
+    // 1. Circle radial gradient: corner (1, 1) clipped to white; center (40, 40) red; edge (78, 40) blue.
+    const c_corner = rendered.framebuffer.getPixel(1, 1);
+    try std.testing.expectEqual(@as(u8, 255), c_corner.r);
+    try std.testing.expectEqual(@as(u8, 255), c_corner.g);
+    try std.testing.expectEqual(@as(u8, 255), c_corner.b);
+
+    const c_center = rendered.framebuffer.getPixel(40, 40);
+    try std.testing.expect(c_center.r > 235 and c_center.b < 20);
+    const c_edge = rendered.framebuffer.getPixel(78, 40);
+    try std.testing.expect(c_edge.b > 235 and c_edge.r < 20);
+
+    // Circular symmetry: equal distance on +x and +y from center (40, 40) gives matching color.
+    const c_dx = rendered.framebuffer.getPixel(60, 40);
+    const c_dy = rendered.framebuffer.getPixel(40, 60);
+    try std.testing.expect(@abs(@as(i16, c_dx.r) - @as(i16, c_dy.r)) <= 3);
+    try std.testing.expect(@abs(@as(i16, c_dx.b) - @as(i16, c_dy.b)) <= 3);
+
+    // 2. Ellipse radial gradient at (30%, 50%) -> box y=[80..120], center at (30, 100) is green; far right (95, 100) is black.
+    const e_center = rendered.framebuffer.getPixel(30, 100);
+    try std.testing.expect(e_center.g > 230 and e_center.r < 20);
+    const e_far = rendered.framebuffer.getPixel(95, 100);
+    try std.testing.expectEqual(@as(u8, 0), e_far.r);
+    try std.testing.expectEqual(@as(u8, 0), e_far.g);
+    try std.testing.expectEqual(@as(u8, 0), e_far.b);
+
+    // 3. Repeating radial gradient: box y=[120..200], center (40, 160). r=4 black, r=12 white, r=20 black.
+    try std.testing.expectEqual(@as(u8, 0), rendered.framebuffer.getPixel(44, 160).r);
+    try std.testing.expectEqual(@as(u8, 255), rendered.framebuffer.getPixel(52, 160).r);
+    try std.testing.expectEqual(@as(u8, 0), rendered.framebuffer.getPixel(60, 160).r);
+
+    // 4. Degenerate 0px radius renders as last stop (#0000ff).
+    const deg_px = rendered.framebuffer.getPixel(20, 210);
+    try std.testing.expectEqual(@as(u8, 0), deg_px.r);
+    try std.testing.expectEqual(@as(u8, 0), deg_px.g);
+    try std.testing.expectEqual(@as(u8, 255), deg_px.b);
+}
+
+test "CSS dashed and dotted borders: straight, rounded, per-edge mixed styles, and none/hidden" {
+    const allocator = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #dash { margin-top: 6px; margin-left: 6px; width: 88px; height: 32px; border: 4px dashed #dc2626; }
+        \\  #dot { margin-top: 8px; margin-left: 6px; width: 88px; height: 32px; border: 6px dotted #1d4ed8; }
+        \\  #rdash { margin-top: 8px; margin-left: 6px; width: 88px; height: 40px; border-radius: 14px; border: 4px dashed #16a34a; }
+        \\  #mixed {
+        \\    margin-top: 8px; margin-left: 6px; width: 88px; height: 32px;
+        \\    border-top-width: 4px; border-right-width: 4px; border-bottom-width: 4px; border-left-width: 4px;
+        \\    border-top-style: solid; border-right-style: dashed; border-bottom-style: dotted; border-left-style: none;
+        \\    border-color: #111827;
+        \\  }
+        \\</style></head><body>
+        \\  <div id="dash"></div>
+        \\  <div id="dot"></div>
+        \\  <div id="rdash"></div>
+        \\  <div id="mixed"></div>
+        \\</body></html>
+    ;
+    var rendered = try render.renderPage(allocator, html, .{
+        .viewport_width = 120,
+        .viewport_height = 200,
+    });
+    defer rendered.deinit();
+
+    // 1. Straight dashed top edge: must have both red dash pixels and white gap pixels.
+    const dash_lid = rendered.page.findLayoutNodeById("dash") orelse return error.TestUnexpectedResult;
+    const dash_r = rendered.page.tree.nodes.items[dash_lid].geom.border;
+    var dash_on: usize = 0;
+    var dash_off: usize = 0;
+    const dash_y: u32 = @intFromFloat(dash_r.y + 1.0);
+    var x: u32 = @intFromFloat(dash_r.x);
+    const dash_x1: u32 = @intFromFloat(dash_r.x + dash_r.w);
+    while (x < dash_x1) : (x += 1) {
+        const p = rendered.framebuffer.getPixel(x, dash_y);
+        if (p.r == 0xdc and p.g == 0x26 and p.b == 0x26) dash_on += 1;
+        if (p.r == 255 and p.g == 255 and p.b == 255) dash_off += 1;
+    }
+    try std.testing.expect(dash_on > 20 and dash_off > 10);
+
+    // 2. Straight dotted top edge: must have both blue dot pixels and white gap pixels.
+    const dot_lid = rendered.page.findLayoutNodeById("dot") orelse return error.TestUnexpectedResult;
+    const dot_r = rendered.page.tree.nodes.items[dot_lid].geom.border;
+    var dot_on: usize = 0;
+    var dot_off: usize = 0;
+    const dot_y: u32 = @intFromFloat(dot_r.y + 3.0);
+    x = @intFromFloat(dot_r.x);
+    const dot_x1: u32 = @intFromFloat(dot_r.x + dot_r.w);
+    while (x < dot_x1) : (x += 1) {
+        const p = rendered.framebuffer.getPixel(x, dot_y);
+        if (p.b > 180 and p.r < 60) dot_on += 1;
+        if (p.r == 255 and p.g == 255 and p.b == 255) dot_off += 1;
+    }
+    try std.testing.expect(dot_on > 15 and dot_off > 15);
+
+    // 3. Rounded dashed border: outer corner clipped to white, top straight edge has dashes + gaps.
+    const rdash_lid = rendered.page.findLayoutNodeById("rdash") orelse return error.TestUnexpectedResult;
+    const rdash_r = rendered.page.tree.nodes.items[rdash_lid].geom.border;
+    const rdash_corner = rendered.framebuffer.getPixel(@intFromFloat(rdash_r.x), @intFromFloat(rdash_r.y));
+    try std.testing.expectEqual(@as(u8, 255), rdash_corner.r);
+    var rdash_on: usize = 0;
+    var rdash_off: usize = 0;
+    const rdash_y: u32 = @intFromFloat(rdash_r.y + 1.5);
+    x = @intFromFloat(rdash_r.x + 14.0);
+    const rdash_x1: u32 = @intFromFloat(rdash_r.x + rdash_r.w - 14.0);
+    while (x < rdash_x1) : (x += 1) {
+        const p = rendered.framebuffer.getPixel(x, rdash_y);
+        if (p.g > 130 and p.r < 60) rdash_on += 1;
+        if (p.r == 255 and p.g == 255 and p.b == 255) rdash_off += 1;
+    }
+    try std.testing.expect(rdash_on > 10 and rdash_off > 5);
+
+    // 4. Mixed borders: left edge (`none`) stays white; top edge (`solid`) is all dark.
+    const mix_lid = rendered.page.findLayoutNodeById("mixed") orelse return error.TestUnexpectedResult;
+    const mix_r = rendered.page.tree.nodes.items[mix_lid].geom.border;
+    const left_mid = rendered.framebuffer.getPixel(@intFromFloat(mix_r.x + 1.0), @intFromFloat(mix_r.y + mix_r.h * 0.5));
+    try std.testing.expectEqual(@as(u8, 255), left_mid.r);
+    const top_mid = rendered.framebuffer.getPixel(@intFromFloat(mix_r.x + mix_r.w * 0.5), @intFromFloat(mix_r.y + 1.0));
+    try std.testing.expectEqual(@as(u8, 0x11), top_mid.r);
+}
+
+test "Track AE combined effects determinism, extreme/malformed resilience, and FailingAllocator OOM sweep" {
+    const base = std.testing.allocator;
+
+    const scene_html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #f8fafc; }
+        \\  #card {
+        \\    margin-top: 12px; margin-left: 12px; width: 72px; height: 48px;
+        \\    border-radius: 12px;
+        \\    border: 3px dotted #1e40af;
+        \\    background-image: radial-gradient(circle at 35% 35%, #fef08a, #f97316 65%, #be123c);
+        \\    box-shadow: 0px 4px 8px 1px rgba(15, 23, 42, 0.45), inset 2px 2px 4px 0px rgba(255, 255, 255, 0.5);
+        \\    opacity: 0.85;
+        \\  }
+        \\</style></head><body><div id="card"></div></body></html>
+    ;
+
+    var run_a = try render.renderPage(base, scene_html, .{ .viewport_width = 104, .viewport_height = 80 });
+    defer run_a.deinit();
+    var run_b = try render.renderPage(base, scene_html, .{ .viewport_width = 104, .viewport_height = 80 });
+    defer run_b.deinit();
+
+    try std.testing.expectEqual(fnv1a64(run_a.framebuffer.pixels), fnv1a64(run_b.framebuffer.pixels));
+    try std.testing.expectEqualSlices(u8, run_a.framebuffer.pixels, run_b.framebuffer.pixels);
+
+    // Extreme and malformed inputs must not panic or leak.
+    const hostile_html =
+        \\<style>
+        \\  #x {
+        \\    width: 0px; height: 0px; border-radius: 99999px;
+        \\    border: 999px dashed #000;
+        \\    box-shadow: 99999px 99999px 9999px -9999px #000, inset 0 0 500px 500px rgba(0,0,0,0.5);
+        \\    background-image: radial-gradient(ellipse 0px 0px at 500% -500%, #f00, #00f);
+        \\    opacity: -5;
+        \\  }
+        \\</style><div id="x"></div>
+    ;
+    var hostile = try render.renderPage(base, hostile_html, .{ .viewport_width = 64, .viewport_height = 48 });
+    hostile.deinit();
+
+    // FailingAllocator OOM sweep across full Track AE pipeline (box-shadow blur + opacity layer + radial gradient + dotted border).
+    var fail_idx: usize = 0;
+    while (fail_idx < 260) : (fail_idx += 1) {
+        var failing = std.testing.FailingAllocator.init(base, .{ .fail_index = fail_idx });
+        var rp = render.renderPage(failing.allocator(), scene_html, .{
+            .viewport_width = 64,
+            .viewport_height = 48,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        rp.deinit();
+        break;
+    }
+    try std.testing.expect(fail_idx < 260);
+}

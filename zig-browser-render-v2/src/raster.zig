@@ -2,10 +2,13 @@ const std = @import("std");
 const font_v1 = @import("font_v1");
 const layout_v2 = @import("layout_v2");
 const gradient = @import("gradient.zig");
+const effects = @import("effects.zig");
 const pipeline = @import("pipeline.zig");
 
 pub const max_clip_depth: usize = 128;
 pub const max_opacity_depth: usize = 128;
+pub const max_offscreen_layers: usize = 16;
+pub const max_border_segments: usize = 4096;
 
 pub const RasterError = error{
     InvalidDimensions,
@@ -62,6 +65,7 @@ pub const Framebuffer = struct {
         };
     }
 
+    /// Blends a straight-alpha source pixel onto the framebuffer using Porter-Duff `source-over`.
     pub fn blendPixel(self: *Framebuffer, x: u32, y: u32, color: layout_v2.Color, coverage: f32) void {
         if (x >= self.width or y >= self.height or coverage <= 0.0) return;
         const sa = (@as(f32, @floatFromInt(color.a)) / 255.0) * std.math.clamp(coverage, 0.0, 1.0);
@@ -74,17 +78,166 @@ pub const Framebuffer = struct {
             self.pixels[off + 3] = 255;
             return;
         }
+        const sr_p = @as(f32, @floatFromInt(color.r)) * sa;
+        const sg_p = @as(f32, @floatFromInt(color.g)) * sa;
+        const sb_p = @as(f32, @floatFromInt(color.b)) * sa;
+        self.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+    }
+
+    fn blendPremulAt(self: *Framebuffer, off: usize, sr_p: f32, sg_p: f32, sb_p: f32, sa: f32) void {
         const inv = 1.0 - sa;
-        const dr: f32 = @floatFromInt(self.pixels[off]);
-        const dg: f32 = @floatFromInt(self.pixels[off + 1]);
-        const db: f32 = @floatFromInt(self.pixels[off + 2]);
         const da: f32 = @as(f32, @floatFromInt(self.pixels[off + 3])) / 255.0;
         const out_a = sa + da * inv;
-        self.pixels[off] = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(color.r)) * sa + dr * inv, 0.0, 255.0)));
-        self.pixels[off + 1] = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(color.g)) * sa + dg * inv, 0.0, 255.0)));
-        self.pixels[off + 2] = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(color.b)) * sa + db * inv, 0.0, 255.0)));
-        self.pixels[off + 3] = @intFromFloat(@round(std.math.clamp(out_a * 255.0, 0.0, 255.0)));
+        if (out_a <= 1e-6) {
+            self.pixels[off] = 0;
+            self.pixels[off + 1] = 0;
+            self.pixels[off + 2] = 0;
+            self.pixels[off + 3] = 0;
+            return;
+        }
+        const dr_p = @as(f32, @floatFromInt(self.pixels[off])) * da;
+        const dg_p = @as(f32, @floatFromInt(self.pixels[off + 1])) * da;
+        const db_p = @as(f32, @floatFromInt(self.pixels[off + 2])) * da;
+        const out_r = (sr_p + dr_p * inv) / out_a;
+        const out_g = (sg_p + dg_p * inv) / out_a;
+        const out_b = (sb_p + db_p * inv) / out_a;
+        self.pixels[off] = clampByte(out_r);
+        self.pixels[off + 1] = clampByte(out_g);
+        self.pixels[off + 2] = clampByte(out_b);
+        self.pixels[off + 3] = clampByte(out_a * 255.0);
     }
+};
+
+/// Offscreen premultiplied-RGBA8888 surface used for CSS `opacity < 1.0` group compositing.
+const PremulLayer = struct {
+    origin_x: i32,
+    origin_y: i32,
+    width: u32,
+    height: u32,
+    group_opacity: f32,
+    pixels: []u8,
+
+    fn init(allocator: std.mem.Allocator, bounds: IntClip, group_opacity: f32) RasterError!PremulLayer {
+        const w: u32 = @intCast(bounds.x1 - bounds.x0);
+        const h: u32 = @intCast(bounds.y1 - bounds.y0);
+        const count: u64 = @as(u64, w) * @as(u64, h);
+        if (count == 0 or count > pipeline.max_viewport_pixels) return error.InvalidDimensions;
+        const pixels = try allocator.alloc(u8, @intCast(count * 4));
+        @memset(pixels, 0);
+        return .{
+            .origin_x = bounds.x0,
+            .origin_y = bounds.y0,
+            .width = w,
+            .height = h,
+            .group_opacity = group_opacity,
+            .pixels = pixels,
+        };
+    }
+
+    fn deinit(self: *PremulLayer, allocator: std.mem.Allocator) void {
+        allocator.free(self.pixels);
+        self.* = undefined;
+    }
+
+    fn blendPixel(self: *PremulLayer, x: u32, y: u32, color: layout_v2.Color, coverage: f32) void {
+        const lx_i: i32 = @as(i32, @intCast(x)) - self.origin_x;
+        const ly_i: i32 = @as(i32, @intCast(y)) - self.origin_y;
+        if (lx_i < 0 or ly_i < 0) return;
+        const lx: u32 = @intCast(lx_i);
+        const ly: u32 = @intCast(ly_i);
+        if (lx >= self.width or ly >= self.height or coverage <= 0.0) return;
+
+        const sa = (@as(f32, @floatFromInt(color.a)) / 255.0) * std.math.clamp(coverage, 0.0, 1.0);
+        if (sa <= 0.0) return;
+        const off = (@as(usize, ly) * @as(usize, self.width) + @as(usize, lx)) * 4;
+        if (sa >= 0.999) {
+            self.pixels[off] = color.r;
+            self.pixels[off + 1] = color.g;
+            self.pixels[off + 2] = color.b;
+            self.pixels[off + 3] = 255;
+            return;
+        }
+        const sr_p = @as(f32, @floatFromInt(color.r)) * sa;
+        const sg_p = @as(f32, @floatFromInt(color.g)) * sa;
+        const sb_p = @as(f32, @floatFromInt(color.b)) * sa;
+        self.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+    }
+
+    fn blendPremulAt(self: *PremulLayer, off: usize, sr_p: f32, sg_p: f32, sb_p: f32, sa: f32) void {
+        const inv = 1.0 - sa;
+        const dr_p: f32 = @floatFromInt(self.pixels[off]);
+        const dg_p: f32 = @floatFromInt(self.pixels[off + 1]);
+        const db_p: f32 = @floatFromInt(self.pixels[off + 2]);
+        const da: f32 = @as(f32, @floatFromInt(self.pixels[off + 3])) / 255.0;
+        const out_a = sa + da * inv;
+        self.pixels[off] = clampByte(sr_p + dr_p * inv);
+        self.pixels[off + 1] = clampByte(sg_p + dg_p * inv);
+        self.pixels[off + 2] = clampByte(sb_p + db_p * inv);
+        self.pixels[off + 3] = clampByte(out_a * 255.0);
+    }
+};
+
+const RenderTarget = union(enum) {
+    fb: *Framebuffer,
+    layer: *PremulLayer,
+
+    fn blendPixel(self: RenderTarget, x: u32, y: u32, color: layout_v2.Color, coverage: f32) void {
+        switch (self) {
+            .fb => |fb| fb.blendPixel(x, y, color, coverage),
+            .layer => |layer| layer.blendPixel(x, y, color, coverage),
+        }
+    }
+
+    fn blendPremulPixel(self: RenderTarget, x: u32, y: u32, sr_p: f32, sg_p: f32, sb_p: f32, sa: f32) void {
+        if (sa <= 0.0) return;
+        switch (self) {
+            .fb => |fb| {
+                if (x >= fb.width or y >= fb.height) return;
+                const off = (@as(usize, y) * @as(usize, fb.width) + @as(usize, x)) * 4;
+                fb.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+            },
+            .layer => |layer| {
+                const lx_i: i32 = @as(i32, @intCast(x)) - layer.origin_x;
+                const ly_i: i32 = @as(i32, @intCast(y)) - layer.origin_y;
+                if (lx_i < 0 or ly_i < 0) return;
+                const lx: u32 = @intCast(lx_i);
+                const ly: u32 = @intCast(ly_i);
+                if (lx >= layer.width or ly >= layer.height) return;
+                const off = (@as(usize, ly) * @as(usize, layer.width) + @as(usize, lx)) * 4;
+                layer.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+            },
+        }
+    }
+};
+
+fn compositePremulLayer(dst: RenderTarget, src: *const PremulLayer) void {
+    const g = std.math.clamp(src.group_opacity, 0.0, 1.0);
+    if (g <= 0.0) return;
+    var ly: u32 = 0;
+    while (ly < src.height) : (ly += 1) {
+        const dy_i = src.origin_y + @as(i32, @intCast(ly));
+        if (dy_i < 0) continue;
+        const dy: u32 = @intCast(dy_i);
+        var lx: u32 = 0;
+        while (lx < src.width) : (lx += 1) {
+            const off = (@as(usize, ly) * @as(usize, src.width) + @as(usize, lx)) * 4;
+            const src_a_u8 = src.pixels[off + 3];
+            if (src_a_u8 == 0) continue;
+            const dx_i = src.origin_x + @as(i32, @intCast(lx));
+            if (dx_i < 0) continue;
+            const sa = (@as(f32, @floatFromInt(src_a_u8)) / 255.0) * g;
+            const sr_p = @as(f32, @floatFromInt(src.pixels[off])) * g;
+            const sg_p = @as(f32, @floatFromInt(src.pixels[off + 1])) * g;
+            const sb_p = @as(f32, @floatFromInt(src.pixels[off + 2])) * g;
+            dst.blendPremulPixel(@intCast(dx_i), dy, sr_p, sg_p, sb_p, sa);
+        }
+    }
+}
+
+const OpacityEntry = struct {
+    layer: ?PremulLayer = null,
+    scalar_opacity: f32 = 1.0,
+    skip_subtree: bool = false,
 };
 
 const IntClip = struct {
@@ -111,6 +264,15 @@ const IntClip = struct {
             .y0 = @max(self.y0, other.y0),
             .x1 = @min(self.x1, other.x1),
             .y1 = @min(self.y1, other.y1),
+        };
+    }
+
+    fn expand(self: IntClip, pad: i32) IntClip {
+        return .{
+            .x0 = self.x0 - pad,
+            .y0 = self.y0 - pad,
+            .x1 = self.x1 + pad,
+            .y1 = self.y1 + pad,
         };
     }
 
@@ -151,6 +313,17 @@ const ClipState = struct {
     }
 };
 
+fn activeTarget(fb: *Framebuffer, opacity_stack: []OpacityEntry) RenderTarget {
+    var i = opacity_stack.len;
+    while (i > 0) {
+        i -= 1;
+        if (opacity_stack[i].layer != null) {
+            return .{ .layer = &opacity_stack[i].layer.? };
+        }
+    }
+    return .{ .fb = fb };
+}
+
 /// Software-rasterizes `page.display_list` into `fb`.
 pub fn rasterize(
     page: *const pipeline.PageContext,
@@ -164,9 +337,16 @@ pub fn rasterize(
     clip_stack[0] = .{ .bounds = IntClip.full(fb.width, fb.height), .rounded = null };
     var rounded_clip_count: usize = 0;
 
-    var opacity_stack: [max_opacity_depth]f32 = undefined;
+    var opacity_stack: [max_opacity_depth]OpacityEntry = undefined;
     var opacity_len: usize = 1;
-    opacity_stack[0] = 1.0;
+    opacity_stack[0] = .{ .layer = null, .scalar_opacity = 1.0, .skip_subtree = false };
+    var active_layers: usize = 0;
+    defer {
+        var idx: usize = 0;
+        while (idx < opacity_len) : (idx += 1) {
+            if (opacity_stack[idx].layer) |*l| l.deinit(fb.allocator);
+        }
+    }
 
     var glyph_cache: ?font_v1.GlyphCache = null;
     defer if (glyph_cache) |*gc| gc.deinit();
@@ -180,7 +360,10 @@ pub fn rasterize(
             .has_rounded = rounded_clip_count > 0,
         };
         const clip = clip_state.bounds();
-        const cur_opacity = opacity_stack[opacity_len - 1];
+        const cur_entry = &opacity_stack[opacity_len - 1];
+        const cur_opacity = cur_entry.scalar_opacity;
+        const skip = cur_entry.skip_subtree;
+        const target = activeTarget(fb, opacity_stack[0..opacity_len]);
 
         switch (cmd.kind) {
             .push_clip => {
@@ -188,7 +371,6 @@ pub fn rasterize(
                 var rounded: ?RoundedClip = null;
                 if (page.nodeExtra(cmd.node_id)) |extra| {
                     if (!extra.corner_radii.isZero()) {
-                        // Resolve clip corner radii against the clipped box.
                         const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
                         if (!r.isZero()) {
                             rounded = .{ .rect = cmd.rect, .radii = r };
@@ -210,50 +392,129 @@ pub fn rasterize(
                 }
             },
             .push_opacity => {
-                const next_op = cur_opacity * std.math.clamp(cmd.opacity, 0.0, 1.0);
+                const op = std.math.clamp(cmd.opacity, 0.0, 1.0);
                 if (opacity_len < max_opacity_depth) {
-                    opacity_stack[opacity_len] = next_op;
-                    opacity_len += 1;
+                    if (skip or op <= 0.0 or clip.isEmpty()) {
+                        opacity_stack[opacity_len] = .{
+                            .layer = null,
+                            .scalar_opacity = 0.0,
+                            .skip_subtree = true,
+                        };
+                        opacity_len += 1;
+                    } else if (op >= 0.999) {
+                        opacity_stack[opacity_len] = .{
+                            .layer = null,
+                            .scalar_opacity = cur_opacity,
+                            .skip_subtree = false,
+                        };
+                        opacity_len += 1;
+                    } else if (active_layers < max_offscreen_layers) {
+                        const layer = try PremulLayer.init(fb.allocator, clip, op);
+                        opacity_stack[opacity_len] = .{
+                            .layer = layer,
+                            .scalar_opacity = 1.0,
+                            .skip_subtree = false,
+                        };
+                        opacity_len += 1;
+                        active_layers += 1;
+                    } else {
+                        // Bounded fallback beyond max_offscreen_layers.
+                        opacity_stack[opacity_len] = .{
+                            .layer = null,
+                            .scalar_opacity = cur_opacity * op,
+                            .skip_subtree = false,
+                        };
+                        opacity_len += 1;
+                    }
                 }
             },
             .pop_opacity => {
-                if (opacity_len > 1) opacity_len -= 1;
+                if (opacity_len > 1) {
+                    opacity_len -= 1;
+                    if (opacity_stack[opacity_len].layer) |*layer| {
+                        const parent_target = activeTarget(fb, opacity_stack[0..opacity_len]);
+                        compositePremulLayer(parent_target, layer);
+                        layer.deinit(fb.allocator);
+                        opacity_stack[opacity_len].layer = null;
+                        if (active_layers > 0) active_layers -= 1;
+                    }
+                }
             },
             .fill_rect, .rounded_rect => {
-                if (!clip.isEmpty() and cur_opacity > 0) {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0) {
                     const extra = page.nodeExtra(cmd.node_id);
                     const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
+
+                    // 1. Outer CSS box-shadows (painted in reverse declaration order beneath background).
+                    if (extra) |ex| {
+                        const shadows = page.getShadows(ex.shadows);
+                        if (shadows.len > 0) {
+                            var si = shadows.len;
+                            while (si > 0) {
+                                si -= 1;
+                                const sh = shadows[si];
+                                if (!sh.inset) {
+                                    try drawOuterBoxShadow(fb.allocator, target, cmd.rect, radii, sh, cur_opacity, clip_state);
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Solid background fill.
                     const draw_solid = if (extra) |ex| ex.has_solid_bg else true;
                     if (draw_solid and cmd.color.a > 0) {
-                        drawRoundedRect(fb, cmd.rect, radii, cmd.color, cur_opacity, clip_state);
+                        drawRoundedRect(target, cmd.rect, radii, cmd.color, cur_opacity, clip_state);
                     }
+
+                    // 3. Background gradient (linear-gradient or radial-gradient).
                     if (extra) |ex| {
                         if (ex.gradient_index) |gi| {
                             if (page.getGradient(gi)) |grad| {
-                                drawLinearGradient(fb, cmd.rect, radii, grad, cur_opacity, clip_state);
+                                switch (grad.*) {
+                                    .linear => |*lg| drawLinearGradient(target, cmd.rect, radii, lg, cur_opacity, clip_state),
+                                    .radial => |*rg| drawRadialGradient(target, cmd.rect, radii, rg, cur_opacity, clip_state),
+                                }
+                            }
+                        }
+                    }
+
+                    // 4. Inset CSS box-shadows (painted above background, below borders/content).
+                    if (extra) |ex| {
+                        const shadows = page.getShadows(ex.shadows);
+                        if (shadows.len > 0) {
+                            var si = shadows.len;
+                            while (si > 0) {
+                                si -= 1;
+                                const sh = shadows[si];
+                                if (sh.inset) {
+                                    try drawInsetBoxShadow(fb.allocator, target, cmd.rect, radii, ex.border_widths, sh, cur_opacity, clip_state);
+                                }
                             }
                         }
                     }
                 }
             },
             .stroke_rect => {
-                if (!clip.isEmpty() and cur_opacity > 0) {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0) {
                     const extra = page.nodeExtra(cmd.node_id);
                     const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
-                    drawStrokeRect(fb, cmd.rect, cmd.stroke_width, radii, cmd.color, cur_opacity, clip_state);
+                    const styles = if (extra) |ex| ex.border_styles else effects.BorderEdgeStyles{};
+                    const widths = resolveBorderWidths(extra, cmd.stroke_width);
+                    const colors = if (extra) |ex| ex.border_colors else effects.BorderColors{};
+                    drawStrokeRect(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state);
                 }
             },
             .draw_text => {
-                if (!clip.isEmpty() and cur_opacity > 0 and cmd.text.len > 0) {
-                    drawText(fb, page.font, if (glyph_cache) |*gc| gc else null, cmd, cur_opacity, clip_state);
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.text.len > 0) {
+                    drawText(target, page.font, if (glyph_cache) |*gc| gc else null, cmd, cur_opacity, clip_state);
                 }
             },
             .draw_image => {
-                if (!clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0) {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0) {
                     if (page.findImage(cmd.image_id)) |img| {
                         const extra = page.nodeExtra(cmd.node_id);
                         const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
-                        drawImage(fb, img, cmd.rect, radii, cur_opacity, clip_state);
+                        drawImage(target, img, cmd.rect, radii, cur_opacity, clip_state);
                     }
                 }
             },
@@ -274,8 +535,228 @@ fn resolveCmdRadii(
     return gradient.ResolvedCornerRadii.uniform(cmd_radius, rect.w, rect.h);
 }
 
+fn resolveBorderWidths(extra: ?*const pipeline.NodePaintExtra, cmd_sw: f32) effects.BorderWidths {
+    if (extra) |ex| {
+        if (ex.border_widths.maxWidth() > 0.0) {
+            return ex.border_widths;
+        }
+    }
+    const sw = @max(0.0, cmd_sw);
+    return .{ .top = sw, .right = sw, .bottom = sw, .left = sw };
+}
+
+fn drawOuterBoxShadow(
+    allocator: std.mem.Allocator,
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    sh: effects.BoxShadow,
+    opacity: f32,
+    clip_state: ClipState,
+) RasterError!void {
+    if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
+
+    const sw = rect.w + 2.0 * sh.spread_radius;
+    const sh_h = rect.h + 2.0 * sh.spread_radius;
+    if (sw <= 0.0 or sh_h <= 0.0) return;
+
+    const shadow_rect: layout_v2.Rect = .{
+        .x = rect.x + sh.offset_x - sh.spread_radius,
+        .y = rect.y + sh.offset_y - sh.spread_radius,
+        .w = sw,
+        .h = sh_h,
+    };
+    const shadow_radii = radii.adjustForSpread(sh.spread_radius, shadow_rect.w, shadow_rect.h);
+    const clip = clip_state.bounds();
+
+    if (sh.blur_radius <= 0.0) {
+        const bounds = IntClip.fromRect(shadow_rect).intersect(clip);
+        if (bounds.isEmpty()) return;
+        var y = bounds.y0;
+        while (y < bounds.y1) : (y += 1) {
+            const py = @as(f32, @floatFromInt(y)) + 0.5;
+            var x = bounds.x0;
+            while (x < bounds.x1) : (x += 1) {
+                const px = @as(f32, @floatFromInt(x)) + 0.5;
+                const s_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, shadow_rect, shadow_radii), 0.0, 1.0);
+                if (s_cov <= 0.0) continue;
+                const b_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, rect, radii), 0.0, 1.0);
+                var cov = s_cov * (1.0 - b_cov);
+                if (cov <= 0.0) continue;
+                if (clip_state.has_rounded) {
+                    cov *= clip_state.coverageAt(px, py);
+                    if (cov <= 0.0) continue;
+                }
+                target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+            }
+        }
+        return;
+    }
+
+    const blur_pad: i32 = @as(i32, @intFromFloat(@ceil(sh.blur_radius * 1.5))) + 1;
+    const vis_bounds = IntClip.fromRect(shadow_rect).expand(blur_pad).intersect(clip);
+    if (vis_bounds.isEmpty()) return;
+
+    const buf_bounds = vis_bounds.expand(blur_pad);
+    const bw: usize = @intCast(buf_bounds.x1 - buf_bounds.x0);
+    const bh: usize = @intCast(buf_bounds.y1 - buf_bounds.y0);
+    const total_px: u64 = @as(u64, bw) * @as(u64, bh);
+    if (total_px == 0 or total_px > pipeline.max_viewport_pixels) return;
+
+    const alpha = try allocator.alloc(u8, @intCast(total_px));
+    defer allocator.free(alpha);
+    const scratch = try allocator.alloc(u8, @intCast(total_px));
+    defer allocator.free(scratch);
+
+    var by: usize = 0;
+    while (by < bh) : (by += 1) {
+        const py = @as(f32, @floatFromInt(buf_bounds.y0 + @as(i32, @intCast(by)))) + 0.5;
+        const row = by * bw;
+        var bx: usize = 0;
+        while (bx < bw) : (bx += 1) {
+            const px = @as(f32, @floatFromInt(buf_bounds.x0 + @as(i32, @intCast(bx)))) + 0.5;
+            const s_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, shadow_rect, shadow_radii), 0.0, 1.0);
+            alpha[row + bx] = clampByte(s_cov * 255.0);
+        }
+    }
+
+    effects.blurAlphaSeparable(alpha, scratch, bw, bh, sh.blur_radius, 0);
+
+    var y = vis_bounds.y0;
+    while (y < vis_bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const row = @as(usize, @intCast(y - buf_bounds.y0)) * bw;
+        var x = vis_bounds.x0;
+        while (x < vis_bounds.x1) : (x += 1) {
+            const a_u8 = alpha[row + @as(usize, @intCast(x - buf_bounds.x0))];
+            if (a_u8 == 0) continue;
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const b_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, rect, radii), 0.0, 1.0);
+            var cov = (@as(f32, @floatFromInt(a_u8)) / 255.0) * (1.0 - b_cov);
+            if (cov <= 0.0) continue;
+            if (clip_state.has_rounded) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+        }
+    }
+}
+
+fn drawInsetBoxShadow(
+    allocator: std.mem.Allocator,
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    bw: effects.BorderWidths,
+    sh: effects.BoxShadow,
+    opacity: f32,
+    clip_state: ClipState,
+) RasterError!void {
+    if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
+
+    const pad_w = rect.w - bw.left - bw.right;
+    const pad_h = rect.h - bw.top - bw.bottom;
+    if (pad_w <= 0.0 or pad_h <= 0.0) return;
+
+    const pad_rect: layout_v2.Rect = .{
+        .x = rect.x + bw.left,
+        .y = rect.y + bw.top,
+        .w = pad_w,
+        .h = pad_h,
+    };
+    const pad_radii = radii.insetEdges(bw.top, bw.right, bw.bottom, bw.left, pad_rect.w, pad_rect.h);
+
+    const hole_w = pad_rect.w - 2.0 * sh.spread_radius;
+    const hole_h = pad_rect.h - 2.0 * sh.spread_radius;
+    if (hole_w <= 0.0 or hole_h <= 0.0) {
+        drawRoundedRect(target, pad_rect, pad_radii, sh.color, opacity, clip_state);
+        return;
+    }
+
+    const hole_rect: layout_v2.Rect = .{
+        .x = pad_rect.x + sh.offset_x + sh.spread_radius,
+        .y = pad_rect.y + sh.offset_y + sh.spread_radius,
+        .w = hole_w,
+        .h = hole_h,
+    };
+    const hole_radii = pad_radii.adjustForSpread(-sh.spread_radius, hole_rect.w, hole_rect.h);
+
+    const clip = clip_state.bounds();
+    const vis_bounds = IntClip.fromRect(pad_rect).intersect(clip);
+    if (vis_bounds.isEmpty()) return;
+
+    if (sh.blur_radius <= 0.0) {
+        var y = vis_bounds.y0;
+        while (y < vis_bounds.y1) : (y += 1) {
+            const py = @as(f32, @floatFromInt(y)) + 0.5;
+            var x = vis_bounds.x0;
+            while (x < vis_bounds.x1) : (x += 1) {
+                const px = @as(f32, @floatFromInt(x)) + 0.5;
+                const p_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, pad_rect, pad_radii), 0.0, 1.0);
+                if (p_cov <= 0.0) continue;
+                const h_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, hole_rect, hole_radii), 0.0, 1.0);
+                var cov = p_cov * (1.0 - h_cov);
+                if (cov <= 0.0) continue;
+                if (clip_state.has_rounded) {
+                    cov *= clip_state.coverageAt(px, py);
+                    if (cov <= 0.0) continue;
+                }
+                target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+            }
+        }
+        return;
+    }
+
+    const blur_pad: i32 = @as(i32, @intFromFloat(@ceil(sh.blur_radius * 1.5))) + 1;
+    const buf_bounds = vis_bounds.expand(blur_pad);
+    const buf_w: usize = @intCast(buf_bounds.x1 - buf_bounds.x0);
+    const buf_h: usize = @intCast(buf_bounds.y1 - buf_bounds.y0);
+    const total_px: u64 = @as(u64, buf_w) * @as(u64, buf_h);
+    if (total_px == 0 or total_px > pipeline.max_viewport_pixels) return;
+
+    const alpha = try allocator.alloc(u8, @intCast(total_px));
+    defer allocator.free(alpha);
+    const scratch = try allocator.alloc(u8, @intCast(total_px));
+    defer allocator.free(scratch);
+
+    var by: usize = 0;
+    while (by < buf_h) : (by += 1) {
+        const py = @as(f32, @floatFromInt(buf_bounds.y0 + @as(i32, @intCast(by)))) + 0.5;
+        const row = by * buf_w;
+        var bx: usize = 0;
+        while (bx < buf_w) : (bx += 1) {
+            const px = @as(f32, @floatFromInt(buf_bounds.x0 + @as(i32, @intCast(bx)))) + 0.5;
+            const h_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, hole_rect, hole_radii), 0.0, 1.0);
+            alpha[row + bx] = clampByte((1.0 - h_cov) * 255.0);
+        }
+    }
+
+    effects.blurAlphaSeparable(alpha, scratch, buf_w, buf_h, sh.blur_radius, 255);
+
+    var y = vis_bounds.y0;
+    while (y < vis_bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const row = @as(usize, @intCast(y - buf_bounds.y0)) * buf_w;
+        var x = vis_bounds.x0;
+        while (x < vis_bounds.x1) : (x += 1) {
+            const a_u8 = alpha[row + @as(usize, @intCast(x - buf_bounds.x0))];
+            if (a_u8 == 0) continue;
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const p_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, pad_rect, pad_radii), 0.0, 1.0);
+            if (p_cov <= 0.0) continue;
+            var cov = (@as(f32, @floatFromInt(a_u8)) / 255.0) * p_cov;
+            if (clip_state.has_rounded) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+        }
+    }
+}
+
 fn drawFillRect(
-    fb: *Framebuffer,
+    target: RenderTarget,
     rect: layout_v2.Rect,
     color: layout_v2.Color,
     opacity: f32,
@@ -289,7 +770,7 @@ fn drawFillRect(
         while (y < bounds.y1) : (y += 1) {
             var x = bounds.x0;
             while (x < bounds.x1) : (x += 1) {
-                fb.blendPixel(@intCast(x), @intCast(y), color, opacity);
+                target.blendPixel(@intCast(x), @intCast(y), color, opacity);
             }
         }
         return;
@@ -303,7 +784,7 @@ fn drawFillRect(
             const px = @as(f32, @floatFromInt(x)) + 0.5;
             const ccov = clip_state.coverageAt(px, py);
             if (ccov > 0.0) {
-                fb.blendPixel(@intCast(x), @intCast(y), color, opacity * ccov);
+                target.blendPixel(@intCast(x), @intCast(y), color, opacity * ccov);
             }
         }
     }
@@ -322,24 +803,19 @@ pub fn roundedRectSdf(
     const x1 = rect.x + rect.w;
     const y1 = rect.y + rect.h;
 
-    // Top-left corner region
     if (radii.tl_x > 0.0 and radii.tl_y > 0.0 and px < x0 + radii.tl_x and py < y0 + radii.tl_y) {
         return cornerArcSdf((x0 + radii.tl_x) - px, (y0 + radii.tl_y) - py, radii.tl_x, radii.tl_y);
     }
-    // Top-right corner region
     if (radii.tr_x > 0.0 and radii.tr_y > 0.0 and px > x1 - radii.tr_x and py < y0 + radii.tr_y) {
         return cornerArcSdf(px - (x1 - radii.tr_x), (y0 + radii.tr_y) - py, radii.tr_x, radii.tr_y);
     }
-    // Bottom-right corner region
     if (radii.br_x > 0.0 and radii.br_y > 0.0 and px > x1 - radii.br_x and py > y1 - radii.br_y) {
         return cornerArcSdf(px - (x1 - radii.br_x), py - (y1 - radii.br_y), radii.br_x, radii.br_y);
     }
-    // Bottom-left corner region
     if (radii.bl_x > 0.0 and radii.bl_y > 0.0 and px < x0 + radii.bl_x and py > y1 - radii.bl_y) {
         return cornerArcSdf((x0 + radii.bl_x) - px, py - (y1 - radii.bl_y), radii.bl_x, radii.bl_y);
     }
 
-    // Outside all four corner quadrants: exact axis-aligned box SDF.
     const dx = @max(x0 - px, px - x1);
     const dy = @max(y0 - py, py - y1);
     return @max(dx, dy);
@@ -361,7 +837,7 @@ fn cornerArcSdf(ex: f32, ey: f32, rx: f32, ry: f32) f32 {
 }
 
 fn drawRoundedRect(
-    fb: *Framebuffer,
+    target: RenderTarget,
     rect: layout_v2.Rect,
     radii: gradient.ResolvedCornerRadii,
     color: layout_v2.Color,
@@ -369,7 +845,7 @@ fn drawRoundedRect(
     clip_state: ClipState,
 ) void {
     if (radii.isZero()) {
-        drawFillRect(fb, rect, color, opacity, clip_state);
+        drawFillRect(target, rect, color, opacity, clip_state);
         return;
     }
     const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
@@ -388,13 +864,13 @@ fn drawRoundedRect(
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
-            fb.blendPixel(@intCast(x), @intCast(y), color, cov * opacity);
+            target.blendPixel(@intCast(x), @intCast(y), color, cov * opacity);
         }
     }
 }
 
 fn drawLinearGradient(
-    fb: *Framebuffer,
+    target: RenderTarget,
     rect: layout_v2.Rect,
     radii: gradient.ResolvedCornerRadii,
     grad: *const gradient.LinearGradient,
@@ -439,33 +915,118 @@ fn drawLinearGradient(
             const t = ((px - cx) * axis.dx + dy_term) * inv_len;
             const col = gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
             if (col.a > 0) {
-                fb.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+            }
+        }
+    }
+}
+
+fn drawRadialGradient(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    grad: *const gradient.RadialGradient,
+    opacity: f32,
+    clip_state: ClipState,
+) void {
+    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
+    const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const geom = grad.resolveGeometry(rect.w, rect.h);
+    const ray_len = @max(geom.rx, geom.ry);
+
+    var resolved_buf: [gradient.max_stops]gradient.ResolvedStop = undefined;
+    const stop_len = grad.resolveStops(ray_len, &resolved_buf);
+    if (stop_len < 2) return;
+    const stops = resolved_buf[0..stop_len];
+
+    // Degenerate zero-radius radial gradient renders as last stop color per CSS Images 3 §3.3.3.
+    if (geom.rx <= 1e-6 or geom.ry <= 1e-6) {
+        const last_col = stops[stop_len - 1].color;
+        if (last_col.a > 0) {
+            drawRoundedRect(target, rect, radii, last_col, opacity, clip_state);
+        }
+        return;
+    }
+
+    const cx = rect.x + geom.cx;
+    const cy = rect.y + geom.cy;
+    const inv_rx = 1.0 / geom.rx;
+    const inv_ry = 1.0 / geom.ry;
+    const has_radii = !radii.isZero();
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const ny = (py - cy) * inv_ry;
+        const ny2 = ny * ny;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            var cov: f32 = 1.0;
+            if (has_radii) {
+                const d = roundedRectSdf(px, py, rect, radii);
+                cov = std.math.clamp(0.5 - d, 0.0, 1.0);
+                if (cov <= 0.0) continue;
+            }
+            if (clip_state.has_rounded) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            const nx = (px - cx) * inv_rx;
+            const t = @sqrt(nx * nx + ny2);
+            const col = gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
+            if (col.a > 0) {
+                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
             }
         }
     }
 }
 
 fn drawStrokeRect(
-    fb: *Framebuffer,
+    target: RenderTarget,
     rect: layout_v2.Rect,
-    stroke_width: f32,
+    widths: effects.BorderWidths,
+    styles: effects.BorderEdgeStyles,
+    colors: effects.BorderColors,
+    fallback_color: layout_v2.Color,
     radii: gradient.ResolvedCornerRadii,
-    color: layout_v2.Color,
     opacity: f32,
     clip_state: ClipState,
 ) void {
-    const sw = @max(1.0, stroke_width);
+    if (!styles.anyVisible() or rect.w <= 0.0 or rect.h <= 0.0) return;
+
+    const c_top = colors.forEdge(.top, fallback_color);
+    const c_right = colors.forEdge(.right, fallback_color);
+    const c_bottom = colors.forEdge(.bottom, fallback_color);
+    const c_left = colors.forEdge(.left, fallback_color);
+
     if (radii.isZero()) {
-        // 4 crisp edge rects without double-blending corners.
-        drawFillRect(fb, .{ .x = rect.x, .y = rect.y, .w = rect.w, .h = @min(sw, rect.h) }, color, opacity, clip_state);
-        if (rect.h > sw) {
-            drawFillRect(fb, .{ .x = rect.x, .y = rect.y + rect.h - sw, .w = rect.w, .h = @min(sw, rect.h - sw) }, color, opacity, clip_state);
+        // Straight rectangular border: render each edge with its style, width, and color.
+        if (styles.top.isVisible() and widths.top > 0.0 and c_top.a > 0) {
+            const h = @min(widths.top, rect.h);
+            drawStraightBorderEdge(target, .{ .x = rect.x, .y = rect.y, .w = rect.w, .h = h }, true, styles.top, widths.top, c_top, opacity, clip_state);
         }
-        const mid_h = @max(0.0, rect.h - 2.0 * sw);
-        if (mid_h > 0) {
-            drawFillRect(fb, .{ .x = rect.x, .y = rect.y + sw, .w = @min(sw, rect.w), .h = mid_h }, color, opacity, clip_state);
-            if (rect.w > sw) {
-                drawFillRect(fb, .{ .x = rect.x + rect.w - sw, .y = rect.y + sw, .w = @min(sw, rect.w - sw), .h = mid_h }, color, opacity, clip_state);
+        if (styles.bottom.isVisible() and widths.bottom > 0.0 and c_bottom.a > 0) {
+            const h = @min(widths.bottom, rect.h);
+            if (rect.h > widths.top or !styles.top.isVisible()) {
+                drawStraightBorderEdge(target, .{ .x = rect.x, .y = rect.y + rect.h - h, .w = rect.w, .h = h }, true, styles.bottom, widths.bottom, c_bottom, opacity, clip_state);
+            }
+        }
+        const top_inset = if (styles.top.isVisible()) widths.top else 0.0;
+        const bot_inset = if (styles.bottom.isVisible()) widths.bottom else 0.0;
+        const mid_h = @max(0.0, rect.h - top_inset - bot_inset);
+        if (mid_h > 0.0) {
+            if (styles.left.isVisible() and widths.left > 0.0 and c_left.a > 0) {
+                const w = @min(widths.left, rect.w);
+                drawStraightBorderEdge(target, .{ .x = rect.x, .y = rect.y + top_inset, .w = w, .h = mid_h }, false, styles.left, widths.left, c_left, opacity, clip_state);
+            }
+            if (styles.right.isVisible() and widths.right > 0.0 and c_right.a > 0) {
+                const w = @min(widths.right, rect.w);
+                if (rect.w > widths.left or !styles.left.isVisible()) {
+                    drawStraightBorderEdge(target, .{ .x = rect.x + rect.w - w, .y = rect.y + top_inset, .w = w, .h = mid_h }, false, styles.right, widths.right, c_right, opacity, clip_state);
+                }
             }
         }
         return;
@@ -473,13 +1034,63 @@ fn drawStrokeRect(
 
     const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
+
     const inner: layout_v2.Rect = .{
-        .x = rect.x + sw,
-        .y = rect.y + sw,
-        .w = @max(0.0, rect.w - 2.0 * sw),
-        .h = @max(0.0, rect.h - 2.0 * sw),
+        .x = rect.x + widths.left,
+        .y = rect.y + widths.top,
+        .w = @max(0.0, rect.w - widths.left - widths.right),
+        .h = @max(0.0, rect.h - widths.top - widths.bottom),
     };
-    const inner_radii = radii.insetBy(sw, inner.w, inner.h);
+    const inner_radii = radii.insetEdges(widths.top, widths.right, widths.bottom, widths.left, inner.w, inner.h);
+
+    const uniform_color = colorEql(c_top, c_right) and colorEql(c_top, c_bottom) and colorEql(c_top, c_left);
+    if (styles.isAllSolid() and uniform_color) {
+        if (c_top.a == 0) return;
+        var y = bounds.y0;
+        while (y < bounds.y1) : (y += 1) {
+            const py = @as(f32, @floatFromInt(y)) + 0.5;
+            var x = bounds.x0;
+            while (x < bounds.x1) : (x += 1) {
+                const px = @as(f32, @floatFromInt(x)) + 0.5;
+                const d_out = roundedRectSdf(px, py, rect, radii);
+                const cov_out = std.math.clamp(0.5 - d_out, 0.0, 1.0);
+                if (cov_out <= 0.0) continue;
+                const cov_in = if (inner.w > 0 and inner.h > 0)
+                    std.math.clamp(0.5 - roundedRectSdf(px, py, inner, inner_radii), 0.0, 1.0)
+                else
+                    0.0;
+                var cov = @max(0.0, cov_out - cov_in);
+                if (cov <= 0.0) continue;
+                if (clip_state.has_rounded) {
+                    cov *= clip_state.coverageAt(px, py);
+                    if (cov <= 0.0) continue;
+                }
+                target.blendPixel(@intCast(x), @intCast(y), c_top, cov * opacity);
+            }
+        }
+        return;
+    }
+
+    // Rounded border with dashed, dotted, or mixed per-edge styles/colors.
+    const sw_ref = @max(1.0, widths.maxWidth());
+    const center_rect: layout_v2.Rect = .{
+        .x = rect.x + widths.left * 0.5,
+        .y = rect.y + widths.top * 0.5,
+        .w = @max(0.0, rect.w - (widths.left + widths.right) * 0.5),
+        .h = @max(0.0, rect.h - (widths.top + widths.bottom) * 0.5),
+    };
+    const center_radii = radii.insetEdges(widths.top * 0.5, widths.right * 0.5, widths.bottom * 0.5, widths.left * 0.5, center_rect.w, center_rect.h);
+    const perim = RoundedPerimeter.init(center_rect, center_radii);
+    if (perim.total_len <= 1e-4) return;
+
+    const dash_period_raw = @max(3.0, sw_ref * 4.5);
+    const dash_count_f = std.math.clamp(@round(perim.total_len / dash_period_raw), 1.0, @as(f32, @floatFromInt(max_border_segments)));
+    const dash_period = perim.total_len / dash_count_f;
+    const dash_on = dash_period * (2.0 / 3.0);
+
+    const dot_pitch_raw = @max(2.0, sw_ref * 2.0);
+    const dot_count_f = std.math.clamp(@round(perim.total_len / dot_pitch_raw), 1.0, @as(f32, @floatFromInt(max_border_segments)));
+    const dot_step = perim.total_len / dot_count_f;
 
     var y = bounds.y0;
     while (y < bounds.y1) : (y += 1) {
@@ -496,17 +1107,347 @@ fn drawStrokeRect(
                 0.0;
             var cov = @max(0.0, cov_out - cov_in);
             if (cov <= 0.0) continue;
+
+            const edge = classifyBorderEdge(px, py, rect);
+            const style = switch (edge) {
+                .top => styles.top,
+                .right => styles.right,
+                .bottom => styles.bottom,
+                .left => styles.left,
+            };
+            if (!style.isVisible()) continue;
+            const col = switch (edge) {
+                .top => c_top,
+                .right => c_right,
+                .bottom => c_bottom,
+                .left => c_left,
+            };
+            if (col.a == 0) continue;
+
+            switch (style) {
+                .none, .hidden => continue,
+                .solid => {},
+                .dashed => {
+                    const s = perim.arcLengthAt(px, py);
+                    const phase = @mod(s, dash_period);
+                    // Anti-aliased 1px transitions at dash boundaries.
+                    const lead = std.math.clamp(phase + 0.5, 0.0, 1.0);
+                    const trail = std.math.clamp((dash_on - phase) + 0.5, 0.0, 1.0);
+                    const dash_cov = @min(lead, trail);
+                    cov *= dash_cov;
+                    if (cov <= 0.0) continue;
+                },
+                .dotted => {
+                    const s = perim.arcLengthAt(px, py);
+                    const nearest_idx = @mod(@round(s / dot_step), dot_count_f);
+                    const dot_s = nearest_idx * dot_step;
+                    const pt = perim.pointAt(dot_s);
+                    const ddx = px - pt.x;
+                    const ddy = py - pt.y;
+                    const dist = @sqrt(ddx * ddx + ddy * ddy);
+                    const dot_r = sw_ref * 0.5;
+                    const dot_cov = std.math.clamp(0.5 - (dist - dot_r), 0.0, 1.0);
+                    cov *= dot_cov;
+                    if (cov <= 0.0) continue;
+                },
+            }
+
             if (clip_state.has_rounded) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
-            fb.blendPixel(@intCast(x), @intCast(y), color, cov * opacity);
+            target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
         }
     }
 }
 
+fn drawStraightBorderEdge(
+    target: RenderTarget,
+    strip: layout_v2.Rect,
+    horizontal: bool,
+    style: effects.BorderLineStyle,
+    stroke_w: f32,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+) void {
+    switch (style) {
+        .none, .hidden => return,
+        .solid => {
+            drawFillRect(target, strip, color, opacity, clip_state);
+            return;
+        },
+        .dashed => {
+            const length = if (horizontal) strip.w else strip.h;
+            if (length <= 0.0) return;
+            const sw = @max(1.0, stroke_w);
+            const dash_target = @max(2.0, sw * 3.0);
+            const gap_target = @max(1.0, sw * 1.5);
+            const period_target = dash_target + gap_target;
+            if (length <= dash_target) {
+                drawFillRect(target, strip, color, opacity, clip_state);
+                return;
+            }
+            const raw_count = @floor((length + gap_target) / period_target);
+            const seg_count: usize = @intFromFloat(std.math.clamp(@max(1.0, raw_count), 1.0, @as(f32, @floatFromInt(max_border_segments))));
+            if (seg_count == 1) {
+                drawFillRect(target, strip, color, opacity, clip_state);
+                return;
+            }
+            const seg_f: f32 = @floatFromInt(seg_count);
+            // Distribute dashes evenly so both ends of the edge land cleanly on a dash.
+            const dash_len = (length * 2.0) / (3.0 * seg_f - 1.0);
+            const gap_len = dash_len * 0.5;
+            const step = dash_len + gap_len;
+
+            var i: usize = 0;
+            while (i < seg_count) : (i += 1) {
+                const off = @as(f32, @floatFromInt(i)) * step;
+                const d_len = @min(dash_len, @max(0.0, length - off));
+                if (d_len <= 0.0) break;
+                const seg_rect: layout_v2.Rect = if (horizontal)
+                    .{ .x = strip.x + off, .y = strip.y, .w = d_len, .h = strip.h }
+                else
+                    .{ .x = strip.x, .y = strip.y + off, .w = strip.w, .h = d_len };
+                drawFillRect(target, seg_rect, color, opacity, clip_state);
+            }
+        },
+        .dotted => {
+            const length = if (horizontal) strip.w else strip.h;
+            if (length <= 0.0) return;
+            const sw = @max(1.0, stroke_w);
+            const radius = sw * 0.5;
+            const pitch_target = @max(2.0, sw * 2.0);
+            const span = @max(0.0, length - sw);
+            const dot_count: usize = if (span <= 1e-4)
+                1
+            else
+                @intFromFloat(std.math.clamp(@round(span / pitch_target) + 1.0, 1.0, @as(f32, @floatFromInt(max_border_segments))));
+            const step = if (dot_count > 1) span / @as(f32, @floatFromInt(dot_count - 1)) else 0.0;
+
+            var i: usize = 0;
+            while (i < dot_count) : (i += 1) {
+                const pos = radius + @as(f32, @floatFromInt(i)) * step;
+                const cx = if (horizontal) strip.x + pos else strip.x + strip.w * 0.5;
+                const cy = if (horizontal) strip.y + strip.h * 0.5 else strip.y + pos;
+                drawCircleDot(target, cx, cy, radius, color, opacity, clip_state);
+            }
+        },
+    }
+}
+
+fn drawCircleDot(
+    target: RenderTarget,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+) void {
+    const dot_rect: layout_v2.Rect = .{
+        .x = cx - radius - 1.0,
+        .y = cy - radius - 1.0,
+        .w = radius * 2.0 + 2.0,
+        .h = radius * 2.0 + 2.0,
+    };
+    const bounds = IntClip.fromRect(dot_rect).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const dy = py - cy;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const dx = px - cx;
+            const dist = @sqrt(dx * dx + dy * dy);
+            var cov = std.math.clamp(0.5 - (dist - radius), 0.0, 1.0);
+            if (cov <= 0.0) continue;
+            if (clip_state.has_rounded) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), color, cov * opacity);
+        }
+    }
+}
+
+const BorderEdge = enum { top, right, bottom, left };
+
+fn classifyBorderEdge(px: f32, py: f32, rect: layout_v2.Rect) BorderEdge {
+    const d_top = @abs(py - rect.y);
+    const d_bottom = @abs((rect.y + rect.h) - py);
+    const d_left = @abs(px - rect.x);
+    const d_right = @abs((rect.x + rect.w) - px);
+    const min_v = @min(d_top, d_bottom);
+    const min_h = @min(d_left, d_right);
+    if (min_v <= min_h) {
+        return if (d_top <= d_bottom) .top else .bottom;
+    }
+    return if (d_left <= d_right) .left else .right;
+}
+
+/// Arc-length parameterization of a rounded rectangle's centerline perimeter
+/// (8 ordered segments clockwise starting from top-left arc end:
+/// top edge, TR arc, right edge, BR arc, bottom edge, BL arc, left edge, TL arc).
+const RoundedPerimeter = struct {
+    rect: layout_v2.Rect,
+    r: gradient.ResolvedCornerRadii,
+    seg_end: [8]f32,
+    total_len: f32,
+
+    fn quarterEllipseLen(rx: f32, ry: f32) f32 {
+        if (rx <= 0.0 or ry <= 0.0) return 0.0;
+        if (@abs(rx - ry) <= 1e-4) return std.math.pi * 0.5 * rx;
+        // Ramanujan perimeter approximation divided by 4.
+        const h = ((rx - ry) * (rx - ry)) / ((rx + ry) * (rx + ry));
+        return (std.math.pi * 0.25) * (rx + ry) * (1.0 + (3.0 * h) / (10.0 + @sqrt(@max(0.0, 4.0 - 3.0 * h))));
+    }
+
+    fn init(rect: layout_v2.Rect, r: gradient.ResolvedCornerRadii) RoundedPerimeter {
+        const l_top = @max(0.0, rect.w - r.tl_x - r.tr_x);
+        const l_tr = quarterEllipseLen(r.tr_x, r.tr_y);
+        const l_right = @max(0.0, rect.h - r.tr_y - r.br_y);
+        const l_br = quarterEllipseLen(r.br_x, r.br_y);
+        const l_bottom = @max(0.0, rect.w - r.br_x - r.bl_x);
+        const l_bl = quarterEllipseLen(r.bl_x, r.bl_y);
+        const l_left = @max(0.0, rect.h - r.bl_y - r.tl_y);
+        const l_tl = quarterEllipseLen(r.tl_x, r.tl_y);
+
+        var ends: [8]f32 = undefined;
+        ends[0] = l_top;
+        ends[1] = ends[0] + l_tr;
+        ends[2] = ends[1] + l_right;
+        ends[3] = ends[2] + l_br;
+        ends[4] = ends[3] + l_bottom;
+        ends[5] = ends[4] + l_bl;
+        ends[6] = ends[5] + l_left;
+        ends[7] = ends[6] + l_tl;
+
+        return .{
+            .rect = rect,
+            .r = r,
+            .seg_end = ends,
+            .total_len = ends[7],
+        };
+    }
+
+    fn arcLengthAt(self: RoundedPerimeter, px: f32, py: f32) f32 {
+        const x0 = self.rect.x;
+        const y0 = self.rect.y;
+        const x1 = self.rect.x + self.rect.w;
+        const y1 = self.rect.y + self.rect.h;
+        const half_pi: f32 = std.math.pi * 0.5;
+
+        // Top-left corner arc (segment 7)
+        if (self.r.tl_x > 0.0 and self.r.tl_y > 0.0 and px < x0 + self.r.tl_x and py < y0 + self.r.tl_y) {
+            const nx = ((x0 + self.r.tl_x) - px) / self.r.tl_x;
+            const ny = ((y0 + self.r.tl_y) - py) / self.r.tl_y;
+            const ang = std.math.clamp(std.math.atan2(ny, nx), 0.0, half_pi);
+            const frac = ang / half_pi;
+            return self.seg_end[6] + frac * (self.seg_end[7] - self.seg_end[6]);
+        }
+        // Top-right corner arc (segment 1)
+        if (self.r.tr_x > 0.0 and self.r.tr_y > 0.0 and px > x1 - self.r.tr_x and py < y0 + self.r.tr_y) {
+            const nx = (px - (x1 - self.r.tr_x)) / self.r.tr_x;
+            const ny = ((y0 + self.r.tr_y) - py) / self.r.tr_y;
+            const ang = std.math.clamp(std.math.atan2(nx, ny), 0.0, half_pi);
+            const frac = ang / half_pi;
+            return self.seg_end[0] + frac * (self.seg_end[1] - self.seg_end[0]);
+        }
+        // Bottom-right corner arc (segment 3)
+        if (self.r.br_x > 0.0 and self.r.br_y > 0.0 and px > x1 - self.r.br_x and py > y1 - self.r.br_y) {
+            const nx = (px - (x1 - self.r.br_x)) / self.r.br_x;
+            const ny = (py - (y1 - self.r.br_y)) / self.r.br_y;
+            const ang = std.math.clamp(std.math.atan2(ny, nx), 0.0, half_pi);
+            const frac = ang / half_pi;
+            return self.seg_end[2] + frac * (self.seg_end[3] - self.seg_end[2]);
+        }
+        // Bottom-left corner arc (segment 5)
+        if (self.r.bl_x > 0.0 and self.r.bl_y > 0.0 and px < x0 + self.r.bl_x and py > y1 - self.r.bl_y) {
+            const nx = ((x0 + self.r.bl_x) - px) / self.r.bl_x;
+            const ny = (py - (y1 - self.r.bl_y)) / self.r.bl_y;
+            const ang = std.math.clamp(std.math.atan2(nx, ny), 0.0, half_pi);
+            const frac = ang / half_pi;
+            return self.seg_end[4] + frac * (self.seg_end[5] - self.seg_end[4]);
+        }
+
+        // Straight edges
+        const edge = classifyBorderEdge(px, py, self.rect);
+        return switch (edge) {
+            .top => std.math.clamp(px - (x0 + self.r.tl_x), 0.0, self.seg_end[0]),
+            .right => self.seg_end[1] + std.math.clamp(py - (y0 + self.r.tr_y), 0.0, self.seg_end[2] - self.seg_end[1]),
+            .bottom => self.seg_end[3] + std.math.clamp((x1 - self.r.br_x) - px, 0.0, self.seg_end[4] - self.seg_end[3]),
+            .left => self.seg_end[5] + std.math.clamp((y1 - self.r.bl_y) - py, 0.0, self.seg_end[6] - self.seg_end[5]),
+        };
+    }
+
+    fn pointAt(self: RoundedPerimeter, raw_s: f32) struct { x: f32, y: f32 } {
+        const s = @mod(raw_s, self.total_len);
+        const x0 = self.rect.x;
+        const y0 = self.rect.y;
+        const x1 = self.rect.x + self.rect.w;
+        const y1 = self.rect.y + self.rect.h;
+        const half_pi: f32 = std.math.pi * 0.5;
+
+        if (s <= self.seg_end[0]) {
+            return .{ .x = x0 + self.r.tl_x + s, .y = y0 };
+        }
+        if (s <= self.seg_end[1]) {
+            const seg = self.seg_end[1] - self.seg_end[0];
+            const ang = if (seg > 1e-6) ((s - self.seg_end[0]) / seg) * half_pi else 0.0;
+            return .{
+                .x = (x1 - self.r.tr_x) + @sin(ang) * self.r.tr_x,
+                .y = (y0 + self.r.tr_y) - @cos(ang) * self.r.tr_y,
+            };
+        }
+        if (s <= self.seg_end[2]) {
+            return .{ .x = x1, .y = y0 + self.r.tr_y + (s - self.seg_end[1]) };
+        }
+        if (s <= self.seg_end[3]) {
+            const seg = self.seg_end[3] - self.seg_end[2];
+            const ang = if (seg > 1e-6) ((s - self.seg_end[2]) / seg) * half_pi else 0.0;
+            return .{
+                .x = (x1 - self.r.br_x) + @cos(ang) * self.r.br_x,
+                .y = (y1 - self.r.br_y) + @sin(ang) * self.r.br_y,
+            };
+        }
+        if (s <= self.seg_end[4]) {
+            return .{ .x = (x1 - self.r.br_x) - (s - self.seg_end[3]), .y = y1 };
+        }
+        if (s <= self.seg_end[5]) {
+            const seg = self.seg_end[5] - self.seg_end[4];
+            const ang = if (seg > 1e-6) ((s - self.seg_end[4]) / seg) * half_pi else 0.0;
+            return .{
+                .x = (x0 + self.r.bl_x) - @sin(ang) * self.r.bl_x,
+                .y = (y1 - self.r.bl_y) + @cos(ang) * self.r.bl_y,
+            };
+        }
+        if (s <= self.seg_end[6]) {
+            return .{ .x = x0, .y = (y1 - self.r.bl_y) - (s - self.seg_end[5]) };
+        }
+        const seg = self.seg_end[7] - self.seg_end[6];
+        const ang = if (seg > 1e-6) ((s - self.seg_end[6]) / seg) * half_pi else 0.0;
+        return .{
+            .x = (x0 + self.r.tl_x) - @cos(ang) * self.r.tl_x,
+            .y = (y0 + self.r.tl_y) - @sin(ang) * self.r.tl_y,
+        };
+    }
+};
+
+fn colorEql(a: layout_v2.Color, b: layout_v2.Color) bool {
+    return a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a;
+}
+
+fn clampByte(v: f32) u8 {
+    if (!std.math.isFinite(v)) return 0;
+    return @intFromFloat(@round(std.math.clamp(v, 0.0, 255.0)));
+}
+
 fn drawImage(
-    fb: *Framebuffer,
+    target: RenderTarget,
     img: *const pipeline.DecodedImage,
     rect: layout_v2.Rect,
     radii: gradient.ResolvedCornerRadii,
@@ -557,7 +1498,7 @@ fn drawImage(
 
             const col = bilerpColor(c00, c10, c01, c11, fx, fy);
             if (col.a > 0) {
-                fb.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
             }
         }
     }
@@ -587,15 +1528,15 @@ fn bilerpColor(
     const w01 = (1.0 - fx) * fy;
     const w11 = fx * fy;
     return .{
-        .r = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(c00.r)) * w00 + @as(f32, @floatFromInt(c10.r)) * w10 + @as(f32, @floatFromInt(c01.r)) * w01 + @as(f32, @floatFromInt(c11.r)) * w11, 0.0, 255.0))),
-        .g = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(c00.g)) * w00 + @as(f32, @floatFromInt(c10.g)) * w10 + @as(f32, @floatFromInt(c01.g)) * w01 + @as(f32, @floatFromInt(c11.g)) * w11, 0.0, 255.0))),
-        .b = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(c00.b)) * w00 + @as(f32, @floatFromInt(c10.b)) * w10 + @as(f32, @floatFromInt(c01.b)) * w01 + @as(f32, @floatFromInt(c11.b)) * w11, 0.0, 255.0))),
-        .a = @intFromFloat(@round(std.math.clamp(@as(f32, @floatFromInt(c00.a)) * w00 + @as(f32, @floatFromInt(c10.a)) * w10 + @as(f32, @floatFromInt(c01.a)) * w01 + @as(f32, @floatFromInt(c11.a)) * w11, 0.0, 255.0))),
+        .r = clampByte(@as(f32, @floatFromInt(c00.r)) * w00 + @as(f32, @floatFromInt(c10.r)) * w10 + @as(f32, @floatFromInt(c01.r)) * w01 + @as(f32, @floatFromInt(c11.r)) * w11),
+        .g = clampByte(@as(f32, @floatFromInt(c00.g)) * w00 + @as(f32, @floatFromInt(c10.g)) * w10 + @as(f32, @floatFromInt(c01.g)) * w01 + @as(f32, @floatFromInt(c11.g)) * w11),
+        .b = clampByte(@as(f32, @floatFromInt(c00.b)) * w00 + @as(f32, @floatFromInt(c10.b)) * w10 + @as(f32, @floatFromInt(c01.b)) * w01 + @as(f32, @floatFromInt(c11.b)) * w11),
+        .a = clampByte(@as(f32, @floatFromInt(c00.a)) * w00 + @as(f32, @floatFromInt(c10.a)) * w10 + @as(f32, @floatFromInt(c01.a)) * w01 + @as(f32, @floatFromInt(c11.a)) * w11),
     };
 }
 
 fn drawText(
-    fb: *Framebuffer,
+    target: RenderTarget,
     font_opt: ?font_v1.Font,
     cache_opt: ?*font_v1.GlyphCache,
     cmd: layout_v2.DisplayCommand,
@@ -623,7 +1564,7 @@ fn drawText(
                     if (!bmp.isEmpty()) {
                         const gx0: i32 = @intFromFloat(@round(pen_x + @as(f32, @floatFromInt(bmp.bearing_x))));
                         const gy0: i32 = @intFromFloat(@round(cmd.baseline - @as(f32, @floatFromInt(bmp.bearing_y))));
-                        blitClippedGlyph(fb, bmp.*, gx0, gy0, cmd.color, opacity, clip_state);
+                        blitClippedGlyph(target, bmp.*, gx0, gy0, cmd.color, opacity, clip_state);
                     }
                     pen_x += bmp.advance_x;
                 } else |_| {
@@ -635,7 +1576,6 @@ fn drawText(
         }
     }
 
-    // Crisp scaled 5x7 ASCII bitmap fallback when no TTF font is supplied.
     const cell_h = @max(7.0, fs * 0.72);
     const scale_y = cell_h / 7.0;
     const cell_w = fs * 0.6;
@@ -661,7 +1601,7 @@ fn drawText(
                     .w = @max(1.0, scale_x),
                     .h = @max(1.0, scale_y),
                 };
-                drawFillRect(fb, px_rect, cmd.color, opacity, clip_state);
+                drawFillRect(target, px_rect, cmd.color, opacity, clip_state);
             }
         }
         pen_x += cell_w;
@@ -669,7 +1609,7 @@ fn drawText(
 }
 
 fn blitClippedGlyph(
-    fb: *Framebuffer,
+    target: RenderTarget,
     glyph: font_v1.Bitmap,
     dst_x: i32,
     dst_y: i32,
@@ -695,7 +1635,7 @@ fn blitClippedGlyph(
                 final_cov *= clip_state.coverageAt(@as(f32, @floatFromInt(px)) + 0.5, py_f);
                 if (final_cov <= 0.0) continue;
             }
-            fb.blendPixel(@intCast(px), @intCast(py), color, final_cov);
+            target.blendPixel(@intCast(px), @intCast(py), color, final_cov);
         }
     }
 }

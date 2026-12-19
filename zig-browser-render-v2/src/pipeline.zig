@@ -6,6 +6,7 @@ const layout_v2 = @import("layout_v2");
 const media_v1 = @import("media_v1");
 const svg_v1 = @import("svg_v1");
 const gradient = @import("gradient.zig");
+const effects = @import("effects.zig");
 
 pub const max_viewport_dim: u32 = 4096;
 pub const max_viewport_pixels: u64 = 4096 * 4096;
@@ -54,6 +55,10 @@ pub const NodePaintExtra = struct {
     corner_radii: gradient.CornerRadiiSpec = .{},
     gradient_index: ?u32 = null,
     has_solid_bg: bool = true,
+    shadows: effects.ShadowSlice = .{},
+    border_styles: effects.BorderEdgeStyles = .{},
+    border_widths: effects.BorderWidths = .{},
+    border_colors: effects.BorderColors = .{},
 };
 
 pub const PageContext = struct {
@@ -64,7 +69,8 @@ pub const PageContext = struct {
     images: std.ArrayList(DecodedImage) = .empty,
     layout_to_dom: std.ArrayList(html_v2.tree.NodeId) = .empty,
     node_extras: std.ArrayList(NodePaintExtra) = .empty,
-    gradients: std.ArrayList(gradient.LinearGradient) = .empty,
+    gradients: std.ArrayList(gradient.BackgroundGradient) = .empty,
+    shadows: std.ArrayList(effects.BoxShadow) = .empty,
     track_slices: std.ArrayList([]layout_v2.TrackSize) = .empty,
     text_arena: std.heap.ArenaAllocator,
     font: ?font_v1.Font = null,
@@ -74,6 +80,7 @@ pub const PageContext = struct {
         self.images.deinit(self.allocator);
         for (self.track_slices.items) |sl| self.allocator.free(sl);
         self.track_slices.deinit(self.allocator);
+        self.shadows.deinit(self.allocator);
         self.gradients.deinit(self.allocator);
         self.node_extras.deinit(self.allocator);
         self.layout_to_dom.deinit(self.allocator);
@@ -96,9 +103,17 @@ pub const PageContext = struct {
         return &self.node_extras.items[node_id];
     }
 
-    pub fn getGradient(self: *const PageContext, index: u32) ?*const gradient.LinearGradient {
+    pub fn getGradient(self: *const PageContext, index: u32) ?*const gradient.BackgroundGradient {
         if (index >= self.gradients.items.len) return null;
         return &self.gradients.items[index];
+    }
+
+    pub fn getShadows(self: *const PageContext, slice: effects.ShadowSlice) []const effects.BoxShadow {
+        if (slice.len == 0) return &.{};
+        const start: usize = slice.start;
+        const end = start + slice.len;
+        if (start > self.shadows.items.len or end > self.shadows.items.len) return &.{};
+        return self.shadows.items[start..end];
     }
 
     /// Finds the first layout node whose originating HTML element has the given `id` attribute.
@@ -776,11 +791,26 @@ fn mapComputedStyle(
         .bottom = @max(0.0, getEdgePx(cs, "padding-bottom", len_ctx)),
         .left = @max(0.0, getEdgePx(cs, "padding-left", len_ctx)),
     };
+    extra.border_styles = extractBorderStyles(cs);
+    const bw_fallback = if (cs.get("border-width")) |bw|
+        effects.parseBorderWidthShorthand(bw, len_ctx) orelse effects.BorderWidths{}
+    else
+        effects.BorderWidths{};
+    const raw_bt = getBorderEdgePx(cs, "border-top-width", bw_fallback.top, len_ctx);
+    const raw_br = getBorderEdgePx(cs, "border-right-width", bw_fallback.right, len_ctx);
+    const raw_bb = getBorderEdgePx(cs, "border-bottom-width", bw_fallback.bottom, len_ctx);
+    const raw_bl = getBorderEdgePx(cs, "border-left-width", bw_fallback.left, len_ctx);
     out.border = .{
-        .top = @max(0.0, getEdgePx(cs, "border-top-width", len_ctx)),
-        .right = @max(0.0, getEdgePx(cs, "border-right-width", len_ctx)),
-        .bottom = @max(0.0, getEdgePx(cs, "border-bottom-width", len_ctx)),
-        .left = @max(0.0, getEdgePx(cs, "border-left-width", len_ctx)),
+        .top = if (extra.border_styles.top.isVisible()) raw_bt else 0.0,
+        .right = if (extra.border_styles.right.isVisible()) raw_br else 0.0,
+        .bottom = if (extra.border_styles.bottom.isVisible()) raw_bb else 0.0,
+        .left = if (extra.border_styles.left.isVisible()) raw_bl else 0.0,
+    };
+    extra.border_widths = .{
+        .top = out.border.top,
+        .right = out.border.right,
+        .bottom = out.border.bottom,
+        .left = out.border.left,
     };
     extra.corner_radii = extractCornerRadii(cs, len_ctx);
     out.border_radius = extra.corner_radii.maxPxHint();
@@ -807,7 +837,7 @@ fn mapComputedStyle(
         out.background_color = resolveColorValue(cv, out.color);
     }
     if (cs.get("background-image") orelse cs.get("background")) |bg_raw| {
-        if (gradient.parseLinearGradient(bg_raw, out.color, len_ctx)) |grad| {
+        if (gradient.parseBackgroundGradient(bg_raw, out.color, len_ctx)) |grad| {
             if (page.gradients.items.len < max_gradients) {
                 const gi: u32 = @intCast(page.gradients.items.len);
                 try page.gradients.append(page.allocator, grad);
@@ -821,9 +851,26 @@ fn mapComputedStyle(
             }
         }
     }
+    if (cs.get("box-shadow")) |bs_raw| {
+        var sh_buf: [effects.max_shadows_per_node]effects.BoxShadow = undefined;
+        const sh_count = effects.parseBoxShadow(bs_raw, out.color, len_ctx, &sh_buf);
+        if (sh_count > 0 and page.shadows.items.len + sh_count <= effects.max_shadow_layers_total) {
+            const start_idx: u32 = @intCast(page.shadows.items.len);
+            try page.shadows.appendSlice(page.allocator, sh_buf[0..sh_count]);
+            extra.shadows = .{ .start = start_idx, .len = @intCast(sh_count) };
+            if (!out.background_color.isVisible()) {
+                extra.has_solid_bg = false;
+                out.background_color = .{ .r = 0, .g = 0, .b = 0, .a = 1 };
+            }
+        }
+    }
     if (cs.getColor("border-color") orelse cs.getColor("border-top-color")) |cv| {
         out.border_color = resolveColorValue(cv, out.color);
     }
+    if (cs.getColor("border-top-color")) |cv| extra.border_colors.top = resolveColorValue(cv, out.color);
+    if (cs.getColor("border-right-color")) |cv| extra.border_colors.right = resolveColorValue(cv, out.color);
+    if (cs.getColor("border-bottom-color")) |cv| extra.border_colors.bottom = resolveColorValue(cv, out.color);
+    if (cs.getColor("border-left-color")) |cv| extra.border_colors.left = resolveColorValue(cv, out.color);
 
     if (cs.get("flex-direction")) |fd| out.flex_direction = parseFlexDirection(fd);
     if (cs.get("flex-wrap")) |fw| {
@@ -915,6 +962,35 @@ fn extractCornerRadii(cs: *const css_v2.ComputedStyle, len_ctx: css_v2.LengthCon
         }
     }
     return radii;
+}
+
+fn extractBorderStyles(cs: *const css_v2.ComputedStyle) effects.BorderEdgeStyles {
+    var styles: effects.BorderEdgeStyles = .{};
+    if (cs.get("border-style")) |sh| {
+        if (effects.parseBorderStyleShorthand(sh)) |parsed| {
+            styles = parsed;
+        }
+    }
+    if (cs.get("border-top-style")) |v| {
+        if (effects.parseBorderLineStyle(v)) |s| styles.top = s;
+    }
+    if (cs.get("border-right-style")) |v| {
+        if (effects.parseBorderLineStyle(v)) |s| styles.right = s;
+    }
+    if (cs.get("border-bottom-style")) |v| {
+        if (effects.parseBorderLineStyle(v)) |s| styles.bottom = s;
+    }
+    if (cs.get("border-left-style")) |v| {
+        if (effects.parseBorderLineStyle(v)) |s| styles.left = s;
+    }
+    return styles;
+}
+
+fn getBorderEdgePx(cs: *const css_v2.ComputedStyle, prop: []const u8, fallback: f32, ctx: css_v2.LengthContext) f32 {
+    if (cs.get(prop)) |raw| {
+        if (effects.parseBorderWidthToken(raw, ctx)) |px| return px;
+    }
+    return @max(0.0, fallback);
 }
 
 fn resolveColorValue(cv: css_v2.ColorValue, current: layout_v2.Color) layout_v2.Color {

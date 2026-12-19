@@ -1,6 +1,7 @@
 const std = @import("std");
 
 pub const gradient = @import("gradient.zig");
+pub const effects = @import("effects.zig");
 pub const pipeline = @import("pipeline.zig");
 pub const raster = @import("raster.zig");
 pub const hit = @import("hit.zig");
@@ -9,6 +10,15 @@ pub const png_encode = @import("png_encode.zig");
 pub const CornerRadiiSpec = gradient.CornerRadiiSpec;
 pub const ResolvedCornerRadii = gradient.ResolvedCornerRadii;
 pub const LinearGradient = gradient.LinearGradient;
+pub const RadialGradient = gradient.RadialGradient;
+pub const BackgroundGradient = gradient.BackgroundGradient;
+
+pub const BoxShadow = effects.BoxShadow;
+pub const ShadowSlice = effects.ShadowSlice;
+pub const BorderLineStyle = effects.BorderLineStyle;
+pub const BorderEdgeStyles = effects.BorderEdgeStyles;
+pub const BorderWidths = effects.BorderWidths;
+pub const BorderColors = effects.BorderColors;
 
 pub const NodePaintExtra = pipeline.NodePaintExtra;
 pub const ResourceEntry = pipeline.ResourceEntry;
