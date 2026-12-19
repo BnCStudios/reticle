@@ -1,0 +1,81 @@
+//! Bounded, pure-Zig ES2020+ JavaScript engine.
+//!
+//! Provides a standalone lexer, arena-backed AST parser, bytecode compiler,
+//! budgeted stack VM with lexical closures and prototype chains, microtask
+//! queue, standard library builtins, and host binding API.
+
+const std = @import("std");
+
+pub const lexer = @import("lexer.zig");
+pub const parser = @import("parser.zig");
+pub const compiler = @import("compiler.zig");
+pub const value = @import("value.zig");
+pub const vm = @import("vm.zig");
+pub const builtins = @import("builtins.zig");
+
+pub const Value = value.Value;
+pub const Limits = vm.Limits;
+pub const Error = vm.Error;
+pub const NativeFnPtr = value.NativeFnPtr;
+
+pub const Engine = struct {
+    inner: vm.Vm,
+
+    pub fn init(allocator: std.mem.Allocator, limits: Limits) Error!Engine {
+        return .{ .inner = try vm.Vm.init(allocator, limits) };
+    }
+
+    pub fn deinit(self: *Engine) void {
+        self.inner.deinit();
+        self.* = undefined;
+    }
+
+    pub fn eval(self: *Engine, source: []const u8) Error!Value {
+        return try self.inner.eval(source);
+    }
+
+    pub fn drainMicrotasks(self: *Engine) Error!void {
+        try self.inner.drainMicrotasks();
+    }
+
+    pub fn defineHostFn(
+        self: *Engine,
+        name: []const u8,
+        ctx: ?*anyopaque,
+        func: NativeFnPtr,
+    ) Error!void {
+        try self.inner.defineHostFn(name, ctx, func);
+    }
+
+    pub fn setGlobal(self: *Engine, name: []const u8, val: Value) Error!void {
+        try self.inner.setGlobal(name, val);
+    }
+
+    pub fn getGlobal(self: *const Engine, name: []const u8) ?Value {
+        return self.inner.getGlobal(name);
+    }
+
+    pub fn consoleOutput(self: *const Engine) []const u8 {
+        return self.inner.consoleOutput();
+    }
+
+    pub fn resetInstructionCount(self: *Engine) void {
+        self.inner.resetInstructionCount();
+    }
+
+    pub fn lastException(self: *const Engine) ?Value {
+        return self.inner.thrown;
+    }
+
+    pub fn makeString(self: *Engine, bytes: []const u8) Error!Value {
+        return .{ .string = try self.inner.heap.newString(bytes) };
+    }
+
+    pub fn makeObject(self: *Engine) Error!Value {
+        return .{ .object = try self.inner.heap.newObject(self.inner.object_proto) };
+    }
+};
+
+test {
+    _ = @import("tests.zig");
+}
