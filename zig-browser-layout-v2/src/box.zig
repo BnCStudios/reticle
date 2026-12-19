@@ -7,6 +7,8 @@ pub const max_grid_tracks: usize = 64;
 pub const max_grid_cells: usize = 4096;
 pub const max_line_runs: usize = 65536;
 pub const max_display_commands: usize = 65536;
+pub const unbounded_clip_min: f32 = -1.0e6;
+pub const unbounded_clip_size: f32 = 2.0e6;
 
 pub const NodeId = u32;
 pub const invalid_node: NodeId = std.math.maxInt(u32);
@@ -68,6 +70,18 @@ pub const Rect = struct {
         };
     }
 };
+
+/// Builds a clip rectangle for independent `overflow-x` / `overflow-y` clipping.
+/// Unclipped axes remain unbounded within `[-1e6, 1e6]` so parent intersections
+/// and downstream integer clippers preserve single-axis clipping cleanly.
+pub fn buildAxisClipRect(pad: Rect, clip_x: bool, clip_y: bool) Rect {
+    return .{
+        .x = if (clip_x) pad.x else unbounded_clip_min,
+        .y = if (clip_y) pad.y else unbounded_clip_min,
+        .w = if (clip_x) pad.w else unbounded_clip_size,
+        .h = if (clip_y) pad.h else unbounded_clip_size,
+    };
+}
 
 pub const Edges = struct {
     top: f32 = 0,
@@ -164,6 +178,7 @@ pub const Position = enum {
     relative,
     absolute,
     fixed,
+    sticky,
 };
 
 pub const Overflow = enum {
@@ -271,6 +286,9 @@ pub const LayoutStyle = struct {
     max_width: Length = .auto,
     min_height: Length = .auto,
     max_height: Length = .auto,
+    /// Optional preferred aspect ratio (`width / height`, e.g. `16.0 / 9.0`).
+    /// `null`, non-positive, or non-finite values are treated as `auto`.
+    aspect_ratio: ?f32 = null,
 
     margin: Edges = .{},
     padding: Edges = .{},
@@ -318,6 +336,12 @@ pub const LayoutStyle = struct {
         return @max(1.0, sanitizePos(self.font_size, 16.0) * 1.25);
     }
 
+    pub fn effectiveAspectRatio(self: LayoutStyle) ?f32 {
+        const r = self.aspect_ratio orelse return null;
+        if (!std.math.isFinite(r) or r <= 0.0) return null;
+        return r;
+    }
+
     pub fn establishesBfc(self: LayoutStyle, is_root: bool) bool {
         if (is_root) return true;
         if (self.position == .absolute or self.position == .fixed) return true;
@@ -330,6 +354,7 @@ pub const LayoutStyle = struct {
 
     pub fn createsStackingContext(self: LayoutStyle, is_root: bool) bool {
         if (is_root) return true;
+        if (self.position == .sticky) return true;
         if (self.position != .static and self.z_index != null) return true;
         if (self.opacity < 1.0) return true;
         return false;
@@ -359,6 +384,9 @@ pub const BoxGeom = struct {
     /// Relative offset applied during positioning pass (kept separate so layout can rerun cleanly).
     rel_dx: f32 = 0,
     rel_dy: f32 = 0,
+    /// Sticky offset currently applied to this node's subtree so scroll updates can recompute cleanly.
+    sticky_dx: f32 = 0,
+    sticky_dy: f32 = 0,
 };
 
 pub const LineRun = struct {
@@ -649,7 +677,33 @@ pub fn clampAxis(val: f32, min_len: Length, max_len: Length, basis: f32, box_siz
     return @max(0.0, result);
 }
 
-/// Resolves replaced `<img>` content size preserving intrinsic aspect ratio when one or both axes are auto.
+/// Derives content height from content width using `style.aspect_ratio`,
+/// honoring `box-sizing: content-box` vs `border-box`.
+pub fn resolveAspectRatioHeight(style: LayoutStyle, content_w: f32) ?f32 {
+    const ratio = style.effectiveAspectRatio() orelse return null;
+    const cw = sanitizeNonNeg(content_w);
+    if (style.box_sizing == .border_box) {
+        const bw = cw + style.padding.horiz() + style.border.horiz();
+        const bh = bw / ratio;
+        return @max(0.0, bh - style.padding.vert() - style.border.vert());
+    }
+    return @max(0.0, cw / ratio);
+}
+
+/// Derives content width from content height using `style.aspect_ratio`,
+/// honoring `box-sizing: content-box` vs `border-box`.
+pub fn resolveAspectRatioWidth(style: LayoutStyle, content_h: f32) ?f32 {
+    const ratio = style.effectiveAspectRatio() orelse return null;
+    const ch = sanitizeNonNeg(content_h);
+    if (style.box_sizing == .border_box) {
+        const bh = ch + style.padding.vert() + style.border.vert();
+        const bw = bh * ratio;
+        return @max(0.0, bw - style.padding.horiz() - style.border.horiz());
+    }
+    return @max(0.0, ch * ratio);
+}
+
+/// Resolves replaced `<img>` content size preserving intrinsic or CSS `aspect-ratio` when one or both axes are auto.
 pub fn resolveImageSize(
     style: LayoutStyle,
     intrinsic_w: f32,
@@ -664,6 +718,7 @@ pub fn resolveImageSize(
     );
     const iw = sanitizeNonNeg(intrinsic_w);
     const ih = sanitizeNonNeg(intrinsic_h);
+    const style_ratio = style.effectiveAspectRatio();
 
     var w: f32 = 0;
     var h: f32 = 0;
@@ -672,13 +727,25 @@ pub fn resolveImageSize(
         h = spec_raw.h.?;
     } else if (spec_raw.w) |sw| {
         w = sw;
-        h = if (iw > 0) sw * (ih / iw) else ih;
+        if (style_ratio != null) {
+            h = resolveAspectRatioHeight(style, sw) orelse ih;
+        } else {
+            h = if (iw > 0) sw * (ih / iw) else ih;
+        }
     } else if (spec_raw.h) |sh| {
         h = sh;
-        w = if (ih > 0) sh * (iw / ih) else iw;
+        if (style_ratio != null) {
+            w = resolveAspectRatioWidth(style, sh) orelse iw;
+        } else {
+            w = if (ih > 0) sh * (iw / ih) else iw;
+        }
     } else {
         w = iw;
-        h = ih;
+        if (style_ratio != null and iw > 0) {
+            h = resolveAspectRatioHeight(style, iw) orelse ih;
+        } else {
+            h = ih;
+        }
     }
 
     w = clampAxis(w, style.min_width, style.max_width, containing_w, style.box_sizing, style.padding.horiz() + style.border.horiz());

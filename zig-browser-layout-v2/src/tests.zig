@@ -476,3 +476,598 @@ test "cycle prevention, invalid track specs, and OOM sweep leave zero leaks" {
     }
     try std.testing.expect(fail_idx < 48);
 }
+
+test "position sticky clamps within scroll container and viewport without breaking other positions" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    var tree = layout.LayoutTree.init(allocator, 400, 300);
+    defer tree.deinit();
+
+    const doc = try tree.addNode(.document, .{});
+    const scroller = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .height = .{ .px = 100 },
+        .overflow_x = .auto,
+        .overflow_y = .auto,
+    });
+    const top_spacer = try tree.addNode(.element, .{ .width = .{ .px = 200 }, .height = .{ .px = 40 } });
+    // Containing block for sticky header: height 160 (y = 40..200 in scroll coords)
+    const section = try tree.addNode(.element, .{ .width = .{ .px = 200 }, .height = .{ .px = 160 } });
+    const sticky_top = try tree.addNode(.element, .{
+        .position = .sticky,
+        .top = .{ .px = 10 },
+        .width = .{ .px = 180 },
+        .height = .{ .px = 30 },
+        .background_color = .{ .r = 10, .g = 20, .b = 30, .a = 255 },
+    });
+    const rel_child = try tree.addNode(.element, .{
+        .position = .relative,
+        .top = .{ .px = 5 },
+        .left = .{ .px = 6 },
+        .width = .{ .px = 100 },
+        .height = .{ .px = 20 },
+    });
+    const abs_child = try tree.addNode(.element, .{
+        .position = .absolute,
+        .top = .{ .px = 12 },
+        .left = .{ .px = 14 },
+        .width = .{ .px = 40 },
+        .height = .{ .px = 20 },
+    });
+    const fixed_child = try tree.addNode(.element, .{
+        .position = .fixed,
+        .top = .{ .px = 8 },
+        .left = .{ .px = 250 },
+        .width = .{ .px = 50 },
+        .height = .{ .px = 20 },
+    });
+    const bottom_spacer = try tree.addNode(.element, .{ .width = .{ .px = 200 }, .height = .{ .px = 200 } });
+
+    try tree.appendChild(doc, scroller);
+    try tree.appendChild(doc, fixed_child);
+    try tree.appendChild(scroller, top_spacer);
+    try tree.appendChild(scroller, section);
+    try tree.appendChild(scroller, bottom_spacer);
+    try tree.appendChild(section, sticky_top);
+    try tree.appendChild(section, rel_child);
+    try tree.appendChild(section, abs_child);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    // Before scrolling: sticky_top sits at its normal flow position y = 40.
+    try std.testing.expectApproxEqAbs(@as(f32, 40), tree.nodes.items[sticky_top].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[sticky_top].geom.sticky_dy, 0.01);
+    // Relative, absolute, and fixed siblings stay intact.
+    try std.testing.expectApproxEqAbs(@as(f32, 75), tree.nodes.items[rel_child].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 6), tree.nodes.items[rel_child].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 12), tree.nodes.items[abs_child].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 8), tree.nodes.items[fixed_child].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 250), tree.nodes.items[fixed_child].geom.border.x, 0.01);
+
+    // Scroll down by 80px: scroll port is [80..180], sticky wants y = 80 + 10 = 90 (visual y = 10).
+    try std.testing.expect(layout.scrollBy(&tree, scroller, 0, 80));
+    try std.testing.expectApproxEqAbs(@as(f32, 50), tree.nodes.items[sticky_top].geom.sticky_dy, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 90), tree.nodes.items[sticky_top].geom.border.y, 0.01);
+
+    // Hit test at visual y = 20 (inside stuck box [10..40]) hits sticky_top.
+    const hit_stuck = layout.hitTest(&tree, 50, 20);
+    try std.testing.expect(hit_stuck != null);
+    try std.testing.expectEqual(sticky_top, hit_stuck.?.node_id);
+
+    // Scroll down further to scroll_y = 180: section bottom is 200, sticky height is 30 -> clamped at y = 170 (sticky_dy = 130).
+    try std.testing.expect(layout.scrollBy(&tree, scroller, 0, 100));
+    try std.testing.expectApproxEqAbs(@as(f32, 180), tree.nodes.items[scroller].scroll_y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 130), tree.nodes.items[sticky_top].geom.sticky_dy, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 170), tree.nodes.items[sticky_top].geom.border.y, 0.01);
+
+    // Scroll back to 0: sticky offset resets cleanly to 0.
+    try std.testing.expect(layout.scrollBy(&tree, scroller, 0, -500));
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[sticky_top].geom.sticky_dy, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 40), tree.nodes.items[sticky_top].geom.border.y, 0.01);
+
+    // Horizontal left/right and bottom sticky clamping inside a 2D scroll container.
+    var htree = layout.LayoutTree.init(allocator, 400, 300);
+    defer htree.deinit();
+    const hdoc = try htree.addNode(.document, .{});
+    const hscroll = try htree.addNode(.element, .{
+        .width = .{ .px = 100 },
+        .height = .{ .px = 100 },
+        .overflow_x = .scroll,
+        .overflow_y = .scroll,
+    });
+    const wide_cb = try htree.addNode(.element, .{
+        .width = .{ .px = 300 },
+        .height = .{ .px = 300 },
+    });
+    const hspacer = try htree.addNode(.element, .{
+        .width = .{ .px = 300 },
+        .height = .{ .px = 120 },
+    });
+    const sticky_left_bottom = try htree.addNode(.element, .{
+        .position = .sticky,
+        .left = .{ .px = 10 },
+        .bottom = .{ .px = 15 },
+        .margin = .{ .left = 20 },
+        .width = .{ .px = 40 },
+        .height = .{ .px = 20 },
+    });
+    try htree.appendChild(hdoc, hscroll);
+    try htree.appendChild(hscroll, wide_cb);
+    try htree.appendChild(wide_cb, hspacer);
+    try htree.appendChild(wide_cb, sticky_left_bottom);
+
+    try layout.layoutTree(&htree, fb.measurer());
+    // At scroll (0, 0), normal flow y = 120, height = 20 (bottom = 140) > port_bottom - 15 (85) -> shifts up to y = 65 (sticky_dy = -55).
+    try std.testing.expectApproxEqAbs(@as(f32, 65), htree.nodes.items[sticky_left_bottom].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 20), htree.nodes.items[sticky_left_bottom].geom.border.x, 0.01);
+
+    // Scroll right by 50px: port_left = 50 -> sticky_left clamps x to 50 + 10 = 60 (sticky_dx = 40).
+    try std.testing.expect(layout.scrollBy(&htree, hscroll, 50, 0));
+    try std.testing.expectApproxEqAbs(@as(f32, 40), htree.nodes.items[sticky_left_bottom].geom.sticky_dx, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 60), htree.nodes.items[sticky_left_bottom].geom.border.x, 0.01);
+}
+
+test "independent overflow-x and overflow-y clip rects, hit testing, and scroll bounds" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    var tree = layout.LayoutTree.init(allocator, 400, 300);
+    defer tree.deinit();
+
+    const doc = try tree.addNode(.document, .{});
+    // Clips X only (hidden), leaves Y visible.
+    const x_clip = try tree.addNode(.element, .{
+        .width = .{ .px = 100 },
+        .height = .{ .px = 80 },
+        .overflow_x = .hidden,
+        .overflow_y = .visible,
+    });
+    const tall_wide = try tree.addNode(.element, .{
+        .width = .{ .px = 220 },
+        .height = .{ .px = 180 },
+        .background_color = .{ .r = 50, .g = 100, .b = 150, .a = 255 },
+    });
+
+    // Clips Y only (scroll), leaves X visible.
+    const y_scroll = try tree.addNode(.element, .{
+        .width = .{ .px = 100 },
+        .height = .{ .px = 80 },
+        .overflow_x = .visible,
+        .overflow_y = .scroll,
+    });
+    const tall_wide_2 = try tree.addNode(.element, .{
+        .width = .{ .px = 220 },
+        .height = .{ .px = 200 },
+    });
+
+    try tree.appendChild(doc, x_clip);
+    try tree.appendChild(x_clip, tall_wide);
+    try tree.appendChild(doc, y_scroll);
+    try tree.appendChild(y_scroll, tall_wide_2);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    // x_clip's child has a clip rect bounded in X [0..100] and unbounded in Y.
+    const clip_x = tree.nodes.items[tall_wide].geom.clip orelse return error.TestUnexpectedResult;
+    try std.testing.expectApproxEqAbs(@as(f32, 0), clip_x.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), clip_x.w, 0.01);
+    try std.testing.expect(clip_x.y <= -1.0e5);
+    try std.testing.expect(clip_x.h >= 1.0e6);
+
+    // Hit test on tall_wide: x=150 (clipped out horizontally) misses, while x=50, y=150 (overflowing vertically) hits!
+    const miss_x = layout.hitTest(&tree, 150, 40);
+    try std.testing.expect(miss_x == null or miss_x.?.node_id != tall_wide);
+    const hit_vis_y = layout.hitTest(&tree, 50, 150);
+    try std.testing.expect(hit_vis_y != null);
+    try std.testing.expectEqual(tall_wide, hit_vis_y.?.node_id);
+
+    // y_scroll only scrolls vertically; horizontal delta is ignored (overflow_x is visible).
+    try std.testing.expect(layout.scrollBy(&tree, y_scroll, 80, 60));
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[y_scroll].scroll_x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 60), tree.nodes.items[y_scroll].scroll_y, 0.01);
+    // Max scroll_y = 200 - 80 = 120.
+    try std.testing.expect(layout.scrollBy(&tree, y_scroll, 50, 500));
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[y_scroll].scroll_x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 120), tree.nodes.items[y_scroll].scroll_y, 0.01);
+
+    // x_clip is hidden on X and visible on Y, so scrollBy cannot scroll either axis.
+    try std.testing.expect(!layout.scrollBy(&tree, x_clip, 40, 40));
+
+    // Nested orthogonal clips (outer X-hidden, inner Y-hidden) intersect to a bounded 2D clip rect.
+    var ntree = layout.LayoutTree.init(allocator, 400, 300);
+    defer ntree.deinit();
+    const ndoc = try ntree.addNode(.document, .{});
+    const outer_x = try ntree.addNode(.element, .{
+        .width = .{ .px = 120 },
+        .height = .{ .px = 200 },
+        .overflow_x = .hidden,
+        .overflow_y = .visible,
+    });
+    const inner_y = try ntree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .height = .{ .px = 90 },
+        .overflow_x = .visible,
+        .overflow_y = .hidden,
+    });
+    const leaf = try ntree.addNode(.element, .{ .width = .{ .px = 250 }, .height = .{ .px = 250 } });
+    try ntree.appendChild(ndoc, outer_x);
+    try ntree.appendChild(outer_x, inner_y);
+    try ntree.appendChild(inner_y, leaf);
+    try layout.layoutTree(&ntree, fb.measurer());
+
+    const leaf_clip = ntree.nodes.items[leaf].geom.clip orelse return error.TestUnexpectedResult;
+    try std.testing.expectApproxEqAbs(@as(f32, 0), leaf_clip.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 120), leaf_clip.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), leaf_clip.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 90), leaf_clip.h, 0.01);
+}
+
+test "aspect-ratio width-driven, height-driven, box-sizing, min/max clamping, inline-block, and image" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    var tree = layout.LayoutTree.init(allocator, 500, 600);
+    defer tree.deinit();
+
+    const doc = try tree.addNode(.document, .{});
+
+    // 1. Width-driven content-box: width=200, ratio=2.0 -> height=100.
+    const w_content = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .aspect_ratio = 2.0,
+    });
+
+    // 2. Width-driven border-box with padding=10 on all sides: border_w=200, ratio=2.0 -> border_h=100, content_h=80.
+    const w_border = try tree.addNode(.element, .{
+        .box_sizing = .border_box,
+        .width = .{ .px = 200 },
+        .padding = .{ .top = 10, .bottom = 10, .left = 10, .right = 10 },
+        .aspect_ratio = 2.0,
+    });
+
+    // 3. Height-driven with width: auto: height=100, ratio=1.5 -> width=150.
+    const h_driven = try tree.addNode(.element, .{
+        .height = .{ .px = 100 },
+        .aspect_ratio = 1.5,
+    });
+
+    // 4. Min/max clamping on width-driven aspect-ratio: width=200, ratio=2.0 -> 100, clamped by max_height=60.
+    const clamped = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .max_height = .{ .px = 60 },
+        .aspect_ratio = 2.0,
+    });
+
+    // 5. Inline-block height-driven aspect-ratio.
+    const ib_row = try tree.addNode(.element, .{});
+    const ib = try tree.addNode(.element, .{
+        .display = .inline_block,
+        .height = .{ .px = 50 },
+        .aspect_ratio = 2.0,
+    });
+
+    // 6. Image with explicit CSS aspect_ratio overriding intrinsic 100x100 ratio.
+    const img = try tree.addNode(.image, .{
+        .width = .{ .px = 160 },
+        .aspect_ratio = 4.0,
+    });
+    tree.nodes.items[img].intrinsic_width = 100;
+    tree.nodes.items[img].intrinsic_height = 100;
+
+    // 7. Invalid aspect-ratio (0, negative, NaN) safely ignored.
+    const invalid_ar = try tree.addNode(.element, .{
+        .width = .{ .px = 100 },
+        .aspect_ratio = std.math.nan(f32),
+    });
+
+    try tree.appendChild(doc, w_content);
+    try tree.appendChild(doc, w_border);
+    try tree.appendChild(doc, h_driven);
+    try tree.appendChild(doc, clamped);
+    try tree.appendChild(doc, ib_row);
+    try tree.appendChild(ib_row, ib);
+    try tree.appendChild(doc, img);
+    try tree.appendChild(doc, invalid_ar);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    try std.testing.expectApproxEqAbs(@as(f32, 200), tree.nodes.items[w_content].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[w_content].geom.border.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 200), tree.nodes.items[w_border].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[w_border].geom.border.h, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 80), tree.nodes.items[w_border].geom.content.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 150), tree.nodes.items[h_driven].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[h_driven].geom.border.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 60), tree.nodes.items[clamped].geom.border.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[ib].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 50), tree.nodes.items[ib].geom.border.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 160), tree.nodes.items[img].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 40), tree.nodes.items[img].geom.border.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[invalid_ar].geom.border.h, 0.01);
+}
+
+test "flexbox percentage flex-basis and per-item align-self overrides" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    var tree = layout.LayoutTree.init(allocator, 500, 600);
+    defer tree.deinit();
+
+    const doc = try tree.addNode(.document, .{});
+
+    // 1. Row flex container with definite width 400px, height 120px, align-items: flex-start.
+    const row_flex = try tree.addNode(.element, .{
+        .display = .flex,
+        .width = .{ .px = 400 },
+        .height = .{ .px = 120 },
+        .align_items = .flex_start,
+    });
+    // 25% flex-basis -> 100px width, align-self: center -> y = (120 - 40)/2 = 40.
+    const f_pct_center = try tree.addNode(.element, .{
+        .flex_basis = .{ .pct = 25 },
+        .height = .{ .px = 40 },
+        .align_self = .center,
+    });
+    // 50% flex-basis with border-box padding=10 -> border_box.w = 200px, align-self: flex_end -> y = 120 - 30 = 90.
+    const f_pct_end = try tree.addNode(.element, .{
+        .box_sizing = .border_box,
+        .flex_basis = .{ .pct = 50 },
+        .padding = .{ .left = 10, .right = 10 },
+        .height = .{ .px = 30 },
+        .align_self = .flex_end,
+    });
+    // align-self: stretch with max_height=80 -> stretched to 80px (not 120px).
+    const f_stretch = try tree.addNode(.element, .{
+        .flex_basis = .{ .pct = 25 },
+        .max_height = .{ .px = 80 },
+        .align_self = .stretch,
+    });
+
+    // 2. Column flex container with definite height 200px: 40% flex-basis -> 80px.
+    const col_def = try tree.addNode(.element, .{
+        .display = .flex,
+        .flex_direction = .column,
+        .width = .{ .px = 200 },
+        .height = .{ .px = 200 },
+    });
+    const col_def_item = try tree.addNode(.element, .{
+        .flex_basis = .{ .pct = 40 },
+        .width = .{ .px = 60 },
+    });
+
+    // 3. Column flex container with indefinite height (auto): percentage flex-basis falls back to auto (uses content height 35px).
+    const col_indef = try tree.addNode(.element, .{
+        .display = .flex,
+        .flex_direction = .column,
+        .width = .{ .px = 200 },
+    });
+    const col_indef_item = try tree.addNode(.element, .{
+        .flex_basis = .{ .pct = 50 },
+        .width = .{ .px = 60 },
+    });
+    const inner_h = try tree.addNode(.element, .{ .width = .{ .px = 60 }, .height = .{ .px = 35 } });
+
+    try tree.appendChild(doc, row_flex);
+    try tree.appendChild(row_flex, f_pct_center);
+    try tree.appendChild(row_flex, f_pct_end);
+    try tree.appendChild(row_flex, f_stretch);
+
+    try tree.appendChild(doc, col_def);
+    try tree.appendChild(col_def, col_def_item);
+
+    try tree.appendChild(doc, col_indef);
+    try tree.appendChild(col_indef, col_indef_item);
+    try tree.appendChild(col_indef_item, inner_h);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[f_pct_center].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 40), tree.nodes.items[f_pct_center].geom.border.y, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 200), tree.nodes.items[f_pct_end].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 90), tree.nodes.items[f_pct_end].geom.border.y, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[f_stretch].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 80), tree.nodes.items[f_stretch].geom.border.h, 0.01);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 80), tree.nodes.items[col_def_item].geom.border.h, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 35), tree.nodes.items[col_indef_item].geom.border.h, 0.01);
+}
+
+test "css grid grid-template-rows track sizing and explicit grid-row placement with spans" {
+    const allocator = std.testing.allocator;
+    const fb = makeFallback();
+
+    var tree = layout.LayoutTree.init(allocator, 500, 600);
+    defer tree.deinit();
+
+    const doc = try tree.addNode(.document, .{});
+    const col_tracks = try layout.parseTrackList(allocator, "100px 1fr");
+    defer allocator.free(col_tracks);
+    // Container height = 220, row_gap = 10 -> 2 gaps = 20, available = 200.
+    // Row 0: 40px, Row 1: 25% of 220 = 55px, Row 2: 1fr -> 200 - 40 - 55 = 105px.
+    const row_tracks = try layout.parseTrackList(allocator, "40px 25% 1fr");
+    defer allocator.free(row_tracks);
+
+    const grid = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 300 },
+        .height = .{ .px = 220 },
+        .column_gap = 10,
+        .row_gap = 10,
+        .grid_template_columns = col_tracks,
+        .grid_template_rows = row_tracks,
+    });
+
+    // Explicit row+col: placed in col 0, row 1..2 (span 2) -> height stretches to 55 + 10 + 105 = 170px.
+    const sidebar = try tree.addNode(.element, .{
+        .grid_column_start = 1,
+        .grid_row_start = 2,
+        .grid_row_span = 2,
+    });
+    // Explicit row-only: placed in row 0, auto-picks col 0.
+    const header = try tree.addNode(.element, .{
+        .grid_row_start = 1,
+        .grid_column_span = 2,
+    });
+    // Auto-placed item 1: row 0 is occupied by header, col 0 of row 1 is occupied by sidebar -> lands at (col 1, row 1).
+    const main_top = try tree.addNode(.element, .{
+        .height = .{ .px = 30 },
+        .align_self = .center,
+    });
+    // Auto-placed item 2: lands at (col 1, row 2), height: auto stretches to 105px.
+    const main_bottom = try tree.addNode(.element, .{});
+
+    try tree.appendChild(doc, grid);
+    try tree.appendChild(grid, sidebar);
+    try tree.appendChild(grid, header);
+    try tree.appendChild(grid, main_top);
+    try tree.appendChild(grid, main_bottom);
+
+    try layout.layoutTree(&tree, fb.measurer());
+
+    // Header spans both cols in row 0: y=0, h=40, w=300.
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[header].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[header].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 300), tree.nodes.items[header].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 40), tree.nodes.items[header].geom.border.h, 0.01);
+
+    // Sidebar in col 0, row 1..2: x=0, y=50 (40+10), w=100, h=170 (55+10+105).
+    try std.testing.expectApproxEqAbs(@as(f32, 0), tree.nodes.items[sidebar].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 50), tree.nodes.items[sidebar].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[sidebar].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 170), tree.nodes.items[sidebar].geom.border.h, 0.01);
+
+    // main_top in col 1 (x=110), row 1 (y=50, row_h=55), align-self: center -> y = 50 + (55-30)/2 = 62.5.
+    try std.testing.expectApproxEqAbs(@as(f32, 110), tree.nodes.items[main_top].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 62.5), tree.nodes.items[main_top].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 190), tree.nodes.items[main_top].geom.border.w, 0.01);
+
+    // main_bottom in col 1 (x=110), row 2 (y=115 = 50+55+10), stretches to 105px.
+    try std.testing.expectApproxEqAbs(@as(f32, 110), tree.nodes.items[main_bottom].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 115), tree.nodes.items[main_bottom].geom.border.y, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 105), tree.nodes.items[main_bottom].geom.border.h, 0.01);
+}
+
+test "OOM sweep across sticky, overflow-x/y, aspect-ratio, flex, and grid leaves zero leaks" {
+    const base = std.testing.allocator;
+    const fb = makeFallback();
+    const col_tracks = try layout.parseTrackList(base, "80px 1fr");
+    defer base.free(col_tracks);
+    const row_tracks = try layout.parseTrackList(base, "auto 1fr");
+    defer base.free(row_tracks);
+
+    var fail_idx: usize = 0;
+    while (fail_idx < 128) : (fail_idx += 1) {
+        var failing = std.testing.FailingAllocator.init(base, .{ .fail_index = fail_idx });
+        const alloc = failing.allocator();
+
+        var t = layout.LayoutTree.init(alloc, 400, 300);
+        defer t.deinit();
+
+        const doc = t.addNode(.document, .{}) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        const scroller = t.addNode(.element, .{
+            .width = .{ .px = 300 },
+            .height = .{ .px = 120 },
+            .overflow_x = .hidden,
+            .overflow_y = .scroll,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        const sticky = t.addNode(.element, .{
+            .position = .sticky,
+            .top = .{ .px = 5 },
+            .width = .{ .px = 200 },
+            .aspect_ratio = 4.0,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        const flex_box = t.addNode(.element, .{
+            .display = .flex,
+            .width = .{ .px = 280 },
+            .height = .{ .px = 80 },
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        const flex_item = t.addNode(.element, .{
+            .flex_basis = .{ .pct = 50 },
+            .height = .{ .px = 30 },
+            .align_self = .center,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        const grid_box = t.addNode(.element, .{
+            .display = .grid,
+            .width = .{ .px = 280 },
+            .height = .{ .px = 140 },
+            .grid_template_columns = col_tracks,
+            .grid_template_rows = row_tracks,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        const grid_item = t.addNode(.element, .{
+            .grid_row_start = 1,
+            .grid_row_span = 2,
+            .grid_column_start = 1,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+
+        t.appendChild(doc, scroller) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        t.appendChild(scroller, sticky) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        t.appendChild(scroller, flex_box) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        t.appendChild(flex_box, flex_item) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        t.appendChild(scroller, grid_box) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        t.appendChild(grid_box, grid_item) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+
+        layout.layoutTree(&t, fb.measurer()) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        _ = layout.scrollBy(&t, scroller, 0, 40);
+        _ = layout.hitTest(&t, 20, 20);
+
+        var dl = layout.DisplayList.init(alloc);
+        defer dl.deinit();
+        layout.buildDisplayList(&t, &dl) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        break;
+    }
+    try std.testing.expect(fail_idx < 128);
+}

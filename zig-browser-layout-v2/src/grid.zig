@@ -107,31 +107,86 @@ pub fn layoutGrid(
     var occupied: std.AutoHashMapUnmanaged(u64, void) = .empty;
     defer occupied.deinit(tree.allocator);
 
-    var auto_row: usize = 0;
-    var auto_col: usize = 0;
     var max_row_count: usize = @max(1, @min(cs.grid_template_rows.len, box.max_grid_tracks));
 
+    // Phase 1: items with both explicit row and explicit column.
     for (tree.nodes.items[container_id].children.items) |cid| {
         const s = tree.nodes.items[cid].style;
         if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
+        if (s.grid_column_start == 0 or s.grid_row_start == 0) continue;
+
+        const c_span: usize = @max(1, @min(@as(usize, s.grid_column_span), num_cols));
+        const r_span: usize = @max(1, @min(@as(usize, s.grid_row_span), box.max_grid_tracks));
+        const col: usize = @min(@as(usize, s.grid_column_start - 1), num_cols - 1);
+        const row: usize = @min(@as(usize, s.grid_row_start - 1), box.max_grid_tracks - 1);
+        const clamped_c_span = @min(c_span, num_cols - col);
+        if (row + r_span > box.max_grid_tracks) return error.TooManyTracks;
+
+        try markOccupied(tree.allocator, &occupied, col, row, clamped_c_span, r_span);
+        max_row_count = @max(max_row_count, row + r_span);
+        try placed.append(tree.allocator, .{
+            .id = cid,
+            .col = col,
+            .row = row,
+            .col_span = clamped_c_span,
+            .row_span = r_span,
+        });
+    }
+
+    // Phase 2: items with explicit row only (`grid-row` set, `grid-column: auto`).
+    for (tree.nodes.items[container_id].children.items) |cid| {
+        const s = tree.nodes.items[cid].style;
+        if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
+        if (s.grid_row_start == 0 or s.grid_column_start > 0) continue;
+
+        const c_span: usize = @max(1, @min(@as(usize, s.grid_column_span), num_cols));
+        const r_span: usize = @max(1, @min(@as(usize, s.grid_row_span), box.max_grid_tracks));
+        const row: usize = @min(@as(usize, s.grid_row_start - 1), box.max_grid_tracks - 1);
+        if (row + r_span > box.max_grid_tracks) return error.TooManyTracks;
+
+        var col: usize = 0;
+        var found = false;
+        while (col + c_span <= num_cols) : (col += 1) {
+            if (isFree(&occupied, col, row, c_span, r_span)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) col = 0;
+        const clamped_c_span = @min(c_span, num_cols - col);
+
+        try markOccupied(tree.allocator, &occupied, col, row, clamped_c_span, r_span);
+        max_row_count = @max(max_row_count, row + r_span);
+        try placed.append(tree.allocator, .{
+            .id = cid,
+            .col = col,
+            .row = row,
+            .col_span = clamped_c_span,
+            .row_span = r_span,
+        });
+    }
+
+    // Phase 3: items with explicit column only, or fully auto-placed.
+    var auto_row: usize = 0;
+    var auto_col: usize = 0;
+    for (tree.nodes.items[container_id].children.items) |cid| {
+        const s = tree.nodes.items[cid].style;
+        if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
+        if (s.grid_row_start > 0) continue;
 
         const c_span: usize = @max(1, @min(@as(usize, s.grid_column_span), num_cols));
         const r_span: usize = @max(1, @min(@as(usize, s.grid_row_span), box.max_grid_tracks));
 
         var col: usize = 0;
         var row: usize = 0;
-        if (s.grid_column_start > 0 and s.grid_row_start > 0) {
-            col = @min(@as(usize, s.grid_column_start - 1), num_cols - 1);
-            row = @min(@as(usize, s.grid_row_start - 1), box.max_grid_tracks - 1);
-        } else if (s.grid_column_start > 0) {
+        if (s.grid_column_start > 0) {
             col = @min(@as(usize, s.grid_column_start - 1), num_cols - 1);
             row = auto_row;
-            while (row < box.max_grid_tracks and !isFree(&occupied, col, row, c_span, r_span)) : (row += 1) {}
+            while (row + r_span <= box.max_grid_tracks and !isFree(&occupied, col, row, @min(c_span, num_cols - col), r_span)) : (row += 1) {}
         } else {
-            // Auto-placement scan.
             var found = false;
             var r = auto_row;
-            while (r < box.max_grid_tracks and !found) : (r += 1) {
+            while (r + r_span <= box.max_grid_tracks and !found) : (r += 1) {
                 var c: usize = if (r == auto_row) auto_col else 0;
                 while (c + c_span <= num_cols) : (c += 1) {
                     if (isFree(&occupied, c, r, c_span, r_span)) {
@@ -184,40 +239,104 @@ pub fn layoutGrid(
         cx += col_widths[c] + col_gap;
     }
 
-    // Measure each item inside its spanned column width to determine auto row heights.
+    // Resolve `grid-template-rows` base track heights.
+    const spec_h_raw = box.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
+    const spec_h: ?f32 = if (spec_h_raw) |sh|
+        box.clampAxis(sh, cs.min_height, cs.max_height, containing_h, cs.box_sizing, cs.padding.vert() + cs.border.vert())
+    else
+        null;
+    const row_gaps_total = if (max_row_count > 1) row_gap * @as(f32, @floatFromInt(max_row_count - 1)) else 0;
+    const avail_row_h: ?f32 = if (spec_h) |sh| @max(0.0, sh - row_gaps_total) else null;
+
     const row_heights = try tree.allocator.alloc(f32, max_row_count);
     defer tree.allocator.free(row_heights);
     for (0..max_row_count) |r| {
-        if (r < cs.grid_template_rows.len) {
-            row_heights[r] = switch (cs.grid_template_rows[r]) {
-                .px => |v| box.sanitizeNonNeg(v),
-                .pct => |p| box.sanitizeNonNeg(containing_h * p * 0.01),
-                else => 0,
-            };
-        } else {
-            row_heights[r] = 0;
-        }
+        const tr = rowTrackDef(cs.grid_template_rows, r);
+        row_heights[r] = switch (tr) {
+            .px => |v| box.sanitizeNonNeg(v),
+            .pct => |p| if (spec_h) |sh| box.sanitizeNonNeg(sh * p * 0.01) else 0,
+            .fr, .auto => 0,
+        };
     }
 
+    // Measure each item inside its spanned column width.
+    const cell_avail_h = spec_h orelse containing_h;
     for (placed.items) |cell| {
         var span_w: f32 = 0;
         for (0..cell.col_span) |k| {
             if (k > 0) span_w += col_gap;
             span_w += col_widths[cell.col + k];
         }
-        try flow.layoutNode(tree, cell.id, content_x + col_x[cell.col], content_y, span_w, containing_h, measurer, depth);
+        try flow.layoutNode(tree, cell.id, content_x + col_x[cell.col], content_y, span_w, cell_avail_h, measurer, depth);
+    }
+
+    // Expand intrinsic (`auto` / `fr`) row tracks for single-row items first, then spanning items.
+    for (placed.items) |cell| {
+        if (cell.row_span != 1) continue;
+        const tr = rowTrackDef(cs.grid_template_rows, cell.row);
+        if (tr == .px or (tr == .pct and avail_row_h != null)) continue;
         const item_h = tree.nodes.items[cell.id].geom.margin.h;
-        if (cell.row_span == 1) {
-            row_heights[cell.row] = @max(row_heights[cell.row], item_h);
-        } else {
-            var cur_h: f32 = 0;
-            for (0..cell.row_span) |k| {
-                if (k > 0) cur_h += row_gap;
-                cur_h += row_heights[cell.row + k];
+        row_heights[cell.row] = @max(row_heights[cell.row], item_h);
+    }
+
+    for (placed.items) |cell| {
+        if (cell.row_span <= 1) continue;
+        const item_h = tree.nodes.items[cell.id].geom.margin.h;
+        var cur_h: f32 = 0;
+        var flex_rows: usize = 0;
+        for (0..cell.row_span) |k| {
+            if (k > 0) cur_h += row_gap;
+            cur_h += row_heights[cell.row + k];
+            const tr = rowTrackDef(cs.grid_template_rows, cell.row + k);
+            if (tr == .auto or tr == .fr or (tr == .pct and avail_row_h == null)) {
+                flex_rows += 1;
             }
-            if (item_h > cur_h) {
-                const extra = (item_h - cur_h) / @as(f32, @floatFromInt(cell.row_span));
-                for (0..cell.row_span) |k| row_heights[cell.row + k] += extra;
+        }
+        if (item_h > cur_h and flex_rows > 0) {
+            const extra = (item_h - cur_h) / @as(f32, @floatFromInt(flex_rows));
+            for (0..cell.row_span) |k| {
+                const tr = rowTrackDef(cs.grid_template_rows, cell.row + k);
+                if (tr == .auto or tr == .fr or (tr == .pct and avail_row_h == null)) {
+                    row_heights[cell.row + k] += extra;
+                }
+            }
+        }
+    }
+
+    // Distribute `fr` row tracks against definite grid height (or intrinsic max-fr ratio when indefinite).
+    var total_fr: f32 = 0;
+    var non_fr_sum: f32 = 0;
+    for (0..max_row_count) |r| {
+        const tr = rowTrackDef(cs.grid_template_rows, r);
+        switch (tr) {
+            .fr => |f| total_fr += box.sanitizeNonNeg(f),
+            else => non_fr_sum += row_heights[r],
+        }
+    }
+    if (total_fr > 0) {
+        if (avail_row_h) |ah| {
+            const rem = @max(0.0, ah - non_fr_sum);
+            const fr_unit = rem / total_fr;
+            for (0..max_row_count) |r| {
+                const tr = rowTrackDef(cs.grid_template_rows, r);
+                if (tr == .fr) {
+                    row_heights[r] = @max(row_heights[r], box.sanitizeNonNeg(tr.fr) * fr_unit);
+                }
+            }
+        } else {
+            var fr_unit: f32 = 0;
+            for (0..max_row_count) |r| {
+                const tr = rowTrackDef(cs.grid_template_rows, r);
+                if (tr == .fr) {
+                    const f = box.sanitizeNonNeg(tr.fr);
+                    if (f > 0) fr_unit = @max(fr_unit, row_heights[r] / f);
+                }
+            }
+            for (0..max_row_count) |r| {
+                const tr = rowTrackDef(cs.grid_template_rows, r);
+                if (tr == .fr) {
+                    row_heights[r] = @max(row_heights[r], box.sanitizeNonNeg(tr.fr) * fr_unit);
+                }
             }
         }
     }
@@ -231,15 +350,46 @@ pub fn layoutGrid(
         ry += row_heights[r] + (if (r + 1 < max_row_count) row_gap else 0);
     }
 
-    // Final placement pass.
+    // Final placement pass with row-span height stretching and cross-axis alignment.
     for (placed.items) |cell| {
-        const target_x = content_x + col_x[cell.col];
-        const target_y = content_y + row_y[cell.row];
+        var span_h: f32 = 0;
+        for (0..cell.row_span) |k| {
+            if (k > 0) span_h += row_gap;
+            span_h += row_heights[cell.row + k];
+        }
+
+        const s = tree.nodes.items[cell.id].style;
+        const align_mode = s.effectiveAlign(cs.align_items);
+        if (align_mode == .stretch and s.height == .auto and s.effectiveAspectRatio() == null) {
+            const avail_inner_h = @max(0.0, span_h - s.margin.vert() - s.border.vert() - s.padding.vert());
+            const stretched_h = box.clampAxis(
+                avail_inner_h,
+                s.min_height,
+                s.max_height,
+                span_h,
+                s.box_sizing,
+                s.padding.vert() + s.border.vert(),
+            );
+            const cc = tree.nodes.items[cell.id].geom.content;
+            tree.syncBoxes(cell.id, .{ .x = cc.x, .y = cc.y, .w = cc.w, .h = stretched_h });
+        }
+
         const gm = tree.nodes.items[cell.id].geom.margin;
+        const align_dy: f32 = switch (align_mode) {
+            .center => @max(0.0, (span_h - gm.h) * 0.5),
+            .flex_end => @max(0.0, span_h - gm.h),
+            else => 0,
+        };
+        const target_x = content_x + col_x[cell.col];
+        const target_y = content_y + row_y[cell.row] + align_dy;
         tree.shiftSubtree(cell.id, target_x - gm.x, target_y - gm.y, depth);
     }
 
     return ry;
+}
+
+fn rowTrackDef(defs: []const TrackSize, row: usize) TrackSize {
+    return if (row < defs.len) defs[row] else .auto;
 }
 
 fn resolveTracks(defs: []const TrackSize, count: usize, available: f32, gap: f32, out: []f32) void {

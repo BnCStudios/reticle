@@ -47,8 +47,20 @@ pub fn layoutFlex(
     const main_gap = box.sanitizeNonNeg(if (is_row) cs.column_gap else cs.row_gap);
     const cross_gap = box.sanitizeNonNeg(if (is_row) cs.row_gap else cs.column_gap);
 
-    const spec_h = box.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
-    const container_main: f32 = if (is_row) content_w else (spec_h orelse 0.0);
+    const spec_h_raw = box.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
+    const spec_h: ?f32 = if (spec_h_raw) |sh|
+        box.clampAxis(sh, cs.min_height, cs.max_height, containing_h, cs.box_sizing, cs.padding.vert() + cs.border.vert())
+    else
+        null;
+    const min_h_hint: ?f32 = if (cs.min_height.resolve(containing_h)) |mh|
+        if (cs.box_sizing == .border_box) @max(0.0, mh - cs.padding.vert() - cs.border.vert()) else mh
+    else
+        null;
+
+    // Definite inner main size: always definite for row containers (`content_w`);
+    // definite for column containers only when height is explicitly specified.
+    const container_main_opt: ?f32 = if (is_row) content_w else spec_h;
+    const container_main: f32 = container_main_opt orelse 0.0;
 
     var items: std.ArrayList(FlexItem) = .empty;
     defer items.deinit(tree.allocator);
@@ -60,11 +72,39 @@ pub fn layoutFlex(
         if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
 
         // First pass: measure child at natural / basis size.
-        try flow.layoutNode(tree, cid, content_x, content_y, content_w, containing_h, measurer, depth);
+        const child_avail_h = spec_h orelse containing_h;
+        try flow.layoutNode(tree, cid, content_x, content_y, content_w, child_avail_h, measurer, depth);
         const cg = tree.nodes.items[cid].geom;
 
-        const basis_resolved = s.flex_basis.resolve(container_main);
-        const base_main: f32 = if (basis_resolved) |b| b else if (is_row) cg.border.w else cg.border.h;
+        const pad_border_main = if (is_row)
+            s.padding.horiz() + s.border.horiz()
+        else
+            s.padding.vert() + s.border.vert();
+
+        // Percentage `flex-basis` resolves only against a definite main-axis container size;
+        // if indefinite (e.g. column container with `height: auto`), treat as `auto`.
+        const basis_resolved: ?f32 = switch (s.flex_basis) {
+            .auto => null,
+            .px => |v| box.sanitizeNonNeg(v),
+            .pct => |p| if (container_main_opt) |cm| box.sanitizeNonNeg(cm * p * 0.01) else null,
+        };
+
+        var base_main: f32 = if (basis_resolved) |b|
+            (if (s.box_sizing == .border_box) @max(pad_border_main, b) else b + pad_border_main)
+        else if (is_row)
+            cg.border.w
+        else
+            cg.border.h;
+
+        base_main = clampFlexAxisBorder(
+            base_main,
+            if (is_row) s.min_width else s.min_height,
+            if (is_row) s.max_width else s.max_height,
+            if (is_row) content_w else child_avail_h,
+            s.box_sizing,
+            pad_border_main,
+        );
+
         const cross_sz: f32 = if (is_row) cg.border.h else cg.border.w;
 
         const m_main_s = if (is_row) s.margin.left else s.margin.top;
@@ -129,6 +169,7 @@ pub fn layoutFlex(
 
     // Resolve main sizes (grow / shrink) and line cross sizes.
     var total_cross: f32 = 0;
+    const child_avail_h = spec_h orelse containing_h;
     for (lines.items, 0..) |*line, li| {
         const slice = items.items[line.start..line.end];
         const count = slice.len;
@@ -166,29 +207,64 @@ pub fn layoutFlex(
         var max_base: f32 = 0;
         for (slice) |*it| {
             const s = tree.nodes.items[it.id].style;
-            const inner_main = if (is_row)
-                @max(0.0, it.main_size - s.padding.horiz() - s.border.horiz())
-            else
-                @max(0.0, it.main_size - s.padding.vert() - s.border.vert());
+            const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
+            it.main_size = clampFlexAxisBorder(
+                it.main_size,
+                if (is_row) s.min_width else s.min_height,
+                if (is_row) s.max_width else s.max_height,
+                if (is_row) content_w else child_avail_h,
+                s.box_sizing,
+                pad_border_main,
+            );
+
+            const inner_main = @max(0.0, it.main_size - pad_border_main);
+            if (is_row and s.height == .auto and s.effectiveAspectRatio() != null) {
+                if (box.resolveAspectRatioHeight(s, inner_main)) |ratio_h| {
+                    const clamped_h = box.clampAxis(
+                        ratio_h,
+                        s.min_height,
+                        s.max_height,
+                        child_avail_h,
+                        s.box_sizing,
+                        s.padding.vert() + s.border.vert(),
+                    );
+                    it.cross_size = clamped_h + s.padding.vert() + s.border.vert();
+                }
+            } else if (!is_row and s.width == .auto and s.effectiveAspectRatio() != null) {
+                if (box.resolveAspectRatioWidth(s, inner_main)) |ratio_w| {
+                    const clamped_w = box.clampAxis(
+                        ratio_w,
+                        s.min_width,
+                        s.max_width,
+                        content_w,
+                        s.box_sizing,
+                        s.padding.horiz() + s.border.horiz(),
+                    );
+                    it.cross_size = clamped_w + s.padding.horiz() + s.border.horiz();
+                }
+            }
+
             const prev = tree.nodes.items[it.id].geom;
             if (is_row) {
                 tree.syncBoxes(it.id, .{
                     .x = prev.content.x,
                     .y = prev.content.y,
                     .w = inner_main,
-                    .h = prev.content.h,
+                    .h = @max(0.0, it.cross_size - s.padding.vert() - s.border.vert()),
                 });
             } else {
                 tree.syncBoxes(it.id, .{
                     .x = prev.content.x,
                     .y = prev.content.y,
-                    .w = prev.content.w,
+                    .w = @max(0.0, it.cross_size - s.padding.horiz() - s.border.horiz()),
                     .h = inner_main,
                 });
             }
             const outer_cross = it.cross_size + it.margin_cross_start + it.margin_cross_end;
             line_cross = @max(line_cross, outer_cross);
-            max_base = @max(max_base, it.baseline + it.margin_cross_start);
+            if (it.align_mode == .baseline) {
+                max_base = @max(max_base, it.baseline + it.margin_cross_start);
+            }
         }
 
         line.cross_size = line_cross;
@@ -197,9 +273,9 @@ pub fn layoutFlex(
         total_cross += line_cross;
     }
 
-    // For single-line containers with an explicit cross size, stretch the line to fill it.
+    // For single-line containers with an explicit cross size (or min-height), stretch the line to fill it.
     if (lines.items.len == 1) {
-        const container_cross: ?f32 = if (is_row) spec_h else content_w;
+        const container_cross: ?f32 = if (is_row) (spec_h orelse min_h_hint) else content_w;
         if (container_cross) |cc| {
             lines.items[0].cross_size = @max(lines.items[0].cross_size, cc);
         }
@@ -254,15 +330,23 @@ pub fn layoutFlex(
             switch (it.align_mode) {
                 .stretch => {
                     const spec_cross = if (is_row) s.height else s.width;
-                    if (spec_cross == .auto) {
-                        item_cross = avail_cross;
+                    if (spec_cross == .auto and s.effectiveAspectRatio() == null) {
+                        const pad_border_cross = if (is_row) s.padding.vert() + s.border.vert() else s.padding.horiz() + s.border.horiz();
+                        item_cross = clampFlexAxisBorder(
+                            avail_cross,
+                            if (is_row) s.min_height else s.min_width,
+                            if (is_row) s.max_height else s.max_width,
+                            if (is_row) child_avail_h else content_w,
+                            s.box_sizing,
+                            pad_border_cross,
+                        );
                     }
                 },
                 .flex_start => {},
                 .center => cross_pos = cross_cursor + it.margin_cross_start + (avail_cross - item_cross) * 0.5,
                 .flex_end => cross_pos = cross_cursor + line.cross_size - it.margin_cross_end - item_cross,
                 .baseline => {
-                    cross_pos = cross_cursor + @max(0.0, line.max_baseline - it.baseline);
+                    cross_pos = cross_cursor + it.margin_cross_start + @max(0.0, line.max_baseline - (it.baseline + it.margin_cross_start));
                 },
             }
 
@@ -303,4 +387,17 @@ pub fn layoutFlex(
         }
         return total_main;
     }
+}
+
+fn clampFlexAxisBorder(
+    border_val: f32,
+    min_len: box.Length,
+    max_len: box.Length,
+    basis: f32,
+    box_sizing: box.BoxSizing,
+    pad_border: f32,
+) f32 {
+    const content_val = @max(0.0, border_val - pad_border);
+    const clamped_content = box.clampAxis(content_val, min_len, max_len, basis, box_sizing, pad_border);
+    return clamped_content + pad_border;
 }

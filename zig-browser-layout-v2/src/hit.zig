@@ -78,8 +78,10 @@ pub fn hitTestDisplayList(tree: *const LayoutTree, list: *const DisplayList, x: 
     return null;
 }
 
-/// Scrolls a scrollable container (`overflow: scroll|auto`) by `(dx, dy)` and clamps
-/// to `[0, max(0, scroll_size - padding_size)]`. Returns true if the offset changed.
+/// Scrolls a scrollable container (`overflow-x` or `overflow-y` set to `scroll|auto`)
+/// by `(dx, dy)`, clamping each scrollable axis independently to
+/// `[0, max(0, scroll_size - padding_size)]` and updating any `position: sticky`
+/// descendants. Returns true if the scroll offset changed.
 pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
     if (node_id >= tree.nodes.items.len) return false;
     const n = &tree.nodes.items[node_id];
@@ -92,12 +94,21 @@ pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
     if (n.style.overflow_x.scrolls()) {
         const max_sx = @max(0.0, n.geom.scroll_size.w - pad.w);
         n.scroll_x = std.math.clamp(n.scroll_x + box.sanitizeFinite(dx), 0.0, max_sx);
+    } else {
+        n.scroll_x = 0.0;
     }
     if (n.style.overflow_y.scrolls()) {
         const max_sy = @max(0.0, n.geom.scroll_size.h - pad.h);
         n.scroll_y = std.math.clamp(n.scroll_y + box.sanitizeFinite(dy), 0.0, max_sy);
+    } else {
+        n.scroll_y = 0.0;
     }
 
     n.geom.scroll_offset = .{ .w = n.scroll_x, .h = n.scroll_y };
-    return (n.scroll_x != old_x) or (n.scroll_y != old_y);
+    const changed = (n.scroll_x != old_x) or (n.scroll_y != old_y);
+    if (changed) {
+        paint_list.updateStickyPositions(tree);
+        paint_list.applyClips(tree, tree.root, null, 0);
+    }
+    return changed;
 }

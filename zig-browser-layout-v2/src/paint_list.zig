@@ -59,7 +59,7 @@ pub const DisplayList = struct {
 };
 
 /// Runs full layout on `tree`: normal flow / flex / grid / table, then positioning
-/// (`relative`, `absolute`, `fixed`), then clip rectangle propagation.
+/// (`relative`, `absolute`, `fixed`, `sticky`), then independent clip rectangle propagation.
 pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
     tree.line_runs.clearRetainingCapacity();
     if (tree.root == box.invalid_node or tree.root >= tree.nodes.items.len) return;
@@ -68,6 +68,7 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
 
     const vp: Rect = .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
     try applyPositioning(tree, tree.root, vp, vp, measurer, 0);
+    updateStickyPositions(tree);
     applyClips(tree, tree.root, null, 0);
 }
 
@@ -136,7 +137,101 @@ fn applyPositioning(
     }
 }
 
-fn applyClips(tree: *LayoutTree, id: NodeId, parent_clip: ?Rect, depth: usize) void {
+/// Recomputes `position: sticky` offsets across `tree` against each sticky element's
+/// nearest scroll container (or viewport + root scroll) clamped within its containing block.
+pub fn updateStickyPositions(tree: *LayoutTree) void {
+    if (tree.root == box.invalid_node or tree.root >= tree.nodes.items.len) return;
+    const root_node = tree.nodes.items[tree.root];
+    const root_sp: Rect = .{
+        .x = root_node.scroll_x,
+        .y = root_node.scroll_y,
+        .w = tree.viewport_width,
+        .h = tree.viewport_height,
+    };
+    const root_cb: Rect = .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
+    updateStickySubtree(tree, tree.root, root_cb, root_sp, 0);
+}
+
+fn updateStickySubtree(
+    tree: *LayoutTree,
+    id: NodeId,
+    parent_cb: Rect,
+    scrollport: Rect,
+    depth: usize,
+) void {
+    if (depth > box.max_depth or id >= tree.nodes.items.len) return;
+    const s = tree.nodes.items[id].style;
+    if (s.display == .none) return;
+
+    if (s.position == .sticky) {
+        const prev_dx = tree.nodes.items[id].geom.sticky_dx;
+        const prev_dy = tree.nodes.items[id].geom.sticky_dy;
+        if (prev_dx != 0 or prev_dy != 0) {
+            tree.shiftSubtree(id, -prev_dx, -prev_dy, depth);
+            tree.nodes.items[id].geom.sticky_dx = 0;
+            tree.nodes.items[id].geom.sticky_dy = 0;
+        }
+
+        const orig = tree.nodes.items[id].geom.border;
+        var target_x = orig.x;
+        var target_y = orig.y;
+
+        const cb_min_x = parent_cb.x;
+        const cb_max_x = @max(parent_cb.x, parent_cb.right() - orig.w);
+        const cb_min_y = parent_cb.y;
+        const cb_max_y = @max(parent_cb.y, parent_cb.bottom() - orig.h);
+
+        if (s.left.resolveSigned(scrollport.w)) |l| {
+            const desired_x = scrollport.x + l;
+            if (target_x < desired_x) {
+                target_x = @min(desired_x, @max(orig.x, cb_max_x));
+            }
+        } else if (s.right.resolveSigned(scrollport.w)) |r| {
+            const desired_x = scrollport.right() - r - orig.w;
+            if (target_x > desired_x) {
+                target_x = @max(desired_x, @min(orig.x, cb_min_x));
+            }
+        }
+
+        if (s.top.resolveSigned(scrollport.h)) |t| {
+            const desired_y = scrollport.y + t;
+            if (target_y < desired_y) {
+                target_y = @min(desired_y, @max(orig.y, cb_max_y));
+            }
+        } else if (s.bottom.resolveSigned(scrollport.h)) |b| {
+            const desired_y = scrollport.bottom() - b - orig.h;
+            if (target_y > desired_y) {
+                target_y = @max(desired_y, @min(orig.y, cb_min_y));
+            }
+        }
+
+        const dx = target_x - orig.x;
+        const dy = target_y - orig.y;
+        if (dx != 0 or dy != 0) {
+            tree.shiftSubtree(id, dx, dy, depth);
+            tree.nodes.items[id].geom.sticky_dx = dx;
+            tree.nodes.items[id].geom.sticky_dy = dy;
+        }
+    }
+
+    const n = tree.nodes.items[id];
+    const next_cb = n.geom.content;
+    const next_sp: Rect = if (id != tree.root and (s.overflow_x.scrolls() or s.overflow_y.scrolls()))
+        .{
+            .x = n.geom.padding.x + n.scroll_x,
+            .y = n.geom.padding.y + n.scroll_y,
+            .w = n.geom.padding.w,
+            .h = n.geom.padding.h,
+        }
+    else
+        scrollport;
+
+    for (tree.nodes.items[id].children.items) |cid| {
+        updateStickySubtree(tree, cid, next_cb, next_sp, depth + 1);
+    }
+}
+
+pub fn applyClips(tree: *LayoutTree, id: NodeId, parent_clip: ?Rect, depth: usize) void {
     if (depth > box.max_depth or id >= tree.nodes.items.len) return;
     const n = &tree.nodes.items[id];
     if (n.style.display == .none) {
@@ -149,8 +244,10 @@ fn applyClips(tree: *LayoutTree, id: NodeId, parent_clip: ?Rect, depth: usize) v
     n.geom.clip = effective_parent;
 
     var child_clip = effective_parent;
-    if (n.style.overflow_x.clips() or n.style.overflow_y.clips()) {
-        const own = n.geom.padding;
+    const clip_x = n.style.overflow_x.clips();
+    const clip_y = n.style.overflow_y.clips();
+    if (clip_x or clip_y) {
+        const own = box.buildAxisClipRect(n.geom.padding, clip_x, clip_y);
         child_clip = if (effective_parent) |pc| pc.intersect(own) else own;
     }
 
@@ -197,13 +294,16 @@ fn emitStackingContext(
         try emitNodeSelf(tree, root_id, scroll_dx, scroll_dy, list);
     }
 
-    const pushed_clip = rn.style.overflow_x.clips() or rn.style.overflow_y.clips();
+    const clip_x = rn.style.overflow_x.clips();
+    const clip_y = rn.style.overflow_y.clips();
+    const pushed_clip = clip_x or clip_y;
     if (pushed_clip) {
         const pr = rn.geom.padding;
+        const shifted_pad: Rect = .{ .x = pr.x + scroll_dx, .y = pr.y + scroll_dy, .w = pr.w, .h = pr.h };
         try list.push(.{
             .kind = .push_clip,
             .node_id = root_id,
-            .rect = .{ .x = pr.x + scroll_dx, .y = pr.y + scroll_dy, .w = pr.w, .h = pr.h },
+            .rect = box.buildAxisClipRect(shifted_pad, clip_x, clip_y),
         });
     }
 

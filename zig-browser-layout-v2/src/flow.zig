@@ -21,6 +21,9 @@ pub fn layoutNode(
     if (depth > box.max_depth) return error.MaxDepthExceeded;
     if (id >= tree.nodes.items.len) return error.InvalidNode;
 
+    tree.nodes.items[id].geom.sticky_dx = 0;
+    tree.nodes.items[id].geom.sticky_dy = 0;
+
     const style = tree.nodes.items[id].style;
     const kind = tree.nodes.items[id].kind;
     if (style.display == .none) {
@@ -43,7 +46,7 @@ pub fn layoutNode(
         return;
     }
 
-    const cw = resolveBlockContentWidth(style, containing_w);
+    const cw = resolveBlockContentWidthWithHeight(style, containing_w, containing_h);
     const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
     const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
 
@@ -58,7 +61,13 @@ pub fn layoutNode(
     };
 
     const specified_h = box.contentSizeFromSpecified(style, null, style.height.resolve(containing_h)).h;
-    var ch = specified_h orelse auto_h;
+    var ch: f32 = if (specified_h) |sh|
+        sh
+    else if (box.resolveAspectRatioHeight(style, cw)) |ratio_h|
+        @max(auto_h, ratio_h)
+    else
+        auto_h;
+
     ch = box.clampAxis(
         ch,
         style.min_height,
@@ -73,30 +82,55 @@ pub fn layoutNode(
         tree.nodes.items[id].geom.baseline = ch;
     }
 
-    // Track scroll_size for overflow: scroll|auto containers.
+    // Track scroll_size and clamp scroll offsets independently for overflow-x / overflow-y.
     if (style.overflow_x.clips() or style.overflow_y.clips()) {
         const pad_rect = tree.nodes.items[id].geom.padding;
         var max_r: f32 = pad_rect.x + pad_rect.w;
         var max_b: f32 = pad_rect.y + pad_rect.h;
-        for (tree.nodes.items[id].children.items) |cid| {
-            const cn = tree.nodes.items[cid];
-            if (cn.style.display == .none) continue;
-            if (cn.style.position == .absolute or cn.style.position == .fixed) continue;
-            max_r = @max(max_r, cn.geom.margin.right());
-            max_b = @max(max_b, cn.geom.margin.bottom());
-        }
+        accumulateScrollExtents(tree, id, &max_r, &max_b, depth);
+
         tree.nodes.items[id].geom.scroll_size = .{
             .w = @max(pad_rect.w, max_r - pad_rect.x),
             .h = @max(pad_rect.h, max_b - pad_rect.y),
         };
-        const max_sx = @max(0.0, tree.nodes.items[id].geom.scroll_size.w - pad_rect.w);
-        const max_sy = @max(0.0, tree.nodes.items[id].geom.scroll_size.h - pad_rect.h);
+        const max_sx: f32 = if (style.overflow_x.scrolls())
+            @max(0.0, tree.nodes.items[id].geom.scroll_size.w - pad_rect.w)
+        else
+            0.0;
+        const max_sy: f32 = if (style.overflow_y.scrolls())
+            @max(0.0, tree.nodes.items[id].geom.scroll_size.h - pad_rect.h)
+        else
+            0.0;
         tree.nodes.items[id].scroll_x = std.math.clamp(tree.nodes.items[id].scroll_x, 0.0, max_sx);
         tree.nodes.items[id].scroll_y = std.math.clamp(tree.nodes.items[id].scroll_y, 0.0, max_sy);
         tree.nodes.items[id].geom.scroll_offset = .{
             .w = tree.nodes.items[id].scroll_x,
             .h = tree.nodes.items[id].scroll_y,
         };
+    }
+}
+
+fn accumulateScrollExtents(
+    tree: *const LayoutTree,
+    parent_id: NodeId,
+    max_r: *f32,
+    max_b: *f32,
+    depth: usize,
+) void {
+    if (depth >= box.max_depth or parent_id >= tree.nodes.items.len) return;
+    for (tree.nodes.items[parent_id].children.items) |cid| {
+        const cn = tree.nodes.items[cid];
+        if (cn.style.display == .none) continue;
+        if (cn.style.position == .absolute or cn.style.position == .fixed) continue;
+        max_r.* = @max(max_r.*, cn.geom.margin.right());
+        max_b.* = @max(max_b.*, cn.geom.margin.bottom());
+        if (!cn.style.overflow_x.clips() or !cn.style.overflow_y.clips()) {
+            var sub_r = max_r.*;
+            var sub_b = max_b.*;
+            accumulateScrollExtents(tree, cid, &sub_r, &sub_b, depth + 1);
+            if (!cn.style.overflow_x.clips()) max_r.* = @max(max_r.*, sub_r);
+            if (!cn.style.overflow_y.clips()) max_b.* = @max(max_b.*, sub_b);
+        }
     }
 }
 
@@ -112,6 +146,33 @@ pub fn resolveBlockContentWidth(style: box.LayoutStyle, containing_w: f32) f32 {
         style.padding.horiz() + style.border.horiz(),
     );
     return cw;
+}
+
+fn resolveBlockContentWidthWithHeight(style: box.LayoutStyle, containing_w: f32, containing_h: f32) f32 {
+    // Height-driven aspect-ratio sizing when `width: auto` and `height` is definite.
+    if (style.width == .auto and style.height != .auto and style.effectiveAspectRatio() != null) {
+        if (box.contentSizeFromSpecified(style, null, style.height.resolve(containing_h)).h) |raw_h| {
+            const clamped_h = box.clampAxis(
+                raw_h,
+                style.min_height,
+                style.max_height,
+                containing_h,
+                style.box_sizing,
+                style.padding.vert() + style.border.vert(),
+            );
+            if (box.resolveAspectRatioWidth(style, clamped_h)) |ratio_w| {
+                return box.clampAxis(
+                    ratio_w,
+                    style.min_width,
+                    style.max_width,
+                    containing_w,
+                    style.box_sizing,
+                    style.padding.horiz() + style.border.horiz(),
+                );
+            }
+        }
+    }
+    return resolveBlockContentWidth(style, containing_w);
 }
 
 const InlineItem = struct {
@@ -284,6 +345,8 @@ fn collectInlineItem(
             box.resolveImageSize(cn.style, cn.intrinsic_width, cn.intrinsic_height, content_w, containing_h).w
         else if (cn.style.width.resolve(content_w)) |sw|
             sw
+        else if (cn.style.height != .auto and cn.style.effectiveAspectRatio() != null)
+            resolveBlockContentWidthWithHeight(cn.style, content_w, containing_h)
         else
             @min(content_w, 120.0);
 

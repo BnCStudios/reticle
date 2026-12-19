@@ -37,12 +37,16 @@ pub const FallbackMeasurer = box.FallbackMeasurer;
 pub const fontV1Measurer = box.fontV1Measurer;
 pub const collapseVerticalMargins = box.collapseVerticalMargins;
 pub const resolveImageSize = box.resolveImageSize;
+pub const resolveAspectRatioHeight = box.resolveAspectRatioHeight;
+pub const resolveAspectRatioWidth = box.resolveAspectRatioWidth;
+pub const buildAxisClipRect = box.buildAxisClipRect;
 pub const parseTrackList = grid.parseTrackList;
 
 pub const CommandKind = paint_list.CommandKind;
 pub const DisplayCommand = paint_list.DisplayCommand;
 pub const DisplayList = paint_list.DisplayList;
 pub const layoutTree = paint_list.layoutTree;
+pub const updateStickyPositions = paint_list.updateStickyPositions;
 pub const buildDisplayList = paint_list.buildDisplayList;
 
 pub const HitResult = hit.HitResult;
