@@ -443,59 +443,227 @@ fn testFormsRadioDisabledAndGetSubmission(allocator: std.mem.Allocator) !void {
     try expect(std.mem.indexOf(u8, req.url, "secret=") == null);
 }
 
+fn testDocumentFragmentAtomicInsert(allocator: std.mem.Allocator) !void {
+    var doc = try rt.Dom.loadHtml(allocator, "<html><body><ul id=\"list\"></ul></body></html>", .{});
+    defer doc.deinit();
+
+    const list = doc.getElementById("list").?;
+    const frag = try doc.createDocumentFragment();
+    try expect(doc.isDocumentFragment(frag));
+
+    const li1 = try doc.createElement("li");
+    try doc.setTextContent(li1, "one");
+    const li2 = try doc.createElement("li");
+    try doc.setTextContent(li2, "two");
+    try doc.appendChild(frag, li1);
+    try doc.appendChild(frag, li2);
+
+    // Appending a DocumentFragment moves all children atomically and empties the fragment.
+    try doc.appendChild(list, frag);
+    try expectEq(rt.NodeId, rt.none, doc.get(frag).?.first_child);
+    try expectEq(rt.NodeId, li1, doc.get(list).?.first_child);
+    try expectEq(rt.NodeId, li2, doc.get(list).?.last_child);
+}
+
+fn testElementMatchesAndClosest(allocator: std.mem.Allocator) !void {
+    const html =
+        \\<html><body>
+        \\  <article id="art" class="card">
+        \\    <div class="body"><span id="leaf" data-role="badge">ok</span></div>
+        \\  </article>
+        \\</body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(allocator, html, .{});
+    defer doc.deinit();
+
+    const art = doc.getElementById("art").?;
+    const leaf = doc.getElementById("leaf").?;
+
+    try expect(try doc.matches(allocator, leaf, "span[data-role=\"badge\"]"));
+    try expect(!(try doc.matches(allocator, leaf, "div.card")));
+    try expectEq(?rt.NodeId, art, try doc.closest(allocator, leaf, "article.card"));
+    try expectEq(?rt.NodeId, leaf, try doc.closest(allocator, leaf, "span"));
+    try expectEq(?rt.NodeId, null, try doc.closest(allocator, leaf, "table"));
+}
+
+fn testInsertAdjacentAndCloneNode(allocator: std.mem.Allocator) !void {
+    var doc = try rt.Dom.loadHtml(allocator, "<html><body><div id=\"box\"><p id=\"mid\">mid</p></div></body></html>", .{});
+    defer doc.deinit();
+
+    const box = doc.getElementById("box").?;
+    const mid = doc.getElementById("mid").?;
+
+    const before = try doc.createElement("span");
+    try doc.setAttribute(before, "id", "b");
+    _ = try doc.insertAdjacentElement(mid, .beforebegin, before);
+    try doc.insertAdjacentHTML(mid, .afterend, "<em id=\"a\">after</em>");
+
+    const cloned = try doc.cloneNode(box, true);
+    try expect(cloned != box);
+    var box_count: usize = 0;
+    var cur = doc.get(box).?.first_child;
+    while (cur != rt.none) : (cur = doc.get(cur).?.next_sibling) box_count += 1;
+    var cloned_count: usize = 0;
+    cur = doc.get(cloned).?.first_child;
+    while (cur != rt.none) : (cur = doc.get(cur).?.next_sibling) cloned_count += 1;
+    try expectEq(usize, 3, box_count);
+    try expectEq(usize, 3, cloned_count);
+}
+
+fn testCustomEventOnceAndStopImmediate(allocator: std.mem.Allocator) !void {
+    var doc = try rt.Dom.loadHtml(allocator, "<html><body><div id=\"t\"></div></body></html>", .{});
+    defer doc.deinit();
+
+    var disp = rt.EventDispatcher.init(allocator, 64);
+    defer disp.deinit();
+
+    const target = doc.getElementById("t").?;
+    const State = struct {
+        first_hits: usize = 0,
+        second_hits: usize = 0,
+        saw_detail: bool = false,
+    };
+    var st = State{};
+
+    _ = try disp.addEventListener(target, "ping", struct {
+        fn cb(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const s: *State = @ptrCast(@alignCast(ctx.?));
+            s.first_hits += 1;
+            switch (ev.detail) {
+                .bytes => |d| if (std.mem.eql(u8, d, "payload-42")) {
+                    s.saw_detail = true;
+                },
+                else => {},
+            }
+            ev.stopImmediatePropagation();
+        }
+    }.cb, &st, .{ .once = true });
+
+    _ = try disp.addEventListener(target, "ping", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const s: *State = @ptrCast(@alignCast(ctx.?));
+            s.second_hits += 1;
+        }
+    }.cb, &st, .{});
+
+    var ce1 = try rt.CustomEvent.init("ping", .{ .bubbles = true, .detail = .{ .bytes = "payload-42" } });
+    defer ce1.deinit();
+    _ = try disp.dispatch(&doc, target, ce1.asEvent());
+    try expectEq(usize, 1, st.first_hits);
+    try expectEq(usize, 0, st.second_hits);
+    try expect(st.saw_detail);
+
+    // Second dispatch: `once` listener was auto-removed, so the second listener fires.
+    var ce2 = try rt.CustomEvent.init("ping", .{ .bubbles = true });
+    defer ce2.deinit();
+    _ = try disp.dispatch(&doc, target, ce2.asEvent());
+    try expectEq(usize, 1, st.first_hits);
+    try expectEq(usize, 1, st.second_hits);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .dom_runtime,
         .id = "dom/selectors-and-mutations",
         .name = "querySelector/All, classList, createElement, appendChild, generation tracking",
+        .upstream_path = "wpt/dom/nodes/ParentNode-querySelector-All.html",
+        .source_suite = .wpt,
         .run_fn = testSelectorMatchingAndMutations,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/events-capture-bubble-stop",
         .name = "W3C Event capture, target, bubble, preventDefault, and stopPropagation",
+        .upstream_path = "wpt/dom/events/Event-propagation.html",
+        .source_suite = .wpt,
         .run_fn = testEventCaptureTargetBubbleAndStopPropagation,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/forms-state-and-submission",
         .name = "Form controls state mutation (input/checkbox/select) and POST submission",
+        .upstream_path = "wpt/html/semantics/forms/form-submission-0/form-submission-algorithm.html",
+        .source_suite = .wpt,
         .run_fn = testFormsStateAndSubmission,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/mutation-observer",
         .name = "W3C MutationObserver subtree/attribute delivery",
+        .upstream_path = "wpt/dom/nodes/MutationObserver-childList.html",
+        .source_suite = .wpt,
         .run_fn = testMutationObserverApi,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/focus-tabindex",
         .name = "Document activeElement focus and tabindex traversal",
+        .upstream_path = "wpt/html/interaction/focus/sequential-focus-navigation-and-the-tabindex-attribute/focus-tabindex-positive.html",
+        .source_suite = .wpt,
         .run_fn = testFocusTabindexApi,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/mutation-observer-filter-oldvalue-take",
         .name = "MutationObserver attributeFilter, oldValue, takeRecords(), and disconnect()",
+        .upstream_path = "wpt/dom/nodes/MutationObserver-takeRecords.html",
+        .source_suite = .wpt,
         .run_fn = testMutationObserverFilterOldValueAndTake,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/mutation-observer-session-microtasks",
         .name = "PageSession drainMicrotasks() delivery and max_mutation_observers bound",
+        .upstream_path = "wpt/dom/nodes/MutationObserver-microtask.html",
+        .source_suite = .wpt,
         .run_fn = testMutationObserverSessionMicrotasks,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/focus-events-and-disabled-blur",
         .name = "FocusEvent blur/focusout/focus/focusin ordering, relatedTarget, and disabled clear",
+        .upstream_path = "wpt/uievents/order-of-events/focus-events/focus-manual.html",
+        .source_suite = .wpt,
         .run_fn = testFocusEventsAndDisabledBlur,
     },
     .{
         .subsystem = .dom_runtime,
         .id = "dom/forms-radio-disabled-and-get",
         .name = "Radio group exclusivity, disabled exclusion, and GET query-string submission",
+        .upstream_path = "wpt/html/semantics/forms/the-input-element/radio.html",
+        .source_suite = .wpt,
         .run_fn = testFormsRadioDisabledAndGetSubmission,
+    },
+    .{
+        .subsystem = .dom_runtime,
+        .id = "dom/document-fragment-atomic-insert",
+        .name = "DocumentFragment atomic child transfer and emptying on appendChild",
+        .upstream_path = "wpt/dom/nodes/Document-createDocumentFragment.html",
+        .source_suite = .wpt,
+        .run_fn = testDocumentFragmentAtomicInsert,
+    },
+    .{
+        .subsystem = .dom_runtime,
+        .id = "dom/element-matches-and-closest",
+        .name = "Element.matches() and Element.closest() ancestor selector traversal",
+        .upstream_path = "wpt/dom/nodes/Element-closest.html",
+        .source_suite = .wpt,
+        .run_fn = testElementMatchesAndClosest,
+    },
+    .{
+        .subsystem = .dom_runtime,
+        .id = "dom/insert-adjacent-and-clone-node",
+        .name = "insertAdjacentElement, insertAdjacentHTML, and deep cloneNode",
+        .upstream_path = "wpt/dom/nodes/Element-insertAdjacentElement.html",
+        .source_suite = .wpt,
+        .run_fn = testInsertAdjacentAndCloneNode,
+    },
+    .{
+        .subsystem = .dom_runtime,
+        .id = "dom/custom-event-once-stop-immediate",
+        .name = "CustomEvent detail payload, once listener removal, and stopImmediatePropagation",
+        .upstream_path = "wpt/dom/events/Event-stopImmediatePropagation.html",
+        .source_suite = .wpt,
+        .run_fn = testCustomEventOnceAndStopImmediate,
     },
 };

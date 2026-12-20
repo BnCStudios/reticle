@@ -704,173 +704,367 @@ fn testAbsoluteUnitsAndCalcHardening(_: std.mem.Allocator) !void {
     try expect(css.values.parseLength("calc(10px / (2 - 2))") == null);
 }
 
+fn testMinMaxClampMathFunctions(_: std.mem.Allocator) !void {
+    const ctx_narrow = css.LengthContext{ .viewport_width = 300, .viewport_height = 600, .percent_base = 200 };
+    const ctx_wide = css.LengthContext{ .viewport_width = 1200, .viewport_height = 800, .percent_base = 1000 };
+
+    const mn = css.values.parseLength("min(50vw, 400px)") orelse return error.UnsupportedMin;
+    try expectApprox(150.0, mn.toPx(ctx_narrow), 0.01);
+    try expectApprox(400.0, mn.toPx(ctx_wide), 0.01);
+
+    const mx = css.values.parseLength("max(100px, 20%)") orelse return error.UnsupportedMax;
+    try expectApprox(100.0, mx.toPx(ctx_narrow), 0.01);
+    try expectApprox(200.0, mx.toPx(ctx_wide), 0.01);
+
+    const cl = css.values.parseLength("clamp(120px, 50%, 360px)") orelse return error.UnsupportedClamp;
+    try expectApprox(120.0, cl.toPx(ctx_narrow), 0.01);
+    try expectApprox(360.0, cl.toPx(ctx_wide), 0.01);
+    try expectApprox(250.0, cl.toPx(.{ .percent_base = 500 }), 0.01);
+
+    // Invalid clamp argument counts must fail closed.
+    try expect(css.values.parseLength("clamp(10px, 20px)") == null);
+    try expect(css.values.parseLength("min()") == null);
+}
+
+fn testMediaKleeneRangeAndUnknownLogic(allocator: std.mem.Allocator) !void {
+    const src =
+        \\@media (400px <= width <= 800px) { .range { width: 500px; } }
+        \\@media not ((unknown-feature: 1) or (min-width: 1200px)) { .kleene-not { color: red; } }
+        \\@media (unknown-feature: 1) or (min-width: 600px) { .kleene-or { color: green; } }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const cls_range = [_][]const u8{"range"};
+    const cls_not = [_][]const u8{"kleene-not"};
+    const cls_or = [_][]const u8{"kleene-or"};
+    const elems = [_]css.Element{
+        .{ .tag = "div", .classes = &cls_range },
+        .{ .tag = "div", .classes = &cls_not },
+        .{ .tag = "div", .classes = &cls_or },
+    };
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    // Range syntax matches at 600px, fails at 900px.
+    var st_mid = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{ .viewport_width = 600 }, .{});
+    defer st_mid.deinit();
+    try expectStr("500px", st_mid.get("width") orelse return error.MissingRangeWidth);
+
+    var st_wide = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{ .viewport_width = 900 }, .{});
+    defer st_wide.deinit();
+    try expect(st_wide.get("width") == null);
+
+    // Kleene 3-valued logic: not(unknown or false) == not(unknown) == unknown -> does not match.
+    var st_not = try css.cascade.computeElementStyle(allocator, &elems, 1, &sources, null, null, .{ .viewport_width = 600 }, .{});
+    defer st_not.deinit();
+    try expect(st_not.get("color") == null);
+
+    // Kleene 3-valued logic: unknown or true == true -> matches.
+    var st_or = try css.cascade.computeElementStyle(allocator, &elems, 2, &sources, null, null, .{ .viewport_width = 600 }, .{});
+    defer st_or.deinit();
+    try expectStr("green", st_or.get("color") orelse return error.MissingKleeneOr);
+}
+
+fn testCustomPropIacvtAndFallback(allocator: std.mem.Allocator) !void {
+    const src =
+        \\html { --missing-chain: var(--never-defined); color: #123456; }
+        \\p { color: #ff0000; color: var(--missing-chain); }
+    ;
+    var sheet = try css.parser.parseStylesheet(allocator, src, .{});
+    defer sheet.deinit();
+
+    const elems = [_]css.Element{
+        .{ .tag = "html", .parent = null },
+        .{ .tag = "p", .parent = 0 },
+    };
+    const sources = [_]css.cascade.StyleSheetSource{.{ .sheet = &sheet }};
+
+    var root_style = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{}, .{});
+    defer root_style.deinit();
+    var p_style = try css.cascade.computeElementStyle(allocator, &elems, 1, &sources, null, &root_style, .{}, .{});
+    defer p_style.deinit();
+
+    // Per CSS Variables Level 1, IACVT on an inherited property (`color`) falls back
+    // to the inherited value (#123456), NOT the earlier author declaration (#ff0000).
+    try expectStr("#123456", p_style.get("color") orelse return error.MissingIacvtInheritedColor);
+}
+
+fn testSelectorNthOfTypeAndEmpty(allocator: std.mem.Allocator) !void {
+    const elems = [_]css.Element{
+        .{ .tag = "section", .parent = null },
+        .{ .tag = "h1", .parent = 0, .prev_sibling = null, .next_sibling = 2 },
+        .{ .tag = "p", .parent = 0, .prev_sibling = 1, .next_sibling = 3 },
+        .{ .tag = "p", .parent = 0, .prev_sibling = 2, .next_sibling = null },
+    };
+
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+
+    const second_p = try css.selector.parseSelector(aa, "p:nth-of-type(2)", 4);
+    try expect(!css.selector.matches(second_p, &elems, 2));
+    try expect(css.selector.matches(second_p, &elems, 3));
+
+    const first_p = try css.selector.parseSelector(aa, "p:first-of-type", 4);
+    try expect(css.selector.matches(first_p, &elems, 2));
+    try expect(!css.selector.matches(first_p, &elems, 3));
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .css,
         .id = "css/specificity-and-important",
         .name = "Selector specificity (#id > .class > tag) and !important override",
+        .upstream_path = "wpt/css/css-cascade/important-prop.html",
+        .source_suite = .wpt,
         .run_fn = testSpecificityAndImportance,
     },
     .{
         .subsystem = .css,
         .id = "css/cascade-origin-inline",
         .name = "Cascade origin order (UA < Author < Inline style)",
+        .upstream_path = "wpt/css/css-cascade/cascade-origin-inline.html",
+        .source_suite = .wpt,
         .run_fn = testCascadeOriginOrder,
     },
     .{
         .subsystem = .css,
         .id = "css/media-queries",
         .name = "@media viewport min-width and prefers-color-scheme",
+        .upstream_path = "wpt/css/mediaqueries/prefers-color-scheme.html",
+        .source_suite = .wpt,
         .run_fn = testMediaQueriesViewportAndColorScheme,
     },
     .{
         .subsystem = .css,
         .id = "css/selectors-nth-and-not",
         .name = "Structural :nth-child(2n+1) and :not() selectors",
+        .upstream_path = "wpt/css/selectors/nth-child-basic.html",
+        .source_suite = .wpt,
         .run_fn = testSelectorsNthChildAndNot,
     },
     .{
         .subsystem = .css,
         .id = "css/custom-props-and-inheritance",
         .name = "CSS custom properties (--var), var() fallback, and property inheritance",
+        .upstream_path = "wpt/css/css-variables/variable-substitution-basic.html",
+        .source_suite = .wpt,
         .run_fn = testCustomPropertiesAndInheritance,
     },
     .{
         .subsystem = .css,
         .id = "css/shorthand-expansion",
         .name = "Shorthand expansion for margin, padding, and border",
+        .upstream_path = "wpt/css/css-box/margin-shorthand.html",
+        .source_suite = .wpt,
         .run_fn = testShorthandExpansion,
     },
     .{
         .subsystem = .css,
         .id = "css/selector-root-pseudo",
         .name = "CSS :root pseudo-class matches document root element",
+        .upstream_path = "wpt/css/selectors/root-pseudo.html",
+        .source_suite = .wpt,
         .run_fn = testRootPseudoClass,
     },
     .{
         .subsystem = .css,
         .id = "css/at-supports",
         .name = "@supports feature query conditional rule",
+        .upstream_path = "wpt/css/css-conditional/at-supports-001.html",
+        .source_suite = .wpt,
         .run_fn = testAtSupportsRule,
     },
     .{
         .subsystem = .css,
         .id = "css/selector-is-where",
         .name = "Selectors Level 4 :is() / :where() selector lists",
+        .upstream_path = "wpt/css/selectors/is-where-basic.html",
+        .source_suite = .wpt,
         .run_fn = testIsWhereSelectors,
     },
     .{
         .subsystem = .css,
         .id = "css/values-calc",
         .name = "CSS Values calc() expression evaluation",
+        .upstream_path = "wpt/css/css-values/calc-length-basic.html",
+        .source_suite = .wpt,
         .run_fn = testCalcLengthEvaluation,
     },
     .{
         .subsystem = .css,
         .id = "css/calc-mixed-units-and-nesting",
         .name = "CSS calc() mixed units (%, vw, rem), nested parens, unary minus, and invalid rejection",
+        .upstream_path = "wpt/css/css-values/calc-nesting-001.html",
+        .source_suite = .wpt,
         .run_fn = testCalcMixedUnitsAndNesting,
     },
     .{
         .subsystem = .css,
         .id = "css/at-supports-combinators-and-media",
         .name = "@supports boolean combinators (not/and/or), custom props, and nested @media",
+        .upstream_path = "wpt/css/css-conditional/at-supports-040.html",
+        .source_suite = .wpt,
         .run_fn = testAtSupportsCombinatorsAndMedia,
     },
     .{
         .subsystem = .css,
         .id = "css/is-where-specificity-and-forgiving",
         .name = ":is() max specificity, :where() zero specificity, and forgiving selector lists",
+        .upstream_path = "wpt/css/selectors/is-specificity.html",
+        .source_suite = .wpt,
         .run_fn = testIsWhereSpecificityAndForgiving,
     },
     .{
         .subsystem = .css,
         .id = "css/root-custom-props-cascade",
         .name = ":root custom property propagation and UA/Author/Inline !important precedence",
+        .upstream_path = "wpt/css/css-cascade/important-origin-precedence.html",
+        .source_suite = .wpt,
         .run_fn = testRootCustomPropsAndImportanceLadder,
     },
     .{
         .subsystem = .css,
         .id = "css/attribute-selectors-and-siblings",
         .name = "Attribute selectors (^=, $=, *=, ~=, |=) and sibling combinators (+, ~)",
+        .upstream_path = "wpt/css/selectors/attribute-selectors-basic.html",
+        .source_suite = .wpt,
         .run_fn = testAttributeSelectorsAndSiblingCombinators,
     },
     .{
         .subsystem = .css,
         .id = "css/first-last-child-and-state-pseudos",
         .name = ":first-child, :last-child, :focus, :checked, :disabled, and :hover matching",
+        .upstream_path = "wpt/css/selectors/user-action-pseudos.html",
+        .source_suite = .wpt,
         .run_fn = testFirstLastChildAndStatePseudos,
     },
     .{
         .subsystem = .css,
         .id = "css/var-nested-fallback-and-cycle-guard",
         .name = "Chained var() nested fallbacks and cyclic custom property termination",
+        .upstream_path = "wpt/css/css-variables/variable-cycles.html",
+        .source_suite = .wpt,
         .run_fn = testVarNestedFallbackAndCycleGuard,
     },
     .{
         .subsystem = .css,
         .id = "css/nth-child-of-selector-and-specificity",
         .name = "Selectors L4 :nth-child / :nth-last-child(An+B of S), negative step, and specificity",
+        .upstream_path = "wpt/css/selectors/nth-child-of-s.html",
+        .source_suite = .wpt,
         .run_fn = testNthChildOfSelectorAndSpecificity,
     },
     .{
         .subsystem = .css,
         .id = "css/of-type-and-only-child-pseudos",
         .name = "Structural :first-of-type, :last-of-type, :nth-of-type, :only-of-type, and :only-child",
+        .upstream_path = "wpt/css/selectors/of-type-selectors.html",
+        .source_suite = .wpt,
         .run_fn = testOfTypeAndOnlyChildPseudos,
     },
     .{
         .subsystem = .css,
         .id = "css/complex-not-selector-and-strictness",
         .name = "Complex selector inside :not(), specificity accumulation, and strict error rejection",
+        .upstream_path = "wpt/css/selectors/not-complex.html",
+        .source_suite = .wpt,
         .run_fn = testComplexNotSelectorAndStrictness,
     },
     .{
         .subsystem = .css,
         .id = "css/forgiving-is-where-complex-and-depth",
         .name = "Forgiving complex :is()/:where() lists, zero specificity, and depth bounds",
+        .upstream_path = "wpt/css/selectors/is-where-parsing.html",
+        .source_suite = .wpt,
         .run_fn = testForgivingIsWhereComplexAndDepth,
     },
     .{
         .subsystem = .css,
         .id = "css/media-range-syntax-single-and-double",
         .name = "@media L4 single/double range syntax (width >=, 400px <= width <= 1024px) and height",
+        .upstream_path = "wpt/css/mediaqueries/mq-range-001.html",
+        .source_suite = .wpt,
         .run_fn = testMediaRangeSyntaxSingleAndDouble,
     },
     .{
         .subsystem = .css,
         .id = "css/media-prefers-color-scheme-and-reduced-motion",
         .name = "@media prefers-color-scheme and prefers-reduced-motion (including negation)",
+        .upstream_path = "wpt/css/mediaqueries/prefers-reduced-motion.html",
+        .source_suite = .wpt,
         .run_fn = testMediaPrefersColorSchemeAndReducedMotion,
     },
     .{
         .subsystem = .css,
         .id = "css/media-orientation-and-boolean-combinators",
         .name = "@media orientation (portrait/landscape) with parenthesized or/comma boolean logic",
+        .upstream_path = "wpt/css/mediaqueries/orientation.html",
+        .source_suite = .wpt,
         .run_fn = testMediaOrientationAndBooleanCombinators,
     },
     .{
         .subsystem = .css,
         .id = "css/media-malformed-fail-closed",
         .name = "Malformed, unknown, and deeply nested @media queries fail closed without panic",
+        .upstream_path = "wpt/css/mediaqueries/mq-invalid-media-type-layer-001.html",
+        .source_suite = .wpt,
         .run_fn = testMediaMalformedFailClosed,
     },
     .{
         .subsystem = .css,
         .id = "css/shorthand-inset-and-longhand-override",
         .name = "CSS inset 1-4 value shorthand expansion, longhand override, and @supports check",
+        .upstream_path = "wpt/css/css-logical/logical-box-inset.html",
+        .source_suite = .wpt,
         .run_fn = testShorthandInsetAndLonghandOverride,
     },
     .{
         .subsystem = .css,
         .id = "css/shorthand-elliptical-border-radius-and-flex-initial",
         .name = "Elliptical border-radius (/), flex: initial, and gap longhand cascade overrides",
+        .upstream_path = "wpt/css/css-backgrounds/border-radius-shorthand-001.html",
+        .source_suite = .wpt,
         .run_fn = testShorthandEllipticalBorderRadiusAndFlexInitial,
     },
     .{
         .subsystem = .css,
         .id = "css/absolute-units-and-calc-hardening",
         .name = "Absolute CSS units (in, pc, cm, mm) in calc() and overflow/div-by-zero rejection",
+        .upstream_path = "wpt/css/css-values/absolute-length-units-001.html",
+        .source_suite = .wpt,
         .run_fn = testAbsoluteUnitsAndCalcHardening,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/values-min-max-clamp",
+        .name = "CSS Values Level 4 min(), max(), and clamp() mixed-unit evaluation",
+        .upstream_path = "wpt/css/css-values/minmax-length-percent-serialize.html",
+        .source_suite = .wpt,
+        .run_fn = testMinMaxClampMathFunctions,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/media-kleene-three-valued-logic",
+        .name = "Media Queries Level 4 range syntax and Kleene 3-valued unknown logic",
+        .upstream_path = "wpt/css/mediaqueries/test_media_queries.html",
+        .source_suite = .wpt,
+        .run_fn = testMediaKleeneRangeAndUnknownLogic,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/custom-props-iacvt-inheritance",
+        .name = "CSS Variables Level 1 IACVT falls back to inherited value on inherited properties",
+        .upstream_path = "wpt/css/css-variables/variable-invalid-at-computed-value-time.html",
+        .source_suite = .wpt,
+        .run_fn = testCustomPropIacvtAndFallback,
+    },
+    .{
+        .subsystem = .css,
+        .id = "css/selector-nth-of-type",
+        .name = "Structural :nth-of-type() and :first-of-type sibling matching",
+        .upstream_path = "wpt/css/selectors/nth-of-type-basic.html",
+        .source_suite = .wpt,
+        .run_fn = testSelectorNthOfTypeAndEmpty,
     },
 };

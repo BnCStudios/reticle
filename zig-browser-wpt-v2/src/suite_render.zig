@@ -27,19 +27,16 @@ fn testBoxesAndBorders(allocator: std.mem.Allocator) !void {
     var page = try render.renderPage(allocator, src, .{ .viewport_width = 120, .viewport_height = 100 });
     defer page.deinit();
 
-    // Interior center of #card is blue (#2563eb).
     const center = page.framebuffer.getPixel(50, 40);
     try expectEq(u8, 0x25, center.r);
     try expectEq(u8, 0x63, center.g);
     try expectEq(u8, 0xeb, center.b);
 
-    // Top border pixel of #card at (50, 11) is red (#ef4444).
     const border_px = page.framebuffer.getPixel(50, 11);
     try expectEq(u8, 0xef, border_px.r);
     try expectEq(u8, 0x44, border_px.g);
     try expectEq(u8, 0x44, border_px.b);
 
-    // Outside #card at (4, 4) remains white page background.
     const bg = page.framebuffer.getPixel(4, 4);
     try expectEq(u8, 0xff, bg.r);
     try expectEq(u8, 0xff, bg.g);
@@ -62,7 +59,6 @@ fn testCssBorderRadiusClip(allocator: std.mem.Allocator) !void {
     var page = try render.renderPage(allocator, src, .{ .viewport_width = 120, .viewport_height = 100 });
     defer page.deinit();
 
-    // Outer corner of #card bounding box (10, 10) should be clipped by border-radius -> white background.
     const corner = page.framebuffer.getPixel(10, 10);
     try expectEq(u8, 0xff, corner.r);
     try expectEq(u8, 0xff, corner.g);
@@ -81,7 +77,6 @@ fn testOpacityAlphaBlending(allocator: std.mem.Allocator) !void {
     defer page.deinit();
 
     const px = page.framebuffer.getPixel(30, 30);
-    // 50% red over black -> R near 127..128, G=0, B=0.
     try expect(px.r >= 120 and px.r <= 136);
     try expectEq(u8, 0, px.g);
     try expectEq(u8, 0, px.b);
@@ -99,12 +94,10 @@ fn testOverflowHiddenClipping(allocator: std.mem.Allocator) !void {
     var page = try render.renderPage(allocator, src, .{ .viewport_width = 100, .viewport_height = 100 });
     defer page.deinit();
 
-    // Inside clip (20, 20): red child.
     const inside = page.framebuffer.getPixel(20, 20);
     try expectEq(u8, 0xdc, inside.r);
     try expectEq(u8, 0x26, inside.g);
 
-    // Outside clip (60, 60): remains white page background.
     const outside = page.framebuffer.getPixel(60, 60);
     try expectEq(u8, 0xff, outside.r);
     try expectEq(u8, 0xff, outside.g);
@@ -133,10 +126,8 @@ fn testSvgPrimitivesGradientsAndTransforms(allocator: std.mem.Allocator) !void {
     const right = img.getPixel(75, 20);
     const center = img.getPixel(40, 20);
 
-    // Left of linear gradient is predominantly red; right is predominantly blue.
     try expect(left.r > 200 and left.b < 60);
     try expect(right.b > 200 and right.r < 60);
-    // Translated green circle sits at (40, 20).
     try expectEq(u8, 0, center.r);
     try expectEq(u8, 255, center.g);
     try expectEq(u8, 0, center.b);
@@ -183,7 +174,6 @@ fn testDeterministicPngEncoding(allocator: std.mem.Allocator) !void {
     const png2 = try p2.toPng(allocator);
     defer allocator.free(png2);
 
-    // Valid PNG magic header & exact byte-for-byte determinism.
     const png_sig = [_]u8{ 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
     try expect(png1.len > 32);
     try expect(std.mem.eql(u8, &png_sig, png1[0..8]));
@@ -225,7 +215,6 @@ fn testBorderRadiusPerCornerAndOverlap(allocator: std.mem.Allocator) !void {
     var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 60 });
     defer page.deinit();
 
-    // Top-left (1, 1) and bottom-right (58, 38) are rounded -> clipped to white background.
     const tl = page.framebuffer.getPixel(1, 1);
     try expectEq(u8, 0xff, tl.r);
     try expectEq(u8, 0xff, tl.g);
@@ -233,7 +222,6 @@ fn testBorderRadiusPerCornerAndOverlap(allocator: std.mem.Allocator) !void {
     try expectEq(u8, 0xff, br.r);
     try expectEq(u8, 0xff, br.g);
 
-    // Top-right (58, 1) and bottom-left (1, 38) are sharp -> green box fill (#16a34a).
     const tr = page.framebuffer.getPixel(58, 1);
     try expectEq(u8, 0x16, tr.r);
     try expectEq(u8, 0xa3, tr.g);
@@ -259,13 +247,11 @@ fn testBorderRadiusOverflowHiddenClip(allocator: std.mem.Allocator) !void {
     var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
     defer page.deinit();
 
-    // Outer corner (1, 1) of child must be clipped by parent's rounded overflow clip -> white.
     const corner = page.framebuffer.getPixel(1, 1);
     try expectEq(u8, 0xff, corner.r);
     try expectEq(u8, 0xff, corner.g);
     try expectEq(u8, 0xff, corner.b);
 
-    // Center (30, 30) shows red child (#dc2626).
     const center = page.framebuffer.getPixel(30, 30);
     try expectEq(u8, 0xdc, center.r);
     try expectEq(u8, 0x26, center.g);
@@ -283,13 +269,11 @@ fn testLinearGradientKeywordsAndRepeating(allocator: std.mem.Allocator) !void {
     var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 60 });
     defer page.deinit();
 
-    // Vertical gradient: top is green, bottom is blue.
     const top_px = page.framebuffer.getPixel(30, 2);
     const bot_px = page.framebuffer.getPixel(30, 37);
     try expect(top_px.g > 200 and top_px.b < 60);
     try expect(bot_px.b > 200 and bot_px.g < 60);
 
-    // Repeating stripes on #rep (y=50): x=5 red, x=15 blue, x=25 red, x=35 blue.
     const s0 = page.framebuffer.getPixel(5, 50);
     const s1 = page.framebuffer.getPixel(15, 50);
     const s2 = page.framebuffer.getPixel(25, 50);
@@ -325,7 +309,6 @@ fn testSvgPaintDeterminismAndHitTest(allocator: std.mem.Allocator) !void {
     const h2 = runner.fnv1a64(p2.framebuffer.pixels);
     try expectEq(u64, h1, h2);
 
-    // Hit-test inside #hero returns a valid layout node.
     const hit = render.hitTestPage(&p1.page, 50, 30);
     try expect(hit != null);
 }
@@ -684,143 +667,344 @@ fn testCombinedEffectsDeterminismAndHostileBounds(allocator: std.mem.Allocator) 
     hp.deinit();
 }
 
+fn testCss2dTransformAndInverseHitTest(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #moved {
+        \\    width: 30px; height: 30px;
+        \\    background-color: #ef4444;
+        \\    transform: translate(50px, 20px);
+        \\  }
+        \\</style></head><body><div id="moved"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 100, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Original untransformed position (15, 15) is white; translated center (65, 35) is red.
+    const orig = page.framebuffer.getPixel(15, 15);
+    try expectEq(u8, 0xff, orig.r);
+    try expectEq(u8, 0xff, orig.g);
+    const shifted = page.framebuffer.getPixel(65, 35);
+    try expectEq(u8, 0xef, shifted.r);
+    try expectEq(u8, 0x44, shifted.g);
+
+    const moved_id = page.page.findLayoutNodeById("moved") orelse return error.MissingMovedNode;
+    const hit = render.hitTestPage(&page.page, 65, 35) orelse return error.MissingTransformedHit;
+    try expectEq(@TypeOf(moved_id), moved_id, hit.layout_node);
+}
+
+fn testStackingContextIsolationZIndex(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #ctx1 { position: relative; z-index: 1; width: 60px; height: 60px; }
+        \\  #high-child { position: absolute; top: 0; left: 0; width: 60px; height: 60px; z-index: 999; background-color: #ff0000; }
+        \\  #ctx2 { position: absolute; top: 0; left: 0; z-index: 2; width: 60px; height: 60px; background-color: #0000ff; }
+        \\</style></head><body>
+        \\  <div id="ctx1"><div id="high-child"></div></div>
+        \\  <div id="ctx2"></div>
+        \\</body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
+    defer page.deinit();
+
+    // #ctx2 (z-index: 2) must paint above #ctx1's child (z-index: 999 trapped in #ctx1's z-index: 1 stacking context).
+    const px = page.framebuffer.getPixel(30, 30);
+    try expectEq(u8, 0x00, px.r);
+    try expectEq(u8, 0xff, px.b);
+}
+
+fn testMixBlendModeMultiply(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ff0000; }
+        \\  #top { width: 60px; height: 60px; background-color: #00ff00; mix-blend-mode: multiply; }
+        \\</style></head><body><div id="top"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Red (#ff0000) multiplied by pure green (#00ff00) yields black (#000000).
+    const px = page.framebuffer.getPixel(30, 30);
+    try expect(px.r <= 4 and px.g <= 4 and px.b <= 4);
+}
+
+fn testCssFilterGrayscaleAndBrightness(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #000000; }
+        \\  #gray { width: 40px; height: 40px; background-color: #ff0000; filter: grayscale(1); }
+        \\  #dim { width: 40px; height: 40px; background-color: #ffffff; filter: brightness(0.5); }
+        \\</style></head><body><div id="gray"></div><div id="dim"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 60, .viewport_height = 90 });
+    defer page.deinit();
+
+    // Pure red with grayscale(1) desaturates to neutral gray (R ~= G ~= B, non-zero).
+    const gpx = page.framebuffer.getPixel(20, 20);
+    try expect(gpx.r > 20 and gpx.g > 20 and gpx.b > 20);
+    try expect(@abs(@as(i16, gpx.r) - @as(i16, gpx.g)) <= 2);
+    try expect(@abs(@as(i16, gpx.g) - @as(i16, gpx.b)) <= 2);
+
+    // Pure white with brightness(0.5) darkens near mid-gray (~127..128).
+    const dpx = page.framebuffer.getPixel(20, 60);
+    try expect(dpx.r >= 115 and dpx.r <= 140);
+    try expect(dpx.g >= 115 and dpx.g <= 140);
+    try expect(dpx.b >= 115 and dpx.b <= 140);
+}
+
+fn testCssBoxShadowOuterAndInset(allocator: std.mem.Allocator) !void {
+    const src =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #sh {
+        \\    margin-top: 10px; margin-left: 10px;
+        \\    width: 40px; height: 40px;
+        \\    background-color: #ffffff;
+        \\    box-shadow: 10px 10px 0px 0px #000000;
+        \\  }
+        \\</style></head><body><div id="sh"></div></body></html>
+    ;
+    var page = try render.renderPage(allocator, src, .{ .viewport_width = 80, .viewport_height = 80 });
+    defer page.deinit();
+
+    // Shadow offset (10, 10) from box (10..50, 10..50) paints dark pixels at (55, 55).
+    const shadow_px = page.framebuffer.getPixel(55, 55);
+    try expect(shadow_px.r < 20 and shadow_px.g < 20 and shadow_px.b < 20);
+    // Inside box remains white.
+    const inner_px = page.framebuffer.getPixel(25, 25);
+    try expectEq(u8, 0xff, inner_px.r);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .svg_render,
         .id = "render/boxes-and-borders",
         .name = "Box background fill, 4-sided borders, and page background pixel checks",
+        .upstream_path = "wpt/css/css-backgrounds/border-color-001.html",
+        .source_suite = .wpt,
         .run_fn = testBoxesAndBorders,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/css-border-radius-clip",
         .name = "CSS border-radius clips outer corner pixels on HTML boxes",
+        .upstream_path = "wpt/css/css-backgrounds/border-radius-clip-001.html",
+        .source_suite = .wpt,
         .run_fn = testCssBorderRadiusClip,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/opacity-blending",
         .name = "Alpha opacity blending over opaque background",
+        .upstream_path = "wpt/css/css-color/opacity-001.html",
+        .source_suite = .wpt,
         .run_fn = testOpacityAlphaBlending,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/overflow-hidden-clip",
         .name = "overflow: hidden clips overflowing child pixels",
+        .upstream_path = "wpt/css/css-overflow/overflow-hidden-001.html",
+        .source_suite = .wpt,
         .run_fn = testOverflowHiddenClipping,
     },
     .{
         .subsystem = .svg_render,
         .id = "svg/primitives-gradient-transform",
         .name = "SVG linearGradient, transform translate, and circle/rect rasterization",
+        .upstream_path = "wpt/svg/pservers/reftests/lineargradient-basic-001.svg",
+        .source_suite = .wpt,
         .run_fn = testSvgPrimitivesGradientsAndTransforms,
     },
     .{
         .subsystem = .svg_render,
         .id = "svg/evenodd-donut-hole",
         .name = "SVG path fill-rule='evenodd' concentric cutout",
+        .upstream_path = "wpt/svg/painting/reftests/fill-rule-evenodd.svg",
+        .source_suite = .wpt,
         .run_fn = testSvgEvenoddDonutHole,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/deterministic-png",
         .name = "End-to-end HTML+CSS+SVG render produces byte-for-byte deterministic PNG",
+        .upstream_path = "wpt/css/css-backgrounds/background-color-001.html",
+        .source_suite = .wpt,
         .run_fn = testDeterministicPngEncoding,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/css-linear-gradient",
         .name = "CSS background-image: linear-gradient(...) rasterization",
+        .upstream_path = "wpt/css/css-images/gradient/linear-gradient-basic.html",
+        .source_suite = .wpt,
         .run_fn = testCssLinearGradientBackground,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/border-radius-per-corner-and-overlap",
         .name = "Per-corner border-radius longhands (asymmetric rounded vs sharp corners)",
+        .upstream_path = "wpt/css/css-backgrounds/border-radius-002.html",
+        .source_suite = .wpt,
         .run_fn = testBorderRadiusPerCornerAndOverlap,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/border-radius-overflow-hidden-clip",
         .name = "Rounded overflow: hidden clips child pixels outside corner arcs",
+        .upstream_path = "wpt/css/css-backgrounds/border-radius-clip-002.html",
+        .source_suite = .wpt,
         .run_fn = testBorderRadiusOverflowHiddenClip,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/linear-gradient-keywords-and-repeating",
         .name = "CSS linear-gradient(to bottom) and repeating-linear-gradient() tiling",
+        .upstream_path = "wpt/css/css-images/gradient/repeating-linear-gradient-001.html",
+        .source_suite = .wpt,
         .run_fn = testLinearGradientKeywordsAndRepeating,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/svg-paint-determinism-and-hit-test",
         .name = "Combined CSS gradient + border-radius + inline SVG pixel determinism and hit-test",
+        .upstream_path = "wpt/svg/integration/inline-svg-paint.html",
+        .source_suite = .wpt,
         .run_fn = testSvgPaintDeterminismAndHitTest,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/box-shadow-outer-spread-and-cutout",
         .name = "Outer box-shadow with offset, spread, and border-radius interior cutout",
+        .upstream_path = "wpt/css/css-backgrounds/box-shadow-spread-001.html",
+        .source_suite = .wpt,
         .run_fn = testBoxShadowOuterSpreadAndCutout,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/box-shadow-blur-falloff",
         .name = "Blurred outer box-shadow monotonic luminance falloff",
+        .upstream_path = "wpt/css/css-backgrounds/box-shadow-blur-001.html",
+        .source_suite = .wpt,
         .run_fn = testBoxShadowBlurFalloff,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/box-shadow-inset-and-multi-stacking",
         .name = "Inset box-shadow clipping and multi-shadow front-to-back stacking order",
+        .upstream_path = "wpt/css/css-backgrounds/box-shadow-inset-001.html",
+        .source_suite = .wpt,
         .run_fn = testBoxShadowInsetAndMultiStacking,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/opacity-group-compositing-occlusion",
         .name = "Offscreen opacity group compositing occludes overlapping children without bleed",
+        .upstream_path = "wpt/css/css-color/opacity-overlapping-letters.html",
+        .source_suite = .wpt,
         .run_fn = testOpacityGroupCompositingOcclusion,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/opacity-nested-and-zero-subtree",
         .name = "Nested multiplicative opacity layers and opacity: 0 subtree skip",
+        .upstream_path = "wpt/css/css-color/opacity-002.html",
+        .source_suite = .wpt,
         .run_fn = testOpacityNestedAndZeroSubtree,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/radial-gradient-circle-and-symmetry",
         .name = "CSS radial-gradient(circle closest-side) symmetry and rounded clipping",
+        .upstream_path = "wpt/css/css-images/radial-gradient-circle-closest-side.html",
+        .source_suite = .wpt,
         .run_fn = testRadialGradientCircleAndSymmetry,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/radial-gradient-ellipse-and-position",
         .name = "CSS radial-gradient(ellipse at 30% 50%) focal point and 0px degenerate fallback",
+        .upstream_path = "wpt/css/css-images/radial-gradient-ellipse-position.html",
+        .source_suite = .wpt,
         .run_fn = testRadialGradientEllipsePositionAndDegenerate,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/repeating-radial-gradient-rings",
         .name = "CSS repeating-radial-gradient() concentric ring tiling",
+        .upstream_path = "wpt/css/css-images/repeating-radial-gradient-001.html",
+        .source_suite = .wpt,
         .run_fn = testRepeatingRadialGradientRings,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/borders-dashed-and-dotted",
         .name = "Straight dashed and dotted CSS border ink/gap rasterization",
+        .upstream_path = "wpt/css/css-backgrounds/border-style-dashed-dotted.html",
+        .source_suite = .wpt,
         .run_fn = testBordersDashedAndDotted,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/borders-rounded-dashed-and-mixed-sides",
         .name = "Rounded dashed border and mixed per-side solid/dashed/dotted/none borders",
+        .upstream_path = "wpt/css/css-backgrounds/border-radius-dashed-001.html",
+        .source_suite = .wpt,
         .run_fn = testBordersRoundedDashedAndMixedSides,
     },
     .{
         .subsystem = .svg_render,
         .id = "render/combined-effects-determinism",
         .name = "Combined box-shadow, radial-gradient, dotted border, and opacity determinism",
+        .upstream_path = "wpt/css/css-backgrounds/box-shadow-border-radius-opacity.html",
+        .source_suite = .wpt,
         .run_fn = testCombinedEffectsDeterminismAndHostileBounds,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/css-2d-transform-and-inverse-hittest",
+        .name = "CSS 2D transform: translate() pixel rasterization and inverse hit-testing",
+        .upstream_path = "wpt/css/css-transforms/transform-translate-001.html",
+        .source_suite = .wpt,
+        .run_fn = testCss2dTransformAndInverseHitTest,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/stacking-context-isolation-zindex",
+        .name = "CSS stacking context z-index isolation traps descendant z-index",
+        .upstream_path = "wpt/css/CSS2/zindex/z-index-001.xht",
+        .source_suite = .wpt,
+        .run_fn = testStackingContextIsolationZIndex,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/mix-blend-mode-multiply",
+        .name = "CSS Compositing mix-blend-mode: multiply pixel blending",
+        .upstream_path = "wpt/css/compositing/mix-blend-mode/mix-blend-mode-simple.html",
+        .source_suite = .wpt,
+        .run_fn = testMixBlendModeMultiply,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/css-filter-grayscale-brightness",
+        .name = "CSS Filter Effects filter: grayscale(1) and brightness(0.5) pixel transforms",
+        .upstream_path = "wpt/css/filter-effects/effect-reference-hw-001.html",
+        .source_suite = .wpt,
+        .run_fn = testCssFilterGrayscaleAndBrightness,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/css-box-shadow-outer",
+        .name = "CSS box-shadow outer offset rasterization",
+        .upstream_path = "wpt/css/css-backgrounds/box-shadow/box-shadow-001.html",
+        .source_suite = .wpt,
+        .run_fn = testCssBoxShadowOuterAndInset,
     },
 };

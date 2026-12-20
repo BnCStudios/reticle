@@ -317,9 +317,9 @@ fn testFix4(allocator: std.mem.Allocator) !void {
 }
 
 pub const cases = [_]TestCase{
-    .{ .subsystem = .fixtures, .id = all_fixtures[0].id, .name = all_fixtures[0].name, .run_fn = testFix0 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[1].id, .name = all_fixtures[1].name, .run_fn = testFix1 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[2].id, .name = all_fixtures[2].name, .run_fn = testFix2 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[3].id, .name = all_fixtures[3].name, .run_fn = testFix3 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[4].id, .name = all_fixtures[4].name, .run_fn = testFix4 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[0].id, .upstream_path = "fixtures/news-article.html", .source_suite = .browser_fixture, .name = all_fixtures[0].name, .run_fn = testFix0 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[1].id, .upstream_path = "fixtures/analytics-dashboard.html", .source_suite = .browser_fixture, .name = all_fixtures[1].name, .run_fn = testFix1 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[2].id, .upstream_path = "fixtures/ecommerce-grid.html", .source_suite = .browser_fixture, .name = all_fixtures[2].name, .run_fn = testFix2 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[3].id, .upstream_path = "fixtures/settings-form.html", .source_suite = .browser_fixture, .name = all_fixtures[3].name, .run_fn = testFix3 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[4].id, .upstream_path = "fixtures/docs-sticky-sidebar.html", .source_suite = .browser_fixture, .name = all_fixtures[4].name, .run_fn = testFix4 },
 };

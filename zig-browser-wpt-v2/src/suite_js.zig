@@ -249,7 +249,6 @@ fn testRegExpInvalidSyntaxErrors(allocator: std.mem.Allocator) !void {
 }
 
 fn testRegExpRedosStepBudget(allocator: std.mem.Allocator) !void {
-    // 1. Direct RegExp VM budget check
     var compiled = try js.regexp.compile(allocator, "(a+)+$", "");
     defer compiled.deinit(allocator);
     const direct_res = js.regexp.exec(
@@ -261,7 +260,6 @@ fn testRegExpRedosStepBudget(allocator: std.mem.Allocator) !void {
     );
     try expect(direct_res == error.RegExpBudgetExceeded);
 
-    // 2. Engine-level fail-closed check (non-catchable resource exhaustion)
     var eng = try js.Engine.init(allocator, .{
         .regexp = .{ .max_steps = 5_000, .max_backtrack_depth = 256 },
     });
@@ -605,179 +603,380 @@ fn testDateNowDeterministicClock(allocator: std.mem.Allocator) !void {
     try expectApproxF64(42.0, t2.number, 0.0);
 }
 
+fn testAsyncAwaitTryCatchFinally(allocator: std.mem.Allocator) !void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+
+    _ = try eng.eval(
+        \\let out = "";
+        \\async function run() {
+        \\  try {
+        \\    const a = await Promise.resolve(10);
+        \\    const b = await Promise.reject("err");
+        \\    out += a + b;
+        \\  } catch (e) {
+        \\    out += "caught:" + e;
+        \\  } finally {
+        \\    out += "|done";
+        \\  }
+        \\}
+        \\run();
+    );
+    try eng.drainMicrotasks();
+    const res = try eng.eval("out");
+    if (res != .string) return error.ExpectedString;
+    try expectStr("caught:err|done", res.string.bytes);
+}
+
+fn testDestructuringNestedObjectRest(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const { a: { b, c = 9 }, ...rest } = { a: { b: 4 }, x: 1, y: 2 };
+        \\b === 4 && c === 9 && rest.x === 1 && rest.y === 2 && !Object.hasOwn(rest, "a")
+    );
+    try expect(ok);
+}
+
+fn testSymbolIteratorProtocolForOf(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const s1 = Symbol("tok");
+        \\const s2 = Symbol("tok");
+        \\const g1 = Symbol.for("shared.key");
+        \\const g2 = Symbol.for("shared.key");
+        \\const range = {
+        \\  [Symbol.iterator]() {
+        \\    let i = 1;
+        \\    return { next() { return i <= 3 ? { value: i++, done: false } : { value: undefined, done: true }; } };
+        \\  }
+        \\};
+        \\const vals = [];
+        \\for (const v of range) vals.push(v);
+        \\s1 !== s2 && g1 === g2 && Symbol.keyFor(g1) === "shared.key" && vals.join(",") === "1,2,3"
+    );
+    try expect(ok);
+}
+
+fn testTypedArrayArrayBufferDataView(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const buf = new ArrayBuffer(8);
+        \\const view = new DataView(buf);
+        \\view.setUint32(0, 0x12345678, false);
+        \\view.setUint32(4, 0x9abcdef0, true);
+        \\const bytes = new Uint8Array(buf);
+        \\bytes[0] === 0x12 &&
+        \\bytes[3] === 0x78 &&
+        \\view.getUint32(0, false) === 0x12345678 &&
+        \\view.getUint32(4, true) === 0x9abcdef0
+    );
+    try expect(ok);
+}
+
+fn testTextEncoderDecoderUtf8(allocator: std.mem.Allocator) !void {
+    const ok = try evalBool(allocator,
+        \\const enc = new TextEncoder();
+        \\const dec = new TextDecoder();
+        \\const bytes = enc.encode("zig-web");
+        \\bytes.length === 7 && bytes[0] === 122 && dec.decode(bytes) === "zig-web"
+    );
+    try expect(ok);
+}
+
+fn testPromiseAnyAndAggregateError(allocator: std.mem.Allocator) !void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+
+    _ = try eng.eval(
+        \\let winner = null;
+        \\let aggName = "";
+        \\Promise.any([Promise.reject("a"), Promise.resolve(99), Promise.resolve(100)])
+        \\  .then(v => { winner = v; });
+        \\Promise.any([Promise.reject("e1"), Promise.reject("e2")])
+        \\  .catch(e => { aggName = e.name + ":" + e.errors.length; });
+    );
+    try eng.drainMicrotasks();
+    const ok = try eng.eval("winner === 99 && aggName === 'AggregateError:2'");
+    if (ok != .bool_val) return error.ExpectedBool;
+    try expect(ok.bool_val);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .js_engine,
         .id = "js/lexical-scoping-closures",
         .name = "Lexical block scoping, shadowing, and arrow closures",
+        .upstream_path = "test262/language/block-scope/shadowing/let-declaration-shadowing-catch-parameter.js",
+        .source_suite = .test262,
         .run_fn = testLexicalScopingAndClosures,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/prototypes-object-statics",
         .name = "Object.create prototype chain, hasOwnProperty, keys/values/assign",
+        .upstream_path = "test262/built-ins/Object/create/15.2.3.5-4-1.js",
+        .source_suite = .test262,
         .run_fn = testPrototypesAndObjectStatics,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/classes-extends-super",
         .name = "ES6 class declarations, extends inheritance, and super()",
+        .upstream_path = "test262/language/statements/class/subclass/builtin-objects/Object/regular-subclassing.js",
+        .source_suite = .test262,
         .run_fn = testClassesAndInheritance,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/destructuring-spread-rest",
         .name = "Array/object destructuring, default values, spread, and rest params",
+        .upstream_path = "test262/language/expressions/assignment/dstr/array-elem-init-simple-no-strict.js",
+        .source_suite = .test262,
         .run_fn = testDestructuringSpreadRestAndArrows,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/builtins-array-string-map-set-json",
         .name = "Array/String/Map/Set/JSON standard library methods",
+        .upstream_path = "test262/built-ins/Map/prototype/set/returns-this.js",
+        .source_suite = .test262,
         .run_fn = testArrayStringMapSetJsonBuiltins,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/promise-microtasks-try-catch-finally",
         .name = "Promise microtask ordering and try/catch/finally exception unwinding",
+        .upstream_path = "test262/built-ins/Promise/prototype/then/invoke-resolve-fn-after-current-job.js",
+        .source_suite = .test262,
         .run_fn = testPromiseMicrotasksAndTryCatchFinally,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/instruction-fuel-limit",
         .name = "Bounded instruction fuel terminates infinite loops cleanly",
+        .upstream_path = "test262/language/statements/while/S12.6.2_A1.js",
+        .source_suite = .test262,
         .run_fn = testInstructionFuelBound,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-constructor-test",
         .name = "RegExp constructor and RegExp.prototype.test",
+        .upstream_path = "test262/built-ins/RegExp/prototype/test/S15.10.6.3_A1_T1.js",
+        .source_suite = .test262,
         .run_fn = testRegExpLiteralAndExec,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-literals-and-division",
         .name = "RegExp literals vs division disambiguation, flags, and constructor cloning",
+        .upstream_path = "test262/language/literals/regexp/S7.8.5_A1.1_T1.js",
+        .source_suite = .test262,
         .run_fn = testRegExpLiteralsAndDivisionDisambiguation,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-exec-captures-and-global-lastindex",
         .name = "RegExp.prototype.exec captures, optional groups, and global lastIndex",
+        .upstream_path = "test262/built-ins/RegExp/prototype/exec/S15.10.6.2_A1_T1.js",
+        .source_suite = .test262,
         .run_fn = testRegExpExecCapturesAndGlobalLastIndex,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-string-match-replace-split",
         .name = "String.prototype.match, replace ($1/$&/callback), and split with RegExp",
+        .upstream_path = "test262/built-ins/String/prototype/replace/S15.5.4.11_A1_T1.js",
+        .source_suite = .test262,
         .run_fn = testRegExpStringMatchReplaceSplit,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-flags-anchors-lazy-boundaries",
         .name = "RegExp multiline /m, dotAll /s, word boundaries, and lazy quantifiers",
+        .upstream_path = "test262/built-ins/RegExp/dotall/basic.js",
+        .source_suite = .test262,
         .run_fn = testRegExpFlagsAnchorsLazyBoundaries,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-invalid-syntax-errors",
         .name = "Invalid RegExp patterns and duplicate/unknown flags throw SyntaxError",
+        .upstream_path = "test262/built-ins/RegExp/S15.10.4.1_A9_T1.js",
+        .source_suite = .test262,
         .run_fn = testRegExpInvalidSyntaxErrors,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/regexp-redos-step-budget",
         .name = "Adversarial ReDoS pattern fails closed under bounded step budget",
+        .upstream_path = "test262/built-ins/RegExp/prototype/exec/quantifier-greedy-backtrack.js",
+        .source_suite = .test262,
         .run_fn = testRegExpRedosStepBudget,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/json-parse-rfc8259-escapes-nested",
         .name = "RFC 8259 JSON.parse nested structures, numbers, escapes, and surrogate pairs",
+        .upstream_path = "test262/built-ins/JSON/parse/15.12.2-2-1.js",
+        .source_suite = .test262,
         .run_fn = testJsonParseRfc8259EscapesNested,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/json-parse-invalid-syntax-errors",
         .name = "Strict RFC 8259 malformed JSON rejections throw SyntaxError",
+        .upstream_path = "test262/built-ins/JSON/parse/text-invalid-syntax.js",
+        .source_suite = .test262,
         .run_fn = testJsonParseInvalidSyntaxErrors,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/json-parse-reviver",
         .name = "JSON.parse reviver transforms values and deletes undefined keys",
+        .upstream_path = "test262/built-ins/JSON/parse/reviver-object-delete-err.js",
+        .source_suite = .test262,
         .run_fn = testJsonParseReviver,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/json-stringify-replacer-space-tojson",
         .name = "JSON.stringify toJSON, replacer fn/array, and pretty space indentation",
+        .upstream_path = "test262/built-ins/JSON/stringify/value-tojson-result.js",
+        .source_suite = .test262,
         .run_fn = testJsonStringifyReplacerSpaceToJson,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/json-circular-and-budgets",
         .name = "JSON circular reference TypeError and bounded depth/bytes RangeError",
+        .upstream_path = "test262/built-ins/JSON/stringify/value-object-circular.js",
+        .source_suite = .test262,
         .run_fn = testJsonCircularAndBudgets,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/object-hasown-entries-fromentries",
         .name = "Object.hasOwn, Object.entries, Object.fromEntries, and Object.assign",
+        .upstream_path = "test262/built-ins/Object/hasOwn/hasown.js",
+        .source_suite = .test262,
         .run_fn = testObjectHasOwnEntriesFromEntries,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/object-freeze-and-isfrozen",
         .name = "Object.freeze and Object.isFrozen immutability on objects, arrays, and primitives",
+        .upstream_path = "test262/built-ins/Object/freeze/15.2.3.9-2-1.js",
+        .source_suite = .test262,
         .run_fn = testObjectFreezeAndIsFrozen,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/array-flat-flatmap-at",
         .name = "Array.prototype.flat (0/1/2/Infinity), flatMap, and at() negative indexing",
+        .upstream_path = "test262/built-ins/Array/prototype/flat/depth-integer-clamp.js",
+        .source_suite = .test262,
         .run_fn = testArrayFlatFlatMapAt,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/array-findindex-reduceright",
         .name = "Array.prototype.findIndex and reduceRight (incl. empty-array TypeError)",
+        .upstream_path = "test262/built-ins/Array/prototype/reduceRight/15.4.4.22-8-c-1.js",
+        .source_suite = .test262,
         .run_fn = testArrayFindIndexReduceRight,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/string-at-pad-repeat-trim",
         .name = "String.prototype.at, padStart/padEnd, repeat, trimStart, and trimEnd",
+        .upstream_path = "test262/built-ins/String/prototype/padStart/normal-operation.js",
+        .source_suite = .test262,
         .run_fn = testStringAtPadRepeatTrim,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/string-substring-and-replaceall",
         .name = "String.prototype.substring clamping/swapping and replaceAll (string + /g RegExp)",
+        .upstream_path = "test262/built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js",
+        .source_suite = .test262,
         .run_fn = testStringSubstringAndReplaceAll,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/url-parse-normalize-and-relative",
         .name = "WHATWG URL parsing, host normalization, relative resolution, and invalid TypeError",
+        .upstream_path = "wpt/url/url-constructor.any.js",
+        .source_suite = .wpt,
         .run_fn = testUrlParseNormalizeAndRelative,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/url-searchparams-live-sync",
         .name = "Live bidirectional URL.searchParams synchronization and URL setters",
+        .upstream_path = "wpt/url/url-searchparams.any.js",
+        .source_suite = .wpt,
         .run_fn = testUrlSearchParamsLiveSync,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/urlsearchparams-constructors-and-iteration",
         .name = "Standalone URLSearchParams constructors, sort, delete/has value filter, and iteration",
+        .upstream_path = "wpt/url/urlsearchparams-constructor.any.js",
+        .source_suite = .wpt,
         .run_fn = testUrlSearchParamsConstructorsAndIteration,
     },
     .{
         .subsystem = .js_engine,
         .id = "js/date-now-deterministic-clock",
         .name = "Date.now() deterministic virtual clock initialization, advance, and set",
+        .upstream_path = "test262/built-ins/Date/now/15.9.4.4-0-1.js",
+        .source_suite = .test262,
         .run_fn = testDateNowDeterministicClock,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/async-await-try-catch-finally",
+        .name = "ES2017 async/await promise resolution, rejection catch, and finally",
+        .upstream_path = "test262/language/statements/async-function/try-catch-await-reject.js",
+        .source_suite = .test262,
+        .run_fn = testAsyncAwaitTryCatchFinally,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/destructuring-nested-object-rest",
+        .name = "ES2018 nested object destructuring with default values and object rest",
+        .upstream_path = "test262/language/expressions/assignment/dstr/obj-rest-nested-obj.js",
+        .source_suite = .test262,
+        .run_fn = testDestructuringNestedObjectRest,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/symbol-iterator-protocol-for-of",
+        .name = "ES6 Symbol, Symbol.for/keyFor, and custom [Symbol.iterator] for..of protocol",
+        .upstream_path = "test262/built-ins/Symbol/iterator/prop-desc.js",
+        .source_suite = .test262,
+        .run_fn = testSymbolIteratorProtocolForOf,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/typedarray-arraybuffer-dataview",
+        .name = "ArrayBuffer, DataView big/little-endian accessors, and Uint8Array views",
+        .upstream_path = "test262/built-ins/DataView/prototype/getUint32/return-values.js",
+        .source_suite = .test262,
+        .run_fn = testTypedArrayArrayBufferDataView,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/text-encoder-decoder-utf8",
+        .name = "WHATWG Encoding TextEncoder and TextDecoder UTF-8 round-trip",
+        .upstream_path = "wpt/encoding/textencoder-constructor-non-utf.any.js",
+        .source_suite = .wpt,
+        .run_fn = testTextEncoderDecoderUtf8,
+    },
+    .{
+        .subsystem = .js_engine,
+        .id = "js/promise-any-aggregate-error",
+        .name = "ES2021 Promise.any fulfillment race and AggregateError rejection",
+        .upstream_path = "test262/built-ins/Promise/any/reject-all-mixed.js",
+        .source_suite = .test262,
+        .run_fn = testPromiseAnyAndAggregateError,
     },
 };

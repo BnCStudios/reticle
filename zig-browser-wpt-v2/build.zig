@@ -17,6 +17,7 @@ fn createStackModules(
     dom_runtime_v2: *std.Build.Module,
     storage_v2: *std.Build.Module,
     devtools_v2: *std.Build.Module,
+    engine_v2: *std.Build.Module,
 } {
     const html_v2 = b.createModule(.{
         .root_source_file = b.path("../zig-browser-html-v2/src/root.zig"),
@@ -99,6 +100,23 @@ fn createStackModules(
             .{ .name = "js_v2", .module = js_v2 },
         },
     });
+    const engine_v2 = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-engine-v2/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "dom_runtime_v2", .module = dom_runtime_v2 },
+            .{ .name = "render_v2", .module = render_v2 },
+            .{ .name = "js_v2", .module = js_v2 },
+            .{ .name = "html_v2", .module = html_v2 },
+            .{ .name = "css_v2", .module = css_v2 },
+            .{ .name = "layout_v2", .module = layout_v2 },
+            .{ .name = "media_v1", .module = media_v1 },
+            .{ .name = "net_v1", .module = net_v1 },
+            .{ .name = "storage_v2", .module = storage_v2 },
+            .{ .name = "devtools_v2", .module = devtools_v2 },
+        },
+    });
 
     return .{
         .html_v2 = html_v2,
@@ -113,6 +131,7 @@ fn createStackModules(
         .dom_runtime_v2 = dom_runtime_v2,
         .storage_v2 = storage_v2,
         .devtools_v2 = devtools_v2,
+        .engine_v2 = engine_v2,
     };
 }
 
@@ -136,6 +155,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "dom_runtime_v2", .module = stack.dom_runtime_v2 },
             .{ .name = "storage_v2", .module = stack.storage_v2 },
             .{ .name = "devtools_v2", .module = stack.devtools_v2 },
+            .{ .name = "engine_v2", .module = stack.engine_v2 },
         },
     });
 
@@ -159,6 +179,14 @@ pub fn build(b: *std.Build) void {
     if (json_out) {
         run_cmd.addArg("--json");
     }
+    const parity_only = b.option(bool, "parity", "Output deterministic parity scorecard without benchmarks") orelse false;
+    if (parity_only) {
+        run_cmd.addArg("--parity");
+    }
+    if (b.option([]const u8, "baseline", "Path to a saved JSON baseline scorecard for regression gating")) |baseline_path| {
+        run_cmd.addArg("--baseline");
+        run_cmd.addArg(baseline_path);
+    }
     const run_step = b.step("run", "Run the full conformance scorecard and benchmarks");
     run_step.dependOn(&run_cmd.step);
 
@@ -175,7 +203,7 @@ pub fn build(b: *std.Build) void {
         .root_module = test_mod,
     });
     const run_tests = b.addRunArtifact(tests);
-    const test_step = b.step("test", "Run conformance, fixture, and benchmark tests");
+    const test_step = b.step("test", "Run conformance, fixture, scorecard, and benchmark tests");
     test_step.dependOn(&run_tests.step);
 
     const fmt_check = b.addFmt(.{
@@ -204,6 +232,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "dom_runtime_v2", .module = fs_stack.dom_runtime_v2 },
             .{ .name = "storage_v2", .module = fs_stack.storage_v2 },
             .{ .name = "devtools_v2", .module = fs_stack.devtools_v2 },
+            .{ .name = "engine_v2", .module = fs_stack.engine_v2 },
         },
     });
     const fs_obj = b.addObject(.{
