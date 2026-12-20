@@ -713,3 +713,478 @@ fn runComplexLayoutScenario(allocator: std.mem.Allocator, measurer: layout.TextM
 
     try layout.layoutTree(&tree, measurer);
 }
+
+test "container queries: inline-size, size, named ancestors, ranges, aspect-ratio, and cycle prevention" {
+    const allocator = std.testing.allocator;
+    const fm = FallbackMeasurer{};
+
+    var tree = LayoutTree.init(allocator, 800, 600);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 800 }, .height = .{ .px = 600 } });
+    const outer = try tree.addNode(.element, .{
+        .width = .{ .px = 640 },
+        .height = .{ .px = 360 },
+        .container_type = .size,
+        .container_name = "shell page",
+    });
+    const card = try tree.addNode(.element, .{
+        .width = .{ .px = 420 },
+        .height = .{ .px = 200 },
+        .container_type = .inline_size,
+        .container_name = "card",
+    });
+    const child = try tree.addNode(.element, .{
+        .display = .flex,
+        .flex_direction = .column,
+        .width = .{ .px = 100 },
+        .height = .{ .px = 40 },
+    });
+
+    try tree.appendChild(root, outer);
+    try tree.appendChild(outer, card);
+    try tree.appendChild(card, child);
+
+    try layout.layoutTree(&tree, fm.measurer());
+
+    // Nearest ancestor for `child` is `card` (420px wide, inline-size only).
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "(min-width: 400px)"));
+    try std.testing.expect(!(try layout.evaluateContainerQuery(&tree, child, "(min-width: 500px)")));
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "(300px <= width <= 450px)"));
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "(inline-size > 400px) and (width < 500px)"));
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "not (max-width: 300px)"));
+
+    // `inline-size` container cannot answer block-size / aspect-ratio queries -> false.
+    try std.testing.expect(!(try layout.evaluateContainerQuery(&tree, child, "(min-height: 100px)")));
+    try std.testing.expect(!(try layout.evaluateContainerQuery(&tree, child, "card (aspect-ratio >= 1/1)")));
+
+    // Named query targeting `shell` (size container 640x360, aspect ratio 16/9).
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "shell (width >= 600px) and (height >= 300px)"));
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "page (aspect-ratio >= 16/9)"));
+    try std.testing.expect(try layout.evaluateContainerQuery(&tree, child, "shell (orientation: landscape)"));
+    try std.testing.expect(!(try layout.evaluateContainerQuery(&tree, child, "shell (orientation: portrait)")));
+
+    // Strict self-query rejection: `outer` cannot match itself.
+    try std.testing.expect(layout.findQueryContainer(&tree, outer, "", false) == null);
+    try std.testing.expect(!(try layout.evaluateContainerQuery(&tree, outer, "(width >= 100px)")));
+
+    // Conditional style rule application via `layoutTreeWithContainerQueries`.
+    const rules = [_]layout.ContainerRule{
+        .{
+            .target_node = child,
+            .query = "card (width >= 400px)",
+            .when_matched = .{
+                .flex_direction = .row,
+                .width = .{ .px = 300 },
+                .column_gap = 12,
+            },
+        },
+    };
+    const report = try layout.layoutTreeWithContainerQueries(&tree, &rules, fm.measurer());
+    try std.testing.expect(report.converged);
+    try std.testing.expect(!report.cycle_prevented);
+    try std.testing.expectEqual(@as(usize, 1), report.matched_rules);
+    try std.testing.expectEqual(layout.FlexDirection.row, tree.nodes.items[child].style.flex_direction);
+    try std.testing.expectApproxEqAbs(@as(f32, 300), tree.nodes.items[child].geom.content.w, 0.01);
+
+    // Cycle prevention: size containment keeps `outer`'s auto height at 0 independent of children,
+    // and malformed / deeply nested / oversized queries return clean errors.
+    try std.testing.expectError(error.InvalidContainerQuery, layout.evaluateContainerQuery(&tree, child, ""));
+    try std.testing.expectError(error.InvalidContainerQuery, layout.evaluateContainerQuery(&tree, child, "(width >= 100px"));
+    try std.testing.expectError(error.InvalidContainerQuery, layout.evaluateContainerQuery(&tree, child, "(bogus: 10px)"));
+    const too_long: [layout.container.max_container_query_len + 1]u8 = @splat('a');
+    try std.testing.expectError(error.QueryTooLong, layout.evaluateContainerQuery(&tree, child, &too_long));
+    const deep_parens = "((((((((((((((((((((width > 0px))))))))))))))))))))";
+    try std.testing.expectError(error.MaxDepthExceeded, layout.evaluateContainerQuery(&tree, child, deep_parens));
+}
+
+test "grid sizing polish: repeat(auto-fill|auto-fit), minmax intrinsic tracks, justify-self, and baseline" {
+    const allocator = std.testing.allocator;
+    const fm = FallbackMeasurer{};
+
+    // 1. auto-fill vs auto-fit with 2 items in a 460px container with 20px column-gap:
+    //    pattern minmax(100px, 1fr) fits 4 tracks: 4*100 + 3*20 = 460.
+    //    - auto-fill keeps all 4 tracks (each 100px).
+    //    - auto-fit collapses the 2 empty tracks -> remaining 2 items stretch to (460 - 20) / 2 = 220px each!
+    var tree = LayoutTree.init(allocator, 800, 600);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 460 } });
+    const g_fill = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 460 },
+        .column_gap = 20,
+        .row_gap = 10,
+        .grid_template_columns_spec = "repeat(auto-fill, minmax(100px, 1fr))",
+    });
+    const fill_a = try tree.addNode(.element, .{ .height = .{ .px = 30 } });
+    const fill_b = try tree.addNode(.element, .{ .height = .{ .px = 30 } });
+    try tree.appendChild(g_fill, fill_a);
+    try tree.appendChild(g_fill, fill_b);
+
+    const g_fit = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 460 },
+        .column_gap = 20,
+        .grid_template_columns_spec = "repeat(auto-fit, minmax(100px, 1fr))",
+    });
+    const fit_a = try tree.addNode(.element, .{ .height = .{ .px = 30 } });
+    const fit_b = try tree.addNode(.element, .{ .height = .{ .px = 30 } });
+    try tree.appendChild(g_fit, fit_a);
+    try tree.appendChild(g_fit, fit_b);
+
+    // 2. Intrinsic tracks (`min-content`, `max-content`, `fit-content(60px)`, `minmax(min-content, 1fr)`)
+    //    + `justify-self` + `align-self` + `baseline`.
+    const g_align = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 400 },
+        .column_gap = 10,
+        .row_gap = 10,
+        .align_items = .baseline,
+        .grid_template_columns_spec = "min-content max-content minmax(80px, 1fr)",
+    });
+    const col0 = try tree.addNode(.element, .{ .padding = .{ .top = 20 }, .height = .{ .px = 20 } });
+    const col0_txt = try tree.addText("hi world", .{ .font_size = 10 });
+    try tree.appendChild(col0, col0_txt);
+
+    const col1 = try tree.addNode(.element, .{ .height = .{ .px = 20 } });
+    const col1_txt = try tree.addText("hello world", .{ .font_size = 10 });
+    try tree.appendChild(col1, col1_txt);
+
+    const col2 = try tree.addNode(.element, .{
+        .width = .{ .px = 50 },
+        .height = .{ .px = 20 },
+        .justify_self = .flex_end,
+        .align_self = .center,
+    });
+    try tree.appendChild(g_align, col0);
+    try tree.appendChild(g_align, col1);
+    try tree.appendChild(g_align, col2);
+
+    try tree.appendChild(root, g_fill);
+    try tree.appendChild(root, g_fit);
+    try tree.appendChild(root, g_align);
+
+    try layout.layoutTree(&tree, fm.measurer());
+
+    // auto-fill: 4 tracks of 100px each.
+    try std.testing.expectApproxEqAbs(@as(f32, 100), tree.nodes.items[fill_a].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 120), tree.nodes.items[fill_b].geom.border.x, 0.01);
+
+    // auto-fit: 2 empty tracks collapsed -> 220px each, gap 20px -> x = 240.
+    try std.testing.expectApproxEqAbs(@as(f32, 220), tree.nodes.items[fit_a].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 240), tree.nodes.items[fit_b].geom.border.x, 0.01);
+
+    // Intrinsic columns: col0 is min-content ("world" = 5 chars * 6px = 30px),
+    // col1 is max-content ("hello world" = 11 chars * 6px = 66px), col2 takes remaining space.
+    try std.testing.expectApproxEqAbs(@as(f32, 30), tree.nodes.items[col0].geom.border.w, 0.5);
+    try std.testing.expectApproxEqAbs(@as(f32, 66), tree.nodes.items[col1].geom.border.w, 0.5);
+
+    // Baseline alignment shifts col1 down to match col0's deeper baseline (due to padding.top = 20).
+    try std.testing.expect(tree.nodes.items[col1].geom.border.y > tree.nodes.items[col0].geom.border.y);
+
+    // justify-self: flex_end pushes 50px col2 to the right edge of the 400px grid (x = 350).
+    try std.testing.expectApproxEqAbs(@as(f32, 350), tree.nodes.items[col2].geom.border.x, 0.5);
+
+    // Invalid minmax(1fr, 100px) rejected per CSS Grid spec.
+    try std.testing.expectError(error.InvalidTrackSpec, layout.parseTrackList(allocator, "minmax(1fr, 100px)"));
+}
+
+test "flex & block intrinsic sizing (min-content, max-content, fit-content) and baseline cross expansion" {
+    const allocator = std.testing.allocator;
+    const fm = FallbackMeasurer{};
+
+    var tree = LayoutTree.init(allocator, 500, 400);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 500 } });
+
+    const b_min = try tree.addNode(.element, .{ .width = .min_content });
+    const t_min = try tree.addText("alpha beta", .{ .font_size = 10 }); // "alpha"=30px, "alpha beta"=60px
+    try tree.appendChild(b_min, t_min);
+
+    const b_max = try tree.addNode(.element, .{ .width = .max_content });
+    const t_max = try tree.addText("alpha beta", .{ .font_size = 10 });
+    try tree.appendChild(b_max, t_max);
+
+    const b_fit = try tree.addNode(.element, .{ .width = .{ .fit_content = 45 } });
+    const t_fit = try tree.addText("alpha beta", .{ .font_size = 10 });
+    try tree.appendChild(b_fit, t_fit);
+
+    // Flex container with baseline alignment and differing padding-top so max_ascent + max_descent > max item height.
+    const row = try tree.addNode(.element, .{
+        .display = .flex,
+        .flex_direction = .row,
+        .align_items = .baseline,
+        .column_gap = 12,
+    });
+    const f1 = try tree.addNode(.element, .{
+        .flex_basis = .max_content,
+        .padding = .{ .top = 20 },
+        .height = .{ .px = 20 },
+    });
+    const f1_t = try tree.addText("one", .{ .font_size = 10 });
+    try tree.appendChild(f1, f1_t);
+
+    const f2 = try tree.addNode(.element, .{
+        .flex_basis = .min_content,
+        .padding = .{ .bottom = 25 },
+        .height = .{ .px = 20 },
+    });
+    const f2_t = try tree.addText("two", .{ .font_size = 10 });
+    try tree.appendChild(f2, f2_t);
+
+    try tree.appendChild(row, f1);
+    try tree.appendChild(row, f2);
+
+    try tree.appendChild(root, b_min);
+    try tree.appendChild(root, b_max);
+    try tree.appendChild(root, b_fit);
+    try tree.appendChild(root, row);
+
+    try layout.layoutTree(&tree, fm.measurer());
+
+    try std.testing.expectApproxEqAbs(@as(f32, 30), tree.nodes.items[b_min].geom.content.w, 0.5);
+    try std.testing.expectApproxEqAbs(@as(f32, 60), tree.nodes.items[b_max].geom.content.w, 0.5);
+    try std.testing.expectApproxEqAbs(@as(f32, 45), tree.nodes.items[b_fit].geom.content.w, 0.5);
+
+    // f2 shifted down to align baselines; row height accommodates full ascent + descent.
+    try std.testing.expect(tree.nodes.items[f2].geom.border.y > tree.nodes.items[f1].geom.border.y);
+    try std.testing.expect(tree.nodes.items[row].geom.content.h >= tree.nodes.items[f2].geom.border.bottom() - tree.nodes.items[row].geom.content.y - 0.1);
+}
+
+test "containing blocks: fixed viewport anchoring, transformed fixed/absolute CB, and scroll-box metrics" {
+    const allocator = std.testing.allocator;
+    const fm = FallbackMeasurer{};
+
+    var tree = LayoutTree.init(allocator, 800, 600);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 800 }, .height = .{ .px = 1200 }, .overflow_y = .scroll });
+
+    // Scrollable container with overflow: auto (client 200x100, child 350x300).
+    const scroller = try tree.addNode(.element, .{
+        .width = .{ .px = 200 },
+        .height = .{ .px = 100 },
+        .overflow_x = .auto,
+        .overflow_y = .scroll,
+        .margin = .{ .top = 50, .left = 40 },
+    });
+    const big_child = try tree.addNode(.element, .{ .width = .{ .px = 350 }, .height = .{ .px = 300 } });
+    try tree.appendChild(scroller, big_child);
+
+    // Overflow: hidden container still reports full scrollWidth/scrollHeight while max_scroll is 0.
+    const hidden_box = try tree.addNode(.element, .{
+        .width = .{ .px = 120 },
+        .height = .{ .px = 80 },
+        .overflow_x = .hidden,
+        .overflow_y = .hidden,
+    });
+    const hidden_inner = try tree.addNode(.element, .{ .width = .{ .px = 260 }, .height = .{ .px = 190 } });
+    try tree.appendChild(hidden_box, hidden_inner);
+
+    // Viewport-anchored fixed box (no transformed ancestor).
+    const vp_fixed = try tree.addNode(.element, .{
+        .position = .fixed,
+        .right = .{ .px = 20 },
+        .bottom = .{ .px = 15 },
+        .width = .{ .px = 100 },
+        .height = .{ .px = 40 },
+    });
+
+    // Transformed ancestor traps BOTH `position: absolute` AND `position: fixed` descendants.
+    const transformed = try tree.addNode(.element, .{
+        .width = .{ .px = 300 },
+        .height = .{ .px = 200 },
+        .margin = .{ .left = 100, .top = 30 },
+        .has_transform = true,
+        .transform_dx = 10,
+        .transform_dy = 20,
+    });
+    const trapped_fixed = try tree.addNode(.element, .{
+        .position = .fixed,
+        .left = .{ .px = 15 },
+        .top = .{ .px = 25 },
+        .width = .{ .px = 80 },
+        .height = .{ .px = 30 },
+    });
+    const trapped_abs = try tree.addNode(.element, .{
+        .position = .absolute,
+        .left = .{ .px = 10 },
+        .right = .{ .px = 10 },
+        .top = .{ .px = 5 },
+        .bottom = .{ .px = 5 },
+    });
+    try tree.appendChild(transformed, trapped_fixed);
+    try tree.appendChild(transformed, trapped_abs);
+
+    try tree.appendChild(root, scroller);
+    try tree.appendChild(root, hidden_box);
+    try tree.appendChild(root, vp_fixed);
+    try tree.appendChild(root, transformed);
+
+    try layout.layoutTree(&tree, fm.measurer());
+
+    // Viewport-fixed anchored to (800 - 20 - 100, 600 - 15 - 40) = (680, 545).
+    try std.testing.expectApproxEqAbs(@as(f32, 680), tree.nodes.items[vp_fixed].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 545), tree.nodes.items[vp_fixed].geom.border.y, 0.01);
+
+    // Transformed ancestor anchors `trapped_fixed` to transformed's padding box + (15, 25).
+    const tr_pad = tree.nodes.items[transformed].geom.padding;
+    try std.testing.expectApproxEqAbs(tr_pad.x + 15, tree.nodes.items[trapped_fixed].geom.border.x, 0.01);
+    try std.testing.expectApproxEqAbs(tr_pad.y + 25, tree.nodes.items[trapped_fixed].geom.border.y, 0.01);
+
+    // Inset-stretched `trapped_abs` spans 300 - 20 = 280 wide, 200 - 10 = 190 tall.
+    try std.testing.expectApproxEqAbs(@as(f32, 280), tree.nodes.items[trapped_abs].geom.border.w, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 190), tree.nodes.items[trapped_abs].geom.border.h, 0.01);
+
+    // Scroll-box metrics for scrollable vs hidden boxes.
+    const sm = layout.getScrollBoxMetrics(&tree, scroller).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 200), sm.client_width, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), sm.client_height, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 350), sm.scroll_width, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 300), sm.scroll_height, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 150), sm.max_scroll_x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 200), sm.max_scroll_y, 0.01);
+
+    const hm = layout.getScrollBoxMetrics(&tree, hidden_box).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 120), hm.client_width, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 260), hm.scroll_width, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 190), hm.scroll_height, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), hm.max_scroll_x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), hm.max_scroll_y, 0.01);
+}
+
+test "geometry & IntersectionObserver: DOMRect, clientRects, offset metrics, rootMargin, and scroll clipping" {
+    const allocator = std.testing.allocator;
+    const fm = FallbackMeasurer{};
+
+    var tree = LayoutTree.init(allocator, 400, 300);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 400 }, .height = .{ .px = 300 } });
+
+    // Scrollable container (200x100) at (20, 30).
+    const scroller = try tree.addNode(.element, .{
+        .position = .relative,
+        .width = .{ .px = 200 },
+        .height = .{ .px = 100 },
+        .margin = .{ .left = 20, .top = 30 },
+        .padding = .{ .left = 10, .top = 5 },
+        .overflow_y = .scroll,
+    });
+    const spacer = try tree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 150 } });
+    // Target is 100x100 starting at y = 150 inside scroller (initially completely below the 100px scrollport).
+    const target = try tree.addNode(.element, .{ .width = .{ .px = 100 }, .height = .{ .px = 100 } });
+    // Multi-line wrapped text inside a 60px box for getClientRects.
+    const text_box = try tree.addNode(.element, .{ .width = .{ .px = 60 } });
+    const text_node = try tree.addText("alpha beta gamma delta", .{ .font_size = 10 });
+    try tree.appendChild(text_box, text_node);
+
+    try tree.appendChild(scroller, spacer);
+    try tree.appendChild(scroller, target);
+    try tree.appendChild(root, scroller);
+    try tree.appendChild(root, text_box);
+
+    try layout.layoutTree(&tree, fm.measurer());
+
+    // Offset metrics: target's offsetParent is `scroller` (position: relative).
+    const om = layout.getOffsetMetrics(&tree, target).?;
+    try std.testing.expectEqual(scroller, om.offset_parent);
+    try std.testing.expectApproxEqAbs(@as(f32, 10), om.offset_left, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 155), om.offset_top, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), om.offset_width, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 100), om.offset_height, 0.01);
+
+    // Multi-line getClientRects returns > 1 rect for wrapped text.
+    const rects = try layout.getClientRects(&tree, text_node, allocator);
+    defer allocator.free(rects);
+    try std.testing.expect(rects.len >= 2);
+
+    // Before scrolling: target is clipped out by `scroller` -> ratio 0, not intersecting.
+    const thresholds = [_]f32{ 0.0, 0.5, 1.0 };
+    const before = layout.computeIntersection(&tree, target, .{
+        .root = scroller,
+        .thresholds = &thresholds,
+    });
+    try std.testing.expect(!before.is_intersecting);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.0), before.intersection_ratio, 0.001);
+    try std.testing.expect(before.crossed_threshold == null);
+
+    // With root_margin bottom = 100px: target starts 50px below scroller bottom -> 50% visible!
+    const with_margin = layout.computeIntersection(&tree, target, .{
+        .root = scroller,
+        .root_margin = .{ .bottom = 100 },
+        .thresholds = &thresholds,
+    });
+    try std.testing.expect(with_margin.is_intersecting);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), with_margin.intersection_ratio, 0.02);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), with_margin.crossed_threshold.?, 0.001);
+
+    // Scroll `scroller` down by 100px -> target moves up 100px into scroller's padding box (50% visible).
+    try std.testing.expect(layout.scrollBy(&tree, scroller, 0, 100));
+    const bcr = layout.getBoundingClientRect(&tree, target).?;
+    try std.testing.expectApproxEqAbs(@as(f32, 30), bcr.x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 85), bcr.y, 0.01);
+
+    const after = layout.computeIntersection(&tree, target, .{
+        .root = scroller,
+        .thresholds = &thresholds,
+    });
+    try std.testing.expect(after.is_intersecting);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), after.intersection_ratio, 0.05);
+    try std.testing.expect(layout.hasCrossedThreshold(before.is_intersecting, before.intersection_ratio, after, &thresholds));
+
+    // Non-descendant of `root` never intersects.
+    const unrelated = layout.computeIntersection(&tree, text_box, .{ .root = scroller });
+    try std.testing.expect(!unrelated.is_intersecting);
+}
+
+test "OOM sweep: container queries, auto-fit grid, and clientRects leave zero leaks" {
+    const fm = FallbackMeasurer{};
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, runModernLayoutOomScenario, .{fm.measurer()});
+}
+
+fn runModernLayoutOomScenario(allocator: std.mem.Allocator, measurer: layout.TextMeasurer) !void {
+    var tree = LayoutTree.init(allocator, 640, 480);
+    defer tree.deinit();
+
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 640 }, .height = .{ .px = 480 } });
+    const cq = try tree.addNode(.element, .{
+        .width = .{ .px = 500 },
+        .height = .{ .px = 300 },
+        .container_type = .size,
+        .container_name = "panel",
+    });
+    const grid_node = try tree.addNode(.element, .{
+        .display = .grid,
+        .width = .{ .px = 460 },
+        .column_gap = 12,
+        .row_gap = 8,
+        .grid_template_columns_spec = "repeat(auto-fit, minmax(100px, 1fr))",
+    });
+    const item_a = try tree.addNode(.element, .{ .height = .{ .px = 40 }, .justify_self = .center });
+    const item_b = try tree.addNode(.element, .{ .width = .{ .fit_content = 120 }, .height = .{ .px = 40 } });
+    const txt = try tree.addText("responsive card layout text", .{ .font_size = 12 });
+    try tree.appendChild(item_b, txt);
+    try tree.appendChild(grid_node, item_a);
+    try tree.appendChild(grid_node, item_b);
+    try tree.appendChild(cq, grid_node);
+    try tree.appendChild(root, cq);
+
+    const rules = [_]layout.ContainerRule{
+        .{
+            .target_node = grid_node,
+            .query = "panel (width >= 400px) and (height >= 200px)",
+            .when_matched = .{ .column_gap = 20 },
+        },
+    };
+    _ = try layout.layoutTreeWithContainerQueries(&tree, &rules, measurer);
+
+    const rects = try layout.getClientRects(&tree, txt, allocator);
+    defer allocator.free(rects);
+    _ = layout.getBoundingClientRect(&tree, item_b);
+    _ = layout.getOffsetMetrics(&tree, item_b);
+    _ = layout.getScrollBoxMetrics(&tree, cq);
+    _ = layout.computeIntersection(&tree, item_b, .{ .root = cq });
+}

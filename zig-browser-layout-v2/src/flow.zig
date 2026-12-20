@@ -168,7 +168,7 @@ fn layoutNodeWithFloats(
         return;
     }
 
-    const cw = resolveBlockContentWidthWithHeight(style, containing_w, containing_h);
+    const cw = resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
     const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
     const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
 
@@ -197,12 +197,15 @@ fn layoutNodeWithFloats(
     }
 
     const specified_h = box.contentSizeFromSpecified(style, null, style.height.resolve(containing_h)).h;
+    // CSS Containment Level 3: `container-type: size` applies size containment on both axes,
+    // so an auto height must not depend on descendants (preventing container query cycles).
+    const effective_auto_h: f32 = if (style.container_type == .size) 0.0 else auto_h;
     var ch: f32 = if (specified_h) |sh|
         sh
     else if (box.resolveAspectRatioHeight(style, cw)) |ratio_h|
-        (if (style.overflow_y.clips()) ratio_h else @max(auto_h, ratio_h))
+        (if (style.overflow_y.clips() or style.container_type == .size) ratio_h else @max(effective_auto_h, ratio_h))
     else
-        auto_h;
+        effective_auto_h;
 
     ch = box.clampAxis(
         ch,
@@ -249,6 +252,15 @@ pub fn finalizeScrollBounds(tree: *LayoutTree, id: NodeId, depth: usize) void {
         .w = tree.nodes.items[id].scroll_x,
         .h = tree.nodes.items[id].scroll_y,
     };
+}
+
+pub fn finalizeScrollBoundsSubtree(tree: *LayoutTree, id: NodeId, depth: usize) void {
+    if (depth > box.max_depth or id >= tree.nodes.items.len) return;
+    if (tree.nodes.items[id].style.display == .none) return;
+    for (tree.nodes.items[id].children.items) |cid| {
+        finalizeScrollBoundsSubtree(tree, cid, depth + 1);
+    }
+    finalizeScrollBounds(tree, id, depth);
 }
 
 fn accumulateScrollExtents(
@@ -316,6 +328,49 @@ fn resolveBlockContentWidthWithHeight(style: box.LayoutStyle, containing_w: f32,
     return resolveBlockContentWidth(style, containing_w);
 }
 
+pub fn resolveNodeContentWidth(
+    tree: *const LayoutTree,
+    id: NodeId,
+    containing_w: f32,
+    containing_h: f32,
+    measurer: TextMeasurer,
+    depth: usize,
+) f32 {
+    const s = tree.nodes.items[id].style;
+    const needs_intrinsic = s.width.isIntrinsic() or s.min_width.isIntrinsic() or s.max_width.isIntrinsic();
+    if (!needs_intrinsic) {
+        return resolveBlockContentWidthWithHeight(s, containing_w, containing_h);
+    }
+
+    const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
+    const avail_inner = @max(0.0, containing_w - extra_h);
+    const iw: struct { min_w: f32, max_w: f32 } = if (s.container_type != .normal)
+        .{ .min_w = 0.0, .max_w = 0.0 }
+    else blk: {
+        const m = table.measureNodeIntrinsicWidths(tree, id, measurer, depth);
+        break :blk .{ .min_w = m.min_w, .max_w = m.max_w };
+    };
+
+    const raw_w: f32 = if (s.width.isIntrinsic())
+        s.width.resolveIntrinsic(containing_w, avail_inner, iw.min_w, iw.max_w) orelse avail_inner
+    else if (s.width != .auto)
+        box.contentSizeFromSpecified(s, s.width.resolve(containing_w), null).w orelse avail_inner
+    else
+        avail_inner;
+
+    return box.clampAxisWithIntrinsic(
+        raw_w,
+        s.min_width,
+        s.max_width,
+        containing_w,
+        avail_inner,
+        iw.min_w,
+        iw.max_w,
+        s.box_sizing,
+        s.padding.horiz() + s.border.horiz(),
+    );
+}
+
 fn resolveShrinkToFitWidth(
     tree: *const LayoutTree,
     id: NodeId,
@@ -326,20 +381,28 @@ fn resolveShrinkToFitWidth(
 ) f32 {
     const s = tree.nodes.items[id].style;
     if (s.width != .auto) {
-        return resolveBlockContentWidth(s, containing_w);
+        return resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
     }
     if (s.height != .auto and s.effectiveAspectRatio() != null) {
         return resolveBlockContentWidthWithHeight(s, containing_w, containing_h);
     }
-    const iw = table.measureNodeIntrinsicWidths(tree, id, measurer, depth);
+    const iw: struct { min_w: f32, max_w: f32 } = if (s.container_type != .normal)
+        .{ .min_w = 0.0, .max_w = 0.0 }
+    else blk: {
+        const m = table.measureNodeIntrinsicWidths(tree, id, measurer, depth);
+        break :blk .{ .min_w = m.min_w, .max_w = m.max_w };
+    };
     const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
     const avail_inner = @max(0.0, containing_w - extra_h);
     const stf = @min(@max(iw.min_w, avail_inner), iw.max_w);
-    return box.clampAxis(
+    return box.clampAxisWithIntrinsic(
         stf,
         s.min_width,
         s.max_width,
         containing_w,
+        avail_inner,
+        iw.min_w,
+        iw.max_w,
         s.box_sizing,
         s.padding.horiz() + s.border.horiz(),
     );

@@ -1,6 +1,7 @@
 const std = @import("std");
 const box = @import("box.zig");
 const flow = @import("flow.zig");
+const table = @import("table.zig");
 
 const NodeId = box.NodeId;
 const LayoutTree = box.LayoutTree;
@@ -87,6 +88,15 @@ pub fn layoutFlex(
             .auto => null,
             .px => |v| box.sanitizeNonNeg(v),
             .pct => |p| if (container_main_opt) |cm| box.sanitizeNonNeg(cm * p * 0.01) else null,
+            .min_content, .max_content, .fit_content => blk: {
+                if (is_row) {
+                    const iw = table.measureNodeIntrinsicWidths(tree, cid, measurer, depth);
+                    const avail_inner = @max(0.0, content_w - s.margin.horiz() - s.border.horiz() - s.padding.horiz());
+                    break :blk s.flex_basis.resolveIntrinsic(content_w, avail_inner, iw.min_w, iw.max_w);
+                } else {
+                    break :blk cg.content.h;
+                }
+            },
         };
 
         var base_main: f32 = if (basis_resolved) |b|
@@ -304,6 +314,8 @@ pub fn layoutFlex(
 
         var line_cross: f32 = 0;
         var max_base: f32 = 0;
+        var max_descent: f32 = 0;
+        var has_baseline_item = false;
         for (slice) |*it| {
             const s = tree.nodes.items[it.id].style;
             const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
@@ -362,8 +374,15 @@ pub fn layoutFlex(
             const outer_cross = it.cross_size + it.margin_cross_start + it.margin_cross_end;
             line_cross = @max(line_cross, outer_cross);
             if (it.align_mode == .baseline) {
-                max_base = @max(max_base, it.baseline + it.margin_cross_start);
+                has_baseline_item = true;
+                const item_ascent = @min(it.cross_size, it.baseline + s.border.top + s.padding.top);
+                const item_descent = @max(0.0, it.cross_size - item_ascent);
+                max_base = @max(max_base, item_ascent + it.margin_cross_start);
+                max_descent = @max(max_descent, item_descent + it.margin_cross_end);
             }
+        }
+        if (has_baseline_item) {
+            line_cross = @max(line_cross, max_base + max_descent);
         }
 
         line.cross_size = line_cross;
@@ -445,7 +464,8 @@ pub fn layoutFlex(
                 .center => cross_pos = cross_cursor + it.margin_cross_start + (avail_cross - item_cross) * 0.5,
                 .flex_end => cross_pos = cross_cursor + line.cross_size - it.margin_cross_end - item_cross,
                 .baseline => {
-                    cross_pos = cross_cursor + it.margin_cross_start + @max(0.0, line.max_baseline - (it.baseline + it.margin_cross_start));
+                    const item_ascent = @min(it.cross_size, it.baseline + s.border.top + s.padding.top);
+                    cross_pos = cross_cursor + it.margin_cross_start + @max(0.0, line.max_baseline - (item_ascent + it.margin_cross_start));
                 },
             }
 

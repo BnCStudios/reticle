@@ -68,15 +68,16 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
 
     const vp: Rect = .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
     try applyPositioning(tree, tree.root, vp, vp, measurer, 0);
+    flow.finalizeScrollBoundsSubtree(tree, tree.root, 0);
     updateStickyPositions(tree);
-    applyClips(tree, tree.root, null, 0);
+    applyClipsWithFixed(tree, tree.root, null, null, 0);
 }
 
 fn applyPositioning(
     tree: *LayoutTree,
     id: NodeId,
-    containing_block: Rect,
-    viewport: Rect,
+    abs_cb: Rect,
+    fixed_cb: Rect,
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!void {
@@ -87,28 +88,51 @@ fn applyPositioning(
     if (s.position == .relative) {
         var dx: f32 = 0;
         var dy: f32 = 0;
-        if (s.left.resolveSigned(containing_block.w)) |l| {
+        if (s.left.resolveSigned(abs_cb.w)) |l| {
             dx = l;
-        } else if (s.right.resolveSigned(containing_block.w)) |r| {
+        } else if (s.right.resolveSigned(abs_cb.w)) |r| {
             dx = -r;
         }
-        if (s.top.resolveSigned(containing_block.h)) |t| {
+        if (s.top.resolveSigned(abs_cb.h)) |t| {
             dy = t;
-        } else if (s.bottom.resolveSigned(containing_block.h)) |b| {
+        } else if (s.bottom.resolveSigned(abs_cb.h)) |b| {
             dy = -b;
         }
+        tree.nodes.items[id].geom.rel_dx = dx;
+        tree.nodes.items[id].geom.rel_dy = dy;
         if (dx != 0 or dy != 0) {
             tree.shiftSubtree(id, dx, dy, depth);
         }
     } else if (s.position == .absolute or s.position == .fixed) {
-        const cb = if (s.position == .fixed) viewport else containing_block;
-        try flow.layoutNode(tree, id, cb.x, cb.y, cb.w, cb.h, measurer, depth);
-
-        const cur_border = tree.nodes.items[id].geom.border;
+        const cb = if (s.position == .fixed) fixed_cb else abs_cb;
         const left_opt = s.left.resolveSigned(cb.w);
         const right_opt = s.right.resolveSigned(cb.w);
         const top_opt = s.top.resolveSigned(cb.h);
         const bottom_opt = s.bottom.resolveSigned(cb.h);
+
+        // When `width: auto` with both `left` and `right` specified, constrain containing width.
+        const layout_w: f32 = if (s.width == .auto and left_opt != null and right_opt != null)
+            @max(0.0, cb.w - left_opt.? - right_opt.?)
+        else
+            cb.w;
+        try flow.layoutNode(tree, id, cb.x, cb.y, layout_w, cb.h, measurer, depth);
+
+        // When `height: auto` with both `top` and `bottom` specified, stretch border height cleanly.
+        if (s.height == .auto and top_opt != null and bottom_opt != null) {
+            const avail_h = @max(0.0, cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - s.border.vert() - s.padding.vert());
+            const clamped_h = box.clampAxis(
+                avail_h,
+                s.min_height,
+                s.max_height,
+                cb.h,
+                s.box_sizing,
+                s.padding.vert() + s.border.vert(),
+            );
+            const cur_c = tree.nodes.items[id].geom.content;
+            tree.syncBoxes(id, .{ .x = cur_c.x, .y = cur_c.y, .w = cur_c.w, .h = clamped_h });
+        }
+
+        const cur_border = tree.nodes.items[id].geom.border;
 
         var target_x = cb.x + s.margin.left;
         if (left_opt) |l| {
@@ -127,13 +151,17 @@ fn applyPositioning(
         tree.shiftSubtree(id, target_x - cur_border.x, target_y - cur_border.y, depth);
     }
 
-    const next_cb: Rect = if (s.position != .static or tree.root == id)
+    const next_abs_cb: Rect = if (s.establishesAbsoluteContainingBlock(tree.root == id))
         tree.nodes.items[id].geom.padding
     else
-        containing_block;
+        abs_cb;
+    const next_fixed_cb: Rect = if (s.establishesFixedContainingBlock())
+        tree.nodes.items[id].geom.padding
+    else
+        fixed_cb;
 
     for (tree.nodes.items[id].children.items) |cid| {
-        try applyPositioning(tree, cid, next_cb, viewport, measurer, depth + 1);
+        try applyPositioning(tree, cid, next_abs_cb, next_fixed_cb, measurer, depth + 1);
     }
 }
 
@@ -245,6 +273,16 @@ fn updateStickySubtree(
 }
 
 pub fn applyClips(tree: *LayoutTree, id: NodeId, parent_clip: ?Rect, depth: usize) void {
+    applyClipsWithFixed(tree, id, parent_clip, null, depth);
+}
+
+fn applyClipsWithFixed(
+    tree: *LayoutTree,
+    id: NodeId,
+    parent_clip: ?Rect,
+    fixed_clip: ?Rect,
+    depth: usize,
+) void {
     if (depth > box.max_depth or id >= tree.nodes.items.len) return;
     const n = &tree.nodes.items[id];
     if (n.style.display == .none) {
@@ -253,7 +291,7 @@ pub fn applyClips(tree: *LayoutTree, id: NodeId, parent_clip: ?Rect, depth: usiz
     }
 
     const is_fixed = n.style.position == .fixed;
-    const effective_parent = if (is_fixed) null else parent_clip;
+    const effective_parent = if (is_fixed) fixed_clip else parent_clip;
     n.geom.clip = effective_parent;
 
     var child_clip = effective_parent;
@@ -263,9 +301,10 @@ pub fn applyClips(tree: *LayoutTree, id: NodeId, parent_clip: ?Rect, depth: usiz
         const own = box.buildAxisClipRect(n.geom.padding, clip_x, clip_y);
         child_clip = if (effective_parent) |pc| pc.intersect(own) else own;
     }
+    const next_fixed_clip = if (n.style.establishesFixedContainingBlock()) child_clip else fixed_clip;
 
     for (n.children.items) |cid| {
-        applyClips(tree, cid, child_clip, depth + 1);
+        applyClipsWithFixed(tree, cid, child_clip, next_fixed_clip, depth + 1);
     }
 }
 

@@ -138,12 +138,42 @@ pub const Length = union(enum) {
     auto,
     px: f32,
     pct: f32,
+    min_content,
+    max_content,
+    /// `fit-content(<limit-px>)`; a non-positive limit uses available space directly.
+    fit_content: f32,
+
+    pub fn isIntrinsic(self: Length) bool {
+        return switch (self) {
+            .min_content, .max_content, .fit_content => true,
+            else => false,
+        };
+    }
 
     pub fn resolve(self: Length, basis: f32) ?f32 {
+        return switch (self) {
+            .auto, .min_content, .max_content, .fit_content => null,
+            .px => |v| sanitizeNonNeg(v),
+            .pct => |p| sanitizeNonNeg(basis * p * 0.01),
+        };
+    }
+
+    pub fn resolveIntrinsic(self: Length, basis: f32, avail: f32, min_c: f32, max_c: f32) ?f32 {
         return switch (self) {
             .auto => null,
             .px => |v| sanitizeNonNeg(v),
             .pct => |p| sanitizeNonNeg(basis * p * 0.01),
+            .min_content => sanitizeNonNeg(min_c),
+            .max_content => sanitizeNonNeg(max_c),
+            .fit_content => |limit| blk: {
+                const eff_avail = if (std.math.isFinite(limit) and limit > 0.0)
+                    @min(sanitizeNonNeg(avail), limit)
+                else
+                    sanitizeNonNeg(avail);
+                const lo = sanitizeNonNeg(min_c);
+                const hi = @max(lo, sanitizeNonNeg(max_c));
+                break :blk @min(hi, @max(lo, eff_avail));
+            },
         };
     }
 
@@ -153,7 +183,7 @@ pub const Length = union(enum) {
 
     pub fn resolveSigned(self: Length, basis: f32) ?f32 {
         return switch (self) {
-            .auto => null,
+            .auto, .min_content, .max_content, .fit_content => null,
             .px => |v| sanitizeFinite(v),
             .pct => |p| sanitizeFinite(basis * p * 0.01),
         };
@@ -308,11 +338,50 @@ pub const AlignSelf = enum {
     baseline,
 };
 
+pub const ContainerType = enum {
+    normal,
+    inline_size,
+    size,
+};
+
+pub const TrackBreadth = union(enum) {
+    auto,
+    px: f32,
+    pct: f32,
+    fr: f32,
+    min_content,
+    max_content,
+};
+
 pub const TrackSize = union(enum) {
     auto,
     px: f32,
     pct: f32,
     fr: f32,
+    min_content,
+    max_content,
+    fit_content: f32,
+    minmax: struct {
+        min: TrackBreadth,
+        max: TrackBreadth,
+    },
+};
+
+pub const GridAutoRepeatMode = enum {
+    none,
+    auto_fill,
+    auto_fit,
+};
+
+pub const ScrollBoxMetrics = struct {
+    client_width: f32 = 0,
+    client_height: f32 = 0,
+    scroll_width: f32 = 0,
+    scroll_height: f32 = 0,
+    scroll_left: f32 = 0,
+    scroll_top: f32 = 0,
+    max_scroll_x: f32 = 0,
+    max_scroll_y: f32 = 0,
 };
 
 pub const NodeKind = enum {
@@ -390,12 +459,30 @@ pub const LayoutStyle = struct {
     colspan: u16 = 1,
     rowspan: u16 = 1,
 
+    justify_items: AlignItems = .stretch,
+    justify_self: AlignSelf = .auto,
+
     grid_template_columns: []const TrackSize = &.{},
     grid_template_rows: []const TrackSize = &.{},
+    /// Optional CSS track template string (e.g. `"repeat(auto-fill, minmax(120px, 1fr))"`).
+    /// When non-empty and `grid_template_columns` is empty, `layoutGrid` parses and expands it.
+    grid_template_columns_spec: []const u8 = "",
+    grid_template_rows_spec: []const u8 = "",
     grid_column_start: u16 = 0, // 0 = auto, 1-based otherwise
     grid_column_span: u16 = 1,
     grid_row_start: u16 = 0, // 0 = auto, 1-based otherwise
     grid_row_span: u16 = 1,
+
+    /// CSS Containment Level 3 container query properties.
+    container_type: ContainerType = .normal,
+    container_name: []const u8 = "",
+
+    /// CSS Transform properties establishing a containing block for `absolute` and `fixed` descendants.
+    has_transform: bool = false,
+    transform_dx: f32 = 0.0,
+    transform_dy: f32 = 0.0,
+    transform_scale_x: f32 = 1.0,
+    transform_scale_y: f32 = 1.0,
 
     pub fn effectiveLineHeight(self: LayoutStyle) f32 {
         if (self.line_height > 0 and std.math.isFinite(self.line_height)) {
@@ -410,11 +497,24 @@ pub const LayoutStyle = struct {
         return r;
     }
 
+    pub fn isQueryContainer(self: LayoutStyle) bool {
+        return self.container_type != .normal;
+    }
+
+    pub fn establishesFixedContainingBlock(self: LayoutStyle) bool {
+        return self.has_transform;
+    }
+
+    pub fn establishesAbsoluteContainingBlock(self: LayoutStyle, is_root: bool) bool {
+        return is_root or self.position != .static or self.has_transform;
+    }
+
     pub fn establishesBfc(self: LayoutStyle, is_root: bool) bool {
         if (is_root) return true;
         if (self.position == .absolute or self.position == .fixed) return true;
         if (self.float != .none) return true;
         if (self.overflow_x.clips() or self.overflow_y.clips()) return true;
+        if (self.container_type != .normal) return true;
         return switch (self.display) {
             .inline_block, .flex, .grid, .table, .table_cell, .table_caption => true,
             else => false,
@@ -426,12 +526,24 @@ pub const LayoutStyle = struct {
         if (self.position == .sticky) return true;
         if (self.position != .static and self.z_index != null) return true;
         if (self.opacity < 1.0) return true;
+        if (self.has_transform) return true;
         return false;
     }
 
     pub fn effectiveAlign(self: LayoutStyle, parent_align: AlignItems) AlignItems {
         return switch (self.align_self) {
             .auto => parent_align,
+            .stretch => .stretch,
+            .flex_start => .flex_start,
+            .center => .center,
+            .flex_end => .flex_end,
+            .baseline => .baseline,
+        };
+    }
+
+    pub fn effectiveJustify(self: LayoutStyle, parent_justify: AlignItems) AlignItems {
+        return switch (self.justify_self) {
+            .auto => parent_justify,
             .stretch => .stretch,
             .flex_start => .flex_start,
             .center => .center,
@@ -758,6 +870,29 @@ pub fn clampAxis(val: f32, min_len: Length, max_len: Length, basis: f32, box_siz
     }
     if (min_len.resolve(basis)) |raw_min| {
         const lim = if (box_sizing == .border_box) @max(0.0, raw_min - extra_pad_border) else raw_min;
+        result = @max(result, lim);
+    }
+    return @max(0.0, result);
+}
+
+pub fn clampAxisWithIntrinsic(
+    val: f32,
+    min_len: Length,
+    max_len: Length,
+    basis: f32,
+    avail: f32,
+    min_c: f32,
+    max_c: f32,
+    box_sizing: BoxSizing,
+    extra_pad_border: f32,
+) f32 {
+    var result = val;
+    if (max_len.resolveIntrinsic(basis, avail, min_c, max_c)) |raw_max| {
+        const lim = if (box_sizing == .border_box and !max_len.isIntrinsic()) @max(0.0, raw_max - extra_pad_border) else raw_max;
+        result = @min(result, lim);
+    }
+    if (min_len.resolveIntrinsic(basis, avail, min_c, max_c)) |raw_min| {
+        const lim = if (box_sizing == .border_box and !min_len.isIntrinsic()) @max(0.0, raw_min - extra_pad_border) else raw_min;
         result = @max(result, lim);
     }
     return @max(0.0, result);
