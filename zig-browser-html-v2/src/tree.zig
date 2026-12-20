@@ -19,17 +19,32 @@ pub const Limits = struct {
     max_nodes: usize = 100_000,
     max_depth: usize = 256,
     max_active_formatting: usize = 64,
+    max_shadow_depth: usize = 32,
     tokenizer: tokenizer.Limits = .{},
 };
 
 pub const Error = tokenizer.Error || error{
     TooManyNodes,
     MaxDepthExceeded,
+    MaxShadowDepthExceeded,
+};
+
+pub const ShadowRootMode = enum {
+    open,
+    closed,
+};
+
+pub const FragmentContext = struct {
+    tag: []const u8,
+    namespace: Namespace = .html,
+    /// Optional `encoding` attribute for MathML `<annotation-xml>` integration points.
+    encoding: ?[]const u8 = null,
 };
 
 pub const NodeKind = enum {
     document,
     document_fragment,
+    shadow_root,
     doctype,
     element,
     text,
@@ -54,6 +69,20 @@ pub const Node = struct {
     self_closing: bool = false,
     /// Inert `.document_fragment` node owned by an HTML `<template>` element.
     template_content: NodeId = none,
+    /// Attached declarative `.shadow_root` node owned by a shadow host element.
+    shadow_root: NodeId = none,
+    /// Host element owning this `.shadow_root` node.
+    shadow_host: NodeId = none,
+    /// Shadow root mode (`open` or `closed`) when `kind == .shadow_root`.
+    shadow_mode: ?ShadowRootMode = null,
+    /// Declarative Shadow DOM `shadowrootdelegatesfocus` flag.
+    shadow_delegates_focus: bool = false,
+    /// Declarative Shadow DOM `shadowrootclonable` flag.
+    shadow_clonable: bool = false,
+    /// Declarative Shadow DOM `shadowrootserializable` flag.
+    shadow_serializable: bool = false,
+    /// Internal parser marker for `<template shadowrootmode="...">` while open.
+    is_declarative_shadow: bool = false,
 };
 
 pub const Document = struct {
@@ -95,6 +124,12 @@ pub const Document = struct {
         if (id == none or id >= self.nodes.items.len) return null;
         const tc = self.nodes.items[id].template_content;
         return if (tc == none) null else tc;
+    }
+
+    pub fn shadowRoot(self: *const Document, id: NodeId) ?NodeId {
+        if (id == none or id >= self.nodes.items.len) return null;
+        const sr = self.nodes.items[id].shadow_root;
+        return if (sr == none) null else sr;
     }
 
     pub fn getAttr(self: *const Document, id: NodeId, name: []const u8) ?[]const u8 {
@@ -266,6 +301,33 @@ pub fn isFormattingTag(tag: []const u8) bool {
     return false;
 }
 
+/// WHATWG valid shadow host element names (autonomous custom elements or
+/// built-in shadow-hostable HTML elements).
+pub fn isValidShadowHostTag(tag: []const u8) bool {
+    if (std.mem.indexOfScalar(u8, tag, '-') != null) {
+        if (std.mem.eql(u8, tag, "annotation-xml") or
+            std.mem.eql(u8, tag, "color-profile") or
+            std.mem.eql(u8, tag, "font-face") or
+            std.mem.eql(u8, tag, "font-face-src") or
+            std.mem.eql(u8, tag, "font-face-uri") or
+            std.mem.eql(u8, tag, "font-face-format") or
+            std.mem.eql(u8, tag, "font-face-name") or
+            std.mem.eql(u8, tag, "missing-glyph"))
+        {
+            return false;
+        }
+        return true;
+    }
+    const allowed = [_][]const u8{
+        "article", "aside", "blockquote", "body",   "div",  "footer", "h1", "h2",      "h3",
+        "h4",      "h5",    "h6",         "header", "main", "nav",    "p",  "section", "span",
+    };
+    for (allowed) |t| {
+        if (std.mem.eql(u8, tag, t)) return true;
+    }
+    return false;
+}
+
 fn isHeadingTag(tag: []const u8) bool {
     return tag.len == 2 and tag[0] == 'h' and tag[1] >= '1' and tag[1] <= '6';
 }
@@ -417,6 +479,8 @@ const Builder = struct {
     foster_parenting: bool = false,
     frameset_ok: bool = true,
     form_id: NodeId = none,
+    fragment_context: NodeId = none,
+    shadow_depth: usize = 0,
 
     fn arenaAlloc(self: *Builder) std.mem.Allocator {
         return self.doc.arena.allocator();
@@ -635,7 +699,11 @@ const Builder = struct {
         while (idx > 0) {
             idx -= 1;
             const last = idx == 0;
-            const node = self.doc.get(self.stack.items[idx]);
+            const node_id = if (last and self.fragment_context != none)
+                self.fragment_context
+            else
+                self.stack.items[idx];
+            const node = self.doc.get(node_id);
             if (node.kind == .element and node.namespace == .html) {
                 if (std.mem.eql(u8, node.tag, "select")) {
                     var anc = idx;
@@ -787,11 +855,76 @@ const Builder = struct {
         self.insertNodeAt(loc, id);
     }
 
+    fn parseShadowRootModeAttr(attrs: []const tokenizer.Attribute) ?ShadowRootMode {
+        for (attrs) |a| {
+            if (std.mem.eql(u8, a.name, "shadowrootmode")) {
+                if (std.ascii.eqlIgnoreCase(a.value, "open")) return .open;
+                if (std.ascii.eqlIgnoreCase(a.value, "closed")) return .closed;
+                return null;
+            }
+        }
+        return null;
+    }
+
+    fn hasAttrInSlice(attrs: []const tokenizer.Attribute, name: []const u8) bool {
+        for (attrs) |a| {
+            if (std.mem.eql(u8, a.name, name)) return true;
+        }
+        return false;
+    }
+
+    fn closeTemplateElement(self: *Builder) void {
+        while (self.stack.items.len > 0) {
+            const popped = self.stack.pop().?;
+            if (self.doc.isElementInNs(popped, .html, "template")) {
+                const tmpl = self.doc.getMut(popped);
+                if (tmpl.is_declarative_shadow) {
+                    tmpl.is_declarative_shadow = false;
+                    tmpl.template_content = none;
+                    if (self.shadow_depth > 0) self.shadow_depth -= 1;
+                    self.doc.detachNode(popped);
+                }
+                return;
+            }
+        }
+    }
+
     fn insertHtmlElement(self: *Builder, tag: []const u8, attrs: []tokenizer.Attribute, self_closing: bool) Error!NodeId {
         const loc = self.appropriateInsertionLocation(null);
         var template_frag: NodeId = none;
+        var is_dsd = false;
         if (std.mem.eql(u8, tag, "template")) {
-            template_frag = try self.createNode(.{ .kind = .document_fragment });
+            if (parseShadowRootModeAttr(attrs)) |sr_mode| {
+                const host_id = loc.parent;
+                const host_valid = host_id != none and host_id < self.doc.nodes.items.len and blk: {
+                    const host = self.doc.get(host_id);
+                    break :blk host.kind == .element and
+                        host.namespace == .html and
+                        host.shadow_root == none and
+                        isValidShadowHostTag(host.tag);
+                };
+                if (host_valid) {
+                    if (self.shadow_depth >= self.limits.max_shadow_depth) {
+                        return error.MaxShadowDepthExceeded;
+                    }
+                    const sr_id = try self.createNode(.{
+                        .kind = .shadow_root,
+                        .shadow_host = host_id,
+                        .shadow_mode = sr_mode,
+                        .shadow_delegates_focus = hasAttrInSlice(attrs, "shadowrootdelegatesfocus"),
+                        .shadow_clonable = hasAttrInSlice(attrs, "shadowrootclonable"),
+                        .shadow_serializable = hasAttrInSlice(attrs, "shadowrootserializable"),
+                    });
+                    self.doc.getMut(host_id).shadow_root = sr_id;
+                    template_frag = sr_id;
+                    is_dsd = true;
+                    self.shadow_depth += 1;
+                } else {
+                    template_frag = try self.createNode(.{ .kind = .document_fragment });
+                }
+            } else {
+                template_frag = try self.createNode(.{ .kind = .document_fragment });
+            }
         }
         const id = try self.createNode(.{
             .kind = .element,
@@ -800,6 +933,7 @@ const Builder = struct {
             .attrs = attrs,
             .self_closing = self_closing,
             .template_content = template_frag,
+            .is_declarative_shadow = is_dsd,
         });
         self.insertNodeAt(loc, id);
         try self.pushStack(id);
@@ -1135,6 +1269,9 @@ const Builder = struct {
 
     fn adjustedCurrentNode(self: *Builder) ?NodeId {
         if (self.stack.items.len == 0) return null;
+        if (self.fragment_context != none and self.stack.items.len == 1) {
+            return self.fragment_context;
+        }
         return self.stack.items[self.stack.items.len - 1];
     }
 
@@ -1216,7 +1353,7 @@ const Builder = struct {
                         }
                     }
                 }
-                if (is_breakout) {
+                if (is_breakout and !(self.fragment_context != none and self.stack.items.len == 1)) {
                     while (self.stack.items.len > 0) {
                         const top_id = self.current();
                         const top = self.doc.get(top_id);
@@ -1229,7 +1366,7 @@ const Builder = struct {
                     return .reprocess;
                 }
 
-                const cur_ns = self.doc.get(self.current()).namespace;
+                const cur_ns = self.doc.get(self.adjustedCurrentNode() orelse self.current()).namespace;
                 const adj_name = if (cur_ns == .svg) foreign.adjustSvgTagName(st.name) else st.name;
                 const owned_name = try self.arenaAlloc().dupe(u8, adj_name);
                 const adj_attrs = try self.adjustForeignAttrs(cur_ns, st.attrs);
@@ -1493,7 +1630,7 @@ const Builder = struct {
                 if (std.mem.eql(u8, name, "template")) {
                     if (self.findOpenHtmlIndex("template") == null) return .done;
                     self.generateImpliedEndTagsThoroughly();
-                    self.popUntilHtml("template");
+                    self.closeTemplateElement();
                     self.clearActiveFormattingToLastMarker();
                     if (self.template_modes.items.len > 0) _ = self.template_modes.pop();
                     self.resetInsertionModeAppropriately();
@@ -1868,6 +2005,14 @@ const Builder = struct {
                     self.original_mode = self.mode;
                     self.frameset_ok = false;
                     self.mode = .text;
+                    return .done;
+                }
+
+                if (std.mem.eql(u8, tag, "plaintext")) {
+                    if (self.hasInScope("p", .button)) self.closePElement();
+                    _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
+                    if (lex) |l| l.setContentMode(.plaintext, tag);
+                    self.frameset_ok = false;
                     return .done;
                 }
 
@@ -2626,7 +2771,7 @@ const Builder = struct {
             },
             .eof => {
                 if (self.findOpenHtmlIndex("template") == null) return .done;
-                self.popUntilHtml("template");
+                self.closeTemplateElement();
                 self.clearActiveFormattingToLastMarker();
                 if (self.template_modes.items.len > 0) _ = self.template_modes.pop();
                 self.resetInsertionModeAppropriately();
@@ -2808,3 +2953,227 @@ pub fn parse(allocator: std.mem.Allocator, html: []const u8, limits: Limits) Err
 
     return doc;
 }
+
+fn ensureDocumentSkeleton(doc: *Document, builder: *Builder) Error!void {
+    const aalloc = doc.arena.allocator();
+    if (doc.html_id == none) {
+        const html_tag = try aalloc.dupe(u8, "html");
+        const id = try builder.createNode(.{ .kind = .element, .namespace = .html, .tag = html_tag });
+        doc.appendChild(doc.root, id);
+        doc.html_id = id;
+    }
+    if (doc.head_id == none) {
+        const head_tag = try aalloc.dupe(u8, "head");
+        const id = try builder.createNode(.{ .kind = .element, .namespace = .html, .tag = head_tag });
+        doc.appendChild(doc.html_id, id);
+        doc.head_id = id;
+    }
+    if (doc.body_id == none) {
+        const body_tag = try aalloc.dupe(u8, "body");
+        const id = try builder.createNode(.{ .kind = .element, .namespace = .html, .tag = body_tag });
+        doc.appendChild(doc.html_id, id);
+        doc.body_id = id;
+    }
+}
+
+/// WHATWG HTML5 section 13.4 fragment parsing algorithm (`innerHTML`,
+/// `outerHTML`, `insertAdjacentHTML`).
+///
+/// Returns a `Document` whose `root` node has `kind == .document_fragment`
+/// containing the parsed fragment children in tree order.
+pub fn parseFragment(
+    allocator: std.mem.Allocator,
+    html: []const u8,
+    context: FragmentContext,
+    limits: Limits,
+) Error!Document {
+    var doc = Document{
+        .arena = std.heap.ArenaAllocator.init(allocator),
+    };
+    errdefer doc.deinit();
+
+    const aalloc = doc.arena.allocator();
+    const frag_root_id: NodeId = 0;
+    try doc.nodes.append(aalloc, .{ .kind = .document_fragment });
+    doc.root = frag_root_id;
+
+    var tok = try tokenizer.Tokenizer.init(aalloc, html, limits.tokenizer);
+    var builder = Builder{
+        .doc = &doc,
+        .limits = limits,
+    };
+
+    // Normalize context tag name.
+    const lower_ctx = try aalloc.alloc(u8, context.tag.len);
+    for (context.tag, 0..) |c, i| lower_ctx[i] = std.ascii.toLower(c);
+    const ctx_tag = if (context.namespace == .svg)
+        try aalloc.dupe(u8, foreign.adjustSvgTagName(lower_ctx))
+    else
+        lower_ctx;
+
+    var ctx_attrs: []tokenizer.Attribute = &.{};
+    if (context.encoding) |enc| {
+        const attrs_buf = try aalloc.alloc(tokenizer.Attribute, 1);
+        attrs_buf[0] = .{
+            .name = try aalloc.dupe(u8, "encoding"),
+            .value = try aalloc.dupe(u8, enc),
+        };
+        ctx_attrs = attrs_buf;
+    }
+
+    // Create synthetic context node (detached from doc.root).
+    const ctx_node_id = try builder.createNode(.{
+        .kind = .element,
+        .namespace = context.namespace,
+        .tag = ctx_tag,
+        .attrs = ctx_attrs,
+    });
+    builder.fragment_context = ctx_node_id;
+
+    // Set initial tokenizer state per WHATWG 13.4 step 4 (no matching end tag).
+    if (context.namespace == .html) {
+        if (std.mem.eql(u8, ctx_tag, "title") or std.mem.eql(u8, ctx_tag, "textarea")) {
+            tok.setContentMode(.rcdata, "");
+        } else if (std.mem.eql(u8, ctx_tag, "style") or
+            std.mem.eql(u8, ctx_tag, "xmp") or
+            std.mem.eql(u8, ctx_tag, "iframe") or
+            std.mem.eql(u8, ctx_tag, "noembed") or
+            std.mem.eql(u8, ctx_tag, "noframes") or
+            std.mem.eql(u8, ctx_tag, "script") or
+            std.mem.eql(u8, ctx_tag, "noscript"))
+        {
+            tok.setContentMode(.rawtext, "");
+        } else if (std.mem.eql(u8, ctx_tag, "plaintext")) {
+            tok.setContentMode(.plaintext, "");
+        }
+    }
+
+    // Create synthetic <html> root element and push onto open element stack.
+    const root_html_tag = try aalloc.dupe(u8, "html");
+    const root_html_id = try builder.createNode(.{
+        .kind = .element,
+        .namespace = .html,
+        .tag = root_html_tag,
+    });
+    try builder.pushStack(root_html_id);
+
+    if (context.namespace == .html and std.mem.eql(u8, ctx_tag, "template")) {
+        try builder.template_modes.append(aalloc, .in_template);
+    }
+
+    builder.resetInsertionModeAppropriately();
+
+    while (true) {
+        const token = try tok.next();
+        if (token == .eof) {
+            try builder.processToken(.eof, &tok);
+            break;
+        }
+        try builder.processToken(token, &tok);
+    }
+
+    // Reparent root_html's children into doc.root (document_fragment) in tree order.
+    var child = doc.get(root_html_id).first_child;
+    while (child != none) {
+        const next_sib = doc.get(child).next_sibling;
+        doc.detachNode(child);
+        doc.appendChild(frag_root_id, child);
+        child = next_sib;
+    }
+
+    return doc;
+}
+
+/// Incremental streaming HTML5 parser.
+///
+/// Accepts arbitrary byte chunks via `feed()` and produces a DOM tree
+/// identical to single-shot `parse()` regardless of chunk boundaries.
+pub const StreamParser = struct {
+    backing_allocator: std.mem.Allocator,
+    doc: Document,
+    builder: Builder,
+    tok: tokenizer.Tokenizer,
+    pending: std.ArrayListUnmanaged(u8) = .empty,
+    total_bytes: usize = 0,
+    finished: bool = false,
+
+    pub fn init(allocator: std.mem.Allocator, limits: Limits) Error!StreamParser {
+        var doc = Document{
+            .arena = std.heap.ArenaAllocator.init(allocator),
+        };
+        errdefer doc.deinit();
+
+        const aalloc = doc.arena.allocator();
+        try doc.nodes.append(aalloc, .{ .kind = .document });
+        doc.root = 0;
+
+        const tok = try tokenizer.Tokenizer.init(aalloc, "", limits.tokenizer);
+        return .{
+            .backing_allocator = allocator,
+            .doc = doc,
+            .builder = .{
+                .doc = undefined,
+                .limits = limits,
+            },
+            .tok = tok,
+        };
+    }
+
+    pub fn deinit(self: *StreamParser) void {
+        self.pending.deinit(self.backing_allocator);
+        if (!self.finished) {
+            self.doc.deinit();
+            self.finished = true;
+        }
+    }
+
+    pub fn feed(self: *StreamParser, chunk: []const u8) Error!void {
+        if (self.finished) return;
+        if (chunk.len == 0) return;
+        if (chunk.len > self.builder.limits.tokenizer.max_input_bytes - self.total_bytes) {
+            return error.InputTooLarge;
+        }
+        self.total_bytes += chunk.len;
+        try self.pending.appendSlice(self.backing_allocator, chunk);
+
+        self.builder.doc = &self.doc;
+        self.tok.allocator = self.doc.arena.allocator();
+        self.tok.input = self.pending.items;
+        self.tok.pos = 0;
+
+        while (try self.tok.nextStreaming(false)) |token| {
+            try self.builder.processToken(token, &self.tok);
+        }
+
+        if (self.tok.pos > 0) {
+            const rem = self.pending.items.len - self.tok.pos;
+            if (rem > 0) {
+                std.mem.copyForwards(u8, self.pending.items[0..rem], self.pending.items[self.tok.pos..]);
+            }
+            self.pending.items.len = rem;
+            self.tok.pos = 0;
+        }
+    }
+
+    pub fn finish(self: *StreamParser) Error!Document {
+        std.debug.assert(!self.finished);
+        self.builder.doc = &self.doc;
+        self.tok.allocator = self.doc.arena.allocator();
+        self.tok.input = self.pending.items;
+        self.tok.pos = 0;
+
+        while (try self.tok.nextStreaming(true)) |token| {
+            if (token == .eof) {
+                try self.builder.processToken(.eof, &self.tok);
+                break;
+            }
+            try self.builder.processToken(token, &self.tok);
+        }
+
+        try ensureDocumentSkeleton(&self.doc, &self.builder);
+        self.pending.deinit(self.backing_allocator);
+        self.pending = .empty;
+        self.finished = true;
+        return self.doc;
+    }
+};

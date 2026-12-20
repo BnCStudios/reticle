@@ -1,15 +1,24 @@
 //! Pure-Zig 0.17.1 real-web HTML5 tokenizer, entity decoder, bounded tree
-//! builder, foreign content tables, and resource/form/accessibility extractor.
+//! builder, fragment parser, Declarative Shadow DOM, streaming parser,
+//! HTML5 serializer, foreign content tables, and resource/form/accessibility
+//! extractor.
+
+const std = @import("std");
 
 pub const entities = @import("entities.zig");
 pub const foreign = @import("foreign.zig");
 pub const tokenizer = @import("tokenizer.zig");
 pub const tree = @import("tree.zig");
+pub const serialize = @import("serialize.zig");
 pub const extract = @import("extract.zig");
 
 pub const Limits = tree.Limits;
 pub const Document = tree.Document;
 pub const Namespace = foreign.Namespace;
+pub const FragmentContext = tree.FragmentContext;
+pub const ShadowRootMode = tree.ShadowRootMode;
+pub const StreamParser = tree.StreamParser;
+pub const SerializeOptions = serialize.SerializeOptions;
 pub const PageInfo = extract.PageInfo;
 
 pub const ParseResult = struct {
@@ -22,11 +31,38 @@ pub const ParseResult = struct {
     }
 };
 
-pub fn parse(allocator: @import("std").mem.Allocator, html: []const u8, limits: Limits) tree.Error!Document {
+pub fn parse(allocator: std.mem.Allocator, html: []const u8, limits: Limits) tree.Error!Document {
     return tree.parse(allocator, html, limits);
 }
 
-pub fn parseAndExtract(allocator: @import("std").mem.Allocator, html: []const u8, limits: Limits) !ParseResult {
+pub fn parseFragment(
+    allocator: std.mem.Allocator,
+    html: []const u8,
+    context: FragmentContext,
+    limits: Limits,
+) tree.Error!Document {
+    return tree.parseFragment(allocator, html, context, limits);
+}
+
+pub fn serializeHtml(
+    allocator: std.mem.Allocator,
+    doc: *const Document,
+    node_id: tree.NodeId,
+    opts: SerializeOptions,
+) serialize.Error![]u8 {
+    return serialize.serializeHtml(allocator, doc, node_id, opts);
+}
+
+pub fn serializeInnerHtml(
+    allocator: std.mem.Allocator,
+    doc: *const Document,
+    node_id: tree.NodeId,
+    opts: SerializeOptions,
+) serialize.Error![]u8 {
+    return serialize.serializeInnerHtml(allocator, doc, node_id, opts);
+}
+
+pub fn parseAndExtract(allocator: std.mem.Allocator, html: []const u8, limits: Limits) !ParseResult {
     var doc = try tree.parse(allocator, html, limits);
     errdefer doc.deinit();
     const page = try extract.extract(allocator, &doc);
@@ -38,5 +74,6 @@ test {
     _ = foreign;
     _ = tokenizer;
     _ = tree;
+    _ = serialize;
     _ = extract;
 }

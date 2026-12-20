@@ -51,13 +51,21 @@ pub const ContentMode = enum {
     data,
     rawtext,
     rcdata,
+    plaintext,
 };
 
 pub fn isRawtextTag(tag: []const u8) bool {
     return std.mem.eql(u8, tag, "script") or
         std.mem.eql(u8, tag, "style") or
         std.mem.eql(u8, tag, "noscript") or
-        std.mem.eql(u8, tag, "xmp");
+        std.mem.eql(u8, tag, "xmp") or
+        std.mem.eql(u8, tag, "iframe") or
+        std.mem.eql(u8, tag, "noembed") or
+        std.mem.eql(u8, tag, "noframes");
+}
+
+pub fn isPlaintextTag(tag: []const u8) bool {
+    return std.mem.eql(u8, tag, "plaintext");
 }
 
 pub fn isRcdataTag(tag: []const u8) bool {
@@ -151,6 +159,7 @@ pub const Tokenizer = struct {
         switch (self.content_mode) {
             .rawtext => return try self.nextSpecial(.rawtext),
             .rcdata => return try self.nextSpecial(.rcdata),
+            .plaintext => return try self.nextPlaintext(),
             .data => {},
         }
 
@@ -158,6 +167,161 @@ pub const Tokenizer = struct {
             return try self.parseMarkup();
         }
         return try self.parseDataText();
+    }
+
+    /// Return the next complete HTML5 token if enough bytes are buffered, or
+    /// `null` when `is_eof` is false and more input bytes are required to
+    /// produce the exact same token as single-shot tokenization.
+    pub fn nextStreaming(self: *Tokenizer, is_eof: bool) Error!?Token {
+        while (true) {
+            if (self.pos >= self.input.len) return if (is_eof) .eof else null;
+            if (self.content_mode == .data and
+                self.pos + 2 < self.input.len and
+                self.input[self.pos] == '<' and
+                self.input[self.pos + 1] == '/' and
+                self.input[self.pos + 2] == '>')
+            {
+                self.pos += 3;
+                continue;
+            }
+            if (!is_eof and !self.hasCompleteToken()) return null;
+            return try self.next();
+        }
+    }
+
+    fn hasCompleteToken(self: *const Tokenizer) bool {
+        if (self.pos >= self.input.len) return false;
+        switch (self.content_mode) {
+            .plaintext => return false,
+            .rawtext, .rcdata => {
+                const tag = self.special_tag;
+                if (tag.len == 0) return false;
+                if (self.matchSpecialEndTag(self.pos, tag) != null) return true;
+                var i = self.pos;
+                while (i < self.input.len) : (i += 1) {
+                    if (self.input[i] == '<' and self.matchSpecialEndTag(i, tag) != null) {
+                        return true;
+                    }
+                }
+                return false;
+            },
+            .data => {
+                if (self.input[self.pos] != '<') {
+                    return std.mem.indexOfScalarPos(u8, self.input, self.pos, '<') != null;
+                }
+                const lt = self.pos;
+                if (lt + 1 >= self.input.len) return false;
+                const next_ch = self.input[lt + 1];
+
+                if (next_ch == '!') {
+                    const rem = self.input[lt + 2 ..];
+                    if (rem.len == 0) return false;
+                    if (rem.len == 1 and rem[0] == '-') return false;
+                    if (std.mem.startsWith(u8, rem, "--")) {
+                        const body = rem[2..];
+                        if (body.len == 0) return false;
+                        if (body[0] == '>') return true;
+                        if (body.len == 1 and body[0] == '-') return false;
+                        if (body[0] == '-' and body[1] == '>') return true;
+                        var j: usize = 0;
+                        while (j < body.len) : (j += 1) {
+                            if (body[j] == '-' and j + 2 < body.len and body[j + 1] == '-' and body[j + 2] == '>') return true;
+                            if (body[j] == '-' and j + 3 < body.len and body[j + 1] == '-' and body[j + 2] == '!' and body[j + 3] == '>') return true;
+                        }
+                        return false;
+                    }
+                    if (rem.len < 7 and eqlIgnoreCaseAscii(rem, "doctype"[0..rem.len])) return false;
+                    if (rem.len >= 7 and eqlIgnoreCaseAscii(rem[0..7], "doctype")) {
+                        return std.mem.indexOfScalar(u8, rem[7..], '>') != null;
+                    }
+                    if (rem.len < 7 and std.mem.startsWith(u8, "[CDATA[", rem)) return false;
+                    if (std.mem.startsWith(u8, rem, "[CDATA[")) {
+                        return std.mem.indexOf(u8, rem[7..], "]]>") != null;
+                    }
+                    return std.mem.indexOfScalar(u8, rem, '>') != null;
+                }
+
+                if (next_ch == '?') {
+                    return std.mem.indexOfScalar(u8, self.input[lt + 2 ..], '>') != null;
+                }
+
+                if (next_ch == '/') {
+                    if (lt + 2 >= self.input.len) return false;
+                    if (self.input[lt + 2] == '>') return true;
+                    return std.mem.indexOfScalar(u8, self.input[lt + 2 ..], '>') != null;
+                }
+
+                if (isAsciiAlpha(next_ch)) {
+                    return self.hasCompleteStartTag(lt + 1);
+                }
+
+                // Lone '<' not starting markup is immediately complete.
+                return true;
+            },
+        }
+    }
+
+    fn hasCompleteStartTag(self: *const Tokenizer, name_start: usize) bool {
+        var i = name_start;
+        while (i < self.input.len and !isEndTagDelimiter(self.input[i])) : (i += 1) {}
+        if (i >= self.input.len) return false;
+
+        while (i < self.input.len) {
+            while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
+            if (i >= self.input.len) return false;
+
+            if (self.input[i] == '>') return true;
+            if (self.input[i] == '/') {
+                i += 1;
+                if (i >= self.input.len) return false;
+                if (self.input[i] == '>') return true;
+                continue;
+            }
+
+            const an_start = i;
+            if (self.input[i] == '=') i += 1;
+            while (i < self.input.len) : (i += 1) {
+                const c = self.input[i];
+                if (isWhitespace(c) or c == '/' or c == '>' or c == '=') break;
+            }
+            if (i >= self.input.len) return false;
+            if (i == an_start) {
+                i += 1;
+                continue;
+            }
+
+            while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
+            if (i >= self.input.len) return false;
+
+            if (self.input[i] == '=') {
+                i += 1;
+                while (i < self.input.len and isWhitespace(self.input[i])) : (i += 1) {}
+                if (i >= self.input.len) return false;
+                const qc = self.input[i];
+                if (qc == '"' or qc == '\'') {
+                    i += 1;
+                    while (i < self.input.len and self.input[i] != qc) : (i += 1) {}
+                    if (i >= self.input.len) return false;
+                    i += 1;
+                } else if (qc != '>') {
+                    while (i < self.input.len) : (i += 1) {
+                        const c = self.input[i];
+                        if (isWhitespace(c) or c == '>') break;
+                    }
+                    if (i >= self.input.len) return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    fn nextPlaintext(self: *Tokenizer) Error!Token {
+        const raw = self.input[self.pos..];
+        self.pos = self.input.len;
+        const out = try self.allocator.dupe(u8, raw);
+        errdefer self.allocator.free(out);
+        try self.countToken();
+        return .{ .text = out };
     }
 
     fn parseDataText(self: *Tokenizer) Error!Token {
@@ -211,7 +375,7 @@ pub const Tokenizer = struct {
         return .{ .text = out };
     }
 
-    fn matchSpecialEndTag(self: *Tokenizer, at: usize, tag: []const u8) ?usize {
+    fn matchSpecialEndTag(self: *const Tokenizer, at: usize, tag: []const u8) ?usize {
         if (tag.len == 0) return null;
         if (at + 2 + tag.len >= self.input.len) return null;
         if (self.input[at] != '<' or self.input[at + 1] != '/') return null;
