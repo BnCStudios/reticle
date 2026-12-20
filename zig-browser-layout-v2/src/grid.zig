@@ -1,6 +1,7 @@
 const std = @import("std");
 const box = @import("box.zig");
 const flow = @import("flow.zig");
+const table = @import("table.zig");
 
 const NodeId = box.NodeId;
 const LayoutTree = box.LayoutTree;
@@ -551,7 +552,7 @@ fn markOccupied(
     }
 }
 
-/// Basic CSS table layout for `table` -> `table_row` -> `table_cell` hierarchies.
+/// CSS table layout entry point (delegates to `table.layoutTable`).
 pub fn layoutTable(
     tree: *LayoutTree,
     table_id: NodeId,
@@ -562,95 +563,5 @@ pub fn layoutTable(
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!f32 {
-    const ts = tree.nodes.items[table_id].style;
-    const h_gap = box.sanitizeNonNeg(ts.column_gap);
-    const v_gap = box.sanitizeNonNeg(ts.row_gap);
-
-    var num_cols: usize = 0;
-    for (tree.nodes.items[table_id].children.items) |row_id| {
-        const rn = tree.nodes.items[row_id];
-        if (rn.style.display == .none) continue;
-        var row_cols: usize = 0;
-        for (rn.children.items) |cell_id| {
-            if (tree.nodes.items[cell_id].style.display == .none) continue;
-            row_cols += 1;
-        }
-        num_cols = @max(num_cols, row_cols);
-    }
-    if (num_cols == 0) return 0;
-    if (num_cols > box.max_grid_tracks) return error.TooManyTracks;
-
-    const col_widths = try tree.allocator.alloc(f32, num_cols);
-    defer tree.allocator.free(col_widths);
-    @memset(col_widths, 0);
-
-    // Gather explicit widths if present.
-    var fixed_sum: f32 = 0;
-    var flex_cols: usize = 0;
-    for (tree.nodes.items[table_id].children.items) |row_id| {
-        const rn = tree.nodes.items[row_id];
-        if (rn.style.display == .none) continue;
-        var ci: usize = 0;
-        for (rn.children.items) |cell_id| {
-            const cn = tree.nodes.items[cell_id];
-            if (cn.style.display == .none) continue;
-            if (cn.style.width.resolve(content_w)) |cw| {
-                col_widths[ci] = @max(col_widths[ci], cw);
-            }
-            ci += 1;
-        }
-    }
-
-    for (0..num_cols) |c| {
-        if (col_widths[c] > 0) {
-            fixed_sum += col_widths[c];
-        } else {
-            flex_cols += 1;
-        }
-    }
-    const gaps_total = if (num_cols > 1) h_gap * @as(f32, @floatFromInt(num_cols - 1)) else 0;
-    const rem_w = @max(0.0, content_w - gaps_total - fixed_sum);
-    if (flex_cols > 0) {
-        const share = rem_w / @as(f32, @floatFromInt(flex_cols));
-        for (0..num_cols) |c| {
-            if (col_widths[c] == 0) col_widths[c] = share;
-        }
-    }
-
-    var cursor_y: f32 = 0;
-    for (tree.nodes.items[table_id].children.items, 0..) |row_id, ri| {
-        const rn = tree.nodes.items[row_id];
-        if (rn.style.display == .none) continue;
-        if (ri > 0 and cursor_y > 0) cursor_y += v_gap;
-
-        var row_h: f32 = 0;
-        var cursor_x: f32 = 0;
-        var ci: usize = 0;
-        for (rn.children.items) |cell_id| {
-            if (tree.nodes.items[cell_id].style.display == .none) continue;
-            const cw = col_widths[ci];
-            try flow.layoutNode(tree, cell_id, content_x + cursor_x, content_y + cursor_y, cw, containing_h, measurer, depth + 1);
-            const s = tree.nodes.items[cell_id].style;
-            const inner_cw = @max(0.0, cw - s.padding.horiz() - s.border.horiz());
-            const cc = tree.nodes.items[cell_id].geom.content;
-            tree.syncBoxes(cell_id, .{ .x = cc.x, .y = cc.y, .w = inner_cw, .h = cc.h });
-            row_h = @max(row_h, tree.nodes.items[cell_id].geom.border.h);
-            cursor_x += cw + h_gap;
-            ci += 1;
-        }
-
-        // Equalize all cells in the row to the tallest cell's border height.
-        for (rn.children.items) |cell_id| {
-            if (tree.nodes.items[cell_id].style.display == .none) continue;
-            const s = tree.nodes.items[cell_id].style;
-            const cc = tree.nodes.items[cell_id].geom.content;
-            const inner_h = @max(0.0, row_h - s.padding.vert() - s.border.vert());
-            tree.syncBoxes(cell_id, .{ .x = cc.x, .y = cc.y, .w = cc.w, .h = inner_h });
-        }
-
-        tree.syncBoxes(row_id, .{ .x = content_x, .y = content_y + cursor_y, .w = content_w, .h = row_h });
-        cursor_y += row_h;
-    }
-
-    return cursor_y;
+    return table.layoutTable(tree, table_id, content_x, content_y, content_w, containing_h, measurer, depth);
 }

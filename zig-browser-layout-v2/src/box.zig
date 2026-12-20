@@ -5,6 +5,10 @@ pub const max_children_per_node: usize = 4096;
 pub const max_depth: usize = 128;
 pub const max_grid_tracks: usize = 64;
 pub const max_grid_cells: usize = 4096;
+pub const max_table_cols: usize = 64;
+pub const max_table_rows: usize = 2048;
+pub const max_floats_per_bfc: usize = 256;
+pub const max_inline_items: usize = 16384;
 pub const max_line_runs: usize = 65536;
 pub const max_display_commands: usize = 65536;
 pub const unbounded_clip_min: f32 = -1.0e6;
@@ -164,8 +168,57 @@ pub const Display = enum {
     flex,
     grid,
     table,
+    table_row_group,
+    table_header_group,
+    table_footer_group,
     table_row,
     table_cell,
+    table_caption,
+};
+
+pub const TableLayout = enum {
+    auto,
+    fixed,
+};
+
+pub const BorderCollapse = enum {
+    separate,
+    collapse,
+};
+
+pub const CaptionSide = enum {
+    top,
+    bottom,
+};
+
+pub const Float = enum {
+    none,
+    left,
+    right,
+};
+
+pub const Clear = enum {
+    none,
+    left,
+    right,
+    both,
+};
+
+pub const WhiteSpace = enum {
+    normal,
+    nowrap,
+    pre,
+    pre_wrap,
+};
+
+pub const WordBreak = enum {
+    normal,
+    break_all,
+};
+
+pub const OverflowWrap = enum {
+    normal,
+    break_word,
 };
 
 pub const BoxSizing = enum {
@@ -305,6 +358,13 @@ pub const LayoutStyle = struct {
     text_align: TextAlign = .left,
     vertical_align: VerticalAlign = .baseline,
 
+    white_space: WhiteSpace = .normal,
+    word_break: WordBreak = .normal,
+    overflow_wrap: OverflowWrap = .normal,
+
+    float: Float = .none,
+    clear: Clear = .none,
+
     background_color: Color = Color.transparent,
     border_color: Color = Color.transparent,
     color: Color = Color.black,
@@ -321,6 +381,14 @@ pub const LayoutStyle = struct {
 
     row_gap: f32 = 0.0,
     column_gap: f32 = 0.0,
+
+    table_layout: TableLayout = .auto,
+    border_collapse: BorderCollapse = .separate,
+    border_spacing_x: f32 = 0.0,
+    border_spacing_y: f32 = 0.0,
+    caption_side: CaptionSide = .top,
+    colspan: u16 = 1,
+    rowspan: u16 = 1,
 
     grid_template_columns: []const TrackSize = &.{},
     grid_template_rows: []const TrackSize = &.{},
@@ -345,9 +413,10 @@ pub const LayoutStyle = struct {
     pub fn establishesBfc(self: LayoutStyle, is_root: bool) bool {
         if (is_root) return true;
         if (self.position == .absolute or self.position == .fixed) return true;
+        if (self.float != .none) return true;
         if (self.overflow_x.clips() or self.overflow_y.clips()) return true;
         return switch (self.display) {
-            .inline_block, .flex, .grid, .table, .table_cell => true,
+            .inline_block, .flex, .grid, .table, .table_cell, .table_caption => true,
             else => false,
         };
     }
