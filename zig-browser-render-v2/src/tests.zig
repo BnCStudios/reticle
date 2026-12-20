@@ -896,3 +896,617 @@ test "Track AE combined effects determinism, extreme/malformed resilience, and F
     }
     try std.testing.expect(fail_idx < 260);
 }
+
+fn sha256Pixels(pixels: []const u8) [32]u8 {
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(pixels, &digest, .{});
+    return digest;
+}
+
+fn makeChecker2x2Png(allocator: std.mem.Allocator) ![]u8 {
+    // 2x2 RGBA: TL=red, TR=green, BL=blue, BR=white
+    const rgba = [_]u8{
+        255, 0, 0,   255, 0,   255, 0,   255,
+        0,   0, 255, 255, 255, 255, 255, 255,
+    };
+    return render.encodePng(allocator, 2, 2, &rgba);
+}
+
+fn makeWide4x2Png(allocator: std.mem.Allocator) ![]u8 {
+    // 4x2 RGBA: left half pure red, right half pure blue.
+    var rgba: [4 * 2 * 4]u8 = undefined;
+    var y: usize = 0;
+    while (y < 2) : (y += 1) {
+        var x: usize = 0;
+        while (x < 4) : (x += 1) {
+            const off = (y * 4 + x) * 4;
+            if (x < 2) {
+                rgba[off] = 255;
+                rgba[off + 1] = 0;
+                rgba[off + 2] = 0;
+                rgba[off + 3] = 255;
+            } else {
+                rgba[off] = 0;
+                rgba[off + 1] = 0;
+                rgba[off + 2] = 255;
+                rgba[off + 3] = 255;
+            }
+        }
+    }
+    return render.encodePng(allocator, 4, 2, &rgba);
+}
+
+test "Track AQ: 2D affine CSS transforms (translate, scale, rotate, skew, matrix, origin) and clipped rasterization" {
+    const allocator = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; position: relative; }
+        \\  #tr { position: absolute; left: 10px; top: 10px; width: 20px; height: 20px; background-color: #ff0000; transform: translate(30px, 20px); }
+        \\  #sc { position: absolute; left: 10px; top: 60px; width: 20px; height: 20px; background-color: #00ff00; transform-origin: 0 0; transform: scale(2, 1.5); }
+        \\  #rot { position: absolute; left: 100px; top: 20px; width: 40px; height: 10px; background-color: #0000ff; transform-origin: 0 0; transform: rotate(90deg); }
+        \\  #mat { position: absolute; left: 120px; top: 10px; width: 16px; height: 16px; background-color: #ff00ff; transform-origin: 0 0; transform: matrix(1, 0, 0, 1, 10, 50); }
+        \\  #skew { position: absolute; left: 160px; top: 20px; width: 20px; height: 20px; background-color: #00ffff; transform-origin: 0 0; transform: skewX(45deg); }
+        \\  #clipbox { position: absolute; left: 10px; top: 110px; width: 30px; height: 30px; overflow: hidden; background-color: #eeeeee; }
+        \\  #clipchild { width: 40px; height: 40px; background-color: #112233; transform: translate(15px, 15px); }
+        \\  #zero { position: absolute; left: 60px; top: 110px; width: 30px; height: 30px; background-color: #ff8800; transform: scale(0); }
+        \\</style></head><body>
+        \\  <div id="tr"></div>
+        \\  <div id="sc"></div>
+        \\  <div id="rot"></div>
+        \\  <div id="mat"></div>
+        \\  <div id="skew"></div>
+        \\  <div id="clipbox"><div id="clipchild"></div></div>
+        \\  <div id="zero"></div>
+        \\</body></html>
+    ;
+
+    var rendered = try render.renderPage(allocator, html, .{ .viewport_width = 220, .viewport_height = 160 });
+    defer rendered.deinit();
+
+    // 1. translate(30px, 20px): original (15,15) stays white; shifted (45,35) is red.
+    try std.testing.expectEqual(@as(u8, 255), rendered.framebuffer.getPixel(15, 15).g);
+    const p_tr = rendered.framebuffer.getPixel(45, 35);
+    try std.testing.expectEqual(@as(u8, 255), p_tr.r);
+    try std.testing.expectEqual(@as(u8, 0), p_tr.g);
+
+    // 2. scale(2, 1.5) around top-left (10,60): spans x=[10..50], y=[60..90].
+    const p_sc = rendered.framebuffer.getPixel(45, 85);
+    try std.testing.expectEqual(@as(u8, 255), p_sc.g);
+    try std.testing.expectEqual(@as(u8, 0), p_sc.r);
+
+    // 3. rotate(90deg) around top-left (100,20): 40x10 horizontal bar rotates clockwise into x=[90..100], y=[20..60].
+    const p_rot = rendered.framebuffer.getPixel(95, 50);
+    try std.testing.expectEqual(@as(u8, 255), p_rot.b);
+    try std.testing.expectEqual(@as(u8, 0), p_rot.r);
+    // Unrotated right end (130, 25) stays white.
+    try std.testing.expectEqual(@as(u8, 255), rendered.framebuffer.getPixel(130, 25).r);
+
+    // 4. matrix(1, 0, 0, 1, 10, 50): shifts (120,10) -> (130,60).
+    const p_mat = rendered.framebuffer.getPixel(138, 68);
+    try std.testing.expectEqual(@as(u8, 255), p_mat.r);
+    try std.testing.expectEqual(@as(u8, 0), p_mat.g);
+    try std.testing.expectEqual(@as(u8, 255), p_mat.b);
+
+    // 5. skewX(45deg) around (160,20): at y=35 (dy=15), x shifts by +15 -> covers [175..195].
+    const p_sk = rendered.framebuffer.getPixel(188, 35);
+    try std.testing.expectEqual(@as(u8, 0), p_sk.r);
+    try std.testing.expectEqual(@as(u8, 255), p_sk.g);
+    try std.testing.expectEqual(@as(u8, 255), p_sk.b);
+
+    // 6. Clipped transformed child: inside clipbox (30,130) is #112233; outside clipbox (45,145) stays white.
+    const p_clip_in = rendered.framebuffer.getPixel(30, 130);
+    try std.testing.expectEqual(@as(u8, 0x11), p_clip_in.r);
+    try std.testing.expectEqual(@as(u8, 0x33), p_clip_in.b);
+    const p_clip_out = rendered.framebuffer.getPixel(45, 145);
+    try std.testing.expectEqual(@as(u8, 255), p_clip_out.r);
+
+    // 7. Singular scale(0) must paint nothing safely.
+    const p_zero = rendered.framebuffer.getPixel(75, 125);
+    try std.testing.expectEqual(@as(u8, 255), p_zero.r);
+    try std.testing.expectEqual(@as(u8, 255), p_zero.g);
+    try std.testing.expectEqual(@as(u8, 255), p_zero.b);
+}
+
+test "Track AQ: exact inverse-matrix hit-testing across translate, rotate, scale, nested transforms, rotated clip, and singular matrix" {
+    const allocator = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; position: relative; }
+        \\  #btn-tr { position: absolute; left: 10px; top: 10px; width: 20px; height: 20px; background-color: #ff0000; transform: translate(40px, 0px); }
+        \\  #btn-rot { position: absolute; left: 100px; top: 20px; width: 40px; height: 10px; background-color: #0000ff; transform-origin: 0 0; transform: rotate(90deg); }
+        \\  #outer { position: absolute; left: 20px; top: 80px; width: 40px; height: 40px; overflow: hidden; transform-origin: 0 0; transform: translate(20px, 10px) scale(2); background-color: #cccccc; }
+        \\  #inner { display: block; width: 30px; height: 30px; background-color: #00aa00; transform: translate(15px, 15px); }
+        \\  #singular { position: absolute; left: 160px; top: 80px; width: 30px; height: 30px; background-color: #aa00aa; transform: scale(0); }
+        \\</style></head><body>
+        \\  <a id="btn-tr" href="https://example.test/tr"></a>
+        \\  <a id="btn-rot" href="https://example.test/rot"></a>
+        \\  <div id="outer"><a id="inner" href="https://example.test/nested"></a></div>
+        \\  <a id="singular" href="https://example.test/never"></a>
+        \\</body></html>
+    ;
+
+    var page = try render.buildPage(allocator, html, .{ .viewport_width = 240, .viewport_height = 200 });
+    defer page.deinit();
+
+    // Translated button: original (15,15) misses btn-tr (hits body); translated (60,20) hits btn-tr with exact local coords (10,10).
+    const h_orig = render.hitTestPage(&page, 15.0, 15.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("body", h_orig.tag);
+
+    const h_tr = render.hitTestPage(&page, 60.0, 20.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("btn-tr", h_tr.id.?);
+    try std.testing.expectEqualStrings("https://example.test/tr", h_tr.href.?);
+    try std.testing.expectApproxEqAbs(@as(f32, 10.0), h_tr.local_x, 0.01);
+    try std.testing.expectApproxEqAbs(@as(f32, 10.0), h_tr.local_y, 0.01);
+
+    // Rotated 90deg button around (100,20): viewport (95, 50) maps to local (30, 5).
+    const h_rot = render.hitTestPage(&page, 95.0, 50.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("btn-rot", h_rot.id.?);
+    try std.testing.expectApproxEqAbs(@as(f32, 30.0), h_rot.local_x, 0.05);
+    try std.testing.expectApproxEqAbs(@as(f32, 5.0), h_rot.local_y, 0.05);
+
+    // Nested translate + scale + overflow:hidden clip:
+    // outer origin at (20,80), translated by (20,10) -> (40,90), scaled 2x -> occupies [40..120, 90..170].
+    // inner shifted by (15,15) in outer's local space -> occupies [70..130, 120..180], clipped to [70..120, 120..170].
+    const h_nested_in = render.hitTestPage(&page, 90.0, 140.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("inner", h_nested_in.id.?);
+    try std.testing.expectEqualStrings("https://example.test/nested", h_nested_in.href.?);
+    // Clipped outside outer at (125, 140) must NOT hit inner.
+    const h_nested_out = render.hitTestPage(&page, 125.0, 140.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("body", h_nested_out.tag);
+
+    // Singular scale(0) must never be hit.
+    const h_sing = render.hitTestPage(&page, 175.0, 95.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("body", h_sing.tag);
+}
+
+test "Track AQ: stacking contexts, 7-phase z-index paint order, isolation trapping, and hit-test paint order" {
+    const allocator = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; position: relative; }
+        \\  /* Overlap region 1: (10..50, 10..50) - negative z-index behind normal block, positive z-index on top */
+        \\  #neg { position: absolute; left: 10px; top: 10px; width: 40px; height: 40px; background-color: #ff0000; z-index: -1; }
+        \\  #pos { position: absolute; left: 20px; top: 20px; width: 20px; height: 20px; background-color: #0000ff; z-index: 5; }
+        \\  #blk { margin-left: 15px; margin-top: 15px; width: 30px; height: 30px; background-color: #00ff00; }
+        \\  /* Overlap region 2: (80..120, 10..50) - isolation: isolate traps child z-index: 999 beneath sibling z-index: 2 */
+        \\  #iso-parent { position: absolute; left: 80px; top: 10px; width: 40px; height: 40px; isolation: isolate; z-index: 1; }
+        \\  #trapped { position: absolute; left: 0px; top: 0px; width: 40px; height: 40px; background-color: #ff0000; z-index: 999; }
+        \\  #sibling-top { position: absolute; left: 80px; top: 10px; width: 40px; height: 40px; background-color: #0000ff; z-index: 2; }
+        \\</style></head><body>
+        \\  <div id="pos"></div>
+        \\  <div id="blk"></div>
+        \\  <div id="neg"></div>
+        \\  <div id="iso-parent"><div id="trapped"></div></div>
+        \\  <div id="sibling-top"></div>
+        \\</body></html>
+    ;
+
+    var rendered = try render.renderPage(allocator, html, .{ .viewport_width = 160, .viewport_height = 80 });
+    defer rendered.deinit();
+
+    // At (12, 12): only #neg (red) is present (above body background, below #blk).
+    const p_neg = rendered.framebuffer.getPixel(12, 12);
+    try std.testing.expectEqual(@as(u8, 255), p_neg.r);
+    try std.testing.expectEqual(@as(u8, 0), p_neg.g);
+
+    // At (17, 17): #blk (green) paints above #neg (red) even though #neg appears later in DOM.
+    const p_blk = rendered.framebuffer.getPixel(17, 17);
+    try std.testing.expectEqual(@as(u8, 0), p_blk.r);
+    try std.testing.expectEqual(@as(u8, 255), p_blk.g);
+
+    // At (25, 25): #pos (blue, z-index 5) paints above #blk (green) even though #pos appears earlier in DOM.
+    const p_pos = rendered.framebuffer.getPixel(25, 25);
+    try std.testing.expectEqual(@as(u8, 0), p_pos.g);
+    try std.testing.expectEqual(@as(u8, 255), p_pos.b);
+
+    // Hit-test at (25, 25) must return #pos (topmost painted), and at (17, 17) must return #blk.
+    const h_pos = render.hitTestPage(&rendered.page, 25.0, 25.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("pos", h_pos.id.?);
+    const h_blk = render.hitTestPage(&rendered.page, 17.0, 17.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("blk", h_blk.id.?);
+
+    // Isolation trapping: #sibling-top (blue, z=2) must paint over #trapped (red, z=999 inside z=1 isolated context).
+    const p_iso = rendered.framebuffer.getPixel(100, 30);
+    try std.testing.expectEqual(@as(u8, 0), p_iso.r);
+    try std.testing.expectEqual(@as(u8, 255), p_iso.b);
+    const h_iso = render.hitTestPage(&rendered.page, 100.0, 30.0) orelse return error.TestUnexpectedResult;
+    try std.testing.expectEqualStrings("sibling-top", h_iso.id.?);
+}
+
+test "Track AQ: mix-blend-mode (multiply, screen, overlay, darken, lighten) and isolation: isolate" {
+    const allocator = std.testing.allocator;
+
+    // Backdrop: #80c040 (R=128, G=192, B=64). Source: #8040c0 (R=128, G=64, B=192).
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #80c040; position: relative; }
+        \\  .b { position: absolute; top: 10px; width: 20px; height: 20px; background-color: #8040c0; }
+        \\  #mul { left: 10px; mix-blend-mode: multiply; }
+        \\  #scr { left: 40px; mix-blend-mode: screen; }
+        \\  #ovl { left: 70px; mix-blend-mode: overlay; }
+        \\  #drk { left: 100px; mix-blend-mode: darken; }
+        \\  #lgt { left: 130px; mix-blend-mode: lighten; }
+        \\  #iso { position: absolute; left: 160px; top: 10px; width: 20px; height: 20px; isolation: isolate; }
+        \\  #iso-child { width: 20px; height: 20px; background-color: #8040c0; mix-blend-mode: multiply; }
+        \\</style></head><body>
+        \\  <div id="mul" class="b"></div>
+        \\  <div id="scr" class="b"></div>
+        \\  <div id="ovl" class="b"></div>
+        \\  <div id="drk" class="b"></div>
+        \\  <div id="lgt" class="b"></div>
+        \\  <div id="iso"><div id="iso-child"></div></div>
+        \\</body></html>
+    ;
+
+    var rendered = try render.renderPage(allocator, html, .{ .viewport_width = 200, .viewport_height = 40 });
+    defer rendered.deinit();
+
+    // multiply: R=128*128/255≈64, G=192*64/255≈48, B=64*192/255≈48
+    const p_mul = rendered.framebuffer.getPixel(20, 20);
+    try std.testing.expect(@abs(@as(i32, p_mul.r) - 64) <= 2);
+    try std.testing.expect(@abs(@as(i32, p_mul.g) - 48) <= 2);
+    try std.testing.expect(@abs(@as(i32, p_mul.b) - 48) <= 2);
+
+    // screen: R=128+128-64=192, G=192+64-48=208, B=64+192-48=208
+    const p_scr = rendered.framebuffer.getPixel(50, 20);
+    try std.testing.expect(@abs(@as(i32, p_scr.r) - 192) <= 2);
+    try std.testing.expect(@abs(@as(i32, p_scr.g) - 208) <= 2);
+    try std.testing.expect(@abs(@as(i32, p_scr.b) - 208) <= 2);
+
+    // overlay: R(cb≈0.5,cs≈0.5)≈128, G(cb=0.753>0.5)≈161, B(cb=0.251<=0.5)≈96
+    const p_ovl = rendered.framebuffer.getPixel(80, 20);
+    try std.testing.expect(@abs(@as(i32, p_ovl.r) - 128) <= 3);
+    try std.testing.expect(@abs(@as(i32, p_ovl.g) - 161) <= 3);
+    try std.testing.expect(@abs(@as(i32, p_ovl.b) - 96) <= 3);
+
+    // darken: min(128,128)=128, min(192,64)=64, min(64,192)=64
+    const p_drk = rendered.framebuffer.getPixel(110, 20);
+    try std.testing.expectEqual(@as(u8, 128), p_drk.r);
+    try std.testing.expectEqual(@as(u8, 64), p_drk.g);
+    try std.testing.expectEqual(@as(u8, 64), p_drk.b);
+
+    // lighten: max(128,128)=128, max(192,64)=192, max(64,192)=192
+    const p_lgt = rendered.framebuffer.getPixel(140, 20);
+    try std.testing.expectEqual(@as(u8, 128), p_lgt.r);
+    try std.testing.expectEqual(@as(u8, 192), p_lgt.g);
+    try std.testing.expectEqual(@as(u8, 192), p_lgt.b);
+
+    // isolation: isolate prevents #iso-child from blending with body backdrop (#80c040); it stays #8040c0.
+    const p_iso = rendered.framebuffer.getPixel(170, 20);
+    try std.testing.expectEqual(@as(u8, 0x80), p_iso.r);
+    try std.testing.expectEqual(@as(u8, 0x40), p_iso.g);
+    try std.testing.expectEqual(@as(u8, 0xc0), p_iso.b);
+}
+
+test "Track AQ: CSS filters (blur, brightness, contrast, grayscale, opacity, drop-shadow)" {
+    const allocator = std.testing.allocator;
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; position: relative; }
+        \\  #gray { position: absolute; left: 10px; top: 10px; width: 20px; height: 20px; background-color: #ff0000; filter: grayscale(1); }
+        \\  #bright { position: absolute; left: 40px; top: 10px; width: 20px; height: 20px; background-color: #646464; filter: brightness(2); }
+        \\  #contr { position: absolute; left: 70px; top: 10px; width: 20px; height: 20px; background-color: #c04080; filter: contrast(0); }
+        \\  #fop { position: absolute; left: 100px; top: 10px; width: 20px; height: 20px; background-color: #000000; filter: opacity(50%); }
+        \\  #fblur { position: absolute; left: 135px; top: 15px; width: 20px; height: 20px; background-color: #000000; filter: blur(3px); }
+        \\  #fdrop { position: absolute; left: 175px; top: 10px; width: 20px; height: 20px; background-color: #0000ff; filter: drop-shadow(6px 6px 0px #ff0000); }
+        \\</style></head><body>
+        \\  <div id="gray"></div>
+        \\  <div id="bright"></div>
+        \\  <div id="contr"></div>
+        \\  <div id="fop"></div>
+        \\  <div id="fblur"></div>
+        \\  <div id="fdrop"></div>
+        \\</body></html>
+    ;
+
+    var rendered = try render.renderPage(allocator, html, .{ .viewport_width = 220, .viewport_height = 60 });
+    defer rendered.deinit();
+
+    // grayscale(1) on pure red #ff0000 -> equal R=G=B (Rec.709 ~54).
+    const p_gray = rendered.framebuffer.getPixel(20, 20);
+    try std.testing.expectEqual(p_gray.r, p_gray.g);
+    try std.testing.expectEqual(p_gray.g, p_gray.b);
+    try std.testing.expect(p_gray.r > 40 and p_gray.r < 75);
+
+    // brightness(2) on #646464 (100) -> ~200.
+    const p_br = rendered.framebuffer.getPixel(50, 20);
+    try std.testing.expect(@abs(@as(i32, p_br.r) - 200) <= 3);
+
+    // contrast(0) collapses any color to mid-gray ~128.
+    const p_ct = rendered.framebuffer.getPixel(80, 20);
+    try std.testing.expect(@abs(@as(i32, p_ct.r) - 128) <= 2);
+    try std.testing.expect(@abs(@as(i32, p_ct.g) - 128) <= 2);
+    try std.testing.expect(@abs(@as(i32, p_ct.b) - 128) <= 2);
+
+    // opacity(50%) black over white -> ~128 gray.
+    const p_op = rendered.framebuffer.getPixel(110, 20);
+    try std.testing.expect(@abs(@as(i32, p_op.r) - 128) <= 3);
+
+    // blur(3px) softens edge beyond box right border (x=156, y=25 is non-white gray).
+    const p_bl_out = rendered.framebuffer.getPixel(156, 25);
+    try std.testing.expect(p_bl_out.r < 245 and p_bl_out.r > 50);
+
+    // drop-shadow(6px 6px 0px #ff0000): box at (175..195, 10..30) is blue; shadow at (198, 33) is red.
+    const p_ds_box = rendered.framebuffer.getPixel(185, 20);
+    try std.testing.expectEqual(@as(u8, 255), p_ds_box.b);
+    const p_ds_sh = rendered.framebuffer.getPixel(198, 33);
+    try std.testing.expectEqual(@as(u8, 255), p_ds_sh.r);
+    try std.testing.expectEqual(@as(u8, 0), p_ds_sh.b);
+}
+
+test "Track AQ: image resampling (nearest vs bilinear), object-fit, object-position, and rounded-corner image clipping" {
+    const allocator = std.testing.allocator;
+    const checker_png = try makeChecker2x2Png(allocator);
+    defer allocator.free(checker_png);
+    const wide_png = try makeWide4x2Png(allocator);
+    defer allocator.free(wide_png);
+
+    const html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; position: relative; }
+        \\  #near { position: absolute; left: 10px; top: 10px; width: 40px; height: 40px; image-rendering: pixelated; }
+        \\  #bilerp { position: absolute; left: 60px; top: 10px; width: 40px; height: 40px; image-rendering: auto; }
+        \\  #contain { position: absolute; left: 110px; top: 10px; width: 40px; height: 40px; object-fit: contain; object-position: center; background-color: #dddddd; }
+        \\  #cover { position: absolute; left: 160px; top: 10px; width: 20px; height: 40px; object-fit: cover; object-position: left center; }
+        \\  #roundimg { position: absolute; left: 10px; top: 60px; width: 40px; height: 40px; border-radius: 20px; image-rendering: pixelated; }
+        \\</style></head><body>
+        \\  <img id="near" src="checker.png" />
+        \\  <img id="bilerp" src="checker.png" />
+        \\  <img id="contain" src="wide.png" />
+        \\  <img id="cover" src="wide.png" />
+        \\  <img id="roundimg" src="checker.png" />
+        \\</body></html>
+    ;
+
+    const resources = [_]render.ResourceEntry{
+        .{ .url = "checker.png", .bytes = checker_png },
+        .{ .url = "wide.png", .bytes = wide_png },
+    };
+
+    var rendered = try render.renderPage(allocator, html, .{
+        .viewport_width = 200,
+        .viewport_height = 120,
+        .resources = &resources,
+    });
+    defer rendered.deinit();
+
+    // Nearest (pixelated): pixel right next to center seam (29, 20) is pure red (255,0,0), no blending.
+    const p_near = rendered.framebuffer.getPixel(29, 20);
+    try std.testing.expectEqual(@as(u8, 255), p_near.r);
+    try std.testing.expectEqual(@as(u8, 0), p_near.g);
+
+    // Bilinear (auto): pixel right next to center seam (79, 20) blends red & green -> both R and G > 80.
+    const p_bi = rendered.framebuffer.getPixel(79, 20);
+    try std.testing.expect(p_bi.r > 80 and p_bi.g > 80);
+
+    // object-fit: contain on 4x2 image in 40x40 box -> centered 40x20 band (y=20..40); top letterbox (130, 12) stays #dddddd.
+    const p_lb = rendered.framebuffer.getPixel(130, 12);
+    try std.testing.expectEqual(@as(u8, 0xdd), p_lb.r);
+    const p_in = rendered.framebuffer.getPixel(120, 30);
+    try std.testing.expectEqual(@as(u8, 255), p_in.r);
+
+    // object-fit: cover with object-position: left center on 4x2 in 20x40 -> scaled to 80x40 aligned left -> visible [0..20] is all red!
+    const p_cov = rendered.framebuffer.getPixel(175, 30);
+    try std.testing.expectEqual(@as(u8, 255), p_cov.r);
+    try std.testing.expectEqual(@as(u8, 0), p_cov.b);
+
+    // Rounded-corner image clipping: top-left corner (11, 61) outside circle radius 20 stays white; center-left (20, 70) is red.
+    const p_rc_out = rendered.framebuffer.getPixel(11, 61);
+    try std.testing.expectEqual(@as(u8, 255), p_rc_out.r);
+    try std.testing.expectEqual(@as(u8, 255), p_rc_out.g);
+    const p_rc_in = rendered.framebuffer.getPixel(20, 70);
+    try std.testing.expectEqual(@as(u8, 255), p_rc_in.r);
+    try std.testing.expectEqual(@as(u8, 0), p_rc_in.g);
+}
+
+test "Track AQ: CSS background-image (url + data: URI, repeat, size, position, rounded clip)" {
+    const allocator = std.testing.allocator;
+    const checker_png = try makeChecker2x2Png(allocator);
+    defer allocator.free(checker_png);
+
+    // Build data:image/png;base64,... URI for checker_png.
+    const b64_len = std.base64.standard.Encoder.calcSize(checker_png.len);
+    const b64 = try allocator.alloc(u8, b64_len);
+    defer allocator.free(b64);
+    _ = std.base64.standard.Encoder.encode(b64, checker_png);
+
+    const html = try std.fmt.allocPrint(allocator,
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body {{ margin: 0; background-color: #ffffff; position: relative; }}
+        \\  #tiled {{
+        \\    position: absolute; left: 10px; top: 10px; width: 40px; height: 40px;
+        \\    background-image: url("checker.png");
+        \\    background-size: 20px 20px;
+        \\    background-repeat: repeat;
+        \\    image-rendering: pixelated;
+        \\  }}
+        \\  #norep {{
+        \\    position: absolute; left: 60px; top: 10px; width: 40px; height: 40px;
+        \\    background-color: #cccccc;
+        \\    background-image: url("data:image/png;base64,{s}");
+        \\    background-size: 20px 20px;
+        \\    background-repeat: no-repeat;
+        \\    background-position: right bottom;
+        \\    image-rendering: pixelated;
+        \\  }}
+        \\</style></head><body>
+        \\  <div id="tiled"></div>
+        \\  <div id="norep"></div>
+        \\</body></html>
+    , .{b64});
+    defer allocator.free(html);
+
+    const resources = [_]render.ResourceEntry{
+        .{ .url = "checker.png", .bytes = checker_png },
+    };
+    var rendered = try render.renderPage(allocator, html, .{
+        .viewport_width = 120,
+        .viewport_height = 60,
+        .resources = &resources,
+    });
+    defer rendered.deinit();
+
+    // Tiled 20x20 checker: (15,15) is TL of tile (0,0) = red; (35,35) is TL of tile (1,1) = red; (45,15) is TR of tile (1,0) = green.
+    try std.testing.expectEqual(@as(u8, 255), rendered.framebuffer.getPixel(15, 15).r);
+    try std.testing.expectEqual(@as(u8, 0), rendered.framebuffer.getPixel(15, 15).g);
+    try std.testing.expectEqual(@as(u8, 255), rendered.framebuffer.getPixel(35, 35).r);
+    try std.testing.expectEqual(@as(u8, 0), rendered.framebuffer.getPixel(35, 35).g);
+    try std.testing.expectEqual(@as(u8, 255), rendered.framebuffer.getPixel(45, 15).g);
+
+    // data: URI no-repeat at right bottom: (65, 15) stays #cccccc; (85, 35) is red (TL of bottom-right 20x20 tile).
+    const p_bg = rendered.framebuffer.getPixel(65, 15);
+    try std.testing.expectEqual(@as(u8, 0xcc), p_bg.r);
+    const p_tile = rendered.framebuffer.getPixel(85, 35);
+    try std.testing.expectEqual(@as(u8, 255), p_tile.r);
+    try std.testing.expectEqual(@as(u8, 0), p_tile.g);
+}
+
+test "Track AQ: text polish (text-decoration, sharp & blurred text-shadow, text-overflow: ellipsis)" {
+    const allocator = std.testing.allocator;
+
+    const html_dec =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #ffffff; }
+        \\  #u { margin-left: 10px; margin-top: 10px; font-size: 20px; color: #000000; text-decoration: underline line-through #ff0000 2px; }
+        \\  #sh { margin-left: 10px; margin-top: 10px; font-size: 20px; color: #000000; text-shadow: 0px 8px 0px #0000ff, 0px 12px 3px rgba(0, 200, 0, 0.8); }
+        \\</style></head><body>
+        \\  <div id="u">HELLO</div>
+        \\  <div id="sh">HI</div>
+        \\</body></html>
+    ;
+
+    var rendered = try render.renderPage(allocator, html_dec, .{ .viewport_width = 160, .viewport_height = 100 });
+    defer rendered.deinit();
+
+    // Count red decoration pixels (underline + line-through) and blue/green shadow pixels.
+    var red_px: usize = 0;
+    var blue_px: usize = 0;
+    var green_px: usize = 0;
+    var y: u32 = 0;
+    while (y < rendered.framebuffer.height) : (y += 1) {
+        var x: u32 = 0;
+        while (x < rendered.framebuffer.width) : (x += 1) {
+            const c = rendered.framebuffer.getPixel(x, y);
+            if (c.r > 200 and c.g < 40 and c.b < 40) red_px += 1;
+            if (c.b > 200 and c.r < 40 and c.g < 40) blue_px += 1;
+            if (c.g > 100 and @as(u16, c.g) > @as(u16, c.r) + 30 and @as(u16, c.g) > @as(u16, c.b) + 30) green_px += 1;
+        }
+    }
+    try std.testing.expect(red_px >= 40);
+    try std.testing.expect(blue_px >= 10);
+    try std.testing.expect(green_px >= 10);
+
+    // text-overflow: ellipsis must differ from text-overflow: clip when overflowing a narrow box.
+    const html_clip =
+        \\<style>body{margin:0;background:#fff} #t{width:48px;overflow:hidden;white-space:nowrap;text-overflow:clip;font-size:16px;color:#000}</style>
+        \\<div id="t">ABCDEFGHIJKLMNOP</div>
+    ;
+    const html_ell =
+        \\<style>body{margin:0;background:#fff} #t{width:48px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:16px;color:#000}</style>
+        \\<div id="t">ABCDEFGHIJKLMNOP</div>
+    ;
+    var r_clip = try render.renderPage(allocator, html_clip, .{ .viewport_width = 80, .viewport_height = 40 });
+    defer r_clip.deinit();
+    var r_ell = try render.renderPage(allocator, html_ell, .{ .viewport_width = 80, .viewport_height = 40 });
+    defer r_ell.deinit();
+
+    try std.testing.expect(!std.mem.eql(u8, r_clip.framebuffer.pixels, r_ell.framebuffer.pixels));
+}
+
+test "Track AQ: combined SHA-256 determinism, hostile/malformed inputs, and FailingAllocator OOM sweep" {
+    const base = std.testing.allocator;
+    const checker_png = try makeChecker2x2Png(base);
+    defer base.free(checker_png);
+
+    const scene_html =
+        \\<!doctype html>
+        \\<html><head><style>
+        \\  body { margin: 0; background-color: #f1f5f9; position: relative; }
+        \\  #card {
+        \\    position: absolute; left: 10px; top: 10px; width: 60px; height: 40px;
+        \\    border-radius: 8px;
+        \\    background-color: #3b82f6;
+        \\    background-image: url("checker.png");
+        \\    background-size: 16px 16px;
+        \\    transform-origin: center center;
+        \\    transform: rotate(12deg) scale(1.05);
+        \\    filter: brightness(1.1) drop-shadow(2px 3px 2px rgba(0,0,0,0.4));
+        \\    z-index: 2;
+        \\  }
+        \\  #ov {
+        \\    position: absolute; left: 20px; top: 18px; width: 40px; height: 24px;
+        \\    background-color: #f43f5e;
+        \\    mix-blend-mode: multiply;
+        \\    z-index: 3;
+        \\  }
+        \\  #lbl { position: absolute; left: 8px; top: 56px; width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: #111; text-decoration: underline; text-shadow: 1px 1px 1px #999; }
+        \\</style></head><body>
+        \\  <div id="card"></div>
+        \\  <div id="ov"></div>
+        \\  <div id="lbl">OVERFLOWING LABEL TEXT</div>
+        \\</body></html>
+    ;
+
+    const resources = [_]render.ResourceEntry{
+        .{ .url = "checker.png", .bytes = checker_png },
+    };
+
+    var run_a = try render.renderPage(base, scene_html, .{ .viewport_width = 96, .viewport_height = 80, .resources = &resources });
+    defer run_a.deinit();
+    var run_b = try render.renderPage(base, scene_html, .{ .viewport_width = 96, .viewport_height = 80, .resources = &resources });
+    defer run_b.deinit();
+
+    try std.testing.expectEqualSlices(u8, &sha256Pixels(run_a.framebuffer.pixels), &sha256Pixels(run_b.framebuffer.pixels));
+
+    // Hostile / malformed CSS transforms, filters, blend modes, text shadows, and invalid URLs must not panic or leak.
+    const hostile_html =
+        \\<style>
+        \\  #h {
+        \\    width: 40px; height: 40px;
+        \\    transform: scale(0) rotate(999999deg) skew(90deg, -90deg) matrix(1e30, 0, 0, 1e30, 1e30, 1e30);
+        \\    transform-origin: -9999% 9999px;
+        \\    filter: blur(9999px) brightness(-5) contrast(9999) grayscale(500%) drop-shadow(9999px -9999px 9999px #000);
+        \\    mix-blend-mode: invalid-mode;
+        \\    background-image: url("missing.png");
+        \\    background-size: 0px 0px;
+        \\    text-shadow: 9999px 9999px 9999px #000;
+        \\    text-decoration: underline line-through overline 999px;
+        \\    text-overflow: ellipsis;
+        \\    overflow: hidden;
+        \\  }
+        \\</style><div id="h">HOSTILE</div>
+    ;
+    var hostile = try render.renderPage(base, hostile_html, .{ .viewport_width = 64, .viewport_height = 48 });
+    _ = render.hitTestPage(&hostile.page, std.math.nan(f32), 10.0);
+    _ = render.hitTestPage(&hostile.page, 10.0, std.math.inf(f32));
+    hostile.deinit();
+
+    // FailingAllocator OOM sweep across full Track AQ pipeline.
+    var fail_idx: usize = 0;
+    while (fail_idx < 400) : (fail_idx += 1) {
+        var failing = std.testing.FailingAllocator.init(base, .{ .fail_index = fail_idx });
+        var rp = render.renderPage(failing.allocator(), scene_html, .{
+            .viewport_width = 64,
+            .viewport_height = 56,
+            .resources = &resources,
+        }) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        rp.deinit();
+        break;
+    }
+    try std.testing.expect(fail_idx < 400);
+}

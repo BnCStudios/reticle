@@ -3,10 +3,14 @@ const font_v1 = @import("font_v1");
 const layout_v2 = @import("layout_v2");
 const gradient = @import("gradient.zig");
 const effects = @import("effects.zig");
+const transform = @import("transform.zig");
+const compositing = @import("compositing.zig");
+const stacking = @import("stacking.zig");
 const pipeline = @import("pipeline.zig");
 
 pub const max_clip_depth: usize = 128;
 pub const max_opacity_depth: usize = 128;
+pub const max_transform_depth: usize = 64;
 pub const max_offscreen_layers: usize = 16;
 pub const max_border_segments: usize = 4096;
 
@@ -106,18 +110,64 @@ pub const Framebuffer = struct {
         self.pixels[off + 2] = clampByte(out_b);
         self.pixels[off + 3] = clampByte(out_a * 255.0);
     }
+
+    fn blendModePremulAt(
+        self: *Framebuffer,
+        off: usize,
+        mode: compositing.MixBlendMode,
+        sr_p: f32,
+        sg_p: f32,
+        sb_p: f32,
+        sa: f32,
+    ) void {
+        const da: f32 = @as(f32, @floatFromInt(self.pixels[off + 3])) / 255.0;
+        const dr_p = (@as(f32, @floatFromInt(self.pixels[off])) / 255.0) * da;
+        const dg_p = (@as(f32, @floatFromInt(self.pixels[off + 1])) / 255.0) * da;
+        const db_p = (@as(f32, @floatFromInt(self.pixels[off + 2])) / 255.0) * da;
+        const res = compositing.compositeBlendPremul(
+            mode,
+            sr_p / 255.0,
+            sg_p / 255.0,
+            sb_p / 255.0,
+            sa,
+            dr_p,
+            dg_p,
+            db_p,
+            da,
+        );
+        if (res.a <= 1e-6) {
+            self.pixels[off] = 0;
+            self.pixels[off + 1] = 0;
+            self.pixels[off + 2] = 0;
+            self.pixels[off + 3] = 0;
+            return;
+        }
+        self.pixels[off] = clampByte((res.r_p / res.a) * 255.0);
+        self.pixels[off + 1] = clampByte((res.g_p / res.a) * 255.0);
+        self.pixels[off + 2] = clampByte((res.b_p / res.a) * 255.0);
+        self.pixels[off + 3] = clampByte(res.a * 255.0);
+    }
 };
 
-/// Offscreen premultiplied-RGBA8888 surface used for CSS `opacity < 1.0` group compositing.
+/// Offscreen premultiplied-RGBA8888 surface used for CSS `opacity < 1.0`,
+/// `mix-blend-mode`, `isolation: isolate`, and `filter` group compositing.
 const PremulLayer = struct {
     origin_x: i32,
     origin_y: i32,
     width: u32,
     height: u32,
     group_opacity: f32,
+    blend_mode: compositing.MixBlendMode,
+    filters: compositing.FilterList,
     pixels: []u8,
 
-    fn init(allocator: std.mem.Allocator, bounds: IntClip, group_opacity: f32) RasterError!PremulLayer {
+    fn init(
+        allocator: std.mem.Allocator,
+        bounds: IntClip,
+        group_opacity: f32,
+        blend_mode: compositing.MixBlendMode,
+        filters: compositing.FilterList,
+    ) RasterError!PremulLayer {
         const w: u32 = @intCast(bounds.x1 - bounds.x0);
         const h: u32 = @intCast(bounds.y1 - bounds.y0);
         const count: u64 = @as(u64, w) * @as(u64, h);
@@ -130,6 +180,8 @@ const PremulLayer = struct {
             .width = w,
             .height = h,
             .group_opacity = group_opacity,
+            .blend_mode = blend_mode,
+            .filters = filters,
             .pixels = pixels,
         };
     }
@@ -175,6 +227,36 @@ const PremulLayer = struct {
         self.pixels[off + 2] = clampByte(sb_p + db_p * inv);
         self.pixels[off + 3] = clampByte(out_a * 255.0);
     }
+
+    fn blendModePremulAt(
+        self: *PremulLayer,
+        off: usize,
+        mode: compositing.MixBlendMode,
+        sr_p: f32,
+        sg_p: f32,
+        sb_p: f32,
+        sa: f32,
+    ) void {
+        const dr_p: f32 = @as(f32, @floatFromInt(self.pixels[off])) / 255.0;
+        const dg_p: f32 = @as(f32, @floatFromInt(self.pixels[off + 1])) / 255.0;
+        const db_p: f32 = @as(f32, @floatFromInt(self.pixels[off + 2])) / 255.0;
+        const da: f32 = @as(f32, @floatFromInt(self.pixels[off + 3])) / 255.0;
+        const res = compositing.compositeBlendPremul(
+            mode,
+            sr_p / 255.0,
+            sg_p / 255.0,
+            sb_p / 255.0,
+            sa,
+            dr_p,
+            dg_p,
+            db_p,
+            da,
+        );
+        self.pixels[off] = clampByte(res.r_p * 255.0);
+        self.pixels[off + 1] = clampByte(res.g_p * 255.0);
+        self.pixels[off + 2] = clampByte(res.b_p * 255.0);
+        self.pixels[off + 3] = clampByte(res.a * 255.0);
+    }
 };
 
 const RenderTarget = union(enum) {
@@ -188,13 +270,26 @@ const RenderTarget = union(enum) {
         }
     }
 
-    fn blendPremulPixel(self: RenderTarget, x: u32, y: u32, sr_p: f32, sg_p: f32, sb_p: f32, sa: f32) void {
+    fn blendPremulPixel(
+        self: RenderTarget,
+        x: u32,
+        y: u32,
+        mode: compositing.MixBlendMode,
+        sr_p: f32,
+        sg_p: f32,
+        sb_p: f32,
+        sa: f32,
+    ) void {
         if (sa <= 0.0) return;
         switch (self) {
             .fb => |fb| {
                 if (x >= fb.width or y >= fb.height) return;
                 const off = (@as(usize, y) * @as(usize, fb.width) + @as(usize, x)) * 4;
-                fb.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+                if (mode == .normal) {
+                    fb.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+                } else {
+                    fb.blendModePremulAt(off, mode, sr_p, sg_p, sb_p, sa);
+                }
             },
             .layer => |layer| {
                 const lx_i: i32 = @as(i32, @intCast(x)) - layer.origin_x;
@@ -204,40 +299,61 @@ const RenderTarget = union(enum) {
                 const ly: u32 = @intCast(ly_i);
                 if (lx >= layer.width or ly >= layer.height) return;
                 const off = (@as(usize, ly) * @as(usize, layer.width) + @as(usize, lx)) * 4;
-                layer.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+                if (mode == .normal) {
+                    layer.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+                } else {
+                    layer.blendModePremulAt(off, mode, sr_p, sg_p, sb_p, sa);
+                }
             },
         }
     }
 };
 
-fn compositePremulLayer(dst: RenderTarget, src: *const PremulLayer) void {
+fn compositePremulLayer(dst: RenderTarget, src: *const PremulLayer, clip_state: ClipState) void {
     const g = std.math.clamp(src.group_opacity, 0.0, 1.0);
     if (g <= 0.0) return;
+    const clip = clip_state.bounds();
+    if (clip.isEmpty()) return;
+
     var ly: u32 = 0;
     while (ly < src.height) : (ly += 1) {
         const dy_i = src.origin_y + @as(i32, @intCast(ly));
-        if (dy_i < 0) continue;
+        if (dy_i < clip.y0 or dy_i >= clip.y1) continue;
         const dy: u32 = @intCast(dy_i);
+        const py = @as(f32, @floatFromInt(dy_i)) + 0.5;
         var lx: u32 = 0;
         while (lx < src.width) : (lx += 1) {
+            const dx_i = src.origin_x + @as(i32, @intCast(lx));
+            if (dx_i < clip.x0 or dx_i >= clip.x1) continue;
             const off = (@as(usize, ly) * @as(usize, src.width) + @as(usize, lx)) * 4;
             const src_a_u8 = src.pixels[off + 3];
             if (src_a_u8 == 0) continue;
-            const dx_i = src.origin_x + @as(i32, @intCast(lx));
-            if (dx_i < 0) continue;
-            const sa = (@as(f32, @floatFromInt(src_a_u8)) / 255.0) * g;
-            const sr_p = @as(f32, @floatFromInt(src.pixels[off])) * g;
-            const sg_p = @as(f32, @floatFromInt(src.pixels[off + 1])) * g;
-            const sb_p = @as(f32, @floatFromInt(src.pixels[off + 2])) * g;
-            dst.blendPremulPixel(@intCast(dx_i), dy, sr_p, sg_p, sb_p, sa);
+
+            var scale = g;
+            if (clip_state.has_complex) {
+                scale *= clip_state.coverageAt(@as(f32, @floatFromInt(dx_i)) + 0.5, py);
+                if (scale <= 0.0) continue;
+            }
+            const sa = (@as(f32, @floatFromInt(src_a_u8)) / 255.0) * scale;
+            const sr_p = @as(f32, @floatFromInt(src.pixels[off])) * scale;
+            const sg_p = @as(f32, @floatFromInt(src.pixels[off + 1])) * scale;
+            const sb_p = @as(f32, @floatFromInt(src.pixels[off + 2])) * scale;
+            dst.blendPremulPixel(@intCast(dx_i), dy, src.blend_mode, sr_p, sg_p, sb_p, sa);
         }
     }
 }
 
-const OpacityEntry = struct {
+const LayerEntry = struct {
     layer: ?PremulLayer = null,
     scalar_opacity: f32 = 1.0,
     skip_subtree: bool = false,
+};
+
+const TransformEntry = struct {
+    mat: transform.Affine2D = transform.Affine2D.identity,
+    inv: ?transform.Affine2D = transform.Affine2D.identity,
+    is_identity: bool = true,
+    aa_scale: f32 = 1.0,
 };
 
 const IntClip = struct {
@@ -286,24 +402,40 @@ const RoundedClip = struct {
     radii: gradient.ResolvedCornerRadii,
 };
 
+const LocalClip = struct {
+    rect: layout_v2.Rect,
+    inv: transform.Affine2D,
+    aa_scale: f32,
+    radii: ?gradient.ResolvedCornerRadii = null,
+};
+
 const ClipEntry = struct {
     bounds: IntClip,
     rounded: ?RoundedClip = null,
+    local_clip: ?LocalClip = null,
 };
 
 const ClipState = struct {
     stack: []const ClipEntry,
-    has_rounded: bool,
+    has_complex: bool,
 
     fn bounds(self: ClipState) IntClip {
         return self.stack[self.stack.len - 1].bounds;
     }
 
     fn coverageAt(self: ClipState, px: f32, py: f32) f32 {
-        if (!self.has_rounded) return 1.0;
+        if (!self.has_complex) return 1.0;
         var cov: f32 = 1.0;
         for (self.stack) |entry| {
-            if (entry.rounded) |rc| {
+            if (entry.local_clip) |lc| {
+                const pt = lc.inv.apply(px, py);
+                const d = if (lc.radii) |r|
+                    roundedRectSdf(pt.x, pt.y, lc.rect, r)
+                else
+                    rectSdf(pt.x, pt.y, lc.rect);
+                cov = @min(cov, std.math.clamp(0.5 - d * lc.aa_scale, 0.0, 1.0));
+                if (cov <= 0.0) return 0.0;
+            } else if (entry.rounded) |rc| {
                 const d = roundedRectSdf(px, py, rc.rect, rc.radii);
                 cov = @min(cov, std.math.clamp(0.5 - d, 0.0, 1.0));
                 if (cov <= 0.0) return 0.0;
@@ -313,18 +445,27 @@ const ClipState = struct {
     }
 };
 
-fn activeTarget(fb: *Framebuffer, opacity_stack: []OpacityEntry) RenderTarget {
-    var i = opacity_stack.len;
+fn computeAaScale(inv: transform.Affine2D) f32 {
+    // Inverse of the average local-space step per viewport pixel.
+    const sx = @sqrt(inv.a * inv.a + inv.b * inv.b);
+    const sy = @sqrt(inv.c * inv.c + inv.d * inv.d);
+    const step = @max(sx, sy);
+    if (!std.math.isFinite(step) or step <= 1e-4) return 1.0;
+    return std.math.clamp(1.0 / step, 0.05, 8.0);
+}
+
+fn activeTarget(fb: *Framebuffer, layer_stack: []LayerEntry) RenderTarget {
+    var i = layer_stack.len;
     while (i > 0) {
         i -= 1;
-        if (opacity_stack[i].layer != null) {
-            return .{ .layer = &opacity_stack[i].layer.? };
+        if (layer_stack[i].layer != null) {
+            return .{ .layer = &layer_stack[i].layer.? };
         }
     }
     return .{ .fb = fb };
 }
 
-/// Software-rasterizes `page.display_list` into `fb`.
+/// Software-rasterizes `page.render_list` into `fb`.
 pub fn rasterize(
     page: *const pipeline.PageContext,
     fb: *Framebuffer,
@@ -334,17 +475,21 @@ pub fn rasterize(
 
     var clip_stack: [max_clip_depth]ClipEntry = undefined;
     var clip_len: usize = 1;
-    clip_stack[0] = .{ .bounds = IntClip.full(fb.width, fb.height), .rounded = null };
-    var rounded_clip_count: usize = 0;
+    clip_stack[0] = .{ .bounds = IntClip.full(fb.width, fb.height), .rounded = null, .local_clip = null };
+    var complex_clip_count: usize = 0;
 
-    var opacity_stack: [max_opacity_depth]OpacityEntry = undefined;
-    var opacity_len: usize = 1;
-    opacity_stack[0] = .{ .layer = null, .scalar_opacity = 1.0, .skip_subtree = false };
+    var xform_stack: [max_transform_depth]TransformEntry = undefined;
+    var xform_len: usize = 1;
+    xform_stack[0] = .{};
+
+    var layer_stack: [max_opacity_depth]LayerEntry = undefined;
+    var layer_len: usize = 1;
+    layer_stack[0] = .{ .layer = null, .scalar_opacity = 1.0, .skip_subtree = false };
     var active_layers: usize = 0;
     defer {
         var idx: usize = 0;
-        while (idx < opacity_len) : (idx += 1) {
-            if (opacity_stack[idx].layer) |*l| l.deinit(fb.allocator);
+        while (idx < layer_len) : (idx += 1) {
+            if (layer_stack[idx].layer) |*l| l.deinit(fb.allocator);
         }
     }
 
@@ -354,94 +499,151 @@ pub fn rasterize(
         glyph_cache = font_v1.GlyphCache.init(fb.allocator, 512, 4 * 1024 * 1024) catch null;
     }
 
-    for (page.display_list.commands.items) |cmd| {
+    for (page.render_list.commands.items) |cmd| {
         const clip_state: ClipState = .{
             .stack = clip_stack[0..clip_len],
-            .has_rounded = rounded_clip_count > 0,
+            .has_complex = complex_clip_count > 0,
         };
         const clip = clip_state.bounds();
-        const cur_entry = &opacity_stack[opacity_len - 1];
+        const cur_xf = xform_stack[xform_len - 1];
+        const cur_entry = &layer_stack[layer_len - 1];
         const cur_opacity = cur_entry.scalar_opacity;
         const skip = cur_entry.skip_subtree;
-        const target = activeTarget(fb, opacity_stack[0..opacity_len]);
+        const target = activeTarget(fb, layer_stack[0..layer_len]);
 
         switch (cmd.kind) {
+            .push_transform => {
+                if (xform_len < max_transform_depth) {
+                    const next_mat = cur_xf.mat.multiply(cmd.matrix);
+                    const inv_opt = next_mat.invert();
+                    xform_stack[xform_len] = .{
+                        .mat = next_mat,
+                        .inv = inv_opt,
+                        .is_identity = next_mat.isIdentity(),
+                        .aa_scale = if (inv_opt) |inv| computeAaScale(inv) else 1.0,
+                    };
+                    xform_len += 1;
+                }
+            },
+            .pop_transform => {
+                if (xform_len > 1) xform_len -= 1;
+            },
             .push_clip => {
-                const next = clip.intersect(IntClip.fromRect(cmd.rect));
-                var rounded: ?RoundedClip = null;
+                var radii_opt: ?gradient.ResolvedCornerRadii = null;
                 if (page.nodeExtra(cmd.node_id)) |extra| {
                     if (!extra.corner_radii.isZero()) {
                         const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
-                        if (!r.isZero()) {
-                            rounded = .{ .rect = cmd.rect, .radii = r };
-                        }
+                        if (!r.isZero()) radii_opt = r;
                     }
                 }
                 if (clip_len < max_clip_depth) {
-                    clip_stack[clip_len] = .{ .bounds = next, .rounded = rounded };
-                    clip_len += 1;
-                    if (rounded != null) rounded_clip_count += 1;
+                    if (cur_xf.is_identity) {
+                        const next = clip.intersect(IntClip.fromRect(cmd.rect));
+                        const rounded: ?RoundedClip = if (radii_opt) |r| .{ .rect = cmd.rect, .radii = r } else null;
+                        clip_stack[clip_len] = .{ .bounds = next, .rounded = rounded, .local_clip = null };
+                        clip_len += 1;
+                        if (rounded != null) complex_clip_count += 1;
+                    } else if (cur_xf.inv) |inv| {
+                        const aabb = cur_xf.mat.transformRectBounds(cmd.rect);
+                        const next = clip.intersect(IntClip.fromRect(aabb));
+                        clip_stack[clip_len] = .{
+                            .bounds = next,
+                            .rounded = null,
+                            .local_clip = .{
+                                .rect = cmd.rect,
+                                .inv = inv,
+                                .aa_scale = cur_xf.aa_scale,
+                                .radii = radii_opt,
+                            },
+                        };
+                        clip_len += 1;
+                        complex_clip_count += 1;
+                    } else {
+                        // Singular transform: collapse clip to empty.
+                        clip_stack[clip_len] = .{
+                            .bounds = .{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 },
+                            .rounded = null,
+                            .local_clip = null,
+                        };
+                        clip_len += 1;
+                    }
                 }
             },
             .pop_clip => {
                 if (clip_len > 1) {
                     clip_len -= 1;
-                    if (clip_stack[clip_len].rounded != null and rounded_clip_count > 0) {
-                        rounded_clip_count -= 1;
+                    if ((clip_stack[clip_len].rounded != null or clip_stack[clip_len].local_clip != null) and complex_clip_count > 0) {
+                        complex_clip_count -= 1;
                     }
                 }
             },
-            .push_opacity => {
+            .push_layer => {
                 const op = std.math.clamp(cmd.opacity, 0.0, 1.0);
-                if (opacity_len < max_opacity_depth) {
+                const needs_offscreen = (op < 0.999) or (cmd.blend_mode != .normal) or (!cmd.filters.isEmpty()) or cmd.isolate;
+                if (layer_len < max_opacity_depth) {
                     if (skip or op <= 0.0 or clip.isEmpty()) {
-                        opacity_stack[opacity_len] = .{
+                        layer_stack[layer_len] = .{
                             .layer = null,
                             .scalar_opacity = 0.0,
                             .skip_subtree = true,
                         };
-                        opacity_len += 1;
-                    } else if (op >= 0.999) {
-                        opacity_stack[opacity_len] = .{
+                        layer_len += 1;
+                    } else if (!needs_offscreen) {
+                        layer_stack[layer_len] = .{
                             .layer = null,
                             .scalar_opacity = cur_opacity,
                             .skip_subtree = false,
                         };
-                        opacity_len += 1;
+                        layer_len += 1;
                     } else if (active_layers < max_offscreen_layers) {
-                        const layer = try PremulLayer.init(fb.allocator, clip, op);
-                        opacity_stack[opacity_len] = .{
-                            .layer = layer,
-                            .scalar_opacity = 1.0,
-                            .skip_subtree = false,
-                        };
-                        opacity_len += 1;
-                        active_layers += 1;
+                        const pad = cmd.filters.extraPadPx();
+                        const layer_bounds = clip.expand(pad).intersect(IntClip.full(fb.width, fb.height));
+                        if (layer_bounds.isEmpty()) {
+                            layer_stack[layer_len] = .{
+                                .layer = null,
+                                .scalar_opacity = 0.0,
+                                .skip_subtree = true,
+                            };
+                            layer_len += 1;
+                        } else {
+                            const layer = try PremulLayer.init(fb.allocator, layer_bounds, op, cmd.blend_mode, cmd.filters);
+                            layer_stack[layer_len] = .{
+                                .layer = layer,
+                                .scalar_opacity = 1.0,
+                                .skip_subtree = false,
+                            };
+                            layer_len += 1;
+                            active_layers += 1;
+                        }
                     } else {
-                        // Bounded fallback beyond max_offscreen_layers.
-                        opacity_stack[opacity_len] = .{
+                        layer_stack[layer_len] = .{
                             .layer = null,
                             .scalar_opacity = cur_opacity * op,
                             .skip_subtree = false,
                         };
-                        opacity_len += 1;
+                        layer_len += 1;
                     }
                 }
             },
-            .pop_opacity => {
-                if (opacity_len > 1) {
-                    opacity_len -= 1;
-                    if (opacity_stack[opacity_len].layer) |*layer| {
-                        const parent_target = activeTarget(fb, opacity_stack[0..opacity_len]);
-                        compositePremulLayer(parent_target, layer);
-                        layer.deinit(fb.allocator);
-                        opacity_stack[opacity_len].layer = null;
-                        if (active_layers > 0) active_layers -= 1;
+            .pop_layer => {
+                if (layer_len > 1) {
+                    layer_len -= 1;
+                    if (layer_stack[layer_len].layer) |*layer| {
+                        defer {
+                            layer.deinit(fb.allocator);
+                            layer_stack[layer_len].layer = null;
+                            if (active_layers > 0) active_layers -= 1;
+                        }
+                        if (!layer.filters.isEmpty()) {
+                            try compositing.applyFilterList(fb.allocator, layer.pixels, layer.width, layer.height, layer.filters);
+                        }
+                        const parent_target = activeTarget(fb, layer_stack[0..layer_len]);
+                        compositePremulLayer(parent_target, layer, clip_state);
                     }
                 }
             },
             .fill_rect, .rounded_rect => {
-                if (!skip and !clip.isEmpty() and cur_opacity > 0) {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
                     const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
 
@@ -454,7 +656,11 @@ pub fn rasterize(
                                 si -= 1;
                                 const sh = shadows[si];
                                 if (!sh.inset) {
-                                    try drawOuterBoxShadow(fb.allocator, target, cmd.rect, radii, sh, cur_opacity, clip_state);
+                                    if (cur_xf.is_identity) {
+                                        try drawOuterBoxShadow(fb.allocator, target, cmd.rect, radii, sh, cur_opacity, clip_state);
+                                    } else {
+                                        drawOuterBoxShadowTransformed(target, cmd.rect, radii, sh, cur_opacity, clip_state, cur_xf);
+                                    }
                                 }
                             }
                         }
@@ -463,17 +669,42 @@ pub fn rasterize(
                     // 2. Solid background fill.
                     const draw_solid = if (extra) |ex| ex.has_solid_bg else true;
                     if (draw_solid and cmd.color.a > 0) {
-                        drawRoundedRect(target, cmd.rect, radii, cmd.color, cur_opacity, clip_state);
+                        if (cur_xf.is_identity) {
+                            drawRoundedRect(target, cmd.rect, radii, cmd.color, cur_opacity, clip_state);
+                        } else {
+                            drawRoundedRectTransformed(target, cmd.rect, radii, cmd.color, cur_opacity, clip_state, cur_xf);
+                        }
                     }
 
-                    // 3. Background gradient (linear-gradient or radial-gradient).
+                    // 3a. Background gradient (linear-gradient or radial-gradient).
                     if (extra) |ex| {
                         if (ex.gradient_index) |gi| {
                             if (page.getGradient(gi)) |grad| {
                                 switch (grad.*) {
-                                    .linear => |*lg| drawLinearGradient(target, cmd.rect, radii, lg, cur_opacity, clip_state),
-                                    .radial => |*rg| drawRadialGradient(target, cmd.rect, radii, rg, cur_opacity, clip_state),
+                                    .linear => |*lg| {
+                                        if (cur_xf.is_identity) {
+                                            drawLinearGradient(target, cmd.rect, radii, lg, cur_opacity, clip_state);
+                                        } else {
+                                            drawLinearGradientTransformed(target, cmd.rect, radii, lg, cur_opacity, clip_state, cur_xf);
+                                        }
+                                    },
+                                    .radial => |*rg| {
+                                        if (cur_xf.is_identity) {
+                                            drawRadialGradient(target, cmd.rect, radii, rg, cur_opacity, clip_state);
+                                        } else {
+                                            drawRadialGradientTransformed(target, cmd.rect, radii, rg, cur_opacity, clip_state, cur_xf);
+                                        }
+                                    },
                                 }
+                            }
+                        }
+                    }
+
+                    // 3b. CSS background-image (url(...) / data: URI with repeat, size, position, rounded clip).
+                    if (extra) |ex| {
+                        if (ex.bg_image.image_id > 0) {
+                            if (page.findImage(ex.bg_image.image_id)) |img| {
+                                drawBackgroundImage(target, img, cmd.rect, radii, ex.bg_image, ex.image_rendering, cur_opacity, clip_state, cur_xf);
                             }
                         }
                     }
@@ -487,7 +718,9 @@ pub fn rasterize(
                                 si -= 1;
                                 const sh = shadows[si];
                                 if (sh.inset) {
-                                    try drawInsetBoxShadow(fb.allocator, target, cmd.rect, radii, ex.border_widths, sh, cur_opacity, clip_state);
+                                    if (cur_xf.is_identity) {
+                                        try drawInsetBoxShadow(fb.allocator, target, cmd.rect, radii, ex.border_widths, sh, cur_opacity, clip_state);
+                                    }
                                 }
                             }
                         }
@@ -495,26 +728,34 @@ pub fn rasterize(
                 }
             },
             .stroke_rect => {
-                if (!skip and !clip.isEmpty() and cur_opacity > 0) {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
                     const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
                     const styles = if (extra) |ex| ex.border_styles else effects.BorderEdgeStyles{};
                     const widths = resolveBorderWidths(extra, cmd.stroke_width);
                     const colors = if (extra) |ex| ex.border_colors else effects.BorderColors{};
-                    drawStrokeRect(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state);
+                    if (cur_xf.is_identity) {
+                        drawStrokeRect(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state);
+                    } else {
+                        drawStrokeRectTransformed(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state, cur_xf);
+                    }
                 }
             },
             .draw_text => {
-                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.text.len > 0) {
-                    drawText(target, page.font, if (glyph_cache) |*gc| gc else null, cmd, cur_opacity, clip_state);
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.text.len > 0 and cur_xf.inv != null) {
+                    const extra = page.nodeExtra(cmd.node_id);
+                    try drawTextEnhanced(fb.allocator, target, page, if (glyph_cache) |*gc| gc else null, cmd, extra, cur_opacity, clip_state, cur_xf);
                 }
             },
             .draw_image => {
-                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0) {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0 and cur_xf.inv != null) {
                     if (page.findImage(cmd.image_id)) |img| {
                         const extra = page.nodeExtra(cmd.node_id);
                         const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
-                        drawImage(target, img, cmd.rect, radii, cur_opacity, clip_state);
+                        const rendering = if (extra) |ex| ex.image_rendering else compositing.ImageRendering.auto;
+                        const fit = if (extra) |ex| ex.object_fit else compositing.ObjectFit.fill;
+                        const pos = if (extra) |ex| ex.object_position else compositing.Position2D.center;
+                        drawImageEnhanced(target, img, cmd.rect, radii, rendering, fit, pos, cur_opacity, clip_state, cur_xf);
                     }
                 }
             },
@@ -543,6 +784,12 @@ fn resolveBorderWidths(extra: ?*const pipeline.NodePaintExtra, cmd_sw: f32) effe
     }
     const sw = @max(0.0, cmd_sw);
     return .{ .top = sw, .right = sw, .bottom = sw, .left = sw };
+}
+
+fn rectSdf(px: f32, py: f32, rect: layout_v2.Rect) f32 {
+    const dx = @max(rect.x - px, px - (rect.x + rect.w));
+    const dy = @max(rect.y - py, py - (rect.y + rect.h));
+    return @max(dx, dy);
 }
 
 fn drawOuterBoxShadow(
@@ -583,7 +830,7 @@ fn drawOuterBoxShadow(
                 const b_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, rect, radii), 0.0, 1.0);
                 var cov = s_cov * (1.0 - b_cov);
                 if (cov <= 0.0) continue;
-                if (clip_state.has_rounded) {
+                if (clip_state.has_complex) {
                     cov *= clip_state.coverageAt(px, py);
                     if (cov <= 0.0) continue;
                 }
@@ -634,7 +881,52 @@ fn drawOuterBoxShadow(
             const b_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, rect, radii), 0.0, 1.0);
             var cov = (@as(f32, @floatFromInt(a_u8)) / 255.0) * (1.0 - b_cov);
             if (cov <= 0.0) continue;
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+        }
+    }
+}
+
+fn drawOuterBoxShadowTransformed(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    sh: effects.BoxShadow,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const inv = xf.inv orelse return;
+    if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
+    const sw = rect.w + 2.0 * sh.spread_radius;
+    const sh_h = rect.h + 2.0 * sh.spread_radius;
+    if (sw <= 0.0 or sh_h <= 0.0) return;
+    const shadow_rect: layout_v2.Rect = .{
+        .x = rect.x + sh.offset_x - sh.spread_radius,
+        .y = rect.y + sh.offset_y - sh.spread_radius,
+        .w = sw,
+        .h = sh_h,
+    };
+    const shadow_radii = radii.adjustForSpread(sh.spread_radius, shadow_rect.w, shadow_rect.h);
+    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(shadow_rect)).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = inv.apply(px, py);
+            const s_cov = std.math.clamp(0.5 - roundedRectSdf(pt.x, pt.y, shadow_rect, shadow_radii) * xf.aa_scale, 0.0, 1.0);
+            if (s_cov <= 0.0) continue;
+            const b_cov = std.math.clamp(0.5 - roundedRectSdf(pt.x, pt.y, rect, radii) * xf.aa_scale, 0.0, 1.0);
+            var cov = s_cov * (1.0 - b_cov);
+            if (cov <= 0.0) continue;
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
@@ -698,7 +990,7 @@ fn drawInsetBoxShadow(
                 const h_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, hole_rect, hole_radii), 0.0, 1.0);
                 var cov = p_cov * (1.0 - h_cov);
                 if (cov <= 0.0) continue;
-                if (clip_state.has_rounded) {
+                if (clip_state.has_complex) {
                     cov *= clip_state.coverageAt(px, py);
                     if (cov <= 0.0) continue;
                 }
@@ -746,7 +1038,7 @@ fn drawInsetBoxShadow(
             const p_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, pad_rect, pad_radii), 0.0, 1.0);
             if (p_cov <= 0.0) continue;
             var cov = (@as(f32, @floatFromInt(a_u8)) / 255.0) * p_cov;
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
@@ -765,7 +1057,7 @@ fn drawFillRect(
     const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
 
-    if (!clip_state.has_rounded) {
+    if (!clip_state.has_complex) {
         var y = bounds.y0;
         while (y < bounds.y1) : (y += 1) {
             var x = bounds.x0;
@@ -787,6 +1079,21 @@ fn drawFillRect(
                 target.blendPixel(@intCast(x), @intCast(y), color, opacity * ccov);
             }
         }
+    }
+}
+
+fn drawFillRectAny(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    if (xf.is_identity) {
+        drawFillRect(target, rect, color, opacity, clip_state);
+    } else {
+        drawRoundedRectTransformed(target, rect, .{}, color, opacity, clip_state, xf);
     }
 }
 
@@ -860,7 +1167,42 @@ fn drawRoundedRect(
             const d = roundedRectSdf(px, py, rect, radii);
             var cov = std.math.clamp(0.5 - d, 0.0, 1.0);
             if (cov <= 0.0) continue;
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), color, cov * opacity);
+        }
+    }
+}
+
+fn drawRoundedRectTransformed(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const inv = xf.inv orelse return;
+    if (rect.w <= 0.0 or rect.h <= 0.0) return;
+    const aabb = xf.mat.transformRectBounds(rect);
+    const bounds = IntClip.fromRect(aabb).expand(1).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const has_radii = !radii.isZero();
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = inv.apply(px, py);
+            const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+            var cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
+            if (cov <= 0.0) continue;
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
@@ -908,11 +1250,62 @@ fn drawLinearGradient(
                 cov = std.math.clamp(0.5 - d, 0.0, 1.0);
                 if (cov <= 0.0) continue;
             }
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
             const t = ((px - cx) * axis.dx + dy_term) * inv_len;
+            const col = gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
+            if (col.a > 0) {
+                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+            }
+        }
+    }
+}
+
+fn drawLinearGradientTransformed(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    grad: *const gradient.LinearGradient,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const inv = xf.inv orelse return;
+    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
+    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const axis = grad.direction.resolveAxis(rect.w, rect.h);
+    if (axis.length <= 1e-6) return;
+
+    var resolved_buf: [gradient.max_stops]gradient.ResolvedStop = undefined;
+    const stop_len = grad.resolveStops(axis.length, &resolved_buf);
+    if (stop_len < 2) return;
+    const stops = resolved_buf[0..stop_len];
+
+    const cx = rect.x + rect.w * 0.5;
+    const cy = rect.y + rect.h * 0.5;
+    const inv_len = 1.0 / axis.length;
+    const half_len = axis.length * 0.5;
+    const has_radii = !radii.isZero();
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = inv.apply(px, py);
+            const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+            var cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
+            if (cov <= 0.0) continue;
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            const t = ((pt.x - cx) * axis.dx + (pt.y - cy) * axis.dy + half_len) * inv_len;
             const col = gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
             if (col.a > 0) {
                 target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
@@ -970,12 +1363,73 @@ fn drawRadialGradient(
                 cov = std.math.clamp(0.5 - d, 0.0, 1.0);
                 if (cov <= 0.0) continue;
             }
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
             const nx = (px - cx) * inv_rx;
             const t = @sqrt(nx * nx + ny2);
+            const col = gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
+            if (col.a > 0) {
+                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+            }
+        }
+    }
+}
+
+fn drawRadialGradientTransformed(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    grad: *const gradient.RadialGradient,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const inv = xf.inv orelse return;
+    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
+    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const geom = grad.resolveGeometry(rect.w, rect.h);
+    const ray_len = @max(geom.rx, geom.ry);
+
+    var resolved_buf: [gradient.max_stops]gradient.ResolvedStop = undefined;
+    const stop_len = grad.resolveStops(ray_len, &resolved_buf);
+    if (stop_len < 2) return;
+    const stops = resolved_buf[0..stop_len];
+
+    if (geom.rx <= 1e-6 or geom.ry <= 1e-6) {
+        const last_col = stops[stop_len - 1].color;
+        if (last_col.a > 0) {
+            drawRoundedRectTransformed(target, rect, radii, last_col, opacity, clip_state, xf);
+        }
+        return;
+    }
+
+    const cx = rect.x + geom.cx;
+    const cy = rect.y + geom.cy;
+    const inv_rx = 1.0 / geom.rx;
+    const inv_ry = 1.0 / geom.ry;
+    const has_radii = !radii.isZero();
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = inv.apply(px, py);
+            const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+            var cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
+            if (cov <= 0.0) continue;
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            const nx = (pt.x - cx) * inv_rx;
+            const ny = (pt.y - cy) * inv_ry;
+            const t = @sqrt(nx * nx + ny * ny);
             const col = gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
             if (col.a > 0) {
                 target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
@@ -1061,7 +1515,7 @@ fn drawStrokeRect(
                     0.0;
                 var cov = @max(0.0, cov_out - cov_in);
                 if (cov <= 0.0) continue;
-                if (clip_state.has_rounded) {
+                if (clip_state.has_complex) {
                     cov *= clip_state.coverageAt(px, py);
                     if (cov <= 0.0) continue;
                 }
@@ -1130,7 +1584,6 @@ fn drawStrokeRect(
                 .dashed => {
                     const s = perim.arcLengthAt(px, py);
                     const phase = @mod(s, dash_period);
-                    // Anti-aliased 1px transitions at dash boundaries.
                     const lead = std.math.clamp(phase + 0.5, 0.0, 1.0);
                     const trail = std.math.clamp((dash_on - phase) + 0.5, 0.0, 1.0);
                     const dash_cov = @min(lead, trail);
@@ -1152,7 +1605,81 @@ fn drawStrokeRect(
                 },
             }
 
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+        }
+    }
+}
+
+fn drawStrokeRectTransformed(
+    target: RenderTarget,
+    rect: layout_v2.Rect,
+    widths: effects.BorderWidths,
+    styles: effects.BorderEdgeStyles,
+    colors: effects.BorderColors,
+    fallback_color: layout_v2.Color,
+    radii: gradient.ResolvedCornerRadii,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const inv = xf.inv orelse return;
+    if (!styles.anyVisible() or rect.w <= 0.0 or rect.h <= 0.0) return;
+
+    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const c_top = colors.forEdge(.top, fallback_color);
+    const c_right = colors.forEdge(.right, fallback_color);
+    const c_bottom = colors.forEdge(.bottom, fallback_color);
+    const c_left = colors.forEdge(.left, fallback_color);
+
+    const inner: layout_v2.Rect = .{
+        .x = rect.x + widths.left,
+        .y = rect.y + widths.top,
+        .w = @max(0.0, rect.w - widths.left - widths.right),
+        .h = @max(0.0, rect.h - widths.top - widths.bottom),
+    };
+    const inner_radii = radii.insetEdges(widths.top, widths.right, widths.bottom, widths.left, inner.w, inner.h);
+    const has_radii = !radii.isZero();
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = inv.apply(px, py);
+            const d_out = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+            const cov_out = std.math.clamp(0.5 - d_out * xf.aa_scale, 0.0, 1.0);
+            if (cov_out <= 0.0) continue;
+            const cov_in = if (inner.w > 0 and inner.h > 0)
+                std.math.clamp(0.5 - (if (has_radii) roundedRectSdf(pt.x, pt.y, inner, inner_radii) else rectSdf(pt.x, pt.y, inner)) * xf.aa_scale, 0.0, 1.0)
+            else
+                0.0;
+            var cov = @max(0.0, cov_out - cov_in);
+            if (cov <= 0.0) continue;
+
+            const edge = classifyBorderEdge(pt.x, pt.y, rect);
+            const style = switch (edge) {
+                .top => styles.top,
+                .right => styles.right,
+                .bottom => styles.bottom,
+                .left => styles.left,
+            };
+            if (!style.isVisible()) continue;
+            const col = switch (edge) {
+                .top => c_top,
+                .right => c_right,
+                .bottom => c_bottom,
+                .left => c_left,
+            };
+            if (col.a == 0) continue;
+
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
@@ -1195,7 +1722,6 @@ fn drawStraightBorderEdge(
                 return;
             }
             const seg_f: f32 = @floatFromInt(seg_count);
-            // Distribute dashes evenly so both ends of the edge land cleanly on a dash.
             const dash_len = (length * 2.0) / (3.0 * seg_f - 1.0);
             const gap_len = dash_len * 0.5;
             const step = dash_len + gap_len;
@@ -1265,7 +1791,7 @@ fn drawCircleDot(
             const dist = @sqrt(dx * dx + dy * dy);
             var cov = std.math.clamp(0.5 - (dist - radius), 0.0, 1.0);
             if (cov <= 0.0) continue;
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
@@ -1289,9 +1815,6 @@ fn classifyBorderEdge(px: f32, py: f32, rect: layout_v2.Rect) BorderEdge {
     return if (d_left <= d_right) .left else .right;
 }
 
-/// Arc-length parameterization of a rounded rectangle's centerline perimeter
-/// (8 ordered segments clockwise starting from top-left arc end:
-/// top edge, TR arc, right edge, BR arc, bottom edge, BL arc, left edge, TL arc).
 const RoundedPerimeter = struct {
     rect: layout_v2.Rect,
     r: gradient.ResolvedCornerRadii,
@@ -1301,7 +1824,6 @@ const RoundedPerimeter = struct {
     fn quarterEllipseLen(rx: f32, ry: f32) f32 {
         if (rx <= 0.0 or ry <= 0.0) return 0.0;
         if (@abs(rx - ry) <= 1e-4) return std.math.pi * 0.5 * rx;
-        // Ramanujan perimeter approximation divided by 4.
         const h = ((rx - ry) * (rx - ry)) / ((rx + ry) * (rx + ry));
         return (std.math.pi * 0.25) * (rx + ry) * (1.0 + (3.0 * h) / (10.0 + @sqrt(@max(0.0, 4.0 - 3.0 * h))));
     }
@@ -1341,7 +1863,6 @@ const RoundedPerimeter = struct {
         const y1 = self.rect.y + self.rect.h;
         const half_pi: f32 = std.math.pi * 0.5;
 
-        // Top-left corner arc (segment 7)
         if (self.r.tl_x > 0.0 and self.r.tl_y > 0.0 and px < x0 + self.r.tl_x and py < y0 + self.r.tl_y) {
             const nx = ((x0 + self.r.tl_x) - px) / self.r.tl_x;
             const ny = ((y0 + self.r.tl_y) - py) / self.r.tl_y;
@@ -1349,7 +1870,6 @@ const RoundedPerimeter = struct {
             const frac = ang / half_pi;
             return self.seg_end[6] + frac * (self.seg_end[7] - self.seg_end[6]);
         }
-        // Top-right corner arc (segment 1)
         if (self.r.tr_x > 0.0 and self.r.tr_y > 0.0 and px > x1 - self.r.tr_x and py < y0 + self.r.tr_y) {
             const nx = (px - (x1 - self.r.tr_x)) / self.r.tr_x;
             const ny = ((y0 + self.r.tr_y) - py) / self.r.tr_y;
@@ -1357,7 +1877,6 @@ const RoundedPerimeter = struct {
             const frac = ang / half_pi;
             return self.seg_end[0] + frac * (self.seg_end[1] - self.seg_end[0]);
         }
-        // Bottom-right corner arc (segment 3)
         if (self.r.br_x > 0.0 and self.r.br_y > 0.0 and px > x1 - self.r.br_x and py > y1 - self.r.br_y) {
             const nx = (px - (x1 - self.r.br_x)) / self.r.br_x;
             const ny = (py - (y1 - self.r.br_y)) / self.r.br_y;
@@ -1365,7 +1884,6 @@ const RoundedPerimeter = struct {
             const frac = ang / half_pi;
             return self.seg_end[2] + frac * (self.seg_end[3] - self.seg_end[2]);
         }
-        // Bottom-left corner arc (segment 5)
         if (self.r.bl_x > 0.0 and self.r.bl_y > 0.0 and px < x0 + self.r.bl_x and py > y1 - self.r.bl_y) {
             const nx = ((x0 + self.r.bl_x) - px) / self.r.bl_x;
             const ny = (py - (y1 - self.r.bl_y)) / self.r.bl_y;
@@ -1374,7 +1892,6 @@ const RoundedPerimeter = struct {
             return self.seg_end[4] + frac * (self.seg_end[5] - self.seg_end[4]);
         }
 
-        // Straight edges
         const edge = classifyBorderEdge(px, py, self.rect);
         return switch (edge) {
             .top => std.math.clamp(px - (x0 + self.r.tl_x), 0.0, self.seg_end[0]),
@@ -1446,57 +1963,252 @@ fn clampByte(v: f32) u8 {
     return @intFromFloat(@round(std.math.clamp(v, 0.0, 255.0)));
 }
 
-fn drawImage(
+fn resolveObjectFitRect(
+    box: layout_v2.Rect,
+    img_w: f32,
+    img_h: f32,
+    fit: compositing.ObjectFit,
+    pos: compositing.Position2D,
+) layout_v2.Rect {
+    if (img_w <= 0.0 or img_h <= 0.0 or box.w <= 0.0 or box.h <= 0.0) return box;
+
+    var draw_w = box.w;
+    var draw_h = box.h;
+
+    switch (fit) {
+        .fill => {},
+        .contain => {
+            const scale = @min(box.w / img_w, box.h / img_h);
+            draw_w = img_w * scale;
+            draw_h = img_h * scale;
+        },
+        .cover => {
+            const scale = @max(box.w / img_w, box.h / img_h);
+            draw_w = img_w * scale;
+            draw_h = img_h * scale;
+        },
+        .none => {
+            draw_w = img_w;
+            draw_h = img_h;
+        },
+        .scale_down => {
+            const contain_scale = @min(box.w / img_w, box.h / img_h);
+            const scale = @min(1.0, contain_scale);
+            draw_w = img_w * scale;
+            draw_h = img_h * scale;
+        },
+    }
+
+    const off = pos.resolve(box.w, box.h, draw_w, draw_h);
+    return .{
+        .x = box.x + off.x,
+        .y = box.y + off.y,
+        .w = draw_w,
+        .h = draw_h,
+    };
+}
+
+fn sampleImageResampled(
+    img: *const pipeline.DecodedImage,
+    u: f32,
+    v: f32,
+    rendering: compositing.ImageRendering,
+) layout_v2.Color {
+    const sw_f: f32 = @floatFromInt(img.width);
+    const sh_f: f32 = @floatFromInt(img.height);
+
+    if (rendering.isNearest()) {
+        const sx_f = std.math.clamp(@floor(u * sw_f), 0.0, sw_f - 1.0);
+        const sy_f = std.math.clamp(@floor(v * sh_f), 0.0, sh_f - 1.0);
+        return sampleImg(img, @intFromFloat(sx_f), @intFromFloat(sy_f));
+    }
+
+    const sx_f = std.math.clamp(u * sw_f - 0.5, 0.0, sw_f - 1.0);
+    const sy_f = std.math.clamp(v * sh_f - 0.5, 0.0, sh_f - 1.0);
+    const sx0: u32 = @intFromFloat(@floor(sx_f));
+    const sy0: u32 = @intFromFloat(@floor(sy_f));
+    const sx1: u32 = @min(sx0 + 1, img.width - 1);
+    const sy1: u32 = @min(sy0 + 1, img.height - 1);
+    const fx = sx_f - @as(f32, @floatFromInt(sx0));
+    const fy = sy_f - @as(f32, @floatFromInt(sy0));
+
+    const c00 = sampleImg(img, sx0, sy0);
+    const c10 = sampleImg(img, sx1, sy0);
+    const c01 = sampleImg(img, sx0, sy1);
+    const c11 = sampleImg(img, sx1, sy1);
+    return bilerpColor(c00, c10, c01, c11, fx, fy);
+}
+
+fn drawImageEnhanced(
     target: RenderTarget,
     img: *const pipeline.DecodedImage,
     rect: layout_v2.Rect,
     radii: gradient.ResolvedCornerRadii,
+    rendering: compositing.ImageRendering,
+    fit: compositing.ObjectFit,
+    pos: compositing.Position2D,
     opacity: f32,
     clip_state: ClipState,
+    xf: TransformEntry,
 ) void {
     if (img.width == 0 or img.height == 0 or rect.w <= 0 or rect.h <= 0) return;
-    const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
+    const inv = xf.inv orelse return;
+
+    const bounds = if (xf.is_identity)
+        IntClip.fromRect(rect).intersect(clip_state.bounds())
+    else
+        IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
 
-    const sw_f: f32 = @floatFromInt(img.width);
-    const sh_f: f32 = @floatFromInt(img.height);
+    const content_rect = resolveObjectFitRect(rect, @floatFromInt(img.width), @floatFromInt(img.height), fit, pos);
+    if (content_rect.w <= 1e-4 or content_rect.h <= 1e-4) return;
+
     const has_radii = !radii.isZero();
 
     var y = bounds.y0;
     while (y < bounds.y1) : (y += 1) {
         const py = @as(f32, @floatFromInt(y)) + 0.5;
-        const v = (py - rect.y) / rect.h;
-        const sy_f = std.math.clamp(v * sh_f - 0.5, 0.0, sh_f - 1.0);
-        const sy0: u32 = @intFromFloat(@floor(sy_f));
-        const sy1: u32 = @min(sy0 + 1, img.height - 1);
-        const fy = sy_f - @as(f32, @floatFromInt(sy0));
-
         var x = bounds.x0;
         while (x < bounds.x1) : (x += 1) {
             const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = if (xf.is_identity)
+                transform.Affine2D.identity.apply(px, py)
+            else
+                inv.apply(px, py);
+
             var cov: f32 = 1.0;
-            if (has_radii) {
-                const d = roundedRectSdf(px, py, rect, radii);
-                cov = std.math.clamp(0.5 - d, 0.0, 1.0);
+            if (!xf.is_identity or has_radii) {
+                const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+                cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
                 if (cov <= 0.0) continue;
             }
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
                 cov *= clip_state.coverageAt(px, py);
                 if (cov <= 0.0) continue;
             }
 
-            const u = (px - rect.x) / rect.w;
-            const sx_f = std.math.clamp(u * sw_f - 0.5, 0.0, sw_f - 1.0);
-            const sx0: u32 = @intFromFloat(@floor(sx_f));
-            const sx1: u32 = @min(sx0 + 1, img.width - 1);
-            const fx = sx_f - @as(f32, @floatFromInt(sx0));
+            const u = (pt.x - content_rect.x) / content_rect.w;
+            const v = (pt.y - content_rect.y) / content_rect.h;
+            if (u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0) continue;
 
-            const c00 = sampleImg(img, sx0, sy0);
-            const c10 = sampleImg(img, sx1, sy0);
-            const c01 = sampleImg(img, sx0, sy1);
-            const c11 = sampleImg(img, sx1, sy1);
+            const col = sampleImageResampled(img, u, v, rendering);
+            if (col.a > 0) {
+                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+            }
+        }
+    }
+}
 
-            const col = bilerpColor(c00, c10, c01, c11, fx, fy);
+fn resolveBackgroundTileSize(
+    box: layout_v2.Rect,
+    img_w: f32,
+    img_h: f32,
+    size: compositing.BackgroundSize,
+) struct { w: f32, h: f32 } {
+    if (img_w <= 0.0 or img_h <= 0.0) return .{ .w = 0.0, .h = 0.0 };
+    return switch (size) {
+        .auto => .{ .w = img_w, .h = img_h },
+        .cover => blk: {
+            const scale = @max(box.w / img_w, box.h / img_h);
+            break :blk .{ .w = img_w * scale, .h = img_h * scale };
+        },
+        .contain => blk: {
+            const scale = @min(box.w / img_w, box.h / img_h);
+            break :blk .{ .w = img_w * scale, .h = img_h * scale };
+        },
+        .explicit => |ex| blk: {
+            const rw: ?f32 = switch (ex.w) {
+                .auto => null,
+                .px => |p| p,
+                .pct => |pc| box.w * (pc * 0.01),
+            };
+            const rh: ?f32 = switch (ex.h) {
+                .auto => null,
+                .px => |p| p,
+                .pct => |pc| box.h * (pc * 0.01),
+            };
+            if (rw != null and rh != null) {
+                break :blk .{ .w = rw.?, .h = rh.? };
+            } else if (rw) |w| {
+                break :blk .{ .w = w, .h = w * (img_h / img_w) };
+            } else if (rh) |h| {
+                break :blk .{ .w = h * (img_w / img_h), .h = h };
+            } else {
+                break :blk .{ .w = img_w, .h = img_h };
+            }
+        },
+    };
+}
+
+fn drawBackgroundImage(
+    target: RenderTarget,
+    img: *const pipeline.DecodedImage,
+    rect: layout_v2.Rect,
+    radii: gradient.ResolvedCornerRadii,
+    spec: compositing.BackgroundImageSpec,
+    rendering: compositing.ImageRendering,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    if (img.width == 0 or img.height == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
+    const inv = xf.inv orelse return;
+
+    const tile = resolveBackgroundTileSize(rect, @floatFromInt(img.width), @floatFromInt(img.height), spec.size);
+    if (tile.w <= 1e-4 or tile.h <= 1e-4) return;
+
+    const off = spec.position.resolve(rect.w, rect.h, tile.w, tile.h);
+    const ox = rect.x + off.x;
+    const oy = rect.y + off.y;
+
+    const bounds = if (xf.is_identity)
+        IntClip.fromRect(rect).intersect(clip_state.bounds())
+    else
+        IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const rep_x = (spec.repeat == .repeat or spec.repeat == .repeat_x);
+    const rep_y = (spec.repeat == .repeat or spec.repeat == .repeat_y);
+    const has_radii = !radii.isZero();
+
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = if (xf.is_identity)
+                transform.Affine2D.identity.apply(px, py)
+            else
+                inv.apply(px, py);
+
+            var cov: f32 = 1.0;
+            if (!xf.is_identity or has_radii) {
+                const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+                cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
+                if (cov <= 0.0) continue;
+            }
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(px, py);
+                if (cov <= 0.0) continue;
+            }
+
+            const rel_x = pt.x - ox;
+            const rel_y = pt.y - oy;
+            var tx = rel_x;
+            var ty = rel_y;
+            if (rep_x) {
+                tx = @mod(rel_x, tile.w);
+            } else if (rel_x < 0.0 or rel_x >= tile.w) {
+                continue;
+            }
+            if (rep_y) {
+                ty = @mod(rel_y, tile.h);
+            } else if (rel_y < 0.0 or rel_y >= tile.h) {
+                continue;
+            }
+
+            const col = sampleImageResampled(img, tx / tile.w, ty / tile.h, rendering);
             if (col.a > 0) {
                 target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
             }
@@ -1535,15 +2247,308 @@ fn bilerpColor(
     };
 }
 
-fn drawText(
+const EllipsisPlan = struct {
+    prefix_len: usize,
+    append_ellipsis: bool,
+    rendered_width: f32,
+};
+
+fn computeTextAdvance(
+    font_opt: ?font_v1.Font,
+    cache_opt: ?*font_v1.GlyphCache,
+    text: []const u8,
+    fs: f32,
+) f32 {
+    if (font_opt) |font| {
+        if (cache_opt) |cache| {
+            const qp_f = std.math.clamp(@round(fs * 4.0), 4.0, 1024.0);
+            const qp: u16 = @intFromFloat(qp_f);
+            const scale = (@as(f32, @floatFromInt(qp)) * 0.25) / @as(f32, @floatFromInt(font.head.units_per_em));
+            var pen_x: f32 = 0.0;
+            var prev_gid: ?u16 = null;
+            var i: usize = 0;
+            while (i < text.len) {
+                const cp = nextUtf8Codepoint(text, &i);
+                const gid = font.glyphIndex(cp);
+                if (prev_gid) |pg| {
+                    pen_x += @as(f32, @floatFromInt(font.kerning(pg, gid))) * scale;
+                }
+                if (cache.getOrRasterize(font, .{ .codepoint = cp, .px_size_quarter_pt = qp })) |bmp| {
+                    pen_x += bmp.advance_x;
+                } else |_| {
+                    pen_x += fs * 0.6;
+                }
+                prev_gid = gid;
+            }
+            return pen_x;
+        }
+    }
+    const cell_w = fs * 0.6;
+    var count: usize = 0;
+    var i: usize = 0;
+    while (i < text.len) {
+        _ = nextUtf8Codepoint(text, &i);
+        count += 1;
+    }
+    return @as(f32, @floatFromInt(count)) * cell_w;
+}
+
+fn planEllipsis(
+    font_opt: ?font_v1.Font,
+    cache_opt: ?*font_v1.GlyphCache,
+    text: []const u8,
+    start_x: f32,
+    fs: f32,
+    max_x_opt: ?f32,
+) EllipsisPlan {
+    const full_w = computeTextAdvance(font_opt, cache_opt, text, fs);
+    const max_x = max_x_opt orelse return .{
+        .prefix_len = text.len,
+        .append_ellipsis = false,
+        .rendered_width = full_w,
+    };
+    const avail = max_x - start_x;
+    if (avail <= 0.0) {
+        return .{ .prefix_len = 0, .append_ellipsis = false, .rendered_width = 0.0 };
+    }
+    if (full_w <= avail + 0.5) {
+        return .{ .prefix_len = text.len, .append_ellipsis = false, .rendered_width = full_w };
+    }
+
+    const ellipsis_w = computeTextAdvance(font_opt, cache_opt, "...", fs);
+    const budget = @max(0.0, avail - ellipsis_w);
+    var best_end: usize = 0;
+    var best_w: f32 = 0.0;
+    var i: usize = 0;
+    while (i < text.len) {
+        const next_i = blk: {
+            var tmp = i;
+            _ = nextUtf8Codepoint(text, &tmp);
+            break :blk tmp;
+        };
+        const w = computeTextAdvance(font_opt, cache_opt, text[0..next_i], fs);
+        if (w <= budget + 0.25) {
+            best_end = next_i;
+            best_w = w;
+            i = next_i;
+        } else {
+            break;
+        }
+    }
+    return .{
+        .prefix_len = best_end,
+        .append_ellipsis = true,
+        .rendered_width = best_w + ellipsis_w,
+    };
+}
+
+fn drawTextEnhanced(
+    allocator: std.mem.Allocator,
+    target: RenderTarget,
+    page: *const pipeline.PageContext,
+    cache_opt: ?*font_v1.GlyphCache,
+    cmd: stacking.RenderCommand,
+    extra: ?*const pipeline.NodePaintExtra,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) RasterError!void {
+    const fs = if (cmd.font_size > 0 and std.math.isFinite(cmd.font_size)) cmd.font_size else 16.0;
+    const plan = planEllipsis(page.font, cache_opt, cmd.text, cmd.rect.x, fs, cmd.ellipsis_max_x);
+    if (plan.prefix_len == 0 and !plan.append_ellipsis) return;
+
+    // 1. Paint text-shadows in reverse declaration order beneath the text.
+    if (extra) |ex| {
+        const tshadows = page.getTextShadows(ex.text_shadows);
+        if (tshadows.len > 0) {
+            var si = tshadows.len;
+            while (si > 0) {
+                si -= 1;
+                const sh = tshadows[si];
+                if (sh.color.a == 0) continue;
+                if (sh.blur_radius <= 0.0 or !xf.is_identity) {
+                    drawTextRun(
+                        target,
+                        page.font,
+                        cache_opt,
+                        cmd.text[0..plan.prefix_len],
+                        plan.append_ellipsis,
+                        cmd.rect.x + sh.offset_x,
+                        cmd.baseline + sh.offset_y,
+                        fs,
+                        sh.color,
+                        opacity,
+                        clip_state,
+                        xf,
+                    );
+                } else {
+                    try drawBlurredTextShadow(
+                        allocator,
+                        target,
+                        page.font,
+                        cache_opt,
+                        cmd.text[0..plan.prefix_len],
+                        plan.append_ellipsis,
+                        cmd.rect.x,
+                        cmd.baseline,
+                        plan.rendered_width,
+                        fs,
+                        sh,
+                        opacity,
+                        clip_state,
+                    );
+                }
+            }
+        }
+    }
+
+    // 2. Paint primary text glyphs.
+    drawTextRun(
+        target,
+        page.font,
+        cache_opt,
+        cmd.text[0..plan.prefix_len],
+        plan.append_ellipsis,
+        cmd.rect.x,
+        cmd.baseline,
+        fs,
+        cmd.color,
+        opacity,
+        clip_state,
+        xf,
+    );
+
+    // 3. Paint text-decoration lines (underline, line-through, overline).
+    if (extra) |ex| {
+        if (ex.text_decoration.any() and plan.rendered_width > 0.0) {
+            const td = ex.text_decoration;
+            const dec_color = td.color orelse cmd.color;
+            if (dec_color.a > 0) {
+                const thick = if (td.thickness > 0.0) td.thickness else @max(1.0, fs / 14.0);
+                if (td.underline) {
+                    const y_pos = cmd.baseline + @max(1.0, fs * 0.12);
+                    drawFillRectAny(target, .{ .x = cmd.rect.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, xf);
+                }
+                if (td.line_through) {
+                    const y_pos = cmd.baseline - fs * 0.30;
+                    drawFillRectAny(target, .{ .x = cmd.rect.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, xf);
+                }
+                if (td.overline) {
+                    const y_pos = cmd.baseline - fs * 0.80;
+                    drawFillRectAny(target, .{ .x = cmd.rect.x, .y = y_pos, .w = plan.rendered_width, .h = thick }, dec_color, opacity, clip_state, xf);
+                }
+            }
+        }
+    }
+}
+
+fn drawBlurredTextShadow(
+    allocator: std.mem.Allocator,
     target: RenderTarget,
     font_opt: ?font_v1.Font,
     cache_opt: ?*font_v1.GlyphCache,
-    cmd: layout_v2.DisplayCommand,
+    prefix: []const u8,
+    append_ellipsis: bool,
+    start_x: f32,
+    baseline: f32,
+    rendered_w: f32,
+    fs: f32,
+    sh: compositing.TextShadow,
     opacity: f32,
     clip_state: ClipState,
+) RasterError!void {
+    const pad: i32 = @as(i32, @intFromFloat(@ceil(sh.blur_radius * 1.5))) + 2;
+    const text_box: layout_v2.Rect = .{
+        .x = start_x + sh.offset_x,
+        .y = baseline - fs + sh.offset_y,
+        .w = @max(1.0, rendered_w) + fs * 0.25,
+        .h = fs * 1.4,
+    };
+    const vis = IntClip.fromRect(text_box).expand(pad).intersect(clip_state.bounds());
+    if (vis.isEmpty()) return;
+
+    const buf_bounds = vis.expand(pad);
+    const bw: usize = @intCast(buf_bounds.x1 - buf_bounds.x0);
+    const bh: usize = @intCast(buf_bounds.y1 - buf_bounds.y0);
+    const total_px: u64 = @as(u64, bw) * @as(u64, bh);
+    if (total_px == 0 or total_px > pipeline.max_viewport_pixels) return;
+
+    const alpha = try allocator.alloc(u8, @intCast(total_px));
+    defer allocator.free(alpha);
+    @memset(alpha, 0);
+    const scratch = try allocator.alloc(u8, @intCast(total_px));
+    defer allocator.free(scratch);
+
+    var mask_layer: PremulLayer = .{
+        .origin_x = buf_bounds.x0,
+        .origin_y = buf_bounds.y0,
+        .width = @intCast(bw),
+        .height = @intCast(bh),
+        .group_opacity = 1.0,
+        .blend_mode = .normal,
+        .filters = .{},
+        .pixels = try allocator.alloc(u8, @intCast(total_px * 4)),
+    };
+    defer allocator.free(mask_layer.pixels);
+    @memset(mask_layer.pixels, 0);
+
+    var local_clip_arr = [1]ClipEntry{.{ .bounds = buf_bounds, .rounded = null, .local_clip = null }};
+    const local_clip_state: ClipState = .{ .stack = local_clip_arr[0..1], .has_complex = false };
+    drawTextRun(
+        .{ .layer = &mask_layer },
+        font_opt,
+        cache_opt,
+        prefix,
+        append_ellipsis,
+        start_x + sh.offset_x,
+        baseline + sh.offset_y,
+        fs,
+        layout_v2.Color.white,
+        1.0,
+        local_clip_state,
+        .{},
+    );
+
+    var i: usize = 0;
+    while (i < total_px) : (i += 1) {
+        alpha[i] = mask_layer.pixels[i * 4 + 3];
+    }
+
+    effects.blurAlphaSeparable(alpha, scratch, bw, bh, sh.blur_radius, 0);
+
+    var y = vis.y0;
+    while (y < vis.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const row = @as(usize, @intCast(y - buf_bounds.y0)) * bw;
+        var x = vis.x0;
+        while (x < vis.x1) : (x += 1) {
+            const a_u8 = alpha[row + @as(usize, @intCast(x - buf_bounds.x0))];
+            if (a_u8 == 0) continue;
+            var cov = @as(f32, @floatFromInt(a_u8)) / 255.0;
+            if (clip_state.has_complex) {
+                cov *= clip_state.coverageAt(@as(f32, @floatFromInt(x)) + 0.5, py);
+                if (cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+        }
+    }
+}
+
+fn drawTextRun(
+    target: RenderTarget,
+    font_opt: ?font_v1.Font,
+    cache_opt: ?*font_v1.GlyphCache,
+    prefix: []const u8,
+    append_ellipsis: bool,
+    start_x: f32,
+    baseline: f32,
+    fs: f32,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
 ) void {
-    const fs = if (cmd.font_size > 0 and std.math.isFinite(cmd.font_size)) cmd.font_size else 16.0;
+    const segments = [2][]const u8{ prefix, if (append_ellipsis) "..." else "" };
 
     if (font_opt) |font| {
         if (cache_opt) |cache| {
@@ -1551,26 +2556,32 @@ fn drawText(
             const qp: u16 = @intFromFloat(qp_f);
             const scale = (@as(f32, @floatFromInt(qp)) * 0.25) / @as(f32, @floatFromInt(font.head.units_per_em));
 
-            var pen_x = cmd.rect.x;
+            var pen_x = start_x;
             var prev_gid: ?u16 = null;
-            var i: usize = 0;
-            while (i < cmd.text.len) {
-                const cp = nextUtf8Codepoint(cmd.text, &i);
-                const gid = font.glyphIndex(cp);
-                if (prev_gid) |pg| {
-                    pen_x += @as(f32, @floatFromInt(font.kerning(pg, gid))) * scale;
-                }
-                if (cache.getOrRasterize(font, .{ .codepoint = cp, .px_size_quarter_pt = qp })) |bmp| {
-                    if (!bmp.isEmpty()) {
-                        const gx0: i32 = @intFromFloat(@round(pen_x + @as(f32, @floatFromInt(bmp.bearing_x))));
-                        const gy0: i32 = @intFromFloat(@round(cmd.baseline - @as(f32, @floatFromInt(bmp.bearing_y))));
-                        blitClippedGlyph(target, bmp.*, gx0, gy0, cmd.color, opacity, clip_state);
+            for (segments) |seg| {
+                var i: usize = 0;
+                while (i < seg.len) {
+                    const cp = nextUtf8Codepoint(seg, &i);
+                    const gid = font.glyphIndex(cp);
+                    if (prev_gid) |pg| {
+                        pen_x += @as(f32, @floatFromInt(font.kerning(pg, gid))) * scale;
                     }
-                    pen_x += bmp.advance_x;
-                } else |_| {
-                    pen_x += fs * 0.6;
+                    if (cache.getOrRasterize(font, .{ .codepoint = cp, .px_size_quarter_pt = qp })) |bmp| {
+                        if (!bmp.isEmpty()) {
+                            const gx0: i32 = @intFromFloat(@round(pen_x + @as(f32, @floatFromInt(bmp.bearing_x))));
+                            const gy0: i32 = @intFromFloat(@round(baseline - @as(f32, @floatFromInt(bmp.bearing_y))));
+                            if (xf.is_identity) {
+                                blitClippedGlyph(target, bmp.*, gx0, gy0, color, opacity, clip_state);
+                            } else {
+                                blitTransformedGlyph(target, bmp.*, @floatFromInt(gx0), @floatFromInt(gy0), color, opacity, clip_state, xf);
+                            }
+                        }
+                        pen_x += bmp.advance_x;
+                    } else |_| {
+                        pen_x += fs * 0.6;
+                    }
+                    prev_gid = gid;
                 }
-                prev_gid = gid;
             }
             return;
         }
@@ -1580,31 +2591,33 @@ fn drawText(
     const scale_y = cell_h / 7.0;
     const cell_w = fs * 0.6;
     const scale_x = (cell_w * 0.82) / 5.0;
-    const top_y = cmd.baseline - cell_h;
+    const top_y = baseline - cell_h;
 
-    var pen_x = cmd.rect.x;
-    var i: usize = 0;
-    while (i < cmd.text.len) {
-        const cp = nextUtf8Codepoint(cmd.text, &i);
-        const rows = bitmap5x7(cp);
-        var ry: usize = 0;
-        while (ry < 7) : (ry += 1) {
-            const bits = rows[ry];
-            if (bits == 0) continue;
-            var rx: usize = 0;
-            while (rx < 5) : (rx += 1) {
-                const shift: u3 = @intCast(4 - rx);
-                if (((bits >> shift) & 1) == 0) continue;
-                const px_rect: layout_v2.Rect = .{
-                    .x = pen_x + @as(f32, @floatFromInt(rx)) * scale_x,
-                    .y = top_y + @as(f32, @floatFromInt(ry)) * scale_y,
-                    .w = @max(1.0, scale_x),
-                    .h = @max(1.0, scale_y),
-                };
-                drawFillRect(target, px_rect, cmd.color, opacity, clip_state);
+    var pen_x = start_x;
+    for (segments) |seg| {
+        var i: usize = 0;
+        while (i < seg.len) {
+            const cp = nextUtf8Codepoint(seg, &i);
+            const rows = bitmap5x7(cp);
+            var ry: usize = 0;
+            while (ry < 7) : (ry += 1) {
+                const bits = rows[ry];
+                if (bits == 0) continue;
+                var rx: usize = 0;
+                while (rx < 5) : (rx += 1) {
+                    const shift: u3 = @intCast(4 - rx);
+                    if (((bits >> shift) & 1) == 0) continue;
+                    const px_rect: layout_v2.Rect = .{
+                        .x = pen_x + @as(f32, @floatFromInt(rx)) * scale_x,
+                        .y = top_y + @as(f32, @floatFromInt(ry)) * scale_y,
+                        .w = @max(1.0, scale_x),
+                        .h = @max(1.0, scale_y),
+                    };
+                    drawFillRectAny(target, px_rect, color, opacity, clip_state, xf);
+                }
             }
+            pen_x += cell_w;
         }
-        pen_x += cell_w;
     }
 }
 
@@ -1631,11 +2644,56 @@ fn blitClippedGlyph(
             const px: i32 = dst_x + @as(i32, @intCast(gx));
             if (px < clip.x0 or px >= clip.x1) continue;
             var final_cov = (@as(f32, @floatFromInt(cov)) / 255.0) * opacity;
-            if (clip_state.has_rounded) {
+            if (clip_state.has_complex) {
                 final_cov *= clip_state.coverageAt(@as(f32, @floatFromInt(px)) + 0.5, py_f);
                 if (final_cov <= 0.0) continue;
             }
             target.blendPixel(@intCast(px), @intCast(py), color, final_cov);
+        }
+    }
+}
+
+fn blitTransformedGlyph(
+    target: RenderTarget,
+    glyph: font_v1.Bitmap,
+    dst_x: f32,
+    dst_y: f32,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const inv = xf.inv orelse return;
+    const g_rect: layout_v2.Rect = .{
+        .x = dst_x,
+        .y = dst_y,
+        .w = @floatFromInt(glyph.width),
+        .h = @floatFromInt(glyph.height),
+    };
+    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(g_rect)).expand(1).intersect(clip_state.bounds());
+    if (bounds.isEmpty()) return;
+
+    const gw: usize = glyph.width;
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        var x = bounds.x0;
+        while (x < bounds.x1) : (x += 1) {
+            const px = @as(f32, @floatFromInt(x)) + 0.5;
+            const pt = inv.apply(px, py);
+            const lx = pt.x - dst_x;
+            const ly = pt.y - dst_y;
+            if (lx < 0.0 or ly < 0.0 or lx >= g_rect.w or ly >= g_rect.h) continue;
+            const gx: u32 = @min(@as(u32, @intFromFloat(@floor(lx))), glyph.width - 1);
+            const gy: u32 = @min(@as(u32, @intFromFloat(@floor(ly))), glyph.height - 1);
+            const cov = glyph.pixels[@as(usize, gy) * gw + @as(usize, gx)];
+            if (cov == 0) continue;
+            var final_cov = (@as(f32, @floatFromInt(cov)) / 255.0) * opacity;
+            if (clip_state.has_complex) {
+                final_cov *= clip_state.coverageAt(px, py);
+                if (final_cov <= 0.0) continue;
+            }
+            target.blendPixel(@intCast(x), @intCast(y), color, final_cov);
         }
     }
 }

@@ -7,6 +7,9 @@ const media_v1 = @import("media_v1");
 const svg_v1 = @import("svg_v1");
 const gradient = @import("gradient.zig");
 const effects = @import("effects.zig");
+const transform = @import("transform.zig");
+const compositing = @import("compositing.zig");
+const stacking = @import("stacking.zig");
 
 pub const max_viewport_dim: u32 = 4096;
 pub const max_viewport_pixels: u64 = 4096 * 4096;
@@ -59,6 +62,18 @@ pub const NodePaintExtra = struct {
     border_styles: effects.BorderEdgeStyles = .{},
     border_widths: effects.BorderWidths = .{},
     border_colors: effects.BorderColors = .{},
+    transforms: transform.TransformList = .{},
+    transform_origin: transform.TransformOrigin = .{},
+    mix_blend_mode: compositing.MixBlendMode = .normal,
+    isolation_isolate: bool = false,
+    filters: compositing.FilterList = .{},
+    image_rendering: compositing.ImageRendering = .auto,
+    object_fit: compositing.ObjectFit = .fill,
+    object_position: compositing.Position2D = compositing.Position2D.center,
+    bg_image: compositing.BackgroundImageSpec = .{},
+    text_decoration: compositing.TextDecoration = .{},
+    text_shadows: compositing.TextShadowSlice = .{},
+    text_overflow: compositing.TextOverflow = .clip,
 };
 
 pub const PageContext = struct {
@@ -66,11 +81,13 @@ pub const PageContext = struct {
     doc: html_v2.Document,
     tree: layout_v2.LayoutTree,
     display_list: layout_v2.DisplayList,
+    render_list: stacking.RenderDisplayList,
     images: std.ArrayList(DecodedImage) = .empty,
     layout_to_dom: std.ArrayList(html_v2.tree.NodeId) = .empty,
     node_extras: std.ArrayList(NodePaintExtra) = .empty,
     gradients: std.ArrayList(gradient.BackgroundGradient) = .empty,
     shadows: std.ArrayList(effects.BoxShadow) = .empty,
+    text_shadows: std.ArrayList(compositing.TextShadow) = .empty,
     track_slices: std.ArrayList([]layout_v2.TrackSize) = .empty,
     text_arena: std.heap.ArenaAllocator,
     font: ?font_v1.Font = null,
@@ -80,10 +97,12 @@ pub const PageContext = struct {
         self.images.deinit(self.allocator);
         for (self.track_slices.items) |sl| self.allocator.free(sl);
         self.track_slices.deinit(self.allocator);
+        self.text_shadows.deinit(self.allocator);
         self.shadows.deinit(self.allocator);
         self.gradients.deinit(self.allocator);
         self.node_extras.deinit(self.allocator);
         self.layout_to_dom.deinit(self.allocator);
+        self.render_list.deinit();
         self.display_list.deinit();
         self.tree.deinit();
         self.doc.deinit();
@@ -114,6 +133,18 @@ pub const PageContext = struct {
         const end = start + slice.len;
         if (start > self.shadows.items.len or end > self.shadows.items.len) return &.{};
         return self.shadows.items[start..end];
+    }
+
+    pub fn getTextShadows(self: *const PageContext, slice: compositing.TextShadowSlice) []const compositing.TextShadow {
+        if (slice.len == 0) return &.{};
+        const start: usize = slice.start;
+        const end = start + slice.len;
+        if (start > self.text_shadows.items.len or end > self.text_shadows.items.len) return &.{};
+        return self.text_shadows.items[start..end];
+    }
+
+    pub fn rebuildRenderList(self: *PageContext) layout_v2.LayoutError!void {
+        try stacking.buildRenderDisplayList(&self.tree, self.node_extras.items, &self.render_list);
     }
 
     /// Finds the first layout node whose originating HTML element has the given `id` attribute.
@@ -168,6 +199,7 @@ pub fn buildPage(
         .doc = try html_v2.parse(allocator, html, .{}),
         .tree = layout_v2.LayoutTree.init(allocator, vp_w, vp_h),
         .display_list = layout_v2.DisplayList.init(allocator),
+        .render_list = stacking.RenderDisplayList.init(allocator),
         .text_arena = std.heap.ArenaAllocator.init(allocator),
     };
     errdefer page.deinit();
@@ -218,7 +250,6 @@ pub fn buildPage(
     }
 
     // 2. Build flat css_v2.Element table for selector matching.
-
     const dom_count = page.doc.nodes.items.len;
     const dom_to_elem = try ca.alloc(?usize, dom_count);
     @memset(dom_to_elem, null);
@@ -346,7 +377,7 @@ pub fn buildPage(
     if (body_dom < dom_count) {
         if (dom_to_elem[body_dom]) |bei| {
             if (computed[bei]) |*bcs| {
-                const mapped = try mapComputedStyle(&page, bcs, 16.0, vp_w, vp_h);
+                const mapped = try mapComputedStyle(&page, options, bcs, 16.0, vp_w, vp_h, .{});
                 root_style = mapped.style;
                 root_extra = mapped.extra;
                 if (root_style.width == .auto) root_style.width = .{ .px = vp_w };
@@ -375,11 +406,11 @@ pub fn buildPage(
 
     var child = page.doc.get(body_dom).first_child;
     while (child != html_v2.tree.none) {
-        try ctx.buildSubtree(child, root_layout_id, root_style, 0);
+        try ctx.buildSubtree(child, root_layout_id, root_style, root_extra, 0);
         child = page.doc.get(child).next_sibling;
     }
 
-    // 5. Run layout & emit DisplayList.
+    // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.
     const fb_measurer: layout_v2.FallbackMeasurer = .{ .advance_ratio = 0.6 };
     const measurer: layout_v2.TextMeasurer = if (page.font) |*f|
         layout_v2.fontV1Measurer(font_v1.Font, font_v1.measureText, f)
@@ -388,6 +419,7 @@ pub fn buildPage(
 
     try layout_v2.layoutTree(&page.tree, measurer);
     try layout_v2.buildDisplayList(&page.tree, &page.display_list);
+    try page.rebuildRenderList();
 
     return page;
 }
@@ -405,6 +437,7 @@ const BuildCtx = struct {
         dom_id: html_v2.tree.NodeId,
         parent_layout: layout_v2.NodeId,
         parent_style: layout_v2.LayoutStyle,
+        parent_extra: NodePaintExtra,
         depth: usize,
     ) RenderError!void {
         if (depth >= layout_v2.box.max_depth) return;
@@ -427,8 +460,15 @@ const BuildCtx = struct {
                 ts.min_height = .auto;
                 ts.max_height = .auto;
                 ts.position = .static;
+                ts.float = .none;
+                ts.z_index = null;
+                ts.opacity = 1.0;
                 const tid = try self.page.tree.addText(dn.text, ts);
-                try appendNodeMeta(self.page, dom_id, .{});
+                const text_extra: NodePaintExtra = .{
+                    .text_decoration = parent_extra.text_decoration,
+                    .text_shadows = parent_extra.text_shadows,
+                };
+                try appendNodeMeta(self.page, dom_id, text_extra);
                 self.page.tree.nodes.items[tid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
                 try self.page.tree.appendChild(parent_layout, tid);
                 return;
@@ -442,7 +482,7 @@ const BuildCtx = struct {
         const ei = self.dom_to_elem[dom_id] orelse return;
         const cs_ptr: ?*const css_v2.ComputedStyle = if (self.computed[ei]) |*cs| cs else null;
         const mapped = if (cs_ptr) |cs|
-            try mapComputedStyle(self.page, cs, parent_style.font_size, self.vp_w, self.vp_h)
+            try mapComputedStyle(self.page, self.options, cs, parent_style.font_size, self.vp_w, self.vp_h, parent_extra)
         else
             MappedStyle{};
         const style = mapped.style;
@@ -489,8 +529,15 @@ const BuildCtx = struct {
                 ts.margin = .{};
                 ts.width = .auto;
                 ts.height = .auto;
+                ts.position = .static;
+                ts.float = .none;
+                ts.z_index = null;
+                ts.opacity = 1.0;
                 const tid = try self.page.tree.addText(label, ts);
-                try appendNodeMeta(self.page, dom_id, .{});
+                try appendNodeMeta(self.page, dom_id, .{
+                    .text_decoration = extra.text_decoration,
+                    .text_shadows = extra.text_shadows,
+                });
                 self.page.tree.nodes.items[tid].interactive = true;
                 try self.page.tree.appendChild(lid, tid);
             }
@@ -499,7 +546,7 @@ const BuildCtx = struct {
 
         var child = dn.first_child;
         while (child != html_v2.tree.none) {
-            try self.buildSubtree(child, lid, style, depth + 1);
+            try self.buildSubtree(child, lid, style, extra, depth + 1);
             child = self.page.doc.get(child).next_sibling;
         }
     }
@@ -526,7 +573,7 @@ const BuildCtx = struct {
         var ih: f32 = attr_h orelse 0;
 
         if (self.page.doc.getAttr(dom_id, "src")) |src| {
-            if (try self.loadImageFromSrc(src, attr_w, attr_h)) |decoded| {
+            if (try loadImageFromSrc(self.page, self.options, src, attr_w, attr_h)) |decoded| {
                 img_id = decoded.id;
                 iw = @floatFromInt(decoded.width);
                 ih = @floatFromInt(decoded.height);
@@ -585,86 +632,87 @@ const BuildCtx = struct {
         self.page.tree.nodes.items[lid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
         try self.page.tree.appendChild(parent_layout, lid);
     }
+};
 
-    fn loadImageFromSrc(
-        self: *BuildCtx,
-        src: []const u8,
-        hint_w: ?f32,
-        hint_h: ?f32,
-    ) RenderError!?DecodedImage {
-        if (self.page.images.items.len >= self.options.max_images) return null;
+fn loadImageFromSrc(
+    page: *PageContext,
+    options: RenderOptions,
+    src: []const u8,
+    hint_w: ?f32,
+    hint_h: ?f32,
+) RenderError!?DecodedImage {
+    if (page.images.items.len >= options.max_images) return null;
 
-        const trimmed = std.mem.trim(u8, src, " \t\r\n");
-        if (trimmed.len == 0) return null;
+    const trimmed = std.mem.trim(u8, src, " \t\r\n");
+    if (trimmed.len == 0) return null;
 
-        const opt_w: ?u32 = if (hint_w) |w| if (w >= 1 and w <= 4096) @intFromFloat(@round(w)) else null else null;
-        const opt_h: ?u32 = if (hint_h) |h| if (h >= 1 and h <= 4096) @intFromFloat(@round(h)) else null else null;
+    const opt_w: ?u32 = if (hint_w) |w| if (w >= 1 and w <= 4096) @intFromFloat(@round(w)) else null else null;
+    const opt_h: ?u32 = if (hint_h) |h| if (h >= 1 and h <= 4096) @intFromFloat(@round(h)) else null else null;
 
-        if (std.ascii.startsWithIgnoreCase(trimmed, "data:")) {
-            // Support data:image/png;base64,... and data:image/jpeg;base64,... via media_v1.
-            const surf_opt = media_v1.decodeDataUri(self.page.allocator, trimmed, .{}) catch |err| switch (err) {
+    if (std.ascii.startsWithIgnoreCase(trimmed, "data:")) {
+        // Support data:image/svg+xml and data:image/png|jpeg|... via svg_v1 / media_v1.
+        const surf_opt = media_v1.decodeDataUri(page.allocator, trimmed, .{}) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => null,
+        };
+        if (surf_opt) |surf| {
+            const next_id: u32 = @intCast(page.images.items.len + 1);
+            errdefer page.allocator.free(surf.pixels);
+            const rec = DecodedImage{
+                .id = next_id,
+                .width = surf.width,
+                .height = surf.height,
+                .pixels = surf.pixels,
+            };
+            try page.images.append(page.allocator, rec);
+            return rec;
+        }
+        return null;
+    }
+
+    // Look up in preloaded resource map.
+    for (options.resources) |entry| {
+        if (!std.mem.eql(u8, entry.url, trimmed)) continue;
+        const bytes = std.mem.trimStart(u8, entry.bytes, " \t\r\n");
+        if (std.mem.startsWith(u8, bytes, "<svg") or std.mem.startsWith(u8, bytes, "<?xml")) {
+            const svg_img_opt = svg_v1.renderSvg(page.allocator, entry.bytes, opt_w, opt_h, .{}) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => null,
+            };
+            if (svg_img_opt) |svg_img| {
+                const next_id: u32 = @intCast(page.images.items.len + 1);
+                errdefer page.allocator.free(svg_img.pixels);
+                const rec = DecodedImage{
+                    .id = next_id,
+                    .width = svg_img.width,
+                    .height = svg_img.height,
+                    .pixels = svg_img.pixels,
+                };
+                try page.images.append(page.allocator, rec);
+                return rec;
+            }
+        } else {
+            const surf_opt = media_v1.decodeImage(page.allocator, entry.bytes, .{}) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => null,
             };
             if (surf_opt) |surf| {
-                const next_id: u32 = @intCast(self.page.images.items.len + 1);
-                errdefer self.page.allocator.free(surf.pixels);
+                const next_id: u32 = @intCast(page.images.items.len + 1);
+                errdefer page.allocator.free(surf.pixels);
                 const rec = DecodedImage{
                     .id = next_id,
                     .width = surf.width,
                     .height = surf.height,
                     .pixels = surf.pixels,
                 };
-                try self.page.images.append(self.page.allocator, rec);
+                try page.images.append(page.allocator, rec);
                 return rec;
             }
-            return null;
         }
-
-        // Look up in preloaded resource map.
-        for (self.options.resources) |entry| {
-            if (!std.mem.eql(u8, entry.url, trimmed)) continue;
-            const bytes = std.mem.trimStart(u8, entry.bytes, " \t\r\n");
-            if (std.mem.startsWith(u8, bytes, "<svg") or std.mem.startsWith(u8, bytes, "<?xml")) {
-                const svg_img_opt = svg_v1.renderSvg(self.page.allocator, entry.bytes, opt_w, opt_h, .{}) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => null,
-                };
-                if (svg_img_opt) |svg_img| {
-                    const next_id: u32 = @intCast(self.page.images.items.len + 1);
-                    errdefer self.page.allocator.free(svg_img.pixels);
-                    const rec = DecodedImage{
-                        .id = next_id,
-                        .width = svg_img.width,
-                        .height = svg_img.height,
-                        .pixels = svg_img.pixels,
-                    };
-                    try self.page.images.append(self.page.allocator, rec);
-                    return rec;
-                }
-            } else {
-                const surf_opt = media_v1.decodeImage(self.page.allocator, entry.bytes, .{}) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => null,
-                };
-                if (surf_opt) |surf| {
-                    const next_id: u32 = @intCast(self.page.images.items.len + 1);
-                    errdefer self.page.allocator.free(surf.pixels);
-                    const rec = DecodedImage{
-                        .id = next_id,
-                        .width = surf.width,
-                        .height = surf.height,
-                        .pixels = surf.pixels,
-                    };
-                    try self.page.images.append(self.page.allocator, rec);
-                    return rec;
-                }
-            }
-            break;
-        }
-        return null;
+        break;
     }
-};
+    return null;
+}
 
 const ParsedSheet = struct {
     sheet: css_v2.StyleSheet,
@@ -701,13 +749,19 @@ fn appendNodeMeta(page: *PageContext, dom_id: html_v2.tree.NodeId, extra: NodePa
 
 fn mapComputedStyle(
     page: *PageContext,
+    options: RenderOptions,
     cs: *const css_v2.ComputedStyle,
     parent_font_size: f32,
     vp_w: f32,
     vp_h: f32,
+    parent_extra: NodePaintExtra,
 ) RenderError!MappedStyle {
     var out: layout_v2.LayoutStyle = .{};
     var extra: NodePaintExtra = .{};
+
+    // Propagate inheritable text paint extras.
+    extra.text_shadows = parent_extra.text_shadows;
+    extra.text_decoration = parent_extra.text_decoration;
 
     // Font size first so `em` resolves accurately.
     const base_ctx: css_v2.LengthContext = .{
@@ -740,6 +794,15 @@ fn mapComputedStyle(
     if (cs.get("position")) |p| {
         out.position = parsePosition(p);
     }
+    if (cs.get("float")) |fl| {
+        out.float = parseFloat(fl);
+    }
+    if (cs.get("clear")) |cl| {
+        out.clear = parseClear(cl);
+    }
+    if (cs.get("white-space")) |ws| {
+        out.white_space = parseWhiteSpace(ws);
+    }
     if (cs.get("overflow")) |ov| {
         const o = parseOverflow(ov);
         out.overflow_x = o;
@@ -765,6 +828,24 @@ fn mapComputedStyle(
     }
     if (cs.get("pointer-events")) |pe| {
         if (std.ascii.eqlIgnoreCase(pe, "none")) out.pointer_events = false;
+    }
+
+    // 2D CSS transforms & transform-origin.
+    if (cs.get("transform")) |tr| {
+        extra.transforms = transform.parseTransform(tr, len_ctx);
+    }
+    if (cs.get("transform-origin")) |to| {
+        extra.transform_origin = transform.parseTransformOrigin(to, len_ctx);
+    }
+
+    // Blend modes, isolation, and CSS filters.
+    if (cs.get("mix-blend-mode")) |mbm| {
+        extra.mix_blend_mode = compositing.parseMixBlendMode(mbm);
+    }
+    if (cs.get("isolation")) |iso| {
+        if (std.ascii.eqlIgnoreCase(css_v2.parser.trimCss(iso), "isolate")) {
+            extra.isolation_isolate = true;
+        }
     }
 
     if (cs.get("width")) |v| out.width = parseLayoutLength(v, len_ctx);
@@ -833,6 +914,56 @@ fn mapComputedStyle(
     if (cs.getColor("color")) |cv| {
         out.color = resolveColorValue(cv, layout_v2.Color.black);
     }
+
+    // Parse filter after `color` so `drop-shadow` defaults to `currentColor`.
+    if (cs.get("filter")) |flt| {
+        extra.filters = compositing.parseFilter(flt, out.color, len_ctx);
+    }
+
+    // Image surface options.
+    if (cs.get("image-rendering")) |ir| {
+        extra.image_rendering = compositing.parseImageRendering(ir);
+    }
+    if (cs.get("object-fit")) |of| {
+        extra.object_fit = compositing.parseObjectFit(of);
+    }
+    if (cs.get("object-position")) |op| {
+        extra.object_position = compositing.parsePosition2D(op, len_ctx, compositing.Position2D.center);
+    }
+
+    // Text polish: text-decoration, text-shadow, text-overflow.
+    if (cs.get("text-decoration")) |td| {
+        extra.text_decoration = compositing.parseTextDecoration(td, out.color, len_ctx, extra.text_decoration);
+    }
+    if (cs.get("text-decoration-line")) |tdl| {
+        extra.text_decoration = compositing.parseTextDecoration(tdl, out.color, len_ctx, extra.text_decoration);
+    }
+    if (cs.getColor("text-decoration-color")) |tdc| {
+        extra.text_decoration.color = resolveColorValue(tdc, out.color);
+    }
+    if (cs.getLengthPx("text-decoration-thickness", len_ctx)) |tdt| {
+        if (std.math.isFinite(tdt) and tdt > 0.0) {
+            extra.text_decoration.thickness = std.math.clamp(tdt, 0.5, 32.0);
+        }
+    }
+    if (cs.get("text-shadow")) |ts_raw| {
+        const trimmed_ts = css_v2.parser.trimCss(ts_raw);
+        if (std.ascii.eqlIgnoreCase(trimmed_ts, "none")) {
+            extra.text_shadows = .{};
+        } else {
+            var tsh_buf: [compositing.max_text_shadows_per_node]compositing.TextShadow = undefined;
+            const tsh_count = compositing.parseTextShadow(trimmed_ts, out.color, len_ctx, &tsh_buf);
+            if (tsh_count > 0 and page.text_shadows.items.len + tsh_count <= compositing.max_text_shadows_total) {
+                const start_idx: u32 = @intCast(page.text_shadows.items.len);
+                try page.text_shadows.appendSlice(page.allocator, tsh_buf[0..tsh_count]);
+                extra.text_shadows = .{ .start = start_idx, .len = @intCast(tsh_count) };
+            }
+        }
+    }
+    if (cs.get("text-overflow")) |tov| {
+        extra.text_overflow = compositing.parseTextOverflow(tov);
+    }
+
     if (cs.getColor("background-color")) |cv| {
         out.background_color = resolveColorValue(cv, out.color);
     }
@@ -849,8 +980,26 @@ fn mapComputedStyle(
                     out.background_color = .{ .r = 0, .g = 0, .b = 0, .a = 1 };
                 }
             }
+        } else if (compositing.extractCssUrl(bg_raw)) |bg_url| {
+            if (try loadImageFromSrc(page, options, bg_url, null, null)) |decoded| {
+                extra.bg_image.image_id = decoded.id;
+                if (!out.background_color.isVisible()) {
+                    extra.has_solid_bg = false;
+                    out.background_color = .{ .r = 0, .g = 0, .b = 0, .a = 1 };
+                }
+            }
         }
     }
+    if (cs.get("background-repeat")) |br| {
+        extra.bg_image.repeat = compositing.parseBackgroundRepeat(br);
+    }
+    if (cs.get("background-size")) |bs| {
+        extra.bg_image.size = compositing.parseBackgroundSize(bs, len_ctx);
+    }
+    if (cs.get("background-position")) |bp| {
+        extra.bg_image.position = compositing.parsePosition2D(bp, len_ctx, compositing.Position2D.top_left);
+    }
+
     if (cs.get("box-shadow")) |bs_raw| {
         var sh_buf: [effects.max_shadows_per_node]effects.BoxShadow = undefined;
         const sh_count = effects.parseBoxShadow(bs_raw, out.color, len_ctx, &sh_buf);
@@ -1035,8 +1184,32 @@ fn parsePosition(raw: []const u8) layout_v2.Position {
     const s = css_v2.parser.trimCss(raw);
     if (std.ascii.eqlIgnoreCase(s, "relative")) return .relative;
     if (std.ascii.eqlIgnoreCase(s, "absolute")) return .absolute;
-    if (std.ascii.eqlIgnoreCase(s, "fixed") or std.ascii.eqlIgnoreCase(s, "sticky")) return .fixed;
+    if (std.ascii.eqlIgnoreCase(s, "fixed")) return .fixed;
+    if (std.ascii.eqlIgnoreCase(s, "sticky")) return .sticky;
     return .static;
+}
+
+fn parseFloat(raw: []const u8) layout_v2.box.Float {
+    const s = css_v2.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "left")) return .left;
+    if (std.ascii.eqlIgnoreCase(s, "right")) return .right;
+    return .none;
+}
+
+fn parseClear(raw: []const u8) layout_v2.box.Clear {
+    const s = css_v2.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "left")) return .left;
+    if (std.ascii.eqlIgnoreCase(s, "right")) return .right;
+    if (std.ascii.eqlIgnoreCase(s, "both")) return .both;
+    return .none;
+}
+
+fn parseWhiteSpace(raw: []const u8) layout_v2.box.WhiteSpace {
+    const s = css_v2.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "nowrap")) return .nowrap;
+    if (std.ascii.eqlIgnoreCase(s, "pre")) return .pre;
+    if (std.ascii.eqlIgnoreCase(s, "pre-wrap")) return .pre_wrap;
+    return .normal;
 }
 
 fn parseOverflow(raw: []const u8) layout_v2.Overflow {
