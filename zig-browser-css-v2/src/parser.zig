@@ -1,5 +1,7 @@
 const std = @import("std");
 const values = @import("values.zig");
+const selector = @import("selector.zig");
+const animation = @import("animation.zig");
 
 pub const Limits = struct {
     max_input_bytes: usize = 256 * 1024,
@@ -8,6 +10,11 @@ pub const Limits = struct {
     max_selectors_per_rule: usize = 64,
     max_declarations_per_rule: usize = 256,
     max_media_depth: u8 = 4,
+    max_nesting_depth: u8 = 8,
+    max_layers: usize = 256,
+    max_layer_depth: u8 = 8,
+    max_keyframes: usize = 256,
+    max_keyframe_stops: usize = 128,
     max_not_depth: u8 = 4,
     max_var_depth: u8 = 16,
     max_var_bytes: usize = 4_096,
@@ -229,6 +236,7 @@ pub const Rule = struct {
     selectors: []const []const u8,
     declarations: []const Declaration,
     media_queries: []const MediaQuery,
+    layer_path: []const []const u8 = &.{},
     order: u32,
 
     pub fn matchesMedia(self: Rule, ctx: MediaContext) bool {
@@ -241,10 +249,22 @@ pub const Rule = struct {
 
 pub const StyleSheet = struct {
     rules: []Rule,
+    layer_declarations: []const []const []const u8 = &.{},
+    keyframes: []animation.KeyframeRule = &.{},
     arena: std.heap.ArenaAllocator,
 
     pub fn deinit(self: *StyleSheet) void {
         self.arena.deinit();
+    }
+
+    pub fn findKeyframes(self: *const StyleSheet, name: []const u8, media_ctx: MediaContext) ?animation.KeyframeRule {
+        var found: ?animation.KeyframeRule = null;
+        for (self.keyframes) |kf| {
+            if (std.mem.eql(u8, kf.name, name) and kf.matchesMedia(media_ctx)) {
+                found = kf;
+            }
+        }
+        return found;
     }
 };
 
@@ -571,6 +591,43 @@ pub fn unescapeString(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
     return out.toOwnedSlice(allocator);
 }
 
+const ParseState = struct {
+    aa: std.mem.Allocator,
+    rules: std.ArrayList(Rule) = .empty,
+    layer_decls: std.ArrayList([]const []const u8) = .empty,
+    keyframes: std.ArrayList(animation.KeyframeRule) = .empty,
+    active_media: std.ArrayList(MediaQuery) = .empty,
+    active_layer: std.ArrayList([]const u8) = .empty,
+    next_order: u32 = 0,
+    next_anon_layer: u32 = 0,
+    limits: Limits,
+
+    fn recordLayerPath(self: *ParseState, path: []const []const u8) ParseError!void {
+        if (path.len == 0) return;
+        if (self.layer_decls.items.len >= self.limits.max_layers) return;
+        const copy = try self.aa.dupe([]const u8, path);
+        try self.layer_decls.append(self.aa, copy);
+    }
+
+    fn emitRule(
+        self: *ParseState,
+        selectors: []const []const u8,
+        decls: []const Declaration,
+    ) ParseError!void {
+        if (self.rules.items.len >= self.limits.max_rules) return error.RuleLimitExceeded;
+        const media_copy = try self.aa.dupe(MediaQuery, self.active_media.items);
+        const layer_copy = try self.aa.dupe([]const u8, self.active_layer.items);
+        try self.rules.append(self.aa, .{
+            .selectors = selectors,
+            .declarations = decls,
+            .media_queries = media_copy,
+            .layer_path = layer_copy,
+            .order = self.next_order,
+        });
+        self.next_order += 1;
+    }
+};
+
 pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: Limits) ParseError!StyleSheet {
     if (input.len > limits.max_input_bytes) return error.InputTooLarge;
 
@@ -578,15 +635,18 @@ pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: 
     errdefer arena.deinit();
     const aa = arena.allocator();
 
-    var rules: std.ArrayList(Rule) = .empty;
-    var next_order: u32 = 0;
-    var active_media: std.ArrayList(MediaQuery) = .empty;
+    var state = ParseState{
+        .aa = aa,
+        .limits = limits,
+    };
 
     var tok = try Tokenizer.init(input, limits);
-    try parseBlock(&tok, input, aa, &rules, &active_media, &next_order, 0, limits);
+    try parseBlock(&tok, input, &state, 0);
 
     return .{
-        .rules = try rules.toOwnedSlice(aa),
+        .rules = try state.rules.toOwnedSlice(aa),
+        .layer_declarations = try state.layer_decls.toOwnedSlice(aa),
+        .keyframes = try state.keyframes.toOwnedSlice(aa),
         .arena = arena,
     };
 }
@@ -594,12 +654,8 @@ pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: 
 fn parseBlock(
     tok: *Tokenizer,
     input: []const u8,
-    aa: std.mem.Allocator,
-    rules: *std.ArrayList(Rule),
-    active_media: *std.ArrayList(MediaQuery),
-    next_order: *u32,
+    state: *ParseState,
     depth: u8,
-    limits: Limits,
 ) ParseError!void {
     while (true) {
         const t = try tok.next();
@@ -626,15 +682,15 @@ fn parseBlock(
                         }
                     }
                     if (!brace_found) continue;
-                    if (depth >= limits.max_media_depth) {
+                    if (depth >= state.limits.max_media_depth) {
                         try skipBalancedBlock(tok);
                         continue;
                     }
                     const mq_text = trimCss(input[prelude_start..prelude_end]);
-                    const mq = try parseMediaQuery(aa, mq_text);
-                    try active_media.append(aa, mq);
-                    try parseBlock(tok, input, aa, rules, active_media, next_order, depth + 1, limits);
-                    _ = active_media.pop();
+                    const mq = try parseMediaQuery(state.aa, mq_text);
+                    try state.active_media.append(state.aa, mq);
+                    try parseBlock(tok, input, state, depth + 1);
+                    _ = state.active_media.pop();
                 } else if (std.ascii.eqlIgnoreCase(t.text, "@supports")) {
                     const prelude_start = tok.pos;
                     var brace_found = false;
@@ -650,16 +706,94 @@ fn parseBlock(
                         }
                     }
                     if (!brace_found) continue;
-                    if (depth >= limits.max_media_depth) {
+                    if (depth >= state.limits.max_media_depth) {
                         try skipBalancedBlock(tok);
                         continue;
                     }
                     const cond_text = trimCss(input[prelude_start..prelude_end]);
                     if (evalSupportsCondition(cond_text)) {
-                        try parseBlock(tok, input, aa, rules, active_media, next_order, depth + 1, limits);
+                        try parseBlock(tok, input, state, depth + 1);
                     } else {
                         try skipBalancedBlock(tok);
                     }
+                } else if (std.ascii.eqlIgnoreCase(t.text, "@layer")) {
+                    const prelude_start = tok.pos;
+                    var brace_found = false;
+                    var semi_found = false;
+                    var prelude_end = tok.pos;
+                    while (true) {
+                        const pt = try tok.next();
+                        if (pt.kind == .eof) break;
+                        if (pt.kind == .semicolon) {
+                            prelude_end = pt.start;
+                            semi_found = true;
+                            break;
+                        }
+                        if (pt.kind == .lbrace) {
+                            prelude_end = pt.start;
+                            brace_found = true;
+                            break;
+                        }
+                    }
+                    const prelude = stripCommentsInline(trimCss(input[prelude_start..prelude_end]));
+                    if (semi_found) {
+                        try registerLayerStatement(state, prelude);
+                    } else if (brace_found) {
+                        if (state.active_layer.items.len >= state.limits.max_layer_depth) {
+                            try skipBalancedBlock(tok);
+                            continue;
+                        }
+                        const pushed = try pushLayerBlock(state, prelude);
+                        if (pushed == 0) {
+                            try skipBalancedBlock(tok);
+                            continue;
+                        }
+                        try parseBlock(tok, input, state, depth + 1);
+                        state.active_layer.shrinkRetainingCapacity(state.active_layer.items.len - pushed);
+                    }
+                } else if (std.ascii.eqlIgnoreCase(t.text, "@keyframes") or std.ascii.eqlIgnoreCase(t.text, "@-webkit-keyframes")) {
+                    const prelude_start = tok.pos;
+                    var brace_found = false;
+                    var prelude_end = tok.pos;
+                    while (true) {
+                        const pt = try tok.next();
+                        if (pt.kind == .eof) break;
+                        if (pt.kind == .semicolon) break;
+                        if (pt.kind == .lbrace) {
+                            prelude_end = pt.start;
+                            brace_found = true;
+                            break;
+                        }
+                    }
+                    if (!brace_found) continue;
+                    const body_start = tok.pos;
+                    var body_end = tok.pos;
+                    var brace_depth: usize = 1;
+                    while (true) {
+                        const bt = try tok.next();
+                        if (bt.kind == .eof) {
+                            body_end = bt.end;
+                            break;
+                        }
+                        if (bt.kind == .lbrace) {
+                            brace_depth += 1;
+                        } else if (bt.kind == .rbrace) {
+                            brace_depth -= 1;
+                            if (brace_depth == 0) {
+                                body_end = bt.start;
+                                break;
+                            }
+                        }
+                    }
+                    const kf_name = parseKeyframeName(stripCommentsInline(trimCss(input[prelude_start..prelude_end]))) orelse continue;
+                    if (state.keyframes.items.len >= state.limits.max_keyframes) continue;
+                    const stops = try parseKeyframeStops(state.aa, input[body_start..body_end], state.limits);
+                    const media_copy = try state.aa.dupe(MediaQuery, state.active_media.items);
+                    try state.keyframes.append(state.aa, .{
+                        .name = kf_name,
+                        .stops = stops,
+                        .media_queries = media_copy,
+                    });
                 } else {
                     try skipUnknownAtRule(tok);
                 }
@@ -706,26 +840,485 @@ fn parseBlock(
                     }
                 }
 
-                if (rules.items.len >= limits.max_rules) return error.RuleLimitExceeded;
-
                 const raw_selectors = input[sel_start..sel_end];
-                const selectors = try splitSelectorList(aa, raw_selectors, limits.max_selectors_per_rule);
+                const selectors = try splitSelectorList(state.aa, raw_selectors, state.limits.max_selectors_per_rule);
                 if (selectors.len == 0) continue;
 
                 const raw_body = input[body_start..body_end];
-                const decls = try parseDeclarations(aa, raw_body, limits.max_declarations_per_rule);
-                const media_copy = try aa.dupe(MediaQuery, active_media.items);
-
-                try rules.append(aa, .{
-                    .selectors = selectors,
-                    .declarations = decls,
-                    .media_queries = media_copy,
-                    .order = next_order.*,
-                });
-                next_order.* += 1;
+                try parseStyleRuleBody(state, selectors, raw_body, 0, depth);
             },
         }
     }
+}
+
+fn parseStyleRuleBody(
+    state: *ParseState,
+    parent_selectors: []const []const u8,
+    raw_body: []const u8,
+    nesting_depth: u8,
+    media_depth: u8,
+) ParseError!void {
+    var pending_decls: std.ArrayList(Declaration) = .empty;
+    var emitted_any = false;
+
+    var i: usize = 0;
+    while (i < raw_body.len) {
+        i = skipWsAndComments(raw_body, i);
+        if (i >= raw_body.len) break;
+        if (raw_body[i] == ';') {
+            i += 1;
+            continue;
+        }
+
+        // Scan forward to determine whether this statement is a declaration (`;` or EOF)
+        // or a nested block (`{ ... }`), respecting strings, comments, parens, and brackets.
+        const stmt_start = i;
+        var scan = i;
+        var pdepth: usize = 0;
+        var bdepth: usize = 0;
+        var quote: u8 = 0;
+        var delim_kind: enum { eof, semi, lbrace } = .eof;
+        var delim_pos: usize = raw_body.len;
+
+        while (scan < raw_body.len) : (scan += 1) {
+            const c = raw_body[scan];
+            if (quote != 0) {
+                if (c == '\\' and scan + 1 < raw_body.len) {
+                    scan += 1;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '/' and scan + 1 < raw_body.len and raw_body[scan + 1] == '*') {
+                scan += 2;
+                while (scan + 1 < raw_body.len and !(raw_body[scan] == '*' and raw_body[scan + 1] == '/')) : (scan += 1) {}
+                if (scan + 1 < raw_body.len) scan += 1;
+                continue;
+            }
+            if (c == '"' or c == '\'') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                pdepth += 1;
+                continue;
+            }
+            if (c == ')' and pdepth > 0) {
+                pdepth -= 1;
+                continue;
+            }
+            if (c == '[') {
+                bdepth += 1;
+                continue;
+            }
+            if (c == ']' and bdepth > 0) {
+                bdepth -= 1;
+                continue;
+            }
+            if (pdepth == 0 and bdepth == 0) {
+                if (c == ';') {
+                    delim_kind = .semi;
+                    delim_pos = scan;
+                    break;
+                }
+                if (c == '{') {
+                    delim_kind = .lbrace;
+                    delim_pos = scan;
+                    break;
+                }
+            }
+        }
+
+        if (delim_kind == .lbrace) {
+            // Find matching closing brace for the nested block.
+            const block_start = delim_pos + 1;
+            const block_end = findBalancedBrace(raw_body, delim_pos) orelse raw_body.len;
+            i = if (block_end < raw_body.len) block_end + 1 else raw_body.len;
+
+            // Flush any declarations accumulated before this nested rule to preserve cascade order.
+            if (pending_decls.items.len > 0) {
+                try state.emitRule(parent_selectors, try pending_decls.toOwnedSlice(state.aa));
+                emitted_any = true;
+            }
+
+            const prelude = stripCommentsInline(trimCss(raw_body[stmt_start..delim_pos]));
+            const nested_body = raw_body[block_start..block_end];
+
+            if (prelude.len > 0 and prelude[0] == '@') {
+                try handleNestedAtRule(state, parent_selectors, prelude, nested_body, nesting_depth, media_depth);
+            } else if (prelude.len > 0 and nesting_depth < state.limits.max_nesting_depth) {
+                const child_sels = try splitSelectorList(state.aa, prelude, state.limits.max_selectors_per_rule);
+                if (child_sels.len > 0) {
+                    const resolved = try resolveNestedSelectors(
+                        state.aa,
+                        parent_selectors,
+                        child_sels,
+                        state.limits.max_selectors_per_rule,
+                    );
+                    if (resolved.len > 0) {
+                        try parseStyleRuleBody(state, resolved, nested_body, nesting_depth + 1, media_depth);
+                        emitted_any = true;
+                    }
+                }
+            }
+        } else {
+            const chunk = trimCss(raw_body[stmt_start..delim_pos]);
+            i = if (delim_kind == .semi) delim_pos + 1 else raw_body.len;
+            if (chunk.len == 0) continue;
+
+            if (chunk[0] == '@') {
+                // Nested statement at-rule (e.g. `@layer foo, bar;`)
+                if (startsWithAtKeyword(chunk, "@layer")) {
+                    const rest = stripCommentsInline(trimCss(chunk["@layer".len..]));
+                    try registerLayerStatement(state, rest);
+                }
+                continue;
+            }
+
+            if (pending_decls.items.len < state.limits.max_declarations_per_rule) {
+                if (parseSingleDeclaration(chunk)) |decl| {
+                    try pending_decls.append(state.aa, decl);
+                }
+            }
+        }
+    }
+
+    if (pending_decls.items.len > 0 or !emitted_any) {
+        try state.emitRule(parent_selectors, try pending_decls.toOwnedSlice(state.aa));
+    }
+}
+
+fn handleNestedAtRule(
+    state: *ParseState,
+    parent_selectors: []const []const u8,
+    prelude: []const u8,
+    nested_body: []const u8,
+    nesting_depth: u8,
+    media_depth: u8,
+) ParseError!void {
+    if (startsWithAtKeyword(prelude, "@media")) {
+        if (media_depth >= state.limits.max_media_depth) return;
+        const mq_text = trimCss(prelude["@media".len..]);
+        const mq = try parseMediaQuery(state.aa, mq_text);
+        try state.active_media.append(state.aa, mq);
+        try parseStyleRuleBody(state, parent_selectors, nested_body, nesting_depth, media_depth + 1);
+        _ = state.active_media.pop();
+    } else if (startsWithAtKeyword(prelude, "@supports")) {
+        if (media_depth >= state.limits.max_media_depth) return;
+        const cond_text = trimCss(prelude["@supports".len..]);
+        if (evalSupportsCondition(cond_text)) {
+            try parseStyleRuleBody(state, parent_selectors, nested_body, nesting_depth, media_depth + 1);
+        }
+    } else if (startsWithAtKeyword(prelude, "@layer")) {
+        if (state.active_layer.items.len >= state.limits.max_layer_depth) return;
+        const layer_text = stripCommentsInline(trimCss(prelude["@layer".len..]));
+        const pushed = try pushLayerBlock(state, layer_text);
+        if (pushed == 0) return;
+        try parseStyleRuleBody(state, parent_selectors, nested_body, nesting_depth, media_depth);
+        state.active_layer.shrinkRetainingCapacity(state.active_layer.items.len - pushed);
+    }
+}
+
+fn startsWithAtKeyword(s: []const u8, kw: []const u8) bool {
+    if (s.len < kw.len) return false;
+    if (!std.ascii.eqlIgnoreCase(s[0..kw.len], kw)) return false;
+    if (s.len == kw.len) return true;
+    const next = s[kw.len];
+    return isWhitespace(next) or next == '(' or next == '{' or next == ';';
+}
+
+fn findBalancedBrace(s: []const u8, open_idx: usize) ?usize {
+    if (open_idx >= s.len or s[open_idx] != '{') return null;
+    var depth: usize = 0;
+    var quote: u8 = 0;
+    var i = open_idx;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < s.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '/' and i + 1 < s.len and s[i + 1] == '*') {
+            i += 2;
+            while (i + 1 < s.len and !(s[i] == '*' and s[i + 1] == '/')) : (i += 1) {}
+            if (i + 1 < s.len) i += 1;
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+        } else if (c == '{') {
+            depth += 1;
+        } else if (c == '}') {
+            depth -= 1;
+            if (depth == 0) return i;
+        }
+    }
+    return null;
+}
+
+fn registerLayerStatement(state: *ParseState, prelude: []const u8) ParseError!void {
+    if (prelude.len == 0) return;
+    var it = std.mem.splitScalar(u8, prelude, ',');
+    while (it.next()) |raw_name| {
+        const name = stripCommentsInline(trimCss(raw_name));
+        if (name.len == 0) return;
+        const segs = try parseDottedLayerName(state.aa, name) orelse return;
+        if (state.active_layer.items.len + segs.len > state.limits.max_layer_depth) continue;
+        var full: std.ArrayList([]const u8) = .empty;
+        try full.appendSlice(state.aa, state.active_layer.items);
+        try full.appendSlice(state.aa, segs);
+        try state.recordLayerPath(full.items);
+    }
+}
+
+fn pushLayerBlock(state: *ParseState, prelude: []const u8) ParseError!usize {
+    if (prelude.len == 0) {
+        // Anonymous layer `@layer { ... }`
+        const anon_name = try std.fmt.allocPrint(state.aa, "__anon_{d}", .{state.next_anon_layer});
+        state.next_anon_layer += 1;
+        try state.active_layer.append(state.aa, anon_name);
+        try state.recordLayerPath(state.active_layer.items);
+        return 1;
+    }
+    const segs = try parseDottedLayerName(state.aa, prelude) orelse return 0;
+    if (state.active_layer.items.len + segs.len > state.limits.max_layer_depth) return 0;
+    for (segs) |seg| {
+        try state.active_layer.append(state.aa, seg);
+    }
+    try state.recordLayerPath(state.active_layer.items);
+    return segs.len;
+}
+
+fn parseDottedLayerName(aa: std.mem.Allocator, raw: []const u8) ParseError!?[][]const u8 {
+    if (raw.len == 0) return null;
+    var segs: std.ArrayList([]const u8) = .empty;
+    var it = std.mem.splitScalar(u8, raw, '.');
+    while (it.next()) |part| {
+        if (part.len == 0) return null;
+        if (!isValidLayerIdent(part)) return null;
+        try segs.append(aa, part);
+    }
+    if (segs.items.len == 0) return null;
+    return try segs.toOwnedSlice(aa);
+}
+
+fn isValidLayerIdent(s: []const u8) bool {
+    if (s.len == 0) return false;
+    if (!isIdentStart(s, 0)) return false;
+    for (s) |c| {
+        if (!isIdentChar(c)) return false;
+    }
+    return true;
+}
+
+fn isSingleCompoundSelector(s: []const u8) bool {
+    var pdepth: usize = 0;
+    var bdepth: usize = 0;
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < s.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+            continue;
+        }
+        if (c == '(') {
+            pdepth += 1;
+            continue;
+        }
+        if (c == ')' and pdepth > 0) {
+            pdepth -= 1;
+            continue;
+        }
+        if (c == '[') {
+            bdepth += 1;
+            continue;
+        }
+        if (c == ']' and bdepth > 0) {
+            bdepth -= 1;
+            continue;
+        }
+        if (pdepth == 0 and bdepth == 0) {
+            if (isWhitespace(c) or c == '>' or c == '+' or c == '~' or c == ',') return false;
+        }
+    }
+    return true;
+}
+
+fn resolveNestedSelectors(
+    aa: std.mem.Allocator,
+    parent_selectors: []const []const u8,
+    child_selectors: []const []const u8,
+    max_sels: usize,
+) ParseError![][]const u8 {
+    // Build canonical `:is(...)` form for multi-selector or complex parents,
+    // and direct form for single compound parents.
+    const parent_is_wrapped = blk: {
+        var buf: std.ArrayList(u8) = .empty;
+        try buf.appendSlice(aa, ":is(");
+        for (parent_selectors, 0..) |ps, idx| {
+            if (idx > 0) try buf.appendSlice(aa, ", ");
+            try buf.appendSlice(aa, ps);
+        }
+        try buf.append(aa, ')');
+        break :blk try buf.toOwnedSlice(aa);
+    };
+
+    const parent_direct: []const u8 = if (parent_selectors.len == 1 and isSingleCompoundSelector(parent_selectors[0]))
+        parent_selectors[0]
+    else
+        parent_is_wrapped;
+
+    const parent_starts_with_tag = parent_direct.len > 0 and
+        (std.ascii.isAlphabetic(parent_direct[0]) or parent_direct[0] == '_' or parent_direct[0] == '-');
+
+    var out: std.ArrayList([]const u8) = .empty;
+    for (child_selectors) |child| {
+        if (out.items.len >= max_sels) break;
+        if (containsNestingAmpersand(child)) {
+            var buf: std.ArrayList(u8) = .empty;
+            var quote: u8 = 0;
+            var i: usize = 0;
+            while (i < child.len) : (i += 1) {
+                const c = child[i];
+                if (quote != 0) {
+                    try buf.append(aa, c);
+                    if (c == '\\' and i + 1 < child.len) {
+                        i += 1;
+                        try buf.append(aa, child[i]);
+                    } else if (c == quote) {
+                        quote = 0;
+                    }
+                    continue;
+                }
+                if (c == '"' or c == '\'') {
+                    quote = c;
+                    try buf.append(aa, c);
+                    continue;
+                }
+                if (c == '&') {
+                    const prev_attached = i > 0 and !isWhitespace(child[i - 1]) and
+                        child[i - 1] != '>' and child[i - 1] != '+' and child[i - 1] != '~' and
+                        child[i - 1] != '(' and child[i - 1] != ',';
+                    if (prev_attached and parent_starts_with_tag) {
+                        try buf.appendSlice(aa, parent_is_wrapped);
+                    } else {
+                        try buf.appendSlice(aa, parent_direct);
+                    }
+                    continue;
+                }
+                try buf.append(aa, c);
+            }
+            try out.append(aa, try buf.toOwnedSlice(aa));
+        } else {
+            // Implicit descendant or implicit relative combinator (`> .x`, `+ p`, `~ li`, `.child`)
+            const combined = try std.fmt.allocPrint(aa, "{s} {s}", .{ parent_direct, child });
+            try out.append(aa, combined);
+        }
+    }
+    return out.toOwnedSlice(aa);
+}
+
+fn containsNestingAmpersand(s: []const u8) bool {
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        const c = s[i];
+        if (quote != 0) {
+            if (c == '\\' and i + 1 < s.len) {
+                i += 1;
+            } else if (c == quote) {
+                quote = 0;
+            }
+            continue;
+        }
+        if (c == '"' or c == '\'') {
+            quote = c;
+            continue;
+        }
+        if (c == '&') return true;
+    }
+    return false;
+}
+
+fn parseKeyframeName(raw: []const u8) ?[]const u8 {
+    if (raw.len == 0) return null;
+    if (raw.len >= 2 and ((raw[0] == '"' and raw[raw.len - 1] == '"') or (raw[0] == '\'' and raw[raw.len - 1] == '\''))) {
+        const inner = raw[1 .. raw.len - 1];
+        return if (inner.len > 0) inner else null;
+    }
+    if (std.ascii.eqlIgnoreCase(raw, "none")) return null;
+    if (!isValidLayerIdent(raw)) return null;
+    return raw;
+}
+
+fn parseKeyframeStops(aa: std.mem.Allocator, raw_body: []const u8, limits: Limits) ParseError![]animation.KeyframeStop {
+    var stops: std.ArrayList(animation.KeyframeStop) = .empty;
+    var i: usize = 0;
+
+    while (i < raw_body.len) {
+        i = skipWsAndComments(raw_body, i);
+        if (i >= raw_body.len) break;
+
+        const sel_start = i;
+        var lbrace_pos: ?usize = null;
+        while (i < raw_body.len) : (i += 1) {
+            if (raw_body[i] == '{') {
+                lbrace_pos = i;
+                break;
+            }
+        }
+        const open = lbrace_pos orelse break;
+        const close = findBalancedBrace(raw_body, open) orelse raw_body.len;
+        i = if (close < raw_body.len) close + 1 else raw_body.len;
+
+        const stop_sel = stripCommentsInline(trimCss(raw_body[sel_start..open]));
+        if (stop_sel.len == 0) continue;
+
+        const all_decls = try parseDeclarations(aa, raw_body[open + 1 .. close], limits.max_declarations_per_rule);
+        // Per CSS Animations Level 1, `!important` declarations inside `@keyframes` are ignored.
+        var filtered: std.ArrayList(Declaration) = .empty;
+        for (all_decls) |d| {
+            if (!d.important) try filtered.append(aa, d);
+        }
+        const decls = try filtered.toOwnedSlice(aa);
+
+        var it = std.mem.splitScalar(u8, stop_sel, ',');
+        while (it.next()) |raw_part| {
+            if (stops.items.len >= limits.max_keyframe_stops) break;
+            const part = stripCommentsInline(trimCss(raw_part));
+            const offset = parseKeyframeOffset(part) orelse continue;
+            try stops.append(aa, .{
+                .offset = offset,
+                .declarations = decls,
+            });
+        }
+    }
+
+    return stops.toOwnedSlice(aa);
+}
+
+fn parseKeyframeOffset(s: []const u8) ?f32 {
+    if (s.len == 0) return null;
+    if (std.ascii.eqlIgnoreCase(s, "from")) return 0.0;
+    if (std.ascii.eqlIgnoreCase(s, "to")) return 1.0;
+    if (s[s.len - 1] != '%') return null;
+    const v = std.fmt.parseFloat(f32, trimCss(s[0 .. s.len - 1])) catch return null;
+    if (!std.math.isFinite(v) or v < 0.0 or v > 100.0) return null;
+    return v / 100.0;
 }
 
 fn skipUnknownAtRule(tok: *Tokenizer) ParseError!void {
@@ -1399,24 +1992,40 @@ pub fn evalSupportsCondition(raw: []const u8) bool {
     return evalSupportsConditionDepth(raw, 0);
 }
 
+fn evalSupportsTerm(s: []const u8, pos: *usize, depth: u8) ?bool {
+    pos.* = skipWsAndComments(s, pos.*);
+    if (pos.* >= s.len) return null;
+
+    if (s[pos.*] == '(') {
+        const close = findBalancedParen(s, pos.*) orelse return null;
+        const val = evalSupportsInParens(s[pos.* + 1 .. close], depth + 1);
+        pos.* = close + 1;
+        return val;
+    }
+    if (std.ascii.startsWithIgnoreCase(s[pos.*..], "selector(")) {
+        const open_paren = pos.* + "selector".len;
+        const close = findBalancedParen(s, open_paren) orelse return null;
+        const inner = stripCommentsInline(trimCss(s[open_paren + 1 .. close]));
+        pos.* = close + 1;
+        return supportsSelector(inner);
+    }
+    return null;
+}
+
 fn evalSupportsConditionDepth(raw: []const u8, depth: u8) bool {
     if (depth >= max_supports_depth) return false;
     const s = stripCommentsInline(trimCss(raw));
     if (s.len == 0) return false;
 
     if (startsWithWordIgnoreCase(s, "not")) {
-        const rest = stripCommentsInline(trimCss(s[3..]));
-        if (rest.len == 0 or rest[0] != '(') return false;
-        const close = findBalancedParen(rest, 0) orelse return false;
-        if (stripCommentsInline(trimCss(rest[close + 1 ..])).len != 0) return false;
-        return !evalSupportsInParens(rest[1..close], depth + 1);
+        var pos: usize = 3;
+        const term = evalSupportsTerm(s, &pos, depth) orelse return false;
+        if (stripCommentsInline(trimCss(s[pos..])).len != 0) return false;
+        return !term;
     }
 
     var pos: usize = 0;
-    if (s[pos] != '(') return false;
-    const first_close = findBalancedParen(s, pos) orelse return false;
-    var acc = evalSupportsInParens(s[pos + 1 .. first_close], depth + 1);
-    pos = first_close + 1;
+    var acc = evalSupportsTerm(s, &pos, depth) orelse return false;
 
     var op_mode: enum { none, op_and, op_or } = .none;
     while (true) {
@@ -1435,11 +2044,7 @@ fn evalSupportsConditionDepth(raw: []const u8, depth: u8) bool {
             return false;
         }
 
-        pos = skipWsAndComments(s, pos);
-        if (pos >= s.len or s[pos] != '(') return false;
-        const close = findBalancedParen(s, pos) orelse return false;
-        const rhs = evalSupportsInParens(s[pos + 1 .. close], depth + 1);
-        pos = close + 1;
+        const rhs = evalSupportsTerm(s, &pos, depth) orelse return false;
 
         acc = switch (op_mode) {
             .op_and => acc and rhs,
@@ -1456,7 +2061,7 @@ fn evalSupportsInParens(raw: []const u8, depth: u8) bool {
     const inner = stripCommentsInline(trimCss(raw));
     if (inner.len == 0) return false;
 
-    if (inner[0] == '(' or startsWithWordIgnoreCase(inner, "not")) {
+    if (inner[0] == '(' or startsWithWordIgnoreCase(inner, "not") or std.ascii.startsWithIgnoreCase(inner, "selector(")) {
         return evalSupportsConditionDepth(inner, depth + 1);
     }
 
@@ -1469,6 +2074,14 @@ fn evalSupportsInParens(raw: []const u8, depth: u8) bool {
     }
     if (val.len == 0) return false;
     return supportsDeclaration(prop, val);
+}
+
+fn supportsSelector(raw: []const u8) bool {
+    if (raw.len == 0) return false;
+    var buf: [8192]u8 = undefined;
+    var fba = std.heap.FixedBufferAllocator.init(&buf);
+    _ = selector.parseSelector(fba.allocator(), raw, 4) catch return false;
+    return true;
 }
 
 fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
@@ -1573,17 +2186,20 @@ fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
         return std.math.isFinite(n);
     }
     if (matchesAnyIgnoreCase(prop, &.{
-        "grid-template-columns", "grid-template-rows", "grid-column",       "grid-row",
-        "grid-area",             "grid-auto-flow",     "grid-auto-columns", "grid-auto-rows",
-        "background",            "background-image",   "background-size",   "background-position",
-        "background-repeat",     "border",             "border-top",        "border-right",
-        "border-bottom",         "border-left",        "border-style",      "font",
-        "font-family",           "text-decoration",    "text-transform",    "white-space",
-        "word-break",            "overflow-wrap",      "box-shadow",        "transform",
-        "transition",            "animation",          "cursor",            "pointer-events",
-        "user-select",           "content",            "float",             "clear",
-        "vertical-align",        "aspect-ratio",       "flex",              "flex-flow",
-        "object-fit",            "outline",            "list-style",        "list-style-type",
+        "grid-template-columns",     "grid-template-rows",   "grid-column",               "grid-row",
+        "grid-area",                 "grid-auto-flow",       "grid-auto-columns",         "grid-auto-rows",
+        "background",                "background-image",     "background-size",           "background-position",
+        "background-repeat",         "border",               "border-top",                "border-right",
+        "border-bottom",             "border-left",          "border-style",              "font",
+        "font-family",               "text-decoration",      "text-transform",            "white-space",
+        "word-break",                "overflow-wrap",        "box-shadow",                "transform",
+        "transition",                "transition-property",  "transition-duration",       "transition-timing-function",
+        "transition-delay",          "animation",            "animation-name",            "animation-duration",
+        "animation-timing-function", "animation-delay",      "animation-iteration-count", "animation-direction",
+        "animation-fill-mode",       "animation-play-state", "cursor",                    "pointer-events",
+        "user-select",               "content",              "float",                     "clear",
+        "vertical-align",            "aspect-ratio",         "flex",                      "flex-flow",
+        "object-fit",                "outline",              "list-style",                "list-style-type",
     })) {
         return true;
     }
