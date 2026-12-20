@@ -39,6 +39,7 @@ pub const Flags = struct {
     ignore_case: bool = false,
     multiline: bool = false,
     dot_all: bool = false,
+    unicode: bool = false,
 
     pub fn parse(raw: []const u8) CompileError!Flags {
         var f: Flags = .{};
@@ -60,13 +61,17 @@ pub const Flags = struct {
                     if (f.dot_all) return error.InvalidFlags;
                     f.dot_all = true;
                 },
+                'u' => {
+                    if (f.unicode) return error.InvalidFlags;
+                    f.unicode = true;
+                },
                 else => return error.InvalidFlags,
             }
         }
         return f;
     }
 
-    pub fn formatCanonical(self: Flags, buf: *[4]u8) []const u8 {
+    pub fn formatCanonical(self: Flags, buf: *[5]u8) []const u8 {
         var n: usize = 0;
         if (self.global) {
             buf[n] = 'g';
@@ -82,6 +87,10 @@ pub const Flags = struct {
         }
         if (self.dot_all) {
             buf[n] = 's';
+            n += 1;
+        }
+        if (self.unicode) {
+            buf[n] = 'u';
             n += 1;
         }
         return buf[0..n];
@@ -168,6 +177,7 @@ pub const Op = union(enum) {
     },
     zero_guard_push: u8,
     zero_guard_check: u8,
+    backref: u8,
 };
 
 pub const Compiled = struct {
@@ -217,6 +227,13 @@ fn hexVal(c: u8) ?u8 {
     if (c >= 'a' and c <= 'f') return 10 + (c - 'a');
     if (c >= 'A' and c <= 'F') return 10 + (c - 'A');
     return null;
+}
+
+fn utf8Step(bytes: []const u8, pos: usize) usize {
+    if (pos >= bytes.len) return 0;
+    const seq_len = std.unicode.utf8ByteSequenceLength(bytes[pos]) catch 1;
+    const rem = bytes.len - pos;
+    return if (seq_len <= rem) seq_len else 1;
 }
 
 const Compiler = struct {
@@ -533,8 +550,16 @@ const Compiler = struct {
                 return try self.parseEscapeAtom();
             },
             else => {
-                self.pos += 1;
-                try self.emit(.{ .literal = ch });
+                if (self.flags.unicode and ch >= 0x80) {
+                    const step = utf8Step(self.pattern, self.pos);
+                    for (0..step) |k| {
+                        try self.emit(.{ .literal = self.pattern[self.pos + k] });
+                    }
+                    self.pos += step;
+                } else {
+                    self.pos += 1;
+                    try self.emit(.{ .literal = ch });
+                }
                 return true;
             },
         }
@@ -591,12 +616,63 @@ const Compiler = struct {
                 try self.emit(.{ .word_boundary = false });
                 return false;
             },
+            '1'...'9' => {
+                var num: usize = esc - '0';
+                while (self.pos < self.pattern.len) {
+                    const d = self.pattern[self.pos];
+                    if (d < '0' or d > '9') break;
+                    const next = num * 10 + (d - '0');
+                    if (next >= MAX_CAPTURES) break;
+                    num = next;
+                    self.pos += 1;
+                }
+                if (num == 0 or num >= MAX_CAPTURES) return error.InvalidPattern;
+                try self.emit(.{ .backref = @intCast(num) });
+                return true;
+            },
+            'u' => {
+                const cp = try self.decodeUnicodeCodepoint();
+                var ubuf: [4]u8 = undefined;
+                const ulen = std.unicode.utf8Encode(cp, &ubuf) catch return error.InvalidPattern;
+                for (ubuf[0..ulen]) |ub| {
+                    try self.emit(.{ .literal = ub });
+                }
+                return true;
+            },
             else => {
                 const b = try self.decodeEscapeByte(esc);
                 try self.emit(.{ .literal = b });
                 return true;
             },
         }
+    }
+
+    fn decodeUnicodeCodepoint(self: *Compiler) CompileError!u21 {
+        if (self.flags.unicode and self.pos < self.pattern.len and self.pattern[self.pos] == '{') {
+            self.pos += 1;
+            var cp: u32 = 0;
+            var digits: usize = 0;
+            while (self.pos < self.pattern.len and self.pattern[self.pos] != '}') {
+                const hv = hexVal(self.pattern[self.pos]) orelse return error.InvalidPattern;
+                cp = (cp << 4) | hv;
+                if (cp > 0x10FFFF) return error.InvalidPattern;
+                self.pos += 1;
+                digits += 1;
+            }
+            if (digits == 0 or self.pos >= self.pattern.len or self.pattern[self.pos] != '}') {
+                return error.InvalidPattern;
+            }
+            self.pos += 1;
+            return @intCast(cp);
+        }
+        if (self.pos + 4 > self.pattern.len) return error.InvalidPattern;
+        var cp: u21 = 0;
+        for (0..4) |k| {
+            const hv = hexVal(self.pattern[self.pos + k]) orelse return error.InvalidPattern;
+            cp = (cp << 4) | hv;
+        }
+        self.pos += 4;
+        return cp;
     }
 
     fn decodeEscapeByte(self: *Compiler, esc: u8) CompileError!u8 {
@@ -812,7 +888,7 @@ fn execAt(
                 if (pos < input.len) {
                     const ch = input[pos];
                     if (compiled.flags.dot_all or (ch != '\n' and ch != '\r')) {
-                        pos += 1;
+                        pos += if (compiled.flags.unicode) utf8Step(input, pos) else 1;
                         pc += 1;
                     } else {
                         failed = true;
@@ -897,6 +973,38 @@ fn execAt(
                 });
                 pc = @intCast(@as(isize, @intCast(pc)) + sp.primary);
             },
+            .backref => |group_idx| {
+                if (group_idx >= compiled.capture_count or !caps[group_idx].isMatched()) {
+                    pc += 1;
+                } else {
+                    const sp = caps[group_idx];
+                    const ref = input[sp.start..sp.end];
+                    if (pos + ref.len > input.len) {
+                        failed = true;
+                    } else {
+                        if (ref.len > steps_remaining.*) return error.RegExpBudgetExceeded;
+                        steps_remaining.* -= ref.len;
+                        var matched = true;
+                        for (ref, 0..) |rb, k| {
+                            const ib = input[pos + k];
+                            const eq = if (compiled.flags.ignore_case)
+                                asciiLower(ib) == asciiLower(rb)
+                            else
+                                ib == rb;
+                            if (!eq) {
+                                matched = false;
+                                break;
+                            }
+                        }
+                        if (matched) {
+                            pos += ref.len;
+                            pc += 1;
+                        } else {
+                            failed = true;
+                        }
+                    }
+                }
+            },
         }
 
         if (failed) {
@@ -935,11 +1043,12 @@ pub fn exec(
     }
 
     var start = from_index;
-    while (start <= input.len) : (start += 1) {
+    while (start <= input.len) {
         if (try execAt(allocator, compiled, input, start, limits, &steps_remaining)) |m| {
             return m;
         }
         if (start == input.len) break;
+        start += if (compiled.flags.unicode) utf8Step(input, start) else 1;
     }
     return null;
 }

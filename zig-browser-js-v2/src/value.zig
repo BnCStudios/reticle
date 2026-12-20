@@ -40,6 +40,10 @@ pub const Value = union(enum) {
     typed_array: *JsTypedArray,
     text_encoder: *JsTextEncoder,
     text_decoder: *JsTextDecoder,
+    weak_map: *JsWeakMap,
+    weak_set: *JsWeakSet,
+    proxy: *JsProxy,
+    generator: *JsGenerator,
     err: *JsError,
 
     pub fn isTruthy(self: Value) bool {
@@ -56,6 +60,28 @@ pub const Value = union(enum) {
         return self == .undefined or self == .null_val;
     }
 
+    pub fn isObjectLike(self: Value) bool {
+        return switch (self) {
+            .undefined, .null_val, .bool_val, .number, .string, .symbol => false,
+            else => true,
+        };
+    }
+
+    pub fn isCallable(self: Value) bool {
+        var cur = self;
+        var depth: usize = 0;
+        while (depth < 32) : (depth += 1) {
+            switch (cur) {
+                .function, .native_fn => return true,
+                .proxy => |pr| {
+                    cur = pr.target;
+                },
+                else => return false,
+            }
+        }
+        return false;
+    }
+
     pub fn typeOf(self: Value) []const u8 {
         return switch (self) {
             .undefined => "undefined",
@@ -65,6 +91,7 @@ pub const Value = union(enum) {
             .string => "string",
             .symbol => "symbol",
             .function, .native_fn => "function",
+            .proxy => if (self.isCallable()) "function" else "object",
             else => "object",
         };
     }
@@ -139,6 +166,10 @@ pub const Value = union(enum) {
             .typed_array => |va| va == b.typed_array,
             .text_encoder => |va| va == b.text_encoder,
             .text_decoder => |va| va == b.text_decoder,
+            .weak_map => |va| va == b.weak_map,
+            .weak_set => |va| va == b.weak_set,
+            .proxy => |va| va == b.proxy,
+            .generator => |va| va == b.generator,
             .err => |va| va == b.err,
         };
     }
@@ -208,6 +239,10 @@ pub const Value = union(enum) {
             .data_view => try allocator.dupe(u8, "[object DataView]"),
             .text_encoder => try allocator.dupe(u8, "[object TextEncoder]"),
             .text_decoder => try allocator.dupe(u8, "[object TextDecoder]"),
+            .weak_map => try allocator.dupe(u8, "[object WeakMap]"),
+            .weak_set => try allocator.dupe(u8, "[object WeakSet]"),
+            .proxy => try allocator.dupe(u8, "[object Object]"),
+            .generator => try allocator.dupe(u8, "[object Generator]"),
             .object => try allocator.dupe(u8, "[object Object]"),
         };
     }
@@ -246,6 +281,9 @@ pub const Property = struct {
     val: Value = .undefined,
     getter: ?Value = null,
     setter: ?Value = null,
+    writable: bool = true,
+    enumerable: bool = true,
+    configurable: bool = true,
 
     pub fn isAccessor(self: Property) bool {
         return self.getter != null or self.setter != null;
@@ -257,9 +295,35 @@ pub const SymbolProperty = struct {
     val: Value = .undefined,
     getter: ?Value = null,
     setter: ?Value = null,
+    writable: bool = true,
+    enumerable: bool = true,
+    configurable: bool = true,
 
     pub fn isAccessor(self: SymbolProperty) bool {
         return self.getter != null or self.setter != null;
+    }
+};
+
+pub const PropDescriptorInput = struct {
+    has_value: bool = false,
+    val: Value = .undefined,
+    has_writable: bool = false,
+    writable: bool = false,
+    has_get: bool = false,
+    getter: ?Value = null,
+    has_set: bool = false,
+    setter: ?Value = null,
+    has_enumerable: bool = false,
+    enumerable: bool = false,
+    has_configurable: bool = false,
+    configurable: bool = false,
+
+    pub fn isAccessor(self: PropDescriptorInput) bool {
+        return self.has_get or self.has_set;
+    }
+
+    pub fn isData(self: PropDescriptorInput) bool {
+        return self.has_value or self.has_writable;
     }
 };
 
@@ -268,6 +332,104 @@ pub const JsObject = struct {
     symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
     proto: ?*JsObject = null,
     frozen: bool = false,
+    sealed: bool = false,
+    extensible: bool = true,
+
+    pub fn freeze(self: *JsObject) void {
+        self.frozen = true;
+        self.sealed = true;
+        self.extensible = false;
+        for (self.props.items) |*p| {
+            p.configurable = false;
+            if (!p.isAccessor()) p.writable = false;
+        }
+        for (self.symbol_props.items) |*p| {
+            p.configurable = false;
+            if (!p.isAccessor()) p.writable = false;
+        }
+    }
+
+    pub fn seal(self: *JsObject) void {
+        self.sealed = true;
+        self.extensible = false;
+        for (self.props.items) |*p| {
+            p.configurable = false;
+        }
+        for (self.symbol_props.items) |*p| {
+            p.configurable = false;
+        }
+    }
+
+    pub fn isSealed(self: *const JsObject) bool {
+        if (self.sealed or self.frozen) return true;
+        if (self.extensible) return false;
+        for (self.props.items) |p| {
+            if (p.configurable) return false;
+        }
+        for (self.symbol_props.items) |p| {
+            if (p.configurable) return false;
+        }
+        return true;
+    }
+
+    pub fn isFrozen(self: *const JsObject) bool {
+        if (self.frozen) return true;
+        if (self.extensible) return false;
+        for (self.props.items) |p| {
+            if (p.configurable) return false;
+            if (!p.isAccessor() and p.writable) return false;
+        }
+        for (self.symbol_props.items) |p| {
+            if (p.configurable) return false;
+            if (!p.isAccessor() and p.writable) return false;
+        }
+        return true;
+    }
+
+    pub fn defineProperty(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, desc: PropDescriptorInput) !bool {
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                return applyDescriptorToProp(p, desc);
+            }
+        }
+        if (!self.extensible or self.frozen or self.sealed) return false;
+        const k = try alloc.dupe(u8, key);
+        var prop = Property{
+            .key = k,
+            .val = if (desc.isAccessor()) .undefined else if (desc.has_value) desc.val else .undefined,
+            .getter = if (desc.has_get) desc.getter else null,
+            .setter = if (desc.has_set) desc.setter else null,
+            .writable = if (desc.isAccessor()) false else if (desc.has_writable) desc.writable else false,
+            .enumerable = if (desc.has_enumerable) desc.enumerable else false,
+            .configurable = if (desc.has_configurable) desc.configurable else false,
+        };
+        if (self.frozen) {
+            prop.configurable = false;
+            prop.writable = false;
+        }
+        try self.props.append(alloc, prop);
+        return true;
+    }
+
+    pub fn defineSymbolProperty(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, desc: PropDescriptorInput) !bool {
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                return applyDescriptorToSymbolProp(p, desc);
+            }
+        }
+        if (!self.extensible or self.frozen or self.sealed) return false;
+        const prop = SymbolProperty{
+            .sym = sym,
+            .val = if (desc.isAccessor()) .undefined else if (desc.has_value) desc.val else .undefined,
+            .getter = if (desc.has_get) desc.getter else null,
+            .setter = if (desc.has_set) desc.setter else null,
+            .writable = if (desc.isAccessor()) false else if (desc.has_writable) desc.writable else false,
+            .enumerable = if (desc.has_enumerable) desc.enumerable else false,
+            .configurable = if (desc.has_configurable) desc.configurable else false,
+        };
+        try self.symbol_props.append(alloc, prop);
+        return true;
+    }
 
     pub fn getOwnProp(self: *const JsObject, key: []const u8) ?Property {
         for (self.props.items) |p| {
@@ -297,18 +459,25 @@ pub const JsObject = struct {
         return null;
     }
 
-    pub fn set(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !void {
-        if (self.frozen) return;
+    pub fn setChecked(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !bool {
+        if (self.frozen) return false;
         for (self.props.items) |*p| {
             if (std.mem.eql(u8, p.key, key)) {
+                if (!p.writable) return false;
                 p.val = val;
                 p.getter = null;
                 p.setter = null;
-                return;
+                return true;
             }
         }
+        if (!self.extensible or self.sealed) return false;
         const k = try alloc.dupe(u8, key);
         try self.props.append(alloc, .{ .key = k, .val = val });
+        return true;
+    }
+
+    pub fn set(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !void {
+        _ = try self.setChecked(alloc, key, val);
     }
 
     pub fn setGetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, getter_fn: Value) !void {
@@ -338,14 +507,14 @@ pub const JsObject = struct {
     }
 
     pub fn delete(self: *JsObject, key: []const u8) bool {
-        if (self.frozen) return false;
         for (self.props.items, 0..) |p, i| {
             if (std.mem.eql(u8, p.key, key)) {
+                if (!p.configurable or self.frozen or self.sealed) return false;
                 _ = self.props.orderedRemove(i);
                 return true;
             }
         }
-        return false;
+        return true;
     }
 
     pub fn getOwnSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
@@ -371,17 +540,24 @@ pub const JsObject = struct {
         return null;
     }
 
-    pub fn setSymbol(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, val: Value) !void {
-        if (self.frozen) return;
+    pub fn setSymbolChecked(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, val: Value) !bool {
+        if (self.frozen) return false;
         for (self.symbol_props.items) |*p| {
             if (p.sym.id == sym.id) {
+                if (!p.writable) return false;
                 p.val = val;
                 p.getter = null;
                 p.setter = null;
-                return;
+                return true;
             }
         }
+        if (!self.extensible or self.sealed) return false;
         try self.symbol_props.append(alloc, .{ .sym = sym, .val = val });
+        return true;
+    }
+
+    pub fn setSymbol(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, val: Value) !void {
+        _ = try self.setSymbolChecked(alloc, sym, val);
     }
 
     pub fn setSymbolGetter(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, getter_fn: Value) !void {
@@ -409,21 +585,103 @@ pub const JsObject = struct {
     }
 
     pub fn deleteSymbol(self: *JsObject, sym: *const JsSymbol) bool {
-        if (self.frozen) return false;
         for (self.symbol_props.items, 0..) |p, i| {
             if (p.sym.id == sym.id) {
+                if (!p.configurable or self.frozen or self.sealed) return false;
                 _ = self.symbol_props.orderedRemove(i);
                 return true;
             }
         }
-        return false;
+        return true;
     }
 };
+
+fn sameValueOpt(a: ?Value, b: ?Value) bool {
+    if (a == null and b == null) return true;
+    if (a == null or b == null) return false;
+    return a.?.sameValueZero(b.?);
+}
+
+fn applyDescriptorToProp(p: *Property, desc: PropDescriptorInput) bool {
+    if (!p.configurable) {
+        if (desc.has_configurable and desc.configurable) return false;
+        if (desc.has_enumerable and desc.enumerable != p.enumerable) return false;
+        if (desc.isAccessor() != p.isAccessor() and (desc.isAccessor() or desc.isData())) return false;
+        if (p.isAccessor()) {
+            if (desc.has_get and !sameValueOpt(desc.getter, p.getter)) return false;
+            if (desc.has_set and !sameValueOpt(desc.setter, p.setter)) return false;
+            return true;
+        } else {
+            if (!p.writable) {
+                if (desc.has_writable and desc.writable) return false;
+                if (desc.has_value and !desc.val.sameValueZero(p.val)) return false;
+                return true;
+            }
+        }
+    }
+    if (desc.isAccessor()) {
+        if (!p.isAccessor()) {
+            p.val = .undefined;
+            p.writable = false;
+        }
+        if (desc.has_get) p.getter = desc.getter;
+        if (desc.has_set) p.setter = desc.setter;
+    } else if (desc.isData()) {
+        if (p.isAccessor()) {
+            p.getter = null;
+            p.setter = null;
+        }
+        if (desc.has_value) p.val = desc.val;
+        if (desc.has_writable) p.writable = desc.writable;
+    }
+    if (desc.has_enumerable) p.enumerable = desc.enumerable;
+    if (desc.has_configurable) p.configurable = desc.configurable;
+    return true;
+}
+
+fn applyDescriptorToSymbolProp(p: *SymbolProperty, desc: PropDescriptorInput) bool {
+    if (!p.configurable) {
+        if (desc.has_configurable and desc.configurable) return false;
+        if (desc.has_enumerable and desc.enumerable != p.enumerable) return false;
+        if (desc.isAccessor() != p.isAccessor() and (desc.isAccessor() or desc.isData())) return false;
+        if (p.isAccessor()) {
+            if (desc.has_get and !sameValueOpt(desc.getter, p.getter)) return false;
+            if (desc.has_set and !sameValueOpt(desc.setter, p.setter)) return false;
+            return true;
+        } else {
+            if (!p.writable) {
+                if (desc.has_writable and desc.writable) return false;
+                if (desc.has_value and !desc.val.sameValueZero(p.val)) return false;
+                return true;
+            }
+        }
+    }
+    if (desc.isAccessor()) {
+        if (!p.isAccessor()) {
+            p.val = .undefined;
+            p.writable = false;
+        }
+        if (desc.has_get) p.getter = desc.getter;
+        if (desc.has_set) p.setter = desc.setter;
+    } else if (desc.isData()) {
+        if (p.isAccessor()) {
+            p.getter = null;
+            p.setter = null;
+        }
+        if (desc.has_value) p.val = desc.val;
+        if (desc.has_writable) p.writable = desc.writable;
+    }
+    if (desc.has_enumerable) p.enumerable = desc.enumerable;
+    if (desc.has_configurable) p.configurable = desc.configurable;
+    return true;
+}
 
 pub const JsArray = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
     props: ?*JsObject = null,
     frozen: bool = false,
+    sealed: bool = false,
+    extensible: bool = true,
 };
 
 pub const JsFunction = struct {
@@ -433,6 +691,7 @@ pub const JsFunction = struct {
     has_rest: bool = false,
     is_arrow: bool = false,
     is_async: bool = false,
+    is_generator: bool = false,
     env: *Env,
     prototype: ?*JsObject = null,
     props: ?*JsObject = null,
@@ -553,6 +812,108 @@ pub const JsSet = struct {
         }
         return false;
     }
+};
+
+pub const JsWeakMap = struct {
+    entries: std.ArrayListUnmanaged(MapEntry) = .empty,
+
+    pub fn get(self: *const JsWeakMap, key: Value) ?Value {
+        if (!key.isObjectLike()) return null;
+        for (self.entries.items) |e| {
+            if (e.key.strictEquals(key)) return e.val;
+        }
+        return null;
+    }
+
+    pub fn has(self: *const JsWeakMap, key: Value) bool {
+        return self.get(key) != null;
+    }
+
+    pub fn setBounded(
+        self: *JsWeakMap,
+        alloc: std.mem.Allocator,
+        key: Value,
+        val: Value,
+        max_entries: usize,
+    ) CollectionError!void {
+        for (self.entries.items) |*e| {
+            if (e.key.strictEquals(key)) {
+                e.val = val;
+                return;
+            }
+        }
+        if (self.entries.items.len >= max_entries) return error.CollectionLimitExceeded;
+        try self.entries.append(alloc, .{ .key = key, .val = val });
+    }
+
+    pub fn delete(self: *JsWeakMap, key: Value) bool {
+        if (!key.isObjectLike()) return false;
+        for (self.entries.items, 0..) |e, i| {
+            if (e.key.strictEquals(key)) {
+                _ = self.entries.orderedRemove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+pub const JsWeakSet = struct {
+    items: std.ArrayListUnmanaged(Value) = .empty,
+
+    pub fn has(self: *const JsWeakSet, val: Value) bool {
+        if (!val.isObjectLike()) return false;
+        for (self.items.items) |v| {
+            if (v.strictEquals(val)) return true;
+        }
+        return false;
+    }
+
+    pub fn addBounded(
+        self: *JsWeakSet,
+        alloc: std.mem.Allocator,
+        val: Value,
+        max_entries: usize,
+    ) CollectionError!void {
+        if (self.has(val)) return;
+        if (self.items.items.len >= max_entries) return error.CollectionLimitExceeded;
+        try self.items.append(alloc, val);
+    }
+
+    pub fn delete(self: *JsWeakSet, val: Value) bool {
+        if (!val.isObjectLike()) return false;
+        for (self.items.items, 0..) |v, i| {
+            if (v.strictEquals(val)) {
+                _ = self.items.orderedRemove(i);
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+pub const JsProxy = struct {
+    target: Value,
+    handler: ?Value, // null when revoked
+};
+
+pub const GeneratorState = enum {
+    suspended_start,
+    suspended_yield,
+    executing,
+    completed,
+};
+
+pub const JsGenerator = struct {
+    state: GeneratorState = .suspended_start,
+    chunk_index: u32,
+    ip: usize = 0,
+    env: *Env,
+    this_val: Value,
+    current_fn: ?*JsFunction,
+    saved_stack: std.ArrayListUnmanaged(Value) = .empty,
+    saved_try_stack: std.ArrayListUnmanaged(SavedTryHandler) = .empty,
+    delegated_iter: ?Value = null,
 };
 
 pub const PromiseState = enum {
@@ -934,6 +1295,34 @@ pub const Heap = struct {
         return s;
     }
 
+    pub fn newWeakMap(self: *Heap) HeapError!*JsWeakMap {
+        try self.countObj();
+        const m = try self.alloc().create(JsWeakMap);
+        m.* = .{};
+        return m;
+    }
+
+    pub fn newWeakSet(self: *Heap) HeapError!*JsWeakSet {
+        try self.countObj();
+        const s = try self.alloc().create(JsWeakSet);
+        s.* = .{};
+        return s;
+    }
+
+    pub fn newProxy(self: *Heap, target: Value, handler: Value) HeapError!*JsProxy {
+        try self.countObj();
+        const pr = try self.alloc().create(JsProxy);
+        pr.* = .{ .target = target, .handler = handler };
+        return pr;
+    }
+
+    pub fn newGenerator(self: *Heap, gen: JsGenerator) HeapError!*JsGenerator {
+        try self.countObj();
+        const g = try self.alloc().create(JsGenerator);
+        g.* = gen;
+        return g;
+    }
+
     pub fn newPromise(self: *Heap) HeapError!*JsPromise {
         try self.countObj();
         const p = try self.alloc().create(JsPromise);
@@ -1010,7 +1399,7 @@ pub const Heap = struct {
     pub fn newRegExp(self: *Heap, pattern: []const u8, flags_str: []const u8) (HeapError || regexp.CompileError)!*JsRegExp {
         try self.countObj();
         const compiled = try regexp.compile(self.alloc(), pattern, flags_str);
-        var fbuf: [4]u8 = undefined;
+        var fbuf: [5]u8 = undefined;
         const canon = compiled.flags.formatCanonical(&fbuf);
         const src_text = if (pattern.len == 0) "(?:)" else pattern;
         const owned_src = try self.alloc().dupe(u8, src_text);

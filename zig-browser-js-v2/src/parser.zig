@@ -78,6 +78,7 @@ pub const ClassMethod = struct {
     is_static: bool = false,
     is_constructor: bool = false,
     is_async: bool = false,
+    is_generator: bool = false,
     kind: ClassMethodKind = .method,
 };
 
@@ -134,6 +135,7 @@ pub const Stmt = union(enum) {
         params: []Param,
         body: []*Stmt,
         is_async: bool = false,
+        is_generator: bool = false,
     },
     class_decl: struct {
         name: []const u8,
@@ -276,6 +278,11 @@ pub const Expr = union(enum) {
         body: []*Stmt,
         is_arrow: bool,
         is_async: bool = false,
+        is_generator: bool = false,
+    },
+    yield_expr: struct {
+        value: ?*Expr,
+        is_delegate: bool,
     },
     await_expr: *Expr,
     elision,
@@ -322,6 +329,7 @@ const Parser = struct {
     node_count: usize = 0,
     depth: usize = 0,
     in_async: bool = false,
+    in_generator: bool = false,
 
     fn enter(self: *Parser) Error!void {
         if (self.depth >= self.limits.max_depth) return error.MaxDepthExceeded;
@@ -774,14 +782,20 @@ const Parser = struct {
 
     fn parseFuncDecl(self: *Parser, is_async: bool) Error!*Stmt {
         _ = self.advance(); // function
+        const is_generator = self.match(.star);
         const name_tok = try self.expect(.ident);
         const params = try self.parseParamList();
         const prev_async = self.in_async;
+        const prev_gen = self.in_generator;
         self.in_async = is_async;
-        defer self.in_async = prev_async;
+        self.in_generator = is_generator;
+        defer {
+            self.in_async = prev_async;
+            self.in_generator = prev_gen;
+        }
         const body = try self.parseBlockStmts();
         return try self.newStmt(.{
-            .func_decl = .{ .name = name_tok.lexeme, .params = params, .body = body, .is_async = is_async },
+            .func_decl = .{ .name = name_tok.lexeme, .params = params, .body = body, .is_async = is_async, .is_generator = is_generator },
         });
     }
 
@@ -805,6 +819,7 @@ const Parser = struct {
                     kind = .setter;
                 }
             }
+            const is_generator = self.match(.star);
             var mname: []const u8 = "";
             var key_expr: ?*Expr = null;
             if (self.match(.l_bracket)) {
@@ -815,8 +830,13 @@ const Parser = struct {
             }
             const params = try self.parseParamList();
             const prev_async = self.in_async;
+            const prev_gen = self.in_generator;
             self.in_async = is_async;
-            defer self.in_async = prev_async;
+            self.in_generator = is_generator;
+            defer {
+                self.in_async = prev_async;
+                self.in_generator = prev_gen;
+            }
             const body = try self.parseBlockStmts();
             try methods.append(self.alloc, .{
                 .name = mname,
@@ -824,8 +844,9 @@ const Parser = struct {
                 .params = params,
                 .body = body,
                 .is_static = is_static,
-                .is_constructor = key_expr == null and !is_static and !is_async and kind == .method and std.mem.eql(u8, mname, "constructor"),
+                .is_constructor = key_expr == null and !is_static and !is_async and !is_generator and kind == .method and std.mem.eql(u8, mname, "constructor"),
                 .is_async = is_async,
+                .is_generator = is_generator,
                 .kind = kind,
             });
         }
@@ -923,6 +944,21 @@ const Parser = struct {
             }
         }
 
+        // Check `yield` / `yield*` expression inside generator functions.
+        if (self.in_generator and self.peek().kind == .ident and std.mem.eql(u8, self.peek().lexeme, "yield")) {
+            _ = self.advance(); // yield
+            if (!self.peek().had_newline_before and self.match(.star)) {
+                const delegate_e = try self.parseAssignExpr();
+                return try self.newExpr(.{ .yield_expr = .{ .value = delegate_e, .is_delegate = true } });
+            }
+            const nk = self.peek().kind;
+            const no_arg = self.peek().had_newline_before or
+                nk == .eof or nk == .semicolon or nk == .r_brace or nk == .r_paren or
+                nk == .r_bracket or nk == .comma or nk == .colon;
+            const val_e: ?*Expr = if (no_arg) null else try self.parseAssignExpr();
+            return try self.newExpr(.{ .yield_expr = .{ .value = val_e, .is_delegate = false } });
+        }
+
         // Check single-ident arrow function: `x => ...`
         if (self.peek().kind == .ident and self.peekAt(1).kind == .arrow) {
             const id_tok = self.advance();
@@ -983,8 +1019,13 @@ const Parser = struct {
 
     fn parseArrowBody(self: *Parser, params: []Param, is_async: bool) Error!*Expr {
         const prev_async = self.in_async;
+        const prev_gen = self.in_generator;
         self.in_async = is_async;
-        defer self.in_async = prev_async;
+        self.in_generator = false;
+        defer {
+            self.in_async = prev_async;
+            self.in_generator = prev_gen;
+        }
         var body: []*Stmt = undefined;
         if (self.peek().kind == .l_brace) {
             body = try self.parseBlockStmts();
@@ -1280,17 +1321,23 @@ const Parser = struct {
             .l_brace => try self.parseObjectLiteral(),
             .kw_function => blk: {
                 _ = self.advance();
+                const is_generator = self.match(.star);
                 var fname: ?[]const u8 = null;
                 if (self.peek().kind == .ident) {
                     fname = self.advance().lexeme;
                 }
                 const params = try self.parseParamList();
                 const prev_async = self.in_async;
+                const prev_gen = self.in_generator;
                 self.in_async = false;
-                defer self.in_async = prev_async;
+                self.in_generator = is_generator;
+                defer {
+                    self.in_async = prev_async;
+                    self.in_generator = prev_gen;
+                }
                 const body = try self.parseBlockStmts();
                 break :blk try self.newExpr(.{
-                    .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false, .is_async = false },
+                    .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false, .is_async = false, .is_generator = is_generator },
                 });
             },
             .kw_class => blk: {
@@ -1368,6 +1415,31 @@ const Parser = struct {
             if (self.match(.ellipsis)) {
                 const spread_e = try self.parseAssignExpr();
                 try props.append(self.alloc, .{ .spread = spread_e });
+            } else if (self.match(.star)) {
+                var key_e: *Expr = undefined;
+                var mname: ?[]const u8 = null;
+                if (self.match(.l_bracket)) {
+                    key_e = try self.parseAssignExpr();
+                    _ = try self.expect(.r_bracket);
+                } else {
+                    const kn = try self.parsePropNameIdent();
+                    mname = kn;
+                    key_e = try self.newExpr(.{ .string = kn });
+                }
+                const params = try self.parseParamList();
+                const prev_async = self.in_async;
+                const prev_gen = self.in_generator;
+                self.in_async = false;
+                self.in_generator = true;
+                defer {
+                    self.in_async = prev_async;
+                    self.in_generator = prev_gen;
+                }
+                const body = try self.parseBlockStmts();
+                const fn_e = try self.newExpr(.{
+                    .func_expr = .{ .name = mname, .params = params, .body = body, .is_arrow = false, .is_async = false, .is_generator = true },
+                });
+                try props.append(self.alloc, .{ .key_val = .{ .key_expr = key_e, .val = fn_e } });
             } else if (self.peek().kind == .ident and
                 std.mem.eql(u8, self.peek().lexeme, "async") and
                 !self.peekAt(1).had_newline_before and

@@ -7,6 +7,7 @@ const regexp = @import("regexp.zig");
 const json = @import("json.zig");
 const url = @import("url.zig");
 const binary = @import("binary.zig");
+const es6_builtins = @import("es6_builtins.zig");
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -60,8 +61,6 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, object_ctor, "assign", objectAssign);
     try addFnStatic(vm, object_ctor, "create", objectCreate);
     try addFnStatic(vm, object_ctor, "hasOwn", objectHasOwn);
-    try addFnStatic(vm, object_ctor, "freeze", objectFreeze);
-    try addFnStatic(vm, object_ctor, "isFrozen", objectIsFrozen);
     try addFnStatic(vm, object_ctor, "getOwnPropertySymbols", objectGetOwnPropertySymbols);
     try vm.setGlobal("Object", .{ .native_fn = object_ctor });
 
@@ -110,6 +109,8 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.string_proto, "replace", stringReplace);
     try addNative(vm, vm.string_proto, "replaceAll", stringReplaceAll);
     try addNative(vm, vm.string_proto, "match", stringMatch);
+    try addNative(vm, vm.string_proto, "matchAll", stringMatchAll);
+    try addNative(vm, vm.string_proto, "search", stringSearch);
     try addNative(vm, vm.string_proto, "startsWith", stringStartsWith);
     try addNative(vm, vm.string_proto, "endsWith", stringEndsWith);
     try addNative(vm, vm.string_proto, "includes", stringIncludes);
@@ -304,6 +305,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
 
     // Binary data & text coding (ArrayBuffer, DataView, TypedArrays, TextEncoder/TextDecoder)
     try binary.install(vm);
+    try es6_builtins.install(vm, object_ctor);
 }
 
 // ---------------------------------------------------------------------------
@@ -453,26 +455,6 @@ fn objectHasOwn(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     return .{ .bool_val = found };
 }
 
-fn objectFreeze(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .undefined;
-    switch (args[0]) {
-        .object => |o| o.frozen = true,
-        .array => |a| a.frozen = true,
-        else => {},
-    }
-    return args[0];
-}
-
-fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .bool_val = true };
-    return .{ .bool_val = switch (args[0]) {
-        .object => |o| o.frozen,
-        .array => |a| a.frozen,
-        .undefined, .null_val, .bool_val, .number, .string => true,
-        else => false,
-    } };
-}
-
 fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     switch (this_val) {
@@ -507,6 +489,10 @@ fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
         .typed_array => |ta| ta.kind.tagName(),
         .text_encoder => "TextEncoder",
         .text_decoder => "TextDecoder",
+        .weak_map => "WeakMap",
+        .weak_set => "WeakSet",
+        .proxy => "Object",
+        .generator => "Generator",
         .object => "Object",
     };
     const formatted = try std.fmt.allocPrint(vm.backing, "[object {s}]", .{default_tag});
@@ -550,6 +536,7 @@ fn objectKeys(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     switch (args[0]) {
         .object => |o| {
             for (o.props.items) |p| {
+                if (!p.enumerable) continue;
                 try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(p.key) });
             }
         },
@@ -558,6 +545,12 @@ fn objectKeys(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
                 const s = try std.fmt.allocPrint(vm.backing, "{d}", .{i});
                 defer vm.backing.free(s);
                 try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s) });
+            }
+        },
+        .proxy => {
+            const keys = try vm.ownKeys(args[0]);
+            for (keys.items.items) |k| {
+                if (k == .string) try out.items.append(vm.heap.alloc(), k);
             }
         },
         else => {},
@@ -572,12 +565,23 @@ fn objectValues(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     switch (args[0]) {
         .object => |o| {
             for (o.props.items) |p| {
-                try out.items.append(vm.heap.alloc(), p.val);
+                if (!p.enumerable) continue;
+                const v = if (p.getter) |g| try vm.callValue(g, args[0], &.{}) else p.val;
+                try out.items.append(vm.heap.alloc(), v);
             }
         },
         .array => |a| {
             for (a.items.items) |it| {
                 try out.items.append(vm.heap.alloc(), it);
+            }
+        },
+        .proxy => {
+            const keys = try vm.ownKeys(args[0]);
+            for (keys.items.items) |k| {
+                if (k == .string) {
+                    const v = try vm.getProperty(args[0], k);
+                    try out.items.append(vm.heap.alloc(), v);
+                }
             }
         },
         else => {},
@@ -592,9 +596,11 @@ fn objectEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     switch (args[0]) {
         .object => |o| {
             for (o.props.items) |p| {
+                if (!p.enumerable) continue;
+                const v = if (p.getter) |g| try vm.callValue(g, args[0], &.{}) else p.val;
                 const pair = try vm.heap.newArray();
                 try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(p.key) });
-                try pair.items.append(vm.heap.alloc(), p.val);
+                try pair.items.append(vm.heap.alloc(), v);
                 try out.items.append(vm.heap.alloc(), .{ .array = pair });
             }
         },
@@ -606,6 +612,18 @@ fn objectEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
                 try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(k) });
                 try pair.items.append(vm.heap.alloc(), it);
                 try out.items.append(vm.heap.alloc(), .{ .array = pair });
+            }
+        },
+        .proxy => {
+            const keys = try vm.ownKeys(args[0]);
+            for (keys.items.items) |k| {
+                if (k == .string) {
+                    const v = try vm.getProperty(args[0], k);
+                    const pair = try vm.heap.newArray();
+                    try pair.items.append(vm.heap.alloc(), k);
+                    try pair.items.append(vm.heap.alloc(), v);
+                    try out.items.append(vm.heap.alloc(), .{ .array = pair });
+                }
             }
         },
         else => {},
@@ -679,10 +697,14 @@ fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     for (args[1..]) |src| {
         if (src == .object) {
             for (src.object.props.items) |p| {
-                try target.set(vm.heap.alloc(), p.key, p.val);
+                if (!p.enumerable) continue;
+                const v = if (p.getter) |g| try vm.callValue(g, src, &.{}) else p.val;
+                try target.set(vm.heap.alloc(), p.key, v);
             }
             for (src.object.symbol_props.items) |sp| {
-                try target.setSymbol(vm.heap.alloc(), sp.sym, sp.val);
+                if (!sp.enumerable) continue;
+                const v = if (sp.getter) |g| try vm.callValue(g, src, &.{}) else sp.val;
+                try target.setSymbol(vm.heap.alloc(), sp.sym, v);
             }
         }
     }
@@ -697,7 +719,12 @@ fn objectCreate(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
         null
     else
         return vm.throwJsError("TypeError", "Object.create prototype must be an object or null");
-    return .{ .object = try vm.heap.newObject(proto) };
+    const obj = try vm.heap.newObject(proto);
+    const res = Value{ .object = obj };
+    if (args.len > 1 and args[1] != .undefined) {
+        try es6_builtins.definePropertiesOnTarget(vm, res, args[1]);
+    }
+    return res;
 }
 
 // ---------------------------------------------------------------------------
@@ -1651,6 +1678,117 @@ fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     }
     if (out.items.items.len == 0) return .null_val;
     return .{ .array = out };
+}
+
+fn stringSearch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    const re: *value.JsRegExp = if (args.len > 0 and args[0] == .regexp)
+        args[0].regexp
+    else blk: {
+        const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
+        break :blk vm.heap.newRegExp(pat, "") catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.HeapLimitExceeded => return error.HeapLimitExceeded,
+            error.StringLimitExceeded => return error.StringLimitExceeded,
+            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
+        };
+    };
+    const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, 0, vm.limits.regexp);
+    if (maybe_m) |m| return .{ .number = @floatFromInt(m.start) };
+    return .{ .number = -1.0 };
+}
+
+fn matchAllNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .object) return vm.throwJsError("TypeError", "Invalid matchAll iterator");
+    const state = this_val.object;
+    const done_val = state.getOwn("__done") orelse Value{ .bool_val = true };
+    if (done_val.isTruthy()) {
+        const res = try vm.heap.newObject(vm.object_proto);
+        try res.set(vm.heap.alloc(), "value", .undefined);
+        try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
+        return .{ .object = res };
+    }
+    const str_val = state.getOwn("__str") orelse return vm.throwJsError("TypeError", "Invalid matchAll iterator");
+    const re_val = state.getOwn("__re") orelse return vm.throwJsError("TypeError", "Invalid matchAll iterator");
+    const s = str_val.string.bytes;
+    const re = re_val.regexp;
+
+    const start_pos = re.last_index;
+    if (start_pos > s.len) {
+        try state.set(vm.heap.alloc(), "__done", .{ .bool_val = true });
+        const res = try vm.heap.newObject(vm.object_proto);
+        try res.set(vm.heap.alloc(), "value", .undefined);
+        try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
+        return .{ .object = res };
+    }
+    const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, start_pos, vm.limits.regexp);
+    const m = maybe_m orelse {
+        try state.set(vm.heap.alloc(), "__done", .{ .bool_val = true });
+        const res = try vm.heap.newObject(vm.object_proto);
+        try res.set(vm.heap.alloc(), "value", .undefined);
+        try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
+        return .{ .object = res };
+    };
+    if (m.start == m.end) {
+        if (m.end >= s.len) {
+            re.last_index = s.len + 1;
+        } else if (re.compiled.flags.unicode) {
+            const seq = std.unicode.utf8ByteSequenceLength(s[m.end]) catch 1;
+            const step = if (m.end + seq <= s.len) seq else 1;
+            re.last_index = m.end + step;
+        } else {
+            re.last_index = m.end + 1;
+        }
+    } else {
+        re.last_index = m.end;
+    }
+    const match_arr = try buildMatchArray(vm, s, m);
+    const res = try vm.heap.newObject(vm.object_proto);
+    try res.set(vm.heap.alloc(), "value", match_arr);
+    try res.set(vm.heap.alloc(), "done", .{ .bool_val = false });
+    return .{ .object = res };
+}
+
+fn matchAllReturnThis(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    return this_val;
+}
+
+fn stringMatchAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const s = try requireString(vm, this_val);
+    var cloned: *value.JsRegExp = undefined;
+    if (args.len > 0 and args[0] == .regexp) {
+        const orig = args[0].regexp;
+        if (!orig.compiled.flags.global) {
+            return vm.throwJsError("TypeError", "String.prototype.matchAll called with a non-global RegExp");
+        }
+        cloned = vm.heap.newRegExp(orig.source, orig.flags_str) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.HeapLimitExceeded => return error.HeapLimitExceeded,
+            error.StringLimitExceeded => return error.StringLimitExceeded,
+            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
+        };
+        cloned.last_index = orig.last_index;
+    } else {
+        const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
+        cloned = vm.heap.newRegExp(pat, "g") catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.HeapLimitExceeded => return error.HeapLimitExceeded,
+            error.StringLimitExceeded => return error.StringLimitExceeded,
+            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
+        };
+    }
+    const iter = try vm.heap.newObject(vm.object_proto);
+    try iter.set(vm.heap.alloc(), "__str", .{ .string = try vm.heap.newString(s) });
+    try iter.set(vm.heap.alloc(), "__re", .{ .regexp = cloned });
+    try iter.set(vm.heap.alloc(), "__done", .{ .bool_val = false });
+    const next_fn = try vm.heap.newNativeFn("next", matchAllNext, null);
+    try iter.set(vm.heap.alloc(), "next", .{ .native_fn = next_fn });
+    const self_iter = try vm.heap.newNativeFn("[Symbol.iterator]", matchAllReturnThis, null);
+    try iter.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = self_iter });
+    return .{ .object = iter };
 }
 
 fn stringStartsWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

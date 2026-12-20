@@ -101,5 +101,6 @@ pub const Engine = struct {
 
 test {
     _ = @import("tests.zig");
+    _ = @import("tests_track_au.zig");
     _ = @import("url.zig");
 }

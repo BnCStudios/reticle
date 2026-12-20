@@ -62,6 +62,8 @@ pub const OpCode = enum(u8) {
     set_computed_static_getter, // stack: [ctor, key, fn] -> [ctor]
     set_computed_static_setter, // stack: [ctor, key, fn] -> [ctor]
     await_op, // stack: [val] -> [resolved_val] (suspends AsyncFrame)
+    yield_op, // stack: [val] -> [sent_val] (suspends JsGenerator)
+    yield_star_op, // stack: [iterable] -> [final_val] (delegates JsGenerator)
     call, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
     call_method, // operand = arg count; stack: [this_val, callee, arg0..argN-1] -> [res]
     call_new, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
@@ -135,6 +137,7 @@ pub const FuncProto = struct {
     has_rest: bool,
     is_arrow: bool,
     is_async: bool = false,
+    is_generator: bool = false,
 };
 
 pub const ConstVal = union(enum) {
@@ -260,7 +263,7 @@ const Compiler = struct {
         // Hoist function declarations first.
         for (stmts) |st| {
             if (st.* == .func_decl) {
-                try self.compileFuncDecl(cidx, st.func_decl.name, st.func_decl.params, st.func_decl.body, st.func_decl.is_async);
+                try self.compileFuncDecl(cidx, st.func_decl.name, st.func_decl.params, st.func_decl.body, st.func_decl.is_async, st.func_decl.is_generator);
             }
         }
 
@@ -286,8 +289,9 @@ const Compiler = struct {
         params: []parser.Param,
         body: []*parser.Stmt,
         is_async: bool,
+        is_generator: bool,
     ) Error!void {
-        const proto = try self.compileFunctionBody(name, params, body, false, is_async);
+        const proto = try self.compileFunctionBody(name, params, body, false, is_async, is_generator);
         const ci = try self.addConst(cidx, .{ .func_proto = proto });
         try self.emit(cidx, .make_closure, ci);
         const ni = try self.addStringConst(cidx, name);
@@ -301,6 +305,7 @@ const Compiler = struct {
         body: []*parser.Stmt,
         is_arrow: bool,
         is_async: bool,
+        is_generator: bool,
     ) Error!FuncProto {
         const fn_chunk = try self.newChunk();
         var has_rest = false;
@@ -343,6 +348,7 @@ const Compiler = struct {
             .has_rest = has_rest,
             .is_arrow = is_arrow,
             .is_async = is_async,
+            .is_generator = is_generator,
         };
     }
 
@@ -734,7 +740,7 @@ const Compiler = struct {
                 }
             },
             .func_decl => |fd| {
-                try self.compileFuncDecl(cidx, fd.name, fd.params, fd.body, fd.is_async);
+                try self.compileFuncDecl(cidx, fd.name, fd.params, fd.body, fd.is_async, fd.is_generator);
             },
             .class_decl => |cd| {
                 try self.compileClassDef(cidx, cd.name, cd.super_expr, cd.methods);
@@ -757,7 +763,7 @@ const Compiler = struct {
         var ctor_proto: ?FuncProto = null;
         for (methods) |m| {
             if (m.is_constructor) {
-                ctor_proto = try self.compileFunctionBody(name, m.params, m.body, false, false);
+                ctor_proto = try self.compileFunctionBody(name, m.params, m.body, false, false, false);
                 break;
             }
         }
@@ -786,7 +792,7 @@ const Compiler = struct {
 
         for (methods) |m| {
             if (m.is_constructor) continue;
-            const mp = try self.compileFunctionBody(m.name, m.params, m.body, false, m.is_async);
+            const mp = try self.compileFunctionBody(m.name, m.params, m.body, false, m.is_async, m.is_generator);
             const mpi = try self.addConst(cidx, .{ .func_proto = mp });
             if (m.key_expr) |ke| {
                 try self.compileExpr(cidx, ke);
@@ -1136,13 +1142,21 @@ const Compiler = struct {
                 try self.emit(cidx, if (c.is_new) .call_new else .call, @intCast(c.args.len));
             },
             .func_expr => |fe| {
-                const proto = try self.compileFunctionBody(fe.name orelse "", fe.params, fe.body, fe.is_arrow, fe.is_async);
+                const proto = try self.compileFunctionBody(fe.name orelse "", fe.params, fe.body, fe.is_arrow, fe.is_async, fe.is_generator);
                 const ci = try self.addConst(cidx, .{ .func_proto = proto });
                 try self.emit(cidx, .make_closure, ci);
             },
             .await_expr => |ae| {
                 try self.compileExpr(cidx, ae);
                 try self.emit(cidx, .await_op, 0);
+            },
+            .yield_expr => |ye| {
+                if (ye.value) |v| {
+                    try self.compileExpr(cidx, v);
+                } else {
+                    try self.emit(cidx, .push_undef, 0);
+                }
+                try self.emit(cidx, if (ye.is_delegate) .yield_star_op else .yield_op, 0);
             },
             .elision => {
                 try self.emit(cidx, .push_undef, 0);

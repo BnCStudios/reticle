@@ -43,4 +43,19 @@ pub fn build(b: *std.Build) void {
         .root_module = mod,
     });
     b.installArtifact(lib);
+
+    const freestanding_mod = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = b.resolveTargetQuery(.{
+            .cpu_arch = .aarch64,
+            .os_tag = .freestanding,
+        }),
+        .optimize = .ReleaseSafe,
+    });
+    const freestanding_lib = b.addLibrary(.{
+        .name = "zig_browser_js_v2_freestanding",
+        .root_module = freestanding_mod,
+    });
+    const freestanding_step = b.step("freestanding", "Verify aarch64-freestanding ReleaseSafe build");
+    freestanding_step.dependOn(&freestanding_lib.step);
 }
