@@ -1,8 +1,11 @@
 const std = @import("std");
 const dom = @import("dom.zig");
+const shadow = @import("shadow.zig");
 
 pub const max_detail_bytes: usize = 64 * 1024;
 pub const max_dispatch_depth: u8 = 32;
+pub const max_event_path: usize = 256;
+pub const max_abort_callbacks: usize = 16;
 
 pub const Phase = enum {
     none,
@@ -22,13 +25,70 @@ pub const EventDetail = union(enum) {
 pub const CustomEventOptions = struct {
     bubbles: bool = false,
     cancelable: bool = false,
+    composed: bool = false,
     detail: EventDetail = .none,
+};
+
+pub const AbortCallbackFn = *const fn (ctx: ?*anyopaque, signal: *const AbortSignal) void;
+
+const AbortCallbackEntry = struct {
+    callback: AbortCallbackFn,
+    ctx: ?*anyopaque = null,
+};
+
+/// WHATWG DOM AbortSignal: stack-safe, zero-allocation cancellation signal.
+pub const AbortSignal = struct {
+    aborted: bool = false,
+    reason: ?[]const u8 = null,
+    callbacks: [max_abort_callbacks]AbortCallbackEntry = undefined,
+    callback_len: usize = 0,
+
+    pub fn addAbortCallback(self: *AbortSignal, callback: AbortCallbackFn, ctx: ?*anyopaque) bool {
+        if (self.aborted) {
+            callback(ctx, self);
+            return true;
+        }
+        if (self.callback_len >= max_abort_callbacks) return false;
+        self.callbacks[self.callback_len] = .{ .callback = callback, .ctx = ctx };
+        self.callback_len += 1;
+        return true;
+    }
+};
+
+/// WHATWG DOM AbortController: owns an `AbortSignal` and triggers abort once.
+pub const AbortController = struct {
+    sig: AbortSignal = .{},
+
+    pub fn init() AbortController {
+        return .{};
+    }
+
+    pub fn signal(self: *AbortController) *AbortSignal {
+        return &self.sig;
+    }
+
+    pub fn isAborted(self: *const AbortController) bool {
+        return self.sig.aborted;
+    }
+
+    pub fn abort(self: *AbortController, reason: ?[]const u8) void {
+        if (self.sig.aborted) return;
+        self.sig.aborted = true;
+        self.sig.reason = reason;
+        const count = self.sig.callback_len;
+        self.sig.callback_len = 0;
+        var i: usize = 0;
+        while (i < count) : (i += 1) {
+            self.sig.callbacks[i].callback(self.sig.callbacks[i].ctx, &self.sig);
+        }
+    }
 };
 
 pub const Event = struct {
     type_name: []const u8,
     bubbles: bool = true,
     cancelable: bool = true,
+    composed: bool = false,
     target: dom.NodeId = dom.none,
     current_target: dom.NodeId = dom.none,
     related_target: dom.NodeId = dom.none,
@@ -38,6 +98,8 @@ pub const Event = struct {
     immediate_stopped: bool = false,
     in_passive_listener: bool = false,
     detail: EventDetail = .none,
+    composed_path_buf: [max_event_path]dom.NodeId = @splat(dom.none),
+    composed_path_len: usize = 0,
 
     pub fn stopPropagation(self: *Event) void {
         self.propagation_stopped = true;
@@ -52,6 +114,11 @@ pub const Event = struct {
         if (self.cancelable and !self.in_passive_listener) {
             self.default_prevented = true;
         }
+    }
+
+    /// Returns the composed event path visible to the current listener (empty outside dispatch).
+    pub fn composedPath(self: *const Event) []const dom.NodeId {
+        return self.composed_path_buf[0..self.composed_path_len];
     }
 };
 
@@ -72,6 +139,7 @@ pub const CustomEvent = struct {
                 .type_name = type_name,
                 .bubbles = opts.bubbles,
                 .cancelable = opts.cancelable,
+                .composed = opts.composed,
                 .detail = opts.detail,
             },
         };
@@ -84,6 +152,17 @@ pub const CustomEvent = struct {
         bubbles: bool,
         cancelable: bool,
     ) EventError!CustomEvent {
+        return initWithBytesComposed(allocator, type_name, detail_bytes, bubbles, cancelable, false);
+    }
+
+    pub fn initWithBytesComposed(
+        allocator: std.mem.Allocator,
+        type_name: []const u8,
+        detail_bytes: []const u8,
+        bubbles: bool,
+        cancelable: bool,
+        composed: bool,
+    ) EventError!CustomEvent {
         if (detail_bytes.len > max_detail_bytes) return error.DetailTooLarge;
         const owned = try allocator.dupe(u8, detail_bytes);
         return .{
@@ -91,6 +170,7 @@ pub const CustomEvent = struct {
                 .type_name = type_name,
                 .bubbles = bubbles,
                 .cancelable = cancelable,
+                .composed = composed,
                 .detail = .{ .bytes = owned },
             },
             .owned_detail = owned,
@@ -124,6 +204,7 @@ pub const ListenerOptions = struct {
     capture: bool = false,
     once: bool = false,
     passive: bool = false,
+    signal: ?*const AbortSignal = null,
 };
 
 pub const ListenerFn = *const fn (ctx: ?*anyopaque, event: *Event, doc: *dom.Dom) void;
@@ -145,7 +226,22 @@ const ListenerEntry = struct {
     capture: bool,
     once: bool,
     passive: bool,
+    signal: ?*const AbortSignal = null,
     removed: bool = false,
+
+    fn isInactive(self: ListenerEntry) bool {
+        if (self.removed) return true;
+        if (self.signal) |sig| {
+            if (sig.aborted) return true;
+        }
+        return false;
+    }
+};
+
+const PathEntry = struct {
+    node: dom.NodeId,
+    target: dom.NodeId,
+    related_target: dom.NodeId,
 };
 
 pub const EventDispatcher = struct {
@@ -179,7 +275,7 @@ pub const EventDispatcher = struct {
     pub fn activeListenerCount(self: *const EventDispatcher) usize {
         var count: usize = 0;
         for (self.listeners.items) |l| {
-            if (!l.removed) count += 1;
+            if (!l.isInactive()) count += 1;
         }
         return count;
     }
@@ -192,6 +288,13 @@ pub const EventDispatcher = struct {
         ctx: ?*anyopaque,
         opts: ListenerOptions,
     ) EventError!u64 {
+        // Per WHATWG DOM, if the AbortSignal is already aborted, do not register the listener.
+        if (opts.signal) |sig| {
+            if (sig.aborted) return 0;
+        }
+        if (self.dispatch_depth == 0) {
+            self.compactRemoved();
+        }
         if (self.activeListenerCount() >= self.max_listeners) return error.ListenerLimitExceeded;
 
         const dup = try self.allocator.dupe(u8, type_name);
@@ -208,13 +311,15 @@ pub const EventDispatcher = struct {
             .capture = opts.capture,
             .once = opts.once,
             .passive = opts.passive,
+            .signal = opts.signal,
         });
         return id;
     }
 
     pub fn removeEventListener(self: *EventDispatcher, listener_id: u64) bool {
+        if (listener_id == 0) return false;
         for (self.listeners.items) |*l| {
-            if (l.id == listener_id and !l.removed) {
+            if (l.id == listener_id and !l.isInactive()) {
                 l.removed = true;
                 if (self.dispatch_depth == 0) {
                     self.compactRemoved();
@@ -233,7 +338,7 @@ pub const EventDispatcher = struct {
         capture: bool,
     ) bool {
         for (self.listeners.items) |*l| {
-            if (!l.removed and
+            if (!l.isInactive() and
                 l.node_id == node_id and
                 l.capture == capture and
                 l.callback == callback and
@@ -258,7 +363,9 @@ pub const EventDispatcher = struct {
         return self.dispatch(doc, target_id, custom_event.asEvent());
     }
 
-    /// Dispatches `event` to `target_id` through capture, target, and bubble phases.
+    /// Dispatches `event` to `target_id` through capture, target, and bubble phases,
+    /// including Shadow DOM `<slot>` projection, `composed` boundary rules, target/relatedTarget
+    /// retargeting, and closed-shadow `composedPath()` encapsulation.
     /// Returns `true` if `preventDefault()` was NOT called (matches DOM `dispatchEvent`).
     pub fn dispatch(
         self: *EventDispatcher,
@@ -276,15 +383,49 @@ pub const EventDispatcher = struct {
             else => {},
         }
 
-        // Build path from target up to root (bounded by doc.limits.max_depth + 1).
-        var path_buf: std.ArrayList(dom.NodeId) = .empty;
-        defer path_buf.deinit(self.allocator);
+        const orig_related = event.related_target;
+        const target_root = doc.rootOfTree(target_id);
+
+        // Build full propagation path from target upwards (bounded by max_event_path).
+        var path: std.ArrayList(PathEntry) = .empty;
+        defer path.deinit(self.allocator);
 
         var cur = target_id;
         var steps: usize = 0;
-        while (cur != dom.none and steps <= doc.limits.max_depth) : (steps += 1) {
-            try path_buf.append(self.allocator, cur);
+        const limit = @min(max_event_path, doc.limits.max_depth * 2 + 16);
+        while (cur != dom.none and steps < limit) : (steps += 1) {
+            const retargeted_target = shadow.retarget(doc, target_id, cur);
+            const retargeted_related = if (orig_related != dom.none)
+                shadow.retarget(doc, orig_related, cur)
+            else
+                dom.none;
+
+            try path.append(self.allocator, .{
+                .node = cur,
+                .target = retargeted_target,
+                .related_target = retargeted_related,
+            });
+
             const n = doc.get(cur) orelse break;
+
+            // 1. If node is slotted into a shadow tree of its parent, step into the assigned <slot>.
+            if (shadow.assignedSlot(doc, cur, false)) |slot_id| {
+                cur = slot_id;
+                continue;
+            }
+
+            // 2. If node is a ShadowRoot, cross to its shadow_host only when permitted:
+            //    - `event.composed == true`, OR
+            //    - the original target is NOT inside this shadow root (e.g. a light node slotted through it).
+            if (n.isShadowRoot()) {
+                if (!event.composed and cur == target_root) {
+                    break;
+                }
+                cur = n.shadow_host;
+                continue;
+            }
+
+            // 3. Normal tree parent.
             cur = n.parent;
         }
 
@@ -301,37 +442,73 @@ pub const EventDispatcher = struct {
         event.propagation_stopped = false;
         event.immediate_stopped = false;
         event.in_passive_listener = false;
+        event.composed_path_len = 0;
 
-        // 1. Capture phase: root -> parent of target
-        event.phase = .capturing;
-        if (path_buf.items.len > 1) {
-            var i: usize = path_buf.items.len - 1;
+        // 1. Capture phase: outermost ancestor -> parent of target
+        if (path.items.len > 1) {
+            var i: usize = path.items.len - 1;
             while (i > 0) : (i -= 1) {
                 if (event.propagation_stopped) break;
-                try self.invokeNodeListeners(doc, path_buf.items[i], event, true);
+                const entry = path.items[i];
+                event.phase = if (entry.node == entry.target) .at_target else .capturing;
+                self.prepareEventForEntry(doc, event, path.items, entry);
+                try self.invokeNodeListeners(doc, entry.node, event, true);
             }
         }
 
         // 2. Target phase: all listeners on target (both capture & bubble) in registration order
-        if (!event.propagation_stopped) {
+        if (!event.propagation_stopped and path.items.len > 0) {
+            const entry = path.items[0];
             event.phase = .at_target;
-            try self.invokeNodeListeners(doc, target_id, event, null);
+            self.prepareEventForEntry(doc, event, path.items, entry);
+            try self.invokeNodeListeners(doc, entry.node, event, null);
         }
 
-        // 3. Bubble phase: parent of target -> root
-        if (event.bubbles and !event.propagation_stopped and path_buf.items.len > 1) {
-            event.phase = .bubbling;
+        // 3. Bubble phase: parent of target -> outermost ancestor
+        if (event.bubbles and !event.propagation_stopped and path.items.len > 1) {
             var i: usize = 1;
-            while (i < path_buf.items.len) : (i += 1) {
+            while (i < path.items.len) : (i += 1) {
                 if (event.propagation_stopped) break;
-                try self.invokeNodeListeners(doc, path_buf.items[i], event, false);
+                const entry = path.items[i];
+                event.phase = if (entry.node == entry.target) .at_target else .bubbling;
+                self.prepareEventForEntry(doc, event, path.items, entry);
+                try self.invokeNodeListeners(doc, entry.node, event, false);
             }
         }
 
+        // Reset transient dispatch fields per WHATWG DOM.
         event.phase = .none;
         event.current_target = dom.none;
         event.in_passive_listener = false;
+        event.composed_path_len = 0;
+        event.target = shadow.retarget(doc, target_id, doc.root);
+        event.related_target = orig_related;
         return !event.default_prevented;
+    }
+
+    fn prepareEventForEntry(
+        self: *const EventDispatcher,
+        doc: *const dom.Dom,
+        event: *Event,
+        path: []const PathEntry,
+        entry: PathEntry,
+    ) void {
+        _ = self;
+        event.current_target = entry.node;
+        event.target = entry.target;
+        event.related_target = entry.related_target;
+
+        // Populate composedPath() filtering out nodes inside any closed shadow root
+        // that is NOT a shadow-including inclusive ancestor of `entry.node`.
+        var w: usize = 0;
+        for (path) |pe| {
+            if (w >= max_event_path) break;
+            if (isNodeVisibleInComposedPath(doc, pe.node, entry.node)) {
+                event.composed_path_buf[w] = pe.node;
+                w += 1;
+            }
+        }
+        event.composed_path_len = w;
     }
 
     fn invokeNodeListeners(
@@ -341,7 +518,6 @@ pub const EventDispatcher = struct {
         event: *Event,
         capture_filter: ?bool,
     ) !void {
-        event.current_target = node_id;
         event.immediate_stopped = false;
 
         // Snapshot matching listener IDs so mutations during callbacks don't invalidate iteration.
@@ -349,7 +525,7 @@ pub const EventDispatcher = struct {
         defer matching.deinit(self.allocator);
 
         for (self.listeners.items) |l| {
-            if (l.removed or l.node_id != node_id) continue;
+            if (l.isInactive() or l.node_id != node_id) continue;
             if (!std.mem.eql(u8, l.type_name, event.type_name)) continue;
             if (capture_filter) |want_cap| {
                 if (l.capture != want_cap) continue;
@@ -363,7 +539,7 @@ pub const EventDispatcher = struct {
             var ctx: ?*anyopaque = null;
             var is_passive = false;
             for (self.listeners.items) |*l| {
-                if (l.id == lid and !l.removed) {
+                if (l.id == lid and !l.isInactive()) {
                     cb = l.callback;
                     ctx = l.ctx;
                     is_passive = l.passive;
@@ -383,7 +559,7 @@ pub const EventDispatcher = struct {
     fn compactRemoved(self: *EventDispatcher) void {
         var write_idx: usize = 0;
         for (self.listeners.items) |l| {
-            if (l.removed) {
+            if (l.isInactive()) {
                 self.allocator.free(l.type_name);
             } else {
                 self.listeners.items[write_idx] = l;
@@ -393,3 +569,20 @@ pub const EventDispatcher = struct {
         self.listeners.items.len = write_idx;
     }
 };
+
+fn isNodeVisibleInComposedPath(doc: *const dom.Dom, path_node: dom.NodeId, current_target: dom.NodeId) bool {
+    var cur = path_node;
+    var steps: usize = 0;
+    const max_steps = doc.limits.max_depth + 16;
+    while (steps <= max_steps) : (steps += 1) {
+        const root_id = doc.rootOfTree(cur);
+        const root_node = doc.get(root_id) orelse return true;
+        if (!root_node.isShadowRoot()) return true;
+        if (root_node.shadow_mode == .closed and !shadow.isShadowIncludingInclusiveAncestor(doc, root_id, current_target)) {
+            return false;
+        }
+        if (root_node.shadow_host == dom.none) return true;
+        cur = root_node.shadow_host;
+    }
+    return true;
+}

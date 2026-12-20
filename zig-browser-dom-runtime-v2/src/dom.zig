@@ -3,6 +3,10 @@ const html_v2 = @import("html_v2");
 const css_v2 = @import("css_v2");
 const events = @import("events.zig");
 const observer = @import("observer.zig");
+const shadow = @import("shadow.zig");
+const dataset_mod = @import("dataset.zig");
+const range_mod = @import("range.zig");
+const traversal = @import("traversal.zig");
 
 pub const NodeId = u32;
 pub const none: NodeId = std.math.maxInt(NodeId);
@@ -40,6 +44,7 @@ pub const DomError = error{
     InvalidCharacterError,
     SyntaxError,
     NestingLimitExceeded,
+    NotSupportedError,
     OutOfMemory,
 };
 
@@ -58,6 +63,7 @@ pub const ExtendedNodeKind = enum {
     text,
     comment,
     document_fragment,
+    shadow_root,
 };
 
 pub const InsertPosition = enum {
@@ -107,12 +113,21 @@ pub const Node = struct {
     hover: bool = false,
     focus: bool = false,
     is_document_fragment: bool = false,
+    is_shadow_root: bool = false,
+    shadow_mode: shadow.ShadowMode = .open,
+    shadow_host: NodeId = none,
+    shadow_root: NodeId = none,
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;
     }
 
+    pub fn isShadowRoot(self: *const Node) bool {
+        return self.kind == .document and self.is_shadow_root;
+    }
+
     pub fn extendedKind(self: *const Node) ExtendedNodeKind {
+        if (self.isShadowRoot()) return .shadow_root;
         if (self.isDocumentFragment()) return .document_fragment;
         return switch (self.kind) {
             .document => .document,
@@ -125,7 +140,7 @@ pub const Node = struct {
 
     /// W3C DOM Node.nodeType numeric constant.
     pub fn nodeType(self: *const Node) u16 {
-        if (self.isDocumentFragment()) return 11;
+        if (self.isDocumentFragment() or self.isShadowRoot()) return 11;
         return switch (self.kind) {
             .element => 1,
             .text => 3,
@@ -175,7 +190,35 @@ pub const ClassList = struct {
     pub fn replace(self: ClassList, old_token: []const u8, new_token: []const u8) DomError!bool {
         return self.dom.classListReplace(self.node_id, old_token, new_token);
     }
+
+    pub fn length(self: ClassList) usize {
+        return self.dom.classListLength(self.node_id);
+    }
+
+    pub fn item(self: ClassList, index: usize) ?[]const u8 {
+        return self.dom.classListItem(self.node_id, index);
+    }
+
+    pub fn value(self: ClassList) []const u8 {
+        return self.dom.getAttribute(self.node_id, "class") orelse "";
+    }
+
+    pub fn setValue(self: ClassList, raw: []const u8) DomError!void {
+        try self.dom.setAttribute(self.node_id, "class", raw);
+    }
+
+    pub fn addMany(self: ClassList, tokens: []const []const u8) DomError!void {
+        for (tokens) |tok| try Dom.validateClassToken(tok);
+        for (tokens) |tok| _ = try self.dom.classListAdd(self.node_id, tok);
+    }
+
+    pub fn removeMany(self: ClassList, tokens: []const []const u8) DomError!void {
+        for (tokens) |tok| try Dom.validateClassToken(tok);
+        for (tokens) |tok| _ = try self.dom.classListRemove(self.node_id, tok);
+    }
 };
+
+pub const DOMTokenList = ClassList;
 
 pub const Dom = struct {
     allocator: std.mem.Allocator,
@@ -217,12 +260,13 @@ pub const Dom = struct {
         for (parsed.nodes.items) |src| {
             var n = Node{
                 .kind = switch (src.kind) {
-                    .document => .document,
+                    .document, .document_fragment => .document,
                     .doctype => .doctype,
                     .element => .element,
                     .text => .text,
                     .comment => .comment,
                 },
+                .is_document_fragment = src.kind == .document_fragment,
                 .parent = src.parent,
                 .first_child = src.first_child,
                 .last_child = src.last_child,
@@ -287,6 +331,106 @@ pub const Dom = struct {
 
     pub fn classList(self: *Dom, id: NodeId) ClassList {
         return .{ .dom = self, .node_id = id };
+    }
+
+    pub fn dataset(self: *Dom, id: NodeId) dataset_mod.Dataset {
+        return .{ .doc = self, .node_id = id };
+    }
+
+    pub fn createRange(self: *Dom) range_mod.Range {
+        return range_mod.Range.init(self);
+    }
+
+    pub fn createTreeWalker(
+        self: *const Dom,
+        root_id: NodeId,
+        what_to_show: u32,
+        filter: ?traversal.NodeFilterFn,
+        filter_ctx: ?*anyopaque,
+    ) traversal.TreeWalker {
+        return traversal.TreeWalker.init(self, root_id, what_to_show, filter, filter_ctx);
+    }
+
+    pub fn createNodeIterator(
+        self: *const Dom,
+        root_id: NodeId,
+        what_to_show: u32,
+        filter: ?traversal.NodeFilterFn,
+        filter_ctx: ?*anyopaque,
+    ) traversal.NodeIterator {
+        return traversal.NodeIterator.init(self, root_id, what_to_show, filter, filter_ctx);
+    }
+
+    pub fn attachShadow(self: *Dom, host_id: NodeId, mode: shadow.ShadowMode) DomError!NodeId {
+        const host = self.get(host_id) orelse return error.InvalidNode;
+        if (host.kind != .element) return error.NotSupportedError;
+        if (host.shadow_root != none) return error.NotSupportedError;
+        if (!shadow.isValidShadowHostTag(host.tag)) return error.NotSupportedError;
+
+        const sr_id = try self.allocNode(.{
+            .kind = .document,
+            .is_shadow_root = true,
+            .shadow_mode = mode,
+            .shadow_host = host_id,
+        });
+        self.getMut(host_id).?.shadow_root = sr_id;
+        self.markDirty();
+        return sr_id;
+    }
+
+    pub fn shadowRoot(self: *const Dom, host_id: NodeId) ?NodeId {
+        const host = self.get(host_id) orelse return null;
+        if (host.shadow_root == none) return null;
+        const sr = self.get(host.shadow_root) orelse return null;
+        if (!sr.isShadowRoot() or sr.shadow_mode != .open) return null;
+        return host.shadow_root;
+    }
+
+    pub fn internalShadowRoot(self: *const Dom, host_id: NodeId) ?NodeId {
+        const host = self.get(host_id) orelse return null;
+        if (host.shadow_root == none) return null;
+        const sr = self.get(host.shadow_root) orelse return null;
+        if (!sr.isShadowRoot()) return null;
+        return host.shadow_root;
+    }
+
+    pub fn shadowHost(self: *const Dom, sr_id: NodeId) ?NodeId {
+        const sr = self.get(sr_id) orelse return null;
+        if (!sr.isShadowRoot() or sr.shadow_host == none) return null;
+        return sr.shadow_host;
+    }
+
+    pub fn shadowMode(self: *const Dom, sr_id: NodeId) ?shadow.ShadowMode {
+        const sr = self.get(sr_id) orelse return null;
+        if (!sr.isShadowRoot()) return null;
+        return sr.shadow_mode;
+    }
+
+    pub fn isShadowRoot(self: *const Dom, id: NodeId) bool {
+        const n = self.get(id) orelse return false;
+        return n.isShadowRoot();
+    }
+
+    pub fn assignedSlot(self: *const Dom, node_id: NodeId) ?NodeId {
+        return shadow.assignedSlot(self, node_id, true);
+    }
+
+    pub fn assignedNodes(
+        self: *const Dom,
+        allocator: std.mem.Allocator,
+        slot_id: NodeId,
+        opts: shadow.AssignedNodesOptions,
+    ) ![]NodeId {
+        return shadow.assignedNodes(allocator, self, slot_id, opts);
+    }
+
+    pub fn assignedElements(
+        self: *const Dom,
+        allocator: std.mem.Allocator,
+        slot_id: NodeId,
+        opts: shadow.AssignedNodesOptions,
+    ) ![]NodeId {
+        return shadow.assignedElements(allocator, self, slot_id, opts);
     }
 
     pub fn attachObserver(self: *Dom, obs: *observer.MutationObserver) observer.MutationError!void {
@@ -1371,6 +1515,47 @@ pub const Dom = struct {
         return false;
     }
 
+    pub fn classListLength(self: *const Dom, id: NodeId) usize {
+        const cls = self.getAttribute(id, "class") orelse return 0;
+        var count: usize = 0;
+        var it = std.mem.tokenizeAny(u8, cls, " \t\r\n\x0c");
+        while (it.next()) |tok| {
+            var dup = false;
+            var prev_it = std.mem.tokenizeAny(u8, cls, " \t\r\n\x0c");
+            while (prev_it.next()) |prev| {
+                if (prev.ptr == tok.ptr) break;
+                if (std.mem.eql(u8, prev, tok)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) count += 1;
+        }
+        return count;
+    }
+
+    pub fn classListItem(self: *const Dom, id: NodeId, index: usize) ?[]const u8 {
+        const cls = self.getAttribute(id, "class") orelse return null;
+        var cur_idx: usize = 0;
+        var it = std.mem.tokenizeAny(u8, cls, " \t\r\n\x0c");
+        while (it.next()) |tok| {
+            var dup = false;
+            var prev_it = std.mem.tokenizeAny(u8, cls, " \t\r\n\x0c");
+            while (prev_it.next()) |prev| {
+                if (prev.ptr == tok.ptr) break;
+                if (std.mem.eql(u8, prev, tok)) {
+                    dup = true;
+                    break;
+                }
+            }
+            if (!dup) {
+                if (cur_idx == index) return tok;
+                cur_idx += 1;
+            }
+        }
+        return null;
+    }
+
     pub fn classListAdd(self: *Dom, id: NodeId, class_name: []const u8) DomError!bool {
         try validateClassToken(class_name);
         if (self.classListContains(id, class_name)) return false;
@@ -1671,12 +1856,13 @@ pub const Dom = struct {
 
         var n = Node{
             .kind = switch (src.kind) {
-                .document => .document,
+                .document, .document_fragment => .document,
                 .doctype => .doctype,
                 .element => .element,
                 .text => .text,
                 .comment => .comment,
             },
+            .is_document_fragment = src.kind == .document_fragment,
         };
         var transferred = false;
         errdefer if (!transferred) n.deinit(self.allocator);
@@ -1722,12 +1908,13 @@ pub const Dom = struct {
 
         var n = Node{
             .kind = switch (src.kind) {
-                .document => .document,
+                .document, .document_fragment => .document,
                 .doctype => .doctype,
                 .element => .element,
                 .text => .text,
                 .comment => .comment,
             },
+            .is_document_fragment = src.kind == .document_fragment,
         };
         var transferred = false;
         errdefer if (!transferred) n.deinit(self.allocator);
@@ -1900,7 +2087,7 @@ pub const Dom = struct {
         css_elems: []css_v2.Element,
     };
 
-    fn rootOfTree(self: *const Dom, start_id: NodeId) NodeId {
+    pub fn rootOfTree(self: *const Dom, start_id: NodeId) NodeId {
         var cur = start_id;
         var steps: usize = 0;
         while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {

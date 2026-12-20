@@ -1082,3 +1082,607 @@ test "FailingAllocator OOM sweep for DocumentFragment, selectors, cloneNode, ins
         }
     }.run, .{});
 }
+
+test "Track AV: MutationObserver full options, microtask batching, takeRecords, disconnect, and shadow isolation" {
+    var mock = rt.MockFetcher{ .allocator = std.testing.allocator };
+    defer mock.deinit();
+    var sess = try rt.PageSession.init(std.testing.allocator, mock.fetcher(), .{});
+    defer sess.deinit();
+
+    var doc = try rt.Dom.loadHtml(
+        std.testing.allocator,
+        "<html><body><div id=\"host\" data-a=\"1\" data-b=\"2\"><p id=\"p\">hello</p></div></body></html>",
+        .{},
+    );
+    defer doc.deinit();
+    sess.doc.deinit();
+    sess.doc = doc;
+    doc = try rt.Dom.initEmpty(std.testing.allocator, .{}); // empty placeholder for defer
+
+    const host = sess.doc.getElementById("host").?;
+    const p = sess.doc.getElementById("p").?;
+    const txt = sess.doc.get(p).?.first_child;
+
+    const Log = struct {
+        batches: usize = 0,
+        records: usize = 0,
+        saw_attr_old: bool = false,
+        saw_char_old: bool = false,
+        saw_filtered_b: bool = false,
+        saw_shadow_leak: bool = false,
+        shadow_target: rt.NodeId = rt.none,
+
+        fn cb(ctx: ?*anyopaque, recs: []const rt.MutationRecord, _: *rt.MutationObserver) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            self.batches += 1;
+            for (recs) |r| {
+                self.records += 1;
+                if (r.kind == .attributes) {
+                    if (r.attribute_name) |an| {
+                        if (std.mem.eql(u8, an, "data-a")) {
+                            if (r.old_value) |ov| {
+                                if (std.mem.eql(u8, ov, "1")) self.saw_attr_old = true;
+                            }
+                        }
+                        if (std.mem.eql(u8, an, "data-b")) self.saw_filtered_b = true;
+                    }
+                }
+                if (r.kind == .characterData) {
+                    if (r.old_value) |ov| {
+                        if (std.mem.eql(u8, ov, "hello")) self.saw_char_old = true;
+                    }
+                }
+                if (r.target == self.shadow_target) self.saw_shadow_leak = true;
+            }
+        }
+    };
+
+    var log = Log{};
+    var obs = rt.MutationObserver.init(std.testing.allocator, Log.cb, &log);
+    defer obs.deinit();
+
+    const filter = [_][]const u8{"data-a"};
+    try obs.observe(&sess.doc, host, .{
+        .child_list = true,
+        .attributes = true,
+        .attribute_old_value = true,
+        .attribute_filter = &filter,
+        .character_data = true,
+        .character_data_old_value = true,
+        .subtree = true,
+    });
+
+    // Attach shadow root and mutate inside it: must NOT leak to light-DOM ancestor observer.
+    const sr = try sess.doc.attachShadow(host, .open);
+    const s_div = try sess.doc.createElement("div");
+    log.shadow_target = sr;
+    try sess.doc.appendChild(sr, s_div);
+
+    // Light DOM mutations queued for microtask batch.
+    try sess.doc.setAttribute(host, "data-a", "10");
+    try sess.doc.setAttribute(host, "data-b", "20"); // filtered out
+    try sess.doc.setTextContent(txt, "world");
+
+    // Microtask checkpoint delivers all light-DOM mutations in a single batch.
+    const ran = sess.drainMicrotasks();
+    try std.testing.expect(ran > 0);
+    try std.testing.expectEqual(@as(usize, 1), log.batches);
+    try std.testing.expectEqual(@as(usize, 2), log.records);
+    try std.testing.expect(log.saw_attr_old);
+    try std.testing.expect(log.saw_char_old);
+    try std.testing.expect(!log.saw_filtered_b);
+    try std.testing.expect(!log.saw_shadow_leak);
+
+    // takeRecords drains synchronously without invoking callback.
+    try sess.doc.setAttribute(host, "data-a", "11");
+    const taken = try obs.takeRecords(std.testing.allocator);
+    defer {
+        for (taken) |*r| r.deinit(std.testing.allocator);
+        std.testing.allocator.free(taken);
+    }
+    try std.testing.expectEqual(@as(usize, 1), taken.len);
+    try std.testing.expectEqualStrings("10", taken[0].old_value.?);
+    try std.testing.expectEqual(@as(usize, 1), log.batches);
+
+    // disconnect stops further notifications.
+    obs.disconnect();
+    try sess.doc.setAttribute(host, "data-a", "12");
+    _ = sess.drainMicrotasks();
+    try std.testing.expectEqual(@as(usize, 1), log.batches);
+}
+
+test "Track AV: ShadowRoot attachShadow open/closed, scoped selectors, and default/named/flattened slots" {
+    const html =
+        \\<html><body>
+        \\  <my-card id="card">
+        \\    <span id="title" slot="header">Title</span>
+        \\    <p id="body1">Body 1</p>
+        \\    <!--comment not slottable-->
+        \\    <p id="body2">Body 2</p>
+        \\  </my-card>
+        \\  <div id="closed-host"><span id="c-child">Hi</span></div>
+        \\  <input id="bad-host" type="text">
+        \\</body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const card = doc.getElementById("card").?;
+    const title = doc.getElementById("title").?;
+    const body1 = doc.getElementById("body1").?;
+    const body2 = doc.getElementById("body2").?;
+    const closed_host = doc.getElementById("closed-host").?;
+    const c_child = doc.getElementById("c-child").?;
+    const bad_host = doc.getElementById("bad-host").?;
+
+    // Invalid host & duplicate shadow root rejected.
+    try std.testing.expectError(error.NotSupportedError, doc.attachShadow(bad_host, .open));
+    const sr = try doc.attachShadow(card, .open);
+    try std.testing.expectError(error.NotSupportedError, doc.attachShadow(card, .open));
+    try std.testing.expectError(error.HierarchyRequestError, doc.appendChild(card, sr));
+
+    try std.testing.expect(doc.isShadowRoot(sr));
+    try std.testing.expectEqual(@as(u16, 11), doc.get(sr).?.nodeType());
+    try std.testing.expectEqual(rt.ExtendedNodeKind.shadow_root, doc.get(sr).?.extendedKind());
+    try std.testing.expectEqual(@as(?rt.NodeId, sr), doc.shadowRoot(card));
+    try std.testing.expectEqual(@as(?rt.NodeId, card), doc.shadowHost(sr));
+
+    // Build shadow tree: <div class="inner"><slot name="header"></slot><slot name="header"></slot><slot><em id="fb">fallback</em></slot><slot name="empty"><b id="fb2">empty-fb</b></slot></div>
+    const inner = try doc.createElement("div");
+    try doc.setAttribute(inner, "class", "inner");
+    try doc.setAttribute(inner, "id", "shadow-only");
+    const hdr_slot = try doc.createElement("slot");
+    try doc.setAttribute(hdr_slot, "name", "header");
+    const dup_hdr_slot = try doc.createElement("slot");
+    try doc.setAttribute(dup_hdr_slot, "name", "header");
+    const def_slot = try doc.createElement("slot");
+    const empty_slot = try doc.createElement("slot");
+    try doc.setAttribute(empty_slot, "name", "empty");
+    const fb2 = try doc.createElement("b");
+    try doc.appendChild(empty_slot, fb2);
+
+    try doc.appendChild(inner, hdr_slot);
+    try doc.appendChild(inner, dup_hdr_slot);
+    try doc.appendChild(inner, def_slot);
+    try doc.appendChild(inner, empty_slot);
+    try doc.appendChild(sr, inner);
+
+    // Scoped selector isolation: light DOM cannot see #shadow-only; ShadowRoot sees it.
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.getElementById("shadow-only"));
+    try std.testing.expectEqual(@as(?rt.NodeId, null), try doc.querySelector(std.testing.allocator, ".inner"));
+    try std.testing.expectEqual(@as(?rt.NodeId, inner), try doc.querySelectorIn(std.testing.allocator, sr, "div.inner"));
+    const shadow_slots = try doc.querySelectorAllIn(std.testing.allocator, sr, "slot");
+    defer std.testing.allocator.free(shadow_slots);
+    try std.testing.expectEqual(@as(usize, 4), shadow_slots.len);
+
+    // Slot assignment: named, duplicate-named, default, and fallback flatten.
+    try std.testing.expectEqual(@as(?rt.NodeId, hdr_slot), doc.assignedSlot(title));
+    try std.testing.expectEqual(@as(?rt.NodeId, def_slot), doc.assignedSlot(body1));
+
+    const hdr_elems = try doc.assignedElements(std.testing.allocator, hdr_slot, .{});
+    defer std.testing.allocator.free(hdr_elems);
+    try std.testing.expectEqualSlices(rt.NodeId, &.{title}, hdr_elems);
+
+    const dup_elems = try doc.assignedElements(std.testing.allocator, dup_hdr_slot, .{});
+    defer std.testing.allocator.free(dup_elems);
+    try std.testing.expectEqual(@as(usize, 0), dup_elems.len);
+
+    const def_elems = try doc.assignedElements(std.testing.allocator, def_slot, .{});
+    defer std.testing.allocator.free(def_elems);
+    try std.testing.expectEqualSlices(rt.NodeId, &.{ body1, body2 }, def_elems);
+
+    const empty_direct = try doc.assignedNodes(std.testing.allocator, empty_slot, .{ .flatten = false });
+    defer std.testing.allocator.free(empty_direct);
+    try std.testing.expectEqual(@as(usize, 0), empty_direct.len);
+
+    const empty_flat = try doc.assignedElements(std.testing.allocator, empty_slot, .{ .flatten = true });
+    defer std.testing.allocator.free(empty_flat);
+    try std.testing.expectEqualSlices(rt.NodeId, &.{fb2}, empty_flat);
+
+    // Closed shadow root hides shadowRoot() and assignedSlot() from public API.
+    const csr = try doc.attachShadow(closed_host, .closed);
+    const c_slot = try doc.createElement("slot");
+    try doc.appendChild(csr, c_slot);
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.shadowRoot(closed_host));
+    try std.testing.expectEqual(@as(?rt.NodeId, csr), doc.internalShadowRoot(closed_host));
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.assignedSlot(c_child));
+}
+
+test "Track AV: CustomEvent composed/composedPath retargeting and AbortController/AbortSignal cancellation" {
+    var doc = try rt.Dom.loadHtml(
+        std.testing.allocator,
+        "<html><body><div id=\"outer\"><div id=\"open-host\"></div><div id=\"closed-host\"></div></div></body></html>",
+        .{},
+    );
+    defer doc.deinit();
+
+    const outer = doc.getElementById("outer").?;
+    const open_host = doc.getElementById("open-host").?;
+    const closed_host = doc.getElementById("closed-host").?;
+
+    const open_sr = try doc.attachShadow(open_host, .open);
+    const open_btn = try doc.createElement("button");
+    try doc.appendChild(open_sr, open_btn);
+
+    const closed_sr = try doc.attachShadow(closed_host, .closed);
+    const closed_btn = try doc.createElement("button");
+    try doc.appendChild(closed_sr, closed_btn);
+
+    var disp = rt.EventDispatcher.init(std.testing.allocator, 64);
+    defer disp.deinit();
+
+    const Rec = struct {
+        seen_outer: bool = false,
+        seen_host: bool = false,
+        seen_sr: bool = false,
+        host_saw_target: rt.NodeId = rt.none,
+        sr_saw_target: rt.NodeId = rt.none,
+        host_path_len: usize = 0,
+        host_saw_inner_in_path: bool = false,
+        inner_node: rt.NodeId = rt.none,
+
+        fn onOuter(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const s: *@This() = @ptrCast(@alignCast(ctx.?));
+            s.seen_outer = true;
+        }
+        fn onHost(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const s: *@This() = @ptrCast(@alignCast(ctx.?));
+            s.seen_host = true;
+            s.host_saw_target = ev.target;
+            const p = ev.composedPath();
+            s.host_path_len = p.len;
+            for (p) |nid| {
+                if (nid == s.inner_node) s.host_saw_inner_in_path = true;
+            }
+        }
+        fn onSr(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const s: *@This() = @ptrCast(@alignCast(ctx.?));
+            s.seen_sr = true;
+            s.sr_saw_target = ev.target;
+        }
+    };
+
+    // 1. Non-composed CustomEvent stops at ShadowRoot boundary.
+    var r1 = Rec{ .inner_node = open_btn };
+    _ = try disp.addEventListener(outer, "ping", Rec.onOuter, &r1, .{});
+    _ = try disp.addEventListener(open_host, "ping", Rec.onHost, &r1, .{});
+    _ = try disp.addEventListener(open_sr, "ping", Rec.onSr, &r1, .{});
+
+    var ce_noncomp = try rt.CustomEvent.init("ping", .{ .bubbles = true, .cancelable = true, .composed = false, .detail = .{ .integer = 7 } });
+    defer ce_noncomp.deinit();
+    _ = try disp.dispatchCustom(&doc, open_btn, &ce_noncomp);
+    try std.testing.expect(r1.seen_sr);
+    try std.testing.expectEqual(open_btn, r1.sr_saw_target);
+    try std.testing.expect(!r1.seen_host);
+    try std.testing.expect(!r1.seen_outer);
+
+    // 2. Composed CustomEvent crosses open ShadowRoot, retargets event.target to host, exposes inner in composedPath().
+    r1 = .{ .inner_node = open_btn };
+    var ce_comp = try rt.CustomEvent.initWithBytesComposed(std.testing.allocator, "ping", "hi", true, true, true);
+    defer ce_comp.deinit();
+    _ = try disp.dispatchCustom(&doc, open_btn, &ce_comp);
+    try std.testing.expect(r1.seen_sr);
+    try std.testing.expect(r1.seen_host);
+    try std.testing.expect(r1.seen_outer);
+    try std.testing.expectEqual(open_btn, r1.sr_saw_target);
+    try std.testing.expectEqual(open_host, r1.host_saw_target);
+    try std.testing.expect(r1.host_saw_inner_in_path);
+    // composedPath() is empty outside dispatch.
+    try std.testing.expectEqual(@as(usize, 0), ce_comp.asEvent().composedPath().len);
+
+    // 3. Composed event from closed ShadowRoot crosses to host & retargets, but hides closed nodes from composedPath().
+    var r2 = Rec{ .inner_node = closed_btn };
+    _ = try disp.addEventListener(closed_host, "cping", Rec.onHost, &r2, .{});
+    _ = try disp.addEventListener(closed_sr, "cping", Rec.onSr, &r2, .{});
+    var c_ev = rt.Event{ .type_name = "cping", .bubbles = true, .cancelable = true, .composed = true };
+    _ = try disp.dispatch(&doc, closed_btn, &c_ev);
+    try std.testing.expect(r2.seen_sr);
+    try std.testing.expect(r2.seen_host);
+    try std.testing.expectEqual(closed_host, r2.host_saw_target);
+    try std.testing.expect(!r2.host_saw_inner_in_path);
+
+    // 4. AbortController / AbortSignal listener cancellation (pre-aborted, normal abort, re-entrant abort).
+    var ac = rt.AbortController.init();
+    var abort_cb_fired = false;
+    try std.testing.expect(ac.signal().addAbortCallback(struct {
+        fn onAbort(ctx: ?*anyopaque, sig: *const rt.AbortSignal) void {
+            const flag: *bool = @ptrCast(@alignCast(ctx.?));
+            if (sig.aborted and sig.reason != null and std.mem.eql(u8, sig.reason.?, "stop")) {
+                flag.* = true;
+            }
+        }
+    }.onAbort, &abort_cb_fired));
+
+    var hits: usize = 0;
+    const lid = try disp.addEventListener(outer, "sigtest", struct {
+        fn cb(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const h: *usize = @ptrCast(@alignCast(ctx.?));
+            h.* += 1;
+        }
+    }.cb, &hits, .{ .signal = ac.signal() });
+    try std.testing.expect(lid != 0);
+
+    var sev = rt.Event{ .type_name = "sigtest", .bubbles = false };
+    _ = try disp.dispatch(&doc, outer, &sev);
+    try std.testing.expectEqual(@as(usize, 1), hits);
+
+    ac.abort("stop");
+    try std.testing.expect(abort_cb_fired);
+    _ = try disp.dispatch(&doc, outer, &sev);
+    try std.testing.expectEqual(@as(usize, 1), hits);
+
+    // Adding with an already-aborted signal is a no-op returning 0.
+    const skipped = try disp.addEventListener(outer, "sigtest", struct {
+        fn cb(_: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {}
+    }.cb, null, .{ .signal = ac.signal() });
+    try std.testing.expectEqual(@as(u64, 0), skipped);
+}
+
+test "Track AV: DOMTokenList extensions and Dataset (DOMStringMap) camelCase/kebab-case" {
+    var doc = try rt.Dom.loadHtml(
+        std.testing.allocator,
+        "<html><body><div id=\"el\" class=\"a b a c\" data-user-id=\"42\" data-api-v2-key=\"xyz\"></div></body></html>",
+        .{},
+    );
+    defer doc.deinit();
+
+    const el = doc.getElementById("el").?;
+
+    // DOMTokenList (alias of ClassList)
+    const tl: rt.DOMTokenList = doc.classList(el);
+    try std.testing.expectEqual(@as(usize, 3), tl.length());
+    try std.testing.expectEqualStrings("a", tl.item(0).?);
+    try std.testing.expectEqualStrings("b", tl.item(1).?);
+    try std.testing.expectEqualStrings("c", tl.item(2).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), tl.item(3));
+    try std.testing.expectEqualStrings("a b a c", tl.value());
+
+    try tl.addMany(&.{ "d", "e" });
+    try std.testing.expectEqual(@as(usize, 5), tl.length());
+    try std.testing.expectError(error.InvalidCharacterError, tl.addMany(&.{ "f", "bad token" }));
+    // Atomic validation: "f" was NOT added.
+    try std.testing.expect(!tl.contains("f"));
+
+    try tl.removeMany(&.{ "a", "d" });
+    try std.testing.expect(!tl.contains("a"));
+    try std.testing.expect(!tl.contains("d"));
+    try std.testing.expectEqual(@as(usize, 3), tl.length());
+
+    try tl.setValue("solo");
+    try std.testing.expectEqual(@as(usize, 1), tl.length());
+    try std.testing.expectEqualStrings("solo", tl.item(0).?);
+
+    // Dataset (DOMStringMap)
+    const ds = doc.dataset(el);
+    try std.testing.expect(try ds.has("userId"));
+    try std.testing.expectEqualStrings("42", (try ds.get("userId")).?);
+    try std.testing.expectEqualStrings("xyz", (try ds.get("apiV2Key")).?);
+
+    try ds.set("themeMode", "dark");
+    try std.testing.expectEqualStrings("dark", doc.getAttribute(el, "data-theme-mode").?);
+
+    const keys = try ds.keys(std.testing.allocator);
+    defer {
+        for (keys) |k| std.testing.allocator.free(k);
+        std.testing.allocator.free(keys);
+    }
+    try std.testing.expectEqual(@as(usize, 3), keys.len);
+    try std.testing.expectEqualStrings("userId", keys[0]);
+    try std.testing.expectEqualStrings("apiV2Key", keys[1]);
+    try std.testing.expectEqualStrings("themeMode", keys[2]);
+
+    const entries = try ds.entries(std.testing.allocator);
+    defer {
+        for (entries) |*e| e.deinit(std.testing.allocator);
+        std.testing.allocator.free(entries);
+    }
+    try std.testing.expectEqual(@as(usize, 3), entries.len);
+    try std.testing.expectEqualStrings("dark", entries[2].value);
+
+    try std.testing.expect(try ds.delete("userId"));
+    try std.testing.expect(!(try ds.has("userId")));
+    try std.testing.expectError(error.SyntaxError, ds.set("bad-key", "1"));
+    try std.testing.expectError(error.InvalidCharacterError, ds.set("bad key", "1"));
+}
+
+test "Track AV: Range API boundaries, toString, cloneContents, extractContents, deleteContents, insertNode" {
+    var doc = try rt.Dom.loadHtml(
+        std.testing.allocator,
+        "<!doctype html><html><body><div id=\"box\"><p id=\"p1\">Hello world</p><p id=\"p2\">Second</p></div></body></html>",
+        .{},
+    );
+    defer doc.deinit();
+
+    const box = doc.getElementById("box").?;
+    const p1 = doc.getElementById("p1").?;
+    const p2 = doc.getElementById("p2").?;
+    const t1 = doc.get(p1).?.first_child;
+    const t2 = doc.get(p2).?.first_child;
+
+    var r = doc.createRange();
+    try std.testing.expect(r.collapsed());
+
+    // Text slice range + toString + cloneContents.
+    try r.setStart(t1, 6);
+    try r.setEnd(t1, 11);
+    try std.testing.expect(!r.collapsed());
+    const s1 = try r.toString(std.testing.allocator);
+    defer std.testing.allocator.free(s1);
+    try std.testing.expectEqualStrings("world", s1);
+
+    const cloned = try r.cloneContents();
+    const cloned_txt = try doc.getTextContent(std.testing.allocator, cloned);
+    defer std.testing.allocator.free(cloned_txt);
+    try std.testing.expectEqualStrings("world", cloned_txt);
+
+    // Cross-node range + commonAncestorContainer + compareBoundaryPoints.
+    var r2 = doc.createRange();
+    try r2.setStart(t1, 6);
+    try r2.setEnd(t2, 3);
+    try std.testing.expectEqual(box, try r2.commonAncestorContainer());
+    try std.testing.expectEqual(@as(i8, 0), try r.compareBoundaryPoints(.start_to_start, &r2));
+    try std.testing.expectEqual(@as(i8, -1), try r.compareBoundaryPoints(.end_to_end, &r2));
+
+    const span_str = try r2.toString(std.testing.allocator);
+    defer std.testing.allocator.free(span_str);
+    try std.testing.expectEqualStrings("worldSec", span_str);
+
+    // extractContents removes the span and collapses r2.
+    const extracted = try r2.extractContents();
+    try std.testing.expect(r2.collapsed());
+    const ext_txt = try doc.getTextContent(std.testing.allocator, extracted);
+    defer std.testing.allocator.free(ext_txt);
+    try std.testing.expectEqualStrings("worldSec", ext_txt);
+
+    const p1_after = try doc.getTextContent(std.testing.allocator, p1);
+    defer std.testing.allocator.free(p1_after);
+    try std.testing.expectEqualStrings("Hello ", p1_after);
+    const p2_after = try doc.getTextContent(std.testing.allocator, p2);
+    defer std.testing.allocator.free(p2_after);
+    try std.testing.expectEqualStrings("ond", p2_after);
+
+    // insertNode splits a text node cleanly.
+    var r3 = doc.createRange();
+    try r3.setStart(t1, 2);
+    try r3.setEnd(t1, 2);
+    const mark = try doc.createElement("b");
+    try doc.setTextContent(mark, "!");
+    try r3.insertNode(mark);
+    const p1_html = try doc.getInnerHTML(std.testing.allocator, p1);
+    defer std.testing.allocator.free(p1_html);
+    try std.testing.expectEqualStrings("He<b>!</b>llo ", p1_html);
+
+    // Hostile boundary checks.
+    try std.testing.expectError(error.IndexSizeError, r3.setStart(t1, 999));
+    const detached = try doc.createElement("div");
+    try std.testing.expectError(error.InvalidNodeTypeError, r3.selectNode(detached));
+    var r_det = doc.createRange();
+    try r_det.selectNodeContents(detached);
+    try std.testing.expectError(error.WrongDocumentError, r3.compareBoundaryPoints(.start_to_start, &r_det));
+}
+
+test "Track AV: TreeWalker and NodeIterator with WhatToShow and accept/skip/reject filters" {
+    const html =
+        \\<html><body><div id="root"><section id="s1"><span id="a">A</span><!--note--></section><div id="skip-me"><span id="inside-skip">S</span></div><div id="reject-me"><span id="inside-reject">R</span></div><p id="end">Z</p></div></body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const root = doc.getElementById("root").?;
+    const s1 = doc.getElementById("s1").?;
+    const a = doc.getElementById("a").?;
+    const inside_skip = doc.getElementById("inside-skip").?;
+    const inside_reject = doc.getElementById("inside-reject").?;
+    const end_p = doc.getElementById("end").?;
+
+    const customFilter = struct {
+        fn f(_: ?*anyopaque, d: *const rt.Dom, nid: rt.NodeId) rt.FilterResult {
+            if (d.getAttribute(nid, "id")) |id| {
+                if (std.mem.eql(u8, id, "skip-me")) return .skip;
+                if (std.mem.eql(u8, id, "reject-me")) return .reject;
+            }
+            return .accept;
+        }
+    }.f;
+
+    // TreeWalker: .reject skips subtree (#inside-reject NOT visited); .skip descends (#inside-skip visited).
+    var tw = doc.createTreeWalker(root, rt.WhatToShow.SHOW_ELEMENT, customFilter, null);
+    try std.testing.expectEqual(@as(?rt.NodeId, s1), tw.firstChild());
+    try std.testing.expectEqual(@as(?rt.NodeId, a), tw.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, inside_skip), tw.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, end_p), tw.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, null), tw.nextNode());
+    // Backward navigation.
+    try std.testing.expectEqual(@as(?rt.NodeId, inside_skip), tw.previousNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, a), tw.previousNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, s1), tw.parentNode());
+
+    // NodeIterator: .reject does NOT skip subtree (visits #inside-reject as well).
+    var ni = doc.createNodeIterator(root, rt.WhatToShow.SHOW_ELEMENT, customFilter, null);
+    try std.testing.expectEqual(@as(?rt.NodeId, root), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, s1), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, a), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, inside_skip), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, inside_reject), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, end_p), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, null), ni.nextNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, end_p), ni.previousNode());
+    try std.testing.expectEqual(@as(?rt.NodeId, inside_reject), ni.previousNode());
+
+    // Comment-only iterator.
+    var ci = doc.createNodeIterator(root, rt.WhatToShow.SHOW_COMMENT, null, null);
+    const c_node = ci.nextNode().?;
+    try std.testing.expectEqualStrings("note", doc.get(c_node).?.text);
+    try std.testing.expectEqual(@as(?rt.NodeId, null), ci.nextNode());
+}
+
+test "Track AV: FailingAllocator OOM sweep across ShadowRoot, slots, composed events, Dataset, Range, TreeWalker, MutationObserver" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            var doc = try rt.Dom.loadHtml(
+                allocator,
+                "<html><body><div id=\"host\" class=\"a b\" data-item-id=\"1\"><span id=\"s\" slot=\"h\">Hi</span><p id=\"p\">Hello world</p></div></body></html>",
+                .{},
+            );
+            defer doc.deinit();
+
+            const host = doc.getElementById("host").?;
+            const p = doc.getElementById("p").?;
+
+            // ShadowRoot + slot assignment
+            const sr = try doc.attachShadow(host, .open);
+            const slot_el = try doc.createElement("slot");
+            try doc.setAttribute(slot_el, "name", "h");
+            try doc.appendChild(sr, slot_el);
+            const assigned = try doc.assignedElements(allocator, slot_el, .{ .flatten = true });
+            defer allocator.free(assigned);
+
+            // Composed CustomEvent + AbortSignal
+            var disp = rt.EventDispatcher.init(allocator, 16);
+            defer disp.deinit();
+            var ac = rt.AbortController.init();
+            _ = try disp.addEventListener(host, "ev", struct {
+                fn cb(_: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {}
+            }.cb, null, .{ .signal = ac.signal() });
+            var ce = try rt.CustomEvent.initWithBytesComposed(allocator, "ev", "ok", true, true, true);
+            defer ce.deinit();
+            _ = try disp.dispatchCustom(&doc, slot_el, &ce);
+            ac.abort("done");
+
+            // DOMTokenList + Dataset
+            try doc.classList(host).addMany(&.{ "c", "d" });
+            try doc.dataset(host).set("nextKey", "val");
+            const ks = try doc.dataset(host).keys(allocator);
+            defer {
+                for (ks) |k| allocator.free(k);
+                allocator.free(ks);
+            }
+            const es = try doc.dataset(host).entries(allocator);
+            defer {
+                for (es) |*e| e.deinit(allocator);
+                allocator.free(es);
+            }
+
+            // Range + TreeWalker + NodeIterator
+            var r = doc.createRange();
+            try r.selectNodeContents(p);
+            const rs = try r.toString(allocator);
+            defer allocator.free(rs);
+            _ = try r.cloneContents();
+
+            var tw = doc.createTreeWalker(host, rt.WhatToShow.SHOW_ELEMENT, null, null);
+            _ = tw.nextNode();
+            var ni = doc.createNodeIterator(host, rt.WhatToShow.SHOW_TEXT, null, null);
+            _ = ni.nextNode();
+
+            // MutationObserver
+            var obs = rt.MutationObserver.init(allocator, struct {
+                fn cb(_: ?*anyopaque, _: []const rt.MutationRecord, _: *rt.MutationObserver) void {}
+            }.cb, null);
+            defer obs.deinit();
+            try obs.observe(&doc, host, .{ .attributes = true, .attribute_old_value = true });
+            try doc.setAttribute(host, "data-item-id", "2");
+            _ = doc.deliverMutationRecords();
+        }
+    }.run, .{});
+}

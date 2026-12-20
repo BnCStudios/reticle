@@ -245,12 +245,13 @@ pub const MutationObserver = struct {
     /// Internal: called by `Dom.deliverMutationRecords` during microtask checkpoint.
     pub fn deliverPending(self: *MutationObserver) bool {
         if (self.records.items.len == 0) return false;
-        const batch = self.records.toOwnedSlice(self.allocator) catch return false;
+        var batch = self.records;
+        self.records = .empty;
         defer {
-            for (batch) |*r| r.deinit(self.allocator);
-            self.allocator.free(batch);
+            for (batch.items) |*r| r.deinit(self.allocator);
+            batch.deinit(self.allocator);
         }
-        self.callback(self.ctx, batch, self);
+        self.callback(self.ctx, batch.items, self);
         return true;
     }
 
