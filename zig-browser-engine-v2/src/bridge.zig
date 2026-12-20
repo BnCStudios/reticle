@@ -7,6 +7,8 @@ const net_v1 = @import("net_v1");
 const storage_v2 = @import("storage_v2");
 const devtools_mod = @import("devtools.zig");
 const fetch_mod = @import("fetch.zig");
+const storage_bindings_mod = @import("storage_bindings.zig");
+const streaming_mod = @import("streaming.zig");
 const forms_mod = @import("forms.zig");
 const security_mod = @import("security.zig");
 
@@ -70,6 +72,8 @@ pub const Bridge = struct {
     timers: *timers_mod.TimerQueue,
     js: *js_v2.Engine,
     profile: *storage_v2.ProfileSnapshot,
+    storage_manager: *storage_v2.StorageManager,
+    context_id: u64 = 1,
     current_origin: *storage_v2.Origin,
     current_url: *[]u8,
     epoch_s: *i64,
@@ -93,6 +97,8 @@ pub const Bridge = struct {
     window_listeners: [max_window_listeners]WindowListener = @splat(.{}),
     host: HostCallbacks = .{},
     fetch_host: ?fetch_mod.FetchHost = null,
+    storage_host: ?storage_bindings_mod.StorageBindingsHost = null,
+    streaming_host: ?streaming_mod.StreamingHost = null,
     syncing: bool = false,
 
     pub fn init(
@@ -129,6 +135,7 @@ pub const Bridge = struct {
             .timers = timers,
             .js = js,
             .profile = profile,
+            .storage_manager = &profile.storage,
             .current_origin = current_origin,
             .current_url = current_url,
             .epoch_s = epoch_s,
@@ -178,6 +185,8 @@ pub const Bridge = struct {
         self.session_storage_obj = null;
         self.ready_state = "loading";
         if (self.fetch_host) |*fh| fh.clearProtos();
+        if (self.storage_host) |*sh| sh.clearRuntime();
+        if (self.streaming_host) |*sth| sth.state.clearRuntime();
         self.syncing = false;
     }
 
@@ -193,12 +202,18 @@ pub const Bridge = struct {
         try addHostMethod(vm, console_obj, "error", self, jsConsoleError);
         try vm.setGlobal("console", .{ .object = console_obj });
 
-        // 2. setTimeout / clearTimeout -> TimerQueue
+        // 2. Timers, microtasks, and animation frames -> TimerQueue & VM microtask queue
         try vm.defineHostFn("setTimeout", self, jsSetTimeout);
         try vm.defineHostFn("clearTimeout", self, jsClearTimeout);
+        try vm.defineHostFn("setInterval", self, jsSetInterval);
+        try vm.defineHostFn("clearInterval", self, jsClearInterval);
+        try vm.defineHostFn("queueMicrotask", self, jsQueueMicrotask);
+        try vm.defineHostFn("requestAnimationFrame", self, jsRequestAnimationFrame);
+        try vm.defineHostFn("cancelAnimationFrame", self, jsCancelAnimationFrame);
 
-        // 3. Event constructor
+        // 3. Event & StorageEvent constructors
         try vm.defineHostFn("Event", self, jsEventCtor);
+        try vm.defineHostFn("StorageEvent", self, jsStorageEventCtor);
 
         // 4. Shared prototypes for Element and classList
         const class_list_proto = try vm.heap.newObject(vm.object_proto);
@@ -316,6 +331,16 @@ pub const Bridge = struct {
         try win_obj.set(ha, "onpopstate", .null_val);
         try win_obj.set(ha, "onload", .null_val);
         try win_obj.set(ha, "onbeforeunload", .null_val);
+        try win_obj.set(ha, "onstorage", .null_val);
+        if (vm.global_env.get("setTimeout")) |v| try win_obj.set(ha, "setTimeout", v);
+        if (vm.global_env.get("clearTimeout")) |v| try win_obj.set(ha, "clearTimeout", v);
+        if (vm.global_env.get("setInterval")) |v| try win_obj.set(ha, "setInterval", v);
+        if (vm.global_env.get("clearInterval")) |v| try win_obj.set(ha, "clearInterval", v);
+        if (vm.global_env.get("queueMicrotask")) |v| try win_obj.set(ha, "queueMicrotask", v);
+        if (vm.global_env.get("requestAnimationFrame")) |v| try win_obj.set(ha, "requestAnimationFrame", v);
+        if (vm.global_env.get("cancelAnimationFrame")) |v| try win_obj.set(ha, "cancelAnimationFrame", v);
+        if (vm.global_env.get("URL")) |v| try win_obj.set(ha, "URL", v);
+        if (vm.global_env.get("URLSearchParams")) |v| try win_obj.set(ha, "URLSearchParams", v);
         self.window_obj = win_obj;
         try vm.setGlobal("window", .{ .object = win_obj });
         try vm.setGlobal("self", .{ .object = win_obj });
@@ -329,6 +354,16 @@ pub const Bridge = struct {
             fh.sync_dom_fn = bridgeSyncDomCb;
             try fetch_mod.installApis(fh);
             if (vm.global_env.get("fetch")) |fv| try win_obj.set(ha, "fetch", fv);
+        }
+
+        // 11. CacheStorage (`caches`) & IndexedDB-lite (`indexedDB`, `IDBKeyRange`)
+        if (self.storage_host) |*sh| {
+            try storage_bindings_mod.installApis(sh, win_obj);
+        }
+
+        // 12. Streaming (`EventSource`, `WebSocket`)
+        if (self.streaming_host) |*sth| {
+            try streaming_mod.installApis(sth, win_obj);
         }
     }
 
@@ -526,6 +561,76 @@ pub const Bridge = struct {
         try self.syncWrappersToDom();
     }
 
+    pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_v2.StorageEvent) !void {
+        const win_obj = self.window_obj orelse return;
+        const vm = &self.js.inner;
+        const ha = vm.heap.alloc();
+
+        const ev_obj = try vm.heap.newObject(vm.object_proto);
+        try ev_obj.set(ha, "type", .{ .string = try vm.heap.newString("storage") });
+        try ev_obj.set(ha, "target", .{ .object = win_obj });
+        try ev_obj.set(ha, "currentTarget", .{ .object = win_obj });
+        try ev_obj.set(ha, "bubbles", .{ .bool_val = false });
+        try ev_obj.set(ha, "cancelable", .{ .bool_val = false });
+        if (ev.key) |k| {
+            try ev_obj.set(ha, "key", .{ .string = try vm.heap.newString(k) });
+        } else {
+            try ev_obj.set(ha, "key", .null_val);
+        }
+        if (ev.old_value) |ov| {
+            try ev_obj.set(ha, "oldValue", .{ .string = try vm.heap.newString(ov) });
+        } else {
+            try ev_obj.set(ha, "oldValue", .null_val);
+        }
+        if (ev.new_value) |nv| {
+            try ev_obj.set(ha, "newValue", .{ .string = try vm.heap.newString(nv) });
+        } else {
+            try ev_obj.set(ha, "newValue", .null_val);
+        }
+        if (ev.url) |u| {
+            try ev_obj.set(ha, "url", .{ .string = try vm.heap.newString(u) });
+        } else {
+            try ev_obj.set(ha, "url", .{ .string = try vm.heap.newString("") });
+        }
+        const area_obj = if (ev.area == .local) self.local_storage_obj else self.session_storage_obj;
+        try ev_obj.set(ha, "storageArea", if (area_obj) |ao| .{ .object = ao } else .null_val);
+
+        if (win_obj.getOwn("onstorage")) |cb| {
+            if (cb == .function or cb == .native_fn) {
+                vm.resetInstructionCount();
+                _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => {},
+                };
+                vm.drainMicrotasks() catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => {},
+                };
+            }
+        }
+
+        var cbs: [max_window_listeners]Value = undefined;
+        var count: usize = 0;
+        for (self.window_listeners) |wl| {
+            if (wl.in_use and std.mem.eql(u8, wl.event_type, "storage")) {
+                cbs[count] = wl.callback;
+                count += 1;
+            }
+        }
+        for (cbs[0..count]) |cb| {
+            vm.resetInstructionCount();
+            _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            };
+            vm.drainMicrotasks() catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            };
+        }
+        try self.syncWrappersToDom();
+    }
+
     pub fn refreshDocumentCookie(self: *Bridge) !void {
         const doc_obj = self.doc_obj orelse return;
         const vm = &self.js.inner;
@@ -544,14 +649,14 @@ pub const Bridge = struct {
         const vm = &self.js.inner;
         const ha = vm.heap.alloc();
         if (self.local_storage_obj) |obj| {
-            const n = self.profile.storage.length(.local, self.current_origin) catch |err| switch (err) {
+            const n = self.storage_manager.length(.local, self.current_origin) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => 0,
             };
             try obj.set(ha, "length", .{ .number = @floatFromInt(n) });
         }
         if (self.session_storage_obj) |obj| {
-            const n = self.profile.storage.length(.session, self.current_origin) catch |err| switch (err) {
+            const n = self.storage_manager.length(.session, self.current_origin) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => 0,
             };
@@ -924,6 +1029,89 @@ fn jsClearTimeout(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value
     return .undefined;
 }
 
+fn jsSetInterval(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len == 0) return .{ .number = 0 };
+    const cb = args[0];
+    if (cb != .function and cb != .native_fn) return .{ .number = 0 };
+    const delay_f = if (args.len >= 2) args[1].toNumber() else 1;
+    const delay_ms: u64 = if (std.math.isFinite(delay_f) and delay_f > 0)
+        @intFromFloat(@min(delay_f, 86_400_000.0))
+    else
+        1;
+    const id = try bridge.timers.scheduleInterval(cb, delay_ms);
+    return .{ .number = @floatFromInt(id) };
+}
+
+fn jsClearInterval(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    return jsClearTimeout(vm_p, ctx, this_val, args);
+}
+
+fn jsQueueMicrotask(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    if (args.len == 0) return vm.throwJsError("TypeError", "queueMicrotask requires a callback function");
+    const cb = args[0];
+    if (cb != .function and cb != .native_fn) {
+        return vm.throwJsError("TypeError", "queueMicrotask argument must be a function");
+    }
+    const p = try vm.heap.newPromise();
+    try vm.enqueueMicrotask(.{
+        .reaction = .{
+            .kind = .then,
+            .on_fulfilled = cb,
+            .on_rejected = .undefined,
+            .next_promise = p,
+        },
+        .fulfilled = true,
+        .arg = .undefined,
+    });
+    return .undefined;
+}
+
+fn jsRequestAnimationFrame(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len == 0) return vm.throwJsError("TypeError", "requestAnimationFrame requires a callback");
+    const cb = args[0];
+    if (cb != .function and cb != .native_fn) {
+        return vm.throwJsError("TypeError", "requestAnimationFrame callback must be a function");
+    }
+    const id = try bridge.timers.scheduleAnimationFrame(cb);
+    return .{ .number = @floatFromInt(id) };
+}
+
+fn jsCancelAnimationFrame(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len == 0) return .undefined;
+    const n = args[0].toNumber();
+    if (std.math.isFinite(n) and n >= 1 and n <= @as(f64, @floatFromInt(std.math.maxInt(u32)))) {
+        _ = bridge.timers.cancelAnimationFrame(@intFromFloat(n));
+    }
+    return .undefined;
+}
+
+fn jsStorageEventCtor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const ha = vm.heap.alloc();
+    const obj = try vm.heap.newObject(vm.object_proto);
+    const type_str = if (args.len > 0) try vm.valueToString(args[0]) else try vm.heap.newString("storage");
+    try obj.set(ha, "type", .{ .string = type_str });
+    try obj.set(ha, "key", .null_val);
+    try obj.set(ha, "oldValue", .null_val);
+    try obj.set(ha, "newValue", .null_val);
+    try obj.set(ha, "url", .{ .string = try vm.heap.newString("") });
+    try obj.set(ha, "storageArea", .null_val);
+    if (args.len > 1 and args[1] == .object) {
+        const init_obj = args[1].object;
+        if (init_obj.get("key")) |v| try obj.set(ha, "key", v);
+        if (init_obj.get("oldValue")) |v| try obj.set(ha, "oldValue", v);
+        if (init_obj.get("newValue")) |v| try obj.set(ha, "newValue", v);
+        if (init_obj.get("url")) |v| try obj.set(ha, "url", v);
+        if (init_obj.get("storageArea")) |v| try obj.set(ha, "storageArea", v);
+    }
+    return .{ .object = obj };
+}
+
 // ---------------------------------------------------------------------------
 // Event constructor & DOM event trampoline
 // ---------------------------------------------------------------------------
@@ -1234,7 +1422,7 @@ fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const area = extractStorageArea(this_val);
     if (args.len == 0) return .null_val;
     const key_str = try vm.valueToString(args[0]);
-    const val = try bridge.profile.storage.getItem(area, bridge.current_origin, key_str.bytes);
+    const val = try bridge.storage_manager.getItem(area, bridge.current_origin, key_str.bytes);
     if (val) |v| {
         return .{ .string = try vm.heap.newString(v) };
     }
@@ -1248,7 +1436,7 @@ fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     if (args.len < 2) return .undefined;
     const key_str = try vm.valueToString(args[0]);
     const val_str = try vm.valueToString(args[1]);
-    try bridge.profile.storage.setItem(area, bridge.current_origin, key_str.bytes, val_str.bytes);
+    try bridge.storage_manager.setItemInContext(area, bridge.current_origin, key_str.bytes, val_str.bytes, bridge.context_id, bridge.current_url.*);
     try bridge.refreshStorageLengths();
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
@@ -1266,7 +1454,7 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     const area = extractStorageArea(this_val);
     if (args.len == 0) return .undefined;
     const key_str = try vm.valueToString(args[0]);
-    try bridge.profile.storage.removeItem(area, bridge.current_origin, key_str.bytes);
+    try bridge.storage_manager.removeItemInContext(area, bridge.current_origin, key_str.bytes, bridge.context_id, bridge.current_url.*);
     try bridge.refreshStorageLengths();
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
@@ -1281,7 +1469,7 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
 fn jsStorageClear(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
     const area = extractStorageArea(this_val);
-    try bridge.profile.storage.clear(area, bridge.current_origin);
+    try bridge.storage_manager.clearInContext(area, bridge.current_origin, bridge.context_id, bridge.current_url.*);
     try bridge.refreshStorageLengths();
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
@@ -1303,7 +1491,7 @@ fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
         return .null_val;
     }
     const idx: usize = @intFromFloat(idx_f);
-    if (try bridge.profile.storage.key(area, bridge.current_origin, idx)) |k| {
+    if (try bridge.storage_manager.key(area, bridge.current_origin, idx)) |k| {
         return .{ .string = try vm.heap.newString(k) };
     }
     return .null_val;

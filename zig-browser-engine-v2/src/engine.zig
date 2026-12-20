@@ -16,6 +16,8 @@ const security_mod = @import("security.zig");
 const devtools_mod = @import("devtools.zig");
 const forms_mod = @import("forms.zig");
 const fetch_mod = @import("fetch.zig");
+const storage_bindings_mod = @import("storage_bindings.zig");
+const streaming_mod = @import("streaming.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -30,6 +32,8 @@ pub const EngineLimits = struct {
     js: js_v2.Limits = .{},
     cookies: storage_v2.CookieLimits = .{},
     storage: storage_v2.StorageLimits = .{},
+    cache: storage_v2.CacheLimits = .{},
+    idb: storage_v2.IdbLimits = .{},
     max_listeners: usize = 1024,
     max_wrappers: usize = 4096,
     max_history: usize = 64,
@@ -38,6 +42,8 @@ pub const EngineLimits = struct {
     max_console_message_bytes: usize = 2048,
     max_timers: usize = 256,
     max_timer_fires_per_tick: usize = 128,
+    max_raf_callbacks: usize = timers_mod.default_max_raf_callbacks,
+    frame_interval_ms: u64 = timers_mod.default_frame_interval_ms,
     max_devtools_events: usize = 256,
     max_trace_entries: usize = 256,
     max_trace_detail_bytes: usize = 512,
@@ -54,6 +60,8 @@ pub const EngineOptions = struct {
     external_stylesheets: []const []const u8 = &.{},
     ssrf_mode: security_mod.SsrfMode = .disabled,
     initial_epoch_s: i64 = 1_700_000_000,
+    context_id: u64 = 1,
+    shared_storage: ?*storage_v2.StorageManager = null,
     limits: EngineLimits = .{},
 };
 
@@ -145,11 +153,16 @@ pub const EngineState = struct {
     timers: timers_mod.TimerQueue,
     js: js_v2.Engine,
     profile: storage_v2.ProfileSnapshot,
+    cache_storage: storage_v2.CacheStorage,
+    idb: storage_v2.IdbFactory,
+    shared_storage: ?*storage_v2.StorageManager = null,
+    context_id: u64 = 1,
     current_origin: storage_v2.Origin,
     csp: ?storage_v2.CspPolicy = null,
     epoch_s: i64,
     devtools: devtools_mod.DevToolsBridge,
     fetch: fetch_mod.FetchState,
+    streaming: streaming_mod.StreamingState,
     bridge: bridge_mod.Bridge,
     next_doc_id: u64 = 1,
     current_doc_id: u64 = 0,
@@ -200,10 +213,12 @@ pub const BrowserEngine = struct {
         );
         errdefer if (!moved) console.deinit();
 
-        var timers = timers_mod.TimerQueue.init(
+        var timers = timers_mod.TimerQueue.initWithRaf(
             allocator,
             options.limits.max_timers,
             options.limits.max_timer_fires_per_tick,
+            options.limits.max_raf_callbacks,
+            options.limits.frame_interval_ms,
         );
         errdefer if (!moved) timers.deinit();
 
@@ -241,10 +256,15 @@ pub const BrowserEngine = struct {
             .timers = timers,
             .js = js,
             .profile = profile_snap,
+            .cache_storage = storage_v2.CacheStorage.init(allocator, options.limits.cache),
+            .idb = storage_v2.IdbFactory.init(allocator, options.limits.idb),
+            .shared_storage = options.shared_storage,
+            .context_id = options.context_id,
             .current_origin = origin,
             .epoch_s = options.initial_epoch_s,
             .devtools = devtools,
             .fetch = fetch_mod.FetchState.init(allocator),
+            .streaming = streaming_mod.StreamingState.init(allocator),
             .bridge = undefined,
             .current_url = init_url,
         };
@@ -252,9 +272,12 @@ pub const BrowserEngine = struct {
         var bridge_ready = false;
         errdefer {
             if (bridge_ready) st.bridge.deinit();
+            st.streaming.deinit();
             st.fetch.deinit();
             st.devtools.deinit();
             st.current_origin.deinit(allocator);
+            st.idb.deinit();
+            st.cache_storage.deinit();
             st.profile.deinit();
             st.js.deinit();
             st.timers.deinit();
@@ -292,6 +315,8 @@ pub const BrowserEngine = struct {
             .location_reload = hostLocationReload,
             .submit_form = hostSubmitForm,
         };
+        st.bridge.storage_manager = options.shared_storage orelse &st.profile.storage;
+        st.bridge.context_id = options.context_id;
         st.bridge.fetch_host = .{
             .allocator = allocator,
             .dom = &st.dom,
@@ -306,6 +331,27 @@ pub const BrowserEngine = struct {
             .ssrf_mode = &st.options.ssrf_mode,
             .csp = &st.csp,
         };
+        st.bridge.storage_host = storage_bindings_mod.StorageBindingsHost.init(
+            allocator,
+            &st.js,
+            &st.cache_storage,
+            &st.idb,
+            &st.current_origin,
+            &st.current_url,
+            &st.epoch_s,
+            &st.timers,
+            &st.devtools,
+        );
+        st.bridge.streaming_host = streaming_mod.StreamingHost.init(
+            allocator,
+            &st.js,
+            &st.streaming,
+            &st.current_origin,
+            &st.current_url,
+            &st.epoch_s,
+            &st.timers,
+            &st.devtools,
+        );
 
         try st.bridge.install();
         return .{ .state = st };
@@ -315,11 +361,16 @@ pub const BrowserEngine = struct {
         const st = self.state;
         const alloc = st.allocator;
         if (st.cached_page) |*p| p.deinit();
+        if (st.shared_storage) |ss| ss.unsubscribeContext(st.context_id);
+        st.profile.storage.unsubscribeContext(st.context_id);
         st.bridge.deinit();
+        st.streaming.deinit();
         st.fetch.deinit();
         st.devtools.deinit();
         if (st.csp) |*c| c.deinit();
         st.current_origin.deinit(alloc);
+        st.idb.deinit();
+        st.cache_storage.deinit();
         st.profile.deinit();
         st.js.deinit();
         st.timers.deinit();
@@ -410,12 +461,25 @@ pub const BrowserEngine = struct {
         return st.profile.cookies.cookieHeaderAlloc(allocator, url, st.epoch_s, ctx);
     }
 
+    pub fn activeStorage(self: *BrowserEngine) *storage_v2.StorageManager {
+        return self.state.shared_storage orelse &self.state.profile.storage;
+    }
+
+    pub fn cacheStorage(self: *BrowserEngine) *storage_v2.CacheStorage {
+        return &self.state.cache_storage;
+    }
+
+    pub fn idbFactory(self: *BrowserEngine) *storage_v2.IdbFactory {
+        return &self.state.idb;
+    }
+
     pub fn getStorageItem(
         self: *const BrowserEngine,
         area: storage_v2.StorageArea,
         key: []const u8,
     ) !?[]const u8 {
-        return self.state.profile.storage.getItem(area, &self.state.current_origin, key);
+        const sm = self.state.shared_storage orelse &self.state.profile.storage;
+        return sm.getItem(area, &self.state.current_origin, key);
     }
 
     pub fn setStorageItem(
@@ -425,8 +489,86 @@ pub const BrowserEngine = struct {
         value: []const u8,
     ) !void {
         const st = self.state;
-        try st.profile.storage.setItem(area, &st.current_origin, key, value);
+        const sm = st.shared_storage orelse &st.profile.storage;
+        try sm.setItemInContext(area, &st.current_origin, key, value, st.context_id, st.current_url);
         try st.bridge.refreshStorageLengths();
+    }
+
+    /// Delivers all pending cross-context `storage` events queued for this
+    /// browsing context's `context_id` into `window.onstorage` and `window` listeners.
+    pub fn deliverStorageEvents(self: *BrowserEngine) !usize {
+        const st = self.state;
+        const sm = st.shared_storage orelse &st.profile.storage;
+        var delivered: usize = 0;
+        while (sm.popEventForContext(st.context_id)) |ev_val| {
+            var ev = ev_val;
+            defer ev.deinit(sm.allocator);
+            try st.bridge.dispatchStorageEvent(&ev);
+            delivered += 1;
+        }
+        if (delivered > 0) {
+            try st.bridge.refreshStorageLengths();
+        }
+        return delivered;
+    }
+
+    pub fn addEventSourceRoute(self: *BrowserEngine, spec: streaming_mod.EventSourceRouteSpec) !void {
+        try self.state.streaming.addEventSourceRoute(spec);
+    }
+
+    pub fn pushEventSourceChunk(self: *BrowserEngine, url: []const u8, chunk: []const u8) !usize {
+        const st = self.state;
+        const slot = st.streaming.findEventSourceByUrl(url) orelse return 0;
+        if (st.bridge.streaming_host) |*sth| {
+            try st.bridge.syncWrappersToDom();
+            st.js.resetInstructionCount();
+            const n = try streaming_mod.pushEventSourceChunk(sth, slot, chunk);
+            st.js.drainMicrotasks() catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+            };
+            try st.bridge.syncWrappersToDom();
+            return n;
+        }
+        return 0;
+    }
+
+    pub fn addWebSocketRoute(self: *BrowserEngine, spec: streaming_mod.WebSocketRouteSpec) !void {
+        try self.state.streaming.addWebSocketRoute(spec);
+    }
+
+    pub fn deliverWebSocketFrame(self: *BrowserEngine, url: []const u8, wire: []const u8) !void {
+        const st = self.state;
+        const slot = st.streaming.findWebSocketByUrl(url) orelse return;
+        if (st.bridge.streaming_host) |*sth| {
+            try st.bridge.syncWrappersToDom();
+            st.js.resetInstructionCount();
+            try streaming_mod.deliverWebSocketWireFrame(sth, slot, wire);
+            st.js.drainMicrotasks() catch |err| {
+                if (err == error.OutOfMemory) return error.OutOfMemory;
+            };
+            try st.bridge.syncWrappersToDom();
+        }
+    }
+
+    pub fn deliverWebSocketText(self: *BrowserEngine, url: []const u8, text: []const u8) !void {
+        const wire = try streaming_mod.encodeWsFrameAlloc(
+            self.state.allocator,
+            .text,
+            true,
+            text,
+            null,
+            streaming_mod.default_max_ws_frame_bytes,
+        );
+        defer self.state.allocator.free(wire);
+        try self.deliverWebSocketFrame(url, wire);
+    }
+
+    pub fn wsSentFrames(self: *const BrowserEngine) []const streaming_mod.WsSentRecord {
+        return self.state.streaming.sentFrames();
+    }
+
+    pub fn clearWsSentFrames(self: *BrowserEngine) void {
+        self.state.streaming.clearSentFrames();
     }
 
     pub fn exportProfileSnapshot(self: *const BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
@@ -827,6 +969,7 @@ pub const BrowserEngine = struct {
             p.deinit();
             st.cached_page = null;
         }
+        st.devtools.clearRemoteObjects();
         st.bridge.clearState();
         st.fetch.clearDocumentState();
         st.events.clear();
@@ -841,12 +984,21 @@ pub const BrowserEngine = struct {
         alloc.free(st.current_url);
         st.current_url = new_url;
 
+        const sm = st.shared_storage orelse &st.profile.storage;
+        sm.unsubscribeContext(st.context_id);
         st.current_origin.deinit(alloc);
         st.current_origin = new_origin;
 
         if (st.csp) |*old_csp| old_csp.deinit();
         st.csp = new_csp;
         swapped = true;
+
+        if (!st.current_origin.is_opaque) {
+            sm.subscribeContext(st.context_id, .local, &st.current_origin) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            };
+        }
 
         st.current_doc_id = st.next_doc_id;
         st.next_doc_id += 1;
@@ -1002,13 +1154,23 @@ pub const BrowserEngine = struct {
         }
     }
 
+    pub fn activeRafCount(self: *const BrowserEngine) usize {
+        return self.state.timers.activeRafCount();
+    }
+
+    pub fn stepAnimationFrame(self: *BrowserEngine) !usize {
+        const st = self.state;
+        const frame_ms = @max(st.timers.next_frame_ms, st.timers.now_ms +| st.timers.frame_interval_ms);
+        return self.tickTimers(frame_ms -| st.timers.now_ms);
+    }
+
     pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         const st = self.state;
         const target_ms = st.timers.now_ms +| ms;
         var fired: usize = 0;
 
         while (fired < st.timers.max_fires_per_tick) {
-            // Find earliest due timestamp across setTimeout timers and fetch/AbortSignal async events.
+            // Find earliest due timestamp across timers, fetch async events, and rAF frames.
             var next_timer_due: ?u64 = null;
             for (st.timers.entries.items) |e| {
                 if (!e.cancelled and e.due_ms <= target_ms) {
@@ -1016,10 +1178,13 @@ pub const BrowserEngine = struct {
                 }
             }
             const next_fetch_due = st.fetch.nextAsyncDueMs(target_ms);
+            const next_raf_due = st.timers.nextRafDueMs(target_ms);
 
-            if (next_timer_due == null and next_fetch_due == null) break;
+            if (next_timer_due == null and next_fetch_due == null and next_raf_due == null) break;
 
-            const run_fetch = next_fetch_due != null and (next_timer_due == null or next_fetch_due.? <= next_timer_due.?);
+            const run_fetch = next_fetch_due != null and
+                (next_timer_due == null or next_fetch_due.? <= next_timer_due.?) and
+                (next_raf_due == null or next_fetch_due.? <= next_raf_due.?);
             if (run_fetch) {
                 const due_ms = next_fetch_due.?;
                 st.timers.now_ms = due_ms;
@@ -1033,6 +1198,36 @@ pub const BrowserEngine = struct {
                     if (err == error.OutOfMemory) return error.OutOfMemory;
                 };
                 try st.bridge.syncWrappersToDom();
+                continue;
+            }
+
+            const run_raf = next_raf_due != null and
+                (next_timer_due == null or next_raf_due.? < next_timer_due.?);
+            if (run_raf) {
+                const frame_ms = next_raf_due.?;
+                st.timers.now_ms = frame_ms;
+                const budget = st.timers.max_fires_per_tick - fired;
+                const batch = try st.timers.takeRafBatchAlloc(st.allocator, frame_ms, budget);
+                defer st.allocator.free(batch);
+                for (batch) |raf| {
+                    if (fired >= st.timers.max_fires_per_tick) break;
+                    try st.bridge.syncWrappersToDom();
+                    st.js.resetInstructionCount();
+                    const ts_val: js_v2.Value = .{ .number = @floatFromInt(frame_ms) };
+                    _ = st.js.inner.callValue(raf.callback, .undefined, &.{ts_val}) catch |err| {
+                        if (err == error.OutOfMemory) return error.OutOfMemory;
+                        const msg = std.fmt.allocPrint(st.allocator, "rAF error: {s}", .{@errorName(err)}) catch null;
+                        if (msg) |m| {
+                            defer st.allocator.free(m);
+                            st.console.push(.err, m) catch {};
+                        }
+                    };
+                    st.js.drainMicrotasks() catch |err| {
+                        if (err == error.OutOfMemory) return error.OutOfMemory;
+                    };
+                    try st.bridge.syncWrappersToDom();
+                    fired += 1;
+                }
                 continue;
             }
 

@@ -1,6 +1,9 @@
 const std = @import("std");
 const js_v2 = @import("js_v2");
 
+pub const default_frame_interval_ms: u64 = 16;
+pub const default_max_raf_callbacks: usize = 256;
+
 pub const TimerError = error{
     TimerLimitExceeded,
     OutOfMemory,
@@ -9,18 +12,32 @@ pub const TimerError = error{
 pub const TimerEntry = struct {
     id: u32,
     due_ms: u64,
+    interval_ms: ?u64 = null,
     callback: js_v2.Value,
     cancelled: bool = false,
 };
 
-/// Deterministic virtual-clock task queue for `setTimeout` / `clearTimeout`.
+pub const AnimationFrameEntry = struct {
+    id: u32,
+    callback: js_v2.Value,
+    cancelled: bool = false,
+};
+
+/// Deterministic virtual-clock task & animation frame queue for
+/// `setTimeout` / `clearTimeout`, `setInterval` / `clearInterval`, and
+/// `requestAnimationFrame` / `cancelAnimationFrame`.
 pub const TimerQueue = struct {
     allocator: std.mem.Allocator,
     max_timers: usize,
     max_fires_per_tick: usize,
+    max_raf_callbacks: usize = default_max_raf_callbacks,
+    frame_interval_ms: u64 = default_frame_interval_ms,
     now_ms: u64 = 0,
+    next_frame_ms: u64 = default_frame_interval_ms,
     next_id: u32 = 1,
+    next_raf_id: u32 = 1,
     entries: std.ArrayList(TimerEntry) = .empty,
+    raf_entries: std.ArrayList(AnimationFrameEntry) = .empty,
 
     pub fn init(allocator: std.mem.Allocator, max_timers: usize, max_fires_per_tick: usize) TimerQueue {
         std.debug.assert(max_timers > 0);
@@ -32,15 +49,40 @@ pub const TimerQueue = struct {
         };
     }
 
+    pub fn initWithRaf(
+        allocator: std.mem.Allocator,
+        max_timers: usize,
+        max_fires_per_tick: usize,
+        max_raf_callbacks: usize,
+        frame_interval_ms: u64,
+    ) TimerQueue {
+        std.debug.assert(max_timers > 0);
+        std.debug.assert(max_fires_per_tick > 0);
+        std.debug.assert(max_raf_callbacks > 0);
+        std.debug.assert(frame_interval_ms > 0);
+        return .{
+            .allocator = allocator,
+            .max_timers = max_timers,
+            .max_fires_per_tick = max_fires_per_tick,
+            .max_raf_callbacks = max_raf_callbacks,
+            .frame_interval_ms = frame_interval_ms,
+            .next_frame_ms = frame_interval_ms,
+        };
+    }
+
     pub fn deinit(self: *TimerQueue) void {
         self.entries.deinit(self.allocator);
+        self.raf_entries.deinit(self.allocator);
         self.* = undefined;
     }
 
     pub fn clear(self: *TimerQueue) void {
         self.entries.clearRetainingCapacity();
+        self.raf_entries.clearRetainingCapacity();
         self.now_ms = 0;
+        self.next_frame_ms = self.frame_interval_ms;
         self.next_id = 1;
+        self.next_raf_id = 1;
     }
 
     pub fn activeCount(self: *const TimerQueue) usize {
@@ -51,15 +93,53 @@ pub const TimerQueue = struct {
         return n;
     }
 
-    pub fn schedule(self: *TimerQueue, callback: js_v2.Value, delay_ms: u64) TimerError!u32 {
-        if (self.activeCount() >= self.max_timers) return error.TimerLimitExceeded;
+    pub fn activeRafCount(self: *const TimerQueue) usize {
+        var n: usize = 0;
+        for (self.raf_entries.items) |e| {
+            if (!e.cancelled) n += 1;
+        }
+        return n;
+    }
+
+    fn allocTimerId(self: *TimerQueue) u32 {
         const id = self.next_id;
         self.next_id +%= 1;
         if (self.next_id == 0) self.next_id = 1;
+        return id;
+    }
+
+    fn allocRafId(self: *TimerQueue) u32 {
+        const id = self.next_raf_id;
+        self.next_raf_id +%= 1;
+        if (self.next_raf_id == 0) self.next_raf_id = 1;
+        return id;
+    }
+
+    pub fn schedule(self: *TimerQueue, callback: js_v2.Value, delay_ms: u64) TimerError!u32 {
+        if (self.activeCount() >= self.max_timers) return error.TimerLimitExceeded;
+        const id = self.allocTimerId();
 
         try self.entries.append(self.allocator, .{
             .id = id,
             .due_ms = self.now_ms +| delay_ms,
+            .interval_ms = null,
+            .callback = callback,
+            .cancelled = false,
+        });
+        return id;
+    }
+
+    /// Schedules a repeating interval timer. `interval_ms == 0` is clamped to `1` ms
+    /// so deterministic ticks never spin on zero-delay re-arms.
+    pub fn scheduleInterval(self: *TimerQueue, callback: js_v2.Value, interval_ms: u64) TimerError!u32 {
+        if (self.activeCount() >= self.max_timers) return error.TimerLimitExceeded;
+        const clamped = if (interval_ms == 0) 1 else interval_ms;
+        const id = self.allocTimerId();
+
+        try self.entries.append(self.allocator, .{
+            .id = id,
+            .due_ms = self.now_ms +| clamped,
+            .interval_ms = clamped,
             .callback = callback,
             .cancelled = false,
         });
@@ -76,7 +156,65 @@ pub const TimerQueue = struct {
         return false;
     }
 
+    pub fn scheduleAnimationFrame(self: *TimerQueue, callback: js_v2.Value) TimerError!u32 {
+        if (self.activeRafCount() >= self.max_raf_callbacks) return error.TimerLimitExceeded;
+        // Align next_frame_ms if virtual clock has advanced beyond it while idle.
+        if (self.next_frame_ms <= self.now_ms) {
+            self.next_frame_ms = self.now_ms +| self.frame_interval_ms;
+        }
+        const id = self.allocRafId();
+        try self.raf_entries.append(self.allocator, .{
+            .id = id,
+            .callback = callback,
+            .cancelled = false,
+        });
+        return id;
+    }
+
+    pub fn cancelAnimationFrame(self: *TimerQueue, id: u32) bool {
+        for (self.raf_entries.items) |*e| {
+            if (e.id == id and !e.cancelled) {
+                e.cancelled = true;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    pub fn nextRafDueMs(self: *const TimerQueue, target_ms: u64) ?u64 {
+        if (self.activeRafCount() == 0) return null;
+        if (self.next_frame_ms <= target_ms) return self.next_frame_ms;
+        return null;
+    }
+
+    /// Takes all currently queued non-cancelled animation frame callbacks for the
+    /// current frame (up to `max_count`) and advances `next_frame_ms`. Callbacks
+    /// scheduled while running this batch will run on the *next* frame.
+    pub fn takeRafBatchAlloc(
+        self: *TimerQueue,
+        allocator: std.mem.Allocator,
+        frame_ms: u64,
+        max_count: usize,
+    ) ![]AnimationFrameEntry {
+        var out: std.ArrayList(AnimationFrameEntry) = .empty;
+        errdefer out.deinit(allocator);
+
+        var taken: usize = 0;
+        for (self.raf_entries.items) |*e| {
+            if (e.cancelled) continue;
+            if (taken >= max_count) break;
+            try out.append(allocator, e.*);
+            e.cancelled = true;
+            taken += 1;
+        }
+        self.compactRaf();
+        self.next_frame_ms = frame_ms +| self.frame_interval_ms;
+        return out.toOwnedSlice(allocator);
+    }
+
     /// Pops the earliest due timer (`due_ms <= target_ms`), breaking ties by lowest `id`.
+    /// For repeating interval timers, re-arms `due_ms += interval_ms` in place so a
+    /// `clearInterval(id)` inside the callback cleanly cancels future firings.
     pub fn popNextDue(self: *TimerQueue, target_ms: u64) ?TimerEntry {
         var best_idx: ?usize = null;
         for (self.entries.items, 0..) |e, i| {
@@ -92,7 +230,11 @@ pub const TimerQueue = struct {
         }
         const idx = best_idx orelse return null;
         const entry = self.entries.items[idx];
-        self.entries.items[idx].cancelled = true;
+        if (entry.interval_ms) |iv| {
+            self.entries.items[idx].due_ms = entry.due_ms +| iv;
+        } else {
+            self.entries.items[idx].cancelled = true;
+        }
         return entry;
     }
 
@@ -105,5 +247,17 @@ pub const TimerQueue = struct {
             }
         }
         self.entries.items.len = write_idx;
+        self.compactRaf();
+    }
+
+    fn compactRaf(self: *TimerQueue) void {
+        var write_idx: usize = 0;
+        for (self.raf_entries.items) |e| {
+            if (!e.cancelled) {
+                self.raf_entries.items[write_idx] = e;
+                write_idx += 1;
+            }
+        }
+        self.raf_entries.items.len = write_idx;
     }
 };

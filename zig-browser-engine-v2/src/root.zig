@@ -42,3 +42,24 @@ pub const SubmissionRecord = engine.SubmissionRecord;
 pub const DomSummary = engine.DomSummary;
 pub const BrowserEngine = engine.BrowserEngine;
 pub const serializeDomForRender = engine.serializeDomForRender;
+
+pub const storage_bindings = @import("storage_bindings.zig");
+pub const streaming = @import("streaming.zig");
+
+pub const AnimationFrameEntry = timers.AnimationFrameEntry;
+pub const SseError = streaming.SseError;
+pub const SseEvent = streaming.SseEvent;
+pub const SseLimits = streaming.SseLimits;
+pub const SseParser = streaming.SseParser;
+pub const WsError = streaming.WsError;
+pub const WsOpcode = streaming.WsOpcode;
+pub const WsReadyState = streaming.WsReadyState;
+pub const WsFrame = streaming.WsFrame;
+pub const DecodedWsFrame = streaming.DecodedWsFrame;
+pub const WsSentRecord = streaming.WsSentRecord;
+pub const EventSourceRouteSpec = streaming.EventSourceRouteSpec;
+pub const WebSocketRouteSpec = streaming.WebSocketRouteSpec;
+pub const computeWebSocketAccept = streaming.computeWebSocketAccept;
+pub const verifyWebSocketAccept = streaming.verifyWebSocketAccept;
+pub const encodeWsFrameAlloc = streaming.encodeWsFrameAlloc;
+pub const decodeWsFrameAlloc = streaming.decodeWsFrameAlloc;

@@ -165,6 +165,14 @@ pub const TraceLog = struct {
     }
 };
 
+pub const max_remote_objects: usize = 256;
+
+pub const RemoteObjectEntry = struct {
+    in_use: bool = false,
+    id: u64 = 0,
+    val: js_v2.Value = .undefined,
+};
+
 pub const NetworkHeader = struct {
     name: []const u8,
     value: []const u8,
@@ -186,6 +194,8 @@ pub const DevToolsBridge = struct {
     next_request_id: u64 = 1,
     ssrf_blocks: u64 = 0,
     csp_blocks: u64 = 0,
+    remote_objects: [max_remote_objects]RemoteObjectEntry = @splat(.{}),
+    next_remote_object_id: u64 = 1,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -206,6 +216,46 @@ pub const DevToolsBridge = struct {
         self.events.deinit();
         self.trace.deinit();
         if (self.completed_trace) |*ct| ct.deinit();
+    }
+
+    pub fn clearRemoteObjects(self: *DevToolsBridge) void {
+        for (&self.remote_objects) |*e| e.* = .{};
+    }
+
+    pub fn registerRemoteObject(self: *DevToolsBridge, val: js_v2.Value) ?u64 {
+        for (&self.remote_objects) |*e| {
+            if (!e.in_use) {
+                const id = self.next_remote_object_id;
+                self.next_remote_object_id += 1;
+                e.* = .{ .in_use = true, .id = id, .val = val };
+                return id;
+            }
+        }
+        // Evict oldest slot (index 0) deterministically if registry is full.
+        const id = self.next_remote_object_id;
+        self.next_remote_object_id += 1;
+        self.remote_objects[0] = .{ .in_use = true, .id = id, .val = val };
+        return id;
+    }
+
+    pub fn lookupRemoteObject(self: *const DevToolsBridge, object_id: []const u8) ?js_v2.Value {
+        if (!std.mem.startsWith(u8, object_id, "obj-")) return null;
+        const parsed = std.fmt.parseInt(u64, object_id[4..], 10) catch return null;
+        for (self.remote_objects) |e| {
+            if (e.in_use and e.id == parsed) return e.val;
+        }
+        return null;
+    }
+
+    pub fn releaseRemoteObject(self: *DevToolsBridge, object_id: []const u8) void {
+        if (!std.mem.startsWith(u8, object_id, "obj-")) return;
+        const parsed = std.fmt.parseInt(u64, object_id[4..], 10) catch return;
+        for (&self.remote_objects) |*e| {
+            if (e.in_use and e.id == parsed) {
+                e.* = .{};
+                return;
+            }
+        }
     }
 
     pub fn clearCompletedTrace(self: *DevToolsBridge) void {
@@ -492,6 +542,9 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
     if (std.mem.eql(u8, method, "DOM.getBoxModel")) {
         return handleDomGetBoxModel(engine, allocator, req_id, params);
     }
+    if (std.mem.eql(u8, method, "DOM.resolveNode")) {
+        return handleDomResolveNode(engine, allocator, req_id, params);
+    }
 
     // Runtime domain
     if (std.mem.eql(u8, method, "Runtime.enable")) {
@@ -500,6 +553,15 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
     }
     if (std.mem.eql(u8, method, "Runtime.evaluate")) {
         return handleRuntimeEvaluate(engine, allocator, req_id, params);
+    }
+    if (std.mem.eql(u8, method, "Runtime.callFunctionOn")) {
+        return handleRuntimeCallFunctionOn(engine, allocator, req_id, params);
+    }
+    if (std.mem.eql(u8, method, "Runtime.releaseObject")) {
+        if (json_rpc.getStringParam(params, "objectId")) |oid| {
+            st.devtools.releaseRemoteObject(oid);
+        }
+        return json_rpc.formatResponse(allocator, req_id, "{}");
     }
 
     // Accessibility domain
@@ -991,29 +1053,54 @@ fn writeQuad(w: *json_rpc.JsonWriter, r: layout_v2.Rect) !void {
     try w.byte(']');
 }
 
-fn handleRuntimeEvaluate(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
-    const expr = json_rpc.getStringParam(params, "expression") orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing expression");
-    };
+fn writeJsValueAsJson(w: *json_rpc.JsonWriter, val: js_v2.Value, depth: usize) !void {
+    if (depth > 8) {
+        try w.raw("null");
+        return;
+    }
+    switch (val) {
+        .undefined, .null_val => try w.raw("null"),
+        .bool_val => |b| try w.boolean(b),
+        .number => |n| {
+            if (std.math.isFinite(n)) {
+                try w.float(n);
+            } else {
+                try w.raw("null");
+            }
+        },
+        .string => |s| try w.string(s.bytes),
+        .array => |arr| {
+            try w.byte('[');
+            for (arr.items.items, 0..) |item, idx| {
+                if (idx > 0) try w.byte(',');
+                try writeJsValueAsJson(w, item, depth + 1);
+            }
+            try w.byte(']');
+        },
+        .object => |obj| {
+            try w.byte('{');
+            var first = true;
+            for (obj.props.items) |prop| {
+                if (std.mem.startsWith(u8, prop.key, "__zbe")) continue;
+                if (prop.val == .undefined or prop.val == .function or prop.val == .native_fn) continue;
+                if (!first) try w.byte(',');
+                first = false;
+                try w.string(prop.key);
+                try w.byte(':');
+                try writeJsValueAsJson(w, prop.val, depth + 1);
+            }
+            try w.byte('}');
+        },
+        else => try w.raw("null"),
+    }
+}
 
-    const val = engine.evalJs(expr) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        var w = json_rpc.JsonWriter.init(allocator);
-        defer w.deinit();
-        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
-        try w.string(@errorName(err));
-        try w.raw("}}");
-        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-    };
-
-    var w = json_rpc.JsonWriter.init(allocator);
-    defer w.deinit();
-    try w.raw("{\"result\":");
+fn writeRemoteObject(
+    st: anytype,
+    w: *json_rpc.JsonWriter,
+    val: js_v2.Value,
+    return_by_value: bool,
+) !void {
     switch (val) {
         .undefined => try w.raw("{\"type\":\"undefined\"}"),
         .null_val => try w.raw("{\"type\":\"object\",\"subtype\":\"null\",\"value\":null}"),
@@ -1032,11 +1119,228 @@ fn handleRuntimeEvaluate(
             try w.string(s.bytes);
             try w.byte('}');
         },
-        .array => try w.raw("{\"type\":\"object\",\"subtype\":\"array\",\"description\":\"Array\"}"),
-        .function, .native_fn => try w.raw("{\"type\":\"function\",\"description\":\"Function\"}"),
+        .array => {
+            try w.raw("{\"type\":\"object\",\"subtype\":\"array\",\"description\":\"Array\"");
+            if (return_by_value) {
+                try w.raw(",\"value\":");
+                try writeJsValueAsJson(w, val, 0);
+            } else if (st.devtools.registerRemoteObject(val)) |oid| {
+                try w.raw(",\"objectId\":\"obj-");
+                try w.int(oid);
+                try w.byte('"');
+            }
+            try w.byte('}');
+        },
+        .function, .native_fn => {
+            try w.raw("{\"type\":\"function\",\"description\":\"Function\"");
+            if (!return_by_value) {
+                if (st.devtools.registerRemoteObject(val)) |oid| {
+                    try w.raw(",\"objectId\":\"obj-");
+                    try w.int(oid);
+                    try w.byte('"');
+                }
+            }
+            try w.byte('}');
+        },
         .err => try w.raw("{\"type\":\"object\",\"subtype\":\"error\",\"description\":\"Error\"}"),
-        else => try w.raw("{\"type\":\"object\",\"description\":\"Object\"}"),
+        else => {
+            try w.raw("{\"type\":\"object\",\"description\":\"Object\"");
+            if (return_by_value) {
+                try w.raw(",\"value\":");
+                try writeJsValueAsJson(w, val, 0);
+            } else if (st.devtools.registerRemoteObject(val)) |oid| {
+                try w.raw(",\"objectId\":\"obj-");
+                try w.int(oid);
+                try w.byte('"');
+            }
+            try w.byte('}');
+        },
     }
+}
+
+fn jsonValueToJsValue(vm: *js_v2.vm.Vm, jv: std.json.Value, depth: usize) !js_v2.Value {
+    if (depth > 8) return .null_val;
+    return switch (jv) {
+        .null => .null_val,
+        .bool => |b| .{ .bool_val = b },
+        .integer => |i| .{ .number = @floatFromInt(i) },
+        .float => |f| .{ .number = f },
+        .number_string => |ns| .{ .number = std.fmt.parseFloat(f64, ns) catch 0 },
+        .string => |s| .{ .string = try vm.heap.newString(s) },
+        .array => |arr| blk: {
+            const js_arr = try vm.heap.newArray();
+            const ha = vm.heap.alloc();
+            for (arr.items) |it| {
+                try js_arr.items.append(ha, try jsonValueToJsValue(vm, it, depth + 1));
+            }
+            break :blk .{ .array = js_arr };
+        },
+        .object => |obj| blk: {
+            const js_obj = try vm.heap.newObject(vm.object_proto);
+            const ha = vm.heap.alloc();
+            var it = obj.iterator();
+            while (it.next()) |kv| {
+                try js_obj.set(ha, kv.key_ptr.*, try jsonValueToJsValue(vm, kv.value_ptr.*, depth + 1));
+            }
+            break :blk .{ .object = js_obj };
+        },
+    };
+}
+
+fn handleDomResolveNode(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const st = engine.state;
+    const nid_i = json_rpc.getIntParam(params, "nodeId") orelse {
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
+    };
+    const nid = std.math.cast(NodeId, nid_i) orelse {
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
+    };
+    if (st.dom.get(nid) == null) {
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown nodeId");
+    }
+    const wrapped = try st.bridge.wrapNode(nid);
+    var w = json_rpc.JsonWriter.init(allocator);
+    defer w.deinit();
+    try w.raw("{\"object\":");
+    try writeRemoteObject(st, &w, wrapped, false);
+    try w.byte('}');
+    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+}
+
+fn handleRuntimeEvaluate(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const st = engine.state;
+    const expr = json_rpc.getStringParam(params, "expression") orelse {
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing expression");
+    };
+    const return_by_value = json_rpc.getBoolParam(params, "returnByValue") orelse false;
+
+    const val = engine.evalJs(expr) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        var w = json_rpc.JsonWriter.init(allocator);
+        defer w.deinit();
+        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
+        try w.string(@errorName(err));
+        try w.raw("}}");
+        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+    };
+
+    var w = json_rpc.JsonWriter.init(allocator);
+    defer w.deinit();
+    try w.raw("{\"result\":");
+    try writeRemoteObject(st, &w, val, return_by_value);
+    try w.byte('}');
+    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+}
+
+fn handleRuntimeCallFunctionOn(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const st = engine.state;
+    const fn_decl = json_rpc.getStringParam(params, "functionDeclaration") orelse {
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing functionDeclaration");
+    };
+    const return_by_value = json_rpc.getBoolParam(params, "returnByValue") orelse false;
+
+    var this_val: js_v2.Value = if (st.bridge.window_obj) |wo| .{ .object = wo } else .undefined;
+    if (json_rpc.getStringParam(params, "objectId")) |oid| {
+        this_val = st.devtools.lookupRemoteObject(oid) orelse {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown objectId");
+        };
+    }
+
+    const vm = &st.js.inner;
+    var js_args: std.ArrayList(js_v2.Value) = .empty;
+    defer js_args.deinit(allocator);
+
+    if (params) |p| {
+        if (p.get("arguments")) |av| {
+            if (av == .array) {
+                for (av.array.items) |arg_item| {
+                    if (arg_item != .object) {
+                        try js_args.append(allocator, .undefined);
+                        continue;
+                    }
+                    if (arg_item.object.get("objectId")) |oid_v| {
+                        if (oid_v == .string) {
+                            const resolved = st.devtools.lookupRemoteObject(oid_v.string) orelse {
+                                return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown argument objectId");
+                            };
+                            try js_args.append(allocator, resolved);
+                            continue;
+                        }
+                    }
+                    if (arg_item.object.get("value")) |vv| {
+                        try js_args.append(allocator, try jsonValueToJsValue(vm, vv, 0));
+                        continue;
+                    }
+                    if (arg_item.object.get("unserializableValue")) |uv| {
+                        if (uv == .string) {
+                            if (std.mem.eql(u8, uv.string, "NaN")) {
+                                try js_args.append(allocator, .{ .number = std.math.nan(f64) });
+                            } else if (std.mem.eql(u8, uv.string, "Infinity")) {
+                                try js_args.append(allocator, .{ .number = std.math.inf(f64) });
+                            } else if (std.mem.eql(u8, uv.string, "-Infinity")) {
+                                try js_args.append(allocator, .{ .number = -std.math.inf(f64) });
+                            } else {
+                                try js_args.append(allocator, .undefined);
+                            }
+                            continue;
+                        }
+                    }
+                    try js_args.append(allocator, .undefined);
+                }
+            }
+        }
+    }
+
+    // Wrap functionDeclaration in parentheses so JS parses function expressions cleanly.
+    const wrapped_src = try std.fmt.allocPrint(allocator, "({s})", .{fn_decl});
+    defer allocator.free(wrapped_src);
+
+    try st.bridge.syncWrappersToDom();
+    st.js.resetInstructionCount();
+    const fn_val = st.js.eval(wrapped_src) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        var w = json_rpc.JsonWriter.init(allocator);
+        defer w.deinit();
+        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
+        try w.string(@errorName(err));
+        try w.raw("}}");
+        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+    };
+
+    st.js.resetInstructionCount();
+    const res_val = vm.callValue(fn_val, this_val, js_args.items) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        var w = json_rpc.JsonWriter.init(allocator);
+        defer w.deinit();
+        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
+        try w.string(@errorName(err));
+        try w.raw("}}");
+        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+    };
+    st.js.drainMicrotasks() catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+    };
+    try st.bridge.syncWrappersToDom();
+
+    var w = json_rpc.JsonWriter.init(allocator);
+    defer w.deinit();
+    try w.raw("{\"result\":");
+    try writeRemoteObject(st, &w, res_val, return_by_value);
     try w.byte('}');
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }

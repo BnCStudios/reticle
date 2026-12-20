@@ -1838,3 +1838,7 @@ test "OOM sweep: FailingAllocator across fetch, AbortController, FormData, histo
 
     try std.testing.checkAllAllocationFailures(std.testing.allocator, scenario, .{});
 }
+
+test {
+    _ = @import("tests_track_az.zig");
+}
