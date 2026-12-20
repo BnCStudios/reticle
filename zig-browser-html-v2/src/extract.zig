@@ -100,7 +100,7 @@ fn containsTokenIgnoreCase(haystack: []const u8, needle: []const u8) bool {
 
 fn a11yRoleForElement(doc: *const tree.Document, id: tree.NodeId) ?[]const u8 {
     const node = doc.get(id);
-    if (node.kind != .element) return null;
+    if (node.kind != .element or node.namespace != .html) return null;
     if (doc.getAttr(id, "role")) |explicit| {
         if (explicit.len > 0) return explicit;
     }
@@ -155,9 +155,14 @@ const Extractor = struct {
     fn walk(self: *Extractor, id: tree.NodeId, a11y_depth: u32) !void {
         if (id == tree.none) return;
         const node = self.doc.get(id);
+        if (node.kind == .document_fragment) return;
+        if (node.kind == .element and node.namespace == .html and std.mem.eql(u8, node.tag, "template")) {
+            return;
+        }
+
         var next_a11y_depth = a11y_depth;
 
-        if (node.kind == .element) {
+        if (node.kind == .element and node.namespace == .html) {
             const tag = node.tag;
 
             if (std.mem.eql(u8, tag, "base") and self.base_href == null) {
@@ -342,9 +347,11 @@ const Extractor = struct {
         var child = self.doc.get(id).first_child;
         while (child != tree.none) {
             const cn = self.doc.get(child);
-            if (cn.kind == .element) {
+            if (cn.kind == .element and cn.namespace == .html) {
                 const tag = cn.tag;
-                if (std.mem.eql(u8, tag, "input") or
+                if (std.mem.eql(u8, tag, "template")) {
+                    // Inert template content is not part of the form.
+                } else if (std.mem.eql(u8, tag, "input") or
                     std.mem.eql(u8, tag, "button") or
                     std.mem.eql(u8, tag, "select") or
                     std.mem.eql(u8, tag, "textarea"))
@@ -387,8 +394,10 @@ const Extractor = struct {
         var child = self.doc.get(id).first_child;
         while (child != tree.none) {
             const cn = self.doc.get(child);
-            if (cn.kind == .element) {
-                if (std.mem.eql(u8, cn.tag, "option")) {
+            if (cn.kind == .element and cn.namespace == .html) {
+                if (std.mem.eql(u8, cn.tag, "template")) {
+                    // Skip inert template content.
+                } else if (std.mem.eql(u8, cn.tag, "option")) {
                     const txt = if (self.doc.getAttr(child, "value")) |v|
                         try self.alloc.dupe(u8, v)
                     else

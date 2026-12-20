@@ -349,3 +349,408 @@ fn oomParseAndExtract(alloc: std.mem.Allocator) !void {
 test "FailingAllocator OOM sweep (0 panics, 0 leaks)" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, oomParseAndExtract, .{});
 }
+
+fn serializeSubtree(
+    doc: *const html.Document,
+    id: html.tree.NodeId,
+    alloc: std.mem.Allocator,
+    out: *std.ArrayListUnmanaged(u8),
+) !void {
+    const n = doc.get(id);
+    switch (n.kind) {
+        .text => try out.appendSlice(alloc, n.text),
+        .element => {
+            try out.append(alloc, '<');
+            if (n.namespace == .svg) try out.appendSlice(alloc, "svg:");
+            if (n.namespace == .mathml) try out.appendSlice(alloc, "math:");
+            try out.appendSlice(alloc, n.tag);
+            try out.append(alloc, '>');
+            var ch = n.first_child;
+            while (ch != html.tree.none) {
+                try serializeSubtree(doc, ch, alloc, out);
+                ch = doc.get(ch).next_sibling;
+            }
+            try out.appendSlice(alloc, "</");
+            try out.appendSlice(alloc, n.tag);
+            try out.append(alloc, '>');
+        },
+        .document_fragment => {
+            var ch = n.first_child;
+            while (ch != html.tree.none) {
+                try serializeSubtree(doc, ch, alloc, out);
+                ch = doc.get(ch).next_sibling;
+            }
+        },
+        else => {},
+    }
+}
+
+fn serializeBody(doc: *const html.Document, alloc: std.mem.Allocator) ![]u8 {
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer out.deinit(alloc);
+    var ch = doc.get(doc.body_id).first_child;
+    while (ch != html.tree.none) {
+        try serializeSubtree(doc, ch, alloc, &out);
+        ch = doc.get(ch).next_sibling;
+    }
+    return try out.toOwnedSlice(alloc);
+}
+
+test "adoption agency: misnested formatting, block splitting, nested <a>, reconstruction, Noah's Ark" {
+    const alloc = std.testing.allocator;
+
+    // 1. Classic misnested formatting: <b><i>1</b>2</i>
+    {
+        var doc = try html.parse(alloc, "<b><i>1</b>2</i>", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings("<b><i>1</i></b><i>2</i>", s);
+    }
+
+    // 2. Block split across formatting tag: <b><p>1</b>2</p>
+    {
+        var doc = try html.parse(alloc, "<b><p>1</b>2</p>", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings("<b></b><p><b>1</b>2</p>", s);
+    }
+
+    // 3. Anchor split across div: <a>1<div>2</a>3</div>
+    {
+        var doc = try html.parse(alloc, "<a>1<div>2</a>3</div>", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings("<a>1</a><div><a>2</a>3</div>", s);
+    }
+
+    // 4. Nested <a> triggers AAA to close outer <a>
+    {
+        var doc = try html.parse(alloc, "<a>1<a>2</a>3</a>", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings("<a>1</a><a>2</a>3", s);
+    }
+
+    // 5. Active formatting reconstruction after block close: <div><b>1</div>2
+    {
+        var doc = try html.parse(alloc, "<div><b>1</div>2", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings("<div><b>1</b></div><b>2</b>", s);
+    }
+
+    // 6. Noah's Ark 3-duplicate limit prevents exponential formatting clone blowup.
+    {
+        var doc = try html.parse(
+            alloc,
+            "<p><b class=\"k\"><b class=\"k\"><b class=\"k\"><b class=\"k\"><b class=\"k\">1</p><p>2</p>",
+            .{},
+        );
+        defer doc.deinit();
+        var p_seen: usize = 0;
+        var second_p: html.tree.NodeId = html.tree.none;
+        for (doc.nodes.items, 0..) |n, idx| {
+            if (n.kind == .element and std.mem.eql(u8, n.tag, "p")) {
+                p_seen += 1;
+                if (p_seen == 2) second_p = @intCast(idx);
+            }
+        }
+        try std.testing.expect(second_p != html.tree.none);
+        var b_depth: usize = 0;
+        var cur = doc.get(second_p).first_child;
+        while (cur != html.tree.none and doc.isElement(cur, "b")) {
+            b_depth += 1;
+            cur = doc.get(cur).first_child;
+        }
+        try std.testing.expectEqual(@as(usize, 3), b_depth);
+    }
+
+    // 7. Bounded AAA outer/inner loops on deeply misnested formatting tags.
+    {
+        var doc = try html.parse(
+            alloc,
+            "<b><i><u><s><em><strong><code><small><div>1</b></i></u></s></em></strong></code></small></div>",
+            .{},
+        );
+        defer doc.deinit();
+        const txt = try doc.textContent(doc.body_id, alloc);
+        defer alloc.free(txt);
+        try std.testing.expectEqualStrings("1", txt);
+    }
+}
+
+test "tables: full insertion modes, implicit wrappers, foster parenting, hidden input, cell markers" {
+    const alloc = std.testing.allocator;
+
+    // 1. Full table structure: caption, implicit colgroup for <col>, thead/tbody, implicit tr/td closing.
+    {
+        const tbl =
+            "<table><caption>Cap</caption><col><thead><tr><th>H1<th>H2<tbody><tr><td>A<td>B<tr><td>C</table>";
+        var doc = try html.parse(alloc, tbl, .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings(
+            "<table><caption>Cap</caption><colgroup><col></col></colgroup><thead><tr><th>H1</th><th>H2</th></tr></thead><tbody><tr><td>A</td><td>B</td></tr><tr><td>C</td></tr></tbody></table>",
+            s,
+        );
+    }
+
+    // 2. Foster parenting of text and elements before <table>.
+    {
+        var doc = try html.parse(alloc, "<table>hello<b>world</b><tr><td>1</td></tr></table>", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings(
+            "hello<b>world</b><table><tbody><tr><td>1</td></tr></tbody></table>",
+            s,
+        );
+    }
+
+    // 3. <input type="hidden"> stays inside <table> while <input type="text"> is foster-parented.
+    {
+        var doc = try html.parse(
+            alloc,
+            "<table><input type=\"hidden\" name=\"h\"><input type=\"text\" name=\"t\"><tr><td>ok</td></tr></table>",
+            .{},
+        );
+        defer doc.deinit();
+        const table_id = doc.findFirst("table").?;
+        const before_table = doc.get(table_id).prev_sibling;
+        try std.testing.expect(doc.isElement(before_table, "input"));
+        try std.testing.expectEqualStrings("text", doc.getAttr(before_table, "type").?);
+
+        const inside_table = doc.get(table_id).first_child;
+        try std.testing.expect(doc.isElement(inside_table, "input"));
+        try std.testing.expectEqualStrings("hidden", doc.getAttr(inside_table, "type").?);
+    }
+
+    // 4. Formatting markers on <td> prevent formatting from leaking into next cell.
+    {
+        var doc = try html.parse(alloc, "<table><tr><td><b>one<td>two</table>", .{});
+        defer doc.deinit();
+        const s = try serializeBody(&doc, alloc);
+        defer alloc.free(s);
+        try std.testing.expectEqualStrings(
+            "<table><tbody><tr><td><b>one</b></td><td>two</td></tr></tbody></table>",
+            s,
+        );
+    }
+}
+
+test "template: inert DocumentFragment ownership, table parts, nesting, and extractor isolation" {
+    const alloc = std.testing.allocator;
+
+    // 1. Table rows directly inside <template> without implicit <tbody>/<table>.
+    {
+        var doc = try html.parse(alloc, "<template><tr><td>A</td><td>B</td></tr></template>", .{});
+        defer doc.deinit();
+        const tmpl_id = doc.findFirst("template").?;
+        try std.testing.expectEqual(html.tree.none, doc.get(tmpl_id).first_child);
+        const frag_id = doc.templateContent(tmpl_id).?;
+        try std.testing.expectEqual(html.tree.NodeKind.document_fragment, doc.get(frag_id).kind);
+
+        var out: std.ArrayListUnmanaged(u8) = .empty;
+        defer out.deinit(alloc);
+        try serializeSubtree(&doc, frag_id, alloc, &out);
+        try std.testing.expectEqualStrings("<tr><td>A</td><td>B</td></tr>", out.items);
+    }
+
+    // 2. Direct <td> and <col> inside <template>.
+    {
+        var doc = try html.parse(alloc, "<template><td>cell</td></template><template><col></template>", .{});
+        defer doc.deinit();
+        var count: usize = 0;
+        for (doc.nodes.items, 0..) |n, idx| {
+            if (n.kind == .element and std.mem.eql(u8, n.tag, "template")) {
+                const frag = doc.templateContent(@intCast(idx)).?;
+                var out: std.ArrayListUnmanaged(u8) = .empty;
+                defer out.deinit(alloc);
+                try serializeSubtree(&doc, frag, alloc, &out);
+                if (count == 0) {
+                    try std.testing.expectEqualStrings("<td>cell</td>", out.items);
+                } else {
+                    try std.testing.expectEqualStrings("<col></col>", out.items);
+                }
+                count += 1;
+            }
+        }
+        try std.testing.expectEqual(@as(usize, 2), count);
+    }
+
+    // 3. Nested <template> and extractor isolation.
+    {
+        const input =
+            "<title>Real Title</title>" ++
+            "<template><title>Fake</title><script>evil()</script><a href=\"/hidden\">H</a>" ++
+            "<div><template><span>inner</span></template>after</div></template>" ++
+            "<a href=\"/real\">R</a>";
+        var res = try html.parseAndExtract(alloc, input, .{});
+        defer res.deinit();
+
+        try std.testing.expectEqualStrings("Real Title", res.page.title.?);
+        try std.testing.expectEqual(@as(usize, 0), res.page.scripts.len);
+        try std.testing.expectEqual(@as(usize, 1), res.page.links.len);
+        try std.testing.expectEqualStrings("/real", res.page.links[0].href);
+
+        const outer_tmpl = res.doc.findFirst("template").?;
+        const outer_frag = res.doc.templateContent(outer_tmpl).?;
+        var inner_tmpl: html.tree.NodeId = html.tree.none;
+        for (res.doc.nodes.items, 0..) |n, idx| {
+            const nid: html.tree.NodeId = @intCast(idx);
+            if (nid != outer_tmpl and n.kind == .element and std.mem.eql(u8, n.tag, "template")) {
+                inner_tmpl = nid;
+            }
+        }
+        try std.testing.expect(inner_tmpl != html.tree.none);
+        try std.testing.expect(outer_frag != html.tree.none);
+        const inner_frag = res.doc.templateContent(inner_tmpl).?;
+        const inner_txt = try res.doc.textContent(inner_frag, alloc);
+        defer alloc.free(inner_txt);
+        try std.testing.expectEqualStrings("inner", inner_txt);
+    }
+}
+
+test "foreign content: SVG & MathML namespaces, case adjustments, integration points, and HTML breakout" {
+    const alloc = std.testing.allocator;
+
+    // 1. SVG tag & attribute case adjustment, foreignObject HTML integration point, and <svg><title> isolation.
+    {
+        const input =
+            "<title>Page Title</title>" ++
+            "<svg viewbox=\"0 0 100 100\" preserveaspectratio=\"xMidYMid\">" ++
+            "<title>SVG Icon</title>" ++
+            "<lineargradient><stop/></lineargradient>" ++
+            "<fegaussianblur stddeviation=\"2\"/>" ++
+            "<foreignobject><div><p>Inside</p></div></foreignobject>" ++
+            "</svg>";
+        var res = try html.parseAndExtract(alloc, input, .{});
+        defer res.deinit();
+
+        try std.testing.expectEqualStrings("Page Title", res.page.title.?);
+
+        const svg_id = res.doc.findFirst("svg").?;
+        try std.testing.expectEqual(html.Namespace.svg, res.doc.get(svg_id).namespace);
+        try std.testing.expectEqualStrings("0 0 100 100", res.doc.getAttr(svg_id, "viewBox").?);
+        try std.testing.expectEqualStrings("xMidYMid", res.doc.getAttr(svg_id, "preserveAspectRatio").?);
+
+        const lg_id = res.doc.findFirst("linearGradient").?;
+        try std.testing.expectEqual(html.Namespace.svg, res.doc.get(lg_id).namespace);
+
+        const blur_id = res.doc.findFirst("feGaussianBlur").?;
+        try std.testing.expectEqualStrings("2", res.doc.getAttr(blur_id, "stdDeviation").?);
+
+        const fo_id = res.doc.findFirst("foreignObject").?;
+        try std.testing.expectEqual(html.Namespace.svg, res.doc.get(fo_id).namespace);
+        const div_id = res.doc.findFirst("div").?;
+        try std.testing.expectEqual(html.Namespace.html, res.doc.get(div_id).namespace);
+        try std.testing.expectEqual(fo_id, res.doc.get(div_id).parent);
+    }
+
+    // 2. MathML namespace, definitionURL adjustment, text integration point (<mtext>), and annotation-xml.
+    {
+        const input =
+            "<math><mi>x</mi><mo>=</mo><mn>1</mn>" ++
+            "<mtext><b>bold</b></mtext>" ++
+            "<annotation-xml encoding=\"text/html\"><p>html-in-math</p></annotation-xml>" ++
+            "<csymbol definitionurl=\"http://example.org\">f</csymbol></math>";
+        var doc = try html.parse(alloc, input, .{});
+        defer doc.deinit();
+
+        const math_id = doc.findFirst("math").?;
+        try std.testing.expectEqual(html.Namespace.mathml, doc.get(math_id).namespace);
+
+        const b_id = doc.findFirst("b").?;
+        try std.testing.expectEqual(html.Namespace.html, doc.get(b_id).namespace);
+
+        const p_id = doc.findFirst("p").?;
+        try std.testing.expectEqual(html.Namespace.html, doc.get(p_id).namespace);
+
+        const csym_id = doc.findFirst("csymbol").?;
+        try std.testing.expectEqual(html.Namespace.mathml, doc.get(csym_id).namespace);
+        try std.testing.expectEqualStrings("http://example.org", doc.getAttr(csym_id, "definitionURL").?);
+    }
+
+    // 3. HTML breakout from SVG (<p> and <font color="red"> break out; plain <font> stays in SVG).
+    {
+        var doc = try html.parse(alloc, "<svg><g><font>svgfont</font><p>escaped</p></g></svg>", .{});
+        defer doc.deinit();
+        const svg_id = doc.findFirst("svg").?;
+        const font_id = doc.findFirst("font").?;
+        const p_id = doc.findFirst("p").?;
+        try std.testing.expectEqual(html.Namespace.svg, doc.get(font_id).namespace);
+        try std.testing.expectEqual(html.Namespace.html, doc.get(p_id).namespace);
+        try std.testing.expectEqual(doc.body_id, doc.get(p_id).parent);
+        try std.testing.expectEqual(p_id, doc.get(svg_id).next_sibling);
+    }
+    {
+        var doc = try html.parse(alloc, "<svg><font color=\"red\">out</font></svg>", .{});
+        defer doc.deinit();
+        const font_id = doc.findFirst("font").?;
+        try std.testing.expectEqual(html.Namespace.html, doc.get(font_id).namespace);
+        try std.testing.expectEqual(doc.body_id, doc.get(font_id).parent);
+    }
+}
+
+test "entities: expanded WHATWG named, multi-codepoint, adjacent surrogates, and overflow" {
+    const alloc = std.testing.allocator;
+
+    const multi = try html.entities.decodeAlloc(
+        alloc,
+        "&fjlig; &NotEqualTilde; &ThickSpace; &nvlt; &nvgt; &bne;",
+        false,
+        1024,
+    );
+    defer alloc.free(multi);
+    try std.testing.expectEqualStrings(
+        "fj \u{2242}\u{0338} \u{205F}\u{200A} <\u{20D2} >\u{20D2} =\u{20E5}",
+        multi,
+    );
+
+    const expanded = try html.entities.decodeAlloc(
+        alloc,
+        "&implies; &iff; &mapsto; &checkmark; &frac13; &Copf; &hbar;",
+        false,
+        1024,
+    );
+    defer alloc.free(expanded);
+    try std.testing.expectEqualStrings(
+        "\u{21D2} \u{21D4} \u{21A6} \u{2713} \u{2153} \u{2102} \u{210F}",
+        expanded,
+    );
+
+    const surrogates = try html.entities.decodeAlloc(
+        alloc,
+        "&#xD83D;&#xDE00; &#55296;&#57343; &#999999999999999999999; &#xFFFFFFFFFFFFFFFF;",
+        false,
+        1024,
+    );
+    defer alloc.free(surrogates);
+    try std.testing.expectEqualStrings(
+        "\u{FFFD}\u{FFFD} \u{FFFD}\u{FFFD} \u{FFFD} \u{FFFD}",
+        surrogates,
+    );
+}
+
+fn oomFullHtml5Features(alloc: std.mem.Allocator) !void {
+    const sample =
+        "<!doctype html><html><head><title>Full &fjlig; &implies;</title></head><body>" ++
+        "<b><i>1</b>2</i><b><p>a</b>b</p>" ++
+        "<table>foster<b>x</b><caption>C</caption><col><tr><td>1<td>2</table>" ++
+        "<template><tr><td>t</td></tr><template><span>n</span></template></template>" ++
+        "<svg viewbox=\"0 0 10 10\"><lineargradient/><foreignobject><div>h</div></foreignobject><p>br</p></svg>" ++
+        "<math><mtext><b>m</b></mtext><csymbol definitionurl=\"u\">f</csymbol></math>" ++
+        "</body></html>";
+    var res = try html.parseAndExtract(alloc, sample, .{});
+    res.deinit();
+}
+
+test "FailingAllocator OOM sweep: AAA, tables, foster parenting, templates, foreign content" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, oomFullHtml5Features, .{});
+}
