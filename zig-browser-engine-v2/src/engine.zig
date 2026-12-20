@@ -14,6 +14,8 @@ const timers_mod = @import("timers.zig");
 const bridge_mod = @import("bridge.zig");
 const security_mod = @import("security.zig");
 const devtools_mod = @import("devtools.zig");
+const forms_mod = @import("forms.zig");
+const fetch_mod = @import("fetch.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -80,10 +82,12 @@ pub const SubmissionRecord = struct {
     method: dom_runtime_v2.forms.FormMethod,
     url: []u8,
     body: []u8,
+    content_type: ?[]u8 = null,
 
     pub fn deinit(self: *SubmissionRecord, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         allocator.free(self.body);
+        if (self.content_type) |ct| allocator.free(ct);
     }
 };
 
@@ -104,11 +108,14 @@ const HistorySnapshot = struct {
     url: []u8,
     html: []u8,
     csp_header: ?[]u8 = null,
+    doc_id: u64 = 0,
+    state_json: ?[]u8 = null,
 
     fn deinit(self: *HistorySnapshot, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
         allocator.free(self.html);
         if (self.csp_header) |c| allocator.free(c);
+        if (self.state_json) |sj| allocator.free(sj);
     }
 };
 
@@ -142,7 +149,11 @@ pub const EngineState = struct {
     csp: ?storage_v2.CspPolicy = null,
     epoch_s: i64,
     devtools: devtools_mod.DevToolsBridge,
+    fetch: fetch_mod.FetchState,
     bridge: bridge_mod.Bridge,
+    next_doc_id: u64 = 1,
+    current_doc_id: u64 = 0,
+    has_loaded_document: bool = false,
     cached_page: ?render_v2.PageContext = null,
     rendered_generation: u64 = 0,
     last_csp_audit_generation: u64 = 0,
@@ -156,6 +167,9 @@ pub const EngineState = struct {
     routes: std.ArrayList(RouteEntry) = .empty,
     last_submission: ?SubmissionRecord = null,
     last_navigated_href: ?[]u8 = null,
+    pending_nav_url: ?[]u8 = null,
+    pending_nav_replace: bool = false,
+    pending_nav_reload: bool = false,
     layout_rebuilds: u64 = 0,
 };
 
@@ -230,6 +244,7 @@ pub const BrowserEngine = struct {
             .current_origin = origin,
             .epoch_s = options.initial_epoch_s,
             .devtools = devtools,
+            .fetch = fetch_mod.FetchState.init(allocator),
             .bridge = undefined,
             .current_url = init_url,
         };
@@ -237,6 +252,7 @@ pub const BrowserEngine = struct {
         var bridge_ready = false;
         errdefer {
             if (bridge_ready) st.bridge.deinit();
+            st.fetch.deinit();
             st.devtools.deinit();
             st.current_origin.deinit(allocator);
             st.profile.deinit();
@@ -266,6 +282,31 @@ pub const BrowserEngine = struct {
         );
         bridge_ready = true;
 
+        st.bridge.host = .{
+            .ctx = st,
+            .history_push_state = hostHistoryPushState,
+            .history_go = hostHistoryGo,
+            .history_length = hostHistoryLength,
+            .history_state_json = hostHistoryStateJson,
+            .location_assign = hostLocationAssign,
+            .location_reload = hostLocationReload,
+            .submit_form = hostSubmitForm,
+        };
+        st.bridge.fetch_host = .{
+            .allocator = allocator,
+            .dom = &st.dom,
+            .js = &st.js,
+            .profile = &st.profile,
+            .current_origin = &st.current_origin,
+            .current_url = &st.current_url,
+            .epoch_s = &st.epoch_s,
+            .timers = &st.timers,
+            .devtools = &st.devtools,
+            .fetch_state = &st.fetch,
+            .ssrf_mode = &st.options.ssrf_mode,
+            .csp = &st.csp,
+        };
+
         try st.bridge.install();
         return .{ .state = st };
     }
@@ -275,6 +316,7 @@ pub const BrowserEngine = struct {
         const alloc = st.allocator;
         if (st.cached_page) |*p| p.deinit();
         st.bridge.deinit();
+        st.fetch.deinit();
         st.devtools.deinit();
         if (st.csp) |*c| c.deinit();
         st.current_origin.deinit(alloc);
@@ -291,6 +333,7 @@ pub const BrowserEngine = struct {
         st.routes.deinit(alloc);
         if (st.last_submission) |*sub| sub.deinit(alloc);
         if (st.last_navigated_href) |href| alloc.free(href);
+        if (st.pending_nav_url) |u| alloc.free(u);
         alloc.destroy(st);
         self.* = undefined;
     }
@@ -546,6 +589,18 @@ pub const BrowserEngine = struct {
         return self.addRouteWithHeaders(url, html, .{});
     }
 
+    pub fn addFetchRoute(self: *BrowserEngine, spec: fetch_mod.FetchRouteSpec) !void {
+        try self.state.fetch.addRoute(spec);
+    }
+
+    pub fn fetchLogs(self: *const BrowserEngine) []const fetch_mod.FetchLogEntry {
+        return self.state.fetch.logs.items;
+    }
+
+    pub fn clearFetchLogs(self: *BrowserEngine) void {
+        self.state.fetch.clearLogs();
+    }
+
     pub fn addRouteWithHeaders(
         self: *BrowserEngine,
         url: []const u8,
@@ -665,30 +720,51 @@ pub const BrowserEngine = struct {
             .url = u_snap,
             .html = h_snap,
             .csp_header = csp_snap,
+            .doc_id = st.current_doc_id,
+            .state_json = null,
         });
         st.history_index = st.history.items.len - 1;
+        try st.bridge.refreshHistoryObject();
+    }
+
+    pub fn go(self: *BrowserEngine, delta: i32) !bool {
+        const st = self.state;
+        const cur_idx = st.history_index orelse return false;
+        if (delta == 0) {
+            return self.reload();
+        }
+        const target_i: i64 = @as(i64, @intCast(cur_idx)) + @as(i64, delta);
+        if (target_i < 0 or target_i >= @as(i64, @intCast(st.history.items.len))) return false;
+        const next_idx: usize = @intCast(target_i);
+        const cur_doc_id = st.history.items[cur_idx].doc_id;
+        const target_snap = st.history.items[next_idx];
+
+        st.history_index = next_idx;
+
+        // Same-document history traversal (pushState / replaceState): update URL & state and fire popstate.
+        if (target_snap.doc_id != 0 and target_snap.doc_id == cur_doc_id) {
+            const new_url = try st.allocator.dupe(u8, target_snap.url);
+            st.allocator.free(st.current_url);
+            st.current_url = new_url;
+            try st.bridge.refreshLocationObject();
+            try st.bridge.refreshHistoryObject();
+            try st.bridge.dispatchWindowEvent("popstate", target_snap.state_json);
+            return true;
+        }
+
+        // Cross-document traversal: reload target document snapshot.
+        try self.loadDocumentInternal(target_snap.url, target_snap.html, target_snap.csp_header);
+        st.history.items[next_idx].doc_id = st.current_doc_id;
+        try st.bridge.refreshHistoryObject();
+        return true;
     }
 
     pub fn back(self: *BrowserEngine) !bool {
-        const st = self.state;
-        const idx = st.history_index orelse return false;
-        if (idx == 0) return false;
-        const next_idx = idx - 1;
-        st.history_index = next_idx;
-        const snap = st.history.items[next_idx];
-        try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
-        return true;
+        return self.go(-1);
     }
 
     pub fn forward(self: *BrowserEngine) !bool {
-        const st = self.state;
-        const idx = st.history_index orelse return false;
-        if (idx + 1 >= st.history.items.len) return false;
-        const next_idx = idx + 1;
-        st.history_index = next_idx;
-        const snap = st.history.items[next_idx];
-        try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
-        return true;
+        return self.go(1);
     }
 
     pub fn reload(self: *BrowserEngine) !bool {
@@ -738,12 +814,21 @@ pub const BrowserEngine = struct {
             };
         }
 
+        // Fire beforeunload on the outgoing document before tearing down its JS context.
+        if (st.has_loaded_document) {
+            st.bridge.dispatchWindowEvent("beforeunload", null) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            };
+        }
+
         // Commit swap cleanly.
         if (st.cached_page) |*p| {
             p.deinit();
             st.cached_page = null;
         }
         st.bridge.clearState();
+        st.fetch.clearDocumentState();
         st.events.clear();
         st.timers.clear();
 
@@ -763,6 +848,9 @@ pub const BrowserEngine = struct {
         st.csp = new_csp;
         swapped = true;
 
+        st.current_doc_id = st.next_doc_id;
+        st.next_doc_id += 1;
+        st.has_loaded_document = true;
         st.focused_node = none;
         st.scroll_x = 0;
         st.scroll_y = 0;
@@ -770,11 +858,25 @@ pub const BrowserEngine = struct {
         st.rendered_generation = 0;
         st.last_csp_audit_generation = 0;
 
+        const doc_req_id = st.devtools.nextRequestId();
+        try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, "GET", "Document");
+        const doc_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
+        try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, 200, "OK", "text/html", &doc_headers, "Document");
+        try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, html.len);
+
         try st.bridge.install();
         try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
         try self.auditSubresourceCsp();
         st.last_csp_audit_generation = st.dom.generation;
         try self.executeInlineScripts();
+
+        // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
+        try st.bridge.setReadyState("interactive");
+        try st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded");
+        try st.devtools.noteDomContentLoaded(st.timers.now_ms, st.current_url);
+
+        try st.bridge.setReadyState("complete");
+        try st.bridge.dispatchDocumentLifecycleEvent("load");
         try st.devtools.noteLoadCompleted(st.current_url);
     }
 
@@ -869,7 +971,35 @@ pub const BrowserEngine = struct {
         const val = try st.js.eval(exec_source);
         try st.js.drainMicrotasks();
         try st.bridge.syncWrappersToDom();
+        try self.flushPendingNavigation();
         return val;
+    }
+
+    fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
+        const st = self.state;
+        if (st.pending_nav_reload) {
+            st.pending_nav_reload = false;
+            _ = try self.reload();
+            return;
+        }
+        if (st.pending_nav_url) |url| {
+            const is_replace = st.pending_nav_replace;
+            st.pending_nav_url = null;
+            st.pending_nav_replace = false;
+            defer st.allocator.free(url);
+
+            const prev_idx = st.history_index;
+            const navigated = try self.followHref(url);
+            if (navigated and is_replace and prev_idx != null and st.history.items.len >= 2) {
+                const drop_idx = prev_idx.?;
+                if (drop_idx < st.history.items.len - 1) {
+                    st.history.items[drop_idx].deinit(st.allocator);
+                    _ = st.history.orderedRemove(drop_idx);
+                    st.history_index = st.history.items.len - 1;
+                    try st.bridge.refreshHistoryObject();
+                }
+            }
+        }
     }
 
     pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
@@ -878,6 +1008,34 @@ pub const BrowserEngine = struct {
         var fired: usize = 0;
 
         while (fired < st.timers.max_fires_per_tick) {
+            // Find earliest due timestamp across setTimeout timers and fetch/AbortSignal async events.
+            var next_timer_due: ?u64 = null;
+            for (st.timers.entries.items) |e| {
+                if (!e.cancelled and e.due_ms <= target_ms) {
+                    next_timer_due = if (next_timer_due) |b| @min(b, e.due_ms) else e.due_ms;
+                }
+            }
+            const next_fetch_due = st.fetch.nextAsyncDueMs(target_ms);
+
+            if (next_timer_due == null and next_fetch_due == null) break;
+
+            const run_fetch = next_fetch_due != null and (next_timer_due == null or next_fetch_due.? <= next_timer_due.?);
+            if (run_fetch) {
+                const due_ms = next_fetch_due.?;
+                st.timers.now_ms = due_ms;
+                try st.bridge.syncWrappersToDom();
+                st.js.resetInstructionCount();
+                if (st.bridge.fetch_host) |*fh| {
+                    const n = try fetch_mod.processAsyncAt(fh, due_ms);
+                    fired += if (n > 0) n else 1;
+                }
+                st.js.drainMicrotasks() catch |err| {
+                    if (err == error.OutOfMemory) return error.OutOfMemory;
+                };
+                try st.bridge.syncWrappersToDom();
+                continue;
+            }
+
             const next = st.timers.popNextDue(target_ms) orelse break;
             st.timers.now_ms = next.due_ms;
 
@@ -1123,47 +1281,70 @@ pub const BrowserEngine = struct {
     }
 
     fn submitFormNode(self: *BrowserEngine, form_id: NodeId, submitter_id: ?NodeId) !bool {
+        return self.submitFormNodeInternal(form_id, submitter_id, false);
+    }
+
+    fn submitFormNodeInternal(self: *BrowserEngine, form_id: NodeId, submitter_id: ?NodeId, bypass_validation_and_event: bool) !bool {
         const st = self.state;
-        var ev = dom_runtime_v2.Event{
-            .type_name = "submit",
-            .bubbles = true,
-            .cancelable = true,
-        };
-        const not_prevented = try st.events.dispatch(&st.dom, form_id, &ev);
-        try st.bridge.syncWrappersToDom();
-        if (!not_prevented) return false;
+        if (!bypass_validation_and_event) {
+            if (!forms_mod.shouldSkipValidation(&st.dom, form_id, submitter_id)) {
+                const vres = try forms_mod.validateForm(st.allocator, &st.dom, &st.events, form_id, true);
+                try st.bridge.syncWrappersToDom();
+                if (!vres.valid) return false;
+            }
+
+            var ev = dom_runtime_v2.Event{
+                .type_name = "submit",
+                .bubbles = true,
+                .cancelable = true,
+            };
+            const not_prevented = try st.events.dispatch(&st.dom, form_id, &ev);
+            try st.bridge.syncWrappersToDom();
+            if (!not_prevented) return false;
+        }
 
         const base_url = if (std.mem.indexOf(u8, st.current_url, "://") != null)
             st.current_url
         else
             "http://localhost/";
 
-        var req = try dom_runtime_v2.forms.buildSubmission(
+        var req = try forms_mod.prepareSubmission(
             st.allocator,
             &st.dom,
             form_id,
             submitter_id,
             base_url,
-            null,
         );
         defer req.deinit(st.allocator);
 
         try self.checkUrlAllowed(req.url);
 
+        var committed = false;
         const url_dup = try st.allocator.dupe(u8, req.url);
-        errdefer st.allocator.free(url_dup);
+        errdefer if (!committed) st.allocator.free(url_dup);
         const body_dup = try st.allocator.dupe(u8, req.body);
-        errdefer st.allocator.free(body_dup);
+        errdefer if (!committed) st.allocator.free(body_dup);
+        const ct_dup: ?[]u8 = if (req.content_type) |ct| try st.allocator.dupe(u8, ct) else null;
+        errdefer if (!committed) if (ct_dup) |ct| st.allocator.free(ct);
 
         if (st.last_submission) |*old| old.deinit(st.allocator);
         st.last_submission = .{
             .method = req.method,
             .url = url_dup,
             .body = body_dup,
+            .content_type = ct_dup,
         };
+        committed = true;
 
-        // Navigate if a registered route matches the submitted URL.
-        _ = try self.navigateToRoute(req.url);
+        // Navigate if a registered route matches the submitted URL; otherwise emit CDP Network events for the submission.
+        const navigated = try self.navigateToRoute(req.url);
+        if (!navigated) {
+            const req_id = st.devtools.nextRequestId();
+            const method_name = if (req.method == .POST) "POST" else "GET";
+            try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, req_id, req.url, method_name, "Document");
+            try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, req_id, req.url, 200, "OK", "text/html", &.{}, "Document");
+            try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, req_id, req.body.len);
+        }
         return true;
     }
 
@@ -1450,4 +1631,137 @@ fn appendEscapedAttr(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: [
             else => try out.append(allocator, c),
         }
     }
+}
+
+// ---------------------------------------------------------------------------
+// HostCallbacks trampolines for Bridge (history, location, form submit)
+// ---------------------------------------------------------------------------
+
+fn engineFromCtx(ctx: ?*anyopaque) BrowserEngine {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    return .{ .state = st };
+}
+
+fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    const alloc = st.allocator;
+
+    const resolved_url: []u8 = if (url_opt) |raw_u| blk: {
+        const res = try security_mod.resolveUrlAlloc(alloc, st.current_url, raw_u);
+        errdefer alloc.free(res);
+        // Same-origin enforcement per HTML History spec.
+        var target_origin = storage_v2.Origin.fromUrl(alloc, res) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.SecurityError,
+        };
+        defer target_origin.deinit(alloc);
+        if (!st.current_origin.isSameOrigin(&target_origin)) {
+            return error.SecurityError;
+        }
+        break :blk res;
+    } else try alloc.dupe(u8, st.current_url);
+    errdefer alloc.free(resolved_url);
+
+    const state_dup = try alloc.dupe(u8, state_json);
+    errdefer alloc.free(state_dup);
+
+    if (st.history_index == null) {
+        const html_dup = try alloc.dupe(u8, "");
+        errdefer alloc.free(html_dup);
+        const u_snap = try alloc.dupe(u8, resolved_url);
+        errdefer alloc.free(u_snap);
+        try st.history.append(alloc, .{
+            .url = u_snap,
+            .html = html_dup,
+            .doc_id = st.current_doc_id,
+            .state_json = state_dup,
+        });
+        st.history_index = st.history.items.len - 1;
+    } else if (is_replace) {
+        const idx = st.history_index.?;
+        const u_snap = try alloc.dupe(u8, resolved_url);
+        alloc.free(st.history.items[idx].url);
+        st.history.items[idx].url = u_snap;
+        if (st.history.items[idx].state_json) |old_s| alloc.free(old_s);
+        st.history.items[idx].state_json = state_dup;
+        st.history.items[idx].doc_id = st.current_doc_id;
+    } else {
+        const idx = st.history_index.?;
+        try st.history.ensureUnusedCapacity(alloc, 1);
+        const html_dup = try alloc.dupe(u8, st.history.items[idx].html);
+        errdefer alloc.free(html_dup);
+        const csp_dup: ?[]u8 = if (st.history.items[idx].csp_header) |c| try alloc.dupe(u8, c) else null;
+        errdefer if (csp_dup) |c| alloc.free(c);
+        const u_snap = try alloc.dupe(u8, resolved_url);
+        errdefer alloc.free(u_snap);
+
+        // Truncate forward entries.
+        var trim_idx = idx + 1;
+        while (trim_idx < st.history.items.len) : (trim_idx += 1) {
+            st.history.items[trim_idx].deinit(alloc);
+        }
+        st.history.items.len = idx + 1;
+
+        if (st.history.items.len >= st.options.limits.max_history) {
+            st.history.items[0].deinit(alloc);
+            _ = st.history.orderedRemove(0);
+        }
+
+        st.history.appendAssumeCapacity(.{
+            .url = u_snap,
+            .html = html_dup,
+            .csp_header = csp_dup,
+            .doc_id = st.current_doc_id,
+            .state_json = state_dup,
+        });
+        st.history_index = st.history.items.len - 1;
+    }
+
+    alloc.free(st.current_url);
+    st.current_url = resolved_url;
+}
+
+fn hostHistoryGo(ctx: ?*anyopaque, delta: i32) anyerror!bool {
+    var eng = engineFromCtx(ctx);
+    return eng.go(delta);
+}
+
+fn hostHistoryLength(ctx: ?*anyopaque) usize {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    return st.history.items.len;
+}
+
+fn hostHistoryStateJson(ctx: ?*anyopaque) ?[]const u8 {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    const idx = st.history_index orelse return null;
+    if (idx >= st.history.items.len) return null;
+    return st.history.items[idx].state_json;
+}
+
+fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    const st = eng.state;
+    const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_url);
+    errdefer st.allocator.free(resolved);
+
+    try eng.checkUrlAllowed(resolved);
+
+    if (st.pending_nav_url) |old| st.allocator.free(old);
+    st.pending_nav_url = resolved;
+    st.pending_nav_replace = is_replace;
+    st.pending_nav_reload = false;
+}
+
+fn hostLocationReload(ctx: ?*anyopaque) anyerror!void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    if (st.pending_nav_url) |old| {
+        st.allocator.free(old);
+        st.pending_nav_url = null;
+    }
+    st.pending_nav_reload = true;
+}
+
+fn hostSubmitForm(ctx: ?*anyopaque, form_id: NodeId, submitter_id: ?NodeId, bypass: bool) anyerror!bool {
+    var eng = engineFromCtx(ctx);
+    return eng.submitFormNodeInternal(form_id, submitter_id, bypass);
 }

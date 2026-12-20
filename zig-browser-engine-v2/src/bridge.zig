@@ -3,8 +3,12 @@ const dom_runtime_v2 = @import("dom_runtime_v2");
 const js_v2 = @import("js_v2");
 const console_mod = @import("console.zig");
 const timers_mod = @import("timers.zig");
+const net_v1 = @import("net_v1");
 const storage_v2 = @import("storage_v2");
 const devtools_mod = @import("devtools.zig");
+const fetch_mod = @import("fetch.zig");
+const forms_mod = @import("forms.zig");
+const security_mod = @import("security.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -39,6 +43,25 @@ pub const JsListener = struct {
     in_use: bool = false,
 };
 
+pub const max_window_listeners: usize = 128;
+
+pub const WindowListener = struct {
+    event_type: []u8 = &.{},
+    callback: Value = .undefined,
+    in_use: bool = false,
+};
+
+pub const HostCallbacks = struct {
+    ctx: ?*anyopaque = null,
+    history_push_state: ?*const fn (?*anyopaque, []const u8, ?[]const u8, bool) anyerror!void = null,
+    history_go: ?*const fn (?*anyopaque, i32) anyerror!bool = null,
+    history_length: ?*const fn (?*anyopaque) usize = null,
+    history_state_json: ?*const fn (?*anyopaque) ?[]const u8 = null,
+    location_assign: ?*const fn (?*anyopaque, []const u8, bool) anyerror!void = null,
+    location_reload: ?*const fn (?*anyopaque) anyerror!void = null,
+    submit_form: ?*const fn (?*anyopaque, NodeId, ?NodeId, bool) anyerror!bool = null,
+};
+
 pub const Bridge = struct {
     allocator: std.mem.Allocator,
     dom: *Dom,
@@ -56,12 +79,20 @@ pub const Bridge = struct {
     listeners: []JsListener,
     listener_count: usize = 0,
     doc_obj: ?*JsObject = null,
+    window_obj: ?*JsObject = null,
+    location_obj: ?*JsObject = null,
+    history_obj: ?*JsObject = null,
     element_proto: ?*JsObject = null,
     class_list_proto: ?*JsObject = null,
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
     last_title: []u8 = &.{},
     last_cookie: []u8 = &.{},
+    last_location_href: []u8 = &.{},
+    ready_state: []const u8 = "loading",
+    window_listeners: [max_window_listeners]WindowListener = @splat(.{}),
+    host: HostCallbacks = .{},
+    fetch_host: ?fetch_mod.FetchHost = null,
     syncing: bool = false,
 
     pub fn init(
@@ -127,11 +158,26 @@ pub const Bridge = struct {
             self.allocator.free(self.last_cookie);
             self.last_cookie = &.{};
         }
+        if (self.last_location_href.len > 0) {
+            self.allocator.free(self.last_location_href);
+            self.last_location_href = &.{};
+        }
+        for (&self.window_listeners) |*wl| {
+            if (wl.in_use and wl.event_type.len > 0) {
+                self.allocator.free(wl.event_type);
+            }
+            wl.* = .{};
+        }
         self.doc_obj = null;
+        self.window_obj = null;
+        self.location_obj = null;
+        self.history_obj = null;
         self.element_proto = null;
         self.class_list_proto = null;
         self.local_storage_obj = null;
         self.session_storage_obj = null;
+        self.ready_state = "loading";
+        if (self.fetch_host) |*fh| fh.clearProtos();
         self.syncing = false;
     }
 
@@ -172,6 +218,10 @@ pub const Bridge = struct {
         try addHostMethod(vm, elem_proto, "dispatchEvent", self, jsElemDispatchEvent);
         try addHostMethod(vm, elem_proto, "querySelector", self, jsDocQuerySelector);
         try addHostMethod(vm, elem_proto, "querySelectorAll", self, jsDocQuerySelectorAll);
+        try addHostMethod(vm, elem_proto, "checkValidity", self, jsElemCheckValidity);
+        try addHostMethod(vm, elem_proto, "reportValidity", self, jsElemReportValidity);
+        try addHostMethod(vm, elem_proto, "submit", self, jsFormSubmit);
+        try addHostMethod(vm, elem_proto, "requestSubmit", self, jsFormRequestSubmit);
         self.element_proto = elem_proto;
 
         // 5. document object
@@ -188,6 +238,7 @@ pub const Bridge = struct {
         if (self.last_title.len > 0) self.allocator.free(self.last_title);
         self.last_title = cur_title;
         try doc_obj.set(ha, "title", .{ .string = try vm.heap.newString(self.last_title) });
+        try doc_obj.set(ha, "readyState", .{ .string = try vm.heap.newString(self.ready_state) });
 
         if (self.dom.body_id != dom_runtime_v2.none) {
             const body_val = try self.wrapNode(self.dom.body_id);
@@ -228,13 +279,251 @@ pub const Bridge = struct {
 
         try self.refreshStorageLengths();
 
-        // 7. location object
+        // 7. location object (full WHATWG Location properties & methods)
         const loc_obj = try vm.heap.newObject(vm.object_proto);
-        try loc_obj.set(ha, "href", .{ .string = try vm.heap.newString(self.current_url.*) });
+        try addHostMethod(vm, loc_obj, "assign", self, jsLocationAssign);
+        try addHostMethod(vm, loc_obj, "replace", self, jsLocationReplace);
+        try addHostMethod(vm, loc_obj, "reload", self, jsLocationReload);
+        try addHostMethod(vm, loc_obj, "toString", self, jsLocationToString);
+        self.location_obj = loc_obj;
+        try self.refreshLocationObject();
+        try vm.setGlobal("location", .{ .object = loc_obj });
+
+        // 8. history object
+        const hist_obj = try vm.heap.newObject(vm.object_proto);
+        try addHostMethod(vm, hist_obj, "pushState", self, jsHistoryPushState);
+        try addHostMethod(vm, hist_obj, "replaceState", self, jsHistoryReplaceState);
+        try addHostMethod(vm, hist_obj, "back", self, jsHistoryBack);
+        try addHostMethod(vm, hist_obj, "forward", self, jsHistoryForward);
+        try addHostMethod(vm, hist_obj, "go", self, jsHistoryGo);
+        self.history_obj = hist_obj;
+        try self.refreshHistoryObject();
+        try vm.setGlobal("history", .{ .object = hist_obj });
+
+        // 9. window / self global object
+        const win_obj = try vm.heap.newObject(vm.object_proto);
+        try addHostMethod(vm, win_obj, "addEventListener", self, jsWindowAddEventListener);
+        try addHostMethod(vm, win_obj, "removeEventListener", self, jsWindowRemoveEventListener);
+        try addHostMethod(vm, win_obj, "dispatchEvent", self, jsWindowDispatchEvent);
+        try win_obj.set(ha, "document", .{ .object = doc_obj });
+        try win_obj.set(ha, "location", .{ .object = loc_obj });
+        try win_obj.set(ha, "history", .{ .object = hist_obj });
+        try win_obj.set(ha, "localStorage", .{ .object = local_obj });
+        try win_obj.set(ha, "sessionStorage", .{ .object = session_obj });
+        try win_obj.set(ha, "console", .{ .object = console_obj });
+        try win_obj.set(ha, "window", .{ .object = win_obj });
+        try win_obj.set(ha, "self", .{ .object = win_obj });
+        try win_obj.set(ha, "onpopstate", .null_val);
+        try win_obj.set(ha, "onload", .null_val);
+        try win_obj.set(ha, "onbeforeunload", .null_val);
+        self.window_obj = win_obj;
+        try vm.setGlobal("window", .{ .object = win_obj });
+        try vm.setGlobal("self", .{ .object = win_obj });
+        try vm.defineHostFn("addEventListener", self, jsWindowAddEventListener);
+        try vm.defineHostFn("removeEventListener", self, jsWindowRemoveEventListener);
+
+        // 10. Fetch, Headers, Request, Response, AbortController, AbortSignal, FormData
+        if (self.fetch_host) |*fh| {
+            fh.refresh_cookie_ctx = self;
+            fh.refresh_cookie_fn = bridgeRefreshCookieCb;
+            fh.sync_dom_fn = bridgeSyncDomCb;
+            try fetch_mod.installApis(fh);
+            if (vm.global_env.get("fetch")) |fv| try win_obj.set(ha, "fetch", fv);
+        }
+    }
+
+    pub fn setReadyState(self: *Bridge, state_name: []const u8) !void {
+        self.ready_state = state_name;
+        if (self.doc_obj) |doc_obj| {
+            const vm = &self.js.inner;
+            try doc_obj.set(vm.heap.alloc(), "readyState", .{ .string = try vm.heap.newString(state_name) });
+        }
+    }
+
+    pub fn refreshLocationObject(self: *Bridge) !void {
+        const loc_obj = self.location_obj orelse return;
+        const vm = &self.js.inner;
+        const ha = vm.heap.alloc();
+        const raw = self.current_url.*;
+
+        const href_dup = try self.allocator.dupe(u8, raw);
+        if (self.last_location_href.len > 0) self.allocator.free(self.last_location_href);
+        self.last_location_href = href_dup;
+
+        try loc_obj.set(ha, "href", .{ .string = try vm.heap.newString(raw) });
         const origin_str = try self.current_origin.serialize(self.allocator);
         defer self.allocator.free(origin_str);
         try loc_obj.set(ha, "origin", .{ .string = try vm.heap.newString(origin_str) });
-        try vm.setGlobal("location", .{ .object = loc_obj });
+
+        if (net_v1.url.Url.parse(raw)) |u| {
+            const proto = if (u.scheme == .https) "https:" else "http:";
+            try loc_obj.set(ha, "protocol", .{ .string = try vm.heap.newString(proto) });
+            try loc_obj.set(ha, "hostname", .{ .string = try vm.heap.newString(u.host()) });
+            var port_buf: [8]u8 = undefined;
+            const port_s: []const u8 = if (u.port == u.scheme.defaultPort())
+                ""
+            else
+                std.fmt.bufPrint(&port_buf, "{d}", .{u.port}) catch "";
+            try loc_obj.set(ha, "port", .{ .string = try vm.heap.newString(port_s) });
+            if (port_s.len > 0) {
+                const host_s = try std.fmt.allocPrint(self.allocator, "{s}:{s}", .{ u.host(), port_s });
+                defer self.allocator.free(host_s);
+                try loc_obj.set(ha, "host", .{ .string = try vm.heap.newString(host_s) });
+            } else {
+                try loc_obj.set(ha, "host", .{ .string = try vm.heap.newString(u.host()) });
+            }
+            try loc_obj.set(ha, "pathname", .{ .string = try vm.heap.newString(u.path()) });
+            if (u.query()) |q| {
+                const search_s = try std.fmt.allocPrint(self.allocator, "?{s}", .{q});
+                defer self.allocator.free(search_s);
+                try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString(search_s) });
+            } else {
+                try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString("") });
+            }
+            if (u.fragment()) |frag| {
+                const hash_s = try std.fmt.allocPrint(self.allocator, "#{s}", .{frag});
+                defer self.allocator.free(hash_s);
+                try loc_obj.set(ha, "hash", .{ .string = try vm.heap.newString(hash_s) });
+            } else {
+                try loc_obj.set(ha, "hash", .{ .string = try vm.heap.newString("") });
+            }
+        } else |_| {
+            try loc_obj.set(ha, "protocol", .{ .string = try vm.heap.newString("about:") });
+            try loc_obj.set(ha, "host", .{ .string = try vm.heap.newString("") });
+            try loc_obj.set(ha, "hostname", .{ .string = try vm.heap.newString("") });
+            try loc_obj.set(ha, "port", .{ .string = try vm.heap.newString("") });
+            try loc_obj.set(ha, "pathname", .{ .string = try vm.heap.newString(if (std.mem.startsWith(u8, raw, "about:")) raw[6..] else raw) });
+            try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString("") });
+            try loc_obj.set(ha, "hash", .{ .string = try vm.heap.newString("") });
+        }
+    }
+
+    pub fn refreshHistoryObject(self: *Bridge) !void {
+        const hist_obj = self.history_obj orelse return;
+        const vm = &self.js.inner;
+        const ha = vm.heap.alloc();
+        const len_val: usize = if (self.host.history_length) |f| f(self.host.ctx) else 0;
+        try hist_obj.set(ha, "length", .{ .number = @floatFromInt(len_val) });
+
+        const state_json = if (self.host.history_state_json) |f| f(self.host.ctx) else null;
+        const state_val = try self.parseJsonToJsValue(state_json);
+        try hist_obj.set(ha, "state", state_val);
+    }
+
+    pub fn parseJsonToJsValue(self: *Bridge, json_opt: ?[]const u8) !Value {
+        const raw = json_opt orelse return .null_val;
+        if (raw.len == 0 or std.mem.eql(u8, raw, "null")) return .null_val;
+        const vm = &self.js.inner;
+        if (vm.global_env.get("JSON")) |json_obj| {
+            if (json_obj == .object) {
+                if (json_obj.object.get("parse")) |parse_fn| {
+                    const s = try vm.heap.newString(raw);
+                    return vm.callValue(parse_fn, json_obj, &.{.{ .string = s }}) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => .null_val,
+                    };
+                }
+            }
+        }
+        return .null_val;
+    }
+
+    pub fn stringifyJsValueAlloc(self: *Bridge, val: Value) ![]u8 {
+        if (val == .undefined or val == .null_val) return self.allocator.dupe(u8, "null");
+        const vm = &self.js.inner;
+        if (vm.global_env.get("JSON")) |json_obj| {
+            if (json_obj == .object) {
+                if (json_obj.object.get("stringify")) |str_fn| {
+                    const res = vm.callValue(str_fn, json_obj, &.{val}) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => return self.allocator.dupe(u8, "null"),
+                    };
+                    if (res == .string) return self.allocator.dupe(u8, res.string.bytes);
+                }
+            }
+        }
+        return self.allocator.dupe(u8, "null");
+    }
+
+    pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !void {
+        if (self.dom.root == dom_runtime_v2.none) return;
+        var ev = DomEvent{
+            .type_name = event_type,
+            .bubbles = true,
+            .cancelable = false,
+        };
+        _ = self.events.dispatch(self.dom, self.dom.root, &ev) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        };
+        try self.dispatchWindowEvent(event_type, null);
+    }
+
+    pub fn dispatchWindowEvent(self: *Bridge, event_type: []const u8, state_json: ?[]const u8) !void {
+        const win_obj = self.window_obj orelse return;
+        const vm = &self.js.inner;
+        const ha = vm.heap.alloc();
+
+        try self.syncWrappersToDom();
+
+        const ev_obj = try vm.heap.newObject(vm.object_proto);
+        try ev_obj.set(ha, "type", .{ .string = try vm.heap.newString(event_type) });
+        try ev_obj.set(ha, "target", .{ .object = win_obj });
+        try ev_obj.set(ha, "currentTarget", .{ .object = win_obj });
+        try ev_obj.set(ha, "bubbles", .{ .bool_val = false });
+        try ev_obj.set(ha, "cancelable", .{ .bool_val = std.mem.eql(u8, event_type, "beforeunload") });
+        try ev_obj.set(ha, "defaultPrevented", .{ .bool_val = false });
+        if (std.mem.eql(u8, event_type, "popstate")) {
+            const st_val = try self.parseJsonToJsValue(state_json);
+            try ev_obj.set(ha, "state", st_val);
+        }
+
+        // Fire inline property handler (onpopstate / onload / onbeforeunload)
+        const prop_name: ?[]const u8 = if (std.mem.eql(u8, event_type, "popstate"))
+            "onpopstate"
+        else if (std.mem.eql(u8, event_type, "load"))
+            "onload"
+        else if (std.mem.eql(u8, event_type, "beforeunload"))
+            "onbeforeunload"
+        else
+            null;
+        if (prop_name) |pn| {
+            if (win_obj.getOwn(pn)) |cb| {
+                if (cb == .function or cb == .native_fn) {
+                    vm.resetInstructionCount();
+                    _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => {},
+                    };
+                    vm.drainMicrotasks() catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => {},
+                    };
+                }
+            }
+        }
+
+        // Snapshot matching listeners so handlers can mutate listeners safely.
+        var cbs: [max_window_listeners]Value = undefined;
+        var count: usize = 0;
+        for (self.window_listeners) |wl| {
+            if (wl.in_use and std.mem.eql(u8, wl.event_type, event_type)) {
+                cbs[count] = wl.callback;
+                count += 1;
+            }
+        }
+        for (cbs[0..count]) |cb| {
+            vm.resetInstructionCount();
+            _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            };
+            vm.drainMicrotasks() catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => {},
+            };
+        }
+        try self.syncWrappersToDom();
     }
 
     pub fn refreshDocumentCookie(self: *Bridge) !void {
@@ -372,6 +661,25 @@ pub const Bridge = struct {
             }
 
             try self.refreshWrapperEntry(w);
+        }
+
+        // 3. Detect `location.href = "..."` assignment
+        if (self.location_obj) |loc_obj| {
+            if (loc_obj.getOwn("href")) |hv| {
+                const hstr = try vm.valueToString(hv);
+                if (!std.mem.eql(u8, hstr.bytes, self.last_location_href)) {
+                    const target = try self.allocator.dupe(u8, hstr.bytes);
+                    defer self.allocator.free(target);
+                    if (self.host.location_assign) |assign_fn| {
+                        self.syncing = false;
+                        assign_fn(self.host.ctx, target, false) catch |err| switch (err) {
+                            error.OutOfMemory => return error.OutOfMemory,
+                            else => {},
+                        };
+                        return;
+                    }
+                }
+            }
         }
     }
 
@@ -1355,4 +1663,239 @@ fn rewriteCookieSlice(
     }
 
     return changed;
+}
+
+// ---------------------------------------------------------------------------
+// FetchHost callbacks & Window / Location / History / Form JS bindings
+// ---------------------------------------------------------------------------
+
+fn bridgeRefreshCookieCb(ctx: ?*anyopaque) anyerror!void {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.refreshDocumentCookie();
+}
+
+fn bridgeSyncDomCb(ctx: ?*anyopaque) anyerror!void {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+}
+
+fn jsWindowAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len < 2) return .undefined;
+    if (args[1] != .function and args[1] != .native_fn) return .undefined;
+    const type_s = try vm.valueToString(args[0]);
+    for (&bridge.window_listeners) |*wl| {
+        if (!wl.in_use) {
+            wl.event_type = try bridge.allocator.dupe(u8, type_s.bytes);
+            wl.callback = args[1];
+            wl.in_use = true;
+            return .undefined;
+        }
+    }
+    return .undefined;
+}
+
+fn jsWindowRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len < 2) return .undefined;
+    const type_s = try vm.valueToString(args[0]);
+    for (&bridge.window_listeners) |*wl| {
+        if (wl.in_use and std.mem.eql(u8, wl.event_type, type_s.bytes)) {
+            const same = switch (wl.callback) {
+                .function => |fa| args[1] == .function and args[1].function == fa,
+                .native_fn => |na| args[1] == .native_fn and args[1].native_fn == na,
+                else => false,
+            };
+            if (same) {
+                bridge.allocator.free(wl.event_type);
+                wl.* = .{};
+                break;
+            }
+        }
+    }
+    return .undefined;
+}
+
+fn jsWindowDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len == 0) return .{ .bool_val = false };
+    const type_name: []const u8 = switch (args[0]) {
+        .string => |s| s.bytes,
+        .object => |o| if (o.get("type")) |tv| (try vm.valueToString(tv)).bytes else return .{ .bool_val = false },
+        else => return .{ .bool_val = false },
+    };
+    try bridge.dispatchWindowEvent(type_name, null);
+    return .{ .bool_val = true };
+}
+
+fn jsLocationAssign(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len == 0) return .undefined;
+    const url_s = try vm.valueToString(args[0]);
+    const copy = try bridge.allocator.dupe(u8, url_s.bytes);
+    defer bridge.allocator.free(copy);
+    if (bridge.host.location_assign) |f| {
+        f(bridge.host.ctx, copy, false) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return vm.throwJsError("SecurityError", "Navigation blocked or failed"),
+        };
+    }
+    return .undefined;
+}
+
+fn jsLocationReplace(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    if (args.len == 0) return .undefined;
+    const url_s = try vm.valueToString(args[0]);
+    const copy = try bridge.allocator.dupe(u8, url_s.bytes);
+    defer bridge.allocator.free(copy);
+    if (bridge.host.location_assign) |f| {
+        f(bridge.host.ctx, copy, true) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return vm.throwJsError("SecurityError", "Navigation blocked or failed"),
+        };
+    }
+    return .undefined;
+}
+
+fn jsLocationReload(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    if (bridge.host.location_reload) |f| {
+        f(bridge.host.ctx) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        };
+    }
+    return .undefined;
+}
+
+fn jsLocationToString(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    return .{ .string = try vm.heap.newString(bridge.current_url.*) };
+}
+
+fn jsHistoryPushOrReplace(vm: *Vm, bridge: *Bridge, args: []const Value, is_replace: bool) anyerror!Value {
+    const state_val: Value = if (args.len > 0) args[0] else .null_val;
+    const state_json = try bridge.stringifyJsValueAlloc(state_val);
+    defer bridge.allocator.free(state_json);
+
+    var url_opt: ?[]const u8 = null;
+    if (args.len >= 3 and args[2] != .undefined and args[2] != .null_val) {
+        url_opt = (try vm.valueToString(args[2])).bytes;
+    }
+
+    if (bridge.host.history_push_state) |f| {
+        f(bridge.host.ctx, state_json, url_opt, is_replace) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.SecurityError => return vm.throwJsError("SecurityError", "History state URL must be same-origin"),
+            else => return vm.throwJsError("Error", "History state update failed"),
+        };
+    }
+    try bridge.refreshLocationObject();
+    try bridge.refreshHistoryObject();
+    return .undefined;
+}
+
+fn jsHistoryPushState(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return jsHistoryPushOrReplace(vmFromOpaque(vm_p), bridgeFromCtx(ctx), args, false);
+}
+
+fn jsHistoryReplaceState(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return jsHistoryPushOrReplace(vmFromOpaque(vm_p), bridgeFromCtx(ctx), args, true);
+}
+
+fn jsHistoryBack(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    if (bridge.host.history_go) |f| {
+        _ = f(bridge.host.ctx, -1) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => false,
+        };
+    }
+    return .undefined;
+}
+
+fn jsHistoryForward(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    if (bridge.host.history_go) |f| {
+        _ = f(bridge.host.ctx, 1) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => false,
+        };
+    }
+    return .undefined;
+}
+
+fn jsHistoryGo(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const delta_f = if (args.len > 0) args[0].toNumber() else 0.0;
+    const delta: i32 = if (std.math.isFinite(delta_f))
+        @intFromFloat(@max(-1000.0, @min(delta_f, 1000.0)))
+    else
+        0;
+    if (bridge.host.history_go) |f| {
+        _ = f(bridge.host.ctx, delta) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => false,
+        };
+    }
+    return .undefined;
+}
+
+fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .{ .bool_val = true };
+    const n = bridge.dom.get(nid) orelse return .{ .bool_val = true };
+    if (n.kind == .element and std.mem.eql(u8, n.tag, "form")) {
+        const res = try forms_mod.validateForm(bridge.allocator, bridge.dom, bridge.events, nid, true);
+        return .{ .bool_val = res.valid };
+    }
+    const form_id = dom_runtime_v2.forms.findAncestorForm(bridge.dom, nid);
+    const res = try forms_mod.validateControl(bridge.allocator, bridge.dom, nid, form_id);
+    if (!res.valid) {
+        var ev = DomEvent{ .type_name = "invalid", .bubbles = false, .cancelable = true };
+        _ = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        };
+    }
+    return .{ .bool_val = res.valid };
+}
+
+fn jsElemReportValidity(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    return jsElemCheckValidity(vm_p, ctx, this_val, args);
+}
+
+fn jsFormSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    if (bridge.host.submit_form) |f| {
+        _ = f(bridge.host.ctx, nid, null, true) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => false,
+        };
+    }
+    return .undefined;
+}
+
+fn jsFormRequestSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    const submitter: ?NodeId = if (args.len > 0) extractNodeId(args[0]) else null;
+    if (bridge.host.submit_form) |f| {
+        _ = f(bridge.host.ctx, nid, submitter, false) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => false,
+        };
+    }
+    return .undefined;
 }
