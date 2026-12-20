@@ -1562,3 +1562,561 @@ fn trackAmOomWorkload(allocator: std.mem.Allocator) anyerror!void {
 test "Track AM classes, Promise.any, JSON, and for..of FailingAllocator OOM sweep has zero leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, trackAmOomWorkload, .{});
 }
+
+test "Track AO: async/await functions, arrows, methods, try/catch/finally, and unhandled rejections" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    _ = try eng.eval(
+        \\const log = [];
+        \\
+        \\// 1. async function declaration, expression, arrow, and class/object methods
+        \\async function addAsync(a, b) {
+        \\  const x = await a;
+        \\  const y = await Promise.resolve(b);
+        \\  return x + y;
+        \\}
+        \\const mulAsync = async (a, b) => (await a) * (await b);
+        \\const incAsync = async x => (await x) + 1;
+        \\class Calc {
+        \\  constructor(base) { this.base = base; }
+        \\  async compute(v) {
+        \\    const a = await Promise.resolve(v);
+        \\    return this.base + a;
+        \\  }
+        \\}
+        \\const obj = {
+        \\  factor: 3,
+        \\  async scale(v) {
+        \\    return (await v) * this.factor;
+        \\  }
+        \\};
+        \\
+        \\// 2. Suspension & resumption across pending promises + Promise.all
+        \\let resolveDelayed;
+        \\const delayed = new Promise(r => { resolveDelayed = r; });
+        \\async function pipeline() {
+        \\  log.push("start");
+        \\  const d = await delayed;
+        \\  log.push("after:" + d);
+        \\  const [s, m, i, c, sc] = await Promise.all([
+        \\    addAsync(10, 5),
+        \\    mulAsync(3, 4),
+        \\    incAsync(9),
+        \\    new Calc(100).compute(23),
+        \\    obj.scale(7),
+        \\  ]);
+        \\  return [d, s, m, i, c, sc].join(",");
+        \\}
+        \\let pipeResult = "";
+        \\pipeline().then(r => { pipeResult = r; });
+        \\log.push("sync-after-call");
+        \\resolveDelayed(42);
+        \\
+        \\// 3. try/catch/finally across await (catch + finally + return inside try)
+        \\const tcfLog = [];
+        \\async function catchAcrossAwait() {
+        \\  try {
+        \\    tcfLog.push("try1");
+        \\    await Promise.reject(new Error("boom"));
+        \\    tcfLog.push("unreachable");
+        \\  } catch (e) {
+        \\    tcfLog.push("catch:" + e.message);
+        \\    const recovered = await Promise.resolve("ok");
+        \\    tcfLog.push("rec:" + recovered);
+        \\  } finally {
+        \\    tcfLog.push("fin1");
+        \\  }
+        \\}
+        \\async function returnInTryWithFinally() {
+        \\  try {
+        \\    const v = await Promise.resolve(77);
+        \\    return v;
+        \\  } finally {
+        \\    tcfLog.push("fin-ret");
+        \\  }
+        \\}
+        \\let retVal = 0;
+        \\catchAcrossAwait();
+        \\returnInTryWithFinally().then(v => { retVal = v; });
+    );
+    try eng.drainMicrotasks();
+
+    const ok = try eng.eval(
+        \\log.join("|") === "start|sync-after-call|after:42" &&
+        \\  pipeResult === "42,15,12,10,123,21" &&
+        \\  tcfLog.join("|") === "try1|catch:boom|fin-ret|rec:ok|fin1" &&
+        \\  retVal === 77;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+
+    // 4. Unhandled async rejection tracking
+    eng.clearUnhandledRejections();
+    _ = try eng.eval(
+        \\async function willFail() {
+        \\  await Promise.resolve(1);
+        \\  throw new Error("unhandled-async");
+        \\}
+        \\willFail();
+    );
+    try eng.drainMicrotasks();
+    try testing.expectEqual(@as(usize, 1), eng.unhandledRejections().len);
+    const rej = eng.unhandledRejections()[0];
+    try testing.expect(rej == .err);
+    try testing.expectEqualStrings("unhandled-async", rej.err.message);
+}
+
+test "Track AO: destructuring declarations, assignments, nested, computed keys, rest, params, and for..of" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\// 1. Array destructuring with holes, undefined-only defaults, and rest
+        \\const [a1, , b1 = 10, c1 = 20, ...restArr] = [1, 2, undefined, null, 5, 6];
+        \\const arrDeclOk =
+        \\  a1 === 1 &&
+        \\  b1 === 10 &&
+        \\  c1 === null &&
+        \\  restArr.join(",") === "5,6";
+        \\
+        \\// 2. Object destructuring with renaming, defaults, computed keys, and rest excluding extracted keys
+        \\const dynKey = "secret";
+        \\const src = { x: 1, y: undefined, z: null, secret: 99, keep1: "a", keep2: "b" };
+        \\const { x: rx, y = 42, z = 43, [dynKey]: sec, ...objRest } = src;
+        \\const restKeys = Object.keys(objRest).sort().join(",");
+        \\const objDeclOk =
+        \\  rx === 1 &&
+        \\  y === 42 &&
+        \\  z === null &&
+        \\  sec === 99 &&
+        \\  restKeys === "keep1,keep2" &&
+        \\  objRest.keep1 === "a" &&
+        \\  objRest.keep2 === "b" &&
+        \\  objRest.x === undefined &&
+        \\  objRest.secret === undefined;
+        \\
+        \\// 3. Destructuring assignment (swap, member targets, object assignment with defaults & rest)
+        \\let s1 = 10, s2 = 20;
+        \\[s1, s2] = [s2, s1];
+        \\const target = {};
+        \\[target.a, target.b = 7, ...target.r] = [3, undefined, 8, 9];
+        \\let ox = 0, oy = 0, orest = null;
+        \\({ x: ox, y: oy = 55, ...orest } = { x: 4, extra: 12 });
+        \\const assignOk =
+        \\  s1 === 20 &&
+        \\  s2 === 10 &&
+        \\  target.a === 3 &&
+        \\  target.b === 7 &&
+        \\  target.r.join(",") === "8,9" &&
+        \\  ox === 4 &&
+        \\  oy === 55 &&
+        \\  Object.keys(orest).join(",") === "extra" &&
+        \\  orest.extra === 12;
+        \\
+        \\// 4. Nested patterns + function parameters (regular + arrow)
+        \\function extract({ user: { name, scores: [first, second = 100] } }, [tag = "def", ...more] = []) {
+        \\  return name + ":" + (first + second) + ":" + tag + ":" + more.join("-");
+        \\}
+        \\const arrowParam = ({ a, b = 5, ...r }) => a + b + Object.keys(r).length;
+        \\const nestedParamOk =
+        \\  extract({ user: { name: "Ada", scores: [50] } }, ["go", 1, 2]) === "Ada:150:go:1-2" &&
+        \\  extract({ user: { name: "Bob", scores: [10, 20] } }) === "Bob:30:def:" &&
+        \\  arrowParam({ a: 2, c: 9, d: 10 }) === 9;
+        \\
+        \\// 5. for..of destructuring (declaration & assignment forms)
+        \\const pairs = [["k1", 1], ["k2"]];
+        \\let declLoop = "";
+        \\for (const [k, v = 9] of pairs) {
+        \\  declLoop += k + "=" + v + ";";
+        \\}
+        \\let assignLoop = "";
+        \\let lk = "", lv = 0;
+        \\for ([lk, lv = 8] of pairs) {
+        \\  assignLoop += lk + ":" + lv + ";";
+        \\}
+        \\let objLoop = "";
+        \\for (const { id, label = "none" } of [{ id: 1, label: "ok" }, { id: 2 }]) {
+        \\  objLoop += id + "/" + label + ";";
+        \\}
+        \\const loopOk =
+        \\  declLoop === "k1=1;k2=9;" &&
+        \\  assignLoop === "k1:1;k2:8;" &&
+        \\  objLoop === "1/ok;2/none;";
+        \\
+        \\arrDeclOk && objDeclOk && assignOk && nestedParamOk && loopOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "Track AO: Symbols, Symbol.for/keyFor, Symbol.toStringTag, and custom [Symbol.iterator]" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\// 1. Symbol uniqueness, typeof, description, toString, String(sym), and errors
+        \\const a = Symbol("foo");
+        \\const b = Symbol("foo");
+        \\const empty = Symbol();
+        \\const basicOk =
+        \\  a !== b &&
+        \\  typeof a === "symbol" &&
+        \\  a.description === "foo" &&
+        \\  empty.description === undefined &&
+        \\  a.toString() === "Symbol(foo)" &&
+        \\  String(a) === "Symbol(foo)" &&
+        \\  String(empty) === "Symbol()" &&
+        \\  catches("TypeError", () => new Symbol("x")) &&
+        \\  catches("TypeError", () => a + "");
+        \\
+        \\// 2. Symbol.for & Symbol.keyFor
+        \\const g1 = Symbol.for("app.token");
+        \\const g2 = Symbol.for("app.token");
+        \\const regOk =
+        \\  g1 === g2 &&
+        \\  Symbol.keyFor(g1) === "app.token" &&
+        \\  Symbol.keyFor(a) === undefined &&
+        \\  catches("TypeError", () => Symbol.keyFor("not-a-symbol"));
+        \\
+        \\// 3. Symbol property keys isolated from string keys, Object.keys, for..in, JSON.stringify
+        \\const sKey = Symbol("hidden");
+        \\const o = { visible: 1, [sKey]: 42 };
+        \\const forInKeys = [];
+        \\for (const k in o) forInKeys.push(k);
+        \\const syms = Object.getOwnPropertySymbols(o);
+        \\const spreadCopy = { ...o };
+        \\const assignCopy = Object.assign({}, o);
+        \\const propOk =
+        \\  o[sKey] === 42 &&
+        \\  (sKey in o) === true &&
+        \\  Object.keys(o).join(",") === "visible" &&
+        \\  forInKeys.join(",") === "visible" &&
+        \\  JSON.stringify(o) === '{"visible":1}' &&
+        \\  syms.length === 1 &&
+        \\  syms[0] === sKey &&
+        \\  spreadCopy[sKey] === 42 &&
+        \\  assignCopy[sKey] === 42 &&
+        \\  delete o[sKey] &&
+        \\  (sKey in o) === false &&
+        \\  Object.getOwnPropertySymbols(o).length === 0;
+        \\
+        \\// 4. Symbol.toStringTag honored by Object.prototype.toString
+        \\const tagged = { [Symbol.toStringTag]: "Widget" };
+        \\class CustomBox {
+        \\  get [Symbol.toStringTag]() { return "CustomBox"; }
+        \\}
+        \\const tagOk =
+        \\  Object.prototype.toString.call(tagged) === "[object Widget]" &&
+        \\  Object.prototype.toString.call(new CustomBox()) === "[object CustomBox]" &&
+        \\  Object.prototype.toString.call([1, 2]) === "[object Array]" &&
+        \\  Object.prototype.toString.call(null) === "[object Null]" &&
+        \\  Object.prototype.toString.call(undefined) === "[object Undefined]";
+        \\
+        \\// 5. Custom [Symbol.iterator]() wired across for..of, spread, destructuring, Array.from, Set, Map, Promise.all
+        \\class Range {
+        \\  constructor(start, end) {
+        \\    this.start = start;
+        \\    this.end = end;
+        \\  }
+        \\  [Symbol.iterator]() {
+        \\    let cur = this.start;
+        \\    const end = this.end;
+        \\    return {
+        \\      next() {
+        \\        if (cur <= end) return { value: cur++, done: false };
+        \\        return { value: undefined, done: true };
+        \\      }
+        \\    };
+        \\  }
+        \\}
+        \\const r = new Range(1, 4);
+        \\let sum = 0;
+        \\for (const n of r) sum += n;
+        \\const spreadArr = [...r];
+        \\const fnSpread = ((x, y, z, w) => x * 1000 + y * 100 + z * 10 + w)(...r);
+        \\const [d1, d2, ...dRest] = r;
+        \\const fromArr = Array.from(r, x => x * 2);
+        \\const setFromR = new Set(r);
+        \\const pairIterable = {
+        \\  [Symbol.iterator]() {
+        \\    const items = [["a", 1], ["b", 2]];
+        \\    let idx = 0;
+        \\    return {
+        \\      next() {
+        \\        if (idx < items.length) return { value: items[idx++], done: false };
+        \\        return { value: undefined, done: true };
+        \\      }
+        \\    };
+        \\  }
+        \\};
+        \\const mapFromIter = new Map(pairIterable);
+        \\const objFromIter = Object.fromEntries(pairIterable);
+        \\// Built-in [Symbol.iterator] direct call
+        \\const arrIt = [10, 20][Symbol.iterator]();
+        \\const step1 = arrIt.next();
+        \\const step2 = arrIt.next();
+        \\const step3 = arrIt.next();
+        \\const iterOk =
+        \\  sum === 10 &&
+        \\  spreadArr.join(",") === "1,2,3,4" &&
+        \\  fnSpread === 1234 &&
+        \\  d1 === 1 && d2 === 2 && dRest.join(",") === "3,4" &&
+        \\  fromArr.join(",") === "2,4,6,8" &&
+        \\  setFromR.size === 4 && setFromR.has(3) &&
+        \\  mapFromIter.get("a") === 1 && mapFromIter.get("b") === 2 &&
+        \\  objFromIter.a === 1 && objFromIter.b === 2 &&
+        \\  step1.value === 10 && step1.done === false &&
+        \\  step2.value === 20 && step2.done === false &&
+        \\  step3.done === true;
+        \\
+        \\basicOk && regOk && propOk && tagOk && iterOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+
+    // 6. Promise.all with custom iterable
+    _ = try eng.eval(
+        \\let pallRes = "";
+        \\Promise.all({
+        \\  [Symbol.iterator]() {
+        \\    const vals = [Promise.resolve(10), 20, Promise.resolve(30)];
+        \\    let i = 0;
+        \\    return { next() { return i < vals.length ? { value: vals[i++], done: false } : { done: true }; } };
+        \\  }
+        \\}).then(xs => { pallRes = xs.join("+"); });
+    );
+    try eng.drainMicrotasks();
+    const pall = try eng.eval("pallRes");
+    try testing.expect(pall == .string);
+    try testing.expectEqualStrings("10+20+30", pall.string.bytes);
+}
+
+test "Track AO: ArrayBuffer, DataView, TypedArrays, TextEncoder, and TextDecoder" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\// 1. ArrayBuffer + slice + isView + instanceof + toStringTag
+        \\const buf = new ArrayBuffer(16);
+        \\const abOk =
+        \\  buf.byteLength === 16 &&
+        \\  buf instanceof ArrayBuffer &&
+        \\  Object.prototype.toString.call(buf) === "[object ArrayBuffer]" &&
+        \\  ArrayBuffer.isView(buf) === false &&
+        \\  buf.slice(4, 12).byteLength === 8 &&
+        \\  buf.slice(-4).byteLength === 4;
+        \\
+        \\// 2. DataView big-endian & little-endian read/write + bounds RangeError
+        \\const dv = new DataView(buf, 0, 16);
+        \\dv.setInt8(0, -12);
+        \\dv.setUint8(1, 250);
+        \\dv.setInt16(2, -1234, false); // BE
+        \\dv.setUint16(4, 0x1234, true); // LE
+        \\dv.setInt32(6, -100000, true);
+        \\dv.setFloat32(10, 3.5, true);
+        \\const dv64Buf = new ArrayBuffer(8);
+        \\const dv64 = new DataView(dv64Buf);
+        \\dv64.setFloat64(0, 123456.789, false);
+        \\const dvOk =
+        \\  dv instanceof DataView &&
+        \\  ArrayBuffer.isView(dv) === true &&
+        \\  dv.buffer === buf &&
+        \\  dv.byteOffset === 0 &&
+        \\  dv.byteLength === 16 &&
+        \\  dv.getInt8(0) === -12 &&
+        \\  dv.getUint8(1) === 250 &&
+        \\  dv.getInt16(2, false) === -1234 &&
+        \\  dv.getUint16(4, true) === 0x1234 &&
+        \\  dv.getUint8(4) === 0x34 &&
+        \\  dv.getUint8(5) === 0x12 &&
+        \\  dv.getInt32(6, true) === -100000 &&
+        \\  dv.getFloat32(10, true) === 3.5 &&
+        \\  dv64.getFloat64(0, false) === 123456.789 &&
+        \\  catches("RangeError", () => dv.getUint32(14));
+        \\
+        \\// 3. Uint8Array, Uint8ClampedArray, Int32Array, Float32Array, Float64Array
+        \\const u8 = new Uint8Array([10, 20, 30, 40]);
+        \\const clamped = new Uint8ClampedArray([-5, 0.5, 1.5, 2.5, 3.5, 300, NaN]);
+        \\const i32 = new Int32Array(2);
+        \\i32[0] = -42;
+        \\i32[1] = 1000000;
+        \\const f32 = Float32Array.of(1.5, -2.25);
+        \\const f64 = Float64Array.from([1.25, 2.5, 3.75], x => x * 2);
+        \\
+        \\// Shared buffer aliasing + subarray vs slice + overlapping set
+        \\const shared = new ArrayBuffer(8);
+        \\const viewA = new Uint8Array(shared);
+        \\viewA.set([1, 2, 3, 4, 5, 6, 7, 8]);
+        \\const sub = viewA.subarray(2, 6); // [3, 4, 5, 6]
+        \\sub[0] = 99;
+        \\const copied = viewA.slice(2, 6);
+        \\copied[0] = 77;
+        \\// Overlapping same-buffer copy: shift right by 1
+        \\const overlap = new Uint8Array([1, 2, 3, 4, 5]);
+        \\overlap.set(overlap.subarray(0, 4), 1);
+        \\
+        \\const taOk =
+        \\  Uint8Array.BYTES_PER_ELEMENT === 1 &&
+        \\  Int32Array.BYTES_PER_ELEMENT === 4 &&
+        \\  Float32Array.BYTES_PER_ELEMENT === 4 &&
+        \\  Float64Array.BYTES_PER_ELEMENT === 8 &&
+        \\  u8 instanceof Uint8Array &&
+        \\  ArrayBuffer.isView(u8) === true &&
+        \\  Object.prototype.toString.call(u8) === "[object Uint8Array]" &&
+        \\  clamped.join(",") === "0,0,2,2,4,255,0" &&
+        \\  i32[0] === -42 && i32[1] === 1000000 &&
+        \\  f32[0] === 1.5 && f32[1] === -2.25 &&
+        \\  f64.join(",") === "2.5,5,7.5" &&
+        \\  viewA[2] === 99 && copied[0] === 77 &&
+        \\  overlap.join(",") === "1,1,2,3,4" &&
+        \\  u8.map(x => x + 1).join(",") === "11,21,31,41" &&
+        \\  u8.filter(x => x >= 20).join(",") === "20,30,40" &&
+        \\  u8.reduce((acc, x) => acc + x, 0) === 100 &&
+        \\  u8.includes(30) === true &&
+        \\  u8.indexOf(20) === 1 &&
+        \\  u8.at(-1) === 40 &&
+        \\  [...u8].join(",") === "10,20,30,40";
+        \\
+        \\// 4. TextEncoder & TextDecoder (UTF-8, emoji, encodeInto truncation, BOM, fatal, U+FFFD)
+        \\const enc = new TextEncoder();
+        \\const dec = new TextDecoder();
+        \\const decKeepBom = new TextDecoder("utf-8", { ignoreBOM: true });
+        \\const decFatal = new TextDecoder("utf-8", { fatal: true });
+        \\const text = "Hi é 🚀!";
+        \\const bytes = enc.encode(text);
+        \\const roundTrip = dec.decode(bytes);
+        \\
+        \\// encodeInto with small buffer must not split 4-byte emoji
+        \\const small = new Uint8Array(4);
+        \\const intoRes = enc.encodeInto("a🚀", small);
+        \\
+        \\// BOM handling
+        \\const withBom = new Uint8Array([0xEF, 0xBB, 0xBF, 0x41, 0x42]);
+        \\const bomStripped = dec.decode(withBom);
+        \\const bomKept = decKeepBom.decode(withBom);
+        \\
+        \\// Invalid UTF-8
+        \\const badUtf8 = new Uint8Array([0x41, 0xFF, 0x42]);
+        \\const replaced = dec.decode(badUtf8);
+        \\
+        \\const textOk =
+        \\  enc.encoding === "utf-8" &&
+        \\  dec.encoding === "utf-8" &&
+        \\  dec.fatal === false &&
+        \\  dec.ignoreBOM === false &&
+        \\  decFatal.fatal === true &&
+        \\  decKeepBom.ignoreBOM === true &&
+        \\  bytes instanceof Uint8Array &&
+        \\  roundTrip === text &&
+        \\  intoRes.read === 1 &&
+        \\  intoRes.written === 1 &&
+        \\  small[0] === 97 &&
+        \\  bomStripped === "AB" &&
+        \\  bomKept === "\uFEFF" + "AB" &&
+        \\  replaced === "A\uFFFD" + "B" &&
+        \\  catches("TypeError", () => decFatal.decode(badUtf8)) &&
+        \\  catches("RangeError", () => new TextDecoder("ebcdic"));
+        \\
+        \\abOk && dvOk && taOk && textOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "Track AO: hostile budgets (ArrayBuffer byte caps, infinite custom iterator, infinite await loop)" {
+    // 1. Single ArrayBuffer cap
+    {
+        var eng = try js.Engine.init(testing.allocator, .{
+            .heap = .{
+                .max_single_array_buffer_bytes = 64,
+                .max_array_buffer_bytes = 128,
+            },
+        });
+        defer eng.deinit();
+        try testing.expectError(error.ArrayBufferLimitExceeded, eng.eval("new ArrayBuffer(65);"));
+        try testing.expectError(error.ArrayBufferLimitExceeded, eng.eval("new Uint8Array(65);"));
+        // Two 64-byte buffers fit (128 total), third exceeds total cap
+        _ = try eng.eval("const a = new ArrayBuffer(64); const b = new ArrayBuffer(64);");
+        try testing.expectError(error.ArrayBufferLimitExceeded, eng.eval("new ArrayBuffer(1);"));
+    }
+
+    // 2. Infinite custom [Symbol.iterator]() terminates cleanly under budget
+    {
+        var eng = try js.Engine.init(testing.allocator, .{
+            .max_instructions = 2_000,
+            .max_collection_entries = 64,
+        });
+        defer eng.deinit();
+        const res = eng.eval(
+            \\const inf = {
+            \\  [Symbol.iterator]() {
+            \\    return { next() { return { value: 1, done: false }; } };
+            \\  }
+            \\};
+            \\const arr = [...inf];
+        );
+        try testing.expect(res == error.HeapLimitExceeded or res == error.InstructionLimitExceeded);
+    }
+
+    // 3. Infinite await microtask loop hits MicrotaskLimitExceeded or InstructionLimitExceeded
+    {
+        var eng = try js.Engine.init(testing.allocator, .{
+            .max_microtasks = 32,
+            .max_instructions = 50_000,
+        });
+        defer eng.deinit();
+        _ = try eng.eval(
+            \\async function spin() {
+            \\  while (true) {
+            \\    await Promise.resolve(1);
+            \\  }
+            \\}
+            \\spin();
+        );
+        const res = eng.drainMicrotasks();
+        try testing.expect(res == error.MicrotaskLimitExceeded or res == error.InstructionLimitExceeded);
+    }
+}
+
+fn trackAoOomWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+    _ = try eng.eval(
+        \\const sym = Symbol("k");
+        \\const iterObj = {
+        \\  [Symbol.toStringTag]: "Pack",
+        \\  [sym]: 10,
+        \\  [Symbol.iterator]() {
+        \\    const xs = [1, 2, 3];
+        \\    let i = 0;
+        \\    return { next() { return i < xs.length ? { value: xs[i++], done: false } : { done: true }; } };
+        \\  }
+        \\};
+        \\const [a, ...rest] = iterObj;
+        \\const { x = 5, ...rem } = { x: undefined, y: 7 };
+        \\const enc = new TextEncoder();
+        \\const dec = new TextDecoder();
+        \\const bytes = enc.encode("ok");
+        \\const dv = new DataView(bytes.buffer);
+        \\const u8 = new Uint8Array(bytes);
+        \\let out = "";
+        \\async function run() {
+        \\  const v = await Promise.resolve(a + rest.length + x + rem.y + iterObj[sym] + dv.getUint8(0) + u8.length);
+        \\  out = dec.decode(bytes) + ":" + v + ":" + Object.prototype.toString.call(iterObj);
+        \\}
+        \\run();
+    );
+    try eng.drainMicrotasks();
+    const res = try eng.eval("out");
+    try testing.expect(res == .string);
+    try testing.expectEqualStrings("ok:138:[object Pack]", res.string.bytes);
+}
+
+test "Track AO: FailingAllocator OOM sweep across async/await, destructuring, Symbols, TypedArrays, and TextEncoder/Decoder has zero leaks" {
+    try testing.checkAllAllocationFailures(testing.allocator, trackAoOomWorkload, .{});
+}

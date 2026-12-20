@@ -56,6 +56,22 @@ pub const Microtask = struct {
     depth: usize = 0,
 };
 
+pub const SymbolRegistryEntry = struct {
+    key: []const u8,
+    sym: *value.JsSymbol,
+};
+
+const AsyncResumeMode = enum {
+    start,
+    resume_ok,
+    resume_err,
+};
+
+const ArrayIterState = struct {
+    arr: *value.JsArray,
+    index: usize = 0,
+};
+
 pub const Vm = struct {
     backing: std.mem.Allocator,
     limits: Limits,
@@ -66,6 +82,7 @@ pub const Vm = struct {
     units: std.ArrayListUnmanaged(compiler.CompiledUnit) = .empty,
     stack: std.ArrayListUnmanaged(Value) = .empty,
     microtasks: std.ArrayListUnmanaged(Microtask) = .empty,
+    symbol_registry: std.ArrayListUnmanaged(SymbolRegistryEntry) = .empty,
     rejected_promises: std.ArrayListUnmanaged(*value.JsPromise) = .empty,
     unhandled_rejections: std.ArrayListUnmanaged(Value) = .empty,
     draining_microtasks: bool = false,
@@ -84,12 +101,26 @@ pub const Vm = struct {
     url_proto: *value.JsObject,
     url_search_params_proto: *value.JsObject,
     object_proto: *value.JsObject,
+    function_proto: *value.JsObject,
+    symbol_proto: *value.JsObject,
+    array_buffer_proto: *value.JsObject,
+    data_view_proto: *value.JsObject,
+    typed_array_proto: *value.JsObject,
+    uint8_array_proto: *value.JsObject,
+    uint8_clamped_array_proto: *value.JsObject,
+    int32_array_proto: *value.JsObject,
+    float32_array_proto: *value.JsObject,
+    float64_array_proto: *value.JsObject,
+    text_encoder_proto: *value.JsObject,
+    text_decoder_proto: *value.JsObject,
     error_proto: *value.JsObject,
     type_error_proto: *value.JsObject,
     range_error_proto: *value.JsObject,
     reference_error_proto: *value.JsObject,
     syntax_error_proto: *value.JsObject,
     aggregate_error_proto: *value.JsObject,
+    sym_iterator: *value.JsSymbol,
+    sym_to_string_tag: *value.JsSymbol,
 
     pub fn init(backing: std.mem.Allocator, limits: Limits) Error!Vm {
         var heap = value.Heap.init(backing, limits.heap);
@@ -98,6 +129,7 @@ pub const Vm = struct {
 
         const global_env = try heap.newEnv(null);
         const object_proto = try heap.newObject(null);
+        const function_proto = try heap.newObject(object_proto);
         const array_proto = try heap.newObject(object_proto);
         const string_proto = try heap.newObject(object_proto);
         const map_proto = try heap.newObject(object_proto);
@@ -106,12 +138,25 @@ pub const Vm = struct {
         const regexp_proto = try heap.newObject(object_proto);
         const url_proto = try heap.newObject(object_proto);
         const url_search_params_proto = try heap.newObject(object_proto);
+        const symbol_proto = try heap.newObject(object_proto);
+        const array_buffer_proto = try heap.newObject(object_proto);
+        const data_view_proto = try heap.newObject(object_proto);
+        const typed_array_proto = try heap.newObject(object_proto);
+        const uint8_array_proto = try heap.newObject(typed_array_proto);
+        const uint8_clamped_array_proto = try heap.newObject(typed_array_proto);
+        const int32_array_proto = try heap.newObject(typed_array_proto);
+        const float32_array_proto = try heap.newObject(typed_array_proto);
+        const float64_array_proto = try heap.newObject(typed_array_proto);
+        const text_encoder_proto = try heap.newObject(object_proto);
+        const text_decoder_proto = try heap.newObject(object_proto);
         const error_proto = try heap.newObject(object_proto);
         const type_error_proto = try heap.newObject(error_proto);
         const range_error_proto = try heap.newObject(error_proto);
         const reference_error_proto = try heap.newObject(error_proto);
         const syntax_error_proto = try heap.newObject(error_proto);
         const aggregate_error_proto = try heap.newObject(error_proto);
+        const sym_iterator = try heap.newSymbol("Symbol.iterator");
+        const sym_to_string_tag = try heap.newSymbol("Symbol.toStringTag");
 
         var vm = Vm{
             .backing = backing,
@@ -128,12 +173,26 @@ pub const Vm = struct {
             .url_proto = url_proto,
             .url_search_params_proto = url_search_params_proto,
             .object_proto = object_proto,
+            .function_proto = function_proto,
+            .symbol_proto = symbol_proto,
+            .array_buffer_proto = array_buffer_proto,
+            .data_view_proto = data_view_proto,
+            .typed_array_proto = typed_array_proto,
+            .uint8_array_proto = uint8_array_proto,
+            .uint8_clamped_array_proto = uint8_clamped_array_proto,
+            .int32_array_proto = int32_array_proto,
+            .float32_array_proto = float32_array_proto,
+            .float64_array_proto = float64_array_proto,
+            .text_encoder_proto = text_encoder_proto,
+            .text_decoder_proto = text_decoder_proto,
             .error_proto = error_proto,
             .type_error_proto = type_error_proto,
             .range_error_proto = range_error_proto,
             .reference_error_proto = reference_error_proto,
             .syntax_error_proto = syntax_error_proto,
             .aggregate_error_proto = aggregate_error_proto,
+            .sym_iterator = sym_iterator,
+            .sym_to_string_tag = sym_to_string_tag,
         };
         heap_moved = true;
         errdefer vm.deinit();
@@ -146,6 +205,7 @@ pub const Vm = struct {
         self.console_buf.deinit(self.backing);
         self.unhandled_rejections.deinit(self.backing);
         self.rejected_promises.deinit(self.backing);
+        self.symbol_registry.deinit(self.backing);
         self.microtasks.deinit(self.backing);
         self.stack.deinit(self.backing);
         self.chunks.deinit(self.backing);
@@ -247,11 +307,161 @@ pub const Vm = struct {
         return self.stack.items[self.stack.items.len - 1];
     }
 
+    pub fn typedArrayProtoForKind(self: *const Vm, kind: value.TypedArrayKind) *value.JsObject {
+        return switch (kind) {
+            .uint8 => self.uint8_array_proto,
+            .uint8_clamped => self.uint8_clamped_array_proto,
+            .int32 => self.int32_array_proto,
+            .float32 => self.float32_array_proto,
+            .float64 => self.float64_array_proto,
+        };
+    }
+
     pub fn valueToString(self: *Vm, val: Value) Error!*value.JsString {
         if (val == .string) return val.string;
+        if (val == .symbol) return self.throwJsError("TypeError", "Cannot convert a Symbol value to a string");
         const formatted = try val.formatAlloc(self.backing);
         defer self.backing.free(formatted);
         return try self.heap.newString(formatted);
+    }
+
+    fn arrayIterNext(vm_opaque: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+        const vm: *Vm = @ptrCast(@alignCast(vm_opaque));
+        const st: *ArrayIterState = @ptrCast(@alignCast(ctx.?));
+        const res = try vm.heap.newObject(vm.object_proto);
+        if (st.index >= st.arr.items.items.len) {
+            try res.set(vm.heap.alloc(), "value", .undefined);
+            try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
+        } else {
+            const v = st.arr.items.items[st.index];
+            st.index += 1;
+            try res.set(vm.heap.alloc(), "value", v);
+            try res.set(vm.heap.alloc(), "done", .{ .bool_val = false });
+        }
+        return .{ .object = res };
+    }
+
+    fn returnThis(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+        return this_val;
+    }
+
+    pub fn makeArrayIterator(self: *Vm, arr: *value.JsArray) Error!Value {
+        const st = try self.heap.alloc().create(ArrayIterState);
+        st.* = .{ .arr = arr, .index = 0 };
+        const iter_obj = try self.heap.newObject(self.object_proto);
+        const next_fn = try self.heap.newNativeFn("next", arrayIterNext, st);
+        try iter_obj.set(self.heap.alloc(), "next", .{ .native_fn = next_fn });
+        const self_iter = try self.heap.newNativeFn("[Symbol.iterator]", returnThis, null);
+        try iter_obj.setSymbol(self.heap.alloc(), self.sym_iterator, .{ .native_fn = self_iter });
+        return .{ .object = iter_obj };
+    }
+
+    fn hasUserIteratorOverride(self: *Vm, val: Value) Error!?Value {
+        const iter_prop = try self.getProperty(val, .{ .symbol = self.sym_iterator });
+        switch (val) {
+            .object => {
+                if (iter_prop == .function or iter_prop == .native_fn) return iter_prop;
+                return null;
+            },
+            else => {
+                if (iter_prop == .function) return iter_prop;
+                return null;
+            },
+        }
+    }
+
+    pub fn collectIterable(self: *Vm, iterable: Value) Error!*value.JsArray {
+        if (iterable.isNullish()) {
+            return self.throwJsError("TypeError", "Value is not iterable");
+        }
+        if (try self.hasUserIteratorOverride(iterable)) |iter_fn| {
+            const iter_obj = try self.callValue(iter_fn, iterable, &.{});
+            if (iter_obj.isNullish()) {
+                return self.throwJsError("TypeError", "Iterator result is not an object");
+            }
+            const next_fn = try self.getProperty(iter_obj, .{ .string = try self.heap.newString("next") });
+            if (next_fn != .function and next_fn != .native_fn) {
+                return self.throwJsError("TypeError", "Iterator next is not a function");
+            }
+            const out = try self.heap.newArray();
+            const done_key = Value{ .string = try self.heap.newString("done") };
+            const val_key = Value{ .string = try self.heap.newString("value") };
+            while (true) {
+                if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                self.instruction_count += 1;
+                if (out.items.items.len >= self.limits.max_collection_entries) {
+                    return error.HeapLimitExceeded;
+                }
+                const step = try self.callValue(next_fn, iter_obj, &.{});
+                if (step != .object) {
+                    return self.throwJsError("TypeError", "Iterator result is not an object");
+                }
+                const done_v = try self.getProperty(step, done_key);
+                if (done_v.isTruthy()) break;
+                const elem_v = try self.getProperty(step, val_key);
+                try out.items.append(self.heap.alloc(), elem_v);
+            }
+            return out;
+        }
+
+        const arr = try self.heap.newArray();
+        switch (iterable) {
+            .array => |a| {
+                for (a.items.items) |it| {
+                    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                    self.instruction_count += 1;
+                    try arr.items.append(self.heap.alloc(), it);
+                }
+            },
+            .typed_array => |ta| {
+                for (0..ta.length) |i| {
+                    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                    self.instruction_count += 1;
+                    try arr.items.append(self.heap.alloc(), .{ .number = ta.getElem(i) });
+                }
+            },
+            .set => |s| {
+                for (s.items.items) |it| {
+                    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                    self.instruction_count += 1;
+                    try arr.items.append(self.heap.alloc(), it);
+                }
+            },
+            .map => |m| {
+                for (m.entries.items) |e| {
+                    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                    self.instruction_count += 1;
+                    const pair = try self.heap.newArray();
+                    try pair.items.append(self.heap.alloc(), e.key);
+                    try pair.items.append(self.heap.alloc(), e.val);
+                    try arr.items.append(self.heap.alloc(), .{ .array = pair });
+                }
+            },
+            .url_search_params => |p| {
+                for (p.entries.items) |e| {
+                    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                    self.instruction_count += 1;
+                    const pair = try self.heap.newArray();
+                    try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.key) });
+                    try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.val) });
+                    try arr.items.append(self.heap.alloc(), .{ .array = pair });
+                }
+            },
+            .string => |s| {
+                var i: usize = 0;
+                while (i < s.bytes.len) {
+                    if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                    self.instruction_count += 1;
+                    const seq_len: usize = std.unicode.utf8ByteSequenceLength(s.bytes[i]) catch 1;
+                    const step_len: usize = @min(seq_len, s.bytes.len - i);
+                    const ch = try self.heap.newString(s.bytes[i .. i + step_len]);
+                    try arr.items.append(self.heap.alloc(), .{ .string = ch });
+                    i += step_len;
+                }
+            },
+            else => return self.throwJsError("TypeError", "Value is not iterable"),
+        }
+        return arr;
     }
 
     fn errorProtoForName(self: *const Vm, name: []const u8) *value.JsObject {
@@ -321,7 +531,110 @@ pub const Vm = struct {
         return self.throwJsError("TypeError", "super() called outside derived class");
     }
 
+    pub fn getSymbolProperty(self: *Vm, obj: Value, sym: *value.JsSymbol) Error!Value {
+        switch (obj) {
+            .undefined, .null_val => return self.throwJsError("TypeError", "Cannot read properties of null or undefined"),
+            .object => |o| {
+                if (o.getSymbolProp(sym)) |p| {
+                    if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                    if (p.setter != null) return .undefined;
+                    return p.val;
+                }
+                return .undefined;
+            },
+            .array => |arr| {
+                if (arr.props) |pr| {
+                    if (pr.getSymbolProp(sym)) |p| {
+                        if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                        return p.val;
+                    }
+                }
+                if (self.array_proto.getSymbolProp(sym)) |p| {
+                    if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                    return p.val;
+                }
+                return .undefined;
+            },
+            .string => {
+                if (self.string_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .symbol => {
+                if (self.symbol_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .map => {
+                if (self.map_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .set => {
+                if (self.set_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .promise => {
+                if (self.promise_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .regexp => {
+                if (self.regexp_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .url => {
+                if (self.url_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .url_search_params => {
+                if (self.url_search_params_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .array_buffer => {
+                if (self.array_buffer_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .data_view => {
+                if (self.data_view_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .typed_array => |ta| {
+                if (self.typedArrayProtoForKind(ta.kind).getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .text_encoder => {
+                if (self.text_encoder_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .text_decoder => {
+                if (self.text_decoder_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .function => |f| {
+                if (f.props) |pr| {
+                    if (pr.getSymbolProp(sym)) |p| {
+                        if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                        return p.val;
+                    }
+                }
+                return .undefined;
+            },
+            .native_fn => |nf| {
+                if (nf.props) |pr| {
+                    if (pr.getSymbol(sym)) |v| return v;
+                }
+                return .undefined;
+            },
+            .err => |e| {
+                if (self.errorProtoForName(e.name).getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .number, .bool_val => {
+                if (self.object_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+        }
+    }
+
     pub fn getProperty(self: *Vm, obj: Value, key_val: Value) Error!Value {
+        if (key_val == .symbol) return try self.getSymbolProperty(obj, key_val.symbol);
         const key_str = try self.valueToString(key_val);
         const key = key_str.bytes;
 
@@ -470,6 +783,7 @@ pub const Vm = struct {
                         return p.val;
                     }
                 }
+                if (self.function_proto.get(key)) |v| return v;
                 return .undefined;
             },
             .native_fn => |nf| {
@@ -477,6 +791,52 @@ pub const Vm = struct {
                 if (nf.props) |pr| {
                     if (pr.get(key)) |v| return v;
                 }
+                if (self.function_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .symbol => |sym| {
+                if (std.mem.eql(u8, key, "description")) {
+                    if (sym.description) |d| return .{ .string = try self.heap.newString(d) };
+                    return .undefined;
+                }
+                if (self.symbol_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .array_buffer => |ab| {
+                if (std.mem.eql(u8, key, "byteLength")) return .{ .number = @floatFromInt(ab.bytes.len) };
+                if (self.array_buffer_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .data_view => |dv| {
+                if (std.mem.eql(u8, key, "buffer")) return .{ .array_buffer = dv.buffer };
+                if (std.mem.eql(u8, key, "byteOffset")) return .{ .number = @floatFromInt(dv.byte_offset) };
+                if (std.mem.eql(u8, key, "byteLength")) return .{ .number = @floatFromInt(dv.byte_length) };
+                if (self.data_view_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .typed_array => |ta| {
+                if (std.mem.eql(u8, key, "buffer")) return .{ .array_buffer = ta.buffer };
+                if (std.mem.eql(u8, key, "byteOffset")) return .{ .number = @floatFromInt(ta.byte_offset) };
+                if (std.mem.eql(u8, key, "byteLength")) return .{ .number = @floatFromInt(ta.byteLength()) };
+                if (std.mem.eql(u8, key, "length")) return .{ .number = @floatFromInt(ta.length) };
+                if (std.mem.eql(u8, key, "BYTES_PER_ELEMENT")) return .{ .number = @floatFromInt(ta.kind.bytesPerElement()) };
+                if (std.fmt.parseInt(usize, key, 10)) |idx| {
+                    if (idx < ta.length) return .{ .number = ta.getElem(idx) };
+                    return .undefined;
+                } else |_| {}
+                if (self.typedArrayProtoForKind(ta.kind).get(key)) |v| return v;
+                return .undefined;
+            },
+            .text_encoder => |te| {
+                if (std.mem.eql(u8, key, "encoding")) return .{ .string = try self.heap.newString(te.encoding) };
+                if (self.text_encoder_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .text_decoder => |td| {
+                if (std.mem.eql(u8, key, "encoding")) return .{ .string = try self.heap.newString(td.encoding) };
+                if (std.mem.eql(u8, key, "fatal")) return .{ .bool_val = td.fatal };
+                if (std.mem.eql(u8, key, "ignoreBOM")) return .{ .bool_val = td.ignore_bom };
+                if (self.text_decoder_proto.get(key)) |v| return v;
                 return .undefined;
             },
             .number, .bool_val => {
@@ -486,7 +846,47 @@ pub const Vm = struct {
         }
     }
 
+    fn setSymbolProperty(self: *Vm, obj: Value, sym: *value.JsSymbol, val: Value) Error!void {
+        switch (obj) {
+            .object => |o| {
+                if (o.getSymbolProp(sym)) |p| {
+                    if (p.setter) |s| {
+                        _ = try self.callValue(s, obj, &.{val});
+                        return;
+                    }
+                    if (p.getter != null) return;
+                }
+                if (o.frozen) return;
+                try o.setSymbol(self.heap.alloc(), sym, val);
+            },
+            .array => |arr| {
+                if (arr.frozen) return;
+                if (arr.props == null) arr.props = try self.heap.newObject(self.object_proto);
+                try arr.props.?.setSymbol(self.heap.alloc(), sym, val);
+            },
+            .function => |f| {
+                if (f.props) |pr| {
+                    if (pr.getSymbolProp(sym)) |p| {
+                        if (p.setter) |s| {
+                            _ = try self.callValue(s, obj, &.{val});
+                            return;
+                        }
+                        if (p.getter != null) return;
+                    }
+                }
+                if (f.props == null) f.props = try self.heap.newObject(self.object_proto);
+                try f.props.?.setSymbol(self.heap.alloc(), sym, val);
+            },
+            .native_fn => |nf| {
+                if (nf.props == null) nf.props = try self.heap.newObject(self.object_proto);
+                try nf.props.?.setSymbol(self.heap.alloc(), sym, val);
+            },
+            else => return self.throwJsError("TypeError", "Cannot set property on non-object"),
+        }
+    }
+
     pub fn setProperty(self: *Vm, obj: Value, key_val: Value, val: Value) Error!void {
+        if (key_val == .symbol) return try self.setSymbolProperty(obj, key_val.symbol, val);
         const key_str = try self.valueToString(key_val);
         const key = key_str.bytes;
 
@@ -576,6 +976,12 @@ pub const Vm = struct {
                 if (f.props == null) f.props = try self.heap.newObject(self.object_proto);
                 try f.props.?.set(self.heap.alloc(), key, val);
             },
+            .typed_array => |ta| {
+                if (std.fmt.parseInt(usize, key, 10)) |idx| {
+                    if (idx < ta.length) ta.setElem(idx, val);
+                    return;
+                } else |_| {}
+            },
             .native_fn => |nf| {
                 if (nf.props == null) nf.props = try self.heap.newObject(self.object_proto);
                 try nf.props.?.set(self.heap.alloc(), key, val);
@@ -597,6 +1003,19 @@ pub const Vm = struct {
                 try call_env.define(self.heap.alloc(), "__args", .{ .array = args_arr }, true);
                 const bound_this = if (f.is_arrow) (f.env.get("__this") orelse this_val) else this_val;
                 try call_env.define(self.heap.alloc(), "__this", bound_this, true);
+                if (f.is_async) {
+                    const result_promise = try self.heap.newPromise();
+                    const frame = try self.heap.newAsyncFrame(.{
+                        .chunk_index = f.chunk_index,
+                        .ip = 0,
+                        .env = call_env,
+                        .this_val = bound_this,
+                        .current_fn = f,
+                        .result_promise = result_promise,
+                    });
+                    try self.stepAsyncFrame(frame, .start, .undefined);
+                    return .{ .promise = result_promise };
+                }
                 return try self.runChunk(f.chunk_index, call_env, bound_this, f);
             },
             .native_fn => |nf| {
@@ -617,11 +1036,14 @@ pub const Vm = struct {
                 const instance = try self.heap.newObject(proto);
                 const res = try self.callValue(callee, .{ .object = instance }, args);
                 return switch (res) {
-                    .object, .array, .function, .map, .set, .promise, .regexp, .url, .url_search_params, .err => res,
+                    .object, .array, .function, .map, .set, .promise, .regexp, .url, .url_search_params, .array_buffer, .data_view, .typed_array, .text_encoder, .text_decoder, .err => res,
                     else => .{ .object = instance },
                 };
             },
             .native_fn => |nf| {
+                if (std.mem.eql(u8, nf.name, "Symbol")) {
+                    return self.throwJsError("TypeError", "Symbol is not a constructor");
+                }
                 self.call_depth += 1;
                 defer self.call_depth -= 1;
                 return nf.func(@ptrCast(self), nf.ctx, .undefined, args) catch |err| {
@@ -637,6 +1059,7 @@ pub const Vm = struct {
             error.OutOfMemory => error.OutOfMemory,
             error.HeapLimitExceeded => error.HeapLimitExceeded,
             error.StringLimitExceeded => error.StringLimitExceeded,
+            error.ArrayBufferLimitExceeded => error.ArrayBufferLimitExceeded,
             error.InstructionLimitExceeded => error.InstructionLimitExceeded,
             error.CallDepthExceeded => error.CallDepthExceeded,
             error.StackOverflow => error.StackOverflow,
@@ -739,6 +1162,11 @@ pub const Vm = struct {
 
             const next_p = task.reaction.next_promise;
             switch (task.reaction.kind) {
+                .async_resume => {
+                    const frame = task.reaction.async_frame.?;
+                    const mode: AsyncResumeMode = if (task.fulfilled) .resume_ok else .resume_err;
+                    try self.stepAsyncFrame(frame, mode, task.arg);
+                },
                 .pass_through => {
                     if (task.fulfilled) {
                         try self.settlePromise(next_p, task.reaction.pass_fulfilled, task.reaction.pass_arg);
@@ -894,6 +1322,147 @@ pub const Vm = struct {
         return .undefined;
     }
 
+    fn stepAsyncFrame(
+        self: *Vm,
+        frame: *value.AsyncFrame,
+        mode: AsyncResumeMode,
+        resume_val: Value,
+    ) Error!void {
+        const chunk = self.chunks.items[frame.chunk_index];
+        var env = frame.env;
+        var ip: usize = frame.ip;
+        var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
+        defer try_stack.deinit(self.backing);
+        const base_stack = self.stack.items.len;
+
+        // Restore saved operand stack and try handlers.
+        for (frame.saved_stack.items) |v| {
+            try self.push(v);
+        }
+        frame.saved_stack.items.len = 0;
+
+        for (frame.saved_try_stack.items) |sh| {
+            try try_stack.append(self.backing, .{
+                .catch_ip = sh.catch_ip,
+                .stack_height = base_stack + sh.rel_stack_height,
+                .env = sh.env,
+            });
+        }
+        frame.saved_try_stack.items.len = 0;
+
+        switch (mode) {
+            .start => {},
+            .resume_ok => try self.push(resume_val),
+            .resume_err => {
+                if (try_stack.items.len > 0) {
+                    self.thrown = resume_val;
+                    const handler = try_stack.pop().?;
+                    self.stack.items.len = handler.stack_height;
+                    env = handler.env;
+                    ip = handler.catch_ip;
+                } else {
+                    self.stack.items.len = base_stack;
+                    try self.settlePromise(frame.result_promise, false, resume_val);
+                    return;
+                }
+            },
+        }
+
+        while (ip < chunk.code.len) {
+            if (self.instruction_count >= self.limits.max_instructions) {
+                self.stack.items.len = base_stack;
+                return error.InstructionLimitExceeded;
+            }
+            self.instruction_count += 1;
+
+            const inst = chunk.code[ip];
+            ip += 1;
+
+            if (inst.op == .await_op) {
+                const awaited = try self.pop();
+                // Snapshot frame state for resumption.
+                frame.ip = ip;
+                frame.env = env;
+                for (self.stack.items[base_stack..]) |v| {
+                    try frame.saved_stack.append(self.heap.alloc(), v);
+                }
+                for (try_stack.items) |h| {
+                    try frame.saved_try_stack.append(self.heap.alloc(), .{
+                        .catch_ip = h.catch_ip,
+                        .rel_stack_height = h.stack_height - base_stack,
+                        .env = h.env,
+                    });
+                }
+                self.stack.items.len = base_stack;
+
+                const reaction = value.PromiseReaction{
+                    .kind = .async_resume,
+                    .on_fulfilled = .undefined,
+                    .on_rejected = .undefined,
+                    .next_promise = frame.result_promise,
+                    .async_frame = frame,
+                };
+                if (awaited == .promise) {
+                    const ap = awaited.promise;
+                    ap.handled = true;
+                    if (ap.state == .pending) {
+                        try ap.reactions.append(self.heap.alloc(), reaction);
+                    } else {
+                        try self.enqueueMicrotask(.{
+                            .reaction = reaction,
+                            .fulfilled = ap.state == .fulfilled,
+                            .arg = ap.result,
+                        });
+                    }
+                } else {
+                    try self.enqueueMicrotask(.{
+                        .reaction = reaction,
+                        .fulfilled = true,
+                        .arg = awaited,
+                    });
+                }
+                return;
+            }
+
+            const step_res = self.execInstruction(
+                chunk,
+                inst,
+                &ip,
+                &env,
+                frame.this_val,
+                frame.current_fn,
+                &try_stack,
+            );
+            if (step_res) |ret_opt| {
+                if (ret_opt) |ret_val| {
+                    self.stack.items.len = base_stack;
+                    try self.resolvePromise(frame.result_promise, ret_val);
+                    return;
+                }
+            } else |err| {
+                if (err == error.JsException) {
+                    if (try_stack.items.len > 0) {
+                        const handler = try_stack.pop().?;
+                        self.stack.items.len = handler.stack_height;
+                        env = handler.env;
+                        ip = handler.catch_ip;
+                        continue;
+                    }
+                    const exc = self.thrown orelse .undefined;
+                    self.thrown = null;
+                    self.stack.items.len = base_stack;
+                    try self.settlePromise(frame.result_promise, false, exc);
+                    return;
+                }
+                self.stack.items.len = base_stack;
+                return err;
+            }
+        }
+
+        self.stack.items.len = base_stack;
+        try self.resolvePromise(frame.result_promise, .undefined);
+    }
+
     fn execInstruction(
         self: *Vm,
         chunk: compiler.Chunk,
@@ -966,40 +1535,9 @@ pub const Vm = struct {
             .array_spread => {
                 const iter_val = try self.pop();
                 const arr_val = try self.peek();
-                switch (iter_val) {
-                    .array => |src| {
-                        for (src.items.items) |it| {
-                            try arr_val.array.items.append(self.heap.alloc(), it);
-                        }
-                    },
-                    .set => |s| {
-                        for (s.items.items) |it| {
-                            try arr_val.array.items.append(self.heap.alloc(), it);
-                        }
-                    },
-                    .map => |m| {
-                        for (m.entries.items) |e| {
-                            const pair = try self.heap.newArray();
-                            try pair.items.append(self.heap.alloc(), e.key);
-                            try pair.items.append(self.heap.alloc(), e.val);
-                            try arr_val.array.items.append(self.heap.alloc(), .{ .array = pair });
-                        }
-                    },
-                    .string => |s| {
-                        for (0..s.bytes.len) |i| {
-                            const ch = try self.heap.newString(s.bytes[i .. i + 1]);
-                            try arr_val.array.items.append(self.heap.alloc(), .{ .string = ch });
-                        }
-                    },
-                    .url_search_params => |p| {
-                        for (p.entries.items) |e| {
-                            const pair = try self.heap.newArray();
-                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.key) });
-                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.val) });
-                            try arr_val.array.items.append(self.heap.alloc(), .{ .array = pair });
-                        }
-                    },
-                    else => return self.throwJsError("TypeError", "Value is not iterable"),
+                const collected = try self.collectIterable(iter_val);
+                for (collected.items.items) |it| {
+                    try arr_val.array.items.append(self.heap.alloc(), it);
                 }
             },
             .array_slice_from => {
@@ -1042,7 +1580,56 @@ pub const Vm = struct {
                     for (src.object.props.items) |p| {
                         try dst.object.set(self.heap.alloc(), p.key, p.val);
                     }
+                    for (src.object.symbol_props.items) |sp| {
+                        try dst.object.setSymbol(self.heap.alloc(), sp.sym, sp.val);
+                    }
                 }
+            },
+            .require_object => {
+                const v = try self.peek();
+                if (v.isNullish()) {
+                    return self.throwJsError("TypeError", "Cannot destructure property of null or undefined");
+                }
+            },
+            .object_rest => {
+                const excl_val = try self.pop();
+                const src = try self.pop();
+                if (src.isNullish()) {
+                    return self.throwJsError("TypeError", "Cannot destructure property of null or undefined");
+                }
+                const out = try self.heap.newObject(self.object_proto);
+                const excl_items: []const Value = if (excl_val == .array) excl_val.array.items.items else &.{};
+                if (src == .object) {
+                    for (src.object.props.items) |p| {
+                        var excluded = false;
+                        for (excl_items) |ek| {
+                            if (ek == .symbol) continue;
+                            const ks = try self.valueToString(ek);
+                            if (std.mem.eql(u8, ks.bytes, p.key)) {
+                                excluded = true;
+                                break;
+                            }
+                        }
+                        if (!excluded) {
+                            const v = if (p.getter) |g| try self.callValue(g, src, &.{}) else p.val;
+                            try out.set(self.heap.alloc(), p.key, v);
+                        }
+                    }
+                    for (src.object.symbol_props.items) |sp| {
+                        var excluded = false;
+                        for (excl_items) |ek| {
+                            if (ek == .symbol and ek.symbol.id == sp.sym.id) {
+                                excluded = true;
+                                break;
+                            }
+                        }
+                        if (!excluded) {
+                            const v = if (sp.getter) |g| try self.callValue(g, src, &.{}) else sp.val;
+                            try out.setSymbol(self.heap.alloc(), sp.sym, v);
+                        }
+                    }
+                }
+                try self.push(.{ .object = out });
             },
             .get_prop => {
                 const key = try self.pop();
@@ -1059,24 +1646,31 @@ pub const Vm = struct {
             .delete_prop => {
                 const key_val = try self.pop();
                 const obj = try self.pop();
-                const key_str = try self.valueToString(key_val);
                 var deleted = true;
-                if (obj == .object) {
-                    deleted = obj.object.delete(key_str.bytes);
-                } else if (obj == .array and obj.array.frozen) {
-                    deleted = false;
+                if (key_val == .symbol) {
+                    if (obj == .object) {
+                        deleted = obj.object.deleteSymbol(key_val.symbol);
+                    }
+                } else {
+                    const key_str = try self.valueToString(key_val);
+                    if (obj == .object) {
+                        deleted = obj.object.delete(key_str.bytes);
+                    } else if (obj == .array and obj.array.frozen) {
+                        deleted = false;
+                    }
                 }
                 try self.push(.{ .bool_val = deleted });
             },
             .make_closure => {
                 const fp = chunk.consts[inst.operand].func_proto;
-                const proto = if (!fp.is_arrow) try self.heap.newObject(self.object_proto) else null;
+                const proto = if (!fp.is_arrow and !fp.is_async) try self.heap.newObject(self.object_proto) else null;
                 const func = try self.heap.newFunction(.{
                     .name = fp.name,
                     .chunk_index = fp.chunk_index,
                     .param_count = fp.param_count,
                     .has_rest = fp.has_rest,
                     .is_arrow = fp.is_arrow,
+                    .is_async = fp.is_async,
                     .env = env.*,
                     .prototype = proto,
                 });
@@ -1138,6 +1732,46 @@ pub const Vm = struct {
                         else => unreachable,
                     }
                 }
+            },
+            .set_computed_method, .set_computed_static_method, .set_computed_getter, .set_computed_setter, .set_computed_static_getter, .set_computed_static_setter => {
+                const fn_val = try self.pop();
+                const key_val = try self.pop();
+                const ctor_val = try self.peek();
+                const is_static = (inst.op == .set_computed_static_method or inst.op == .set_computed_static_getter or inst.op == .set_computed_static_setter);
+                if (ctor_val == .function) {
+                    if (fn_val == .function) {
+                        fn_val.function.super_ctor = ctor_val.function.super_ctor;
+                        fn_val.function.is_static_method = is_static;
+                    }
+                    const target_obj: *value.JsObject = if (!is_static)
+                        ctor_val.function.prototype.?
+                    else blk: {
+                        if (ctor_val.function.props == null) {
+                            ctor_val.function.props = try self.heap.newObject(self.object_proto);
+                        }
+                        break :blk ctor_val.function.props.?;
+                    };
+                    if (key_val == .symbol) {
+                        switch (inst.op) {
+                            .set_computed_method, .set_computed_static_method => try target_obj.setSymbol(self.heap.alloc(), key_val.symbol, fn_val),
+                            .set_computed_getter, .set_computed_static_getter => try target_obj.setSymbolGetter(self.heap.alloc(), key_val.symbol, fn_val),
+                            .set_computed_setter, .set_computed_static_setter => try target_obj.setSymbolSetter(self.heap.alloc(), key_val.symbol, fn_val),
+                            else => unreachable,
+                        }
+                    } else {
+                        const ks = try self.valueToString(key_val);
+                        switch (inst.op) {
+                            .set_computed_method, .set_computed_static_method => try target_obj.set(self.heap.alloc(), ks.bytes, fn_val),
+                            .set_computed_getter, .set_computed_static_getter => try target_obj.setGetter(self.heap.alloc(), ks.bytes, fn_val),
+                            .set_computed_setter, .set_computed_static_setter => try target_obj.setSetter(self.heap.alloc(), ks.bytes, fn_val),
+                            else => unreachable,
+                        }
+                    }
+                }
+            },
+            .await_op => {
+                // Handled directly in stepAsyncFrame; outside async functions, await is invalid.
+                return self.throwJsError("SyntaxError", "await is only valid in async functions");
             },
             .call, .call_new => {
                 const argc: usize = inst.operand;
@@ -1362,15 +1996,25 @@ pub const Vm = struct {
             .in_op => {
                 const obj = try self.pop();
                 const key_val = try self.pop();
-                const key_str = try self.valueToString(key_val);
-                const found = switch (obj) {
-                    .object => |o| o.get(key_str.bytes) != null,
-                    .array => |arr| blk: {
-                        if (std.fmt.parseInt(usize, key_str.bytes, 10)) |idx| {
-                            break :blk idx < arr.items.items.len;
-                        } else |_| break :blk false;
-                    },
+                const found = if (key_val == .symbol) switch (obj) {
+                    .object => |o| o.getSymbolProp(key_val.symbol) != null,
                     else => false,
+                } else blk: {
+                    const key_str = try self.valueToString(key_val);
+                    break :blk switch (obj) {
+                        .object => |o| o.getProp(key_str.bytes) != null,
+                        .array => |arr| arr_blk: {
+                            if (std.fmt.parseInt(usize, key_str.bytes, 10)) |idx| {
+                                break :arr_blk idx < arr.items.items.len;
+                            } else |_| break :arr_blk false;
+                        },
+                        .typed_array => |ta| ta_blk: {
+                            if (std.fmt.parseInt(usize, key_str.bytes, 10)) |idx| {
+                                break :ta_blk idx < ta.length;
+                            } else |_| break :ta_blk false;
+                        },
+                        else => false,
+                    };
                 };
                 try self.push(.{ .bool_val = found });
             },
@@ -1403,6 +2047,11 @@ pub const Vm = struct {
                         .map => self.map_proto,
                         .set => self.set_proto,
                         .promise => self.promise_proto,
+                        .array_buffer => self.array_buffer_proto,
+                        .data_view => self.data_view_proto,
+                        .typed_array => |ta| self.typedArrayProtoForKind(ta.kind),
+                        .text_encoder => self.text_encoder_proto,
+                        .text_decoder => self.text_decoder_proto,
                         .err => |e| self.errorProtoForName(e.name),
                         else => null,
                     };
@@ -1433,58 +2082,22 @@ pub const Vm = struct {
                 const v = try self.pop();
                 if (!v.isNullish()) ip.* = inst.operand;
             },
+            .jump_if_not_undef => {
+                const v = try self.pop();
+                if (v != .undefined) ip.* = inst.operand;
+            },
+            .iter_collect => {
+                const iterable = try self.pop();
+                if (iterable == .array and (try self.hasUserIteratorOverride(iterable)) == null) {
+                    try self.push(iterable);
+                } else {
+                    const arr = try self.collectIterable(iterable);
+                    try self.push(.{ .array = arr });
+                }
+            },
             .iter_values => {
                 const iterable = try self.pop();
-                const arr = try self.heap.newArray();
-                switch (iterable) {
-                    .array => |a| {
-                        for (a.items.items) |it| {
-                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                            self.instruction_count += 1;
-                            try arr.items.append(self.heap.alloc(), it);
-                        }
-                    },
-                    .set => |s| {
-                        for (s.items.items) |it| {
-                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                            self.instruction_count += 1;
-                            try arr.items.append(self.heap.alloc(), it);
-                        }
-                    },
-                    .map => |m| {
-                        for (m.entries.items) |e| {
-                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                            self.instruction_count += 1;
-                            const pair = try self.heap.newArray();
-                            try pair.items.append(self.heap.alloc(), e.key);
-                            try pair.items.append(self.heap.alloc(), e.val);
-                            try arr.items.append(self.heap.alloc(), .{ .array = pair });
-                        }
-                    },
-                    .url_search_params => |p| {
-                        for (p.entries.items) |e| {
-                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                            self.instruction_count += 1;
-                            const pair = try self.heap.newArray();
-                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.key) });
-                            try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.val) });
-                            try arr.items.append(self.heap.alloc(), .{ .array = pair });
-                        }
-                    },
-                    .string => |s| {
-                        var i: usize = 0;
-                        while (i < s.bytes.len) {
-                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                            self.instruction_count += 1;
-                            const seq_len: usize = std.unicode.utf8ByteSequenceLength(s.bytes[i]) catch 1;
-                            const step: usize = @min(seq_len, s.bytes.len - i);
-                            const ch = try self.heap.newString(s.bytes[i .. i + step]);
-                            try arr.items.append(self.heap.alloc(), .{ .string = ch });
-                            i += step;
-                        }
-                    },
-                    else => return self.throwJsError("TypeError", "Value is not iterable"),
-                }
+                const arr = try self.collectIterable(iterable);
                 try self.push(.{ .array = arr });
                 try self.push(.{ .number = 0 });
             },

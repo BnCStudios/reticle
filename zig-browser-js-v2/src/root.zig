@@ -14,6 +14,7 @@ pub const vm = @import("vm.zig");
 pub const builtins = @import("builtins.zig");
 pub const regexp = @import("regexp.zig");
 pub const url = @import("url.zig");
+pub const binary = @import("binary.zig");
 
 pub const Value = value.Value;
 pub const Limits = vm.Limits;

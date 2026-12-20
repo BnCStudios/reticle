@@ -7,12 +7,15 @@ const url = @import("url.zig");
 pub const HeapLimits = struct {
     max_heap_objects: usize = 50_000,
     max_string_bytes: usize = 8 * 1024 * 1024,
+    max_array_buffer_bytes: usize = 16 * 1024 * 1024,
+    max_single_array_buffer_bytes: usize = 4 * 1024 * 1024,
 };
 
 pub const HeapError = error{
     OutOfMemory,
     HeapLimitExceeded,
     StringLimitExceeded,
+    ArrayBufferLimitExceeded,
 };
 
 pub const Value = union(enum) {
@@ -21,6 +24,7 @@ pub const Value = union(enum) {
     bool_val: bool,
     number: f64,
     string: *JsString,
+    symbol: *JsSymbol,
     object: *JsObject,
     array: *JsArray,
     function: *JsFunction,
@@ -31,6 +35,11 @@ pub const Value = union(enum) {
     regexp: *JsRegExp,
     url: *JsUrl,
     url_search_params: *JsUrlSearchParams,
+    array_buffer: *JsArrayBuffer,
+    data_view: *JsDataView,
+    typed_array: *JsTypedArray,
+    text_encoder: *JsTextEncoder,
+    text_decoder: *JsTextDecoder,
     err: *JsError,
 
     pub fn isTruthy(self: Value) bool {
@@ -54,6 +63,7 @@ pub const Value = union(enum) {
             .bool_val => "boolean",
             .number => "number",
             .string => "string",
+            .symbol => "symbol",
             .function, .native_fn => "function",
             else => "object",
         };
@@ -83,6 +93,27 @@ pub const Value = union(enum) {
         return @bitCast(u);
     }
 
+    pub fn toUint8(self: Value) u8 {
+        const n = self.toNumber();
+        if (std.math.isNan(n) or std.math.isInf(n) or n == 0.0) return 0;
+        const trunc_val = @trunc(n);
+        const mod = @mod(trunc_val, 256.0);
+        return @intFromFloat(mod);
+    }
+
+    pub fn toUint8Clamped(self: Value) u8 {
+        const n = self.toNumber();
+        if (std.math.isNan(n) or n <= 0.0) return 0;
+        if (n >= 255.0) return 255;
+        const f = @floor(n);
+        const diff = n - f;
+        if (diff < 0.5) return @intFromFloat(f);
+        if (diff > 0.5) return @intFromFloat(f + 1.0);
+        // Round half to even per ES spec.
+        const fi: u8 = @intFromFloat(f);
+        return if ((fi & 1) == 1) fi + 1 else fi;
+    }
+
     pub fn strictEquals(a: Value, b: Value) bool {
         const ta = std.meta.activeTag(a);
         const tb = std.meta.activeTag(b);
@@ -92,6 +123,7 @@ pub const Value = union(enum) {
             .bool_val => |va| va == b.bool_val,
             .number => |va| va == b.number,
             .string => |va| std.mem.eql(u8, va.bytes, b.string.bytes),
+            .symbol => |va| va.id == b.symbol.id,
             .object => |va| va == b.object,
             .array => |va| va == b.array,
             .function => |va| va == b.function,
@@ -102,6 +134,11 @@ pub const Value = union(enum) {
             .regexp => |va| va == b.regexp,
             .url => |va| va == b.url,
             .url_search_params => |va| va == b.url_search_params,
+            .array_buffer => |va| va == b.array_buffer,
+            .data_view => |va| va == b.data_view,
+            .typed_array => |va| va == b.typed_array,
+            .text_encoder => |va| va == b.text_encoder,
+            .text_decoder => |va| va == b.text_decoder,
             .err => |va| va == b.err,
         };
     }
@@ -116,6 +153,7 @@ pub const Value = union(enum) {
     pub fn looseEquals(a: Value, b: Value) bool {
         if (std.meta.activeTag(a) == std.meta.activeTag(b)) return strictEquals(a, b);
         if (a.isNullish() and b.isNullish()) return true;
+        if (a == .symbol or b == .symbol) return false;
         if ((a == .number and b == .string) or (a == .string and b == .number)) {
             return a.toNumber() == b.toNumber();
         }
@@ -132,6 +170,7 @@ pub const Value = union(enum) {
             .bool_val => |b| try allocator.dupe(u8, if (b) "true" else "false"),
             .number => |n| formatNumberAlloc(allocator, n),
             .string => |s| try allocator.dupe(u8, s.bytes),
+            .symbol => |sym| try sym.formatAlloc(allocator),
             .array => |arr| blk: {
                 var out: std.ArrayListUnmanaged(u8) = .empty;
                 errdefer out.deinit(allocator);
@@ -145,6 +184,17 @@ pub const Value = union(enum) {
                 }
                 break :blk try out.toOwnedSlice(allocator);
             },
+            .typed_array => |ta| blk: {
+                var out: std.ArrayListUnmanaged(u8) = .empty;
+                errdefer out.deinit(allocator);
+                for (0..ta.length) |i| {
+                    if (i > 0) try out.append(allocator, ',');
+                    const part = try formatNumberAlloc(allocator, ta.getElem(i));
+                    defer allocator.free(part);
+                    try out.appendSlice(allocator, part);
+                }
+                break :blk try out.toOwnedSlice(allocator);
+            },
             .err => |e| try std.fmt.allocPrint(allocator, "{s}: {s}", .{ e.name, e.message }),
             .function => try allocator.dupe(u8, "[Function]"),
             .native_fn => try allocator.dupe(u8, "[NativeFunction]"),
@@ -154,6 +204,10 @@ pub const Value = union(enum) {
             .regexp => |r| try std.fmt.allocPrint(allocator, "/{s}/{s}", .{ r.source, r.flags_str }),
             .url => |u| try u.formatHrefAlloc(allocator),
             .url_search_params => |p| try p.formatAlloc(allocator),
+            .array_buffer => try allocator.dupe(u8, "[object ArrayBuffer]"),
+            .data_view => try allocator.dupe(u8, "[object DataView]"),
+            .text_encoder => try allocator.dupe(u8, "[object TextEncoder]"),
+            .text_decoder => try allocator.dupe(u8, "[object TextDecoder]"),
             .object => try allocator.dupe(u8, "[object Object]"),
         };
     }
@@ -175,6 +229,18 @@ pub const JsString = struct {
     bytes: []const u8,
 };
 
+pub const JsSymbol = struct {
+    id: u64,
+    description: ?[]const u8 = null,
+
+    pub fn formatAlloc(self: *const JsSymbol, allocator: std.mem.Allocator) ![]u8 {
+        if (self.description) |desc| {
+            return try std.fmt.allocPrint(allocator, "Symbol({s})", .{desc});
+        }
+        return try allocator.dupe(u8, "Symbol()");
+    }
+};
+
 pub const Property = struct {
     key: []const u8,
     val: Value = .undefined,
@@ -186,8 +252,20 @@ pub const Property = struct {
     }
 };
 
+pub const SymbolProperty = struct {
+    sym: *JsSymbol,
+    val: Value = .undefined,
+    getter: ?Value = null,
+    setter: ?Value = null,
+
+    pub fn isAccessor(self: SymbolProperty) bool {
+        return self.getter != null or self.setter != null;
+    }
+};
+
 pub const JsObject = struct {
     props: std.ArrayListUnmanaged(Property) = .empty,
+    symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
     proto: ?*JsObject = null,
     frozen: bool = false,
 
@@ -269,6 +347,77 @@ pub const JsObject = struct {
         }
         return false;
     }
+
+    pub fn getOwnSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
+        for (self.symbol_props.items) |p| {
+            if (p.sym.id == sym.id) return p;
+        }
+        return null;
+    }
+
+    pub fn getSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
+        var cur: ?*const JsObject = self;
+        var depth: usize = 0;
+        while (cur) |obj| : (depth += 1) {
+            if (depth >= 64) break;
+            if (obj.getOwnSymbolProp(sym)) |p| return p;
+            cur = obj.proto;
+        }
+        return null;
+    }
+
+    pub fn getSymbol(self: *const JsObject, sym: *const JsSymbol) ?Value {
+        if (self.getSymbolProp(sym)) |p| return p.val;
+        return null;
+    }
+
+    pub fn setSymbol(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, val: Value) !void {
+        if (self.frozen) return;
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                p.val = val;
+                p.getter = null;
+                p.setter = null;
+                return;
+            }
+        }
+        try self.symbol_props.append(alloc, .{ .sym = sym, .val = val });
+    }
+
+    pub fn setSymbolGetter(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, getter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                p.getter = getter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        try self.symbol_props.append(alloc, .{ .sym = sym, .val = .undefined, .getter = getter_fn });
+    }
+
+    pub fn setSymbolSetter(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, setter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                p.setter = setter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        try self.symbol_props.append(alloc, .{ .sym = sym, .val = .undefined, .setter = setter_fn });
+    }
+
+    pub fn deleteSymbol(self: *JsObject, sym: *const JsSymbol) bool {
+        if (self.frozen) return false;
+        for (self.symbol_props.items, 0..) |p, i| {
+            if (p.sym.id == sym.id) {
+                _ = self.symbol_props.orderedRemove(i);
+                return true;
+            }
+        }
+        return false;
+    }
 };
 
 pub const JsArray = struct {
@@ -283,6 +432,7 @@ pub const JsFunction = struct {
     param_count: u16,
     has_rest: bool = false,
     is_arrow: bool = false,
+    is_async: bool = false,
     env: *Env,
     prototype: ?*JsObject = null,
     props: ?*JsObject = null,
@@ -415,6 +565,24 @@ pub const PromiseReactionKind = enum {
     then,
     finally,
     pass_through,
+    async_resume,
+};
+
+pub const SavedTryHandler = struct {
+    catch_ip: u32,
+    rel_stack_height: usize,
+    env: *Env,
+};
+
+pub const AsyncFrame = struct {
+    chunk_index: u32,
+    ip: usize,
+    env: *Env,
+    this_val: Value,
+    current_fn: ?*JsFunction,
+    saved_stack: std.ArrayListUnmanaged(Value) = .empty,
+    saved_try_stack: std.ArrayListUnmanaged(SavedTryHandler) = .empty,
+    result_promise: *JsPromise,
 };
 
 pub const PromiseReaction = struct {
@@ -424,6 +592,7 @@ pub const PromiseReaction = struct {
     next_promise: *JsPromise,
     pass_fulfilled: bool = false,
     pass_arg: Value = .undefined,
+    async_frame: ?*AsyncFrame = null,
 };
 
 pub const JsPromise = struct {
@@ -504,6 +673,110 @@ pub const JsUrl = struct {
     }
 };
 
+pub const JsArrayBuffer = struct {
+    bytes: []u8,
+};
+
+pub const JsDataView = struct {
+    buffer: *JsArrayBuffer,
+    byte_offset: usize,
+    byte_length: usize,
+
+    pub fn slice(self: *const JsDataView) []u8 {
+        return self.buffer.bytes[self.byte_offset .. self.byte_offset + self.byte_length];
+    }
+};
+
+pub const TypedArrayKind = enum {
+    uint8,
+    uint8_clamped,
+    int32,
+    float32,
+    float64,
+
+    pub fn bytesPerElement(self: TypedArrayKind) usize {
+        return switch (self) {
+            .uint8, .uint8_clamped => 1,
+            .int32, .float32 => 4,
+            .float64 => 8,
+        };
+    }
+
+    pub fn tagName(self: TypedArrayKind) []const u8 {
+        return switch (self) {
+            .uint8 => "Uint8Array",
+            .uint8_clamped => "Uint8ClampedArray",
+            .int32 => "Int32Array",
+            .float32 => "Float32Array",
+            .float64 => "Float64Array",
+        };
+    }
+};
+
+pub const JsTypedArray = struct {
+    kind: TypedArrayKind,
+    buffer: *JsArrayBuffer,
+    byte_offset: usize,
+    length: usize,
+
+    pub fn byteLength(self: *const JsTypedArray) usize {
+        return self.length * self.kind.bytesPerElement();
+    }
+
+    pub fn byteSlice(self: *const JsTypedArray) []u8 {
+        return self.buffer.bytes[self.byte_offset .. self.byte_offset + self.byteLength()];
+    }
+
+    pub fn getElem(self: *const JsTypedArray, idx: usize) f64 {
+        const bpe = self.kind.bytesPerElement();
+        const off = self.byte_offset + idx * bpe;
+        const bytes = self.buffer.bytes;
+        return switch (self.kind) {
+            .uint8, .uint8_clamped => @floatFromInt(bytes[off]),
+            .int32 => @floatFromInt(std.mem.readInt(i32, bytes[off..][0..4], .little)),
+            .float32 => blk: {
+                const bits = std.mem.readInt(u32, bytes[off..][0..4], .little);
+                const f: f32 = @bitCast(bits);
+                break :blk @floatCast(f);
+            },
+            .float64 => blk: {
+                const bits = std.mem.readInt(u64, bytes[off..][0..8], .little);
+                break :blk @bitCast(bits);
+            },
+        };
+    }
+
+    pub fn setElem(self: *JsTypedArray, idx: usize, val: Value) void {
+        const bpe = self.kind.bytesPerElement();
+        const off = self.byte_offset + idx * bpe;
+        const bytes = self.buffer.bytes;
+        switch (self.kind) {
+            .uint8 => bytes[off] = val.toUint8(),
+            .uint8_clamped => bytes[off] = val.toUint8Clamped(),
+            .int32 => std.mem.writeInt(i32, bytes[off..][0..4], val.toInt32(), .little),
+            .float32 => {
+                const f: f32 = @floatCast(val.toNumber());
+                const bits: u32 = @bitCast(f);
+                std.mem.writeInt(u32, bytes[off..][0..4], bits, .little);
+            },
+            .float64 => {
+                const bits: u64 = @bitCast(val.toNumber());
+                std.mem.writeInt(u64, bytes[off..][0..8], bits, .little);
+            },
+        }
+    }
+};
+
+pub const JsTextEncoder = struct {
+    encoding: []const u8 = "utf-8",
+};
+
+pub const JsTextDecoder = struct {
+    encoding: []const u8 = "utf-8",
+    fatal: bool = false,
+    ignore_bom: bool = false,
+};
+
 pub const JsError = struct {
     name: []const u8,
     message: []const u8,
@@ -564,6 +837,8 @@ pub const Heap = struct {
     limits: HeapLimits,
     object_count: usize = 0,
     string_bytes: usize = 0,
+    array_buffer_bytes: usize = 0,
+    next_symbol_id: u64 = 1,
 
     pub fn init(backing: std.mem.Allocator, limits: HeapLimits) Heap {
         return .{
@@ -596,6 +871,25 @@ pub const Heap = struct {
         s.* = .{ .bytes = dup };
         self.string_bytes += bytes.len;
         return s;
+    }
+
+    pub fn newSymbol(self: *Heap, description: ?[]const u8) HeapError!*JsSymbol {
+        if (description) |d| {
+            if (self.string_bytes + d.len > self.limits.max_string_bytes) {
+                return error.StringLimitExceeded;
+            }
+        }
+        try self.countObj();
+        const owned_desc: ?[]const u8 = if (description) |d| blk: {
+            const dup = try self.alloc().dupe(u8, d);
+            self.string_bytes += d.len;
+            break :blk dup;
+        } else null;
+        const sym = try self.alloc().create(JsSymbol);
+        const id = self.next_symbol_id;
+        self.next_symbol_id += 1;
+        sym.* = .{ .id = id, .description = owned_desc };
+        return sym;
     }
 
     pub fn newObject(self: *Heap, proto: ?*JsObject) HeapError!*JsObject {
@@ -645,6 +939,72 @@ pub const Heap = struct {
         const p = try self.alloc().create(JsPromise);
         p.* = .{};
         return p;
+    }
+
+    pub fn newAsyncFrame(self: *Heap, frame: AsyncFrame) HeapError!*AsyncFrame {
+        try self.countObj();
+        const f = try self.alloc().create(AsyncFrame);
+        f.* = frame;
+        return f;
+    }
+
+    pub fn newArrayBuffer(self: *Heap, byte_length: usize) HeapError!*JsArrayBuffer {
+        if (byte_length > self.limits.max_single_array_buffer_bytes) {
+            return error.ArrayBufferLimitExceeded;
+        }
+        if (self.array_buffer_bytes + byte_length > self.limits.max_array_buffer_bytes) {
+            return error.ArrayBufferLimitExceeded;
+        }
+        try self.countObj();
+        const buf = try self.alloc().alloc(u8, byte_length);
+        @memset(buf, 0);
+        const ab = try self.alloc().create(JsArrayBuffer);
+        ab.* = .{ .bytes = buf };
+        self.array_buffer_bytes += byte_length;
+        return ab;
+    }
+
+    pub fn newDataView(self: *Heap, buffer: *JsArrayBuffer, byte_offset: usize, byte_length: usize) HeapError!*JsDataView {
+        try self.countObj();
+        const dv = try self.alloc().create(JsDataView);
+        dv.* = .{
+            .buffer = buffer,
+            .byte_offset = byte_offset,
+            .byte_length = byte_length,
+        };
+        return dv;
+    }
+
+    pub fn newTypedArray(
+        self: *Heap,
+        kind: TypedArrayKind,
+        buffer: *JsArrayBuffer,
+        byte_offset: usize,
+        length: usize,
+    ) HeapError!*JsTypedArray {
+        try self.countObj();
+        const ta = try self.alloc().create(JsTypedArray);
+        ta.* = .{
+            .kind = kind,
+            .buffer = buffer,
+            .byte_offset = byte_offset,
+            .length = length,
+        };
+        return ta;
+    }
+
+    pub fn newTextEncoder(self: *Heap) HeapError!*JsTextEncoder {
+        try self.countObj();
+        const te = try self.alloc().create(JsTextEncoder);
+        te.* = .{};
+        return te;
+    }
+
+    pub fn newTextDecoder(self: *Heap, fatal: bool, ignore_bom: bool) HeapError!*JsTextDecoder {
+        try self.countObj();
+        const td = try self.alloc().create(JsTextDecoder);
+        td.* = .{ .fatal = fatal, .ignore_bom = ignore_bom };
+        return td;
     }
 
     pub fn newRegExp(self: *Heap, pattern: []const u8, flags_str: []const u8) (HeapError || regexp.CompileError)!*JsRegExp {

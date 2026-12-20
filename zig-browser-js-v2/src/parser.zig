@@ -38,6 +38,7 @@ pub const ArrayPattern = struct {
 
 pub const ObjectPatternProp = struct {
     key: []const u8,
+    key_expr: ?*Expr = null,
     pattern: *Pattern,
     default_val: ?*Expr = null,
     is_rest: bool = false,
@@ -71,10 +72,12 @@ pub const ClassMethodKind = enum {
 
 pub const ClassMethod = struct {
     name: []const u8,
+    key_expr: ?*Expr = null,
     params: []Param,
     body: []*Stmt,
     is_static: bool = false,
     is_constructor: bool = false,
+    is_async: bool = false,
     kind: ClassMethodKind = .method,
 };
 
@@ -130,6 +133,7 @@ pub const Stmt = union(enum) {
         name: []const u8,
         params: []Param,
         body: []*Stmt,
+        is_async: bool = false,
     },
     class_decl: struct {
         name: []const u8,
@@ -205,6 +209,10 @@ pub const ObjectProp = union(enum) {
         key_expr: *Expr,
         val: *Expr,
     },
+    shorthand_default: struct {
+        name: []const u8,
+        default_val: *Expr,
+    },
     spread: *Expr,
 };
 
@@ -267,7 +275,10 @@ pub const Expr = union(enum) {
         params: []Param,
         body: []*Stmt,
         is_arrow: bool,
+        is_async: bool = false,
     },
+    await_expr: *Expr,
+    elision,
     class_expr: struct {
         name: ?[]const u8,
         super_expr: ?*Expr,
@@ -310,6 +321,7 @@ const Parser = struct {
     limits: Limits,
     node_count: usize = 0,
     depth: usize = 0,
+    in_async: bool = false,
 
     fn enter(self: *Parser) Error!void {
         if (self.depth >= self.limits.max_depth) return error.MaxDepthExceeded;
@@ -439,8 +451,20 @@ const Parser = struct {
                 break :blk try self.newStmt(.{ .throw_stmt = val });
             },
             .kw_try => try self.parseTryStmt(),
-            .kw_function => try self.parseFuncDecl(),
+            .kw_function => try self.parseFuncDecl(false),
             .kw_class => try self.parseClassDecl(),
+            .ident => blk: {
+                if (std.mem.eql(u8, self.peek().lexeme, "async") and
+                    self.peekAt(1).kind == .kw_function and
+                    !self.peekAt(1).had_newline_before)
+                {
+                    _ = self.advance();
+                    break :blk try self.parseFuncDecl(true);
+                }
+                const e = try self.parseExpr();
+                self.consumeSemicolon();
+                break :blk try self.newStmt(.{ .expr_stmt = e });
+            },
             else => blk: {
                 const e = try self.parseExpr();
                 self.consumeSemicolon();
@@ -501,6 +525,19 @@ const Parser = struct {
                         const rest_pat = try self.parsePattern();
                         try props.append(self.alloc, .{ .key = "", .pattern = rest_pat, .is_rest = true });
                         break;
+                    }
+                    if (self.match(.l_bracket)) {
+                        const key_e = try self.parseAssignExpr();
+                        _ = try self.expect(.r_bracket);
+                        _ = try self.expect(.colon);
+                        const pat = try self.parsePattern();
+                        var def: ?*Expr = null;
+                        if (self.match(.eq)) {
+                            def = try self.parseAssignExpr();
+                        }
+                        try props.append(self.alloc, .{ .key = "", .key_expr = key_e, .pattern = pat, .default_val = def });
+                        if (!self.match(.comma)) break;
+                        continue;
                     }
                     const key_tok = try self.parsePropNameIdent();
                     var pat: *Pattern = undefined;
@@ -599,6 +636,25 @@ const Parser = struct {
                 });
             }
             self.pos = saved;
+        }
+
+        // Check `for (<pat> of/in <expr>)` without var/let/const.
+        if (self.peek().kind == .ident or self.peek().kind == .l_bracket or self.peek().kind == .l_brace) {
+            const saved = self.pos;
+            const saved_nodes = self.node_count;
+            if (self.parsePattern()) |pat| {
+                if (self.peek().kind == .kw_of or self.peek().kind == .kw_in) {
+                    const is_in = self.advance().kind == .kw_in;
+                    const iter = try self.parseExpr();
+                    _ = try self.expect(.r_paren);
+                    const body = try self.parseStmt();
+                    return try self.newStmt(.{
+                        .for_of_stmt = .{ .kind = null, .pattern = pat, .iter = iter, .body = body, .is_in = is_in },
+                    });
+                }
+            } else |_| {}
+            self.pos = saved;
+            self.node_count = saved_nodes;
         }
 
         // Standard C-style `for (init; cond; update)`.
@@ -716,13 +772,16 @@ const Parser = struct {
         return try params.toOwnedSlice(self.alloc);
     }
 
-    fn parseFuncDecl(self: *Parser) Error!*Stmt {
+    fn parseFuncDecl(self: *Parser, is_async: bool) Error!*Stmt {
         _ = self.advance(); // function
         const name_tok = try self.expect(.ident);
         const params = try self.parseParamList();
+        const prev_async = self.in_async;
+        self.in_async = is_async;
+        defer self.in_async = prev_async;
         const body = try self.parseBlockStmts();
         return try self.newStmt(.{
-            .func_decl = .{ .name = name_tok.lexeme, .params = params, .body = body },
+            .func_decl = .{ .name = name_tok.lexeme, .params = params, .body = body, .is_async = is_async },
         });
     }
 
@@ -732,9 +791,13 @@ const Parser = struct {
         while (self.peek().kind != .r_brace and self.peek().kind != .eof) {
             if (self.match(.semicolon)) continue;
             const is_static = self.match(.kw_static);
+            var is_async = false;
             var kind: ClassMethodKind = .method;
-            if (self.peek().kind == .ident and self.peekAt(1).kind != .l_paren) {
-                if (std.mem.eql(u8, self.peek().lexeme, "get")) {
+            if (self.peek().kind == .ident and self.peekAt(1).kind != .l_paren and !self.peekAt(1).had_newline_before) {
+                if (std.mem.eql(u8, self.peek().lexeme, "async")) {
+                    _ = self.advance();
+                    is_async = true;
+                } else if (std.mem.eql(u8, self.peek().lexeme, "get")) {
                     _ = self.advance();
                     kind = .getter;
                 } else if (std.mem.eql(u8, self.peek().lexeme, "set")) {
@@ -742,15 +805,27 @@ const Parser = struct {
                     kind = .setter;
                 }
             }
-            const mname = try self.parsePropNameIdent();
+            var mname: []const u8 = "";
+            var key_expr: ?*Expr = null;
+            if (self.match(.l_bracket)) {
+                key_expr = try self.parseAssignExpr();
+                _ = try self.expect(.r_bracket);
+            } else {
+                mname = try self.parsePropNameIdent();
+            }
             const params = try self.parseParamList();
+            const prev_async = self.in_async;
+            self.in_async = is_async;
+            defer self.in_async = prev_async;
             const body = try self.parseBlockStmts();
             try methods.append(self.alloc, .{
                 .name = mname,
+                .key_expr = key_expr,
                 .params = params,
                 .body = body,
                 .is_static = is_static,
-                .is_constructor = !is_static and kind == .method and std.mem.eql(u8, mname, "constructor"),
+                .is_constructor = key_expr == null and !is_static and !is_async and kind == .method and std.mem.eql(u8, mname, "constructor"),
+                .is_async = is_async,
                 .kind = kind,
             });
         }
@@ -825,6 +900,29 @@ const Parser = struct {
         try self.enter();
         defer self.leave();
 
+        // Check async arrow function: `async x => ...` or `async (...) => ...`
+        if (self.peek().kind == .ident and std.mem.eql(u8, self.peek().lexeme, "async") and !self.peekAt(1).had_newline_before) {
+            if (self.peekAt(1).kind == .ident and self.peekAt(2).kind == .arrow) {
+                _ = self.advance(); // async
+                const id_tok = self.advance();
+                _ = self.advance(); // =>
+                const pat = try self.newPattern(.{ .ident = id_tok.lexeme });
+                const params = try self.alloc.alloc(Param, 1);
+                params[0] = .{ .pattern = pat };
+                return try self.parseArrowBody(params, true);
+            }
+            if (self.peekAt(1).kind == .l_paren) {
+                const saved_pos = self.pos;
+                const saved_nodes = self.node_count;
+                _ = self.advance(); // async
+                if (try self.tryParseParenArrow(true)) |arrow_expr| {
+                    return arrow_expr;
+                }
+                self.pos = saved_pos;
+                self.node_count = saved_nodes;
+            }
+        }
+
         // Check single-ident arrow function: `x => ...`
         if (self.peek().kind == .ident and self.peekAt(1).kind == .arrow) {
             const id_tok = self.advance();
@@ -832,12 +930,12 @@ const Parser = struct {
             const pat = try self.newPattern(.{ .ident = id_tok.lexeme });
             const params = try self.alloc.alloc(Param, 1);
             params[0] = .{ .pattern = pat };
-            return try self.parseArrowBody(params);
+            return try self.parseArrowBody(params, false);
         }
 
         // Check parenthesized arrow function: `(...) => ...`
         if (self.peek().kind == .l_paren) {
-            if (try self.tryParseParenArrow()) |arrow_expr| {
+            if (try self.tryParseParenArrow(false)) |arrow_expr| {
                 return arrow_expr;
             }
         }
@@ -851,7 +949,7 @@ const Parser = struct {
         return left;
     }
 
-    fn tryParseParenArrow(self: *Parser) Error!?*Expr {
+    fn tryParseParenArrow(self: *Parser, is_async: bool) Error!?*Expr {
         const saved_pos = self.pos;
         const saved_nodes = self.node_count;
 
@@ -880,10 +978,13 @@ const Parser = struct {
             self.node_count = saved_nodes;
             return null;
         }
-        return try self.parseArrowBody(params);
+        return try self.parseArrowBody(params, is_async);
     }
 
-    fn parseArrowBody(self: *Parser, params: []Param) Error!*Expr {
+    fn parseArrowBody(self: *Parser, params: []Param, is_async: bool) Error!*Expr {
+        const prev_async = self.in_async;
+        self.in_async = is_async;
+        defer self.in_async = prev_async;
         var body: []*Stmt = undefined;
         if (self.peek().kind == .l_brace) {
             body = try self.parseBlockStmts();
@@ -894,7 +995,7 @@ const Parser = struct {
             body[0] = ret;
         }
         return try self.newExpr(.{
-            .func_expr = .{ .name = null, .params = params, .body = body, .is_arrow = true },
+            .func_expr = .{ .name = null, .params = params, .body = body, .is_arrow = true, .is_async = is_async },
         });
     }
 
@@ -996,6 +1097,12 @@ const Parser = struct {
                 return try self.newExpr(.{
                     .update = .{ .is_inc = false, .is_prefix = true, .target = try self.parseUnary() },
                 });
+            },
+            .ident => {
+                if (self.in_async and std.mem.eql(u8, self.peek().lexeme, "await")) {
+                    _ = self.advance();
+                    return try self.newExpr(.{ .await_expr = try self.parseUnary() });
+                }
             },
             else => {},
         }
@@ -1141,6 +1248,25 @@ const Parser = struct {
                 break :blk try self.newExpr(.super_expr);
             },
             .ident => blk: {
+                if (std.mem.eql(u8, tok.lexeme, "async") and
+                    self.peekAt(1).kind == .kw_function and
+                    !self.peekAt(1).had_newline_before)
+                {
+                    _ = self.advance(); // async
+                    _ = self.advance(); // function
+                    var fname: ?[]const u8 = null;
+                    if (self.peek().kind == .ident) {
+                        fname = self.advance().lexeme;
+                    }
+                    const params = try self.parseParamList();
+                    const prev_async = self.in_async;
+                    self.in_async = true;
+                    defer self.in_async = prev_async;
+                    const body = try self.parseBlockStmts();
+                    break :blk try self.newExpr(.{
+                        .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false, .is_async = true },
+                    });
+                }
                 _ = self.advance();
                 break :blk try self.newExpr(.{ .ident = tok.lexeme });
             },
@@ -1159,9 +1285,12 @@ const Parser = struct {
                     fname = self.advance().lexeme;
                 }
                 const params = try self.parseParamList();
+                const prev_async = self.in_async;
+                self.in_async = false;
+                defer self.in_async = prev_async;
                 const body = try self.parseBlockStmts();
                 break :blk try self.newExpr(.{
-                    .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false },
+                    .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false, .is_async = false },
                 });
             },
             .kw_class => blk: {
@@ -1218,6 +1347,11 @@ const Parser = struct {
         _ = self.advance(); // [
         var elems: std.ArrayListUnmanaged(ArrayElem) = .empty;
         while (self.peek().kind != .r_bracket and self.peek().kind != .eof) {
+            if (self.match(.comma)) {
+                const hole = try self.newExpr(.elision);
+                try elems.append(self.alloc, .{ .expr = hole, .is_spread = false });
+                continue;
+            }
             const is_spread = self.match(.ellipsis);
             const e = try self.parseAssignExpr();
             try elems.append(self.alloc, .{ .expr = e, .is_spread = is_spread });
@@ -1234,14 +1368,46 @@ const Parser = struct {
             if (self.match(.ellipsis)) {
                 const spread_e = try self.parseAssignExpr();
                 try props.append(self.alloc, .{ .spread = spread_e });
+            } else if (self.peek().kind == .ident and
+                std.mem.eql(u8, self.peek().lexeme, "async") and
+                !self.peekAt(1).had_newline_before and
+                self.peekAt(1).kind != .colon and
+                self.peekAt(1).kind != .comma and
+                self.peekAt(1).kind != .r_brace and
+                self.peekAt(1).kind != .l_paren and
+                self.peekAt(1).kind != .eq)
+            {
+                _ = self.advance(); // async
+                var key_e: *Expr = undefined;
+                var mname: ?[]const u8 = null;
+                if (self.match(.l_bracket)) {
+                    key_e = try self.parseAssignExpr();
+                    _ = try self.expect(.r_bracket);
+                } else {
+                    const kn = try self.parsePropNameIdent();
+                    mname = kn;
+                    key_e = try self.newExpr(.{ .string = kn });
+                }
+                const params = try self.parseParamList();
+                const prev_async = self.in_async;
+                self.in_async = true;
+                defer self.in_async = prev_async;
+                const body = try self.parseBlockStmts();
+                const fn_e = try self.newExpr(.{
+                    .func_expr = .{ .name = mname, .params = params, .body = body, .is_arrow = false, .is_async = true },
+                });
+                try props.append(self.alloc, .{ .key_val = .{ .key_expr = key_e, .val = fn_e } });
             } else if (self.match(.l_bracket)) {
                 const key_e = try self.parseAssignExpr();
                 _ = try self.expect(.r_bracket);
                 if (self.peek().kind == .l_paren) {
                     const params = try self.parseParamList();
+                    const prev_async = self.in_async;
+                    self.in_async = false;
+                    defer self.in_async = prev_async;
                     const body = try self.parseBlockStmts();
                     const fn_e = try self.newExpr(.{
-                        .func_expr = .{ .name = null, .params = params, .body = body, .is_arrow = false },
+                        .func_expr = .{ .name = null, .params = params, .body = body, .is_arrow = false, .is_async = false },
                     });
                     try props.append(self.alloc, .{ .key_val = .{ .key_expr = key_e, .val = fn_e } });
                 } else {
@@ -1257,11 +1423,18 @@ const Parser = struct {
                     try props.append(self.alloc, .{ .key_val = .{ .key_expr = key_e, .val = val_e } });
                 } else if (self.peek().kind == .l_paren) {
                     const params = try self.parseParamList();
+                    const prev_async = self.in_async;
+                    self.in_async = false;
+                    defer self.in_async = prev_async;
                     const body = try self.parseBlockStmts();
                     const fn_e = try self.newExpr(.{
-                        .func_expr = .{ .name = key_name, .params = params, .body = body, .is_arrow = false },
+                        .func_expr = .{ .name = key_name, .params = params, .body = body, .is_arrow = false, .is_async = false },
                     });
                     try props.append(self.alloc, .{ .key_val = .{ .key_expr = key_e, .val = fn_e } });
+                } else if (self.match(.eq)) {
+                    // Shorthand default `{ x = defaultExpr }` (valid in destructuring assignment LHS).
+                    const def_e = try self.parseAssignExpr();
+                    try props.append(self.alloc, .{ .shorthand_default = .{ .name = key_name, .default_val = def_e } });
                 } else {
                     // Shorthand `{ x }`.
                     const val_e = try self.newExpr(.{ .ident = key_name });

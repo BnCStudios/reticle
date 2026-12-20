@@ -6,6 +6,7 @@ const vm_mod = @import("vm.zig");
 const regexp = @import("regexp.zig");
 const json = @import("json.zig");
 const url = @import("url.zig");
+const binary = @import("binary.zig");
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -45,6 +46,10 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.object_proto, "hasOwnProperty", objectHasOwnProperty);
     try addNative(vm, vm.object_proto, "toString", objectToString);
 
+    // Function.prototype
+    try addNative(vm, vm.function_proto, "call", functionCall);
+    try addNative(vm, vm.function_proto, "apply", functionApply);
+
     // Object constructor + statics
     const object_ctor = try vm.heap.newNativeFn("Object", objectCtor, null);
     try addFnStaticVal(vm, object_ctor, "prototype", .{ .object = vm.object_proto });
@@ -57,6 +62,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, object_ctor, "hasOwn", objectHasOwn);
     try addFnStatic(vm, object_ctor, "freeze", objectFreeze);
     try addFnStatic(vm, object_ctor, "isFrozen", objectIsFrozen);
+    try addFnStatic(vm, object_ctor, "getOwnPropertySymbols", objectGetOwnPropertySymbols);
     try vm.setGlobal("Object", .{ .native_fn = object_ctor });
 
     // Array.prototype
@@ -276,6 +282,28 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, console_obj, "warn", consoleLog);
     try addNative(vm, console_obj, "error", consoleLog);
     try vm.setGlobal("console", .{ .object = console_obj });
+
+    // Symbol.prototype & Symbol constructor
+    try addNative(vm, vm.symbol_proto, "toString", symbolToString);
+    try addNative(vm, vm.symbol_proto, "valueOf", symbolValueOf);
+    const symbol_ctor = try vm.heap.newNativeFn("Symbol", symbolCtor, null);
+    try addFnStaticVal(vm, symbol_ctor, "prototype", .{ .object = vm.symbol_proto });
+    try addFnStatic(vm, symbol_ctor, "for", symbolFor);
+    try addFnStatic(vm, symbol_ctor, "keyFor", symbolKeyFor);
+    try addFnStaticVal(vm, symbol_ctor, "iterator", .{ .symbol = vm.sym_iterator });
+    try addFnStaticVal(vm, symbol_ctor, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
+    try vm.setGlobal("Symbol", .{ .native_fn = symbol_ctor });
+
+    // Default [Symbol.iterator] methods on built-in iterables
+    const iter_nf = try vm.heap.newNativeFn("[Symbol.iterator]", defaultSymbolIterator, null);
+    try vm.array_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
+    try vm.string_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
+    try vm.map_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
+    try vm.set_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
+    try vm.url_search_params_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
+
+    // Binary data & text coding (ArrayBuffer, DataView, TypedArrays, TextEncoder/TextDecoder)
+    try binary.install(vm);
 }
 
 // ---------------------------------------------------------------------------
@@ -447,7 +475,72 @@ fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
 
 fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    return .{ .string = try vm.valueToString(this_val) };
+    switch (this_val) {
+        .undefined => return .{ .string = try vm.heap.newString("[object Undefined]") },
+        .null_val => return .{ .string = try vm.heap.newString("[object Null]") },
+        else => {},
+    }
+    const tag_val = try vm.getSymbolProperty(this_val, vm.sym_to_string_tag);
+    if (tag_val == .string) {
+        const formatted = try std.fmt.allocPrint(vm.backing, "[object {s}]", .{tag_val.string.bytes});
+        defer vm.backing.free(formatted);
+        return .{ .string = try vm.heap.newString(formatted) };
+    }
+    const default_tag: []const u8 = switch (this_val) {
+        .undefined => "Undefined",
+        .null_val => "Null",
+        .bool_val => "Boolean",
+        .number => "Number",
+        .string => "String",
+        .symbol => "Symbol",
+        .array => "Array",
+        .function, .native_fn => "Function",
+        .map => "Map",
+        .set => "Set",
+        .promise => "Promise",
+        .regexp => "RegExp",
+        .err => "Error",
+        .url => "URL",
+        .url_search_params => "URLSearchParams",
+        .array_buffer => "ArrayBuffer",
+        .data_view => "DataView",
+        .typed_array => |ta| ta.kind.tagName(),
+        .text_encoder => "TextEncoder",
+        .text_decoder => "TextDecoder",
+        .object => "Object",
+    };
+    const formatted = try std.fmt.allocPrint(vm.backing, "[object {s}]", .{default_tag});
+    defer vm.backing.free(formatted);
+    return .{ .string = try vm.heap.newString(formatted) };
+}
+
+fn objectGetOwnPropertySymbols(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const out = try vm.heap.newArray();
+    if (args.len == 0) return .{ .array = out };
+    switch (args[0]) {
+        .object => |o| {
+            for (o.symbol_props.items) |p| {
+                try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
+            }
+        },
+        .function => |f| {
+            if (f.props) |o| {
+                for (o.symbol_props.items) |p| {
+                    try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
+                }
+            }
+        },
+        .native_fn => |nf| {
+            if (nf.props) |o| {
+                for (o.symbol_props.items) |p| {
+                    try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
+                }
+            }
+        },
+        else => {},
+    }
+    return .{ .array = out };
 }
 
 fn objectKeys(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -555,7 +648,24 @@ fn objectFromEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
                 try obj.set(vm.heap.alloc(), e.key, .{ .string = try vm.heap.newString(e.val) });
             }
         },
-        else => return vm.throwJsError("TypeError", "Object.fromEntries argument is not iterable"),
+        else => {
+            const collected = try vm.collectIterable(args[0]);
+            for (collected.items.items) |entry| {
+                if (entry == .array) {
+                    const k_val = if (entry.array.items.items.len > 0) entry.array.items.items[0] else .undefined;
+                    const v_val = if (entry.array.items.items.len > 1) entry.array.items.items[1] else .undefined;
+                    const ks = try vm.valueToString(k_val);
+                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
+                } else if (entry == .object) {
+                    const k_val = entry.object.get("0") orelse .undefined;
+                    const v_val = entry.object.get("1") orelse .undefined;
+                    const ks = try vm.valueToString(k_val);
+                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
+                } else {
+                    return vm.throwJsError("TypeError", "Iterator value is not an entry object");
+                }
+            }
+        },
     }
     return .{ .object = obj };
 }
@@ -570,6 +680,9 @@ fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
         if (src == .object) {
             for (src.object.props.items) |p| {
                 try target.set(vm.heap.alloc(), p.key, p.val);
+            }
+            for (src.object.symbol_props.items) |sp| {
+                try target.setSymbol(vm.heap.alloc(), sp.sym, sp.val);
             }
         }
     }
@@ -614,37 +727,31 @@ fn arrayIsArray(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
 
 fn arrayFrom(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const out = try vm.heap.newArray();
-    if (args.len == 0) return .{ .array = out };
-    switch (args[0]) {
-        .array => |a| {
-            for (a.items.items) |it| try out.items.append(vm.heap.alloc(), it);
-        },
-        .set => |s| {
-            for (s.items.items) |it| try out.items.append(vm.heap.alloc(), it);
-        },
-        .string => |s| {
-            var i: usize = 0;
-            while (i < s.bytes.len) {
-                if (vm.instruction_count >= vm.limits.max_instructions) return error.InstructionLimitExceeded;
-                vm.instruction_count += 1;
-                const seq_len: usize = std.unicode.utf8ByteSequenceLength(s.bytes[i]) catch 1;
-                const step: usize = @min(seq_len, s.bytes.len - i);
-                const ch = try vm.heap.newString(s.bytes[i .. i + step]);
-                try out.items.append(vm.heap.alloc(), .{ .string = ch });
-                i += step;
+    if (args.len == 0) return .{ .array = try vm.heap.newArray() };
+    const out = vm.collectIterable(args[0]) catch |err| switch (err) {
+        error.JsException => blk: {
+            // Check array-like object ({ length: N, ... })
+            if (args[0] == .object) {
+                if (args[0].object.get("length")) |len_v| {
+                    vm.thrown = null;
+                    const arr = try vm.heap.newArray();
+                    const n_f = len_v.toNumber();
+                    if (!std.math.isNan(n_f) and n_f > 0) {
+                        const n: usize = @intFromFloat(@min(n_f, @as(f64, @floatFromInt(vm.limits.max_collection_entries))));
+                        for (0..n) |i| {
+                            var buf: [32]u8 = undefined;
+                            const k = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
+                            try arr.items.append(vm.heap.alloc(), args[0].object.get(k) orelse .undefined);
+                        }
+                    }
+                    break :blk arr;
+                }
             }
+            vm.thrown = null;
+            break :blk try vm.heap.newArray();
         },
-        .url_search_params => |p| {
-            for (p.entries.items) |e| {
-                const pair = try vm.heap.newArray();
-                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
-                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
-                try out.items.append(vm.heap.alloc(), .{ .array = pair });
-            }
-        },
-        else => {},
-    }
+        else => return err,
+    };
     if (args.len >= 2 and (args[1] == .function or args[1] == .native_fn)) {
         for (out.items.items, 0..) |*it, i| {
             it.* = try vm.callValue(args[1], .undefined, &.{ it.*, .{ .number = @floatFromInt(i) } });
@@ -1139,6 +1246,11 @@ fn arraySort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
 fn stringCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (args.len == 0) return .{ .string = try vm.heap.newString("") };
+    if (args[0] == .symbol) {
+        const formatted = try args[0].symbol.formatAlloc(vm.backing);
+        defer vm.backing.free(formatted);
+        return .{ .string = try vm.heap.newString(formatted) };
+    }
     return .{ .string = try vm.valueToString(args[0]) };
 }
 
@@ -1871,7 +1983,12 @@ fn mapCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
                 try mapSetEntryBounded(vm, m, ks, vs);
             }
         },
-        else => return vm.throwJsError("TypeError", "Map constructor argument is not iterable"),
+        else => {
+            const collected = try vm.collectIterable(args[0]);
+            for (collected.items.items) |entry| {
+                try insertMapEntryValue(vm, m, entry);
+            }
+        },
     }
     return .{ .map = m };
 }
@@ -1990,7 +2107,10 @@ fn setCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
                 try setAddItemBounded(vm, s, .{ .array = pair });
             }
         },
-        else => return vm.throwJsError("TypeError", "Set constructor argument is not iterable"),
+        else => {
+            const collected = try vm.collectIterable(args[0]);
+            for (collected.items.items) |it| try setAddItemBounded(vm, s, it);
+        },
     }
     return .{ .set = s };
 }
@@ -2124,39 +2244,13 @@ fn promiseReject(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
 }
 
 fn collectIterableToArray(vm: *Vm, val: Value) vm_mod.Error!?*value.JsArray {
-    const out = try vm.heap.newArray();
-    switch (val) {
-        .array => |a| {
-            for (a.items.items) |it| try out.items.append(vm.heap.alloc(), it);
+    return vm.collectIterable(val) catch |err| switch (err) {
+        error.JsException => {
+            vm.thrown = null;
+            return null;
         },
-        .set => |s| {
-            for (s.items.items) |it| try out.items.append(vm.heap.alloc(), it);
-        },
-        .map => |m| {
-            for (m.entries.items) |e| {
-                const pair = try vm.heap.newArray();
-                try pair.items.append(vm.heap.alloc(), e.key);
-                try pair.items.append(vm.heap.alloc(), e.val);
-                try out.items.append(vm.heap.alloc(), .{ .array = pair });
-            }
-        },
-        .string => |s| {
-            for (0..s.bytes.len) |i| {
-                const ch = try vm.heap.newString(s.bytes[i .. i + 1]);
-                try out.items.append(vm.heap.alloc(), .{ .string = ch });
-            }
-        },
-        .url_search_params => |p| {
-            for (p.entries.items) |e| {
-                const pair = try vm.heap.newArray();
-                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.key) });
-                try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
-                try out.items.append(vm.heap.alloc(), .{ .array = pair });
-            }
-        },
-        else => return null,
-    }
-    return out;
+        else => return err,
+    };
 }
 
 const PromiseAllState = struct {
@@ -2899,4 +2993,89 @@ fn urlToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const V
 fn dateNow(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     return .{ .number = @floatFromInt(vm.virtual_now_ms) };
+}
+
+// ---------------------------------------------------------------------------
+// Symbol & Default Iterators
+// ---------------------------------------------------------------------------
+
+fn symbolCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const desc: ?[]const u8 = if (args.len > 0 and args[0] != .undefined)
+        (try vm.valueToString(args[0])).bytes
+    else
+        null;
+    return .{ .symbol = try vm.heap.newSymbol(desc) };
+}
+
+fn symbolFor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const key_val = if (args.len > 0) args[0] else .undefined;
+    const key = (try vm.valueToString(key_val)).bytes;
+    for (vm.symbol_registry.items) |entry| {
+        if (std.mem.eql(u8, entry.key, key)) {
+            return .{ .symbol = entry.sym };
+        }
+    }
+    const sym = try vm.heap.newSymbol(key);
+    const key_copy = try vm.heap.alloc().dupe(u8, key);
+    try vm.symbol_registry.append(vm.backing, .{ .key = key_copy, .sym = sym });
+    return .{ .symbol = sym };
+}
+
+fn symbolKeyFor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (args.len == 0 or args[0] != .symbol) {
+        return vm.throwJsError("TypeError", "Symbol.keyFor requires a symbol");
+    }
+    const target = args[0].symbol;
+    for (vm.symbol_registry.items) |entry| {
+        if (entry.sym.id == target.id) {
+            return .{ .string = try vm.heap.newString(entry.key) };
+        }
+    }
+    return .undefined;
+}
+
+fn symbolToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .symbol) {
+        return vm.throwJsError("TypeError", "Symbol.prototype.toString requires a symbol");
+    }
+    const formatted = try this_val.symbol.formatAlloc(vm.backing);
+    defer vm.backing.free(formatted);
+    return .{ .string = try vm.heap.newString(formatted) };
+}
+
+fn symbolValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val != .symbol) {
+        return vm.throwJsError("TypeError", "Symbol.prototype.valueOf requires a symbol");
+    }
+    return this_val;
+}
+
+fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const arr = try vm.collectIterable(this_val);
+    return try vm.makeArrayIterator(arr);
+}
+
+fn functionCall(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const recv = if (args.len > 0) args[0] else .undefined;
+    const call_args = if (args.len > 1) args[1..] else &[_]Value{};
+    return try vm.callValue(this_val, recv, call_args);
+}
+
+fn functionApply(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const recv = if (args.len > 0) args[0] else .undefined;
+    if (args.len <= 1 or args[1].isNullish()) {
+        return try vm.callValue(this_val, recv, &.{});
+    }
+    if (args[1] == .array) {
+        return try vm.callValue(this_val, recv, args[1].array.items.items);
+    }
+    return vm.throwJsError("TypeError", "CreateListFromArrayLike called on non-object");
 }
