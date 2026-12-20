@@ -463,6 +463,7 @@ const Stringifier = struct {
                     try self.appendSlice(s);
                 }
             },
+            .bigint => return self.vm.throwJsError("TypeError", "Do not know how to serialize a BigInt"),
             .string => |s| try self.appendJsonString(s.bytes),
             .array => |arr| {
                 try self.pushAncestor(@intFromPtr(arr));

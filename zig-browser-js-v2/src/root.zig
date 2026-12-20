@@ -15,6 +15,7 @@ pub const builtins = @import("builtins.zig");
 pub const regexp = @import("regexp.zig");
 pub const url = @import("url.zig");
 pub const binary = @import("binary.zig");
+pub const bigint = @import("bigint.zig");
 
 pub const Value = value.Value;
 pub const Limits = vm.Limits;
@@ -100,6 +101,7 @@ pub const Engine = struct {
 };
 
 test {
+    _ = @import("tests_track_ay.zig");
     _ = @import("tests.zig");
     _ = @import("tests_track_au.zig");
     _ = @import("url.zig");

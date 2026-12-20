@@ -3,12 +3,15 @@
 const std = @import("std");
 const regexp = @import("regexp.zig");
 const url = @import("url.zig");
+pub const bigint = @import("bigint.zig");
+pub const JsBigInt = bigint.JsBigInt;
 
 pub const HeapLimits = struct {
     max_heap_objects: usize = 50_000,
     max_string_bytes: usize = 8 * 1024 * 1024,
     max_array_buffer_bytes: usize = 16 * 1024 * 1024,
     max_single_array_buffer_bytes: usize = 4 * 1024 * 1024,
+    max_bigint_limbs: usize = bigint.default_max_limbs,
 };
 
 pub const HeapError = error{
@@ -23,6 +26,7 @@ pub const Value = union(enum) {
     null_val,
     bool_val: bool,
     number: f64,
+    bigint: *JsBigInt,
     string: *JsString,
     symbol: *JsSymbol,
     object: *JsObject,
@@ -44,6 +48,7 @@ pub const Value = union(enum) {
     weak_set: *JsWeakSet,
     proxy: *JsProxy,
     generator: *JsGenerator,
+    async_generator: *JsAsyncGenerator,
     err: *JsError,
 
     pub fn isTruthy(self: Value) bool {
@@ -51,6 +56,7 @@ pub const Value = union(enum) {
             .undefined, .null_val => false,
             .bool_val => |b| b,
             .number => |n| n != 0.0 and !std.math.isNan(n),
+            .bigint => |b| !b.isZero(),
             .string => |s| s.bytes.len > 0,
             else => true,
         };
@@ -62,7 +68,7 @@ pub const Value = union(enum) {
 
     pub fn isObjectLike(self: Value) bool {
         return switch (self) {
-            .undefined, .null_val, .bool_val, .number, .string, .symbol => false,
+            .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => false,
             else => true,
         };
     }
@@ -88,6 +94,7 @@ pub const Value = union(enum) {
             .null_val => "object",
             .bool_val => "boolean",
             .number => "number",
+            .bigint => "bigint",
             .string => "string",
             .symbol => "symbol",
             .function, .native_fn => "function",
@@ -149,6 +156,7 @@ pub const Value = union(enum) {
             .undefined, .null_val => true,
             .bool_val => |va| va == b.bool_val,
             .number => |va| va == b.number,
+            .bigint => |va| bigint.eql(va, b.bigint),
             .string => |va| std.mem.eql(u8, va.bytes, b.string.bytes),
             .symbol => |va| va.id == b.symbol.id,
             .object => |va| va == b.object,
@@ -170,6 +178,7 @@ pub const Value = union(enum) {
             .weak_set => |va| va == b.weak_set,
             .proxy => |va| va == b.proxy,
             .generator => |va| va == b.generator,
+            .async_generator => |va| va == b.async_generator,
             .err => |va| va == b.err,
         };
     }
@@ -200,6 +209,10 @@ pub const Value = union(enum) {
             .null_val => try allocator.dupe(u8, "null"),
             .bool_val => |b| try allocator.dupe(u8, if (b) "true" else "false"),
             .number => |n| formatNumberAlloc(allocator, n),
+            .bigint => |b| bigint.toString(allocator, allocator, b, 10) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => try allocator.dupe(u8, "0"),
+            },
             .string => |s| try allocator.dupe(u8, s.bytes),
             .symbol => |sym| try sym.formatAlloc(allocator),
             .array => |arr| blk: {
@@ -243,6 +256,7 @@ pub const Value = union(enum) {
             .weak_set => try allocator.dupe(u8, "[object WeakSet]"),
             .proxy => try allocator.dupe(u8, "[object Object]"),
             .generator => try allocator.dupe(u8, "[object Generator]"),
+            .async_generator => try allocator.dupe(u8, "[object AsyncGenerator]"),
             .object => try allocator.dupe(u8, "[object Object]"),
         };
     }
@@ -916,6 +930,42 @@ pub const JsGenerator = struct {
     delegated_iter: ?Value = null,
 };
 
+pub const AsyncGenAwaitPhase = enum {
+    none,
+    expr_await,
+    yield_await,
+    return_await,
+    yield_star_next,
+    yield_star_return,
+    yield_star_throw,
+};
+
+pub const AsyncGenRequestKind = enum {
+    next,
+    return_val,
+    throw_err,
+};
+
+pub const AsyncGenRequest = struct {
+    kind: AsyncGenRequestKind,
+    arg: Value,
+    promise: *JsPromise,
+};
+
+pub const JsAsyncGenerator = struct {
+    state: GeneratorState = .suspended_start,
+    chunk_index: u32,
+    ip: usize = 0,
+    env: *Env,
+    this_val: Value,
+    current_fn: ?*JsFunction,
+    saved_stack: std.ArrayListUnmanaged(Value) = .empty,
+    saved_try_stack: std.ArrayListUnmanaged(SavedTryHandler) = .empty,
+    queue: std.ArrayListUnmanaged(AsyncGenRequest) = .empty,
+    delegated_iter: ?Value = null,
+    await_phase: AsyncGenAwaitPhase = .none,
+};
+
 pub const PromiseState = enum {
     pending,
     fulfilled,
@@ -927,6 +977,7 @@ pub const PromiseReactionKind = enum {
     finally,
     pass_through,
     async_resume,
+    async_gen_resume,
 };
 
 pub const SavedTryHandler = struct {
@@ -954,6 +1005,7 @@ pub const PromiseReaction = struct {
     pass_fulfilled: bool = false,
     pass_arg: Value = .undefined,
     async_frame: ?*AsyncFrame = null,
+    async_gen: ?*JsAsyncGenerator = null,
 };
 
 pub const JsPromise = struct {
@@ -1142,6 +1194,7 @@ pub const JsError = struct {
     name: []const u8,
     message: []const u8,
     errors: ?*JsArray = null,
+    cause: ?Value = null,
 };
 
 pub const Binding = struct {
@@ -1217,7 +1270,7 @@ pub const Heap = struct {
         return self.arena.allocator();
     }
 
-    fn countObj(self: *Heap) HeapError!void {
+    pub fn countObj(self: *Heap) HeapError!void {
         if (self.object_count >= self.limits.max_heap_objects) return error.HeapLimitExceeded;
         self.object_count += 1;
     }
@@ -1319,6 +1372,13 @@ pub const Heap = struct {
     pub fn newGenerator(self: *Heap, gen: JsGenerator) HeapError!*JsGenerator {
         try self.countObj();
         const g = try self.alloc().create(JsGenerator);
+        g.* = gen;
+        return g;
+    }
+
+    pub fn newAsyncGenerator(self: *Heap, gen: JsAsyncGenerator) HeapError!*JsAsyncGenerator {
+        try self.countObj();
+        const g = try self.alloc().create(JsAsyncGenerator);
         g.* = gen;
         return g;
     }
@@ -1460,3 +1520,7 @@ pub const Heap = struct {
         return e;
     }
 };
+
+comptime {
+    std.debug.assert(@sizeOf(Value) <= 16);
+}

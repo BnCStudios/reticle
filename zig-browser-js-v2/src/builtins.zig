@@ -8,6 +8,7 @@ const json = @import("json.zig");
 const url = @import("url.zig");
 const binary = @import("binary.zig");
 const es6_builtins = @import("es6_builtins.zig");
+const es2024_builtins = @import("es2024_builtins.zig");
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -292,6 +293,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, symbol_ctor, "for", symbolFor);
     try addFnStatic(vm, symbol_ctor, "keyFor", symbolKeyFor);
     try addFnStaticVal(vm, symbol_ctor, "iterator", .{ .symbol = vm.sym_iterator });
+    try addFnStaticVal(vm, symbol_ctor, "asyncIterator", .{ .symbol = vm.sym_async_iterator });
     try addFnStaticVal(vm, symbol_ctor, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
     try vm.setGlobal("Symbol", .{ .native_fn = symbol_ctor });
 
@@ -306,6 +308,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     // Binary data & text coding (ArrayBuffer, DataView, TypedArrays, TextEncoder/TextDecoder)
     try binary.install(vm);
     try es6_builtins.install(vm, object_ctor);
+    try es2024_builtins.install(vm);
 }
 
 // ---------------------------------------------------------------------------
@@ -493,6 +496,8 @@ fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
         .weak_set => "WeakSet",
         .proxy => "Object",
         .generator => "Generator",
+        .async_generator => "AsyncGenerator",
+        .bigint => "BigInt",
         .object => "Object",
     };
     const formatted = try std.fmt.allocPrint(vm.backing, "[object {s}]", .{default_tag});
@@ -1943,6 +1948,7 @@ fn stringRepeat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
 
 fn numberCtor(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .{ .number = 0.0 };
+    if (args[0] == .bigint) return .{ .number = args[0].bigint.toF64() };
     return .{ .number = args[0].toNumber() };
 }
 
@@ -2690,12 +2696,24 @@ fn promiseFinally(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
 // Errors & Console
 // ---------------------------------------------------------------------------
 
+fn installErrorCause(vm: *Vm, err_obj: *value.JsError, opts: Value) vm_mod.Error!void {
+    if (!opts.isObjectLike()) return;
+    const cause_key = Value{ .string = try vm.heap.newString("cause") };
+    if (try vm.hasProperty(opts, cause_key)) {
+        err_obj.cause = try vm.getProperty(opts, cause_key);
+    }
+}
+
 fn makeError(vm: *Vm, name: []const u8, args: []const Value) vm_mod.Error!Value {
     const msg: []const u8 = if (args.len > 0 and args[0] != .undefined)
         (try vm.valueToString(args[0])).bytes
     else
         "";
-    return .{ .err = try vm.heap.newError(name, msg) };
+    const err_obj = try vm.heap.newError(name, msg);
+    if (args.len > 1) {
+        try installErrorCause(vm, err_obj, args[1]);
+    }
+    return .{ .err = err_obj };
 }
 
 fn errorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -2731,7 +2749,11 @@ fn aggregateErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []cons
         (try vm.valueToString(args[1])).bytes
     else
         "";
-    return .{ .err = try vm.heap.newAggregateError(errors_arr, msg) };
+    const err_obj = try vm.heap.newAggregateError(errors_arr, msg);
+    if (args.len > 2) {
+        try installErrorCause(vm, err_obj, args[2]);
+    }
+    return .{ .err = err_obj };
 }
 
 fn errorToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

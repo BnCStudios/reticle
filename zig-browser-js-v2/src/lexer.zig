@@ -25,6 +25,7 @@ pub const Error = error{
 pub const TokenKind = enum {
     eof,
     number,
+    bigint,
     string,
     ident,
     regex,
@@ -287,6 +288,7 @@ pub const Lexer = struct {
         return switch (k) {
             .ident,
             .number,
+            .bigint,
             .string,
             .regex,
             .template_no_sub,
@@ -579,6 +581,15 @@ pub const Lexer = struct {
                     digits += 1;
                 }
                 if (digits == 0) return error.InvalidSyntax;
+                if (self.pos < self.src.len and self.src[self.pos] == 'n') {
+                    self.pos += 1;
+                    return .{
+                        .kind = .bigint,
+                        .lexeme = self.src[start..self.pos],
+                        .line = start_line,
+                        .had_newline_before = had_nl,
+                    };
+                }
                 return .{
                     .kind = .number,
                     .lexeme = self.src[start..self.pos],
@@ -633,6 +644,18 @@ pub const Lexer = struct {
                 continue;
             }
             break;
+        }
+        if (self.pos < self.src.len and self.src[self.pos] == 'n') {
+            if (seen_dot or seen_exp) return error.InvalidSyntax;
+            if (clen == 0) return error.InvalidSyntax;
+            if (clen > 1 and clean[0] == '0') return error.InvalidSyntax;
+            self.pos += 1;
+            return .{
+                .kind = .bigint,
+                .lexeme = self.src[start..self.pos],
+                .line = start_line,
+                .had_newline_before = had_nl,
+            };
         }
         const parsed = std.fmt.parseFloat(f64, clean[0..clen]) catch return error.InvalidSyntax;
         return .{

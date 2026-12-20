@@ -13,6 +13,8 @@ const value = @import("value.zig");
 const builtins = @import("builtins.zig");
 const regexp = @import("regexp.zig");
 const url = @import("url.zig");
+const bigint = @import("bigint.zig");
+const es2024_builtins = @import("es2024_builtins.zig");
 
 pub const Value = value.Value;
 
@@ -92,6 +94,7 @@ pub const Vm = struct {
     call_depth: usize = 0,
     virtual_now_ms: i64 = 0,
     thrown: ?Value = null,
+    in_construct_call: bool = false,
     array_proto: *value.JsObject,
     string_proto: *value.JsObject,
     map_proto: *value.JsObject,
@@ -99,6 +102,8 @@ pub const Vm = struct {
     weak_map_proto: *value.JsObject,
     weak_set_proto: *value.JsObject,
     generator_proto: *value.JsObject,
+    async_generator_proto: *value.JsObject,
+    bigint_proto: *value.JsObject,
     promise_proto: *value.JsObject,
     regexp_proto: *value.JsObject,
     url_proto: *value.JsObject,
@@ -123,6 +128,7 @@ pub const Vm = struct {
     syntax_error_proto: *value.JsObject,
     aggregate_error_proto: *value.JsObject,
     sym_iterator: *value.JsSymbol,
+    sym_async_iterator: *value.JsSymbol,
     sym_to_string_tag: *value.JsSymbol,
 
     pub fn init(backing: std.mem.Allocator, limits: Limits) Error!Vm {
@@ -140,6 +146,8 @@ pub const Vm = struct {
         const weak_map_proto = try heap.newObject(object_proto);
         const weak_set_proto = try heap.newObject(object_proto);
         const generator_proto = try heap.newObject(object_proto);
+        const async_generator_proto = try heap.newObject(object_proto);
+        const bigint_proto = try heap.newObject(object_proto);
         const promise_proto = try heap.newObject(object_proto);
         const regexp_proto = try heap.newObject(object_proto);
         const url_proto = try heap.newObject(object_proto);
@@ -162,6 +170,7 @@ pub const Vm = struct {
         const syntax_error_proto = try heap.newObject(error_proto);
         const aggregate_error_proto = try heap.newObject(error_proto);
         const sym_iterator = try heap.newSymbol("Symbol.iterator");
+        const sym_async_iterator = try heap.newSymbol("Symbol.asyncIterator");
         const sym_to_string_tag = try heap.newSymbol("Symbol.toStringTag");
 
         var vm = Vm{
@@ -177,6 +186,8 @@ pub const Vm = struct {
             .weak_map_proto = weak_map_proto,
             .weak_set_proto = weak_set_proto,
             .generator_proto = generator_proto,
+            .async_generator_proto = async_generator_proto,
+            .bigint_proto = bigint_proto,
             .promise_proto = promise_proto,
             .regexp_proto = regexp_proto,
             .url_proto = url_proto,
@@ -201,6 +212,7 @@ pub const Vm = struct {
             .syntax_error_proto = syntax_error_proto,
             .aggregate_error_proto = aggregate_error_proto,
             .sym_iterator = sym_iterator,
+            .sym_async_iterator = sym_async_iterator,
             .sym_to_string_tag = sym_to_string_tag,
         };
         heap_moved = true;
@@ -392,6 +404,24 @@ pub const Vm = struct {
             return self.throwJsError("TypeError", "Iterator result is not an object");
         }
         return iter_obj;
+    }
+
+    pub fn getAsyncIterator(self: *Vm, iterable: Value) Error!Value {
+        if (iterable.isNullish()) {
+            return self.throwJsError("TypeError", "Value is not async iterable");
+        }
+        const async_fn = try self.getProperty(iterable, .{ .symbol = self.sym_async_iterator });
+        if (!async_fn.isNullish()) {
+            if (!async_fn.isCallable()) {
+                return self.throwJsError("TypeError", "Symbol.asyncIterator is not a function");
+            }
+            const iter_obj = try self.callValue(async_fn, iterable, &.{});
+            if (!iter_obj.isObjectLike()) {
+                return self.throwJsError("TypeError", "Async iterator result is not an object");
+            }
+            return iter_obj;
+        }
+        return try self.getIterator(iterable);
     }
 
     fn makeIterResult(self: *Vm, val: Value, done: bool) Error!Value {
@@ -650,6 +680,14 @@ pub const Vm = struct {
                 if (self.generator_proto.getSymbol(sym)) |v| return v;
                 return .undefined;
             },
+            .async_generator => {
+                if (self.async_generator_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
+            .bigint => {
+                if (self.bigint_proto.getSymbol(sym)) |v| return v;
+                return .undefined;
+            },
             .proxy => |pr| {
                 return try self.proxyGet(pr, .{ .symbol = sym }, obj);
             },
@@ -813,6 +851,7 @@ pub const Vm = struct {
             .err => |e| {
                 if (std.mem.eql(u8, key, "name")) return .{ .string = try self.heap.newString(e.name) };
                 if (std.mem.eql(u8, key, "message")) return .{ .string = try self.heap.newString(e.message) };
+                if (std.mem.eql(u8, key, "cause")) return e.cause orelse .undefined;
                 if (std.mem.eql(u8, key, "errors")) {
                     if (e.errors) |arr| return .{ .array = arr };
                     return .undefined;
@@ -904,6 +943,14 @@ pub const Vm = struct {
             },
             .generator => {
                 if (self.generator_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .async_generator => {
+                if (self.async_generator_proto.get(key)) |v| return v;
+                return .undefined;
+            },
+            .bigint => {
+                if (self.bigint_proto.get(key)) |v| return v;
                 return .undefined;
             },
             .number, .bool_val => {
@@ -1126,6 +1173,12 @@ pub const Vm = struct {
                 }
                 break :blk self.function_proto.getProp(key) != null;
             },
+            .err => |e| blk: {
+                if (std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "message")) break :blk true;
+                if (std.mem.eql(u8, key, "cause")) break :blk e.cause != null;
+                if (std.mem.eql(u8, key, "errors")) break :blk e.errors != null;
+                break :blk self.errorProtoForName(e.name).getProp(key) != null;
+            },
             else => false,
         };
     }
@@ -1333,6 +1386,17 @@ pub const Vm = struct {
                 try call_env.define(self.heap.alloc(), "__args", .{ .array = args_arr }, true);
                 const bound_this = if (f.is_arrow) (f.env.get("__this") orelse this_val) else this_val;
                 try call_env.define(self.heap.alloc(), "__this", bound_this, true);
+                if (f.is_async and f.is_generator) {
+                    const gen = try self.heap.newAsyncGenerator(.{
+                        .state = .suspended_start,
+                        .chunk_index = f.chunk_index,
+                        .ip = 0,
+                        .env = call_env,
+                        .this_val = bound_this,
+                        .current_fn = f,
+                    });
+                    return .{ .async_generator = gen };
+                }
                 if (f.is_generator) {
                     const gen = try self.heap.newGenerator(.{
                         .state = .suspended_start,
@@ -1412,6 +1476,9 @@ pub const Vm = struct {
                 }
                 self.call_depth += 1;
                 defer self.call_depth -= 1;
+                const prev_construct = self.in_construct_call;
+                self.in_construct_call = true;
+                defer self.in_construct_call = prev_construct;
                 return nf.func(@ptrCast(self), nf.ctx, .undefined, args) catch |err| {
                     return mapNativeError(err);
                 };
@@ -1550,6 +1617,10 @@ pub const Vm = struct {
                     const frame = task.reaction.async_frame.?;
                     const mode: AsyncResumeMode = if (task.fulfilled) .resume_ok else .resume_err;
                     try self.stepAsyncFrame(frame, mode, task.arg);
+                },
+                .async_gen_resume => {
+                    const ag = task.reaction.async_gen.?;
+                    try self.resumeAsyncGenFromAwait(ag, task.fulfilled, task.arg);
                 },
                 .pass_through => {
                     if (task.fulfilled) {
@@ -2179,6 +2250,591 @@ pub const Vm = struct {
         try self.resolvePromise(frame.result_promise, .undefined);
     }
 
+    pub fn enqueueAsyncGenRequest(
+        self: *Vm,
+        gen: *value.JsAsyncGenerator,
+        kind: value.AsyncGenRequestKind,
+        arg: Value,
+    ) Error!Value {
+        if (gen.queue.items.len >= self.limits.max_microtasks) {
+            return error.MicrotaskLimitExceeded;
+        }
+        const p = try self.heap.newPromise();
+        try gen.queue.append(self.heap.alloc(), .{
+            .kind = kind,
+            .arg = arg,
+            .promise = p,
+        });
+        if (gen.state != .executing and gen.await_phase == .none and gen.queue.items.len == 1) {
+            try self.drainAsyncGenQueue(gen);
+        }
+        return .{ .promise = p };
+    }
+
+    fn completeAsyncGenRequest(self: *Vm, gen: *value.JsAsyncGenerator, fulfilled: bool, val: Value) Error!void {
+        if (gen.queue.items.len == 0) return;
+        const req = gen.queue.orderedRemove(0);
+        try self.settlePromise(req.promise, fulfilled, val);
+    }
+
+    fn awaitIntoAsyncGen(
+        self: *Vm,
+        gen: *value.JsAsyncGenerator,
+        phase: value.AsyncGenAwaitPhase,
+        awaited: Value,
+    ) Error!void {
+        gen.await_phase = phase;
+        const target_p = if (gen.queue.items.len > 0) gen.queue.items[0].promise else try self.heap.newPromise();
+        const reaction = value.PromiseReaction{
+            .kind = .async_gen_resume,
+            .on_fulfilled = .undefined,
+            .on_rejected = .undefined,
+            .next_promise = target_p,
+            .async_gen = gen,
+        };
+        if (awaited == .promise) {
+            const ap = awaited.promise;
+            ap.handled = true;
+            if (ap.state == .pending) {
+                try ap.reactions.append(self.heap.alloc(), reaction);
+            } else {
+                try self.enqueueMicrotask(.{
+                    .reaction = reaction,
+                    .fulfilled = ap.state == .fulfilled,
+                    .arg = ap.result,
+                });
+            }
+        } else {
+            try self.enqueueMicrotask(.{
+                .reaction = reaction,
+                .fulfilled = true,
+                .arg = awaited,
+            });
+        }
+    }
+
+    fn drainAsyncGenQueue(self: *Vm, gen: *value.JsAsyncGenerator) Error!void {
+        while (gen.queue.items.len > 0 and gen.state != .executing and gen.await_phase == .none) {
+            const req = gen.queue.items[0];
+            if (gen.state == .completed) {
+                switch (req.kind) {
+                    .next => {
+                        const res_obj = try self.makeIterResult(.undefined, true);
+                        try self.completeAsyncGenRequest(gen, true, res_obj);
+                    },
+                    .return_val => {
+                        try self.awaitIntoAsyncGen(gen, .return_await, req.arg);
+                        return;
+                    },
+                    .throw_err => {
+                        try self.completeAsyncGenRequest(gen, false, req.arg);
+                    },
+                }
+                continue;
+            }
+            if (gen.state == .suspended_start) {
+                switch (req.kind) {
+                    .next => {
+                        try self.stepAsyncGenerator(gen, .start, .undefined);
+                    },
+                    .return_val => {
+                        gen.state = .completed;
+                        try self.awaitIntoAsyncGen(gen, .return_await, req.arg);
+                        return;
+                    },
+                    .throw_err => {
+                        gen.state = .completed;
+                        try self.completeAsyncGenRequest(gen, false, req.arg);
+                    },
+                }
+                continue;
+            }
+            // suspended_yield
+            if (gen.delegated_iter) |inner_iter| {
+                switch (req.kind) {
+                    .next => {
+                        const next_fn = self.getProperty(inner_iter, .{ .string = try self.heap.newString("next") }) catch |err| {
+                            if (err == error.JsException) {
+                                const exc = self.thrown orelse .undefined;
+                                self.thrown = null;
+                                gen.delegated_iter = null;
+                                try self.stepAsyncGenerator(gen, .resume_err, exc);
+                                continue;
+                            }
+                            return err;
+                        };
+                        if (!next_fn.isCallable()) {
+                            gen.delegated_iter = null;
+                            const te = try self.heap.newError("TypeError", "Delegated iterator next is not a function");
+                            try self.stepAsyncGenerator(gen, .resume_err, .{ .err = te });
+                            continue;
+                        }
+                        const step = self.callValue(next_fn, inner_iter, &.{req.arg}) catch |err| {
+                            if (err == error.JsException) {
+                                const exc = self.thrown orelse .undefined;
+                                self.thrown = null;
+                                gen.delegated_iter = null;
+                                try self.stepAsyncGenerator(gen, .resume_err, exc);
+                                continue;
+                            }
+                            return err;
+                        };
+                        try self.awaitIntoAsyncGen(gen, .yield_star_next, step);
+                        return;
+                    },
+                    .return_val => {
+                        const ret_fn = self.getProperty(inner_iter, .{ .string = try self.heap.newString("return") }) catch |err| {
+                            if (err == error.JsException) {
+                                const exc = self.thrown orelse .undefined;
+                                self.thrown = null;
+                                gen.delegated_iter = null;
+                                try self.stepAsyncGenerator(gen, .resume_err, exc);
+                                continue;
+                            }
+                            return err;
+                        };
+                        if (ret_fn.isNullish()) {
+                            gen.delegated_iter = null;
+                            gen.state = .completed;
+                            try self.awaitIntoAsyncGen(gen, .return_await, req.arg);
+                            return;
+                        }
+                        if (!ret_fn.isCallable()) {
+                            gen.delegated_iter = null;
+                            const te = try self.heap.newError("TypeError", "Delegated iterator return is not a function");
+                            try self.stepAsyncGenerator(gen, .resume_err, .{ .err = te });
+                            continue;
+                        }
+                        const step = self.callValue(ret_fn, inner_iter, &.{req.arg}) catch |err| {
+                            if (err == error.JsException) {
+                                const exc = self.thrown orelse .undefined;
+                                self.thrown = null;
+                                gen.delegated_iter = null;
+                                try self.stepAsyncGenerator(gen, .resume_err, exc);
+                                continue;
+                            }
+                            return err;
+                        };
+                        try self.awaitIntoAsyncGen(gen, .yield_star_return, step);
+                        return;
+                    },
+                    .throw_err => {
+                        const thr_fn = self.getProperty(inner_iter, .{ .string = try self.heap.newString("throw") }) catch |err| {
+                            if (err == error.JsException) {
+                                const exc = self.thrown orelse .undefined;
+                                self.thrown = null;
+                                gen.delegated_iter = null;
+                                try self.stepAsyncGenerator(gen, .resume_err, exc);
+                                continue;
+                            }
+                            return err;
+                        };
+                        if (thr_fn.isNullish()) {
+                            gen.delegated_iter = null;
+                            const te = try self.heap.newError("TypeError", "Delegated iterator has no throw method");
+                            try self.stepAsyncGenerator(gen, .resume_err, .{ .err = te });
+                            continue;
+                        }
+                        if (!thr_fn.isCallable()) {
+                            gen.delegated_iter = null;
+                            const te = try self.heap.newError("TypeError", "Delegated iterator throw is not a function");
+                            try self.stepAsyncGenerator(gen, .resume_err, .{ .err = te });
+                            continue;
+                        }
+                        const step = self.callValue(thr_fn, inner_iter, &.{req.arg}) catch |err| {
+                            if (err == error.JsException) {
+                                const exc = self.thrown orelse .undefined;
+                                self.thrown = null;
+                                gen.delegated_iter = null;
+                                try self.stepAsyncGenerator(gen, .resume_err, exc);
+                                continue;
+                            }
+                            return err;
+                        };
+                        try self.awaitIntoAsyncGen(gen, .yield_star_throw, step);
+                        return;
+                    },
+                }
+            }
+            switch (req.kind) {
+                .next => try self.stepAsyncGenerator(gen, .resume_ok, req.arg),
+                .return_val => {
+                    gen.state = .completed;
+                    try self.awaitIntoAsyncGen(gen, .return_await, req.arg);
+                    return;
+                },
+                .throw_err => try self.stepAsyncGenerator(gen, .resume_err, req.arg),
+            }
+        }
+    }
+
+    fn resumeAsyncGenFromAwait(
+        self: *Vm,
+        gen: *value.JsAsyncGenerator,
+        fulfilled: bool,
+        arg: Value,
+    ) Error!void {
+        const phase = gen.await_phase;
+        gen.await_phase = .none;
+        switch (phase) {
+            .none => {},
+            .expr_await => {
+                const mode: AsyncResumeMode = if (fulfilled) .resume_ok else .resume_err;
+                try self.stepAsyncGenerator(gen, mode, arg);
+            },
+            .yield_await => {
+                if (fulfilled) {
+                    gen.state = .suspended_yield;
+                    const res_obj = try self.makeIterResult(arg, false);
+                    try self.completeAsyncGenRequest(gen, true, res_obj);
+                } else {
+                    try self.stepAsyncGenerator(gen, .resume_err, arg);
+                }
+            },
+            .return_await => {
+                gen.state = .completed;
+                gen.delegated_iter = null;
+                if (fulfilled) {
+                    const res_obj = try self.makeIterResult(arg, true);
+                    try self.completeAsyncGenRequest(gen, true, res_obj);
+                } else {
+                    try self.completeAsyncGenRequest(gen, false, arg);
+                }
+            },
+            .yield_star_next, .yield_star_return, .yield_star_throw => {
+                if (!fulfilled) {
+                    gen.delegated_iter = null;
+                    try self.stepAsyncGenerator(gen, .resume_err, arg);
+                } else if (!arg.isObjectLike()) {
+                    gen.delegated_iter = null;
+                    const te = try self.heap.newError("TypeError", "Iterator result is not an object");
+                    try self.stepAsyncGenerator(gen, .resume_err, .{ .err = te });
+                } else {
+                    const done_v = self.getProperty(arg, .{ .string = try self.heap.newString("done") }) catch |err| {
+                        if (err == error.JsException) {
+                            const exc = self.thrown orelse .undefined;
+                            self.thrown = null;
+                            gen.delegated_iter = null;
+                            try self.stepAsyncGenerator(gen, .resume_err, exc);
+                            try self.drainAsyncGenQueue(gen);
+                            return;
+                        }
+                        return err;
+                    };
+                    const val_v = self.getProperty(arg, .{ .string = try self.heap.newString("value") }) catch |err| {
+                        if (err == error.JsException) {
+                            const exc = self.thrown orelse .undefined;
+                            self.thrown = null;
+                            gen.delegated_iter = null;
+                            try self.stepAsyncGenerator(gen, .resume_err, exc);
+                            try self.drainAsyncGenQueue(gen);
+                            return;
+                        }
+                        return err;
+                    };
+                    if (done_v.isTruthy()) {
+                        gen.delegated_iter = null;
+                        if (phase == .yield_star_return) {
+                            gen.state = .completed;
+                            try self.awaitIntoAsyncGen(gen, .return_await, val_v);
+                            return;
+                        }
+                        try self.stepAsyncGenerator(gen, .resume_ok, val_v);
+                    } else {
+                        try self.awaitIntoAsyncGen(gen, .yield_await, val_v);
+                        return;
+                    }
+                }
+            },
+        }
+        try self.drainAsyncGenQueue(gen);
+    }
+
+    fn stepAsyncGenerator(
+        self: *Vm,
+        gen: *value.JsAsyncGenerator,
+        mode: AsyncResumeMode,
+        resume_val: Value,
+    ) Error!void {
+        const chunk = self.chunks.items[gen.chunk_index];
+        var env = gen.env;
+        var ip: usize = gen.ip;
+        var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
+        defer try_stack.deinit(self.backing);
+        const base_stack = self.stack.items.len;
+
+        gen.state = .executing;
+        var suspended_or_completed = false;
+        defer if (!suspended_or_completed) {
+            gen.state = .completed;
+            gen.delegated_iter = null;
+        };
+
+        for (gen.saved_stack.items) |v| {
+            try self.push(v);
+        }
+        gen.saved_stack.items.len = 0;
+
+        for (gen.saved_try_stack.items) |sh| {
+            try try_stack.append(self.backing, .{
+                .catch_ip = sh.catch_ip,
+                .stack_height = base_stack + sh.rel_stack_height,
+                .env = sh.env,
+            });
+        }
+        gen.saved_try_stack.items.len = 0;
+
+        switch (mode) {
+            .start => {},
+            .resume_ok => try self.push(resume_val),
+            .resume_err => {
+                if (try_stack.items.len > 0) {
+                    self.thrown = resume_val;
+                    const handler = try_stack.pop().?;
+                    self.stack.items.len = handler.stack_height;
+                    env = handler.env;
+                    ip = handler.catch_ip;
+                } else {
+                    self.stack.items.len = base_stack;
+                    gen.state = .completed;
+                    suspended_or_completed = true;
+                    try self.completeAsyncGenRequest(gen, false, resume_val);
+                    return;
+                }
+            },
+        }
+
+        while (ip < chunk.code.len) {
+            if (self.instruction_count >= self.limits.max_instructions) {
+                self.stack.items.len = base_stack;
+                return error.InstructionLimitExceeded;
+            }
+            self.instruction_count += 1;
+
+            const inst = chunk.code[ip];
+            ip += 1;
+
+            if (inst.op == .await_op or inst.op == .yield_op) {
+                const operand_val = try self.pop();
+                gen.ip = ip;
+                gen.env = env;
+                for (self.stack.items[base_stack..]) |v| {
+                    try gen.saved_stack.append(self.heap.alloc(), v);
+                }
+                for (try_stack.items) |h| {
+                    try gen.saved_try_stack.append(self.heap.alloc(), .{
+                        .catch_ip = h.catch_ip,
+                        .rel_stack_height = h.stack_height - base_stack,
+                        .env = h.env,
+                    });
+                }
+                self.stack.items.len = base_stack;
+                gen.state = .suspended_yield;
+                suspended_or_completed = true;
+                const phase: value.AsyncGenAwaitPhase = if (inst.op == .await_op) .expr_await else .yield_await;
+                try self.awaitIntoAsyncGen(gen, phase, operand_val);
+                return;
+            }
+
+            if (inst.op == .yield_star_op) {
+                const iterable = try self.pop();
+                const inner_iter = self.getAsyncIterator(iterable) catch |err| {
+                    if (err == error.JsException and try_stack.items.len > 0) {
+                        const handler = try_stack.pop().?;
+                        self.stack.items.len = handler.stack_height;
+                        env = handler.env;
+                        ip = handler.catch_ip;
+                        continue;
+                    }
+                    if (err == error.JsException) {
+                        const exc = self.thrown orelse .undefined;
+                        self.thrown = null;
+                        self.stack.items.len = base_stack;
+                        gen.state = .completed;
+                        suspended_or_completed = true;
+                        try self.completeAsyncGenRequest(gen, false, exc);
+                        return;
+                    }
+                    self.stack.items.len = base_stack;
+                    return err;
+                };
+                const next_fn = self.getProperty(inner_iter, .{ .string = try self.heap.newString("next") }) catch |err| {
+                    if (err == error.JsException and try_stack.items.len > 0) {
+                        const handler = try_stack.pop().?;
+                        self.stack.items.len = handler.stack_height;
+                        env = handler.env;
+                        ip = handler.catch_ip;
+                        continue;
+                    }
+                    if (err == error.JsException) {
+                        const exc = self.thrown orelse .undefined;
+                        self.thrown = null;
+                        self.stack.items.len = base_stack;
+                        gen.state = .completed;
+                        suspended_or_completed = true;
+                        try self.completeAsyncGenRequest(gen, false, exc);
+                        return;
+                    }
+                    self.stack.items.len = base_stack;
+                    return err;
+                };
+                if (!next_fn.isCallable()) {
+                    const te = try self.heap.newError("TypeError", "Delegated iterator next is not a function");
+                    if (try_stack.items.len > 0) {
+                        self.thrown = .{ .err = te };
+                        const handler = try_stack.pop().?;
+                        self.stack.items.len = handler.stack_height;
+                        env = handler.env;
+                        ip = handler.catch_ip;
+                        continue;
+                    }
+                    self.stack.items.len = base_stack;
+                    gen.state = .completed;
+                    suspended_or_completed = true;
+                    try self.completeAsyncGenRequest(gen, false, .{ .err = te });
+                    return;
+                }
+                const step = self.callValue(next_fn, inner_iter, &.{}) catch |err| {
+                    if (err == error.JsException and try_stack.items.len > 0) {
+                        const handler = try_stack.pop().?;
+                        self.stack.items.len = handler.stack_height;
+                        env = handler.env;
+                        ip = handler.catch_ip;
+                        continue;
+                    }
+                    if (err == error.JsException) {
+                        const exc = self.thrown orelse .undefined;
+                        self.thrown = null;
+                        self.stack.items.len = base_stack;
+                        gen.state = .completed;
+                        suspended_or_completed = true;
+                        try self.completeAsyncGenRequest(gen, false, exc);
+                        return;
+                    }
+                    self.stack.items.len = base_stack;
+                    return err;
+                };
+                gen.delegated_iter = inner_iter;
+                gen.ip = ip;
+                gen.env = env;
+                for (self.stack.items[base_stack..]) |v| {
+                    try gen.saved_stack.append(self.heap.alloc(), v);
+                }
+                for (try_stack.items) |h| {
+                    try gen.saved_try_stack.append(self.heap.alloc(), .{
+                        .catch_ip = h.catch_ip,
+                        .rel_stack_height = h.stack_height - base_stack,
+                        .env = h.env,
+                    });
+                }
+                self.stack.items.len = base_stack;
+                gen.state = .suspended_yield;
+                suspended_or_completed = true;
+                try self.awaitIntoAsyncGen(gen, .yield_star_next, step);
+                return;
+            }
+
+            const step_res = self.execInstruction(
+                chunk,
+                inst,
+                &ip,
+                &env,
+                gen.this_val,
+                gen.current_fn,
+                &try_stack,
+            );
+            if (step_res) |ret_opt| {
+                if (ret_opt) |ret_val| {
+                    self.stack.items.len = base_stack;
+                    gen.state = .completed;
+                    suspended_or_completed = true;
+                    try self.awaitIntoAsyncGen(gen, .return_await, ret_val);
+                    return;
+                }
+            } else |err| {
+                if (err == error.JsException) {
+                    if (try_stack.items.len > 0) {
+                        const handler = try_stack.pop().?;
+                        self.stack.items.len = handler.stack_height;
+                        env = handler.env;
+                        ip = handler.catch_ip;
+                        continue;
+                    }
+                    const exc = self.thrown orelse .undefined;
+                    self.thrown = null;
+                    self.stack.items.len = base_stack;
+                    gen.state = .completed;
+                    suspended_or_completed = true;
+                    try self.completeAsyncGenRequest(gen, false, exc);
+                    return;
+                }
+                self.stack.items.len = base_stack;
+                return err;
+            }
+        }
+
+        self.stack.items.len = base_stack;
+        gen.state = .completed;
+        suspended_or_completed = true;
+        const done_res = try self.makeIterResult(.undefined, true);
+        try self.completeAsyncGenRequest(gen, true, done_res);
+    }
+
+    fn compareBigIntLooseEq(self: *Vm, bi: *const value.JsBigInt, other: Value) Error!bool {
+        return switch (other) {
+            .bigint => |ob| bigint.eql(bi, ob),
+            .number => |n| blk: {
+                const ord = bigint.cmpWithF64(self.backing, bi, n) catch |e| return es2024_builtins.mapBigIntError(self, e);
+                break :blk if (ord) |o| o == .eq else false;
+            },
+            .bool_val => |b| blk: {
+                const n: f64 = if (b) 1.0 else 0.0;
+                const ord = bigint.cmpWithF64(self.backing, bi, n) catch |e| return es2024_builtins.mapBigIntError(self, e);
+                break :blk if (ord) |o| o == .eq else false;
+            },
+            .string => |s| blk: {
+                const parsed = bigint.parseString(self.backing, self.backing, s.bytes, self.heap.limits.max_bigint_limbs) catch |e| switch (e) {
+                    error.InvalidSyntax => break :blk false,
+                    else => return es2024_builtins.mapBigIntError(self, e),
+                };
+                defer {
+                    self.backing.free(parsed.limbs);
+                    self.backing.destroy(parsed);
+                }
+                break :blk bigint.eql(bi, parsed);
+            },
+            else => false,
+        };
+    }
+
+    fn compareBigIntRelational(self: *Vm, a: Value, b: Value) Error!?std.math.Order {
+        if (a == .bigint and b == .bigint) {
+            return bigint.cmp(a.bigint, b.bigint);
+        }
+        if (a == .bigint) {
+            return switch (b) {
+                .number => |n| bigint.cmpWithF64(self.backing, a.bigint, n) catch |e| return es2024_builtins.mapBigIntError(self, e),
+                .bool_val => |bv| bigint.cmpWithF64(self.backing, a.bigint, if (bv) 1.0 else 0.0) catch |e| return es2024_builtins.mapBigIntError(self, e),
+                .null_val => bigint.cmpWithF64(self.backing, a.bigint, 0.0) catch |e| return es2024_builtins.mapBigIntError(self, e),
+                .string => |s| blk: {
+                    const parsed = bigint.parseString(self.backing, self.backing, s.bytes, self.heap.limits.max_bigint_limbs) catch |e| switch (e) {
+                        error.InvalidSyntax => break :blk null,
+                        else => return es2024_builtins.mapBigIntError(self, e),
+                    };
+                    defer {
+                        self.backing.free(parsed.limbs);
+                        self.backing.destroy(parsed);
+                    }
+                    break :blk bigint.cmp(a.bigint, parsed);
+                },
+                else => null,
+            };
+        }
+        // b == .bigint
+        const rev = try self.compareBigIntRelational(b, a);
+        return if (rev) |o| o.invert() else null;
+    }
+
     fn execInstruction(
         self: *Vm,
         chunk: compiler.Chunk,
@@ -2193,6 +2849,13 @@ pub const Vm = struct {
             .push_const => {
                 switch (chunk.consts[inst.operand]) {
                     .number => |n| try self.push(.{ .number = n }),
+                    .bigint => |raw| {
+                        try self.heap.countObj();
+                        const bi = bigint.parseLiteral(self.heap.alloc(), self.backing, raw, self.heap.limits.max_bigint_limbs) catch |e| {
+                            return es2024_builtins.mapBigIntError(self, e);
+                        };
+                        try self.push(.{ .bigint = bi });
+                    },
                     .string => |s| try self.push(.{ .string = try self.heap.newString(s) }),
                     .regex => return self.throwJsError("TypeError", "Unexpected regex constant"),
                     .func_proto => return self.throwJsError("TypeError", "Unexpected func_proto constant"),
@@ -2210,6 +2873,20 @@ pub const Vm = struct {
                 const b = try self.pop();
                 try self.push(a);
                 try self.push(b);
+            },
+            .dup2 => {
+                const b = try self.pop();
+                const a = try self.pop();
+                try self.push(a);
+                try self.push(b);
+                try self.push(a);
+                try self.push(b);
+            },
+            .nip2 => {
+                const c = try self.pop();
+                _ = try self.pop();
+                _ = try self.pop();
+                try self.push(c);
             },
             .push_env => {
                 env.* = try self.heap.newEnv(env.*);
@@ -2581,6 +3258,15 @@ pub const Vm = struct {
                     @memcpy(buf[0..sa.bytes.len], sa.bytes);
                     @memcpy(buf[sa.bytes.len..], sb.bytes);
                     try self.push(.{ .string = try self.heap.newString(buf) });
+                } else if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.add(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
                 } else {
                     try self.push(.{ .number = a.toNumber() + b.toNumber() });
                 }
@@ -2588,39 +3274,147 @@ pub const Vm = struct {
             .sub => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = a.toNumber() - b.toNumber() });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.sub(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = a.toNumber() - b.toNumber() });
+                }
             },
             .mul => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = a.toNumber() * b.toNumber() });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.mul(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = a.toNumber() * b.toNumber() });
+                }
             },
             .div => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = a.toNumber() / b.toNumber() });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const dr = bigint.divRem(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = dr.quot });
+                } else {
+                    try self.push(.{ .number = a.toNumber() / b.toNumber() });
+                }
             },
             .mod => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = @rem(a.toNumber(), b.toNumber()) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const dr = bigint.divRem(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = dr.rem });
+                } else {
+                    try self.push(.{ .number = @rem(a.toNumber(), b.toNumber()) });
+                }
             },
             .pow => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = std.math.pow(f64, a.toNumber(), b.toNumber()) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.pow(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = std.math.pow(f64, a.toNumber(), b.toNumber()) });
+                }
             },
             .neg => {
                 const a = try self.pop();
-                try self.push(.{ .number = -a.toNumber() });
+                if (a == .bigint) {
+                    try self.heap.countObj();
+                    const res = bigint.neg(self.heap.alloc(), a.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = -a.toNumber() });
+                }
             },
             .pos => {
                 const a = try self.pop();
+                if (a == .bigint) {
+                    return self.throwJsError("TypeError", "Cannot convert a BigInt value to a number");
+                }
                 try self.push(.{ .number = a.toNumber() });
+            },
+            .inc => {
+                const a = try self.pop();
+                if (a == .bigint) {
+                    try self.heap.countObj();
+                    const one = bigint.fromU64(self.backing, 1) catch |e| return es2024_builtins.mapBigIntError(self, e);
+                    defer {
+                        self.backing.free(one.limbs);
+                        self.backing.destroy(one);
+                    }
+                    const res = bigint.add(self.heap.alloc(), self.backing, a.bigint, one, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = a.toNumber() + 1.0 });
+                }
+            },
+            .dec => {
+                const a = try self.pop();
+                if (a == .bigint) {
+                    try self.heap.countObj();
+                    const one = bigint.fromU64(self.backing, 1) catch |e| return es2024_builtins.mapBigIntError(self, e);
+                    defer {
+                        self.backing.free(one.limbs);
+                        self.backing.destroy(one);
+                    }
+                    const res = bigint.sub(self.heap.alloc(), self.backing, a.bigint, one, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = a.toNumber() - 1.0 });
+                }
             },
             .bit_not => {
                 const a = try self.pop();
-                try self.push(.{ .number = @floatFromInt(~a.toInt32()) });
+                if (a == .bigint) {
+                    try self.heap.countObj();
+                    const res = bigint.bitNot(self.heap.alloc(), self.backing, a.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = @floatFromInt(~a.toInt32()) });
+                }
             },
             .log_not => {
                 const a = try self.pop();
@@ -2639,12 +3433,24 @@ pub const Vm = struct {
             .eq => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .bool_val = a.looseEquals(b) });
+                const eq_res = if (a == .bigint)
+                    try self.compareBigIntLooseEq(a.bigint, b)
+                else if (b == .bigint)
+                    try self.compareBigIntLooseEq(b.bigint, a)
+                else
+                    a.looseEquals(b);
+                try self.push(.{ .bool_val = eq_res });
             },
             .neq => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .bool_val = !a.looseEquals(b) });
+                const eq_res = if (a == .bigint)
+                    try self.compareBigIntLooseEq(a.bigint, b)
+                else if (b == .bigint)
+                    try self.compareBigIntLooseEq(b.bigint, a)
+                else
+                    a.looseEquals(b);
+                try self.push(.{ .bool_val = !eq_res });
             },
             .strict_eq => {
                 const b = try self.pop();
@@ -2659,7 +3465,19 @@ pub const Vm = struct {
             .lt, .lte, .gt, .gte => {
                 const b = try self.pop();
                 const a = try self.pop();
-                const res = if (a == .string and b == .string) blk: {
+                const res = if (a == .bigint or b == .bigint) blk: {
+                    const ord_opt = try self.compareBigIntRelational(a, b);
+                    if (ord_opt) |ord| {
+                        break :blk switch (inst.op) {
+                            .lt => ord == .lt,
+                            .lte => ord != .gt,
+                            .gt => ord == .gt,
+                            .gte => ord != .lt,
+                            else => unreachable,
+                        };
+                    }
+                    break :blk false;
+                } else if (a == .string and b == .string) blk: {
                     const ord = std.mem.order(u8, a.string.bytes, b.string.bytes);
                     break :blk switch (inst.op) {
                         .lt => ord == .lt,
@@ -2684,33 +3502,91 @@ pub const Vm = struct {
             .bit_and => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = @floatFromInt(a.toInt32() & b.toInt32()) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.bitBinary(self.heap.alloc(), self.backing, a.bigint, b.bigint, .bit_and, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = @floatFromInt(a.toInt32() & b.toInt32()) });
+                }
             },
             .bit_or => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = @floatFromInt(a.toInt32() | b.toInt32()) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.bitBinary(self.heap.alloc(), self.backing, a.bigint, b.bigint, .bit_or, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = @floatFromInt(a.toInt32() | b.toInt32()) });
+                }
             },
             .bit_xor => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .number = @floatFromInt(a.toInt32() ^ b.toInt32()) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.bitBinary(self.heap.alloc(), self.backing, a.bigint, b.bigint, .bit_xor, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    try self.push(.{ .number = @floatFromInt(a.toInt32() ^ b.toInt32()) });
+                }
             },
             .shl => {
                 const b = try self.pop();
                 const a = try self.pop();
-                const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
-                try self.push(.{ .number = @floatFromInt(a.toInt32() << shift) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.shl(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
+                    try self.push(.{ .number = @floatFromInt(a.toInt32() << shift) });
+                }
             },
             .shr => {
                 const b = try self.pop();
                 const a = try self.pop();
-                const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
-                try self.push(.{ .number = @floatFromInt(a.toInt32() >> shift) });
+                if (a == .bigint or b == .bigint) {
+                    if (a != .bigint or b != .bigint) {
+                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+                    }
+                    try self.heap.countObj();
+                    const res = bigint.shr(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
+                        return es2024_builtins.mapBigIntError(self, e);
+                    };
+                    try self.push(.{ .bigint = res });
+                } else {
+                    const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
+                    try self.push(.{ .number = @floatFromInt(a.toInt32() >> shift) });
+                }
             },
             .ushr => {
                 const b = try self.pop();
                 const a = try self.pop();
+                if (a == .bigint or b == .bigint) {
+                    return self.throwJsError("TypeError", "BigInts have no unsigned right shift, use >> instead");
+                }
                 const ua: u32 = @bitCast(a.toInt32());
                 const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
                 try self.push(.{ .number = @floatFromInt(ua >> shift) });
@@ -2755,6 +3631,7 @@ pub const Vm = struct {
                         .weak_map => self.weak_map_proto,
                         .weak_set => self.weak_set_proto,
                         .generator => self.generator_proto,
+                        .async_generator => self.async_generator_proto,
                         .promise => self.promise_proto,
                         .array_buffer => self.array_buffer_proto,
                         .data_view => self.data_view_proto,
@@ -2866,6 +3743,33 @@ pub const Vm = struct {
                     const elem = arr_val.array.items.items[idx];
                     try self.push(.{ .number = @floatFromInt(idx + 1) });
                     try self.push(elem);
+                }
+            },
+            .iter_async_init => {
+                const iterable = try self.pop();
+                const iter_obj = try self.getAsyncIterator(iterable);
+                try self.push(iter_obj);
+            },
+            .iter_async_next => {
+                const iter_obj = try self.peek();
+                const next_fn = try self.getProperty(iter_obj, .{ .string = try self.heap.newString("next") });
+                if (!next_fn.isCallable()) {
+                    return self.throwJsError("TypeError", "Async iterator next is not a function");
+                }
+                const step_res = try self.callValue(next_fn, iter_obj, &.{});
+                try self.push(step_res);
+            },
+            .iter_async_check => {
+                const step_obj = try self.pop();
+                if (!step_obj.isObjectLike()) {
+                    return self.throwJsError("TypeError", "Iterator result is not an object");
+                }
+                const done_v = try self.getProperty(step_obj, .{ .string = try self.heap.newString("done") });
+                if (done_v.isTruthy()) {
+                    ip.* = inst.operand;
+                } else {
+                    const val_v = try self.getProperty(step_obj, .{ .string = try self.heap.newString("value") });
+                    try self.push(val_v);
                 }
             },
             .push_try => {

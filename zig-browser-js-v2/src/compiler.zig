@@ -83,6 +83,8 @@ pub const OpCode = enum(u8) {
     pow,
     neg,
     pos,
+    inc,
+    dec,
     bit_not,
     log_not,
     typeof_op,
@@ -117,6 +119,11 @@ pub const OpCode = enum(u8) {
     iter_values, // stack: [iterable] -> [array_of_values, idx=0]
     iter_keys, // stack: [object] -> [array_of_keys, idx=0]
     iter_next, // operand = jump target on done; stack: [arr, idx] -> [arr, idx+1, val]
+    iter_async_init, // stack: [iterable] -> [async_iter]
+    iter_async_next, // stack: [async_iter] -> [async_iter, next_promise_or_result]
+    iter_async_check, // operand = jump target on done; stack: [async_iter, step_obj] -> [async_iter, val] (or jumps on done)
+    dup2, // stack: [a, b] -> [a, b, a, b]
+    nip2, // stack: [a, b, c] -> [c]
 
     // Exceptions
     push_try, // operand = catch_ip
@@ -142,6 +149,7 @@ pub const FuncProto = struct {
 
 pub const ConstVal = union(enum) {
     number: f64,
+    bigint: []const u8,
     string: []const u8,
     regex: struct {
         pattern: []const u8,
@@ -249,6 +257,11 @@ const Compiler = struct {
     fn addStringConst(self: *Compiler, cidx: u32, s: []const u8) Error!u32 {
         const owned = try self.alloc.dupe(u8, s);
         return try self.addConst(cidx, .{ .string = owned });
+    }
+
+    fn addBigIntConst(self: *Compiler, cidx: u32, raw: []const u8) Error!u32 {
+        const duped = try self.alloc.dupe(u8, raw);
+        return try self.addConst(cidx, .{ .bigint = duped });
     }
 
     fn defineOp(kind: parser.VarKind) OpCode {
@@ -553,24 +566,46 @@ const Compiler = struct {
                 try self.emitPopEnv(cidx);
             },
             .for_of_stmt => |fo| {
-                try self.emitPushEnv(cidx);
-                try self.compileExpr(cidx, fo.iter);
-                try self.emit(cidx, if (fo.is_in) .iter_keys else .iter_values, 0);
-                try self.pushLoop(cidx, false);
-                const loop_start = self.currentIp(cidx);
-                const done_jmp = try self.emitJump(cidx, .iter_next);
-                try self.emitPushEnv(cidx);
-                try self.compilePatternBind(cidx, fo.pattern, fo.kind);
-                try self.compileStmt(cidx, fo.body);
-                try self.emitPopEnv(cidx);
-                try self.emit(cidx, .jump, loop_start);
-                self.patchJump(cidx, done_jmp);
-                const loop_end = self.currentIp(cidx);
-                self.popLoop(cidx, loop_end, loop_start);
-                // Pop iterator array and index.
-                try self.emit(cidx, .pop, 0);
-                try self.emit(cidx, .pop, 0);
-                try self.emitPopEnv(cidx);
+                if (fo.is_await) {
+                    try self.emitPushEnv(cidx);
+                    try self.compileExpr(cidx, fo.iter);
+                    try self.emit(cidx, .iter_async_init, 0);
+                    try self.pushLoop(cidx, false);
+                    const loop_start = self.currentIp(cidx);
+                    try self.emit(cidx, .iter_async_next, 0);
+                    try self.emit(cidx, .await_op, 0);
+                    const done_jmp = try self.emitJump(cidx, .iter_async_check);
+                    try self.emit(cidx, .await_op, 0);
+                    try self.emitPushEnv(cidx);
+                    try self.compilePatternBind(cidx, fo.pattern, fo.kind);
+                    try self.compileStmt(cidx, fo.body);
+                    try self.emitPopEnv(cidx);
+                    try self.emit(cidx, .jump, loop_start);
+                    self.patchJump(cidx, done_jmp);
+                    const loop_end = self.currentIp(cidx);
+                    self.popLoop(cidx, loop_end, loop_start);
+                    try self.emit(cidx, .pop, 0); // pop async iterator
+                    try self.emitPopEnv(cidx);
+                } else {
+                    try self.emitPushEnv(cidx);
+                    try self.compileExpr(cidx, fo.iter);
+                    try self.emit(cidx, if (fo.is_in) .iter_keys else .iter_values, 0);
+                    try self.pushLoop(cidx, false);
+                    const loop_start = self.currentIp(cidx);
+                    const done_jmp = try self.emitJump(cidx, .iter_next);
+                    try self.emitPushEnv(cidx);
+                    try self.compilePatternBind(cidx, fo.pattern, fo.kind);
+                    try self.compileStmt(cidx, fo.body);
+                    try self.emitPopEnv(cidx);
+                    try self.emit(cidx, .jump, loop_start);
+                    self.patchJump(cidx, done_jmp);
+                    const loop_end = self.currentIp(cidx);
+                    self.popLoop(cidx, loop_end, loop_start);
+                    // Pop iterator array and index.
+                    try self.emit(cidx, .pop, 0);
+                    try self.emit(cidx, .pop, 0);
+                    try self.emitPopEnv(cidx);
+                }
             },
             .switch_stmt => |sw| {
                 try self.compileExpr(cidx, sw.discriminant);
@@ -822,6 +857,10 @@ const Compiler = struct {
                 const ci = try self.addConst(cidx, .{ .number = n });
                 try self.emit(cidx, .push_const, ci);
             },
+            .bigint => |raw| {
+                const ci = try self.addBigIntConst(cidx, raw);
+                try self.emit(cidx, .push_const, ci);
+            },
             .string => |s| {
                 const ci = try self.addStringConst(cidx, s);
                 try self.emit(cidx, .push_const, ci);
@@ -910,14 +949,12 @@ const Compiler = struct {
                 }
             },
             .update => |upd| {
-                const one = try self.addConst(cidx, .{ .number = 1.0 });
-                const op: OpCode = if (upd.is_inc) .add else .sub;
+                const op: OpCode = if (upd.is_inc) .inc else .dec;
                 switch (upd.target.*) {
                     .ident => |name| {
                         const ni = try self.addStringConst(cidx, name);
                         try self.emit(cidx, .get_var, ni);
                         if (!upd.is_prefix) try self.emit(cidx, .dup, 0);
-                        try self.emit(cidx, .push_const, one);
                         try self.emit(cidx, op, 0);
                         try self.emit(cidx, .set_var, ni);
                         if (!upd.is_prefix) try self.emit(cidx, .pop, 0);
@@ -925,26 +962,14 @@ const Compiler = struct {
                     .member => |m| {
                         try self.compileExpr(cidx, m.object);
                         try self.compileExpr(cidx, m.property);
-                        // Stack: [obj, key] -> read old value
-                        try self.emit(cidx, .dup, 0); // not enough for 2-deep dup, use temp var
-                        // Simpler: evaluate obj & key once via fresh env temp? No, re-compile for simple expressions:
-                        // Pop and redo cleanly:
-                        try self.emit(cidx, .pop, 0);
-                        try self.emit(cidx, .pop, 0);
-                        if (!upd.is_prefix) {
-                            try self.compileExpr(cidx, m.object);
-                            try self.compileExpr(cidx, m.property);
-                            try self.emit(cidx, .get_prop, 0);
-                        }
-                        try self.compileExpr(cidx, m.object);
-                        try self.compileExpr(cidx, m.property);
-                        try self.compileExpr(cidx, m.object);
-                        try self.compileExpr(cidx, m.property);
+                        try self.emit(cidx, .dup2, 0);
                         try self.emit(cidx, .get_prop, 0);
-                        try self.emit(cidx, .push_const, one);
                         try self.emit(cidx, op, 0);
                         try self.emit(cidx, .set_prop, 0);
-                        if (!upd.is_prefix) try self.emit(cidx, .pop, 0);
+                        if (!upd.is_prefix) {
+                            const inv: OpCode = if (upd.is_inc) .dec else .inc;
+                            try self.emit(cidx, inv, 0);
+                        }
                     },
                     else => return error.CompileError,
                 }
@@ -1019,6 +1044,10 @@ const Compiler = struct {
                 self.patchJump(cidx, end_jmp);
             },
             .member => |m| {
+                if (hasOptionalInChain(expr)) {
+                    try self.compileOptionalChainRoot(cidx, expr);
+                    return;
+                }
                 if (m.object.* == .super_expr) {
                     if (!m.computed and m.property.* == .string) {
                         const ni = try self.addStringConst(cidx, m.property.string);
@@ -1030,22 +1059,14 @@ const Compiler = struct {
                     return;
                 }
                 try self.compileExpr(cidx, m.object);
-                if (m.optional) {
-                    try self.emit(cidx, .dup, 0);
-                    const null_jmp = try self.emitJump(cidx, .jump_if_nullish);
-                    try self.compileExpr(cidx, m.property);
-                    try self.emit(cidx, .get_prop, 0);
-                    const done_jmp = try self.emitJump(cidx, .jump);
-                    self.patchJump(cidx, null_jmp);
-                    try self.emit(cidx, .pop, 0);
-                    try self.emit(cidx, .push_undef, 0);
-                    self.patchJump(cidx, done_jmp);
-                } else {
-                    try self.compileExpr(cidx, m.property);
-                    try self.emit(cidx, .get_prop, 0);
-                }
+                try self.compileExpr(cidx, m.property);
+                try self.emit(cidx, .get_prop, 0);
             },
             .call => |c| {
+                if (!c.is_new and hasOptionalInChain(expr)) {
+                    try self.compileOptionalChainRoot(cidx, expr);
+                    return;
+                }
                 var has_spread = false;
                 for (c.args) |arg| {
                     if (arg.is_spread) {
@@ -1098,20 +1119,6 @@ const Compiler = struct {
                         try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
                     }
                     try self.emit(cidx, .call_spread, if (c.is_new) 1 else 0);
-                    return;
-                }
-
-                if (c.optional) {
-                    try self.compileExpr(cidx, c.callee);
-                    try self.emit(cidx, .dup, 0);
-                    const null_jmp = try self.emitJump(cidx, .jump_if_nullish);
-                    for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
-                    try self.emit(cidx, .call, @intCast(c.args.len));
-                    const done_jmp = try self.emitJump(cidx, .jump);
-                    self.patchJump(cidx, null_jmp);
-                    try self.emit(cidx, .pop, 0);
-                    try self.emit(cidx, .push_undef, 0);
-                    self.patchJump(cidx, done_jmp);
                     return;
                 }
 
@@ -1200,6 +1207,127 @@ const Compiler = struct {
         };
     }
 
+    fn hasOptionalInChain(expr: *const parser.Expr) bool {
+        return switch (expr.*) {
+            .member => |m| m.optional or hasOptionalInChain(m.object),
+            .call => |c| !c.is_new and (c.optional or hasOptionalInChain(c.callee)),
+            else => false,
+        };
+    }
+
+    fn compileOptionalChainRoot(self: *Compiler, cidx: u32, expr: *const parser.Expr) Error!void {
+        var short_1: std.ArrayListUnmanaged(usize) = .empty;
+        var short_2: std.ArrayListUnmanaged(usize) = .empty;
+        try self.compileOptionalChainStep(cidx, expr, &short_1, &short_2);
+        const done_jmp = try self.emitJump(cidx, .jump);
+        if (short_2.items.len > 0) {
+            for (short_2.items) |pos| self.patchJump(cidx, pos);
+            try self.emit(cidx, .pop, 0);
+        }
+        for (short_1.items) |pos| self.patchJump(cidx, pos);
+        try self.emit(cidx, .pop, 0);
+        try self.emit(cidx, .push_undef, 0);
+        self.patchJump(cidx, done_jmp);
+    }
+
+    fn compileOptionalChainStep(
+        self: *Compiler,
+        cidx: u32,
+        expr: *const parser.Expr,
+        short_1: *std.ArrayListUnmanaged(usize),
+        short_2: *std.ArrayListUnmanaged(usize),
+    ) Error!void {
+        switch (expr.*) {
+            .member => |m| {
+                if (hasOptionalInChain(m.object)) {
+                    try self.compileOptionalChainStep(cidx, m.object, short_1, short_2);
+                } else {
+                    try self.compileExpr(cidx, m.object);
+                }
+                if (m.optional) {
+                    try self.emit(cidx, .dup, 0);
+                    const j = try self.emitJump(cidx, .jump_if_nullish);
+                    try short_1.append(self.alloc, j);
+                }
+                try self.compileExpr(cidx, m.property);
+                try self.emit(cidx, .get_prop, 0);
+            },
+            .call => |c| {
+                var has_spread = false;
+                for (c.args) |arg| {
+                    if (arg.is_spread) {
+                        has_spread = true;
+                        break;
+                    }
+                }
+                if (c.callee.* == .member) {
+                    const m = c.callee.member;
+                    if (hasOptionalInChain(m.object)) {
+                        try self.compileOptionalChainStep(cidx, m.object, short_1, short_2);
+                    } else {
+                        try self.compileExpr(cidx, m.object);
+                    }
+                    if (m.optional) {
+                        try self.emit(cidx, .dup, 0);
+                        const j = try self.emitJump(cidx, .jump_if_nullish);
+                        try short_1.append(self.alloc, j);
+                    }
+                    try self.emit(cidx, .dup, 0); // preserve receiver `this`
+                    try self.compileExpr(cidx, m.property);
+                    try self.emit(cidx, .get_prop, 0);
+                    if (c.optional) {
+                        try self.emit(cidx, .dup, 0);
+                        const j = try self.emitJump(cidx, .jump_if_nullish);
+                        try short_2.append(self.alloc, j);
+                    }
+                    if (has_spread) {
+                        try self.emit(cidx, .make_array, 0);
+                        for (c.args) |arg| {
+                            try self.compileExpr(cidx, arg.expr);
+                            try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
+                        }
+                        try self.emit(cidx, .call_spread, 0);
+                    } else {
+                        for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
+                        try self.emit(cidx, .call_method, @intCast(c.args.len));
+                    }
+                } else if (has_spread) {
+                    try self.emit(cidx, .push_undef, 0);
+                    if (hasOptionalInChain(c.callee)) {
+                        try self.compileOptionalChainStep(cidx, c.callee, short_2, short_2);
+                    } else {
+                        try self.compileExpr(cidx, c.callee);
+                    }
+                    if (c.optional) {
+                        try self.emit(cidx, .dup, 0);
+                        const j = try self.emitJump(cidx, .jump_if_nullish);
+                        try short_2.append(self.alloc, j);
+                    }
+                    try self.emit(cidx, .make_array, 0);
+                    for (c.args) |arg| {
+                        try self.compileExpr(cidx, arg.expr);
+                        try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
+                    }
+                    try self.emit(cidx, .call_spread, 0);
+                } else {
+                    if (hasOptionalInChain(c.callee)) {
+                        try self.compileOptionalChainStep(cidx, c.callee, short_1, short_2);
+                    } else {
+                        try self.compileExpr(cidx, c.callee);
+                    }
+                    if (c.optional) {
+                        try self.emit(cidx, .dup, 0);
+                        const j = try self.emitJump(cidx, .jump_if_nullish);
+                        try short_1.append(self.alloc, j);
+                    }
+                    for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
+                    try self.emit(cidx, .call, @intCast(c.args.len));
+                }
+            },
+            else => try self.compileExpr(cidx, expr),
+        }
+    }
+
     fn compileAssign(
         self: *Compiler,
         cidx: u32,
@@ -1239,20 +1367,35 @@ const Compiler = struct {
                     try self.compileExpr(cidx, m.property);
                     try self.compileExpr(cidx, right);
                     try self.emit(cidx, .set_prop, 0);
+                } else if (op == .nullish_assign or op == .and_assign or op == .or_assign) {
+                    try self.compileExpr(cidx, m.object);
+                    try self.compileExpr(cidx, m.property);
+                    try self.emit(cidx, .dup2, 0);
+                    try self.emit(cidx, .get_prop, 0);
+                    try self.emit(cidx, .dup, 0);
+                    const skip = try self.emitJump(cidx, switch (op) {
+                        .nullish_assign => .jump_if_not_nullish,
+                        .and_assign => .jump_if_false,
+                        .or_assign => .jump_if_true,
+                        else => unreachable,
+                    });
+                    try self.emit(cidx, .pop, 0);
+                    try self.compileExpr(cidx, right);
+                    try self.emit(cidx, .set_prop, 0);
+                    const done = try self.emitJump(cidx, .jump);
+                    self.patchJump(cidx, skip);
+                    try self.emit(cidx, .nip2, 0);
+                    self.patchJump(cidx, done);
                 } else if (compoundBinaryOp(op)) |bop| {
                     try self.compileExpr(cidx, m.object);
                     try self.compileExpr(cidx, m.property);
-                    try self.compileExpr(cidx, m.object);
-                    try self.compileExpr(cidx, m.property);
+                    try self.emit(cidx, .dup2, 0);
                     try self.emit(cidx, .get_prop, 0);
                     try self.compileExpr(cidx, right);
                     try self.emit(cidx, bop, 0);
                     try self.emit(cidx, .set_prop, 0);
                 } else {
-                    try self.compileExpr(cidx, m.object);
-                    try self.compileExpr(cidx, m.property);
-                    try self.compileExpr(cidx, right);
-                    try self.emit(cidx, .set_prop, 0);
+                    return error.CompileError;
                 }
             },
             .array_lit, .object_lit => {

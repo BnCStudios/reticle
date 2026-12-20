@@ -115,6 +115,7 @@ pub const Stmt = union(enum) {
         iter: *Expr,
         body: *Stmt,
         is_in: bool,
+        is_await: bool = false,
     },
     switch_stmt: struct {
         discriminant: *Expr,
@@ -220,6 +221,7 @@ pub const ObjectProp = union(enum) {
 
 pub const Expr = union(enum) {
     number: f64,
+    bigint: []const u8,
     string: []const u8,
     regex_lit: struct {
         pattern: []const u8,
@@ -623,9 +625,14 @@ const Parser = struct {
 
     fn parseForStmt(self: *Parser) Error!*Stmt {
         _ = self.advance(); // for
+        var is_await = false;
+        if (self.in_async and self.peek().kind == .ident and std.mem.eql(u8, self.peek().lexeme, "await")) {
+            _ = self.advance();
+            is_await = true;
+        }
         _ = try self.expect(.l_paren);
 
-        // Check `for (let/const/var <pat> of/in <expr>)`
+        // Check `for [await] (let/const/var <pat> of/in <expr>)`
         if (self.peek().kind == .kw_let or self.peek().kind == .kw_const or self.peek().kind == .kw_var) {
             const saved = self.pos;
             const vk: VarKind = switch (self.advance().kind) {
@@ -634,36 +641,39 @@ const Parser = struct {
                 else => .var_kind,
             };
             const pat = try self.parsePattern();
-            if (self.peek().kind == .kw_of or self.peek().kind == .kw_in) {
+            if (self.peek().kind == .kw_of or (!is_await and self.peek().kind == .kw_in)) {
                 const is_in = self.advance().kind == .kw_in;
                 const iter = try self.parseExpr();
                 _ = try self.expect(.r_paren);
                 const body = try self.parseStmt();
                 return try self.newStmt(.{
-                    .for_of_stmt = .{ .kind = vk, .pattern = pat, .iter = iter, .body = body, .is_in = is_in },
+                    .for_of_stmt = .{ .kind = vk, .pattern = pat, .iter = iter, .body = body, .is_in = is_in, .is_await = is_await },
                 });
             }
+            if (is_await) return error.InvalidSyntax;
             self.pos = saved;
         }
 
-        // Check `for (<pat> of/in <expr>)` without var/let/const.
+        // Check `for [await] (<pat> of/in <expr>)` without var/let/const.
         if (self.peek().kind == .ident or self.peek().kind == .l_bracket or self.peek().kind == .l_brace) {
             const saved = self.pos;
             const saved_nodes = self.node_count;
             if (self.parsePattern()) |pat| {
-                if (self.peek().kind == .kw_of or self.peek().kind == .kw_in) {
+                if (self.peek().kind == .kw_of or (!is_await and self.peek().kind == .kw_in)) {
                     const is_in = self.advance().kind == .kw_in;
                     const iter = try self.parseExpr();
                     _ = try self.expect(.r_paren);
                     const body = try self.parseStmt();
                     return try self.newStmt(.{
-                        .for_of_stmt = .{ .kind = null, .pattern = pat, .iter = iter, .body = body, .is_in = is_in },
+                        .for_of_stmt = .{ .kind = null, .pattern = pat, .iter = iter, .body = body, .is_in = is_in, .is_await = is_await },
                     });
                 }
             } else |_| {}
+            if (is_await) return error.InvalidSyntax;
             self.pos = saved;
             self.node_count = saved_nodes;
         }
+        if (is_await) return error.InvalidSyntax;
 
         // Standard C-style `for (init; cond; update)`.
         var init_stmt: ?*Stmt = null;
@@ -1255,6 +1265,10 @@ const Parser = struct {
                 _ = self.advance();
                 break :blk try self.newExpr(.{ .number = tok.number_val });
             },
+            .bigint => blk: {
+                _ = self.advance();
+                break :blk try self.newExpr(.{ .bigint = tok.lexeme });
+            },
             .string => blk: {
                 _ = self.advance();
                 break :blk try self.newExpr(.{ .string = tok.lexeme });
@@ -1295,17 +1309,23 @@ const Parser = struct {
                 {
                     _ = self.advance(); // async
                     _ = self.advance(); // function
+                    const is_generator = self.match(.star);
                     var fname: ?[]const u8 = null;
                     if (self.peek().kind == .ident) {
                         fname = self.advance().lexeme;
                     }
                     const params = try self.parseParamList();
                     const prev_async = self.in_async;
+                    const prev_gen = self.in_generator;
                     self.in_async = true;
-                    defer self.in_async = prev_async;
+                    self.in_generator = is_generator;
+                    defer {
+                        self.in_async = prev_async;
+                        self.in_generator = prev_gen;
+                    }
                     const body = try self.parseBlockStmts();
                     break :blk try self.newExpr(.{
-                        .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false, .is_async = true },
+                        .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false, .is_async = true, .is_generator = is_generator },
                     });
                 }
                 _ = self.advance();
@@ -1450,6 +1470,7 @@ const Parser = struct {
                 self.peekAt(1).kind != .eq)
             {
                 _ = self.advance(); // async
+                const is_generator = self.match(.star);
                 var key_e: *Expr = undefined;
                 var mname: ?[]const u8 = null;
                 if (self.match(.l_bracket)) {
@@ -1462,11 +1483,16 @@ const Parser = struct {
                 }
                 const params = try self.parseParamList();
                 const prev_async = self.in_async;
+                const prev_gen = self.in_generator;
                 self.in_async = true;
-                defer self.in_async = prev_async;
+                self.in_generator = is_generator;
+                defer {
+                    self.in_async = prev_async;
+                    self.in_generator = prev_gen;
+                }
                 const body = try self.parseBlockStmts();
                 const fn_e = try self.newExpr(.{
-                    .func_expr = .{ .name = mname, .params = params, .body = body, .is_arrow = false, .is_async = true },
+                    .func_expr = .{ .name = mname, .params = params, .body = body, .is_arrow = false, .is_async = true, .is_generator = is_generator },
                 });
                 try props.append(self.alloc, .{ .key_val = .{ .key_expr = key_e, .val = fn_e } });
             } else if (self.match(.l_bracket)) {
