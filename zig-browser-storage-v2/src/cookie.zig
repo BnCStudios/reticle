@@ -1,6 +1,9 @@
 const std = @import("std");
 const origin_mod = @import("origin.zig");
 
+/// RFC 6265bis Section 5.5 upper bound on cookie lifetime (400 days in seconds).
+pub const rfc6265bis_max_lifetime_seconds: i64 = 400 * 86_400;
+
 pub const SameSite = enum(u8) {
     strict = 0,
     lax = 1,
@@ -11,6 +14,7 @@ pub const CookieLimits = struct {
     max_cookies_global: usize = 4_096,
     max_cookies_per_host: usize = 150,
     max_cookie_bytes: usize = 4_096,
+    max_lifetime_seconds: i64 = rfc6265bis_max_lifetime_seconds,
 };
 
 pub const Cookie = struct {
@@ -58,6 +62,7 @@ pub const CookieSetResult = enum {
     rejected_samesite_insecure,
     rejected_httponly_from_script,
     rejected_too_large,
+    rejected_secure_from_insecure,
 };
 
 pub const CookieJar = struct {
@@ -115,8 +120,12 @@ pub const CookieJar = struct {
     ) !CookieSetResult {
         if (set_cookie_header.len == 0) return .rejected_invalid;
         if (set_cookie_header.len > self.limits.max_cookie_bytes) return .rejected_too_large;
+        if (containsControlChars(set_cookie_header)) return .rejected_invalid;
 
-        var parsed_url = origin_mod.ParsedUrl.parse(self.allocator, request_url) catch return .rejected_invalid;
+        var parsed_url = origin_mod.ParsedUrl.parse(self.allocator, request_url) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return .rejected_invalid,
+        };
         defer parsed_url.deinit(self.allocator);
         if (parsed_url.host.len == 0) return .rejected_invalid;
 
@@ -128,6 +137,7 @@ pub const CookieJar = struct {
         if (raw_name.len == 0) return .rejected_invalid;
         if (raw_name.len + raw_value.len > self.limits.max_cookie_bytes) return .rejected_too_large;
         if (!isValidCookieName(raw_name)) return .rejected_invalid;
+        if (!isValidCookieValue(raw_value)) return .rejected_invalid;
 
         var attr_domain: ?[]const u8 = null;
         var attr_path: ?[]const u8 = null;
@@ -150,17 +160,17 @@ pub const CookieJar = struct {
                 } else if (std.ascii.eqlIgnoreCase(aname, "path")) {
                     if (aval.len > 0 and aval[0] == '/') attr_path = aval;
                 } else if (std.ascii.eqlIgnoreCase(aname, "max-age")) {
-                    if (std.fmt.parseInt(i64, aval, 10)) |delta| {
+                    if (parseRfc6265MaxAge(aval)) |delta| {
                         has_max_age = true;
                         expires_epoch_s = if (delta <= 0)
                             std.math.minInt(i64)
                         else
-                            std.math.add(i64, now_epoch_s, delta) catch std.math.maxInt(i64);
-                    } else |_| {}
+                            clampExpiry(now_epoch_s, std.math.add(i64, now_epoch_s, delta) catch std.math.maxInt(i64), self.limits.max_lifetime_seconds);
+                    }
                 } else if (std.ascii.eqlIgnoreCase(aname, "expires")) {
                     if (!has_max_age) {
                         if (parseHttpDate(aval)) |ts| {
-                            expires_epoch_s = ts;
+                            expires_epoch_s = clampExpiry(now_epoch_s, ts, self.limits.max_lifetime_seconds);
                         }
                     }
                 } else if (std.ascii.eqlIgnoreCase(aname, "samesite")) {
@@ -170,6 +180,9 @@ pub const CookieJar = struct {
                         same_site = .lax;
                     } else if (std.ascii.eqlIgnoreCase(aval, "none")) {
                         same_site = .none;
+                    } else {
+                        // Unknown SameSite values default to Lax per RFC 6265bis.
+                        same_site = .lax;
                     }
                 }
             } else {
@@ -189,35 +202,58 @@ pub const CookieJar = struct {
 
         const is_secure_origin = parsed_url.isSecureScheme();
 
-        // Enforce __Secure- and __Host- cookie prefix invariants.
-        if (std.mem.startsWith(u8, raw_name, "__Secure-")) {
+        // Enforce ASCII case-insensitive __Secure- and __Host- cookie prefix invariants (RFC 6265bis §5.6).
+        if (std.ascii.startsWithIgnoreCase(raw_name, "__Secure-")) {
             if (!secure or !is_secure_origin) return .rejected_prefix_invariant;
         }
-        if (std.mem.startsWith(u8, raw_name, "__Host-")) {
+        if (std.ascii.startsWithIgnoreCase(raw_name, "__Host-")) {
             if (!secure or !is_secure_origin) return .rejected_prefix_invariant;
             if (attr_domain != null) return .rejected_prefix_invariant;
             if (attr_path == null or !std.mem.eql(u8, attr_path.?, "/")) return .rejected_prefix_invariant;
         }
 
+        // RFC 6265bis §5.6 "Leave Secure Cookies Alone": insecure origins cannot set Secure cookies.
+        if (secure and !is_secure_origin) return .rejected_secure_from_insecure;
+
         // Resolve domain & host-only flag.
         var host_only = true;
         var domain_owned: []u8 = undefined;
         if (attr_domain) |raw_dom| {
-            const stripped = if (raw_dom.len > 0 and raw_dom[0] == '.') raw_dom[1..] else raw_dom;
-            if (stripped.len == 0) return .rejected_domain;
+            var stripped = if (raw_dom.len > 0 and raw_dom[0] == '.') raw_dom[1..] else raw_dom;
+            if (stripped.len > 1 and stripped[stripped.len - 1] == '.') {
+                stripped = stripped[0 .. stripped.len - 1];
+            }
+            if (stripped.len == 0 or stripped.len > origin_mod.max_host_bytes) return .rejected_domain;
+            if (!isValidDomainAttr(stripped)) return .rejected_domain;
+
             const lower_dom = try lowerDup(self.allocator, stripped);
             errdefer self.allocator.free(lower_dom);
 
-            if (origin_mod.isPublicSuffix(lower_dom) and !std.mem.eql(u8, lower_dom, parsed_url.host)) {
-                self.allocator.free(lower_dom);
-                return .rejected_domain;
+            if (origin_mod.isPublicSuffix(lower_dom)) {
+                if (std.mem.eql(u8, lower_dom, parsed_url.host)) {
+                    // RFC 6265bis §5.3: if Domain matches request-host exactly and is a public suffix,
+                    // treat as host-only rather than domain-wide.
+                    host_only = true;
+                    domain_owned = lower_dom;
+                } else {
+                    self.allocator.free(lower_dom);
+                    return .rejected_domain;
+                }
+            } else if (parsed_url.is_ipv4 or parsed_url.is_ipv6) {
+                if (!std.mem.eql(u8, lower_dom, parsed_url.host)) {
+                    self.allocator.free(lower_dom);
+                    return .rejected_domain;
+                }
+                host_only = true;
+                domain_owned = lower_dom;
+            } else {
+                if (!domainMatches(parsed_url.host, lower_dom)) {
+                    self.allocator.free(lower_dom);
+                    return .rejected_domain;
+                }
+                host_only = false;
+                domain_owned = lower_dom;
             }
-            if (!domainMatches(parsed_url.host, lower_dom)) {
-                self.allocator.free(lower_dom);
-                return .rejected_domain;
-            }
-            host_only = false;
-            domain_owned = lower_dom;
         } else {
             domain_owned = try self.allocator.dupe(u8, parsed_url.host);
         }
@@ -246,6 +282,12 @@ pub const CookieJar = struct {
                 self.allocator.free(path_owned);
                 return .rejected_httponly_from_script;
             }
+            // Insecure origin cannot overwrite or delete an existing Secure cookie (RFC 6265bis §5.6).
+            if (!is_secure_origin and self.cookies.items[idx].secure) {
+                self.allocator.free(domain_owned);
+                self.allocator.free(path_owned);
+                return .rejected_secure_from_insecure;
+            }
         }
 
         // If already expired (e.g. Max-Age=0), remove existing cookie if present.
@@ -265,6 +307,11 @@ pub const CookieJar = struct {
         errdefer self.allocator.free(name_owned);
         const val_owned = try self.allocator.dupe(u8, raw_value);
         errdefer self.allocator.free(val_owned);
+
+        // Reserve capacity BEFORE mutating/evicting so OOM never leaves partial state or leaks.
+        if (existing_idx == null) {
+            try self.cookies.ensureUnusedCapacity(self.allocator, 1);
+        }
 
         const seq = self.next_seq;
         self.next_seq += 1;
@@ -295,7 +342,7 @@ pub const CookieJar = struct {
         self.evictPerHostIfNeeded(new_cookie.domain);
         self.evictGlobalIfNeeded();
 
-        try self.cookies.append(self.allocator, new_cookie);
+        self.cookies.appendAssumeCapacity(new_cookie);
         return .stored;
     }
 
@@ -308,7 +355,10 @@ pub const CookieJar = struct {
         now_epoch_s: i64,
         ctx: CookieAccessContext,
     ) ![]u8 {
-        var parsed_url = origin_mod.ParsedUrl.parse(allocator, request_url) catch return allocator.dupe(u8, "");
+        var parsed_url = origin_mod.ParsedUrl.parse(allocator, request_url) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return allocator.dupe(u8, ""),
+        };
         defer parsed_url.deinit(allocator);
         if (parsed_url.host.len == 0) return allocator.dupe(u8, "");
 
@@ -340,19 +390,24 @@ pub const CookieJar = struct {
                 }
             }
 
-            c.last_access_seq = self.next_seq;
-            self.next_seq += 1;
             try matched.append(allocator, idx);
         }
 
-        // RFC 6265 §5.4: longer path first, then earlier creation_seq.
+        // Update last_access_seq only after all matching indices are collected cleanly.
+        for (matched.items) |idx| {
+            self.cookies.items[idx].last_access_seq = self.next_seq;
+            self.next_seq += 1;
+        }
+
+        // RFC 6265bis §5.4: longer path first, then earlier creation_seq, then lexicographic name.
         const SortCtx = struct {
             cookies: []const Cookie,
             pub fn lessThan(sctx: @This(), a_idx: usize, b_idx: usize) bool {
                 const a = sctx.cookies[a_idx];
                 const b = sctx.cookies[b_idx];
                 if (a.path.len != b.path.len) return a.path.len > b.path.len;
-                return a.creation_seq < b.creation_seq;
+                if (a.creation_seq != b.creation_seq) return a.creation_seq < b.creation_seq;
+                return std.mem.order(u8, a.name, b.name) == .lt;
             }
         };
         std.mem.sort(usize, matched.items, SortCtx{ .cookies = self.cookies.items }, SortCtx.lessThan);
@@ -369,23 +424,93 @@ pub const CookieJar = struct {
         return out.toOwnedSlice(allocator);
     }
 
+    /// Deterministically serializes all non-expired cookies in canonical
+    /// `(domain, path, name)` order as newline-separated `Set-Cookie`-style lines.
+    pub fn serializeDeterministicAlloc(
+        self: *const CookieJar,
+        allocator: std.mem.Allocator,
+        now_epoch_s: i64,
+    ) ![]u8 {
+        var indices: std.ArrayList(usize) = .empty;
+        defer indices.deinit(allocator);
+        for (self.cookies.items, 0..) |c, idx| {
+            if (!c.isExpired(now_epoch_s)) {
+                try indices.append(allocator, idx);
+            }
+        }
+        const SortCtx = struct {
+            cookies: []const Cookie,
+            pub fn lessThan(sctx: @This(), a_idx: usize, b_idx: usize) bool {
+                const a = sctx.cookies[a_idx];
+                const b = sctx.cookies[b_idx];
+                const dc = std.mem.order(u8, a.domain, b.domain);
+                if (dc != .eq) return dc == .lt;
+                const pc = std.mem.order(u8, a.path, b.path);
+                if (pc != .eq) return pc == .lt;
+                return std.mem.order(u8, a.name, b.name) == .lt;
+            }
+        };
+        std.mem.sort(usize, indices.items, SortCtx{ .cookies = self.cookies.items }, SortCtx.lessThan);
+
+        var out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(allocator);
+        for (indices.items, 0..) |idx, i| {
+            if (i > 0) try out.append(allocator, '\n');
+            const c = self.cookies.items[idx];
+            try out.appendSlice(allocator, c.name);
+            try out.append(allocator, '=');
+            try out.appendSlice(allocator, c.value);
+            try out.appendSlice(allocator, "; Domain=");
+            try out.appendSlice(allocator, c.domain);
+            if (c.host_only) try out.appendSlice(allocator, "; HostOnly");
+            try out.appendSlice(allocator, "; Path=");
+            try out.appendSlice(allocator, c.path);
+            if (c.secure) try out.appendSlice(allocator, "; Secure");
+            if (c.http_only) try out.appendSlice(allocator, "; HttpOnly");
+            const ss_str = switch (c.same_site) {
+                .strict => "Strict",
+                .lax => "Lax",
+                .none => "None",
+            };
+            try out.appendSlice(allocator, "; SameSite=");
+            try out.appendSlice(allocator, ss_str);
+            if (c.expires_epoch_s) |exp| {
+                var num_buf: [32]u8 = undefined;
+                const exp_s = std.fmt.bufPrint(&num_buf, "{d}", .{exp}) catch unreachable;
+                try out.appendSlice(allocator, "; ExpiresEpoch=");
+                try out.appendSlice(allocator, exp_s);
+            }
+        }
+        return out.toOwnedSlice(allocator);
+    }
+
     fn evictPerHostIfNeeded(self: *CookieJar, domain: []const u8) void {
         if (self.limits.max_cookies_per_host == 0) return;
         while (true) {
             var host_count: usize = 0;
-            var lru_idx: ?usize = null;
-            var lru_seq: u64 = std.math.maxInt(u64);
+            var victim_idx: ?usize = null;
+            var victim_secure: bool = true;
+            var victim_seq: u64 = std.math.maxInt(u64);
             for (self.cookies.items, 0..) |c, idx| {
                 if (std.mem.eql(u8, c.domain, domain)) {
                     host_count += 1;
-                    if (c.last_access_seq < lru_seq) {
-                        lru_seq = c.last_access_seq;
-                        lru_idx = idx;
+                    // RFC 6265bis eviction priority: prefer evicting non-Secure cookies before Secure cookies,
+                    // breaking ties by least-recently-used (lowest last_access_seq).
+                    const better_victim = if (victim_idx == null)
+                        true
+                    else if (c.secure != victim_secure)
+                        !c.secure
+                    else
+                        c.last_access_seq < victim_seq;
+                    if (better_victim) {
+                        victim_idx = idx;
+                        victim_secure = c.secure;
+                        victim_seq = c.last_access_seq;
                     }
                 }
             }
             if (host_count < self.limits.max_cookies_per_host) break;
-            if (lru_idx) |idx| {
+            if (victim_idx) |idx| {
                 self.cookies.items[idx].deinit(self.allocator);
                 _ = self.cookies.orderedRemove(idx);
             } else break;
@@ -395,25 +520,81 @@ pub const CookieJar = struct {
     fn evictGlobalIfNeeded(self: *CookieJar) void {
         if (self.limits.max_cookies_global == 0) return;
         while (self.cookies.items.len >= self.limits.max_cookies_global) {
-            var lru_idx: usize = 0;
-            var lru_seq: u64 = self.cookies.items[0].last_access_seq;
+            var victim_idx: usize = 0;
+            var victim_secure: bool = self.cookies.items[0].secure;
+            var victim_seq: u64 = self.cookies.items[0].last_access_seq;
             for (self.cookies.items[1..], 1..) |c, idx| {
-                if (c.last_access_seq < lru_seq) {
-                    lru_seq = c.last_access_seq;
-                    lru_idx = idx;
+                const better_victim = if (c.secure != victim_secure)
+                    !c.secure
+                else
+                    c.last_access_seq < victim_seq;
+                if (better_victim) {
+                    victim_idx = idx;
+                    victim_secure = c.secure;
+                    victim_seq = c.last_access_seq;
                 }
             }
-            self.cookies.items[lru_idx].deinit(self.allocator);
-            _ = self.cookies.orderedRemove(lru_idx);
+            self.cookies.items[victim_idx].deinit(self.allocator);
+            _ = self.cookies.orderedRemove(victim_idx);
         }
     }
 };
 
+fn containsControlChars(s: []const u8) bool {
+    for (s) |c| {
+        if ((c < 0x20 and c != 0x09) or c == 0x7f) return true;
+    }
+    return false;
+}
+
 fn isValidCookieName(name: []const u8) bool {
+    if (name.len == 0) return false;
     for (name) |c| {
-        if (c <= 0x20 or c >= 0x7f or c == ';' or c == '=' or c == ',') return false;
+        if (c <= 0x20 or c >= 0x7f) return false;
+        switch (c) {
+            '(', ')', '<', '>', '@', ',', ';', ':', '\\', '"', '/', '[', ']', '?', '=', '{', '}' => return false,
+            else => {},
+        }
     }
     return true;
+}
+
+fn isValidCookieValue(value: []const u8) bool {
+    for (value) |c| {
+        if (c < 0x20 or c == 0x7f or c == ';') return false;
+    }
+    return true;
+}
+
+fn isValidDomainAttr(dom: []const u8) bool {
+    for (dom) |c| {
+        if (c <= 0x20 or c >= 0x7f or c == '/' or c == '\\' or c == ':' or c == '@' or c == '?' or c == '#') {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn parseRfc6265MaxAge(aval: []const u8) ?i64 {
+    if (aval.len == 0) return null;
+    var start: usize = 0;
+    if (aval[0] == '-') {
+        if (aval.len == 1) return null;
+        start = 1;
+    }
+    for (aval[start..]) |c| {
+        if (!std.ascii.isDigit(c)) return null;
+    }
+    return std.fmt.parseInt(i64, aval, 10) catch {
+        // Overflow: huge negative expires immediately; huge positive clamps to maxInt.
+        return if (aval[0] == '-') std.math.minInt(i64) else std.math.maxInt(i64);
+    };
+}
+
+fn clampExpiry(now_epoch_s: i64, candidate_epoch_s: i64, max_lifetime_seconds: i64) i64 {
+    if (max_lifetime_seconds <= 0) return candidate_epoch_s;
+    const upper = std.math.add(i64, now_epoch_s, max_lifetime_seconds) catch std.math.maxInt(i64);
+    return if (candidate_epoch_s > upper) upper else candidate_epoch_s;
 }
 
 pub fn domainMatches(host: []const u8, cookie_domain: []const u8) bool {
@@ -452,7 +633,7 @@ fn lowerDup(allocator: std.mem.Allocator, s: []const u8) ![]u8 {
 }
 
 /// Parses RFC 6265 / IMF-fixdate HTTP date strings (e.g. "Wed, 21 Oct 2026 07:28:00 GMT")
-/// into Unix epoch seconds.
+/// into Unix epoch seconds, rejecting invalid calendar dates.
 pub fn parseHttpDate(raw: []const u8) ?i64 {
     var year: ?i32 = null;
     var month: ?u8 = null;
@@ -468,6 +649,7 @@ pub fn parseHttpDate(raw: []const u8) ?i64 {
             const hs = tit.next() orelse continue;
             const ms = tit.next() orelse continue;
             const ss = tit.next() orelse continue;
+            if (tit.next() != null) continue;
             const h = std.fmt.parseInt(u8, hs, 10) catch continue;
             const m = std.fmt.parseInt(u8, ms, 10) catch continue;
             const s = std.fmt.parseInt(u8, ss, 10) catch continue;
@@ -504,8 +686,23 @@ pub fn parseHttpDate(raw: []const u8) ?i64 {
     const min = minute orelse return null;
     const sec = second orelse return null;
 
+    if (d > daysInMonth(y, m)) return null;
+
     const days = daysFromCivil(y, m, d);
     return days * 86400 + @as(i64, h) * 3600 + @as(i64, min) * 60 + @as(i64, sec);
+}
+
+fn isLeapYear(y: i32) bool {
+    return (@mod(y, 4) == 0 and @mod(y, 100) != 0) or @mod(y, 400) == 0;
+}
+
+fn daysInMonth(y: i32, m: u8) u8 {
+    return switch (m) {
+        1, 3, 5, 7, 8, 10, 12 => 31,
+        4, 6, 9, 11 => 30,
+        2 => if (isLeapYear(y)) 29 else 28,
+        else => 0,
+    };
 }
 
 fn parseMonth(tok: []const u8) ?u8 {
