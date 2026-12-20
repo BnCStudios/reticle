@@ -58,10 +58,25 @@ pub fn build(b: *std.Build) void {
     });
     const run_track_at_tests = b.addRunArtifact(track_at_tests);
 
+    const modern_css_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/modern_css_tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "css_v2", .module = css_v2_mod },
+        },
+    });
+
+    const modern_css_tests = b.addTest(.{
+        .root_module = modern_css_test_mod,
+    });
+    const run_modern_css_tests = b.addRunArtifact(modern_css_tests);
+
     const test_step = b.step("test", "Run zig-browser-css-v2 unit tests");
     test_step.dependOn(&run_tests.step);
     test_step.dependOn(&run_adv_tests.step);
     test_step.dependOn(&run_track_at_tests.step);
+    test_step.dependOn(&run_modern_css_tests.step);
 
     const freestanding_target = b.resolveTargetQuery(.{
         .cpu_arch = .aarch64,

@@ -1,5 +1,6 @@
 const std = @import("std");
 const parser = @import("parser.zig");
+const color_mod = @import("color.zig");
 
 pub const Color = struct {
     r: u8,
@@ -256,226 +257,62 @@ pub const VarError = error{
 };
 
 pub fn parseColor(raw: []const u8) ?ColorValue {
+    return color_mod.parseColorWithScheme(raw, .light);
+}
+
+pub fn parseColorWithScheme(raw: []const u8, scheme: parser.ColorScheme) ?ColorValue {
+    return color_mod.parseColorWithScheme(raw, scheme);
+}
+
+pub const ContainerType = enum {
+    normal,
+    size,
+    inline_size,
+};
+
+pub fn parseContainerType(raw: []const u8) ?ContainerType {
     const s = parser.trimCss(raw);
-    if (s.len == 0) return null;
-
-    if (std.ascii.eqlIgnoreCase(s, "transparent")) return .transparent;
-    if (std.ascii.eqlIgnoreCase(s, "currentcolor")) return .current_color;
-
-    if (s[0] == '#') {
-        const c = parseHexColor(s[1..]) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "rgb(") or std.ascii.startsWithIgnoreCase(s, "rgba(")) {
-        const c = parseRgbFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (std.ascii.startsWithIgnoreCase(s, "hsl(") or std.ascii.startsWithIgnoreCase(s, "hsla(")) {
-        const c = parseHslFunc(s) orelse return null;
-        return .{ .rgba = c };
-    }
-
-    if (lookupNamedColor(s)) |c| {
-        return .{ .rgba = c };
-    }
+    if (std.ascii.eqlIgnoreCase(s, "normal")) return .normal;
+    if (std.ascii.eqlIgnoreCase(s, "size")) return .size;
+    if (std.ascii.eqlIgnoreCase(s, "inline-size")) return .inline_size;
     return null;
 }
 
-fn parseHexColor(hex: []const u8) ?Color {
-    return switch (hex.len) {
-        3 => .{
-            .r = expandHexNibble(hex[0]) orelse return null,
-            .g = expandHexNibble(hex[1]) orelse return null,
-            .b = expandHexNibble(hex[2]) orelse return null,
-            .a = 255,
-        },
-        4 => .{
-            .r = expandHexNibble(hex[0]) orelse return null,
-            .g = expandHexNibble(hex[1]) orelse return null,
-            .b = expandHexNibble(hex[2]) orelse return null,
-            .a = expandHexNibble(hex[3]) orelse return null,
-        },
-        6 => .{
-            .r = std.fmt.parseInt(u8, hex[0..2], 16) catch return null,
-            .g = std.fmt.parseInt(u8, hex[2..4], 16) catch return null,
-            .b = std.fmt.parseInt(u8, hex[4..6], 16) catch return null,
-            .a = 255,
-        },
-        8 => .{
-            .r = std.fmt.parseInt(u8, hex[0..2], 16) catch return null,
-            .g = std.fmt.parseInt(u8, hex[2..4], 16) catch return null,
-            .b = std.fmt.parseInt(u8, hex[4..6], 16) catch return null,
-            .a = std.fmt.parseInt(u8, hex[6..8], 16) catch return null,
-        },
-        else => null,
-    };
-}
-
-fn expandHexNibble(c: u8) ?u8 {
-    const d = std.fmt.charToDigit(c, 16) catch return null;
-    return d * 17;
-}
-
-fn parseRgbFunc(s: []const u8) ?Color {
-    const open = std.mem.indexOfScalar(u8, s, '(') orelse return null;
-    if (s[s.len - 1] != ')') return null;
-    const inner = parser.trimCss(s[open + 1 .. s.len - 1]);
-
-    var args_buf: [4][]const u8 = undefined;
-    const count = splitColorArgs(inner, &args_buf) orelse return null;
-    if (count != 3 and count != 4) return null;
-
-    const r = parseRgbChannel(args_buf[0]) orelse return null;
-    const g = parseRgbChannel(args_buf[1]) orelse return null;
-    const b = parseRgbChannel(args_buf[2]) orelse return null;
-    const a: u8 = if (count == 4) (parseAlpha(args_buf[3]) orelse return null) else 255;
-    return .{ .r = r, .g = g, .b = b, .a = a };
-}
-
-fn parseHslFunc(s: []const u8) ?Color {
-    const open = std.mem.indexOfScalar(u8, s, '(') orelse return null;
-    if (s[s.len - 1] != ')') return null;
-    const inner = parser.trimCss(s[open + 1 .. s.len - 1]);
-
-    var args_buf: [4][]const u8 = undefined;
-    const count = splitColorArgs(inner, &args_buf) orelse return null;
-    if (count != 3 and count != 4) return null;
-
-    const h_deg = parseHueDeg(args_buf[0]) orelse return null;
-    const sat = parsePercent01(args_buf[1]) orelse return null;
-    const lit = parsePercent01(args_buf[2]) orelse return null;
-    const a: u8 = if (count == 4) (parseAlpha(args_buf[3]) orelse return null) else 255;
-
-    const rgb = hslToRgb(h_deg, sat, lit);
-    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = a };
-}
-
-fn splitColorArgs(inner: []const u8, out: *[4][]const u8) ?usize {
+pub fn isValidContainerName(raw: []const u8) bool {
+    const s = parser.trimCss(raw);
+    if (s.len == 0) return false;
+    if (std.ascii.eqlIgnoreCase(s, "none")) return true;
+    var it = std.mem.tokenizeAny(u8, s, " \t\n\r\x0c");
     var count: usize = 0;
-    if (std.mem.indexOfScalar(u8, inner, ',') != null) {
-        var it = std.mem.splitScalar(u8, inner, ',');
-        while (it.next()) |part| {
-            if (count >= 4) return null;
-            const t = parser.trimCss(part);
-            if (t.len == 0) return null;
-            out[count] = t;
-            count += 1;
-        }
-        return count;
-    }
-
-    var slash_parts = std.mem.splitScalar(u8, inner, '/');
-    const main = parser.trimCss(slash_parts.next() orelse return null);
-    var ws_it = std.mem.tokenizeAny(u8, main, " \t\n\r\x0c");
-    while (ws_it.next()) |part| {
-        if (count >= 3) return null;
-        out[count] = part;
+    while (it.next()) |tok| {
+        if (!isValidContainerIdent(tok)) return false;
         count += 1;
+        if (count > 16) return false;
     }
-    if (slash_parts.next()) |alpha_raw| {
-        if (count >= 4) return null;
-        const at = parser.trimCss(alpha_raw);
-        if (at.len == 0) return null;
-        out[count] = at;
-        count += 1;
-    }
-    if (slash_parts.next() != null) return null;
-    return count;
+    return count > 0;
 }
 
-fn parseRgbChannel(raw: []const u8) ?u8 {
-    const s = parser.trimCss(raw);
-    if (s.len == 0) return null;
-    if (s[s.len - 1] == '%') {
-        const v = std.fmt.parseFloat(f32, s[0 .. s.len - 1]) catch return null;
-        return clampByte((v / 100.0) * 255.0);
+pub fn isValidContainerIdent(ident: []const u8) bool {
+    if (ident.len == 0) return false;
+    if (std.ascii.eqlIgnoreCase(ident, "none") or
+        std.ascii.eqlIgnoreCase(ident, "and") or
+        std.ascii.eqlIgnoreCase(ident, "not") or
+        std.ascii.eqlIgnoreCase(ident, "or") or
+        std.ascii.eqlIgnoreCase(ident, "inherit") or
+        std.ascii.eqlIgnoreCase(ident, "initial") or
+        std.ascii.eqlIgnoreCase(ident, "unset") or
+        std.ascii.eqlIgnoreCase(ident, "revert"))
+    {
+        return false;
     }
-    const v = std.fmt.parseFloat(f32, s) catch return null;
-    return clampByte(v);
-}
-
-fn parseAlpha(raw: []const u8) ?u8 {
-    const s = parser.trimCss(raw);
-    if (s.len == 0) return null;
-    if (s[s.len - 1] == '%') {
-        const v = std.fmt.parseFloat(f32, s[0 .. s.len - 1]) catch return null;
-        return clampByte((v / 100.0) * 255.0);
+    const c0 = ident[0];
+    if (!(std.ascii.isAlphabetic(c0) or c0 == '_' or c0 == '-' or c0 >= 0x80)) return false;
+    if (c0 == '-' and ident.len == 1) return false;
+    if (c0 == '-' and std.ascii.isDigit(ident[1])) return false;
+    for (ident) |c| {
+        if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_' or c >= 0x80)) return false;
     }
-    const v = std.fmt.parseFloat(f32, s) catch return null;
-    return clampByte(v * 255.0);
-}
-
-fn parsePercent01(raw: []const u8) ?f32 {
-    const s = parser.trimCss(raw);
-    if (s.len < 2 or s[s.len - 1] != '%') return null;
-    const v = std.fmt.parseFloat(f32, s[0 .. s.len - 1]) catch return null;
-    return std.math.clamp(v / 100.0, 0.0, 1.0);
-}
-
-fn parseHueDeg(raw: []const u8) ?f32 {
-    const s = parser.trimCss(raw);
-    if (s.len == 0) return null;
-    var deg: f32 = undefined;
-    if (std.ascii.endsWithIgnoreCase(s, "deg")) {
-        deg = std.fmt.parseFloat(f32, s[0 .. s.len - 3]) catch return null;
-    } else if (std.ascii.endsWithIgnoreCase(s, "rad")) {
-        const r = std.fmt.parseFloat(f32, s[0 .. s.len - 3]) catch return null;
-        deg = r * (180.0 / std.math.pi);
-    } else if (std.ascii.endsWithIgnoreCase(s, "turn")) {
-        const t = std.fmt.parseFloat(f32, s[0 .. s.len - 4]) catch return null;
-        deg = t * 360.0;
-    } else if (std.ascii.endsWithIgnoreCase(s, "grad")) {
-        const g = std.fmt.parseFloat(f32, s[0 .. s.len - 4]) catch return null;
-        deg = g * 0.9;
-    } else {
-        deg = std.fmt.parseFloat(f32, s) catch return null;
-    }
-    deg = @mod(deg, 360.0);
-    if (deg < 0.0) deg += 360.0;
-    return deg;
-}
-
-fn hslToRgb(h_deg: f32, s: f32, l: f32) [3]u8 {
-    const c = (1.0 - @abs(2.0 * l - 1.0)) * s;
-    const h = h_deg / 60.0;
-    const x = c * (1.0 - @abs(@mod(h, 2.0) - 1.0));
-    const m = l - c / 2.0;
-
-    var r1: f32 = 0.0;
-    var g1: f32 = 0.0;
-    var b1: f32 = 0.0;
-    if (h < 1.0) {
-        r1 = c;
-        g1 = x;
-    } else if (h < 2.0) {
-        r1 = x;
-        g1 = c;
-    } else if (h < 3.0) {
-        g1 = c;
-        b1 = x;
-    } else if (h < 4.0) {
-        g1 = x;
-        b1 = c;
-    } else if (h < 5.0) {
-        r1 = x;
-        b1 = c;
-    } else {
-        r1 = c;
-        b1 = x;
-    }
-    return .{
-        clampByte((r1 + m) * 255.0),
-        clampByte((g1 + m) * 255.0),
-        clampByte((b1 + m) * 255.0),
-    };
-}
-
-fn clampByte(v: f32) u8 {
-    if (std.math.isNan(v)) return 0;
-    const clamped = std.math.clamp(v, 0.0, 255.0);
-    return @intFromFloat(@round(clamped));
+    return true;
 }
 
 pub fn parseLength(raw: []const u8) ?Length {
@@ -1392,6 +1229,9 @@ pub fn expandShorthand(
     if (std.ascii.eqlIgnoreCase(property, "font")) {
         return try expandFont(allocator, value);
     }
+    if (std.ascii.eqlIgnoreCase(property, "container")) {
+        return try expandContainer(allocator, value);
+    }
     return null;
 }
 
@@ -1701,6 +1541,32 @@ fn expandFont(allocator: std.mem.Allocator, value: []const u8) !?[]PropertyDecl 
 fn isFontWeightNumber(s: []const u8) bool {
     const n = std.fmt.parseInt(u16, s, 10) catch return false;
     return n >= 100 and n <= 900 and n % 100 == 0;
+}
+
+fn expandContainer(allocator: std.mem.Allocator, value: []const u8) !?[]PropertyDecl {
+    const trimmed = parser.trimCss(value);
+    if (trimmed.len == 0) return null;
+
+    var name_part: []const u8 = trimmed;
+    var type_part: []const u8 = "normal";
+
+    if (std.mem.indexOfScalar(u8, trimmed, '/')) |slash| {
+        const left = parser.trimCss(trimmed[0..slash]);
+        const right = parser.trimCss(trimmed[slash + 1 ..]);
+        if (left.len == 0 or right.len == 0) return null;
+        if (std.mem.indexOfScalar(u8, right, '/') != null) return null;
+        if (!isValidContainerName(left)) return null;
+        if (parseContainerType(right) == null) return null;
+        name_part = left;
+        type_part = right;
+    } else {
+        if (!isValidContainerName(trimmed)) return null;
+    }
+
+    const out = try allocator.alloc(PropertyDecl, 2);
+    out[0] = .{ .property = "container-name", .value = name_part };
+    out[1] = .{ .property = "container-type", .value = type_part };
+    return out;
 }
 
 const NamedColor = struct { name: []const u8, color: Color };

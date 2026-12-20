@@ -82,6 +82,7 @@ pub const Specificity = struct {
 
 pub const PseudoClass = union(enum) {
     root,
+    scope,
     first_child,
     last_child,
     only_child,
@@ -205,6 +206,7 @@ pub const default_max_match_work: u32 = 4096;
 
 const MatchBudget = struct {
     work_remaining: u32,
+    scope_root: ?usize = null,
 
     fn consume(self: *MatchBudget) bool {
         if (self.work_remaining == 0) return false;
@@ -423,6 +425,7 @@ fn parsePseudoClass(
     if (name.len == 0) return error.InvalidSelector;
 
     if (std.ascii.eqlIgnoreCase(name, "root")) return .root;
+    if (std.ascii.eqlIgnoreCase(name, "scope")) return .scope;
     if (std.ascii.eqlIgnoreCase(name, "first-child")) return .first_child;
     if (std.ascii.eqlIgnoreCase(name, "last-child")) return .last_child;
     if (std.ascii.eqlIgnoreCase(name, "only-child")) return .only_child;
@@ -854,6 +857,20 @@ pub fn matchesWithBudget(sel: ComplexSelector, elements: []const Element, index:
     return matchesDepth(sel, elements, index, 0, &budget);
 }
 
+pub fn matchesWithScope(
+    sel: ComplexSelector,
+    elements: []const Element,
+    index: usize,
+    scope_root: ?usize,
+    max_work: u32,
+) bool {
+    var budget = MatchBudget{
+        .work_remaining = max_work,
+        .scope_root = scope_root,
+    };
+    return matchesDepth(sel, elements, index, 0, &budget);
+}
+
 fn matchesDepth(sel: ComplexSelector, elements: []const Element, index: usize, depth: u8, budget: *MatchBudget) bool {
     if (depth >= max_match_depth or sel.parts.len == 0 or index >= elements.len) return false;
     if (!budget.consume()) return false;
@@ -1126,6 +1143,7 @@ fn matchesPseudo(pseudo: PseudoClass, elements: []const Element, elem_idx: usize
     const elem = elements[elem_idx];
     return switch (pseudo) {
         .root => elem.parent == null,
+        .scope => if (budget.scope_root) |sr| elem_idx == sr else elem.parent == null,
         .first_child => elem.prev_sibling == null,
         .last_child => elem.next_sibling == null,
         .only_child => elem.prev_sibling == null and elem.next_sibling == null,

@@ -22,6 +22,7 @@ pub const CascadeKey = struct {
     level: CascadeLevel,
     layer_rank: ?u32 = null,
     specificity: selector.Specificity = .{},
+    scope_proximity: ?u32 = null,
     order: u32 = 0,
 
     pub fn winsOver(self: CascadeKey, other: CascadeKey) bool {
@@ -46,6 +47,13 @@ pub const CascadeKey = struct {
         }
         const spec_ord = self.specificity.order(other.specificity);
         if (spec_ord != .eq) return spec_ord == .gt;
+        if (self.scope_proximity != other.scope_proximity) {
+            // CSS Cascading Level 6: smaller hop distance to the scoping root wins on specificity tie;
+            // scoped declarations win over unscoped declarations at equal specificity.
+            if (self.scope_proximity == null) return false;
+            if (other.scope_proximity == null) return true;
+            return self.scope_proximity.? < other.scope_proximity.?;
+        }
         return self.order >= other.order;
     }
 };
@@ -58,6 +66,7 @@ const WinningDecl = struct {
 pub const ComputedStyle = struct {
     properties: std.StringHashMapUnmanaged([]const u8),
     custom_props: std.StringHashMapUnmanaged([]const u8),
+    color_scheme: parser.ColorScheme = .light,
     arena: std.heap.ArenaAllocator,
 
     pub fn init(allocator: std.mem.Allocator) ComputedStyle {
@@ -83,7 +92,12 @@ pub const ComputedStyle = struct {
 
     pub fn getColor(self: *const ComputedStyle, name: []const u8) ?values.ColorValue {
         const val = self.get(name) orelse return null;
-        return values.parseColor(val);
+        return values.parseColorWithScheme(val, self.color_scheme);
+    }
+
+    pub fn getColorForScheme(self: *const ComputedStyle, name: []const u8, scheme: parser.ColorScheme) ?values.ColorValue {
+        const val = self.get(name) orelse return null;
+        return values.parseColorWithScheme(val, scheme);
     }
 
     pub fn getLengthPx(self: *const ComputedStyle, name: []const u8, ctx: values.LengthContext) ?f32 {
@@ -151,8 +165,33 @@ pub fn computeElementStyle(
     media_ctx: parser.MediaContext,
     limits: parser.Limits,
 ) !ComputedStyle {
+    return computeElementStyleWithContainers(
+        allocator,
+        elements,
+        index,
+        sheets,
+        inline_style,
+        parent_style,
+        media_ctx,
+        &.{},
+        limits,
+    );
+}
+
+pub fn computeElementStyleWithContainers(
+    allocator: std.mem.Allocator,
+    elements: []const selector.Element,
+    index: usize,
+    sheets: []const StyleSheetSource,
+    inline_style: ?[]const u8,
+    parent_style: ?*const ComputedStyle,
+    media_ctx: parser.MediaContext,
+    containers: []const parser.ContainerContext,
+    limits: parser.Limits,
+) !ComputedStyle {
     var result = ComputedStyle.init(allocator);
     errdefer result.deinit();
+    result.color_scheme = media_ctx.color_scheme;
     const aa = result.arena.allocator();
 
     var ua_layers = try LayerTable.build(aa, sheets, .user_agent, limits.max_layers);
@@ -168,6 +207,15 @@ pub fn computeElementStyle(
         };
         for (src.sheet.rules) |rule| {
             if (!rule.matchesMedia(media_ctx)) continue;
+            if (!rule.matchesContainers(containers)) continue;
+
+            var scope_root: ?usize = null;
+            var scope_proximity: ?u32 = null;
+            if (rule.scopes.len > 0) {
+                const sm = (try matchRuleScopes(aa, rule.scopes, elements, index, limits.max_not_depth)) orelse continue;
+                scope_root = sm.root_idx;
+                scope_proximity = sm.proximity;
+            }
 
             var matched_spec: ?selector.Specificity = null;
             for (rule.selectors) |sel_str| {
@@ -175,7 +223,7 @@ pub fn computeElementStyle(
                     error.OutOfMemory => return error.OutOfMemory,
                     else => continue,
                 };
-                if (selector.matches(parsed, elements, index)) {
+                if (selector.matchesWithScope(parsed, elements, index, scope_root, selector.default_max_match_work)) {
                     const sp = parsed.specificity();
                     if (matched_spec == null or sp.order(matched_spec.?) == .gt) {
                         matched_spec = sp;
@@ -194,6 +242,7 @@ pub fn computeElementStyle(
                         .level = level,
                         .layer_rank = rank,
                         .specificity = sp,
+                        .scope_proximity = scope_proximity,
                         .order = order_counter,
                     };
                     order_counter += 1;
@@ -567,3 +616,100 @@ const LayerTable = struct {
         return self.nodes.items[cur].rank;
     }
 };
+
+const ScopeMatch = struct {
+    root_idx: ?usize,
+    proximity: u32,
+};
+
+fn matchRuleScopes(
+    aa: std.mem.Allocator,
+    scopes: []const parser.ScopeRule,
+    elements: []const selector.Element,
+    index: usize,
+    max_not_depth: u8,
+) std.mem.Allocator.Error!?ScopeMatch {
+    if (index >= elements.len) return null;
+    var active_root: ?usize = null;
+    var active_prox: u32 = 0;
+
+    for (scopes) |scope| {
+        const matched = (try matchSingleScope(aa, scope, elements, index, active_root, max_not_depth)) orelse return null;
+        active_root = matched.root_idx;
+        active_prox = matched.proximity;
+    }
+    return .{ .root_idx = active_root, .proximity = active_prox };
+}
+
+fn matchSingleScope(
+    aa: std.mem.Allocator,
+    scope: parser.ScopeRule,
+    elements: []const selector.Element,
+    index: usize,
+    outer_scope_root: ?usize,
+    max_not_depth: u8,
+) std.mem.Allocator.Error!?ScopeMatch {
+    var cur_opt: ?usize = index;
+    var hops: u32 = 0;
+    var steps: usize = 0;
+    while (cur_opt) |cur| : (steps += 1) {
+        if (steps >= elements.len or cur >= elements.len) return null;
+
+        const is_root = if (scope.root_selectors.len == 0)
+            elements[cur].parent == null
+        else
+            try matchesAnySelectorStr(aa, scope.root_selectors, elements, cur, outer_scope_root, max_not_depth);
+
+        if (is_root) {
+            if (!try isExcludedByScopeLimit(aa, scope.limit_selectors, elements, index, cur, max_not_depth)) {
+                return .{ .root_idx = cur, .proximity = hops };
+            }
+        }
+
+        cur_opt = elements[cur].parent;
+        hops += 1;
+    }
+    return null;
+}
+
+fn isExcludedByScopeLimit(
+    aa: std.mem.Allocator,
+    limit_selectors: []const []const u8,
+    elements: []const selector.Element,
+    index: usize,
+    root_idx: usize,
+    max_not_depth: u8,
+) std.mem.Allocator.Error!bool {
+    if (limit_selectors.len == 0) return false;
+    var cur_opt: ?usize = index;
+    var steps: usize = 0;
+    while (cur_opt) |cur| : (steps += 1) {
+        if (cur == root_idx) return false;
+        if (steps >= elements.len or cur >= elements.len) return false;
+        if (try matchesAnySelectorStr(aa, limit_selectors, elements, cur, root_idx, max_not_depth)) {
+            return true;
+        }
+        cur_opt = elements[cur].parent;
+    }
+    return false;
+}
+
+fn matchesAnySelectorStr(
+    aa: std.mem.Allocator,
+    sels: []const []const u8,
+    elements: []const selector.Element,
+    elem_idx: usize,
+    scope_root: ?usize,
+    max_not_depth: u8,
+) std.mem.Allocator.Error!bool {
+    for (sels) |sel_str| {
+        const parsed = selector.parseSelector(aa, sel_str, max_not_depth) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => continue,
+        };
+        if (selector.matchesWithScope(parsed, elements, elem_idx, scope_root, selector.default_max_match_work)) {
+            return true;
+        }
+    }
+    return false;
+}

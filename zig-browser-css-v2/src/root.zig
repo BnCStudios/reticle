@@ -1,6 +1,7 @@
 pub const parser = @import("parser.zig");
 pub const selector = @import("selector.zig");
 pub const values = @import("values.zig");
+pub const color = @import("color.zig");
 pub const cascade = @import("cascade.zig");
 pub const animation = @import("animation.zig");
 
@@ -14,6 +15,13 @@ pub const MediaRange = parser.MediaRange;
 pub const MediaTri = parser.MediaTri;
 pub const MediaContext = parser.MediaContext;
 pub const MediaQuery = parser.MediaQuery;
+pub const ContainerContext = parser.ContainerContext;
+pub const ContainerAxis = parser.ContainerAxis;
+pub const ContainerRange = parser.ContainerRange;
+pub const ContainerFeature = parser.ContainerFeature;
+pub const ContainerCondition = parser.ContainerCondition;
+pub const ContainerQuery = parser.ContainerQuery;
+pub const ScopeRule = parser.ScopeRule;
 pub const StyleSheet = parser.StyleSheet;
 pub const Rule = parser.Rule;
 pub const Declaration = parser.Declaration;
@@ -21,6 +29,7 @@ pub const Token = parser.Token;
 pub const TokenKind = parser.TokenKind;
 pub const Tokenizer = parser.Tokenizer;
 pub const evalSupportsCondition = parser.evalSupportsCondition;
+pub const parseContainerQuery = parser.parseContainerQuery;
 
 pub const Combinator = selector.Combinator;
 pub const AttrOp = selector.AttrOp;
@@ -38,6 +47,12 @@ pub const Element = selector.Element;
 
 pub const Color = values.Color;
 pub const ColorValue = values.ColorValue;
+pub const ColorSpace = color.ColorSpace;
+pub const HueMethod = color.HueMethod;
+pub const ContainerType = values.ContainerType;
+pub const parseColor = values.parseColor;
+pub const parseColorWithScheme = values.parseColorWithScheme;
+pub const parseContainerType = values.parseContainerType;
 pub const LengthUnit = values.LengthUnit;
 pub const CalcTerms = values.CalcTerms;
 pub const MathNodeKind = values.MathNodeKind;
