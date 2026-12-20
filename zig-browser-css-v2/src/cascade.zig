@@ -169,11 +169,14 @@ pub fn computeElementStyle(
         }
     }
 
+    // Build raw custom property map: inherited parent values + this element's winning `--*` rules.
+    var raw_custom = std.StringHashMap([]const u8).init(aa);
     if (parent_style) |ps| {
         var cp_it = ps.custom_props.iterator();
         while (cp_it.next()) |entry| {
             const k = try aa.dupe(u8, entry.key_ptr.*);
             const v = try aa.dupe(u8, entry.value_ptr.*);
+            try raw_custom.put(k, v);
             try result.custom_props.put(aa, k, v);
         }
     }
@@ -183,18 +186,47 @@ pub fn computeElementStyle(
         const prop = entry.key_ptr.*;
         const val = entry.value_ptr.value;
         if (std.mem.startsWith(u8, prop, "--")) {
-            if (std.ascii.eqlIgnoreCase(val, "inherit")) {
+            if (std.ascii.eqlIgnoreCase(val, "inherit") or std.ascii.eqlIgnoreCase(val, "unset")) {
                 if (parent_style) |ps| {
                     if (ps.custom_props.get(prop)) |pv| {
-                        try result.custom_props.put(aa, prop, try aa.dupe(u8, pv));
+                        const duped = try aa.dupe(u8, pv);
+                        try raw_custom.put(prop, duped);
+                        try result.custom_props.put(aa, prop, duped);
+                        continue;
                     }
                 }
+                _ = raw_custom.remove(prop);
+                _ = result.custom_props.remove(prop);
             } else if (std.ascii.eqlIgnoreCase(val, "initial")) {
+                _ = raw_custom.remove(prop);
                 _ = result.custom_props.remove(prop);
             } else {
-                try result.custom_props.put(aa, prop, val);
+                try raw_custom.put(prop, val);
             }
         }
+    }
+
+    // Resolve `var()` inside custom properties declared on this element at computed-value time.
+    // Any cyclic or invalid custom property becomes guaranteed-invalid (removed from `result.custom_props`).
+    var w_cp_it = winners.iterator();
+    while (w_cp_it.next()) |entry| {
+        const prop = entry.key_ptr.*;
+        if (!std.mem.startsWith(u8, prop, "--")) continue;
+        const val = entry.value_ptr.value;
+        if (std.ascii.eqlIgnoreCase(val, "inherit") or
+            std.ascii.eqlIgnoreCase(val, "unset") or
+            std.ascii.eqlIgnoreCase(val, "initial"))
+        {
+            continue;
+        }
+        const resolved_cp = values.resolveCustomProp(aa, prop, val, &raw_custom, limits) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {
+                _ = result.custom_props.remove(prop);
+                continue;
+            },
+        };
+        try result.custom_props.put(aa, prop, resolved_cp);
     }
 
     if (parent_style) |ps| {
@@ -206,6 +238,10 @@ pub fn computeElementStyle(
             }
         }
     }
+
+    var cp_view = std.StringHashMap([]const u8).init(aa);
+    var cp_vit = result.custom_props.iterator();
+    while (cp_vit.next()) |e| try cp_view.put(e.key_ptr.*, e.value_ptr.*);
 
     var r_it = winners.iterator();
     while (r_it.next()) |entry| {
@@ -246,13 +282,36 @@ pub fn computeElementStyle(
             continue;
         }
 
-        var cp_view = std.StringHashMap([]const u8).init(aa);
-        var cp_vit = result.custom_props.iterator();
-        while (cp_vit.next()) |e| try cp_view.put(e.key_ptr.*, e.value_ptr.*);
         const resolved = values.resolveVars(aa, raw_val, &cp_view, limits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => continue,
+            else => {
+                // Invalid at computed-value time: acts as `unset`.
+                if (isInheritable(prop)) {
+                    if (parent_style) |ps| {
+                        if (ps.properties.get(prop) != null) continue;
+                    }
+                }
+                if (initialValue(prop)) |iv| {
+                    try result.properties.put(aa, prop, iv);
+                } else {
+                    _ = result.properties.remove(prop);
+                }
+                continue;
+            },
         };
+
+        if (containsVarCall(raw_val)) {
+            if (try values.expandShorthand(aa, prop, resolved)) |expanded| {
+                for (expanded) |sub| {
+                    const sub_name = try std.ascii.allocLowerString(aa, sub.property);
+                    if (winners.get(sub_name)) |existing_sub| {
+                        if (!entry.value_ptr.key.winsOver(existing_sub.key)) continue;
+                    }
+                    try result.properties.put(aa, sub_name, sub.value);
+                }
+                continue;
+            }
+        }
         try result.properties.put(aa, prop, resolved);
     }
 
@@ -272,15 +331,26 @@ fn applyDecl(
     }
 
     const lower_prop = try std.ascii.allocLowerString(aa, property);
-    if (try values.expandShorthand(aa, lower_prop, value)) |expanded| {
-        for (expanded) |sub| {
-            const sub_name = try std.ascii.allocLowerString(aa, sub.property);
-            try setWinner(aa, winners, sub_name, sub.value, key);
+    if (!containsVarCall(value)) {
+        if (try values.expandShorthand(aa, lower_prop, value)) |expanded| {
+            for (expanded) |sub| {
+                const sub_name = try std.ascii.allocLowerString(aa, sub.property);
+                try setWinner(aa, winners, sub_name, sub.value, key);
+            }
+            return;
         }
-        return;
     }
 
     try setWinner(aa, winners, lower_prop, value, key);
+}
+
+fn containsVarCall(s: []const u8) bool {
+    if (s.len < 4) return false;
+    var i: usize = 0;
+    while (i + 4 <= s.len) : (i += 1) {
+        if (std.ascii.eqlIgnoreCase(s[i .. i + 4], "var(")) return true;
+    }
+    return false;
 }
 
 fn setWinner(

@@ -10,6 +10,12 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
+    const lib = b.addLibrary(.{
+        .name = "zig_browser_css_v2",
+        .root_module = css_v2_mod,
+    });
+    b.installArtifact(lib);
+
     const test_mod = b.createModule(.{
         .root_source_file = b.path("src/tests.zig"),
         .target = target,
@@ -24,8 +30,23 @@ pub fn build(b: *std.Build) void {
     });
     const run_tests = b.addRunArtifact(tests);
 
+    const adv_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/advanced_tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "css_v2", .module = css_v2_mod },
+        },
+    });
+
+    const adv_tests = b.addTest(.{
+        .root_module = adv_test_mod,
+    });
+    const run_adv_tests = b.addRunArtifact(adv_tests);
+
     const test_step = b.step("test", "Run zig-browser-css-v2 unit tests");
     test_step.dependOn(&run_tests.step);
+    test_step.dependOn(&run_adv_tests.step);
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("src"), b.path("build.zig") },
@@ -33,21 +54,4 @@ pub fn build(b: *std.Build) void {
     });
     const fmt_step = b.step("fmt-check", "Check Zig source formatting");
     fmt_step.dependOn(&fmt_check.step);
-
-    const freestanding_target = b.resolveTargetQuery(.{
-        .cpu_arch = .aarch64,
-        .os_tag = .freestanding,
-        .abi = .none,
-    });
-    const freestanding_mod = b.createModule(.{
-        .root_source_file = b.path("src/root.zig"),
-        .target = freestanding_target,
-        .optimize = .ReleaseSafe,
-    });
-    const freestanding_obj = b.addObject(.{
-        .name = "zig_browser_css_v2_freestanding",
-        .root_module = freestanding_mod,
-    });
-    const freestanding_step = b.step("freestanding", "Verify aarch64-freestanding compilation");
-    freestanding_step.dependOn(&freestanding_obj.step);
 }

@@ -31,6 +31,33 @@ pub const Orientation = enum {
 pub const MediaAxis = enum {
     width,
     height,
+    aspect_ratio,
+};
+
+pub const MediaTri = enum {
+    t,
+    f,
+    u,
+
+    pub fn invert(self: MediaTri) MediaTri {
+        return switch (self) {
+            .t => .f,
+            .f => .t,
+            .u => .u,
+        };
+    }
+
+    pub fn andOp(a: MediaTri, b: MediaTri) MediaTri {
+        if (a == .f or b == .f) return .f;
+        if (a == .u or b == .u) return .u;
+        return .t;
+    }
+
+    pub fn orOp(a: MediaTri, b: MediaTri) MediaTri {
+        if (a == .t or b == .t) return .t;
+        if (a == .u or b == .u) return .u;
+        return .f;
+    }
 };
 
 pub const MediaRangeOp = enum {
@@ -88,46 +115,75 @@ pub const MediaFeature = union(enum) {
     negated_cond: *const MediaCondition,
     always_false,
     always_true,
+    unknown,
 
     pub fn matches(self: MediaFeature, ctx: MediaContext) bool {
-        return self.matchesDepth(ctx, 0);
+        return self.evalTriDepth(ctx, 0) == .t;
     }
 
-    fn matchesDepth(self: MediaFeature, ctx: MediaContext, depth: u8) bool {
-        if (depth >= 16) return false;
+    fn evalTriDepth(self: MediaFeature, ctx: MediaContext, depth: u8) MediaTri {
+        if (depth >= 16) return .u;
         return switch (self) {
-            .min_width => |w| ctx.viewport_width >= w,
-            .max_width => |w| ctx.viewport_width <= w,
-            .min_height => |h| ctx.viewport_height >= h,
-            .max_height => |h| ctx.viewport_height <= h,
+            .min_width => |w| blk: {
+                if (!std.math.isFinite(ctx.viewport_width) or !std.math.isFinite(w)) break :blk .u;
+                break :blk if (ctx.viewport_width >= w) .t else .f;
+            },
+            .max_width => |w| blk: {
+                if (!std.math.isFinite(ctx.viewport_width) or !std.math.isFinite(w)) break :blk .u;
+                break :blk if (ctx.viewport_width <= w) .t else .f;
+            },
+            .min_height => |h| blk: {
+                if (!std.math.isFinite(ctx.viewport_height) or !std.math.isFinite(h)) break :blk .u;
+                break :blk if (ctx.viewport_height >= h) .t else .f;
+            },
+            .max_height => |h| blk: {
+                if (!std.math.isFinite(ctx.viewport_height) or !std.math.isFinite(h)) break :blk .u;
+                break :blk if (ctx.viewport_height <= h) .t else .f;
+            },
             .range => |r| blk: {
-                const actual = switch (r.axis) {
+                if (!std.math.isFinite(r.value)) break :blk .u;
+                const actual: f32 = switch (r.axis) {
                     .width => ctx.viewport_width,
                     .height => ctx.viewport_height,
+                    .aspect_ratio => ratio_blk: {
+                        if (!std.math.isFinite(ctx.viewport_width) or !std.math.isFinite(ctx.viewport_height) or ctx.viewport_height <= 0.0) {
+                            break :blk .u;
+                        }
+                        break :ratio_blk ctx.viewport_width / ctx.viewport_height;
+                    },
                 };
-                break :blk r.op.eval(actual, r.value);
+                if (!std.math.isFinite(actual)) break :blk .u;
+                break :blk if (r.op.eval(actual, r.value)) .t else .f;
             },
-            .prefers_color_scheme => |cs| ctx.color_scheme == cs,
-            .prefers_reduced_motion => |rm| ctx.reduced_motion == rm,
-            .orientation => |ori| switch (ori) {
-                .portrait => ctx.viewport_height >= ctx.viewport_width,
-                .landscape => ctx.viewport_width > ctx.viewport_height,
+            .prefers_color_scheme => |cs| if (ctx.color_scheme == cs) .t else .f,
+            .prefers_reduced_motion => |rm| if (ctx.reduced_motion == rm) .t else .f,
+            .orientation => |ori| blk: {
+                if (!std.math.isFinite(ctx.viewport_width) or !std.math.isFinite(ctx.viewport_height)) break :blk .u;
+                break :blk switch (ori) {
+                    .portrait => if (ctx.viewport_height >= ctx.viewport_width) .t else .f,
+                    .landscape => if (ctx.viewport_width > ctx.viewport_height) .t else .f,
+                };
             },
             .group_or => |conds| blk: {
+                var acc: MediaTri = .f;
                 for (conds) |c| {
-                    if (c.matchesDepth(ctx, depth + 1)) break :blk true;
+                    acc = acc.orOp(c.evalTriDepth(ctx, depth + 1));
+                    if (acc == .t) break;
                 }
-                break :blk false;
+                break :blk acc;
             },
             .group_and => |feats| blk: {
+                var acc: MediaTri = .t;
                 for (feats) |f| {
-                    if (!f.matchesDepth(ctx, depth + 1)) break :blk false;
+                    acc = acc.andOp(f.evalTriDepth(ctx, depth + 1));
+                    if (acc == .f) break;
                 }
-                break :blk true;
+                break :blk acc;
             },
-            .negated_cond => |cond| !cond.matchesDepth(ctx, depth + 1),
-            .always_false => false,
-            .always_true => true,
+            .negated_cond => |cond| cond.evalTriDepth(ctx, depth + 1).invert(),
+            .always_false => .f,
+            .always_true => .t,
+            .unknown => .u,
         };
     }
 };
@@ -137,19 +193,17 @@ pub const MediaCondition = struct {
     features: []const MediaFeature = &.{},
 
     pub fn matches(self: MediaCondition, ctx: MediaContext) bool {
-        return self.matchesDepth(ctx, 0);
+        return self.evalTriDepth(ctx, 0) == .t;
     }
 
-    fn matchesDepth(self: MediaCondition, ctx: MediaContext, depth: u8) bool {
-        if (depth >= 16) return false;
-        var result = true;
+    fn evalTriDepth(self: MediaCondition, ctx: MediaContext, depth: u8) MediaTri {
+        if (depth >= 16) return .u;
+        var result: MediaTri = .t;
         for (self.features) |feat| {
-            if (!feat.matchesDepth(ctx, depth + 1)) {
-                result = false;
-                break;
-            }
+            result = result.andOp(feat.evalTriDepth(ctx, depth + 1));
+            if (result == .f) break;
         }
-        return if (self.negated) !result else result;
+        return if (self.negated) result.invert() else result;
     }
 };
 
@@ -961,7 +1015,7 @@ fn parseMediaConditionDepth(allocator: std.mem.Allocator, raw: []const u8, depth
                 pdepth += 1;
             } else if (c == ')' and pdepth > 0) {
                 pdepth -= 1;
-            } else if (pdepth == 0 and scan > 0 and isWhitespace(rest[scan - 1]) and
+            } else if (pdepth == 0 and scan > 0 and (isWhitespace(rest[scan - 1]) or rest[scan - 1] == ')') and
                 scan + 2 < rest.len and
                 (rest[scan] == 'o' or rest[scan] == 'O') and
                 (rest[scan + 1] == 'r' or rest[scan + 1] == 'R') and
@@ -1093,51 +1147,63 @@ fn parseMediaParen(allocator: std.mem.Allocator, inner: []const u8, depth: u8) s
 }
 
 fn parseMediaColonFeature(inner: []const u8) MediaFeature {
-    const colon = std.mem.indexOfScalar(u8, inner, ':') orelse return .always_false;
+    const colon = std.mem.indexOfScalar(u8, inner, ':') orelse return .unknown;
     const name = trimCss(inner[0..colon]);
     const val = trimCss(inner[colon + 1 ..]);
-    if (name.len == 0 or val.len == 0) return .always_false;
+    if (name.len == 0 or val.len == 0) return .unknown;
 
     if (std.ascii.eqlIgnoreCase(name, "min-width")) {
-        const px = parseMediaPx(val) orelse return .always_false;
+        const px = parseMediaPx(val) orelse return .unknown;
         return .{ .min_width = px };
     }
     if (std.ascii.eqlIgnoreCase(name, "max-width")) {
-        const px = parseMediaPx(val) orelse return .always_false;
+        const px = parseMediaPx(val) orelse return .unknown;
         return .{ .max_width = px };
     }
     if (std.ascii.eqlIgnoreCase(name, "width")) {
-        const px = parseMediaPx(val) orelse return .always_false;
+        const px = parseMediaPx(val) orelse return .unknown;
         return .{ .range = .{ .axis = .width, .op = .eq, .value = px } };
     }
     if (std.ascii.eqlIgnoreCase(name, "min-height")) {
-        const px = parseMediaPx(val) orelse return .always_false;
+        const px = parseMediaPx(val) orelse return .unknown;
         return .{ .min_height = px };
     }
     if (std.ascii.eqlIgnoreCase(name, "max-height")) {
-        const px = parseMediaPx(val) orelse return .always_false;
+        const px = parseMediaPx(val) orelse return .unknown;
         return .{ .max_height = px };
     }
     if (std.ascii.eqlIgnoreCase(name, "height")) {
-        const px = parseMediaPx(val) orelse return .always_false;
+        const px = parseMediaPx(val) orelse return .unknown;
         return .{ .range = .{ .axis = .height, .op = .eq, .value = px } };
     }
     if (std.ascii.eqlIgnoreCase(name, "prefers-color-scheme")) {
         if (std.ascii.eqlIgnoreCase(val, "dark")) return .{ .prefers_color_scheme = .dark };
         if (std.ascii.eqlIgnoreCase(val, "light")) return .{ .prefers_color_scheme = .light };
-        return .always_false;
+        return .unknown;
     }
     if (std.ascii.eqlIgnoreCase(name, "prefers-reduced-motion")) {
         if (std.ascii.eqlIgnoreCase(val, "reduce")) return .{ .prefers_reduced_motion = .reduce };
         if (std.ascii.eqlIgnoreCase(val, "no-preference")) return .{ .prefers_reduced_motion = .no_preference };
-        return .always_false;
+        return .unknown;
     }
     if (std.ascii.eqlIgnoreCase(name, "orientation")) {
         if (std.ascii.eqlIgnoreCase(val, "portrait")) return .{ .orientation = .portrait };
         if (std.ascii.eqlIgnoreCase(val, "landscape")) return .{ .orientation = .landscape };
-        return .always_false;
+        return .unknown;
     }
-    return .always_false;
+    if (std.ascii.eqlIgnoreCase(name, "aspect-ratio")) {
+        const ratio = parseMediaRatio(val) orelse return .unknown;
+        return .{ .range = .{ .axis = .aspect_ratio, .op = .eq, .value = ratio } };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "min-aspect-ratio")) {
+        const ratio = parseMediaRatio(val) orelse return .unknown;
+        return .{ .range = .{ .axis = .aspect_ratio, .op = .gte, .value = ratio } };
+    }
+    if (std.ascii.eqlIgnoreCase(name, "max-aspect-ratio")) {
+        const ratio = parseMediaRatio(val) orelse return .unknown;
+        return .{ .range = .{ .axis = .aspect_ratio, .op = .lte, .value = ratio } };
+    }
+    return .unknown;
 }
 
 const RangeOpSpan = struct {
@@ -1172,17 +1238,55 @@ fn findNextRangeOp(s: []const u8, from: usize) ?RangeOpSpan {
 fn parseMediaAxis(name: []const u8) ?MediaAxis {
     if (std.ascii.eqlIgnoreCase(name, "width")) return .width;
     if (std.ascii.eqlIgnoreCase(name, "height")) return .height;
+    if (std.ascii.eqlIgnoreCase(name, "aspect-ratio")) return .aspect_ratio;
     return null;
 }
 
+fn parseMediaAxisValue(axis: MediaAxis, raw: []const u8) ?f32 {
+    return switch (axis) {
+        .width, .height => parseMediaPx(raw),
+        .aspect_ratio => parseMediaRatio(raw),
+    };
+}
+
+fn parseMediaRatio(raw: []const u8) ?f32 {
+    const s = trimCss(raw);
+    if (s.len == 0) return null;
+    if (std.mem.indexOfScalar(u8, s, '/')) |slash| {
+        const num = std.fmt.parseFloat(f32, trimCss(s[0..slash])) catch return null;
+        const den = std.fmt.parseFloat(f32, trimCss(s[slash + 1 ..])) catch return null;
+        if (!std.math.isFinite(num) or !std.math.isFinite(den) or num < 0.0 or den <= 0.0) return null;
+        const r = num / den;
+        return if (std.math.isFinite(r)) r else null;
+    }
+    const v = std.fmt.parseFloat(f32, s) catch return null;
+    if (!std.math.isFinite(v) or v < 0.0) return null;
+    return v;
+}
+
 fn parseMediaRangeFeature(allocator: std.mem.Allocator, inner: []const u8) !MediaFeature {
-    const first_op = findNextRangeOp(inner, 0) orelse return .always_false;
+    const first_op = findNextRangeOp(inner, 0) orelse {
+        // Boolean context media features per Media Queries Level 4.
+        if (std.ascii.eqlIgnoreCase(inner, "width")) {
+            return .{ .range = .{ .axis = .width, .op = .gt, .value = 0.0 } };
+        }
+        if (std.ascii.eqlIgnoreCase(inner, "height")) {
+            return .{ .range = .{ .axis = .height, .op = .gt, .value = 0.0 } };
+        }
+        if (std.ascii.eqlIgnoreCase(inner, "prefers-color-scheme")) {
+            return .always_true;
+        }
+        if (std.ascii.eqlIgnoreCase(inner, "prefers-reduced-motion")) {
+            return .{ .prefers_reduced_motion = .reduce };
+        }
+        return .unknown;
+    };
     const lhs = trimCss(inner[0..first_op.start]);
     const after_first = inner[first_op.end..];
 
     if (findNextRangeOp(after_first, 0)) |second_op_rel| {
         // Double-bounded range: e.g. `400px <= width <= 1024px` or `1024px >= width >= 400px`.
-        if (findNextRangeOp(after_first, second_op_rel.end) != null) return .always_false;
+        if (findNextRangeOp(after_first, second_op_rel.end) != null) return .unknown;
         const mid = trimCss(after_first[0..second_op_rel.start]);
         const rhs = trimCss(after_first[second_op_rel.end..]);
 
@@ -1191,11 +1295,11 @@ fn parseMediaRangeFeature(allocator: std.mem.Allocator, inner: []const u8) !Medi
             (second_op_rel.op == .lt or second_op_rel.op == .lte);
         const both_gt = (first_op.op == .gt or first_op.op == .gte) and
             (second_op_rel.op == .gt or second_op_rel.op == .gte);
-        if (!both_lt and !both_gt) return .always_false;
+        if (!both_lt and !both_gt) return .unknown;
 
-        const axis = parseMediaAxis(mid) orelse return .always_false;
-        const v1 = parseMediaPx(lhs) orelse return .always_false;
-        const v2 = parseMediaPx(rhs) orelse return .always_false;
+        const axis = parseMediaAxis(mid) orelse return .unknown;
+        const v1 = parseMediaAxisValue(axis, lhs) orelse return .unknown;
+        const v2 = parseMediaAxisValue(axis, rhs) orelse return .unknown;
 
         const pair = try allocator.alloc(MediaFeature, 2);
         pair[0] = .{ .range = .{ .axis = axis, .op = first_op.op.flip(), .value = v1 } };
@@ -1205,14 +1309,14 @@ fn parseMediaRangeFeature(allocator: std.mem.Allocator, inner: []const u8) !Medi
 
     const rhs = trimCss(after_first);
     if (parseMediaAxis(lhs)) |axis| {
-        const val = parseMediaPx(rhs) orelse return .always_false;
+        const val = parseMediaAxisValue(axis, rhs) orelse return .unknown;
         return .{ .range = .{ .axis = axis, .op = first_op.op, .value = val } };
     }
     if (parseMediaAxis(rhs)) |axis| {
-        const val = parseMediaPx(lhs) orelse return .always_false;
+        const val = parseMediaAxisValue(axis, lhs) orelse return .unknown;
         return .{ .range = .{ .axis = axis, .op = first_op.op.flip(), .value = val } };
     }
-    return .always_false;
+    return .unknown;
 }
 
 fn parseMediaPx(raw: []const u8) ?f32 {

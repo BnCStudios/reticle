@@ -182,6 +182,7 @@ pub const SelectorError = error{
 };
 
 const max_match_depth: u8 = 32;
+const max_selector_parts: usize = 64;
 
 pub fn parseSelector(allocator: std.mem.Allocator, raw: []const u8, max_not_depth: u8) SelectorError!ComplexSelector {
     return parseSelectorAtDepth(allocator, raw, 0, max_not_depth);
@@ -226,6 +227,7 @@ fn parseSelectorAtDepth(
             pending_comb = null;
         }
 
+        if (parts.items.len >= max_selector_parts) return error.NestingLimitExceeded;
         const compound = try parseCompound(allocator, trimmed, &i, depth, max_not_depth);
         try parts.append(allocator, .{ .compound = compound, .combinator_after = null });
     }
@@ -283,7 +285,7 @@ fn parseCompound(
             try pseudos.append(allocator, pseudo);
             consumed_any = true;
         } else if (isSelectorIdentStart(c)) {
-            if (tag != null or universal) return error.InvalidSelector;
+            if (consumed_any) return error.InvalidSelector;
             const name = readIdent(s, i);
             if (name.len == 0) return error.InvalidSelector;
             tag = name;
@@ -491,7 +493,7 @@ fn splitNthOf(inner: []const u8) ?NthOfSplit {
             if (i + 2 < inner.len and
                 (inner[i] == 'o' or inner[i] == 'O') and
                 (inner[i + 1] == 'f' or inner[i + 1] == 'F') and
-                parser.isWhitespace(inner[i + 2]))
+                (parser.isWhitespace(inner[i + 2]) or inner[i + 2] == '.' or inner[i + 2] == '#' or inner[i + 2] == '[' or inner[i + 2] == ':' or inner[i + 2] == '*'))
             {
                 return .{
                     .anb = parser.trimCss(inner[0..i]),
