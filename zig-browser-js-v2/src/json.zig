@@ -410,11 +410,23 @@ const Stringifier = struct {
         var val = raw_val;
         // Invoke toJSON() if present on objects or URLs.
         if (val == .object) {
-            if (val.object.get("toJSON")) |to_json| {
+            if (val.object.getProp("toJSON")) |p| {
+                const to_json = if (p.getter) |g| try self.vm.callValue(g, val, &.{}) else if (p.setter != null) Value.undefined else p.val;
                 if (to_json == .function or to_json == .native_fn) {
                     val = try self.vm.callValue(to_json, val, &.{
                         .{ .string = try self.vm.heap.newString(key) },
                     });
+                }
+            }
+        } else if (val == .array) {
+            if (val.array.props) |pr| {
+                if (pr.getProp("toJSON")) |p| {
+                    const to_json = if (p.getter) |g| try self.vm.callValue(g, val, &.{}) else if (p.setter != null) Value.undefined else p.val;
+                    if (to_json == .function or to_json == .native_fn) {
+                        val = try self.vm.callValue(to_json, val, &.{
+                            .{ .string = try self.vm.heap.newString(key) },
+                        });
+                    }
                 }
             }
         } else if (val == .url) {
@@ -486,7 +498,13 @@ const Stringifier = struct {
                 switch (self.replacer) {
                     .allow_list => |allowed| {
                         for (allowed) |key| {
-                            const prop_val = obj.getOwn(key) orelse continue;
+                            const prop = obj.getOwnProp(key) orelse continue;
+                            const prop_val = if (prop.getter) |g|
+                                try self.vm.callValue(g, val, &.{})
+                            else if (prop.setter != null)
+                                continue
+                            else
+                                prop.val;
                             const prepared = try self.prepareValue(val, key, prop_val);
                             if (isOmitted(prepared)) continue;
                             if (!first) try self.appendByte(',');
@@ -498,13 +516,25 @@ const Stringifier = struct {
                         }
                     },
                     else => {
-                        for (obj.props.items) |p| {
-                            const prepared = try self.prepareValue(val, p.key, p.val);
+                        // Snapshot keys so getters/replacers mutating `obj` cannot invalidate iteration.
+                        const key_snap = try self.vm.backing.alloc([]const u8, obj.props.items.len);
+                        defer self.vm.backing.free(key_snap);
+                        for (obj.props.items, 0..) |p, idx| key_snap[idx] = p.key;
+
+                        for (key_snap) |key| {
+                            const prop = obj.getOwnProp(key) orelse continue;
+                            const prop_val = if (prop.getter) |g|
+                                try self.vm.callValue(g, val, &.{})
+                            else if (prop.setter != null)
+                                continue
+                            else
+                                prop.val;
+                            const prepared = try self.prepareValue(val, key, prop_val);
                             if (isOmitted(prepared)) continue;
                             if (!first) try self.appendByte(',');
                             first = false;
                             try self.appendIndent(depth + 1);
-                            try self.appendJsonString(p.key);
+                            try self.appendJsonString(key);
                             try self.appendSlice(if (self.indent.len > 0) ": " else ":");
                             try self.serializeVal(prepared, depth + 1);
                         }

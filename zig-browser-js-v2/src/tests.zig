@@ -1195,3 +1195,370 @@ fn collectionsAndPromisesOomWorkload(allocator: std.mem.Allocator) anyerror!void
 test "Map, Set, Promise, and findLast FailingAllocator OOM sweep has zero leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, collectionsAndPromisesOomWorkload, .{});
 }
+
+test "ES6+ class declarations, expressions, extends, super, accessors, and instanceof" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\class Animal {
+        \\  constructor(name, legs) {
+        \\    this._name = name;
+        \\    this.legs = legs || 4;
+        \\  }
+        \\  get name() { return this._name; }
+        \\  set name(v) { this._name = v + "!"; }
+        \\  speak() { return this._name + ":sound"; }
+        \\  tag() { return "animal"; }
+        \\  get(k) { return "method:" + k; }
+        \\  static kind() { return "Animal"; }
+        \\  static get version() { return this._ver || 1; }
+        \\  static set version(v) { this._ver = v; }
+        \\}
+        \\
+        \\class Dog extends Animal {
+        \\  constructor(...args) {
+        \\    super(...args);
+        \\    this.breed = "hound";
+        \\  }
+        \\  speak() {
+        \\    const m = "speak";
+        \\    return super.speak() + "|bark|" + super[m]();
+        \\  }
+        \\  parentName() { return super.name; }
+        \\  static kind() { return super.kind() + ">Dog"; }
+        \\}
+        \\
+        \\// Default derived constructor forwards arguments via super(...args)
+        \\class Puppy extends Dog {}
+        \\
+        \\// Class expressions (named and anonymous)
+        \\const Anon = class extends Animal {
+        \\  speak() { return "anon:" + super.speak(); }
+        \\};
+        \\const NamedExpr = class Inner extends Animal {
+        \\  who() { return typeof Inner === "function"; }
+        \\};
+        \\
+        \\// Extending built-in Error
+        \\class CustomError extends Error {
+        \\  constructor(msg, code) {
+        \\    super(msg);
+        \\    this.code = code;
+        \\  }
+        \\}
+        \\
+        \\const d = new Dog("Rex", 4);
+        \\const p = new Puppy("Tiny", 4);
+        \\const a = new Anon("Ghost", 0);
+        \\const n = new NamedExpr("Named", 2);
+        \\const ce = new CustomError("boom", 42);
+        \\
+        \\const beforeRename = d.name;
+        \\d.name = "Max";
+        \\const afterRename = d.name;
+        \\
+        \\const v0 = Animal.version;
+        \\Animal.version = 7;
+        \\const v1 = Animal.version;
+        \\
+        \\beforeRename === "Rex" &&
+        \\  afterRename === "Max!" &&
+        \\  d.speak() === "Max!:sound|bark|Max!:sound" &&
+        \\  d.parentName() === "Max!" &&
+        \\  d.get("x") === "method:x" &&
+        \\  Dog.kind() === "Animal>Dog" &&
+        \\  Puppy.kind() === "Animal>Dog" &&
+        \\  v0 === 1 && v1 === 7 &&
+        \\  p.name === "Tiny" && p.legs === 4 && p.breed === "hound" &&
+        \\  a.speak() === "anon:Ghost:sound" &&
+        \\  n.who() === true &&
+        \\  (d instanceof Dog) &&
+        \\  (d instanceof Animal) &&
+        \\  (d instanceof Object) &&
+        \\  !(d instanceof Puppy) &&
+        \\  (p instanceof Puppy) &&
+        \\  (p instanceof Dog) &&
+        \\  (p instanceof Animal) &&
+        \\  (ce instanceof CustomError) &&
+        \\  (ce instanceof Error) &&
+        \\  !(ce instanceof TypeError) &&
+        \\  ce.code === 42 &&
+        \\  ([] instanceof Array) &&
+        \\  (new Map() instanceof Map) &&
+        \\  (new Set() instanceof Set) &&
+        \\  (new TypeError("t") instanceof TypeError) &&
+        \\  (new TypeError("t") instanceof Error) &&
+        \\  !(42 instanceof Animal) &&
+        \\  !(null instanceof Object) &&
+        \\  catches("TypeError", () => (d instanceof 123)) &&
+        \\  typeof Inner === "undefined" &&
+        \\  catches("TypeError", () => (d instanceof {}));
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "Promise.any and AggregateError semantics and bounds" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    _ = try eng.eval(
+        \\let firstWin = null;
+        \\let allRejOk = false;
+        \\let emptyRejOk = false;
+        \\let nonIterOk = false;
+        \\let directAggOk = false;
+        \\
+        \\// Direct AggregateError constructor
+        \\const ae = new AggregateError(["e1", "e2"], "failed all");
+        \\directAggOk = (ae instanceof AggregateError) &&
+        \\  (ae instanceof Error) &&
+        \\  ae.name === "AggregateError" &&
+        \\  ae.message === "failed all" &&
+        \\  Array.isArray(ae.errors) &&
+        \\  ae.errors.length === 2 &&
+        \\  ae.errors[0] === "e1" &&
+        \\  ae.errors[1] === "e2";
+        \\
+        \\// First fulfillment wins even when earlier promises reject
+        \\Promise.any([
+        \\  Promise.reject("nope1"),
+        \\  Promise.resolve("winner"),
+        \\  Promise.resolve("later"),
+        \\]).then(v => { firstWin = v; });
+        \\
+        \\// All rejected -> AggregateError preserving input order
+        \\Promise.any([
+        \\  Promise.reject("r0"),
+        \\  Promise.reject("r1"),
+        \\  Promise.reject("r2"),
+        \\]).catch(e => {
+        \\  allRejOk = (e instanceof AggregateError) &&
+        \\    (e instanceof Error) &&
+        \\    e.name === "AggregateError" &&
+        \\    e.errors.length === 3 &&
+        \\    e.errors[0] === "r0" &&
+        \\    e.errors[1] === "r1" &&
+        \\    e.errors[2] === "r2";
+        \\});
+        \\
+        \\// Empty iterable -> AggregateError with empty errors
+        \\Promise.any([]).catch(e => {
+        \\  emptyRejOk = (e instanceof AggregateError) &&
+        \\    Array.isArray(e.errors) &&
+        \\    e.errors.length === 0;
+        \\});
+        \\
+        \\// Non-iterable -> TypeError
+        \\Promise.any(123).catch(e => {
+        \\  nonIterOk = (e instanceof TypeError) && e.name === "TypeError";
+        \\});
+    );
+    try eng.drainMicrotasks();
+
+    const ok = try eng.eval(
+        \\firstWin === "winner" && allRejOk && emptyRejOk && nonIterOk && directAggOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "JSON.stringify replacer, space, toJSON, getters, circular, limits, and JSON.parse reviver" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\function catches(name, fn) {
+        \\  try { fn(); return false; } catch (e) { return e.name === name; }
+        \\}
+        \\
+        \\// 1. Function replacer + numeric space (capped at 10)
+        \\const obj = { a: 1, b: 2, secret: "hide" };
+        \\const sFn = JSON.stringify(obj, (k, v) => (k === "secret" ? undefined : (typeof v === "number" ? v * 10 : v)), 2);
+        \\const sFnOk = sFn === '{\n  "a": 10,\n  "b": 20\n}';
+        \\
+        \\// 2. Deduplicated array replacer + string space truncated to 10
+        \\const sArr = JSON.stringify({ b: 2, a: 1, c: 3 }, ["a", "a", "c"], "123456789012345");
+        \\const sArrOk = sArr === '{\n1234567890"a": 1,\n1234567890"c": 3\n}';
+        \\
+        \\// 3. toJSON hook on class instance and array
+        \\class Point {
+        \\  constructor(x, y) { this.x = x; this.y = y; }
+        \\  toJSON() { return { pt: [this.x, this.y] }; }
+        \\}
+        \\const sToJson = JSON.stringify(new Point(3, 4));
+        \\const sToJsonOk = sToJson === '{"pt":[3,4]}';
+        \\
+        \\const arrWithToJson = [1, 2];
+        \\arrWithToJson.toJSON = () => "custom-arr";
+        \\const sArrToJsonOk = JSON.stringify(arrWithToJson) === '"custom-arr"';
+        \\
+        \\// 4. Getters invoked safely even when mutating object during stringify
+        \\class Box {
+        \\  constructor() { this.a = 1; }
+        \\  get computed() {
+        \\    this.extra = 99;
+        \\    return this.a + 1;
+        \\  }
+        \\}
+        \\const box = new Box();
+        \\// Own getter on plain object
+        \\const gObj = { x: 5 };
+        \\class WithGetter {
+        \\  get y() { this.added = 1; return 42; }
+        \\}
+        \\const wg = new WithGetter();
+        \\wg.x = 1;
+        \\const sGetterOk = JSON.stringify(wg) === '{"x":1}';
+        \\
+        \\// 5. Circular reference throws TypeError
+        \\const cyc = {};
+        \\cyc.self = cyc;
+        \\const cycOk = catches("TypeError", () => JSON.stringify(cyc));
+        \\
+        \\// 6. JSON.parse with reviver transforming and deleting properties
+        \\const parsed = JSON.parse('{"a":1,"b":2,"nested":{"c":3,"drop":4}}', (k, v) => {
+        \\  if (k === "drop") return undefined;
+        \\  if (typeof v === "number") return v * 2;
+        \\  return v;
+        \\});
+        \\const parseOk = parsed.a === 2 && parsed.b === 4 && parsed.nested.c === 6 && !("drop" in parsed.nested);
+        \\
+        \\sFnOk && sArrOk && sToJsonOk && sArrToJsonOk && sGetterOk && cycOk && parseOk;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+
+    // 7. Bounded max_json_depth and max_json_bytes enforcement
+    {
+        var bounded = try js.Engine.init(testing.allocator, .{
+            .max_json_depth = 3,
+            .max_json_bytes = 32,
+        });
+        defer bounded.deinit();
+
+        const depth_ok = try bounded.eval(
+            \\let depthErr = "";
+            \\try { JSON.stringify({ a: { b: { c: { d: 1 } } } }); } catch (e) { depthErr = e.name; }
+            \\let sizeErr = "";
+            \\try { JSON.stringify("0123456789012345678901234567890123456789"); } catch (e) { sizeErr = e.name; }
+            \\depthErr === "RangeError" && sizeErr === "RangeError";
+        );
+        try testing.expect(depth_ok == .bool_val and depth_ok.bool_val);
+    }
+}
+
+test "for..of over Array, Map, Set, UTF-8 String, URLSearchParams with break/continue/return" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\// 1. Array
+        \\let arrSum = 0;
+        \\for (const x of [10, 20, 30]) arrSum += x;
+        \\
+        \\// 2. Map ([k, v])
+        \\const m = new Map([["a", 1], ["b", 2], ["c", 3]]);
+        \\let mapOut = "";
+        \\for (const [k, v] of m) mapOut += k + ":" + v + ";";
+        \\
+        \\// 3. Set
+        \\const s = new Set(["x", "y", "z"]);
+        \\let setOut = "";
+        \\for (const v of s) setOut += v;
+        \\
+        \\// 4. UTF-8 String (codepoints, not bytes)
+        \\const chars = [];
+        \\for (const ch of "aé🚀b") chars.push(ch);
+        \\const strOk = chars.length === 4 && chars[0] === "a" && chars[1] === "é" && chars[2] === "🚀" && chars[3] === "b";
+        \\
+        \\// 5. URLSearchParams ([k, v])
+        \\const usp = new URLSearchParams("foo=1&bar=2&foo=3");
+        \\let uspOut = "";
+        \\for (const [k, v] of usp) uspOut += k + "=" + v + ",";
+        \\
+        \\// 6. break, continue, and return inside nested lexical scopes
+        \\let outer = "preserved";
+        \\let acc = [];
+        \\for (const x of [1, 2, 3, 4, 5]) {
+        \\  let outer = "inner-" + x;
+        \\  if (x === 2) {
+        \\    let deeper = outer;
+        \\    continue;
+        \\  }
+        \\  if (x === 4) {
+        \\    let deeper = outer;
+        \\    break;
+        \\  }
+        \\  acc.push(x);
+        \\}
+        \\function findFirstEven(list) {
+        \\  for (const n of list) {
+        \\    let tmp = n * 2;
+        \\    if (n % 2 === 0) return tmp;
+        \\  }
+        \\  return -1;
+        \\}
+        \\
+        \\arrSum === 60 &&
+        \\  mapOut === "a:1;b:2;c:3;" &&
+        \\  setOut === "xyz" &&
+        \\  strOk &&
+        \\  uspOut === "foo=1,bar=2,foo=3," &&
+        \\  outer === "preserved" &&
+        \\  acc.join(",") === "1,3" &&
+        \\  findFirstEven([1, 3, 6, 8]) === 12;
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+
+    // 7. Instruction budget enforced inside for..of
+    {
+        var tight = try js.Engine.init(testing.allocator, .{ .max_instructions = 250 });
+        defer tight.deinit();
+        const res = tight.eval(
+            \\const big = [];
+            \\for (let i = 0; i < 100; i++) big.push(i);
+            \\let s = 0;
+            \\for (const x of big) s += x;
+        );
+        try testing.expectError(error.InstructionLimitExceeded, res);
+    }
+}
+
+fn trackAmOomWorkload(allocator: std.mem.Allocator) anyerror!void {
+    var eng = try js.Engine.init(allocator, .{});
+    defer eng.deinit();
+    _ = try eng.eval(
+        \\class Base {
+        \\  constructor(v) { this.v = v; }
+        \\  get val() { return this.v; }
+        \\  toJSON() { return { v: this.v }; }
+        \\}
+        \\class Sub extends Base {
+        \\  constructor(...a) { super(...a); }
+        \\  double() { return super.val * 2; }
+        \\}
+        \\const sub = new Sub(21);
+        \\const json = JSON.stringify(sub, ["v"], 2);
+        \\const parsed = JSON.parse(json, (k, v) => (k === "v" ? v + 1 : v));
+        \\let chars = 0;
+        \\for (const ch of "aé🚀") {
+        \\  let shadow = ch;
+        \\  chars += 1;
+        \\  if (chars === 2) continue;
+        \\}
+        \\let out = "";
+        \\Promise.any([Promise.reject("e1"), Promise.resolve(parsed.v + sub.double() + chars)])
+        \\  .then(x => { out = String(x) + ":" + String(sub instanceof Base); });
+    );
+    try eng.drainMicrotasks();
+    const res = try eng.eval("out");
+    try testing.expect(res == .string);
+    try testing.expectEqualStrings("67:true", res.string.bytes);
+}
+
+test "Track AM classes, Promise.any, JSON, and for..of FailingAllocator OOM sweep has zero leaks" {
+    try testing.checkAllAllocationFailures(testing.allocator, trackAmOomWorkload, .{});
+}

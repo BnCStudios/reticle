@@ -84,6 +84,12 @@ pub const Vm = struct {
     url_proto: *value.JsObject,
     url_search_params_proto: *value.JsObject,
     object_proto: *value.JsObject,
+    error_proto: *value.JsObject,
+    type_error_proto: *value.JsObject,
+    range_error_proto: *value.JsObject,
+    reference_error_proto: *value.JsObject,
+    syntax_error_proto: *value.JsObject,
+    aggregate_error_proto: *value.JsObject,
 
     pub fn init(backing: std.mem.Allocator, limits: Limits) Error!Vm {
         var heap = value.Heap.init(backing, limits.heap);
@@ -100,6 +106,12 @@ pub const Vm = struct {
         const regexp_proto = try heap.newObject(object_proto);
         const url_proto = try heap.newObject(object_proto);
         const url_search_params_proto = try heap.newObject(object_proto);
+        const error_proto = try heap.newObject(object_proto);
+        const type_error_proto = try heap.newObject(error_proto);
+        const range_error_proto = try heap.newObject(error_proto);
+        const reference_error_proto = try heap.newObject(error_proto);
+        const syntax_error_proto = try heap.newObject(error_proto);
+        const aggregate_error_proto = try heap.newObject(error_proto);
 
         var vm = Vm{
             .backing = backing,
@@ -116,6 +128,12 @@ pub const Vm = struct {
             .url_proto = url_proto,
             .url_search_params_proto = url_search_params_proto,
             .object_proto = object_proto,
+            .error_proto = error_proto,
+            .type_error_proto = type_error_proto,
+            .range_error_proto = range_error_proto,
+            .reference_error_proto = reference_error_proto,
+            .syntax_error_proto = syntax_error_proto,
+            .aggregate_error_proto = aggregate_error_proto,
         };
         heap_moved = true;
         errdefer vm.deinit();
@@ -236,6 +254,73 @@ pub const Vm = struct {
         return try self.heap.newString(formatted);
     }
 
+    fn errorProtoForName(self: *const Vm, name: []const u8) *value.JsObject {
+        if (std.mem.eql(u8, name, "TypeError")) return self.type_error_proto;
+        if (std.mem.eql(u8, name, "RangeError")) return self.range_error_proto;
+        if (std.mem.eql(u8, name, "ReferenceError")) return self.reference_error_proto;
+        if (std.mem.eql(u8, name, "SyntaxError")) return self.syntax_error_proto;
+        if (std.mem.eql(u8, name, "AggregateError")) return self.aggregate_error_proto;
+        return self.error_proto;
+    }
+
+    fn protoChainContains(start: ?*value.JsObject, target: *value.JsObject) bool {
+        var cur = start;
+        var depth: usize = 0;
+        while (cur) |p| : (depth += 1) {
+            if (depth >= 64) break;
+            if (p == target) return true;
+            cur = p.proto;
+        }
+        return false;
+    }
+
+    fn resolveSuperProp(self: *Vm, current_fn: ?*value.JsFunction, this_val: Value, name: []const u8) Error!Value {
+        const cf = current_fn orelse return .undefined;
+        const sc = cf.super_ctor orelse return .undefined;
+        const lookup_obj: ?*value.JsObject = if (cf.is_static_method) switch (sc) {
+            .function => |sf| sf.props,
+            .native_fn => |snf| snf.props,
+            else => null,
+        } else switch (sc) {
+            .function => |sf| sf.prototype,
+            .native_fn => |snf| blk: {
+                if (snf.props) |pr| {
+                    if (pr.get("prototype")) |pv| {
+                        if (pv == .object) break :blk pv.object;
+                    }
+                }
+                break :blk null;
+            },
+            else => null,
+        };
+        if (lookup_obj) |lo| {
+            if (lo.getProp(name)) |p| {
+                if (p.getter) |g| return try self.callValue(g, this_val, &.{});
+                if (p.setter != null) return .undefined;
+                return p.val;
+            }
+        }
+        return .undefined;
+    }
+
+    fn invokeSuperCtor(self: *Vm, current_fn: ?*value.JsFunction, this_val: Value, args: []const Value) Error!Value {
+        if (current_fn) |cf| {
+            if (cf.super_ctor) |sc| {
+                const res = try self.callValue(sc, this_val, args);
+                if (sc == .native_fn and res == .err and this_val == .object) {
+                    try this_val.object.set(self.heap.alloc(), "name", .{ .string = try self.heap.newString(res.err.name) });
+                    try this_val.object.set(self.heap.alloc(), "message", .{ .string = try self.heap.newString(res.err.message) });
+                    if (res.err.errors) |errs| {
+                        try this_val.object.set(self.heap.alloc(), "errors", .{ .array = errs });
+                    }
+                    return this_val;
+                }
+                return res;
+            }
+        }
+        return self.throwJsError("TypeError", "super() called outside derived class");
+    }
+
     pub fn getProperty(self: *Vm, obj: Value, key_val: Value) Error!Value {
         const key_str = try self.valueToString(key_val);
         const key = key_str.bytes;
@@ -243,7 +328,11 @@ pub const Vm = struct {
         switch (obj) {
             .undefined, .null_val => return self.throwJsError("TypeError", "Cannot read properties of null or undefined"),
             .object => |o| {
-                if (o.get(key)) |v| return v;
+                if (o.getProp(key)) |p| {
+                    if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                    if (p.setter != null) return .undefined;
+                    return p.val;
+                }
                 return .undefined;
             },
             .array => |arr| {
@@ -356,6 +445,15 @@ pub const Vm = struct {
             .err => |e| {
                 if (std.mem.eql(u8, key, "name")) return .{ .string = try self.heap.newString(e.name) };
                 if (std.mem.eql(u8, key, "message")) return .{ .string = try self.heap.newString(e.message) };
+                if (std.mem.eql(u8, key, "errors")) {
+                    if (e.errors) |arr| return .{ .array = arr };
+                    return .undefined;
+                }
+                if (self.errorProtoForName(e.name).getProp(key)) |p| {
+                    if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                    if (p.setter != null) return .undefined;
+                    return p.val;
+                }
                 return .undefined;
             },
             .function => |f| {
@@ -366,7 +464,11 @@ pub const Vm = struct {
                 if (std.mem.eql(u8, key, "name")) return .{ .string = try self.heap.newString(f.name) };
                 if (std.mem.eql(u8, key, "length")) return .{ .number = @floatFromInt(f.param_count) };
                 if (f.props) |pr| {
-                    if (pr.get(key)) |v| return v;
+                    if (pr.getProp(key)) |p| {
+                        if (p.getter) |g| return try self.callValue(g, obj, &.{});
+                        if (p.setter != null) return .undefined;
+                        return p.val;
+                    }
                 }
                 return .undefined;
             },
@@ -390,6 +492,13 @@ pub const Vm = struct {
 
         switch (obj) {
             .object => |o| {
+                if (o.getProp(key)) |p| {
+                    if (p.setter) |s| {
+                        _ = try self.callValue(s, obj, &.{val});
+                        return;
+                    }
+                    if (p.getter != null) return;
+                }
                 if (o.frozen) return;
                 try o.set(self.heap.alloc(), key, val);
             },
@@ -454,6 +563,15 @@ pub const Vm = struct {
                 if (std.mem.eql(u8, key, "prototype") and val == .object) {
                     f.prototype = val.object;
                     return;
+                }
+                if (f.props) |pr| {
+                    if (pr.getProp(key)) |p| {
+                        if (p.setter) |s| {
+                            _ = try self.callValue(s, obj, &.{val});
+                            return;
+                        }
+                        if (p.getter != null) return;
+                    }
                 }
                 if (f.props == null) f.props = try self.heap.newObject(self.object_proto);
                 try f.props.?.set(self.heap.alloc(), key, val);
@@ -972,28 +1090,52 @@ pub const Vm = struct {
                 }
                 if (inst.operand == 1) {
                     const super_val = try self.pop();
+                    if (super_val != .function and super_val != .native_fn and super_val != .null_val) {
+                        return self.throwJsError("TypeError", "Class extends value is not a constructor or null");
+                    }
                     ctor.super_ctor = super_val;
                     if (super_val == .function) {
                         ctor.prototype.?.proto = super_val.function.prototype orelse self.object_proto;
+                        if (super_val.function.props == null) {
+                            super_val.function.props = try self.heap.newObject(self.object_proto);
+                        }
+                        ctor.props = try self.heap.newObject(super_val.function.props);
+                    } else if (super_val == .native_fn) {
+                        if (super_val.native_fn.props) |sp| {
+                            if (sp.get("prototype")) |pv| {
+                                if (pv == .object) ctor.prototype.?.proto = pv.object;
+                            }
+                            ctor.props = try self.heap.newObject(sp);
+                        }
+                    } else if (super_val == .null_val) {
+                        ctor.prototype.?.proto = null;
                     }
                 }
                 try self.push(ctor_val);
             },
-            .set_method, .set_static_method => {
+            .set_method, .set_static_method, .set_getter, .set_setter, .set_static_getter, .set_static_setter => {
                 const name = chunk.consts[inst.operand].string;
                 const fn_val = try self.pop();
                 const ctor_val = try self.peek();
+                const is_static = (inst.op == .set_static_method or inst.op == .set_static_getter or inst.op == .set_static_setter);
                 if (ctor_val == .function) {
                     if (fn_val == .function) {
                         fn_val.function.super_ctor = ctor_val.function.super_ctor;
+                        fn_val.function.is_static_method = is_static;
                     }
-                    if (inst.op == .set_method) {
-                        try ctor_val.function.prototype.?.set(self.heap.alloc(), name, fn_val);
-                    } else {
+                    const target_obj: *value.JsObject = if (!is_static)
+                        ctor_val.function.prototype.?
+                    else blk: {
                         if (ctor_val.function.props == null) {
                             ctor_val.function.props = try self.heap.newObject(self.object_proto);
                         }
-                        try ctor_val.function.props.?.set(self.heap.alloc(), name, fn_val);
+                        break :blk ctor_val.function.props.?;
+                    };
+                    switch (inst.op) {
+                        .set_method, .set_static_method => try target_obj.set(self.heap.alloc(), name, fn_val),
+                        .set_getter, .set_static_getter => try target_obj.setGetter(self.heap.alloc(), name, fn_val),
+                        .set_setter, .set_static_setter => try target_obj.setSetter(self.heap.alloc(), name, fn_val),
+                        else => unreachable,
                     }
                 }
             },
@@ -1043,28 +1185,27 @@ pub const Vm = struct {
                 const args = try self.backing.dupe(Value, self.stack.items[args_start..]);
                 defer self.backing.free(args);
                 self.stack.items.len = args_start;
-                if (current_fn) |cf| {
-                    if (cf.super_ctor) |sc| {
-                        const res = try self.callValue(sc, this_val, args);
-                        try self.push(res);
-                        return null;
-                    }
-                }
-                return self.throwJsError("TypeError", "super() called outside derived class");
+                const res = try self.invokeSuperCtor(current_fn, this_val, args);
+                try self.push(res);
+            },
+            .call_super_spread => {
+                const args_arr = try self.pop();
+                const slice = if (args_arr == .array) args_arr.array.items.items else &[_]Value{};
+                const args = try self.backing.dupe(Value, slice);
+                defer self.backing.free(args);
+                const res = try self.invokeSuperCtor(current_fn, this_val, args);
+                try self.push(res);
             },
             .get_super_prop => {
                 const name = chunk.consts[inst.operand].string;
-                if (current_fn) |cf| {
-                    if (cf.super_ctor) |sc| {
-                        if (sc == .function) {
-                            if (sc.function.prototype) |sp| {
-                                try self.push(sp.get(name) orelse .undefined);
-                                return null;
-                            }
-                        }
-                    }
-                }
-                try self.push(.undefined);
+                const val = try self.resolveSuperProp(current_fn, this_val, name);
+                try self.push(val);
+            },
+            .get_super_prop_dyn => {
+                const key_val = try self.pop();
+                const key_str = try self.valueToString(key_val);
+                const val = try self.resolveSuperProp(current_fn, this_val, key_str.bytes);
+                try self.push(val);
             },
             .ret => {
                 return try self.pop();
@@ -1236,47 +1377,36 @@ pub const Vm = struct {
             .instanceof_op => {
                 const ctor = try self.pop();
                 const obj = try self.pop();
+                if (ctor != .function and ctor != .native_fn) {
+                    return self.throwJsError("TypeError", "Right-hand side of 'instanceof' is not callable");
+                }
+                const target_proto: ?*value.JsObject = switch (ctor) {
+                    .function => |f| f.prototype,
+                    .native_fn => |nf| blk: {
+                        if (nf.props) |pr| {
+                            if (pr.get("prototype")) |pv| {
+                                if (pv == .object) break :blk pv.object;
+                            }
+                        }
+                        break :blk null;
+                    },
+                    else => null,
+                };
                 var matches = false;
-                if (ctor == .native_fn) {
-                    if (ctor.native_fn.props) |pr| {
-                        if (pr.get("prototype")) |pv| {
-                            if (pv == .object) {
-                                matches = switch (obj) {
-                                    .regexp => pv.object == self.regexp_proto,
-                                    .url => pv.object == self.url_proto,
-                                    .url_search_params => pv.object == self.url_search_params_proto,
-                                    .array => pv.object == self.array_proto,
-                                    .map => pv.object == self.map_proto,
-                                    .set => pv.object == self.set_proto,
-                                    .promise => pv.object == self.promise_proto,
-                                    .object => |o| blk: {
-                                        var cur = o.proto;
-                                        var depth: usize = 0;
-                                        while (cur) |p| : (depth += 1) {
-                                            if (depth >= 64) break;
-                                            if (p == pv.object) break :blk true;
-                                            cur = p.proto;
-                                        }
-                                        break :blk false;
-                                    },
-                                    else => false,
-                                };
-                            }
-                        }
-                    }
-                } else if (obj == .object and ctor == .function) {
-                    if (ctor.function.prototype) |target_proto| {
-                        var cur = obj.object.proto;
-                        var depth: usize = 0;
-                        while (cur) |p| : (depth += 1) {
-                            if (depth >= 64) break;
-                            if (p == target_proto) {
-                                matches = true;
-                                break;
-                            }
-                            cur = p.proto;
-                        }
-                    }
+                if (target_proto) |tp| {
+                    const start_proto: ?*value.JsObject = switch (obj) {
+                        .object => |o| o.proto,
+                        .regexp => self.regexp_proto,
+                        .url => self.url_proto,
+                        .url_search_params => self.url_search_params_proto,
+                        .array => self.array_proto,
+                        .map => self.map_proto,
+                        .set => self.set_proto,
+                        .promise => self.promise_proto,
+                        .err => |e| self.errorProtoForName(e.name),
+                        else => null,
+                    };
+                    matches = protoChainContains(start_proto, tp);
                 }
                 try self.push(.{ .bool_val = matches });
             },
@@ -1308,13 +1438,23 @@ pub const Vm = struct {
                 const arr = try self.heap.newArray();
                 switch (iterable) {
                     .array => |a| {
-                        for (a.items.items) |it| try arr.items.append(self.heap.alloc(), it);
+                        for (a.items.items) |it| {
+                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                            self.instruction_count += 1;
+                            try arr.items.append(self.heap.alloc(), it);
+                        }
                     },
                     .set => |s| {
-                        for (s.items.items) |it| try arr.items.append(self.heap.alloc(), it);
+                        for (s.items.items) |it| {
+                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                            self.instruction_count += 1;
+                            try arr.items.append(self.heap.alloc(), it);
+                        }
                     },
                     .map => |m| {
                         for (m.entries.items) |e| {
+                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                            self.instruction_count += 1;
                             const pair = try self.heap.newArray();
                             try pair.items.append(self.heap.alloc(), e.key);
                             try pair.items.append(self.heap.alloc(), e.val);
@@ -1323,6 +1463,8 @@ pub const Vm = struct {
                     },
                     .url_search_params => |p| {
                         for (p.entries.items) |e| {
+                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                            self.instruction_count += 1;
                             const pair = try self.heap.newArray();
                             try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.key) });
                             try pair.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(e.val) });
@@ -1330,9 +1472,15 @@ pub const Vm = struct {
                         }
                     },
                     .string => |s| {
-                        for (0..s.bytes.len) |i| {
-                            const ch = try self.heap.newString(s.bytes[i .. i + 1]);
+                        var i: usize = 0;
+                        while (i < s.bytes.len) {
+                            if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
+                            self.instruction_count += 1;
+                            const seq_len: usize = std.unicode.utf8ByteSequenceLength(s.bytes[i]) catch 1;
+                            const step: usize = @min(seq_len, s.bytes.len - i);
+                            const ch = try self.heap.newString(s.bytes[i .. i + step]);
                             try arr.items.append(self.heap.alloc(), .{ .string = ch });
+                            i += step;
                         }
                     },
                     else => return self.throwJsError("TypeError", "Value is not iterable"),

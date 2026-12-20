@@ -49,12 +49,18 @@ pub const OpCode = enum(u8) {
     make_class, // operand = has_super (0 or 1); stack: [super?, ctor_fn] -> [ctor_fn]
     set_method, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
     set_static_method, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_getter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_setter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_static_getter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_static_setter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
     call, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
     call_method, // operand = arg count; stack: [this_val, callee, arg0..argN-1] -> [res]
     call_new, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
     call_spread, // stack: [this_val, callee, args_array] -> [res] (operand: 0=normal, 1=new)
     call_super, // operand = arg count; stack: [arg0..argN-1] -> [res]
+    call_super_spread, // stack: [args_array] -> [res]
     get_super_prop, // operand = const idx (name); stack: [] -> [val]
+    get_super_prop_dyn, // stack: [key] -> [val]
     ret,
 
     // Operators
@@ -148,12 +154,14 @@ const LoopCtx = struct {
     breaks: std.ArrayListUnmanaged(usize) = .empty,
     continues: std.ArrayListUnmanaged(usize) = .empty,
     is_switch: bool = false,
+    env_depth: usize = 0,
 };
 
 const ChunkBuilder = struct {
     code: std.ArrayListUnmanaged(Instruction) = .empty,
     consts: std.ArrayListUnmanaged(ConstVal) = .empty,
     loops: std.ArrayListUnmanaged(LoopCtx) = .empty,
+    env_depth: usize = 0,
 };
 
 pub fn compile(allocator: std.mem.Allocator, prog: *const parser.Program) Error!CompiledUnit {
@@ -370,8 +378,24 @@ const Compiler = struct {
         }
     }
 
+    fn emitPushEnv(self: *Compiler, cidx: u32) Error!void {
+        self.chunks.items[cidx].env_depth += 1;
+        try self.emit(cidx, .push_env, 0);
+    }
+
+    fn emitPopEnv(self: *Compiler, cidx: u32) Error!void {
+        if (self.chunks.items[cidx].env_depth > 0) {
+            self.chunks.items[cidx].env_depth -= 1;
+        }
+        try self.emit(cidx, .pop_env, 0);
+    }
+
     fn pushLoop(self: *Compiler, cidx: u32, is_switch: bool) Error!void {
-        try self.chunks.items[cidx].loops.append(self.alloc, .{ .is_switch = is_switch });
+        const depth = self.chunks.items[cidx].env_depth;
+        try self.chunks.items[cidx].loops.append(self.alloc, .{
+            .is_switch = is_switch,
+            .env_depth = depth,
+        });
     }
 
     fn popLoop(self: *Compiler, cidx: u32, break_target: u32, continue_target: u32) void {
@@ -391,9 +415,9 @@ const Compiler = struct {
                 try self.emit(cidx, .pop, 0);
             },
             .block => |stmts| {
-                try self.emit(cidx, .push_env, 0);
+                try self.emitPushEnv(cidx);
                 try self.compileStmts(cidx, stmts, false);
-                try self.emit(cidx, .pop_env, 0);
+                try self.emitPopEnv(cidx);
             },
             .var_decl => |vd| {
                 for (vd.decls) |d| {
@@ -440,7 +464,7 @@ const Compiler = struct {
                 self.popLoop(cidx, loop_end, cond_ip);
             },
             .for_stmt => |fs| {
-                try self.emit(cidx, .push_env, 0);
+                try self.emitPushEnv(cidx);
                 if (fs.init) |init_st| {
                     try self.compileStmt(cidx, init_st);
                 }
@@ -461,19 +485,19 @@ const Compiler = struct {
                 if (exit_jmp) |ej| self.patchJump(cidx, ej);
                 const loop_end = self.currentIp(cidx);
                 self.popLoop(cidx, loop_end, update_ip);
-                try self.emit(cidx, .pop_env, 0);
+                try self.emitPopEnv(cidx);
             },
             .for_of_stmt => |fo| {
-                try self.emit(cidx, .push_env, 0);
+                try self.emitPushEnv(cidx);
                 try self.compileExpr(cidx, fo.iter);
                 try self.emit(cidx, if (fo.is_in) .iter_keys else .iter_values, 0);
                 try self.pushLoop(cidx, false);
                 const loop_start = self.currentIp(cidx);
                 const done_jmp = try self.emitJump(cidx, .iter_next);
-                try self.emit(cidx, .push_env, 0);
+                try self.emitPushEnv(cidx);
                 try self.compilePatternBind(cidx, fo.pattern, fo.kind orelse .let_kind);
                 try self.compileStmt(cidx, fo.body);
-                try self.emit(cidx, .pop_env, 0);
+                try self.emitPopEnv(cidx);
                 try self.emit(cidx, .jump, loop_start);
                 self.patchJump(cidx, done_jmp);
                 const loop_end = self.currentIp(cidx);
@@ -481,7 +505,7 @@ const Compiler = struct {
                 // Pop iterator array and index.
                 try self.emit(cidx, .pop, 0);
                 try self.emit(cidx, .pop, 0);
-                try self.emit(cidx, .pop_env, 0);
+                try self.emitPopEnv(cidx);
             },
             .switch_stmt => |sw| {
                 try self.compileExpr(cidx, sw.discriminant);
@@ -524,8 +548,13 @@ const Compiler = struct {
             .break_stmt => {
                 const cb = &self.chunks.items[cidx];
                 if (cb.loops.items.len == 0) return error.CompileError;
+                const target_depth = cb.loops.items[cb.loops.items.len - 1].env_depth;
+                var pops = if (cb.env_depth > target_depth) cb.env_depth - target_depth else 0;
+                while (pops > 0) : (pops -= 1) {
+                    try self.emit(cidx, .pop_env, 0);
+                }
                 const pos = try self.emitJump(cidx, .jump);
-                try cb.loops.items[cb.loops.items.len - 1].breaks.append(self.alloc, pos);
+                try self.chunks.items[cidx].loops.items[self.chunks.items[cidx].loops.items.len - 1].breaks.append(self.alloc, pos);
             },
             .continue_stmt => {
                 const cb = &self.chunks.items[cidx];
@@ -533,8 +562,13 @@ const Compiler = struct {
                 while (i > 0) {
                     i -= 1;
                     if (!cb.loops.items[i].is_switch) {
+                        const target_depth = cb.loops.items[i].env_depth;
+                        var pops = if (cb.env_depth > target_depth) cb.env_depth - target_depth else 0;
+                        while (pops > 0) : (pops -= 1) {
+                            try self.emit(cidx, .pop_env, 0);
+                        }
                         const pos = try self.emitJump(cidx, .jump);
-                        try cb.loops.items[i].continues.append(self.alloc, pos);
+                        try self.chunks.items[cidx].loops.items[i].continues.append(self.alloc, pos);
                         return;
                     }
                 }
@@ -558,60 +592,60 @@ const Compiler = struct {
                     const outer_catch = try self.emitJump(cidx, .push_try);
                     if (ts.catch_block) |catch_stmts| {
                         const inner_catch = try self.emitJump(cidx, .push_try);
-                        try self.emit(cidx, .push_env, 0);
+                        try self.emitPushEnv(cidx);
                         try self.compileStmts(cidx, ts.block, false);
-                        try self.emit(cidx, .pop_env, 0);
+                        try self.emitPopEnv(cidx);
                         try self.emit(cidx, .pop_try, 0);
                         const skip_catch = try self.emitJump(cidx, .jump);
 
                         self.patchJump(cidx, inner_catch);
-                        try self.emit(cidx, .push_env, 0);
+                        try self.emitPushEnv(cidx);
                         if (ts.catch_param) |cp| {
                             try self.emit(cidx, .get_caught, 0);
                             const ni = try self.addStringConst(cidx, cp);
                             try self.emit(cidx, .define_let, ni);
                         }
                         try self.compileStmts(cidx, catch_stmts, false);
-                        try self.emit(cidx, .pop_env, 0);
+                        try self.emitPopEnv(cidx);
                         self.patchJump(cidx, skip_catch);
                     } else {
-                        try self.emit(cidx, .push_env, 0);
+                        try self.emitPushEnv(cidx);
                         try self.compileStmts(cidx, ts.block, false);
-                        try self.emit(cidx, .pop_env, 0);
+                        try self.emitPopEnv(cidx);
                     }
                     try self.emit(cidx, .pop_try, 0);
                     // Normal path finally.
-                    try self.emit(cidx, .push_env, 0);
+                    try self.emitPushEnv(cidx);
                     try self.compileStmts(cidx, fin_stmts, false);
-                    try self.emit(cidx, .pop_env, 0);
+                    try self.emitPopEnv(cidx);
                     const done_fin = try self.emitJump(cidx, .jump);
 
                     // Exception path finally + rethrow.
                     self.patchJump(cidx, outer_catch);
                     try self.emit(cidx, .get_caught, 0);
-                    try self.emit(cidx, .push_env, 0);
+                    try self.emitPushEnv(cidx);
                     try self.compileStmts(cidx, fin_stmts, false);
-                    try self.emit(cidx, .pop_env, 0);
+                    try self.emitPopEnv(cidx);
                     try self.emit(cidx, .throw_op, 0);
 
                     self.patchJump(cidx, done_fin);
                 } else {
                     const catch_jmp = try self.emitJump(cidx, .push_try);
-                    try self.emit(cidx, .push_env, 0);
+                    try self.emitPushEnv(cidx);
                     try self.compileStmts(cidx, ts.block, false);
-                    try self.emit(cidx, .pop_env, 0);
+                    try self.emitPopEnv(cidx);
                     try self.emit(cidx, .pop_try, 0);
                     const skip_catch = try self.emitJump(cidx, .jump);
 
                     self.patchJump(cidx, catch_jmp);
-                    try self.emit(cidx, .push_env, 0);
+                    try self.emitPushEnv(cidx);
                     if (ts.catch_param) |cp| {
                         try self.emit(cidx, .get_caught, 0);
                         const ni = try self.addStringConst(cidx, cp);
                         try self.emit(cidx, .define_let, ni);
                     }
                     try self.compileStmts(cidx, ts.catch_block.?, false);
-                    try self.emit(cidx, .pop_env, 0);
+                    try self.emitPopEnv(cidx);
                     self.patchJump(cidx, skip_catch);
                 }
             },
@@ -619,50 +653,65 @@ const Compiler = struct {
                 try self.compileFuncDecl(cidx, fd.name, fd.params, fd.body);
             },
             .class_decl => |cd| {
-                if (cd.super_expr) |se| {
-                    try self.compileExpr(cidx, se);
-                }
-                // Find explicit constructor or synthesize a default one.
-                var ctor_proto: ?FuncProto = null;
-                for (cd.methods) |m| {
-                    if (m.is_constructor) {
-                        ctor_proto = try self.compileFunctionBody(cd.name, m.params, m.body, false);
-                        break;
-                    }
-                }
-                if (ctor_proto == null) {
-                    const empty_chunk = try self.newChunk();
-                    if (cd.super_expr != null) {
-                        // Default derived constructor calls `super()`.
-                        try self.emit(empty_chunk, .call_super, 0);
-                        try self.emit(empty_chunk, .pop, 0);
-                    }
-                    try self.emit(empty_chunk, .push_undef, 0);
-                    try self.emit(empty_chunk, .ret, 0);
-                    ctor_proto = .{
-                        .name = try self.alloc.dupe(u8, cd.name),
-                        .chunk_index = empty_chunk,
-                        .param_count = 0,
-                        .has_rest = false,
-                        .is_arrow = false,
-                    };
-                }
-                const ctor_ci = try self.addConst(cidx, .{ .func_proto = ctor_proto.? });
-                try self.emit(cidx, .make_closure, ctor_ci);
-                try self.emit(cidx, .make_class, if (cd.super_expr != null) 1 else 0);
-
-                for (cd.methods) |m| {
-                    if (m.is_constructor) continue;
-                    const mp = try self.compileFunctionBody(m.name, m.params, m.body, false);
-                    const mpi = try self.addConst(cidx, .{ .func_proto = mp });
-                    try self.emit(cidx, .make_closure, mpi);
-                    const mni = try self.addStringConst(cidx, m.name);
-                    try self.emit(cidx, if (m.is_static) .set_static_method else .set_method, mni);
-                }
-
+                try self.compileClassDef(cidx, cd.name, cd.super_expr, cd.methods);
                 const cni = try self.addStringConst(cidx, cd.name);
                 try self.emit(cidx, .define_let, cni);
             },
+        }
+    }
+
+    fn compileClassDef(
+        self: *Compiler,
+        cidx: u32,
+        name: []const u8,
+        super_expr: ?*parser.Expr,
+        methods: []const parser.ClassMethod,
+    ) Error!void {
+        if (super_expr) |se| {
+            try self.compileExpr(cidx, se);
+        }
+        var ctor_proto: ?FuncProto = null;
+        for (methods) |m| {
+            if (m.is_constructor) {
+                ctor_proto = try self.compileFunctionBody(name, m.params, m.body, false);
+                break;
+            }
+        }
+        if (ctor_proto == null) {
+            const empty_chunk = try self.newChunk();
+            if (super_expr != null) {
+                // Default derived constructor forwards all arguments: `super(...args)`.
+                const args_sym = try self.addStringConst(empty_chunk, "__args");
+                try self.emit(empty_chunk, .get_var, args_sym);
+                try self.emit(empty_chunk, .call_super_spread, 0);
+                try self.emit(empty_chunk, .pop, 0);
+            }
+            try self.emit(empty_chunk, .push_undef, 0);
+            try self.emit(empty_chunk, .ret, 0);
+            ctor_proto = .{
+                .name = try self.alloc.dupe(u8, name),
+                .chunk_index = empty_chunk,
+                .param_count = 0,
+                .has_rest = false,
+                .is_arrow = false,
+            };
+        }
+        const ctor_ci = try self.addConst(cidx, .{ .func_proto = ctor_proto.? });
+        try self.emit(cidx, .make_closure, ctor_ci);
+        try self.emit(cidx, .make_class, if (super_expr != null) 1 else 0);
+
+        for (methods) |m| {
+            if (m.is_constructor) continue;
+            const mp = try self.compileFunctionBody(m.name, m.params, m.body, false);
+            const mpi = try self.addConst(cidx, .{ .func_proto = mp });
+            try self.emit(cidx, .make_closure, mpi);
+            const mni = try self.addStringConst(cidx, m.name);
+            const op: OpCode = switch (m.kind) {
+                .method => if (m.is_static) .set_static_method else .set_method,
+                .getter => if (m.is_static) .set_static_getter else .set_getter,
+                .setter => if (m.is_static) .set_static_setter else .set_setter,
+            };
+            try self.emit(cidx, op, mni);
         }
     }
 
@@ -868,9 +917,14 @@ const Compiler = struct {
                 self.patchJump(cidx, end_jmp);
             },
             .member => |m| {
-                if (m.object.* == .super_expr and m.property.* == .string) {
-                    const ni = try self.addStringConst(cidx, m.property.string);
-                    try self.emit(cidx, .get_super_prop, ni);
+                if (m.object.* == .super_expr) {
+                    if (!m.computed and m.property.* == .string) {
+                        const ni = try self.addStringConst(cidx, m.property.string);
+                        try self.emit(cidx, .get_super_prop, ni);
+                    } else {
+                        try self.compileExpr(cidx, m.property);
+                        try self.emit(cidx, .get_super_prop_dyn, 0);
+                    }
                     return;
                 }
                 try self.compileExpr(cidx, m.object);
@@ -890,13 +944,6 @@ const Compiler = struct {
                 }
             },
             .call => |c| {
-                // `super(args...)` call inside derived class constructor.
-                if (c.callee.* == .super_expr) {
-                    for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
-                    try self.emit(cidx, .call_super, @intCast(c.args.len));
-                    return;
-                }
-
                 var has_spread = false;
                 for (c.args) |arg| {
                     if (arg.is_spread) {
@@ -905,13 +952,40 @@ const Compiler = struct {
                     }
                 }
 
+                // `super(args...)` call inside derived class constructor.
+                if (c.callee.* == .super_expr) {
+                    if (has_spread) {
+                        try self.emit(cidx, .make_array, 0);
+                        for (c.args) |arg| {
+                            try self.compileExpr(cidx, arg.expr);
+                            try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
+                        }
+                        try self.emit(cidx, .call_super_spread, 0);
+                    } else {
+                        for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
+                        try self.emit(cidx, .call_super, @intCast(c.args.len));
+                    }
+                    return;
+                }
+
                 if (has_spread) {
                     if (!c.is_new and c.callee.* == .member) {
                         const m = c.callee.member;
-                        try self.compileExpr(cidx, m.object);
-                        try self.emit(cidx, .dup, 0);
-                        try self.compileExpr(cidx, m.property);
-                        try self.emit(cidx, .get_prop, 0);
+                        if (m.object.* == .super_expr) {
+                            try self.emit(cidx, .push_this, 0);
+                            if (!m.computed and m.property.* == .string) {
+                                const ni = try self.addStringConst(cidx, m.property.string);
+                                try self.emit(cidx, .get_super_prop, ni);
+                            } else {
+                                try self.compileExpr(cidx, m.property);
+                                try self.emit(cidx, .get_super_prop_dyn, 0);
+                            }
+                        } else {
+                            try self.compileExpr(cidx, m.object);
+                            try self.emit(cidx, .dup, 0);
+                            try self.compileExpr(cidx, m.property);
+                            try self.emit(cidx, .get_prop, 0);
+                        }
                     } else {
                         try self.emit(cidx, .push_undef, 0);
                         try self.compileExpr(cidx, c.callee);
@@ -941,10 +1015,15 @@ const Compiler = struct {
 
                 if (!c.is_new and c.callee.* == .member) {
                     const m = c.callee.member;
-                    if (m.object.* == .super_expr and m.property.* == .string) {
+                    if (m.object.* == .super_expr) {
                         try self.emit(cidx, .push_this, 0);
-                        const ni = try self.addStringConst(cidx, m.property.string);
-                        try self.emit(cidx, .get_super_prop, ni);
+                        if (!m.computed and m.property.* == .string) {
+                            const ni = try self.addStringConst(cidx, m.property.string);
+                            try self.emit(cidx, .get_super_prop, ni);
+                        } else {
+                            try self.compileExpr(cidx, m.property);
+                            try self.emit(cidx, .get_super_prop_dyn, 0);
+                        }
                     } else {
                         try self.compileExpr(cidx, m.object);
                         try self.emit(cidx, .dup, 0);
@@ -964,6 +1043,18 @@ const Compiler = struct {
                 const proto = try self.compileFunctionBody(fe.name orelse "", fe.params, fe.body, fe.is_arrow);
                 const ci = try self.addConst(cidx, .{ .func_proto = proto });
                 try self.emit(cidx, .make_closure, ci);
+            },
+            .class_expr => |ce| {
+                if (ce.name) |name| {
+                    try self.emitPushEnv(cidx);
+                    try self.compileClassDef(cidx, name, ce.super_expr, ce.methods);
+                    try self.emit(cidx, .dup, 0);
+                    const cni = try self.addStringConst(cidx, name);
+                    try self.emit(cidx, .define_const, cni);
+                    try self.emitPopEnv(cidx);
+                } else {
+                    try self.compileClassDef(cidx, "", ce.super_expr, ce.methods);
+                }
             },
             .sequence => |seq| {
                 for (seq, 0..) |e, i| {

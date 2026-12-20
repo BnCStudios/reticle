@@ -203,6 +203,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStatic(vm, promise_ctor, "all", promiseAll);
     try addFnStatic(vm, promise_ctor, "allSettled", promiseAllSettled);
     try addFnStatic(vm, promise_ctor, "race", promiseRace);
+    try addFnStatic(vm, promise_ctor, "any", promiseAny);
     try vm.setGlobal("Promise", .{ .native_fn = promise_ctor });
 
     // RegExp
@@ -242,12 +243,31 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, date_obj, "now", dateNow);
     try vm.setGlobal("Date", .{ .object = date_obj });
 
-    // Error constructors
-    try vm.defineHostFn("Error", null, errorCtor);
-    try vm.defineHostFn("TypeError", null, typeErrorCtor);
-    try vm.defineHostFn("RangeError", null, rangeErrorCtor);
-    try vm.defineHostFn("ReferenceError", null, referenceErrorCtor);
-    try vm.defineHostFn("SyntaxError", null, syntaxErrorCtor);
+    // Error constructors (with prototype chain for instanceof)
+    try addNative(vm, vm.error_proto, "toString", errorToString);
+    const error_ctor = try vm.heap.newNativeFn("Error", errorCtor, null);
+    try addFnStaticVal(vm, error_ctor, "prototype", .{ .object = vm.error_proto });
+    try vm.setGlobal("Error", .{ .native_fn = error_ctor });
+
+    const type_error_ctor = try vm.heap.newNativeFn("TypeError", typeErrorCtor, null);
+    try addFnStaticVal(vm, type_error_ctor, "prototype", .{ .object = vm.type_error_proto });
+    try vm.setGlobal("TypeError", .{ .native_fn = type_error_ctor });
+
+    const range_error_ctor = try vm.heap.newNativeFn("RangeError", rangeErrorCtor, null);
+    try addFnStaticVal(vm, range_error_ctor, "prototype", .{ .object = vm.range_error_proto });
+    try vm.setGlobal("RangeError", .{ .native_fn = range_error_ctor });
+
+    const ref_error_ctor = try vm.heap.newNativeFn("ReferenceError", referenceErrorCtor, null);
+    try addFnStaticVal(vm, ref_error_ctor, "prototype", .{ .object = vm.reference_error_proto });
+    try vm.setGlobal("ReferenceError", .{ .native_fn = ref_error_ctor });
+
+    const syntax_error_ctor = try vm.heap.newNativeFn("SyntaxError", syntaxErrorCtor, null);
+    try addFnStaticVal(vm, syntax_error_ctor, "prototype", .{ .object = vm.syntax_error_proto });
+    try vm.setGlobal("SyntaxError", .{ .native_fn = syntax_error_ctor });
+
+    const agg_error_ctor = try vm.heap.newNativeFn("AggregateError", aggregateErrorCtor, null);
+    try addFnStaticVal(vm, agg_error_ctor, "prototype", .{ .object = vm.aggregate_error_proto });
+    try vm.setGlobal("AggregateError", .{ .native_fn = agg_error_ctor });
 
     // console
     const console_obj = try vm.heap.newObject(vm.object_proto);
@@ -604,9 +624,15 @@ fn arrayFrom(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
             for (s.items.items) |it| try out.items.append(vm.heap.alloc(), it);
         },
         .string => |s| {
-            for (0..s.bytes.len) |i| {
-                const ch = try vm.heap.newString(s.bytes[i .. i + 1]);
+            var i: usize = 0;
+            while (i < s.bytes.len) {
+                if (vm.instruction_count >= vm.limits.max_instructions) return error.InstructionLimitExceeded;
+                vm.instruction_count += 1;
+                const seq_len: usize = std.unicode.utf8ByteSequenceLength(s.bytes[i]) catch 1;
+                const step: usize = @min(seq_len, s.bytes.len - i);
+                const ch = try vm.heap.newString(s.bytes[i .. i + step]);
                 try out.items.append(vm.heap.alloc(), .{ .string = ch });
+                i += step;
             }
         },
         .url_search_params => |p| {
@@ -2209,6 +2235,77 @@ fn promiseAll(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     return .{ .promise = out_p };
 }
 
+fn promiseAnyFulfillCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const st: *PromiseAllState = @ptrCast(@alignCast(ctx.?));
+    if (st.settled) return .undefined;
+    st.settled = true;
+    const val = if (args.len > 0) args[0] else .undefined;
+    try vm.settlePromise(st.out_p, true, val);
+    return .undefined;
+}
+
+fn promiseAnyRejectCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const slot: *PromiseAllSlot = @ptrCast(@alignCast(ctx.?));
+    const st = slot.state;
+    if (st.settled) return .undefined;
+    st.results.items.items[slot.index] = if (args.len > 0) args[0] else .undefined;
+    st.remaining -= 1;
+    if (st.remaining == 0) {
+        st.settled = true;
+        const agg = try vm.heap.newAggregateError(st.results, "All promises were rejected");
+        try vm.settlePromise(st.out_p, false, .{ .err = agg });
+    }
+    return .undefined;
+}
+
+fn promiseAny(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const out_p = try vm.heap.newPromise();
+    const iterable = if (args.len > 0) args[0] else .undefined;
+    const collected = (try collectIterableToArray(vm, iterable)) orelse {
+        const err_obj = try vm.heap.newError("TypeError", "Promise.any argument is not iterable");
+        try vm.settlePromise(out_p, false, .{ .err = err_obj });
+        return .{ .promise = out_p };
+    };
+    const items = collected.items.items;
+    if (items.len > vm.limits.max_collection_entries) {
+        const err_obj = try vm.heap.newError("RangeError", "Promise.any iterable exceeds collection limit");
+        try vm.settlePromise(out_p, false, .{ .err = err_obj });
+        return .{ .promise = out_p };
+    }
+    const errors_arr = try vm.heap.newArray();
+    if (items.len == 0) {
+        const agg = try vm.heap.newAggregateError(errors_arr, "All promises were rejected");
+        try vm.settlePromise(out_p, false, .{ .err = agg });
+        return .{ .promise = out_p };
+    }
+    try errors_arr.items.appendNTimes(vm.heap.alloc(), .undefined, items.len);
+
+    const st = try vm.heap.alloc().create(PromiseAllState);
+    st.* = .{
+        .out_p = out_p,
+        .results = errors_arr,
+        .remaining = items.len,
+        .settled = false,
+    };
+    const on_ful = try vm.heap.newNativeFn("anyFulfill", promiseAnyFulfillCb, @ptrCast(st));
+
+    for (items, 0..) |it, idx| {
+        const slot = try vm.heap.alloc().create(PromiseAllSlot);
+        slot.* = .{ .state = st, .index = idx };
+        const on_rej = try vm.heap.newNativeFn("anyReject", promiseAnyRejectCb, @ptrCast(slot));
+        const p = if (it == .promise) it.promise else blk: {
+            const wrapped = try vm.heap.newPromise();
+            try vm.settlePromise(wrapped, true, it);
+            break :blk wrapped;
+        };
+        _ = try attachReaction(vm, p, .{ .native_fn = on_ful }, .{ .native_fn = on_rej });
+    }
+    return .{ .promise = out_p };
+}
+
 fn promiseAllSettledFulfillCb(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const slot: *PromiseAllSlot = @ptrCast(@alignCast(ctx.?));
@@ -2387,6 +2484,27 @@ fn referenceErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []cons
 
 fn syntaxErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     return makeError(vmFromOpaque(vm_ptr), "SyntaxError", args);
+}
+
+fn aggregateErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const iterable = if (args.len > 0) args[0] else .undefined;
+    const errors_arr = (try collectIterableToArray(vm, iterable)) orelse {
+        return vm.throwJsError("TypeError", "AggregateError errors argument is not iterable");
+    };
+    if (errors_arr.items.items.len > vm.limits.max_collection_entries) {
+        return vm.throwJsError("RangeError", "AggregateError errors exceeds collection limit");
+    }
+    const msg: []const u8 = if (args.len > 1 and args[1] != .undefined)
+        (try vm.valueToString(args[1])).bytes
+    else
+        "";
+    return .{ .err = try vm.heap.newAggregateError(errors_arr, msg) };
+}
+
+fn errorToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    return .{ .string = try vm.valueToString(this_val) };
 }
 
 fn consoleLog(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

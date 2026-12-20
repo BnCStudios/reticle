@@ -63,12 +63,19 @@ pub const SwitchCase = struct {
     body: []*Stmt,
 };
 
+pub const ClassMethodKind = enum {
+    method,
+    getter,
+    setter,
+};
+
 pub const ClassMethod = struct {
     name: []const u8,
     params: []Param,
     body: []*Stmt,
     is_static: bool = false,
     is_constructor: bool = false,
+    kind: ClassMethodKind = .method,
 };
 
 pub const Stmt = union(enum) {
@@ -260,6 +267,11 @@ pub const Expr = union(enum) {
         params: []Param,
         body: []*Stmt,
         is_arrow: bool,
+    },
+    class_expr: struct {
+        name: ?[]const u8,
+        super_expr: ?*Expr,
+        methods: []ClassMethod,
     },
     sequence: []*Expr,
 };
@@ -714,18 +726,22 @@ const Parser = struct {
         });
     }
 
-    fn parseClassDecl(self: *Parser) Error!*Stmt {
-        _ = self.advance(); // class
-        const name_tok = try self.expect(.ident);
-        var super_expr: ?*Expr = null;
-        if (self.match(.kw_extends)) {
-            super_expr = try self.parseLeftHandSideExpr();
-        }
+    fn parseClassMethods(self: *Parser) Error![]ClassMethod {
         _ = try self.expect(.l_brace);
         var methods: std.ArrayListUnmanaged(ClassMethod) = .empty;
         while (self.peek().kind != .r_brace and self.peek().kind != .eof) {
             if (self.match(.semicolon)) continue;
             const is_static = self.match(.kw_static);
+            var kind: ClassMethodKind = .method;
+            if (self.peek().kind == .ident and self.peekAt(1).kind != .l_paren) {
+                if (std.mem.eql(u8, self.peek().lexeme, "get")) {
+                    _ = self.advance();
+                    kind = .getter;
+                } else if (std.mem.eql(u8, self.peek().lexeme, "set")) {
+                    _ = self.advance();
+                    kind = .setter;
+                }
+            }
             const mname = try self.parsePropNameIdent();
             const params = try self.parseParamList();
             const body = try self.parseBlockStmts();
@@ -734,15 +750,27 @@ const Parser = struct {
                 .params = params,
                 .body = body,
                 .is_static = is_static,
-                .is_constructor = !is_static and std.mem.eql(u8, mname, "constructor"),
+                .is_constructor = !is_static and kind == .method and std.mem.eql(u8, mname, "constructor"),
+                .kind = kind,
             });
         }
         _ = try self.expect(.r_brace);
+        return try methods.toOwnedSlice(self.alloc);
+    }
+
+    fn parseClassDecl(self: *Parser) Error!*Stmt {
+        _ = self.advance(); // class
+        const name_tok = try self.expect(.ident);
+        var super_expr: ?*Expr = null;
+        if (self.match(.kw_extends)) {
+            super_expr = try self.parseLeftHandSideExpr();
+        }
+        const methods = try self.parseClassMethods();
         return try self.newStmt(.{
             .class_decl = .{
                 .name = name_tok.lexeme,
                 .super_expr = super_expr,
-                .methods = try methods.toOwnedSlice(self.alloc),
+                .methods = methods,
             },
         });
     }
@@ -1134,6 +1162,25 @@ const Parser = struct {
                 const body = try self.parseBlockStmts();
                 break :blk try self.newExpr(.{
                     .func_expr = .{ .name = fname, .params = params, .body = body, .is_arrow = false },
+                });
+            },
+            .kw_class => blk: {
+                _ = self.advance();
+                var cname: ?[]const u8 = null;
+                if (self.peek().kind == .ident) {
+                    cname = self.advance().lexeme;
+                }
+                var super_expr: ?*Expr = null;
+                if (self.match(.kw_extends)) {
+                    super_expr = try self.parseLeftHandSideExpr();
+                }
+                const methods = try self.parseClassMethods();
+                break :blk try self.newExpr(.{
+                    .class_expr = .{
+                        .name = cname,
+                        .super_expr = super_expr,
+                        .methods = methods,
+                    },
                 });
             },
             else => error.InvalidSyntax,

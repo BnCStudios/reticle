@@ -177,7 +177,13 @@ pub const JsString = struct {
 
 pub const Property = struct {
     key: []const u8,
-    val: Value,
+    val: Value = .undefined,
+    getter: ?Value = null,
+    setter: ?Value = null,
+
+    pub fn isAccessor(self: Property) bool {
+        return self.getter != null or self.setter != null;
+    }
 };
 
 pub const JsObject = struct {
@@ -185,21 +191,31 @@ pub const JsObject = struct {
     proto: ?*JsObject = null,
     frozen: bool = false,
 
-    pub fn getOwn(self: *const JsObject, key: []const u8) ?Value {
+    pub fn getOwnProp(self: *const JsObject, key: []const u8) ?Property {
         for (self.props.items) |p| {
-            if (std.mem.eql(u8, p.key, key)) return p.val;
+            if (std.mem.eql(u8, p.key, key)) return p;
         }
         return null;
     }
 
-    pub fn get(self: *const JsObject, key: []const u8) ?Value {
+    pub fn getProp(self: *const JsObject, key: []const u8) ?Property {
         var cur: ?*const JsObject = self;
         var depth: usize = 0;
         while (cur) |obj| : (depth += 1) {
             if (depth >= 64) break;
-            if (obj.getOwn(key)) |v| return v;
+            if (obj.getOwnProp(key)) |p| return p;
             cur = obj.proto;
         }
+        return null;
+    }
+
+    pub fn getOwn(self: *const JsObject, key: []const u8) ?Value {
+        if (self.getOwnProp(key)) |p| return p.val;
+        return null;
+    }
+
+    pub fn get(self: *const JsObject, key: []const u8) ?Value {
+        if (self.getProp(key)) |p| return p.val;
         return null;
     }
 
@@ -208,11 +224,39 @@ pub const JsObject = struct {
         for (self.props.items) |*p| {
             if (std.mem.eql(u8, p.key, key)) {
                 p.val = val;
+                p.getter = null;
+                p.setter = null;
                 return;
             }
         }
         const k = try alloc.dupe(u8, key);
         try self.props.append(alloc, .{ .key = k, .val = val });
+    }
+
+    pub fn setGetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, getter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                p.getter = getter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        const k = try alloc.dupe(u8, key);
+        try self.props.append(alloc, .{ .key = k, .val = .undefined, .getter = getter_fn });
+    }
+
+    pub fn setSetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, setter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                p.setter = setter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        const k = try alloc.dupe(u8, key);
+        try self.props.append(alloc, .{ .key = k, .val = .undefined, .setter = setter_fn });
     }
 
     pub fn delete(self: *JsObject, key: []const u8) bool {
@@ -243,6 +287,7 @@ pub const JsFunction = struct {
     prototype: ?*JsObject = null,
     props: ?*JsObject = null,
     super_ctor: ?Value = null,
+    is_static_method: bool = false,
 };
 
 pub const NativeFnPtr = *const fn (
@@ -462,6 +507,7 @@ pub const JsUrl = struct {
 pub const JsError = struct {
     name: []const u8,
     message: []const u8,
+    errors: ?*JsArray = null,
 };
 
 pub const Binding = struct {
@@ -649,6 +695,12 @@ pub const Heap = struct {
             .name = try self.alloc().dupe(u8, name),
             .message = try self.alloc().dupe(u8, message),
         };
+        return e;
+    }
+
+    pub fn newAggregateError(self: *Heap, errors_arr: *JsArray, message: []const u8) HeapError!*JsError {
+        const e = try self.newError("AggregateError", message);
+        e.errors = errors_arr;
         return e;
     }
 
