@@ -58,6 +58,24 @@ pub const Framebuffer = struct {
         }
     }
 
+    pub fn clearRect(self: *Framebuffer, rect: IntClip, color: layout_v2.Color) void {
+        const clamped = rect.intersect(IntClip.full(self.width, self.height));
+        if (clamped.isEmpty()) return;
+        const w: usize = @intCast(self.width);
+        var y = clamped.y0;
+        while (y < clamped.y1) : (y += 1) {
+            const row_base = @as(usize, @intCast(y)) * w;
+            var x = clamped.x0;
+            while (x < clamped.x1) : (x += 1) {
+                const off = (row_base + @as(usize, @intCast(x))) * 4;
+                self.pixels[off] = color.r;
+                self.pixels[off + 1] = color.g;
+                self.pixels[off + 2] = color.b;
+                self.pixels[off + 3] = color.a;
+            }
+        }
+    }
+
     pub fn getPixel(self: *const Framebuffer, x: u32, y: u32) layout_v2.Color {
         if (x >= self.width or y >= self.height) return layout_v2.Color.transparent;
         const off = (@as(usize, y) * @as(usize, self.width) + @as(usize, x)) * 4;
@@ -356,7 +374,7 @@ const TransformEntry = struct {
     aa_scale: f32 = 1.0,
 };
 
-const IntClip = struct {
+pub const IntClip = struct {
     x0: i32,
     y0: i32,
     x1: i32,
@@ -471,11 +489,31 @@ pub fn rasterize(
     fb: *Framebuffer,
     clear_color: layout_v2.Color,
 ) RasterError!void {
-    fb.clear(clear_color);
+    return rasterizeClipped(page, fb, clear_color, null);
+}
+
+/// Rasterizes `page` into `fb`, restricted to `dirty_clip` when non-null.
+/// Only pixels inside `dirty_clip` are cleared and repainted; output inside
+/// `dirty_clip` is bit-exact with a full `rasterize` pass.
+pub fn rasterizeClipped(
+    page: *const pipeline.PageContext,
+    fb: *Framebuffer,
+    clear_color: layout_v2.Color,
+    dirty_clip: ?IntClip,
+) RasterError!void {
+    const full_clip = IntClip.full(fb.width, fb.height);
+    const root_clip = if (dirty_clip) |dc| dc.intersect(full_clip) else full_clip;
+    if (root_clip.isEmpty()) return;
+
+    if (dirty_clip != null) {
+        fb.clearRect(root_clip, clear_color);
+    } else {
+        fb.clear(clear_color);
+    }
 
     var clip_stack: [max_clip_depth]ClipEntry = undefined;
     var clip_len: usize = 1;
-    clip_stack[0] = .{ .bounds = IntClip.full(fb.width, fb.height), .rounded = null, .local_clip = null };
+    clip_stack[0] = .{ .bounds = root_clip, .rounded = null, .local_clip = null };
     var complex_clip_count: usize = 0;
 
     var xform_stack: [max_transform_depth]TransformEntry = undefined;
@@ -738,6 +776,46 @@ pub fn rasterize(
                         drawStrokeRect(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state);
                     } else {
                         drawStrokeRectTransformed(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state, cur_xf);
+                    }
+                }
+            },
+            .stroke_outline => {
+                if (!skip and !clip.isEmpty() and cur_opacity > 0 and cur_xf.inv != null) {
+                    const extra = page.nodeExtra(cmd.node_id);
+                    const ol: effects.OutlineSpec = if (extra) |ex| ex.outline else .{
+                        .width = cmd.stroke_width,
+                        .style = .solid,
+                        .color = cmd.color,
+                        .offset = 0.0,
+                    };
+                    if (ol.isVisible()) {
+                        const w = ol.width;
+                        const expand = ol.offset + w;
+                        const outer_w = cmd.rect.w + 2.0 * expand;
+                        const outer_h = cmd.rect.h + 2.0 * expand;
+                        if (outer_w > 0.0 and outer_h > 0.0) {
+                            const outer_rect: layout_v2.Rect = .{
+                                .x = cmd.rect.x - expand,
+                                .y = cmd.rect.y - expand,
+                                .w = outer_w,
+                                .h = outer_h,
+                            };
+                            const base_radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
+                            const outer_radii = base_radii.adjustForSpread(expand, outer_w, outer_h);
+                            const widths: effects.BorderWidths = .{ .top = w, .right = w, .bottom = w, .left = w };
+                            const styles: effects.BorderEdgeStyles = .{
+                                .top = ol.style,
+                                .right = ol.style,
+                                .bottom = ol.style,
+                                .left = ol.style,
+                            };
+                            const colors: effects.BorderColors = .{};
+                            if (cur_xf.is_identity) {
+                                drawStrokeRect(target, outer_rect, widths, styles, colors, cmd.color, outer_radii, cur_opacity, clip_state);
+                            } else {
+                                drawStrokeRectTransformed(target, outer_rect, widths, styles, colors, cmd.color, outer_radii, cur_opacity, clip_state, cur_xf);
+                            }
+                        }
                     }
                 }
             },

@@ -1,0 +1,808 @@
+const std = @import("std");
+const layout_v2 = @import("layout_v2");
+const gradient = @import("gradient.zig");
+const effects = @import("effects.zig");
+const transform = @import("transform.zig");
+const compositing = @import("compositing.zig");
+const stacking = @import("stacking.zig");
+const pipeline = @import("pipeline.zig");
+const raster = @import("raster.zig");
+
+pub const max_dirty_rects: usize = 16;
+
+/// Integer pixel-aligned dirty rectangle `[x0, x1) x [y0, y1)`.
+pub const DirtyRect = struct {
+    x0: i32 = 0,
+    y0: i32 = 0,
+    x1: i32 = 0,
+    y1: i32 = 0,
+
+    pub const empty: DirtyRect = .{};
+
+    pub fn full(w: u32, h: u32) DirtyRect {
+        return .{ .x0 = 0, .y0 = 0, .x1 = @intCast(w), .y1 = @intCast(h) };
+    }
+
+    pub fn isEmpty(self: DirtyRect) bool {
+        return self.x0 >= self.x1 or self.y0 >= self.y1;
+    }
+
+    pub fn width(self: DirtyRect) u32 {
+        if (self.isEmpty()) return 0;
+        return @intCast(self.x1 - self.x0);
+    }
+
+    pub fn height(self: DirtyRect) u32 {
+        if (self.isEmpty()) return 0;
+        return @intCast(self.y1 - self.y0);
+    }
+
+    pub fn area(self: DirtyRect) u64 {
+        return @as(u64, self.width()) * @as(u64, self.height());
+    }
+
+    pub fn eql(a: DirtyRect, b: DirtyRect) bool {
+        if (a.isEmpty() and b.isEmpty()) return true;
+        return a.x0 == b.x0 and a.y0 == b.y0 and a.x1 == b.x1 and a.y1 == b.y1;
+    }
+
+    pub fn fromRect(r: layout_v2.Rect) DirtyRect {
+        if (!std.math.isFinite(r.x) or !std.math.isFinite(r.y) or
+            !std.math.isFinite(r.w) or !std.math.isFinite(r.h) or
+            r.w <= 0.0 or r.h <= 0.0)
+        {
+            return empty;
+        }
+        const fx0 = std.math.clamp(@floor(r.x), -1_000_000.0, 1_000_000.0);
+        const fy0 = std.math.clamp(@floor(r.y), -1_000_000.0, 1_000_000.0);
+        const fx1 = std.math.clamp(@ceil(r.x + r.w), -1_000_000.0, 1_000_000.0);
+        const fy1 = std.math.clamp(@ceil(r.y + r.h), -1_000_000.0, 1_000_000.0);
+        return .{
+            .x0 = @intFromFloat(fx0),
+            .y0 = @intFromFloat(fy0),
+            .x1 = @intFromFloat(fx1),
+            .y1 = @intFromFloat(fy1),
+        };
+    }
+
+    pub fn expand(self: DirtyRect, pad: i32) DirtyRect {
+        if (self.isEmpty()) return empty;
+        const p = @max(0, pad);
+        return .{
+            .x0 = self.x0 -| p,
+            .y0 = self.y0 -| p,
+            .x1 = self.x1 +| p,
+            .y1 = self.y1 +| p,
+        };
+    }
+
+    pub fn intersect(a: DirtyRect, b: DirtyRect) DirtyRect {
+        const res: DirtyRect = .{
+            .x0 = @max(a.x0, b.x0),
+            .y0 = @max(a.y0, b.y0),
+            .x1 = @min(a.x1, b.x1),
+            .y1 = @min(a.y1, b.y1),
+        };
+        return if (res.isEmpty()) empty else res;
+    }
+
+    pub fn unite(a: DirtyRect, b: DirtyRect) DirtyRect {
+        if (a.isEmpty()) return b;
+        if (b.isEmpty()) return a;
+        return .{
+            .x0 = @min(a.x0, b.x0),
+            .y0 = @min(a.y0, b.y0),
+            .x1 = @max(a.x1, b.x1),
+            .y1 = @max(a.y1, b.y1),
+        };
+    }
+
+    pub fn intersectsOrTouches(a: DirtyRect, b: DirtyRect) bool {
+        if (a.isEmpty() or b.isEmpty()) return false;
+        return a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1;
+    }
+
+    pub fn toIntClip(self: DirtyRect) raster.IntClip {
+        return .{ .x0 = self.x0, .y0 = self.y0, .x1 = self.x1, .y1 = self.y1 };
+    }
+};
+
+/// Bounded, deterministic set of non-overlapping dirty rectangles.
+pub const DirtyRegion = struct {
+    rects: [max_dirty_rects]DirtyRect = @splat(DirtyRect.empty),
+    len: usize = 0,
+    full_repaint: bool = false,
+
+    pub fn isEmpty(self: *const DirtyRegion) bool {
+        return !self.full_repaint and self.len == 0;
+    }
+
+    pub fn slice(self: *const DirtyRegion) []const DirtyRect {
+        return self.rects[0..self.len];
+    }
+
+    pub fn boundingRect(self: *const DirtyRegion) DirtyRect {
+        var acc = DirtyRect.empty;
+        for (self.rects[0..self.len]) |r| {
+            acc = acc.unite(r);
+        }
+        return acc;
+    }
+
+    pub fn totalArea(self: *const DirtyRegion) u64 {
+        var sum: u64 = 0;
+        for (self.rects[0..self.len]) |r| {
+            sum += r.area();
+        }
+        return sum;
+    }
+
+    /// Adds a dirty rectangle clamped to `viewport`, merging any overlapping or
+    /// adjacent rectangles so the resulting set stays pairwise disjoint and bounded.
+    pub fn addRect(self: *DirtyRegion, raw: DirtyRect, viewport: DirtyRect) void {
+        if (self.full_repaint) return;
+        var cur = raw.intersect(viewport);
+        if (cur.isEmpty()) return;
+
+        // Iteratively merge any existing rect that overlaps or touches `cur`.
+        var merged = true;
+        while (merged) {
+            merged = false;
+            var i: usize = 0;
+            while (i < self.len) {
+                if (self.rects[i].intersectsOrTouches(cur)) {
+                    cur = cur.unite(self.rects[i]);
+                    // Remove entry i by shifting left to preserve deterministic order.
+                    var j = i;
+                    while (j + 1 < self.len) : (j += 1) {
+                        self.rects[j] = self.rects[j + 1];
+                    }
+                    self.len -= 1;
+                    merged = true;
+                } else {
+                    i += 1;
+                }
+            }
+        }
+
+        if (self.len < max_dirty_rects) {
+            self.rects[self.len] = cur;
+            self.len += 1;
+            return;
+        }
+
+        // Capacity reached: merge `cur` with the existing rect that minimizes union area increase.
+        var best_idx: usize = 0;
+        var best_cost: u64 = std.math.maxInt(u64);
+        for (self.rects[0..self.len], 0..) |existing, idx| {
+            const u_area = existing.unite(cur).area();
+            const cost = u_area -| (existing.area() + cur.area());
+            if (cost < best_cost) {
+                best_cost = cost;
+                best_idx = idx;
+            }
+        }
+        const combined = self.rects[best_idx].unite(cur);
+        // Remove best_idx and re-insert via recursive merge (bounded because len decreased).
+        var j = best_idx;
+        while (j + 1 < self.len) : (j += 1) {
+            self.rects[j] = self.rects[j + 1];
+        }
+        self.len -= 1;
+        self.addRect(combined, viewport);
+    }
+};
+
+/// Result of deterministic display-list diffing between two `PageContext` frames.
+pub const DisplayListDiff = struct {
+    dirty: DirtyRegion = .{},
+    changed_commands: usize = 0,
+    added_commands: usize = 0,
+    removed_commands: usize = 0,
+    unchanged_commands: usize = 0,
+
+    pub fn hasChanges(self: *const DisplayListDiff) bool {
+        return !self.dirty.isEmpty() or self.changed_commands > 0 or
+            self.added_commands > 0 or self.removed_commands > 0;
+    }
+};
+
+const PaintFingerprint = struct {
+    hash: u64,
+    bounds: DirtyRect,
+};
+
+const DiffLayerEntry = struct {
+    opacity: f32 = 1.0,
+    blend_mode: compositing.MixBlendMode = .normal,
+    filter_hash: u64 = 0,
+    filter_pad: i32 = 0,
+    isolate: bool = false,
+};
+
+const DiffClipEntry = struct {
+    bounds: DirtyRect,
+    hash: u64,
+};
+
+/// Computes a deterministic display-list diff and dirty-rect invalidation region
+/// between `prev` and `next` for a viewport of `(viewport_w, viewport_h)`.
+pub fn diffDisplayLists(
+    allocator: std.mem.Allocator,
+    prev: *const pipeline.PageContext,
+    next: *const pipeline.PageContext,
+    viewport_w: u32,
+    viewport_h: u32,
+) std.mem.Allocator.Error!DisplayListDiff {
+    const viewport = DirtyRect.full(viewport_w, viewport_h);
+    var result: DisplayListDiff = .{};
+    if (viewport.isEmpty()) return result;
+
+    var prev_fps = try buildFingerprints(allocator, prev, viewport);
+    defer prev_fps.deinit(allocator);
+    var next_fps = try buildFingerprints(allocator, next, viewport);
+    defer next_fps.deinit(allocator);
+
+    const a = prev_fps.items;
+    const b = next_fps.items;
+
+    // 1. Strip matching prefix.
+    var prefix: usize = 0;
+    while (prefix < a.len and prefix < b.len and
+        a[prefix].hash == b[prefix].hash and
+        a[prefix].bounds.eql(b[prefix].bounds))
+    {
+        prefix += 1;
+    }
+
+    // 2. Strip matching suffix.
+    var suffix: usize = 0;
+    while (suffix < (a.len - prefix) and suffix < (b.len - prefix)) {
+        const ai = a.len - 1 - suffix;
+        const bi = b.len - 1 - suffix;
+        if (a[ai].hash == b[bi].hash and a[ai].bounds.eql(b[bi].bounds)) {
+            suffix += 1;
+        } else {
+            break;
+        }
+    }
+
+    result.unchanged_commands = prefix + suffix;
+
+    const a_mid = a[prefix .. a.len - suffix];
+    const b_mid = b[prefix .. b.len - suffix];
+
+    if (a_mid.len == 0 and b_mid.len == 0) {
+        return result;
+    }
+
+    // 3. If both middle slices have equal length, compare element-by-element so
+    //    unchanged commands between two in-place mutated nodes stay clean.
+    if (a_mid.len == b_mid.len) {
+        for (a_mid, b_mid) |pa, pb| {
+            if (pa.hash == pb.hash and pa.bounds.eql(pb.bounds)) {
+                result.unchanged_commands += 1;
+            } else {
+                result.changed_commands += 1;
+                result.dirty.addRect(pa.bounds, viewport);
+                result.dirty.addRect(pb.bounds, viewport);
+            }
+        }
+    } else {
+        const common = @min(a_mid.len, b_mid.len);
+        result.changed_commands = common;
+        if (b_mid.len > a_mid.len) {
+            result.added_commands = b_mid.len - a_mid.len;
+        } else {
+            result.removed_commands = a_mid.len - b_mid.len;
+        }
+        for (a_mid) |pa| {
+            result.dirty.addRect(pa.bounds, viewport);
+        }
+        for (b_mid) |pb| {
+            result.dirty.addRect(pb.bounds, viewport);
+        }
+    }
+
+    // If dirty area covers >= 85% of viewport, coalesce to full repaint.
+    const vp_area = viewport.area();
+    if (vp_area > 0 and result.dirty.totalArea() * 100 >= vp_area * 85) {
+        result.dirty.full_repaint = true;
+    }
+
+    return result;
+}
+
+/// Incrementally repaints only the invalidated rectangles in `dirty` into `fb`.
+/// Guarantees bit-exact pixel parity with a full `raster.rasterize` pass.
+pub fn rasterizeDirty(
+    page: *const pipeline.PageContext,
+    fb: *raster.Framebuffer,
+    clear_color: layout_v2.Color,
+    dirty: *const DirtyRegion,
+) raster.RasterError!void {
+    if (dirty.isEmpty()) return;
+    if (dirty.full_repaint) {
+        return raster.rasterize(page, fb, clear_color);
+    }
+    for (dirty.slice()) |r| {
+        if (r.isEmpty()) continue;
+        try raster.rasterizeClipped(page, fb, clear_color, r.toIntClip());
+    }
+}
+
+fn buildFingerprints(
+    allocator: std.mem.Allocator,
+    page: *const pipeline.PageContext,
+    viewport: DirtyRect,
+) std.mem.Allocator.Error!std.ArrayList(PaintFingerprint) {
+    var out: std.ArrayList(PaintFingerprint) = .empty;
+    errdefer out.deinit(allocator);
+
+    var xform_stack: [raster.max_transform_depth]transform.Affine2D = undefined;
+    var xform_len: usize = 1;
+    xform_stack[0] = transform.Affine2D.identity;
+
+    var clip_stack: [raster.max_clip_depth]DiffClipEntry = undefined;
+    var clip_len: usize = 1;
+    clip_stack[0] = .{ .bounds = viewport, .hash = 0 };
+
+    var layer_stack: [raster.max_opacity_depth]DiffLayerEntry = undefined;
+    var layer_len: usize = 1;
+    layer_stack[0] = .{};
+
+    for (page.render_list.commands.items) |cmd| {
+        const cur_xf = xform_stack[xform_len - 1];
+        const cur_clip = clip_stack[clip_len - 1];
+        const cur_layer = layer_stack[layer_len - 1];
+
+        switch (cmd.kind) {
+            .push_transform => {
+                if (xform_len < xform_stack.len) {
+                    xform_stack[xform_len] = cur_xf.multiply(cmd.matrix);
+                    xform_len += 1;
+                }
+            },
+            .pop_transform => {
+                if (xform_len > 1) xform_len -= 1;
+            },
+            .push_clip => {
+                if (clip_len < clip_stack.len) {
+                    const aabb = if (cur_xf.isIdentity())
+                        cmd.rect
+                    else
+                        cur_xf.transformRectBounds(cmd.rect);
+                    const next_bounds = cur_clip.bounds.intersect(DirtyRect.fromRect(aabb));
+                    var h = cur_clip.hash;
+                    hashRect(&h, cmd.rect);
+                    hashAffine(&h, cur_xf);
+                    if (page.nodeExtra(cmd.node_id)) |ex| {
+                        hashCornerRadii(&h, ex.corner_radii);
+                    }
+                    clip_stack[clip_len] = .{ .bounds = next_bounds, .hash = h };
+                    clip_len += 1;
+                }
+            },
+            .pop_clip => {
+                if (clip_len > 1) clip_len -= 1;
+            },
+            .push_layer => {
+                if (layer_len < layer_stack.len) {
+                    var fh = cur_layer.filter_hash;
+                    hashFilters(&fh, cmd.filters);
+                    layer_stack[layer_len] = .{
+                        .opacity = cur_layer.opacity * std.math.clamp(cmd.opacity, 0.0, 1.0),
+                        .blend_mode = cmd.blend_mode,
+                        .filter_hash = fh,
+                        .filter_pad = cur_layer.filter_pad +| cmd.filters.extraPadPx(),
+                        .isolate = cur_layer.isolate or cmd.isolate,
+                    };
+                    layer_len += 1;
+                }
+            },
+            .pop_layer => {
+                if (layer_len > 1) layer_len -= 1;
+            },
+            .fill_rect, .rounded_rect, .stroke_rect, .stroke_outline, .draw_text, .draw_image => {
+                if (cur_layer.opacity <= 0.0 or cur_clip.bounds.isEmpty()) continue;
+
+                const extra = page.nodeExtra(cmd.node_id);
+                var bounds = computeCommandBounds(page, cmd, extra, cur_xf);
+                // Expand conservatively by 2px for AA fringe + any active layer filter pad.
+                bounds = bounds.expand(2 +| cur_layer.filter_pad).intersect(cur_clip.bounds);
+                if (bounds.isEmpty()) continue;
+
+                var h: u64 = fnv_offset;
+                hashU8(&h, @backingInt(cmd.kind));
+                hashRect(&h, cmd.rect);
+                hashColor(&h, cmd.color);
+                hashF32(&h, cmd.radius);
+                hashF32(&h, cmd.stroke_width);
+                hashF32(&h, cmd.font_size);
+                hashF32(&h, cmd.baseline);
+                hashBytes(&h, cmd.text);
+                if (cmd.ellipsis_max_x) |ex| {
+                    hashU8(&h, 1);
+                    hashF32(&h, ex);
+                } else {
+                    hashU8(&h, 0);
+                }
+                hashAffine(&h, cur_xf);
+                hashU64(&h, cur_clip.hash);
+                hashF32(&h, cur_layer.opacity);
+                hashU8(&h, @backingInt(cur_layer.blend_mode));
+                hashU64(&h, cur_layer.filter_hash);
+                hashU8(&h, if (cur_layer.isolate) 1 else 0);
+
+                if (cmd.kind == .draw_image and cmd.image_id > 0) {
+                    if (page.findImage(cmd.image_id)) |img| {
+                        hashImage(&h, img);
+                    }
+                }
+                if (extra) |ex| {
+                    hashNodeExtra(&h, page, cmd.kind, ex);
+                }
+
+                try out.append(allocator, .{ .hash = h, .bounds = bounds });
+            },
+        }
+    }
+
+    return out;
+}
+
+fn computeCommandBounds(
+    page: *const pipeline.PageContext,
+    cmd: stacking.RenderCommand,
+    extra: ?*const pipeline.NodePaintExtra,
+    xf: transform.Affine2D,
+) DirtyRect {
+    var local = cmd.rect;
+
+    switch (cmd.kind) {
+        .fill_rect, .rounded_rect => {
+            if (extra) |ex| {
+                const shadows = page.getShadows(ex.shadows);
+                for (shadows) |sh| {
+                    if (sh.inset or sh.color.a == 0) continue;
+                    const blur_pad: f32 = if (sh.blur_radius > 0.0) @ceil(sh.blur_radius * 1.5) + 2.0 else 1.0;
+                    const expand = @max(0.0, sh.spread_radius) + blur_pad;
+                    const sr: layout_v2.Rect = .{
+                        .x = cmd.rect.x + sh.offset_x - expand,
+                        .y = cmd.rect.y + sh.offset_y - expand,
+                        .w = cmd.rect.w + 2.0 * expand,
+                        .h = cmd.rect.h + 2.0 * expand,
+                    };
+                    local = unionRectF(local, sr);
+                }
+            }
+        },
+        .stroke_outline => {
+            const extent: f32 = if (extra) |ex|
+                ex.outline.outerExtent()
+            else
+                @max(0.0, cmd.stroke_width);
+            if (extent > 0.0) {
+                local = .{
+                    .x = cmd.rect.x - extent,
+                    .y = cmd.rect.y - extent,
+                    .w = cmd.rect.w + 2.0 * extent,
+                    .h = cmd.rect.h + 2.0 * extent,
+                };
+            }
+        },
+        .draw_text => {
+            // Text ascenders/descenders and text-shadows can extend slightly beyond line box.
+            var pad_x: f32 = @max(2.0, cmd.font_size * 0.25);
+            var pad_y: f32 = @max(2.0, cmd.font_size * 0.35);
+            if (extra) |ex| {
+                const tshadows = page.getTextShadows(ex.text_shadows);
+                for (tshadows) |ts| {
+                    const bp = @abs(ts.blur_radius) * 1.5 + 2.0;
+                    pad_x = @max(pad_x, @abs(ts.offset_x) + bp);
+                    pad_y = @max(pad_y, @abs(ts.offset_y) + bp);
+                }
+            }
+            local = .{
+                .x = cmd.rect.x - pad_x,
+                .y = cmd.rect.y - pad_y,
+                .w = cmd.rect.w + 2.0 * pad_x,
+                .h = cmd.rect.h + 2.0 * pad_y,
+            };
+        },
+        else => {},
+    }
+
+    const screen = if (xf.isIdentity()) local else xf.transformRectBounds(local);
+    return DirtyRect.fromRect(screen);
+}
+
+fn unionRectF(a: layout_v2.Rect, b: layout_v2.Rect) layout_v2.Rect {
+    const x0 = @min(a.x, b.x);
+    const y0 = @min(a.y, b.y);
+    const x1 = @max(a.x + a.w, b.x + b.w);
+    const y1 = @max(a.y + a.h, b.y + b.h);
+    return .{ .x = x0, .y = y0, .w = @max(0.0, x1 - x0), .h = @max(0.0, y1 - y0) };
+}
+
+const fnv_offset: u64 = 14695981039346656037;
+const fnv_prime: u64 = 1099511628211;
+
+fn hashU8(h: *u64, v: u8) void {
+    h.* ^= v;
+    h.* *%= fnv_prime;
+}
+
+fn hashBytes(h: *u64, bytes: []const u8) void {
+    hashU64(h, bytes.len);
+    for (bytes) |b| hashU8(h, b);
+}
+
+fn hashU32(h: *u64, v: u32) void {
+    hashU8(h, @truncate(v));
+    hashU8(h, @truncate(v >> 8));
+    hashU8(h, @truncate(v >> 16));
+    hashU8(h, @truncate(v >> 24));
+}
+
+fn hashU64(h: *u64, v: u64) void {
+    hashU32(h, @truncate(v));
+    hashU32(h, @truncate(v >> 32));
+}
+
+fn hashF32(h: *u64, v: f32) void {
+    // Normalize -0.0 to +0.0 and NaN to a canonical sentinel for determinism.
+    const bits: u32 = if (!std.math.isFinite(v))
+        0x7fc0_0000
+    else if (v == 0.0)
+        0
+    else
+        @bitCast(v);
+    hashU32(h, bits);
+}
+
+fn hashColor(h: *u64, c: layout_v2.Color) void {
+    hashU8(h, c.r);
+    hashU8(h, c.g);
+    hashU8(h, c.b);
+    hashU8(h, c.a);
+}
+
+fn hashOptColor(h: *u64, oc: ?layout_v2.Color) void {
+    if (oc) |c| {
+        hashU8(h, 1);
+        hashColor(h, c);
+    } else {
+        hashU8(h, 0);
+    }
+}
+
+fn hashRect(h: *u64, r: layout_v2.Rect) void {
+    hashF32(h, r.x);
+    hashF32(h, r.y);
+    hashF32(h, r.w);
+    hashF32(h, r.h);
+}
+
+fn hashAffine(h: *u64, m: transform.Affine2D) void {
+    hashF32(h, m.a);
+    hashF32(h, m.b);
+    hashF32(h, m.c);
+    hashF32(h, m.d);
+    hashF32(h, m.e);
+    hashF32(h, m.f);
+}
+
+fn hashStopPos(h: *u64, sp: gradient.StopPosition) void {
+    switch (sp) {
+        .auto => hashU8(h, 0),
+        .percent => |v| {
+            hashU8(h, 1);
+            hashF32(h, v);
+        },
+        .px => |v| {
+            hashU8(h, 2);
+            hashF32(h, v);
+        },
+    }
+}
+
+fn hashCornerRadii(h: *u64, cr: gradient.CornerRadiiSpec) void {
+    const corners = [4]gradient.CornerSpec{ cr.tl, cr.tr, cr.br, cr.bl };
+    for (corners) |c| {
+        hashF32(h, c.x.value);
+        hashF32(h, c.y.value);
+        hashU8(h, if (c.x.is_percent) 1 else 0);
+        hashU8(h, if (c.y.is_percent) 1 else 0);
+    }
+}
+
+fn hashFilters(h: *u64, fl: compositing.FilterList) void {
+    hashU8(h, fl.len);
+    for (fl.ops[0..fl.len]) |op| {
+        hashU8(h, @backingInt(op));
+        switch (op) {
+            .blur => |v| hashF32(h, v),
+            .brightness => |v| hashF32(h, v),
+            .contrast => |v| hashF32(h, v),
+            .grayscale => |v| hashF32(h, v),
+            .opacity => |v| hashF32(h, v),
+            .drop_shadow => |ds| {
+                hashF32(h, ds.offset_x);
+                hashF32(h, ds.offset_y);
+                hashF32(h, ds.blur_radius);
+                hashColor(h, ds.color);
+            },
+        }
+    }
+}
+
+fn hashImage(h: *u64, img: *const pipeline.DecodedImage) void {
+    hashU32(h, img.width);
+    hashU32(h, img.height);
+    // Bounded stride sample for large images, full hash for small images.
+    if (img.pixels.len <= 16384) {
+        hashBytes(h, img.pixels);
+    } else {
+        hashU64(h, img.pixels.len);
+        const step = img.pixels.len / 4096;
+        var i: usize = 0;
+        while (i < img.pixels.len) : (i += step) {
+            hashU8(h, img.pixels[i]);
+        }
+    }
+}
+
+fn hashNodeExtra(
+    h: *u64,
+    page: *const pipeline.PageContext,
+    kind: stacking.RenderCommandKind,
+    ex: *const pipeline.NodePaintExtra,
+) void {
+    hashCornerRadii(h, ex.corner_radii);
+    switch (kind) {
+        .fill_rect, .rounded_rect => {
+            hashU8(h, if (ex.has_solid_bg) 1 else 0);
+            if (ex.gradient_index) |gi| {
+                hashU8(h, 1);
+                if (page.getGradient(gi)) |grad| {
+                    switch (grad.*) {
+                        .linear => |lg| {
+                            hashU8(h, 1);
+                            switch (lg.direction) {
+                                .angle_rad => |a| {
+                                    hashU8(h, 1);
+                                    hashF32(h, a);
+                                },
+                                .to_corner => |sc| {
+                                    hashU8(h, 2);
+                                    hashU8(h, @backingInt(sc));
+                                },
+                            }
+                            hashU8(h, if (lg.repeating) 1 else 0);
+                            hashU8(h, lg.stop_count);
+                            for (lg.stops[0..lg.stop_count]) |st| {
+                                hashColor(h, st.color);
+                                switch (st.pos) {
+                                    .auto => hashU8(h, 0),
+                                    .percent => |v| {
+                                        hashU8(h, 1);
+                                        hashF32(h, v);
+                                    },
+                                    .px => |v| {
+                                        hashU8(h, 2);
+                                        hashF32(h, v);
+                                    },
+                                }
+                            }
+                        },
+                        .radial => |rg| {
+                            hashU8(h, 2);
+                            hashU8(h, @backingInt(rg.shape));
+                            hashU8(h, @backingInt(rg.size));
+                            switch (rg.size) {
+                                .extent => |e| hashU8(h, @backingInt(e)),
+                                .explicit_circle => |r| hashStopPos(h, r),
+                                .explicit_ellipse => |e| {
+                                    hashStopPos(h, e.rx);
+                                    hashStopPos(h, e.ry);
+                                },
+                            }
+                            hashU8(h, @backingInt(rg.pos_x));
+                            switch (rg.pos_x) {
+                                .percent => |v| hashF32(h, v),
+                                .px => |v| hashF32(h, v),
+                            }
+                            hashU8(h, @backingInt(rg.pos_y));
+                            switch (rg.pos_y) {
+                                .percent => |v| hashF32(h, v),
+                                .px => |v| hashF32(h, v),
+                            }
+                            hashU8(h, if (rg.repeating) 1 else 0);
+                            hashU8(h, rg.stop_count);
+                            for (rg.stops[0..rg.stop_count]) |st| {
+                                hashColor(h, st.color);
+                                switch (st.pos) {
+                                    .auto => hashU8(h, 0),
+                                    .percent => |v| {
+                                        hashU8(h, 1);
+                                        hashF32(h, v);
+                                    },
+                                    .px => |v| {
+                                        hashU8(h, 2);
+                                        hashF32(h, v);
+                                    },
+                                }
+                            }
+                        },
+                    }
+                }
+            } else {
+                hashU8(h, 0);
+            }
+            const shadows = page.getShadows(ex.shadows);
+            hashU64(h, shadows.len);
+            for (shadows) |sh| {
+                hashF32(h, sh.offset_x);
+                hashF32(h, sh.offset_y);
+                hashF32(h, sh.blur_radius);
+                hashF32(h, sh.spread_radius);
+                hashColor(h, sh.color);
+                hashU8(h, if (sh.inset) 1 else 0);
+            }
+            if (ex.bg_image.image_id > 0) {
+                hashU8(h, 1);
+                hashU8(h, @backingInt(ex.bg_image.repeat));
+                if (page.findImage(ex.bg_image.image_id)) |img| {
+                    hashImage(h, img);
+                }
+            } else {
+                hashU8(h, 0);
+            }
+        },
+        .stroke_rect => {
+            hashU8(h, @backingInt(ex.border_styles.top));
+            hashU8(h, @backingInt(ex.border_styles.right));
+            hashU8(h, @backingInt(ex.border_styles.bottom));
+            hashU8(h, @backingInt(ex.border_styles.left));
+            hashF32(h, ex.border_widths.top);
+            hashF32(h, ex.border_widths.right);
+            hashF32(h, ex.border_widths.bottom);
+            hashF32(h, ex.border_widths.left);
+            hashOptColor(h, ex.border_colors.top);
+            hashOptColor(h, ex.border_colors.right);
+            hashOptColor(h, ex.border_colors.bottom);
+            hashOptColor(h, ex.border_colors.left);
+        },
+        .stroke_outline => {
+            hashF32(h, ex.outline.width);
+            hashU8(h, @backingInt(ex.outline.style));
+            hashOptColor(h, ex.outline.color);
+            hashF32(h, ex.outline.offset);
+        },
+        .draw_text => {
+            hashU8(h, if (ex.text_decoration.underline) 1 else 0);
+            hashU8(h, if (ex.text_decoration.line_through) 1 else 0);
+            hashU8(h, if (ex.text_decoration.overline) 1 else 0);
+            hashOptColor(h, ex.text_decoration.color);
+            hashU8(h, @backingInt(ex.text_overflow));
+            const tshadows = page.getTextShadows(ex.text_shadows);
+            hashU64(h, tshadows.len);
+            for (tshadows) |ts| {
+                hashF32(h, ts.offset_x);
+                hashF32(h, ts.offset_y);
+                hashF32(h, ts.blur_radius);
+                hashColor(h, ts.color);
+            }
+        },
+        .draw_image => {
+            hashU8(h, @backingInt(ex.image_rendering));
+            hashU8(h, @backingInt(ex.object_fit));
+            hashF32(h, ex.object_position.x_pct);
+            hashF32(h, ex.object_position.x_px);
+            hashF32(h, ex.object_position.y_pct);
+            hashF32(h, ex.object_position.y_px);
+        },
+        else => {},
+    }
+}

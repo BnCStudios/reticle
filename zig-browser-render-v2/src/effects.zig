@@ -8,6 +8,8 @@ pub const max_shadow_input_bytes: usize = 16 * 1024;
 pub const max_shadow_blur_px: f32 = 128.0;
 pub const max_shadow_spread_px: f32 = 256.0;
 pub const max_shadow_offset_px: f32 = 2048.0;
+pub const max_outline_width_px: f32 = 256.0;
+pub const max_outline_offset_px: f32 = 256.0;
 
 /// A single parsed CSS `box-shadow` layer (outer or inset).
 pub const BoxShadow = struct {
@@ -94,6 +96,107 @@ pub const BorderColors = struct {
         };
     }
 };
+
+/// Parsed CSS `outline` + `outline-offset` specification.
+/// Outlines paint outside the border box, do not affect layout, and do not
+/// participate in pointer hit-testing.
+pub const OutlineSpec = struct {
+    width: f32 = 3.0,
+    style: BorderLineStyle = .none,
+    color: ?layout_v2.Color = null,
+    offset: f32 = 0.0,
+
+    pub fn isVisible(self: OutlineSpec) bool {
+        return self.style.isVisible() and
+            std.math.isFinite(self.width) and
+            self.width > 0.0;
+    }
+
+    pub fn resolvedColor(self: OutlineSpec, fallback: layout_v2.Color) layout_v2.Color {
+        return self.color orelse fallback;
+    }
+
+    pub fn outerExtent(self: OutlineSpec) f32 {
+        if (!self.isVisible()) return 0.0;
+        const off = if (std.math.isFinite(self.offset)) self.offset else 0.0;
+        return @max(0.0, off + self.width);
+    }
+};
+
+/// Parses CSS `outline` shorthand (`<outline-width> || <outline-style> || <outline-color>`).
+pub fn parseOutlineShorthand(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+) ?OutlineSpec {
+    if (raw.len == 0 or raw.len > max_shadow_input_bytes) return null;
+    const trimmed = css_v2.parser.trimCss(raw);
+    if (trimmed.len == 0) return null;
+    if (std.ascii.eqlIgnoreCase(trimmed, "none")) {
+        return .{ .width = 0.0, .style = .none, .color = null, .offset = 0.0 };
+    }
+
+    var tokens: [6][]const u8 = undefined;
+    const tok_count = splitTopLevelWhitespace(trimmed, &tokens) orelse return null;
+    if (tok_count == 0 or tok_count > 3) return null;
+
+    var spec: OutlineSpec = .{};
+    var has_width = false;
+    var has_style = false;
+    var has_color = false;
+
+    for (tokens[0..tok_count]) |tok| {
+        if (!has_style) {
+            if (parseBorderLineStyle(tok)) |st| {
+                spec.style = st;
+                has_style = true;
+                continue;
+            }
+            if (std.ascii.eqlIgnoreCase(tok, "auto")) {
+                spec.style = .solid;
+                has_style = true;
+                continue;
+            }
+        }
+        if (!has_width) {
+            if (parseBorderWidthToken(tok, len_ctx)) |w| {
+                spec.width = std.math.clamp(w, 0.0, max_outline_width_px);
+                has_width = true;
+                continue;
+            }
+        }
+        if (!has_color) {
+            if (std.ascii.eqlIgnoreCase(tok, "invert")) {
+                spec.color = current_color;
+                has_color = true;
+                continue;
+            }
+            if (css_v2.values.parseColor(tok)) |cv| {
+                spec.color = switch (cv) {
+                    .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },
+                    .transparent => layout_v2.Color.transparent,
+                    .current_color => current_color,
+                };
+                has_color = true;
+                continue;
+            }
+        }
+        return null;
+    }
+
+    if (!has_style and !has_width and !has_color) return null;
+    return spec;
+}
+
+/// Parses CSS `outline-offset` (may be negative or positive, clamped to `[-max_outline_offset_px, max_outline_offset_px]`).
+pub fn parseOutlineOffset(raw: []const u8, len_ctx: css_v2.LengthContext) ?f32 {
+    const trimmed = css_v2.parser.trimCss(raw);
+    if (trimmed.len == 0) return null;
+    const v = css_v2.values.parseLength(trimmed) orelse return null;
+    const px = v.toPx(len_ctx);
+    if (!std.math.isFinite(px)) return null;
+    return std.math.clamp(px, -max_outline_offset_px, max_outline_offset_px);
+}
 
 /// Parses a CSS `box-shadow` value into `out` (returns layer count, 0 on `none` or invalid).
 pub fn parseBoxShadow(

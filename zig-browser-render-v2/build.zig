@@ -70,8 +70,24 @@ pub fn build(b: *std.Build) void {
         .root_module = test_mod,
     });
     const run_tests = b.addRunArtifact(tests);
+
+    const track_bb_mod = b.createModule(.{
+        .root_source_file = b.path("src/track_bb_tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "render_v2", .module = mod },
+            .{ .name = "layout_v2", .module = layout_mod },
+        },
+    });
+    const track_bb_tests = b.addTest(.{
+        .root_module = track_bb_mod,
+    });
+    const run_track_bb_tests = b.addRunArtifact(track_bb_tests);
+
     const test_step = b.step("test", "Run zig-browser-render-v2 unit tests");
     test_step.dependOn(&run_tests.step);
+    test_step.dependOn(&run_track_bb_tests.step);
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("build.zig"), b.path("src") },

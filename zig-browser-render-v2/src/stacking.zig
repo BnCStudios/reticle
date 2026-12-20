@@ -13,6 +13,7 @@ pub const max_render_commands: usize = layout_v2.box.max_display_commands * 2;
 pub const RenderCommandKind = enum {
     fill_rect,
     stroke_rect,
+    stroke_outline,
     rounded_rect,
     draw_text,
     draw_image,
@@ -574,6 +575,22 @@ fn emitBoxBackgroundAndBorder(
             .stroke_width = sw,
             .radius = s.border_radius,
         });
+    }
+
+    if (extra) |ex| {
+        if (ex.outline.isVisible() and br.w > 0 and br.h > 0) {
+            const ol_color = ex.outline.resolvedColor(s.color);
+            if (ol_color.isVisible()) {
+                try list.push(.{
+                    .kind = .stroke_outline,
+                    .node_id = id,
+                    .rect = br,
+                    .color = ol_color,
+                    .stroke_width = ex.outline.width,
+                    .radius = s.border_radius,
+                });
+            }
+        }
     }
 }
 

@@ -8,6 +8,7 @@ pub const stacking = @import("stacking.zig");
 pub const pipeline = @import("pipeline.zig");
 pub const raster = @import("raster.zig");
 pub const hit = @import("hit.zig");
+pub const diff = @import("diff.zig");
 pub const png_encode = @import("png_encode.zig");
 
 pub const CornerRadiiSpec = gradient.CornerRadiiSpec;
@@ -22,6 +23,7 @@ pub const BorderLineStyle = effects.BorderLineStyle;
 pub const BorderEdgeStyles = effects.BorderEdgeStyles;
 pub const BorderWidths = effects.BorderWidths;
 pub const BorderColors = effects.BorderColors;
+pub const OutlineSpec = effects.OutlineSpec;
 
 pub const Affine2D = transform.Affine2D;
 pub const TransformOrigin = transform.TransformOrigin;
@@ -59,11 +61,19 @@ pub const buildPage = pipeline.buildPage;
 
 pub const Framebuffer = raster.Framebuffer;
 pub const RasterError = raster.RasterError;
+pub const IntClip = raster.IntClip;
 pub const rasterize = raster.rasterize;
+pub const rasterizeClipped = raster.rasterizeClipped;
 
 pub const HitTarget = hit.HitTarget;
 pub const hitTestPage = hit.hitTestPage;
 pub const scrollPage = hit.scrollPage;
+
+pub const DirtyRect = diff.DirtyRect;
+pub const DirtyRegion = diff.DirtyRegion;
+pub const DisplayListDiff = diff.DisplayListDiff;
+pub const diffDisplayLists = diff.diffDisplayLists;
+pub const rasterizeDirty = diff.rasterizeDirty;
 
 pub const PngEncodeError = png_encode.EncodeError;
 pub const encodePng = png_encode.encodeRgba;

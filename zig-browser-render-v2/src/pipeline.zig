@@ -62,6 +62,7 @@ pub const NodePaintExtra = struct {
     border_styles: effects.BorderEdgeStyles = .{},
     border_widths: effects.BorderWidths = .{},
     border_colors: effects.BorderColors = .{},
+    outline: effects.OutlineSpec = .{},
     transforms: transform.TransformList = .{},
     transform_origin: transform.TransformOrigin = .{},
     mix_blend_mode: compositing.MixBlendMode = .normal,
@@ -377,7 +378,7 @@ pub fn buildPage(
     if (body_dom < dom_count) {
         if (dom_to_elem[body_dom]) |bei| {
             if (computed[bei]) |*bcs| {
-                const mapped = try mapComputedStyle(&page, options, bcs, 16.0, vp_w, vp_h, .{});
+                const mapped = try mapComputedStyle(&page, options, bcs, 16.0, true, vp_w, vp_h, .{});
                 root_style = mapped.style;
                 root_extra = mapped.extra;
                 if (root_style.width == .auto) root_style.width = .{ .px = vp_w };
@@ -482,7 +483,7 @@ const BuildCtx = struct {
         const ei = self.dom_to_elem[dom_id] orelse return;
         const cs_ptr: ?*const css_v2.ComputedStyle = if (self.computed[ei]) |*cs| cs else null;
         const mapped = if (cs_ptr) |cs|
-            try mapComputedStyle(self.page, self.options, cs, parent_style.font_size, self.vp_w, self.vp_h, parent_extra)
+            try mapComputedStyle(self.page, self.options, cs, parent_style.font_size, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra)
         else
             MappedStyle{};
         const style = mapped.style;
@@ -752,11 +753,13 @@ fn mapComputedStyle(
     options: RenderOptions,
     cs: *const css_v2.ComputedStyle,
     parent_font_size: f32,
+    parent_pointer_events: bool,
     vp_w: f32,
     vp_h: f32,
     parent_extra: NodePaintExtra,
 ) RenderError!MappedStyle {
     var out: layout_v2.LayoutStyle = .{};
+    out.pointer_events = parent_pointer_events;
     var extra: NodePaintExtra = .{};
 
     // Propagate inheritable text paint extras.
@@ -822,12 +825,31 @@ fn mapComputedStyle(
         } else |_| {}
     }
     if (cs.get("visibility")) |vis| {
-        if (std.ascii.eqlIgnoreCase(vis, "hidden") or std.ascii.eqlIgnoreCase(vis, "collapse")) {
+        const tv = css_v2.parser.trimCss(vis);
+        if (std.ascii.eqlIgnoreCase(tv, "hidden") or std.ascii.eqlIgnoreCase(tv, "collapse")) {
             out.visible = false;
+        } else if (std.ascii.eqlIgnoreCase(tv, "visible")) {
+            out.visible = true;
         }
     }
     if (cs.get("pointer-events")) |pe| {
-        if (std.ascii.eqlIgnoreCase(pe, "none")) out.pointer_events = false;
+        const tpe = css_v2.parser.trimCss(pe);
+        if (std.ascii.eqlIgnoreCase(tpe, "none")) {
+            out.pointer_events = false;
+        } else if (std.ascii.eqlIgnoreCase(tpe, "inherit")) {
+            out.pointer_events = parent_pointer_events;
+        } else if (std.ascii.eqlIgnoreCase(tpe, "auto") or
+            std.ascii.eqlIgnoreCase(tpe, "all") or
+            std.ascii.eqlIgnoreCase(tpe, "visible") or
+            std.ascii.eqlIgnoreCase(tpe, "visiblepainted") or
+            std.ascii.eqlIgnoreCase(tpe, "visiblefill") or
+            std.ascii.eqlIgnoreCase(tpe, "visiblestroke") or
+            std.ascii.eqlIgnoreCase(tpe, "painted") or
+            std.ascii.eqlIgnoreCase(tpe, "fill") or
+            std.ascii.eqlIgnoreCase(tpe, "stroke"))
+        {
+            out.pointer_events = true;
+        }
     }
 
     // 2D CSS transforms & transform-origin.
@@ -1020,6 +1042,38 @@ fn mapComputedStyle(
     if (cs.getColor("border-right-color")) |cv| extra.border_colors.right = resolveColorValue(cv, out.color);
     if (cs.getColor("border-bottom-color")) |cv| extra.border_colors.bottom = resolveColorValue(cv, out.color);
     if (cs.getColor("border-left-color")) |cv| extra.border_colors.left = resolveColorValue(cv, out.color);
+
+    // CSS outline shorthand + longhands (non-layout-affecting, painted outside border box).
+    if (cs.get("outline")) |ol_raw| {
+        if (effects.parseOutlineShorthand(ol_raw, out.color, len_ctx)) |parsed| {
+            extra.outline = parsed;
+        }
+    }
+    if (cs.get("outline-style")) |os_raw| {
+        const tos = css_v2.parser.trimCss(os_raw);
+        if (std.ascii.eqlIgnoreCase(tos, "auto")) {
+            extra.outline.style = .solid;
+        } else if (effects.parseBorderLineStyle(tos)) |st| {
+            extra.outline.style = st;
+        }
+    }
+    if (cs.get("outline-width")) |ow_raw| {
+        if (effects.parseBorderWidthToken(ow_raw, len_ctx)) |w| {
+            extra.outline.width = std.math.clamp(w, 0.0, effects.max_outline_width_px);
+        }
+    }
+    if (cs.getColor("outline-color")) |cv| {
+        extra.outline.color = resolveColorValue(cv, out.color);
+    } else if (cs.get("outline-color")) |oc_raw| {
+        if (std.ascii.eqlIgnoreCase(css_v2.parser.trimCss(oc_raw), "invert")) {
+            extra.outline.color = out.color;
+        }
+    }
+    if (cs.get("outline-offset")) |oo_raw| {
+        if (effects.parseOutlineOffset(oo_raw, len_ctx)) |off| {
+            extra.outline.offset = off;
+        }
+    }
 
     if (cs.get("flex-direction")) |fd| out.flex_direction = parseFlexDirection(fd);
     if (cs.get("flex-wrap")) |fw| {
@@ -1335,9 +1389,19 @@ fn serializeDomToXml(
     try out.appendSlice(allocator, n.tag);
     for (n.attrs) |attr| {
         try out.append(allocator, ' ');
-        // Restore camelCase viewBox if HTML5 lowercased it.
+        // Restore camelCase SVG attributes if HTML5 lowercased them.
         if (std.mem.eql(u8, attr.name, "viewbox")) {
             try out.appendSlice(allocator, "viewBox");
+        } else if (std.mem.eql(u8, attr.name, "preserveaspectratio")) {
+            try out.appendSlice(allocator, "preserveAspectRatio");
+        } else if (std.mem.eql(u8, attr.name, "gradientunits")) {
+            try out.appendSlice(allocator, "gradientUnits");
+        } else if (std.mem.eql(u8, attr.name, "spreadmethod")) {
+            try out.appendSlice(allocator, "spreadMethod");
+        } else if (std.mem.eql(u8, attr.name, "gradienttransform")) {
+            try out.appendSlice(allocator, "gradientTransform");
+        } else if (std.mem.eql(u8, attr.name, "clippathunits")) {
+            try out.appendSlice(allocator, "clipPathUnits");
         } else {
             try out.appendSlice(allocator, attr.name);
         }
