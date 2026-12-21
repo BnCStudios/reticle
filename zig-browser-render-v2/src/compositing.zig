@@ -129,6 +129,15 @@ pub const FilterList = struct {
 };
 
 pub fn parseFilter(raw: []const u8, current_color: layout_v2.Color, len_ctx: css_v2.LengthContext) FilterList {
+    return parseFilterWithScheme(raw, current_color, len_ctx, .light);
+}
+
+pub fn parseFilterWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) FilterList {
     var list: FilterList = .{};
     const s = css_v2.parser.trimCss(raw);
     if (s.len == 0 or std.ascii.eqlIgnoreCase(s, "none")) return list;
@@ -154,7 +163,7 @@ pub fn parseFilter(raw: []const u8, current_color: layout_v2.Color, len_ctx: css
         if (depth != 0) return .{};
         const args = css_v2.parser.trimCss(s[args_start .. pos - 1]);
 
-        const op = parseFilterFunction(fn_name, args, current_color, len_ctx) orelse return .{};
+        const op = parseFilterFunction(fn_name, args, current_color, len_ctx, scheme) orelse return .{};
         list.ops[list.len] = op;
         list.len += 1;
     }
@@ -167,6 +176,7 @@ fn parseFilterFunction(
     args: []const u8,
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
 ) ?FilterOp {
     if (std.ascii.eqlIgnoreCase(name, "blur")) {
         if (args.len == 0) return .{ .blur = 0.0 };
@@ -197,7 +207,7 @@ fn parseFilterFunction(
         return .{ .opacity = std.math.clamp(v, 0.0, 1.0) };
     }
     if (std.ascii.eqlIgnoreCase(name, "drop-shadow")) {
-        const ds = parseDropShadow(args, current_color, len_ctx) orelse return null;
+        const ds = parseDropShadow(args, current_color, len_ctx, scheme) orelse return null;
         return .{ .drop_shadow = ds };
     }
     return null;
@@ -216,7 +226,12 @@ fn parseNumberOrPercent(raw: []const u8) ?f32 {
     return v;
 }
 
-fn parseDropShadow(raw: []const u8, current_color: layout_v2.Color, len_ctx: css_v2.LengthContext) ?DropShadowFilter {
+fn parseDropShadow(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) ?DropShadowFilter {
     var tokens: [6][]const u8 = undefined;
     const count = splitWhitespaceOutsideParens(raw, &tokens);
     if (count < 2) return null;
@@ -233,7 +248,7 @@ fn parseDropShadow(raw: []const u8, current_color: layout_v2.Color, len_ctx: css
             if (!std.math.isFinite(px)) return null;
             lengths[len_count] = px;
             len_count += 1;
-        } else if (css_v2.values.parseColor(tok)) |cv| {
+        } else if (css_v2.values.parseColorWithScheme(tok, scheme)) |cv| {
             if (has_color) return null;
             color = switch (cv) {
                 .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },
@@ -665,14 +680,7 @@ pub fn parseBackgroundSize(raw: []const u8, len_ctx: css_v2.LengthContext) Backg
     if (std.ascii.eqlIgnoreCase(s, "contain")) return .contain;
 
     var tokens: [2][]const u8 = undefined;
-    var count: usize = 0;
-    var it = std.mem.tokenizeAny(u8, s, " \t\r\n");
-    while (it.next()) |tok| {
-        if (count < 2) {
-            tokens[count] = tok;
-            count += 1;
-        }
-    }
+    const count = splitWhitespaceOutsideParens(s, &tokens);
     if (count == 0) return .auto;
     const w = parseBgSizeDim(tokens[0], len_ctx);
     const h = if (count == 2) parseBgSizeDim(tokens[1], len_ctx) else layout_v2.Length.auto;
@@ -680,8 +688,20 @@ pub fn parseBackgroundSize(raw: []const u8, len_ctx: css_v2.LengthContext) Backg
 }
 
 fn parseBgSizeDim(tok: []const u8, len_ctx: css_v2.LengthContext) layout_v2.Length {
-    if (std.ascii.eqlIgnoreCase(tok, "auto")) return .auto;
-    const l = css_v2.values.parseLength(tok) orelse return .auto;
+    const s = css_v2.parser.trimCss(tok);
+    if (s.len == 0 or std.ascii.eqlIgnoreCase(s, "auto")) return .auto;
+    if (std.ascii.eqlIgnoreCase(s, "min-content")) return .min_content;
+    if (std.ascii.eqlIgnoreCase(s, "max-content")) return .max_content;
+    if (std.ascii.eqlIgnoreCase(s, "fit-content")) return .{ .fit_content = 0.0 };
+    if (s.len >= 13 and std.ascii.startsWithIgnoreCase(s, "fit-content(") and s[s.len - 1] == ')') {
+        const inner = css_v2.parser.trimCss(s[12 .. s.len - 1]);
+        if (css_v2.values.parseLength(inner)) |lim| {
+            const px = lim.toPx(len_ctx);
+            if (std.math.isFinite(px) and px > 0.0) return .{ .fit_content = px };
+        }
+        return .{ .fit_content = 0.0 };
+    }
+    const l = css_v2.values.parseLength(s) orelse return .auto;
     if (!std.math.isFinite(l.value) or l.value < 0.0) return .auto;
     return switch (l.unit) {
         .percent => .{ .pct = l.value },
@@ -740,6 +760,16 @@ pub fn parseTextDecoration(
     len_ctx: css_v2.LengthContext,
     base: TextDecoration,
 ) TextDecoration {
+    return parseTextDecorationWithScheme(raw, current_color, len_ctx, base, .light);
+}
+
+pub fn parseTextDecorationWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    base: TextDecoration,
+    scheme: css_v2.ColorScheme,
+) TextDecoration {
     var out = base;
     const s = css_v2.parser.trimCss(raw);
     if (s.len == 0) return out;
@@ -787,7 +817,7 @@ pub fn parseTextDecoration(
                     out.thickness = std.math.clamp(px, 0.5, 32.0);
                 }
             }
-        } else if (css_v2.values.parseColor(tok)) |cv| {
+        } else if (css_v2.values.parseColorWithScheme(tok, scheme)) |cv| {
             out.color = switch (cv) {
                 .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },
                 .transparent => layout_v2.Color.transparent,
@@ -816,6 +846,16 @@ pub fn parseTextShadow(
     len_ctx: css_v2.LengthContext,
     out: []TextShadow,
 ) usize {
+    return parseTextShadowWithScheme(raw, current_color, len_ctx, out, .light);
+}
+
+pub fn parseTextShadowWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    out: []TextShadow,
+    scheme: css_v2.ColorScheme,
+) usize {
     const s = css_v2.parser.trimCss(raw);
     if (s.len == 0 or std.ascii.eqlIgnoreCase(s, "none")) return 0;
 
@@ -831,7 +871,7 @@ pub fn parseTextShadow(
         if (at_end or (s[i] == ',' and depth == 0)) {
             const seg = css_v2.parser.trimCss(s[start..i]);
             if (seg.len > 0 and count < out.len) {
-                if (parseSingleTextShadow(seg, current_color, len_ctx)) |sh| {
+                if (parseSingleTextShadow(seg, current_color, len_ctx, scheme)) |sh| {
                     out[count] = sh;
                     count += 1;
                 } else {
@@ -844,7 +884,12 @@ pub fn parseTextShadow(
     return count;
 }
 
-fn parseSingleTextShadow(raw: []const u8, current_color: layout_v2.Color, len_ctx: css_v2.LengthContext) ?TextShadow {
+fn parseSingleTextShadow(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) ?TextShadow {
     var tokens: [6][]const u8 = undefined;
     const count = splitWhitespaceOutsideParens(raw, &tokens);
     if (count < 2) return null;
@@ -861,7 +906,7 @@ fn parseSingleTextShadow(raw: []const u8, current_color: layout_v2.Color, len_ct
             if (!std.math.isFinite(px)) return null;
             lengths[len_count] = px;
             len_count += 1;
-        } else if (css_v2.values.parseColor(tok)) |cv| {
+        } else if (css_v2.values.parseColorWithScheme(tok, scheme)) |cv| {
             if (has_color) return null;
             color = switch (cv) {
                 .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },

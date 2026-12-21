@@ -519,9 +519,18 @@ pub fn parseLinearGradient(
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
 ) ?LinearGradient {
+    return parseLinearGradientWithScheme(raw, current_color, len_ctx, .light);
+}
+
+pub fn parseLinearGradientWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) ?LinearGradient {
     if (raw.len == 0 or raw.len > max_gradient_input_bytes) return null;
     const found = findGradientCall(raw) orelse return null;
-    return parseGradientArgs(found.inner, found.repeating, current_color, len_ctx);
+    return parseGradientArgs(found.inner, found.repeating, current_color, len_ctx, scheme);
 }
 
 const GradientCall = struct {
@@ -577,6 +586,7 @@ fn parseGradientArgs(
     repeating: bool,
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
 ) ?LinearGradient {
     var parts: [max_stops + 2][]const u8 = undefined;
     const part_count = splitTopLevelCommas(inner, &parts) orelse return null;
@@ -597,7 +607,7 @@ fn parseGradientArgs(
 
     var i = stop_start;
     while (i < part_count) : (i += 1) {
-        const parsed = parseColorStop(parts[i], current_color, len_ctx) orelse return null;
+        const parsed = parseColorStop(parts[i], current_color, len_ctx, scheme) orelse return null;
         if (grad.stop_count >= max_stops) return null;
         grad.stops[grad.stop_count] = .{ .color = parsed.color, .pos = parsed.pos1 };
         grad.stop_count += 1;
@@ -736,12 +746,13 @@ fn parseColorStop(
     raw: []const u8,
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
 ) ?ParsedStop {
     var tokens: [3][]const u8 = undefined;
     const tok_count = splitTopLevelWhitespace(raw, &tokens) orelse return null;
     if (tok_count == 0) return null;
 
-    const cv = css_v2.values.parseColor(tokens[0]) orelse return null;
+    const cv = css_v2.values.parseColorWithScheme(tokens[0], scheme) orelse return null;
     const col: layout_v2.Color = switch (cv) {
         .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },
         .transparent => layout_v2.Color.transparent,
@@ -960,14 +971,23 @@ pub fn parseBackgroundGradient(
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
 ) ?BackgroundGradient {
+    return parseBackgroundGradientWithScheme(raw, current_color, len_ctx, .light);
+}
+
+pub fn parseBackgroundGradientWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) ?BackgroundGradient {
     if (raw.len == 0 or raw.len > max_gradient_input_bytes) return null;
     const found = findAnyGradientCall(raw) orelse return null;
     return switch (found.kind) {
-        .linear => if (parseGradientArgs(found.inner, found.repeating, current_color, len_ctx)) |lg|
+        .linear => if (parseGradientArgs(found.inner, found.repeating, current_color, len_ctx, scheme)) |lg|
             .{ .linear = lg }
         else
             null,
-        .radial => if (parseRadialGradientArgs(found.inner, found.repeating, current_color, len_ctx)) |rg|
+        .radial => if (parseRadialGradientArgs(found.inner, found.repeating, current_color, len_ctx, scheme)) |rg|
             .{ .radial = rg }
         else
             null,
@@ -980,9 +1000,18 @@ pub fn parseRadialGradient(
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
 ) ?RadialGradient {
+    return parseRadialGradientWithScheme(raw, current_color, len_ctx, .light);
+}
+
+pub fn parseRadialGradientWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) ?RadialGradient {
     if (raw.len == 0 or raw.len > max_gradient_input_bytes) return null;
     const found = findRadialGradientCall(raw) orelse return null;
-    return parseRadialGradientArgs(found.inner, found.repeating, current_color, len_ctx);
+    return parseRadialGradientArgs(found.inner, found.repeating, current_color, len_ctx, scheme);
 }
 
 const AnyGradientCall = struct {
@@ -1087,6 +1116,7 @@ fn parseRadialGradientArgs(
     repeating: bool,
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
 ) ?RadialGradient {
     var parts: [max_stops + 2][]const u8 = undefined;
     const part_count = splitTopLevelCommas(inner, &parts) orelse return null;
@@ -1105,7 +1135,7 @@ fn parseRadialGradientArgs(
 
     var i = stop_start;
     while (i < part_count) : (i += 1) {
-        const parsed = parseColorStop(parts[i], current_color, len_ctx) orelse return null;
+        const parsed = parseColorStop(parts[i], current_color, len_ctx, scheme) orelse return null;
         if (grad.stop_count >= max_stops) return null;
         grad.stops[grad.stop_count] = .{ .color = parsed.color, .pos = parsed.pos1 };
         grad.stop_count += 1;

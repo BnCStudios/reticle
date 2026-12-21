@@ -129,6 +129,15 @@ pub fn parseOutlineShorthand(
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
 ) ?OutlineSpec {
+    return parseOutlineShorthandWithScheme(raw, current_color, len_ctx, .light);
+}
+
+pub fn parseOutlineShorthandWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
+) ?OutlineSpec {
     if (raw.len == 0 or raw.len > max_shadow_input_bytes) return null;
     const trimmed = css_v2.parser.trimCss(raw);
     if (trimmed.len == 0) return null;
@@ -171,7 +180,7 @@ pub fn parseOutlineShorthand(
                 has_color = true;
                 continue;
             }
-            if (css_v2.values.parseColor(tok)) |cv| {
+            if (css_v2.values.parseColorWithScheme(tok, scheme)) |cv| {
                 spec.color = switch (cv) {
                     .rgba => |c| .{ .r = c.r, .g = c.g, .b = c.b, .a = c.a },
                     .transparent => layout_v2.Color.transparent,
@@ -205,6 +214,16 @@ pub fn parseBoxShadow(
     len_ctx: css_v2.LengthContext,
     out: *[max_shadows_per_node]BoxShadow,
 ) usize {
+    return parseBoxShadowWithScheme(raw, current_color, len_ctx, out, .light);
+}
+
+pub fn parseBoxShadowWithScheme(
+    raw: []const u8,
+    current_color: layout_v2.Color,
+    len_ctx: css_v2.LengthContext,
+    out: *[max_shadows_per_node]BoxShadow,
+    scheme: css_v2.ColorScheme,
+) usize {
     if (raw.len == 0 or raw.len > max_shadow_input_bytes) return 0;
     const trimmed = css_v2.parser.trimCss(raw);
     if (trimmed.len == 0 or std.ascii.eqlIgnoreCase(trimmed, "none")) return 0;
@@ -215,7 +234,7 @@ pub fn parseBoxShadow(
 
     var count: usize = 0;
     for (layers[0..layer_count]) |layer_str| {
-        const parsed = parseSingleShadow(layer_str, current_color, len_ctx) orelse return 0;
+        const parsed = parseSingleShadow(layer_str, current_color, len_ctx, scheme) orelse return 0;
         out[count] = parsed;
         count += 1;
     }
@@ -226,6 +245,7 @@ fn parseSingleShadow(
     raw: []const u8,
     current_color: layout_v2.Color,
     len_ctx: css_v2.LengthContext,
+    scheme: css_v2.ColorScheme,
 ) ?BoxShadow {
     var tokens: [8][]const u8 = undefined;
     const tok_count = splitTopLevelWhitespace(raw, &tokens) orelse return null;
@@ -253,7 +273,7 @@ fn parseSingleShadow(
             len_count += 1;
             continue;
         }
-        if (css_v2.values.parseColor(tok)) |cv| {
+        if (css_v2.values.parseColorWithScheme(tok, scheme)) |cv| {
             if (has_color) return null;
             if (in_lengths) finished_lengths = true;
             has_color = true;

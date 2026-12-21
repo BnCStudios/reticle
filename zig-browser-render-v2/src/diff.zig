@@ -753,6 +753,11 @@ fn hashNodeExtra(
             if (ex.bg_image.image_id > 0) {
                 hashU8(h, 1);
                 hashU8(h, @backingInt(ex.bg_image.repeat));
+                hashBackgroundSize(h, ex.bg_image.size);
+                hashF32(h, ex.bg_image.position.x_pct);
+                hashF32(h, ex.bg_image.position.x_px);
+                hashF32(h, ex.bg_image.position.y_pct);
+                hashF32(h, ex.bg_image.position.y_px);
                 if (page.findImage(ex.bg_image.image_id)) |img| {
                     hashImage(h, img);
                 }
@@ -785,6 +790,7 @@ fn hashNodeExtra(
             hashU8(h, if (ex.text_decoration.line_through) 1 else 0);
             hashU8(h, if (ex.text_decoration.overline) 1 else 0);
             hashOptColor(h, ex.text_decoration.color);
+            hashF32(h, ex.text_decoration.thickness);
             hashU8(h, @backingInt(ex.text_overflow));
             const tshadows = page.getTextShadows(ex.text_shadows);
             hashU64(h, tshadows.len);
@@ -804,5 +810,38 @@ fn hashNodeExtra(
             hashF32(h, ex.object_position.y_px);
         },
         else => {},
+    }
+}
+
+fn hashBackgroundSize(h: *u64, sz: compositing.BackgroundSize) void {
+    switch (sz) {
+        .auto => hashU8(h, 0),
+        .cover => hashU8(h, 1),
+        .contain => hashU8(h, 2),
+        .explicit => |ex| {
+            hashU8(h, 3);
+            hashLayoutLength(h, ex.w);
+            hashLayoutLength(h, ex.h);
+        },
+    }
+}
+
+fn hashLayoutLength(h: *u64, len: layout_v2.Length) void {
+    switch (len) {
+        .auto => hashU8(h, 0),
+        .px => |v| {
+            hashU8(h, 1);
+            hashF32(h, v);
+        },
+        .pct => |v| {
+            hashU8(h, 2);
+            hashF32(h, v);
+        },
+        .min_content => hashU8(h, 3),
+        .max_content => hashU8(h, 4),
+        .fit_content => |v| {
+            hashU8(h, 5);
+            hashF32(h, v);
+        },
     }
 }

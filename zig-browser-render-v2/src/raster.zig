@@ -2177,6 +2177,28 @@ fn drawImageEnhanced(
     }
 }
 
+fn resolveBackgroundAxisLength(
+    len: layout_v2.Length,
+    box_dim: f32,
+    img_dim: f32,
+) ?f32 {
+    const avail = if (std.math.isFinite(box_dim) and box_dim > 0.0) box_dim else 0.0;
+    const intrinsic = if (std.math.isFinite(img_dim) and img_dim > 0.0) img_dim else 0.0;
+    return switch (len) {
+        .auto => null,
+        .px => |p| if (std.math.isFinite(p) and p >= 0.0) p else 0.0,
+        .pct => |pc| if (std.math.isFinite(pc) and pc >= 0.0) avail * (pc * 0.01) else 0.0,
+        .min_content, .max_content => intrinsic,
+        .fit_content => |limit| blk: {
+            const eff_avail = if (std.math.isFinite(limit) and limit > 0.0)
+                @min(avail, limit)
+            else
+                avail;
+            break :blk @min(intrinsic, eff_avail);
+        },
+    };
+}
+
 fn resolveBackgroundTileSize(
     box: layout_v2.Rect,
     img_w: f32,
@@ -2195,16 +2217,8 @@ fn resolveBackgroundTileSize(
             break :blk .{ .w = img_w * scale, .h = img_h * scale };
         },
         .explicit => |ex| blk: {
-            const rw: ?f32 = switch (ex.w) {
-                .auto => null,
-                .px => |p| p,
-                .pct => |pc| box.w * (pc * 0.01),
-            };
-            const rh: ?f32 = switch (ex.h) {
-                .auto => null,
-                .px => |p| p,
-                .pct => |pc| box.h * (pc * 0.01),
-            };
+            const rw = resolveBackgroundAxisLength(ex.w, box.w, img_w);
+            const rh = resolveBackgroundAxisLength(ex.h, box.h, img_h);
             if (rw != null and rh != null) {
                 break :blk .{ .w = rw.?, .h = rh.? };
             } else if (rw) |w| {

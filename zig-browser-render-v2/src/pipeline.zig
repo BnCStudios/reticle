@@ -75,6 +75,7 @@ pub const NodePaintExtra = struct {
     text_decoration: compositing.TextDecoration = .{},
     text_shadows: compositing.TextShadowSlice = .{},
     text_overflow: compositing.TextOverflow = .clip,
+    color_scheme: css_v2.ColorScheme = .light,
 };
 
 pub const PageContext = struct {
@@ -374,11 +375,22 @@ pub fn buildPage(
         .min_height = .{ .px = vp_h },
         .background_color = options.background,
     };
-    var root_extra: NodePaintExtra = .{};
+    var root_extra: NodePaintExtra = .{ .color_scheme = options.color_scheme };
+    if (page.doc.html_id != html_v2.tree.none and page.doc.html_id != body_dom and page.doc.html_id < dom_count) {
+        if (dom_to_elem[page.doc.html_id]) |hei| {
+            if (computed[hei]) |*hcs| {
+                root_extra.color_scheme = resolveEffectiveColorScheme(
+                    hcs.get("color-scheme"),
+                    options.color_scheme,
+                    options.color_scheme,
+                );
+            }
+        }
+    }
     if (body_dom < dom_count) {
         if (dom_to_elem[body_dom]) |bei| {
             if (computed[bei]) |*bcs| {
-                const mapped = try mapComputedStyle(&page, options, bcs, 16.0, true, vp_w, vp_h, .{});
+                const mapped = try mapComputedStyle(&page, options, bcs, 16.0, true, vp_w, vp_h, root_extra);
                 root_style = mapped.style;
                 root_extra = mapped.extra;
                 if (root_style.width == .auto) root_style.width = .{ .px = vp_w };
@@ -762,9 +774,15 @@ fn mapComputedStyle(
     out.pointer_events = parent_pointer_events;
     var extra: NodePaintExtra = .{};
 
-    // Propagate inheritable text paint extras.
+    // Propagate inheritable text paint extras and resolve effective CSS `color-scheme`.
     extra.text_shadows = parent_extra.text_shadows;
     extra.text_decoration = parent_extra.text_decoration;
+    extra.color_scheme = resolveEffectiveColorScheme(
+        cs.get("color-scheme"),
+        parent_extra.color_scheme,
+        options.color_scheme,
+    );
+    const scheme = extra.color_scheme;
 
     // Font size first so `em` resolves accurately.
     const base_ctx: css_v2.LengthContext = .{
@@ -933,13 +951,13 @@ fn mapComputedStyle(
         if (std.ascii.eqlIgnoreCase(va, "middle")) out.vertical_align = .middle else if (std.ascii.eqlIgnoreCase(va, "top")) out.vertical_align = .top else if (std.ascii.eqlIgnoreCase(va, "bottom")) out.vertical_align = .bottom else out.vertical_align = .baseline;
     }
 
-    if (cs.getColor("color")) |cv| {
+    if (cs.getColorForScheme("color", scheme)) |cv| {
         out.color = resolveColorValue(cv, layout_v2.Color.black);
     }
 
     // Parse filter after `color` so `drop-shadow` defaults to `currentColor`.
     if (cs.get("filter")) |flt| {
-        extra.filters = compositing.parseFilter(flt, out.color, len_ctx);
+        extra.filters = compositing.parseFilterWithScheme(flt, out.color, len_ctx, scheme);
     }
 
     // Image surface options.
@@ -955,12 +973,12 @@ fn mapComputedStyle(
 
     // Text polish: text-decoration, text-shadow, text-overflow.
     if (cs.get("text-decoration")) |td| {
-        extra.text_decoration = compositing.parseTextDecoration(td, out.color, len_ctx, extra.text_decoration);
+        extra.text_decoration = compositing.parseTextDecorationWithScheme(td, out.color, len_ctx, extra.text_decoration, scheme);
     }
     if (cs.get("text-decoration-line")) |tdl| {
-        extra.text_decoration = compositing.parseTextDecoration(tdl, out.color, len_ctx, extra.text_decoration);
+        extra.text_decoration = compositing.parseTextDecorationWithScheme(tdl, out.color, len_ctx, extra.text_decoration, scheme);
     }
-    if (cs.getColor("text-decoration-color")) |tdc| {
+    if (cs.getColorForScheme("text-decoration-color", scheme)) |tdc| {
         extra.text_decoration.color = resolveColorValue(tdc, out.color);
     }
     if (cs.getLengthPx("text-decoration-thickness", len_ctx)) |tdt| {
@@ -974,7 +992,7 @@ fn mapComputedStyle(
             extra.text_shadows = .{};
         } else {
             var tsh_buf: [compositing.max_text_shadows_per_node]compositing.TextShadow = undefined;
-            const tsh_count = compositing.parseTextShadow(trimmed_ts, out.color, len_ctx, &tsh_buf);
+            const tsh_count = compositing.parseTextShadowWithScheme(trimmed_ts, out.color, len_ctx, &tsh_buf, scheme);
             if (tsh_count > 0 and page.text_shadows.items.len + tsh_count <= compositing.max_text_shadows_total) {
                 const start_idx: u32 = @intCast(page.text_shadows.items.len);
                 try page.text_shadows.appendSlice(page.allocator, tsh_buf[0..tsh_count]);
@@ -986,11 +1004,11 @@ fn mapComputedStyle(
         extra.text_overflow = compositing.parseTextOverflow(tov);
     }
 
-    if (cs.getColor("background-color")) |cv| {
+    if (cs.getColorForScheme("background-color", scheme)) |cv| {
         out.background_color = resolveColorValue(cv, out.color);
     }
     if (cs.get("background-image") orelse cs.get("background")) |bg_raw| {
-        if (gradient.parseBackgroundGradient(bg_raw, out.color, len_ctx)) |grad| {
+        if (gradient.parseBackgroundGradientWithScheme(bg_raw, out.color, len_ctx, scheme)) |grad| {
             if (page.gradients.items.len < max_gradients) {
                 const gi: u32 = @intCast(page.gradients.items.len);
                 try page.gradients.append(page.allocator, grad);
@@ -1024,7 +1042,7 @@ fn mapComputedStyle(
 
     if (cs.get("box-shadow")) |bs_raw| {
         var sh_buf: [effects.max_shadows_per_node]effects.BoxShadow = undefined;
-        const sh_count = effects.parseBoxShadow(bs_raw, out.color, len_ctx, &sh_buf);
+        const sh_count = effects.parseBoxShadowWithScheme(bs_raw, out.color, len_ctx, &sh_buf, scheme);
         if (sh_count > 0 and page.shadows.items.len + sh_count <= effects.max_shadow_layers_total) {
             const start_idx: u32 = @intCast(page.shadows.items.len);
             try page.shadows.appendSlice(page.allocator, sh_buf[0..sh_count]);
@@ -1035,17 +1053,17 @@ fn mapComputedStyle(
             }
         }
     }
-    if (cs.getColor("border-color") orelse cs.getColor("border-top-color")) |cv| {
+    if (cs.getColorForScheme("border-color", scheme) orelse cs.getColorForScheme("border-top-color", scheme)) |cv| {
         out.border_color = resolveColorValue(cv, out.color);
     }
-    if (cs.getColor("border-top-color")) |cv| extra.border_colors.top = resolveColorValue(cv, out.color);
-    if (cs.getColor("border-right-color")) |cv| extra.border_colors.right = resolveColorValue(cv, out.color);
-    if (cs.getColor("border-bottom-color")) |cv| extra.border_colors.bottom = resolveColorValue(cv, out.color);
-    if (cs.getColor("border-left-color")) |cv| extra.border_colors.left = resolveColorValue(cv, out.color);
+    if (cs.getColorForScheme("border-top-color", scheme)) |cv| extra.border_colors.top = resolveColorValue(cv, out.color);
+    if (cs.getColorForScheme("border-right-color", scheme)) |cv| extra.border_colors.right = resolveColorValue(cv, out.color);
+    if (cs.getColorForScheme("border-bottom-color", scheme)) |cv| extra.border_colors.bottom = resolveColorValue(cv, out.color);
+    if (cs.getColorForScheme("border-left-color", scheme)) |cv| extra.border_colors.left = resolveColorValue(cv, out.color);
 
     // CSS outline shorthand + longhands (non-layout-affecting, painted outside border box).
     if (cs.get("outline")) |ol_raw| {
-        if (effects.parseOutlineShorthand(ol_raw, out.color, len_ctx)) |parsed| {
+        if (effects.parseOutlineShorthandWithScheme(ol_raw, out.color, len_ctx, scheme)) |parsed| {
             extra.outline = parsed;
         }
     }
@@ -1062,7 +1080,7 @@ fn mapComputedStyle(
             extra.outline.width = std.math.clamp(w, 0.0, effects.max_outline_width_px);
         }
     }
-    if (cs.getColor("outline-color")) |cv| {
+    if (cs.getColorForScheme("outline-color", scheme)) |cv| {
         extra.outline.color = resolveColorValue(cv, out.color);
     } else if (cs.get("outline-color")) |oc_raw| {
         if (std.ascii.eqlIgnoreCase(css_v2.parser.trimCss(oc_raw), "invert")) {
@@ -1209,10 +1227,49 @@ fn getEdgePx(cs: *const css_v2.ComputedStyle, prop: []const u8, ctx: css_v2.Leng
     return if (std.math.isFinite(v)) v else 0.0;
 }
 
+fn resolveEffectiveColorScheme(
+    raw: ?[]const u8,
+    parent_scheme: css_v2.ColorScheme,
+    preferred_scheme: css_v2.ColorScheme,
+) css_v2.ColorScheme {
+    const val = raw orelse return parent_scheme;
+    const trimmed = css_v2.parser.trimCss(val);
+    if (trimmed.len == 0) return parent_scheme;
+
+    var has_light = false;
+    var has_dark = false;
+    var has_normal = false;
+    var it = std.mem.tokenizeAny(u8, trimmed, " \t\r\n\x0c");
+    while (it.next()) |tok| {
+        if (std.ascii.eqlIgnoreCase(tok, "light")) {
+            has_light = true;
+        } else if (std.ascii.eqlIgnoreCase(tok, "dark")) {
+            has_dark = true;
+        } else if (std.ascii.eqlIgnoreCase(tok, "normal")) {
+            has_normal = true;
+        }
+    }
+    if (has_dark and !has_light) return .dark;
+    if (has_light and !has_dark) return .light;
+    if ((has_light and has_dark) or has_normal) return preferred_scheme;
+    return parent_scheme;
+}
+
 fn parseLayoutLength(raw: []const u8, ctx: css_v2.LengthContext) layout_v2.Length {
     const s = css_v2.parser.trimCss(raw);
     if (s.len == 0 or std.ascii.eqlIgnoreCase(s, "auto") or std.ascii.eqlIgnoreCase(s, "none")) {
         return .auto;
+    }
+    if (std.ascii.eqlIgnoreCase(s, "min-content")) return .min_content;
+    if (std.ascii.eqlIgnoreCase(s, "max-content")) return .max_content;
+    if (std.ascii.eqlIgnoreCase(s, "fit-content")) return .{ .fit_content = 0.0 };
+    if (s.len >= 13 and std.ascii.startsWithIgnoreCase(s, "fit-content(") and s[s.len - 1] == ')') {
+        const inner = css_v2.parser.trimCss(s[12 .. s.len - 1]);
+        if (css_v2.values.parseLength(inner)) |lim| {
+            const px = lim.toPx(ctx);
+            if (std.math.isFinite(px) and px > 0.0) return .{ .fit_content = px };
+        }
+        return .{ .fit_content = 0.0 };
     }
     const len = css_v2.values.parseLength(s) orelse return .auto;
     return switch (len.unit) {
