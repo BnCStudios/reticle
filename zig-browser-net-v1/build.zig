@@ -37,6 +37,10 @@ pub fn build(b: *std.Build) void {
         "src/cache.zig",
         "src/client.zig",
         "src/forms.zig",
+        "src/http_wire.zig",
+        "src/cors.zig",
+        "src/streaming.zig",
+        "src/tests_track_bh.zig",
         "src/root.zig",
     };
 
@@ -58,4 +62,18 @@ pub fn build(b: *std.Build) void {
         .check = true,
     });
     fmt_step.dependOn(&fmt.step);
+
+    const freestanding_step = b.step("freestanding", "Verify aarch64-freestanding compilation");
+    const freestanding_obj = b.addObject(.{
+        .name = "zig-browser-net-freestanding",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/root.zig"),
+            .target = b.resolveTargetQuery(.{
+                .cpu_arch = .aarch64,
+                .os_tag = .freestanding,
+            }),
+            .optimize = .ReleaseSafe,
+        }),
+    });
+    freestanding_step.dependOn(&freestanding_obj.step);
 }

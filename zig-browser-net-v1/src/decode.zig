@@ -3,15 +3,21 @@ const assert = std.debug.assert;
 const flate = std.compress.flate;
 
 pub const max_chunk_size: usize = 256 * 1024;
+pub const max_chunks_default: usize = 4096;
+pub const max_chunk_line_bytes: usize = 1024;
+pub const max_decompression_ratio_default: usize = 100;
+pub const decompression_ratio_floor_bytes: usize = 4096;
 pub const max_mime_bytes: usize = 64;
 pub const max_charset_bytes: usize = 32;
 
 pub const DecodeError = error{
     InvalidChunkedEncoding,
     ChunkTooLarge,
+    TooManyChunks,
     BodyTooLarge,
     DecompressionFailed,
     DecompressionOverflow,
+    DecompressionRatioExceeded,
     UnsupportedContentEncoding,
 };
 
@@ -117,9 +123,14 @@ pub const ContentType = struct {
 pub fn isChunkedComplete(raw: []const u8, max_out: usize) DecodeError!bool {
     var pos: usize = 0;
     var total: usize = 0;
+    var chunk_count: usize = 0;
 
     while (true) {
-        const crlf = std.mem.indexOf(u8, raw[pos..], "\r\n") orelse return false;
+        const crlf = std.mem.indexOf(u8, raw[pos..], "\r\n") orelse {
+            if (raw.len - pos > max_chunk_line_bytes) return error.InvalidChunkedEncoding;
+            return false;
+        };
+        if (crlf > max_chunk_line_bytes) return error.InvalidChunkedEncoding;
         const size_line = raw[pos .. pos + crlf];
         pos += crlf + 2;
 
@@ -138,6 +149,8 @@ pub fn isChunkedComplete(raw: []const u8, max_out: usize) DecodeError!bool {
             return false;
         }
 
+        chunk_count += 1;
+        if (chunk_count > max_chunks_default) return error.TooManyChunks;
         if (chunk_len > max_chunk_size) return error.ChunkTooLarge;
         if (total + chunk_len > max_out) return error.BodyTooLarge;
         if (pos + chunk_len + 2 > raw.len) return false;
@@ -155,9 +168,11 @@ pub fn decodeChunked(raw: []const u8, max_out: usize, out: []u8) DecodeError![]c
     assert(max_out <= out.len);
     var pos: usize = 0;
     var written: usize = 0;
+    var chunk_count: usize = 0;
 
     while (true) {
         const crlf = std.mem.indexOf(u8, raw[pos..], "\r\n") orelse return error.InvalidChunkedEncoding;
+        if (crlf > max_chunk_line_bytes) return error.InvalidChunkedEncoding;
         const size_line = raw[pos .. pos + crlf];
         pos += crlf + 2;
 
@@ -176,6 +191,8 @@ pub fn decodeChunked(raw: []const u8, max_out: usize, out: []u8) DecodeError![]c
             return out[0..written];
         }
 
+        chunk_count += 1;
+        if (chunk_count > max_chunks_default) return error.TooManyChunks;
         if (chunk_len > max_chunk_size) return error.ChunkTooLarge;
         if (written + chunk_len > max_out) return error.BodyTooLarge;
         if (pos + chunk_len + 2 > raw.len) return error.InvalidChunkedEncoding;
@@ -196,6 +213,18 @@ pub fn decompressBounded(
     max_out: usize,
     out: []u8,
 ) DecodeError![]const u8 {
+    return decompressBoundedWithRatio(encoding, raw, max_out, 0, out);
+}
+
+/// Bounded gzip / deflate decompressor enforcing both `max_out` and an optional
+/// compression-ratio cap (`max_ratio > 0`) once output exceeds `decompression_ratio_floor_bytes`.
+pub fn decompressBoundedWithRatio(
+    encoding: ContentEncoding,
+    raw: []const u8,
+    max_out: usize,
+    max_ratio: usize,
+    out: []u8,
+) DecodeError![]const u8 {
     assert(max_out <= out.len);
     switch (encoding) {
         .identity => {
@@ -203,11 +232,12 @@ pub fn decompressBounded(
             @memcpy(out[0..raw.len], raw);
             return out[0..raw.len];
         },
-        .gzip => return decompressContainer(.gzip, raw, max_out, out),
+        .gzip => return decompressContainer(.gzip, raw, max_out, max_ratio, out),
         .deflate => {
-            return decompressContainer(.zlib, raw, max_out, out) catch |err| switch (err) {
+            return decompressContainer(.zlib, raw, max_out, max_ratio, out) catch |err| switch (err) {
                 error.DecompressionOverflow => return error.DecompressionOverflow,
-                else => return decompressContainer(.raw, raw, max_out, out),
+                error.DecompressionRatioExceeded => return error.DecompressionRatioExceeded,
+                else => return decompressContainer(.raw, raw, max_out, max_ratio, out),
             };
         },
         .unknown => return error.UnsupportedContentEncoding,
@@ -218,22 +248,34 @@ fn decompressContainer(
     container: flate.Container,
     raw: []const u8,
     max_out: usize,
+    max_ratio: usize,
     out: []u8,
 ) DecodeError![]const u8 {
     var in_reader: std.Io.Reader = .fixed(raw);
     var window: [flate.max_window_len]u8 = undefined;
     var decomp: flate.Decompress = .init(&in_reader, container, &window);
 
+    const ratio_limit: ?usize = if (max_ratio > 0) blk: {
+        const scaled = std.math.mul(usize, @max(raw.len, 1), max_ratio) catch std.math.maxInt(usize);
+        break :blk @max(scaled, decompression_ratio_floor_bytes);
+    } else null;
+
     var written: usize = 0;
     while (true) {
         if (written < max_out) {
             const n = decomp.reader.readSliceShort(out[written..max_out]) catch return error.DecompressionFailed;
             written += n;
+            if (ratio_limit) |rl| {
+                if (written > rl) return error.DecompressionRatioExceeded;
+            }
             if (n == 0) return out[0..written];
         } else {
             var probe: [1]u8 = undefined;
             const extra = decomp.reader.readSliceShort(&probe) catch return error.DecompressionFailed;
             if (extra > 0) return error.DecompressionOverflow;
+            if (ratio_limit) |rl| {
+                if (written > rl) return error.DecompressionRatioExceeded;
+            }
             return out[0..written];
         }
     }

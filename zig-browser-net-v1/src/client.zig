@@ -68,6 +68,12 @@ pub const ParsedUrl = struct {
         return std.mem.indexOfScalar(u8, self.host(), ':') != null;
     }
 
+    pub fn sameOrigin(self: *const ParsedUrl, other: *const ParsedUrl) bool {
+        return self.scheme == other.scheme and
+            self.port == other.port and
+            std.ascii.eqlIgnoreCase(self.host(), other.host());
+    }
+
     pub fn formatOrigin(self: *const ParsedUrl, out: []u8) ![]const u8 {
         var w: std.Io.Writer = .fixed(out);
         const scheme_name = if (self.scheme == .https) "https" else "http";
@@ -299,11 +305,77 @@ pub const RequestOptions = struct {
     accept_language: ?[]const u8 = null,
     /// Optional Origin header value (also tracked for Vary matching).
     origin_header: ?[]const u8 = null,
+    /// Optional Authorization header value (stripped automatically on cross-origin redirect).
+    authorization: ?[]const u8 = null,
+    /// Optional Proxy-Authorization header value (stripped automatically on cross-origin redirect).
+    proxy_authorization: ?[]const u8 = null,
+    /// When true, blocks HTTPS -> HTTP redirects with `error.SchemeDowngradeBlocked`.
+    block_scheme_downgrade: bool = false,
+    /// When true, rejects responses that send both `Transfer-Encoding` and `Content-Length`.
+    strict_framing: bool = false,
+    /// Maximum number of response headers accepted per hop.
+    max_header_count: usize = 128,
+    /// Optional anti-zip-bomb decompression ratio cap (0 disables ratio check, keeping max_response_bytes cap).
+    max_decompression_ratio: usize = 0,
     /// Optional explicit wall-clock seconds override for deterministic callers.
     /// When null (default), reads `std.Io.Clock.real.now(io).toSeconds()` per hop.
     now_sec: ?i64 = null,
     tls_ca_bundle: ?*std.crypto.Certificate.Bundle = null,
 };
+
+pub const RedirectTransition = struct {
+    next_url: ParsedUrl,
+    next_method: Method,
+    keep_body: bool,
+    cross_origin: bool,
+    strip_authorization: bool,
+    strip_cookie: bool,
+};
+
+/// Evaluates a single HTTP redirect transition with RFC 9110 method/body rules,
+/// scheme-downgrade protection, and cross-origin credential stripping.
+pub fn evaluateRedirectTransition(
+    current_url: *const ParsedUrl,
+    status: u16,
+    location: []const u8,
+    current_method: Method,
+    block_scheme_downgrade: bool,
+) !RedirectTransition {
+    const next_url = try ParsedUrl.resolveLocation(current_url, location);
+    if (block_scheme_downgrade and current_url.scheme == .https and next_url.scheme == .http) {
+        return error.SchemeDowngradeBlocked;
+    }
+
+    const cross_origin = !current_url.sameOrigin(&next_url);
+    var next_method = current_method;
+    var keep_body = true;
+
+    switch (status) {
+        301, 302 => {
+            if (current_method == .POST) {
+                next_method = .GET;
+                keep_body = false;
+            }
+        },
+        303 => {
+            if (current_method != .GET and current_method != .HEAD) {
+                next_method = .GET;
+                keep_body = false;
+            }
+        },
+        307, 308 => {},
+        else => {},
+    }
+
+    return .{
+        .next_url = next_url,
+        .next_method = next_method,
+        .keep_body = keep_body,
+        .cross_origin = cross_origin,
+        .strip_authorization = cross_origin,
+        .strip_cookie = cross_origin,
+    };
+}
 
 pub const Response = struct {
     status: u16 = 0,
@@ -362,6 +434,8 @@ pub fn fetch(
     if (opts.referer) |r| if (containsCrLf(r)) return error.InvalidHeaderValue;
     if (opts.accept_language) |al| if (containsCrLf(al)) return error.InvalidHeaderValue;
     if (opts.origin_header) |oh| if (containsCrLf(oh)) return error.InvalidHeaderValue;
+    if (opts.authorization) |auth| if (containsCrLf(auth)) return error.InvalidHeaderValue;
+    if (opts.proxy_authorization) |pauth| if (containsCrLf(pauth)) return error.InvalidHeaderValue;
 
     var current_url = try ParsedUrl.parse(url_raw);
     var current_method = opts.method;
@@ -369,7 +443,18 @@ pub fn fetch(
     var current_ct = opts.content_type;
     var current_referer_buf: [max_url_bytes]u8 = undefined;
     var current_referer: ?[]const u8 = opts.referer;
+    var current_auth: ?[]const u8 = opts.authorization;
+    var current_proxy_auth: ?[]const u8 = opts.proxy_authorization;
+    var send_cookies = true;
     const origin_host_init = current_url;
+
+    var visited_urls: [max_redirects_cap + 1][max_url_bytes]u8 = undefined;
+    var visited_lens: [max_redirects_cap + 1]usize = @splat(0);
+    var visited_count: usize = 0;
+    if (current_url.formatCanonicalUrl(&visited_urls[0])) |first_canon| {
+        visited_lens[0] = first_canon.len;
+        visited_count = 1;
+    } else |_| {}
 
     const start_awake = std.Io.Clock.awake.now(io);
     const deadline_awake = start_awake.addDuration(std.Io.Duration.fromMilliseconds(@intCast(opts.timeout_ms)));
@@ -441,6 +526,9 @@ pub fn fetch(
             current_body,
             current_ct,
             current_referer,
+            current_auth,
+            current_proxy_auth,
+            send_cookies,
             if_none_match,
             is_same_site,
             effective_now_sec,
@@ -452,7 +540,38 @@ pub fn fetch(
         if (isRedirectStatus(hop.status) and hop.location_len > 0) {
             if (hop.body.len > 0) allocator.free(hop.body);
             if (redirects >= opts.max_redirects) return error.TooManyRedirects;
-            const next_url = try ParsedUrl.resolveLocation(&current_url, hop.location[0..hop.location_len]);
+            const transition = try evaluateRedirectTransition(
+                &current_url,
+                hop.status,
+                hop.location[0..hop.location_len],
+                current_method,
+                opts.block_scheme_downgrade,
+            );
+            const next_url = transition.next_url;
+
+            // Detect redirect loops (revisiting an earlier canonical URL in the chain).
+            var next_canon_buf: [max_url_bytes]u8 = undefined;
+            if (next_url.formatCanonicalUrl(&next_canon_buf)) |next_canon| {
+                for (0..visited_count) |vi| {
+                    if (std.mem.eql(u8, visited_urls[vi][0..visited_lens[vi]], next_canon)) {
+                        return error.RedirectLoop;
+                    }
+                }
+                if (visited_count < visited_urls.len) {
+                    @memcpy(visited_urls[visited_count][0..next_canon.len], next_canon);
+                    visited_lens[visited_count] = next_canon.len;
+                    visited_count += 1;
+                }
+            } else |_| {}
+
+            // Strip Authorization, Proxy-Authorization, and cross-origin cookies on origin change.
+            if (transition.strip_authorization) {
+                current_auth = null;
+                current_proxy_auth = null;
+            }
+            if (transition.strip_cookie) {
+                send_cookies = false;
+            }
 
             // Downgrade or strip Referer on redirect per strict-origin-when-cross-origin.
             if (current_referer) |ref_str| {
@@ -476,25 +595,10 @@ pub fn fetch(
                 }
             }
 
-            // RFC 9110 redirect method downgrade rules:
-            // 301/302: POST -> GET; 303: non-GET/HEAD -> GET; 307/308: preserve method & body.
-            switch (hop.status) {
-                301, 302 => {
-                    if (current_method == .POST) {
-                        current_method = .GET;
-                        current_body = "";
-                        current_ct = null;
-                    }
-                },
-                303 => {
-                    if (current_method != .GET and current_method != .HEAD) {
-                        current_method = .GET;
-                        current_body = "";
-                        current_ct = null;
-                    }
-                },
-                307, 308 => {},
-                else => {},
+            current_method = transition.next_method;
+            if (!transition.keep_body) {
+                current_body = "";
+                current_ct = null;
             }
 
             current_url = next_url;
@@ -616,6 +720,9 @@ fn fetchSingleHopWithDeadline(
     req_body: []const u8,
     req_ct: ?[]const u8,
     referer: ?[]const u8,
+    authorization: ?[]const u8,
+    proxy_authorization: ?[]const u8,
+    send_cookies: bool,
     if_none_match: ?[]const u8,
     is_same_site: bool,
     effective_now_sec: i64,
@@ -650,6 +757,9 @@ fn fetchSingleHopWithDeadline(
         req_body,
         req_ct,
         referer,
+        authorization,
+        proxy_authorization,
+        send_cookies,
         if_none_match,
         is_same_site,
         effective_now_sec,
@@ -747,6 +857,9 @@ fn fetchSingleHop(
     req_body: []const u8,
     req_ct: ?[]const u8,
     referer: ?[]const u8,
+    authorization: ?[]const u8,
+    proxy_authorization: ?[]const u8,
+    send_cookies: bool,
     if_none_match: ?[]const u8,
     is_same_site: bool,
     effective_now_sec: i64,
@@ -805,6 +918,9 @@ fn fetchSingleHop(
             req_body,
             req_ct,
             referer,
+            authorization,
+            proxy_authorization,
+            send_cookies,
             if_none_match,
             is_same_site,
             effective_now_sec,
@@ -822,6 +938,9 @@ fn fetchSingleHop(
         req_body,
         req_ct,
         referer,
+        authorization,
+        proxy_authorization,
+        send_cookies,
         if_none_match,
         is_same_site,
         effective_now_sec,
@@ -895,6 +1014,9 @@ fn executeHttp1Exchange(
     req_body: []const u8,
     req_ct: ?[]const u8,
     referer: ?[]const u8,
+    authorization: ?[]const u8,
+    proxy_authorization: ?[]const u8,
+    send_cookies: bool,
     if_none_match: ?[]const u8,
     is_same_site: bool,
     effective_now_sec: i64,
@@ -914,25 +1036,33 @@ fn executeHttp1Exchange(
     if (referer) |ref_val| {
         if (ref_val.len > 0) try writer.print("Referer: {s}\r\n", .{ref_val});
     }
+    if (authorization) |auth_val| {
+        if (auth_val.len > 0) try writer.print("Authorization: {s}\r\n", .{auth_val});
+    }
+    if (proxy_authorization) |pauth_val| {
+        if (pauth_val.len > 0) try writer.print("Proxy-Authorization: {s}\r\n", .{pauth_val});
+    }
     if (if_none_match) |etag_val| {
         if (etag_val.len > 0) try writer.print("If-None-Match: {s}\r\n", .{etag_val});
     }
     try writer.writeAll("Connection: close\r\n");
 
     const cookie_path = target.pathWithoutQuery();
-    if (opts.cookies) |jar| {
-        var cookie_buf: [2048]u8 = undefined;
-        const cookie_hdr = jar.buildCookieHeader(
-            target.host(),
-            cookie_path,
-            target.scheme == .https,
-            is_same_site,
-            method.isSafe(),
-            effective_now_sec,
-            &cookie_buf,
-        );
-        if (cookie_hdr.len > 0) {
-            try writer.print("Cookie: {s}\r\n", .{cookie_hdr});
+    if (send_cookies) {
+        if (opts.cookies) |jar| {
+            var cookie_buf: [2048]u8 = undefined;
+            const cookie_hdr = jar.buildCookieHeader(
+                target.host(),
+                cookie_path,
+                target.scheme == .https,
+                is_same_site,
+                method.isSafe(),
+                effective_now_sec,
+                &cookie_buf,
+            );
+            if (cookie_hdr.len > 0) {
+                try writer.print("Cookie: {s}\r\n", .{cookie_hdr});
+            }
         }
     }
 
@@ -997,10 +1127,16 @@ fn executeHttp1Exchange(
             continue;
         }
 
+        var header_count: usize = 0;
         while (lines.next()) |line| {
             if (line.len == 0) continue;
-            const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
-            const k = std.mem.trim(u8, line[0..colon], " \t");
+            header_count += 1;
+            if (header_count > opts.max_header_count) return error.TooManyHeaders;
+            const colon = std.mem.indexOfScalar(u8, line, ':') orelse return error.InvalidHeaderName;
+            const k = line[0..colon];
+            if (k.len == 0 or k[0] == ' ' or k[0] == '\t' or k[k.len - 1] == ' ' or k[k.len - 1] == '\t') {
+                return error.InvalidHeaderName;
+            }
             const v = std.mem.trim(u8, line[colon + 1 ..], " \t");
 
             if (std.ascii.eqlIgnoreCase(k, "location")) {
@@ -1047,6 +1183,9 @@ fn executeHttp1Exchange(
         return hop;
     }
 
+    if (opts.strict_framing and hop.was_chunked and content_length != null) {
+        return error.ConflictingFraming;
+    }
     // Per RFC 9112 §6.3, Transfer-Encoding: chunked overrides Content-Length.
     const effective_content_length: ?usize = if (hop.was_chunked) null else content_length;
 
@@ -1104,10 +1243,11 @@ fn executeHttp1Exchange(
     const final_buf = try allocator.alloc(u8, opts.max_response_bytes);
     errdefer allocator.free(final_buf);
 
-    const decoded = try decode.decompressBounded(
+    const decoded = try decode.decompressBoundedWithRatio(
         hop.content_encoding,
         transfer_decoded,
         opts.max_response_bytes,
+        opts.max_decompression_ratio,
         final_buf,
     );
 
