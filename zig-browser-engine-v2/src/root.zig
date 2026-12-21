@@ -41,10 +41,12 @@ pub const ClickResult = engine.ClickResult;
 pub const SubmissionRecord = engine.SubmissionRecord;
 pub const DomSummary = engine.DomSummary;
 pub const BrowserEngine = engine.BrowserEngine;
+pub const DocumentStream = engine.DocumentStream;
 pub const serializeDomForRender = engine.serializeDomForRender;
 
 pub const storage_bindings = @import("storage_bindings.zig");
 pub const streaming = @import("streaming.zig");
+pub const modern_dom_css = @import("modern_dom_css.zig");
 
 pub const AnimationFrameEntry = timers.AnimationFrameEntry;
 pub const SseError = streaming.SseError;

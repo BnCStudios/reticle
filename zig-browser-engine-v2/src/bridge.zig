@@ -11,6 +11,9 @@ const storage_bindings_mod = @import("storage_bindings.zig");
 const streaming_mod = @import("streaming.zig");
 const forms_mod = @import("forms.zig");
 const security_mod = @import("security.zig");
+const html_v2 = @import("html_v2");
+const css_v2 = @import("css_v2");
+const modern_dom_css = @import("modern_dom_css.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -25,6 +28,7 @@ pub const WrapperEntry = struct {
     obj: *JsObject,
     last_text_content: []u8,
     last_inner_html: []u8,
+    last_outer_html: []u8,
     last_class_name: []u8,
     last_id: []u8,
     last_value: []u8,
@@ -32,6 +36,7 @@ pub const WrapperEntry = struct {
     fn deinit(self: *WrapperEntry, allocator: std.mem.Allocator) void {
         allocator.free(self.last_text_content);
         allocator.free(self.last_inner_html);
+        allocator.free(self.last_outer_html);
         allocator.free(self.last_class_name);
         allocator.free(self.last_id);
         allocator.free(self.last_value);
@@ -99,6 +104,10 @@ pub const Bridge = struct {
     fetch_host: ?fetch_mod.FetchHost = null,
     storage_host: ?storage_bindings_mod.StorageBindingsHost = null,
     streaming_host: ?streaming_mod.StreamingHost = null,
+    viewport_width_ptr: ?*const u32 = null,
+    viewport_height_ptr: ?*const u32 = null,
+    color_scheme_ptr: ?*const css_v2.ColorScheme = null,
+    external_stylesheets: []const []const u8 = &.{},
     syncing: bool = false,
 
     pub fn init(
@@ -231,8 +240,12 @@ pub const Bridge = struct {
         try addHostMethod(vm, elem_proto, "removeAttribute", self, jsElemRemoveAttribute);
         try addHostMethod(vm, elem_proto, "addEventListener", self, jsElemAddEventListener);
         try addHostMethod(vm, elem_proto, "dispatchEvent", self, jsElemDispatchEvent);
+        try addHostMethod(vm, elem_proto, "getElementById", self, jsDocGetElementById);
         try addHostMethod(vm, elem_proto, "querySelector", self, jsDocQuerySelector);
         try addHostMethod(vm, elem_proto, "querySelectorAll", self, jsDocQuerySelectorAll);
+        try addHostMethod(vm, elem_proto, "insertAdjacentHTML", self, jsElemInsertAdjacentHtml);
+        try addHostMethod(vm, elem_proto, "getHTML", self, jsElemGetHtml);
+        try addHostMethod(vm, elem_proto, "attachShadow", self, jsElemAttachShadow);
         try addHostMethod(vm, elem_proto, "checkValidity", self, jsElemCheckValidity);
         try addHostMethod(vm, elem_proto, "reportValidity", self, jsElemReportValidity);
         try addHostMethod(vm, elem_proto, "submit", self, jsFormSubmit);
@@ -320,6 +333,8 @@ pub const Bridge = struct {
         try addHostMethod(vm, win_obj, "addEventListener", self, jsWindowAddEventListener);
         try addHostMethod(vm, win_obj, "removeEventListener", self, jsWindowRemoveEventListener);
         try addHostMethod(vm, win_obj, "dispatchEvent", self, jsWindowDispatchEvent);
+        try addHostMethod(vm, win_obj, "getComputedStyle", self, jsWindowGetComputedStyle);
+        try addHostMethod(vm, win_obj, "matchMedia", self, jsWindowMatchMedia);
         try win_obj.set(ha, "document", .{ .object = doc_obj });
         try win_obj.set(ha, "location", .{ .object = loc_obj });
         try win_obj.set(ha, "history", .{ .object = hist_obj });
@@ -346,6 +361,8 @@ pub const Bridge = struct {
         try vm.setGlobal("self", .{ .object = win_obj });
         try vm.defineHostFn("addEventListener", self, jsWindowAddEventListener);
         try vm.defineHostFn("removeEventListener", self, jsWindowRemoveEventListener);
+        try vm.defineHostFn("getComputedStyle", self, jsWindowGetComputedStyle);
+        try vm.defineHostFn("matchMedia", self, jsWindowMatchMedia);
 
         // 10. Fetch, Headers, Request, Response, AbortController, AbortSignal, FormData
         if (self.fetch_host) |*fh| {
@@ -707,19 +724,34 @@ pub const Bridge = struct {
             }
         }
 
-        // 2. Sync each wrapped element
-        for (self.wrappers.items) |*w| {
+        // 2. Sync each wrapped element (index loop to avoid slice invalidation)
+        var w_idx: usize = 0;
+        while (w_idx < self.wrappers.items.len) : (w_idx += 1) {
+            const w = &self.wrappers.items[w_idx];
             if (self.dom.get(w.node_id) == null) continue;
 
             var html_changed = false;
             if (w.obj.getOwn("innerHTML")) |ih_val| {
                 const ih_str = try vm.valueToString(ih_val);
                 if (!std.mem.eql(u8, ih_str.bytes, w.last_inner_html)) {
-                    self.dom.setInnerHTML(w.node_id, ih_str.bytes) catch |err| switch (err) {
+                    modern_dom_css.setInnerHtmlWithFragment(self.allocator, self.dom, w.node_id, ih_str.bytes) catch |err| switch (err) {
                         error.OutOfMemory => return error.OutOfMemory,
                         else => {},
                     };
                     html_changed = true;
+                }
+            }
+
+            if (!html_changed) {
+                if (w.obj.getOwn("outerHTML")) |oh_val| {
+                    const oh_str = try vm.valueToString(oh_val);
+                    if (!std.mem.eql(u8, oh_str.bytes, w.last_outer_html)) {
+                        modern_dom_css.setOuterHtmlWithFragment(self.allocator, self.dom, w.node_id, oh_str.bytes) catch |err| switch (err) {
+                            error.OutOfMemory => return error.OutOfMemory,
+                            else => {},
+                        };
+                        html_changed = true;
+                    }
                 }
             }
 
@@ -765,7 +797,7 @@ pub const Bridge = struct {
                 }
             }
 
-            try self.refreshWrapperEntry(w);
+            try self.refreshWrapperEntryByIndex(w_idx);
         }
 
         // 3. Detect `location.href = "..."` assignment
@@ -789,8 +821,9 @@ pub const Bridge = struct {
     }
 
     pub fn refreshAllWrappers(self: *Bridge) !void {
-        for (self.wrappers.items) |*w| {
-            try self.refreshWrapperEntry(w);
+        var idx: usize = 0;
+        while (idx < self.wrappers.items.len) : (idx += 1) {
+            try self.refreshWrapperEntryByIndex(idx);
         }
         if (self.doc_obj) |doc_obj| {
             const vm = &self.js.inner;
@@ -803,14 +836,21 @@ pub const Bridge = struct {
         try self.refreshStorageLengths();
     }
 
-    pub fn wrapNode(self: *Bridge, node_id: NodeId) !Value {
+    fn findWrapperObj(self: *const Bridge, node_id: NodeId) ?*JsObject {
+        for (self.wrappers.items) |w| {
+            if (w.node_id == node_id) return w.obj;
+        }
+        return null;
+    }
+
+    pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
         if (node_id == dom_runtime_v2.none or self.dom.get(node_id) == null) {
             return .null_val;
         }
-        for (self.wrappers.items) |*w| {
+        for (self.wrappers.items, 0..) |w, idx| {
             if (w.node_id == node_id) {
-                try self.refreshWrapperEntry(w);
-                return .{ .object = w.obj };
+                try self.refreshWrapperEntryByIndex(idx);
+                return .{ .object = self.wrappers.items[idx].obj };
             }
         }
         if (self.wrappers.items.len >= self.max_wrappers) {
@@ -832,60 +872,106 @@ pub const Bridge = struct {
         try cl_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(node_id) });
         try obj.set(ha, "classList", .{ .object = cl_obj });
 
-        var entry = WrapperEntry{
+        const entry = WrapperEntry{
             .node_id = node_id,
             .obj = obj,
             .last_text_content = &.{},
             .last_inner_html = &.{},
+            .last_outer_html = &.{},
             .last_class_name = &.{},
             .last_id = &.{},
             .last_value = &.{},
         };
-        errdefer entry.deinit(self.allocator);
-
-        try self.refreshWrapperEntry(&entry);
         try self.wrappers.append(self.allocator, entry);
+        const new_idx = self.wrappers.items.len - 1;
+        errdefer {
+            var popped = self.wrappers.pop();
+            if (popped) |*p| p.deinit(self.allocator);
+        }
+
+        try self.refreshWrapperEntryByIndex(new_idx);
         return .{ .object = obj };
     }
 
-    fn refreshWrapperEntry(self: *Bridge, w: *WrapperEntry) !void {
+    fn refreshWrapperEntryByIndex(self: *Bridge, idx: usize) !void {
         const vm = &self.js.inner;
         const ha = vm.heap.alloc();
+        const node_id = self.wrappers.items[idx].node_id;
+        const obj = self.wrappers.items[idx].obj;
 
-        const tc = self.dom.getTextContent(self.allocator, w.node_id) catch |err| switch (err) {
+        const tc = self.dom.getTextContent(self.allocator, node_id) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
         };
-        self.allocator.free(w.last_text_content);
-        w.last_text_content = tc;
-        try w.obj.set(ha, "textContent", .{ .string = try vm.heap.newString(tc) });
+        self.allocator.free(self.wrappers.items[idx].last_text_content);
+        self.wrappers.items[idx].last_text_content = tc;
+        try obj.set(ha, "textContent", .{ .string = try vm.heap.newString(tc) });
 
-        const ih = self.dom.getInnerHTML(self.allocator, w.node_id) catch |err| switch (err) {
+        const ih = modern_dom_css.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, .{}, &.{}) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.InvalidNode => try self.allocator.dupe(u8, ""),
+            else => try self.allocator.dupe(u8, ""),
         };
-        self.allocator.free(w.last_inner_html);
-        w.last_inner_html = ih;
-        try w.obj.set(ha, "innerHTML", .{ .string = try vm.heap.newString(ih) });
+        self.allocator.free(self.wrappers.items[idx].last_inner_html);
+        self.wrappers.items[idx].last_inner_html = ih;
+        try obj.set(ha, "innerHTML", .{ .string = try vm.heap.newString(ih) });
 
-        const cls = self.dom.getAttribute(w.node_id, "class") orelse "";
+        const oh = modern_dom_css.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, .{}) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => try self.allocator.dupe(u8, ""),
+        };
+        self.allocator.free(self.wrappers.items[idx].last_outer_html);
+        self.wrappers.items[idx].last_outer_html = oh;
+        try obj.set(ha, "outerHTML", .{ .string = try vm.heap.newString(oh) });
+
+        const cls = self.dom.getAttribute(node_id, "class") orelse "";
         const cls_dup = try self.allocator.dupe(u8, cls);
-        self.allocator.free(w.last_class_name);
-        w.last_class_name = cls_dup;
-        try w.obj.set(ha, "className", .{ .string = try vm.heap.newString(cls_dup) });
+        self.allocator.free(self.wrappers.items[idx].last_class_name);
+        self.wrappers.items[idx].last_class_name = cls_dup;
+        try obj.set(ha, "className", .{ .string = try vm.heap.newString(cls_dup) });
 
-        const id_str = self.dom.getAttribute(w.node_id, "id") orelse "";
+        const id_str = self.dom.getAttribute(node_id, "id") orelse "";
         const id_dup = try self.allocator.dupe(u8, id_str);
-        self.allocator.free(w.last_id);
-        w.last_id = id_dup;
-        try w.obj.set(ha, "id", .{ .string = try vm.heap.newString(id_dup) });
+        self.allocator.free(self.wrappers.items[idx].last_id);
+        self.wrappers.items[idx].last_id = id_dup;
+        try obj.set(ha, "id", .{ .string = try vm.heap.newString(id_dup) });
 
-        const val_str = dom_runtime_v2.forms.getValue(self.dom, self.allocator, w.node_id) catch |err| switch (err) {
+        const val_str = dom_runtime_v2.forms.getValue(self.dom, self.allocator, node_id) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidNode => try self.allocator.dupe(u8, ""),
         };
-        self.allocator.free(w.last_value);
-        w.last_value = val_str;
-        try w.obj.set(ha, "value", .{ .string = try vm.heap.newString(val_str) });
+        self.allocator.free(self.wrappers.items[idx].last_value);
+        self.wrappers.items[idx].last_value = val_str;
+        try obj.set(ha, "value", .{ .string = try vm.heap.newString(val_str) });
+
+        if (self.dom.get(node_id)) |node| {
+            if (node.isShadowRoot()) {
+                const mode_str: []const u8 = switch (node.shadow_mode) {
+                    .open => "open",
+                    .closed => "closed",
+                };
+                try obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode_str) });
+                try obj.set(ha, "delegatesFocus", .{ .bool_val = node.shadow_delegates_focus });
+                try obj.set(ha, "clonable", .{ .bool_val = node.shadow_clonable });
+                try obj.set(ha, "serializable", .{ .bool_val = node.shadow_serializable });
+                if (self.findWrapperObj(node.shadow_host)) |host_obj| {
+                    try obj.set(ha, "host", .{ .object = host_obj });
+                } else {
+                    try obj.set(ha, "host", .null_val);
+                }
+            } else if (self.dom.shadowRoot(node_id)) |sr_id| {
+                // WHATWG DOM: element.shadowRoot returns the ShadowRoot only when mode == "open".
+                if (self.dom.shadowMode(sr_id) == .open) {
+                    const sr_val: Value = if (self.findWrapperObj(sr_id)) |existing|
+                        .{ .object = existing }
+                    else
+                        try self.wrapNode(sr_id);
+                    try obj.set(ha, "shadowRoot", sr_val);
+                } else {
+                    try obj.set(ha, "shadowRoot", .null_val);
+                }
+            } else {
+                try obj.set(ha, "shadowRoot", .null_val);
+            }
+        }
     }
 
     pub fn readDomTitleAlloc(self: *const Bridge) ![]u8 {
@@ -1198,34 +1284,52 @@ fn domEventTrampoline(ctx: ?*anyopaque, event: *DomEvent, _: *Dom) void {
 // Document bindings
 // ---------------------------------------------------------------------------
 
-fn jsDocGetElementById(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsDocGetElementById(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     try bridge.syncWrappersToDom();
     if (args.len == 0) return .null_val;
     const id_s = try vm.valueToString(args[0]);
-    const nid = bridge.dom.getElementById(id_s.bytes) orelse return .null_val;
+    const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
+    const nid = (if (scope_id == bridge.dom.root)
+        bridge.dom.getElementById(id_s.bytes)
+    else
+        bridge.dom.getElementByIdIn(scope_id, id_s.bytes)) orelse return .null_val;
     return try bridge.wrapNode(nid);
 }
 
-fn jsDocQuerySelector(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsDocQuerySelector(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     try bridge.syncWrappersToDom();
     if (args.len == 0) return .null_val;
     const sel_s = try vm.valueToString(args[0]);
-    const nid = (bridge.dom.querySelector(bridge.allocator, sel_s.bytes) catch return .null_val) orelse return .null_val;
+    const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
+    const nid = (if (scope_id == bridge.dom.root)
+        bridge.dom.querySelector(bridge.allocator, sel_s.bytes)
+    else
+        bridge.dom.querySelectorIn(bridge.allocator, scope_id, sel_s.bytes)) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return .null_val,
+    } orelse return .null_val;
     return try bridge.wrapNode(nid);
 }
 
-fn jsDocQuerySelectorAll(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsDocQuerySelectorAll(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     try bridge.syncWrappersToDom();
     const arr = try vm.heap.newArray();
     if (args.len == 0) return .{ .array = arr };
     const sel_s = try vm.valueToString(args[0]);
-    const ids = bridge.dom.querySelectorAll(bridge.allocator, sel_s.bytes) catch return .{ .array = arr };
+    const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
+    const ids = (if (scope_id == bridge.dom.root)
+        bridge.dom.querySelectorAll(bridge.allocator, sel_s.bytes)
+    else
+        bridge.dom.querySelectorAllIn(bridge.allocator, scope_id, sel_s.bytes)) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return .{ .array = arr },
+    };
     defer bridge.allocator.free(ids);
     for (ids) |nid| {
         const w = try bridge.wrapNode(nid);
@@ -2086,4 +2190,216 @@ fn jsFormRequestSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
         };
     }
     return .undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Modern HTML5 Fragment / Shadow DOM / CSSOM bindings
+// ---------------------------------------------------------------------------
+
+fn jsElemInsertAdjacentHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    if (args.len < 2) return .undefined;
+    const pos_s = try vm.valueToString(args[0]);
+    const html_s = try vm.valueToString(args[1]);
+    try modern_dom_css.insertAdjacentHtmlWithFragment(
+        bridge.allocator,
+        bridge.dom,
+        nid,
+        pos_s.bytes,
+        html_s.bytes,
+    );
+    try bridge.refreshAllWrappers();
+    return .undefined;
+}
+
+fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .{ .string = try vm.heap.newString("") };
+
+    var opts: html_v2.SerializeOptions = .{};
+    var extra_roots: std.ArrayList(NodeId) = .empty;
+    defer extra_roots.deinit(bridge.allocator);
+
+    if (args.len > 0) {
+        switch (args[0]) {
+            .object => |opt_obj| {
+                if (opt_obj.getOwn("serializableShadowRoots")) |ssr| {
+                    opts.serializable_shadow_roots = ssr.isTruthy();
+                }
+                if (opt_obj.getOwn("shadowRoots")) |sr_list| {
+                    switch (sr_list) {
+                        .array => |arr| {
+                            for (arr.items.items) |item| {
+                                if (extractNodeId(item)) |sr_nid| {
+                                    if (bridge.dom.get(sr_nid)) |sr_node| {
+                                        if (sr_node.isShadowRoot()) {
+                                            try extra_roots.append(bridge.allocator, sr_nid);
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        else => {},
+                    }
+                }
+            },
+            else => {},
+        }
+    }
+
+    const html = modern_dom_css.serializeInnerHtmlAlloc(
+        bridge.allocator,
+        bridge.dom,
+        nid,
+        opts,
+        extra_roots.items,
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return .{ .string = try vm.heap.newString("") },
+    };
+    defer bridge.allocator.free(html);
+    return .{ .string = try vm.heap.newString(html) };
+}
+
+fn jsElemAttachShadow(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .null_val;
+
+    var mode: dom_runtime_v2.shadow.ShadowMode = .open;
+    var serializable = false;
+    var clonable = false;
+    var delegates_focus = false;
+
+    if (args.len > 0) {
+        switch (args[0]) {
+            .object => |init_obj| {
+                if (init_obj.getOwn("mode")) |mv| {
+                    const ms = try vm.valueToString(mv);
+                    if (std.mem.eql(u8, ms.bytes, "closed")) {
+                        mode = .closed;
+                    } else if (std.mem.eql(u8, ms.bytes, "open")) {
+                        mode = .open;
+                    }
+                }
+                if (init_obj.getOwn("serializable")) |sv| serializable = sv.isTruthy();
+                if (init_obj.getOwn("clonable")) |cv| clonable = cv.isTruthy();
+                if (init_obj.getOwn("delegatesFocus")) |dv| delegates_focus = dv.isTruthy();
+            },
+            else => {},
+        }
+    }
+
+    const sr_id = try bridge.dom.attachShadow(nid, mode);
+    if (bridge.dom.getMut(sr_id)) |sr_mut| {
+        sr_mut.shadow_serializable = serializable;
+        sr_mut.shadow_clonable = clonable;
+        sr_mut.shadow_delegates_focus = delegates_focus;
+    }
+    try bridge.refreshAllWrappers();
+    return try bridge.wrapNode(sr_id);
+}
+
+fn bridgeMediaContext(bridge: *const Bridge) css_v2.MediaContext {
+    const vw: f32 = if (bridge.viewport_width_ptr) |p| @floatFromInt(p.*) else 1280.0;
+    const vh: f32 = if (bridge.viewport_height_ptr) |p| @floatFromInt(p.*) else 720.0;
+    const scheme: css_v2.ColorScheme = if (bridge.color_scheme_ptr) |p| p.* else .light;
+    return .{
+        .viewport_width = vw,
+        .viewport_height = vh,
+        .color_scheme = scheme,
+    };
+}
+
+fn jsWindowMatchMedia(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const query: []const u8 = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "";
+    const mctx = bridgeMediaContext(bridge);
+    const matched = try modern_dom_css.evalMatchMedia(bridge.allocator, query, mctx);
+
+    const ha = vm.heap.alloc();
+    const mql = try vm.heap.newObject(vm.object_proto);
+    try mql.set(ha, "media", .{ .string = try vm.heap.newString(query) });
+    try mql.set(ha, "matches", .{ .bool_val = matched });
+    return .{ .object = mql };
+}
+
+fn jsStyleGetPropertyValue(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    if (args.len == 0) return .{ .string = try vm.heap.newString("") };
+    const prop_s = try vm.valueToString(args[0]);
+    const obj = switch (this_val) {
+        .object => |o| o,
+        else => return .{ .string = try vm.heap.newString("") },
+    };
+    if (obj.getOwn(prop_s.bytes)) |v| return v;
+    var kebab_buf: [128]u8 = undefined;
+    const kebab = modern_dom_css.camelToKebab(&kebab_buf, prop_s.bytes);
+    if (obj.getOwn(kebab)) |v| return v;
+    var camel_buf: [128]u8 = undefined;
+    const camel = modern_dom_css.kebabToCamel(&camel_buf, prop_s.bytes);
+    if (obj.getOwn(camel)) |v| return v;
+    return .{ .string = try vm.heap.newString("") };
+}
+
+fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+
+    const ha = vm.heap.alloc();
+    const style_obj = try vm.heap.newObject(vm.object_proto);
+    try addHostMethod(vm, style_obj, "getPropertyValue", bridge, jsStyleGetPropertyValue);
+
+    if (args.len == 0) return .{ .object = style_obj };
+    const nid = extractNodeId(args[0]) orelse return .{ .object = style_obj };
+
+    const mctx = bridgeMediaContext(bridge);
+    var cs = modern_dom_css.computeElementStyleForDom(
+        bridge.allocator,
+        bridge.dom,
+        nid,
+        bridge.external_stylesheets,
+        mctx,
+        .{},
+    ) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return .{ .object = style_obj },
+    };
+    defer cs.deinit();
+
+    var it = cs.properties.iterator();
+    while (it.next()) |entry| {
+        const prop_name = entry.key_ptr.*;
+        const formatted = try modern_dom_css.formatComputedPropertyAlloc(
+            bridge.allocator,
+            &cs,
+            prop_name,
+            mctx.color_scheme,
+        );
+        defer bridge.allocator.free(formatted);
+
+        const js_val: Value = .{ .string = try vm.heap.newString(formatted) };
+        try style_obj.set(ha, prop_name, js_val);
+        var camel_buf: [128]u8 = undefined;
+        const camel = modern_dom_css.kebabToCamel(&camel_buf, prop_name);
+        if (!std.mem.eql(u8, camel, prop_name)) {
+            try style_obj.set(ha, camel, js_val);
+        }
+    }
+
+    var custom_it = cs.custom_props.iterator();
+    while (custom_it.next()) |entry| {
+        const js_val: Value = .{ .string = try vm.heap.newString(entry.value_ptr.*) };
+        try style_obj.set(ha, entry.key_ptr.*, js_val);
+    }
+
+    return .{ .object = style_obj };
 }

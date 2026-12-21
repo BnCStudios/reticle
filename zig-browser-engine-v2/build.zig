@@ -195,8 +195,24 @@ pub fn build(b: *std.Build) void {
         .root_module = test_mod,
     });
     const run_tests = b.addRunArtifact(tests);
+
+    const modern_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests_modern_dom_css.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "engine_v2", .module = engine_mod },
+            .{ .name = "layout_v2", .module = sib.layout_v2 },
+        },
+    });
+    const modern_tests = b.addTest(.{
+        .root_module = modern_test_mod,
+    });
+    const run_modern_tests = b.addRunArtifact(modern_tests);
+
     const test_step = b.step("test", "Run zig-browser-engine-v2 tests");
     test_step.dependOn(&run_tests.step);
+    test_step.dependOn(&run_modern_tests.step);
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("build.zig"), b.path("src") },

@@ -18,6 +18,7 @@ const forms_mod = @import("forms.zig");
 const fetch_mod = @import("fetch.zig");
 const storage_bindings_mod = @import("storage_bindings.zig");
 const streaming_mod = @import("streaming.zig");
+const modern_dom_css = @import("modern_dom_css.zig");
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -74,6 +75,7 @@ pub const EngineError = error{
     NoFocusedInput,
     SsrfBlocked,
     InvalidUrl,
+    StreamAlreadyFinished,
     OutOfMemory,
 };
 
@@ -317,6 +319,10 @@ pub const BrowserEngine = struct {
         };
         st.bridge.storage_manager = options.shared_storage orelse &st.profile.storage;
         st.bridge.context_id = options.context_id;
+        st.bridge.viewport_width_ptr = &st.options.viewport_width;
+        st.bridge.viewport_height_ptr = &st.options.viewport_height;
+        st.bridge.color_scheme_ptr = &st.options.color_scheme;
+        st.bridge.external_stylesheets = st.options.external_stylesheets;
         st.bridge.fetch_host = .{
             .allocator = allocator,
             .dom = &st.dom,
@@ -425,6 +431,55 @@ pub const BrowserEngine = struct {
 
     pub fn setSsrfMode(self: *BrowserEngine, mode: security_mod.SsrfMode) void {
         self.state.options.ssrf_mode = mode;
+    }
+
+    pub fn setColorScheme(self: *BrowserEngine, scheme: css_v2.ColorScheme) void {
+        if (self.state.options.color_scheme != scheme) {
+            self.state.options.color_scheme = scheme;
+            self.state.layout_dirty = true;
+        }
+    }
+
+    pub fn colorScheme(self: *const BrowserEngine) css_v2.ColorScheme {
+        return self.state.options.color_scheme;
+    }
+
+    pub fn computeElementStyle(
+        self: *BrowserEngine,
+        allocator: std.mem.Allocator,
+        node_id: NodeId,
+    ) !css_v2.ComputedStyle {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+        return modern_dom_css.computeElementStyleForDom(
+            allocator,
+            &st.dom,
+            node_id,
+            st.options.external_stylesheets,
+            .{
+                .viewport_width = @floatFromInt(st.options.viewport_width),
+                .viewport_height = @floatFromInt(st.options.viewport_height),
+                .color_scheme = st.options.color_scheme,
+            },
+            .{},
+        );
+    }
+
+    pub fn matchMedia(
+        self: *const BrowserEngine,
+        allocator: std.mem.Allocator,
+        query: []const u8,
+    ) !bool {
+        const st = self.state;
+        return modern_dom_css.evalMatchMedia(
+            allocator,
+            query,
+            .{
+                .viewport_width = @floatFromInt(st.options.viewport_width),
+                .viewport_height = @floatFromInt(st.options.viewport_height),
+                .color_scheme = st.options.color_scheme,
+            },
+        );
     }
 
     pub fn checkUrlAllowed(self: *BrowserEngine, raw_url: []const u8) security_mod.SecurityError!void {
@@ -869,6 +924,60 @@ pub const BrowserEngine = struct {
         try st.bridge.refreshHistoryObject();
     }
 
+    /// Starts incremental HTML ingestion using `html_v2.StreamParser`.
+    /// Call `stream.feed(chunk)` zero or more times, then `stream.finish()` to
+    /// commit the parsed DOM, run CSP/inline scripts, and fire lifecycle events.
+    /// Always call `defer stream.deinit()` so abandoned streams free cleanly.
+    pub fn beginStreamingNavigation(
+        self: *BrowserEngine,
+        url: []const u8,
+        headers: security_mod.ResponseHeaders,
+    ) !DocumentStream {
+        const st = self.state;
+        try self.checkUrlAllowed(url);
+
+        for (headers.set_cookies) |sc| {
+            _ = try st.profile.cookies.setCookie(url, sc, st.epoch_s, true);
+        }
+
+        const u_dup = try st.allocator.dupe(u8, url);
+        errdefer st.allocator.free(u_dup);
+        const csp_dup: ?[]u8 = if (headers.content_security_policy) |c| try st.allocator.dupe(u8, c) else null;
+        errdefer if (csp_dup) |c| st.allocator.free(c);
+
+        var parser = try html_v2.StreamParser.init(st.allocator, .{});
+        errdefer parser.deinit();
+
+        return .{
+            .engine = self,
+            .parser = parser,
+            .url = u_dup,
+            .csp_header = csp_dup,
+        };
+    }
+
+    pub fn navigateHtmlStreamed(
+        self: *BrowserEngine,
+        url: []const u8,
+        chunks: []const []const u8,
+    ) !void {
+        return self.navigateHtmlStreamedWithHeaders(url, chunks, .{});
+    }
+
+    pub fn navigateHtmlStreamedWithHeaders(
+        self: *BrowserEngine,
+        url: []const u8,
+        chunks: []const []const u8,
+        headers: security_mod.ResponseHeaders,
+    ) !void {
+        var stream = try self.beginStreamingNavigation(url, headers);
+        defer stream.deinit();
+        for (chunks) |chunk| {
+            try stream.feed(chunk);
+        }
+        try stream.finish();
+    }
+
     pub fn go(self: *BrowserEngine, delta: i32) !bool {
         const st = self.state;
         const cur_idx = st.history_index orelse return false;
@@ -924,10 +1033,22 @@ pub const BrowserEngine = struct {
         csp_header: ?[]const u8,
     ) !void {
         const st = self.state;
+        const new_dom = try Dom.loadHtml(st.allocator, html, st.options.limits.dom);
+        try self.loadDocumentFromDom(url, new_dom, html.len, csp_header);
+    }
+
+    fn loadDocumentFromDom(
+        self: *BrowserEngine,
+        url: []const u8,
+        initial_dom: Dom,
+        raw_byte_len: usize,
+        csp_header: ?[]const u8,
+    ) !void {
+        const st = self.state;
         const alloc = st.allocator;
 
         var swapped = false;
-        var new_dom = try Dom.loadHtml(alloc, html, st.options.limits.dom);
+        var new_dom = initial_dom;
         errdefer if (!swapped) new_dom.deinit();
 
         var new_js = try js_v2.Engine.init(alloc, st.options.limits.js);
@@ -1014,7 +1135,7 @@ pub const BrowserEngine = struct {
         try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, "GET", "Document");
         const doc_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
         try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, 200, "OK", "text/html", &doc_headers, "Document");
-        try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, html.len);
+        try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, raw_byte_len);
 
         try st.bridge.install();
         try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
@@ -1615,6 +1736,80 @@ pub const BrowserEngine = struct {
         const page = try self.ensureLayout();
         const lid = page.findLayoutNodeById(elem_id) orelse return null;
         return page.tree.nodes.items[lid].geom.border;
+    }
+};
+
+/// Incremental HTML document ingestion handle backed by `html_v2.StreamParser`.
+pub const DocumentStream = struct {
+    engine: *BrowserEngine,
+    parser: html_v2.StreamParser,
+    url: []u8,
+    csp_header: ?[]u8 = null,
+    raw_html: std.ArrayList(u8) = .empty,
+    total_bytes: usize = 0,
+    finished: bool = false,
+
+    pub fn feed(self: *DocumentStream, chunk: []const u8) !void {
+        if (self.finished) return error.StreamAlreadyFinished;
+        try self.parser.feed(chunk);
+        try self.raw_html.appendSlice(self.engine.state.allocator, chunk);
+        self.total_bytes += chunk.len;
+    }
+
+    pub fn finish(self: *DocumentStream) !void {
+        if (self.finished) return error.StreamAlreadyFinished;
+        const st = self.engine.state;
+        const alloc = st.allocator;
+
+        var parsed = try self.parser.finish();
+        defer parsed.deinit();
+        self.finished = true;
+
+        var dom_transferred = false;
+        var new_dom = try modern_dom_css.domFromParsedHtml(alloc, &parsed, st.options.limits.dom);
+        errdefer if (!dom_transferred) new_dom.deinit();
+
+        try st.history.ensureUnusedCapacity(alloc, 1);
+        const u_snap = try alloc.dupe(u8, self.url);
+        errdefer alloc.free(u_snap);
+        const h_snap = try alloc.dupe(u8, self.raw_html.items);
+        errdefer alloc.free(h_snap);
+        const csp_snap: ?[]u8 = if (self.csp_header) |c| try alloc.dupe(u8, c) else null;
+        errdefer if (csp_snap) |c| alloc.free(c);
+
+        dom_transferred = true;
+        try self.engine.loadDocumentFromDom(self.url, new_dom, self.total_bytes, self.csp_header);
+
+        if (st.history_index) |idx| {
+            var trim_idx = idx + 1;
+            while (trim_idx < st.history.items.len) : (trim_idx += 1) {
+                st.history.items[trim_idx].deinit(alloc);
+            }
+            st.history.items.len = idx + 1;
+        }
+        if (st.history.items.len >= st.options.limits.max_history) {
+            st.history.items[0].deinit(alloc);
+            _ = st.history.orderedRemove(0);
+        }
+
+        st.history.appendAssumeCapacity(.{
+            .url = u_snap,
+            .html = h_snap,
+            .csp_header = csp_snap,
+            .doc_id = st.current_doc_id,
+            .state_json = null,
+        });
+        st.history_index = st.history.items.len - 1;
+        try st.bridge.refreshHistoryObject();
+    }
+
+    pub fn deinit(self: *DocumentStream) void {
+        const alloc = self.engine.state.allocator;
+        self.parser.deinit();
+        self.raw_html.deinit(alloc);
+        alloc.free(self.url);
+        if (self.csp_header) |c| alloc.free(c);
+        self.* = undefined;
     }
 };
 
