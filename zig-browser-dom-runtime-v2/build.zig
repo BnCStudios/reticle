@@ -48,8 +48,25 @@ pub fn build(b: *std.Build) void {
     });
     const run_tests = b.addRunArtifact(tests);
 
+    const track_bi_mod = b.createModule(.{
+        .root_source_file = b.path("src/track_bi_tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "dom_runtime_v2", .module = dom_runtime_mod },
+            .{ .name = "html_v2", .module = html_v2_mod },
+            .{ .name = "css_v2", .module = css_v2_mod },
+            .{ .name = "net_v1", .module = net_v1_mod },
+        },
+    });
+    const track_bi_tests = b.addTest(.{
+        .root_module = track_bi_mod,
+    });
+    const run_track_bi_tests = b.addRunArtifact(track_bi_tests);
+
     const test_step = b.step("test", "Run zig-browser-dom-runtime-v2 unit tests");
     test_step.dependOn(&run_tests.step);
+    test_step.dependOn(&run_track_bi_tests.step);
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("src"), b.path("build.zig") },

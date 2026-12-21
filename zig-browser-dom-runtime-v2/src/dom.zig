@@ -66,6 +66,10 @@ pub const ExtendedNodeKind = enum {
     shadow_root,
 };
 
+pub const GetRootNodeOptions = struct {
+    composed: bool = false,
+};
+
 pub const InsertPosition = enum {
     beforebegin,
     afterbegin,
@@ -117,6 +121,9 @@ pub const Node = struct {
     shadow_mode: shadow.ShadowMode = .open,
     shadow_host: NodeId = none,
     shadow_root: NodeId = none,
+    shadow_delegates_focus: bool = false,
+    shadow_clonable: bool = false,
+    shadow_serializable: bool = false,
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;
@@ -260,13 +267,20 @@ pub const Dom = struct {
         for (parsed.nodes.items) |src| {
             var n = Node{
                 .kind = switch (src.kind) {
-                    .document, .document_fragment => .document,
+                    .document, .document_fragment, .shadow_root => .document,
                     .doctype => .doctype,
                     .element => .element,
                     .text => .text,
                     .comment => .comment,
                 },
                 .is_document_fragment = src.kind == .document_fragment,
+                .is_shadow_root = src.kind == .shadow_root,
+                .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
+                .shadow_host = src.shadow_host,
+                .shadow_root = src.shadow_root,
+                .shadow_delegates_focus = src.shadow_delegates_focus,
+                .shadow_clonable = src.shadow_clonable,
+                .shadow_serializable = src.shadow_serializable,
                 .parent = src.parent,
                 .first_child = src.first_child,
                 .last_child = src.last_child,
@@ -406,9 +420,34 @@ pub const Dom = struct {
         return sr.shadow_mode;
     }
 
+    pub fn shadowDelegatesFocus(self: *const Dom, sr_id: NodeId) bool {
+        const sr = self.get(sr_id) orelse return false;
+        if (!sr.isShadowRoot()) return false;
+        return sr.shadow_delegates_focus;
+    }
+
+    pub fn shadowClonable(self: *const Dom, sr_id: NodeId) bool {
+        const sr = self.get(sr_id) orelse return false;
+        if (!sr.isShadowRoot()) return false;
+        return sr.shadow_clonable;
+    }
+
+    pub fn shadowSerializable(self: *const Dom, sr_id: NodeId) bool {
+        const sr = self.get(sr_id) orelse return false;
+        if (!sr.isShadowRoot()) return false;
+        return sr.shadow_serializable;
+    }
+
     pub fn isShadowRoot(self: *const Dom, id: NodeId) bool {
         const n = self.get(id) orelse return false;
         return n.isShadowRoot();
+    }
+
+    fn mapHtmlShadowMode(mode: ?html_v2.tree.ShadowRootMode) shadow.ShadowMode {
+        return switch (mode orelse .open) {
+            .open => .open,
+            .closed => .closed,
+        };
     }
 
     pub fn assignedSlot(self: *const Dom, node_id: NodeId) ?NodeId {
@@ -531,8 +570,8 @@ pub const Dom = struct {
     }
 
     pub fn isConnected(self: *const Dom, id: NodeId) bool {
-        if (self.root == none) return false;
-        return self.isAncestor(self.root, id);
+        if (self.root == none or self.get(id) == null) return false;
+        return self.getRootNode(id, .{ .composed = true }) == self.root;
     }
 
     pub fn tabIndex(self: *const Dom, id: NodeId) ?i32 {
@@ -1247,6 +1286,7 @@ pub const Dom = struct {
     fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!NodeId {
         if (depth > self.limits.max_depth) return error.NestingLimitExceeded;
         const src_snapshot = self.get(src_id) orelse return error.InvalidNode;
+        if (src_snapshot.isShadowRoot()) return error.NotSupportedError;
         const kind = src_snapshot.kind;
         const is_frag = src_snapshot.is_document_fragment;
         const attr_count = src_snapshot.attrs.items.len;
@@ -1286,6 +1326,48 @@ pub const Dom = struct {
 
         const new_id = try self.allocNode(cloned);
         transferred = true;
+
+        // Clone a clonable shadow root attached to a shadow host per WHATWG DOM.
+        const src_sr_id = self.nodes.items[src_id].shadow_root;
+        if (src_sr_id != none) {
+            if (self.get(src_sr_id)) |src_sr| {
+                if (src_sr.isShadowRoot() and src_sr.shadow_clonable) {
+                    const sr_mode = src_sr.shadow_mode;
+                    const sr_delegates = src_sr.shadow_delegates_focus;
+                    const sr_serializable = src_sr.shadow_serializable;
+                    const cloned_sr_id = try self.allocNode(.{
+                        .kind = .document,
+                        .is_shadow_root = true,
+                        .shadow_mode = sr_mode,
+                        .shadow_host = new_id,
+                        .shadow_delegates_focus = sr_delegates,
+                        .shadow_clonable = true,
+                        .shadow_serializable = sr_serializable,
+                    });
+                    self.getMut(new_id).?.shadow_root = cloned_sr_id;
+
+                    var sr_child = self.nodes.items[src_sr_id].first_child;
+                    while (sr_child != none) {
+                        const next_sr_child = self.nodes.items[sr_child].next_sibling;
+                        const child_clone = try self.cloneNodeRec(sr_child, true, depth + 1);
+                        const sr_mut = self.getMut(cloned_sr_id).?;
+                        const last = sr_mut.last_child;
+                        if (last != none) {
+                            self.getMut(last).?.next_sibling = child_clone;
+                        } else {
+                            sr_mut.first_child = child_clone;
+                        }
+                        sr_mut.last_child = child_clone;
+                        const c_mut = self.getMut(child_clone).?;
+                        c_mut.parent = cloned_sr_id;
+                        c_mut.prev_sibling = last;
+                        c_mut.next_sibling = none;
+
+                        sr_child = next_sr_child;
+                    }
+                }
+            }
+        }
 
         if (deep) {
             var child = self.nodes.items[src_id].first_child;
@@ -1856,13 +1938,18 @@ pub const Dom = struct {
 
         var n = Node{
             .kind = switch (src.kind) {
-                .document, .document_fragment => .document,
+                .document, .document_fragment, .shadow_root => .document,
                 .doctype => .doctype,
                 .element => .element,
                 .text => .text,
                 .comment => .comment,
             },
             .is_document_fragment = src.kind == .document_fragment,
+            .is_shadow_root = src.kind == .shadow_root,
+            .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
+            .shadow_delegates_focus = src.shadow_delegates_focus,
+            .shadow_clonable = src.shadow_clonable,
+            .shadow_serializable = src.shadow_serializable,
         };
         var transferred = false;
         errdefer if (!transferred) n.deinit(self.allocator);
@@ -1880,6 +1967,12 @@ pub const Dom = struct {
 
         const new_id = try self.allocNode(n);
         transferred = true;
+
+        if (src.kind == .element and src.shadow_root != html_v2.tree.none) {
+            const sr_new = try self.importSubtreeDetached(parsed, src.shadow_root, depth + 1);
+            self.getMut(new_id).?.shadow_root = sr_new;
+            self.getMut(sr_new).?.shadow_host = new_id;
+        }
 
         var child = src.first_child;
         while (child != html_v2.tree.none) {
@@ -1908,13 +2001,18 @@ pub const Dom = struct {
 
         var n = Node{
             .kind = switch (src.kind) {
-                .document, .document_fragment => .document,
+                .document, .document_fragment, .shadow_root => .document,
                 .doctype => .doctype,
                 .element => .element,
                 .text => .text,
                 .comment => .comment,
             },
             .is_document_fragment = src.kind == .document_fragment,
+            .is_shadow_root = src.kind == .shadow_root,
+            .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
+            .shadow_delegates_focus = src.shadow_delegates_focus,
+            .shadow_clonable = src.shadow_clonable,
+            .shadow_serializable = src.shadow_serializable,
         };
         var transferred = false;
         errdefer if (!transferred) n.deinit(self.allocator);
@@ -1933,6 +2031,12 @@ pub const Dom = struct {
         const new_id = try self.allocNode(n);
         transferred = true;
 
+        if (src.kind == .element and src.shadow_root != html_v2.tree.none) {
+            const sr_new = try self.importSubtree(parsed, src.shadow_root, depth + 1);
+            self.getMut(new_id).?.shadow_root = sr_new;
+            self.getMut(sr_new).?.shadow_host = new_id;
+        }
+
         var child = src.first_child;
         while (child != html_v2.tree.none) {
             const c_new = try self.importSubtree(parsed, child, depth + 1);
@@ -1943,8 +2047,12 @@ pub const Dom = struct {
     }
 
     pub fn getElementById(self: *const Dom, id_str: []const u8) ?NodeId {
-        if (id_str.len == 0 or self.root == none) return null;
-        return self.findByIdRec(self.root, id_str, 0);
+        return self.getElementByIdIn(self.root, id_str);
+    }
+
+    pub fn getElementByIdIn(self: *const Dom, scope_id: NodeId, id_str: []const u8) ?NodeId {
+        if (id_str.len == 0 or scope_id == none) return null;
+        return self.findByIdRec(scope_id, id_str, 0);
     }
 
     fn findByIdRec(self: *const Dom, cur: NodeId, want: []const u8, depth: usize) ?NodeId {
@@ -2094,6 +2202,23 @@ pub const Dom = struct {
             const n = self.get(cur) orelse break;
             if (n.parent == none) return cur;
             cur = n.parent;
+        }
+        return cur;
+    }
+
+    /// WHATWG DOM Node.getRootNode(options): returns the tree root, or the
+    /// shadow-including root when `opts.composed` is true.
+    pub fn getRootNode(self: *const Dom, node_id: NodeId, opts: GetRootNodeOptions) NodeId {
+        var cur = self.rootOfTree(node_id);
+        if (!opts.composed) return cur;
+        var steps: usize = 0;
+        while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {
+            const n = self.get(cur) orelse break;
+            if (n.isShadowRoot() and n.shadow_host != none) {
+                cur = self.rootOfTree(n.shadow_host);
+            } else {
+                break;
+            }
         }
         return cur;
     }

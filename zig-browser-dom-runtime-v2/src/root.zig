@@ -14,6 +14,7 @@ pub const NodeId = dom.NodeId;
 pub const none = dom.none;
 pub const NodeKind = dom.NodeKind;
 pub const ExtendedNodeKind = dom.ExtendedNodeKind;
+pub const GetRootNodeOptions = dom.GetRootNodeOptions;
 pub const InsertPosition = dom.InsertPosition;
 pub const Node = dom.Node;
 pub const Dom = dom.Dom;
