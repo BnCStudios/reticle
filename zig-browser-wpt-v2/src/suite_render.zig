@@ -782,6 +782,275 @@ fn testCssBoxShadowOuterAndInset(allocator: std.mem.Allocator) !void {
     try expectEq(u8, 0xff, inner_px.r);
 }
 
+fn approxPixel(actual: anytype, r: u8, g: u8, b: u8, tol: i16) bool {
+    const dr = @abs(@as(i16, actual.r) - @as(i16, r));
+    const dg = @abs(@as(i16, actual.g) - @as(i16, g));
+    const db = @abs(@as(i16, actual.b) - @as(i16, b));
+    return dr <= tol and dg <= tol and db <= tol;
+}
+
+fn testCssOutlineOffsetRadiusAndHitExclusion(allocator: std.mem.Allocator) !void {
+    const html =
+        \\<style>
+        \\  body { margin: 0; background: #ffffff; }
+        \\  #box {
+        \\    position: absolute; left: 40px; top: 40px; width: 80px; height: 60px;
+        \\    background: #0000ff;
+        \\    outline: 4px solid #ff0000;
+        \\    outline-offset: 6px;
+        \\  }
+        \\  #rounded {
+        \\    position: absolute; left: 160px; top: 40px; width: 60px; height: 60px;
+        \\    background: #00ff00;
+        \\    border-radius: 20px;
+        \\    outline-width: 4px;
+        \\    outline-style: solid;
+        \\    outline-color: #ff00ff;
+        \\    outline-offset: 4px;
+        \\  }
+        \\  #dashed {
+        \\    position: absolute; left: 40px; top: 130px; width: 100px; height: 24px;
+        \\    background: #eeeeee;
+        \\    outline: 3px dashed #008800;
+        \\    outline-offset: 2px;
+        \\  }
+        \\  #nonebox {
+        \\    position: absolute; left: 160px; top: 130px; width: 40px; height: 24px;
+        \\    background: #cccccc;
+        \\    outline: 5px solid #ff0000;
+        \\    outline-style: none;
+        \\  }
+        \\</style>
+        \\<div id="box"></div>
+        \\<div id="rounded"></div>
+        \\<div id="dashed"></div>
+        \\<div id="nonebox"></div>
+    ;
+
+    var rendered = try render.renderPage(allocator, html, .{ .viewport_width = 260, .viewport_height = 200 });
+    defer rendered.deinit();
+
+    // Zero layout impact
+    const box_id = rendered.page.findLayoutNodeById("box") orelse return error.MissingBox;
+    const br = rendered.page.tree.nodes.items[box_id].geom.border;
+    try expect(@abs(br.x - 40.0) <= 0.5 and @abs(br.y - 40.0) <= 0.5);
+    try expect(@abs(br.w - 80.0) <= 0.5 and @abs(br.h - 60.0) <= 0.5);
+
+    // Interior blue, offset gap white, outline band red, outside white
+    try expect(approxPixel(rendered.framebuffer.getPixel(80, 70), 0, 0, 255, 2));
+    try expect(approxPixel(rendered.framebuffer.getPixel(80, 37), 255, 255, 255, 2));
+    try expect(approxPixel(rendered.framebuffer.getPixel(80, 32), 255, 0, 0, 4));
+    try expect(approxPixel(rendered.framebuffer.getPixel(80, 28), 255, 255, 255, 2));
+
+    // Outline must NOT participate in hit-testing
+    const hit_on_outline = render.hitTestPage(&rendered.page, 80.0, 32.0) orelse return error.MissingHit;
+    try expect(!std.mem.eql(u8, hit_on_outline.id orelse "", "box"));
+    const hit_inside = render.hitTestPage(&rendered.page, 80.0, 70.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, hit_inside.id orelse "", "box"));
+
+    // Rounded outline follows border-radius
+    try expect(approxPixel(rendered.framebuffer.getPixel(190, 34), 255, 0, 255, 8));
+    try expect(approxPixel(rendered.framebuffer.getPixel(154, 34), 255, 255, 255, 8));
+
+    // Dashed outline has both green dashes and white gaps
+    var green_px: usize = 0;
+    var white_px: usize = 0;
+    var x: u32 = 42;
+    while (x < 138) : (x += 1) {
+        const c = rendered.framebuffer.getPixel(x, 126);
+        if (c.g > 100 and c.r < 60) green_px += 1;
+        if (c.r > 240 and c.g > 240 and c.b > 240) white_px += 1;
+    }
+    try expect(green_px > 10 and white_px > 10);
+
+    // outline-style: none suppressed
+    try expect(approxPixel(rendered.framebuffer.getPixel(180, 127), 255, 255, 255, 2));
+}
+
+fn testInlineSvgPrimitivesViewBoxAndPaths(allocator: std.mem.Allocator) !void {
+    const html =
+        \\<style>body { margin: 0; background: #ffffff; }</style>
+        \\<svg width="200" height="200" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">
+        \\  <rect x="5" y="5" width="20" height="20" fill="#ff0000" />
+        \\  <circle cx="45" cy="15" r="10" fill="#00ff00" />
+        \\  <ellipse cx="80" cy="15" rx="12" ry="8" fill="#0000ff" />
+        \\  <line x1="5" y1="40" x2="95" y2="40" stroke="#ff00ff" stroke-width="4" />
+        \\  <polyline points="5,55 30,55 30,70" fill="none" stroke="#00aaaa" stroke-width="4" />
+        \\  <polygon points="50,50 70,50 60,70" fill="#ffaa00" />
+        \\  <path d="M 5 80 L 25 80 H 35 V 95 L 5 95 Z" fill="#8800ff" />
+        \\  <path d="m 45 80 l 15 0 h 10 v 15 c -5 2 -15 2 -25 0 z" fill="#0088ff" />
+        \\  <path d="M 75 80 Q 85 70 95 80 L 95 95 L 75 95 Z" fill="#228822" />
+        \\</svg>
+    ;
+
+    var rendered = try render.renderPage(allocator, html, .{ .viewport_width = 200, .viewport_height = 200 });
+    defer rendered.deinit();
+
+    try expect(approxPixel(rendered.framebuffer.getPixel(30, 30), 255, 0, 0, 4));
+    try expect(approxPixel(rendered.framebuffer.getPixel(90, 30), 0, 255, 0, 4));
+    try expect(approxPixel(rendered.framebuffer.getPixel(160, 30), 0, 0, 255, 4));
+    try expect(approxPixel(rendered.framebuffer.getPixel(100, 80), 255, 0, 255, 8));
+    try expect(approxPixel(rendered.framebuffer.getPixel(35, 110), 0, 170, 170, 10));
+    try expect(approxPixel(rendered.framebuffer.getPixel(120, 112), 255, 170, 0, 8));
+    try expect(approxPixel(rendered.framebuffer.getPixel(40, 176), 136, 0, 255, 8));
+    try expect(approxPixel(rendered.framebuffer.getPixel(116, 176), 0, 136, 255, 8));
+    try expect(approxPixel(rendered.framebuffer.getPixel(170, 176), 34, 136, 34, 8));
+}
+
+fn testIncrementalDirtyRectPixelParity(allocator: std.mem.Allocator) !void {
+    const opts: render.RenderOptions = .{ .viewport_width = 240, .viewport_height = 180 };
+    const html_v1 =
+        \\<style>
+        \\  body { margin: 0; background: #ffffff; }
+        \\  #card1 { position: absolute; left: 10px; top: 10px; width: 60px; height: 50px; background: #2244aa; border-radius: 8px; }
+        \\  #card2 { position: absolute; left: 90px; top: 10px; width: 60px; height: 50px; background: #aa2244; box-shadow: 2px 3px 6px rgba(0,0,0,0.4); }
+        \\  #card3 { position: absolute; left: 170px; top: 10px; width: 50px; height: 50px; background: #22aa44; }
+        \\</style>
+        \\<div id="card1"></div>
+        \\<div id="card2"></div>
+        \\<div id="card3"></div>
+    ;
+
+    var p1 = try render.buildPage(allocator, html_v1, opts);
+    defer p1.deinit();
+    var p1_copy = try render.buildPage(allocator, html_v1, opts);
+    defer p1_copy.deinit();
+
+    const same_diff = try render.diffDisplayLists(allocator, &p1, &p1_copy, opts.viewport_width, opts.viewport_height);
+    try expect(!same_diff.hasChanges());
+    try expect(same_diff.dirty.isEmpty());
+
+    var inc_fb = try render.Framebuffer.init(allocator, opts.viewport_width, opts.viewport_height);
+    defer inc_fb.deinit();
+    try render.rasterize(&p1, &inc_fb, opts.background);
+
+    const html_v2 =
+        \\<style>
+        \\  body { margin: 0; background: #ffffff; }
+        \\  #card1 { position: absolute; left: 10px; top: 10px; width: 60px; height: 50px; background: #2244aa; border-radius: 8px; }
+        \\  #card2 { position: absolute; left: 90px; top: 10px; width: 60px; height: 50px; background: #ff8800; box-shadow: 2px 3px 6px rgba(0,0,0,0.4); outline: 3px solid #111111; outline-offset: 4px; }
+        \\  #card3 { position: absolute; left: 170px; top: 90px; width: 50px; height: 50px; background: #22aa44; }
+        \\</style>
+        \\<div id="card1"></div>
+        \\<div id="card2"></div>
+        \\<div id="card3"></div>
+    ;
+
+    var p2 = try render.buildPage(allocator, html_v2, opts);
+    defer p2.deinit();
+
+    const diff12 = try render.diffDisplayLists(allocator, &p1, &p2, opts.viewport_width, opts.viewport_height);
+    try expect(diff12.hasChanges());
+    try expect(!diff12.dirty.isEmpty());
+    try expect(!diff12.dirty.full_repaint);
+    try expect(diff12.dirty.totalArea() < @as(u64, opts.viewport_width) * @as(u64, opts.viewport_height) / 2);
+
+    try render.rasterizeDirty(&p2, &inc_fb, opts.background, &diff12.dirty);
+
+    var full_fb = try render.Framebuffer.init(allocator, opts.viewport_width, opts.viewport_height);
+    defer full_fb.deinit();
+    try render.rasterize(&p2, &full_fb, opts.background);
+    try expect(std.mem.eql(u8, full_fb.pixels, inc_fb.pixels));
+
+    // Element removal bit-exact erasure
+    const html_v3 =
+        \\<style>
+        \\  body { margin: 0; background: #ffffff; }
+        \\  #card1 { position: absolute; left: 10px; top: 10px; width: 60px; height: 50px; background: #2244aa; border-radius: 8px; }
+        \\  #card2 { position: absolute; left: 90px; top: 10px; width: 60px; height: 50px; background: #ff8800; box-shadow: 2px 3px 6px rgba(0,0,0,0.4); outline: 3px solid #111111; outline-offset: 4px; }
+        \\</style>
+        \\<div id="card1"></div>
+        \\<div id="card2"></div>
+    ;
+    var p3 = try render.buildPage(allocator, html_v3, opts);
+    defer p3.deinit();
+    const diff23 = try render.diffDisplayLists(allocator, &p2, &p3, opts.viewport_width, opts.viewport_height);
+    try expect(diff23.removed_commands >= 1);
+    try render.rasterizeDirty(&p3, &inc_fb, opts.background, &diff23.dirty);
+    try render.rasterize(&p3, &full_fb, opts.background);
+    try expect(std.mem.eql(u8, full_fb.pixels, inc_fb.pixels));
+}
+
+fn testHitTestTransformsStackingClipAndPointerEvents(allocator: std.mem.Allocator) !void {
+    const html =
+        \\<style>
+        \\  body { margin: 0; background: #ffffff; }
+        \\  #under { position: absolute; left: 0px; top: 0px; width: 300px; height: 200px; background: #eeeeee; z-index: 1; }
+        \\  #pill {
+        \\    position: absolute; left: 10px; top: 10px; width: 60px; height: 60px;
+        \\    background: #3366cc; border: 4px solid #112244; border-radius: 30px; z-index: 2;
+        \\  }
+        \\  #clipbox {
+        \\    position: absolute; left: 90px; top: 10px; width: 60px; height: 60px;
+        \\    overflow: hidden; border-radius: 20px; background: #dddddd; z-index: 2;
+        \\  }
+        \\  #clipped_child {
+        \\    position: absolute; left: 0px; top: 0px; width: 100px; height: 100px;
+        \\    background: #cc3366;
+        \\  }
+        \\  #pe_parent {
+        \\    position: absolute; left: 170px; top: 10px; width: 100px; height: 80px;
+        \\    background: #33aa33; pointer-events: none; z-index: 2;
+        \\  }
+        \\  #pe_inherited_child {
+        \\    position: absolute; left: 5px; top: 5px; width: 40px; height: 70px;
+        \\    background: #227722;
+        \\  }
+        \\  #pe_override_child {
+        \\    position: absolute; left: 55px; top: 5px; width: 40px; height: 70px;
+        \\    background: #115511; pointer-events: auto;
+        \\  }
+        \\  #moved_top {
+        \\    position: absolute; left: 10px; top: 110px; width: 50px; height: 40px;
+        \\    background: #ff6600; transform: translate(80px, 10px); z-index: 5;
+        \\  }
+        \\  #lower_stack {
+        \\    position: absolute; left: 90px; top: 120px; width: 50px; height: 40px;
+        \\    background: #6600ff; z-index: 3;
+        \\  }
+        \\</style>
+        \\<div id="under"></div>
+        \\<div id="pill"></div>
+        \\<div id="clipbox"><div id="clipped_child"></div></div>
+        \\<div id="pe_parent">
+        \\  <div id="pe_inherited_child"></div>
+        \\  <div id="pe_override_child"></div>
+        \\</div>
+        \\<div id="moved_top"></div>
+        \\<div id="lower_stack"></div>
+    ;
+
+    var page = try render.buildPage(allocator, html, .{ .viewport_width = 300, .viewport_height = 200 });
+    defer page.deinit();
+
+    // Border-radius corner exclusion
+    const pill_center = render.hitTestPage(&page, 44.0, 44.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, pill_center.id orelse "", "pill"));
+    const pill_corner = render.hitTestPage(&page, 12.0, 12.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, pill_corner.id orelse "", "under"));
+
+    // overflow:hidden + border-radius clip
+    const clip_in = render.hitTestPage(&page, 120.0, 40.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, clip_in.id orelse "", "clipped_child"));
+    const clip_out = render.hitTestPage(&page, 160.0, 40.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, clip_out.id orelse "", "under"));
+    const clip_corner = render.hitTestPage(&page, 92.0, 12.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, clip_corner.id orelse "", "under"));
+
+    // pointer-events: none inheritance + auto override
+    const pe_inh = render.hitTestPage(&page, 190.0, 40.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, pe_inh.id orelse "", "under"));
+    const pe_ovr = render.hitTestPage(&page, 240.0, 40.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, pe_ovr.id orelse "", "pe_override_child"));
+
+    // Transformed z-index:5 element translated onto (90..140, 120..160) wins over z-index:3
+    const tr_hit = render.hitTestPage(&page, 110.0, 135.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, tr_hit.id orelse "", "moved_top"));
+    // Original untransformed rect (10..60, 110..150) falls through to #under
+    const orig_hit = render.hitTestPage(&page, 30.0, 130.0) orelse return error.MissingHit;
+    try expect(std.mem.eql(u8, orig_hit.id orelse "", "under"));
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .svg_render,
@@ -1006,5 +1275,37 @@ pub const cases = [_]TestCase{
         .upstream_path = "wpt/css/css-backgrounds/box-shadow/box-shadow-001.html",
         .source_suite = .wpt,
         .run_fn = testCssBoxShadowOuterAndInset,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/css-outline-offset-radius-and-hit-exclusion",
+        .name = "CSS outline/outline-offset solid/dashed/rounded rendering, zero layout impact, and hit exclusion",
+        .upstream_path = "wpt/css/css-ui/outline-offset-001.html",
+        .source_suite = .wpt,
+        .run_fn = testCssOutlineOffsetRadiusAndHitExclusion,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/inline-svg-primitives-viewbox-and-paths",
+        .name = "Inline SVG viewBox/preserveAspectRatio camelCase attrs, geometric primitives, and abs/rel paths",
+        .upstream_path = "wpt/svg/coordinate-systems/viewBox-001.html",
+        .source_suite = .wpt,
+        .run_fn = testInlineSvgPrimitivesViewBoxAndPaths,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/incremental-dirty-rect-pixel-parity",
+        .name = "Incremental display-list diffing and dirty-rect rasterization bit-exact full-frame pixel parity",
+        .upstream_path = "wpt/css/CSS2/visuren/incremental-repaint-001.html",
+        .source_suite = .wpt,
+        .run_fn = testIncrementalDirtyRectPixelParity,
+    },
+    .{
+        .subsystem = .svg_render,
+        .id = "render/hit-test-transforms-stacking-clip-and-pointer-events",
+        .name = "Hit-testing parity across border-radius, overflow clips, pointer-events, transforms, and z-index",
+        .upstream_path = "wpt/css/css-transforms/hit-test-transform-stacking-001.html",
+        .source_suite = .wpt,
+        .run_fn = testHitTestTransformsStackingClipAndPointerEvents,
     },
 };

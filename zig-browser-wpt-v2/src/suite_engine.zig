@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const engine_v2 = @import("engine_v2");
+const storage_v2 = @import("storage_v2");
 const runner = @import("runner.zig");
 
 const TestCase = runner.TestCase;
@@ -243,6 +244,440 @@ fn testCdpNetworkEventsAndPageLifecycle(allocator: std.mem.Allocator) !void {
     try expect(saw_dcl);
 }
 
+fn testStorageEventCrossContextFanout(allocator: std.mem.Allocator) !void {
+    var shared = storage_v2.StorageManager.init(allocator, .{});
+    defer shared.deinit();
+
+    var ctx_a = try engine_v2.BrowserEngine.init(allocator, .{
+        .context_id = 10,
+        .shared_storage = &shared,
+    });
+    defer ctx_a.deinit();
+
+    var ctx_b = try engine_v2.BrowserEngine.init(allocator, .{
+        .context_id = 20,
+        .shared_storage = &shared,
+    });
+    defer ctx_b.deinit();
+
+    var ctx_other = try engine_v2.BrowserEngine.init(allocator, .{
+        .context_id = 30,
+        .shared_storage = &shared,
+    });
+    defer ctx_other.deinit();
+
+    const html =
+        \\<!doctype html><html><body>
+        \\<script>
+        \\  window.__events = [];
+        \\  window.addEventListener("storage", function(e) {
+        \\    window.__events.push(e.key + ":" + e.oldValue + "->" + e.newValue + "@" + e.url);
+        \\  });
+        \\</script></body></html>
+    ;
+
+    try ctx_a.navigateHtml("https://app.example/tab1", html);
+    try ctx_b.navigateHtml("https://app.example/tab2", html);
+    try ctx_other.navigateHtml("https://other.example/tab3", html);
+
+    _ = try ctx_a.evalJs(
+        \\localStorage.setItem("theme", "dark");
+        \\localStorage.setItem("theme", "solarized");
+        \\localStorage.removeItem("theme");
+    );
+
+    try expectEq(usize, 0, try ctx_a.deliverStorageEvents());
+    try expectEq(usize, 0, try ctx_other.deliverStorageEvents());
+    try expectEq(usize, 3, try ctx_b.deliverStorageEvents());
+
+    const joined = try ctx_b.evalJs("window.__events.join('|')");
+    try expect(joined == .string);
+    try expectStr(
+        "theme:null->dark@https://app.example/tab1|theme:dark->solarized@https://app.example/tab1|theme:solarized->null@https://app.example/tab1",
+        joined.string.bytes,
+    );
+}
+
+fn testCacheStorageOpenPutMatchDelete(allocator: std.mem.Allocator) !void {
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{});
+    defer eng.deinit();
+
+    try eng.navigateHtml("https://cache.example/app", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs(
+        \\window.__res = {};
+        \\caches.open("v1").then(function(cache) {
+        \\  return cache.put("/api/data?q=1", {
+        \\    status: 200,
+        \\    statusText: "OK",
+        \\    headers: { "content-type": "application/json", "x-custom": "yes" },
+        \\    body: '{"ok":true,"n":42}'
+        \\  }).then(function() {
+        \\    return caches.has("v1");
+        \\  }).then(function(hasV1) {
+        \\    window.__res.hasV1 = hasV1;
+        \\    return caches.keys();
+        \\  }).then(function(keys) {
+        \\    window.__res.cacheNames = keys.join(",");
+        \\    return cache.match("/api/data", { ignoreSearch: true });
+        \\  }).then(function(resp) {
+        \\    window.__res.status = resp.status;
+        \\    window.__res.hdr = resp.headers.get("x-custom");
+        \\    return resp.json();
+        \\  }).then(function(parsed) {
+        \\    window.__res.n = parsed.n;
+        \\    return cache.delete("/api/data?q=1");
+        \\  }).then(function(deleted) {
+        \\    window.__res.deleted = deleted;
+        \\    return caches.match("/api/data?q=1");
+        \\  }).then(function(afterDel) {
+        \\    window.__res.afterDelUndefined = (afterDel === undefined);
+        \\  });
+        \\});
+    );
+
+    const ok = try eng.evalJs(
+        \\window.__res.hasV1 === true &&
+        \\window.__res.cacheNames === "v1" &&
+        \\window.__res.status === 200 &&
+        \\window.__res.hdr === "yes" &&
+        \\window.__res.n === 42 &&
+        \\window.__res.deleted === true &&
+        \\window.__res.afterDelUndefined === true
+    );
+    try expect(ok == .bool_val and ok.bool_val);
+
+    // Cross-origin isolation
+    try eng.navigateHtml("https://other.example/app", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs("caches.has('v1').then(function(h){ window.__hasOther = h; });");
+    const other = try eng.evalJs("window.__hasOther");
+    try expect(other == .bool_val and !other.bool_val);
+}
+
+fn testIndexedDbUpgradeIndexRangeAbort(allocator: std.mem.Allocator) !void {
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{});
+    defer eng.deinit();
+
+    try eng.navigateHtml("https://idb.example/app", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs(
+        \\window.__idb = {};
+        \\var req = indexedDB.open("notes", 1);
+        \\req.onupgradeneeded = function(ev) {
+        \\  var db = ev.target.result;
+        \\  var store = db.createObjectStore("items", { keyPath: "id", autoIncrement: true });
+        \\  store.createIndex("by_tag", "tag", { unique: false });
+        \\  window.__idb.upgraded = ev.oldVersion + "->" + ev.newVersion;
+        \\};
+        \\req.onsuccess = function(ev) {
+        \\  var db = ev.target.result;
+        \\  var tx = db.transaction(["items"], "readwrite");
+        \\  var s = tx.objectStore("items");
+        \\  s.put({ id: 1, tag: "work", title: "Alpha" });
+        \\  s.put({ id: 2, tag: "home", title: "Beta" });
+        \\  s.put({ id: 3, tag: "work", title: "Gamma" });
+        \\  tx.commit();
+        \\
+        \\  var badTx = db.transaction("items", "readwrite");
+        \\  badTx.objectStore("items").put({ id: 99, tag: "ghost", title: "Ghost" });
+        \\  badTx.abort();
+        \\
+        \\  var rtx = db.transaction("items", "readonly");
+        \\  var rs = rtx.objectStore("items");
+        \\  rs.get(2).onsuccess = function(e) { window.__idb.item2 = e.target.result.title; };
+        \\  rs.get(99).onsuccess = function(e) { window.__idb.ghostMissing = (e.target.result === undefined); };
+        \\  rs.count().onsuccess = function(e) { window.__idb.total = e.target.result; };
+        \\  rs.getAll(IDBKeyRange.bound(1, 2, false, false)).onsuccess = function(e) {
+        \\    window.__idb.rangeLen = e.target.result.length;
+        \\  };
+        \\  rs.index("by_tag").getAll("work").onsuccess = function(e) {
+        \\    window.__idb.workCount = e.target.result.length;
+        \\  };
+        \\  rtx.commit();
+        \\};
+    );
+
+    const ok = try eng.evalJs(
+        \\window.__idb.upgraded === "0->1" &&
+        \\window.__idb.item2 === "Beta" &&
+        \\window.__idb.ghostMissing === true &&
+        \\window.__idb.total === 3 &&
+        \\window.__idb.rangeLen === 2 &&
+        \\window.__idb.workCount === 2
+    );
+    try expect(ok == .bool_val and ok.bool_val);
+
+    _ = try eng.evalJs(
+        \\indexedDB.databases().then(function(list) {
+        \\  window.__idb.dbListLen = list.length;
+        \\  var del = indexedDB.deleteDatabase("notes");
+        \\  del.onsuccess = function(e) { window.__idb.deleted = e.target.result; };
+        \\});
+    );
+    const del_ok = try eng.evalJs("window.__idb.dbListLen === 1 && window.__idb.deleted === true");
+    try expect(del_ok == .bool_val and del_ok.bool_val);
+}
+
+fn testTimersIntervalRafMicrotaskOrder(allocator: std.mem.Allocator) !void {
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{
+        .limits = .{
+            .max_timers = 16,
+            .max_timer_fires_per_tick = 32,
+            .max_raf_callbacks = 16,
+            .frame_interval_ms = 16,
+        },
+    });
+    defer eng.deinit();
+
+    try eng.navigateHtml("https://loop.example/", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs(
+        \\window.__log = [];
+        \\queueMicrotask(function() { window.__log.push("micro1"); });
+        \\Promise.resolve().then(function() { window.__log.push("prom1"); });
+        \\window.__log.push("sync");
+        \\
+        \\var ivCount = 0;
+        \\var ivId = setInterval(function() {
+        \\  ivCount += 1;
+        \\  window.__log.push("iv" + ivCount);
+        \\  if (ivCount === 3) clearInterval(ivId);
+        \\}, 10);
+        \\
+        \\var cancelledRaf = requestAnimationFrame(function() { window.__log.push("BAD_RAF"); });
+        \\cancelAnimationFrame(cancelledRaf);
+        \\requestAnimationFrame(function(ts) {
+        \\  window.__log.push("raf1@" + ts);
+        \\  requestAnimationFrame(function(ts2) {
+        \\    window.__log.push("raf2@" + ts2);
+        \\  });
+        \\});
+    );
+
+    const pre = try eng.evalJs("window.__log.join(',')");
+    try expect(pre == .string);
+    try expectStr("sync,micro1,prom1", pre.string.bytes);
+
+    const fired = try eng.tickTimers(35);
+    try expectEq(usize, 5, fired);
+    try expectEq(usize, 0, eng.activeRafCount());
+
+    const full = try eng.evalJs("window.__log.join(',')");
+    try expect(full == .string);
+    try expectStr("sync,micro1,prom1,iv1,raf1@16,iv2,iv3,raf2@32", full.string.bytes);
+}
+
+fn testUrlAndUrlSearchParams(allocator: std.mem.Allocator) !void {
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{});
+    defer eng.deinit();
+
+    try eng.navigateHtml("https://url.example/", "<!doctype html><html><body></body></html>");
+    const ok = try eng.evalJs(
+        \\var u = new window.URL("/api/search?q=zig&page=1&drop=yes#results", "https://url.example:8443");
+        \\u.searchParams.set("page", "2");
+        \\u.searchParams.append("tag", "wpt");
+        \\u.searchParams.delete("drop");
+        \\u.hostname === "url.example" &&
+        \\u.port === "8443" &&
+        \\u.pathname === "/api/search" &&
+        \\u.hash === "#results" &&
+        \\u.searchParams.get("q") === "zig" &&
+        \\u.searchParams.get("page") === "2" &&
+        \\u.searchParams.get("tag") === "wpt" &&
+        \\u.searchParams.has("drop") === false &&
+        \\u.toString() === "https://url.example:8443/api/search?q=zig&page=2&tag=wpt#results"
+    );
+    try expect(ok == .bool_val and ok.bool_val);
+}
+
+fn testEventSourceSseStreaming(allocator: std.mem.Allocator) !void {
+    var parser = engine_v2.SseParser.init(allocator, .{});
+    defer parser.deinit();
+    var sse_events: std.ArrayList(engine_v2.SseEvent) = .empty;
+    defer {
+        for (sse_events.items) |*e| e.deinit(allocator);
+        sse_events.deinit(allocator);
+    }
+    try parser.feed(
+        "\xEF\xBB\xBF:comment line\r\nid: 7\r\nevent: update\r\ndata: line1\r\ndata: line2\r\nretry: 1500\r\n\r\nid: bad\x00id\ndata: second\n\n",
+        &sse_events,
+    );
+    try expectEq(usize, 2, sse_events.items.len);
+    try expectStr("update", sse_events.items[0].event_type);
+    try expectStr("line1\nline2", sse_events.items[0].data);
+    try expectStr("7", sse_events.items[0].last_event_id);
+    try expectEq(u64, 1500, parser.retry_ms);
+    try expectStr("message", sse_events.items[1].event_type);
+    try expectStr("second", sse_events.items[1].data);
+    try expectStr("7", sse_events.items[1].last_event_id);
+
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{});
+    defer eng.deinit();
+    try eng.addEventSourceRoute(.{
+        .url = "https://stream.example/sse?topic=news",
+        .status = 200,
+        .initial_chunk = "id: 1\ndata: hello\n\n",
+    });
+    try eng.navigateHtml("https://stream.example/", "<!doctype html><html><body></body></html>");
+
+    _ = try eng.evalJs(
+        \\window.__sseLog = [];
+        \\var es = new EventSource("https://stream.example/sse?topic=news");
+        \\es.onopen = function() { window.__sseLog.push("open"); };
+        \\es.onmessage = function(e) { window.__sseLog.push("msg:" + e.lastEventId + ":" + e.data); };
+        \\es.addEventListener("alert", function(e) { window.__sseLog.push("alert:" + e.data); });
+    );
+
+    try expectEq(usize, 1, try eng.pushEventSourceChunk("https://stream.example/sse?topic=news", "event: alert\ndata: boom\n\n"));
+    const sse_log = try eng.evalJs("window.__sseLog.join(',')");
+    try expect(sse_log == .string);
+    try expectStr("open,msg:1:hello,alert:boom", sse_log.string.bytes);
+}
+
+fn testWebSocketRfc6455HandshakeAndFrames(allocator: std.mem.Allocator) !void {
+    const accept = try engine_v2.computeWebSocketAccept("dGhlIHNhbXBsZSBub25jZQ==");
+    try expectStr("s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", &accept);
+    try expect(engine_v2.verifyWebSocketAccept("dGhlIHNhbXBsZSBub25jZQ==", "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+    try expect(!engine_v2.verifyWebSocketAccept("dGhlIHNhbXBsZSBub25jZQ==", "wrong"));
+
+    const big_payload: [300]u8 = @splat('A');
+    const wire = try engine_v2.encodeWsFrameAlloc(allocator, .text, true, &big_payload, .{ 0x12, 0x34, 0x56, 0x78 }, 4096);
+    defer allocator.free(wire);
+    var decoded = try engine_v2.decodeWsFrameAlloc(allocator, wire, 4096);
+    defer decoded.frame.deinit(allocator);
+    try expectEq(engine_v2.WsOpcode, .text, decoded.frame.opcode);
+    try expect(decoded.frame.fin);
+    try expect(decoded.frame.masked);
+    try expectStr(&big_payload, decoded.frame.payload);
+    try expect(std.meta.isError(engine_v2.encodeWsFrameAlloc(allocator, .ping, false, "hi", null, 1024)));
+    try expect(std.meta.isError(engine_v2.encodeWsFrameAlloc(allocator, .ping, true, &@as([126]u8, @splat('x')), null, 1024)));
+
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{});
+    defer eng.deinit();
+    try eng.addWebSocketRoute(.{
+        .url = "wss://stream.example/ws",
+        .subprotocol = "chat.v1",
+        .auto_open = true,
+    });
+    try eng.navigateHtml("https://stream.example/", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs(
+        \\window.__wsLog = [];
+        \\var ws = new WebSocket("wss://stream.example/ws");
+        \\ws.onopen = function() {
+        \\  window.__wsLog.push("open:" + ws.protocol);
+        \\  ws.send("ping-from-js");
+        \\};
+        \\ws.onmessage = function(e) { window.__wsLog.push("rx:" + e.data); };
+        \\ws.onclose = function(e) { window.__wsLog.push("close:" + e.code + ":" + e.reason); };
+        \\window.__ws = ws;
+    );
+
+    try eng.deliverWebSocketText("wss://stream.example/ws", "hello-client");
+    const ping_wire = try engine_v2.encodeWsFrameAlloc(allocator, .ping, true, "hb", null, 1024);
+    defer allocator.free(ping_wire);
+    try eng.deliverWebSocketFrame("wss://stream.example/ws", ping_wire);
+    _ = try eng.evalJs("window.__ws.close(1000, 'done');");
+
+    const ws_log = try eng.evalJs("window.__wsLog.join(',')");
+    try expect(ws_log == .string);
+    try expectStr("open:chat.v1,rx:hello-client,close:1000:done", ws_log.string.bytes);
+
+    const sent = eng.wsSentFrames();
+    try expectEq(usize, 3, sent.len);
+    try expectEq(engine_v2.WsOpcode, .text, sent[0].opcode);
+    try expectStr("ping-from-js", sent[0].payload);
+    try expectEq(engine_v2.WsOpcode, .pong, sent[1].opcode);
+    try expectStr("hb", sent[1].payload);
+    try expectEq(engine_v2.WsOpcode, .close, sent[2].opcode);
+}
+
+fn testCdpPageDomResolveRuntimeCallFunctionOn(allocator: std.mem.Allocator) !void {
+    var eng = try engine_v2.BrowserEngine.init(allocator, .{
+        .viewport_width = 320,
+        .viewport_height = 200,
+    });
+    defer eng.deinit();
+
+    try eng.addRoute(
+        "https://cdp.example/home",
+        "<!doctype html><html><head><title>CDP Home</title></head><body><h1 id=\"hdr\" data-role=\"banner\">Hello CDP</h1></body></html>",
+    );
+
+    const nav_resp = try eng.devtoolsDispatch(allocator, "{\"id\":1,\"method\":\"Page.navigate\",\"params\":{\"url\":\"https://cdp.example/home\"}}");
+    defer allocator.free(nav_resp);
+    try expect(std.mem.indexOf(u8, nav_resp, "\"frameId\":\"main-frame\"") != null);
+
+    const ft_resp = try eng.devtoolsDispatch(allocator, "{\"id\":2,\"method\":\"Page.getFrameTree\"}");
+    defer allocator.free(ft_resp);
+    try expect(std.mem.indexOf(u8, ft_resp, "https://cdp.example/home") != null);
+
+    const shot_resp = try eng.devtoolsDispatch(allocator, "{\"id\":3,\"method\":\"Page.captureScreenshot\"}");
+    defer allocator.free(shot_resp);
+    try expect(std.mem.indexOf(u8, shot_resp, "\"data\":\"iVBORw0KGgo") != null);
+
+    const doc_resp = try eng.devtoolsDispatch(allocator, "{\"id\":4,\"method\":\"DOM.getDocument\",\"params\":{\"depth\":2}}");
+    defer allocator.free(doc_resp);
+    var doc_parsed = try std.json.parseFromSlice(std.json.Value, allocator, doc_resp, .{});
+    defer doc_parsed.deinit();
+    const root_node_id = doc_parsed.value.object.get("result").?.object.get("root").?.object.get("nodeId").?.integer;
+
+    const qs_req = try std.fmt.allocPrint(
+        allocator,
+        "{{\"id\":5,\"method\":\"DOM.querySelector\",\"params\":{{\"nodeId\":{d},\"selector\":\"#hdr\"}}}}",
+        .{root_node_id},
+    );
+    defer allocator.free(qs_req);
+    const qs_resp = try eng.devtoolsDispatch(allocator, qs_req);
+    defer allocator.free(qs_resp);
+    var qs_parsed = try std.json.parseFromSlice(std.json.Value, allocator, qs_resp, .{});
+    defer qs_parsed.deinit();
+    const hdr_id = qs_parsed.value.object.get("result").?.object.get("nodeId").?.integer;
+
+    const outer_req = try std.fmt.allocPrint(
+        allocator,
+        "{{\"id\":6,\"method\":\"DOM.getOuterHTML\",\"params\":{{\"nodeId\":{d}}}}}",
+        .{hdr_id},
+    );
+    defer allocator.free(outer_req);
+    const outer_resp = try eng.devtoolsDispatch(allocator, outer_req);
+    defer allocator.free(outer_resp);
+    try expect(std.mem.indexOf(u8, outer_resp, "Hello CDP") != null);
+
+    const resolve_req = try std.fmt.allocPrint(
+        allocator,
+        "{{\"id\":7,\"method\":\"DOM.resolveNode\",\"params\":{{\"nodeId\":{d}}}}}",
+        .{hdr_id},
+    );
+    defer allocator.free(resolve_req);
+    const resolve_resp = try eng.devtoolsDispatch(allocator, resolve_req);
+    defer allocator.free(resolve_resp);
+    var resolve_parsed = try std.json.parseFromSlice(std.json.Value, allocator, resolve_resp, .{});
+    defer resolve_parsed.deinit();
+    const hdr_oid = resolve_parsed.value.object.get("result").?.object.get("object").?.object.get("objectId").?.string;
+
+    const call_req = try std.fmt.allocPrint(
+        allocator,
+        "{{\"id\":8,\"method\":\"Runtime.callFunctionOn\",\"params\":{{\"objectId\":\"{s}\",\"functionDeclaration\":\"function(suffix){{ this.textContent = this.textContent + suffix; return {{ role: this.getAttribute('data-role'), text: this.textContent }}; }}\",\"arguments\":[{{\"value\":\"!\"}}],\"returnByValue\":true}}}}",
+        .{hdr_oid},
+    );
+    defer allocator.free(call_req);
+    const call_resp = try eng.devtoolsDispatch(allocator, call_req);
+    defer allocator.free(call_resp);
+    try expect(std.mem.indexOf(u8, call_resp, "\"role\":\"banner\"") != null);
+    try expect(std.mem.indexOf(u8, call_resp, "\"text\":\"Hello CDP!\"") != null);
+
+    const eval_resp = try eng.devtoolsDispatch(allocator, "{\"id\":9,\"method\":\"Runtime.evaluate\",\"params\":{\"expression\":\"[1,2,3]\",\"returnByValue\":true}}");
+    defer allocator.free(eval_resp);
+    try expect(std.mem.indexOf(u8, eval_resp, "\"value\":[1,2,3]") != null);
+
+    const rel_req = try std.fmt.allocPrint(
+        allocator,
+        "{{\"id\":10,\"method\":\"Runtime.releaseObject\",\"params\":{{\"objectId\":\"{s}\"}}}}",
+        .{hdr_oid},
+    );
+    defer allocator.free(rel_req);
+    const rel_resp = try eng.devtoolsDispatch(allocator, rel_req);
+    defer allocator.free(rel_resp);
+    try expect(std.mem.indexOf(u8, rel_resp, "\"result\":{}") != null);
+}
+
 pub const cases = [_]TestCase{
     .{
         .subsystem = .engine,
@@ -291,5 +726,69 @@ pub const cases = [_]TestCase{
         .source_suite = .cdp,
         .name = "CDP Network.requestWillBeSent/responseReceived/loadingFinished and Page.domContentEventFired",
         .run_fn = testCdpNetworkEventsAndPageLifecycle,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/storage-event-cross-context-fanout",
+        .upstream_path = "wpt/webstorage/event_local_key.html",
+        .source_suite = .wpt,
+        .name = "Cross-context localStorage StorageEvent fan-out and origin isolation",
+        .run_fn = testStorageEventCrossContextFanout,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/cache-storage-open-put-match-delete",
+        .upstream_path = "wpt/service-workers/cache-storage/cache-match.https.any.js",
+        .source_suite = .wpt,
+        .name = "CacheStorage open/put/has/keys/match(ignoreSearch)/delete and origin isolation",
+        .run_fn = testCacheStorageOpenPutMatchDelete,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/indexeddb-upgrade-index-range-abort",
+        .upstream_path = "wpt/IndexedDB/idbtransaction_abort.any.js",
+        .source_suite = .wpt,
+        .name = "IndexedDB upgrade, secondary index, IDBKeyRange.bound, commit, and abort rollback",
+        .run_fn = testIndexedDbUpgradeIndexRangeAbort,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/timers-interval-raf-microtask-order",
+        .upstream_path = "wpt/html/webappapis/timers/setinterval-ordering.html",
+        .source_suite = .wpt,
+        .name = "Deterministic setInterval, requestAnimationFrame, cancelAnimationFrame, and queueMicrotask ordering",
+        .run_fn = testTimersIntervalRafMicrotaskOrder,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/url-and-urlsearchparams",
+        .upstream_path = "wpt/url/url-constructor.any.js",
+        .source_suite = .wpt,
+        .name = "WHATWG URL relative resolution and URLSearchParams set/append/delete serialization",
+        .run_fn = testUrlAndUrlSearchParams,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/eventsource-sse-streaming",
+        .upstream_path = "wpt/eventsource/format-data-before-final-empty-line.any.js",
+        .source_suite = .wpt,
+        .name = "EventSource SSE parser (BOM/CRLF/multiline/retry) and live chunk dispatch",
+        .run_fn = testEventSourceSseStreaming,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/websocket-rfc6455-handshake-and-frames",
+        .upstream_path = "wpt/websockets/Send-data.any.js",
+        .source_suite = .wpt,
+        .name = "WebSocket RFC 6455 handshake, masked/extended framing, auto-pong, and JS close",
+        .run_fn = testWebSocketRfc6455HandshakeAndFrames,
+    },
+    .{
+        .subsystem = .engine,
+        .id = "engine/cdp-page-dom-resolve-runtime-callfunctionon",
+        .upstream_path = "cdp/Runtime/callFunctionOn-resolveNode",
+        .source_suite = .cdp,
+        .name = "CDP Page.navigate/captureScreenshot, DOM.resolveNode, and Runtime.callFunctionOn",
+        .run_fn = testCdpPageDomResolveRuntimeCallFunctionOn,
     },
 };

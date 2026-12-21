@@ -4,7 +4,7 @@
 const std = @import("std");
 
 /// Repository commit SHA on branch `zig` to which the parity manifest is pinned.
-pub const pinned_repo_commit: []const u8 = "951b65f9df687f23402ce9689cff47a08f517315";
+pub const pinned_repo_commit: []const u8 = "9ecff73b14553dd02ac406af75d42b578ff301a6";
 pub const pinned_repo_branch: []const u8 = "zig";
 pub const scorecard_schema_version: u32 = 2;
 

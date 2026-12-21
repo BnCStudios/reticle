@@ -16,7 +16,7 @@ test "all conformance suites pass with zero unexpected failures, zero xpass, and
     var report = try wpt.runAllSuites(allocator);
     defer report.deinit();
 
-    try std.testing.expectEqual(@as(u32, 163), report.totals.pass);
+    try std.testing.expectEqual(@as(u32, 179), report.totals.pass);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xfail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.fail);
     try std.testing.expectEqual(@as(u32, 0), report.totals.xpass);
@@ -35,7 +35,7 @@ test "all conformance suites pass with zero unexpected failures, zero xpass, and
     try std.testing.expect(has_repeating_radial);
 
     // Verify commit pin matches latest zig HEAD.
-    try std.testing.expectEqualStrings("951b65f9df687f23402ce9689cff47a08f517315", wpt.pinned_repo_commit);
+    try std.testing.expectEqualStrings("9ecff73b14553dd02ac406af75d42b578ff301a6", wpt.pinned_repo_commit);
     try std.testing.expectEqualStrings("zig", wpt.pinned_repo_branch);
 
     // Every subsystem including engine must have executed cases.
@@ -235,14 +235,14 @@ test "parseBaselineJson validates schema_version, pinned_commit, non-empty field
 
     // Empty id or empty upstream_path must be rejected with InvalidCaseEntry.
     const empty_id_json =
-        "{\"schema_version\":2,\"pinned_commit\":\"951b65f9df687f23402ce9689cff47a08f517315\",\"cases\":[{\"id\":\"\",\"upstream_path\":\"wpt/a.html\",\"source_suite\":\"wpt\",\"subsystem\":\"html5\",\"outcome\":\"PASS\"}]}";
+        "{\"schema_version\":2,\"pinned_commit\":\"9ecff73b14553dd02ac406af75d42b578ff301a6\",\"cases\":[{\"id\":\"\",\"upstream_path\":\"wpt/a.html\",\"source_suite\":\"wpt\",\"subsystem\":\"html5\",\"outcome\":\"PASS\"}]}";
     try std.testing.expectError(
         error.InvalidCaseEntry,
         wpt.scorecard.parseBaselineJson(allocator, empty_id_json, .{}),
     );
 
     const empty_path_json =
-        "{\"schema_version\":2,\"pinned_commit\":\"951b65f9df687f23402ce9689cff47a08f517315\",\"cases\":[{\"id\":\"html5/a\",\"upstream_path\":\"\",\"source_suite\":\"wpt\",\"subsystem\":\"html5\",\"outcome\":\"PASS\"}]}";
+        "{\"schema_version\":2,\"pinned_commit\":\"9ecff73b14553dd02ac406af75d42b578ff301a6\",\"cases\":[{\"id\":\"html5/a\",\"upstream_path\":\"\",\"source_suite\":\"wpt\",\"subsystem\":\"html5\",\"outcome\":\"PASS\"}]}";
     try std.testing.expectError(
         error.InvalidCaseEntry,
         wpt.scorecard.parseBaselineJson(allocator, empty_path_json, .{}),
@@ -253,10 +253,10 @@ test "parseBaselineJson validates schema_version, pinned_commit, non-empty field
         "",
         "null",
         "{}",
-        "{\"pinned_commit\":\"951b65f9df687f23402ce9689cff47a08f517315\",\"cases\":[]}",
-        "{\"schema_version\":2,\"pinned_commit\":\"951b65f9df687f23402ce9689cff47a08f517315\",\"cases\": \"not-an-array\"}",
-        "{\"schema_version\":2,\"pinned_commit\":\"951b65f9df687f23402ce9689cff47a08f517315\",\"cases\": [{\"id\": 123}]}",
-        "{\"schema_version\":2,\"pinned_commit\":\"951b65f9df687f23402ce9689cff47a08f517315\",\"cases\": [{\"id\": \"unterminated",
+        "{\"pinned_commit\":\"9ecff73b14553dd02ac406af75d42b578ff301a6\",\"cases\":[]}",
+        "{\"schema_version\":2,\"pinned_commit\":\"9ecff73b14553dd02ac406af75d42b578ff301a6\",\"cases\": \"not-an-array\"}",
+        "{\"schema_version\":2,\"pinned_commit\":\"9ecff73b14553dd02ac406af75d42b578ff301a6\",\"cases\": [{\"id\": 123}]}",
+        "{\"schema_version\":2,\"pinned_commit\":\"9ecff73b14553dd02ac406af75d42b578ff301a6\",\"cases\": [{\"id\": \"unterminated",
         "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
     };
     for (hostile_inputs) |bad| {
