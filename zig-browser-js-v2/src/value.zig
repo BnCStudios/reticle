@@ -257,7 +257,10 @@ pub const Value = union(enum) {
             .proxy => try allocator.dupe(u8, "[object Object]"),
             .generator => try allocator.dupe(u8, "[object Generator]"),
             .async_generator => try allocator.dupe(u8, "[object AsyncGenerator]"),
-            .object => try allocator.dupe(u8, "[object Object]"),
+            .object => |o| if (o.bigint_data) |b|
+                try (Value{ .bigint = b }).formatAlloc(allocator)
+            else
+                try allocator.dupe(u8, "[object Object]"),
         };
     }
 };
@@ -345,6 +348,8 @@ pub const JsObject = struct {
     props: std.ArrayListUnmanaged(Property) = .empty,
     symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
     proto: ?*JsObject = null,
+    /// `[[BigIntData]]` of a BigInt wrapper object such as `Object(1n)`.
+    bigint_data: ?*JsBigInt = null,
     frozen: bool = false,
     sealed: bool = false,
     extensible: bool = true,

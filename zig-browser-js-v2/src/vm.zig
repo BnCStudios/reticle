@@ -69,6 +69,17 @@ const AsyncResumeMode = enum {
     resume_err,
 };
 
+pub const PrimitiveHint = enum { default, number, string };
+
+/// Arrays currently being stringified, innermost first.
+const ArrayStringFrame = struct {
+    arr: *const value.JsArray,
+    depth: usize,
+    parent: ?*const ArrayStringFrame,
+};
+
+const max_array_string_depth = 256;
+
 const ArrayIterState = struct {
     arr: *value.JsArray,
     index: usize = 0,
@@ -95,6 +106,7 @@ pub const Vm = struct {
     virtual_now_ms: i64 = 0,
     thrown: ?Value = null,
     in_construct_call: bool = false,
+    array_string_frame: ?*const ArrayStringFrame = null,
     array_proto: *value.JsObject,
     string_proto: *value.JsObject,
     map_proto: *value.JsObject,
@@ -130,6 +142,7 @@ pub const Vm = struct {
     sym_iterator: *value.JsSymbol,
     sym_async_iterator: *value.JsSymbol,
     sym_to_string_tag: *value.JsSymbol,
+    sym_to_primitive: *value.JsSymbol,
 
     pub fn init(backing: std.mem.Allocator, limits: Limits) Error!Vm {
         var heap = value.Heap.init(backing, limits.heap);
@@ -172,6 +185,7 @@ pub const Vm = struct {
         const sym_iterator = try heap.newSymbol("Symbol.iterator");
         const sym_async_iterator = try heap.newSymbol("Symbol.asyncIterator");
         const sym_to_string_tag = try heap.newSymbol("Symbol.toStringTag");
+        const sym_to_primitive = try heap.newSymbol("Symbol.toPrimitive");
 
         var vm = Vm{
             .backing = backing,
@@ -214,6 +228,7 @@ pub const Vm = struct {
             .sym_iterator = sym_iterator,
             .sym_async_iterator = sym_async_iterator,
             .sym_to_string_tag = sym_to_string_tag,
+            .sym_to_primitive = sym_to_primitive,
         };
         heap_moved = true;
         errdefer vm.deinit();
@@ -341,9 +356,122 @@ pub const Vm = struct {
     pub fn valueToString(self: *Vm, val: Value) Error!*value.JsString {
         if (val == .string) return val.string;
         if (val == .symbol) return self.throwJsError("TypeError", "Cannot convert a Symbol value to a string");
+        if (val == .array) {
+            var out: std.ArrayListUnmanaged(u8) = .empty;
+            defer out.deinit(self.backing);
+            try self.joinArray(&out, val.array, ",");
+            return try self.heap.newString(out.items);
+        }
+        try self.chargeBigIntFormat(val);
         const formatted = try val.formatAlloc(self.backing);
         defer self.backing.free(formatted);
         return try self.heap.newString(formatted);
+    }
+
+    /// Append the elements of `arr` to `out`, each converted with `ToString`. An
+    /// array nested inside itself contributes nothing, also when the inner join
+    /// is started by an element's own conversion method.
+    pub fn joinArray(
+        self: *Vm,
+        out: *std.ArrayListUnmanaged(u8),
+        arr: *const value.JsArray,
+        sep: []const u8,
+    ) Error!void {
+        const parent = self.array_string_frame;
+        const depth = if (parent) |p| p.depth + 1 else 0;
+        if (depth >= max_array_string_depth) {
+            return self.throwJsError("RangeError", "Array nesting is too deep to convert to a string");
+        }
+        var cur = parent;
+        while (cur) |f| : (cur = f.parent) {
+            if (f.arr == arr) return;
+        }
+        const frame = ArrayStringFrame{ .arr = arr, .depth = depth, .parent = parent };
+        self.array_string_frame = &frame;
+        defer self.array_string_frame = parent;
+
+        // Conversion methods can resize `arr`: the length is read once, up front,
+        // and elements removed since then read as undefined.
+        const len = arr.items.items.len;
+        for (0..len) |i| {
+            if (i > 0) try out.appendSlice(self.backing, sep);
+            if (out.items.len > self.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+            const item = if (i < arr.items.items.len) arr.items.items[i] else .undefined;
+            if (item.isNullish()) continue;
+            if (item == .array and self.hasDefaultArrayToString(item.array)) {
+                try self.joinArray(out, item.array, ",");
+                continue;
+            }
+            const prim = try self.toPrimitive(item, .string);
+            if (prim == .symbol) return self.throwJsError("TypeError", "Cannot convert a Symbol value to a string");
+            try self.chargeBigIntFormat(prim);
+            const part = try prim.formatAlloc(self.backing);
+            defer self.backing.free(part);
+            try out.appendSlice(self.backing, part);
+        }
+    }
+
+    /// Whether `ToString` of `arr` is the built-in comma join, with no user override.
+    fn hasDefaultArrayToString(self: *const Vm, arr: *const value.JsArray) bool {
+        if (arr.props) |pr| {
+            if (pr.getOwnProp("toString") != null or pr.getOwnProp("join") != null) return false;
+            if (pr.getSymbolProp(self.sym_to_primitive) != null) return false;
+        }
+        if (self.array_proto.getSymbolProp(self.sym_to_primitive) != null) return false;
+        const to_string = self.array_proto.get("toString") orelse return false;
+        const join = self.array_proto.get("join") orelse return false;
+        return to_string == .native_fn and to_string.native_fn.func == &builtins.arrayToString and
+            join == .native_fn and join.native_fn.func == &builtins.arrayJoin;
+    }
+
+    /// Charge size-dependent BigInt work against the instruction budget. Call
+    /// before doing the work, so an over-budget operation never runs.
+    pub fn chargeBigInt(self: *Vm, units: usize) Error!void {
+        if (units > self.limits.max_instructions -| self.instruction_count) {
+            self.instruction_count = @max(self.instruction_count, self.limits.max_instructions);
+            return error.InstructionLimitExceeded;
+        }
+        self.instruction_count += units;
+    }
+
+    fn chargeBigIntFormat(self: *Vm, val: Value) Error!void {
+        const bi = bigIntData(val) orelse return;
+        try self.chargeBigInt(bigint.toStringCost(bi, 10));
+    }
+
+    /// The BigInt held by a primitive or by a wrapper object (`Object(1n)`).
+    pub fn bigIntData(val: Value) ?*value.JsBigInt {
+        return switch (val) {
+            .bigint => |b| b,
+            .object => |o| o.bigint_data,
+            else => null,
+        };
+    }
+
+    /// ECMA-262 `ToPrimitive`.
+    pub fn toPrimitive(self: *Vm, val: Value, hint: PrimitiveHint) Error!Value {
+        if (!val.isObjectLike()) return val;
+        const exotic = try self.getProperty(val, .{ .symbol = self.sym_to_primitive });
+        if (!exotic.isNullish()) {
+            if (!exotic.isCallable()) {
+                return self.throwJsError("TypeError", "Symbol.toPrimitive is not a function");
+            }
+            const hint_arg = Value{ .string = try self.heap.newString(@tagName(hint)) };
+            const res = try self.callValue(exotic, val, &.{hint_arg});
+            if (!res.isObjectLike()) return res;
+            return self.throwJsError("TypeError", "Cannot convert object to primitive value");
+        }
+        const order: [2][]const u8 = if (hint == .string)
+            .{ "toString", "valueOf" }
+        else
+            .{ "valueOf", "toString" };
+        for (order) |name| {
+            const method = try self.getProperty(val, .{ .string = try self.heap.newString(name) });
+            if (!method.isCallable()) continue;
+            const res = try self.callValue(method, val, &.{});
+            if (!res.isObjectLike()) return res;
+        }
+        return self.throwJsError("TypeError", "Cannot convert object to primitive value");
     }
 
     fn arrayIterNext(vm_opaque: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
@@ -749,7 +877,7 @@ pub const Vm = struct {
                     return .undefined;
                 } else |_| {}
                 if (arr.props) |pr| {
-                    if (pr.get(key)) |v| return v;
+                    if (pr.getOwn(key)) |v| return v;
                 }
                 if (self.array_proto.get(key)) |v| return v;
                 return .undefined;
@@ -1424,6 +1552,10 @@ pub const Vm = struct {
                 return try self.runChunk(f.chunk_index, call_env, bound_this, f);
             },
             .native_fn => |nf| {
+                // A plain call made while a native constructor is running is not `new`.
+                const prev_construct = self.in_construct_call;
+                self.in_construct_call = false;
+                defer self.in_construct_call = prev_construct;
                 return nf.func(@ptrCast(self), nf.ctx, this_val, args) catch |err| {
                     return mapNativeError(err);
                 };
@@ -2780,58 +2912,127 @@ pub const Vm = struct {
         try self.completeAsyncGenRequest(gen, true, done_res);
     }
 
-    fn compareBigIntLooseEq(self: *Vm, bi: *const value.JsBigInt, other: Value) Error!bool {
-        return switch (other) {
-            .bigint => |ob| bigint.eql(bi, ob),
-            .number => |n| blk: {
-                const ord = bigint.cmpWithF64(self.backing, bi, n) catch |e| return es2024_builtins.mapBigIntError(self, e);
-                break :blk if (ord) |o| o == .eq else false;
+    /// Apply `ToPrimitive` to both operands of an operator that involves a BigInt
+    /// or a BigInt wrapper object. Operators on other types are left alone.
+    fn coerceBigIntOperands(self: *Vm, a: *Value, b: *Value, hint: PrimitiveHint) Error!void {
+        if (bigIntData(a.*) == null and bigIntData(b.*) == null) return;
+        a.* = try self.toPrimitive(a.*, hint);
+        b.* = try self.toPrimitive(b.*, hint);
+    }
+
+    fn popUnaryOperand(self: *Vm) Error!Value {
+        const a = try self.pop();
+        return if (bigIntData(a) != null) try self.toPrimitive(a, .number) else a;
+    }
+
+    fn bigIntBinary(self: *Vm, op: compiler.OpCode, a_val: Value, b_val: Value) Error!Value {
+        if (a_val != .bigint or b_val != .bigint) {
+            return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
+        }
+        const a = a_val.bigint;
+        const b = b_val.bigint;
+        const max_limbs = self.heap.limits.max_bigint_limbs;
+        try self.chargeBigInt(switch (op) {
+            .mul => bigint.mulCost(a, b),
+            .div, .mod => bigint.divRemCost(a, b),
+            .pow => bigint.powCost(a, b, max_limbs),
+            .shl, .shr => bigint.shiftCost(a, b, max_limbs),
+            else => bigint.linearCost(a.limbs.len, b.limbs.len),
+        });
+        try self.heap.countObj();
+        const alloc = self.heap.alloc();
+        const res = switch (op) {
+            .add => bigint.add(alloc, self.backing, a, b, max_limbs),
+            .sub => bigint.sub(alloc, self.backing, a, b, max_limbs),
+            .mul => bigint.mul(alloc, self.backing, a, b, max_limbs),
+            .div => if (bigint.divRem(alloc, self.backing, a, b, max_limbs)) |dr| dr.quot else |e| e,
+            .mod => if (bigint.divRem(alloc, self.backing, a, b, max_limbs)) |dr| dr.rem else |e| e,
+            .pow => bigint.pow(alloc, self.backing, a, b, max_limbs),
+            .bit_and => bigint.bitBinary(alloc, self.backing, a, b, .bit_and, max_limbs),
+            .bit_or => bigint.bitBinary(alloc, self.backing, a, b, .bit_or, max_limbs),
+            .bit_xor => bigint.bitBinary(alloc, self.backing, a, b, .bit_xor, max_limbs),
+            .shl => bigint.shl(alloc, self.backing, a, b, max_limbs),
+            .shr => bigint.shr(alloc, self.backing, a, b, max_limbs),
+            else => unreachable,
+        } catch |e| return es2024_builtins.mapBigIntError(self, e);
+        return .{ .bigint = res };
+    }
+
+    fn bigIntUnary(self: *Vm, op: compiler.OpCode, a: *const value.JsBigInt) Error!Value {
+        const max_limbs = self.heap.limits.max_bigint_limbs;
+        try self.chargeBigInt(bigint.linearCost(a.limbs.len, 0));
+        try self.heap.countObj();
+        const alloc = self.heap.alloc();
+        const res = switch (op) {
+            .neg => bigint.neg(alloc, a, max_limbs),
+            .inc => bigint.add(alloc, self.backing, a, &bigint.one, max_limbs),
+            .dec => bigint.sub(alloc, self.backing, a, &bigint.one, max_limbs),
+            .bit_not => bigint.bitNot(alloc, self.backing, a, max_limbs),
+            else => unreachable,
+        } catch |e| return es2024_builtins.mapBigIntError(self, e);
+        return .{ .bigint = res };
+    }
+
+    fn strictEqualsCharged(self: *Vm, a: Value, b: Value) Error!bool {
+        if (a == .bigint and b == .bigint) {
+            try self.chargeBigInt(bigint.linearCost(a.bigint.limbs.len, b.bigint.limbs.len));
+        }
+        return a.strictEquals(b);
+    }
+
+    fn looseEqualsCharged(self: *Vm, a_in: Value, b_in: Value) Error!bool {
+        var a = a_in;
+        var b = b_in;
+        // Two objects compare by identity, and null/undefined never coerce.
+        if (a.isObjectLike() != b.isObjectLike() and !a.isNullish() and !b.isNullish()) {
+            try self.coerceBigIntOperands(&a, &b, .default);
+        }
+        if (a == .bigint) {
+            if (b.isNullish() or b == .symbol or b.isObjectLike()) return false;
+            return (try self.compareBigInt(a.bigint, b)) == .eq;
+        }
+        if (b == .bigint) return try self.looseEqualsCharged(b, a);
+        return a.looseEquals(b);
+    }
+
+    /// Order of `a` relative to the primitive `b`, or null when `b` is not
+    /// comparable (NaN, or a string that is not a BigInt).
+    fn compareBigInt(self: *Vm, a: *const value.JsBigInt, b: Value) Error!?std.math.Order {
+        const max_limbs = self.heap.limits.max_bigint_limbs;
+        switch (b) {
+            .bigint => |bb| {
+                try self.chargeBigInt(bigint.linearCost(a.limbs.len, bb.limbs.len));
+                return bigint.cmp(a, bb);
             },
-            .bool_val => |b| blk: {
-                const n: f64 = if (b) 1.0 else 0.0;
-                const ord = bigint.cmpWithF64(self.backing, bi, n) catch |e| return es2024_builtins.mapBigIntError(self, e);
-                break :blk if (ord) |o| o == .eq else false;
-            },
-            .string => |s| blk: {
-                const parsed = bigint.parseString(self.backing, self.backing, s.bytes, self.heap.limits.max_bigint_limbs) catch |e| switch (e) {
-                    error.InvalidSyntax => break :blk false,
+            .string => |s| {
+                try self.chargeBigInt(bigint.parseCost(s.bytes.len, max_limbs));
+                const parsed = bigint.parseString(self.backing, self.backing, s.bytes, max_limbs) catch |e| switch (e) {
+                    error.InvalidSyntax => return null,
+                    // A valid integer larger in magnitude than any BigInt here.
+                    error.BigIntLimitExceeded => {
+                        return if (bigint.trimWhitespace(s.bytes)[0] == '-') .gt else .lt;
+                    },
                     else => return es2024_builtins.mapBigIntError(self, e),
                 };
                 defer {
                     self.backing.free(parsed.limbs);
                     self.backing.destroy(parsed);
                 }
-                break :blk bigint.eql(bi, parsed);
+                return bigint.cmp(a, parsed);
             },
-            else => false,
-        };
+            .symbol => return self.throwJsError("TypeError", "Cannot convert a Symbol value to a number"),
+            else => {
+                try self.chargeBigInt(bigint.linearCost(a.limbs.len, 0));
+                return bigint.cmpWithF64(self.backing, a, b.toNumber()) catch |e| {
+                    return es2024_builtins.mapBigIntError(self, e);
+                };
+            },
+        }
     }
 
     fn compareBigIntRelational(self: *Vm, a: Value, b: Value) Error!?std.math.Order {
-        if (a == .bigint and b == .bigint) {
-            return bigint.cmp(a.bigint, b.bigint);
-        }
-        if (a == .bigint) {
-            return switch (b) {
-                .number => |n| bigint.cmpWithF64(self.backing, a.bigint, n) catch |e| return es2024_builtins.mapBigIntError(self, e),
-                .bool_val => |bv| bigint.cmpWithF64(self.backing, a.bigint, if (bv) 1.0 else 0.0) catch |e| return es2024_builtins.mapBigIntError(self, e),
-                .null_val => bigint.cmpWithF64(self.backing, a.bigint, 0.0) catch |e| return es2024_builtins.mapBigIntError(self, e),
-                .string => |s| blk: {
-                    const parsed = bigint.parseString(self.backing, self.backing, s.bytes, self.heap.limits.max_bigint_limbs) catch |e| switch (e) {
-                        error.InvalidSyntax => break :blk null,
-                        else => return es2024_builtins.mapBigIntError(self, e),
-                    };
-                    defer {
-                        self.backing.free(parsed.limbs);
-                        self.backing.destroy(parsed);
-                    }
-                    break :blk bigint.cmp(a.bigint, parsed);
-                },
-                else => null,
-            };
-        }
-        // b == .bigint
-        const rev = try self.compareBigIntRelational(b, a);
+        if (a == .bigint) return try self.compareBigInt(a.bigint, b);
+        const rev = try self.compareBigInt(b.bigint, a);
         return if (rev) |o| o.invert() else null;
     }
 
@@ -2850,6 +3051,7 @@ pub const Vm = struct {
                 switch (chunk.consts[inst.operand]) {
                     .number => |n| try self.push(.{ .number = n }),
                     .bigint => |raw| {
+                        try self.chargeBigInt(bigint.parseCost(raw.len, self.heap.limits.max_bigint_limbs));
                         try self.heap.countObj();
                         const bi = bigint.parseLiteral(self.heap.alloc(), self.backing, raw, self.heap.limits.max_bigint_limbs) catch |e| {
                             return es2024_builtins.mapBigIntError(self, e);
@@ -3244,8 +3446,9 @@ pub const Vm = struct {
                 return try self.pop();
             },
             .add => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .default);
                 if (a == .string or b == .string) {
                     const sa = try self.valueToString(a);
                     const sb = try self.valueToString(b);
@@ -3259,159 +3462,100 @@ pub const Vm = struct {
                     @memcpy(buf[sa.bytes.len..], sb.bytes);
                     try self.push(.{ .string = try self.heap.newString(buf) });
                 } else if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.add(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.add, a, b));
                 } else {
                     try self.push(.{ .number = a.toNumber() + b.toNumber() });
                 }
             },
             .sub => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.sub(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.sub, a, b));
                 } else {
                     try self.push(.{ .number = a.toNumber() - b.toNumber() });
                 }
             },
             .mul => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.mul(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.mul, a, b));
                 } else {
                     try self.push(.{ .number = a.toNumber() * b.toNumber() });
                 }
             },
             .div => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const dr = bigint.divRem(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = dr.quot });
+                    try self.push(try self.bigIntBinary(.div, a, b));
                 } else {
                     try self.push(.{ .number = a.toNumber() / b.toNumber() });
                 }
             },
             .mod => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const dr = bigint.divRem(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = dr.rem });
+                    try self.push(try self.bigIntBinary(.mod, a, b));
                 } else {
                     try self.push(.{ .number = @rem(a.toNumber(), b.toNumber()) });
                 }
             },
             .pow => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.pow(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.pow, a, b));
                 } else {
                     try self.push(.{ .number = std.math.pow(f64, a.toNumber(), b.toNumber()) });
                 }
             },
             .neg => {
-                const a = try self.pop();
+                const a = try self.popUnaryOperand();
                 if (a == .bigint) {
-                    try self.heap.countObj();
-                    const res = bigint.neg(self.heap.alloc(), a.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntUnary(.neg, a.bigint));
                 } else {
                     try self.push(.{ .number = -a.toNumber() });
                 }
             },
             .pos => {
-                const a = try self.pop();
+                const a = try self.popUnaryOperand();
                 if (a == .bigint) {
                     return self.throwJsError("TypeError", "Cannot convert a BigInt value to a number");
                 }
                 try self.push(.{ .number = a.toNumber() });
             },
+            .to_numeric => {
+                const a = try self.popUnaryOperand();
+                try self.push(if (a == .bigint) a else .{ .number = a.toNumber() });
+            },
             .inc => {
-                const a = try self.pop();
+                const a = try self.popUnaryOperand();
                 if (a == .bigint) {
-                    try self.heap.countObj();
-                    const one = bigint.fromU64(self.backing, 1) catch |e| return es2024_builtins.mapBigIntError(self, e);
-                    defer {
-                        self.backing.free(one.limbs);
-                        self.backing.destroy(one);
-                    }
-                    const res = bigint.add(self.heap.alloc(), self.backing, a.bigint, one, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntUnary(.inc, a.bigint));
                 } else {
                     try self.push(.{ .number = a.toNumber() + 1.0 });
                 }
             },
             .dec => {
-                const a = try self.pop();
+                const a = try self.popUnaryOperand();
                 if (a == .bigint) {
-                    try self.heap.countObj();
-                    const one = bigint.fromU64(self.backing, 1) catch |e| return es2024_builtins.mapBigIntError(self, e);
-                    defer {
-                        self.backing.free(one.limbs);
-                        self.backing.destroy(one);
-                    }
-                    const res = bigint.sub(self.heap.alloc(), self.backing, a.bigint, one, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntUnary(.dec, a.bigint));
                 } else {
                     try self.push(.{ .number = a.toNumber() - 1.0 });
                 }
             },
             .bit_not => {
-                const a = try self.pop();
+                const a = try self.popUnaryOperand();
                 if (a == .bigint) {
-                    try self.heap.countObj();
-                    const res = bigint.bitNot(self.heap.alloc(), self.backing, a.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntUnary(.bit_not, a.bigint));
                 } else {
                     try self.push(.{ .number = @floatFromInt(~a.toInt32()) });
                 }
@@ -3433,38 +3577,27 @@ pub const Vm = struct {
             .eq => {
                 const b = try self.pop();
                 const a = try self.pop();
-                const eq_res = if (a == .bigint)
-                    try self.compareBigIntLooseEq(a.bigint, b)
-                else if (b == .bigint)
-                    try self.compareBigIntLooseEq(b.bigint, a)
-                else
-                    a.looseEquals(b);
-                try self.push(.{ .bool_val = eq_res });
+                try self.push(.{ .bool_val = try self.looseEqualsCharged(a, b) });
             },
             .neq => {
                 const b = try self.pop();
                 const a = try self.pop();
-                const eq_res = if (a == .bigint)
-                    try self.compareBigIntLooseEq(a.bigint, b)
-                else if (b == .bigint)
-                    try self.compareBigIntLooseEq(b.bigint, a)
-                else
-                    a.looseEquals(b);
-                try self.push(.{ .bool_val = !eq_res });
+                try self.push(.{ .bool_val = !(try self.looseEqualsCharged(a, b)) });
             },
             .strict_eq => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .bool_val = a.strictEquals(b) });
+                try self.push(.{ .bool_val = try self.strictEqualsCharged(a, b) });
             },
             .strict_neq => {
                 const b = try self.pop();
                 const a = try self.pop();
-                try self.push(.{ .bool_val = !a.strictEquals(b) });
+                try self.push(.{ .bool_val = !(try self.strictEqualsCharged(a, b)) });
             },
             .lt, .lte, .gt, .gte => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 const res = if (a == .bigint or b == .bigint) blk: {
                     const ord_opt = try self.compareBigIntRelational(a, b);
                     if (ord_opt) |ord| {
@@ -3500,90 +3633,61 @@ pub const Vm = struct {
                 try self.push(.{ .bool_val = res });
             },
             .bit_and => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.bitBinary(self.heap.alloc(), self.backing, a.bigint, b.bigint, .bit_and, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.bit_and, a, b));
                 } else {
                     try self.push(.{ .number = @floatFromInt(a.toInt32() & b.toInt32()) });
                 }
             },
             .bit_or => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.bitBinary(self.heap.alloc(), self.backing, a.bigint, b.bigint, .bit_or, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.bit_or, a, b));
                 } else {
                     try self.push(.{ .number = @floatFromInt(a.toInt32() | b.toInt32()) });
                 }
             },
             .bit_xor => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.bitBinary(self.heap.alloc(), self.backing, a.bigint, b.bigint, .bit_xor, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.bit_xor, a, b));
                 } else {
                     try self.push(.{ .number = @floatFromInt(a.toInt32() ^ b.toInt32()) });
                 }
             },
             .shl => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.shl(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.shl, a, b));
                 } else {
                     const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
                     try self.push(.{ .number = @floatFromInt(a.toInt32() << shift) });
                 }
             },
             .shr => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
-                    if (a != .bigint or b != .bigint) {
-                        return self.throwJsError("TypeError", "Cannot mix BigInt and other types, use explicit conversions");
-                    }
-                    try self.heap.countObj();
-                    const res = bigint.shr(self.heap.alloc(), self.backing, a.bigint, b.bigint, self.heap.limits.max_bigint_limbs) catch |e| {
-                        return es2024_builtins.mapBigIntError(self, e);
-                    };
-                    try self.push(.{ .bigint = res });
+                    try self.push(try self.bigIntBinary(.shr, a, b));
                 } else {
                     const shift: u5 = @truncate(@as(u32, @bitCast(b.toInt32())));
                     try self.push(.{ .number = @floatFromInt(a.toInt32() >> shift) });
                 }
             },
             .ushr => {
-                const b = try self.pop();
-                const a = try self.pop();
+                var b = try self.pop();
+                var a = try self.pop();
+                try self.coerceBigIntOperands(&a, &b, .number);
                 if (a == .bigint or b == .bigint) {
                     return self.throwJsError("TypeError", "BigInts have no unsigned right shift, use >> instead");
                 }

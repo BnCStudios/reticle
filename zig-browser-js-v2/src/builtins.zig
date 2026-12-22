@@ -3,6 +3,7 @@
 const std = @import("std");
 const value = @import("value.zig");
 const vm_mod = @import("vm.zig");
+const bigint = @import("bigint.zig");
 const regexp = @import("regexp.zig");
 const json = @import("json.zig");
 const url = @import("url.zig");
@@ -87,6 +88,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addNative(vm, vm.array_proto, "shift", arrayShift);
     try addNative(vm, vm.array_proto, "unshift", arrayUnshift);
     try addNative(vm, vm.array_proto, "join", arrayJoin);
+    try addNative(vm, vm.array_proto, "toString", arrayToString);
     try addNative(vm, vm.array_proto, "includes", arrayIncludes);
     try addNative(vm, vm.array_proto, "indexOf", arrayIndexOf);
     try addNative(vm, vm.array_proto, "concat", arrayConcat);
@@ -295,6 +297,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try addFnStaticVal(vm, symbol_ctor, "iterator", .{ .symbol = vm.sym_iterator });
     try addFnStaticVal(vm, symbol_ctor, "asyncIterator", .{ .symbol = vm.sym_async_iterator });
     try addFnStaticVal(vm, symbol_ctor, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
+    try addFnStaticVal(vm, symbol_ctor, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
     try vm.setGlobal("Symbol", .{ .native_fn = symbol_ctor });
 
     // Default [Symbol.iterator] methods on built-in iterables
@@ -417,6 +420,7 @@ fn globalBoolean(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) a
 fn objectCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (args.len > 0 and args[0] == .object) return args[0];
+    if (args.len > 0 and args[0] == .bigint) return try es2024_builtins.boxBigInt(vm, args[0].bigint);
     return .{ .object = try vm.heap.newObject(vm.object_proto) };
 }
 
@@ -1182,7 +1186,7 @@ fn arrayUnshift(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
     return .{ .number = @floatFromInt(arr.items.items.len) };
 }
 
-fn arrayJoin(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+pub fn arrayJoin(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const arr = try requireArray(vm, this_val);
     const sep: []const u8 = if (args.len > 0 and args[0] != .undefined)
@@ -1192,14 +1196,22 @@ fn arrayJoin(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
 
     var buf: std.ArrayListUnmanaged(u8) = .empty;
     defer buf.deinit(vm.backing);
-    for (arr.items.items, 0..) |item, i| {
-        if (i > 0) try buf.appendSlice(vm.backing, sep);
-        if (!item.isNullish()) {
-            const s = try vm.valueToString(item);
-            try buf.appendSlice(vm.backing, s.bytes);
-        }
-    }
+    try vm.joinArray(&buf, arr, sep);
     return .{ .string = try vm.heap.newString(buf.items) };
+}
+
+pub fn arrayToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (this_val.isNullish()) return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
+    if (!this_val.isObjectLike()) return try objectToString(vm_ptr, null, this_val, &.{});
+    const join = try vm.getProperty(this_val, .{ .string = try vm.heap.newString("join") });
+    if (join == .native_fn and join.native_fn.func == &arrayJoin) {
+        if (this_val == .array) return .{ .string = try vm.valueToString(this_val) };
+        // The built-in join only reads real arrays, not a proxy for one.
+        return try objectToString(vm_ptr, null, this_val, &.{});
+    }
+    if (join.isCallable()) return try vm.callValue(join, this_val, &.{});
+    return try objectToString(vm_ptr, null, this_val, &.{});
 }
 
 fn arrayIncludes(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -1946,10 +1958,15 @@ fn stringRepeat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
 // Number & Math
 // ---------------------------------------------------------------------------
 
-fn numberCtor(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn numberCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .{ .number = 0.0 };
-    if (args[0] == .bigint) return .{ .number = args[0].bigint.toF64() };
-    return .{ .number = args[0].toNumber() };
+    const vm = vmFromOpaque(vm_ptr);
+    const arg = if (Vm.bigIntData(args[0]) != null) try vm.toPrimitive(args[0], .number) else args[0];
+    if (arg == .bigint) {
+        try vm.chargeBigInt(bigint.linearCost(arg.bigint.limbs.len, 0));
+        return .{ .number = arg.bigint.toF64() };
+    }
+    return .{ .number = arg.toNumber() };
 }
 
 fn numberIsNaN(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

@@ -408,9 +408,10 @@ const Stringifier = struct {
 
     fn prepareValue(self: *Stringifier, holder: Value, key: []const u8, raw_val: Value) vm_mod.Error!Value {
         var val = raw_val;
-        // Invoke toJSON() if present on objects or URLs.
-        if (val == .object) {
-            if (val.object.getProp("toJSON")) |p| {
+        // Invoke toJSON() if present on objects, BigInts, or URLs.
+        if (val == .object or val == .bigint) {
+            const lookup = if (val == .object) val.object else self.vm.bigint_proto;
+            if (lookup.getProp("toJSON")) |p| {
                 const to_json = if (p.getter) |g| try self.vm.callValue(g, val, &.{}) else if (p.setter != null) Value.undefined else p.val;
                 if (to_json == .function or to_json == .native_fn) {
                     val = try self.vm.callValue(to_json, val, &.{
@@ -439,6 +440,9 @@ const Stringifier = struct {
                 .{ .string = try self.vm.heap.newString(key) },
                 val,
             });
+        }
+        if (val == .object) {
+            if (val.object.bigint_data) |b| return .{ .bigint = b };
         }
         return val;
     }

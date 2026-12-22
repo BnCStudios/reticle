@@ -63,15 +63,30 @@ pub const JsBigInt = struct {
         if (bits > 1024) {
             return if (self.negative) -std.math.inf(f64) else std.math.inf(f64);
         }
-        var acc: f64 = 0.0;
-        var i = self.limbs.len;
-        while (i > 0) {
-            i -= 1;
-            acc = acc * 18446744073709551616.0 + @as(f64, @floatFromInt(self.limbs[i]));
-        }
-        return if (self.negative) -acc else acc;
+        const mag: f64 = if (self.limbs.len == 1) @floatFromInt(self.limbs[0]) else blk: {
+            // Round exactly once: take the 64 most significant bits, fold every
+            // discarded bit into the lowest one (far below the f64 round bit),
+            // convert, then scale by a power of two, which is exact or overflows
+            // to infinity.
+            const shift = bits - 64;
+            const word = shift / 64;
+            const bit: u6 = @intCast(shift % 64);
+            var top = self.limbs[word] >> bit;
+            var sticky = false;
+            if (bit != 0) {
+                top |= self.limbs[word + 1] << @intCast(@as(u7, 64) - bit);
+                sticky = (self.limbs[word] & ((@as(u64, 1) << bit) - 1)) != 0;
+            }
+            for (self.limbs[0..word]) |l| sticky = sticky or l != 0;
+            if (sticky) top |= 1;
+            const scale: f64 = @bitCast((@as(u64, shift) + 1023) << 52);
+            break :blk @as(f64, @floatFromInt(top)) * scale;
+        };
+        return if (self.negative) -mag else mag;
     }
 };
+
+pub const one = JsBigInt{ .limbs = @constCast(&[_]u64{1}) };
 
 fn trimLen(limbs: []const u64) usize {
     var len = limbs.len;
@@ -83,6 +98,7 @@ pub fn makeFromSlice(alloc: std.mem.Allocator, negative: bool, raw_limbs: []cons
     const len = trimLen(raw_limbs);
     if (len > max_limbs) return error.BigIntLimitExceeded;
     const bi = try alloc.create(JsBigInt);
+    errdefer alloc.destroy(bi);
     if (len == 0) {
         bi.* = .{ .negative = false, .limbs = &.{} };
         return bi;
@@ -101,6 +117,7 @@ pub fn zero(alloc: std.mem.Allocator) BigIntError!*JsBigInt {
 pub fn fromU64(alloc: std.mem.Allocator, v: u64) BigIntError!*JsBigInt {
     if (v == 0) return zero(alloc);
     const limbs = try alloc.alloc(u64, 1);
+    errdefer alloc.free(limbs);
     limbs[0] = v;
     const bi = try alloc.create(JsBigInt);
     bi.* = .{ .negative = false, .limbs = limbs };
@@ -117,6 +134,7 @@ pub fn fromI64(alloc: std.mem.Allocator, v: i64) BigIntError!*JsBigInt {
     else
         @intCast(v);
     const limbs = try alloc.alloc(u64, 1);
+    errdefer alloc.free(limbs);
     limbs[0] = mag;
     const bi = try alloc.create(JsBigInt);
     bi.* = .{ .negative = is_neg, .limbs = limbs };
@@ -139,6 +157,7 @@ pub fn fromF64(alloc: std.mem.Allocator, num: f64, max_limbs: usize) BigIntError
         const val = mantissa >> shift;
         if (val == 0) return zero(alloc);
         const limbs = try alloc.alloc(u64, 1);
+        errdefer alloc.free(limbs);
         limbs[0] = val;
         const bi = try alloc.create(JsBigInt);
         bi.* = .{ .negative = negative, .limbs = limbs };
@@ -151,6 +170,7 @@ pub fn fromF64(alloc: std.mem.Allocator, num: f64, max_limbs: usize) BigIntError
     if (num_limbs > max_limbs) return error.BigIntLimitExceeded;
 
     const limbs = try alloc.alloc(u64, num_limbs);
+    defer alloc.free(limbs);
     @memset(limbs, 0);
     const limb_shift = left_shift / 64;
     const bit_shift: u6 = @intCast(left_shift % 64);
@@ -182,10 +202,8 @@ fn parseUnsignedDigits(
 ) BigIntError!*JsBigInt {
     if (digits.len == 0) return error.InvalidSyntax;
 
-    var buf: std.ArrayListUnmanaged(u64) = .empty;
-    defer buf.deinit(scratch_alloc);
-
-    var saw_digit = false;
+    // Validate the whole text first so malformed input is always a syntax error,
+    // even when a valid prefix already exceeds the limb budget.
     var prev_underscore = false;
     for (digits, 0..) |ch, idx| {
         if (ch == '_') {
@@ -198,8 +216,12 @@ fn parseUnsignedDigits(
         prev_underscore = false;
         const dv = digitValue(ch) orelse return error.InvalidSyntax;
         if (dv >= radix) return error.InvalidSyntax;
-        saw_digit = true;
+    }
 
+    var buf: std.ArrayListUnmanaged(u64) = .empty;
+    defer buf.deinit(scratch_alloc);
+    for (digits) |ch| {
+        const dv = digitValue(ch) orelse continue;
         var carry: u128 = dv;
         for (buf.items) |*limb| {
             const prod: u128 = @as(u128, limb.*) * @as(u128, radix) + carry;
@@ -211,7 +233,6 @@ fn parseUnsignedDigits(
             try buf.append(scratch_alloc, @truncate(carry));
         }
     }
-    if (!saw_digit) return error.InvalidSyntax;
     return makeFromSlice(alloc, negative, buf.items, max_limbs);
 }
 
@@ -239,6 +260,51 @@ pub fn parseLiteral(
     return parseUnsignedDigits(alloc, scratch_alloc, s, 10, true, false, max_limbs);
 }
 
+/// Byte length of the `StrWhiteSpaceChar` (ECMA-262 WhiteSpace or LineTerminator)
+/// that `s` starts with, or 0.
+fn whitespaceLen(s: []const u8) usize {
+    if (s.len == 0) return 0;
+    switch (s[0]) {
+        '\t', '\n', 0x0b, 0x0c, '\r', ' ' => return 1,
+        else => {},
+    }
+    // U+00A0
+    if (s.len >= 2 and s[0] == 0xc2 and s[1] == 0xa0) return 2;
+    if (s.len < 3) return 0;
+    const cp: u32 = (@as(u32, s[0]) << 16) | (@as(u32, s[1]) << 8) | s[2];
+    return switch (cp) {
+        0xe19a80, // U+1680
+        0xe28080...0xe2808a, // U+2000..U+200A
+        0xe280a8, // U+2028
+        0xe280a9, // U+2029
+        0xe280af, // U+202F
+        0xe2819f, // U+205F
+        0xe38080, // U+3000
+        0xefbbbf, // U+FEFF
+        => 3,
+        else => 0,
+    };
+}
+
+/// Trim leading and trailing `StrWhiteSpaceChar`s from UTF-8 text.
+pub fn trimWhitespace(text: []const u8) []const u8 {
+    var s = text;
+    while (true) {
+        const n = whitespaceLen(s);
+        if (n == 0) break;
+        s = s[n..];
+    }
+    trailing: while (true) {
+        for (1..4) |n| {
+            if (n <= s.len and whitespaceLen(s[s.len - n ..]) == n) {
+                s = s[0 .. s.len - n];
+                continue :trailing;
+            }
+        }
+        return s;
+    }
+}
+
 /// Parse a JS string per `StringToBigInt` (ES2020 7.1.14).
 pub fn parseString(
     alloc: std.mem.Allocator,
@@ -246,7 +312,7 @@ pub fn parseString(
     text: []const u8,
     max_limbs: usize,
 ) BigIntError!*JsBigInt {
-    const trimmed = std.mem.trim(u8, text, " \t\n\r\x0c\x0b");
+    const trimmed = trimWhitespace(text);
     if (trimmed.len == 0) return zero(alloc);
 
     if (trimmed.len >= 2 and trimmed[0] == '0') {
@@ -692,7 +758,6 @@ pub fn bitBinary(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: 
 
 pub fn bitNot(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: *const JsBigInt, max_limbs: usize) BigIntError!*JsBigInt {
     // ~a == -(a + 1)
-    const one = JsBigInt{ .negative = false, .limbs = @constCast(&[_]u64{1}) };
     const plus_one = try add(scratch_alloc, scratch_alloc, a, &one, max_limbs);
     defer {
         if (plus_one.limbs.len > 0) scratch_alloc.free(plus_one.limbs);
@@ -776,7 +841,7 @@ fn shrUnsigned(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: *c
 }
 
 pub fn shl(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: *const JsBigInt, shift_bi: *const JsBigInt, max_limbs: usize) BigIntError!*JsBigInt {
-    if (shift_bi.isZero()) return makeFromSlice(alloc, a.negative, a.limbs, max_limbs);
+    if (a.isZero() or shift_bi.isZero()) return makeFromSlice(alloc, a.negative, a.limbs, max_limbs);
     if (shift_bi.negative) {
         if (shift_bi.limbs.len > 1) {
             return if (a.negative) fromI64(alloc, -1) else zero(alloc);
@@ -788,7 +853,7 @@ pub fn shl(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: *const
 }
 
 pub fn shr(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: *const JsBigInt, shift_bi: *const JsBigInt, max_limbs: usize) BigIntError!*JsBigInt {
-    if (shift_bi.isZero()) return makeFromSlice(alloc, a.negative, a.limbs, max_limbs);
+    if (a.isZero() or shift_bi.isZero()) return makeFromSlice(alloc, a.negative, a.limbs, max_limbs);
     if (shift_bi.negative) {
         if (shift_bi.limbs.len > 1) return error.BigIntLimitExceeded;
         return shlUnsigned(alloc, scratch_alloc, a, shift_bi.limbs[0], max_limbs);
@@ -801,8 +866,10 @@ pub fn shr(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, a: *const
 
 pub fn asUintN(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, bits: u64, a: *const JsBigInt, max_limbs: usize) BigIntError!*JsBigInt {
     if (bits == 0) return zero(alloc);
-    const max_bits: u64 = @as(u64, max_limbs) * 64;
-    if (bits > max_bits) return error.BigIntLimitExceeded;
+    // Already in range: no width, however large, needs more storage.
+    if (!a.negative and a.bitLength() <= bits) return makeFromSlice(alloc, false, a.limbs, max_limbs);
+    // A negative value wraps to `2^bits - |a|`, which needs `bits` bits here.
+    if (bits > @as(u64, max_limbs) * 64) return error.BigIntLimitExceeded;
     const n: usize = @intCast((bits + 63) / 64);
     const tc = try scratch_alloc.alloc(u64, n);
     defer scratch_alloc.free(tc);
@@ -817,8 +884,9 @@ pub fn asUintN(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, bits:
 
 pub fn asIntN(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, bits: u64, a: *const JsBigInt, max_limbs: usize) BigIntError!*JsBigInt {
     if (bits == 0) return zero(alloc);
-    const max_bits: u64 = @as(u64, max_limbs) * 64;
-    if (bits > max_bits) return error.BigIntLimitExceeded;
+    // Already in range (strictly inside `[-2^(bits-1), 2^(bits-1))`).
+    if (a.bitLength() < bits) return makeFromSlice(alloc, a.negative, a.limbs, max_limbs);
+    if (bits > @as(u64, max_limbs) * 64) return error.BigIntLimitExceeded;
     const n: usize = @intCast((bits + 63) / 64);
     const tc = try scratch_alloc.alloc(u64, n);
     defer scratch_alloc.free(tc);
@@ -836,4 +904,50 @@ pub fn asIntN(alloc: std.mem.Allocator, scratch_alloc: std.mem.Allocator, bits: 
         }
     }
     return fromTwosComplement(alloc, scratch_alloc, tc, is_neg, max_limbs);
+}
+
+// Work estimates, in units of roughly one limb step, that the VM charges against
+// its instruction budget before running an operation.
+
+/// Add, subtract, negate, compare, bitwise, and truncation.
+pub fn linearCost(a_limbs: usize, b_limbs: usize) usize {
+    return @max(1, a_limbs, b_limbs);
+}
+
+pub fn shiftCost(a: *const JsBigInt, shift_bi: *const JsBigInt, max_limbs: usize) usize {
+    if (a.isZero() or shift_bi.isZero()) return linearCost(a.limbs.len, 0);
+    const words: usize = @intCast(@min(shift_bi.limbs[0] / 64, max_limbs));
+    return linearCost(a.limbs.len + words, 0);
+}
+
+pub fn mulCost(a: *const JsBigInt, b: *const JsBigInt) usize {
+    return @max(1, a.limbs.len *| b.limbs.len);
+}
+
+pub fn divRemCost(a: *const JsBigInt, b: *const JsBigInt) usize {
+    if (a.limbs.len < b.limbs.len) return linearCost(a.limbs.len, 0);
+    return @max(1, 2 *| a.limbs.len *| b.limbs.len);
+}
+
+pub fn powCost(base: *const JsBigInt, exp: *const JsBigInt, max_limbs: usize) usize {
+    const base_bits: u64 = base.bitLength();
+    if (base_bits < 2 or exp.negative) return 1;
+    const e = exp.toU64Checked() orelse return 1;
+    // Results past the limit are rejected before any multiplication.
+    if ((base_bits - 1) *| e >= @as(u64, max_limbs) *| 64) return 1;
+    const result_limbs: usize = @intCast(@min((base_bits *| e) / 64 + 1, max_limbs));
+    return result_limbs *| result_limbs;
+}
+
+pub fn toStringCost(a: *const JsBigInt, radix: u8) usize {
+    if (radix < 2) return 1;
+    const digits = a.bitLength() / std.math.log2_int(u8, radix) + 1;
+    return @max(1, digits *| a.limbs.len / 8);
+}
+
+pub fn parseCost(text_len: usize, max_limbs: usize) usize {
+    // Conversion stops at the limb limit; only validation sees longer text.
+    const digits = @min(text_len, max_limbs *| 64);
+    const limbs = @min(digits / 16 + 1, max_limbs);
+    return 1 +| text_len / 16 +| digits *| limbs / 16;
 }

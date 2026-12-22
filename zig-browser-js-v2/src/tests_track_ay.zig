@@ -153,7 +153,8 @@ test "BigInt Value size invariant and hostile limb budget enforcement" {
         \\}
         \\catches("RangeError", () => 2n ** 1000000n) &&
         \\catches("RangeError", () => 1n << 1000000n) &&
-        \\catches("RangeError", () => BigInt.asUintN(1000000, 1n));
+        \\BigInt.asUintN(1000000, 1n) === 1n &&
+        \\catches("RangeError", () => BigInt.asUintN(1000000, -1n));
     , true);
 
     // Custom tight limb budget (2 limbs = 128 bits)

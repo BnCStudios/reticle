@@ -114,7 +114,7 @@ fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.isFrozen(),
         .array => |a| a.frozen or (!a.extensible and a.items.items.len == 0),
-        .undefined, .null_val, .bool_val, .number, .string, .symbol => true,
+        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => true,
         else => false,
     } };
 }
@@ -141,7 +141,7 @@ fn objectIsSealed(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.isSealed(),
         .array => |a| a.sealed or a.frozen or (!a.extensible and a.items.items.len == 0),
-        .undefined, .null_val, .bool_val, .number, .string, .symbol => true,
+        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => true,
         else => false,
     } };
 }
@@ -164,7 +164,7 @@ fn objectIsExtensible(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.extensible and !o.frozen and !o.sealed,
         .array => |a| a.extensible and !a.frozen and !a.sealed,
-        .undefined, .null_val, .bool_val, .number, .string, .symbol => false,
+        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => false,
         else => true,
     } };
 }
@@ -410,6 +410,7 @@ fn objectGetPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []co
         .generator => .{ .object = vm.generator_proto },
         .promise => .{ .object = vm.promise_proto },
         .regexp => .{ .object = vm.regexp_proto },
+        .bigint => .{ .object = vm.bigint_proto },
         else => .{ .object = vm.object_proto },
     };
 }

@@ -83,6 +83,7 @@ pub const OpCode = enum(u8) {
     pow,
     neg,
     pos,
+    to_numeric, // stack: [a] -> [ToNumeric(a)]
     inc,
     dec,
     bit_not,
@@ -954,7 +955,11 @@ const Compiler = struct {
                     .ident => |name| {
                         const ni = try self.addStringConst(cidx, name);
                         try self.emit(cidx, .get_var, ni);
-                        if (!upd.is_prefix) try self.emit(cidx, .dup, 0);
+                        if (!upd.is_prefix) {
+                            // The expression yields the old value after conversion.
+                            try self.emit(cidx, .to_numeric, 0);
+                            try self.emit(cidx, .dup, 0);
+                        }
                         try self.emit(cidx, op, 0);
                         try self.emit(cidx, .set_var, ni);
                         if (!upd.is_prefix) try self.emit(cidx, .pop, 0);

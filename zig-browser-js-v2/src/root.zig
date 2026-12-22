@@ -104,5 +104,6 @@ test {
     _ = @import("tests_track_ay.zig");
     _ = @import("tests.zig");
     _ = @import("tests_track_au.zig");
+    _ = @import("tests_bigint.zig");
     _ = @import("url.zig");
 }

@@ -19,23 +19,50 @@ fn addNative(vm: *Vm, obj: *value.JsObject, name: []const u8, func: value.Native
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
 }
 
-fn addFnStatic(vm: *Vm, fn_obj: *value.JsNativeFn, name: []const u8, func: value.NativeFnPtr) vm_mod.Error!void {
-    if (fn_obj.props == null) {
-        fn_obj.props = try vm.heap.newObject(vm.object_proto);
-    }
-    try addNative(vm, fn_obj.props.?, name, func);
+/// Define a non-enumerable data property.
+fn defineHidden(vm: *Vm, obj: *value.JsObject, name: []const u8, val: Value, writable: bool, configurable: bool) vm_mod.Error!void {
+    _ = try obj.defineProperty(vm.heap.alloc(), name, .{
+        .has_value = true,
+        .val = val,
+        .has_writable = true,
+        .writable = writable,
+        .has_configurable = true,
+        .configurable = configurable,
+    });
+}
+
+/// A native function carrying its own spec-shaped `length` and `name`.
+fn newBuiltinFn(vm: *Vm, name: []const u8, func: value.NativeFnPtr, length: u8) vm_mod.Error!*value.JsNativeFn {
+    const nf = try vm.heap.newNativeFn(name, func, null);
+    const props = try vm.heap.newObject(vm.object_proto);
+    nf.props = props;
+    try defineHidden(vm, props, "length", .{ .number = @floatFromInt(length) }, false, true);
+    try defineHidden(vm, props, "name", .{ .string = try vm.heap.newString(name) }, false, true);
+    return nf;
+}
+
+fn defineMethod(vm: *Vm, obj: *value.JsObject, name: []const u8, func: value.NativeFnPtr, length: u8) vm_mod.Error!void {
+    const nf = try newBuiltinFn(vm, name, func, length);
+    try defineHidden(vm, obj, name, .{ .native_fn = nf }, true, true);
 }
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // BigInt global function + BigInt.prototype
-    try addNative(vm, vm.bigint_proto, "toString", bigIntToString);
-    try addNative(vm, vm.bigint_proto, "valueOf", bigIntValueOf);
+    const bigint_ctor = try newBuiltinFn(vm, "BigInt", bigIntCtor, 1);
+    try defineHidden(vm, bigint_ctor.props.?, "prototype", .{ .object = vm.bigint_proto }, false, false);
+    try defineMethod(vm, bigint_ctor.props.?, "asIntN", bigIntAsIntN, 2);
+    try defineMethod(vm, bigint_ctor.props.?, "asUintN", bigIntAsUintN, 2);
 
-    const bigint_ctor = try vm.heap.newNativeFn("BigInt", bigIntCtor, null);
-    bigint_ctor.props = try vm.heap.newObject(vm.object_proto);
-    try bigint_ctor.props.?.set(vm.heap.alloc(), "prototype", .{ .object = vm.bigint_proto });
-    try addFnStatic(vm, bigint_ctor, "asIntN", bigIntAsIntN);
-    try addFnStatic(vm, bigint_ctor, "asUintN", bigIntAsUintN);
+    try defineHidden(vm, vm.bigint_proto, "constructor", .{ .native_fn = bigint_ctor }, true, true);
+    try defineMethod(vm, vm.bigint_proto, "toLocaleString", bigIntToLocaleString, 0);
+    try defineMethod(vm, vm.bigint_proto, "toString", bigIntToString, 0);
+    try defineMethod(vm, vm.bigint_proto, "valueOf", bigIntValueOf, 0);
+    _ = try vm.bigint_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_to_string_tag, .{
+        .has_value = true,
+        .val = .{ .string = try vm.heap.newString("BigInt") },
+        .has_configurable = true,
+        .configurable = true,
+    });
     try vm.setGlobal("BigInt", .{ .native_fn = bigint_ctor });
 
     // AsyncGenerator.prototype
@@ -80,21 +107,41 @@ fn bigIntCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     return valueToBigInt(vm, arg);
 }
 
+/// `Object(bigint)`: an ordinary object with `[[BigIntData]]`.
+pub fn boxBigInt(vm: *Vm, bi: *value.JsBigInt) vm_mod.Error!Value {
+    const obj = try vm.heap.newObject(vm.bigint_proto);
+    obj.bigint_data = bi;
+    return .{ .object = obj };
+}
+
+/// The `BigInt(value)` conversion: Numbers must be integral, everything else
+/// goes through `ToBigInt`.
 pub fn valueToBigInt(vm: *Vm, val: Value) vm_mod.Error!Value {
+    const prim = try vm.toPrimitive(val, .number);
+    if (prim != .number) return primitiveToBigInt(vm, prim);
     const max_limbs = vm.heap.limits.max_bigint_limbs;
-    switch (val) {
-        .bigint => |b| return .{ .bigint = b },
+    try vm.chargeBigInt(1);
+    try vm.heap.countObj();
+    const bi = bigint.fromF64(vm.heap.alloc(), prim.number, max_limbs) catch |e| return mapBigIntError(vm, e);
+    return .{ .bigint = bi };
+}
+
+/// ECMA-262 `ToBigInt`, which rejects Numbers.
+fn toBigInt(vm: *Vm, val: Value) vm_mod.Error!*value.JsBigInt {
+    return (try primitiveToBigInt(vm, try vm.toPrimitive(val, .number))).bigint;
+}
+
+fn primitiveToBigInt(vm: *Vm, prim: Value) vm_mod.Error!Value {
+    switch (prim) {
+        .bigint => return prim,
         .bool_val => |b| {
             try vm.heap.countObj();
             const bi = bigint.fromU64(vm.heap.alloc(), if (b) 1 else 0) catch |e| return mapBigIntError(vm, e);
             return .{ .bigint = bi };
         },
-        .number => |n| {
-            try vm.heap.countObj();
-            const bi = bigint.fromF64(vm.heap.alloc(), n, max_limbs) catch |e| return mapBigIntError(vm, e);
-            return .{ .bigint = bi };
-        },
         .string => |s| {
+            const max_limbs = vm.heap.limits.max_bigint_limbs;
+            try vm.chargeBigInt(bigint.parseCost(s.bytes.len, max_limbs));
             try vm.heap.countObj();
             const bi = bigint.parseString(vm.heap.alloc(), vm.backing, s.bytes, max_limbs) catch |e| return mapBigIntError(vm, e);
             return .{ .bigint = bi };
@@ -103,68 +150,91 @@ pub fn valueToBigInt(vm: *Vm, val: Value) vm_mod.Error!Value {
     }
 }
 
-fn parseBitsArg(vm: *Vm, val: Value) vm_mod.Error!u64 {
-    if (val == .bigint) {
-        return vm.throwJsError("TypeError", "Cannot convert a BigInt value to a number");
+/// ECMA-262 `ToIntegerOrInfinity`, including object coercion.
+fn toIntegerOrInfinity(vm: *Vm, val: Value) vm_mod.Error!f64 {
+    const prim = try vm.toPrimitive(val, .number);
+    switch (prim) {
+        .bigint => return vm.throwJsError("TypeError", "Cannot convert a BigInt value to a number"),
+        .symbol => return vm.throwJsError("TypeError", "Cannot convert a Symbol value to a number"),
+        else => {},
     }
-    const n = val.toNumber();
-    if (std.math.isNan(n) or n == 0.0) return 0;
-    if (n < 0.0 or std.math.isInf(n) or n > 9007199254740991.0) {
+    const n = prim.toNumber();
+    return if (std.math.isNan(n)) 0.0 else @trunc(n);
+}
+
+/// ECMA-262 `ToIndex`.
+fn parseBitsArg(vm: *Vm, val: Value) vm_mod.Error!u64 {
+    const n = try toIntegerOrInfinity(vm, val);
+    if (n < 0.0 or n > 9007199254740991.0) {
         return vm.throwJsError("RangeError", "Invalid bits argument");
     }
-    return @intFromFloat(@trunc(n));
+    return @intFromFloat(n);
+}
+
+fn truncateBigInt(vm: *Vm, args: []const Value, comptime signed: bool) vm_mod.Error!Value {
+    const bits = try parseBitsArg(vm, if (args.len > 0) args[0] else .undefined);
+    const bi = try toBigInt(vm, if (args.len > 1) args[1] else .undefined);
+    const max_limbs = vm.heap.limits.max_bigint_limbs;
+    // Only a negative value expands to the full requested width.
+    const width_limbs: usize = if (bi.negative) @intCast(@min(bits / 64 + 1, max_limbs)) else 0;
+    try vm.chargeBigInt(bigint.linearCost(bi.limbs.len, width_limbs));
+    try vm.heap.countObj();
+    const truncate = if (signed) bigint.asIntN else bigint.asUintN;
+    const res = truncate(vm.heap.alloc(), vm.backing, bits, bi, max_limbs) catch |e| {
+        return mapBigIntError(vm, e);
+    };
+    return .{ .bigint = res };
 }
 
 fn bigIntAsIntN(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const bits = try parseBitsArg(vm, if (args.len > 0) args[0] else .undefined);
-    const bi_arg = if (args.len > 1) args[1] else .undefined;
-    if (bi_arg != .bigint) return vm.throwJsError("TypeError", "BigInt.asIntN requires a BigInt");
-    try vm.heap.countObj();
-    const res = bigint.asIntN(vm.heap.alloc(), vm.backing, bits, bi_arg.bigint, vm.heap.limits.max_bigint_limbs) catch |e| {
-        return mapBigIntError(vm, e);
-    };
-    return .{ .bigint = res };
+    return truncateBigInt(vmFromOpaque(vm_ptr), args, true);
 }
 
 fn bigIntAsUintN(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const bits = try parseBitsArg(vm, if (args.len > 0) args[0] else .undefined);
-    const bi_arg = if (args.len > 1) args[1] else .undefined;
-    if (bi_arg != .bigint) return vm.throwJsError("TypeError", "BigInt.asUintN requires a BigInt");
-    try vm.heap.countObj();
-    const res = bigint.asUintN(vm.heap.alloc(), vm.backing, bits, bi_arg.bigint, vm.heap.limits.max_bigint_limbs) catch |e| {
-        return mapBigIntError(vm, e);
-    };
-    return .{ .bigint = res };
+    return truncateBigInt(vmFromOpaque(vm_ptr), args, false);
 }
 
-fn bigIntToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .bigint) return vm.throwJsError("TypeError", "BigInt.prototype.toString requires a BigInt");
-    var radix: u8 = 10;
-    if (args.len > 0 and args[0] != .undefined) {
-        const rn = args[0].toNumber();
-        if (std.math.isNan(rn) or std.math.isInf(rn)) {
-            return vm.throwJsError("RangeError", "toString() radix argument must be between 2 and 36");
-        }
-        const ti = @trunc(rn);
-        if (ti < 2.0 or ti > 36.0) {
-            return vm.throwJsError("RangeError", "toString() radix argument must be between 2 and 36");
-        }
-        radix = @intFromFloat(ti);
-    }
-    const str_bytes = bigint.toString(vm.backing, vm.backing, this_val.bigint, radix) catch |e| {
+fn formatBigInt(vm: *Vm, bi: *const value.JsBigInt, radix: u8) vm_mod.Error!Value {
+    try vm.chargeBigInt(bigint.toStringCost(bi, radix));
+    const str_bytes = bigint.toString(vm.backing, vm.backing, bi, radix) catch |e| {
         return mapBigIntError(vm, e);
     };
     defer vm.backing.free(str_bytes);
     return .{ .string = try vm.heap.newString(str_bytes) };
 }
 
+fn bigIntToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const bi = Vm.bigIntData(this_val) orelse {
+        return vm.throwJsError("TypeError", "BigInt.prototype.toString requires a BigInt");
+    };
+    var radix: u8 = 10;
+    if (args.len > 0 and args[0] != .undefined) {
+        const n = try toIntegerOrInfinity(vm, args[0]);
+        if (n < 2.0 or n > 36.0) {
+            return vm.throwJsError("RangeError", "toString() radix argument must be between 2 and 36");
+        }
+        radix = @intFromFloat(n);
+    }
+    return formatBigInt(vm, bi, radix);
+}
+
+/// Without ECMA-402 the arguments are reserved and the format is host-defined;
+/// this host uses plain decimal digits.
+fn bigIntToLocaleString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const bi = Vm.bigIntData(this_val) orelse {
+        return vm.throwJsError("TypeError", "BigInt.prototype.toLocaleString requires a BigInt");
+    };
+    return formatBigInt(vm, bi, 10);
+}
+
 fn bigIntValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .bigint) return vm.throwJsError("TypeError", "BigInt.prototype.valueOf requires a BigInt");
-    return this_val;
+    const bi = Vm.bigIntData(this_val) orelse {
+        return vm.throwJsError("TypeError", "BigInt.prototype.valueOf requires a BigInt");
+    };
+    return .{ .bigint = bi };
 }
 
 // ---------------------------------------------------------------------------
@@ -364,8 +434,14 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             state.nodes += 1;
 
             const cloned = try vm.heap.newObject(vm.object_proto);
+            if (obj.bigint_data) |b| {
+                cloned.proto = vm.bigint_proto;
+                cloned.bigint_data = b;
+            }
             const out_val = Value{ .object = cloned };
             try state.seen.put(vm.backing, key, out_val);
+            // Only `[[BigIntData]]` is serialized, never the wrapper's own properties.
+            if (obj.bigint_data != null) return out_val;
 
             for (obj.props.items) |prop| {
                 if (!prop.enumerable) continue;
