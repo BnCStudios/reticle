@@ -2,12 +2,16 @@
 
 const std = @import("std");
 const regexp = @import("regexp.zig");
+pub const numbers = @import("numbers.zig");
 const url = @import("url.zig");
 pub const bigint = @import("bigint.zig");
 pub const JsBigInt = bigint.JsBigInt;
 
 pub const HeapLimits = struct {
     max_heap_objects: usize = 50_000,
+    /// All memory of the heap, which includes the elements of arrays. Checked when
+    /// an object is made, so one large allocation can pass it.
+    max_heap_bytes: usize = 1024 * 1024 * 1024,
     max_string_bytes: usize = 8 * 1024 * 1024,
     max_array_buffer_bytes: usize = 16 * 1024 * 1024,
     max_single_array_buffer_bytes: usize = 4 * 1024 * 1024,
@@ -88,6 +92,19 @@ pub const Value = union(enum) {
         return false;
     }
 
+    pub fn isConstructor(self: Value) bool {
+        var cur = self;
+        for (0..32) |_| {
+            switch (cur) {
+                .function => |f| return !f.is_arrow and !f.is_async and !f.is_generator and !f.is_method,
+                .native_fn => |nf| return nf.is_constructor,
+                .proxy => |pr| cur = pr.target,
+                else => return false,
+            }
+        }
+        return false;
+    }
+
     pub fn typeOf(self: Value) []const u8 {
         return switch (self) {
             .undefined => "undefined",
@@ -109,11 +126,7 @@ pub const Value = union(enum) {
             .null_val => 0.0,
             .bool_val => |b| if (b) 1.0 else 0.0,
             .number => |n| n,
-            .string => |s| blk: {
-                const t = std.mem.trim(u8, s.bytes, " \t\n\r\x0c\x0b");
-                if (t.len == 0) break :blk 0.0;
-                break :blk std.fmt.parseFloat(f64, t) catch std.math.nan(f64);
-            },
+            .string => |s| numbers.parse(s.bytes),
             else => std.math.nan(f64),
         };
     }
@@ -125,14 +138,6 @@ pub const Value = union(enum) {
         const mod = @mod(trunc_val, 4294967296.0);
         const u: u32 = @intFromFloat(mod);
         return @bitCast(u);
-    }
-
-    pub fn toUint8(self: Value) u8 {
-        const n = self.toNumber();
-        if (std.math.isNan(n) or std.math.isInf(n) or n == 0.0) return 0;
-        const trunc_val = @trunc(n);
-        const mod = @mod(trunc_val, 256.0);
-        return @intFromFloat(mod);
     }
 
     pub fn toUint8Clamped(self: Value) u8 {
@@ -218,22 +223,16 @@ pub const Value = union(enum) {
             .array => |arr| blk: {
                 var out: std.ArrayListUnmanaged(u8) = .empty;
                 errdefer out.deinit(allocator);
-                for (arr.items.items, 0..) |item, i| {
-                    if (i > 0) try out.append(allocator, ',');
-                    if (!item.isNullish()) {
-                        const part = try item.formatAlloc(allocator);
-                        defer allocator.free(part);
-                        try out.appendSlice(allocator, part);
-                    }
-                }
+                var left: usize = max_format_elements;
+                try formatArray(arr, allocator, &out, 0, &left);
                 break :blk try out.toOwnedSlice(allocator);
             },
             .typed_array => |ta| blk: {
                 var out: std.ArrayListUnmanaged(u8) = .empty;
                 errdefer out.deinit(allocator);
-                for (0..ta.length) |i| {
+                for (0..ta.len()) |i| {
                     if (i > 0) try out.append(allocator, ',');
-                    const part = try formatNumberAlloc(allocator, ta.getElem(i));
+                    const part = try ta.kind.formatAlloc(allocator, ta.at(i).?);
                     defer allocator.free(part);
                     try out.appendSlice(allocator, part);
                 }
@@ -257,25 +256,42 @@ pub const Value = union(enum) {
             .proxy => try allocator.dupe(u8, "[object Object]"),
             .generator => try allocator.dupe(u8, "[object Generator]"),
             .async_generator => try allocator.dupe(u8, "[object AsyncGenerator]"),
-            .object => |o| if (o.bigint_data) |b|
-                try (Value{ .bigint = b }).formatAlloc(allocator)
+            .object => |o| if (o.primitive()) |p|
+                try p.formatAlloc(allocator)
             else
                 try allocator.dupe(u8, "[object Object]"),
         };
     }
 };
 
-pub fn formatNumberAlloc(allocator: std.mem.Allocator, n: f64) ![]u8 {
-    if (std.math.isNan(n)) return try allocator.dupe(u8, "NaN");
-    if (std.math.isPositiveInf(n)) return try allocator.dupe(u8, "Infinity");
-    if (std.math.isNegativeInf(n)) return try allocator.dupe(u8, "-Infinity");
-    if (n == 0.0) return try allocator.dupe(u8, "0");
-    if (@trunc(n) == n and @abs(n) < 1e15) {
-        const i: i64 = @intFromFloat(n);
-        return try std.fmt.allocPrint(allocator, "{d}", .{i});
+const max_format_depth = 64;
+const max_format_elements = 100_000;
+
+/// Append the elements of `arr`. Arrays can hold themselves, so this leaves out
+/// what is nested too deep and what comes after `left` elements.
+fn formatArray(arr: *const JsArray, allocator: std.mem.Allocator, out: *std.ArrayListUnmanaged(u8), depth: usize, left: *usize) std.mem.Allocator.Error!void {
+    if (depth >= max_format_depth) return;
+    for (arr.items.items, 0..) |item, i| {
+        if (left.* == 0) return;
+        left.* -= 1;
+        if (i > 0) try out.append(allocator, ',');
+        if (item.isNullish()) continue;
+        if (item == .array) {
+            try formatArray(item.array, allocator, out, depth + 1, left);
+            continue;
+        }
+        const part = try item.formatAlloc(allocator);
+        defer allocator.free(part);
+        try out.appendSlice(allocator, part);
     }
-    return try std.fmt.allocPrint(allocator, "{d}", .{n});
 }
+
+/// `n` truncated towards zero; NaN is 0 and values outside `T` become its limit.
+pub fn saturatingInt(comptime T: type, n: f64) T {
+    return std.math.lossyCast(T, @trunc(n));
+}
+
+pub const formatNumberAlloc = numbers.formatAlloc;
 
 pub const JsString = struct {
     bytes: []const u8,
@@ -284,6 +300,8 @@ pub const JsString = struct {
 pub const JsSymbol = struct {
     id: u64,
     description: ?[]const u8 = null,
+    /// A private name of a class. Script never gets hold of it.
+    is_private: bool = false,
 
     pub fn formatAlloc(self: *const JsSymbol, allocator: std.mem.Allocator) ![]u8 {
         if (self.description) |desc| {
@@ -335,6 +353,19 @@ pub const PropDescriptorInput = struct {
     has_configurable: bool = false,
     configurable: bool = false,
 
+    pub fn hidden(val: Value) PropDescriptorInput {
+        return .{ .has_value = true, .val = val, .has_writable = true, .writable = true, .has_configurable = true, .configurable = true };
+    }
+
+    pub fn constant(val: Value) PropDescriptorInput {
+        return .{ .has_value = true, .val = val };
+    }
+
+    /// A property only `Object.defineProperty` can change.
+    pub fn readOnly(val: Value) PropDescriptorInput {
+        return .{ .has_value = true, .val = val, .has_configurable = true, .configurable = true };
+    }
+
     pub fn isAccessor(self: PropDescriptorInput) bool {
         return self.has_get or self.has_set;
     }
@@ -344,15 +375,100 @@ pub const PropDescriptorInput = struct {
     }
 };
 
+/// The state of an Array Iterator.
+pub const ArrayIterState = struct {
+    pub const What = enum { keys, values, entries };
+
+    /// An object with a length.
+    source: Value,
+    what: What,
+    index: usize = 0,
+    done: bool = false,
+};
+
+/// How many objects a search along prototypes looks at.
+const max_proto_depth = 64;
+
 pub const JsObject = struct {
     props: std.ArrayListUnmanaged(Property) = .empty,
     symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
     proto: ?*JsObject = null,
-    /// `[[BigIntData]]` of a BigInt wrapper object such as `Object(1n)`.
-    bigint_data: ?*JsBigInt = null,
+    /// What few objects need. Kept apart, as every plain object pays for its size.
+    rare: ?*Rare = null,
+    /// An `arguments` object.
+    is_arguments: bool = false,
+    /// Whether a key that starts with a digit was ever added.
+    has_index: bool = false,
     frozen: bool = false,
     sealed: bool = false,
     extensible: bool = true,
+
+    pub const Rare = struct {
+        /// Private fields, methods and accessors, keyed by private name.
+        privates: std.ArrayListUnmanaged(SymbolProperty) = .empty,
+        /// The primitive held by a wrapper object such as `Object(1n)`.
+        primitive: ?Value = null,
+        /// Set when this holds the own properties of another kind of value: that value.
+        owner: ?Value = null,
+        /// Set in Array Iterators.
+        array_iter: ?*ArrayIterState = null,
+    };
+
+    /// The part to change; made when the object has none yet.
+    pub fn ensureRare(self: *JsObject, alloc: std.mem.Allocator) !*Rare {
+        if (self.rare == null) {
+            self.rare = try alloc.create(Rare);
+            self.rare.?.* = .{};
+        }
+        return self.rare.?;
+    }
+
+    pub fn primitive(self: *const JsObject) ?Value {
+        return if (self.rare) |x| x.primitive else null;
+    }
+
+    pub fn arrayIter(self: *const JsObject) ?*ArrayIterState {
+        return if (self.rare) |x| x.array_iter else null;
+    }
+
+    /// Add a property that is not there yet. The object keeps the key.
+    pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: Property) !void {
+        if (prop.key.len > 0 and prop.key[0] >= '0' and prop.key[0] <= '9') self.has_index = true;
+        try self.props.append(alloc, prop);
+    }
+
+    /// The property an array inherits for the index `key`, without a search when
+    /// there cannot be one.
+    pub fn getIndexProp(self: *const JsObject, key: []const u8) ?Property {
+        var cur: ?*const JsObject = self;
+        for (0..max_proto_depth) |_| {
+            const o = cur orelse break;
+            if (o.has_index) return self.getProp(key);
+            cur = o.proto;
+        }
+        return null;
+    }
+
+    /// Whether this or an object it inherits from has the index `i`, and how many
+    /// objects it took to tell.
+    pub fn findIndex(self: *const JsObject, i: usize) struct { exists: bool, searched: usize } {
+        var cur: ?*const JsObject = self;
+        for (0..max_proto_depth) |searched| {
+            const o = cur orelse return .{ .exists = false, .searched = searched };
+            if (o.has_index) {
+                var buf: [20]u8 = undefined;
+                const key = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
+                return .{ .exists = self.getProp(key) != null, .searched = max_proto_depth };
+            }
+            cur = o.proto;
+        }
+        return .{ .exists = false, .searched = max_proto_depth };
+    }
+
+    pub fn asValue(self: *JsObject) Value {
+        if (self.rare) |x| if (x.owner) |owner| return owner;
+        return .{ .object = self };
+    }
 
     pub fn freeze(self: *JsObject) void {
         self.frozen = true;
@@ -426,8 +542,14 @@ pub const JsObject = struct {
             prop.configurable = false;
             prop.writable = false;
         }
-        try self.props.append(alloc, prop);
+        try self.append(alloc, prop);
         return true;
+    }
+
+    /// Define a property as built-in objects have them: writable and configurable
+    /// but not enumerable.
+    pub fn defineHidden(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !void {
+        _ = try self.defineProperty(alloc, key, .hidden(val));
     }
 
     pub fn defineSymbolProperty(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, desc: PropDescriptorInput) !bool {
@@ -461,11 +583,17 @@ pub const JsObject = struct {
         var cur: ?*const JsObject = self;
         var depth: usize = 0;
         while (cur) |obj| : (depth += 1) {
-            if (depth >= 64) break;
+            if (depth >= max_proto_depth) break;
             if (obj.getOwnProp(key)) |p| return p;
             cur = obj.proto;
         }
         return null;
+    }
+
+    /// The own property `key`, which was at `index` when its key was listed.
+    pub fn getOwnPropNear(self: *const JsObject, index: usize, key: []const u8) ?Property {
+        if (index < self.props.items.len and self.props.items[index].key.ptr == key.ptr) return self.props.items[index];
+        return self.getOwnProp(key);
     }
 
     pub fn getOwn(self: *const JsObject, key: []const u8) ?Value {
@@ -476,6 +604,19 @@ pub const JsObject = struct {
     pub fn get(self: *const JsObject, key: []const u8) ?Value {
         if (self.getProp(key)) |p| return p.val;
         return null;
+    }
+
+    /// Change an own property that holds a value and can be written. Returns false
+    /// for any other, which needs a closer look.
+    pub fn replaceOwn(self: *JsObject, key: []const u8, val: Value) bool {
+        if (self.frozen) return false;
+        for (self.props.items) |*p| {
+            if (!std.mem.eql(u8, p.key, key)) continue;
+            if (!p.writable or p.isAccessor()) return false;
+            p.val = val;
+            return true;
+        }
+        return false;
     }
 
     pub fn setChecked(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !bool {
@@ -491,7 +632,7 @@ pub const JsObject = struct {
         }
         if (!self.extensible or self.sealed) return false;
         const k = try alloc.dupe(u8, key);
-        try self.props.append(alloc, .{ .key = k, .val = val });
+        try self.append(alloc, .{ .key = k, .val = val });
         return true;
     }
 
@@ -509,7 +650,7 @@ pub const JsObject = struct {
             }
         }
         const k = try alloc.dupe(u8, key);
-        try self.props.append(alloc, .{ .key = k, .val = .undefined, .getter = getter_fn });
+        try self.append(alloc, .{ .key = k, .val = .undefined, .getter = getter_fn });
     }
 
     pub fn setSetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, setter_fn: Value) !void {
@@ -522,7 +663,7 @@ pub const JsObject = struct {
             }
         }
         const k = try alloc.dupe(u8, key);
-        try self.props.append(alloc, .{ .key = k, .val = .undefined, .setter = setter_fn });
+        try self.append(alloc, .{ .key = k, .val = .undefined, .setter = setter_fn });
     }
 
     pub fn delete(self: *JsObject, key: []const u8) bool {
@@ -547,7 +688,7 @@ pub const JsObject = struct {
         var cur: ?*const JsObject = self;
         var depth: usize = 0;
         while (cur) |obj| : (depth += 1) {
-            if (depth >= 64) break;
+            if (depth >= max_proto_depth) break;
             if (obj.getOwnSymbolProp(sym)) |p| return p;
             cur = obj.proto;
         }
@@ -615,6 +756,22 @@ pub const JsObject = struct {
     }
 };
 
+/// The result of applying `desc` to an array element, or null if that is not
+/// allowed. `cur` is null for a new element.
+pub fn mergeElement(cur: ?Property, key: []const u8, desc: PropDescriptorInput) ?Property {
+    var p = cur orelse Property{ .key = key, .val = .undefined, .writable = false, .enumerable = false, .configurable = true };
+    if (!applyDescriptorToProp(&p, desc)) return null;
+    if (cur == null and !desc.has_configurable) p.configurable = false;
+    return p;
+}
+
+fn sameValue(a: Value, b: Value) bool {
+    if (a == .number and b == .number and a.number == 0 and b.number == 0) {
+        return std.math.signbit(a.number) == std.math.signbit(b.number);
+    }
+    return a.sameValueZero(b);
+}
+
 fn sameValueOpt(a: ?Value, b: ?Value) bool {
     if (a == null and b == null) return true;
     if (a == null or b == null) return false;
@@ -633,7 +790,7 @@ fn applyDescriptorToProp(p: *Property, desc: PropDescriptorInput) bool {
         } else {
             if (!p.writable) {
                 if (desc.has_writable and desc.writable) return false;
-                if (desc.has_value and !desc.val.sameValueZero(p.val)) return false;
+                if (desc.has_value and !sameValue(desc.val, p.val)) return false;
                 return true;
             }
         }
@@ -670,7 +827,7 @@ fn applyDescriptorToSymbolProp(p: *SymbolProperty, desc: PropDescriptorInput) bo
         } else {
             if (!p.writable) {
                 if (desc.has_writable and desc.writable) return false;
-                if (desc.has_value and !desc.val.sameValueZero(p.val)) return false;
+                if (desc.has_value and !sameValue(desc.val, p.val)) return false;
                 return true;
             }
         }
@@ -701,21 +858,163 @@ pub const JsArray = struct {
     frozen: bool = false,
     sealed: bool = false,
     extensible: bool = true,
+    /// `length` cannot be written.
+    length_fixed: bool = false,
+    /// Null while every element is an ordinary one, as in nearly all arrays.
+    sparse: ?*Sparse = null,
+
+    pub const Sparse = struct {
+        /// Which elements are missing. They read as undefined in `items`. The set
+        /// can be shorter than `items`; what is after its end is there.
+        holes: std.DynamicBitSetUnmanaged = .{},
+        hole_count: usize = 0,
+        /// Elements that are accessors or do not have the default attributes.
+        special: std.AutoHashMapUnmanaged(usize, Property) = .empty,
+
+        fn isHole(self: *const Sparse, index: usize) bool {
+            return self.hole_count > 0 and index < self.holes.bit_length and self.holes.isSet(index);
+        }
+
+        /// Forget what is known about `index`.
+        fn clear(self: *Sparse, index: usize) void {
+            if (self.isHole(index)) {
+                self.holes.unset(index);
+                self.hole_count -= 1;
+            }
+            _ = self.special.remove(index);
+        }
+    };
+
+    /// The element at `index` now, or null if it is missing or an accessor. Script
+    /// can change the array whenever it runs, so loops that call script re-read
+    /// through this.
+    pub fn at(self: *const JsArray, index: usize) ?Value {
+        if (index >= self.items.items.len) return null;
+        if (self.sparse) |s| {
+            if (s.isHole(index)) return null;
+            if (s.special.get(index)) |p| if (p.isAccessor()) return null;
+        }
+        return self.items.items[index];
+    }
+
+    pub fn isHole(self: *const JsArray, index: usize) bool {
+        return if (self.sparse) |s| s.isHole(index) else false;
+    }
+
+    pub fn specialAt(self: *const JsArray, index: usize) ?*Property {
+        return if (self.sparse) |s| s.special.getPtr(index) else null;
+    }
+
+    /// Whether every element is an ordinary one.
+    pub fn isDense(self: *const JsArray) bool {
+        const s = self.sparse orelse return true;
+        return s.hole_count == 0 and s.special.count() == 0;
+    }
+
+    fn ensureSparse(self: *JsArray, alloc: std.mem.Allocator) !*Sparse {
+        if (self.sparse == null) {
+            self.sparse = try alloc.create(Sparse);
+            self.sparse.?.* = .{};
+        }
+        return self.sparse.?;
+    }
+
+    /// Make the array longer. The new elements are missing.
+    pub fn grow(self: *JsArray, alloc: std.mem.Allocator, len: usize) !void {
+        const old = self.items.items.len;
+        if (len == old) return;
+        const s = try self.ensureSparse(alloc);
+        if (s.hole_count == 0) s.holes.unsetAll();
+        if (s.holes.bit_length < len) try s.holes.resize(alloc, len, false);
+        try self.items.appendNTimes(alloc, .undefined, len - old);
+        s.holes.setRangeValue(.{ .start = old, .end = len }, true);
+        s.hole_count += len - old;
+    }
+
+    /// Remove the elements from `len` on.
+    pub fn truncate(self: *JsArray, len: usize) void {
+        if (!self.isDense()) for (len..self.items.items.len) |i| self.sparse.?.clear(i);
+        self.items.items.len = len;
+    }
+
+    /// Make element `index`, which is below the length, an ordinary one.
+    pub fn put(self: *JsArray, index: usize, val: Value) void {
+        if (self.sparse) |s| s.clear(index);
+        self.items.items[index] = val;
+    }
+
+    /// Make element `index` one with these attributes.
+    pub fn putSpecial(self: *JsArray, alloc: std.mem.Allocator, index: usize, prop: Property) !void {
+        const s = try self.ensureSparse(alloc);
+        try s.special.ensureUnusedCapacity(alloc, 1);
+        s.clear(index);
+        s.special.putAssumeCapacity(index, prop);
+        self.items.items[index] = prop.val;
+    }
+
+    pub fn remove(self: *JsArray, alloc: std.mem.Allocator, index: usize) !void {
+        const s = try self.ensureSparse(alloc);
+        if (s.hole_count == 0) s.holes.unsetAll();
+        if (s.holes.bit_length <= index) try s.holes.resize(alloc, self.items.items.len, false);
+        self.put(index, .undefined);
+        s.holes.set(index);
+        s.hole_count += 1;
+    }
+
+    /// Whether no element can be changed at all, or none can be removed.
+    pub fn isLocked(self: *const JsArray, what: enum { frozen, sealed }) bool {
+        if (self.frozen or (self.sealed and what == .sealed)) return true;
+        if (self.extensible or (what == .frozen and !self.length_fixed)) return false;
+        const s = self.sparse orelse return self.items.items.len == 0;
+        if (s.special.count() + s.hole_count < self.items.items.len) return false;
+        var it = s.special.valueIterator();
+        while (it.next()) |p| {
+            if (p.configurable or (what == .frozen and p.writable)) return false;
+        }
+        return true;
+    }
 };
 
 pub const JsFunction = struct {
     name: []const u8 = "",
     chunk_index: u32,
     param_count: u16,
-    has_rest: bool = false,
     is_arrow: bool = false,
     is_async: bool = false,
     is_generator: bool = false,
+    is_method: bool = false,
+    is_strict: bool = false,
+    uses_arguments: bool = false,
+    uses_new_target: bool = false,
+    uses_this: bool = false,
     env: *Env,
     prototype: ?*JsObject = null,
     props: ?*JsObject = null,
-    super_ctor: ?Value = null,
-    is_static_method: bool = false,
+    /// Of a class, and whether it extends another.
+    is_class: bool = false,
+    is_derived: bool = false,
+    /// Set for a class that extends another or adds something to its instances.
+    class: ?*ClassPart = null,
+    /// The object a method belongs to, for `super`.
+    home: ?*JsObject = null,
+    /// The class whose constructor an arrow function is in.
+    class_fn: ?*JsFunction = null,
+    /// `name` and `length` have been moved into `props`.
+    fields_in_props: bool = false,
+
+    pub const ClassPart = struct {
+        super_ctor: Value = .undefined,
+        /// Adds the fields and private methods to an instance.
+        fields_init: ?*JsFunction = null,
+    };
+
+    pub fn ensureClass(self: *JsFunction, alloc: std.mem.Allocator) !*ClassPart {
+        if (self.class == null) {
+            self.class = try alloc.create(ClassPart);
+            self.class.?.* = .{};
+        }
+        return self.class.?;
+    }
 };
 
 pub const NativeFnPtr = *const fn (
@@ -730,6 +1029,12 @@ pub const JsNativeFn = struct {
     func: NativeFnPtr,
     ctx: ?*anyopaque = null,
     props: ?*JsObject = null,
+    /// The `length` property.
+    length: u8 = 0,
+    /// `name` and `length` have been moved into `props`.
+    fields_in_props: bool = false,
+    /// Whether `new` accepts it. Functions made by an embedder are constructors.
+    is_constructor: bool = true,
 };
 
 pub const MapEntry = struct {
@@ -749,6 +1054,7 @@ fn normalizeZero(v: Value) Value {
 
 pub const JsMap = struct {
     entries: std.ArrayListUnmanaged(MapEntry) = .empty,
+    props: ?*JsObject = null,
 
     pub fn get(self: *const JsMap, key: Value) ?Value {
         for (self.entries.items) |e| {
@@ -795,6 +1101,7 @@ pub const JsMap = struct {
 
 pub const JsSet = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
+    props: ?*JsObject = null,
 
     pub fn has(self: *const JsSet, val: Value) bool {
         for (self.items.items) |v| {
@@ -835,6 +1142,7 @@ pub const JsSet = struct {
 
 pub const JsWeakMap = struct {
     entries: std.ArrayListUnmanaged(MapEntry) = .empty,
+    props: ?*JsObject = null,
 
     pub fn get(self: *const JsWeakMap, key: Value) ?Value {
         if (!key.isObjectLike()) return null;
@@ -879,6 +1187,7 @@ pub const JsWeakMap = struct {
 
 pub const JsWeakSet = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
+    props: ?*JsObject = null,
 
     pub fn has(self: *const JsWeakSet, val: Value) bool {
         if (!val.isObjectLike()) return false;
@@ -924,15 +1233,20 @@ pub const GeneratorState = enum {
 };
 
 pub const JsGenerator = struct {
+    /// What `return()` was given, while `finally` blocks run.
+    return_value: Value = .undefined,
     state: GeneratorState = .suspended_start,
     chunk_index: u32,
     ip: usize = 0,
     env: *Env,
     this_val: Value,
     current_fn: ?*JsFunction,
+    /// What the generator inherits from.
+    proto: *JsObject,
     saved_stack: std.ArrayListUnmanaged(Value) = .empty,
     saved_try_stack: std.ArrayListUnmanaged(SavedTryHandler) = .empty,
     delegated_iter: ?Value = null,
+    props: ?*JsObject = null,
 };
 
 pub const AsyncGenAwaitPhase = enum {
@@ -966,9 +1280,12 @@ pub const JsAsyncGenerator = struct {
     current_fn: ?*JsFunction,
     saved_stack: std.ArrayListUnmanaged(Value) = .empty,
     saved_try_stack: std.ArrayListUnmanaged(SavedTryHandler) = .empty,
+    /// What the generator inherits from.
+    proto: *JsObject,
     queue: std.ArrayListUnmanaged(AsyncGenRequest) = .empty,
     delegated_iter: ?Value = null,
     await_phase: AsyncGenAwaitPhase = .none,
+    props: ?*JsObject = null,
 };
 
 pub const PromiseState = enum {
@@ -986,6 +1303,7 @@ pub const PromiseReactionKind = enum {
 };
 
 pub const SavedTryHandler = struct {
+    is_finally: bool,
     catch_ip: u32,
     rel_stack_height: usize,
     env: *Env,
@@ -1019,6 +1337,7 @@ pub const JsPromise = struct {
     handled: bool = false,
     resolving: bool = false,
     reactions: std.ArrayListUnmanaged(PromiseReaction) = .empty,
+    props: ?*JsObject = null,
 };
 
 pub const JsRegExp = struct {
@@ -1026,6 +1345,7 @@ pub const JsRegExp = struct {
     flags_str: []const u8,
     compiled: regexp.Compiled,
     last_index: usize = 0,
+    props: ?*JsObject = null,
 };
 
 pub const SearchParamEntry = struct {
@@ -1035,6 +1355,7 @@ pub const SearchParamEntry = struct {
 
 pub const JsUrlSearchParams = struct {
     entries: std.ArrayListUnmanaged(SearchParamEntry) = .empty,
+    props: ?*JsObject = null,
 
     pub fn formatAlloc(self: *const JsUrlSearchParams, allocator: std.mem.Allocator) ![]u8 {
         var out: std.ArrayListUnmanaged(u8) = .empty;
@@ -1058,6 +1379,7 @@ pub const JsUrl = struct {
     pathname: []const u8,
     hash: []const u8,
     search_params: *JsUrlSearchParams,
+    props: ?*JsObject = null,
 
     pub fn formatHostAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
         return try url.formatHost(allocator, self.hostname, self.port);
@@ -1092,41 +1414,156 @@ pub const JsUrl = struct {
 };
 
 pub const JsArrayBuffer = struct {
+    /// The current contents. In a resizable buffer `max_len` bytes are allocated
+    /// from this pointer on.
     bytes: []u8,
+    /// Set when the buffer is resizable.
+    max_len: ?usize = null,
+    detached: bool = false,
+    props: ?*JsObject = null,
+
+    /// `len` must not exceed `max_len`. Bytes that come back are zero.
+    pub fn resize(self: *JsArrayBuffer, len: usize) void {
+        std.debug.assert(len <= self.max_len.?);
+        const old = self.bytes.len;
+        self.bytes = self.bytes.ptr[0..len];
+        if (len > old) @memset(self.bytes[old..], 0);
+    }
+
+    pub fn detach(self: *JsArrayBuffer) void {
+        self.bytes = &.{};
+        self.detached = true;
+        if (self.max_len != null) self.max_len = 0;
+    }
+
+    /// The bytes from `offset`, up to the end when there is no length. Null when
+    /// the buffer is detached or has become too short.
+    fn view(self: *const JsArrayBuffer, offset: usize, len: ?usize) ?[]u8 {
+        if (self.detached or offset > self.bytes.len) return null;
+        const rest = self.bytes[offset..];
+        const n = len orelse return rest;
+        return if (n <= rest.len) rest[0..n] else null;
+    }
 };
 
 pub const JsDataView = struct {
     buffer: *JsArrayBuffer,
     byte_offset: usize,
-    byte_length: usize,
+    /// Null for a view that follows the length of its buffer.
+    fixed_length: ?usize,
+    props: ?*JsObject = null,
+
+    /// Null when the view is out of bounds.
+    pub fn bytes(self: *const JsDataView) ?[]u8 {
+        return self.buffer.view(self.byte_offset, self.fixed_length);
+    }
 
     pub fn slice(self: *const JsDataView) []u8 {
-        return self.buffer.bytes[self.byte_offset .. self.byte_offset + self.byte_length];
+        return self.bytes() orelse &.{};
     }
 };
 
 pub const TypedArrayKind = enum {
+    int8,
     uint8,
     uint8_clamped,
+    int16,
+    uint16,
     int32,
+    uint32,
+    float16,
     float32,
     float64,
+    bigint64,
+    biguint64,
 
     pub fn bytesPerElement(self: TypedArrayKind) usize {
         return switch (self) {
-            .uint8, .uint8_clamped => 1,
-            .int32, .float32 => 4,
-            .float64 => 8,
+            .int8, .uint8, .uint8_clamped => 1,
+            .int16, .uint16, .float16 => 2,
+            .int32, .uint32, .float32 => 4,
+            .float64, .bigint64, .biguint64 => 8,
         };
     }
 
     pub fn tagName(self: TypedArrayKind) []const u8 {
         return switch (self) {
+            .int8 => "Int8Array",
             .uint8 => "Uint8Array",
             .uint8_clamped => "Uint8ClampedArray",
+            .int16 => "Int16Array",
+            .uint16 => "Uint16Array",
             .int32 => "Int32Array",
+            .uint32 => "Uint32Array",
+            .float16 => "Float16Array",
             .float32 => "Float32Array",
             .float64 => "Float64Array",
+            .bigint64 => "BigInt64Array",
+            .biguint64 => "BigUint64Array",
+        };
+    }
+
+    pub fn isBigInt(self: TypedArrayKind) bool {
+        return self == .bigint64 or self == .biguint64;
+    }
+
+    pub fn isFloat(self: TypedArrayKind) bool {
+        return self == .float16 or self == .float32 or self == .float64;
+    }
+
+    /// The bits of the element at the start of `bytes`.
+    pub fn read(self: TypedArrayKind, bytes: []const u8, endian: std.builtin.Endian) u64 {
+        return switch (self.bytesPerElement()) {
+            1 => bytes[0],
+            2 => std.mem.readInt(u16, bytes[0..2], endian),
+            4 => std.mem.readInt(u32, bytes[0..4], endian),
+            else => std.mem.readInt(u64, bytes[0..8], endian),
+        };
+    }
+
+    pub fn write(self: TypedArrayKind, bytes: []u8, bits: u64, endian: std.builtin.Endian) void {
+        switch (self.bytesPerElement()) {
+            1 => bytes[0] = @truncate(bits),
+            2 => std.mem.writeInt(u16, bytes[0..2], @truncate(bits), endian),
+            4 => std.mem.writeInt(u32, bytes[0..4], @truncate(bits), endian),
+            else => std.mem.writeInt(u64, bytes[0..8], bits, endian),
+        }
+    }
+
+    /// The Number stored as `bits`, for the kinds that hold Numbers.
+    pub fn toNumber(self: TypedArrayKind, bits: u64) f64 {
+        return switch (self) {
+            .int8 => @floatFromInt(@as(i8, @bitCast(@as(u8, @truncate(bits))))),
+            .int16 => @floatFromInt(@as(i16, @bitCast(@as(u16, @truncate(bits))))),
+            .int32 => @floatFromInt(@as(i32, @bitCast(@as(u32, @truncate(bits))))),
+            .uint8, .uint8_clamped, .uint16, .uint32 => @floatFromInt(bits),
+            .float16 => @as(f16, @bitCast(@as(u16, @truncate(bits)))),
+            .float32 => @as(f32, @bitCast(@as(u32, @truncate(bits)))),
+            .float64 => @bitCast(bits),
+            .bigint64, .biguint64 => unreachable,
+        };
+    }
+
+    /// The bits that store `n`, for the kinds that hold Numbers.
+    pub fn fromNumber(self: TypedArrayKind, n: f64) u64 {
+        const val = Value{ .number = n };
+        return switch (self) {
+            .int8, .uint8 => @as(u8, @truncate(@as(u32, @bitCast(val.toInt32())))),
+            .uint8_clamped => val.toUint8Clamped(),
+            .int16, .uint16 => @as(u16, @truncate(@as(u32, @bitCast(val.toInt32())))),
+            .int32, .uint32 => @as(u32, @bitCast(val.toInt32())),
+            .float16 => @as(u16, @bitCast(@as(f16, @floatCast(n)))),
+            .float32 => @as(u32, @bitCast(@as(f32, @floatCast(n)))),
+            .float64 => @bitCast(n),
+            .bigint64, .biguint64 => unreachable,
+        };
+    }
+
+    pub fn formatAlloc(self: TypedArrayKind, allocator: std.mem.Allocator, bits: u64) ![]u8 {
+        return switch (self) {
+            .bigint64 => try std.fmt.allocPrint(allocator, "{d}", .{@as(i64, @bitCast(bits))}),
+            .biguint64 => try std.fmt.allocPrint(allocator, "{d}", .{bits}),
+            else => try formatNumberAlloc(allocator, self.toNumber(bits)),
         };
     }
 };
@@ -1135,64 +1572,49 @@ pub const JsTypedArray = struct {
     kind: TypedArrayKind,
     buffer: *JsArrayBuffer,
     byte_offset: usize,
-    length: usize,
+    /// In elements. Null for a view that follows the length of its buffer.
+    fixed_length: ?usize,
+    props: ?*JsObject = null,
 
-    pub fn byteLength(self: *const JsTypedArray) usize {
-        return self.length * self.kind.bytesPerElement();
+    /// Null when the view is out of bounds.
+    pub fn bytes(self: *const JsTypedArray) ?[]u8 {
+        const width = self.kind.bytesPerElement();
+        const all = self.buffer.view(self.byte_offset, if (self.fixed_length) |n| n * width else null) orelse return null;
+        return all[0 .. all.len - all.len % width];
     }
 
     pub fn byteSlice(self: *const JsTypedArray) []u8 {
-        return self.buffer.bytes[self.byte_offset .. self.byte_offset + self.byteLength()];
+        return self.bytes() orelse &.{};
     }
 
-    pub fn getElem(self: *const JsTypedArray, idx: usize) f64 {
-        const bpe = self.kind.bytesPerElement();
-        const off = self.byte_offset + idx * bpe;
-        const bytes = self.buffer.bytes;
-        return switch (self.kind) {
-            .uint8, .uint8_clamped => @floatFromInt(bytes[off]),
-            .int32 => @floatFromInt(std.mem.readInt(i32, bytes[off..][0..4], .little)),
-            .float32 => blk: {
-                const bits = std.mem.readInt(u32, bytes[off..][0..4], .little);
-                const f: f32 = @bitCast(bits);
-                break :blk @floatCast(f);
-            },
-            .float64 => blk: {
-                const bits = std.mem.readInt(u64, bytes[off..][0..8], .little);
-                break :blk @bitCast(bits);
-            },
-        };
+    /// The number of elements that can be used now: 0 when out of bounds.
+    pub fn len(self: *const JsTypedArray) usize {
+        return self.byteSlice().len / self.kind.bytesPerElement();
     }
 
-    pub fn setElem(self: *JsTypedArray, idx: usize, val: Value) void {
-        const bpe = self.kind.bytesPerElement();
-        const off = self.byte_offset + idx * bpe;
-        const bytes = self.buffer.bytes;
-        switch (self.kind) {
-            .uint8 => bytes[off] = val.toUint8(),
-            .uint8_clamped => bytes[off] = val.toUint8Clamped(),
-            .int32 => std.mem.writeInt(i32, bytes[off..][0..4], val.toInt32(), .little),
-            .float32 => {
-                const f: f32 = @floatCast(val.toNumber());
-                const bits: u32 = @bitCast(f);
-                std.mem.writeInt(u32, bytes[off..][0..4], bits, .little);
-            },
-            .float64 => {
-                const bits: u64 = @bitCast(val.toNumber());
-                std.mem.writeInt(u64, bytes[off..][0..8], bits, .little);
-            },
-        }
+    /// The bits of an element, or null past the end.
+    pub fn at(self: *const JsTypedArray, idx: usize) ?u64 {
+        if (idx >= self.len()) return null;
+        return self.kind.read(self.byteSlice()[idx * self.kind.bytesPerElement() ..], .little);
+    }
+
+    /// Does nothing past the end.
+    pub fn put(self: *const JsTypedArray, idx: usize, bits: u64) void {
+        if (idx >= self.len()) return;
+        self.kind.write(self.byteSlice()[idx * self.kind.bytesPerElement() ..], bits, .little);
     }
 };
 
 pub const JsTextEncoder = struct {
     encoding: []const u8 = "utf-8",
+    props: ?*JsObject = null,
 };
 
 pub const JsTextDecoder = struct {
     encoding: []const u8 = "utf-8",
     fatal: bool = false,
     ignore_bom: bool = false,
+    props: ?*JsObject = null,
 };
 
 pub const JsError = struct {
@@ -1200,12 +1622,21 @@ pub const JsError = struct {
     message: []const u8,
     errors: ?*JsArray = null,
     cause: ?Value = null,
+    /// Null until script changes or inspects the own properties; from then on
+    /// `props` also holds the message, cause and errors.
+    props: ?*JsObject = null,
 };
 
 pub const Binding = struct {
     name: []const u8,
     val: Value,
     is_const: bool = false,
+    /// Assigning to this constant is an error only in strict code.
+    is_silent: bool = false,
+    /// A property of the global object rather than a declared variable.
+    is_deletable: bool = false,
+    /// Declared by `let`, `const` or `class`, but not defined yet.
+    is_uninit: bool = false,
 };
 
 pub const Env = struct {
@@ -1213,15 +1644,45 @@ pub const Env = struct {
     bindings: std.ArrayListUnmanaged(Binding) = .empty,
 
     pub fn define(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value, is_const: bool) !void {
+        const owned = if (self.findOwn(name)) |b| b.name else try alloc.dupe(u8, name);
+        try self.defineKept(alloc, owned, val, is_const);
+    }
+
+    /// `define` for a name that lives as long as this, as those in compiled code do.
+    pub fn defineKept(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value, is_const: bool) !void {
         for (self.bindings.items) |*b| {
             if (std.mem.eql(u8, b.name, name)) {
                 b.val = val;
                 b.is_const = is_const;
+                b.is_deletable = false;
+                b.is_uninit = false;
                 return;
             }
         }
-        const owned = try alloc.dupe(u8, name);
-        try self.bindings.append(alloc, .{ .name = owned, .val = val, .is_const = is_const });
+        try self.bindings.append(alloc, .{ .name = name, .val = val, .is_const = is_const });
+    }
+
+    /// Define what script sees as a property of the global object.
+    pub fn defineDeletable(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value) !void {
+        try self.define(alloc, name, val, false);
+        self.findOwn(name).?.is_deletable = true;
+    }
+
+    /// Declare a variable that cannot be used until it is defined.
+    pub fn declareUninit(self: *Env, alloc: std.mem.Allocator, name: []const u8) !void {
+        if (self.findOwn(name)) |b| {
+            b.* = .{ .name = b.name, .val = .undefined, .is_uninit = true };
+        } else {
+            try self.bindings.append(alloc, .{ .name = name, .val = .undefined, .is_uninit = true });
+        }
+    }
+
+    pub fn remove(self: *Env, name: []const u8) void {
+        for (self.bindings.items, 0..) |b, i| {
+            if (!std.mem.eql(u8, b.name, name)) continue;
+            _ = self.bindings.orderedRemove(i);
+            return;
+        }
     }
 
     pub fn get(self: *const Env, name: []const u8) ?Value {
@@ -1235,39 +1696,95 @@ pub const Env = struct {
         return null;
     }
 
-    pub fn set(self: *Env, name: []const u8, val: Value) enum { ok, not_found, is_const_err } {
+    pub fn find(self: *Env, name: []const u8) ?*Binding {
         var cur: ?*Env = self;
-        while (cur) |e| {
-            for (e.bindings.items) |*b| {
-                if (std.mem.eql(u8, b.name, name)) {
-                    if (b.is_const) return .is_const_err;
-                    b.val = val;
-                    return .ok;
-                }
-            }
-            cur = e.parent;
+        while (cur) |e| : (cur = e.parent) {
+            if (e.findOwn(name)) |b| return b;
         }
-        return .not_found;
+        return null;
+    }
+
+    pub fn findOwn(self: *Env, name: []const u8) ?*Binding {
+        for (self.bindings.items) |*b| {
+            if (std.mem.eql(u8, b.name, name)) return b;
+        }
+        return null;
+    }
+
+    pub fn set(self: *Env, name: []const u8, val: Value) enum { ok, not_found, is_uninit, is_const_err, is_silent_const } {
+        const b = self.find(name) orelse return .not_found;
+        if (b.is_uninit) return .is_uninit;
+        if (b.is_const) return if (b.is_silent) .is_silent_const else .is_const_err;
+        b.val = val;
+        return .ok;
+    }
+};
+
+/// Passes allocations on and counts their size.
+const Meter = struct {
+    child: std.mem.Allocator,
+    used: usize = 0,
+
+    const Allocator = std.mem.Allocator;
+
+    fn allocator(self: *Meter) Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *Meter = @ptrCast(@alignCast(ctx));
+        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        self.used += len;
+        return ptr;
+    }
+
+    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, len: usize, ret_addr: usize) bool {
+        const self: *Meter = @ptrCast(@alignCast(ctx));
+        if (!self.child.rawResize(memory, alignment, len, ret_addr)) return false;
+        self.used = self.used - memory.len + len;
+        return true;
+    }
+
+    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *Meter = @ptrCast(@alignCast(ctx));
+        const ptr = self.child.rawRemap(memory, alignment, len, ret_addr) orelse return null;
+        self.used = self.used - memory.len + len;
+        return ptr;
+    }
+
+    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *Meter = @ptrCast(@alignCast(ctx));
+        self.child.rawFree(memory, alignment, ret_addr);
+        self.used -= memory.len;
     }
 };
 
 pub const Heap = struct {
+    /// Kept apart, as the heap itself is moved after it is made.
+    meter: *Meter,
     arena: std.heap.ArenaAllocator,
     limits: HeapLimits,
     object_count: usize = 0,
     string_bytes: usize = 0,
     array_buffer_bytes: usize = 0,
     next_symbol_id: u64 = 1,
+    /// The empty string and those of one byte, made once.
+    empty: ?*JsString = null,
+    chars: [256]?*JsString = @splat(null),
 
-    pub fn init(backing: std.mem.Allocator, limits: HeapLimits) Heap {
+    pub fn init(backing: std.mem.Allocator, limits: HeapLimits) std.mem.Allocator.Error!Heap {
+        const meter = try backing.create(Meter);
+        meter.* = .{ .child = backing };
         return .{
-            .arena = std.heap.ArenaAllocator.init(backing),
+            .meter = meter,
+            .arena = std.heap.ArenaAllocator.init(meter.allocator()),
             .limits = limits,
         };
     }
 
     pub fn deinit(self: *Heap) void {
         self.arena.deinit();
+        self.meter.child.destroy(self.meter);
         self.* = undefined;
     }
 
@@ -1276,11 +1793,21 @@ pub const Heap = struct {
     }
 
     pub fn countObj(self: *Heap) HeapError!void {
-        if (self.object_count >= self.limits.max_heap_objects) return error.HeapLimitExceeded;
+        if (self.object_count >= self.limits.max_heap_objects or self.meter.used > self.limits.max_heap_bytes) return error.HeapLimitExceeded;
         self.object_count += 1;
     }
 
     pub fn newString(self: *Heap, bytes: []const u8) HeapError!*JsString {
+        const shared = switch (bytes.len) {
+            0 => &self.empty,
+            1 => &self.chars[bytes[0]],
+            else => return try self.newLongString(bytes),
+        };
+        if (shared.* == null) shared.* = try self.newLongString(bytes);
+        return shared.*.?;
+    }
+
+    fn newLongString(self: *Heap, bytes: []const u8) HeapError!*JsString {
         if (self.string_bytes + bytes.len > self.limits.max_string_bytes) {
             return error.StringLimitExceeded;
         }
@@ -1336,6 +1863,14 @@ pub const Heap = struct {
         try self.countObj();
         const f = try self.alloc().create(JsNativeFn);
         f.* = .{ .name = try self.alloc().dupe(u8, name), .func = func, .ctx = ctx };
+        return f;
+    }
+
+    /// A built-in function that is not a constructor.
+    pub fn newBuiltin(self: *Heap, name: []const u8, func: NativeFnPtr, ctx: ?*anyopaque, length: u8) HeapError!*JsNativeFn {
+        const f = try self.newNativeFn(name, func, ctx);
+        f.length = length;
+        f.is_constructor = false;
         return f;
     }
 
@@ -1403,47 +1938,47 @@ pub const Heap = struct {
     }
 
     pub fn newArrayBuffer(self: *Heap, byte_length: usize) HeapError!*JsArrayBuffer {
-        if (byte_length > self.limits.max_single_array_buffer_bytes) {
+        return try self.allocArrayBuffer(byte_length, null);
+    }
+
+    /// A resizable buffer when there is a maximum. All of that counts as used.
+    pub fn allocArrayBuffer(self: *Heap, byte_length: usize, max_len: ?usize) HeapError!*JsArrayBuffer {
+        const capacity = max_len orelse byte_length;
+        std.debug.assert(byte_length <= capacity);
+        if (capacity > self.limits.max_single_array_buffer_bytes) {
             return error.ArrayBufferLimitExceeded;
         }
-        if (self.array_buffer_bytes + byte_length > self.limits.max_array_buffer_bytes) {
+        if (self.array_buffer_bytes + capacity > self.limits.max_array_buffer_bytes) {
             return error.ArrayBufferLimitExceeded;
         }
         try self.countObj();
-        const buf = try self.alloc().alloc(u8, byte_length);
+        const buf = try self.alloc().alloc(u8, capacity);
         @memset(buf, 0);
         const ab = try self.alloc().create(JsArrayBuffer);
-        ab.* = .{ .bytes = buf };
-        self.array_buffer_bytes += byte_length;
+        ab.* = .{ .bytes = buf[0..byte_length], .max_len = max_len };
+        self.array_buffer_bytes += capacity;
         return ab;
     }
 
-    pub fn newDataView(self: *Heap, buffer: *JsArrayBuffer, byte_offset: usize, byte_length: usize) HeapError!*JsDataView {
+    /// Without a length the view follows the length of the buffer.
+    pub fn newDataView(self: *Heap, buffer: *JsArrayBuffer, byte_offset: usize, byte_length: ?usize) HeapError!*JsDataView {
         try self.countObj();
         const dv = try self.alloc().create(JsDataView);
-        dv.* = .{
-            .buffer = buffer,
-            .byte_offset = byte_offset,
-            .byte_length = byte_length,
-        };
+        dv.* = .{ .buffer = buffer, .byte_offset = byte_offset, .fixed_length = byte_length };
         return dv;
     }
 
+    /// Without a length the array follows the length of the buffer.
     pub fn newTypedArray(
         self: *Heap,
         kind: TypedArrayKind,
         buffer: *JsArrayBuffer,
         byte_offset: usize,
-        length: usize,
+        length: ?usize,
     ) HeapError!*JsTypedArray {
         try self.countObj();
         const ta = try self.alloc().create(JsTypedArray);
-        ta.* = .{
-            .kind = kind,
-            .buffer = buffer,
-            .byte_offset = byte_offset,
-            .length = length,
-        };
+        ta.* = .{ .kind = kind, .buffer = buffer, .byte_offset = byte_offset, .fixed_length = length };
         return ta;
     }
 

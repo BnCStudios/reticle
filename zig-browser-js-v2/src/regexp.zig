@@ -23,6 +23,8 @@ pub const NO_MATCH: u32 = std.math.maxInt(u32);
 pub const CompileError = error{
     OutOfMemory,
     InvalidPattern,
+    /// Valid, but beyond this engine: characters outside of Latin-1 in a class.
+    UnsupportedPattern,
     InvalidFlags,
     PatternTooLarge,
     PatternTooComplex,
@@ -633,7 +635,8 @@ const Compiler = struct {
             'u' => {
                 const cp = try self.decodeUnicodeCodepoint();
                 var ubuf: [4]u8 = undefined;
-                const ulen = std.unicode.utf8Encode(cp, &ubuf) catch return error.InvalidPattern;
+                // Half of a surrogate pair matches nothing in a UTF-8 string.
+                const ulen = std.unicode.wtf8Encode(cp, &ubuf) catch return error.InvalidPattern;
                 for (ubuf[0..ulen]) |ub| {
                     try self.emit(.{ .literal = ub });
                 }
@@ -672,6 +675,13 @@ const Compiler = struct {
             cp = (cp << 4) | hv;
         }
         self.pos += 4;
+        if (cp >> 10 == 0xD800 >> 10 and std.mem.startsWith(u8, self.pattern[self.pos..], "\\u")) {
+            const start = self.pos;
+            self.pos += 2;
+            const low = self.decodeUnicodeCodepoint() catch 0;
+            if (low >> 10 == 0xDC00 >> 10) return 0x10000 + ((cp & 0x3FF) << 10) + (low & 0x3FF);
+            self.pos = start;
+        }
         return cp;
     }
 
@@ -698,7 +708,7 @@ const Compiler = struct {
                     cp = (cp << 4) | hv;
                 }
                 self.pos += 4;
-                if (cp > 0xFF) return error.InvalidPattern;
+                if (cp > 0xFF) return error.UnsupportedPattern;
                 break :blk @intCast(cp);
             },
             else => esc,

@@ -1,11 +1,11 @@
-//! ES2020-2024 standard library builtins: BigInt, AsyncGenerator.prototype,
-//! Array.prototype change-by-copy methods (toReversed/toSorted/with), and
+//! ES2020-2024 standard library builtins: BigInt, AsyncGenerator.prototype and
 //! cycle-safe bounded `structuredClone`.
 
 const std = @import("std");
 const value = @import("value.zig");
 const bigint = @import("bigint.zig");
 const vm_mod = @import("vm.zig");
+const install_fn = @import("install.zig");
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -14,72 +14,25 @@ fn vmFromOpaque(ptr: *anyopaque) *Vm {
     return @ptrCast(@alignCast(ptr));
 }
 
-fn addNative(vm: *Vm, obj: *value.JsObject, name: []const u8, func: value.NativeFnPtr) vm_mod.Error!void {
-    const nf = try vm.heap.newNativeFn(name, func, null);
-    try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
-}
-
-/// Define a non-enumerable data property.
-fn defineHidden(vm: *Vm, obj: *value.JsObject, name: []const u8, val: Value, writable: bool, configurable: bool) vm_mod.Error!void {
-    _ = try obj.defineProperty(vm.heap.alloc(), name, .{
-        .has_value = true,
-        .val = val,
-        .has_writable = true,
-        .writable = writable,
-        .has_configurable = true,
-        .configurable = configurable,
-    });
-}
-
-/// A native function carrying its own spec-shaped `length` and `name`.
-fn newBuiltinFn(vm: *Vm, name: []const u8, func: value.NativeFnPtr, length: u8) vm_mod.Error!*value.JsNativeFn {
-    const nf = try vm.heap.newNativeFn(name, func, null);
-    const props = try vm.heap.newObject(vm.object_proto);
-    nf.props = props;
-    try defineHidden(vm, props, "length", .{ .number = @floatFromInt(length) }, false, true);
-    try defineHidden(vm, props, "name", .{ .string = try vm.heap.newString(name) }, false, true);
-    return nf;
-}
-
-fn defineMethod(vm: *Vm, obj: *value.JsObject, name: []const u8, func: value.NativeFnPtr, length: u8) vm_mod.Error!void {
-    const nf = try newBuiltinFn(vm, name, func, length);
-    try defineHidden(vm, obj, name, .{ .native_fn = nf }, true, true);
-}
-
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // BigInt global function + BigInt.prototype
-    const bigint_ctor = try newBuiltinFn(vm, "BigInt", bigIntCtor, 1);
-    try defineHidden(vm, bigint_ctor.props.?, "prototype", .{ .object = vm.bigint_proto }, false, false);
-    try defineMethod(vm, bigint_ctor.props.?, "asIntN", bigIntAsIntN, 2);
-    try defineMethod(vm, bigint_ctor.props.?, "asUintN", bigIntAsUintN, 2);
+    const bigint_ctor = try install_fn.constructor(vm, "BigInt", 1, bigIntCtor, vm.bigint_proto);
+    try install_fn.method(vm, bigint_ctor.props.?, "asIntN", 2, bigIntAsIntN);
+    try install_fn.method(vm, bigint_ctor.props.?, "asUintN", 2, bigIntAsUintN);
 
-    try defineHidden(vm, vm.bigint_proto, "constructor", .{ .native_fn = bigint_ctor }, true, true);
-    try defineMethod(vm, vm.bigint_proto, "toLocaleString", bigIntToLocaleString, 0);
-    try defineMethod(vm, vm.bigint_proto, "toString", bigIntToString, 0);
-    try defineMethod(vm, vm.bigint_proto, "valueOf", bigIntValueOf, 0);
-    _ = try vm.bigint_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_to_string_tag, .{
-        .has_value = true,
-        .val = .{ .string = try vm.heap.newString("BigInt") },
-        .has_configurable = true,
-        .configurable = true,
-    });
-    try vm.setGlobal("BigInt", .{ .native_fn = bigint_ctor });
+    try install_fn.method(vm, vm.bigint_proto, "toLocaleString", 0, bigIntToLocaleString);
+    try install_fn.method(vm, vm.bigint_proto, "toString", 0, bigIntToString);
+    try install_fn.method(vm, vm.bigint_proto, "valueOf", 0, bigIntValueOf);
+    try install_fn.toStringTag(vm, vm.bigint_proto, "BigInt");
 
     // AsyncGenerator.prototype
-    try addNative(vm, vm.async_generator_proto, "next", asyncGenNext);
-    try addNative(vm, vm.async_generator_proto, "return", asyncGenReturn);
-    try addNative(vm, vm.async_generator_proto, "throw", asyncGenThrow);
-    const async_iter_fn = try vm.heap.newNativeFn("[Symbol.asyncIterator]", asyncGenSelfIterator, null);
-    try vm.async_generator_proto.setSymbol(vm.heap.alloc(), vm.sym_async_iterator, .{ .native_fn = async_iter_fn });
-
-    // ES2023 Array.prototype change-by-copy methods
-    try addNative(vm, vm.array_proto, "toReversed", arrayToReversed);
-    try addNative(vm, vm.array_proto, "toSorted", arrayToSorted);
-    try addNative(vm, vm.array_proto, "with", arrayWith);
+    try install_fn.method(vm, vm.async_generator_proto, "next", 1, asyncGenNext);
+    try install_fn.method(vm, vm.async_generator_proto, "return", 1, asyncGenReturn);
+    try install_fn.method(vm, vm.async_generator_proto, "throw", 1, asyncGenThrow);
+    try install_fn.symbolMethod(vm, vm.async_generator_proto, vm.sym_async_iterator, "[Symbol.asyncIterator]", asyncGenSelfIterator);
 
     // Global `structuredClone`
-    const clone_fn = try vm.heap.newNativeFn("structuredClone", structuredCloneFn, null);
-    try vm.setGlobal("structuredClone", .{ .native_fn = clone_fn });
+    try install_fn.globalFunction(vm, "structuredClone", 1, structuredCloneFn);
 }
 
 // ---------------------------------------------------------------------------
@@ -107,13 +60,6 @@ fn bigIntCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     return valueToBigInt(vm, arg);
 }
 
-/// `Object(bigint)`: an ordinary object with `[[BigIntData]]`.
-pub fn boxBigInt(vm: *Vm, bi: *value.JsBigInt) vm_mod.Error!Value {
-    const obj = try vm.heap.newObject(vm.bigint_proto);
-    obj.bigint_data = bi;
-    return .{ .object = obj };
-}
-
 /// The `BigInt(value)` conversion: Numbers must be integral, everything else
 /// goes through `ToBigInt`.
 pub fn valueToBigInt(vm: *Vm, val: Value) vm_mod.Error!Value {
@@ -127,7 +73,7 @@ pub fn valueToBigInt(vm: *Vm, val: Value) vm_mod.Error!Value {
 }
 
 /// ECMA-262 `ToBigInt`, which rejects Numbers.
-fn toBigInt(vm: *Vm, val: Value) vm_mod.Error!*value.JsBigInt {
+pub fn toBigInt(vm: *Vm, val: Value) vm_mod.Error!*value.JsBigInt {
     return (try primitiveToBigInt(vm, try vm.toPrimitive(val, .number))).bigint;
 }
 
@@ -150,21 +96,9 @@ fn primitiveToBigInt(vm: *Vm, prim: Value) vm_mod.Error!Value {
     }
 }
 
-/// ECMA-262 `ToIntegerOrInfinity`, including object coercion.
-fn toIntegerOrInfinity(vm: *Vm, val: Value) vm_mod.Error!f64 {
-    const prim = try vm.toPrimitive(val, .number);
-    switch (prim) {
-        .bigint => return vm.throwJsError("TypeError", "Cannot convert a BigInt value to a number"),
-        .symbol => return vm.throwJsError("TypeError", "Cannot convert a Symbol value to a number"),
-        else => {},
-    }
-    const n = prim.toNumber();
-    return if (std.math.isNan(n)) 0.0 else @trunc(n);
-}
-
 /// ECMA-262 `ToIndex`.
 fn parseBitsArg(vm: *Vm, val: Value) vm_mod.Error!u64 {
-    const n = try toIntegerOrInfinity(vm, val);
+    const n = try vm.toIntegerOrInfinity(val);
     if (n < 0.0 or n > 9007199254740991.0) {
         return vm.throwJsError("RangeError", "Invalid bits argument");
     }
@@ -210,7 +144,7 @@ fn bigIntToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     };
     var radix: u8 = 10;
     if (args.len > 0 and args[0] != .undefined) {
-        const n = try toIntegerOrInfinity(vm, args[0]);
+        const n = try vm.toIntegerOrInfinity(args[0]);
         if (n < 2.0 or n > 36.0) {
             return vm.throwJsError("RangeError", "toString() radix argument must be between 2 and 36");
         }
@@ -273,115 +207,6 @@ fn asyncGenSelfIterator(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []con
 }
 
 // ---------------------------------------------------------------------------
-// ES2023 Array.prototype change-by-copy methods
-// ---------------------------------------------------------------------------
-
-fn arrayToReversed(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .array) return vm.throwJsError("TypeError", "Array.prototype.toReversed requires an Array");
-    const src = this_val.array.items.items;
-    if (src.len > vm.limits.max_collection_entries) {
-        return vm.throwJsError("RangeError", "Array exceeds collection limit");
-    }
-    const out = try vm.heap.newArray();
-    try out.items.ensureTotalCapacity(vm.heap.alloc(), src.len);
-    var i = src.len;
-    while (i > 0) {
-        i -= 1;
-        out.items.appendAssumeCapacity(src[i]);
-    }
-    return .{ .array = out };
-}
-
-fn arrayToSorted(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .array) return vm.throwJsError("TypeError", "Array.prototype.toSorted requires an Array");
-    const cmp_fn: ?Value = if (args.len > 0 and args[0] != .undefined) blk: {
-        if (!args[0].isCallable()) {
-            return vm.throwJsError("TypeError", "The comparison function must be either a function or undefined");
-        }
-        break :blk args[0];
-    } else null;
-
-    const src = this_val.array.items.items;
-    if (src.len > vm.limits.max_collection_entries) {
-        return vm.throwJsError("RangeError", "Array exceeds collection limit");
-    }
-    const out = try vm.heap.newArray();
-    try out.items.ensureTotalCapacity(vm.heap.alloc(), src.len);
-    for (src) |v| out.items.appendAssumeCapacity(v);
-
-    // Stable insertion sort (bounded by max_instructions via compare calls & item count).
-    const items = out.items.items;
-    var i: usize = 1;
-    while (i < items.len) : (i += 1) {
-        const key = items[i];
-        var j: usize = i;
-        while (j > 0) {
-            if (vm.instruction_count >= vm.limits.max_instructions) return error.InstructionLimitExceeded;
-            vm.instruction_count += 1;
-            const prev = items[j - 1];
-            const gt = try compareSortValues(vm, prev, key, cmp_fn);
-            if (gt) {
-                items[j] = prev;
-                j -= 1;
-            } else {
-                break;
-            }
-        }
-        items[j] = key;
-    }
-    return .{ .array = out };
-}
-
-fn compareSortValues(vm: *Vm, a: Value, b: Value, cmp_fn: ?Value) vm_mod.Error!bool {
-    if (a == .undefined and b == .undefined) return false;
-    if (a == .undefined) return true;
-    if (b == .undefined) return false;
-    if (cmp_fn) |cf| {
-        const res = try vm.callValue(cf, .undefined, &.{ a, b });
-        const n = res.toNumber();
-        return !std.math.isNan(n) and n > 0.0;
-    }
-    const sa = try vm.valueToString(a);
-    const sb = try vm.valueToString(b);
-    return std.mem.order(u8, sa.bytes, sb.bytes) == .gt;
-}
-
-fn arrayWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .array) return vm.throwJsError("TypeError", "Array.prototype.with requires an Array");
-    const src = this_val.array.items.items;
-    if (src.len > vm.limits.max_collection_entries) {
-        return vm.throwJsError("RangeError", "Array exceeds collection limit");
-    }
-    const idx_val = if (args.len > 0) args[0] else .undefined;
-    if (idx_val == .bigint) return vm.throwJsError("TypeError", "Cannot convert a BigInt value to a number");
-    const raw_f = idx_val.toNumber();
-    const rel_i: i64 = if (std.math.isNan(raw_f) or raw_f == 0.0)
-        0
-    else if (std.math.isInf(raw_f))
-        return vm.throwJsError("RangeError", "Invalid index")
-    else
-        @intFromFloat(@trunc(raw_f));
-
-    const len_i: i64 = @intCast(src.len);
-    const actual_i: i64 = if (rel_i < 0) len_i + rel_i else rel_i;
-    if (actual_i < 0 or actual_i >= len_i) {
-        return vm.throwJsError("RangeError", "Invalid index");
-    }
-    const actual: usize = @intCast(actual_i);
-    const replacement = if (args.len > 1) args[1] else .undefined;
-
-    const out = try vm.heap.newArray();
-    try out.items.ensureTotalCapacity(vm.heap.alloc(), src.len);
-    for (src, 0..) |v, idx| {
-        out.items.appendAssumeCapacity(if (idx == actual) replacement else v);
-    }
-    return .{ .array = out };
-}
-
-// ---------------------------------------------------------------------------
 // Cycle-safe bounded `structuredClone`
 // ---------------------------------------------------------------------------
 
@@ -433,23 +258,24 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             if (state.nodes >= state.max_nodes) return vm.throwJsError("RangeError", "structuredClone node limit exceeded");
             state.nodes += 1;
 
-            const cloned = try vm.heap.newObject(vm.object_proto);
-            if (obj.bigint_data) |b| {
-                cloned.proto = vm.bigint_proto;
-                cloned.bigint_data = b;
+            // A wrapper is cloned as its primitive, without its own properties.
+            if (obj.primitive()) |p| {
+                if (p == .symbol) return vm.throwJsError("DataCloneError", "Value cannot be cloned");
+                const wrapper = try vm.toObject(p);
+                try state.seen.put(vm.backing, key, wrapper);
+                return wrapper;
             }
+
+            const cloned = try vm.heap.newObject(vm.object_proto);
             const out_val = Value{ .object = cloned };
             try state.seen.put(vm.backing, key, out_val);
-            // Only `[[BigIntData]]` is serialized, never the wrapper's own properties.
-            if (obj.bigint_data != null) return out_val;
 
-            for (obj.props.items) |prop| {
-                if (!prop.enumerable) continue;
-                const v = if (prop.getter) |g|
-                    try vm.callValue(g, val, &.{})
-                else
-                    prop.val;
-                const cv = try cloneValue(state, v, depth + 1);
+            // Getters inside the graph can change any container being cloned.
+            var props = try vm_mod.OwnProps.init(vm, obj);
+            defer props.deinit();
+            while (props.next()) |prop| {
+                if (prop.sym != null) break;
+                const cv = try cloneValue(state, try props.read(prop), depth + 1);
                 try cloned.set(vm.heap.alloc(), prop.key, cv);
             }
             return out_val;
@@ -464,10 +290,15 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             const cloned = try vm.heap.newArray();
             const out_val = Value{ .array = cloned };
             try state.seen.put(vm.backing, key, out_val);
-            try cloned.items.ensureTotalCapacity(vm.heap.alloc(), arr.items.items.len);
-            for (arr.items.items) |elem| {
-                const ce = try cloneValue(state, elem, depth + 1);
-                cloned.items.appendAssumeCapacity(ce);
+            const len = arr.items.items.len;
+            try cloned.items.ensureTotalCapacity(vm.heap.alloc(), len);
+            for (0..len) |i| {
+                if (i >= arr.items.items.len or arr.isHole(i)) {
+                    try cloned.grow(vm.heap.alloc(), i + 1);
+                    continue;
+                }
+                const ce = try cloneValue(state, try vm.elementAt(arr, i), depth + 1);
+                try cloned.items.append(vm.heap.alloc(), ce);
             }
             return out_val;
         },
@@ -481,7 +312,9 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             const cloned = try vm.heap.newMap();
             const out_val = Value{ .map = cloned };
             try state.seen.put(vm.backing, key, out_val);
-            for (m.entries.items) |e| {
+            const entries = try vm.backing.dupe(value.MapEntry, m.entries.items);
+            defer vm.backing.free(entries);
+            for (entries) |e| {
                 const ck = try cloneValue(state, e.key, depth + 1);
                 const cv = try cloneValue(state, e.val, depth + 1);
                 try cloned.set(vm.heap.alloc(), ck, cv);
@@ -498,7 +331,9 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             const cloned = try vm.heap.newSet();
             const out_val = Value{ .set = cloned };
             try state.seen.put(vm.backing, key, out_val);
-            for (s.items.items) |v| {
+            const items = try vm.backing.dupe(Value, s.items.items);
+            defer vm.backing.free(items);
+            for (items) |v| {
                 const cv = try cloneValue(state, v, depth + 1);
                 try cloned.add(vm.heap.alloc(), cv);
             }
@@ -530,7 +365,8 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             if (state.nodes >= state.max_nodes) return vm.throwJsError("RangeError", "structuredClone node limit exceeded");
             state.nodes += 1;
 
-            const cloned = try vm.heap.newArrayBuffer(ab.bytes.len);
+            if (ab.detached) return vm.throwJsError("DataCloneError", "An ArrayBuffer is detached and could not be cloned");
+            const cloned = try vm.heap.allocArrayBuffer(ab.bytes.len, ab.max_len);
             @memcpy(cloned.bytes, ab.bytes);
             const out_val = Value{ .array_buffer = cloned };
             try state.seen.put(vm.backing, key, out_val);
@@ -544,7 +380,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             state.nodes += 1;
 
             const cloned_ab = (try cloneValue(state, .{ .array_buffer = dv.buffer }, depth + 1)).array_buffer;
-            const cloned = try vm.heap.newDataView(cloned_ab, dv.byte_offset, dv.byte_length);
+            const cloned = try vm.heap.newDataView(cloned_ab, dv.byte_offset, dv.fixed_length);
             const out_val = Value{ .data_view = cloned };
             try state.seen.put(vm.backing, key, out_val);
             return out_val;
@@ -557,7 +393,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             state.nodes += 1;
 
             const cloned_ab = (try cloneValue(state, .{ .array_buffer = ta.buffer }, depth + 1)).array_buffer;
-            const cloned = try vm.heap.newTypedArray(ta.kind, cloned_ab, ta.byte_offset, ta.length);
+            const cloned = try vm.heap.newTypedArray(ta.kind, cloned_ab, ta.byte_offset, ta.fixed_length);
             const out_val = Value{ .typed_array = cloned };
             try state.seen.put(vm.backing, key, out_val);
             return out_val;

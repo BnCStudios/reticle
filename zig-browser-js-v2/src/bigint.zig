@@ -57,6 +57,12 @@ pub const JsBigInt = struct {
         return self.limbs[0];
     }
 
+    /// The value modulo 2^64.
+    pub fn lowBits(self: *const JsBigInt) u64 {
+        if (self.isZero()) return 0;
+        return if (self.negative) 0 -% self.limbs[0] else self.limbs[0];
+    }
+
     pub fn toF64(self: *const JsBigInt) f64 {
         if (self.limbs.len == 0) return 0.0;
         const bits = self.bitLength();
@@ -262,7 +268,7 @@ pub fn parseLiteral(
 
 /// Byte length of the `StrWhiteSpaceChar` (ECMA-262 WhiteSpace or LineTerminator)
 /// that `s` starts with, or 0.
-fn whitespaceLen(s: []const u8) usize {
+pub fn whitespaceLen(s: []const u8) usize {
     if (s.len == 0) return 0;
     switch (s[0]) {
         '\t', '\n', 0x0b, 0x0c, '\r', ' ' => return 1,

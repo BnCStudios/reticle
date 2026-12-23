@@ -156,7 +156,7 @@ test "array elements convert to strings with ToString" {
         .{ .src = "[{toString(){throw new RangeError('x')}}].toString()", .want = "RangeError" },
         .{ .src = "[Object.create(null)].toString()", .want = "TypeError" },
         .{ .src = "[1,'a',true,2n,Object(3n),{},new Map(),new Error('e'),/x/g,new Uint8Array(2)].toString()", .want = "1,a,true,2,3,[object Object],[object Map],Error: e,/x/g,0,0" },
-        .{ .src = "[new Proxy({},{}),new Proxy([1],{})].toString()", .want = "[object Object],[object Object]" },
+        .{ .src = "[new Proxy({},{}),new Proxy([1],{})].toString()", .want = "[object Object],1" },
         // An override on a nested array wins; other own properties change nothing.
         .{ .src = "const a=[1]; a.toString=()=>'x'; [a,2].toString()", .want = "x,2" },
         .{ .src = "const a=[1]; a.join=()=>'y'; [a,2].toString()", .want = "y,2" },

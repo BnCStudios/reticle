@@ -2,8 +2,11 @@
 //! and Generator.prototype built-ins.
 
 const std = @import("std");
+const builtins = @import("builtins.zig");
 const value = @import("value.zig");
 const vm_mod = @import("vm.zig");
+const install_fn = @import("install.zig");
+const objects = vm_mod.objects;
 
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -12,86 +15,67 @@ fn vmFromOpaque(ptr: *anyopaque) *Vm {
     return @ptrCast(@alignCast(ptr));
 }
 
-fn addNative(vm: *Vm, obj: *value.JsObject, name: []const u8, func: value.NativeFnPtr) vm_mod.Error!void {
-    const nf = try vm.heap.newNativeFn(name, func, null);
-    try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
-}
-
-fn addFnStatic(vm: *Vm, fn_obj: *value.JsNativeFn, name: []const u8, func: value.NativeFnPtr) vm_mod.Error!void {
-    if (fn_obj.props == null) fn_obj.props = try vm.heap.newObject(vm.object_proto);
-    const nf = try vm.heap.newNativeFn(name, func, null);
-    try fn_obj.props.?.set(vm.heap.alloc(), name, .{ .native_fn = nf });
-}
-
-fn addFnStaticVal(vm: *Vm, fn_obj: *value.JsNativeFn, name: []const u8, val: Value) vm_mod.Error!void {
-    if (fn_obj.props == null) fn_obj.props = try vm.heap.newObject(vm.object_proto);
-    try fn_obj.props.?.set(vm.heap.alloc(), name, val);
-}
-
 pub fn install(vm: *Vm, object_ctor: *value.JsNativeFn) vm_mod.Error!void {
     // Object descriptor, integrity, and prototype statics
-    try addFnStatic(vm, object_ctor, "freeze", objectFreeze);
-    try addFnStatic(vm, object_ctor, "isFrozen", objectIsFrozen);
-    try addFnStatic(vm, object_ctor, "seal", objectSeal);
-    try addFnStatic(vm, object_ctor, "isSealed", objectIsSealed);
-    try addFnStatic(vm, object_ctor, "preventExtensions", objectPreventExtensions);
-    try addFnStatic(vm, object_ctor, "isExtensible", objectIsExtensible);
-    try addFnStatic(vm, object_ctor, "defineProperty", objectDefineProperty);
-    try addFnStatic(vm, object_ctor, "defineProperties", objectDefineProperties);
-    try addFnStatic(vm, object_ctor, "getOwnPropertyDescriptor", objectGetOwnPropertyDescriptor);
-    try addFnStatic(vm, object_ctor, "getOwnPropertyDescriptors", objectGetOwnPropertyDescriptors);
-    try addFnStatic(vm, object_ctor, "getOwnPropertyNames", objectGetOwnPropertyNames);
-    try addFnStatic(vm, object_ctor, "getPrototypeOf", objectGetPrototypeOf);
-    try addFnStatic(vm, object_ctor, "setPrototypeOf", objectSetPrototypeOf);
+    try install_fn.method(vm, object_ctor.props.?, "freeze", 1, objectFreeze);
+    try install_fn.method(vm, object_ctor.props.?, "isFrozen", 1, objectIsFrozen);
+    try install_fn.method(vm, object_ctor.props.?, "seal", 1, objectSeal);
+    try install_fn.method(vm, object_ctor.props.?, "isSealed", 1, objectIsSealed);
+    try install_fn.method(vm, object_ctor.props.?, "preventExtensions", 1, objectPreventExtensions);
+    try install_fn.method(vm, object_ctor.props.?, "isExtensible", 1, objectIsExtensible);
+    try install_fn.method(vm, object_ctor.props.?, "defineProperty", 3, objectDefineProperty);
+    try install_fn.method(vm, object_ctor.props.?, "defineProperties", 2, objectDefineProperties);
+    try install_fn.method(vm, object_ctor.props.?, "getOwnPropertyDescriptor", 2, objectGetOwnPropertyDescriptor);
+    try install_fn.method(vm, object_ctor.props.?, "getOwnPropertyDescriptors", 1, objectGetOwnPropertyDescriptors);
+    try install_fn.method(vm, object_ctor.props.?, "getOwnPropertyNames", 1, objectGetOwnPropertyNames);
+    try install_fn.method(vm, object_ctor.props.?, "getPrototypeOf", 1, objectGetPrototypeOf);
+    try install_fn.method(vm, object_ctor.props.?, "setPrototypeOf", 2, objectSetPrototypeOf);
 
     // WeakMap
-    try addNative(vm, vm.weak_map_proto, "get", weakMapGet);
-    try addNative(vm, vm.weak_map_proto, "set", weakMapSet);
-    try addNative(vm, vm.weak_map_proto, "has", weakMapHas);
-    try addNative(vm, vm.weak_map_proto, "delete", weakMapDelete);
-    const weak_map_ctor = try vm.heap.newNativeFn("WeakMap", weakMapCtor, null);
-    try addFnStaticVal(vm, weak_map_ctor, "prototype", .{ .object = vm.weak_map_proto });
-    try vm.setGlobal("WeakMap", .{ .native_fn = weak_map_ctor });
+    try install_fn.method(vm, vm.weak_map_proto, "get", 1, weakMapGet);
+    try install_fn.method(vm, vm.weak_map_proto, "set", 2, weakMapSet);
+    try install_fn.method(vm, vm.weak_map_proto, "has", 1, weakMapHas);
+    try install_fn.method(vm, vm.weak_map_proto, "delete", 1, weakMapDelete);
+    _ = try install_fn.constructor(vm, "WeakMap", 0, weakMapCtor, vm.weak_map_proto);
 
     // WeakSet
-    try addNative(vm, vm.weak_set_proto, "add", weakSetAdd);
-    try addNative(vm, vm.weak_set_proto, "has", weakSetHas);
-    try addNative(vm, vm.weak_set_proto, "delete", weakSetDelete);
-    const weak_set_ctor = try vm.heap.newNativeFn("WeakSet", weakSetCtor, null);
-    try addFnStaticVal(vm, weak_set_ctor, "prototype", .{ .object = vm.weak_set_proto });
-    try vm.setGlobal("WeakSet", .{ .native_fn = weak_set_ctor });
+    try install_fn.method(vm, vm.weak_set_proto, "add", 1, weakSetAdd);
+    try install_fn.method(vm, vm.weak_set_proto, "has", 1, weakSetHas);
+    try install_fn.method(vm, vm.weak_set_proto, "delete", 1, weakSetDelete);
+    _ = try install_fn.constructor(vm, "WeakSet", 0, weakSetCtor, vm.weak_set_proto);
 
     // Proxy
     const proxy_ctor = try vm.heap.newNativeFn("Proxy", proxyCtor, null);
-    try addFnStatic(vm, proxy_ctor, "revocable", proxyRevocable);
+    proxy_ctor.length = 2;
+    _ = try install_fn.statics(vm, proxy_ctor);
+    try install_fn.method(vm, proxy_ctor.props.?, "revocable", 2, proxyRevocable);
     try vm.setGlobal("Proxy", .{ .native_fn = proxy_ctor });
 
     // Reflect
     const reflect_obj = try vm.heap.newObject(vm.object_proto);
-    try addNative(vm, reflect_obj, "get", reflectGet);
-    try addNative(vm, reflect_obj, "set", reflectSet);
-    try addNative(vm, reflect_obj, "has", reflectHas);
-    try addNative(vm, reflect_obj, "deleteProperty", reflectDeleteProperty);
-    try addNative(vm, reflect_obj, "ownKeys", reflectOwnKeys);
-    try addNative(vm, reflect_obj, "apply", reflectApply);
-    try addNative(vm, reflect_obj, "construct", reflectConstruct);
-    try addNative(vm, reflect_obj, "defineProperty", reflectDefineProperty);
-    try addNative(vm, reflect_obj, "getOwnPropertyDescriptor", reflectGetOwnPropertyDescriptor);
-    try addNative(vm, reflect_obj, "getPrototypeOf", reflectGetPrototypeOf);
-    try addNative(vm, reflect_obj, "setPrototypeOf", reflectSetPrototypeOf);
-    try addNative(vm, reflect_obj, "isExtensible", reflectIsExtensible);
-    try addNative(vm, reflect_obj, "preventExtensions", reflectPreventExtensions);
+    try install_fn.method(vm, reflect_obj, "get", 2, reflectGet);
+    try install_fn.method(vm, reflect_obj, "set", 3, reflectSet);
+    try install_fn.method(vm, reflect_obj, "has", 2, reflectHas);
+    try install_fn.method(vm, reflect_obj, "deleteProperty", 2, reflectDeleteProperty);
+    try install_fn.method(vm, reflect_obj, "ownKeys", 1, reflectOwnKeys);
+    try install_fn.method(vm, reflect_obj, "apply", 3, reflectApply);
+    try install_fn.method(vm, reflect_obj, "construct", 2, reflectConstruct);
+    try install_fn.method(vm, reflect_obj, "defineProperty", 3, reflectDefineProperty);
+    try install_fn.method(vm, reflect_obj, "getOwnPropertyDescriptor", 2, reflectGetOwnPropertyDescriptor);
+    try install_fn.method(vm, reflect_obj, "getPrototypeOf", 1, reflectGetPrototypeOf);
+    try install_fn.method(vm, reflect_obj, "setPrototypeOf", 2, reflectSetPrototypeOf);
+    try install_fn.method(vm, reflect_obj, "isExtensible", 1, reflectIsExtensible);
+    try install_fn.method(vm, reflect_obj, "preventExtensions", 1, reflectPreventExtensions);
     try vm.setGlobal("Reflect", .{ .object = reflect_obj });
 
     // Generator.prototype
-    try addNative(vm, vm.generator_proto, "next", generatorNext);
-    try addNative(vm, vm.generator_proto, "return", generatorReturn);
-    try addNative(vm, vm.generator_proto, "throw", generatorThrow);
-    const gen_self_iter = try vm.heap.newNativeFn("[Symbol.iterator]", generatorReturnThis, null);
-    try vm.generator_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = gen_self_iter });
+    try install_fn.method(vm, vm.generator_proto, "next", 1, generatorNext);
+    try install_fn.method(vm, vm.generator_proto, "return", 1, generatorReturn);
+    try install_fn.method(vm, vm.generator_proto, "throw", 1, generatorThrow);
+    try install_fn.symbolMethod(vm, vm.generator_proto, vm.sym_iterator, "[Symbol.iterator]", generatorReturnThis);
 }
 
-fn objectFreeze(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn objectFreeze(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .undefined;
     switch (args[0]) {
         .object => |o| o.freeze(),
@@ -101,10 +85,13 @@ fn objectFreeze(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
             a.extensible = false;
             if (a.props) |pr| pr.freeze();
         },
-        .function => |f| {
-            if (f.props) |pr| pr.freeze();
+        else => {
+            const vm = vmFromOpaque(vm_ptr);
+            if (args[0] == .function) if (args[0].function.prototype) |proto| {
+                _ = try objects.storePrototype(vm, args[0].function, proto.asValue(), false);
+            };
+            if (try objects.ensureProps(vm, args[0])) |pr| pr.freeze();
         },
-        else => {},
     }
     return args[0];
 }
@@ -113,13 +100,13 @@ fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     if (args.len == 0) return .{ .bool_val = true };
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.isFrozen(),
-        .array => |a| a.frozen or (!a.extensible and a.items.items.len == 0),
+        .array => |a| a.isLocked(.frozen) and (a.props == null or a.props.?.isFrozen()),
         .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => true,
-        else => false,
+        else => if (objects.props(args[0])) |pr| pr.isFrozen() else false,
     } };
 }
 
-fn objectSeal(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn objectSeal(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .undefined;
     switch (args[0]) {
         .object => |o| o.seal(),
@@ -128,10 +115,7 @@ fn objectSeal(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anye
             a.extensible = false;
             if (a.props) |pr| pr.seal();
         },
-        .function => |f| {
-            if (f.props) |pr| pr.seal();
-        },
-        else => {},
+        else => if (try objects.ensureProps(vmFromOpaque(vm_ptr), args[0])) |pr| pr.seal(),
     }
     return args[0];
 }
@@ -140,13 +124,13 @@ fn objectIsSealed(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     if (args.len == 0) return .{ .bool_val = true };
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.isSealed(),
-        .array => |a| a.sealed or a.frozen or (!a.extensible and a.items.items.len == 0),
+        .array => |a| a.isLocked(.sealed) and (a.props == null or a.props.?.isSealed()),
         .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => true,
-        else => false,
+        else => if (objects.props(args[0])) |pr| pr.isSealed() else false,
     } };
 }
 
-fn objectPreventExtensions(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn objectPreventExtensions(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .undefined;
     switch (args[0]) {
         .object => |o| o.extensible = false,
@@ -154,7 +138,9 @@ fn objectPreventExtensions(_: *anyopaque, _: ?*anyopaque, _: Value, args: []cons
             a.extensible = false;
             if (a.props) |pr| pr.extensible = false;
         },
-        else => {},
+        else => if (try objects.ensureProps(vmFromOpaque(vm_ptr), args[0])) |pr| {
+            pr.extensible = false;
+        },
     }
     return args[0];
 }
@@ -165,7 +151,7 @@ fn objectIsExtensible(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
         .object => |o| o.extensible and !o.frozen and !o.sealed,
         .array => |a| a.extensible and !a.frozen and !a.sealed,
         .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => false,
-        else => true,
+        else => if (objects.props(args[0])) |pr| pr.extensible else true,
     } };
 }
 
@@ -221,28 +207,8 @@ fn parsePropDescriptor(vm: *Vm, desc_val: Value) vm_mod.Error!value.PropDescript
 
 fn definePropertyInternal(vm: *Vm, target: Value, prop_key: Value, desc_val: Value) vm_mod.Error!bool {
     const desc = try parsePropDescriptor(vm, desc_val);
-    const backing_obj: *value.JsObject = switch (target) {
-        .object => |o| o,
-        .function => |f| blk: {
-            if (f.props == null) f.props = try vm.heap.newObject(vm.object_proto);
-            break :blk f.props.?;
-        },
-        .native_fn => |nf| blk: {
-            if (nf.props == null) nf.props = try vm.heap.newObject(vm.object_proto);
-            break :blk nf.props.?;
-        },
-        .array => |a| blk: {
-            if (a.frozen) return false;
-            if (a.props == null) a.props = try vm.heap.newObject(vm.object_proto);
-            break :blk a.props.?;
-        },
-        else => return vm.throwJsError("TypeError", "Object.defineProperty called on non-object"),
-    };
-    if (prop_key == .symbol) {
-        return try backing_obj.defineSymbolProperty(vm.heap.alloc(), prop_key.symbol, desc);
-    }
-    const ks = try vm.valueToString(prop_key);
-    return try backing_obj.defineProperty(vm.heap.alloc(), ks.bytes, desc);
+    if (target == .proxy) return vm.throwJsError("TypeError", "Object.defineProperty called on a proxy");
+    return try objects.defineOwnProperty(vm, target, prop_key, desc);
 }
 
 fn objectDefineProperty(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -262,17 +228,11 @@ pub fn definePropertiesOnTarget(vm: *Vm, target: Value, props_arg: Value) vm_mod
         return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
     }
     if (props_arg == .object) {
-        for (props_arg.object.props.items) |p| {
-            if (!p.enumerable) continue;
-            const k = Value{ .string = try vm.heap.newString(p.key) };
-            const dv = if (p.getter) |g| try vm.callValue(g, props_arg, &.{}) else p.val;
-            const ok = try definePropertyInternal(vm, target, k, dv);
-            if (!ok) return vm.throwJsError("TypeError", "Cannot define property");
-        }
-        for (props_arg.object.symbol_props.items) |sp| {
-            if (!sp.enumerable) continue;
-            const k = Value{ .symbol = sp.sym };
-            const dv = if (sp.getter) |g| try vm.callValue(g, props_arg, &.{}) else sp.val;
+        var props = try vm_mod.OwnProps.init(vm, props_arg.object);
+        defer props.deinit();
+        while (props.next()) |p| {
+            const k: Value = if (p.sym) |sym| .{ .symbol = sym } else .{ .string = try vm.heap.newString(p.key) };
+            const dv = try props.read(p);
             const ok = try definePropertyInternal(vm, target, k, dv);
             if (!ok) return vm.throwJsError("TypeError", "Cannot define property");
         }
@@ -304,65 +264,21 @@ fn buildDescriptorObject(vm: *Vm, val: Value, getter: ?Value, setter: ?Value, wr
 
 fn getOwnPropDescInternal(vm: *Vm, target: Value, key_val: Value) vm_mod.Error!Value {
     if (key_val == .symbol) {
-        const obj_opt: ?*const value.JsObject = switch (target) {
-            .object => |o| o,
-            .function => |f| f.props,
-            .native_fn => |nf| nf.props,
-            .array => |a| a.props,
-            else => null,
-        };
-        if (obj_opt) |o| {
-            if (o.getOwnSymbolProp(key_val.symbol)) |sp| {
-                return try buildDescriptorObject(vm, sp.val, sp.getter, sp.setter, sp.writable, sp.enumerable, sp.configurable);
-            }
-        }
-        return .undefined;
+        const pr = objects.props(target) orelse return .undefined;
+        const p = pr.getOwnSymbolProp(key_val.symbol) orelse return .undefined;
+        return try buildDescriptorObject(vm, p.val, p.getter, p.setter, p.writable, p.enumerable, p.configurable);
     }
-    const ks = try vm.valueToString(key_val);
-    switch (target) {
-        .object => |o| {
-            if (o.getOwnProp(ks.bytes)) |pr| {
-                return try buildDescriptorObject(vm, pr.val, pr.getter, pr.setter, pr.writable, pr.enumerable, pr.configurable);
-            }
-        },
-        .array => |a| {
-            if (std.mem.eql(u8, ks.bytes, "length")) {
-                return try buildDescriptorObject(vm, .{ .number = @floatFromInt(a.items.items.len) }, null, null, !a.frozen, false, false);
-            }
-            if (std.fmt.parseInt(usize, ks.bytes, 10)) |idx| {
-                if (idx < a.items.items.len) {
-                    return try buildDescriptorObject(vm, a.items.items[idx], null, null, !a.frozen, true, !a.frozen and !a.sealed);
-                }
-            } else |_| {}
-            if (a.props) |pr_obj| {
-                if (pr_obj.getOwnProp(ks.bytes)) |pr| {
-                    return try buildDescriptorObject(vm, pr.val, pr.getter, pr.setter, pr.writable, pr.enumerable, pr.configurable);
-                }
-            }
-        },
-        .function => |f| {
-            if (f.props) |pr_obj| {
-                if (pr_obj.getOwnProp(ks.bytes)) |pr| {
-                    return try buildDescriptorObject(vm, pr.val, pr.getter, pr.setter, pr.writable, pr.enumerable, pr.configurable);
-                }
-            }
-        },
-        .native_fn => |nf| {
-            if (nf.props) |pr_obj| {
-                if (pr_obj.getOwnProp(ks.bytes)) |pr| {
-                    return try buildDescriptorObject(vm, pr.val, pr.getter, pr.setter, pr.writable, pr.enumerable, pr.configurable);
-                }
-            }
-        },
-        else => {},
-    }
-    return .undefined;
+    const key = (try vm.valueToString(key_val)).bytes;
+    const p = try objects.ownProperty(vm, target, key) orelse return .undefined;
+    return try buildDescriptorObject(vm, p.val, p.getter, p.setter, p.writable, p.enumerable, p.configurable);
 }
 
 fn objectGetOwnPropertyDescriptor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (args.len < 2 or args[0].isNullish()) return .undefined;
-    return try getOwnPropDescInternal(vm, args[0], args[1]);
+    if (args.len == 0 or args[0].isNullish()) {
+        return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
+    }
+    return try getOwnPropDescInternal(vm, args[0], if (args.len > 1) args[1] else .undefined);
 }
 
 fn objectGetOwnPropertyDescriptors(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -399,20 +315,8 @@ fn objectGetPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []co
     if (args.len == 0 or args[0].isNullish()) {
         return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
     }
-    return switch (args[0]) {
-        .object => |o| if (o.proto) |pr| .{ .object = pr } else .null_val,
-        .array => .{ .object = vm.array_proto },
-        .function, .native_fn => .{ .object = vm.function_proto },
-        .map => .{ .object = vm.map_proto },
-        .set => .{ .object = vm.set_proto },
-        .weak_map => .{ .object = vm.weak_map_proto },
-        .weak_set => .{ .object = vm.weak_set_proto },
-        .generator => .{ .object = vm.generator_proto },
-        .promise => .{ .object = vm.promise_proto },
-        .regexp => .{ .object = vm.regexp_proto },
-        .bigint => .{ .object = vm.bigint_proto },
-        else => .{ .object = vm.object_proto },
-    };
+    const target = if (args[0] == .proxy) args[0].proxy.target else args[0];
+    return if (objects.protoOf(vm, target)) |proto| proto.asValue() else .null_val;
 }
 
 fn objectSetPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -422,15 +326,10 @@ fn objectSetPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []co
     }
     const new_proto: ?*value.JsObject = if (args[1] == .null_val)
         null
-    else if (args[1] == .object)
-        args[1].object
     else
-        return vm.throwJsError("TypeError", "Object prototype may only be an Object or null");
-    if (args[0] == .object) {
-        if (!args[0].object.extensible) {
-            return vm.throwJsError("TypeError", "Cannot set prototype of non-extensible object");
-        }
-        args[0].object.proto = new_proto;
+        try objects.ensureProps(vm, args[1]) orelse return vm.throwJsError("TypeError", "Object prototype may only be an Object or null");
+    if (!try objects.setProto(vm, args[0], new_proto)) {
+        return vm.throwJsError("TypeError", "Cannot set the prototype of this object");
     }
     return args[0];
 }
@@ -448,8 +347,8 @@ fn weakMapCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
             if (!entry.isObjectLike()) {
                 return vm.throwJsError("TypeError", "Iterator value is not an entry object");
             }
-            const k = try vm.getProperty(entry, .{ .string = try vm.heap.newString("0") });
-            const v = try vm.getProperty(entry, .{ .string = try vm.heap.newString("1") });
+            const k = try vm.getNamed(entry, "0");
+            const v = try vm.getNamed(entry, "1");
             if (!k.isObjectLike()) {
                 return vm.throwJsError("TypeError", "Invalid value used as weak map key");
             }
@@ -571,7 +470,7 @@ fn proxyRevocable(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Va
         return vm.throwJsError("TypeError", "Cannot create proxy with a non-object as target or handler");
     }
     const pr = try vm.heap.newProxy(args[0], args[1]);
-    const revoke_fn = try vm.heap.newNativeFn("revoke", proxyRevokeFn, @ptrCast(pr));
+    const revoke_fn = try vm.heap.newBuiltin("", proxyRevokeFn, @ptrCast(pr), 0);
     const out = try vm.heap.newObject(vm.object_proto);
     try out.set(vm.heap.alloc(), "proxy", .{ .proxy = pr });
     try out.set(vm.heap.alloc(), "revoke", .{ .native_fn = revoke_fn });
@@ -635,50 +534,24 @@ fn reflectApply(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
         return vm.throwJsError("TypeError", "Reflect.apply argumentsList must be an object");
     }
     const this_arg = args[1];
-    var call_args: std.ArrayListUnmanaged(Value) = .empty;
-    defer call_args.deinit(vm.backing);
-    if (args[2] == .array) {
-        for (args[2].array.items.items) |it| try call_args.append(vm.backing, it);
-    } else {
-        const len_v = try vm.getProperty(args[2], .{ .string = try vm.heap.newString("length") });
-        const n = len_v.toNumber();
-        const len: usize = if (std.math.isNan(n) or n <= 0) 0 else @intFromFloat(@min(@trunc(n), 4096.0));
-        var buf: [32]u8 = undefined;
-        for (0..len) |i| {
-            const ks = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
-            try call_args.append(vm.backing, try vm.getProperty(args[2], .{ .string = try vm.heap.newString(ks) }));
-        }
-    }
-    return try vm.callValue(args[0], this_arg, call_args.items);
+    const call_args = try builtins.listFromArrayLike(vm, args[2]);
+    return try vm.callValue(args[0], this_arg, call_args.items.items);
 }
 
 fn reflectConstruct(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (args.len < 2 or !args[0].isCallable()) {
+    if (args.len < 2 or !args[0].isConstructor()) {
         return vm.throwJsError("TypeError", "Reflect.construct target is not a constructor");
     }
     if (!args[1].isObjectLike()) {
         return vm.throwJsError("TypeError", "Reflect.construct argumentsList must be an object");
     }
     const new_target = if (args.len > 2) args[2] else args[0];
-    if (!new_target.isCallable()) {
+    if (!new_target.isConstructor()) {
         return vm.throwJsError("TypeError", "Reflect.construct newTarget is not a constructor");
     }
-    var call_args: std.ArrayListUnmanaged(Value) = .empty;
-    defer call_args.deinit(vm.backing);
-    if (args[1] == .array) {
-        for (args[1].array.items.items) |it| try call_args.append(vm.backing, it);
-    } else {
-        const len_v = try vm.getProperty(args[1], .{ .string = try vm.heap.newString("length") });
-        const n = len_v.toNumber();
-        const len: usize = if (std.math.isNan(n) or n <= 0) 0 else @intFromFloat(@min(@trunc(n), 4096.0));
-        var buf: [32]u8 = undefined;
-        for (0..len) |i| {
-            const ks = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
-            try call_args.append(vm.backing, try vm.getProperty(args[1], .{ .string = try vm.heap.newString(ks) }));
-        }
-    }
-    return try vm.constructValueWithNewTarget(args[0], call_args.items, new_target);
+    const call_args = try builtins.listFromArrayLike(vm, args[1]);
+    return try vm.constructValueWithNewTarget(args[0], call_args.items.items, new_target);
 }
 
 fn reflectDefineProperty(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -713,16 +586,9 @@ fn reflectSetPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []c
     }
     const new_proto: ?*value.JsObject = if (args[1] == .null_val)
         null
-    else if (args[1] == .object)
-        args[1].object
     else
-        return vm.throwJsError("TypeError", "Reflect.setPrototypeOf prototype must be an Object or null");
-    if (args[0] == .object) {
-        if (!args[0].object.extensible) return .{ .bool_val = false };
-        args[0].object.proto = new_proto;
-        return .{ .bool_val = true };
-    }
-    return .{ .bool_val = false };
+        try objects.ensureProps(vm, args[1]) orelse return vm.throwJsError("TypeError", "Reflect.setPrototypeOf prototype must be an Object or null");
+    return .{ .bool_val = try objects.setProto(vm, args[0], new_proto) };
 }
 
 fn reflectIsExtensible(vm_ptr: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

@@ -3,6 +3,7 @@
 //! optional reviver/replacer, and space indentation.
 
 const std = @import("std");
+const objects = @import("objects.zig");
 const value = @import("value.zig");
 const vm_mod = @import("vm.zig");
 
@@ -267,20 +268,22 @@ fn internalizeJson(
     const val = try vm.getProperty(holder, .{ .string = try vm.heap.newString(name) });
     switch (val) {
         .array => |arr| {
-            var i: usize = 0;
-            while (i < arr.items.items.len) : (i += 1) {
+            for (0..arr.items.items.len) |i| {
                 var kbuf: [24]u8 = undefined;
                 const kstr = std.fmt.bufPrint(&kbuf, "{d}", .{i}) catch unreachable;
                 const new_el = try internalizeJson(vm, val, kstr, reviver, depth + 1);
-                arr.items.items[i] = new_el;
+                // The reviver may have shortened or frozen the array.
+                if (new_el == .undefined) {
+                    _ = try vm.deleteProperty(val, .{ .string = try vm.heap.newString(kstr) });
+                } else {
+                    _ = try vm.setPropertyChecked(val, .{ .string = try vm.heap.newString(kstr) }, new_el, val);
+                }
             }
         },
         .object => |obj| {
             // Snapshot keys before reviver mutates object.
-            const key_count = obj.props.items.len;
-            const keys = try vm.backing.alloc([]const u8, key_count);
+            const keys = try objects.orderedKeys(vm, obj);
             defer vm.backing.free(keys);
-            for (obj.props.items, 0..) |p, idx| keys[idx] = p.key;
 
             for (keys) |k| {
                 const new_el = try internalizeJson(vm, val, k, reviver, depth + 1);
@@ -442,7 +445,12 @@ const Stringifier = struct {
             });
         }
         if (val == .object) {
-            if (val.object.bigint_data) |b| return .{ .bigint = b };
+            if (val.object.primitive()) |p| switch (p) {
+                .bigint, .bool_val => return p,
+                .number => return .{ .number = try self.vm.toNumber(val) },
+                .string => return .{ .string = try self.vm.valueToString(val) },
+                else => {},
+            };
         }
         return val;
     }
@@ -478,7 +486,9 @@ const Stringifier = struct {
                     return;
                 }
                 try self.appendByte('[');
-                for (arr.items.items, 0..) |item, i| {
+                for (0..arr.items.items.len) |i| {
+                    // `toJSON` and the replacer can change the array.
+                    const item = try self.vm.elementAt(arr, i);
                     if (i > 0) try self.appendByte(',');
                     try self.appendIndent(depth + 1);
                     var kbuf: [24]u8 = undefined;
@@ -500,50 +510,27 @@ const Stringifier = struct {
                 try self.appendByte('{');
                 var first = true;
 
-                switch (self.replacer) {
-                    .allow_list => |allowed| {
-                        for (allowed) |key| {
-                            const prop = obj.getOwnProp(key) orelse continue;
-                            const prop_val = if (prop.getter) |g|
-                                try self.vm.callValue(g, val, &.{})
-                            else if (prop.setter != null)
-                                continue
-                            else
-                                prop.val;
-                            const prepared = try self.prepareValue(val, key, prop_val);
-                            if (isOmitted(prepared)) continue;
-                            if (!first) try self.appendByte(',');
-                            first = false;
-                            try self.appendIndent(depth + 1);
-                            try self.appendJsonString(key);
-                            try self.appendSlice(if (self.indent.len > 0) ": " else ":");
-                            try self.serializeVal(prepared, depth + 1);
-                        }
-                    },
-                    else => {
-                        // Snapshot keys so getters/replacers mutating `obj` cannot invalidate iteration.
-                        const key_snap = try self.vm.backing.alloc([]const u8, obj.props.items.len);
-                        defer self.vm.backing.free(key_snap);
-                        for (obj.props.items, 0..) |p, idx| key_snap[idx] = p.key;
-
-                        for (key_snap) |key| {
-                            const prop = obj.getOwnProp(key) orelse continue;
-                            const prop_val = if (prop.getter) |g|
-                                try self.vm.callValue(g, val, &.{})
-                            else if (prop.setter != null)
-                                continue
-                            else
-                                prop.val;
-                            const prepared = try self.prepareValue(val, key, prop_val);
-                            if (isOmitted(prepared)) continue;
-                            if (!first) try self.appendByte(',');
-                            first = false;
-                            try self.appendIndent(depth + 1);
-                            try self.appendJsonString(key);
-                            try self.appendSlice(if (self.indent.len > 0) ": " else ":");
-                            try self.serializeVal(prepared, depth + 1);
-                        }
-                    },
+                // Listed first, as getters and the replacer can change the object.
+                const listed = self.replacer == .allow_list;
+                const keys = if (listed) self.replacer.allow_list else try objects.orderedKeys(self.vm, obj);
+                defer if (!listed) self.vm.backing.free(keys);
+                for (keys) |key| {
+                    const prop = obj.getOwnProp(key) orelse continue;
+                    if (!prop.enumerable and !listed) continue;
+                    const prop_val = if (prop.getter) |g|
+                        try self.vm.callValue(g, val, &.{})
+                    else if (prop.setter != null)
+                        continue
+                    else
+                        prop.val;
+                    const prepared = try self.prepareValue(val, key, prop_val);
+                    if (isOmitted(prepared)) continue;
+                    if (!first) try self.appendByte(',');
+                    first = false;
+                    try self.appendIndent(depth + 1);
+                    try self.appendJsonString(key);
+                    try self.appendSlice(if (self.indent.len > 0) ": " else ":");
+                    try self.serializeVal(prepared, depth + 1);
                 }
                 if (!first) try self.appendIndent(depth);
                 try self.appendByte('}');
@@ -586,14 +573,23 @@ pub fn stringify(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     var indent_buf: [10]u8 = undefined;
     var indent: []const u8 = "";
     if (args.len >= 3) {
-        const sp = args[2];
+        var sp = args[2];
+        if (sp == .object) if (sp.object.primitive()) |primitive| switch (primitive) {
+            .number => {
+                const n = try vm.toNumber(sp);
+                sp = .{ .number = n };
+            },
+            .string => {
+                const text = try vm.valueToString(sp);
+                sp = .{ .string = text };
+            },
+            else => {},
+        };
         if (sp == .number) {
-            const n = sp.number;
-            if (!std.math.isNan(n) and n > 0) {
-                const count: usize = if (n >= 10.0) 10 else @intFromFloat(@trunc(n));
-                @memset(indent_buf[0..count], ' ');
-                indent = indent_buf[0..count];
-            }
+            const n = try vm.toIntegerOrInfinity(sp);
+            const count: usize = @intFromFloat(std.math.clamp(n, 0, 10));
+            @memset(indent_buf[0..count], ' ');
+            indent = indent_buf[0..count];
         } else if (sp == .string) {
             const len = @min(sp.string.bytes.len, 10);
             indent = sp.string.bytes[0..len];

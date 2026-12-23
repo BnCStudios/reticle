@@ -3,11 +3,17 @@
 const std = @import("std");
 const value = @import("value.zig");
 const vm_mod = @import("vm.zig");
+const install_fn = @import("install.zig");
+const objects = vm_mod.objects;
 const bigint = @import("bigint.zig");
+const numbers = @import("numbers.zig");
 const regexp = @import("regexp.zig");
 const json = @import("json.zig");
 const url = @import("url.zig");
+const arrays = @import("arrays.zig");
+const common = @import("common.zig");
 const binary = @import("binary.zig");
+const typed_arrays = @import("typed_arrays.zig");
 const es6_builtins = @import("es6_builtins.zig");
 const es2024_builtins = @import("es2024_builtins.zig");
 
@@ -18,298 +24,231 @@ fn vmFromOpaque(ptr: *anyopaque) *Vm {
     return @ptrCast(@alignCast(ptr));
 }
 
-fn addNative(vm: *Vm, obj: *value.JsObject, name: []const u8, func: value.NativeFnPtr) vm_mod.Error!void {
-    const nf = try vm.heap.newNativeFn(name, func, null);
-    try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
-}
-
-fn addFnStatic(vm: *Vm, nf: *value.JsNativeFn, name: []const u8, func: value.NativeFnPtr) vm_mod.Error!void {
-    if (nf.props == null) nf.props = try vm.heap.newObject(vm.object_proto);
-    const child = try vm.heap.newNativeFn(name, func, null);
-    try nf.props.?.set(vm.heap.alloc(), name, .{ .native_fn = child });
-}
-
-fn addFnStaticVal(vm: *Vm, nf: *value.JsNativeFn, name: []const u8, val: Value) vm_mod.Error!void {
-    if (nf.props == null) nf.props = try vm.heap.newObject(vm.object_proto);
-    try nf.props.?.set(vm.heap.alloc(), name, val);
-}
-
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Global constants & helpers
-    try vm.setGlobal("undefined", .undefined);
-    try vm.setGlobal("NaN", .{ .number = std.math.nan(f64) });
-    try vm.setGlobal("Infinity", .{ .number = std.math.inf(f64) });
-    try vm.defineHostFn("parseInt", null, globalParseInt);
-    try vm.defineHostFn("parseFloat", null, globalParseFloat);
-    try vm.defineHostFn("isNaN", null, globalIsNaN);
-    try vm.defineHostFn("isFinite", null, globalIsFinite);
-    try vm.defineHostFn("Boolean", null, globalBoolean);
+    const constants = [_]struct { []const u8, Value }{
+        .{ "undefined", .undefined },
+        .{ "NaN", .{ .number = std.math.nan(f64) } },
+        .{ "Infinity", .{ .number = std.math.inf(f64) } },
+    };
+    for (constants) |c| {
+        try vm.global_env.define(vm.heap.alloc(), c[0], c[1], true);
+        vm.global_env.findOwn(c[0]).?.is_silent = true;
+    }
+    try install_fn.globalFunction(vm, "parseInt", 2, globalParseInt);
+    try install_fn.globalFunction(vm, "parseFloat", 1, globalParseFloat);
+    try install_fn.globalFunction(vm, "isNaN", 1, globalIsNaN);
+    try install_fn.globalFunction(vm, "isFinite", 1, globalIsFinite);
 
     // Object.prototype
-    try addNative(vm, vm.object_proto, "hasOwnProperty", objectHasOwnProperty);
-    try addNative(vm, vm.object_proto, "toString", objectToString);
+    try install_fn.method(vm, vm.object_proto, "hasOwnProperty", 1, objectHasOwnProperty);
+    try install_fn.method(vm, vm.object_proto, "isPrototypeOf", 1, objectIsPrototypeOf);
+    try install_fn.method(vm, vm.object_proto, "propertyIsEnumerable", 1, objectPropertyIsEnumerable);
+    try install_fn.method(vm, vm.object_proto, "toString", 0, objectToString);
+    try install_fn.method(vm, vm.object_proto, "toLocaleString", 0, objectToLocaleString);
+    try install_fn.method(vm, vm.object_proto, "valueOf", 0, objectValueOf);
 
-    // Function.prototype
-    try addNative(vm, vm.function_proto, "call", functionCall);
-    try addNative(vm, vm.function_proto, "apply", functionApply);
+    // Function constructor and prototype
+    _ = try install_fn.constructor(vm, "Function", 1, functionCtor, vm.function_proto);
+    try install_fn.method(vm, vm.function_proto, "bind", 1, functionBind);
+    try install_fn.method(vm, vm.function_proto, "toString", 0, functionToString);
+    _ = try vm.function_proto.defineProperty(vm.heap.alloc(), "name", .readOnly(.{ .string = try vm.heap.newString("") }));
+    _ = try vm.function_proto.defineProperty(vm.heap.alloc(), "length", .readOnly(.{ .number = 0 }));
+    try install_fn.method(vm, vm.function_proto, "call", 1, functionCall);
+    try install_fn.method(vm, vm.function_proto, "apply", 2, functionApply);
 
     // Object constructor + statics
-    const object_ctor = try vm.heap.newNativeFn("Object", objectCtor, null);
-    try addFnStaticVal(vm, object_ctor, "prototype", .{ .object = vm.object_proto });
-    try addFnStatic(vm, object_ctor, "keys", objectKeys);
-    try addFnStatic(vm, object_ctor, "values", objectValues);
-    try addFnStatic(vm, object_ctor, "entries", objectEntries);
-    try addFnStatic(vm, object_ctor, "fromEntries", objectFromEntries);
-    try addFnStatic(vm, object_ctor, "assign", objectAssign);
-    try addFnStatic(vm, object_ctor, "create", objectCreate);
-    try addFnStatic(vm, object_ctor, "hasOwn", objectHasOwn);
-    try addFnStatic(vm, object_ctor, "getOwnPropertySymbols", objectGetOwnPropertySymbols);
-    try vm.setGlobal("Object", .{ .native_fn = object_ctor });
+    const object_ctor = try install_fn.constructor(vm, "Object", 1, objectCtor, vm.object_proto);
+    try install_fn.method(vm, object_ctor.props.?, "keys", 1, objectKeys);
+    try install_fn.method(vm, object_ctor.props.?, "values", 1, objectValues);
+    try install_fn.method(vm, object_ctor.props.?, "entries", 1, objectEntries);
+    try install_fn.method(vm, object_ctor.props.?, "fromEntries", 1, objectFromEntries);
+    try install_fn.method(vm, object_ctor.props.?, "assign", 2, objectAssign);
+    try install_fn.method(vm, object_ctor.props.?, "create", 2, objectCreate);
+    try install_fn.method(vm, object_ctor.props.?, "hasOwn", 2, objectHasOwn);
+    try install_fn.method(vm, object_ctor.props.?, "is", 2, objectIs);
+    try install_fn.method(vm, object_ctor.props.?, "getOwnPropertySymbols", 1, objectGetOwnPropertySymbols);
 
-    // Array.prototype
-    try addNative(vm, vm.array_proto, "map", arrayMap);
-    try addNative(vm, vm.array_proto, "filter", arrayFilter);
-    try addNative(vm, vm.array_proto, "reduce", arrayReduce);
-    try addNative(vm, vm.array_proto, "reduceRight", arrayReduceRight);
-    try addNative(vm, vm.array_proto, "forEach", arrayForEach);
-    try addNative(vm, vm.array_proto, "find", arrayFind);
-    try addNative(vm, vm.array_proto, "findIndex", arrayFindIndex);
-    try addNative(vm, vm.array_proto, "findLast", arrayFindLast);
-    try addNative(vm, vm.array_proto, "findLastIndex", arrayFindLastIndex);
-    try addNative(vm, vm.array_proto, "some", arraySome);
-    try addNative(vm, vm.array_proto, "every", arrayEvery);
-    try addNative(vm, vm.array_proto, "flat", arrayFlat);
-    try addNative(vm, vm.array_proto, "flatMap", arrayFlatMap);
-    try addNative(vm, vm.array_proto, "at", arrayAt);
-    try addNative(vm, vm.array_proto, "slice", arraySlice);
-    try addNative(vm, vm.array_proto, "splice", arraySplice);
-    try addNative(vm, vm.array_proto, "push", arrayPush);
-    try addNative(vm, vm.array_proto, "pop", arrayPop);
-    try addNative(vm, vm.array_proto, "shift", arrayShift);
-    try addNative(vm, vm.array_proto, "unshift", arrayUnshift);
-    try addNative(vm, vm.array_proto, "join", arrayJoin);
-    try addNative(vm, vm.array_proto, "toString", arrayToString);
-    try addNative(vm, vm.array_proto, "includes", arrayIncludes);
-    try addNative(vm, vm.array_proto, "indexOf", arrayIndexOf);
-    try addNative(vm, vm.array_proto, "concat", arrayConcat);
-    try addNative(vm, vm.array_proto, "sort", arraySort);
-
-    // Array constructor + statics
-    const array_ctor = try vm.heap.newNativeFn("Array", arrayCtor, null);
-    try addFnStaticVal(vm, array_ctor, "prototype", .{ .object = vm.array_proto });
-    try addFnStatic(vm, array_ctor, "isArray", arrayIsArray);
-    try addFnStatic(vm, array_ctor, "from", arrayFrom);
-    try addFnStatic(vm, array_ctor, "of", arrayOf);
-    try vm.setGlobal("Array", .{ .native_fn = array_ctor });
+    try arrays.install(vm);
 
     // String.prototype
-    try addNative(vm, vm.string_proto, "slice", stringSlice);
-    try addNative(vm, vm.string_proto, "substring", stringSubstring);
-    try addNative(vm, vm.string_proto, "split", stringSplit);
-    try addNative(vm, vm.string_proto, "trim", stringTrim);
-    try addNative(vm, vm.string_proto, "trimStart", stringTrimStart);
-    try addNative(vm, vm.string_proto, "trimEnd", stringTrimEnd);
-    try addNative(vm, vm.string_proto, "replace", stringReplace);
-    try addNative(vm, vm.string_proto, "replaceAll", stringReplaceAll);
-    try addNative(vm, vm.string_proto, "match", stringMatch);
-    try addNative(vm, vm.string_proto, "matchAll", stringMatchAll);
-    try addNative(vm, vm.string_proto, "search", stringSearch);
-    try addNative(vm, vm.string_proto, "startsWith", stringStartsWith);
-    try addNative(vm, vm.string_proto, "endsWith", stringEndsWith);
-    try addNative(vm, vm.string_proto, "includes", stringIncludes);
-    try addNative(vm, vm.string_proto, "indexOf", stringIndexOf);
-    try addNative(vm, vm.string_proto, "toLowerCase", stringToLowerCase);
-    try addNative(vm, vm.string_proto, "toUpperCase", stringToUpperCase);
-    try addNative(vm, vm.string_proto, "charAt", stringCharAt);
-    try addNative(vm, vm.string_proto, "at", stringAt);
-    try addNative(vm, vm.string_proto, "padStart", stringPadStart);
-    try addNative(vm, vm.string_proto, "padEnd", stringPadEnd);
-    try addNative(vm, vm.string_proto, "repeat", stringRepeat);
+    try install_fn.method(vm, vm.string_proto, "slice", 2, stringSlice);
+    try install_fn.method(vm, vm.string_proto, "substring", 2, stringSubstring);
+    try install_fn.method(vm, vm.string_proto, "split", 2, stringSplit);
+    try install_fn.method(vm, vm.string_proto, "trim", 0, stringTrim);
+    try install_fn.method(vm, vm.string_proto, "trimStart", 0, stringTrimStart);
+    try install_fn.method(vm, vm.string_proto, "trimEnd", 0, stringTrimEnd);
+    try install_fn.method(vm, vm.string_proto, "replace", 2, stringReplace);
+    try install_fn.method(vm, vm.string_proto, "replaceAll", 2, stringReplaceAll);
+    try install_fn.method(vm, vm.string_proto, "match", 1, stringMatch);
+    try install_fn.method(vm, vm.string_proto, "matchAll", 1, stringMatchAll);
+    try install_fn.method(vm, vm.string_proto, "search", 1, stringSearch);
+    try install_fn.method(vm, vm.string_proto, "startsWith", 1, stringStartsWith);
+    try install_fn.method(vm, vm.string_proto, "endsWith", 1, stringEndsWith);
+    try install_fn.method(vm, vm.string_proto, "includes", 1, stringIncludes);
+    try install_fn.method(vm, vm.string_proto, "indexOf", 1, stringIndexOf);
+    try install_fn.method(vm, vm.string_proto, "toLowerCase", 0, stringToLowerCase);
+    try install_fn.method(vm, vm.string_proto, "toUpperCase", 0, stringToUpperCase);
+    try install_fn.method(vm, vm.string_proto, "charAt", 1, stringCharAt);
+    try install_fn.method(vm, vm.string_proto, "at", 1, stringAt);
+    try install_fn.method(vm, vm.string_proto, "padStart", 1, stringPadStart);
+    try install_fn.method(vm, vm.string_proto, "padEnd", 1, stringPadEnd);
+    try install_fn.method(vm, vm.string_proto, "repeat", 1, stringRepeat);
+
+    try install_fn.method(vm, vm.string_proto, "toString", 0, stringValueOf);
+    try install_fn.method(vm, vm.string_proto, "valueOf", 0, stringValueOf);
+    (try vm.string_proto.ensureRare(vm.heap.alloc())).primitive = .{ .string = try vm.heap.newString("") };
 
     // String constructor + statics
-    const string_ctor = try vm.heap.newNativeFn("String", stringCtor, null);
-    try addFnStaticVal(vm, string_ctor, "prototype", .{ .object = vm.string_proto });
-    try addFnStatic(vm, string_ctor, "fromCharCode", stringFromCharCode);
-    try vm.setGlobal("String", .{ .native_fn = string_ctor });
+    const string_ctor = try install_fn.constructor(vm, "String", 1, stringCtor, vm.string_proto);
+    try install_fn.method(vm, string_ctor.props.?, "fromCharCode", 1, stringFromCharCode);
 
-    // Number constructor + statics
-    const number_ctor = try vm.heap.newNativeFn("Number", numberCtor, null);
-    try addFnStatic(vm, number_ctor, "isNaN", numberIsNaN);
-    try addFnStatic(vm, number_ctor, "isFinite", numberIsFinite);
-    try addFnStatic(vm, number_ctor, "isInteger", numberIsInteger);
-    try addFnStatic(vm, number_ctor, "parseInt", globalParseInt);
-    try addFnStatic(vm, number_ctor, "parseFloat", globalParseFloat);
-    try addFnStaticVal(vm, number_ctor, "MAX_SAFE_INTEGER", .{ .number = 9007199254740991.0 });
-    try addFnStaticVal(vm, number_ctor, "MIN_SAFE_INTEGER", .{ .number = -9007199254740991.0 });
-    try addFnStaticVal(vm, number_ctor, "NaN", .{ .number = std.math.nan(f64) });
-    try addFnStaticVal(vm, number_ctor, "POSITIVE_INFINITY", .{ .number = std.math.inf(f64) });
-    try addFnStaticVal(vm, number_ctor, "NEGATIVE_INFINITY", .{ .number = -std.math.inf(f64) });
-    try vm.setGlobal("Number", .{ .native_fn = number_ctor });
-
-    // Math object
-    const math_obj = try vm.heap.newObject(vm.object_proto);
-    try math_obj.set(vm.heap.alloc(), "PI", .{ .number = std.math.pi });
-    try math_obj.set(vm.heap.alloc(), "E", .{ .number = std.math.e });
-    try math_obj.set(vm.heap.alloc(), "LN2", .{ .number = std.math.ln2 });
-    try math_obj.set(vm.heap.alloc(), "SQRT2", .{ .number = std.math.sqrt2 });
-    try addNative(vm, math_obj, "abs", mathAbs);
-    try addNative(vm, math_obj, "floor", mathFloor);
-    try addNative(vm, math_obj, "ceil", mathCeil);
-    try addNative(vm, math_obj, "round", mathRound);
-    try addNative(vm, math_obj, "trunc", mathTrunc);
-    try addNative(vm, math_obj, "min", mathMin);
-    try addNative(vm, math_obj, "max", mathMax);
-    try addNative(vm, math_obj, "pow", mathPow);
-    try addNative(vm, math_obj, "sqrt", mathSqrt);
-    try addNative(vm, math_obj, "sin", mathSin);
-    try addNative(vm, math_obj, "cos", mathCos);
-    try addNative(vm, math_obj, "tan", mathTan);
-    try addNative(vm, math_obj, "log", mathLog);
-    try addNative(vm, math_obj, "exp", mathExp);
-    try addNative(vm, math_obj, "sign", mathSign);
-    try vm.setGlobal("Math", .{ .object = math_obj });
+    try numbers.install(vm);
 
     // JSON object (strict RFC 8259)
     const json_obj = try vm.heap.newObject(vm.object_proto);
-    try addNative(vm, json_obj, "parse", json.parse);
-    try addNative(vm, json_obj, "stringify", json.stringify);
+    try install_fn.method(vm, json_obj, "parse", 2, json.parse);
+    try install_fn.method(vm, json_obj, "stringify", 3, json.stringify);
     try vm.setGlobal("JSON", .{ .object = json_obj });
 
     // Map
-    try addNative(vm, vm.map_proto, "get", mapGet);
-    try addNative(vm, vm.map_proto, "set", mapSet);
-    try addNative(vm, vm.map_proto, "has", mapHas);
-    try addNative(vm, vm.map_proto, "delete", mapDelete);
-    try addNative(vm, vm.map_proto, "clear", mapClear);
-    try addNative(vm, vm.map_proto, "forEach", mapForEach);
-    try addNative(vm, vm.map_proto, "keys", mapKeys);
-    try addNative(vm, vm.map_proto, "values", mapValues);
-    try addNative(vm, vm.map_proto, "entries", mapEntries);
-    const map_ctor = try vm.heap.newNativeFn("Map", mapCtor, null);
-    try addFnStaticVal(vm, map_ctor, "prototype", .{ .object = vm.map_proto });
-    try vm.setGlobal("Map", .{ .native_fn = map_ctor });
+    try install_fn.method(vm, vm.map_proto, "get", 1, mapGet);
+    try install_fn.method(vm, vm.map_proto, "set", 2, mapSet);
+    try install_fn.method(vm, vm.map_proto, "has", 1, mapHas);
+    try install_fn.method(vm, vm.map_proto, "delete", 1, mapDelete);
+    try install_fn.method(vm, vm.map_proto, "clear", 0, mapClear);
+    try install_fn.method(vm, vm.map_proto, "forEach", 1, mapForEach);
+    try install_fn.method(vm, vm.map_proto, "keys", 0, mapKeys);
+    try install_fn.method(vm, vm.map_proto, "values", 0, mapValues);
+    try install_fn.method(vm, vm.map_proto, "entries", 0, mapEntries);
+    try install_fn.species(vm, try install_fn.constructor(vm, "Map", 0, mapCtor, vm.map_proto));
 
     // Set
-    try addNative(vm, vm.set_proto, "add", setAdd);
-    try addNative(vm, vm.set_proto, "has", setHas);
-    try addNative(vm, vm.set_proto, "delete", setDelete);
-    try addNative(vm, vm.set_proto, "clear", setClear);
-    try addNative(vm, vm.set_proto, "forEach", setForEach);
-    try addNative(vm, vm.set_proto, "keys", setValues);
-    try addNative(vm, vm.set_proto, "values", setValues);
-    try addNative(vm, vm.set_proto, "entries", setEntries);
-    const set_ctor = try vm.heap.newNativeFn("Set", setCtor, null);
-    try addFnStaticVal(vm, set_ctor, "prototype", .{ .object = vm.set_proto });
-    try vm.setGlobal("Set", .{ .native_fn = set_ctor });
+    try install_fn.method(vm, vm.set_proto, "add", 1, setAdd);
+    try install_fn.method(vm, vm.set_proto, "has", 1, setHas);
+    try install_fn.method(vm, vm.set_proto, "delete", 1, setDelete);
+    try install_fn.method(vm, vm.set_proto, "clear", 0, setClear);
+    try install_fn.method(vm, vm.set_proto, "forEach", 1, setForEach);
+    try install_fn.method(vm, vm.set_proto, "keys", 0, setValues);
+    try install_fn.method(vm, vm.set_proto, "values", 0, setValues);
+    try install_fn.method(vm, vm.set_proto, "entries", 0, setEntries);
+    try install_fn.species(vm, try install_fn.constructor(vm, "Set", 0, setCtor, vm.set_proto));
 
     // Promise
-    try addNative(vm, vm.promise_proto, "then", promiseThen);
-    try addNative(vm, vm.promise_proto, "catch", promiseCatch);
-    try addNative(vm, vm.promise_proto, "finally", promiseFinally);
-    const promise_ctor = try vm.heap.newNativeFn("Promise", promiseCtor, null);
-    try addFnStaticVal(vm, promise_ctor, "prototype", .{ .object = vm.promise_proto });
-    try addFnStatic(vm, promise_ctor, "resolve", promiseResolve);
-    try addFnStatic(vm, promise_ctor, "reject", promiseReject);
-    try addFnStatic(vm, promise_ctor, "all", promiseAll);
-    try addFnStatic(vm, promise_ctor, "allSettled", promiseAllSettled);
-    try addFnStatic(vm, promise_ctor, "race", promiseRace);
-    try addFnStatic(vm, promise_ctor, "any", promiseAny);
-    try vm.setGlobal("Promise", .{ .native_fn = promise_ctor });
+    try install_fn.method(vm, vm.promise_proto, "then", 2, promiseThen);
+    try install_fn.method(vm, vm.promise_proto, "catch", 1, promiseCatch);
+    try install_fn.method(vm, vm.promise_proto, "finally", 1, promiseFinally);
+    const promise_ctor = try install_fn.constructor(vm, "Promise", 1, promiseCtor, vm.promise_proto);
+    try install_fn.species(vm, promise_ctor);
+    try install_fn.method(vm, promise_ctor.props.?, "resolve", 1, promiseResolve);
+    try install_fn.method(vm, promise_ctor.props.?, "reject", 1, promiseReject);
+    try install_fn.method(vm, promise_ctor.props.?, "all", 1, promiseAll);
+    try install_fn.method(vm, promise_ctor.props.?, "allSettled", 1, promiseAllSettled);
+    try install_fn.method(vm, promise_ctor.props.?, "race", 1, promiseRace);
+    try install_fn.method(vm, promise_ctor.props.?, "any", 1, promiseAny);
 
     // RegExp
-    try addNative(vm, vm.regexp_proto, "test", regExpTest);
-    try addNative(vm, vm.regexp_proto, "exec", regExpExec);
-    try addNative(vm, vm.regexp_proto, "toString", regExpToString);
-    const regexp_ctor = try vm.heap.newNativeFn("RegExp", regExpCtor, null);
-    try addFnStaticVal(vm, regexp_ctor, "prototype", .{ .object = vm.regexp_proto });
-    try vm.setGlobal("RegExp", .{ .native_fn = regexp_ctor });
+    try install_fn.method(vm, vm.regexp_proto, "test", 1, regExpTest);
+    try install_fn.method(vm, vm.regexp_proto, "exec", 1, regExpExec);
+    try install_fn.method(vm, vm.regexp_proto, "toString", 0, regExpToString);
+    try install_fn.species(vm, try install_fn.constructor(vm, "RegExp", 2, regExpCtor, vm.regexp_proto));
 
     // URLSearchParams
-    try addNative(vm, vm.url_search_params_proto, "get", uspGet);
-    try addNative(vm, vm.url_search_params_proto, "getAll", uspGetAll);
-    try addNative(vm, vm.url_search_params_proto, "has", uspHas);
-    try addNative(vm, vm.url_search_params_proto, "set", uspSet);
-    try addNative(vm, vm.url_search_params_proto, "append", uspAppend);
-    try addNative(vm, vm.url_search_params_proto, "delete", uspDelete);
-    try addNative(vm, vm.url_search_params_proto, "sort", uspSort);
-    try addNative(vm, vm.url_search_params_proto, "keys", uspKeys);
-    try addNative(vm, vm.url_search_params_proto, "values", uspValues);
-    try addNative(vm, vm.url_search_params_proto, "entries", uspEntries);
-    try addNative(vm, vm.url_search_params_proto, "forEach", uspForEach);
-    try addNative(vm, vm.url_search_params_proto, "toString", uspToString);
-    const usp_ctor = try vm.heap.newNativeFn("URLSearchParams", uspCtor, null);
-    try addFnStaticVal(vm, usp_ctor, "prototype", .{ .object = vm.url_search_params_proto });
-    try vm.setGlobal("URLSearchParams", .{ .native_fn = usp_ctor });
+    try install_fn.method(vm, vm.url_search_params_proto, "get", 1, uspGet);
+    try install_fn.method(vm, vm.url_search_params_proto, "getAll", 1, uspGetAll);
+    try install_fn.method(vm, vm.url_search_params_proto, "has", 1, uspHas);
+    try install_fn.method(vm, vm.url_search_params_proto, "set", 2, uspSet);
+    try install_fn.method(vm, vm.url_search_params_proto, "append", 2, uspAppend);
+    try install_fn.method(vm, vm.url_search_params_proto, "delete", 1, uspDelete);
+    try install_fn.method(vm, vm.url_search_params_proto, "sort", 1, uspSort);
+    try install_fn.method(vm, vm.url_search_params_proto, "keys", 0, uspKeys);
+    try install_fn.method(vm, vm.url_search_params_proto, "values", 0, uspValues);
+    try install_fn.method(vm, vm.url_search_params_proto, "entries", 0, uspEntries);
+    try install_fn.method(vm, vm.url_search_params_proto, "forEach", 1, uspForEach);
+    try install_fn.method(vm, vm.url_search_params_proto, "toString", 0, uspToString);
+    _ = try install_fn.constructor(vm, "URLSearchParams", 0, uspCtor, vm.url_search_params_proto);
 
     // URL
-    try addNative(vm, vm.url_proto, "toString", urlToString);
-    try addNative(vm, vm.url_proto, "toJSON", urlToString);
-    const url_ctor = try vm.heap.newNativeFn("URL", urlCtor, null);
-    try addFnStaticVal(vm, url_ctor, "prototype", .{ .object = vm.url_proto });
-    try vm.setGlobal("URL", .{ .native_fn = url_ctor });
+    try install_fn.method(vm, vm.url_proto, "toString", 0, urlToString);
+    try install_fn.method(vm, vm.url_proto, "toJSON", 0, urlToString);
+    _ = try install_fn.constructor(vm, "URL", 1, urlCtor, vm.url_proto);
 
     // Date (deterministic virtual-clock hook)
     const date_obj = try vm.heap.newObject(vm.object_proto);
-    try addNative(vm, date_obj, "now", dateNow);
+    try install_fn.method(vm, date_obj, "now", 0, dateNow);
     try vm.setGlobal("Date", .{ .object = date_obj });
 
     // Error constructors (with prototype chain for instanceof)
-    try addNative(vm, vm.error_proto, "toString", errorToString);
-    const error_ctor = try vm.heap.newNativeFn("Error", errorCtor, null);
-    try addFnStaticVal(vm, error_ctor, "prototype", .{ .object = vm.error_proto });
-    try vm.setGlobal("Error", .{ .native_fn = error_ctor });
+    try install_fn.method(vm, vm.error_proto, "toString", 0, errorToString);
+    _ = try install_fn.constructor(vm, "Error", 1, errorCtor, vm.error_proto);
 
-    const type_error_ctor = try vm.heap.newNativeFn("TypeError", typeErrorCtor, null);
-    try addFnStaticVal(vm, type_error_ctor, "prototype", .{ .object = vm.type_error_proto });
-    try vm.setGlobal("TypeError", .{ .native_fn = type_error_ctor });
+    _ = try install_fn.constructor(vm, "TypeError", 1, typeErrorCtor, vm.type_error_proto);
 
-    const range_error_ctor = try vm.heap.newNativeFn("RangeError", rangeErrorCtor, null);
-    try addFnStaticVal(vm, range_error_ctor, "prototype", .{ .object = vm.range_error_proto });
-    try vm.setGlobal("RangeError", .{ .native_fn = range_error_ctor });
+    _ = try install_fn.constructor(vm, "RangeError", 1, rangeErrorCtor, vm.range_error_proto);
 
-    const ref_error_ctor = try vm.heap.newNativeFn("ReferenceError", referenceErrorCtor, null);
-    try addFnStaticVal(vm, ref_error_ctor, "prototype", .{ .object = vm.reference_error_proto });
-    try vm.setGlobal("ReferenceError", .{ .native_fn = ref_error_ctor });
+    _ = try install_fn.constructor(vm, "ReferenceError", 1, referenceErrorCtor, vm.reference_error_proto);
 
-    const syntax_error_ctor = try vm.heap.newNativeFn("SyntaxError", syntaxErrorCtor, null);
-    try addFnStaticVal(vm, syntax_error_ctor, "prototype", .{ .object = vm.syntax_error_proto });
-    try vm.setGlobal("SyntaxError", .{ .native_fn = syntax_error_ctor });
+    _ = try install_fn.constructor(vm, "SyntaxError", 1, syntaxErrorCtor, vm.syntax_error_proto);
 
-    const agg_error_ctor = try vm.heap.newNativeFn("AggregateError", aggregateErrorCtor, null);
-    try addFnStaticVal(vm, agg_error_ctor, "prototype", .{ .object = vm.aggregate_error_proto });
-    try vm.setGlobal("AggregateError", .{ .native_fn = agg_error_ctor });
+    _ = try install_fn.constructor(vm, "EvalError", 1, evalErrorCtor, vm.eval_error_proto);
+    _ = try install_fn.constructor(vm, "URIError", 1, uriErrorCtor, vm.uri_error_proto);
+    _ = try install_fn.constructor(vm, "AggregateError", 2, aggregateErrorCtor, vm.aggregate_error_proto);
+
+    const error_classes = [_]struct { []const u8, *value.JsObject }{
+        .{ "Error", vm.error_proto },
+        .{ "TypeError", vm.type_error_proto },
+        .{ "RangeError", vm.range_error_proto },
+        .{ "ReferenceError", vm.reference_error_proto },
+        .{ "SyntaxError", vm.syntax_error_proto },
+        .{ "EvalError", vm.eval_error_proto },
+        .{ "URIError", vm.uri_error_proto },
+        .{ "AggregateError", vm.aggregate_error_proto },
+    };
+    const error_ctor = vm.getGlobal("Error").?.native_fn;
+    for (error_classes) |class| {
+        const name, const proto = class;
+        try proto.defineHidden(vm.heap.alloc(), "name", .{ .string = try vm.heap.newString(name) });
+        try proto.defineHidden(vm.heap.alloc(), "message", .{ .string = try vm.heap.newString("") });
+        // The specific constructors inherit from `Error`.
+        const ctor = vm.getGlobal(name).?.native_fn;
+        if (ctor != error_ctor) ctor.props.?.proto = error_ctor.props;
+    }
 
     // console
     const console_obj = try vm.heap.newObject(vm.object_proto);
-    try addNative(vm, console_obj, "log", consoleLog);
-    try addNative(vm, console_obj, "info", consoleLog);
-    try addNative(vm, console_obj, "warn", consoleLog);
-    try addNative(vm, console_obj, "error", consoleLog);
+    try install_fn.method(vm, console_obj, "log", 0, consoleLog);
+    try install_fn.method(vm, console_obj, "info", 0, consoleLog);
+    try install_fn.method(vm, console_obj, "warn", 0, consoleLog);
+    try install_fn.method(vm, console_obj, "error", 0, consoleLog);
     try vm.setGlobal("console", .{ .object = console_obj });
 
     // Symbol.prototype & Symbol constructor
-    try addNative(vm, vm.symbol_proto, "toString", symbolToString);
-    try addNative(vm, vm.symbol_proto, "valueOf", symbolValueOf);
-    const symbol_ctor = try vm.heap.newNativeFn("Symbol", symbolCtor, null);
-    try addFnStaticVal(vm, symbol_ctor, "prototype", .{ .object = vm.symbol_proto });
-    try addFnStatic(vm, symbol_ctor, "for", symbolFor);
-    try addFnStatic(vm, symbol_ctor, "keyFor", symbolKeyFor);
-    try addFnStaticVal(vm, symbol_ctor, "iterator", .{ .symbol = vm.sym_iterator });
-    try addFnStaticVal(vm, symbol_ctor, "asyncIterator", .{ .symbol = vm.sym_async_iterator });
-    try addFnStaticVal(vm, symbol_ctor, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
-    try addFnStaticVal(vm, symbol_ctor, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
-    try vm.setGlobal("Symbol", .{ .native_fn = symbol_ctor });
+    try install_fn.method(vm, vm.symbol_proto, "toString", 0, symbolToString);
+    try install_fn.method(vm, vm.symbol_proto, "valueOf", 0, symbolValueOf);
+    const symbol_ctor = try install_fn.constructor(vm, "Symbol", 0, symbolCtor, vm.symbol_proto);
+    try install_fn.method(vm, symbol_ctor.props.?, "for", 1, symbolFor);
+    try install_fn.method(vm, symbol_ctor.props.?, "keyFor", 1, symbolKeyFor);
+    try install_fn.constant(vm, symbol_ctor.props.?, "iterator", .{ .symbol = vm.sym_iterator });
+    try install_fn.constant(vm, symbol_ctor.props.?, "asyncIterator", .{ .symbol = vm.sym_async_iterator });
+    try install_fn.constant(vm, symbol_ctor.props.?, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
+    try install_fn.constant(vm, symbol_ctor.props.?, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
+    try install_fn.constant(vm, symbol_ctor.props.?, "hasInstance", .{ .symbol = vm.sym_has_instance });
+    const has_instance = try vm.heap.newBuiltin("[Symbol.hasInstance]", functionHasInstance, null, 1);
+    _ = try vm.function_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_has_instance, .constant(.{ .native_fn = has_instance }));
+    try install_fn.constant(vm, symbol_ctor.props.?, "species", .{ .symbol = vm.sym_species });
+    try install_fn.constant(vm, symbol_ctor.props.?, "isConcatSpreadable", .{ .symbol = vm.sym_is_concat_spreadable });
 
     // Default [Symbol.iterator] methods on built-in iterables
-    const iter_nf = try vm.heap.newNativeFn("[Symbol.iterator]", defaultSymbolIterator, null);
-    try vm.array_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
-    try vm.string_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
-    try vm.map_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
-    try vm.set_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
-    try vm.url_search_params_proto.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = iter_nf });
+    const iter_nf = try vm.heap.newBuiltin("[Symbol.iterator]", defaultSymbolIterator, null, 0);
+    _ = try vm.string_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
+    _ = try vm.map_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
+    _ = try vm.set_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
+    _ = try vm.url_search_params_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
 
     // Binary data & text coding (ArrayBuffer, DataView, TypedArrays, TextEncoder/TextDecoder)
     try binary.install(vm);
+    try typed_arrays.install(vm);
+    try vm.installArrayIterator();
     try es6_builtins.install(vm, object_ctor);
     try es2024_builtins.install(vm);
 }
@@ -322,15 +261,17 @@ fn globalParseInt(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Va
     const vm = vmFromOpaque(vm_ptr);
     if (args.len == 0) return .{ .number = std.math.nan(f64) };
     const s = try vm.valueToString(args[0]);
-    const trimmed = std.mem.trimStart(u8, s.bytes, " \t\n\r\x0c\x0b");
+    const trimmed = bigint.trimWhitespace(s.bytes);
     if (trimmed.len == 0) return .{ .number = std.math.nan(f64) };
 
     var radix: u8 = 10;
-    if (args.len >= 2 and !args[1].isNullish()) {
-        const r = args[1].toInt32();
+    var radix_is_default = true;
+    if (args.len >= 2) {
+        const r = (Value{ .number = try vm.toNumber(args[1]) }).toInt32();
         if (r != 0) {
             if (r < 2 or r > 36) return .{ .number = std.math.nan(f64) };
             radix = @intCast(r);
+            radix_is_default = false;
         }
     }
 
@@ -343,37 +284,26 @@ fn globalParseInt(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Va
         slice = slice[1..];
     }
 
-    if ((args.len < 2 or args[1].isNullish() or args[1].toInt32() == 0 or radix == 16) and
+    if ((radix_is_default or radix == 16) and
         slice.len >= 2 and slice[0] == '0' and (slice[1] == 'x' or slice[1] == 'X'))
     {
         radix = 16;
         slice = slice[2..];
     }
 
-    var acc: f64 = 0.0;
     var digits: usize = 0;
-    for (slice) |ch| {
-        const d: u8 = if (ch >= '0' and ch <= '9')
-            ch - '0'
-        else if (ch >= 'a' and ch <= 'z')
-            ch - 'a' + 10
-        else if (ch >= 'A' and ch <= 'Z')
-            ch - 'A' + 10
-        else
-            break;
-        if (d >= radix) break;
-        acc = acc * @as(f64, @floatFromInt(radix)) + @as(f64, @floatFromInt(d));
-        digits += 1;
-    }
+    while (digits < slice.len) : (digits += 1) _ = std.fmt.charToDigit(slice[digits], radix) catch break;
     if (digits == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = if (neg) -acc else acc };
+    // Decimal digits are read exactly, not accumulated.
+    const n = if (radix == 10) numbers.parse(slice[0..digits]) else numbers.parseDigits(slice[0..digits], radix).?;
+    return .{ .number = if (neg) -n else n };
 }
 
 fn globalParseFloat(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (args.len == 0) return .{ .number = std.math.nan(f64) };
     const s = try vm.valueToString(args[0]);
-    const trimmed = std.mem.trimStart(u8, s.bytes, " \t\n\r\x0c\x0b");
+    const trimmed = bigint.trimWhitespace(s.bytes);
     if (trimmed.len == 0) return .{ .number = std.math.nan(f64) };
 
     var end: usize = 0;
@@ -383,6 +313,14 @@ fn globalParseFloat(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const 
     if (end < trimmed.len and trimmed[end] == '.') {
         end += 1;
         while (end < trimmed.len and trimmed[end] >= '0' and trimmed[end] <= '9') : (end += 1) has_digit = true;
+    }
+    if (std.mem.startsWith(u8, std.mem.trimStart(u8, trimmed[0..@min(trimmed.len, 1)], "+-"), "I") or
+        (trimmed.len > 1 and trimmed[1] == 'I'))
+    {
+        const unsigned = std.mem.trimStart(u8, trimmed, "+-");
+        if (std.mem.startsWith(u8, unsigned, "Infinity") and trimmed.len - unsigned.len <= 1) {
+            return .{ .number = if (trimmed[0] == '-') -std.math.inf(f64) else std.math.inf(f64) };
+        }
     }
     if (!has_digit) return .{ .number = std.math.nan(f64) };
     if (end < trimmed.len and (trimmed[end] == 'e' or trimmed[end] == 'E')) {
@@ -397,20 +335,14 @@ fn globalParseFloat(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const 
     return .{ .number = parsed };
 }
 
-fn globalIsNaN(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn globalIsNaN(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .{ .bool_val = true };
-    return .{ .bool_val = std.math.isNan(args[0].toNumber()) };
+    return .{ .bool_val = std.math.isNan(try vmFromOpaque(vm_ptr).toNumber(args[0])) };
 }
 
-fn globalIsFinite(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn globalIsFinite(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .{ .bool_val = false };
-    const n = args[0].toNumber();
-    return .{ .bool_val = !std.math.isNan(n) and !std.math.isInf(n) };
-}
-
-fn globalBoolean(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .bool_val = false };
-    return .{ .bool_val = args[0].isTruthy() };
+    return .{ .bool_val = std.math.isFinite(try vmFromOpaque(vm_ptr).toNumber(args[0])) };
 }
 
 // ---------------------------------------------------------------------------
@@ -419,47 +351,76 @@ fn globalBoolean(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) a
 
 fn objectCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (args.len > 0 and args[0] == .object) return args[0];
-    if (args.len > 0 and args[0] == .bigint) return try es2024_builtins.boxBigInt(vm, args[0].bigint);
+    if (args.len > 0 and !args[0].isNullish()) return try vm.toObject(args[0]);
     return .{ .object = try vm.heap.newObject(vm.object_proto) };
+}
+
+fn hasOwn(vm: *Vm, target: Value, key: Value) vm_mod.Error!bool {
+    if (key == .symbol) {
+        return if (objects.props(target)) |pr| pr.getOwnSymbolProp(key.symbol) != null else false;
+    }
+    return try objects.ownProperty(vm, target, (try vm.valueToString(key)).bytes) != null;
+}
+
+fn requireObjectCoercible(vm: *Vm, val: Value) vm_mod.Error!void {
+    if (val.isNullish()) return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
 }
 
 fn objectHasOwnProperty(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0) return .{ .bool_val = false };
-    const key = try vm.valueToString(args[0]);
-    if (this_val == .object) {
-        return .{ .bool_val = this_val.object.getOwn(key.bytes) != null };
-    }
-    return .{ .bool_val = false };
+    try requireObjectCoercible(vm, this_val);
+    return .{ .bool_val = try hasOwn(vm, this_val, if (args.len > 0) args[0] else .undefined) };
 }
 
 fn objectHasOwn(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0 or args[0].isNullish()) {
-        return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
+    const target = if (args.len > 0) args[0] else .undefined;
+    try requireObjectCoercible(vm, target);
+    return .{ .bool_val = try hasOwn(vm, target, if (args.len > 1) args[1] else .undefined) };
+}
+
+fn objectPropertyIsEnumerable(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    try requireObjectCoercible(vm, this_val);
+    const key = if (args.len > 0) args[0] else .undefined;
+    if (key == .symbol) {
+        const pr = objects.props(this_val) orelse return .{ .bool_val = false };
+        const p = pr.getOwnSymbolProp(key.symbol) orelse return .{ .bool_val = false };
+        return .{ .bool_val = p.enumerable };
     }
-    const key = if (args.len > 1) (try vm.valueToString(args[1])).bytes else "undefined";
-    const found = switch (args[0]) {
-        .object => |o| o.getOwn(key) != null,
-        .array => |a| blk: {
-            if (std.mem.eql(u8, key, "length")) break :blk true;
-            if (std.fmt.parseInt(usize, key, 10)) |idx| {
-                break :blk idx < a.items.items.len;
-            } else |_| {}
-            if (a.props) |pr| break :blk pr.getOwn(key) != null;
-            break :blk false;
-        },
-        .string => |s| blk: {
-            if (std.mem.eql(u8, key, "length")) break :blk true;
-            if (std.fmt.parseInt(usize, key, 10)) |idx| {
-                break :blk idx < s.bytes.len;
-            } else |_| {}
-            break :blk false;
-        },
-        else => false,
-    };
-    return .{ .bool_val = found };
+    const p = try objects.ownProperty(vm, this_val, (try vm.valueToString(key)).bytes) orelse return .{ .bool_val = false };
+    return .{ .bool_val = p.enumerable };
+}
+
+fn objectIsPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (args.len == 0 or !args[0].isObjectLike()) return .{ .bool_val = false };
+    try requireObjectCoercible(vm, this_val);
+    const target = objects.props(this_val) orelse return .{ .bool_val = false };
+    var cur = objects.protoOf(vm, args[0]);
+    while (cur) |p| : (cur = p.proto) {
+        if (p == target) return .{ .bool_val = true };
+    }
+    return .{ .bool_val = false };
+}
+
+fn objectValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    return try vmFromOpaque(vm_ptr).toObject(this_val);
+}
+
+fn objectToLocaleString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const to_string = try vm.getNamed(this_val, "toString");
+    return try vm.callValue(to_string, this_val, &.{});
+}
+
+fn objectIs(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const a = if (args.len > 0) args[0] else .undefined;
+    const b = if (args.len > 1) args[1] else .undefined;
+    if (a == .number and b == .number and a.number == 0 and b.number == 0) {
+        return .{ .bool_val = std.math.signbit(a.number) == std.math.signbit(b.number) };
+    }
+    return .{ .bool_val = a.sameValueZero(b) };
 }
 
 fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -491,9 +452,7 @@ fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
         .err => "Error",
         .url => "URL",
         .url_search_params => "URLSearchParams",
-        .array_buffer => "ArrayBuffer",
-        .data_view => "DataView",
-        .typed_array => |ta| ta.kind.tagName(),
+        .array_buffer, .data_view, .typed_array => "Object",
         .text_encoder => "TextEncoder",
         .text_decoder => "TextDecoder",
         .weak_map => "WeakMap",
@@ -502,7 +461,12 @@ fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
         .generator => "Generator",
         .async_generator => "AsyncGenerator",
         .bigint => "BigInt",
-        .object => "Object",
+        .object => |o| if (o.primitive()) |p| switch (p) {
+            .bool_val => "Boolean",
+            .number => "Number",
+            .string => "String",
+            else => "Object",
+        } else if (o.is_arguments) "Arguments" else "Object",
     };
     const formatted = try std.fmt.allocPrint(vm.backing, "[object {s}]", .{default_tag});
     defer vm.backing.free(formatted);
@@ -511,59 +475,21 @@ fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
 
 fn objectGetOwnPropertySymbols(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
+    const target = if (args.len > 0) args[0] else .undefined;
+    try requireObjectCoercible(vm, target);
     const out = try vm.heap.newArray();
-    if (args.len == 0) return .{ .array = out };
-    switch (args[0]) {
-        .object => |o| {
-            for (o.symbol_props.items) |p| {
-                try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
-            }
-        },
-        .function => |f| {
-            if (f.props) |o| {
-                for (o.symbol_props.items) |p| {
-                    try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
-                }
-            }
-        },
-        .native_fn => |nf| {
-            if (nf.props) |o| {
-                for (o.symbol_props.items) |p| {
-                    try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
-                }
-            }
-        },
-        else => {},
+    if (objects.props(target)) |pr| {
+        for (pr.symbol_props.items) |p| try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
     }
     return .{ .array = out };
 }
 
 fn objectKeys(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
+    const target = if (args.len > 0) args[0] else .undefined;
+    try requireObjectCoercible(vm, target);
     const out = try vm.heap.newArray();
-    if (args.len == 0) return .{ .array = out };
-    switch (args[0]) {
-        .object => |o| {
-            for (o.props.items) |p| {
-                if (!p.enumerable) continue;
-                try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(p.key) });
-            }
-        },
-        .array => |a| {
-            for (0..a.items.items.len) |i| {
-                const s = try std.fmt.allocPrint(vm.backing, "{d}", .{i});
-                defer vm.backing.free(s);
-                try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s) });
-            }
-        },
-        .proxy => {
-            const keys = try vm.ownKeys(args[0]);
-            for (keys.items.items) |k| {
-                if (k == .string) try out.items.append(vm.heap.alloc(), k);
-            }
-        },
-        else => {},
-    }
+    try objects.enumerableKeys(vm, target, out);
     return .{ .array = out };
 }
 
@@ -573,10 +499,11 @@ fn objectValues(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     if (args.len == 0) return .{ .array = out };
     switch (args[0]) {
         .object => |o| {
-            for (o.props.items) |p| {
-                if (!p.enumerable) continue;
-                const v = if (p.getter) |g| try vm.callValue(g, args[0], &.{}) else p.val;
-                try out.items.append(vm.heap.alloc(), v);
+            var props = try vm_mod.OwnProps.init(vm, o);
+            defer props.deinit();
+            while (props.next()) |p| {
+                if (p.sym != null) break;
+                try out.items.append(vm.heap.alloc(), try props.read(p));
             }
         },
         .array => |a| {
@@ -604,9 +531,11 @@ fn objectEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     if (args.len == 0) return .{ .array = out };
     switch (args[0]) {
         .object => |o| {
-            for (o.props.items) |p| {
-                if (!p.enumerable) continue;
-                const v = if (p.getter) |g| try vm.callValue(g, args[0], &.{}) else p.val;
+            var props = try vm_mod.OwnProps.init(vm, o);
+            defer props.deinit();
+            while (props.next()) |p| {
+                if (p.sym != null) break;
+                const v = try props.read(p);
                 const pair = try vm.heap.newArray();
                 try pair.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(p.key) });
                 try pair.items.append(vm.heap.alloc(), v);
@@ -648,24 +577,14 @@ fn objectFromEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
     const obj = try vm.heap.newObject(vm.object_proto);
     switch (args[0]) {
         .array => |arr| {
-            for (arr.items.items) |entry| {
-                if (entry == .array) {
-                    const k_val = if (entry.array.items.items.len > 0) entry.array.items.items[0] else .undefined;
-                    const v_val = if (entry.array.items.items.len > 1) entry.array.items.items[1] else .undefined;
-                    const ks = try vm.valueToString(k_val);
-                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
-                } else if (entry == .object) {
-                    const k_val = entry.object.get("0") orelse .undefined;
-                    const v_val = entry.object.get("1") orelse .undefined;
-                    const ks = try vm.valueToString(k_val);
-                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
-                } else {
-                    return vm.throwJsError("TypeError", "Iterator value is not an entry object");
-                }
-            }
+            // Converting a key can call script that changes `arr`.
+            var i: usize = 0;
+            while (arr.at(i)) |entry| : (i += 1) try setFromEntry(vm, obj, entry);
         },
         .map => |m| {
-            for (m.entries.items) |e| {
+            var i: usize = 0;
+            while (i < m.entries.items.len) : (i += 1) {
+                const e = m.entries.items[i];
                 const ks = try vm.valueToString(e.key);
                 try obj.set(vm.heap.alloc(), ks.bytes, e.val);
             }
@@ -677,24 +596,20 @@ fn objectFromEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
         },
         else => {
             const collected = try vm.collectIterable(args[0]);
-            for (collected.items.items) |entry| {
-                if (entry == .array) {
-                    const k_val = if (entry.array.items.items.len > 0) entry.array.items.items[0] else .undefined;
-                    const v_val = if (entry.array.items.items.len > 1) entry.array.items.items[1] else .undefined;
-                    const ks = try vm.valueToString(k_val);
-                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
-                } else if (entry == .object) {
-                    const k_val = entry.object.get("0") orelse .undefined;
-                    const v_val = entry.object.get("1") orelse .undefined;
-                    const ks = try vm.valueToString(k_val);
-                    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
-                } else {
-                    return vm.throwJsError("TypeError", "Iterator value is not an entry object");
-                }
-            }
+            for (collected.items.items) |entry| try setFromEntry(vm, obj, entry);
         },
     }
     return .{ .object = obj };
+}
+
+fn setFromEntry(vm: *Vm, obj: *value.JsObject, entry: Value) vm_mod.Error!void {
+    const k_val: Value, const v_val: Value = switch (entry) {
+        .array => |a| .{ a.at(0) orelse .undefined, a.at(1) orelse .undefined },
+        .object => |o| .{ o.get("0") orelse .undefined, o.get("1") orelse .undefined },
+        else => return vm.throwJsError("TypeError", "Iterator value is not an entry object"),
+    };
+    const ks = try vm.valueToString(k_val);
+    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
 }
 
 fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -705,16 +620,7 @@ fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     const target = args[0].object;
     for (args[1..]) |src| {
         if (src == .object) {
-            for (src.object.props.items) |p| {
-                if (!p.enumerable) continue;
-                const v = if (p.getter) |g| try vm.callValue(g, src, &.{}) else p.val;
-                try target.set(vm.heap.alloc(), p.key, v);
-            }
-            for (src.object.symbol_props.items) |sp| {
-                if (!sp.enumerable) continue;
-                const v = if (sp.getter) |g| try vm.callValue(g, src, &.{}) else sp.val;
-                try target.setSymbol(vm.heap.alloc(), sp.sym, v);
-            }
+            try vm.copyOwnProps(target, src.object);
         }
     }
     return .{ .object = target };
@@ -722,12 +628,11 @@ fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
 
 fn objectCreate(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const proto: ?*value.JsObject = if (args.len > 0 and args[0] == .object)
-        args[0].object
-    else if (args.len > 0 and args[0] == .null_val)
+    const proto_arg = if (args.len > 0) args[0] else .undefined;
+    const proto: ?*value.JsObject = if (proto_arg == .null_val)
         null
     else
-        return vm.throwJsError("TypeError", "Object.create prototype must be an object or null");
+        try objects.ensureProps(vm, proto_arg) orelse return vm.throwJsError("TypeError", "Object.create prototype must be an object or null");
     const obj = try vm.heap.newObject(proto);
     const res = Value{ .object = obj };
     if (args.len > 1 and args[1] != .undefined) {
@@ -740,455 +645,10 @@ fn objectCreate(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
 // Array
 // ---------------------------------------------------------------------------
 
-fn arrayCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try vm.heap.newArray();
-    if (args.len == 1 and args[0] == .number) {
-        const n = args[0].number;
-        if (n < 0 or @trunc(n) != n or std.math.isNan(n) or std.math.isInf(n)) {
-            return vm.throwJsError("RangeError", "Invalid array length");
-        }
-        const len: usize = @intFromFloat(n);
-        if (len > vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
-        for (0..len) |_| try arr.items.append(vm.heap.alloc(), .undefined);
-        return .{ .array = arr };
-    }
-    for (args) |a| try arr.items.append(vm.heap.alloc(), a);
-    return .{ .array = arr };
-}
-
-fn arrayIsArray(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    return .{ .bool_val = args.len > 0 and args[0] == .array };
-}
-
-fn arrayFrom(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0) return .{ .array = try vm.heap.newArray() };
-    const out = vm.collectIterable(args[0]) catch |err| switch (err) {
-        error.JsException => blk: {
-            // Check array-like object ({ length: N, ... })
-            if (args[0] == .object) {
-                if (args[0].object.get("length")) |len_v| {
-                    vm.thrown = null;
-                    const arr = try vm.heap.newArray();
-                    const n_f = len_v.toNumber();
-                    if (!std.math.isNan(n_f) and n_f > 0) {
-                        const n: usize = @intFromFloat(@min(n_f, @as(f64, @floatFromInt(vm.limits.max_collection_entries))));
-                        for (0..n) |i| {
-                            var buf: [32]u8 = undefined;
-                            const k = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
-                            try arr.items.append(vm.heap.alloc(), args[0].object.get(k) orelse .undefined);
-                        }
-                    }
-                    break :blk arr;
-                }
-            }
-            vm.thrown = null;
-            break :blk try vm.heap.newArray();
-        },
-        else => return err,
-    };
-    if (args.len >= 2 and (args[1] == .function or args[1] == .native_fn)) {
-        for (out.items.items, 0..) |*it, i| {
-            it.* = try vm.callValue(args[1], .undefined, &.{ it.*, .{ .number = @floatFromInt(i) } });
-        }
-    }
-    return .{ .array = out };
-}
-
-fn arrayOf(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const out = try vm.heap.newArray();
-    for (args) |a| try out.items.append(vm.heap.alloc(), a);
-    return .{ .array = out };
-}
-
-fn requireArray(vm: *Vm, this_val: Value) vm_mod.Error!*value.JsArray {
-    if (this_val != .array) return vm.throwJsError("TypeError", "Expected Array receiver");
-    return this_val.array;
-}
-
-fn normalizeIndex(val: Value, len: usize) usize {
-    const n = val.toNumber();
-    if (std.math.isNan(n)) return 0;
-    if (n < 0) {
-        const offset: f64 = @as(f64, @floatFromInt(len)) + @trunc(n);
-        if (offset <= 0) return 0;
-        return @intFromFloat(offset);
-    }
-    const clamped: usize = if (n >= @as(f64, @floatFromInt(len))) len else @intFromFloat(@trunc(n));
-    return clamped;
-}
-
-fn resolveAtIndex(val: Value, len: usize) ?usize {
-    const n = val.toNumber();
-    if (std.math.isNan(n)) return if (len > 0) 0 else null;
-    if (std.math.isInf(n)) return null;
-    const tr = @trunc(n);
-    const k = if (tr >= 0) tr else @as(f64, @floatFromInt(len)) + tr;
-    if (k < 0 or k >= @as(f64, @floatFromInt(len))) return null;
-    return @intFromFloat(k);
-}
-
-fn arrayAt(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    const idx_val = if (args.len > 0) args[0] else Value{ .number = 0.0 };
-    const idx = resolveAtIndex(idx_val, arr.items.items.len) orelse return .undefined;
-    return arr.items.items[idx];
-}
-
-fn arrayMap(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.map requires a callback");
-    const cb = args[0];
-    const out = try vm.heap.newArray();
-    const len = arr.items.items.len;
-    for (0..len) |i| {
-        const res = try vm.callValue(cb, .undefined, &.{
-            arr.items.items[i],
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        try out.items.append(vm.heap.alloc(), res);
-    }
-    return .{ .array = out };
-}
-
-fn arrayFilter(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.filter requires a callback");
-    const cb = args[0];
-    const out = try vm.heap.newArray();
-    const len = arr.items.items.len;
-    for (0..len) |i| {
-        const item = arr.items.items[i];
-        const keep = try vm.callValue(cb, .undefined, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (keep.isTruthy()) try out.items.append(vm.heap.alloc(), item);
-    }
-    return .{ .array = out };
-}
-
-fn arrayReduce(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.reduce requires a callback");
-    const cb = args[0];
-    const items = arr.items.items;
-    var acc: Value = undefined;
-    var start: usize = 0;
-    if (args.len >= 2) {
-        acc = args[1];
-    } else {
-        if (items.len == 0) return vm.throwJsError("TypeError", "Reduce of empty array with no initial value");
-        acc = items[0];
-        start = 1;
-    }
-    var i = start;
-    while (i < items.len) : (i += 1) {
-        acc = try vm.callValue(cb, .undefined, &.{
-            acc,
-            items[i],
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-    }
-    return acc;
-}
-
-fn arrayReduceRight(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.reduceRight requires a callback");
-    const cb = args[0];
-    const items = arr.items.items;
-    var acc: Value = undefined;
-    var idx: usize = items.len;
-    if (args.len >= 2) {
-        acc = args[1];
-    } else {
-        if (items.len == 0) return vm.throwJsError("TypeError", "Reduce of empty array with no initial value");
-        idx -= 1;
-        acc = items[idx];
-    }
-    while (idx > 0) {
-        idx -= 1;
-        acc = try vm.callValue(cb, .undefined, &.{
-            acc,
-            items[idx],
-            .{ .number = @floatFromInt(idx) },
-            this_val,
-        });
-    }
-    return acc;
-}
-
-fn arrayForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.forEach requires a callback");
-    const cb = args[0];
-    const len = arr.items.items.len;
-    for (0..len) |i| {
-        _ = try vm.callValue(cb, .undefined, &.{
-            arr.items.items[i],
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-    }
-    return .undefined;
-}
-
-fn arrayFind(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.find requires a callback");
-    const cb = args[0];
-    for (arr.items.items, 0..) |item, i| {
-        const res = try vm.callValue(cb, .undefined, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (res.isTruthy()) return item;
-    }
-    return .undefined;
-}
-
-fn arrayFindIndex(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.findIndex requires a callback");
-    const cb = args[0];
-    for (arr.items.items, 0..) |item, i| {
-        const res = try vm.callValue(cb, .undefined, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (res.isTruthy()) return .{ .number = @floatFromInt(i) };
-    }
-    return .{ .number = -1.0 };
-}
-
-fn arrayFindLast(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0 or (args[0] != .function and args[0] != .native_fn)) {
-        return vm.throwJsError("TypeError", "Array.prototype.findLast requires a callback");
-    }
-    const cb = args[0];
-    const this_arg = if (args.len > 1) args[1] else .undefined;
-    var i: usize = arr.items.items.len;
-    while (i > 0) {
-        i -= 1;
-        const item = arr.items.items[i];
-        const res = try vm.callValue(cb, this_arg, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (res.isTruthy()) return item;
-    }
-    return .undefined;
-}
-
-fn arrayFindLastIndex(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0 or (args[0] != .function and args[0] != .native_fn)) {
-        return vm.throwJsError("TypeError", "Array.prototype.findLastIndex requires a callback");
-    }
-    const cb = args[0];
-    const this_arg = if (args.len > 1) args[1] else .undefined;
-    var i: usize = arr.items.items.len;
-    while (i > 0) {
-        i -= 1;
-        const item = arr.items.items[i];
-        const res = try vm.callValue(cb, this_arg, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (res.isTruthy()) return .{ .number = @floatFromInt(i) };
-    }
-    return .{ .number = -1.0 };
-}
-
-fn arraySome(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.some requires a callback");
-    const cb = args[0];
-    for (arr.items.items, 0..) |item, i| {
-        const res = try vm.callValue(cb, .undefined, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (res.isTruthy()) return .{ .bool_val = true };
-    }
-    return .{ .bool_val = false };
-}
-
-fn arrayEvery(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.every requires a callback");
-    const cb = args[0];
-    for (arr.items.items, 0..) |item, i| {
-        const res = try vm.callValue(cb, .undefined, &.{
-            item,
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (!res.isTruthy()) return .{ .bool_val = false };
-    }
-    return .{ .bool_val = true };
-}
-
-fn flattenInto(vm: *Vm, out: *value.JsArray, src: *const value.JsArray, depth: usize, cur_depth: usize) vm_mod.Error!void {
-    if (cur_depth >= 64) return vm.throwJsError("RangeError", "Array.prototype.flat nesting too deep");
-    for (src.items.items) |item| {
-        if (item == .array and depth > 0) {
-            try flattenInto(vm, out, item.array, depth - 1, cur_depth + 1);
-        } else {
-            if (out.items.items.len >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
-            try out.items.append(vm.heap.alloc(), item);
-        }
-    }
-}
-
-fn arrayFlat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    var depth: usize = 1;
-    if (args.len > 0 and args[0] != .undefined) {
-        const n = args[0].toNumber();
-        if (std.math.isNan(n) or n <= 0) {
-            depth = 0;
-        } else if (std.math.isInf(n) or n > 64.0) {
-            depth = 64;
-        } else {
-            depth = @intFromFloat(@trunc(n));
-        }
-    }
-    const out = try vm.heap.newArray();
-    try flattenInto(vm, out, arr, depth, 0);
-    return .{ .array = out };
-}
-
-fn arrayFlatMap(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (args.len == 0) return vm.throwJsError("TypeError", "Array.prototype.flatMap requires a callback");
-    const cb = args[0];
-    const out = try vm.heap.newArray();
-    const len = arr.items.items.len;
-    for (0..len) |i| {
-        const mapped = try vm.callValue(cb, .undefined, &.{
-            arr.items.items[i],
-            .{ .number = @floatFromInt(i) },
-            this_val,
-        });
-        if (mapped == .array) {
-            for (mapped.array.items.items) |sub| {
-                if (out.items.items.len >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
-                try out.items.append(vm.heap.alloc(), sub);
-            }
-        } else {
-            if (out.items.items.len >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
-            try out.items.append(vm.heap.alloc(), mapped);
-        }
-    }
-    return .{ .array = out };
-}
-
-fn arraySlice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    const len = arr.items.items.len;
-    const start = if (args.len > 0 and args[0] != .undefined) normalizeIndex(args[0], len) else 0;
-    const end = if (args.len > 1 and args[1] != .undefined) normalizeIndex(args[1], len) else len;
-    const out = try vm.heap.newArray();
-    if (end > start) {
-        for (arr.items.items[start..end]) |it| try out.items.append(vm.heap.alloc(), it);
-    }
-    return .{ .array = out };
-}
-
-fn arraySplice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
-    const len = arr.items.items.len;
-    const removed = try vm.heap.newArray();
-    if (args.len == 0) return .{ .array = removed };
-
-    const start = normalizeIndex(args[0], len);
-    const max_del = len - start;
-    const del_count: usize = if (args.len >= 2) blk: {
-        const n = args[1].toNumber();
-        if (std.math.isNan(n) or n <= 0) break :blk 0;
-        if (n >= @as(f64, @floatFromInt(max_del))) break :blk max_del;
-        break :blk @intFromFloat(@trunc(n));
-    } else max_del;
-
-    for (0..del_count) |_| {
-        const item = arr.items.orderedRemove(start);
-        try removed.items.append(vm.heap.alloc(), item);
-    }
-    if (args.len > 2) {
-        for (args[2..], 0..) |ins, offset| {
-            try arr.items.insert(vm.heap.alloc(), start + offset, ins);
-        }
-    }
-    return .{ .array = removed };
-}
-
-fn arrayPush(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
-    for (args) |a| try arr.items.append(vm.heap.alloc(), a);
-    return .{ .number = @floatFromInt(arr.items.items.len) };
-}
-
-fn arrayPop(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
-    if (arr.items.items.len == 0) return .undefined;
-    return arr.items.pop().?;
-}
-
-fn arrayShift(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
-    if (arr.items.items.len == 0) return .undefined;
-    return arr.items.orderedRemove(0);
-}
-
-fn arrayUnshift(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
-    for (args, 0..) |a, i| {
-        try arr.items.insert(vm.heap.alloc(), i, a);
-    }
-    return .{ .number = @floatFromInt(arr.items.items.len) };
-}
-
 pub fn arrayJoin(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
+    if (this_val != .array) return try arrays.joinOther(vm, try vm.toObject(this_val), if (args.len > 0) args[0] else .undefined);
+    const arr = this_val.array;
     const sep: []const u8 = if (args.len > 0 and args[0] != .undefined)
         (try vm.valueToString(args[0])).bytes
     else
@@ -1204,83 +664,9 @@ pub fn arrayToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []c
     const vm = vmFromOpaque(vm_ptr);
     if (this_val.isNullish()) return vm.throwJsError("TypeError", "Cannot convert undefined or null to object");
     if (!this_val.isObjectLike()) return try objectToString(vm_ptr, null, this_val, &.{});
-    const join = try vm.getProperty(this_val, .{ .string = try vm.heap.newString("join") });
-    if (join == .native_fn and join.native_fn.func == &arrayJoin) {
-        if (this_val == .array) return .{ .string = try vm.valueToString(this_val) };
-        // The built-in join only reads real arrays, not a proxy for one.
-        return try objectToString(vm_ptr, null, this_val, &.{});
-    }
+    const join = try vm.getNamed(this_val, "join");
     if (join.isCallable()) return try vm.callValue(join, this_val, &.{});
     return try objectToString(vm_ptr, null, this_val, &.{});
-}
-
-fn arrayIncludes(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    const target = if (args.len > 0) args[0] else .undefined;
-    const from = if (args.len > 1) normalizeIndex(args[1], arr.items.items.len) else 0;
-    for (arr.items.items[from..]) |it| {
-        if (it.sameValueZero(target)) return .{ .bool_val = true };
-    }
-    return .{ .bool_val = false };
-}
-
-fn arrayIndexOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    const target = if (args.len > 0) args[0] else .undefined;
-    const from = if (args.len > 1) normalizeIndex(args[1], arr.items.items.len) else 0;
-    var i = from;
-    while (i < arr.items.items.len) : (i += 1) {
-        if (arr.items.items[i].strictEquals(target)) {
-            return .{ .number = @floatFromInt(i) };
-        }
-    }
-    return .{ .number = -1.0 };
-}
-
-fn arrayConcat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    const out = try vm.heap.newArray();
-    for (arr.items.items) |it| try out.items.append(vm.heap.alloc(), it);
-    for (args) |arg| {
-        if (arg == .array) {
-            for (arg.array.items.items) |it| try out.items.append(vm.heap.alloc(), it);
-        } else {
-            try out.items.append(vm.heap.alloc(), arg);
-        }
-    }
-    return .{ .array = out };
-}
-
-fn arraySort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const arr = try requireArray(vm, this_val);
-    if (arr.frozen) return vm.throwJsError("TypeError", "Cannot modify frozen array");
-    const cmp_fn: ?Value = if (args.len > 0 and (args[0] == .function or args[0] == .native_fn)) args[0] else null;
-    const items = arr.items.items;
-    var i: usize = 1;
-    while (i < items.len) : (i += 1) {
-        const key = items[i];
-        var j: usize = i;
-        while (j > 0) {
-            const prev = items[j - 1];
-            const gt = if (cmp_fn) |cf| blk: {
-                const res = try vm.callValue(cf, .undefined, &.{ prev, key });
-                break :blk res.toNumber() > 0.0;
-            } else blk: {
-                const a_str = try vm.valueToString(prev);
-                const b_str = try vm.valueToString(key);
-                break :blk std.mem.order(u8, a_str.bytes, b_str.bytes) == .gt;
-            };
-            if (!gt) break;
-            items[j] = prev;
-            j -= 1;
-        }
-        items[j] = key;
-    }
-    return this_val;
 }
 
 // ---------------------------------------------------------------------------
@@ -1289,13 +675,22 @@ fn arraySort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
 
 fn stringCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (args.len == 0) return .{ .string = try vm.heap.newString("") };
-    if (args[0] == .symbol) {
+    if (args.len == 0) return try numbers.wrapIfNew(vm, .{ .string = try vm.heap.newString("") });
+    if (args[0] == .symbol and !vm.in_construct_call) {
         const formatted = try args[0].symbol.formatAlloc(vm.backing);
         defer vm.backing.free(formatted);
         return .{ .string = try vm.heap.newString(formatted) };
     }
-    return .{ .string = try vm.valueToString(args[0]) };
+    const in_new = vm.in_construct_call;
+    const prim = Value{ .string = try vm.valueToString(args[0]) };
+    return if (in_new) try vm.toObject(prim) else prim;
+}
+
+/// `String.prototype.toString` and `valueOf`.
+fn stringValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    if (this_val == .string) return this_val;
+    if (this_val == .object) if (this_val.object.primitive()) |p| if (p == .string) return p;
+    return vmFromOpaque(vm_ptr).throwJsError("TypeError", "Receiver is not a String");
 }
 
 fn stringFromCharCode(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -1303,7 +698,7 @@ fn stringFromCharCode(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []cons
     var buf: std.ArrayListUnmanaged(u8) = .empty;
     defer buf.deinit(vm.backing);
     for (args) |a| {
-        const cp: u21 = @intCast(@as(u16, @truncate(@as(u32, @bitCast(a.toInt32())))));
+        const cp: u21 = @intCast(@as(u16, @truncate(@as(u32, @bitCast((Value{ .number = try vm.toNumber(a) }).toInt32())))));
         var enc: [4]u8 = undefined;
         const n = std.unicode.utf8Encode(cp, &enc) catch 0;
         try buf.appendSlice(vm.backing, enc[0..n]);
@@ -1318,15 +713,15 @@ fn requireString(vm: *Vm, this_val: Value) vm_mod.Error![]const u8 {
 fn stringSlice(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
-    const start = if (args.len > 0 and args[0] != .undefined) normalizeIndex(args[0], s.len) else 0;
-    const end = if (args.len > 1 and args[1] != .undefined) normalizeIndex(args[1], s.len) else s.len;
+    const start = try common.relative(vm, common.arg(args, 0), s.len, 0);
+    const end = try common.relative(vm, common.arg(args, 1), s.len, s.len);
     if (end <= start) return .{ .string = try vm.heap.newString("") };
     return .{ .string = try vm.heap.newString(s[start..end]) };
 }
 
-fn clampSubstringIdx(val: Value, len: usize) usize {
-    const n = val.toNumber();
-    if (std.math.isNan(n) or n <= 0) return 0;
+fn clampSubstringIdx(vm: *Vm, val: Value, len: usize) vm_mod.Error!usize {
+    const n = try vm.toIntegerOrInfinity(val);
+    if (n <= 0) return 0;
     if (std.math.isInf(n) or n >= @as(f64, @floatFromInt(len))) return len;
     return @intFromFloat(@trunc(n));
 }
@@ -1334,8 +729,8 @@ fn clampSubstringIdx(val: Value, len: usize) usize {
 fn stringSubstring(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
-    var start = if (args.len > 0 and args[0] != .undefined) clampSubstringIdx(args[0], s.len) else 0;
-    var end = if (args.len > 1 and args[1] != .undefined) clampSubstringIdx(args[1], s.len) else s.len;
+    var start = if (args.len > 0 and args[0] != .undefined) try clampSubstringIdx(vm, args[0], s.len) else 0;
+    var end = if (args.len > 1 and args[1] != .undefined) try clampSubstringIdx(vm, args[1], s.len) else s.len;
     if (start > end) {
         const tmp = start;
         start = end;
@@ -1353,10 +748,9 @@ fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
         return .{ .array = out };
     }
     const limit: usize = if (args.len >= 2 and args[1] != .undefined) blk: {
-        const n = args[1].toNumber();
+        const n = try vm.toNumber(args[1]);
         if (std.math.isNan(n) or n < 0) break :blk 0;
-        if (std.math.isInf(n)) break :blk std.math.maxInt(usize);
-        break :blk @intFromFloat(@trunc(n));
+        break :blk value.saturatingInt(usize, n);
     } else std.math.maxInt(usize);
 
     if (limit == 0) return .{ .array = out };
@@ -1729,6 +1123,8 @@ fn matchAllNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const 
     }
     const str_val = state.getOwn("__str") orelse return vm.throwJsError("TypeError", "Invalid matchAll iterator");
     const re_val = state.getOwn("__re") orelse return vm.throwJsError("TypeError", "Invalid matchAll iterator");
+    // The state is ordinary properties, which script can overwrite.
+    if (str_val != .string or re_val != .regexp) return vm.throwJsError("TypeError", "Invalid matchAll iterator");
     const s = str_val.string.bytes;
     const re = re_val.regexp;
 
@@ -1801,9 +1197,9 @@ fn stringMatchAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     try iter.set(vm.heap.alloc(), "__str", .{ .string = try vm.heap.newString(s) });
     try iter.set(vm.heap.alloc(), "__re", .{ .regexp = cloned });
     try iter.set(vm.heap.alloc(), "__done", .{ .bool_val = false });
-    const next_fn = try vm.heap.newNativeFn("next", matchAllNext, null);
+    const next_fn = try vm.heap.newBuiltin("next", matchAllNext, null, 0);
     try iter.set(vm.heap.alloc(), "next", .{ .native_fn = next_fn });
-    const self_iter = try vm.heap.newNativeFn("[Symbol.iterator]", matchAllReturnThis, null);
+    const self_iter = try vm.heap.newBuiltin("[Symbol.iterator]", matchAllReturnThis, null, 0);
     try iter.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = self_iter });
     return .{ .object = iter };
 }
@@ -1813,7 +1209,7 @@ fn stringStartsWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: [
     const s = try requireString(vm, this_val);
     if (args.len == 0) return .{ .bool_val = false };
     const prefix = (try vm.valueToString(args[0])).bytes;
-    const pos = if (args.len > 1) normalizeIndex(args[1], s.len) else 0;
+    const pos = try common.relative(vm, common.arg(args, 1), s.len, 0);
     return .{ .bool_val = std.mem.startsWith(u8, s[pos..], prefix) };
 }
 
@@ -1822,7 +1218,7 @@ fn stringEndsWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const s = try requireString(vm, this_val);
     if (args.len == 0) return .{ .bool_val = false };
     const suffix = (try vm.valueToString(args[0])).bytes;
-    const end = if (args.len > 1 and args[1] != .undefined) normalizeIndex(args[1], s.len) else s.len;
+    const end = try common.relative(vm, common.arg(args, 1), s.len, s.len);
     return .{ .bool_val = std.mem.endsWith(u8, s[0..end], suffix) };
 }
 
@@ -1831,7 +1227,7 @@ fn stringIncludes(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const s = try requireString(vm, this_val);
     if (args.len == 0) return .{ .bool_val = false };
     const needle = (try vm.valueToString(args[0])).bytes;
-    const pos = if (args.len > 1) normalizeIndex(args[1], s.len) else 0;
+    const pos = try common.relative(vm, common.arg(args, 1), s.len, 0);
     return .{ .bool_val = std.mem.indexOf(u8, s[pos..], needle) != null };
 }
 
@@ -1840,7 +1236,7 @@ fn stringIndexOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     const s = try requireString(vm, this_val);
     if (args.len == 0) return .{ .number = -1.0 };
     const needle = (try vm.valueToString(args[0])).bytes;
-    const pos = if (args.len > 1) normalizeIndex(args[1], s.len) else 0;
+    const pos = try common.relative(vm, common.arg(args, 1), s.len, 0);
     if (std.mem.indexOf(u8, s[pos..], needle)) |rel| {
         return .{ .number = @floatFromInt(pos + rel) };
     }
@@ -1868,9 +1264,9 @@ fn stringToUpperCase(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []c
 fn stringCharAt(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
-    const n = if (args.len > 0) args[0].toNumber() else 0.0;
+    const n = if (args.len > 0) try vm.toNumber(args[0]) else 0.0;
     if (std.math.isNan(n) or n < 0) return .{ .string = try vm.heap.newString("") };
-    const idx: usize = @intFromFloat(@trunc(n));
+    const idx = value.saturatingInt(usize, n);
     if (idx >= s.len) return .{ .string = try vm.heap.newString("") };
     return .{ .string = try vm.heap.newString(s[idx .. idx + 1]) };
 }
@@ -1879,19 +1275,19 @@ fn stringAt(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const V
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
     const idx_val = if (args.len > 0) args[0] else Value{ .number = 0.0 };
-    const idx = resolveAtIndex(idx_val, s.len) orelse return .undefined;
+    const idx = try common.elementIndex(vm, idx_val, s.len) orelse return .undefined;
     return .{ .string = try vm.heap.newString(s[idx .. idx + 1]) };
 }
 
 fn stringPadImpl(vm: *Vm, s: []const u8, args: []const Value, pad_start: bool) vm_mod.Error!Value {
     if (args.len == 0) return .{ .string = try vm.heap.newString(s) };
-    const n = args[0].toNumber();
+    const n = try vm.toNumber(args[0]);
     if (std.math.isNan(n) or n <= @as(f64, @floatFromInt(s.len))) {
         return .{ .string = try vm.heap.newString(s) };
     }
     if (std.math.isInf(n)) return error.StringLimitExceeded;
-    const target_len: usize = @intFromFloat(@trunc(n));
-    if (vm.heap.string_bytes + target_len > vm.heap.limits.max_string_bytes) {
+    const target_len = value.saturatingInt(usize, n);
+    if (vm.heap.string_bytes +| target_len > vm.heap.limits.max_string_bytes) {
         return error.StringLimitExceeded;
     }
 
@@ -1936,13 +1332,13 @@ fn stringPadEnd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
 fn stringRepeat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
-    const n = if (args.len > 0) args[0].toNumber() else 0.0;
+    const n = if (args.len > 0) try vm.toNumber(args[0]) else 0.0;
     if (std.math.isNan(n) or n == 0.0) return .{ .string = try vm.heap.newString("") };
     if (n < 0 or std.math.isInf(n)) return vm.throwJsError("RangeError", "Invalid count value for String.prototype.repeat");
-    const count: usize = @intFromFloat(@trunc(n));
+    const count = value.saturatingInt(usize, n);
     if (count == 0 or s.len == 0) return .{ .string = try vm.heap.newString("") };
     const total = std.math.mul(usize, s.len, count) catch return error.StringLimitExceeded;
-    if (vm.heap.string_bytes + total > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+    if (vm.heap.string_bytes +| total > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
 
     const buf = try vm.backing.alloc(u8, total);
     defer vm.backing.free(buf);
@@ -1952,129 +1348,6 @@ fn stringRepeat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
         offset += s.len;
     }
     return .{ .string = try vm.heap.newString(buf) };
-}
-
-// ---------------------------------------------------------------------------
-// Number & Math
-// ---------------------------------------------------------------------------
-
-fn numberCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = 0.0 };
-    const vm = vmFromOpaque(vm_ptr);
-    const arg = if (Vm.bigIntData(args[0]) != null) try vm.toPrimitive(args[0], .number) else args[0];
-    if (arg == .bigint) {
-        try vm.chargeBigInt(bigint.linearCost(arg.bigint.limbs.len, 0));
-        return .{ .number = arg.bigint.toF64() };
-    }
-    return .{ .number = arg.toNumber() };
-}
-
-fn numberIsNaN(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0 or args[0] != .number) return .{ .bool_val = false };
-    return .{ .bool_val = std.math.isNan(args[0].number) };
-}
-
-fn numberIsFinite(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0 or args[0] != .number) return .{ .bool_val = false };
-    const n = args[0].number;
-    return .{ .bool_val = !std.math.isNan(n) and !std.math.isInf(n) };
-}
-
-fn numberIsInteger(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0 or args[0] != .number) return .{ .bool_val = false };
-    const n = args[0].number;
-    return .{ .bool_val = !std.math.isNan(n) and !std.math.isInf(n) and @trunc(n) == n };
-}
-
-fn mathAbs(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @abs(args[0].toNumber()) };
-}
-
-fn mathFloor(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @floor(args[0].toNumber()) };
-}
-
-fn mathCeil(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @ceil(args[0].toNumber()) };
-}
-
-fn mathRound(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    const n = args[0].toNumber();
-    if (std.math.isNan(n) or std.math.isInf(n)) return .{ .number = n };
-    return .{ .number = @floor(n + 0.5) };
-}
-
-fn mathTrunc(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @trunc(args[0].toNumber()) };
-}
-
-fn mathMin(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.inf(f64) };
-    var best = std.math.inf(f64);
-    for (args) |a| {
-        const n = a.toNumber();
-        if (std.math.isNan(n)) return .{ .number = std.math.nan(f64) };
-        if (n < best) best = n;
-    }
-    return .{ .number = best };
-}
-
-fn mathMax(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = -std.math.inf(f64) };
-    var best = -std.math.inf(f64);
-    for (args) |a| {
-        const n = a.toNumber();
-        if (std.math.isNan(n)) return .{ .number = std.math.nan(f64) };
-        if (n > best) best = n;
-    }
-    return .{ .number = best };
-}
-
-fn mathPow(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len < 2) return .{ .number = std.math.nan(f64) };
-    return .{ .number = std.math.pow(f64, args[0].toNumber(), args[1].toNumber()) };
-}
-
-fn mathSqrt(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @sqrt(args[0].toNumber()) };
-}
-
-fn mathSin(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @sin(args[0].toNumber()) };
-}
-
-fn mathCos(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @cos(args[0].toNumber()) };
-}
-
-fn mathTan(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @tan(args[0].toNumber()) };
-}
-
-fn mathLog(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @log(args[0].toNumber()) };
-}
-
-fn mathExp(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    return .{ .number = @exp(args[0].toNumber()) };
-}
-
-fn mathSign(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .number = std.math.nan(f64) };
-    const n = args[0].toNumber();
-    if (std.math.isNan(n) or n == 0.0) return .{ .number = n };
-    return .{ .number = if (n > 0.0) 1.0 else -1.0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -2368,8 +1641,8 @@ fn promiseCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
         return vm.throwJsError("TypeError", "Promise resolver must be a function");
     }
     const p = try vm.heap.newPromise();
-    const resolve_fn = try vm.heap.newNativeFn("resolve", promiseResolveCb, @ptrCast(p));
-    const reject_fn = try vm.heap.newNativeFn("reject", promiseRejectCb, @ptrCast(p));
+    const resolve_fn = try vm.heap.newBuiltin("", promiseResolveCb, @ptrCast(p), 1);
+    const reject_fn = try vm.heap.newBuiltin("", promiseRejectCb, @ptrCast(p), 1);
     _ = vm.callValue(args[0], .undefined, &.{
         .{ .native_fn = resolve_fn },
         .{ .native_fn = reject_fn },
@@ -2474,12 +1747,12 @@ fn promiseAll(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
         .remaining = items.len,
         .settled = false,
     };
-    const on_rej = try vm.heap.newNativeFn("allReject", promiseAllRejectCb, @ptrCast(st));
+    const on_rej = try vm.heap.newBuiltin("", promiseAllRejectCb, @ptrCast(st), 1);
 
     for (items, 0..) |it, idx| {
         const slot = try vm.heap.alloc().create(PromiseAllSlot);
         slot.* = .{ .state = st, .index = idx };
-        const on_ful = try vm.heap.newNativeFn("allFulfill", promiseAllFulfillCb, @ptrCast(slot));
+        const on_ful = try vm.heap.newBuiltin("", promiseAllFulfillCb, @ptrCast(slot), 1);
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
             try vm.settlePromise(wrapped, true, it);
@@ -2545,12 +1818,12 @@ fn promiseAny(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
         .remaining = items.len,
         .settled = false,
     };
-    const on_ful = try vm.heap.newNativeFn("anyFulfill", promiseAnyFulfillCb, @ptrCast(st));
+    const on_ful = try vm.heap.newBuiltin("", promiseAnyFulfillCb, @ptrCast(st), 1);
 
     for (items, 0..) |it, idx| {
         const slot = try vm.heap.alloc().create(PromiseAllSlot);
         slot.* = .{ .state = st, .index = idx };
-        const on_rej = try vm.heap.newNativeFn("anyReject", promiseAnyRejectCb, @ptrCast(slot));
+        const on_rej = try vm.heap.newBuiltin("", promiseAnyRejectCb, @ptrCast(slot), 1);
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
             try vm.settlePromise(wrapped, true, it);
@@ -2619,8 +1892,8 @@ fn promiseAllSettled(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
     for (items, 0..) |it, idx| {
         const slot = try vm.heap.alloc().create(PromiseAllSlot);
         slot.* = .{ .state = st, .index = idx };
-        const on_ful = try vm.heap.newNativeFn("allSettledFulfill", promiseAllSettledFulfillCb, @ptrCast(slot));
-        const on_rej = try vm.heap.newNativeFn("allSettledReject", promiseAllSettledRejectCb, @ptrCast(slot));
+        const on_ful = try vm.heap.newBuiltin("", promiseAllSettledFulfillCb, @ptrCast(slot), 1);
+        const on_rej = try vm.heap.newBuiltin("", promiseAllSettledRejectCb, @ptrCast(slot), 1);
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
             try vm.settlePromise(wrapped, true, it);
@@ -2643,8 +1916,8 @@ fn promiseRace(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
     const items = collected.items.items;
     if (items.len == 0) return .{ .promise = out_p };
 
-    const on_ful = try vm.heap.newNativeFn("raceResolve", promiseResolveCb, @ptrCast(out_p));
-    const on_rej = try vm.heap.newNativeFn("raceReject", promiseRejectCb, @ptrCast(out_p));
+    const on_ful = try vm.heap.newBuiltin("", promiseResolveCb, @ptrCast(out_p), 1);
+    const on_rej = try vm.heap.newBuiltin("", promiseRejectCb, @ptrCast(out_p), 1);
     for (items) |it| {
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
@@ -2753,6 +2026,14 @@ fn syntaxErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const V
     return makeError(vmFromOpaque(vm_ptr), "SyntaxError", args);
 }
 
+fn evalErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return makeError(vmFromOpaque(vm_ptr), "EvalError", args);
+}
+
+fn uriErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return makeError(vmFromOpaque(vm_ptr), "URIError", args);
+}
+
 fn aggregateErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const iterable = if (args.len > 0) args[0] else .undefined;
@@ -2775,7 +2056,15 @@ fn aggregateErrorCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []cons
 
 fn errorToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    return .{ .string = try vm.valueToString(this_val) };
+    if (!this_val.isObjectLike()) return vm.throwJsError("TypeError", "Error.prototype.toString requires an object");
+    const name_val = try vm.getNamed(this_val, "name");
+    const name = if (name_val == .undefined) "Error" else (try vm.valueToString(name_val)).bytes;
+    const message_val = try vm.getNamed(this_val, "message");
+    const message = if (message_val == .undefined) "" else (try vm.valueToString(message_val)).bytes;
+    const sep = if (name.len > 0 and message.len > 0) ": " else "";
+    const text = try std.mem.concat(vm.backing, u8, &.{ name, sep, message });
+    defer vm.backing.free(text);
+    return .{ .string = try vm.heap.newString(text) };
 }
 
 fn consoleLog(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -2876,8 +2165,10 @@ fn regExpTest(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
 
 fn regExpToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .regexp) return vm.throwJsError("TypeError", "RegExp.prototype.toString called on non-RegExp");
-    return .{ .string = try vm.valueToString(this_val) };
+    if (this_val != .regexp) return vm.throwJsError("TypeError", "Expected RegExp receiver");
+    const text = try this_val.formatAlloc(vm.backing);
+    defer vm.backing.free(text);
+    return .{ .string = try vm.heap.newString(text) };
 }
 
 // ---------------------------------------------------------------------------
@@ -2906,17 +2197,23 @@ fn uspCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
             }
         },
         .array => |arr| {
-            for (arr.items.items) |pair| {
+            // Converting an entry can call script that changes the arrays.
+            var i: usize = 0;
+            while (arr.at(i)) |pair| : (i += 1) {
                 if (pair != .array or pair.array.items.items.len != 2) {
                     return vm.throwJsError("TypeError", "URLSearchParams sequence entry must be a [key, value] pair");
                 }
-                const k = (try vm.valueToString(pair.array.items.items[0])).bytes;
-                const v = (try vm.valueToString(pair.array.items.items[1])).bytes;
+                const k_val, const v_val = pair.array.items.items[0..2].*;
+                const k = (try vm.valueToString(k_val)).bytes;
+                const v = (try vm.valueToString(v_val)).bytes;
                 try appendParamChecked(vm, p, k, v);
             }
         },
         .object => |obj| {
-            for (obj.props.items) |prop| {
+            var props = try vm_mod.OwnProps.init(vm, obj);
+            defer props.deinit();
+            while (props.next()) |prop| {
+                if (prop.sym != null) break;
                 const v = (try vm.valueToString(prop.val)).bytes;
                 try appendParamChecked(vm, p, prop.key, v);
             }
@@ -3099,7 +2396,9 @@ fn uspForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
     if (args.len == 0) return vm.throwJsError("TypeError", "URLSearchParams.prototype.forEach requires a callback");
-    for (p.entries.items) |e| {
+    var i: usize = 0;
+    while (i < p.entries.items.len) : (i += 1) {
+        const e = p.entries.items[i];
         _ = try vm.callValue(args[0], .undefined, &.{
             .{ .string = try vm.heap.newString(e.val) },
             .{ .string = try vm.heap.newString(e.key) },
@@ -3234,8 +2533,97 @@ fn symbolValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const
 
 fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
+    if (this_val == .object) return try vm.makeArrayIterator(try listFromArrayLike(vm, this_val));
     const arr = try vm.collectIterable(this_val);
     return try vm.makeArrayIterator(arr);
+}
+
+/// ECMA-262 `CreateListFromArrayLike`, as a new array.
+pub fn listFromArrayLike(vm: *Vm, val: Value) vm_mod.Error!*value.JsArray {
+    const out = try vm.heap.newArray();
+    if (val == .array and val.array.isDense()) {
+        vm.noteElements(val.array.items.items.len);
+        try out.items.appendSlice(vm.heap.alloc(), val.array.items.items);
+        return out;
+    }
+    const n = try vm.toIntegerOrInfinity(try vm.getNamed(val, "length"));
+    if (n > @as(f64, @floatFromInt(vm.limits.max_collection_entries))) return error.HeapLimitExceeded;
+    for (0..value.saturatingInt(usize, n)) |i| {
+        if (vm.instruction_count >= vm.limits.max_instructions) return error.InstructionLimitExceeded;
+        vm.instruction_count += 1;
+        try out.items.append(vm.heap.alloc(), try vm.getProperty(val, .{ .number = @floatFromInt(i) }));
+    }
+    return out;
+}
+
+/// `Function("...")` compiles text into code. Pages have no other way to do that
+/// here: there is no `eval`, and no policy setting that could allow it.
+fn functionCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return vmFromOpaque(vm_ptr).throwJsError("EvalError", "Code generation from strings is not allowed");
+}
+
+fn functionToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (!this_val.isCallable()) return vm.throwJsError("TypeError", "Function.prototype.toString requires a function");
+    if (this_val == .function) {
+        const source = vm.chunks.items[this_val.function.chunk_index].source;
+        if (source.len > 0) return .{ .string = try vm.heap.newString(source) };
+    }
+    const name = switch (this_val) {
+        .function => |f| f.name,
+        .native_fn => |nf| nf.name,
+        else => "",
+    };
+    const text = try std.fmt.allocPrint(vm.backing, "function {s}() {{ [native code] }}", .{name});
+    defer vm.backing.free(text);
+    return .{ .string = try vm.heap.newString(text) };
+}
+
+const BoundFunction = struct {
+    target: Value,
+    this_val: Value,
+    args: []const Value,
+};
+
+fn functionBind(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    if (!this_val.isCallable()) return vm.throwJsError("TypeError", "Function.prototype.bind requires a function");
+    const alloc = vm.heap.alloc();
+    const bound = try alloc.create(BoundFunction);
+    bound.* = .{
+        .target = this_val,
+        .this_val = if (args.len > 0) args[0] else .undefined,
+        .args = if (args.len > 1) try alloc.dupe(Value, args[1..]) else &.{},
+    };
+    const length = (try vm.getNamed(this_val, "length"));
+    const name = try vm.getNamed(this_val, "name");
+    const full_name = try std.mem.concat(vm.backing, u8, &.{ "bound ", if (name == .string) name.string.bytes else "" });
+    defer vm.backing.free(full_name);
+    const nf = try vm.heap.newBuiltin(full_name, callBound, @ptrCast(bound), 0);
+    if (length == .number) nf.length = value.saturatingInt(u8, length.number - @as(f64, @floatFromInt(bound.args.len)));
+    nf.is_constructor = this_val.isConstructor();
+    return .{ .native_fn = nf };
+}
+
+/// What a function made by `bind` calls.
+pub fn boundTarget(func: Value) ?Value {
+    if (func != .native_fn or func.native_fn.func != &callBound) return null;
+    const bound: *const BoundFunction = @ptrCast(@alignCast(func.native_fn.ctx.?));
+    return bound.target;
+}
+
+pub fn functionHasInstance(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    return .{ .bool_val = try vmFromOpaque(vm_ptr).ordinaryHasInstance(this_val, if (args.len > 0) args[0] else .undefined) };
+}
+
+fn callBound(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_ptr);
+    const bound: *const BoundFunction = @ptrCast(@alignCast(ctx.?));
+    const all_args = try std.mem.concat(vm.backing, Value, &.{ bound.args, args });
+    defer vm.backing.free(all_args);
+    try vm.chargeElements(all_args.len);
+    if (vm.in_construct_call) return try vm.constructValue(bound.target, all_args);
+    return try vm.callValue(bound.target, bound.this_val, all_args);
 }
 
 fn functionCall(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -3251,8 +2639,8 @@ fn functionApply(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     if (args.len <= 1 or args[1].isNullish()) {
         return try vm.callValue(this_val, recv, &.{});
     }
-    if (args[1] == .array) {
-        return try vm.callValue(this_val, recv, args[1].array.items.items);
-    }
-    return vm.throwJsError("TypeError", "CreateListFromArrayLike called on non-object");
+    if (!args[1].isObjectLike()) return vm.throwJsError("TypeError", "CreateListFromArrayLike called on non-object");
+    // The callee can change an array while it still reads its arguments.
+    const list = try listFromArrayLike(vm, args[1]);
+    return try vm.callValue(this_val, recv, list.items.items);
 }

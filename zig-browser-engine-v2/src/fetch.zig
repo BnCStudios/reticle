@@ -614,24 +614,35 @@ fn populateHeadersFromValue(vm: *Vm, host: *FetchHost, headers_obj: *JsObject, i
         .object => |obj| {
             if (obj.getOwn("__zbe_headers")) |inner| {
                 if (inner == .object) {
-                    for (inner.object.props.items) |p| {
+                    // Converting a value can call script that changes the properties.
+                    var i: usize = 0;
+                    while (i < inner.object.props.items.len) : (i += 1) {
+                        const p = inner.object.props.items[i];
                         const vs = try vm.valueToString(p.val);
                         try headersSetInternal(vm, host.allocator, headers_obj, p.key, vs.bytes, true);
                     }
                     return;
                 }
             }
-            for (obj.props.items) |p| {
+            // As above. Properties that script adds meanwhile do not count.
+            const count = obj.props.items.len;
+            var i: usize = 0;
+            while (i < @min(count, obj.props.items.len)) : (i += 1) {
+                const p = obj.props.items[i];
                 if (std.mem.startsWith(u8, p.key, "__zbe_")) continue;
                 const vs = try vm.valueToString(p.val);
                 try headersSetInternal(vm, host.allocator, headers_obj, p.key, vs.bytes, true);
             }
         },
         .array => |arr| {
-            for (arr.items.items) |entry| {
+            // Converting an entry can call script that changes the arrays.
+            var i: usize = 0;
+            while (i < arr.items.items.len) : (i += 1) {
+                const entry = arr.items.items[i];
                 if (entry == .array and entry.array.items.items.len >= 2) {
-                    const ks = try vm.valueToString(entry.array.items.items[0]);
-                    const vs = try vm.valueToString(entry.array.items.items[1]);
+                    const name, const val = entry.array.items.items[0..2].*;
+                    const ks = try vm.valueToString(name);
+                    const vs = try vm.valueToString(val);
                     try headersSetInternal(vm, host.allocator, headers_obj, ks.bytes, vs.bytes, true);
                 }
             }
@@ -714,7 +725,10 @@ fn jsHeadersForEach(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     if (cb != .function and cb != .native_fn) return .undefined;
     const map_val = this_val.object.getOwn("__zbe_headers") orelse return .undefined;
     if (map_val != .object) return .undefined;
-    for (map_val.object.props.items) |p| {
+    // The callback may change the headers, and then sees those it adds.
+    var i: usize = 0;
+    while (i < map_val.object.props.items.len) : (i += 1) {
+        const p = map_val.object.props.items[i];
         const k_val = Value{ .string = try vm.heap.newString(p.key) };
         _ = try vm.callValue(cb, this_val, &.{ p.val, k_val, this_val });
     }
@@ -1164,7 +1178,10 @@ fn jsFormDataForEach(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []
     if (args.len == 0) return .undefined;
     const cb = args[0];
     if (cb != .function and cb != .native_fn) return .undefined;
-    for (arr.items.items) |item| {
+    // The callback may change the form data, and then sees what it adds.
+    var i: usize = 0;
+    while (i < arr.items.items.len) : (i += 1) {
+        const item = arr.items.items[i];
         if (item == .array and item.array.items.items.len >= 2) {
             _ = try vm.callValue(cb, this_val, &.{ item.array.items.items[1], item.array.items.items[0], this_val });
         }

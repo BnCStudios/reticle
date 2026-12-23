@@ -573,7 +573,10 @@ fn jsCachePut(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const
             if (hv == .object) {
                 if (hv.object.getOwn("__zbe_hdrs")) |hm| {
                     if (hm == .object) {
-                        for (hm.object.props.items) |entry| {
+                        // Converting a value can call script that changes the properties.
+                        var i: usize = 0;
+                        while (i < hm.object.props.items.len) : (i += 1) {
+                            const entry = hm.object.props.items[i];
                             const val_s = (try vm.valueToString(entry.val)).bytes;
                             try headers_list.append(host.allocator, .{
                                 .name = entry.key,
@@ -583,7 +586,10 @@ fn jsCachePut(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const
                     }
                 } else if (hv.object.getOwn("__zbe_headers_map")) |hm| {
                     if (hm == .object) {
-                        for (hm.object.props.items) |entry| {
+                        // Converting a value can call script that changes the properties.
+                        var i: usize = 0;
+                        while (i < hm.object.props.items.len) : (i += 1) {
+                            const entry = hm.object.props.items[i];
                             const val_s = (try vm.valueToString(entry.val)).bytes;
                             try headers_list.append(host.allocator, .{
                                 .name = entry.key,
@@ -1207,7 +1213,10 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     var store_names: std.ArrayList([]const u8) = .empty;
     defer store_names.deinit(host.allocator);
     if (args[0] == .array) {
-        for (args[0].array.items.items) |it| {
+        // Converting a name can call script that changes the array.
+        var i: usize = 0;
+        while (i < args[0].array.items.items.len) : (i += 1) {
+            const it = args[0].array.items.items[i];
             try store_names.append(host.allocator, (try vm.valueToString(it)).bytes);
         }
     } else {

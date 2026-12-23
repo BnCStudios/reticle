@@ -1296,6 +1296,57 @@ test "CDP DOM.getOuterHTML escapes attribute values and text content" {
 // Document Lifecycle, CDP Network.* Events, and OOM Sweep
 // ============================================================================
 
+test "header lists that script changes while they are read" {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
+    const res = try eng.evalJs(
+        \\var pair = [{ toString() { pair.length = 0; list.pop(); return "x-a"; } }, "b"];
+        \\var list = [pair, ["x-c", "d"]];
+        \\var h = new Headers(list);
+        \\h.get("x-a") + h.has("x-c") + pair.length;
+    );
+    try std.testing.expectEqualStrings("bfalse0", res.string.bytes);
+}
+
+test "headers and form data that script changes while they are read" {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
+    const cases = [_]struct { script: []const u8, expected: []const u8 }{
+        .{ .expected = "a1,b2,", .script =
+        \\var o = { a: { toString() { for (var i = 0; i < 40; i++) o["x" + i] = "9"; return "1"; } }, b: "2" };
+        \\new Headers(o).forEach(function(v, k) { out += k + v + ","; });
+        },
+        .{ .expected = "a1,", .script =
+        \\var o = { a: { toString() { delete o.b; return "1"; } }, b: "2" };
+        \\new Headers(o).forEach(function(v, k) { out += k + v + ","; });
+        },
+        .{ .expected = "41", .script =
+        \\var h = new Headers({ a: "1" }), n = 0;
+        \\h.forEach(function(v, k) { n++; if (k === "a") for (var i = 0; i < 40; i++) h.append("x" + i, "9"); });
+        \\out += n;
+        },
+        .{ .expected = "41", .script =
+        \\var f = new FormData(), n = 0; f.append("a", "1");
+        \\f.forEach(function(v, k) { n++; if (k === "a") for (var i = 0; i < 40; i++) f.append("x" + i, "9"); });
+        \\out += n;
+        },
+        .{ .expected = "1", .script =
+        \\var f = new FormData(), n = 0; f.append("a", "1"); f.append("b", "2");
+        \\f.forEach(function() { n++; f.delete("a"); f.delete("b"); });
+        \\out += n;
+        },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("script: {s}\n", .{case.script});
+        const script = try std.fmt.allocPrint(std.testing.allocator, "var out = '';\n{s}\nout;", .{case.script});
+        defer std.testing.allocator.free(script);
+        const res = try eng.evalJs(script);
+        try std.testing.expectEqualStrings(case.expected, res.string.bytes);
+    }
+}
+
 test "fetch API: Headers, Request, Response text/json/arrayBuffer/clone and FormData body" {
     const alloc = std.testing.allocator;
     var eng = try BrowserEngine.init(alloc, .{});
