@@ -1,7 +1,8 @@
-//! Commit-pinned parity manifest, deterministic JSON/Markdown scorecard emitter,
+//! Baseline manifest, deterministic JSON/Markdown scorecard emitter,
 //! bounded baseline JSON parser, and regression-diff gate checker.
 
 const std = @import("std");
+const refs = @import("refs.zig");
 const runner = @import("runner.zig");
 
 pub const ExpectedOutcome = enum {
@@ -26,8 +27,9 @@ pub const ExpectedOutcome = enum {
 
 pub const BaselineEntry = struct {
     id: []const u8,
-    upstream_path: []const u8,
-    source_suite: runner.UpstreamSuite,
+    class: runner.RowClass = .authored,
+    related_upstream: ?refs.RelatedUpstream = null,
+    style: runner.CaseStyle,
     subsystem: runner.Subsystem,
     expected: ExpectedOutcome,
 };
@@ -77,8 +79,6 @@ pub const GateConfig = struct {
     /// When true, any case present in the current run but absent from the baseline
     /// also fails the gate. When false, new passing cases are recorded as informational.
     strict_untracked_cases: bool = false,
-    /// Require every case to declare a non-empty upstream_path.
-    require_upstream_path: bool = true,
 };
 
 pub const GateVerdict = struct {
@@ -124,7 +124,7 @@ pub const GateVerdict = struct {
 };
 
 /// Build a canonical baseline slice from a set of registered TestCase slices
-/// (used to verify zero silent skips and exact manifest fidelity against the pinned commit).
+/// (used to verify zero silent skips and exact manifest fidelity).
 pub fn buildManifestFromSuites(
     allocator: std.mem.Allocator,
     suite_slices: []const []const runner.TestCase,
@@ -140,8 +140,9 @@ pub fn buildManifestFromSuites(
         for (slice) |tc| {
             entries[idx] = .{
                 .id = tc.id,
-                .upstream_path = tc.upstream_path,
-                .source_suite = tc.source_suite,
+                .class = tc.class,
+                .related_upstream = tc.related_upstream,
+                .style = tc.style,
                 .subsystem = tc.subsystem,
                 .expected = if (tc.expected_xfail) .xfail else .pass,
             };
@@ -151,7 +152,7 @@ pub fn buildManifestFromSuites(
     return entries;
 }
 
-/// Evaluate a conformance run against a pinned baseline with zero-silent-skip enforcement.
+/// Evaluate a run against a pinned baseline with zero-silent-skip enforcement.
 pub fn evaluateGate(
     allocator: std.mem.Allocator,
     report: *const runner.SuiteReport,
@@ -170,8 +171,8 @@ pub fn evaluateGate(
             try verdict.addFinding(config, .invalid_metadata, "<empty>", "baseline entry has empty id");
             continue;
         }
-        if (config.require_upstream_path and entry.upstream_path.len == 0) {
-            try verdict.addFinding(config, .invalid_metadata, entry.id, "baseline entry missing upstream_path");
+        if (entry.related_upstream) |m| {
+            if (!m.isWellFormed()) try verdict.addFinding(config, .invalid_metadata, entry.id, "baseline entry has malformed related_upstream");
         }
         const gop = try base_map.getOrPut(allocator, entry.id);
         if (gop.found_existing) {
@@ -190,8 +191,8 @@ pub fn evaluateGate(
             try verdict.addFinding(config, .invalid_metadata, "<empty>", "executed case has empty id");
             continue;
         }
-        if (config.require_upstream_path and res.upstream_path.len == 0) {
-            try verdict.addFinding(config, .invalid_metadata, res.id, "executed case missing upstream_path");
+        if (res.related_upstream) |m| {
+            if (!m.isWellFormed()) try verdict.addFinding(config, .invalid_metadata, res.id, "executed case has malformed related_upstream");
         }
         const seen_gop = try seen_map.getOrPut(allocator, res.id);
         if (seen_gop.found_existing) {
@@ -200,11 +201,14 @@ pub fn evaluateGate(
         }
 
         if (base_map.get(res.id)) |expected_entry| {
-            if (!std.mem.eql(u8, res.upstream_path, expected_entry.upstream_path)) {
-                try verdict.addFinding(config, .invalid_metadata, res.id, "upstream_path drifted from pinned baseline");
+            if (res.class != expected_entry.class) {
+                try verdict.addFinding(config, .invalid_metadata, res.id, "class drifted from pinned baseline");
             }
-            if (res.source_suite != expected_entry.source_suite) {
-                try verdict.addFinding(config, .invalid_metadata, res.id, "source_suite drifted from pinned baseline");
+            if (!refs.RelatedUpstream.eql(res.related_upstream, expected_entry.related_upstream)) {
+                try verdict.addFinding(config, .invalid_metadata, res.id, "related_upstream drifted from pinned baseline");
+            }
+            if (res.style != expected_entry.style) {
+                try verdict.addFinding(config, .invalid_metadata, res.id, "style drifted from pinned baseline");
             }
             if (res.subsystem != expected_entry.subsystem) {
                 try verdict.addFinding(config, .invalid_metadata, res.id, "subsystem drifted from pinned baseline");
@@ -252,18 +256,48 @@ pub fn evaluateGate(
     return verdict;
 }
 
+/// First line at which the committed baseline and the regenerated one differ.
+pub const BaselineMismatch = struct {
+    line: usize,
+    committed: []const u8,
+    regenerated: []const u8,
+
+    pub fn format(self: BaselineMismatch, w: *std.Io.Writer) std.Io.Writer.Error!void {
+        try w.print(
+            \\baseline_scorecard.json line {d} differs from the scorecard this run produces
+            \\  committed:   {s}
+            \\  regenerated: {s}
+            \\If the change is intended, run `zig build update-baseline` and review the diff.
+            \\
+        , .{ self.line, self.committed, self.regenerated });
+    }
+};
+
+/// Byte-for-byte comparison of the whole baseline file, including the headline, totals, pins,
+/// and digest that `evaluateGate` does not read. Returns null when the files are identical.
+pub fn findBaselineMismatch(committed: []const u8, regenerated: []const u8) ?BaselineMismatch {
+    if (std.mem.eql(u8, committed, regenerated)) return null;
+    var committed_lines = std.mem.splitScalar(u8, committed, '\n');
+    var regenerated_lines = std.mem.splitScalar(u8, regenerated, '\n');
+    var line: usize = 1;
+    while (true) : (line += 1) {
+        const a = committed_lines.next() orelse "<end of file>";
+        const b = regenerated_lines.next() orelse "<end of file>";
+        if (!std.mem.eql(u8, a, b)) return .{ .line = line, .committed = a, .regenerated = b };
+    }
+}
+
 pub const ParseLimits = struct {
     max_json_bytes: usize = 2 * 1024 * 1024,
     max_cases: usize = 4096,
     expected_schema_version: ?u32 = runner.scorecard_schema_version,
-    expected_pinned_commit: ?[]const u8 = runner.pinned_repo_commit,
 };
 
 pub const ParseError = error{
     InputTooLarge,
     InvalidJson,
     UnsupportedSchemaVersion,
-    CommitPinMismatch,
+    UpstreamPinMismatch,
     TooManyCases,
     MissingCasesArray,
     InvalidCaseEntry,
@@ -274,7 +308,6 @@ pub const ParsedBaseline = struct {
     allocator: std.mem.Allocator,
     arena: std.heap.ArenaAllocator,
     schema_version: u32,
-    pinned_commit: []const u8,
     entries: []BaselineEntry,
 
     pub fn deinit(self: *ParsedBaseline) void {
@@ -283,7 +316,7 @@ pub const ParsedBaseline = struct {
     }
 };
 
-/// Bounded, fail-closed JSON parser for a previously emitted parity scorecard.
+/// Bounded, fail-closed JSON parser for a previously emitted scorecard.
 /// Never panics on malformed, truncated, deeply nested, or oversized JSON.
 pub fn parseBaselineJson(
     allocator: std.mem.Allocator,
@@ -317,10 +350,13 @@ pub fn parseBaselineJson(
         if (schema_version != exp_schema) return error.UnsupportedSchemaVersion;
     }
 
-    const commit_val = root_obj.get("pinned_commit") orelse return error.InvalidJson;
-    if (commit_val != .string or commit_val.string.len == 0) return error.InvalidJson;
-    if (limits.expected_pinned_commit) |exp_commit| {
-        if (!std.mem.eql(u8, commit_val.string, exp_commit)) return error.CommitPinMismatch;
+    // Blob IDs only mean something at the revisions they were recorded at.
+    const pins_val = root_obj.get("related_upstream_pins") orelse return error.InvalidJson;
+    if (pins_val != .object) return error.InvalidJson;
+    if (pins_val.object.count() != refs.UpstreamRepo.all.len) return error.UpstreamPinMismatch;
+    for (refs.UpstreamRepo.all) |repo| {
+        const pin = pins_val.object.get(repo.key()) orelse return error.UpstreamPinMismatch;
+        if (pin != .string or !std.mem.eql(u8, pin.string, repo.pin())) return error.UpstreamPinMismatch;
     }
 
     const cases_val = root_obj.get("cases") orelse return error.MissingCasesArray;
@@ -333,26 +369,27 @@ pub fn parseBaselineJson(
         const obj = item.object;
 
         const id_v = obj.get("id") orelse return error.InvalidCaseEntry;
-        const up_v = obj.get("upstream_path") orelse return error.InvalidCaseEntry;
-        const suite_v = obj.get("source_suite") orelse return error.InvalidCaseEntry;
+        const class_v = obj.get("class") orelse return error.InvalidCaseEntry;
+        const style_v = obj.get("style") orelse return error.InvalidCaseEntry;
         const sub_v = obj.get("subsystem") orelse return error.InvalidCaseEntry;
         const out_v = obj.get("outcome") orelse return error.InvalidCaseEntry;
 
-        if (id_v != .string or up_v != .string or suite_v != .string or sub_v != .string or out_v != .string) {
+        if (id_v != .string or class_v != .string or style_v != .string or sub_v != .string or out_v != .string) {
             return error.InvalidCaseEntry;
         }
-        if (id_v.string.len == 0 or up_v.string.len == 0) {
-            return error.InvalidCaseEntry;
-        }
-        const src_suite = runner.UpstreamSuite.fromKey(suite_v.string) orelse return error.InvalidCaseEntry;
+        if (id_v.string.len == 0) return error.InvalidCaseEntry;
+        const class = runner.RowClass.fromKey(class_v.string) orelse return error.InvalidCaseEntry;
+        const related_upstream = if (obj.get("related_upstream")) |v| try parseRelatedUpstream(v) else null;
+        const style = runner.CaseStyle.fromKey(style_v.string) orelse return error.InvalidCaseEntry;
         const sub = runner.Subsystem.fromKey(sub_v.string) orelse return error.InvalidCaseEntry;
         const outcome = runner.Outcome.fromLabel(out_v.string) orelse return error.InvalidCaseEntry;
         const expected = ExpectedOutcome.fromOutcome(outcome) orelse return error.InvalidCaseEntry;
 
         list[i] = .{
             .id = id_v.string,
-            .upstream_path = up_v.string,
-            .source_suite = src_suite,
+            .class = class,
+            .related_upstream = related_upstream,
+            .style = style,
             .subsystem = sub,
             .expected = expected,
         };
@@ -362,12 +399,26 @@ pub fn parseBaselineJson(
         .allocator = allocator,
         .arena = arena,
         .schema_version = schema_version,
-        .pinned_commit = commit_val.string,
         .entries = list,
     };
 }
 
-/// Deterministic canonical JSON parity scorecard (no wall-clock or benchmark timing).
+fn parseRelatedUpstream(value: std.json.Value) ParseError!refs.RelatedUpstream {
+    if (value != .object) return error.InvalidCaseEntry;
+    const repo_v = value.object.get("repo") orelse return error.InvalidCaseEntry;
+    const path_v = value.object.get("path") orelse return error.InvalidCaseEntry;
+    const blob_v = value.object.get("blob") orelse return error.InvalidCaseEntry;
+    if (repo_v != .string or path_v != .string or blob_v != .string) return error.InvalidCaseEntry;
+    const ref: refs.RelatedUpstream = .{
+        .repo = refs.UpstreamRepo.fromKey(repo_v.string) orelse return error.InvalidCaseEntry,
+        .path = path_v.string,
+        .blob = blob_v.string,
+    };
+    if (!ref.isWellFormed()) return error.InvalidCaseEntry;
+    return ref;
+}
+
+/// Deterministic canonical JSON scorecard (no wall-clock or benchmark timing).
 pub fn formatJsonScorecard(
     allocator: std.mem.Allocator,
     report: *const runner.SuiteReport,
@@ -376,76 +427,7 @@ pub fn formatJsonScorecard(
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
-    try out.appendSlice(allocator, "{\n  \"schema_version\": ");
-    try runner.appendFmt(allocator, &out, "{d},\n  \"pinned_commit\": ", .{runner.scorecard_schema_version});
-    try runner.appendJsonStr(allocator, &out, runner.pinned_repo_commit);
-    try out.appendSlice(allocator, ",\n  \"pinned_branch\": ");
-    try runner.appendJsonStr(allocator, &out, runner.pinned_repo_branch);
-    try runner.appendFmt(allocator, &out, ",\n  \"scorecard_digest\": \"0x{x:0>16}\",\n  \"totals\": {{", .{
-        report.scorecardDigest(),
-    });
-    try runner.appendFmt(allocator, &out, "\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"parity_pct\":{d:.2}", .{
-        report.totals.pass,
-        report.totals.xfail,
-        report.totals.fail,
-        report.totals.xpass,
-        report.totals.total(),
-        report.totals.parityPercent(),
-    });
-    try out.appendSlice(allocator, "},\n  \"upstream_suites\": {\n");
-    for (runner.UpstreamSuite.all, 0..) |up, i| {
-        const s = report.by_upstream[i];
-        try out.appendSlice(allocator, "    ");
-        try runner.appendJsonStr(allocator, &out, up.key());
-        try runner.appendFmt(allocator, &out, ": {{\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"parity_pct\":{d:.2}}}", .{
-            s.pass,
-            s.xfail,
-            s.fail,
-            s.xpass,
-            s.total(),
-            s.parityPercent(),
-        });
-        if (i + 1 < runner.UpstreamSuite.count) try out.append(allocator, ',');
-        try out.append(allocator, '\n');
-    }
-    try out.appendSlice(allocator, "  },\n  \"subsystems\": {\n");
-    for (runner.Subsystem.all, 0..) |sub, i| {
-        const s = report.by_subsystem[i];
-        try out.appendSlice(allocator, "    ");
-        try runner.appendJsonStr(allocator, &out, sub.key());
-        try runner.appendFmt(allocator, &out, ": {{\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"parity_pct\":{d:.2}}}", .{
-            s.pass,
-            s.xfail,
-            s.fail,
-            s.xpass,
-            s.total(),
-            s.parityPercent(),
-        });
-        if (i + 1 < runner.Subsystem.count) try out.append(allocator, ',');
-        try out.append(allocator, '\n');
-    }
-    try out.appendSlice(allocator, "  },\n  \"cases\": [\n");
-    for (report.results.items, 0..) |r, i| {
-        try out.appendSlice(allocator, "    {\"id\":");
-        try runner.appendJsonStr(allocator, &out, r.id);
-        try out.appendSlice(allocator, ",\"upstream_path\":");
-        try runner.appendJsonStr(allocator, &out, r.upstream_path);
-        try out.appendSlice(allocator, ",\"source_suite\":");
-        try runner.appendJsonStr(allocator, &out, r.source_suite.key());
-        try out.appendSlice(allocator, ",\"subsystem\":");
-        try runner.appendJsonStr(allocator, &out, r.subsystem.key());
-        try out.appendSlice(allocator, ",\"outcome\":");
-        try runner.appendJsonStr(allocator, &out, r.outcome.label());
-        try out.appendSlice(allocator, ",\"name\":");
-        try runner.appendJsonStr(allocator, &out, r.name);
-        if (r.detail) |d| {
-            try out.appendSlice(allocator, ",\"detail\":");
-            try runner.appendJsonStr(allocator, &out, d);
-        }
-        try out.append(allocator, '}');
-        if (i + 1 < report.results.items.len) try out.append(allocator, ',');
-        try out.append(allocator, '\n');
-    }
+    try runner.appendJsonBody(allocator, &out, report);
     if (gate_opt) |g| {
         try out.appendSlice(allocator, "  ],\n  \"gate\": ");
         try appendGateJsonBody(allocator, &out, g);
@@ -531,7 +513,7 @@ pub fn formatGateMarkdown(allocator: std.mem.Allocator, g: *const GateVerdict) !
     return try out.toOwnedSlice(allocator);
 }
 
-/// Deterministic Markdown parity scorecard (no wall-clock or benchmark timing).
+/// Deterministic Markdown scorecard (no wall-clock or benchmark timing).
 pub fn formatMarkdownScorecard(
     allocator: std.mem.Allocator,
     report: *const runner.SuiteReport,

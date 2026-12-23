@@ -1,4 +1,4 @@
-//! WPT-style Storage, Origin Isolation & Security Boundaries conformance suite.
+//! Authored storage, origin isolation and security boundary cases.
 
 const std = @import("std");
 const s = @import("storage_v2");
@@ -283,40 +283,38 @@ pub const cases = [_]TestCase{
     .{
         .subsystem = .storage_security,
         .id = "storage/origin-rfc6454-and-same-site",
-        .upstream_path = "wpt/html/browsers/origin/relaxing-the-same-origin-restriction/document_domain_setter.html",
-        .source_suite = .wpt,
+        .style = .wpt,
         .name = "RFC 6454 origin normalization, schemeful same-site, public suffixes, and opaque origins",
         .run_fn = testOriginRfc6454AndSameSite,
     },
     .{
         .subsystem = .storage_security,
         .id = "storage/cors-preflight-and-credentials",
-        .upstream_path = "wpt/fetch/api/cors/cors-preflight-status.any.js",
-        .source_suite = .wpt,
+        .related_upstream = .{ .repo = .wpt, .path = "fetch/api/cors/cors-preflight-status.any.js", .blob = "a4467a6087b0a31f2e7cfbbc2da2952faf19b21c" },
+        .style = .wpt,
         .name = "CORS preflight rules, wildcard+credentials fail-closed rejection, and max-age clamp",
         .run_fn = testCorsPreflightAndCredentials,
     },
     .{
         .subsystem = .storage_security,
         .id = "storage/csp-enforcement-and-violations",
-        .upstream_path = "wpt/content-security-policy/script-src/script-src-blocked.html",
-        .source_suite = .wpt,
+        .style = .wpt,
         .name = "CSP nonce/self/wildcard/none enforcement, default-src fallback, and violation log",
         .run_fn = testCspEnforcementAndViolations,
     },
     .{
         .subsystem = .storage_security,
         .id = "storage/cookies-prefixes-httponly-samesite",
-        .upstream_path = "wpt/cookies/prefix/__secure.header.https.html",
-        .source_suite = .wpt,
+        .related_upstream = .{ .repo = .wpt, .path = "cookies/prefix/__secure.header.https.html", .blob = "a6fee03b0c1b23537abb498d599633440e013dae" },
+        .style = .wpt,
         .name = "RFC 6265 __Host- prefix, HttpOnly script isolation, SameSite, and virtual-clock expiry",
         .run_fn = testCookiesPrefixesHttpOnlySameSite,
     },
     .{
         .subsystem = .storage_security,
         .id = "storage/webstorage-isolation-and-snapshot",
-        .upstream_path = "wpt/webstorage/storage_local_setitem_quotaexceedederr.window.js",
-        .source_suite = .wpt,
+        .related_upstream = .{ .repo = .wpt, .path = "webstorage/storage_local_setitem_quotaexceedederr.window.js", .blob = "f2f3c4d6887542cc90dd0ca312080c8d23857e60" },
+        .style = .wpt,
         .name = "Origin-partitioned web storage quotas, opaque SecurityError, and snapshot integrity",
         .run_fn = testWebStorageIsolationAndSnapshot,
     },

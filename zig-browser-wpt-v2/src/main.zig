@@ -1,8 +1,10 @@
-//! CLI runner for `zig build run`: executes all conformance suites, regression-diff gate
+//! CLI runner for `zig build run`: executes all authored cases, regression-diff gate
 //! against an independent versioned baseline manifest (`--baseline <path>` or embedded
 //! `baseline_scorecard.json`), full-page fixtures, and micro-benchmarks, outputting a Markdown
-//! (default) or JSON (`--json`) scorecard. Pass `--parity` to emit the deterministic
-//! commit-pinned parity scorecard without wall-clock benchmark timings.
+//! (default) or JSON (`--json`) scorecard. Pass `--deterministic` (or its older
+//! spelling `--parity`) to omit wall-clock benchmark timings. Without `--baseline`, the embedded
+//! baseline must also equal the regenerated one byte for byte. `--baseline-json` prints only that
+//! regenerated baseline; `zig build update-baseline` uses it.
 
 const std = @import("std");
 const wpt = @import("wpt_v2");
@@ -19,7 +21,8 @@ pub fn main(init: std.process.Init) !void {
     const io = init.io;
 
     var json_mode = false;
-    var parity_only = false;
+    var deterministic = false;
+    var baseline_json = false;
     var baseline_path: ?[]const u8 = null;
     var arg_it = try init.minimal.args.iterateAllocator(allocator);
     defer arg_it.deinit();
@@ -27,8 +30,10 @@ pub fn main(init: std.process.Init) !void {
     while (arg_it.next()) |arg| {
         if (std.mem.eql(u8, arg, "--json")) {
             json_mode = true;
-        } else if (std.mem.eql(u8, arg, "--parity")) {
-            parity_only = true;
+        } else if (std.mem.eql(u8, arg, "--deterministic") or std.mem.eql(u8, arg, "--parity")) {
+            deterministic = true;
+        } else if (std.mem.eql(u8, arg, "--baseline-json")) {
+            baseline_json = true;
         } else if (std.mem.eql(u8, arg, "--baseline")) {
             baseline_path = arg_it.next() orelse return error.MissingBaselinePath;
         }
@@ -36,6 +41,23 @@ pub fn main(init: std.process.Init) !void {
 
     var report = try wpt.runAllSuites(allocator);
     defer report.deinit();
+
+    var out_buf: [8192]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(io, &out_buf);
+
+    const regenerated = try wpt.formatBaselineJson(allocator, &report);
+    defer allocator.free(regenerated);
+    if (baseline_json) {
+        // A failing case must never be written into the baseline.
+        if (report.hasUnexpectedFailures()) return error.BaselineRegression;
+        try stdout.interface.writeAll(regenerated);
+        return stdout.interface.flush();
+    }
+    const mismatch = if (baseline_path == null)
+        wpt.scorecard.findBaselineMismatch(wpt.pinned_baseline_json, regenerated)
+    else
+        null;
+    if (mismatch) |m| std.debug.print("{f}", .{m});
 
     var baseline = if (baseline_path) |path| blk: {
         const raw = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(2 * 1024 * 1024));
@@ -46,11 +68,10 @@ pub fn main(init: std.process.Init) !void {
 
     var gate = try wpt.scorecard.evaluateGate(allocator, &report, baseline.entries, .{
         .strict_untracked_cases = true,
-        .require_upstream_path = true,
     });
     defer gate.deinit();
 
-    const formatted = if (parity_only)
+    const formatted = if (deterministic)
         if (json_mode)
             try wpt.scorecard.formatJsonScorecard(allocator, &report, &gate)
         else
@@ -65,12 +86,10 @@ pub fn main(init: std.process.Init) !void {
     };
     defer allocator.free(formatted);
 
-    var out_buf: [8192]u8 = undefined;
-    var stdout = std.Io.File.stdout().writer(io, &out_buf);
     try stdout.interface.writeAll(formatted);
     try stdout.interface.flush();
 
-    if (report.hasUnexpectedFailures() or !gate.passed) {
-        return error.ConformanceRegression;
+    if (report.hasUnexpectedFailures() or !gate.passed or mismatch != null) {
+        return error.BaselineRegression;
     }
 }

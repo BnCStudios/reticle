@@ -179,16 +179,24 @@ pub fn build(b: *std.Build) void {
     if (json_out) {
         run_cmd.addArg("--json");
     }
-    const parity_only = b.option(bool, "parity", "Output deterministic parity scorecard without benchmarks") orelse false;
-    if (parity_only) {
-        run_cmd.addArg("--parity");
+    const deterministic = b.option(bool, "deterministic", "Output deterministic scorecard without benchmarks") orelse false;
+    const deterministic_alias = b.option(bool, "parity", "Older name for -Ddeterministic") orelse false;
+    if (deterministic or deterministic_alias) {
+        run_cmd.addArg("--deterministic");
     }
     if (b.option([]const u8, "baseline", "Path to a saved JSON baseline scorecard for regression gating")) |baseline_path| {
         run_cmd.addArg("--baseline");
         run_cmd.addArg(baseline_path);
     }
-    const run_step = b.step("run", "Run the full conformance scorecard and benchmarks");
+    const run_step = b.step("run", "Run the authored-case scorecard and benchmarks");
     run_step.dependOn(&run_cmd.step);
+
+    const regenerate_baseline = b.addRunArtifact(exe);
+    regenerate_baseline.addArg("--baseline-json");
+    const write_baseline = b.addUpdateSourceFiles();
+    write_baseline.addCopyFileToSource(regenerate_baseline.captureStdOut(.{}), "src/baseline_scorecard.json");
+    const update_baseline_step = b.step("update-baseline", "Regenerate src/baseline_scorecard.json; fails if any case fails");
+    update_baseline_step.dependOn(&write_baseline.step);
 
     const test_mod = b.createModule(.{
         .root_source_file = b.path("src/tests.zig"),
@@ -203,8 +211,31 @@ pub fn build(b: *std.Build) void {
         .root_module = test_mod,
     });
     const run_tests = b.addRunArtifact(tests);
-    const test_step = b.step("test", "Run conformance, fixture, scorecard, and benchmark tests");
+    const test_step = b.step("test", "Run authored-case, fixture, scorecard, and benchmark tests");
     test_step.dependOn(&run_tests.step);
+
+    const verify_refs_step = b.step("verify-refs", "Check related_upstream blob IDs against pinned WPT and Test262 checkouts");
+    const wpt_source = b.option([]const u8, "wpt-source", "WPT checkout for verify-refs");
+    const test262_source = b.option([]const u8, "test262-source", "Test262 checkout for verify-refs");
+    if (wpt_source != null and test262_source != null) {
+        const verify_refs = b.addExecutable(.{
+            .name = "verify-refs",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/verify_refs.zig"),
+                .target = target,
+                .optimize = optimize,
+                .imports = &.{
+                    .{ .name = "wpt_v2", .module = wpt_mod },
+                },
+            }),
+        });
+        const run_verify_refs = b.addRunArtifact(verify_refs);
+        run_verify_refs.addArgs(&.{ wpt_source.?, test262_source.? });
+        run_verify_refs.has_side_effects = true;
+        verify_refs_step.dependOn(&run_verify_refs.step);
+    } else {
+        verify_refs_step.dependOn(&b.addFail("verify-refs requires -Dwpt-source=<dir> and -Dtest262-source=<dir>").step);
+    }
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src") },

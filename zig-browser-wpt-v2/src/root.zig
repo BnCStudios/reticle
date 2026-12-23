@@ -1,8 +1,9 @@
-//! Pure-Zig 0.17.1 commit-pinned WPT & Test262 conformance, parity scorecard,
+//! Pure-Zig 0.17.1 hand-written WPT-style and Test262-style cases, scorecard,
 //! regression-diff gate, visual-regression, and micro-benchmark harness.
 
 const std = @import("std");
 
+pub const refs = @import("refs.zig");
 pub const runner = @import("runner.zig");
 pub const scorecard = @import("scorecard.zig");
 pub const suite_html = @import("suite_html.zig");
@@ -17,11 +18,10 @@ pub const suite_engine = @import("suite_engine.zig");
 pub const fixtures = @import("fixtures.zig");
 pub const bench = @import("bench.zig");
 
-pub const pinned_repo_commit = runner.pinned_repo_commit;
-pub const pinned_repo_branch = runner.pinned_repo_branch;
 pub const scorecard_schema_version = runner.scorecard_schema_version;
 
-pub const UpstreamSuite = runner.UpstreamSuite;
+pub const CaseStyle = runner.CaseStyle;
+pub const RowClass = runner.RowClass;
 pub const Subsystem = runner.Subsystem;
 pub const Outcome = runner.Outcome;
 pub const TestCase = runner.TestCase;
@@ -54,10 +54,21 @@ pub fn runAllSuites(allocator: std.mem.Allocator) !SuiteReport {
     return report;
 }
 
-/// Independent, versioned commit-pinned baseline scorecard snapshot embedded at compile time.
+/// Independent, versioned baseline scorecard snapshot embedded at compile time.
 pub const pinned_baseline_json: []const u8 = @embedFile("baseline_scorecard.json");
 
-/// Load and validate the independent committed baseline manifest (checks schema_version and pinned_commit).
+/// Load and validate the independent committed baseline manifest (checks schema_version and upstream pins).
 pub fn loadPinnedBaseline(allocator: std.mem.Allocator) scorecard.ParseError!scorecard.ParsedBaseline {
     return scorecard.parseBaselineJson(allocator, pinned_baseline_json, .{});
+}
+
+/// The bytes `baseline_scorecard.json` must hold for `report`: the deterministic JSON scorecard
+/// gated against the registered cases themselves, so it does not depend on the committed file.
+/// `zig build update-baseline` writes this.
+pub fn formatBaselineJson(allocator: std.mem.Allocator, report: *const SuiteReport) ![]u8 {
+    const manifest = try scorecard.buildManifestFromSuites(allocator, &all_suite_slices);
+    defer allocator.free(manifest);
+    var gate = try scorecard.evaluateGate(allocator, report, manifest, .{ .strict_untracked_cases = true });
+    defer gate.deinit();
+    return scorecard.formatJsonScorecard(allocator, report, &gate);
 }

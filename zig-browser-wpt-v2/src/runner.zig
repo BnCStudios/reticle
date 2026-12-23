@@ -1,32 +1,51 @@
-//! Structured conformance runner, commit-pinned metadata, scorecard aggregation,
-//! and Markdown/JSON report formatters.
+//! Runner for hand-written cases, scorecard aggregation, and Markdown/JSON report formatters.
 
 const std = @import("std");
+const refs = @import("refs.zig");
 
-/// Repository commit SHA on branch `zig` to which the parity manifest is pinned.
-pub const pinned_repo_commit: []const u8 = "9ecff73b14553dd02ac406af75d42b578ff301a6";
-pub const pinned_repo_branch: []const u8 = "zig";
-pub const scorecard_schema_version: u32 = 2;
+pub const scorecard_schema_version: u32 = 4;
 
-pub const UpstreamSuite = enum(u8) {
+/// Where a row's verdict comes from.
+pub const RowClass = enum(u8) {
+    /// Hand-written in this package; checks assertions chosen by this project.
+    authored,
+    /// An unmodified upstream test file was executed.
+    upstream_executed,
+    /// Output was compared against Chromium.
+    chromium_compared,
+
+    pub const all = [_]RowClass{ .authored, .upstream_executed, .chromium_compared };
+    pub const count: usize = all.len;
+
+    pub fn key(self: RowClass) []const u8 {
+        return @tagName(self);
+    }
+
+    pub fn fromKey(k: []const u8) ?RowClass {
+        return std.meta.stringToEnum(RowClass, k);
+    }
+};
+
+/// Test format a case imitates. Says nothing about running upstream files.
+pub const CaseStyle = enum(u8) {
     wpt,
     test262,
     cdp,
     browser_fixture,
 
-    pub const all = [_]UpstreamSuite{ .wpt, .test262, .cdp, .browser_fixture };
+    pub const all = [_]CaseStyle{ .wpt, .test262, .cdp, .browser_fixture };
     pub const count: usize = all.len;
 
-    pub fn label(self: UpstreamSuite) []const u8 {
+    pub fn label(self: CaseStyle) []const u8 {
         return switch (self) {
-            .wpt => "WPT",
-            .test262 => "Test262",
-            .cdp => "CDP",
+            .wpt => "WPT-style",
+            .test262 => "Test262-style",
+            .cdp => "CDP-style",
             .browser_fixture => "Fixtures",
         };
     }
 
-    pub fn key(self: UpstreamSuite) []const u8 {
+    pub fn key(self: CaseStyle) []const u8 {
         return switch (self) {
             .wpt => "wpt",
             .test262 => "test262",
@@ -35,7 +54,7 @@ pub const UpstreamSuite = enum(u8) {
         };
     }
 
-    pub fn fromKey(k: []const u8) ?UpstreamSuite {
+    pub fn fromKey(k: []const u8) ?CaseStyle {
         inline for (all) |item| {
             if (std.mem.eql(u8, item.key(), k)) return item;
         }
@@ -75,7 +94,7 @@ pub const Subsystem = enum(u8) {
             .css => "CSS Cascade & Selectors",
             .layout => "Layout Geometry",
             .svg_render => "SVG & Render Pixels",
-            .js_engine => "JS Engine (Test262)",
+            .js_engine => "JS Engine (Test262-style)",
             .dom_runtime => "DOM Runtime & Forms",
             .storage_security => "Storage & Security",
             .devtools => "DevTools Protocol (CDP)",
@@ -136,8 +155,9 @@ pub const TestFn = *const fn (std.mem.Allocator) anyerror!void;
 pub const TestCase = struct {
     subsystem: Subsystem,
     id: []const u8,
-    upstream_path: []const u8 = "",
-    source_suite: UpstreamSuite = .wpt,
+    class: RowClass = .authored,
+    related_upstream: ?refs.RelatedUpstream = null,
+    style: CaseStyle = .wpt,
     name: []const u8,
     expected_xfail: bool = false,
     xfail_reason: ?[]const u8 = null,
@@ -147,8 +167,9 @@ pub const TestCase = struct {
 pub const CaseResult = struct {
     subsystem: Subsystem,
     id: []const u8,
-    upstream_path: []const u8 = "",
-    source_suite: UpstreamSuite = .wpt,
+    class: RowClass = .authored,
+    related_upstream: ?refs.RelatedUpstream = null,
+    style: CaseStyle = .wpt,
     name: []const u8,
     outcome: Outcome,
     detail: ?[]const u8 = null,
@@ -160,11 +181,20 @@ pub const SubsystemStats = struct {
     fail: u32 = 0,
     xpass: u32 = 0,
 
+    pub fn add(self: *SubsystemStats, outcome: Outcome) void {
+        switch (outcome) {
+            .pass => self.pass += 1,
+            .xfail => self.xfail += 1,
+            .fail => self.fail += 1,
+            .xpass => self.xpass += 1,
+        }
+    }
+
     pub fn total(self: SubsystemStats) u32 {
         return self.pass + self.xfail + self.fail + self.xpass;
     }
 
-    pub fn parityPercent(self: SubsystemStats) f64 {
+    pub fn passPercent(self: SubsystemStats) f64 {
         const t = self.total();
         if (t == 0) return 0.0;
         return (@as(f64, @floatFromInt(self.pass)) * 100.0) / @as(f64, @floatFromInt(t));
@@ -199,11 +229,25 @@ pub const FixtureMetric = struct {
     deterministic: bool,
 };
 
+pub const Headline = struct {
+    authored_passed: u32,
+    authored_total: u32,
+    upstream_files_executed: u32,
+    chromium_comparisons: u32,
+};
+
+pub const AuthoredTables = struct {
+    by_subsystem: [Subsystem.count]SubsystemStats = @splat(.{}),
+    by_style: [CaseStyle.count]SubsystemStats = @splat(.{}),
+    totals: SubsystemStats,
+};
+
 pub const SuiteReport = struct {
     allocator: std.mem.Allocator,
     results: std.ArrayListUnmanaged(CaseResult) = .empty,
     by_subsystem: [Subsystem.count]SubsystemStats = @splat(.{}),
-    by_upstream: [UpstreamSuite.count]SubsystemStats = @splat(.{}),
+    by_style: [CaseStyle.count]SubsystemStats = @splat(.{}),
+    by_class: [RowClass.count]SubsystemStats = @splat(.{}),
     totals: SubsystemStats = .{},
 
     pub fn init(allocator: std.mem.Allocator) SuiteReport {
@@ -217,48 +261,60 @@ pub const SuiteReport = struct {
 
     pub fn record(self: *SuiteReport, res: CaseResult) !void {
         try self.results.append(self.allocator, res);
-        const sub_idx = @backingInt(res.subsystem);
-        const up_idx = @backingInt(res.source_suite);
-        switch (res.outcome) {
-            .pass => {
-                self.by_subsystem[sub_idx].pass += 1;
-                self.by_upstream[up_idx].pass += 1;
-                self.totals.pass += 1;
-            },
-            .xfail => {
-                self.by_subsystem[sub_idx].xfail += 1;
-                self.by_upstream[up_idx].xfail += 1;
-                self.totals.xfail += 1;
-            },
-            .fail => {
-                self.by_subsystem[sub_idx].fail += 1;
-                self.by_upstream[up_idx].fail += 1;
-                self.totals.fail += 1;
-            },
-            .xpass => {
-                self.by_subsystem[sub_idx].xpass += 1;
-                self.by_upstream[up_idx].xpass += 1;
-                self.totals.xpass += 1;
-            },
+        self.by_subsystem[@backingInt(res.subsystem)].add(res.outcome);
+        self.by_style[@backingInt(res.style)].add(res.outcome);
+        self.by_class[@backingInt(res.class)].add(res.outcome);
+        self.totals.add(res.outcome);
+    }
+
+    /// Breakdown of the authored rows alone; `by_subsystem` and `by_style` cover every class.
+    pub fn authoredTables(self: *const SuiteReport) AuthoredTables {
+        var tables: AuthoredTables = .{ .totals = self.by_class[@backingInt(RowClass.authored)] };
+        for (self.results.items) |r| {
+            if (r.class != .authored) continue;
+            tables.by_subsystem[@backingInt(r.subsystem)].add(r.outcome);
+            tables.by_style[@backingInt(r.style)].add(r.outcome);
         }
+        return tables;
+    }
+
+    pub fn headline(self: *const SuiteReport) Headline {
+        const authored = self.by_class[@backingInt(RowClass.authored)];
+        return .{
+            .authored_passed = authored.pass,
+            .authored_total = authored.total(),
+            .upstream_files_executed = self.by_class[@backingInt(RowClass.upstream_executed)].total(),
+            .chromium_comparisons = self.by_class[@backingInt(RowClass.chromium_compared)].total(),
+        };
     }
 
     pub fn hasUnexpectedFailures(self: *const SuiteReport) bool {
         return self.totals.fail > 0 or self.totals.xpass > 0;
     }
 
-    /// Deterministic FNV-1a 64-bit digest over the commit pin, schema version, and
-    /// canonical case outcome vector. Independent of wall-clock or benchmark timing.
+    /// Deterministic FNV-1a 64-bit digest over the schema version, upstream pins, and canonical
+    /// case outcome vector. Independent of wall-clock or benchmark timing.
     pub fn scorecardDigest(self: *const SuiteReport) u64 {
         var h: u64 = 0xcbf29ce484222325;
-        h = fnv1a64Update(h, pinned_repo_commit);
-        h = fnv1a64Update(h, "\x00v2\x00");
+        h = fnv1a64Update(h, "v4\x00");
+        for (refs.UpstreamRepo.all) |repo| {
+            h = fnv1a64Update(h, repo.pin());
+            h = fnv1a64Update(h, "\x1f");
+        }
         for (self.results.items) |r| {
             h = fnv1a64Update(h, r.id);
             h = fnv1a64Update(h, "\x1f");
-            h = fnv1a64Update(h, r.upstream_path);
+            h = fnv1a64Update(h, r.class.key());
             h = fnv1a64Update(h, "\x1f");
-            h = fnv1a64Update(h, r.source_suite.key());
+            if (r.related_upstream) |m| {
+                h = fnv1a64Update(h, m.repo.key());
+                h = fnv1a64Update(h, "/");
+                h = fnv1a64Update(h, m.path);
+                h = fnv1a64Update(h, "@");
+                h = fnv1a64Update(h, m.blob);
+            }
+            h = fnv1a64Update(h, "\x1f");
+            h = fnv1a64Update(h, r.style.key());
             h = fnv1a64Update(h, "\x1f");
             h = fnv1a64Update(h, r.subsystem.key());
             h = fnv1a64Update(h, "\x1f");
@@ -281,8 +337,9 @@ pub fn runCases(
                 try report.record(.{
                     .subsystem = tc.subsystem,
                     .id = tc.id,
-                    .upstream_path = tc.upstream_path,
-                    .source_suite = tc.source_suite,
+                    .class = tc.class,
+                    .related_upstream = tc.related_upstream,
+                    .style = tc.style,
                     .name = tc.name,
                     .outcome = .xpass,
                     .detail = tc.xfail_reason,
@@ -291,8 +348,9 @@ pub fn runCases(
                 try report.record(.{
                     .subsystem = tc.subsystem,
                     .id = tc.id,
-                    .upstream_path = tc.upstream_path,
-                    .source_suite = tc.source_suite,
+                    .class = tc.class,
+                    .related_upstream = tc.related_upstream,
+                    .style = tc.style,
                     .name = tc.name,
                     .outcome = .pass,
                     .detail = null,
@@ -303,8 +361,9 @@ pub fn runCases(
                 try report.record(.{
                     .subsystem = tc.subsystem,
                     .id = tc.id,
-                    .upstream_path = tc.upstream_path,
-                    .source_suite = tc.source_suite,
+                    .class = tc.class,
+                    .related_upstream = tc.related_upstream,
+                    .style = tc.style,
                     .name = tc.name,
                     .outcome = .xfail,
                     .detail = tc.xfail_reason orelse @errorName(err),
@@ -313,8 +372,9 @@ pub fn runCases(
                 try report.record(.{
                     .subsystem = tc.subsystem,
                     .id = tc.id,
-                    .upstream_path = tc.upstream_path,
-                    .source_suite = tc.source_suite,
+                    .class = tc.class,
+                    .related_upstream = tc.related_upstream,
+                    .style = tc.style,
                     .name = tc.name,
                     .outcome = .fail,
                     .detail = @errorName(err),
@@ -395,17 +455,24 @@ pub fn formatMarkdownReport(
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
-    try out.appendSlice(allocator, "# zig-browser-wpt-v2 Conformance & Benchmark Scorecard\n\n");
-    try appendFmt(allocator, &out, "- **Pinned Commit:** `{s}` (`{s}`)\n", .{ pinned_repo_commit, pinned_repo_branch });
+    try out.appendSlice(allocator, "# zig-browser-wpt-v2 Authored-Case Scorecard\n\n");
+    const head = report.headline();
+    try appendFmt(allocator, &out, "- **Authored cases passed:** {d} of {d}\n", .{ head.authored_passed, head.authored_total });
+    try appendFmt(allocator, &out, "- **Upstream files executed:** {d}\n", .{head.upstream_files_executed});
+    try appendFmt(allocator, &out, "- **Chromium comparisons:** {d}\n\n", .{head.chromium_comparisons});
+    for (refs.UpstreamRepo.all) |repo| {
+        try appendFmt(allocator, &out, "- **{s} revision for `related_upstream` pointers:** `{s}`\n", .{ repo.label(), repo.pin() });
+    }
     try appendFmt(allocator, &out, "- **Schema Version:** `{d}`\n", .{scorecard_schema_version});
     try appendFmt(allocator, &out, "- **Scorecard Digest:** `0x{x:0>16}`\n\n", .{report.scorecardDigest()});
 
-    try out.appendSlice(allocator, "## Conformance Summary\n\n");
-    try out.appendSlice(allocator, "| Subsystem | Pass | XFail | Fail | XPass | Total | Parity |\n");
+    const authored = report.authoredTables();
+    try out.appendSlice(allocator, "## Authored Case Results\n\n");
+    try out.appendSlice(allocator, "| Subsystem | Pass | XFail | Fail | XPass | Total | Pass % |\n");
     try out.appendSlice(allocator, "| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n");
 
     for (Subsystem.all, 0..) |sub, i| {
-        const s = report.by_subsystem[i];
+        const s = authored.by_subsystem[i];
         try appendFmt(allocator, &out, "| {s} | {d} | {d} | {d} | {d} | {d} | {d:.1}% |\n", .{
             sub.label(),
             s.pass,
@@ -413,31 +480,31 @@ pub fn formatMarkdownReport(
             s.fail,
             s.xpass,
             s.total(),
-            s.parityPercent(),
+            s.passPercent(),
         });
     }
     try appendFmt(allocator, &out, "| **Total** | **{d}** | **{d}** | **{d}** | **{d}** | **{d}** | **{d:.1}%** |\n\n", .{
-        report.totals.pass,
-        report.totals.xfail,
-        report.totals.fail,
-        report.totals.xpass,
-        report.totals.total(),
-        report.totals.parityPercent(),
+        authored.totals.pass,
+        authored.totals.xfail,
+        authored.totals.fail,
+        authored.totals.xpass,
+        authored.totals.total(),
+        authored.totals.passPercent(),
     });
 
-    try out.appendSlice(allocator, "## Upstream Suite Provenance\n\n");
-    try out.appendSlice(allocator, "| Suite | Pass | XFail | Fail | XPass | Total | Parity |\n");
+    try out.appendSlice(allocator, "## Authored Cases by Style\n\n");
+    try out.appendSlice(allocator, "| Style | Pass | XFail | Fail | XPass | Total | Pass % |\n");
     try out.appendSlice(allocator, "| --- | ---: | ---: | ---: | ---: | ---: | ---: |\n");
-    for (UpstreamSuite.all, 0..) |up, i| {
-        const s = report.by_upstream[i];
+    for (CaseStyle.all, 0..) |style, i| {
+        const s = authored.by_style[i];
         try appendFmt(allocator, &out, "| {s} | {d} | {d} | {d} | {d} | {d} | {d:.1}% |\n", .{
-            up.label(),
+            style.label(),
             s.pass,
             s.xfail,
             s.fail,
             s.xpass,
             s.total(),
-            s.parityPercent(),
+            s.passPercent(),
         });
     }
     try out.append(allocator, '\n');
@@ -446,9 +513,8 @@ pub fn formatMarkdownReport(
         try out.appendSlice(allocator, "## Documented Spec Gaps (XFail)\n\n");
         for (report.results.items) |r| {
             if (r.outcome == .xfail) {
-                try appendFmt(allocator, &out, "- `{s}` [`{s}`] ({s}): {s} — {s}\n", .{
+                try appendFmt(allocator, &out, "- `{s}` ({s}): {s} — {s}\n", .{
                     r.id,
-                    r.upstream_path,
                     r.subsystem.label(),
                     r.name,
                     r.detail orelse "spec gap",
@@ -462,10 +528,9 @@ pub fn formatMarkdownReport(
         try out.appendSlice(allocator, "## Unexpected Failures / XPass\n\n");
         for (report.results.items) |r| {
             if (r.outcome == .fail or r.outcome == .xpass) {
-                try appendFmt(allocator, &out, "- [{s}] `{s}` [`{s}`]: {s} ({s})\n", .{
+                try appendFmt(allocator, &out, "- [{s}] `{s}`: {s} ({s})\n", .{
                     r.outcome.label(),
                     r.id,
-                    r.upstream_path,
                     r.name,
                     r.detail orelse "none",
                 });
@@ -513,6 +578,106 @@ pub fn formatMarkdownReport(
     return try out.toOwnedSlice(allocator);
 }
 
+/// Everything up to and including the `cases` rows, leaving that array open for the caller to close.
+pub fn appendJsonBody(
+    allocator: std.mem.Allocator,
+    out: *std.ArrayListUnmanaged(u8),
+    report: *const SuiteReport,
+) !void {
+    const head = report.headline();
+    try appendFmt(allocator, out, "{{\n  \"schema_version\": {d},\n  \"headline\": ", .{scorecard_schema_version});
+    try appendFmt(
+        allocator,
+        out,
+        "{{\"authored_passed\":{d},\"authored_total\":{d},\"upstream_files_executed\":{d},\"chromium_comparisons\":{d}}}",
+        .{ head.authored_passed, head.authored_total, head.upstream_files_executed, head.chromium_comparisons },
+    );
+    try out.appendSlice(allocator, ",\n  \"related_upstream_pins\": {");
+    for (refs.UpstreamRepo.all, 0..) |repo, i| {
+        if (i > 0) try out.append(allocator, ',');
+        try appendJsonStr(allocator, out, repo.key());
+        try out.append(allocator, ':');
+        try appendJsonStr(allocator, out, repo.pin());
+    }
+    try out.append(allocator, '}');
+    try appendFmt(allocator, out, ",\n  \"scorecard_digest\": \"0x{x:0>16}\",\n  \"totals\": {{", .{
+        report.scorecardDigest(),
+    });
+    try appendFmt(allocator, out, "\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"pass_pct\":{d:.2}", .{
+        report.totals.pass,
+        report.totals.xfail,
+        report.totals.fail,
+        report.totals.xpass,
+        report.totals.total(),
+        report.totals.passPercent(),
+    });
+    try out.appendSlice(allocator, "},\n  \"styles\": {\n");
+    for (CaseStyle.all, 0..) |style, i| {
+        const s = report.by_style[i];
+        try out.appendSlice(allocator, "    ");
+        try appendJsonStr(allocator, out, style.key());
+        try appendFmt(allocator, out, ": {{\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"pass_pct\":{d:.2}}}", .{
+            s.pass,
+            s.xfail,
+            s.fail,
+            s.xpass,
+            s.total(),
+            s.passPercent(),
+        });
+        if (i + 1 < CaseStyle.count) try out.append(allocator, ',');
+        try out.append(allocator, '\n');
+    }
+    try out.appendSlice(allocator, "  },\n  \"subsystems\": {\n");
+
+    for (Subsystem.all, 0..) |sub, i| {
+        const s = report.by_subsystem[i];
+        try out.appendSlice(allocator, "    ");
+        try appendJsonStr(allocator, out, sub.key());
+        try appendFmt(allocator, out, ": {{\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"pass_pct\":{d:.2}}}", .{
+            s.pass,
+            s.xfail,
+            s.fail,
+            s.xpass,
+            s.total(),
+            s.passPercent(),
+        });
+        if (i + 1 < Subsystem.count) try out.append(allocator, ',');
+        try out.append(allocator, '\n');
+    }
+
+    try out.appendSlice(allocator, "  },\n  \"cases\": [\n");
+    for (report.results.items, 0..) |r, i| {
+        try out.appendSlice(allocator, "    {\"id\":");
+        try appendJsonStr(allocator, out, r.id);
+        try out.appendSlice(allocator, ",\"class\":");
+        try appendJsonStr(allocator, out, r.class.key());
+        if (r.related_upstream) |m| {
+            try out.appendSlice(allocator, ",\"related_upstream\":{\"repo\":");
+            try appendJsonStr(allocator, out, m.repo.key());
+            try out.appendSlice(allocator, ",\"path\":");
+            try appendJsonStr(allocator, out, m.path);
+            try out.appendSlice(allocator, ",\"blob\":");
+            try appendJsonStr(allocator, out, m.blob);
+            try out.append(allocator, '}');
+        }
+        try out.appendSlice(allocator, ",\"style\":");
+        try appendJsonStr(allocator, out, r.style.key());
+        try out.appendSlice(allocator, ",\"subsystem\":");
+        try appendJsonStr(allocator, out, r.subsystem.key());
+        try out.appendSlice(allocator, ",\"outcome\":");
+        try appendJsonStr(allocator, out, r.outcome.label());
+        try out.appendSlice(allocator, ",\"name\":");
+        try appendJsonStr(allocator, out, r.name);
+        if (r.detail) |d| {
+            try out.appendSlice(allocator, ",\"detail\":");
+            try appendJsonStr(allocator, out, d);
+        }
+        try out.append(allocator, '}');
+        if (i + 1 < report.results.items.len) try out.append(allocator, ',');
+        try out.append(allocator, '\n');
+    }
+}
+
 pub fn formatJsonReport(
     allocator: std.mem.Allocator,
     report: *const SuiteReport,
@@ -522,79 +687,7 @@ pub fn formatJsonReport(
     var out: std.ArrayListUnmanaged(u8) = .empty;
     errdefer out.deinit(allocator);
 
-    try out.appendSlice(allocator, "{\n  \"schema_version\": ");
-    try appendFmt(allocator, &out, "{d},\n  \"pinned_commit\": ", .{scorecard_schema_version});
-    try appendJsonStr(allocator, &out, pinned_repo_commit);
-    try out.appendSlice(allocator, ",\n  \"pinned_branch\": ");
-    try appendJsonStr(allocator, &out, pinned_repo_branch);
-    try appendFmt(allocator, &out, ",\n  \"scorecard_digest\": \"0x{x:0>16}\",\n  \"totals\": {{", .{
-        report.scorecardDigest(),
-    });
-    try appendFmt(allocator, &out, "\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"parity_pct\":{d:.2}", .{
-        report.totals.pass,
-        report.totals.xfail,
-        report.totals.fail,
-        report.totals.xpass,
-        report.totals.total(),
-        report.totals.parityPercent(),
-    });
-    try out.appendSlice(allocator, "},\n  \"upstream_suites\": {\n");
-    for (UpstreamSuite.all, 0..) |up, i| {
-        const s = report.by_upstream[i];
-        try out.appendSlice(allocator, "    ");
-        try appendJsonStr(allocator, &out, up.key());
-        try appendFmt(allocator, &out, ": {{\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"parity_pct\":{d:.2}}}", .{
-            s.pass,
-            s.xfail,
-            s.fail,
-            s.xpass,
-            s.total(),
-            s.parityPercent(),
-        });
-        if (i + 1 < UpstreamSuite.count) try out.append(allocator, ',');
-        try out.append(allocator, '\n');
-    }
-    try out.appendSlice(allocator, "  },\n  \"subsystems\": {\n");
-
-    for (Subsystem.all, 0..) |sub, i| {
-        const s = report.by_subsystem[i];
-        try out.appendSlice(allocator, "    ");
-        try appendJsonStr(allocator, &out, sub.key());
-        try appendFmt(allocator, &out, ": {{\"pass\":{d},\"xfail\":{d},\"fail\":{d},\"xpass\":{d},\"total\":{d},\"parity_pct\":{d:.2}}}", .{
-            s.pass,
-            s.xfail,
-            s.fail,
-            s.xpass,
-            s.total(),
-            s.parityPercent(),
-        });
-        if (i + 1 < Subsystem.count) try out.append(allocator, ',');
-        try out.append(allocator, '\n');
-    }
-
-    try out.appendSlice(allocator, "  },\n  \"cases\": [\n");
-    for (report.results.items, 0..) |r, i| {
-        try out.appendSlice(allocator, "    {\"id\":");
-        try appendJsonStr(allocator, &out, r.id);
-        try out.appendSlice(allocator, ",\"upstream_path\":");
-        try appendJsonStr(allocator, &out, r.upstream_path);
-        try out.appendSlice(allocator, ",\"source_suite\":");
-        try appendJsonStr(allocator, &out, r.source_suite.key());
-        try out.appendSlice(allocator, ",\"subsystem\":");
-        try appendJsonStr(allocator, &out, r.subsystem.key());
-        try out.appendSlice(allocator, ",\"outcome\":");
-        try appendJsonStr(allocator, &out, r.outcome.label());
-        try out.appendSlice(allocator, ",\"name\":");
-        try appendJsonStr(allocator, &out, r.name);
-        if (r.detail) |d| {
-            try out.appendSlice(allocator, ",\"detail\":");
-            try appendJsonStr(allocator, &out, d);
-        }
-        try out.append(allocator, '}');
-        if (i + 1 < report.results.items.len) try out.append(allocator, ',');
-        try out.append(allocator, '\n');
-    }
-
+    try appendJsonBody(allocator, &out, report);
     try out.appendSlice(allocator, "  ],\n  \"fixtures\": [\n");
     for (fixtures, 0..) |f, i| {
         try out.appendSlice(allocator, "    {\"name\":");

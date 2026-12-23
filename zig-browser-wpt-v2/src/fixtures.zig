@@ -1,5 +1,5 @@
 //! Five realistic multi-component web page fixtures (HTML + CSS + inline SVG)
-//! verified end-to-end for bounded layout geometry, non-empty PNG output, and determinism.
+//! verified end-to-end for bounded layout geometry, painted content, non-empty PNG output, and determinism.
 
 const std = @import("std");
 const render = @import("render_v2");
@@ -8,6 +8,15 @@ const runner = @import("runner.zig");
 const TestCase = runner.TestCase;
 const FixtureMetric = runner.FixtureMetric;
 const expect = runner.expect;
+pub const Framebuffer = render.Framebuffer;
+
+/// A pixel inside a flat-coloured part of a fixture, worked out from its stylesheet.
+pub const PaintedPixel = struct {
+    x: u32,
+    y: u32,
+    rgb: u24,
+    part: []const u8,
+};
 
 pub const FixtureSpec = struct {
     id: []const u8,
@@ -15,6 +24,10 @@ pub const FixtureSpec = struct {
     viewport_w: u32,
     viewport_h: u32,
     html: []const u8,
+    pixels: []const PaintedPixel,
+    /// Text colour, and the fewest pixels of exactly that colour the text must paint.
+    text_rgb: u24,
+    text_min_pixels: usize,
 };
 
 pub const news_article_html =
@@ -210,6 +223,15 @@ pub const all_fixtures = [_]FixtureSpec{
         .viewport_w = 640,
         .viewport_h = 400,
         .html = news_article_html,
+        .pixels = &.{
+            .{ .x = 320, .y = 28, .rgb = 0x0f172a, .part = "masthead" },
+            .{ .x = 23, .y = 28, .rgb = 0x38bdf8, .part = "logo square" },
+            .{ .x = 34, .y = 28, .rgb = 0x0f172a, .part = "logo circle" },
+            .{ .x = 560, .y = 80, .rgb = 0xeff6ff, .part = "sidebar" },
+            .{ .x = 10, .y = 100, .rgb = 0xf8fafc, .part = "page background" },
+        },
+        .text_rgb = 0x2563eb,
+        .text_min_pixels = 200,
     },
     .{
         .id = "fixture/analytics-dashboard",
@@ -217,6 +239,15 @@ pub const all_fixtures = [_]FixtureSpec{
         .viewport_w = 640,
         .viewport_h = 360,
         .html = dashboard_html,
+        .pixels = &.{
+            .{ .x = 8, .y = 56, .rgb = 0x0b1120, .part = "page background" },
+            .{ .x = 320, .y = 24, .rgb = 0x1e293b, .part = "top bar" },
+            .{ .x = 258, .y = 245, .rgb = 0x10b981, .part = "last throughput bar" },
+            .{ .x = 460, .y = 243, .rgb = 0x6366f1, .part = "region ring" },
+            .{ .x = 492, .y = 243, .rgb = 0x1e293b, .part = "region ring hole" },
+        },
+        .text_rgb = 0xe2e8f0,
+        .text_min_pixels = 200,
     },
     .{
         .id = "fixture/ecommerce-grid",
@@ -224,6 +255,15 @@ pub const all_fixtures = [_]FixtureSpec{
         .viewport_w = 640,
         .viewport_h = 420,
         .html = ecommerce_grid_html,
+        .pixels = &.{
+            .{ .x = 8, .y = 100, .rgb = 0xf1f5f9, .part = "page background" },
+            .{ .x = 8, .y = 26, .rgb = 0xffffff, .part = "header" },
+            .{ .x = 67, .y = 105, .rgb = 0x3b82f6, .part = "first product image" },
+            .{ .x = 273, .y = 105, .rgb = 0x10b981, .part = "second product image" },
+            .{ .x = 480, .y = 105, .rgb = 0xf59e0b, .part = "third product image" },
+        },
+        .text_rgb = 0x0f172a,
+        .text_min_pixels = 200,
     },
     .{
         .id = "fixture/settings-form",
@@ -231,6 +271,13 @@ pub const all_fixtures = [_]FixtureSpec{
         .viewport_w = 600,
         .viewport_h = 360,
         .html = settings_form_html,
+        .pixels = &.{
+            .{ .x = 8, .y = 8, .rgb = 0xf8fafc, .part = "page background" },
+            .{ .x = 86, .y = 20, .rgb = 0xffffff, .part = "tab list" },
+            .{ .x = 400, .y = 20, .rgb = 0xffffff, .part = "settings card" },
+        },
+        .text_rgb = 0x1e293b,
+        .text_min_pixels = 200,
     },
     .{
         .id = "fixture/docs-sticky-sidebar",
@@ -238,8 +285,36 @@ pub const all_fixtures = [_]FixtureSpec{
         .viewport_w = 640,
         .viewport_h = 360,
         .html = docs_sidebar_html,
+        .pixels = &.{
+            .{ .x = 400, .y = 50, .rgb = 0xffffff, .part = "page background" },
+            .{ .x = 400, .y = 22, .rgb = 0x111827, .part = "top bar" },
+            .{ .x = 26, .y = 26, .rgb = 0xf59e0b, .part = "logo triangle" },
+            .{ .x = 80, .y = 63, .rgb = 0xf3f4f6, .part = "table of contents" },
+        },
+        .text_rgb = 0x0f172a,
+        .text_min_pixels = 200,
     },
 };
+
+/// Fails unless every listed part of the fixture, and its text, was painted.
+pub fn checkPaint(fb: *const Framebuffer, spec: FixtureSpec) error{FixtureNotPainted}!void {
+    for (spec.pixels) |want| {
+        if (pixelRgb(fb, want.x, want.y) != want.rgb) return error.FixtureNotPainted;
+    }
+    var text_pixels: usize = 0;
+    for (0..fb.height) |y| {
+        for (0..fb.width) |x| {
+            if (pixelRgb(fb, @intCast(x), @intCast(y)) == spec.text_rgb) text_pixels += 1;
+        }
+    }
+    if (text_pixels < spec.text_min_pixels) return error.FixtureNotPainted;
+}
+
+fn pixelRgb(fb: *const Framebuffer, x: u32, y: u32) ?u24 {
+    const c = fb.getPixel(x, y);
+    if (c.a != 255) return null;
+    return @as(u24, c.r) << 16 | @as(u24, c.g) << 8 | c.b;
+}
 
 pub fn verifyFixture(allocator: std.mem.Allocator, spec: FixtureSpec) !FixtureMetric {
     var p1 = try render.renderPage(allocator, spec.html, .{
@@ -256,6 +331,8 @@ pub fn verifyFixture(allocator: std.mem.Allocator, spec: FixtureSpec) !FixtureMe
         try expect(std.math.isFinite(b.w) and std.math.isFinite(b.h));
         try expect(b.w >= 0.0 and b.h >= 0.0);
     }
+
+    try checkPaint(&p1.framebuffer, spec);
 
     const png1 = try p1.toPng(allocator);
     defer allocator.free(png1);
@@ -317,9 +394,9 @@ fn testFix4(allocator: std.mem.Allocator) !void {
 }
 
 pub const cases = [_]TestCase{
-    .{ .subsystem = .fixtures, .id = all_fixtures[0].id, .upstream_path = "fixtures/news-article.html", .source_suite = .browser_fixture, .name = all_fixtures[0].name, .run_fn = testFix0 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[1].id, .upstream_path = "fixtures/analytics-dashboard.html", .source_suite = .browser_fixture, .name = all_fixtures[1].name, .run_fn = testFix1 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[2].id, .upstream_path = "fixtures/ecommerce-grid.html", .source_suite = .browser_fixture, .name = all_fixtures[2].name, .run_fn = testFix2 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[3].id, .upstream_path = "fixtures/settings-form.html", .source_suite = .browser_fixture, .name = all_fixtures[3].name, .run_fn = testFix3 },
-    .{ .subsystem = .fixtures, .id = all_fixtures[4].id, .upstream_path = "fixtures/docs-sticky-sidebar.html", .source_suite = .browser_fixture, .name = all_fixtures[4].name, .run_fn = testFix4 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[0].id, .style = .browser_fixture, .name = all_fixtures[0].name, .run_fn = testFix0 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[1].id, .style = .browser_fixture, .name = all_fixtures[1].name, .run_fn = testFix1 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[2].id, .style = .browser_fixture, .name = all_fixtures[2].name, .run_fn = testFix2 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[3].id, .style = .browser_fixture, .name = all_fixtures[3].name, .run_fn = testFix3 },
+    .{ .subsystem = .fixtures, .id = all_fixtures[4].id, .style = .browser_fixture, .name = all_fixtures[4].name, .run_fn = testFix4 },
 };
