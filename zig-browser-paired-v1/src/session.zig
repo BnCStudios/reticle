@@ -1,0 +1,112 @@
+//! One protocol client used for both browsers. Replies are matched by request
+//! ID, so either side may interleave events or answer out of order.
+
+const std = @import("std");
+const frame = @import("frame.zig");
+
+/// Byte transport. `recv` returns 0 once the peer has closed its end.
+pub const Link = struct {
+    ctx: *anyopaque,
+    sendFn: *const fn (ctx: *anyopaque, bytes: []const u8) anyerror!void,
+    recvFn: *const fn (ctx: *anyopaque, buf: []u8) anyerror!usize,
+};
+
+pub const method_not_found: i64 = -32601;
+
+pub const Failure = struct {
+    code: i64,
+    message: []const u8,
+};
+
+pub const Reply = union(enum) {
+    result: std.json.Value,
+    failure: Failure,
+};
+
+/// Serializes as `{}`; an anonymous `.{}` would serialize as an array.
+pub const NoParams = struct {};
+
+pub const Session = struct {
+    /// Must be an arena: parsed replies stay alive until it is reset.
+    arena: std.mem.Allocator,
+    link: Link,
+    splitter: frame.Splitter,
+    next_id: i64 = 1,
+    session_id: ?[]const u8 = null,
+    waiting: std.AutoHashMapUnmanaged(i64, void) = .empty,
+    arrived: std.AutoHashMapUnmanaged(i64, Reply) = .empty,
+
+    pub fn init(arena: std.mem.Allocator, link: Link) Session {
+        return .{ .arena = arena, .link = link, .splitter = .{ .gpa = arena } };
+    }
+
+    pub fn send(self: *Session, method: []const u8, params: anytype) !i64 {
+        const id = self.next_id;
+        self.next_id += 1;
+        var out: std.Io.Writer.Allocating = .init(self.arena);
+        try std.json.Stringify.value(.{
+            .id = id,
+            .method = method,
+            .params = params,
+            .sessionId = self.session_id,
+        }, .{ .emit_null_optional_fields = false }, &out.writer);
+        try out.writer.writeByte(frame.terminator);
+        try self.waiting.put(self.arena, id, {});
+        try self.link.sendFn(self.link.ctx, out.written());
+        return id;
+    }
+
+    pub fn wait(self: *Session, id: i64) !Reply {
+        while (true) {
+            if (self.arrived.fetchRemove(id)) |kv| return kv.value;
+            if (!self.waiting.contains(id)) return error.UnknownRequest;
+            while (try self.splitter.next()) |message| try self.accept(message);
+            if (self.arrived.contains(id)) continue;
+
+            var buf: [64 * 1024]u8 = undefined;
+            const n = try self.link.recvFn(self.link.ctx, &buf);
+            if (n == 0) return error.PeerClosed;
+            try self.splitter.push(buf[0..n]);
+        }
+    }
+
+    pub fn call(self: *Session, method: []const u8, params: anytype) !Reply {
+        return self.wait(try self.send(method, params));
+    }
+
+    fn accept(self: *Session, message: []const u8) !void {
+        const value = std.json.parseFromSliceLeaky(std.json.Value, self.arena, message, .{
+            .allocate = .alloc_always,
+        }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.MalformedMessage,
+        };
+        if (value != .object) return error.MalformedMessage;
+        const id_value = value.object.get("id") orelse {
+            // Events carry a method and no ID; the runner does not need them.
+            if (value.object.get("method") == null) return error.MalformedMessage;
+            return;
+        };
+        if (id_value != .integer) return error.MalformedMessage;
+        const id = id_value.integer;
+        if (!self.waiting.remove(id)) return error.UnexpectedReply;
+
+        const reply: Reply = if (value.object.get("error")) |e| .{ .failure = .{
+            .code = if (field(e, "code")) |c| (if (c == .integer) c.integer else 0) else 0,
+            .message = if (field(e, "message")) |m| (if (m == .string) m.string else "") else "",
+        } } else .{ .result = value.object.get("result") orelse return error.MalformedMessage };
+        try self.arrived.put(self.arena, id, reply);
+    }
+};
+
+/// Member lookup that tolerates non-object values.
+pub fn field(value: std.json.Value, name: []const u8) ?std.json.Value {
+    return if (value == .object) value.object.get(name) else null;
+}
+
+/// Follows a chain of member names and returns the string at the end.
+pub fn stringAt(value: std.json.Value, path: []const []const u8) ?[]const u8 {
+    var cur = value;
+    for (path) |name| cur = field(cur, name) orelse return null;
+    return if (cur == .string) cur.string else null;
+}
