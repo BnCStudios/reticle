@@ -2091,3 +2091,93 @@ test "a link to a place on another page keeps the fragment and scrolls there" {
     try testing.expectApproxEqAbs(@as(f32, 460), engine.state.scroll_y, 0.01);
     try testing.expectEqual(@as(?NodeId, nodeById(&engine, "after")), engine.dom().activeElement());
 }
+
+fn unloaded(engine: *BrowserEngine) !engine_v2.SubmissionRecord {
+    const nav = engine.takeUnloadedNavigation();
+    try testing.expect(nav != null);
+    return nav.?;
+}
+
+test "a navigation without a route is left to the host, the last one with its fragment" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.addRoute(next_url, next_page);
+    try testing.expectEqual(null, engine.takeUnloadedNavigation());
+    try engine.navigateHtml(page_url,
+        \\<!doctype html><html><body><a id="link" href="/away?q=1#there">Away</a><a id="here" href="#here">Here</a><a id="next" href="/next">Next</a>
+        \\<form id="f" method="post" action="/send"><input name="a" value="b c"></form></body></html>
+    );
+    _ = try clickId(&engine, "link");
+    {
+        var nav = try unloaded(&engine);
+        defer nav.deinit(testing.allocator);
+        try testing.expectEqualStrings("https://form.example/away?q=1#there", nav.url);
+        try testing.expectEqual(.GET, nav.method);
+        try testing.expectEqualStrings("", nav.body);
+    }
+    try testing.expectEqual(null, engine.takeUnloadedNavigation());
+    try testing.expectEqualStrings("https://form.example/away?q=1", engine.lastNavigatedHref().?);
+
+    // Moving within the page needs no host.
+    _ = try clickId(&engine, "here");
+    try testing.expectEqual(null, engine.takeUnloadedNavigation());
+
+    _ = try engine.evalJs("location.href = '/first'; document.getElementById('f').submit();");
+    {
+        var nav = try unloaded(&engine);
+        defer nav.deinit(testing.allocator);
+        try testing.expectEqualStrings("https://form.example/send", nav.url);
+        try testing.expectEqual(.POST, nav.method);
+        try testing.expectEqualStrings("a=b+c", nav.body);
+        try testing.expectEqualStrings("application/x-www-form-urlencoded", nav.content_type.?);
+    }
+    _ = try engine.evalJs("document.getElementById('f').submit(); location.href = '/last';");
+    {
+        var nav = try unloaded(&engine);
+        defer nav.deinit(testing.allocator);
+        try testing.expectEqualStrings("https://form.example/last", nav.url);
+    }
+    // A new document leaves nothing of the old one to load.
+    _ = try clickId(&engine, "link");
+    _ = try clickId(&engine, "next");
+    try testing.expectEqualStrings(next_url, engine.currentUrl());
+    try testing.expectEqual(null, engine.takeUnloadedNavigation());
+
+    try engine.navigateHtml("https://form.example/third", next_page);
+    try engine.dropPreviousHistoryEntry();
+    try testing.expectEqualStrings("https://form.example/third", engine.currentUrl());
+    try testing.expect(try engine.back());
+    try testing.expectEqualStrings(page_url ++ "#here", engine.currentUrl());
+    // Twice, because the first entry has none before it.
+    for (0..2) |_| {
+        try engine.dropPreviousHistoryEntry();
+        try testing.expectEqual(@as(usize, 2), engine.domSummary().history_len);
+        try testing.expectEqual(@as(?usize, 0), engine.domSummary().history_index);
+    }
+}
+
+test "an address with a control character is not followed as it is" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, "<!doctype html><html><body><a id=\"link\" href=\"/x\">x</a></body></html>");
+    const link = nodeById(&engine, "link");
+    for ([_][]const u8{
+        "https://form.example/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:",
+        "/a\tb",
+        "/a\x01b",
+        "mailto:a b",
+    }) |href| {
+        errdefer std.debug.print("href: {s}\n", .{href});
+        try engine.dom().setAttribute(link, "href", href);
+        engine.clearConsole();
+        _ = try clickId(&engine, "link");
+        try testing.expectEqual(null, engine.lastNavigatedHref());
+        try testing.expectEqual(null, engine.takeUnloadedNavigation());
+        try testing.expectEqualStrings("navigation stopped: invalid URL", engine.consoleRing().get(0).?.message);
+        try testing.expectEqualStrings(page_url, engine.currentUrl());
+    }
+    // A space alone is encoded.
+    try engine.dom().setAttribute(link, "href", "/a b");
+    _ = try clickId(&engine, "link");
+    try testing.expectEqualStrings("https://form.example/a%20b", engine.lastNavigatedHref().?);
+}

@@ -122,6 +122,7 @@ pub const ParsedUrl = struct {
         if (std.mem.indexOfScalar(u8, rest, '#')) |hash| {
             rest = rest[0..hash];
         }
+        if (breaksRequestLine(rest)) return error.InvalidUrl;
 
         // Authority ends at the earliest of '/' or '?'.
         const slash = std.mem.indexOfScalar(u8, rest, '/');
@@ -191,6 +192,7 @@ pub const ParsedUrl = struct {
         var next = base.*;
         const clean = if (std.mem.indexOfScalar(u8, loc, '#')) |h| loc[0..h] else loc;
         if (clean.len == 0) return next;
+        if (breaksRequestLine(clean)) return error.InvalidRedirectLocation;
 
         // Query-only reference: preserve base path without old query, append new query.
         if (clean[0] == '?') {
@@ -411,6 +413,15 @@ fn buildVaryReq(opts: RequestOptions) cache_mod.VaryRequestHeaders {
         .user_agent = opts.user_agent,
         .accept = "",
     };
+}
+
+/// The host and path are written into the request as they are, so a space or a control
+/// character in them could end the request line and add header lines.
+fn breaksRequestLine(s: []const u8) bool {
+    for (s) |ch| {
+        if (ch <= ' ' or ch == 0x7f) return true;
+    }
+    return false;
 }
 
 fn containsCrLf(s: []const u8) bool {
@@ -1569,6 +1580,27 @@ test "url parsing handles query without slash ipv6 host brackets and query-only 
     var hw2: std.Io.Writer = .fixed(&hbuf);
     try writeHostHeader(&hw2, &u_v6_def);
     try std.testing.expectEqualStrings("Host: [::1]\r\n", hw2.buffered());
+}
+
+test "an address that could add lines to the request is refused" {
+    for ([_][]const u8{
+        "http://127.0.0.1/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:",
+        "http://127.0.0.1/a b",
+        "http://127.0.0.1/a?b\tc",
+        "http://127.0.0.1/\x00",
+        "http://127.0.0.1/\x7f",
+        "http://127.0.0.1\r\nX-Injected: yes",
+        "http://127.0.0.1?\nb",
+    }) |raw| {
+        errdefer std.debug.print("url: {s}\n", .{raw});
+        try std.testing.expectError(error.InvalidUrl, ParsedUrl.parse(raw));
+    }
+    const base = try ParsedUrl.parse(" http://127.0.0.1/a#not sent\r\n");
+    try std.testing.expectEqualStrings("/a", base.path());
+    for ([_][]const u8{ "/a b", "b\tc", "?a\x01b", "//127.0.0.1/a b" }) |raw| {
+        errdefer std.debug.print("location: {s}\n", .{raw});
+        if (base.resolveLocation(raw)) |_| return error.TestUnexpectedResult else |_| {}
+    }
 }
 
 test "live loopback chunked transfer gzip decompression and zip-bomb rejection" {

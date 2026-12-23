@@ -39,6 +39,7 @@ pub const native = [_]Gate{
     .{ .package = "zig-browser-engine-v2", .target = "test", .also = checks, .lane = "engine" },
     .{ .package = "zig-browser-wpt-v2", .target = "test", .also = checks, .lane = "wpt" },
     .{ .package = "zig-browser-paired-v1", .target = "test", .also = checks, .lane = "paired" },
+    .{ .package = "zig-browser-window-v1", .target = "test", .also = &.{"fmt-check"}, .lane = "window", .vendored = true },
     // Runs both JS engines.
     .{ .package = "zig-browser-test262-v1", .target = "test", .also = &.{"fmt-check"}, .lane = "test262" },
     // The v3/v4 engine line, its tools and the packages it shares.

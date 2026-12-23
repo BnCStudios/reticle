@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Later</title><style>
+body { margin: 12px; background: #f2ecfb; color: #24143a; font-size: 14px; }
+button { display: block; width: 150px; }
+</style></head><body>
+<div><button id="start" type="button">Start</button></div>
+<div id="state">Waiting</div>
+<script>
+document.getElementById("start").addEventListener("click", function () {
+  setTimeout(function () { document.getElementById("state").textContent = "Changed"; }, 1500);
+});
+</script>
+</body></html>

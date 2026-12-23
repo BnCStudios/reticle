@@ -1,0 +1,17 @@
+.{
+    .name = .zig_browser_window_v1,
+    .version = "0.1.0",
+    .fingerprint = 0xb26a602062072485,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .engine_v2 = .{ .path = "../zig-browser-engine-v2" },
+        // The same pin as zig-browser-styled-runtime-v3. Only the Windows
+        // program needs it.
+        .burin = .{
+            .url = "git+https://github.com/William-BnCRocks/burin#6c8844d65dfdb3e0119be2ae7bfc3179a106b49d",
+            .hash = "burin-0.1.0-SQgOl5IXPwAJFl9gptP_DSIvB3D6qm1hUIs_OVZfPIu_",
+            .lazy = true,
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "README.md" },
+}

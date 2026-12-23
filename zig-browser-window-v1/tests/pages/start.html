@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Order desk</title><style>
+body { margin: 12px; background: #eef2f8; color: #16203a; font-size: 14px; }
+div { margin-bottom: 8px; }
+#q { display: block; }
+input { width: 160px; height: 22px; border: 1px solid #55627f; background: #ffffff; }
+#gift { width: 16px; height: 16px; }
+button { display: block; width: 150px; height: 26px; background: #cfe0ff; border: 1px solid #34539a; }
+#note { float: right; width: 70px; background: #ffe3a8; }
+</style></head><body>
+<form action="/results" method="get"><div>
+<input id="q" name="q" type="text" aria-label="Item"> <button id="go" name="via" value="button" type="submit">Search</button>
+</div></form>
+<div><input id="gift" type="checkbox" aria-label="Gift wrap"> Gift wrap</div>
+<div id="offer"><button id="buy1" type="button">Buy</button></div>
+<div><button id="refresh" type="button">Refresh offer</button></div>
+<div><a id="help" href="/help?from=start">Help page</a></div>
+<div id="bought">Bought 0</div>
+<div><button id="note" type="button">Note</button></div>
+<script>
+var offers = 1;
+var bought = 0;
+function listen(button, number) {
+  var types = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "focus", "keydown", "keypress", "keyup"];
+  for (var i = 0; i < types.length; i++) {
+    button.addEventListener(types[i], function (event) { console.log("offer " + number + " got " + event.type); });
+  }
+  button.addEventListener("click", function () {
+    bought = bought + 1;
+    document.getElementById("bought").textContent = "Bought " + bought;
+  });
+}
+listen(document.getElementById("buy1"), 1);
+document.getElementById("refresh").addEventListener("click", function () {
+  var box = document.getElementById("offer");
+  box.removeChild(document.getElementById("buy" + offers));
+  offers = offers + 1;
+  var button = document.createElement("button");
+  button.setAttribute("id", "buy" + offers);
+  button.setAttribute("type", "button");
+  button.textContent = "Buy";
+  listen(button, offers);
+  box.appendChild(button);
+});
+document.getElementById("note").addEventListener("click", function () {
+  document.getElementById("note").textContent = "Done";
+});
+</script>
+</body></html>

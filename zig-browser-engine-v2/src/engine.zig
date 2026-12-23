@@ -222,6 +222,7 @@ pub const EngineState = struct {
     routes: std.ArrayList(RouteEntry) = .empty,
     last_submission: ?SubmissionRecord = null,
     last_navigated_href: ?[]u8 = null,
+    unloaded: ?SubmissionRecord = null,
     pending_nav: ?PendingNavigation = null,
     flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,
@@ -429,6 +430,7 @@ pub const BrowserEngine = struct {
         st.routes.deinit(alloc);
         if (st.last_submission) |*sub| sub.deinit(alloc);
         if (st.last_navigated_href) |href| alloc.free(href);
+        self.dropUnloadedNavigation();
         if (st.pending_nav) |nav| nav.deinit(alloc);
         alloc.destroy(st);
         self.* = undefined;
@@ -812,6 +814,47 @@ pub const BrowserEngine = struct {
         return self.state.last_navigated_href;
     }
 
+    /// The navigation that the page asked for last and that no registered route answers, with its
+    /// fragment. The host has to load it. The caller owns the result. A new document drops it.
+    pub fn takeUnloadedNavigation(self: *BrowserEngine) ?SubmissionRecord {
+        defer self.state.unloaded = null;
+        return self.state.unloaded;
+    }
+
+    fn dropUnloadedNavigation(self: *BrowserEngine) void {
+        if (self.state.unloaded) |*nav| nav.deinit(self.state.allocator);
+        self.state.unloaded = null;
+    }
+
+    fn noteUnloadedNavigation(
+        self: *BrowserEngine,
+        method: dom_runtime_v2.forms.FormMethod,
+        url: []const u8,
+        body: []const u8,
+        content_type: ?[]const u8,
+    ) !void {
+        const alloc = self.state.allocator;
+        const url_copy = try alloc.dupe(u8, url);
+        errdefer alloc.free(url_copy);
+        const body_copy = try alloc.dupe(u8, body);
+        errdefer alloc.free(body_copy);
+        const type_copy: ?[]u8 = if (content_type) |ct| try alloc.dupe(u8, ct) else null;
+        self.dropUnloadedNavigation();
+        self.state.unloaded = .{ .method = method, .url = url_copy, .body = body_copy, .content_type = type_copy };
+    }
+
+    /// Forgets the history entry before the current one. A page that sent the user on while it
+    /// loaded leaves no entry, or going back would only lead forward again.
+    pub fn dropPreviousHistoryEntry(self: *BrowserEngine) !void {
+        const st = self.state;
+        const idx = st.history_index orelse return;
+        if (idx == 0) return;
+        st.history.items[idx - 1].deinit(st.allocator);
+        _ = st.history.orderedRemove(idx - 1);
+        st.history_index = idx - 1;
+        try st.bridge.refreshHistoryObject();
+    }
+
     pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
         return self.state.layout_rebuilds;
     }
@@ -1146,6 +1189,7 @@ pub const BrowserEngine = struct {
 
         // Whatever the outgoing document still asked for no longer applies.
         self.dropPendingNavigation();
+        self.dropUnloadedNavigation();
 
         // Commit swap cleanly.
         if (st.cached_page) |*p| {
@@ -1886,8 +1930,8 @@ pub const BrowserEngine = struct {
         return .{ .submission = .{ .url = nav_url, .method = req.method, .body_len = req.body.len } };
     }
 
-    /// Navigates if a registered route matches the submitted URL; otherwise emits CDP Network
-    /// events for the submission.
+    /// Navigates if a registered route matches the submitted URL; otherwise leaves the submission
+    /// to the host and emits CDP Network events for it.
     fn navigateSubmission(
         self: *BrowserEngine,
         url: []const u8,
@@ -1896,6 +1940,8 @@ pub const BrowserEngine = struct {
     ) !void {
         const st = self.state;
         if (try self.navigateToRoute(url)) return;
+        // Preparing a submission records it, and only the last one prepared is still pending.
+        if (st.last_submission) |sent| try self.noteUnloadedNavigation(sent.method, sent.url, sent.body, sent.content_type);
         const req_id = st.devtools.nextRequestId();
         const method_name = if (method == .POST) "POST" else "GET";
         try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, req_id, url, method_name, "Document");
@@ -1916,9 +1962,11 @@ pub const BrowserEngine = struct {
         var resolved = href;
         var url_buf: [net_v1.url.max_url_bytes]u8 = undefined;
         var url = href;
+        var normalized = false;
         if (net_v1.url.Url.parse(st.current_url)) |base| {
             if (net_v1.url.Url.resolveWithBaseHref(&base, null, href)) |u| {
                 if (u.formatHref(&resolved_buf)) |s| {
+                    normalized = true;
                     resolved = s;
                     url = u.formatHrefWithFragment(&url_buf) catch s;
                     const current = base.formatHref(&current_buf) catch "";
@@ -1928,6 +1976,11 @@ pub const BrowserEngine = struct {
             } else |_| {}
         } else |_| {}
         if (std.mem.startsWith(u8, href, "#")) return self.followFragment(href[1..], replace_fragment);
+        // Text that no parser has cleaned could end the request line it is later written into.
+        if (!normalized) for (href) |c| if (c <= ' ' or c == 0x7f) {
+            st.console.push(.err, "navigation stopped: invalid URL") catch {};
+            return false;
+        };
 
         try self.checkUrlAllowed(resolved);
         try self.noteFollowedHref(resolved);
@@ -1936,7 +1989,10 @@ pub const BrowserEngine = struct {
             try self.navigateHtmlWithHeaders(resolved, "<!doctype html><html><head></head><body></body></html>", .{});
             return true;
         }
-        const route = self.findRouteEntry(resolved) orelse self.findRouteEntry(href) orelse return false;
+        const route = self.findRouteEntry(resolved) orelse self.findRouteEntry(href) orelse {
+            try self.noteUnloadedNavigation(.GET, url, "", null);
+            return false;
+        };
         try self.navigateMatchedRoute(url, route);
         return true;
     }
