@@ -252,10 +252,9 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
         if (@field(doc, @tagName(member))) |value| {
             const source, const table = try readComparison(ctx, member, value, doc.zig, &unread);
             try comparisons.append(ctx.arena, source);
-            if (table) |t| {
-                if (member == .human_agent) try requireSameIdle(ctx, tables.items[0], t) else try requireSameChrome(ctx, tables.items[0], t, .one_run);
-                try tables.append(ctx.arena, t);
-            }
+            if (member == .human_agent) try requireSameIdle(ctx, tables.items[0], table) else try requireSameChrome(ctx, tables.items[0], table, .one_run);
+            // Some rows of a failed comparison could look like results.
+            if (source.failure == null) try tables.append(ctx.arena, table);
         }
     }
 
@@ -291,9 +290,9 @@ fn byKey(ctx: *Context, member: Member, engine: []const u8, rows: []const Row) E
     return out;
 }
 
-/// A comparison that says it failed is recorded without its rows: some of them
-/// could look like results.
-fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value, zig: Executable, unread: *std.ArrayList([]const u8)) Error!struct { board.ComparisonSource, ?Table } {
+/// The table of a comparison that says it failed is held to the same rules, but
+/// has no correctness hash.
+fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value, zig: Executable, unread: *std.ArrayList([]const u8)) Error!struct { board.ComparisonSource, Table } {
     const name = @tagName(member);
     const sides = comptime member.sides();
     const doc = try ctx.typed(Comparison, value, name, .ignore_unknown);
@@ -302,20 +301,11 @@ fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value,
     for (doc.left_out) |left_out| try ctx.requireName("page name", left_out.page);
 
     const engine: ?Executable = if (member == .chrome_styled) doc.styled else zig;
-    var source: board.ComparisonSource = .{
-        .member = name,
-        .engine = if (engine) |e| e.product else "",
-        .engine_sha256 = if (engine) |e| e.sha256 else "",
-        .correctness_sha256 = doc.correctness_sha256,
-        .failure = doc.failure,
-        .rows = doc.rows.len,
-        .left_out = doc.left_out,
-    };
-    if (doc.failure != null) return .{ source, null };
-    const program = engine orelse return ctx.refuse(name ++ " does not name its program", .{});
-    try ctx.requireName(name ++ " product", program.product);
-    try ctx.requireSha256("the executable hash of " ++ name, program.sha256);
-    if (member == .chrome_styled and std.mem.eql(u8, program.product, zig.product)) return ctx.refuse(name ++ " names its program like the engine of the report", .{});
+    if (engine) |program| {
+        try ctx.requireName(name ++ " product", program.product);
+        try ctx.requireSha256("the executable hash of " ++ name, program.sha256);
+        if (member == .chrome_styled and std.mem.eql(u8, program.product, zig.product)) return ctx.refuse(name ++ " names its program like the engine of the report", .{});
+    } else if (doc.failure == null) return ctx.refuse(name ++ " does not name its program", .{});
 
     const RowJson = struct {
         page: []const u8,
@@ -349,20 +339,36 @@ fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value,
         for (doc.left_out) |left_out| if (std.mem.eql(u8, left_out.page, row.page)) {
             return ctx.refuse(name ++ " has rows for {s} and also leaves it out", .{row.page});
         };
+        if (engine == null and row.zig_evidence_sha256 != null) {
+            return ctx.refuse("{s}/{s} has evidence from " ++ sides[1] ++ ", but " ++ name ++ " does not name its program", .{ row.page, row.slice });
+        }
         counts.add(row.status);
     }
-    if (rows.len == 0) return ctx.refuse(name ++ " claims to be finished but has no rows", .{});
-    if (!anyPaired(rows)) return ctx.refuse(name ++ " claims to be finished but no row has evidence from both sides", .{});
+    if (rows.len == 0) return ctx.refuse(name ++ " has no rows", .{});
+    if (doc.failure == null and !anyPaired(rows)) return ctx.refuse(name ++ " claims to be finished but no row has evidence from both sides", .{});
     if (!std.meta.eql(doc.summary, counts)) return ctx.refuse("the summary of " ++ name ++ " does not match its rows", .{});
-    const claimed = doc.correctness_sha256 orelse return ctx.refuse(name ++ " claims to be finished but has no correctness_sha256", .{});
-    try checkHash(ctx, "correctness_sha256 of " ++ name, claimed, &correctnessHash(rows));
-    source.correctness_sha256 = claimed;
-    return .{ source, .{
+    if (doc.failure != null) {
+        if (doc.correctness_sha256 != null) return ctx.refuse(name ++ " says it failed but has a correctness_sha256", .{});
+    } else {
+        const claimed = doc.correctness_sha256 orelse return ctx.refuse(name ++ " claims to be finished but has no correctness_sha256", .{});
+        try checkHash(ctx, "correctness_sha256 of " ++ name, claimed, &correctnessHash(rows));
+    }
+    const product = if (engine) |program| program.product else "";
+    const sha256 = if (engine) |program| program.sha256 else "";
+    return .{ .{
+        .member = name,
+        .engine = product,
+        .engine_sha256 = sha256,
+        .correctness_sha256 = doc.correctness_sha256,
+        .failure = doc.failure,
+        .rows = rows.len,
+        .left_out = doc.left_out,
+    }, .{
         .member = member,
-        .engine = program.product,
-        .engine_sha256 = program.sha256,
-        .correctness_sha256 = claimed,
-        .rows = try byKey(ctx, member, program.product, rows),
+        .engine = product,
+        .engine_sha256 = sha256,
+        .correctness_sha256 = doc.correctness_sha256 orelse "",
+        .rows = try byKey(ctx, member, product, rows),
     } };
 }
 
@@ -511,10 +517,23 @@ fn hashField(h: *Sha256, bytes: []const u8) void {
 pub fn requireCompatible(ctx: *Context, a: Report, b: Report) Error!void {
     if (std.mem.eql(u8, a.source.file_sha256, b.source.file_sha256)) return ctx.refuse("the same report was given twice", .{});
     if (!std.mem.eql(u32, &a.source.viewport, &b.source.viewport)) return ctx.refuse("uses another viewport than an earlier report", .{});
+    try requireOneRole(ctx, a, b);
+    try requireOneRole(ctx, b, a);
     for (a.tables) |x| for (b.tables) |y| {
         if (x.class() != y.class()) continue;
         if (std.mem.eql(u8, x.engine, y.engine)) try requireSameRun(ctx, x, y) else try requireSameChrome(ctx, x, y, .two_runs);
     };
+}
+
+/// A program cannot be the engine of one report and beside the engine in another:
+/// each is planned differently, and only one plan can say whether a table is
+/// complete. A comparison that failed has no table, but names its program too.
+fn requireOneRole(ctx: *Context, a: Report, b: Report) Error!void {
+    for (a.source.comparisons) |c| {
+        if (std.mem.eql(u8, c.member, @tagName(Member.chrome_styled)) and std.mem.eql(u8, c.engine, b.tables[0].engine)) {
+            return ctx.refuse("{s} is the engine of one report and the chrome_styled side of another", .{c.engine});
+        }
+    }
 }
 
 /// Two tables of one engine become one, so they must be of one build and agree.

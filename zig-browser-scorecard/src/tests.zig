@@ -434,7 +434,7 @@ test "the other comparisons of a paired report are read into tables of their own
         .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &moved, null) }, "Chrome returned other evidence for block-flow/dom" },
         .{ .{ .human_agent = try f.comparison(.human_agent, &still, null) }, "\"equal\" but does not show that input changed it" },
         .{ .{ .human_agent = try f.comparison(.human_agent, &.{ human[1], human[1] }, null) }, "duplicate row" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &.{}, null) }, "human_agent claims to be finished but has no rows" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &.{}, null) }, "human_agent has no rows" },
         .{ .{ .human_agent = try f.comparison(.chrome_styled, &styled, null) }, "human_agent has other sides" },
         .{ .{ .zig_product = "styled-engine", .chrome_styled = try f.comparison(.chrome_styled, &styled, null) }, "names its program like the engine" },
     }) |case| {
@@ -500,6 +500,57 @@ test "the other comparisons of a paired report are read into tables of their own
     try f.expectRefused(&.{ report, again }, null, "(equal and different)");
 }
 
+test "a comparison that failed is held to its rows all the same" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const slices = [_]paired.Row{ row("block-flow", "dom", .equal), inputRow("input-tab", "focus", .equal) };
+    const focus = [_]paired.Row{slices[1]};
+    const styled = [_]paired.Row{ row("block-flow", "dom", .equal), row("block-flow", "style", .different) };
+    var unread = styled;
+    for (&unread) |*r| {
+        r.status = .@"error";
+        r.zig_evidence_sha256 = null;
+    }
+    const lost = try f.comparison(.human_agent, &focus, "lost");
+    var unnamed = try f.comparison(.chrome_styled, &unread, "could not be read");
+    try unnamed.object.put(f.arena(), "styled", .null);
+    // What the runner writes when the engine is lost or the program is not there.
+    const failed = try f.board(&.{try f.sealed(&slices, .{ .human_agent = lost, .chrome_styled = unnamed })}, null);
+    try testing.expectEqual(2, failed.rows.len);
+    for (failed.paired[0].comparisons) |c| try testing.expect(c.failure != null and c.correctness_sha256 == null);
+
+    var hashed = try f.comparison(.human_agent, &focus, "lost");
+    try hashed.object.put(f.arena(), "correctness_sha256", .{ .string = &paired.correctnessHash(&focus) });
+    var miscounted = try f.comparison(.human_agent, &focus, "lost");
+    try miscounted.object.getPtr("summary").?.object.put(f.arena(), "equal", .{ .integer = 7 });
+    var anonymous = try f.comparison(.chrome_styled, &styled, "lost");
+    try anonymous.object.put(f.arena(), "styled", .null);
+    var misnamed = try f.comparison(.chrome_styled, &styled, "lost");
+    try misnamed.object.getPtr("styled").?.object.put(f.arena(), "sha256", .{ .string = "none" });
+    var unlike = focus;
+    unlike[0].zig_evidence_sha256 = hash_b;
+    var elsewhere = focus;
+    elsewhere[0].chrome_control_sha256 = hash_b;
+    elsewhere[0].zig_control_sha256 = hash_b;
+    var moved = unread;
+    moved[0].chrome_evidence_sha256 = hash_c;
+    for ([_]struct { Fixture.Options, []const u8 }{
+        .{ .{ .human_agent = hashed }, "human_agent says it failed but has a correctness_sha256" },
+        .{ .{ .human_agent = miscounted }, "the summary of human_agent does not match its rows" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &.{}, "lost") }, "human_agent has no rows" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &.{ focus[0], focus[0] }, "lost") }, "duplicate row" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &unlike, "lost") }, "evidence hashes say otherwise" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &elsewhere, "lost") }, "than the comparison with Chrome" },
+        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &moved, "lost") }, "Chrome returned other evidence for block-flow/dom" },
+        .{ .{ .chrome_styled = anonymous }, "block-flow/dom has evidence from styled, but chrome_styled does not name its program" },
+        .{ .{ .chrome_styled = misnamed }, "the executable hash of chrome_styled is not a SHA-256" },
+        .{ .{ .zig_product = "styled-engine", .chrome_styled = try f.comparison(.chrome_styled, &styled, "lost") }, "names its program like the engine" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        try f.expectRefused(&.{try f.sealed(&slices, case[0])}, null, case[1]);
+    }
+}
+
 test "missing inputs are not measured, never zero" {
     var f: Fixture = .{};
     defer f.deinit();
@@ -543,6 +594,84 @@ test "JSON is sorted, independent of argument order, and carries its own hash" {
     try testing.expectEqualStrings(&@as([64]u8, @splat('1')), human.get("agent_evidence_sha256").?.string);
     try testing.expectEqualStrings(&@as([64]u8, @splat('e')), human.get("human_control_sha256").?.string);
     try testing.expect(std.mem.indexOf(u8, one, "percent\"") == null and std.mem.indexOf(u8, one, "pct") == null);
+}
+
+/// Both orders must give the same bytes, or refuse for the same reason. The
+/// reason names the second file as the one at fault, so only its start is the same.
+fn expectSymmetric(self: *Fixture, one: scoreboard.Result, two: scoreboard.Result) !bool {
+    try testing.expectEqualStrings(@tagName(one), @tagName(two));
+    switch (one) {
+        .board => |b| try testing.expectEqualStrings(try b.json(self.arena()), try two.board.json(self.arena())),
+        .refused => |list| {
+            try testing.expectEqual(list.len, two.refused.len);
+            for (list, two.refused) |x, y| try testing.expectEqualStrings(x.reason[0..8], y.reason[0..8]);
+        },
+    }
+    return one == .board;
+}
+
+test "the order of the files does not matter" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const dom = row("block-flow", "dom", .equal);
+    const focus = inputRow("input-tab", "focus", .equal);
+    const styled = try f.comparison(.chrome_styled, &.{ dom, row("block-flow", "style", .different) }, null);
+    var no_control = inputRow("input-tab", "focus", .different);
+    no_control.chrome_control_sha256 = null;
+    var mute = row("block-flow", "dom", .unsupported);
+    mute.chrome_evidence_sha256 = null;
+
+    // The same program cannot be the engine of one report and beside it in another.
+    const beside = try f.sealed(&.{ dom, focus }, .{ .chrome_styled = styled });
+    const alone = try f.sealed(&.{dom}, .{ .zig_product = "styled-engine", .zig_sha256 = hash_b });
+    try testing.expect(!try expectSymmetric(&f, try f.build(&.{ beside, alone }, null), try f.build(&.{ alone, beside }, null)));
+    const failed = try f.sealed(&.{ dom, focus }, .{ .chrome_styled = try f.comparison(.chrome_styled, &.{dom}, "lost") });
+    for ([_][2][]const u8{ .{ failed, alone }, .{ alone, failed }, .{ beside, alone }, .{ alone, beside } }) |pair| {
+        try f.expectRefused(&pair, null, "styled-engine is the engine of one report and the chrome_styled side of another");
+    }
+    _ = try f.board(&.{ failed, try f.sealed(&.{dom}, .{ .zig_product = "engine-v9" }) }, null);
+
+    const reports = [_][]const u8{
+        beside,
+        alone,
+        try f.sealed(&.{ dom, focus }, .{ .host = "second", .human_agent = try f.comparison(.human_agent, &.{focus}, null) }),
+        try f.sealed(&.{dom}, .{ .human_agent = try f.comparison(.human_agent, &.{focus}, "lost") }),
+        try f.sealed(&.{ focus, dom }, .{}),
+        try f.sealed(&.{ row("block-flow", "dom", .different), row("elsewhere", "dom", .equal) }, .{}),
+        try f.sealed(&.{dom}, .{ .zig_sha256 = hash_c }),
+        try f.sealed(&.{ dom, no_control }, .{ .zig_product = "engine-v4" }),
+        try f.sealed(&.{ mute, focus }, .{ .zig_product = "engine-v9" }),
+        "{}",
+    };
+    var accepted: usize = 0;
+    for (reports, 0..) |x, i| for (reports[0..i], 0..) |y, j| {
+        errdefer std.debug.print("paired {d} and {d}\n", .{ i, j });
+        const card: ?[]const u8 = if (i % 2 == 0) wpt_file else null;
+        accepted += @intFromBool(try expectSymmetric(&f, try f.build(&.{ x, y }, card), try f.build(&.{ y, x }, card)));
+    };
+    try testing.expect(accepted > 5);
+    // Three engines, one of them without evidence from Chrome.
+    const three = [_][]const u8{ reports[2], reports[8], try f.sealed(&.{ dom, focus }, .{ .zig_product = "engine-v4" }) };
+    for ([_][3]usize{ .{ 1, 0, 2 }, .{ 2, 1, 0 }, .{ 1, 2, 0 } }) |o| {
+        try testing.expect(try expectSymmetric(&f, try f.build(&three, null), try f.build(&.{ three[o[0]], three[o[1]], three[o[2]] }, null)));
+    }
+
+    const lines = [_]test262.Line{ line("test/language/a.js", .default, .pass), line("test/language/b.js", .raw, .pass) };
+    var changed = lines;
+    changed[1].v4 = .{ .outcome = .timeout, .reason = "why" };
+    const sweeps = [_][]const u8{
+        try f.sealed262(&lines, .{}),
+        try f.sealed262(&lines, .{ .elapsed_ms = 2 }),
+        try f.sealed262(&changed, .{}),
+        try f.sealed262(lines[0..1], .{}),
+        try f.sealed262(&changed, .{ .engines_modified = true }),
+    };
+    accepted = 0;
+    for (sweeps, 0..) |x, i| for (sweeps[0..i], 0..) |y, j| {
+        errdefer std.debug.print("Test262 {d} and {d}\n", .{ i, j });
+        accepted += @intFromBool(try expectSymmetric(&f, try f.build262(&.{ x, y }), try f.build262(&.{ y, x })));
+    };
+    try testing.expectEqual(5, accepted);
 }
 
 test "the commit must be a full hash" {
