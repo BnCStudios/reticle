@@ -216,6 +216,5 @@ test "only unconfigured physical overflow or exact clip-clip enters terminal IMG
     try std.testing.expectEqual(OverflowProof.explicit_clip_both, try overflowProof(&.{ .overflow_x = .clip, .overflow_y = .clip }));
     try std.testing.expectError(error.UnprovedOrderedTerminalPictureFormatting, overflowProof(&.{ .overflow_x = .clip, .overflow_y = .visible }));
     try std.testing.expectError(error.UnprovedOrderedTerminalPictureFormatting, overflowProof(&.{ .overflow_x = .hidden, .overflow_y = .hidden }));
-    try std.testing.expectError(error.UnprovedOrderedTerminalPictureFormatting, overflowProof(&.{ .overflow_x = .clip,
-        .overflow_y = .clip, .overflow_clip_margin = .{ .box = .content_box, .pixels = 2 } }));
+    try std.testing.expectError(error.UnprovedOrderedTerminalPictureFormatting, overflowProof(&.{ .overflow_x = .clip, .overflow_y = .clip, .overflow_clip_margin = .{ .box = .content_box, .pixels = 2 } }));
 }

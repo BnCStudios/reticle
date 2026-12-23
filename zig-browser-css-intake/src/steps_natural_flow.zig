@@ -166,7 +166,9 @@ pub fn WithHost(comptime Host: type) type {
                     const measured = (fonts.measure_tailwind_ua_italic orelse return null)(fonts.ctx, request(em.computed, bytes)) orelse return null;
                     const strut = Host.measuredAtomicStrut(Host.metricsWithLineHeight(em.computed, measured.face) catch return null) catch return null;
                     return .{
-                        .face = measured.face.face_id, .size = em.computed.font_px, .family = .ua_emphasis_face,
+                        .face = measured.face.face_id,
+                        .size = em.computed.font_px,
+                        .family = .ua_emphasis_face,
                         .metrics = .{ .width = measured.width, .above = strut.above, .below = strut.below },
                     };
                 }
@@ -177,7 +179,9 @@ pub fn WithHost(comptime Host: type) type {
                 const got = self.owner.shapeText(c, bytes, true) orelse return null;
                 const strut = Host.measuredAtomicStrut(Host.metricsWithLineHeight(c, got.face) catch return null) catch return null;
                 return .{
-                    .face = got.face.face_id, .size = c.font_px, .family = if (span.kind == .body) .body_face else .code_face,
+                    .face = got.face.face_id,
+                    .size = c.font_px,
+                    .family = if (span.kind == .body) .body_face else .code_face,
                     .metrics = .{ .width = got.width, .above = strut.above, .below = strut.below },
                 };
             }

@@ -175,9 +175,13 @@ test "passive named details admit one authored open per exact name" {
     };
     const indexes = [_]input.NodeInfo{
         .{ .element = .{ .tag = "details", .attributes = &.{ .{ .name = "name", .value = "topic-2" }, .{ .name = "open", .value = "false" } } } },
-        .{}, .{},
+        .{},
+        .{},
         .{ .element = .{ .tag = "details", .attributes = &.{.{ .name = "name", .value = "topic-2" }} } },
-        .{}, .{}, .{}, .{},
+        .{},
+        .{},
+        .{},
+        .{},
         .{ .element = .{ .tag = "details", .attributes = &.{ .{ .name = "open" }, .{ .name = "name", .value = "Topic-2" } } } },
         .{},
         .{ .element = .{ .tag = "details", .attributes = &.{ .{ .name = "open" }, .{ .name = "name" } } } },

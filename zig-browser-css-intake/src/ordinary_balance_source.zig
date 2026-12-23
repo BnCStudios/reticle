@@ -13,8 +13,7 @@ pub fn literalLeaf(doc: dom.Document, source_id: u32, body: ?usize, text: []cons
     if (node.kind != .element or node.parent != @as(u16, @intCast(parent))) return false;
     const body_node = doc.nodes[parent];
     if (body_node.kind != .element or !dom.eq(body_node.value, "body")) return false;
-    const tags = [_][]const u8{ "div", "p", "main", "article", "section", "header", "aside", "footer",
-        "h1", "h2", "h3", "h4", "h5", "h6" };
+    const tags = [_][]const u8{ "div", "p", "main", "article", "section", "header", "aside", "footer", "h1", "h2", "h3", "h4", "h5", "h6" };
     for (tags) |tag| {
         if (dom.eq(node.value, tag)) break;
     } else return false;

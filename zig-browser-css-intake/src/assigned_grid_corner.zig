@@ -95,8 +95,7 @@ test "assigned corner preserves a fractional native origin and refuses stale dim
 }
 
 test "assigned corner accepts only the decorated source with the live direct code-member offer" {
-    const doc = try dom.parse(std.testing.allocator,
-        "<div><div></div><div></div><div><div><div><div><button></button></div><pre></pre></div></div></div></div>", .{});
+    const doc = try dom.parse(std.testing.allocator, "<div><div></div><div></div><div><div><div><div><button></button></div><pre></pre></div></div></div></div>", .{});
     defer doc.deinit(std.testing.allocator);
     var panel: @import("owned_steps_code.zig").Result = .{
         .source = 3,

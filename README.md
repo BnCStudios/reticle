@@ -33,6 +33,6 @@ zig build audit -Dvendor-dir=DIR # run every gate in order, stopping at the firs
 zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every failure
 ```
 
-Gates run offline. `DIR` holds the unpacked pinned Burin, Sluice, Sinebar and Caisson packages, each in a directory named after its hash in `build.zig.zon`; it defaults to `zig-pkg`. Only packages with those dependencies need it. Some gates also need `python3` or `node`.
+Gates run offline. `DIR` holds the unpacked pinned Burin, Sluice, Sinebar and Caisson packages, each in a directory named after its hash in `build.zig.zon`; it defaults to `zig-pkg`. Only packages with those dependencies need it. Some gates also need `python3` or `node`. The `styled-runtime` gate needs the pinned Noto Sans; name the files with `-Dfont-regular=PATH -Dfont-bold=PATH` when they are not installed in the system directory.
 
 A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig); until it has one, `zig build audit` fails.

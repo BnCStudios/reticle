@@ -51,8 +51,13 @@ pub const OwnedFlexWord = struct {
 
 test "whole run requires matching advances and ink bounds and keeps line separate from preferred height" {
     const m: OwnedFlexWord.Measurement = .{
-        .min = 1099, .max = 1099, .line = 1280, .baseline = 832,
-        .ink_above = 652, .ink_below = 127, .ink_right = 1091,
+        .min = 1099,
+        .max = 1099,
+        .line = 1280,
+        .baseline = 832,
+        .ink_above = 652,
+        .ink_below = 127,
+        .ink_right = 1091,
     };
     const word = OwnedFlexWord.init(9, 7, m).?;
     try std.testing.expect(word.fits(1099, 1280));

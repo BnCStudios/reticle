@@ -113,8 +113,11 @@ pub noinline fn capture(out: *Plan, doc: dom.Document, member: u16, heading: u16
         const shaped = reader.at(reader.ctx, s, s.bytes) orelse return held;
         if (!exact(shaped, s.kind)) return held;
         out.shapes[i] = .{
-            .start = @intCast(start), .end = @intCast(out.len),
-            .kind = s.kind, .element = if (s.kind == .body) paragraph else s.source, .face = shaped,
+            .start = @intCast(start),
+            .end = @intCast(out.len),
+            .kind = s.kind,
+            .element = if (s.kind == .body) paragraph else s.source,
+            .face = shaped,
         };
     }
     out.shape_count = authored.len;
@@ -144,8 +147,12 @@ pub noinline fn capture(out: *Plan, doc: dom.Document, member: u16, heading: u16
         cursor = o.end;
         if (o.start == o.end) continue; // real author bytes collapsed away, not a run
         out.origins[out.origin_count] = .{
-            .source = o.source, .element = o.element, .shape = @intCast(o.shape), .kind = o.kind,
-            .start = bound.start + @as(u16, @intCast(o.start)), .end = bound.start + @as(u16, @intCast(o.end)),
+            .source = o.source,
+            .element = o.element,
+            .shape = @intCast(o.shape),
+            .kind = o.kind,
+            .start = bound.start + @as(u16, @intCast(o.start)),
+            .end = bound.start + @as(u16, @intCast(o.end)),
         };
         out.origin_count += 1;
     }
@@ -182,7 +189,11 @@ const ReaderTest = struct {
         const kind = expectedFamily(span.kind);
         const advance: u32 = if (kind == .body_face) 6 else if (kind == .code_face) 7 else 8;
         return .{
-            .face = switch (kind) { .body_face => 11, .code_face => 15, .ua_emphasis_face => 17 },
+            .face = switch (kind) {
+                .body_face => 11,
+                .code_face => 15,
+                .ua_emphasis_face => 17,
+            },
             .size = if (kind == .code_face) 14 else 16,
             .family = if (fixture.replace_emphasis and kind == .ua_emphasis_face) .body_face else kind,
             .metrics = .{ .width = @as(u32, @intCast(bytes.len)) * advance * 64, .above = 14 * 64, .below = 4 * 64 },

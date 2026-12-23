@@ -213,7 +213,6 @@ test "recovered boxless roster never enrolls controls or advisory resource URLs"
     try std.testing.expect(bind(doc, &info) == null);
 }
 
-
 test "recovered boxless physical parent proof never substitutes source ancestry" {
     const witness: Witness = .{ .body = 3, .wrapper = 5 };
     try std.testing.expectEqual(@as(?usize, 3), witness.inlineBody(5, 3, 3, true));

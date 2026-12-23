@@ -67,7 +67,7 @@ pub fn build(b: *std.Build) void {
     const freestanding_obj = b.addObject(.{
         .name = "zig-browser-net-freestanding",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/root.zig"),
+            .root_source_file = b.path("src/freestanding.zig"),
             .target = b.resolveTargetQuery(.{
                 .cpu_arch = .aarch64,
                 .os_tag = .freestanding,

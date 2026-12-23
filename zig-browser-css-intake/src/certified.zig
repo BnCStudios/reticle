@@ -1915,11 +1915,12 @@ test "dormant spin reset preserves duplicate author order importance and ordinar
     }
 }
 
-
 test "linked scale admission binds the original rule bytes and does not certify paint or inline effects" {
     const a = std.testing.allocator;
     const Oracle = struct {
-        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
     };
     const context: u8 = 0;
     const index: Index = .{ .ctx = &context, .contains = Oracle.present };
@@ -1928,13 +1929,11 @@ test "linked scale admission binds the original rule bytes and does not certify 
     var receipt: Receipt = .{};
     var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
     const values: cascade.CaptureValueAuthority = .{ .independent_scale = true };
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithSelectorAuthority(a, a, source, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithSelectorAuthority(a, a, source, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}));
     try std.testing.expect(receipt.first_independent_scale_value == null);
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
     const kept = try projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values);
@@ -1949,15 +1948,16 @@ test "linked scale admission binds the original rule bytes and does not certify 
     try std.testing.expectEqual(sha, observed.source_sha256);
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithCaptureAuthorities(a, a, source, &.{"scale:50%"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithCaptureAuthorities(a, a, source, &.{"scale:50%"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
     try std.testing.expect(receipt.first_independent_scale_value == null);
 }
 
 test "dormant touch linked certification binds retained bytes but cannot certify an owner" {
     const a = std.testing.allocator;
     const Oracle = struct {
-        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
     };
     const context: u8 = 0;
     const index: Index = .{ .ctx = &context, .contains = Oracle.present };
@@ -1966,12 +1966,10 @@ test "dormant touch linked certification binds retained bytes but cannot certify
     var receipt: Receipt = .{};
     var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
     const values: cascade.CaptureValueAuthority = .{ .independent_dormant_touch = true };
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithCaptureAuthorities(a, a, source, &.{"touch-action:manipulation"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithCaptureAuthorities(a, a, source, &.{"touch-action:manipulation"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
     try std.testing.expect(receipt.first_dormant_touch_value == null);
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
@@ -1990,7 +1988,9 @@ test "dormant touch linked certification binds retained bytes but cannot certify
 test "scrollbar-width:none retains exact source with independent linked rather than legacy scrollbar policy" {
     const a = std.testing.allocator;
     const Oracle = struct {
-        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool { return true; }
+        fn present(_: *const anyopaque, _: Kind, _: []const u8) bool {
+            return true;
+        }
     };
     const context: u8 = 0;
     const index: Index = .{ .ctx = &context, .contains = Oracle.present };
@@ -1999,12 +1999,10 @@ test "scrollbar-width:none retains exact source with independent linked rather t
     const values: cascade.CaptureValueAuthority = .{ .independent_scrollbar_none = true };
     var receipt: Receipt = .{};
     var offsets = [_]RetainedOffset{.{ .flat_offset = 0 }};
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithCaptureAuthorities(a, a, source, &.{}, index, &receipt, null, .portable, &offsets, profile, null, .{}, values));
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};
-    try std.testing.expectError(error.UncertifiedStylesheet,
-        projectLayeredWithCaptureAuthorities(a, a, source, &.{"scrollbar-width:none"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
+    try std.testing.expectError(error.UncertifiedStylesheet, projectLayeredWithCaptureAuthorities(a, a, source, &.{"scrollbar-width:none"}, index, &receipt, null, .chromium_158_linux_headless_stock, &offsets, profile, null, .{}, values));
     try std.testing.expect(receipt.first_scrollbar_none_value == null);
     receipt = .{};
     offsets = .{.{ .flat_offset = 0 }};

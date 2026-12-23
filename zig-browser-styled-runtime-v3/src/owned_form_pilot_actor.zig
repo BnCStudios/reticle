@@ -45,8 +45,17 @@ pub const Fixture = struct {
         try init.io.randomSecure(&nonce);
         if (std.mem.allEqual(u8, &nonce, 0)) return error.InvalidOwnedFormSessionNonce;
         return .{
-            .allocator = a, .io = init.io, .port = port, .regular = regular, .bold = bold, .fonts = fonts,
-            .html_storage = html_buf, .html = response.body, .css_storage = css_buf, .css = css, .nonce = nonce,
+            .allocator = a,
+            .io = init.io,
+            .port = port,
+            .regular = regular,
+            .bold = bold,
+            .fonts = fonts,
+            .html_storage = html_buf,
+            .html = response.body,
+            .css_storage = css_buf,
+            .css = css,
+            .nonce = nonce,
         };
     }
 
@@ -71,8 +80,7 @@ pub const Fixture = struct {
             .target = "/results?q=cafe+%26+tea%2B%3F&go=search",
             .body_sha256 = try pin(result_sha, 32),
         };
-        return core.Session.initNativePilot(self.allocator, self.io, self.port, try journey.Path.absolute("/start"),
-            self.html, "/theme.css", self.css, try pin(css_sha, 32), options, prefs, &self.fonts, result, self.nonce);
+        return core.Session.initNativePilot(self.allocator, self.io, self.port, try journey.Path.absolute("/start"), self.html, "/theme.css", self.css, try pin(css_sha, 32), options, prefs, &self.fonts, result, self.nonce);
     }
 
     pub fn deinit(self: *Fixture) void {
@@ -113,14 +121,25 @@ pub fn record(w: *std.Io.Writer, b: *const driver.Bridge, origin: []const u8, op
     const bgra = std.fmt.bytesToHex(painted.bgra_sha256, .lower);
     const value = state.value;
     try write(w, .{
-        .kind = "state", .operation = operation, .input_origin = origin, .revision = state.version.revision,
-        .surface_nonce = n[0..], .path = state.document_path, .document_sha256 = document[0..],
+        .kind = "state",
+        .operation = operation,
+        .input_origin = origin,
+        .revision = state.version.revision,
+        .surface_nonce = n[0..],
+        .path = state.document_path,
+        .document_sha256 = document[0..],
         .field_stable_id = if (f) |*x| x[0..] else null,
         .submitter_stable_id = if (s) |*x| x[0..] else null,
         .value = if (value) |*v| v.slice() else null,
-        .focused = state.focused, .value_missing = state.value_missing, .back = state.back, .forward = state.forward,
-        .frame_json_sha256 = frame[0..], .bgra_sha256 = bgra[0..], .native_glyph_coverage_samples = painted.native_glyph_samples,
-        .tape_instances = painted.tape_instances, .tape_events = painted.tape_events,
+        .focused = state.focused,
+        .value_missing = state.value_missing,
+        .back = state.back,
+        .forward = state.forward,
+        .frame_json_sha256 = frame[0..],
+        .bgra_sha256 = bgra[0..],
+        .native_glyph_coverage_samples = painted.native_glyph_samples,
+        .tape_instances = painted.tape_instances,
+        .tape_events = painted.tape_events,
         .@"error" = if (err) |e| @errorName(e) else null,
     });
 }
@@ -168,10 +187,7 @@ pub fn semanticLine(a: std.mem.Allocator, b: *driver.Bridge, line: []const u8) !
 
 pub fn recoverable(e: anyerror) bool {
     return switch (e) {
-        error.StaleReference, error.StaleRevision, error.UnknownControl, error.WrongControlRole,
-        error.InvalidOwnedFormCommand, error.InvalidOwnedFormWireDigest, error.UnknownField, error.DuplicateField,
-        error.SyntaxError, error.UnexpectedToken, error.InvalidInput, error.UnownedWindowText,
-        error.UnsupportedWindowText, error.UnsupportedWindowKey, error.NoOwnedFormBackEntry, error.NoOwnedFormForwardEntry => true,
+        error.StaleReference, error.StaleRevision, error.UnknownControl, error.WrongControlRole, error.InvalidOwnedFormCommand, error.InvalidOwnedFormWireDigest, error.UnknownField, error.DuplicateField, error.SyntaxError, error.UnexpectedToken, error.InvalidInput, error.UnownedWindowText, error.UnsupportedWindowText, error.UnsupportedWindowKey, error.NoOwnedFormBackEntry, error.NoOwnedFormForwardEntry => true,
         else => false,
     };
 }

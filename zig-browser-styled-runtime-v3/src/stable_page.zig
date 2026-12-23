@@ -394,14 +394,11 @@ test "BigInt failure cannot publish staged page edits and a retry keeps stable k
 
 test "exhausted BigInt transaction cannot publish a journal after a successful action" {
     const a = std.testing.allocator;
-    var source: std.Io.Writer.Allocating = .init(a);
-    defer source.deinit();
-    const out = &source.writer;
-    try out.writeAll("<p id='label'>Start<div><button id='good' data-on-click=\"dom.setText('label','First');\">First</button>" ++
-        "<button id='bad' data-on-click=\"dom.setText('label','Uncommitted');let x=1n<<4095n;");
-    for (0..34) |_| try out.writeAll("x+1n;");
-    try out.writeAll("\">Bad</button></div>");
-    var page = try Page.init(a, source.written());
+    // The array keeps every value in use, so none can be reclaimed.
+    const source = "<p id='label'>Start<div><button id='good' data-on-click=\"dom.setText('label','First');\">First</button>" ++
+        "<button id='bad' data-on-click=\"dom.setText('label','Uncommitted');let x=1n<<4095n;let kept=[];" ++
+        "for(let i=0;i<34;i++){kept.push(x+1n);}\">Bad</button></div>";
+    var page = try Page.init(a, source);
     defer page.deinit();
     const good = page.tree.rows[try page.tree.named("good")].key;
     const bad = page.tree.rows[try page.tree.named("bad")].key;

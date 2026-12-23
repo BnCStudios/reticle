@@ -206,8 +206,8 @@ pub noinline fn prove(allocator: std.mem.Allocator, source: []const u8, doc: dom
         if (!ordinary(element) or out.count == out.claims.len) return held;
         // No new viewport/root propagation or existing control/special media policy.
         for ([_][]const u8{
-            "html", "body", "input", "textarea", "select", "button", "svg", "iframe",
-            "img", "canvas", "audio", "video", "meter", "progress", "object", "embed",
+            "html", "body",   "input", "textarea", "select", "button",   "svg",    "iframe",
+            "img",  "canvas", "audio", "video",    "meter",  "progress", "object", "embed",
         }) |tag| if (dom.eq(element.tag, tag)) return held;
         for (ancestors[0..count]) |ancestor| if (!ordinary(ancestor)) return held;
         out.claims[out.count] = try computeClaim(allocator, source, doc, indexes, sheet, guarded, id, parents[0..count], ancestors[0..count]);
@@ -242,8 +242,10 @@ noinline fn computeClaim(allocator: std.mem.Allocator, source: []const u8, doc: 
         state = try sheet.computeResolvedWithScratchForRender(element, inherited, indexes[node].attrs.style, state, arena.allocator(), allocator);
         if (arena.queryCapacity() > heap_limit) return held;
         if (state.style.display == .none) return .{
-            .subject = @intCast(subject + 1), .subject_open = offset - 1,
-            .stage = .display_suppressed, .suppressor = @intCast(node + 1),
+            .subject = @intCast(subject + 1),
+            .subject_open = offset - 1,
+            .stage = .display_suppressed,
+            .suppressor = @intCast(node + 1),
         };
     }
     const style = state.style;
@@ -251,8 +253,7 @@ noinline fn computeClaim(allocator: std.mem.Allocator, source: []const u8, doc: 
     if (width != .auto and width != .none) return held;
     if ((style.direction orelse .ltr) != .ltr) return held;
     const stage: Stage = if (width == .auto) .cascade_default else if (style.display == .contents) .boxless else .require_box;
-    return .{ .subject = @intCast(subject + 1), .subject_open = offset - 1, .stage = stage,
-        .axes = Axes.from(style), .gutter = style.scrollbar_gutter orelse .auto };
+    return .{ .subject = @intCast(subject + 1), .subject_open = offset - 1, .stage = stage, .axes = Axes.from(style), .gutter = style.scrollbar_gutter orelse .auto };
 }
 
 fn ordinary(element: cascade.Element) bool {
@@ -363,14 +364,12 @@ test "scrollbar-width:none authenticated value never covers pseudo/inline or oth
     const a = std.testing.allocator;
     const sheet = try a.create(cascade.Program);
     defer a.destroy(sheet);
-    try std.testing.expectError(error.UnsupportedProperty,
-        cascade.parseIntoWithCaptureAuthorities(test_rule, test_profile, sheet, .{}, .{}));
+    try std.testing.expectError(error.UnsupportedProperty, cascade.parseIntoWithCaptureAuthorities(test_rule, test_profile, sheet, .{}, .{}));
     for ([_][]const u8{
-        "div{scrollbar-width:auto}", "div{scrollbar-width:thin}", "div{scrollbar-width:inherit}",
-        "div{scrollbar-width:var(--none)}", "div{scrollbar-color:auto}", "div{scrollbar-gutter:stable}",
+        "div{scrollbar-width:auto}",         "div{scrollbar-width:thin}", "div{scrollbar-width:inherit}",
+        "div{scrollbar-width:var(--none)}",  "div{scrollbar-color:auto}", "div{scrollbar-gutter:stable}",
         "div::before{scrollbar-width:none}",
-    }) |source| try std.testing.expectError(error.UnsupportedProperty,
-        cascade.parseIntoWithCaptureAuthorities(source, test_profile, sheet, .{}, test_auth));
+    }) |source| try std.testing.expectError(error.UnsupportedProperty, cascade.parseIntoWithCaptureAuthorities(source, test_profile, sheet, .{}, test_auth));
     try std.testing.expectError(error.UnsupportedProperty, cascade.checkLinkedCaptureInlineFor("scrollbar-width:none", test_profile));
     try cascade.parseIntoWithCaptureAuthorities("div{scrollbar-width:NoNe!important}", test_profile, sheet, .{}, test_auth);
     try std.testing.expect(sheet.ruleDeclaresIndependentScrollbarNone(0));
@@ -404,8 +403,7 @@ test "scrollbar-width:none authenticated axis mirror is independent of reverse o
     try zeros.requireZeroChrome(.auto);
     const sheet = try a.create(cascade.Program);
     defer a.destroy(sheet);
-    try std.testing.expectError(error.UnsupportedValue, cascade.parseIntoWithCaptureAuthorities(
-        test_rule ++ ".target{writing-mode:vertical-rl}", test_profile, sheet, .{}, test_auth));
+    try std.testing.expectError(error.UnsupportedValue, cascade.parseIntoWithCaptureAuthorities(test_rule ++ ".target{writing-mode:vertical-rl}", test_profile, sheet, .{}, test_auth));
     var proof: Proof = undefined;
     try std.testing.expectError(held, proveTest(test_rule ++ ".target{direction:rtl}", &.{}, &proof));
 }

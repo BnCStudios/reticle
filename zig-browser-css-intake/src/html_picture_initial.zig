@@ -26,7 +26,7 @@ fn browserImageMediaType(raw: ?[]const u8) bool {
     const semicolon = std.mem.indexOfScalar(u8, src, ';') orelse src.len;
     const mime = std.mem.trim(u8, src[0..semicolon], spaces);
     for ([_][]const u8{
-        "image/avif", "image/bmp", "image/gif", "image/jpeg", "image/png",
+        "image/avif",    "image/bmp",  "image/gif",    "image/jpeg",               "image/png",
         "image/svg+xml", "image/webp", "image/x-icon", "image/vnd.microsoft.icon",
     }) |type_| if (std.ascii.eqlIgnoreCase(mime, type_)) return true;
     return false;

@@ -165,16 +165,13 @@ pub const AltBlockFit = struct {
             @max(p.ratio_block_64, fit.minimum_block_64)
         else
             fit.minimum_block_64;
-        return .{ .authority = fit.hints.authority, .image_inline_64 = p.image_inline_64,
-            .holder_inline_64 = actual_holder_inline_64, .image_block_64 = block, .holder_block_64 = block };
+        return .{ .authority = fit.hints.authority, .image_inline_64 = p.image_inline_64, .holder_inline_64 = actual_holder_inline_64, .image_block_64 = block, .holder_block_64 = block };
     }
 };
 
 test "actual alternate line is a block minimum, not replacement natural height" {
-    const source = try dimensionHints(.{ .source = .{ .both = .{ .inline_px = 320, .block_px = 160 } } },
-        .{ .inline_px = 1400, .block_px = 700 });
-    var fit: AltBlockFit = .{ .hints = source, .minimum_inline_64 = 40 * unit,
-        .minimum_block_64 = 20 * unit, .preferred_ratio_applies = true };
+    const source = try dimensionHints(.{ .source = .{ .both = .{ .inline_px = 320, .block_px = 160 } } }, .{ .inline_px = 1400, .block_px = 700 });
+    var fit: AltBlockFit = .{ .hints = source, .minimum_inline_64 = 40 * unit, .minimum_block_64 = 20 * unit, .preferred_ratio_applies = true };
     const main = try fit.resolve(634 * unit);
     try std.testing.expectEqual(@as(u32, 160 * unit), main.holder_block_64);
     try std.testing.expectEqual(@as(u32, 320 * unit), main.image_inline_64);

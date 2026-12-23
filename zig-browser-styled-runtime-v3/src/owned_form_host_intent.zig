@@ -52,7 +52,7 @@ pub const Form = struct {
         var h = std.crypto.hash.sha2.Sha256.init(.{});
         h.update("browser2dot0/owned-form-control/v1\x00");
         h.update(&self.document);
-        const tag = [1]u8{@intFromEnum(role)};
+        const tag = [1]u8{@backingInt(role)};
         h.update(&tag);
         h.update(if (role == .field) self.field_id else self.submit_id);
         var digest: Digest = undefined;
@@ -174,11 +174,10 @@ pub const Pointer = struct {
 
 test "unchanged stable element across edit but expired presented revision cannot dispatch" {
     var s: Snapshot = .{
-        .version = .{ .nonce = @splat(7), .revision = 1 }, .width = 320, .height = 180,
-        .form = .{ .document = @splat(3), .field_id = "query", .submit_id = "go",
-            .field = .{ .x = 10, .y = 10, .width = 90, .height = 25 },
-            .submitter = .{ .x = 105, .y = 10, .width = 50, .height = 25 },
-            .value = .{}, .focused = false },
+        .version = .{ .nonce = @splat(7), .revision = 1 },
+        .width = 320,
+        .height = 180,
+        .form = .{ .document = @splat(3), .field_id = "query", .submit_id = "go", .field = .{ .x = 10, .y = 10, .width = 90, .height = 25 }, .submitter = .{ .x = 105, .y = 10, .width = 50, .height = 25 }, .value = .{}, .focused = false },
     };
     const was = try s.reference(.submitter);
     var pointer: Pointer = .{};

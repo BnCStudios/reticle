@@ -24,8 +24,10 @@ pub const Window = struct {
 
     fn shrink(self: Window, insets: layout.Insets) ?Window {
         const w = Window{
-            .x0 = self.x0 + insets.left, .y0 = self.y0 + insets.top,
-            .x1 = self.x1 - insets.right, .y1 = self.y1 - insets.bottom,
+            .x0 = self.x0 + insets.left,
+            .y0 = self.y0 + insets.top,
+            .x1 = self.x1 - insets.right,
+            .y1 = self.y1 - insets.bottom,
         };
         return if (w.x1 >= w.x0 and w.y1 >= w.y0) w else null;
     }
@@ -82,7 +84,8 @@ pub fn resolve(geometry: Geometry, value: cascade.PassiveClipMargin) ?Aperture {
 
 test "ordinary clip aperture derives distinct physical boxes and applies the final viewport once" {
     const subject: Geometry = .{
-        .source_node = 17, .origin = .{ .x = 1, .y = 2, .width = 50, .height = 60 },
+        .source_node = 17,
+        .origin = .{ .x = 1, .y = 2, .width = 50, .height = 60 },
         .border = .{ .top = 2, .right = 4, .bottom = 3, .left = 5 },
         .padding = .{ .top = 7, .right = 8, .bottom = 1, .left = 2 },
     };

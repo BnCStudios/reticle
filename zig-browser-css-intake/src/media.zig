@@ -440,13 +440,14 @@ pub fn matchesHtmlSourceWithColor(raw: []const u8, width: u32, height: u32, dpr:
     var depth: usize = 0;
     for (raw) |c| switch (c) {
         '(' => depth += 1,
-        ')' => { if (depth != 0) depth -= 1; },
+        ')' => {
+            if (depth != 0) depth -= 1;
+        },
         ',' => if (depth != 0) return error.UnsupportedMedia,
         else => {},
     };
     if (depth != 0) return error.UnsupportedMedia;
-    return queryList(raw, .{ .width = width, .height = height, .dpr = dpr, .motion = .no_preference,
-        .scheme = scheme, .html_source = true }, true);
+    return queryList(raw, .{ .width = width, .height = height, .dpr = dpr, .motion = .no_preference, .scheme = scheme, .html_source = true }, true);
 }
 
 fn queryList(raw: []const u8, env: QueryEnvironment, recover_invalid: bool) Error!bool {

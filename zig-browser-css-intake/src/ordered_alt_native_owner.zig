@@ -27,8 +27,7 @@ pub const Prepared = struct {
     /// assignment, not an early viewport or captured reference width.
     pub fn orderedFit(p: *const Prepared) layout.OrderedGridPicture {
         const d = p.fit.hints.axes;
-        return .{ .width = d.inline_px, .height = d.block_px, .max_inline = d.inline_px,
-            .basis = .settled_author_alternate, .settled_alternate = &p.fit };
+        return .{ .width = d.inline_px, .height = d.block_px, .max_inline = d.inline_px, .basis = .settled_author_alternate, .settled_alternate = &p.fit };
     }
 };
 
@@ -122,7 +121,9 @@ pub fn finish(prep: *const Prepared, draft: DraftIdentity, holder: layout.Box, o
         holder.id != @as(u32, prep.source.subjects.holder) + 1)
         return fault;
     const h = holder.horizontal orelse layout.HorizontalGeometry{
-        .x_px64 = holder.rect.x * unit, .width_px64 = holder.rect.width * unit, .content_px64 = holder.rect.width * unit,
+        .x_px64 = holder.rect.x * unit,
+        .width_px64 = holder.rect.width * unit,
+        .content_px64 = holder.rect.width * unit,
     };
     const v = holder.precise orelse layout.VerticalGeometry.fromRect(holder.rect);
     if (h.width_px64 != h.content_px64) return fault;
@@ -133,15 +134,20 @@ pub fn finish(prep: *const Prepared, draft: DraftIdentity, holder: layout.Box, o
     shaped.holder_width_64 = placed.holder_inline_64;
     shaped.image_height_64 = placed.image_block_64;
     const actual_img = layout.HorizontalGeometry{
-        .x_px64 = h.x_px64, .width_px64 = placed.image_inline_64, .content_px64 = placed.image_inline_64,
+        .x_px64 = h.x_px64,
+        .width_px64 = placed.image_inline_64,
+        .content_px64 = placed.image_inline_64,
     };
     const image_v: layout.VerticalGeometry = .{ .y_64 = v.y_64, .height_64 = placed.image_block_64 };
     const projected = actual_img.project(image_v);
     const emission = try label.emit(&shaped, .{
         .owner = shaped.owner,
-        .precise_x_64 = actual_img.x_px64, .precise_y_64 = image_v.y_64,
-        .integer_x_64 = projected.x * unit, .integer_y_64 = projected.y * unit,
-        .image_width_64 = shaped.image_width_64, .image_height_64 = shaped.image_height_64,
+        .precise_x_64 = actual_img.x_px64,
+        .precise_y_64 = image_v.y_64,
+        .integer_x_64 = projected.x * unit,
+        .integer_y_64 = projected.y * unit,
+        .image_width_64 = shaped.image_width_64,
+        .image_height_64 = shaped.image_height_64,
     });
     const img: ink.Bounds = .{
         .precise = rect(actual_img.x_px64, image_v.y_64, actual_img.width_px64, image_v.height_64),
@@ -160,12 +166,15 @@ pub fn finish(prep: *const Prepared, draft: DraftIdentity, holder: layout.Box, o
         .viewport_width = opt.width,
         .viewport_height = opt.height,
         .image = .{
-            .id = shaped.owner.source, .rect = projected,
+            .id = shaped.owner.source,
+            .rect = projected,
             .visible = if (fitted == .paint_required) if (layout.clipVertical(projected, image_v.optional(), opt.height, 0)) |clipped| clipped.rect else null else null,
-            .horizontal = actual_img, .precise = image_v.optional(),
+            .horizontal = actual_img,
+            .precise = image_v.optional(),
             .visible_precise = if (fitted == .paint_required) if (layout.clipVertical(projected, image_v.optional(), opt.height, 0)) |clipped| clipped.precise else null else null,
             .line_count = 0,
-            .first_line = 0, .actionable = false,
+            .first_line = 0,
+            .actionable = false,
         },
         .rectangle = img,
         .label = emission,

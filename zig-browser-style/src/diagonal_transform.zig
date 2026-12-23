@@ -190,10 +190,9 @@ test "signed matrix keeps inverse and fractional offsets up to the raster bounda
 
 test "mixed, invalid, singular, oversized and out-of-plane transforms cannot acquire a rectangle" {
     for ([_][]const u8{
-        "scale(0)", "scaleX(1px)", "scaleY(100%,1)", "scale(2 3)", "scale(2,)",
-        "scale(99)", "scaleX(2) scaleY(.0000001)", "scale(1) none", "scale(.5) rotate(45deg)",
-        "translate3d(1px,0,5px) scale(2)", "matrix(1,0,0,1,50px,0)", "matrix(1,0,0,1,0,0,1)",
-        "matrix(1,1e-500,0,1,0,0)", "matrix(1,0,.0000001,1,0,0)", "matrix(0,1,1,0,0,0)",
+        "scale(0)",                 "scaleX(1px)",                    "scaleY(100%,1)",            "scale(2 3)",                 "scale(2,)",
+        "scale(99)",                "scaleX(2) scaleY(.0000001)",     "scale(1) none",             "scale(.5) rotate(45deg)",    "translate3d(1px,0,5px) scale(2)",
+        "matrix(1,0,0,1,50px,0)",   "matrix(1,0,0,1,0,0,1)",          "matrix(1,1e-500,0,1,0,0)",  "matrix(1,0,.0000001,1,0,0)", "matrix(0,1,1,0,0,0)",
         "scale(2) translate(10,0)", "scale(2) translate(10px,0,1px)", "scale(2) scaleX(var(--k))",
     }) |raw| try std.testing.expectError(error.UnsupportedValue, parse(raw));
 }

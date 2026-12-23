@@ -55,7 +55,11 @@ pub fn Adapter(comptime browser: type, comptime vm: type) type {
                 .named => |name| .{ .named = name },
             };
             return switch (try borrow(ctx).readForm(@fromBackingInt(handle), query, fuel)) {
-                .role => |role| .{ .role = switch (role) { .other => .other, .form => .form, .control => .control } },
+                .role => |role| .{ .role = switch (role) {
+                    .other => .other,
+                    .form => .form,
+                    .control => .control,
+                } },
                 .owner => |id_value| .{ .owner = id_value },
                 .count => |amount| .{ .count = amount },
                 .at => |id_value| .{ .at = id_value },

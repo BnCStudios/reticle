@@ -85,7 +85,10 @@ fn relative(magnitude: f64, basis_px: ?f64) Error!f64 {
 pub fn definitePx(computed: ?Computed, font_px: f64) ?f64 {
     const line = computed orelse return null;
     const selected_height = line.used(font_px) catch return null;
-    return switch (selected_height) { .px => |px| px, .font_metrics => null };
+    return switch (selected_height) {
+        .px => |px| px,
+        .font_metrics => null,
+    };
 }
 
 pub const Used = union(enum) {
@@ -161,14 +164,14 @@ pub fn parseScoped(raw: []const u8, scope: font.LineUnits.Scope) Error!Specified
     if (raw.len > max_source_bytes) return error.LineHeightLimit;
     if (startsCalc(raw)) {
         const calc = font.parseLineHeightCalc(raw, scope) catch |err| return switch (err) {
-        error.InvalidSyntax => error.InvalidSyntax,
-        error.ExpressionLimit => error.LineHeightLimit,
-        error.UnsupportedSyntax => if (std.ascii.startsWithIgnoreCase(raw[try skipSeparators(raw, 0)..], "calc("))
-            error.UnsupportedSyntax
-        else
-            error.UnsupportedFunction,
-        error.NoViewportBasis => error.UnsupportedSyntax,
-        error.NoLineHeightBasis => error.UnsupportedUnit,
+            error.InvalidSyntax => error.InvalidSyntax,
+            error.ExpressionLimit => error.LineHeightLimit,
+            error.UnsupportedSyntax => if (std.ascii.startsWithIgnoreCase(raw[try skipSeparators(raw, 0)..], "calc("))
+                error.UnsupportedSyntax
+            else
+                error.UnsupportedFunction,
+            error.NoViewportBasis => error.UnsupportedSyntax,
+            error.NoLineHeightBasis => error.UnsupportedUnit,
         };
         if (scope == .syntax) {
             if (font.parseNonnegativeCalc(raw)) |legacy| return .{ .calc = legacy } else |_| {}
@@ -203,7 +206,7 @@ pub fn parseScoped(raw: []const u8, scope: font.LineUnits.Scope) Error!Specified
     for ([_]struct { []const u8, Unit }{
         .{ "px", .px }, .{ "em", .em }, .{ "rem", .rem }, .{ "%", .percent },
         .{ "cm", .cm }, .{ "mm", .mm }, .{ "q", .q },     .{ "in", .inch },
-        .{ "pt", .pt }, .{ "pc", .pc }, .{ "lh", .lh }, .{ "rlh", .rlh },
+        .{ "pt", .pt }, .{ "pc", .pc }, .{ "lh", .lh },   .{ "rlh", .rlh },
     }) |entry| {
         if (std.ascii.eqlIgnoreCase(suffix, entry[0]))
             return .{ .dimension = .{ .magnitude = magnitude, .unit = entry[1] } };

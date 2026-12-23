@@ -76,8 +76,7 @@ test "live form ordered actual parser membership survives explicit owner rename 
     var context: u8 = 0;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    _ = try browser.observeDocumentWithParserTree(arena.allocator(),
-        "<!doctype html><input id=before name=dup form=f><form id=f>" ++
+    _ = try browser.observeDocumentWithParserTree(arena.allocator(), "<!doctype html><input id=before name=dup form=f><form id=f>" ++
         "<input id=disabled disabled><input id=image type=IMAGE>" ++
         "<fieldset id=group><input id=child name=dup></fieldset>" ++
         "<template><input id=inert name=dup></template></form><input id=after name=after form=f>" ++
@@ -106,9 +105,7 @@ test "live form parser pointer preserves authored non-ancestor provenance until 
     defer arena.deinit();
     // Exact historical WPT malformed association pattern, with independent
     // authored observer appended. This test does not count the WPT original.
-    _ = try browser.observeDocumentWithParserTree(arena.allocator(),
-        "<!doctype html><div><form></div><input type=text></form><p id=unrelated></p><script>observe</script>",
-        .{}, .{ .ctx = &context, .run = Observer.run });
+    _ = try browser.observeDocumentWithParserTree(arena.allocator(), "<!doctype html><div><form></div><input type=text></form><p id=unrelated></p><script>observe</script>", .{}, .{ .ctx = &context, .run = Observer.run });
 }
 
 test "live form first ID blockers and exhausted rebuilds do not publish partial membership" {
@@ -135,7 +132,5 @@ test "live form first ID blockers and exhausted rebuilds do not publish partial 
     var context: u8 = 0;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    _ = try browser.observeDocumentWithParserTree(arena.allocator(),
-        "<!doctype html><div id=f></div><form id=f><input id=child form=f></form><script>observe</script>",
-        .{}, .{ .ctx = &context, .run = Observer.run });
+    _ = try browser.observeDocumentWithParserTree(arena.allocator(), "<!doctype html><div id=f></div><form id=f><input id=child form=f></form><script>observe</script>", .{}, .{ .ctx = &context, .run = Observer.run });
 }

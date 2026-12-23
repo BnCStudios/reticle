@@ -35,7 +35,7 @@ pub fn build(b: *std.Build) void {
     const freestanding_obj = b.addObject(.{
         .name = "zig-browser-font-v1",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/root.zig"),
+            .root_source_file = b.path("src/freestanding.zig"),
             .target = freestanding_target,
             .optimize = .ReleaseSafe,
         }),

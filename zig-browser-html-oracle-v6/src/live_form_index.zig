@@ -115,7 +115,8 @@ pub const Index = struct {
             const hint = if (connected) info.parser_hint else null;
             const same_tree_hint: ?Id = if (hint) |t|
                 if (t < size and self.cells.items[t].present and self.cells.items[t].role == .form) t else null
-            else null;
+            else
+                null;
             cell.owner = owner.select(id, .{
                 .explicit = explicit,
                 .parser_hint = same_tree_hint,

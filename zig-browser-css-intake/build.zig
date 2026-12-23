@@ -134,7 +134,7 @@ pub fn build(b: *std.Build) void {
         .{ "test-measured-inline", "src/mixed_collect.zig", "Verify measured inline and generated marker source ownership", true },
     }) |owner| {
         const leaf = b.createModule(.{ .root_source_file = b.path(owner[1]), .target = target, .optimize = optimize });
-        if (owner[3]) inline for (.{ "dom", "cascade" }) |dependency| {
+        if (owner[3]) inline for (.{ "dom", "cascade", "layout" }) |dependency| {
             leaf.addImport(dependency, module.import_table.get(dependency).?);
         };
         const suite = b.addTest(.{ .root_module = leaf, .use_llvm = backend, .use_lld = backend });
@@ -171,6 +171,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     picture_attributes.addImport("cascade", module.import_table.get("cascade").?);
+    picture_attributes.addImport("browser_font_contract", module.import_table.get("browser_font_contract").?);
     const test_picture_attributes = b.step("test-picture-source-attributes", "Verify ordered picture source admission");
     test_picture_attributes.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = picture_attributes })).step);
     test_step.dependOn(test_picture_attributes);

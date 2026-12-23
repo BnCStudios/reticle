@@ -81,13 +81,10 @@ test "a stretched Grid host refuses a narrower centered replacement without its 
     try std.testing.expectError(error.UnsupportedGridReplacedFlex, fit.stretch(13825, 27596));
 }
 
-
 test "only a settled negative owns one definite fixed inline track and its unchanged neighboring row height" {
-    const base: Fit = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700,
-        .host_kind = .ordinary_block, .inline_mode = .stretch_box };
+    const base: Fit = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700, .host_kind = .ordinary_block, .inline_mode = .stretch_box };
     const lone = [_]grid.Track{.{ .fixed = .{ .px_64 = 32405 } }};
-    const neg: Fit = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700,
-        .host_kind = .ordinary_block, .inline_mode = .stretch_box, .fixed_single_track = .settled_negative };
+    const neg: Fit = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700, .host_kind = .ordinary_block, .inline_mode = .stretch_box, .fixed_single_track = .settled_negative };
     try std.testing.expect(!base.admitsOrdinaryInlineScope(&lone, 1));
     try std.testing.expect(neg.admitsOrdinaryInlineScope(&lone, 1));
     try std.testing.expectEqual(Fit.Sizing{ .inline_64 = 32405, .natural_block_64 = 16202, .margin_start_64 = 0 }, try neg.measure(32405));

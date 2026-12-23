@@ -47,7 +47,7 @@ pub fn build(b: *std.Build) void {
         .os_tag = .freestanding,
     });
     const freestanding_mod = b.createModule(.{
-        .root_source_file = b.path("src/root.zig"),
+        .root_source_file = b.path("src/freestanding.zig"),
         .target = freestanding_target,
         .optimize = .ReleaseSafe,
     });

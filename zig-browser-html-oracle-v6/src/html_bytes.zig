@@ -281,7 +281,6 @@ const Decoded = struct {
     }
 };
 
-
 test "UTF-8 reconsumes malformed continuation and UTF-16 preserves following unit" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

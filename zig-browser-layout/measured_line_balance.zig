@@ -48,8 +48,11 @@ fn lineWidth(values: []const Opportunity, begin: usize, end: usize, width_64: u3
 fn validate(values: []const Opportunity, width_64: u32) Error!void {
     if (width_64 == 0 or width_64 > 32_768 * scale_per_css_px or values.len < 2 or
         values.len > max_opportunities or !std.meta.eql(values[0], Opportunity{
-            .end_byte = 0, .next_byte = 0, .end_64 = 0, .next_64 = 0,
-        })) return error.UnownedOpportunity;
+        .end_byte = 0,
+        .next_byte = 0,
+        .end_64 = 0,
+        .next_64 = 0,
+    })) return error.UnownedOpportunity;
     for (values[1..], values[0 .. values.len - 1], 1..) |p, previous, i| {
         const terminal = i + 1 == values.len;
         if (p.end_byte <= previous.next_byte or p.end_64 <= previous.next_64 or

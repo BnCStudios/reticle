@@ -92,8 +92,10 @@ pub noinline fn prove(allocator: std.mem.Allocator, source: []const u8, doc: dom
         for (ancestors[0..count]) |ancestor| if (!ordinary(ancestor)) return held;
         const suppressor = try winningSuppressor(allocator, indexes, sheet, guarded, id, parents[0..count], ancestors[0..count]);
         out.claims[out.count] = .{
-            .subject = @intCast(id + 1), .suppressor = @intCast(suppressor + 1),
-            .subject_open = try opening(source, doc.nodes[id]), .suppressor_open = try opening(source, doc.nodes[suppressor]),
+            .subject = @intCast(id + 1),
+            .suppressor = @intCast(suppressor + 1),
+            .subject_open = try opening(source, doc.nodes[id]),
+            .suppressor_open = try opening(source, doc.nodes[suppressor]),
         };
         out.count += 1;
     }
@@ -154,7 +156,10 @@ fn proveTest(css: []const u8, guarded: []const certified.RetainedOffset, inline_
     try std.testing.expectEqual(@as(usize, 6), doc.nodes.len);
     var rows: [6]indexed.NodeInfo = @splat(.{});
     for (doc.nodes, &rows, 0..) |node, *row, i| row.element = .{
-        .tag = node.value, .root = i == 0, .relational_tree_complete = true, .html_dir_values = .folded,
+        .tag = node.value,
+        .root = i == 0,
+        .relational_tree_complete = true,
+        .html_dir_values = .folded,
         .attributes = if (i == 2) &.{.{ .name = "hidden", .value = "" }} else &.{},
         .classes = if (i == 4) &.{"target"} else &.{},
     };
@@ -174,7 +179,9 @@ test "dormant touch no-target proof binds winning ordinary display and final use
     try std.testing.expectEqual(@as(usize, 1), proof.count);
     const actual = proof.first() orelse return error.TestExpectedEqual;
     try std.testing.expectEqualDeep(Claim{
-        .subject = 5, .suppressor = 3, .subject_open = std.mem.indexOf(u8, test_source, "<button>").?,
+        .subject = 5,
+        .suppressor = 3,
+        .subject_open = std.mem.indexOf(u8, test_source, "<button>").?,
         .suppressor_open = std.mem.indexOf(u8, test_source, "<main").?,
     }, actual);
     const Owner = struct { source_node: u32, geometry: struct { actionable: bool = false } = .{} };
@@ -217,8 +224,9 @@ test "dormant touch admission remains literal linked and has no unrelated declar
     try std.testing.expectError(error.UnsupportedProperty, cascade.parseInto(test_rule, test_profile, sheet));
     try std.testing.expectError(error.UnsupportedProperty, cascade.parseIntoWithCaptureAuthorities(test_rule, .inline_only, sheet, .{}, test_authority));
     for ([_][]const u8{
-        ".target{touch-action:none}", ".target{touch-action:var(--value,manipulation)}",
-        ".target::before{touch-action:manipulation}", ".target{scrollbar-width:thin}", ".target{scale:1}",
+        ".target{touch-action:none}",                 ".target{touch-action:var(--value,manipulation)}",
+        ".target::before{touch-action:manipulation}", ".target{scrollbar-width:thin}",
+        ".target{scale:1}",
     }) |not_dormant|
         try std.testing.expectError(error.UnsupportedProperty, cascade.parseIntoWithCaptureAuthorities(not_dormant, test_profile, sheet, .{}, test_authority));
     try cascade.parseIntoWithCaptureAuthorities(test_rule, test_profile, sheet, .{}, test_authority);

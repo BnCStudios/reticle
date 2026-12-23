@@ -43,10 +43,7 @@ test "response identity includes exact selected route and settled status" {
 
 test "only a positive exact unfragmented box outside the initial 800px aperture can omit broken ink" {
     const opts: layout.Options = .{ .width = 1280, .height = 800 };
-    const box: layout.Box = .{ .id = 7, .rect = .{ .x = 0, .y = 1696, .width = 506, .height = 254 },
-        .visible = null, .first_line = 0, .line_count = 0, .actionable = false,
-        .horizontal = .{ .x_px64 = 0, .width_px64 = 32405, .content_px64 = 32405 },
-        .precise = .{ .y_64 = 1696 * 64, .height_64 = 16202 } };
+    const box: layout.Box = .{ .id = 7, .rect = .{ .x = 0, .y = 1696, .width = 506, .height = 254 }, .visible = null, .first_line = 0, .line_count = 0, .actionable = false, .horizontal = .{ .x_px64 = 0, .width_px64 = 32405, .content_px64 = 32405 }, .precise = .{ .y_64 = 1696 * 64, .height_64 = 16202 } };
     try proveInitialOutside(box, opts, 32405, 16202);
     try std.testing.expectError(error.UnprovedResponsiveImagePaint, proveInitialOutside(box, opts, 32404, 16202));
     try std.testing.expectError(error.UnprovedResponsiveImagePaint, proveInitialOutside(box, opts, 32405, 16203));

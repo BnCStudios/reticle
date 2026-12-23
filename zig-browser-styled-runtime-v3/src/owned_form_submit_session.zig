@@ -58,7 +58,8 @@ const Host = struct {
         errdefer if (bgra) |*image| image.frame.deinit();
         if (self.native_nonce) |nonce| {
             bgra = try paint.snapshotWithOwnedFormBgra(self.gpa, html, self.options, prefs, loader, &trace, self.fonts, .{
-                .nonce = nonce, .revision = revision,
+                .nonce = nonce,
+                .revision = revision,
             }, &out.writer);
         } else {
             try paint.snapshotWithTrustedFonts(self.gpa, html, self.options, prefs, loader, &trace, self.fonts, &out.writer);

@@ -14,5 +14,5 @@ Standalone, bounded pure-Zig 0.17.1 real-web HTML5 tokenizer, entity decoder, tr
 zig build test --summary all
 zig build test -Doptimize=ReleaseSafe --summary all
 zig build fmt-check
-zig test -target aarch64-freestanding -fno-emit-bin src/root.zig
+zig build freestanding --summary all
 ```

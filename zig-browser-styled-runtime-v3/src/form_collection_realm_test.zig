@@ -80,8 +80,7 @@ test "live form realm ends at diagnostic boundary and old handles cannot enter a
     try std.testing.expectEqualStrings("observed", try proof(observed));
     try std.testing.expect(adapter.state.get("held") == null);
     try std.testing.expect(adapter.state.get("document") == null);
-    try std.testing.expectError(error.UnsupportedCrossScriptDomRealm, inspect(a,
-        "<!doctype html><script>held.length;</script>", adapter));
+    try std.testing.expectError(error.UnsupportedCrossScriptDomRealm, inspect(a, "<!doctype html><script>held.length;</script>", adapter));
 }
 
 test "live form realm refuses disabled profiles, unbranded receiver, and script submission" {
@@ -91,18 +90,15 @@ test "live form realm refuses disabled profiles, unbranded receiver, and script 
     const adapter = try a.create(Adapter);
     for ([_]Adapter{ .{}, .{ .observe_forms = true, .mutation_policy = .local_styled } }) |profile| {
         adapter.* = profile;
-        try std.testing.expectError(error.HostRejected, inspect(a,
-            html ++ "<script>document.getElementById('a').elements.length;</script>", adapter));
+        try std.testing.expectError(error.HostRejected, inspect(a, html ++ "<script>document.getElementById('a').elements.length;</script>", adapter));
         try std.testing.expect(adapter.state.get("document") == null);
     }
     adapter.* = .{ .observe_forms = true };
-    try std.testing.expectError(error.ScriptThrow, inspect(a,
-        html ++ "<script>var get = document.getElementById('a').elements.namedItem; get('dup');</script>", adapter));
+    try std.testing.expectError(error.ScriptThrow, inspect(a, html ++ "<script>var get = document.getElementById('a').elements.namedItem; get('dup');</script>", adapter));
     try std.testing.expect(adapter.state.get("get") == null);
     inline for (.{ "submit", "requestSubmit" }) |method| {
         adapter.* = .{ .observe_forms = true };
-        try std.testing.expectError(error.HostRejected, inspect(a,
-            html ++ "<script>document.getElementById('a')." ++ method ++ "();</script>", adapter));
+        try std.testing.expectError(error.HostRejected, inspect(a, html ++ "<script>document.getElementById('a')." ++ method ++ "();</script>", adapter));
         try std.testing.expect(adapter.state.get("document") == null);
     }
 }

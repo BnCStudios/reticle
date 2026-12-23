@@ -731,11 +731,13 @@ pub noinline fn appendOrderedAltFrame(
     var graphic = try out.internSvg(&marker);
     graphic.exact_block_viewport = true;
     out.boxes[box] = .{
-        .geometry = .{ .id = proof.expected_source + (@as(u32, 1) << 30), .rect = mr,
-            .visible = mc.rect, .precise = mv.optional(), .visible_precise = mc.precise,
-            .horizontal = mh, .first_line = line_at, .line_count = 0, .actionable = false },
-        .source_node = 0, .color = null, .control = false, .disabled = false,
-        .paint_order = parent.paint_order, .intrinsic_overlay = true,
+        .geometry = .{ .id = proof.expected_source + (@as(u32, 1) << 30), .rect = mr, .visible = mc.rect, .precise = mv.optional(), .visible_precise = mc.precise, .horizontal = mh, .first_line = line_at, .line_count = 0, .actionable = false },
+        .source_node = 0,
+        .color = null,
+        .control = false,
+        .disabled = false,
+        .paint_order = parent.paint_order,
+        .intrinsic_overlay = true,
     };
     out.spans[box] = .{};
     out.svg_graphics[box] = graphic;
@@ -743,8 +745,12 @@ pub noinline fn appendOrderedAltFrame(
     text_box.first_line = line_at;
     text_box.line_count = 1;
     out.boxes[box + 1] = .{
-        .geometry = text_box, .source_node = proof.expected_source, .color = e.color,
-        .control = false, .disabled = false, .paint_order = parent.paint_order,
+        .geometry = text_box,
+        .source_node = proof.expected_source,
+        .color = e.color,
+        .control = false,
+        .disabled = false,
+        .paint_order = parent.paint_order,
         .intrinsic_overlay = true,
     };
     out.spans[box + 1] = .{ .start = byte, .len = e.text.len };
@@ -2246,8 +2252,7 @@ const AtomicInlineStage = struct {
             s.len += 1;
         }
         s.measured = .{};
-        inline_block_line.layoutWithPolicy(s.width_64, strut, atoms[0..s.len],
-            if (s.stock_visible_single_line) .visible_single_line else .wrap, &s.measured) catch return false;
+        inline_block_line.layoutWithPolicy(s.width_64, strut, atoms[0..s.len], if (s.stock_visible_single_line) .visible_single_line else .wrap, &s.measured) catch return false;
         // Existing normal flow consumes integral fixed block heights. Preserve
         // the actual measured fractional x and child y separately at paint.
         if (s.measured.used_height == 0 or s.measured.used_height % unit != 0) return false;
@@ -3226,7 +3231,10 @@ fn initialSizeContainmentLeaf(doc: dom.Document, source: usize, s: *const cascad
     const value = s.contain orelse return null;
     if (!std.meta.eql(value, cascade.Containment{ .size = true }) or !passiveSizeContainmentStyle(s) or
         s.min_width != null or s.max_width != null or s.min_height != null or s.max_height != null or
-        (if (s.width) |w| switch (w) { .px, .min_content, .max_content, .fit_content => false, else => true } else false) or
+        (if (s.width) |w| switch (w) {
+            .px, .min_content, .max_content, .fit_content => false,
+            else => true,
+        } else false) or
         (if (s.height) |h| h != .auto and h != .px else false))
         return null;
     const w = s.contain_intrinsic_width orelse cascade.IntrinsicHeight{};
@@ -7008,9 +7016,12 @@ const ColumnPicture = struct {
 fn orderedAltIdentity(ctx: *const RenderOwnerContext, images: *const OfflineImageCapture.Capture) !OrderedAltNativeOwner.DraftIdentity {
     const receipt = ctx.receipt orelse return error.UnprovedOrderedNativeAltOwner;
     return .{
-        .frame_id = @intFromPtr(ctx.next), .document_sha256 = receipt.document_sha256,
-        .capture = images, .capture_sha256 = images.expected,
-        .width = ctx.options.width, .height = ctx.options.height,
+        .frame_id = @intFromPtr(ctx.next),
+        .document_sha256 = receipt.document_sha256,
+        .capture = images,
+        .capture_sha256 = images.expected,
+        .width = ctx.options.width,
+        .height = ctx.options.height,
     };
 }
 
@@ -7033,7 +7044,9 @@ noinline fn prepareSettledOrderedAlt(
         ctx.prepared.sheet.responsive_image_viewport != draft.width) return error.UnprovedOrderedNativeAltOwner;
     const evidence = try arena.create(OrderedTerminalPictureScope.Evidence);
     evidence.* = try OrderedTerminalPictureScope.prove(ctx.doc, subjects, .{
-        .picture = &picture_css.style, .image = &image_css.style, .css_authored_image_width = image_css.width_authored,
+        .picture = &picture_css.style,
+        .image = &image_css.style,
+        .css_authored_image_width = image_css.width_authored,
     }, source_ids, sources, img, ctx.prepared.indexes[subjects.image].element.?.attributes, draft.width, ctx.prefs.color, images);
     const text = switch (evidence.alternate) {
         .literal_text => |value| value,
@@ -7055,18 +7068,30 @@ noinline fn prepareSettledOrderedAlt(
     const prepared = try arena.create(OrderedAltNativeOwner.Prepared);
     prepared.* = try OrderedAltNativeOwner.prepare(arena, draft, evidence, &label_css, provider, .{
         .owner = .{ .source = @as(u32, subjects.image) + 1, .generation = @intCast(draft.frame_id) },
-        .face_id = resolved.face.face_id, .resolved_line_height_64 = resolved.advanceY(),
+        .face_id = resolved.face.face_id,
+        .resolved_line_height_64 = resolved.advanceY(),
         .allow_authentic_ordinary_strut = true,
         .font_raster_margin_64 = 2 * layout.subpixels_per_px,
         .auto_block = .preferred_ratio_with_content_minimum,
         .indicator = .unproved,
     });
-    return .{ .source_img = subjects.image, .selected_source = evidence.selected_source,
-        .fit = prepared.orderedFit(), .settled_alt = prepared };
+    return .{ .source_img = subjects.image, .selected_source = evidence.selected_source, .fit = prepared.orderedFit(), .settled_alt = prepared };
 }
 
-fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet: *const cascade.Program, holder: usize, inherited: cascade.Computed, allocator: std.mem.Allocator, scratch: std.mem.Allocator, implied_shell: ImpliedShell, images: *const OfflineImageCapture.Capture, color: ColorPreference,
-    terminal_context: *const RenderOwnerContext, tile: u16, inherited_ua_ink: ?cascade.Color,
+fn proveOrderedColumnPicture(
+    doc: dom.Document,
+    indexes: []const NodeInfo,
+    sheet: *const cascade.Program,
+    holder: usize,
+    inherited: cascade.Computed,
+    allocator: std.mem.Allocator,
+    scratch: std.mem.Allocator,
+    implied_shell: ImpliedShell,
+    images: *const OfflineImageCapture.Capture,
+    color: ColorPreference,
+    terminal_context: *const RenderOwnerContext,
+    tile: u16,
+    inherited_ua_ink: ?cascade.Color,
 ) !?ColumnPicture {
     var pic: ?u16 = null;
     var replacement: ?u16 = null;
@@ -7143,7 +7168,10 @@ fn proveOrderedColumnPicture(doc: dom.Document, indexes: []const NodeInfo, sheet
     }
     if (!columnHeadingNeutralBox(neutral)) return error.UnsupportedOrderedGridPicture;
     if (settled_alt) return try prepareSettledOrderedAlt(terminal_context, images, .{
-        .tile = tile, .holder = @intCast(holder), .picture = picture_id, .image = img_id,
+        .tile = tile,
+        .holder = @intCast(holder),
+        .picture = picture_id,
+        .image = img_id,
     }, &picture_css, &image_css, source_ids[0..n], sources[0..n], img, inherited_ua_ink);
     const selected_source: ?u16 = if (chosen.source) |slot| source_ids[slot] else null;
     if (decoded) |positive| {
@@ -8665,7 +8693,8 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
             prefs.navigation_links or prefs.owned_link_revision != null or prefs.plain_root_programmatic or
                 prefs.plain_root_wheel or prefs.owned_root_scroll or prefs.owned_keyboard_focus != null,
         )
-    else null;
+    else
+        null;
     if (timeline_free_archive) if (receipt) |trace| {
         trace.initial_transition_declarations += sheet.initialTransitionDeclarations();
     };
@@ -8805,18 +8834,14 @@ fn buildDocument(allocator: std.mem.Allocator, source: []const u8, doc: dom.Docu
         if (!value_authority.independent_dormant_touch or implied_shell != .none)
             return error.UnprovedDormantTouchOwner;
         const result = try proof_storage.allocator().create(dormant_touch_owner.Proof);
-        try dormant_touch_owner.prove(allocator, source, doc, indexes, sheet,
-            linked_offsets orelse return error.UnprovedDormantTouchOwner,
-            touch_frame orelse return error.UnprovedDormantTouchOwner, result);
+        try dormant_touch_owner.prove(allocator, source, doc, indexes, sheet, linked_offsets orelse return error.UnprovedDormantTouchOwner, touch_frame orelse return error.UnprovedDormantTouchOwner, result);
         break :no_target result;
     } else null;
     const scrollbar_none: ?*const independent_scrollbar.Proof = if (sheet.has_independent_scrollbar_none) claimed: {
         if (!value_authority.independent_scrollbar_none or implied_shell != .none or sheet.has_scrollbar_appearance)
             return error.UnprovedScrollbarWidthOwner;
         const proof = try proof_storage.allocator().create(independent_scrollbar.Proof);
-        try independent_scrollbar.prove(allocator, source, doc, indexes, sheet,
-            linked_offsets orelse return error.UnprovedScrollbarWidthOwner,
-            prefs.linked_container_generation orelse return error.UnprovedScrollbarWidthOwner, proof);
+        try independent_scrollbar.prove(allocator, source, doc, indexes, sheet, linked_offsets orelse return error.UnprovedScrollbarWidthOwner, prefs.linked_container_generation orelse return error.UnprovedScrollbarWidthOwner, proof);
         break :claimed proof;
     } else null;
     const trusted = prefs.text_metrics != null;
@@ -11421,9 +11446,7 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
                 if (box.geometry.id == plan.id) break box.geometry;
             } else return error.UnsupportedContentsScope;
             if (used.first_line > next.result.lines_written or used.line_count > next.result.lines_written - used.first_line or
-                used.actionable or !run.matchesCommittedSegments(bound.whitespace, doc.nodes[run.source].value,
-                    next.label(used.id) orelse return error.UnsupportedContentsScope,
-                    next.lines[used.first_line..][0..used.line_count]))
+                used.actionable or !run.matchesCommittedSegments(bound.whitespace, doc.nodes[run.source].value, next.label(used.id) orelse return error.UnsupportedContentsScope, next.lines[used.first_line..][0..used.line_count]))
                 return error.UnsupportedContentsScope;
         }
     };
@@ -11472,16 +11495,17 @@ noinline fn renderPreparedDocument(allocator: std.mem.Allocator, source: []const
         if (receipt) |trace| {
             trace.proved_dormant_touch_subjects = proof.count;
             if (proof.first()) |row| trace.first_proved_dormant_touch = .{
-                .subject = row.subject, .suppressor = row.suppressor,
-                .subject_open = row.subject_open, .suppressor_open = row.suppressor_open,
+                .subject = row.subject,
+                .suppressor = row.suppressor,
+                .subject_open = row.subject_open,
+                .suppressor_open = row.suppressor_open,
             };
         }
     } else if (prepared.sheet.has_independent_dormant_touch) return error.UnprovedDormantTouchOwner;
     if (prepared.scrollbar_none) |proof| {
         if (!prepared.sheet.has_independent_scrollbar_none or next.retained_scrollbar_chrome != null)
             return error.UnprovedScrollbarWidthOwner;
-        const used = try proof.verifyUsed(doc, prefs.linked_container_generation orelse 0,
-            states, plans[0..frontier.count], next.boxes[0..next.result.boxes_written]);
+        const used = try proof.verifyUsed(doc, prefs.linked_container_generation orelse 0, states, plans[0..frontier.count], next.boxes[0..next.result.boxes_written]);
         next.retained_scrollbar_none = used;
         if (receipt) |trace| trace.proved_scrollbar_none = used;
     } else if (prepared.sheet.has_independent_scrollbar_none) return error.UnprovedScrollbarWidthOwner;
@@ -11899,7 +11923,9 @@ noinline fn inspectSourceOwnedGrid(ctx: *const RenderOwnerContext, i: u16, paren
     const sizing = if (ctx.prefs.text_metrics) |fonts| scope: {
         if (fonts.measure_tailwind_ua_italic == null or fonts.measure_tailwind_pre == null) break :scope null;
         measured = .{
-            .reader = &reader, .fonts = fonts, .progress = progress,
+            .reader = &reader,
+            .fonts = fonts,
+            .progress = progress,
             .prose_capture_allocator = prose_capture_allocator,
         };
         break :scope @as(?source_grid_recovery.Sizer, measured.sizer());
@@ -12029,9 +12055,7 @@ noinline fn traceNativeStepsProse(doc: dom.Document, proof: *const source_grid_r
         var sha: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(p.bytes[0..p.len], &sha, .{});
         const bytes = std.fmt.bytesToHex(sha, .lower);
-        archive_trace("Tailwind native original prose member={d} source={d} p={d} width64={d} code={d} emphasis={d} glyph_inputs={d} origins={d} shapes={d} fragments={d} normalized_sha={s} (no frame)\n",
-            .{ member, @as(u32, p.member) + 1, @as(u32, p.paragraph) + 1, p.width_64, code, emphasis, generated,
-                p.origin_count, p.shape_count, p.painted_fragment_count, &bytes });
+        archive_trace("Tailwind native original prose member={d} source={d} p={d} width64={d} code={d} emphasis={d} glyph_inputs={d} origins={d} shapes={d} fragments={d} normalized_sha={s} (no frame)\n", .{ member, @as(u32, p.member) + 1, @as(u32, p.paragraph) + 1, p.width_64, code, emphasis, generated, p.origin_count, p.shape_count, p.painted_fragment_count, &bytes });
     }
 }
 
@@ -13133,9 +13157,9 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                 if (computed.style.display == .contents) {
                     const recovered_carrier = if (prepared.recovered_boxless) |scope|
                         scope.owns(i, frontier.body_index) and attrs != null and !sheet.has_generated and
-                        trusted and !unproved_direction and !flex_item and !state.within_flex_item and
-                        state.owner == null and state.positioned_parent == null and cursor.generated_scope_count == 0 and
-                        proveRecoveredBoxlessCarrier(&computed.style)
+                            trusted and !unproved_direction and !flex_item and !state.within_flex_item and
+                            state.owner == null and state.positioned_parent == null and cursor.generated_scope_count == 0 and
+                            proveRecoveredBoxlessCarrier(&computed.style)
                     else
                         false;
                     if ((!recovered_carrier and (!fixed_stock_interaction or !sheet.checked_capture_values or
@@ -16062,13 +16086,12 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                     const assigned_block_child = child: {
                         const slot = state.owner orelse break :child false;
                         const proof = plans[slot].parent_assigned_block orelse break :child false;
-                        try parent_assigned_block_source.requireLeaf(proof, node.parent, element, style,
-                            state.within_flex_item and standards_body and !flex_item and !grid_item and !is_flex and !is_float and !clear and
-                                !is_flow_root and !is_multicol and position == .static and
-                                !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
-                                normalBlockTag(tag) and rowStyleBase(style) and fixedSubtreeStyle(style) and
-                                zeroRowMargins(style) and zeroIntrinsicPadding(style) and !hasPhysicalBorder(style) and
-                                style.z_index == null and !style.hasCornerPaint());
+                        try parent_assigned_block_source.requireLeaf(proof, node.parent, element, style, state.within_flex_item and standards_body and !flex_item and !grid_item and !is_flex and !is_float and !clear and
+                            !is_flow_root and !is_multicol and position == .static and
+                            !generated.active() and generated.first_letter == null and cursor.generated_scope_count == 0 and
+                            normalBlockTag(tag) and rowStyleBase(style) and fixedSubtreeStyle(style) and
+                            zeroRowMargins(style) and zeroIntrinsicPadding(style) and !hasPhysicalBorder(style) and
+                            style.z_index == null and !style.hasCornerPaint());
                         break :child true;
                     };
                     const assigned_grid_corner_child = if (flow_corner) |offered|
@@ -16496,8 +16519,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                                 image_scope.selectedResponsiveUnavailable(selection.route)
                             else
                                 null;
-                            const dimensions = if (pending or unavailable != null) null else
-                                try ResponsiveResource.requireCompletedJpeg(selection, image_scope.availableJpegHeader(selection.route));
+                            const dimensions = if (pending or unavailable != null) null else try ResponsiveResource.requireCompletedJpeg(selection, image_scope.availableJpegHeader(selection.route));
                             if (state.owner) |owner| grid_block_image: {
                                 const host = &plans[owner];
                                 const parent = node.parent orelse break :grid_block_image;
@@ -16956,9 +16978,7 @@ noinline fn collectRenderOwners(ctx: *const RenderOwnerContext, frontier: *Rende
                             for (doc.nodes[i + 1 ..], i + 1..) |child, j| {
                                 if (!isDescendant(doc, j, i)) break;
                                 if (child.kind == .element and child.parent == @as(u16, @intCast(i)) and dom.eq(child.value, "picture"))
-                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed,
-                                        variable_storage.allocator(), allocator, implied_shell, images, prefs.color, ctx,
-                                        @intCast(plans[parent].id - 1), state.ua_text_color);
+                                    break :picture try proveOrderedColumnPicture(doc, indexes, sheet, i, state.computed, variable_storage.allocator(), allocator, implied_shell, images, prefs.color, ctx, @intCast(plans[parent].id - 1), state.ua_text_color);
                             }
                             break :picture null;
                         };
@@ -18044,8 +18064,7 @@ noinline fn certifyExpandedStepsDescriptors(ctx: *const RenderOwnerContext, fron
         return error.UnprovedExpandedStepsDescriptors;
     const projector = @import("expanded_steps_descriptors.zig");
     const report = try projector.inspect(execution, part, &steps.measure, steps.mixed, inputs, ctx.options);
-    archive_trace("Counted Steps native descriptors generation={d} sources={d} owners={d} positioned={d} detached={d} prose={d}/{d} code_rows={d}/{d} copy_axes={d}/{d} old_warm_width64={d} first={s} (not final or a frame)\n",
-        .{ report.generation, part.source_count, report.logical, report.positioned, report.detached, report.prose_ok, report.prose_all, report.rows_ok, report.rows_all, report.copy_ok, report.copy_all, report.warm_width, report.firstHold() });
+    archive_trace("Counted Steps native descriptors generation={d} sources={d} owners={d} positioned={d} detached={d} prose={d}/{d} code_rows={d}/{d} copy_axes={d}/{d} old_warm_width64={d} first={s} (not final or a frame)\n", .{ report.generation, part.source_count, report.logical, report.positioned, report.detached, report.prose_ok, report.prose_all, report.rows_ok, report.rows_all, report.copy_ok, report.copy_all, report.warm_width, report.firstHold() });
 }
 
 noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *RenderOwnerFrontier, terminal_owners: owner_storage.Completed) !void {
@@ -19550,7 +19569,10 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     try ownedAutoPortMembership(blocks[0..frontier.count], placements[0..frontier.count], owned_auto_ports);
     if (expanded) |scope| {
         try certifyExpandedStepsDescriptors(ctx, frontier, .{
-            .blocks = blocks, .placements = placements, .ranks = owned_static_stack, .ports = owned_auto_ports,
+            .blocks = blocks,
+            .placements = placements,
+            .ranks = owned_static_stack,
+            .ports = owned_auto_ports,
         }, scope);
         // True whole positioned geometry, account-sized styled rows and
         // ordered material stay held even if one or more local runs match.
@@ -20202,8 +20224,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
     } else if (balance_generation != 0) balanced: {
         const flow = frontier.body_flow orelse return error.UnsupportedTextWrapBalance;
         const actual = try proof_storage.allocator().alloc(layout.InlineMeasurement, frontier.count);
-        const laid = try flow.applyScratch(allocator, blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines,
-            &next.body_geometry, &next.body_geometry_precision, balance_generation, actual);
+        const laid = try flow.applyScratch(allocator, blocks[0..frontier.count], options, geometry[0..frontier.count], &next.lines, &next.body_geometry, &next.body_geometry_precision, balance_generation, actual);
         balance_widths = actual;
         break :balanced laid;
     } else if (frontier.body_flow) |flow| positioned_layout: {
@@ -21310,7 +21331,7 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                     false),
             .parent_assigned_flex_solid = box.horizontal != null and plan.style.background_color != null and
                 ((if (blocks[i].admitted_flex_owner) |parent| blocks[parent].parent_assigned_row else false) or
-                (if (blocks[i].flow_parent) |parent| blocks[parent].parent_assigned_block != null else false)),
+                    (if (blocks[i].flow_parent) |parent| blocks[parent].parent_assigned_block != null else false)),
             .snap_rectangular_css_paint = has_measured_nested_row and !plan.block and !plan.generated and
                 box.continuations == null and resolved_background == null and !hasTranslation(plan.style) and
                 ((plan.style.opacity orelse 1) == 1 or plan.passive_flex_rule) and !plan.style.hasCornerPaint() and plan.style.box_shadow == null and
@@ -30058,8 +30079,7 @@ test "stock atomic line preserves intrinsic advance and authored nowrap without 
     var narrow = body_fixture_options;
     narrow.width = 30;
     receipt = .{};
-    try std.testing.expectError(error.UnsupportedAtomicInlineScope,
-        buildWithPreferences(heap, prefix ++ "white-space:nowrap" ++ suffix, narrow, prefs, null, &receipt, frame));
+    try std.testing.expectError(error.UnsupportedAtomicInlineScope, buildWithPreferences(heap, prefix ++ "white-space:nowrap" ++ suffix, narrow, prefs, null, &receipt, frame));
     try std.testing.expectEqualDeep(old, frame.result);
     try std.testing.expectEqualDeep(last_before, frame.boxes[2].geometry.rect);
 }
@@ -30734,7 +30754,6 @@ test "inert legacy flex leaf retains its real node and rejects interactive or pa
         try std.testing.expectEqualDeep(prior.boxes[0..prior.result.boxes_written], frame.boxes[0..frame.result.boxes_written]);
     }
 }
-
 
 test "passive decorated inline recognizes real authored zero reset, not used nonzero or unresolved edges" {
     const source = "*{box-sizing:border-box;border:0 solid;margin:0;padding:0}" ++

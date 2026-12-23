@@ -2,7 +2,7 @@
 //! This is geometry-only. No CSS values, fetch, paint or action authority.
 const std = @import("std");
 
-pub const Error = error{UnprovedAssignedFlex, StaleAssignedFlex};
+pub const Error = error{ UnprovedAssignedFlex, StaleAssignedFlex };
 pub const Source = struct {
     parent: u32,
     member: u32,

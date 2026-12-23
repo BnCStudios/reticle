@@ -7,7 +7,14 @@ pub fn build(b: *std.Build) void {
     const runtime_self_hosted = b.option(bool, "runtime-self-hosted", "Use the Zig self-hosted backend for the styled runtime audit") orelse false;
     const core_self_hosted = b.option(bool, "core-self-hosted", "Use the Zig self-hosted backend for native renderer-package tests") orelse false;
     const jobs = b.option(u8, "package-jobs", "Compiler jobs per independent package gate (default 2)") orelse 2;
-    const config: PackageOptions = .{ .vendor = vendor, .jobs = jobs, .runtime_self_hosted = runtime_self_hosted, .core_self_hosted = core_self_hosted };
+    const config: PackageOptions = .{
+        .vendor = vendor,
+        .jobs = jobs,
+        .runtime_self_hosted = runtime_self_hosted,
+        .core_self_hosted = core_self_hosted,
+        .font_regular = b.option([]const u8, "font-regular", "Path of the pinned Noto Sans Regular for the styled runtime audit (default: the system font)"),
+        .font_bold = b.option([]const u8, "font-bold", "Path of the pinned Noto Sans Bold for the styled runtime audit (default: the system font)"),
+    };
     const audit = b.step("audit", "Run the actual package audit gates offline, in order");
 
     const coverage = b.addExecutable(.{
@@ -100,18 +107,20 @@ const PackageOptions = struct {
     jobs: u8,
     runtime_self_hosted: bool,
     core_self_hosted: bool,
+    font_regular: ?[]const u8,
+    font_bold: ?[]const u8,
 };
+
+/// A relative path given on the command line starts at the repository root.
+fn optionPath(b: *std.Build, path: []const u8) std.Build.LazyPath {
+    return if (std.fs.path.isAbsolute(path)) b.graph.cwdRelativePath(path) else b.path(path);
+}
 
 fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, previous: ?*std.Build.Step) *std.Build.Step {
     if (config.jobs == 0 or config.jobs > 16) return &b.addFail("-Dpackage-jobs must be between 1 and 16").step;
     // `--system` forbids fetching. A package without dependencies gets an empty
     // directory, so it needs no vendor directory and cannot gain one unnoticed.
-    const vendor_dir = if (!entry.vendored)
-        b.addWriteFiles().getDirectory()
-    else if (std.fs.path.isAbsolute(config.vendor))
-        b.graph.cwdRelativePath(config.vendor)
-    else
-        b.path(config.vendor);
+    const vendor_dir = if (!entry.vendored) b.addWriteFiles().getDirectory() else optionPath(b, config.vendor);
     const pkg = entry.package;
     const command = b.addSystemCommand(&.{ b.graph.zig_exe, "build", entry.target });
     command.addArgs(entry.also);
@@ -123,6 +132,10 @@ fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, prev
     if (entry.vendored) command.setEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR", "../.zig-cache/vendored-gates");
     if ((config.runtime_self_hosted or config.core_self_hosted) and std.mem.eql(u8, pkg, "zig-browser-styled-runtime-v3"))
         command.addArgs(&.{ "-Dself-hosted-cli=true", "-Dself-hosted-tests=true" });
+    if (std.mem.eql(u8, pkg, "zig-browser-styled-runtime-v3")) {
+        if (config.font_regular) |path| command.addPrefixedFileArg("-Dfont-regular=", optionPath(b, path));
+        if (config.font_bold) |path| command.addPrefixedFileArg("-Dfont-bold=", optionPath(b, path));
+    }
     if (config.core_self_hosted and (std.mem.eql(u8, pkg, "zig-browser-css-intake") or std.mem.eql(u8, pkg, "zig-browser-js-dom-v4")))
         command.addArg("-Dself-hosted-native=true");
     if (config.core_self_hosted and std.mem.eql(u8, pkg, "zig-browser-style"))

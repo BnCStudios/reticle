@@ -70,14 +70,19 @@ test "counted scratch keeps exactly one stable authored slot per field and relea
     try std.testing.expectError(error.InputLimit, M.bytes(std.math.maxInt(usize)));
     try std.testing.expectError(error.InputLimit, M.bytes(1024 * 1024));
     const charge = try M.bytes(263);
-    try std.testing.expect(charge < 32768);
+    // The only limit is `byte_budget`: the largest count that fits is accepted, the next refused.
+    const largest = M.byte_budget / @divExact(charge, 263);
+    try std.testing.expect(try M.bytes(largest) <= M.byte_budget);
+    try std.testing.expectError(error.InputLimit, M.bytes(largest + 1));
     for (0..std.meta.fieldNames(M).len) |failed_field| {
         var failing = std.testing.FailingAllocator.init(a, .{ .fail_index = failed_field });
         try std.testing.expectError(error.OutOfMemory, M.init(failing.allocator(), 263));
         try std.testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
     }
-    var material = try M.init(a, 263);
-    defer material.deinit(a);
+    var counting = std.testing.FailingAllocator.init(a, .{});
+    var material = try M.init(counting.allocator(), 263);
+    defer material.deinit(counting.allocator());
+    try std.testing.expectEqual(charge, counting.allocated_bytes);
     try std.testing.expectEqual(@as(usize, 263), material.spans.len);
     try std.testing.expectEqual(@as(usize, 0), material.spans[262].len);
     try std.testing.expectEqual(@as(?i64, null), material.stack[262]);

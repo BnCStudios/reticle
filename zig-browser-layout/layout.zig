@@ -627,7 +627,8 @@ const AssignedBlock = @import("parent_assigned_block.zig");
 pub const parent_assigned_block_child_limit = AssignedBlock.child_limit;
 pub const ParentAssignedBlockFlow = AssignedBlock.Flow;
 const BlockReflow = AssignedBlock.Reflow(Block, Insets, Margins, AutoMargins, directAssignedFlexLeaf, plainOwnedFlowChild, .{
-    .subpixels_per_px = subpixels_per_px, .max_axis_px = max_viewport_axis,
+    .subpixels_per_px = subpixels_per_px,
+    .max_axis_px = max_viewport_axis,
 });
 const DefiniteFlexInline = OrdinaryInlineMath.DefiniteFlex;
 
@@ -2965,7 +2966,7 @@ fn checkParentAssignedRow(blocks: []const Block, parent: usize, current: usize) 
         saw_leaf = true;
     };
     if (!saw_leaf) return held;
-    for (blocks[parent + 1 ..], parent + 1 ..) |candidate, at| {
+    for (blocks[parent + 1 ..], parent + 1..) |candidate, at| {
         if (at == current or candidate.admitted_flex_owner != parent) continue;
         // An unresolved sibling intrinsic size cannot influence this
         // first source-owned width proof. Its principal is real, not cloned.
@@ -3097,8 +3098,7 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
             widths[parent] = scratch[slots[parent] orelse return error.UnsupportedFlexDescendantFlow].model.exactWidth();
             const inset = scratch[slots[i].?].model.content_inset.horizontal() * subpixels_per_px;
             const source = ParentOwnedFlex.Source.init(blocks[parent].id, blocks[i].id) catch return error.UnsupportedFlexDescendantFlow;
-            _ = ParentOwnedFlex.Basis.bind(source, widths[parent], widths[i], inset, max_viewport_axis * subpixels_per_px)
-                catch return error.UnsupportedFlexDescendantFlow;
+            _ = ParentOwnedFlex.Basis.bind(source, widths[parent], widths[i], inset, max_viewport_axis * subpixels_per_px) catch return error.UnsupportedFlexDescendantFlow;
         }
     };
     for (holders[0..blocks.len], 0..) |ok, i| {
@@ -3223,11 +3223,8 @@ noinline fn measureNestedFlexItemsOnScratch(blocks: []const Block, opt: Options,
                 const parent = blocks[i].admitted_flex_owner orelse return error.UnsupportedFlexDescendantFlow;
                 const parent_slot = slots[parent] orelse return error.UnsupportedFlexDescendantFlow;
                 const source = ParentOwnedFlex.Source.init(blocks[parent].id, blocks[i].id) catch return error.UnsupportedFlexDescendantFlow;
-                const basis = ParentOwnedFlex.Basis.bind(source, widths[parent], widths[i],
-                    box.model.content_inset.horizontal() * subpixels_per_px, max_viewport_axis * subpixels_per_px)
-                    catch return error.UnsupportedFlexDescendantFlow;
-                basis.retain(source, scratch[parent_slot].model.exactWidth(), box.model.exactWidth())
-                    catch return error.UnsupportedFlexDescendantFlow;
+                const basis = ParentOwnedFlex.Basis.bind(source, widths[parent], widths[i], box.model.content_inset.horizontal() * subpixels_per_px, max_viewport_axis * subpixels_per_px) catch return error.UnsupportedFlexDescendantFlow;
+                basis.retain(source, scratch[parent_slot].model.exactWidth(), box.model.exactWidth()) catch return error.UnsupportedFlexDescendantFlow;
             }
             prepared[i] = box;
         } else {
@@ -3709,9 +3706,7 @@ fn finishAdvancedFlex(container: usize, end: usize, blocks: []const Block, prepa
             .px => |value| (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px,
             .percent => |ratio| if (blocks[container].parent_assigned_row and
                 blocks[container].measured_detached_flex_inline_64 != null and !vertical)
-                ParentOwnedFlex.percentBasis(container_model.exactWidth(), ratio,
-                    if (block.box_sizing == .border_box) inset * subpixels_per_px else 0,
-                    max_viewport_axis * subpixels_per_px) catch return error.UnsupportedFlexDescendantFlow
+                ParentOwnedFlex.percentBasis(container_model.exactWidth(), ratio, if (block.box_sizing == .border_box) inset * subpixels_per_px else 0, max_viewport_axis * subpixels_per_px) catch return error.UnsupportedFlexDescendantFlow
             else if (main_size) |size| basis: {
                 const value = try percentageWidth(ratio, size);
                 break :basis (if (block.box_sizing == .border_box) value -| inset else value) * subpixels_per_px;
@@ -8230,28 +8225,22 @@ test "ordinary measured balance inspects real greedy lines without changing nati
 
     var invalid = measured[0];
     invalid.generation += 1;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        inspectOrdinaryMeasuredBalance(&block, scope, invalid, boxes[0], &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, inspectOrdinaryMeasuredBalance(&block, scope, invalid, boxes[0], &lines));
     invalid = measured[0];
     invalid.content_px64 -= subpixels_per_px;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        inspectOrdinaryMeasuredBalance(&block, scope, invalid, boxes[0], &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, inspectOrdinaryMeasuredBalance(&block, scope, invalid, boxes[0], &lines));
     var other = block;
     other.forced_break = true;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        inspectOrdinaryMeasuredBalance(&other, scope, measured[0], boxes[0], &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, inspectOrdinaryMeasuredBalance(&other, scope, measured[0], boxes[0], &lines));
     other = block;
     other.overflow_wrap = .anywhere;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        inspectOrdinaryMeasuredBalance(&other, scope, measured[0], boxes[0], &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, inspectOrdinaryMeasuredBalance(&other, scope, measured[0], boxes[0], &lines));
     var shifted = lines;
     shifted[0].byte_end -= 1;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &shifted));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &shifted));
     shifted = lines;
     shifted[1].font.?.top_64 += 1;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &shifted));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, inspectOrdinaryMeasuredBalance(&block, scope, measured[0], boxes[0], &shifted));
 }
 
 /// Commit new soft break ranges to the already-owned line slots. Horizontal
@@ -8309,14 +8298,18 @@ test "ordinary production balance rebinds measured ranges without moving a cente
     metrics.face.advances_64[0] = 4 * subpixels_per_px;
     metrics.alignment = .center;
     const root: Block = .{
-        .id = 4, .text = "A B C D E F", .content_width = 76,
-        .padding = .{ .top = 2, .left = 3, .right = 5 }, .font = &metrics,
+        .id = 4,
+        .text = "A B C D E F",
+        .content_width = 76,
+        .padding = .{ .top = 2, .left = 3, .right = 5 },
+        .font = &metrics,
     };
     const sibling: Block = .{ .id = 5, .text = "", .content_width = 20, .content_height = 4, .padding = .{} };
     const options: Options = .{ .width = 100, .height = 150, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
     const generation = 17;
     const scope: IndependentInlineScope = .{
-        .generation = generation, .flow_index = 0,
+        .generation = generation,
+        .flow_index = 0,
         .containing = .{ .initial_containing_block_px = options.width },
         .ordinary_unfragmented_no_scrollbar = true,
     };
@@ -8329,18 +8322,15 @@ test "ordinary production balance rebinds measured ranges without moving a cente
     const before = lines;
     var stale = measurements[0];
     stale.generation += 1;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        balanceOrdinaryMeasuredLines(&root, scope, stale, boxes[0], &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, balanceOrdinaryMeasuredLines(&root, scope, stale, boxes[0], &lines));
     try std.testing.expectEqualDeep(before, lines);
     var overflowing = boxes[0];
     overflowing.visible_text_overflow = true;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        balanceOrdinaryMeasuredLines(&root, scope, measurements[0], overflowing, &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, balanceOrdinaryMeasuredLines(&root, scope, measurements[0], overflowing, &lines));
     overflowing = boxes[0];
     overflowing.rect.height -= 1;
     overflowing.visible = overflowing.rect;
-    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance,
-        balanceOrdinaryMeasuredLines(&root, scope, measurements[0], overflowing, &lines));
+    try std.testing.expectError(error.UnprovedOrdinaryMeasuredBalance, balanceOrdinaryMeasuredLines(&root, scope, measurements[0], overflowing, &lines));
     try std.testing.expectEqualDeep(before, lines);
     // The last-leaf capability is not exercised: the measured ink rows
     // remain fully contained in a real unchanged auto block.
@@ -10041,7 +10031,10 @@ test "initial size containment separates intrinsic contribution from author bloc
     leaf.ordinary_fit_child = true;
     leaf.border_edges = .{ .top = 2, .right = 3, .bottom = 5, .left = 7 };
     const parent: Block = .{
-        .id = 1, .text = "", .intrinsic_width = .max_content, .ordinary_max_content_parent = true,
+        .id = 1,
+        .text = "",
+        .intrinsic_width = .max_content,
+        .ordinary_max_content_parent = true,
         .border_width = 1,
     };
     _ = try layout(&.{ parent, leaf }, opt, &boxes, &lines);
@@ -11350,7 +11343,6 @@ test "Grid item minimum lays out breakable text using actual intermediate column
     try std.testing.expectEqual(Rect{ .x = 70, .y = 0, .width = 20, .height = 20 }, boxes[2].rect);
 }
 
-
 test "ordinary passive clip inline permit binds only its actual wider leaf" {
     const opt: Options = .{ .width = 260, .height = 260, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{} };
     const blocks = [_]Block{
@@ -11393,22 +11385,15 @@ test "ordinary passive clip inline permit binds only its actual wider leaf" {
     try std.testing.expect(!boxes[2].actionable);
 }
 
-
 test "ordinary parent assigned row binds its used basis and advances the actual next sibling" {
     const t = std.testing;
     const blocks = [_]Block{
         .{ .id = 1, .text = "", .margin = .{ .left = 17, .right = 17 }, .padding = .{ .top = 4, .left = 9, .right = 9 } },
         .{ .id = 2, .text = "", .flow_parent = 0, .margin = .{ .top = 7 }, .flex_row = .{ .alignment = .start, .column_gap = 9 } },
-        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_height = 13,
-            .flex_sizing = .{ .basis = .{ .px = 41 }, .grow = 0, .shrink = 0 } },
-        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .parent_assigned_row = true,
-            .padding = .{ .left = 5, .right = 5 }, .min_width = .{ .px = 0 },
-            .flex_sizing = .{ .basis = .{ .px = 0 }, .grow = 1, .shrink = 1 },
-            .flex_row = .{ .alignment = .start, .column_gap = 5, .row_gap = 3, .wrap = true } },
-        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_height = 12,
-            .flex_sizing = .{ .basis = .{ .px = 85 }, .grow = 0, .shrink = 0 } },
-        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_height = 10,
-            .flex_sizing = .{ .basis = .{ .percent = 50 }, .grow = 0, .shrink = 0 } },
+        .{ .id = 3, .text = "", .flex_item = true, .admitted_flex_owner = 1, .content_height = 13, .flex_sizing = .{ .basis = .{ .px = 41 }, .grow = 0, .shrink = 0 } },
+        .{ .id = 4, .text = "", .flex_item = true, .admitted_flex_owner = 1, .parent_assigned_row = true, .padding = .{ .left = 5, .right = 5 }, .min_width = .{ .px = 0 }, .flex_sizing = .{ .basis = .{ .px = 0 }, .grow = 1, .shrink = 1 }, .flex_row = .{ .alignment = .start, .column_gap = 5, .row_gap = 3, .wrap = true } },
+        .{ .id = 5, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_height = 12, .flex_sizing = .{ .basis = .{ .px = 85 }, .grow = 0, .shrink = 0 } },
+        .{ .id = 6, .text = "", .flex_item = true, .admitted_flex_owner = 3, .content_height = 10, .flex_sizing = .{ .basis = .{ .percent = 50 }, .grow = 0, .shrink = 0 } },
         .{ .id = 7, .text = "", .flow_parent = 0, .content_width = 29, .content_height = 5, .margin = .{ .top = 11 } },
     };
     var boxes: [blocks.len]Box = undefined;
@@ -11419,7 +11404,12 @@ test "ordinary parent assigned row binds its used basis and advances the actual 
     };
     for (inputs) |measure_at| {
         const out = try layout(&blocks, .{
-            .width = measure_at.w, .height = 152, .outer = 0, .padding = 0, .gap = 0, .margin_collapse = .{},
+            .width = measure_at.w,
+            .height = 152,
+            .outer = 0,
+            .padding = 0,
+            .gap = 0,
+            .margin_collapse = .{},
         }, &boxes, &lines);
         try t.expectEqual(@as(usize, blocks.len), out.boxes_written);
         try t.expectEqual(@as(usize, 0), out.lines_written);
@@ -11441,9 +11431,7 @@ test "settled unavailable compact Grid replacement advances the real following b
     var blocks = [_]Block{
         .{ .id = 1, .text = "", .content_height = 1696 },
         .{ .id = 2, .text = "", .grid_template = .{ .columns = &cols, .rows = &.{} } },
-        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } },
-            .grid_replaced_flex = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700,
-                .host_kind = .ordinary_block, .inline_mode = .stretch_box, .fixed_single_track = .settled_negative } },
+        .{ .id = 3, .text = "", .flex_item = true, .grid_item = .{ .authored = .{ .column_start = .{ .positive = 2 } } }, .grid_replaced_flex = .{ .max_inline_64 = 1400 * 64, .ratio_inline = 1400, .ratio_block = 700, .host_kind = .ordinary_block, .inline_mode = .stretch_box, .fixed_single_track = .settled_negative } },
         .{ .id = 4, .text = "", .content_height = 16 },
     };
     const opt: Options = .{ .width = 1280, .height = 800, .gap = 0, .padding = 0, .outer = 0, .margin_collapse = .{} };

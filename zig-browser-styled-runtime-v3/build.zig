@@ -109,13 +109,15 @@ pub fn build(b: *std.Build) void {
     // headless application never link or start the optional Wayland host.
     const headless_pilot = b.createModule(.{
         .root_source_file = b.path("src/owned_form_headless_pilot_main.zig"),
-        .target = target, .optimize = optimize,
+        .target = target,
+        .optimize = optimize,
     });
     headless_pilot.addImport("transport", transport);
     headless_pilot.addImport("layout", intake.import_table.get("layout").?);
     headless_pilot.addImport("painter", painter);
     const headless_pilot_bin = b.addExecutable(.{
-        .name = "zig-owned-search-agent-pilot", .root_module = headless_pilot,
+        .name = "zig-owned-search-agent-pilot",
+        .root_module = headless_pilot,
     });
     const headless_pilot_step = b.step("install-search-agent-pilot", "Build only the exact owned search semantic pilot");
     headless_pilot_step.dependOn(&b.addInstallArtifact(headless_pilot_bin, .{}).step);

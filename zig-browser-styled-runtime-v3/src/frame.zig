@@ -1590,8 +1590,7 @@ fn paintFrameWithOwnerExecution(backing: std.mem.Allocator, page: *const intake.
             capsule_replay != null or literal_scope != null or opaque_scope != null)
             return error.UnsupportedOwnedBurinSource;
         const same_fonts = fonts orelse return error.UnsupportedOwnedBurinSource;
-        draft.evidence = try owned_form_paint_projection.stage(backing, draft.revision, options.width, options.height, canvas_color,
-            instances.storage[0..instances.count], events.items, same_fonts);
+        draft.evidence = try owned_form_paint_projection.stage(backing, draft.revision, options.width, options.height, canvas_color, instances.storage[0..instances.count], events.items, same_fonts);
     }
     var svg: std.Io.Writer.Allocating = .init(allocator);
     defer svg.deinit();

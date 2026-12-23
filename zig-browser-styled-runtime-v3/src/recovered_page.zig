@@ -68,11 +68,7 @@ fn isInactiveHeadStylesheet(rows: []const recovered_html.DomRow, index: usize) b
     var disabled = false;
     for (row.attributes) |attr| {
         if (attr.namespace != null) return false;
-        if (std.mem.eql(u8, attr.name, "href")) href = attr.value
-        else if (std.mem.eql(u8, attr.name, "rel")) rel = attr.value
-        else if (std.mem.eql(u8, attr.name, "type")) kind = attr.value
-        else if (std.mem.eql(u8, attr.name, "disabled")) disabled = true
-        else if (!std.mem.eql(u8, attr.name, "media") and !std.mem.eql(u8, attr.name, "integrity") and
+        if (std.mem.eql(u8, attr.name, "href")) href = attr.value else if (std.mem.eql(u8, attr.name, "rel")) rel = attr.value else if (std.mem.eql(u8, attr.name, "type")) kind = attr.value else if (std.mem.eql(u8, attr.name, "disabled")) disabled = true else if (!std.mem.eql(u8, attr.name, "media") and !std.mem.eql(u8, attr.name, "integrity") and
             !std.mem.eql(u8, attr.name, "id") and !std.mem.eql(u8, attr.name, "class")) return false;
     }
     return intake.recoveredInactiveStylesheet(rel, href, disabled, kind);
@@ -154,7 +150,8 @@ fn prepareProjection(allocator: std.mem.Allocator, a: std.mem.Allocator, source:
                 (std.ascii.eqlIgnoreCase(attr.name, "href") and !std.mem.eql(u8, row.value, "link")))
                 return error.UnsupportedRecoveredExternalResource;
             if (!stock_sheet and !captured_sheet and !inactive_sheet and
-                std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel")) {
+                std.mem.eql(u8, row.value, "link") and std.mem.eql(u8, attr.name, "rel"))
+            {
                 var tokens = std.mem.tokenizeAny(u8, attr.value, " \t\r\n\x0c");
                 while (tokens.next()) |token| {
                     var allowed = false;
@@ -257,9 +254,7 @@ test "recovered passive clip preserves normal flow for optional shell closes" {
     // or treat a failed passive proof as an unclipped rectangular fallback.
     page.* = .{};
     receipt = .{};
-    try std.testing.expectError(error.UncertifiedStylesheet, prepare(a,
-        source ++ "<div class=carrier><div class=host tabindex=0><div class=ink></div></div></div>",
-        opts, prefs, &receipt, page));
+    try std.testing.expectError(error.UncertifiedStylesheet, prepare(a, source ++ "<div class=carrier><div class=host tabindex=0><div class=ink></div></div></div>", opts, prefs, &receipt, page));
     try std.testing.expectEqual(@as(usize, 0), page.result.boxes_written);
     try std.testing.expectEqualStrings("UnsupportedProperty", receipt.blocked.?.reason);
 
@@ -279,8 +274,7 @@ test "recovered passive clip preserves normal flow for optional shell closes" {
     strict.recovered_static_html = false;
     page.* = .{};
     receipt = .{};
-    try std.testing.expectError(error.UnsupportedFlexOverflow, intake.buildWithPreferences(a,
-        unowned_clip, opts, strict, null, &receipt, page));
+    try std.testing.expectError(error.UnsupportedFlexOverflow, intake.buildWithPreferences(a, unowned_clip, opts, strict, null, &receipt, page));
     try std.testing.expectEqual(@as(usize, 0), page.result.boxes_written);
 }
 

@@ -67,7 +67,7 @@ pub fn closedLeaves(doc: dom.Document, owner: usize) bool {
     if (owner >= doc.nodes.len or doc.nodes[owner].kind != .element) return false;
     const parent = std.math.cast(u16, owner) orelse return false;
     var saw = false;
-    for (doc.nodes[owner + 1 ..], owner + 1 ..) |node, source| {
+    for (doc.nodes[owner + 1 ..], owner + 1..) |node, source| {
         if (node.parent != parent) continue;
         if (whitespace(node)) continue;
         if (node.kind != .element or !neutralTag(node.value)) return false;

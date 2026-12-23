@@ -239,8 +239,10 @@ fn outlineBounds(flow: *const Flow, x: u32, y: u32) ink.Rect {
     const a = @as(i64, x) + flow.pen_inline_64;
     const b = @as(i64, y) + flow.baseline_64;
     return .{
-        .left = a + flow.outline.left_64 - guard, .top = b + flow.outline.top_64 - guard,
-        .right = a + flow.outline.right_64 + guard, .bottom = b + flow.outline.bottom_64 + guard,
+        .left = a + flow.outline.left_64 - guard,
+        .top = b + flow.outline.top_64 - guard,
+        .right = a + flow.outline.right_64 + guard,
+        .bottom = b + flow.outline.bottom_64 + guard,
     };
 }
 
@@ -248,8 +250,10 @@ fn outlineBounds(flow: *const Flow, x: u32, y: u32) ink.Rect {
 /// bounds, but do not mutate any public frame, DOM, hit map or CSS tree.
 fn roundOutward(b: ink.Rect) ink.Rect {
     return .{
-        .left = @divFloor(b.left, unit) * unit, .top = @divFloor(b.top, unit) * unit,
-        .right = -@divFloor(-b.right, unit) * unit, .bottom = -@divFloor(-b.bottom, unit) * unit,
+        .left = @divFloor(b.left, unit) * unit,
+        .top = @divFloor(b.top, unit) * unit,
+        .right = -@divFloor(-b.right, unit) * unit,
+        .bottom = -@divFloor(-b.bottom, unit) * unit,
     };
 }
 
@@ -263,13 +267,16 @@ pub fn emit(flow: *const Flow, final: Placement) !Emission {
     return .{
         .owner = flow.owner,
         .line = .{
-            .node_id = flow.owner.source, .byte_start = 0, .byte_end = flow.text.len,
+            .node_id = flow.owner.source,
+            .byte_start = 0,
+            .byte_end = flow.text.len,
             .rect = vertical.toRect(pen / unit, layout.ceilPx(extent)),
-            .font = .{ .face_id = flow.face_id, .font_px = flow.requested_font_px, .x_64 = pen,
-                       .advance_64 = flow.advance_64, .baseline_64 = @as(i64, final.precise_y_64) + flow.baseline_64,
-                       .top_64 = final.precise_y_64, .line_height_64 = flow.line_height_64 },
+            .font = .{ .face_id = flow.face_id, .font_px = flow.requested_font_px, .x_64 = pen, .advance_64 = flow.advance_64, .baseline_64 = @as(i64, final.precise_y_64) + flow.baseline_64, .top_64 = final.precise_y_64, .line_height_64 = flow.line_height_64 },
         },
-        .face_id = flow.face_id, .color = flow.color, .text = flow.text, .positions = flow.positions,
+        .face_id = flow.face_id,
+        .color = flow.color,
+        .text = flow.text,
+        .positions = flow.positions,
         .text_ink = .{
             .precise = outlineBounds(flow, final.precise_x_64, final.precise_y_64),
             .integer_pixel = roundOutward(outlineBounds(flow, final.integer_x_64, final.integer_y_64)),
@@ -288,16 +295,24 @@ test "same IMG layout can require visible genuine ALT paint; outer box never pro
         .{ .layout_advance_64 = 9 * 64, .draw_pen_65536 = 8 * 65536 },
     };
     const f: Flow = .{
-        .owner = owner, .text = "Ag", .requested_font_px = 16, .face_id = 7,
-        .color = .{ .r = 0, .g = 0, .b = 0, .a = 255 }, .positions = &positions,
+        .owner = owner,
+        .text = "Ag",
+        .requested_font_px = 16,
+        .face_id = 7,
+        .color = .{ .r = 0, .g = 0, .b = 0, .a = 255 },
+        .positions = &positions,
         .outline = .{ .left_64 = 0, .top_64 = -12 * 64, .right_64 = 17 * 64, .bottom_64 = 4 * 64 },
-        .raster_margin_64 = 64, .pen_inline_64 = 16 * 64, .baseline_64 = 12 * 64,
-        .line_height_64 = 24 * 64, .advance_64 = 17 * 64,
-        .image_width_64 = 320 * 64, .holder_width_64 = 634 * 64, .image_height_64 = 160 * 64,
+        .raster_margin_64 = 64,
+        .pen_inline_64 = 16 * 64,
+        .baseline_64 = 12 * 64,
+        .line_height_64 = 24 * 64,
+        .advance_64 = 17 * 64,
+        .image_width_64 = 320 * 64,
+        .holder_width_64 = 634 * 64,
+        .image_height_64 = 160 * 64,
         .indicator = null,
     };
-    const at = Placement{ .owner = owner, .precise_x_64 = 0, .precise_y_64 = 800 * 64,
-        .integer_x_64 = 0, .integer_y_64 = 800 * 64, .image_width_64 = 320 * 64, .image_height_64 = 160 * 64 };
+    const at = Placement{ .owner = owner, .precise_x_64 = 0, .precise_y_64 = 800 * 64, .integer_x_64 = 0, .integer_y_64 = 800 * 64, .image_width_64 = 320 * 64, .image_height_64 = 160 * 64 };
     const a = try emit(&f, at);
     const aperture = ink.Rect{ .left = 0, .top = 0, .right = 1280 * 64, .bottom = 800 * 64 };
     try std.testing.expectEqualStrings("Ag", a.text);

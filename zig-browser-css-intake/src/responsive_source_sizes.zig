@@ -102,10 +102,9 @@ test "bounded typed nested math and small fractional width" {
 
 test "does not admit unsupported, unbounded, malformed or environment-derived math" {
     for ([_][]const u8{
-        "400px, 500px", "min(4px, 2px", "min(4px, 2px))", "min(1, 200px)",
-        "40vh", "(orientation: portrait) 300px, 100vw", "min(1px, var(--size))",
-        "min(50%, 400px)", "max(20px,)", "clamp(500px, 200px)", "calc(1px / 0)",
-        "min(10px, 100px +2px)", "(max-width: 600px)600px, 200px",
-        "(max-width: 600px) 200px, garbage",
+        "400px, 500px",                   "min(4px, 2px",                         "min(4px, 2px))",        "min(1, 200px)",
+        "40vh",                           "(orientation: portrait) 300px, 100vw", "min(1px, var(--size))", "min(50%, 400px)",
+        "max(20px,)",                     "clamp(500px, 200px)",                  "calc(1px / 0)",         "min(10px, 100px +2px)",
+        "(max-width: 600px)600px, 200px", "(max-width: 600px) 200px, garbage",
     }) |bad| try std.testing.expectError(error.UnsupportedResponsiveImage, widthFixed64(bad, 800));
 }

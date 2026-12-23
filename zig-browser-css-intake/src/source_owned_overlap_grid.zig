@@ -306,10 +306,8 @@ test "source overlap admits retained zero-width universal edges but refuses any 
     try std.testing.expectEqual(@as(u32, 1), host.style.borders.?.get(.top).width);
     const roster = try Roster.read(doc, 31, 1, 2);
     const source = roster.source;
-    const offer: FlowOwner = .{ .id = source.parent, .direct_parent = 1, .ordinary_item_of = 1,
-        .generation = 31, .offered = .{ .width = 1793, .height = 7424 } };
-    const measure: TextMeasure = .{ .owner = source.foreground, .text = source.text, .face = 1,
-        .generation = 31, .raw = roster.label, .advance = 899, .strut = 1792, .above = 1088 };
+    const offer: FlowOwner = .{ .id = source.parent, .direct_parent = 1, .ordinary_item_of = 1, .generation = 31, .offered = .{ .width = 1793, .height = 7424 } };
+    const measure: TextMeasure = .{ .owner = source.foreground, .text = source.text, .face = 1, .generation = 31, .raw = roster.label, .advance = 899, .strut = 1792, .above = 1088 };
     const winners = [_]GeometryWinner{
         .{ .id = source.outer, .computed = &host, .has_generated_part = false },
         .{ .id = source.carrier, .computed = &carrier_style, .has_generated_part = false },
