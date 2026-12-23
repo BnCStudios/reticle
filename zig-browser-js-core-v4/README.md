@@ -38,7 +38,10 @@ printf '%s\n' "let xs=[1,,3]; xs[5]=8; xs.length" | zig-out/bin/zig-js-core eval
 The initial heap stores up to 24 objects and 128 properties, with 48-byte
 supported ASCII keys. It is not a garbage collector: a committed object slot
 is not recycled just because the script discards its last reference. BigInt
-storage has its own bounded copy/remap process. Source size, token count,
+storage (2048 limbs, 4096 bits per value) is reclaimed while a script runs,
+before a statement and when a script function returns. Values that existed when
+a still-running function was called stay until it returns, so one long native
+loop such as reduce keeps each result its callbacks return. Source size, token count,
 binding count, recursion depth, string bytes and instruction fuel are
 independently bounded. Host refusal and engine resource exhaustion are not
 catchable JS exception values.

@@ -15,7 +15,7 @@ pub const Error = error{ InvalidFlags, UnsupportedFlags };
 const Bit = enum(u3) { d, g, i, m, s, u, v, y };
 
 fn bit(comptime value: Bit) u8 {
-    return @as(u8, 1) << @intFromEnum(value);
+    return @as(u8, 1) << @backingInt(value);
 }
 
 pub fn validate(text: []const u8) Error!void {

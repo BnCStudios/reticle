@@ -36,7 +36,7 @@ test "RegExpRepeat required minimum, lower-bound spelling and lazy order" {
 test "RegExpRepeat greedy and lazy consult the complete continuation" {
     try expect("(a*)a", "", "aaaa", span(0, 4), &.{span(0, 3)});
     try expect("(a*?)a", "", "aaaa", span(0, 1), &.{span(0, 0)});
-    try expect("(x{1,2})(x{1,})", "", "xxxxxxx", span(0, 7), &.{span(0, 2), span(2, 7)});
+    try expect("(x{1,2})(x{1,})", "", "xxxxxxx", span(0, 7), &.{ span(0, 2), span(2, 7) });
     try expect("b*b+", "", "abbbbbbbc", span(1, 8), &.{});
     try expect("a*a*b", "", "aaaa", null, &.{});
 }

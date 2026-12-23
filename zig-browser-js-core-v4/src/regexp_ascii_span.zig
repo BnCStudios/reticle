@@ -107,8 +107,7 @@ pub fn find(
     search: Search,
     work: *usize,
 ) Fault!?Result {
-    const start = if (search.anchored) search.start else
-        (try earliestFinite(Bits, Fault, spend, canonical, graph, input, search.start, work)) orelse return null;
+    const start = if (search.anchored) search.start else (try earliestFinite(Bits, Fault, spend, canonical, graph, input, search.start, work)) orelse return null;
     // No path consumes more than the number of consuming nodes in the graph.
     // Recompute one compact window: no source-sized table, captured history
     // queues, allocator, recursion or backtracking during matching.

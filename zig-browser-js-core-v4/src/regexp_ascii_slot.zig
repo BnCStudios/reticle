@@ -4,7 +4,7 @@
 const heap = @import("object_heap.zig");
 const matcher = @import("regexp_ascii.zig");
 
-pub const Error = matcher.Error || heap.Error || error{AlreadyInitialized, InvalidWrapperKind, MissingRegExpSlot};
+pub const Error = matcher.Error || heap.Error || error{ AlreadyInitialized, InvalidWrapperKind, MissingRegExpSlot };
 
 pub const Original = struct {
     bytes: [matcher.max_pattern_bytes]u8 = undefined,

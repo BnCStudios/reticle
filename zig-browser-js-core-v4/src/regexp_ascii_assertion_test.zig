@@ -51,7 +51,7 @@ test "RegExpAssertions character classes still own backspace and escaped anchors
 }
 
 test "RegExpAssertions repeat alternatives retain ordered spans and captures on real boundaries" {
-    try expect("^([a-z]+)(:|$)", "m", "!\nabc:\n", span(2, 6), &.{span(2, 5), span(5, 6)});
+    try expect("^([a-z]+)(:|$)", "m", "!\nabc:\n", span(2, 6), &.{ span(2, 5), span(5, 6) });
     try expect("^([a-z]+?)\\b", "", "abc!", span(0, 3), &.{span(0, 3)});
     try expect("^.*(:|$)", "", "hello: world", span(0, 12), &.{span(12, 12)});
     try expect("^.*?(:|$)", "", "hello: world", span(0, 6), &.{span(5, 6)});

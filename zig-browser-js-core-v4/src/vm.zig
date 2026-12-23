@@ -18,6 +18,7 @@ const array_like_index = @import("array_like_index.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
 const bigint_intrinsic = @import("bigint_intrinsic.zig");
+const bigint_reclaim = @import("bigint_reclaim.zig");
 const wrapper_intrinsics = @import("wrapper_intrinsics.zig");
 const byte_base64 = @import("byte_base64.zig");
 const byte_hex = @import("byte_hex.zig");
@@ -497,65 +498,11 @@ pub const State = struct {
         return (View{ .store = &self.bigints }).formatBigInt(value, output);
     }
 
-    const Remap = struct { old: bigint_core.Ref, new: bigint_core.Ref };
-
-    const max_remaps = max_bindings + heap.max_properties + heap.max_objects + 2 * collection_capacity + 4 * heap.max_objects + max_cells + max_callables + 1;
-
-    fn moveValue(old: *const bigint_core.Store, new: *bigint_core.Store, remaps: *[max_remaps]Remap, used: *usize, value: *Value) Error!void {
-        if (value.* != .bigint) return;
-        const old_ref = value.bigint;
-        for (remaps[0..used.*]) |map| {
-            if (map.old.epoch == old_ref.epoch and map.old.start == old_ref.start and map.old.len == old_ref.len) {
-                var ref = map.new;
-                ref.positive = old_ref.positive;
-                value.* = .{ .bigint = ref };
-                return;
-            }
-        }
-        const new_ref = try new.put(try old.get(old_ref));
-        remaps[used.*] = .{ .old = old_ref, .new = new_ref };
-        used.* += 1;
-        value.* = .{ .bigint = new_ref };
-    }
-
-    fn compact(self: *State, result: *Value) Error!void {
-        return self.compactWithParser(result, null);
-    }
-
+    /// Drops every BigInt that no root holds and starts a new epoch, so only
+    /// live roots and the returned value cross the transaction.
     fn compactWithParser(self: *State, result: *Value, parser: ?*Parser) Error!void {
         if (!self.bigints.present) return;
-        if (self.bigints.epoch == std.math.maxInt(u64)) return error.BigIntLimit;
-        // Only live roots and the returned value cross the transaction.
-        var new: bigint_core.Store = .{ .epoch = self.bigints.epoch + 1 };
-        var remaps: [max_remaps]Remap = undefined;
-        var used: usize = 0;
-        for (self.items[0..self.len]) |*binding| try moveValue(&self.bigints, &new, &remaps, &used, &binding.value);
-        var index: usize = 0;
-        while (self.objects.valueAt(index)) |value| : (index += 1)
-            try moveValue(&self.bigints, &new, &remaps, &used, value);
-        var obj_index: usize = 0;
-        while (self.objects.boxedValueAt(obj_index)) |boxed| : (obj_index += 1)
-            if (boxed.*) |*value| try moveValue(&self.bigints, &new, &remaps, &used, value);
-        for (&self.collection_entries) |*slot| if (slot.*) |*entry| {
-            try moveValue(&self.bigints, &new, &remaps, &used, &entry.key);
-            try moveValue(&self.bigints, &new, &remaps, &used, &entry.value);
-        };
-        for (&self.iterator_wrappers) |*slot| if (slot.*) |*record| {
-            try moveValue(&self.bigints, &new, &remaps, &used, &record.iterator);
-            try moveValue(&self.bigints, &new, &remaps, &used, &record.next);
-        };
-        for (&self.iterator_helpers) |*slot| if (slot.*) |*helper| {
-            try moveValue(&self.bigints, &new, &remaps, &used, &helper.underlying.iterator);
-            try moveValue(&self.bigints, &new, &remaps, &used, &helper.underlying.next);
-        };
-        if (parser) |p| {
-            for (p.cells[0..p.cell_count]) |*cell| try moveValue(&self.bigints, &new, &remaps, &used, &cell.value);
-            for (p.callables[0..p.callable_count]) |*closure| {
-                if (closure.lexical_this) |*this_val| try moveValue(&self.bigints, &new, &remaps, &used, this_val);
-            }
-        }
-        try moveValue(&self.bigints, &new, &remaps, &used, result);
-        self.bigints = new;
+        try bigint_reclaim.sweep(self, parser, @as(?*Value, result), 0, true);
     }
 
     fn find(self: *const State, name: []const u8) ?usize {
@@ -592,20 +539,27 @@ pub const State = struct {
     }
 
     pub fn runBudgetWithPhase(self: *State, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase) Error!Value {
+        return self.runReclaiming(source, host, steps, phase, .pressure);
+    }
+
+    /// Results do not depend on the policy unless storage runs out; tests
+    /// force either extreme to show that.
+    pub fn runReclaiming(self: *State, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, policy: bigint_reclaim.Policy) Error!Value {
         var scratch = self.*;
         var declarations: Declarations = .{};
         var execute: Parser = undefined;
-        var result = try executeScript(&scratch, &declarations, &execute, source, host, steps, phase, null);
+        var result = try executeScript(&scratch, &declarations, &execute, source, host, steps, phase, null, policy);
         try execute.snapshotMappedArguments();
         execute.disconnectCells(0);
-        try scratch.compact(&result);
+        try scratch.compactWithParser(&result, null);
+        scratch.bigints.regions = null;
         phase.* = null;
         if (execute.parser_dom_syntax) return .undefined;
         self.* = scratch;
         return result;
     }
 
-    fn executeScript(scratch: *State, declarations: *Declarations, execute: *Parser, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, bindings: ?OwnedBindings) Error!Value {
+    fn executeScript(scratch: *State, declarations: *Declarations, execute: *Parser, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, bindings: ?OwnedBindings, policy: bigint_reclaim.Policy) Error!Value {
         phase.* = null;
         if (steps > default_steps) return error.WorkLimit;
         if (source.len > max_source) return error.SourceLimit;
@@ -627,6 +581,9 @@ pub const State = struct {
         phase.* = .setup;
         execute.* = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = host, .declarations = declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax };
         execute.owned_dom_bindings = bindings;
+        execute.bigint_policy = policy;
+        execute.bigint_clean = scratch.bigints.len;
+        scratch.bigints.regions = &execute.bigint_regions;
         if (parser_dom_syntax) {
             const profile = host.?;
             if (profile.call != null or profile.call_with_view != null or profile.fixture_heap_verdict != null or
@@ -665,7 +622,7 @@ const OwnedEngine = struct {
         // if an embedder accidentally supplies it.
         if (dom.read_form != null) return error.HostRejected;
         var phase: ?FailurePhase = null;
-        _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners });
+        _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners }, .pressure);
         var unused: Value = .undefined;
         try self.state.compactWithParser(&unused, &self.parser);
     }
@@ -1425,6 +1382,20 @@ const Parser = struct {
     arguments_view: ?ArgumentsView = null,
     formal_collector: ?*FormalCollector = null,
 
+    bigint_regions: bigint_core.Regions = .{},
+    bigint_policy: bigint_reclaim.Policy = .pressure,
+    // BigInts stored below the floor existed when the running function was
+    // called. Suspended native code may hold them in its own locals, so they
+    // are neither moved nor reclaimed until that call returns.
+    bigint_floor: u32 = 0,
+    // Store length after this activation's last reclaim, or at its start.
+    bigint_clean: u32 = 0,
+    held_values: ?*HeldValue = null,
+
+    /// A value that only a suspended statement's native frame refers to while
+    /// further statements run in the same activation.
+    const HeldValue = struct { value: *Value, next: ?*HeldValue };
+
     const ClassRecord = struct {
         properties: heap.Ref,
         prototype: heap.Ref,
@@ -1605,6 +1576,20 @@ const Parser = struct {
         self.budget -= 1;
     }
 
+    /// The only place where storage is reclaimed during a turn. It is reached
+    /// before a statement runs and when a script function has returned, when
+    /// every BigInt made since the floor is held by a visited root or is dead.
+    fn reclaimBigInts(self: *Parser, returned: ?*Value) Error!void {
+        const store = &self.state.bigints;
+        const returned_limbs: ?u32 = if (returned) |value|
+            (if (value.* == .bigint and value.bigint.start >= self.bigint_floor) value.bigint.len else 0)
+        else
+            null;
+        if (!bigint_reclaim.due(self.bigint_policy, store, self.bigint_floor, self.bigint_clean, returned_limbs)) return;
+        try bigint_reclaim.sweep(self.state, @as(?*Parser, self), returned, self.bigint_floor, false);
+        self.bigint_clean = store.len;
+    }
+
     fn start(self: *Parser) Error!void {
         self.tok = try self.tokens.next();
     }
@@ -1633,6 +1618,7 @@ const Parser = struct {
     }
     fn statement(self: *Parser, active: bool) Error!Value {
         try self.charge(active);
+        if (active) try self.reclaimBigInts(null);
         try self.enter();
         defer self.depth -= 1;
         switch (self.tok.kind) {
@@ -1722,6 +1708,9 @@ const Parser = struct {
         }
         if (active) try self.declarations.predeclare(self.scope, self.state);
         var result: Value = .undefined;
+        var held: HeldValue = .{ .value = &result, .next = self.held_values };
+        self.held_values = &held;
+        defer self.held_values = held.next;
         while (self.tok.kind != .rbrace and self.tok.kind != .eof) {
             const running = active and self.loop_flow == .normal;
             const value = try self.statement(running);
@@ -1753,7 +1742,13 @@ const Parser = struct {
         self.loop_flow = .normal;
         self.return_value = .undefined;
         const value = self.statement(true) catch |err| switch (err) {
-            error.ScriptThrow => return .{ .thrown = self.thrown },
+            error.ScriptThrow => {
+                // The completion owns the exception from here on. Left in the
+                // parser, a handled one would stay a root in later turns.
+                const thrown = self.thrown;
+                self.thrown = .undefined;
+                return .{ .thrown = thrown };
+            },
             error.BigIntTypeError, error.SymbolTypeError => return .{ .thrown = try self.makeError(.TypeError, &.{}) },
             error.BigIntRangeError => return .{ .thrown = try self.makeError(.RangeError, &.{}) },
             else => return err,
@@ -1824,6 +1819,16 @@ const Parser = struct {
             if (plan.handler) |handler| pending = try self.executeCatch(handler, value);
         }
         if (plan.finalizer) |finalizer| {
+            const outer_held = self.held_values;
+            defer self.held_values = outer_held;
+            var held_value: HeldValue = .{ .value = &pending.value, .next = outer_held };
+            var held_return: HeldValue = .{ .value = &pending.returned, .next = &held_value };
+            self.held_values = &held_return;
+            var held_throw: HeldValue = undefined;
+            if (pending.thrown) |*value| {
+                held_throw = .{ .value = value, .next = &held_return };
+                self.held_values = &held_throw;
+            }
             const completion = try self.executeTryPart(finalizer);
             if (completion.thrown != null or completion.flow != .normal) pending = completion;
         }
@@ -3675,9 +3680,8 @@ const Parser = struct {
                 // HTMLCollection does not override inherited Object members
                 // with ID/name hits. Do not claim those generic prototypes.
                 for ([_][]const u8{
-                    "constructor", "toString", "toLocaleString", "valueOf", "hasOwnProperty", "isPrototypeOf",
-                    "propertyIsEnumerable", "__proto__", "__defineGetter__", "__defineSetter__",
-                    "__lookupGetter__", "__lookupSetter__",
+                    "constructor",          "toString",  "toLocaleString",   "valueOf",          "hasOwnProperty",   "isPrototypeOf",
+                    "propertyIsEnumerable", "__proto__", "__defineGetter__", "__defineSetter__", "__lookupGetter__", "__lookupSetter__",
                 }) |builtin_name| if (std.mem.eql(u8, key.name.slice(), builtin_name)) return error.HostRejected;
                 return try self.domFormName(dom, form, try String.init(key.name.slice()), .undefined);
             },
@@ -3973,7 +3977,11 @@ const Parser = struct {
         const old_arguments_floor = self.arguments_local_floor;
         const old_lexical_missing = self.arguments_lexical_missing;
         const old_lexical_arguments_cell = self.arguments_lexical_cell;
+        const old_bigint_floor = self.bigint_floor;
+        const old_bigint_clean = self.bigint_clean;
         defer {
+            self.bigint_floor = old_bigint_floor;
+            self.bigint_clean = old_bigint_clean;
             self.rewind(source_location);
             self.state.len = old_len;
             self.locals_bottom = old_locals;
@@ -3991,6 +3999,8 @@ const Parser = struct {
             self.arguments_lexical_missing = old_lexical_missing;
             self.arguments_lexical_cell = old_lexical_arguments_cell;
         }
+        self.bigint_floor = self.state.bigints.len;
+        self.bigint_clean = self.bigint_floor;
         self.locals_bottom = old_len;
         self.scope = 0;
         self.function_scope = func.scope;
@@ -4097,9 +4107,15 @@ const Parser = struct {
         }
         self.rewind(func.body);
         self.tokens.strict = func.strict;
-        if (func.concise) return self.expression(1, true);
-        _ = try self.functionBody(true, func.body.lexer.strict);
-        return self.return_value;
+        var result = if (func.concise) try self.expression(1, true) else blk: {
+            _ = try self.functionBody(true, func.body.lexer.strict);
+            break :blk self.return_value;
+        };
+        // The finished frame no longer holds anything but its result.
+        self.state.len = old_len;
+        self.return_value = .undefined;
+        try self.reclaimBigInts(&result);
+        return result;
     }
 
     fn caseBoundary(kind: Kind) bool {
@@ -4155,6 +4171,9 @@ const Parser = struct {
         if (!active) return .undefined;
         self.rewind(match orelse fallback orelse return .undefined);
         var result: Value = .undefined;
+        var held: HeldValue = .{ .value = &result, .next = self.held_values };
+        self.held_values = &held;
+        defer self.held_values = held.next;
         while (self.tok.kind != .rbrace) {
             if (try self.eat(.case)) {
                 _ = try self.sequenceExpression(false);
@@ -4547,7 +4566,7 @@ const Parser = struct {
         const root = tok.bytes;
         if (std.mem.eql(u8, root, "Reflect") or std.mem.eql(u8, root, "Math") or std.mem.eql(u8, root, "JSON") or
             globalStaticMember(root) != null or (!self.parser_dom_syntax and
-                (std.mem.eql(u8, root, "Function") or std.mem.eql(u8, root, "BigInt")))) return null;
+            (std.mem.eql(u8, root, "Function") or std.mem.eql(u8, root, "BigInt")))) return null;
         var is_function = self.declarations.findFunction(tok.bytes) != null or std.meta.stringToEnum(CollectionKind, root) != null or byteGlobal(root) != null;
         if (std.meta.stringToEnum(uri.Operation, tok.bytes) != null) is_function = true;
         is_function = is_function or std.mem.eql(u8, root, "Symbol") or std.mem.eql(u8, root, "Date") or std.mem.eql(u8, root, "DisposableStack") or
@@ -14282,10 +14301,8 @@ const Parser = struct {
     fn regexpBoundaryError(err: regexp_slot.Error) Error {
         return switch (err) {
             error.InvalidPattern => error.InvalidSyntax,
-            error.UnsupportedPattern, error.UnsupportedFlags, error.UnsupportedSubject,
-            error.PatternLimit, error.NestingLimit => error.UnsupportedSyntax,
-            error.AlreadyInitialized, error.InvalidWrapperKind, error.MissingRegExpSlot,
-            error.InvalidObjectRef => error.InvalidObjectRef,
+            error.UnsupportedPattern, error.UnsupportedFlags, error.UnsupportedSubject, error.PatternLimit, error.NestingLimit => error.UnsupportedSyntax,
+            error.AlreadyInitialized, error.InvalidWrapperKind, error.MissingRegExpSlot, error.InvalidObjectRef => error.InvalidObjectRef,
             error.WorkLimit => error.WorkLimit,
             error.ObjectLimit => error.ObjectLimit,
             error.PropertyLimit => error.PropertyLimit,
@@ -14459,8 +14476,7 @@ const Parser = struct {
                 const flags: Value = if (args.len > 1) args[1] else .undefined;
                 if ((first != .undefined and first != .string) or
                     (flags != .undefined and flags != .string)) return error.UnsupportedSyntax;
-                return self.createRegExp(if (first == .string) first.string.slice() else "",
-                    if (flags == .string) flags.string.slice() else "", true);
+                return self.createRegExp(if (first == .string) first.string.slice() else "", if (flags == .string) flags.string.slice() else "", true);
             },
             .exec => {
                 const ref = try self.requireRegExp(receiver);
@@ -14484,9 +14500,7 @@ const Parser = struct {
             .flags => {
                 if (!isRegExpReceiverObject(receiver)) return self.raiseNative(.TypeError);
                 var out: String = .{};
-                for ([_]RegExpOp{ .hasIndices, .global, .ignoreCase, .multiline, .dotAll, .unicode, .unicodeSets, .sticky },
-                    "dgimsuvy") |flag, letter|
-                {
+                for ([_]RegExpOp{ .hasIndices, .global, .ignoreCase, .multiline, .dotAll, .unicode, .unicodeSets, .sticky }, "dgimsuvy") |flag, letter| {
                     if ((try self.regexpGet(receiver, @tagName(flag))).truthy()) try out.append(&.{letter});
                 }
                 return .{ .string = out };
@@ -15713,20 +15727,23 @@ test "transactions preserve BigInts on exhaustion and discard dead storage on co
     const old = try state.run("let saved=12345678901234567890n; saved", null);
     const before_epoch = state.bigints.epoch;
     const before_limbs = state.bigints.len;
-    const opening = "saved=77n;";
-    const statement = "1n<<1023n;";
-    var script: [opening.len + 130 * statement.len]u8 = undefined;
-    @memcpy(script[0..opening.len], opening);
-    for (0..130) |i| @memcpy(script[opening.len + i * statement.len ..][0..statement.len], statement);
-    try std.testing.expectError(error.BigIntLimit, state.run(&script, null));
+    // Keep every value reachable: dead ones are reclaimed during the turn.
+    const opening = "saved=77n;var held=[];";
+    const retained = "held.push(1n<<4095n);";
+    var exhausting: [opening.len + 40 * retained.len]u8 = undefined;
+    @memcpy(exhausting[0..opening.len], opening);
+    for (0..40) |i| @memcpy(exhausting[opening.len + i * retained.len ..][0..retained.len], retained);
+    try std.testing.expectError(error.BigIntLimit, state.run(&exhausting, null));
     try std.testing.expectEqual(before_epoch, state.bigints.epoch);
     try std.testing.expectEqual(before_limbs, state.bigints.len);
     try std.testing.expectEqualStrings("12345678901234567890", try state.formatBigInt(old, &decimal));
     try std.testing.expectEqual(before_epoch, state.bigints.epoch);
+    const statement = "1n<<1023n;";
     const end = 80 * statement.len;
+    var script: [end + 5]u8 = undefined;
     for (0..80) |i| @memcpy(script[i * statement.len ..][0..statement.len], statement);
     @memcpy(script[end..][0..5], "saved");
-    const current = try state.run(script[0 .. end + 5], null);
+    const current = try state.run(&script, null);
     try std.testing.expectEqualStrings("12345678901234567890", try state.formatBigInt(current, &decimal));
     try std.testing.expectEqual(before_limbs, state.bigints.len);
     try std.testing.expectError(error.StaleBigInt, state.formatBigInt(old, &decimal));
@@ -18453,7 +18470,6 @@ test "array pattern preserves a consumer throw over its iterator close" {
     try std.testing.expect(result.boolean);
 }
 
-
 test "RegExpVm ordinary complete scripts preserve matcher and runtime observations" {
     const cases = @import("regexp_ascii_vm_cases.zig");
     for (cases.ordinary) |source| {
@@ -18474,4 +18490,10 @@ test "RegExpVm a committed literal retains its owned matcher across source lifet
 test {
     _ = @import("bigint_intrinsic.zig");
     _ = @import("bigint_intrinsic_cases.zig");
+    _ = @import("bigint_reclaim_cases.zig");
+}
+
+test "every VM field that can hold a value is a BigInt root" {
+    try std.testing.expectEqualStrings("", comptime bigint_reclaim.unvisited(Value, State, &bigint_reclaim.state_roots));
+    try std.testing.expectEqualStrings("", comptime bigint_reclaim.unvisited(Value, Parser, &bigint_reclaim.parser_roots));
 }

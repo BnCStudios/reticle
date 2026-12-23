@@ -17,18 +17,61 @@ pub const Ref = struct {
     positive: bool,
 };
 
+/// Epochs of the store tails reclaimed during one execution. A reclaim gives
+/// everything from its floor upward a fresh epoch, so a handle to a dead value
+/// cannot read whatever is stored in its place, while handles below the floor
+/// stay valid untouched. The running parser owns this table; it is never part
+/// of a transaction copy. Starts strictly increase, so it cannot overflow.
+pub const Regions = struct {
+    count: usize = 0,
+    starts: [store_limbs]u16 = undefined,
+    epochs: [store_limbs]u64 = undefined,
+
+    fn below(self: *const Regions, start: usize) usize {
+        var low: usize = 0;
+        var high = self.count;
+        while (low < high) {
+            const middle = low + (high - low) / 2;
+            if (self.starts[middle] <= start) low = middle + 1 else high = middle;
+        }
+        return low;
+    }
+
+    fn open(self: *Regions, start: u16, epoch: u64) void {
+        while (self.count != 0 and self.starts[self.count - 1] >= start) self.count -= 1;
+        self.starts[self.count] = start;
+        self.epochs[self.count] = epoch;
+        self.count += 1;
+    }
+};
+
 pub const Store = struct {
     data: [store_limbs]Limb = undefined,
-    len: usize = 0,
+    len: u32 = 0,
     present: bool = false,
     epoch: u64 = 1,
+    /// Attached only while a script runs; a committed store has one epoch.
+    regions: ?*Regions = null,
+
+    fn epochAt(self: *const Store, start: usize) u64 {
+        const regions = self.regions orelse return self.epoch;
+        const index = regions.below(start);
+        return if (index == 0) self.epoch else regions.epochs[index - 1];
+    }
+
+    /// The highest epoch in use; the last region was always opened last.
+    pub fn newestEpoch(self: *const Store) u64 {
+        const regions = self.regions orelse return self.epoch;
+        return if (regions.count == 0) self.epoch else regions.epochs[regions.count - 1];
+    }
 
     pub fn get(self: *const Store, ref: Ref) Error!integer.Const {
-        if (ref.epoch != self.epoch) return error.StaleBigInt;
+        // Zero owns no limbs, so only a commit can expire it.
         if (ref.len == 0) {
-            if (ref.start != 0 or !ref.positive) return error.StaleBigInt;
+            if (ref.epoch != self.epoch or ref.start != 0 or !ref.positive) return error.StaleBigInt;
             return zero;
         }
+        if (ref.epoch != self.epochAt(ref.start)) return error.StaleBigInt;
         if (ref.len > value_limbs or ref.start >= self.len or ref.len > self.len - ref.start) return error.StaleBigInt;
         const slice = self.data[ref.start..][0..ref.len];
         if (slice[slice.len - 1] == 0) return error.StaleBigInt;
@@ -43,15 +86,80 @@ pub const Store = struct {
         if (v.bitCountAbs() > max_bits or v.limbs.len > self.data.len - self.len) return error.BigIntLimit;
         const start = self.len;
         @memcpy(self.data[start..][0..v.limbs.len], v.limbs);
-        self.len += v.limbs.len;
+        self.len += @intCast(v.limbs.len);
         self.present = true;
-        return .{ .epoch = self.epoch, .start = @intCast(start), .len = @intCast(v.limbs.len), .positive = v.positive };
+        return .{ .epoch = self.epochAt(start), .start = @intCast(start), .len = @intCast(v.limbs.len), .positive = v.positive };
     }
 
     pub fn flip(self: *const Store, ref: Ref) Error!Ref {
         _ = try self.get(ref);
         var result = ref;
         if (ref.len != 0) result.positive = !ref.positive;
+        return result;
+    }
+};
+
+/// One mark, slide and rewrite pass over the store from `floor` upward.
+/// The caller presents every root to `keep`, calls `slide` once, then stores
+/// `moved` back into every root. Only `keep` can fail, and it changes nothing.
+pub const Sweep = struct {
+    store: *Store,
+    floor: usize,
+    /// A commit also rewrites zeros and leaves a single epoch behind.
+    commit: bool,
+    epoch: u64,
+    any: bool = false,
+    /// Limb count of the live value at each start; zero is dead storage.
+    live: [store_limbs]u8 = @splat(0),
+    target: [store_limbs]u16 = undefined,
+
+    pub fn begin(store: *Store, floor: usize, commit: bool) Error!Sweep {
+        std.debug.assert(floor <= store.len and (!commit or floor == 0));
+        const newest = store.newestEpoch();
+        if (newest == std.math.maxInt(u64)) return error.BigIntLimit;
+        return .{ .store = store, .floor = floor, .commit = commit, .epoch = newest + 1 };
+    }
+
+    pub fn keep(self: *Sweep, ref: Ref) Error!void {
+        _ = try self.store.get(ref);
+        self.any = true;
+        if (ref.len != 0 and ref.start >= self.floor) self.live[ref.start] = @intCast(ref.len);
+    }
+
+    pub fn slide(self: *Sweep) void {
+        const store = self.store;
+        var from = self.floor;
+        var to = self.floor;
+        while (from < store.len) {
+            const count = self.live[from];
+            if (count == 0) {
+                from += 1;
+                continue;
+            }
+            if (from != to) std.mem.copyForwards(Limb, store.data[to..][0..count], store.data[from..][0..count]);
+            self.target[from] = @intCast(to);
+            from += count;
+            to += count;
+        }
+        store.len = @intCast(to);
+        if (self.commit) {
+            store.epoch = self.epoch;
+            store.present = self.any;
+            if (store.regions) |regions| regions.count = 0;
+        } else store.regions.?.open(@intCast(self.floor), self.epoch);
+    }
+
+    /// Idempotent, so a root reached twice is still rewritten once.
+    pub fn moved(self: *const Sweep, ref: Ref) Ref {
+        if (ref.epoch == self.epoch) return ref;
+        var result = ref;
+        if (ref.len == 0) {
+            if (self.commit) result.epoch = self.epoch;
+        } else if (ref.start >= self.floor) {
+            std.debug.assert(self.live[ref.start] == ref.len);
+            result.start = self.target[ref.start];
+            result.epoch = self.epoch;
+        }
         return result;
     }
 };
@@ -346,4 +454,90 @@ test "beyond-u128 arithmetic shifts exponents wrapping and bounds stay determini
     var tiny_fuel: usize = 1;
     try std.testing.expectError(error.WorkLimit, apply(&store, .mul, try store.get(base), try store.get(base), &tiny_fuel));
     try std.testing.expectEqual(before_len, store.len);
+}
+
+fn testPut(store: *Store, limbs: []const Limb, positive: bool) Error!Ref {
+    return store.put(.{ .limbs = limbs, .positive = positive });
+}
+
+test "reclaiming a tail moves live values, keeps the head and expires dead handles" {
+    var regions: Regions = .{};
+    var store: Store = .{ .regions = &regions };
+    const nothing = try testPut(&store, &.{0}, true);
+    const head = try testPut(&store, &.{ 1, 2 }, true);
+    const floor = store.len;
+    const dead = try testPut(&store, &.{ 3, 4, 5 }, true);
+    const kept = try testPut(&store, &.{ 6, 7 }, false);
+
+    var sweep = try Sweep.begin(&store, floor, false);
+    try sweep.keep(kept);
+    try sweep.keep(try store.flip(kept));
+    sweep.slide();
+    const now = sweep.moved(kept);
+    try std.testing.expectEqual(now, sweep.moved(now));
+    try std.testing.expectEqual(head, sweep.moved(head));
+    try std.testing.expectEqual(floor + 2, store.len);
+    try std.testing.expectEqual(@as(u16, @intCast(floor)), now.start);
+    try std.testing.expectEqualSlices(Limb, &.{ 6, 7 }, (try store.get(now)).limbs);
+    try std.testing.expect(!(try store.get(now)).positive);
+    try std.testing.expectEqualSlices(Limb, &.{ 1, 2 }, (try store.get(head)).limbs);
+    try std.testing.expect((try store.get(nothing)).eqlZero());
+
+    // The next value takes the dead one's place, never its identity.
+    const reused = try testPut(&store, &.{ 8, 9, 10 }, true);
+    try std.testing.expect(reused.start < dead.start + dead.len and reused.start + reused.len > dead.start);
+    try std.testing.expectError(error.StaleBigInt, store.get(dead));
+    try std.testing.expectError(error.StaleBigInt, store.get(kept));
+
+    // Nested tails keep distinct epochs until an enclosing reclaim drops them.
+    const inner_floor = store.len;
+    const inner = try testPut(&store, &.{11}, true);
+    var nested = try Sweep.begin(&store, inner_floor, false);
+    try nested.keep(inner);
+    nested.slide();
+    const inner_now = nested.moved(inner);
+    try std.testing.expectEqualSlices(Limb, &.{ 8, 9, 10 }, (try store.get(reused)).limbs);
+    try std.testing.expectEqual(@as(usize, 2), regions.count);
+    var outer = try Sweep.begin(&store, floor, false);
+    try outer.keep(inner_now);
+    outer.slide();
+    try std.testing.expectEqual(@as(usize, 1), regions.count);
+    try std.testing.expectError(error.StaleBigInt, store.get(reused));
+    try std.testing.expectError(error.StaleBigInt, store.get(inner_now));
+    try std.testing.expectEqualSlices(Limb, &.{11}, (try store.get(outer.moved(inner_now))).limbs);
+}
+
+test "a refused sweep changes nothing and a commit leaves one epoch" {
+    var regions: Regions = .{};
+    var store: Store = .{ .regions = &regions };
+    const old = try testPut(&store, &.{1}, true);
+    var first = try Sweep.begin(&store, 0, false);
+    first.slide();
+    const live = try testPut(&store, &.{2}, true);
+    const nothing = try testPut(&store, &.{0}, true);
+    const before = store.epoch;
+
+    var refused = try Sweep.begin(&store, 0, true);
+    try refused.keep(live);
+    try std.testing.expectError(error.StaleBigInt, refused.keep(old));
+    try std.testing.expectEqualSlices(Limb, &.{2}, (try store.get(live)).limbs);
+    try std.testing.expectEqual(before, store.epoch);
+
+    var commit = try Sweep.begin(&store, 0, true);
+    try commit.keep(live);
+    try commit.keep(nothing);
+    commit.slide();
+    store.regions = null;
+    try std.testing.expect(store.epoch > live.epoch);
+    try std.testing.expectError(error.StaleBigInt, store.get(live));
+    try std.testing.expectError(error.StaleBigInt, store.get(nothing));
+    try std.testing.expectEqualSlices(Limb, &.{2}, (try store.get(commit.moved(live))).limbs);
+    try std.testing.expect((try store.get(commit.moved(nothing))).eqlZero());
+
+    store.epoch = std.math.maxInt(u64);
+    try std.testing.expectError(error.BigIntLimit, Sweep.begin(&store, 0, true));
+}
+
+test "transaction-copied BigInt storage has not grown" {
+    try std.testing.expectEqual(store_limbs * @sizeOf(Limb) + 24, @sizeOf(Store));
 }

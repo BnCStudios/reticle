@@ -54,7 +54,6 @@ pub const Operation = enum {
     }
 };
 
-
 pub const flagsSupported = modes.validate;
 
 pub fn ResultArray(comptime Value: type, comptime Text: type, comptime Fault: type) type {

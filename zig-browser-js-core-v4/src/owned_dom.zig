@@ -306,3 +306,72 @@ test "owned DOM compaction remaps BigInt values held in captured block-scoped ce
     for (0..120) |_| try std.testing.expectEqual(@as(usize, 1), try realm.dispatchClick(3));
     try std.testing.expectEqualStrings("120", owner.text.slice());
 }
+
+test "owned DOM listeners reclaim BigInts during a turn and keep cells and event state" {
+    var owner = try Fixture.init();
+    var click_props = Fixture.properties;
+    click_props.click_events = true;
+    // One turn makes several times more limbs than BigInt storage holds.
+    const source =
+        \\const target = document.getElementById("target");
+        \\const wide = 1n << 512n;
+        \\{
+        \\    let total = 1n, last = 0n;
+        \\    const work = (seed) => {
+        \\        let t = seed + wide;
+        \\        for (let i = 0; i < 150; i++) { t = t * 3n + 1n; t = t % wide; }
+        \\        return t;
+        \\    };
+        \\    target.addEventListener("click", (ev) => {
+        \\        const before = total;
+        \\        last = work(total);
+        \\        ev.preventDefault();
+        \\        total = before + 1n;
+        \\        target.textContent = String(total) + ":" + String(last % 1000n) + ":" + ev.type;
+        \\    });
+        \\}
+    ;
+    const realm = try vm.OwnedDomRealm.create(std.testing.allocator, source, Fixture.digest(source), owner.dom(), click_props);
+    defer realm.deinit();
+    var route: Route = .{};
+    try route.add(.{ .element = 3 });
+    for (1..21) |turn| {
+        var expected: u512 = @intCast(turn);
+        for (0..150) |_| expected = expected *% 3 +% 1;
+        const result = try realm.dispatchClickRoute(&route);
+        try std.testing.expect(result.canceled);
+        var buffer: [64]u8 = undefined;
+        const text = try std.fmt.bufPrint(&buffer, "{d}:{d}:click", .{ turn + 1, expected % 1000 });
+        try std.testing.expectEqualStrings(text, owner.text.slice());
+    }
+}
+
+test "owned DOM turns do not retain a caught BigInt exception" {
+    const start_sources = [_][]const u8{
+        "try { throw 1n<<4095n; } catch(e) {}",
+        "try { try { throw 1n<<4095n; } catch(e) { throw e; } } catch(e) {}",
+        "try { try { throw 1n<<4095n; } finally { 1; } } catch(e) {}",
+        "try { throw 1n<<4095n; } catch(e) { try { throw 1n<<4094n; } catch(e) {} }",
+    };
+    for (start_sources) |source| {
+        var owner = try Fixture.init();
+        const realm = try owner.start(source);
+        defer realm.deinit();
+        try std.testing.expectEqual(0, realm.engine.state.bigints.len);
+    }
+    var owner = try Fixture.init();
+    const realm = try owner.start(
+        \\const target = document.getElementById("target");
+        \\target.addEventListener("click", () => {
+        \\    try { throw 1n << 4095n; } catch (e) { target.textContent = String(e % 1000n); }
+        \\});
+    );
+    defer realm.deinit();
+    for (0..3) |_| {
+        try std.testing.expectEqual(1, try realm.dispatchClick(3));
+        try std.testing.expectEqual(0, realm.engine.state.bigints.len);
+    }
+    var wanted: [8]u8 = undefined;
+    const rest = comptime @as(u4096, 1 << 4095) % 1000;
+    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&wanted, "{d}", .{rest}), owner.text.slice());
+}

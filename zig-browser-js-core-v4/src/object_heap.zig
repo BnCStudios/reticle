@@ -140,17 +140,16 @@ pub fn Store(comptime Value: type) type {
         property_count: u16 = 0,
         epoch: u64 = 1,
 
-        /// Called only by the owning VM when tracing/rebinding the live
-        /// transaction. These are detached storage indices, not JS keys or
-        /// host-visible handles. No mutation/removal can occur during a walk.
-        pub fn valueAt(self: *Self, i: usize) ?*Value {
-            if (i >= self.property_count) return null;
-            return &self.properties[i].value;
-        }
-
-        pub fn boxedValueAt(self: *Self, i: usize) ?*?Value {
-            if (i >= self.object_count) return null;
-            return &self.objects[i].boxed;
+        /// Presents every stored value to the owning VM's root visitor.
+        /// Nothing may be added or removed during the walk.
+        pub fn visitValues(self: *Self, visitor: anytype) !void {
+            for (self.properties[0..self.property_count]) |*property| {
+                try visitor.visit(&property.value);
+                if (property.getter) |*getter| try visitor.visit(getter);
+                if (property.setter) |*setter| try visitor.visit(setter);
+            }
+            for (self.objects[0..self.object_count]) |*object|
+                if (object.boxed) |*boxed| try visitor.visit(boxed);
         }
 
         pub fn create(self: *Self, type_: Kind) Error!Ref {
