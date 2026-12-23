@@ -15,6 +15,8 @@ comptime {
     // Library code is otherwise analyzed only where a program uses it.
     if (@import("builtin").os.tag == .freestanding) {
         _ = &chrome.requirePinned;
+        _ = &interact.collectIdle;
+        _ = &judge.requireInput;
         _ = &chrome.explainLaunchFailure;
         _ = &collect.collect;
         _ = &interact.collect;

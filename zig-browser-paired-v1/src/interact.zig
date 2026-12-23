@@ -28,6 +28,13 @@ pub fn collect(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const I
     return v.c.observe(item.slices(), &.{});
 }
 
+/// Opens the page and sends it nothing, to tell what input changes.
+pub fn collectIdle(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const Interaction, pace: Pace) !Outcome {
+    var v: Visit = .{ .c = .{ .arena = arena, .io = io, .s = s }, .item = item, .pace = pace };
+    v.open() catch |err| return v.c.stopped(item.slices(), err);
+    return v.c.observe(item.slices(), &.{});
+}
+
 /// Performs the task in the v2 engine as one of its two actors and requires the
 /// engine's trace to say that all input came from that actor.
 pub fn collectAs(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const Interaction, actor: Actor) !Outcome {
@@ -76,6 +83,7 @@ const Visit = struct {
         _ = switch (step.input) {
             .mouse => |params| try self.c.call("Input.dispatchMouseEvent", params),
             .key => |params| try self.c.call("Input.dispatchKeyEvent", params),
+            .text => |text| try self.c.call("Input.insertText", .{ .text = text }),
         };
         if (step.leaves) try self.settle(try self.landing());
     }

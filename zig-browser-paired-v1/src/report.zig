@@ -12,6 +12,9 @@ pub const SliceRecord = struct {
     detail: []const u8 = "",
     chrome_evidence: ?[64]u8 = null,
     zig_evidence: ?[64]u8 = null,
+    /// The same slice of an interaction page that was sent no input.
+    chrome_control: ?[64]u8 = null,
+    zig_control: ?[64]u8 = null,
     chrome_ns: ?u64 = null,
     zig_ns: ?u64 = null,
 };
@@ -19,6 +22,7 @@ pub const SliceRecord = struct {
 pub const Counts = struct {
     equal: usize = 0,
     different: usize = 0,
+    input_independent: usize = 0,
     unsupported: usize = 0,
     @"error": usize = 0,
 
@@ -76,6 +80,8 @@ pub const Comparison = struct {
         status: judge.Status,
         detail: []const u8 = "",
         evidence: [2]?[64]u8 = .{ null, null },
+        /// The same slice of an interaction page that was sent no input.
+        control: [2]?[64]u8 = .{ null, null },
     };
 
     pub fn counts(self: Comparison) Counts {
@@ -100,7 +106,7 @@ pub const Comparison = struct {
             hashField(&h, @tagName(row.slice));
             hashField(&h, @tagName(row.status));
             hashField(&h, row.detail);
-            for (row.evidence) |evidence| hashField(&h, if (evidence) |*e| e else "none");
+            for (row.evidence ++ row.control) |evidence| hashField(&h, if (evidence) |*e| e else "none");
         }
         return std.fmt.bytesToHex(h.finalResult(), .lower);
     }
@@ -127,9 +133,11 @@ pub const Comparison = struct {
             try member(s, "slice", @tagName(row.slice));
             try member(s, "status", @tagName(row.status));
             if (row.detail.len > 0) try member(s, "detail", row.detail);
-            for (self.sides, row.evidence) |side, evidence| {
-                var buf: [64]u8 = undefined;
-                try optionalHash(s, try std.fmt.bufPrint(&buf, "{s}_evidence_sha256", .{side}), evidence);
+            inline for (.{ "evidence", "control" }) |kind| {
+                for (self.sides, @field(row, kind)) |side, hashed| {
+                    var buf: [64]u8 = undefined;
+                    try optionalHash(s, try std.fmt.bufPrint(&buf, "{s}_" ++ kind ++ "_sha256", .{side}), hashed);
+                }
             }
             try s.endObject();
         }
@@ -214,6 +222,8 @@ pub const Report = struct {
             hashField(&h, r.detail);
             hashField(&h, if (r.chrome_evidence) |*e| e else "none");
             hashField(&h, if (r.zig_evidence) |*e| e else "none");
+            hashField(&h, if (r.chrome_control) |*e| e else "none");
+            hashField(&h, if (r.zig_control) |*e| e else "none");
         }
         return std.fmt.bytesToHex(h.finalResult(), .lower);
     }
@@ -301,6 +311,7 @@ fn writeCounts(s: *std.json.Stringify, counts: Counts) !void {
     try s.beginObject();
     try member(s, "equal", counts.equal);
     try member(s, "different", counts.different);
+    try member(s, "input_independent", counts.input_independent);
     try member(s, "unsupported", counts.unsupported);
     try member(s, "error", counts.@"error");
     try member(s, "paired", counts.paired());
@@ -315,6 +326,8 @@ fn writeRecord(s: *std.json.Stringify, r: SliceRecord) !void {
     if (r.detail.len > 0) try member(s, "detail", r.detail);
     try optionalHash(s, "chrome_evidence_sha256", r.chrome_evidence);
     try optionalHash(s, "zig_evidence_sha256", r.zig_evidence);
+    try optionalHash(s, "chrome_control_sha256", r.chrome_control);
+    try optionalHash(s, "zig_control_sha256", r.zig_control);
     try s.objectField("timing");
     try s.beginObject();
     try member(s, "diagnostic", true);

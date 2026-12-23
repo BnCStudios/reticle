@@ -19,6 +19,8 @@ pub const Inputs = struct {
     paired: []const File = &.{},
     test262: []const File = &.{},
     wpt: ?File = null,
+    /// For tests only: accepts files marked as fixtures and marks the board.
+    synthetic: bool = false,
 };
 
 pub const Refusal = struct { name: []const u8, reason: []const u8 };
@@ -37,7 +39,7 @@ pub fn isCommit(text: []const u8) bool {
 }
 
 pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result {
-    var ctx: input.Context = .{ .arena = arena };
+    var ctx: input.Context = .{ .arena = arena, .accept_synthetic = inputs.synthetic };
     var refused: std.ArrayList(Refusal) = .empty;
     if (!isCommit(inputs.commit)) try refused.append(arena, .{ .name = "commit", .reason = "not a full commit hash" });
     if (inputs.paired.len > max_reports or inputs.test262.len > max_reports) {
@@ -65,8 +67,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             try note(arena, &refused, file, &ctx, err);
             continue;
         };
-        report.source.engines_match_source_commit = std.ascii.eqlIgnoreCase(report.source.engines_commit, inputs.commit) and
-            !report.source.engines_modified;
+        report.source.engines_match_source_commit = std.ascii.eqlIgnoreCase(report.source.engines_commit, inputs.commit);
         for (sweeps.items) |*earlier| {
             const again = test262.repeats(&ctx, earlier.*, report) catch |err| {
                 try note(arena, &refused, file, &ctx, err);
@@ -86,11 +87,11 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
     if (refused.items.len > 0) return .{ .refused = refused.items };
 
     var rows: std.ArrayList(board.Row) = .empty;
-    var merged: @FieldType(paired.Report, "rows") = .empty;
+    var merged: paired.Rows = .empty;
     const sources = try arena.alloc(board.PairedSource, reports.items.len);
     for (reports.items, sources) |report, *source| {
         source.* = report.source;
-        for (report.rows.keys(), report.rows.values()) |key, row| {
+        for (report.tables) |table| for (table.rows.keys(), table.rows.values()) |key, row| {
             const entry = try merged.getOrPut(arena, key);
             // The index is also the row's place in `rows`. A repeated run
             // confirms a row; it does not count twice.
@@ -99,7 +100,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
                 continue;
             }
             try rows.append(arena, .{
-                .class = .same_machine_chrome,
+                .class = key.class,
                 .engine = key.engine,
                 .group = row.slice,
                 .name = row.page,
@@ -107,17 +108,24 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
                     inline else => |s| @field(board.Status, @tagName(s)),
                 },
                 .detail = row.detail,
-                .chrome_evidence_sha256 = row.chrome_evidence_sha256,
-                .zig_evidence_sha256 = row.zig_evidence_sha256,
+                .evidence = .{ row.chrome_evidence_sha256, row.zig_evidence_sha256 },
+                .control = .{ row.chrome_control_sha256, row.zig_control_sha256 },
             });
-        }
+        };
     }
+    var coverage: std.ArrayList(board.Coverage) = .empty;
+    for (reports.items) |report| next: for (report.tables) |table| {
+        for (coverage.items) |known| {
+            if (known.class == table.class() and std.mem.eql(u8, known.engine, table.engine)) continue :next;
+        }
+        try coverage.append(arena, try cover(arena, table, merged));
+    };
     // The index is still the row's place in `rows`.
-    for (merged.keys(), rows.items) |key, *row| for (reports.items) |report| {
-        if (std.mem.eql(u8, report.source.zig_product, key.engine)) continue;
-        const other = merged.getIndex(.{ .engine = report.source.zig_product, .page = key.page, .slice = key.slice }) orelse continue;
+    for (merged.keys(), rows.items) |key, *row| for (coverage.items) |table| {
+        if (key.class != .same_machine_chrome or table.class != key.class or std.mem.eql(u8, table.engine, key.engine)) continue;
+        const other = merged.getIndex(.{ .class = key.class, .engine = table.engine, .page = key.page, .slice = key.slice }) orelse continue;
         // Evidence that differs was refused above.
-        if (row.chrome_evidence_sha256 == null or rows.items[other].chrome_evidence_sha256 == null) {
+        if (row.evidence[0] == null or rows.items[other].evidence[0] == null) {
             row.chrome_reference = .not_established;
         } else if (row.chrome_reference == .one_engine) {
             row.chrome_reference = .common;
@@ -146,7 +154,29 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
         .test262 = sweep_sources,
         .wpt = if (scorecard) |card| card.source else null,
         .rows = rows.items,
+        .coverage = coverage.items,
+        .synthetic = inputs.synthetic,
     } };
+}
+
+/// Holds all rows of the table's engine against what the runner plans.
+fn cover(arena: std.mem.Allocator, table: paired.Table, merged: paired.Rows) !board.Coverage {
+    const plan = try table.member.plan(arena);
+    var missing: std.ArrayList([]const u8) = .empty;
+    for (plan) |item| {
+        if (merged.contains(.{ .class = table.class(), .engine = table.engine, .page = item[0], .slice = item[1] })) continue;
+        try missing.append(arena, try std.mem.concat(arena, u8, &.{ item[0], "/", item[1] }));
+    }
+    var rows: usize = 0;
+    for (merged.keys()) |key| rows += @intFromBool(key.class == table.class() and std.mem.eql(u8, key.engine, table.engine));
+    return .{
+        .class = table.class(),
+        .engine = table.engine,
+        .engine_sha256 = table.engine_sha256,
+        .planned = plan.len,
+        .missing = missing.items,
+        .unplanned = rows - (plan.len - missing.items.len),
+    };
 }
 
 fn note(arena: std.mem.Allocator, refused: *std.ArrayList(Refusal), file: File, ctx: *input.Context, err: input.Error) !void {

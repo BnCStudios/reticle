@@ -3,6 +3,43 @@
 const std = @import("std");
 const paired = @import("paired");
 
+/// An executable kept open from hashing to launch, so that what is started is
+/// the file that was hashed, whatever its path names by then.
+pub const Executable = struct {
+    file: std.Io.File,
+    sha256: [64]u8,
+    /// Names the open file. A program started through it still finds the files
+    /// beside its real path.
+    path: []const u8,
+
+    pub fn open(arena: std.mem.Allocator, io: std.Io, path: []const u8) !Executable {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        errdefer file.close(io);
+        return .{
+            .file = file,
+            .sha256 = try hashFile(io, file),
+            .path = try std.fmt.allocPrint(arena, "/proc/{d}/fd/{d}", .{ std.posix.system.getpid(), file.handle }),
+        };
+    }
+
+    pub fn close(self: Executable, io: std.Io) void {
+        self.file.close(io);
+    }
+};
+
+pub fn hashFile(io: std.Io, file: std.Io.File) ![64]u8 {
+    var hasher: std.crypto.hash.sha2.Sha256 = .init(.{});
+    var buf: [64 << 10]u8 = undefined;
+    while (true) {
+        const n = file.readStreaming(io, &.{&buf}) catch |err| switch (err) {
+            error.EndOfStream => break,
+            else => |e| return e,
+        };
+        hasher.update(buf[0..n]);
+    }
+    return std.fmt.bytesToHex(hasher.finalResult(), .lower);
+}
+
 pub const Process = struct {
     io: std.Io,
     child: std.process.Child,

@@ -56,6 +56,7 @@ pub const Header = struct {
     deadline_ms: u64,
     results: u64,
     results_sha256: []const u8,
+    synthetic: bool = false,
     elapsed_ms: std.json.Value = .null,
     jobs: std.json.Value = .null,
 };
@@ -80,6 +81,7 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
     const object = try ctx.parse(bytes[0..header_end], 1 << 16);
     if (!object.contains("test262_commit")) return ctx.refuse("the first line is not the header of a zig-browser-test262-v1 report", .{});
     const header = try ctx.typed(Header, .{ .object = object }, "header", .ignore_unknown);
+    try ctx.requireMeasured(header.synthetic);
     try checkHeader(ctx, header);
 
     const lines = bytes[header_end + 1 ..];

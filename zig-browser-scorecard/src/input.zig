@@ -10,10 +10,18 @@ pub const Context = struct {
     arena: std.mem.Allocator,
     /// Why the last `error.Refused` was returned.
     reason: []const u8 = "",
+    /// Set only by tests, which read the fixtures.
+    accept_synthetic: bool = false,
 
     pub fn refuse(self: *Context, comptime fmt: []const u8, args: anytype) Error {
         self.reason = try std.fmt.allocPrint(self.arena, fmt, args);
         return error.Refused;
+    }
+
+    /// Fixtures carry `"synthetic": true` so that made-up rows can never be
+    /// shown as results.
+    pub fn requireMeasured(self: *Context, synthetic: bool) Error!void {
+        if (synthetic and !self.accept_synthetic) return self.refuse("synthetic fixture, not a measurement", .{});
     }
 
     pub fn parse(self: *Context, bytes: []const u8, max_bytes: usize) Error!std.json.ObjectMap {

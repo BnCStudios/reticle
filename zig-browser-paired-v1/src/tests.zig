@@ -324,13 +324,13 @@ test "an altered page must differ in its DOM" {
     try testing.expect(altered.failure() != null);
 }
 
-test "counts keep the four statuses apart" {
-    var records: [5]report.SliceRecord = undefined;
-    for (&records, [_]judge.Status{ .equal, .different, .unsupported, .@"error", .different }) |*r, status| {
+test "counts keep the statuses apart and pair only the first two" {
+    var records: [6]report.SliceRecord = undefined;
+    for (&records, [_]judge.Status{ .equal, .different, .unsupported, .@"error", .different, .input_independent }) |*r, status| {
         r.* = .{ .page = "p", .slice = .box, .status = status };
     }
     const counts: report.Counts = .of(&records, null);
-    try testing.expectEqual(report.Counts{ .equal = 1, .different = 2, .unsupported = 1, .@"error" = 1 }, counts);
+    try testing.expectEqual(report.Counts{ .equal = 1, .different = 2, .input_independent = 1, .unsupported = 1, .@"error" = 1 }, counts);
     try testing.expectEqual(3, counts.paired());
     try testing.expectEqual(report.Counts{}, report.Counts.of(&records, .dom));
 }
@@ -348,6 +348,11 @@ test "correctness hash follows results and ignores timing" {
     changed.zig_evidence = @splat('b');
     try testing.expect(!std.meta.eql(hash, exampleReport(&.{changed}).correctnessHash().?));
     try testing.expectEqual(exampleReport(&.{base}).evidenceHash(.chrome), exampleReport(&.{changed}).evidenceHash(.chrome));
+    for ([_][]const u8{ "chrome_control", "zig_control" }) |side| {
+        changed = base;
+        if (side[0] == 'c') changed.chrome_control = @splat('b') else changed.zig_control = @splat('b');
+        try testing.expect(!std.meta.eql(hash, exampleReport(&.{changed}).correctnessHash().?));
+    }
 }
 
 fn appendChunk(out: *std.ArrayList(u8), kind: *const [4]u8, data: []const u8) !void {
@@ -496,16 +501,62 @@ test "focus, address and form differences are one line with both values" {
     try testing.expectEqualStrings("control 2: chrome [#b value=\"1\"] zig [#b value=\"\"]", form.detail);
 }
 
+test "a row that input does not change is not an equal one" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const names: judge.Names = .{ "chrome", "zig" };
+    const after: judge.Evidence = .{ .focus = "#go" };
+    const before: judge.Evidence = .{ .focus = "none" };
+    const lost: judge.Evidence = .{ .failed = "Timeout" };
+    const equal: judge.Verdict = .{ .status = .equal };
+    for ([_]struct { [2]judge.Evidence, judge.Status, []const u8 }{
+        .{ .{ before, before }, .equal, "" },
+        .{ .{ after, after }, .input_independent, "both sides show the same without input" },
+        .{ .{ after, before }, .input_independent, "chrome shows the same without input" },
+        .{ .{ before, after }, .input_independent, "zig shows the same without input" },
+        .{ .{ before, lost }, .@"error", "without input: zig failed: Timeout" },
+        .{ .{ .{ .unsupported = "no" }, before }, .@"error", "without input: chrome unsupported: no" },
+    }) |case| {
+        const verdict = try judge.requireInput(a, names, equal, .{ after, after }, case[0]);
+        try testing.expectEqual(case[1], verdict.status);
+        try testing.expectEqualStrings(case[2], verdict.detail);
+    }
+    // Input or not, a difference is one.
+    const different = try judge.requireInput(a, names, try judge.judge(a, after, before), .{ after, before }, .{ after, before });
+    try testing.expectEqual(.different, different.status);
+    try testing.expectEqualStrings("chrome [#go] zig [none]", different.detail);
+}
+
+test "a page visited without input is sent none" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    // It leaves the page when used, so waiting for the landing would never end.
+    const item = paired.interactions.find("input-link-click").?;
+    var peer: Waiting = .{ .answers = &.{held} };
+    defer peer.deinit();
+    var s: Session = .init(arena.allocator(), .{ .ctx = &peer, .sendFn = Waiting.send, .recvFn = Waiting.recv });
+    const outcome = try paired.interact.collectIdle(arena.allocator(), testing.io, &s, item, .{ .asynchronous = .fromSeconds(60) });
+    try testing.expect(!outcome.lost);
+    try testing.expectEqualStrings("wp", peer.log.items);
+    try testing.expectEqual(item.slices().len, outcome.samples.count());
+}
+
 test "interactions are well formed" {
     var arena: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const documents = try paired.interactions.documents(a);
+    var unpainted: usize = 0;
     for (&paired.interactions.all, 0..) |*item, i| {
         errdefer std.debug.print("page {s}\n", .{item.id});
         try testing.expect(std.mem.startsWith(u8, item.id, "input-"));
         for (paired.interactions.all[0..i]) |other| try testing.expect(!std.mem.eql(u8, other.id, item.id));
         try testing.expect(item.steps.len > 0);
+        if (std.mem.startsWith(u8, item.id, "input-unpainted-")) {
+            unpainted += 1;
+            try testing.expect(std.mem.indexOf(u8, item.html, "background-color: transparent") != null);
+        }
         var leaves: usize = 0;
         for (item.steps) |step| {
             if (!step.leaves) continue;
@@ -514,6 +565,7 @@ test "interactions are well formed" {
             const kind = switch (step.input) {
                 .mouse => |m| m.type,
                 .key => |k| k.type,
+                .text => "insertText",
             };
             try testing.expect(std.mem.eql(u8, kind, "mouseReleased") or std.mem.eql(u8, kind, "keyDown"));
         }
@@ -531,6 +583,7 @@ test "interactions are well formed" {
             try testing.expect(known);
         };
     }
+    try testing.expectEqual(7, unpainted);
 }
 
 fn expectInput(expected: []const u8, step: paired.interactions.Step) !void {
@@ -552,6 +605,11 @@ test "the messages say what a mouse and a keyboard would" {
     const text = paired.interactions.find("input-type-textarea").?.steps;
     try expectInput("{\"type\":\"keyDown\",\"key\":\"a\",\"code\":\"KeyA\",\"text\":\"a\",\"windowsVirtualKeyCode\":65,\"modifiers\":0}", text[3]);
     try expectInput("{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"text\":\"\\r\",\"windowsVirtualKeyCode\":13,\"modifiers\":0}", text[5]);
+    const all = paired.interactions.find("input-select-all-delete").?.steps;
+    try expectInput("{\"type\":\"rawKeyDown\",\"key\":\"a\",\"code\":\"KeyA\",\"windowsVirtualKeyCode\":65,\"modifiers\":2}", all[9]);
+    try expectInput("{\"type\":\"rawKeyDown\",\"key\":\"Delete\",\"code\":\"Delete\",\"windowsVirtualKeyCode\":46,\"modifiers\":0}", all[11]);
+    const twice = paired.interactions.find("input-char-after-keydown").?.steps;
+    try expectInput("{\"type\":\"char\",\"key\":\"a\",\"code\":\"KeyA\",\"text\":\"a\",\"windowsVirtualKeyCode\":65,\"modifiers\":0}", twice[4]);
 }
 
 test "a page request is answered with its document and nothing else" {
@@ -673,6 +731,12 @@ test "other comparisons stay out of the slices and out of the report's hash" {
     const written = member.get("rows").?.array.items[0].object;
     try testing.expectEqualStrings(&@as([64]u8, @splat('a')), written.get("human_evidence_sha256").?.string);
     try testing.expectEqualStrings(&@as([64]u8, @splat('b')), written.get("agent_evidence_sha256").?.string);
+    try testing.expect(written.get("human_control_sha256").? == .null);
+    var controlled = with.comparisons[0];
+    var controlled_row = row;
+    controlled_row.control = .{ null, @splat('c') };
+    controlled.rows = &.{controlled_row};
+    try testing.expect(!std.meta.eql(controlled.hash().?, with.comparisons[0].hash().?));
     try testing.expectEqualStrings(&with.comparisons[0].hash().?, member.get("correctness_sha256").?.string);
 
     var one_sided = with.comparisons[0];

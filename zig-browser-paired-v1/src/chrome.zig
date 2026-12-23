@@ -4,6 +4,9 @@ const std = @import("std");
 
 pub const pinned_version = "158.0.8127.107";
 
+/// SHA-256 of `chrome-headless-shell` in the linux64 archive of that version.
+pub const executable_sha256 = "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614";
+
 /// Fixed so that rendering does not depend on the GPU, display or profile.
 pub const flags = [_][]const u8{
     "--remote-debugging-pipe",
@@ -21,7 +24,8 @@ pub const flags = [_][]const u8{
 /// `--remote-debugging-pipe` expects them.
 pub const pipe_script = "exec \"$0\" \"$@\" 3<&0 4>&1 </dev/null >/dev/null";
 
-/// Accepts only the pinned headless-shell build. Full Chrome reports itself as
+/// The version a program reports is only its own claim, so the executable is
+/// checked before it is started. Full Chrome reports itself as
 /// `Chrome/...` and would open a window, because no `--headless` flag is passed.
 pub fn requirePinned(product: []const u8) error{WrongChromeVersion}!void {
     if (!std.mem.eql(u8, product, "HeadlessChrome/" ++ pinned_version)) return error.WrongChromeVersion;

@@ -4,10 +4,17 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
 
+    // Only for the list of pages and slices that a whole report has.
+    const paired = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-paired-v1/src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
     const scoreboard_mod = b.addModule("browser_scoreboard", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
+        .imports = &.{.{ .name = "paired_v1", .module = paired }},
     });
 
     const main_mod = b.createModule(.{
@@ -38,10 +45,16 @@ pub fn build(b: *std.Build) void {
         .cpu_arch = .aarch64,
         .os_tag = .freestanding,
     });
+    const freestanding_paired = b.createModule(.{
+        .root_source_file = b.path("../zig-browser-paired-v1/src/root.zig"),
+        .target = freestanding_target,
+        .optimize = .ReleaseSafe,
+    });
     const freestanding_core = b.createModule(.{
         .root_source_file = b.path("src/root.zig"),
         .target = freestanding_target,
         .optimize = .ReleaseSafe,
+        .imports = &.{.{ .name = "paired_v1", .module = freestanding_paired }},
     });
     const freestanding_verify = b.createModule(.{
         .root_source_file = b.path("src/freestanding.zig"),

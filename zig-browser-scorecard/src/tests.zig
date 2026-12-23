@@ -1,7 +1,8 @@
 //! The files in testdata were written by the real writers in
 //! zig-browser-paired-v1, zig-browser-wpt-v2 and zig-browser-test262-v1 from
-//! made-up rows, so their hashes check this package's own arithmetic. Other inputs are edits of them
-//! or are sealed here with matching totals and hashes.
+//! made-up rows, so their hashes check this package's own arithmetic. Only the
+//! `synthetic` mark was added by hand. Other inputs are edits of them or are
+//! sealed here with matching totals and hashes.
 
 const std = @import("std");
 const scoreboard = @import("root.zig");
@@ -42,6 +43,7 @@ const Fixture = struct {
         return scoreboard.build(self.arena(), .{
             .commit = commit,
             .paired = files,
+            .synthetic = true,
             .wpt = if (card) |bytes| .{ .name = "wpt", .bytes = bytes } else null,
         });
     }
@@ -49,7 +51,7 @@ const Fixture = struct {
     fn build262(self: *Fixture, reports: []const []const u8) !scoreboard.Result {
         const files = try self.arena().alloc(scoreboard.File, reports.len);
         for (files, reports) |*file, bytes| file.* = .{ .name = "test262", .bytes = bytes };
-        return scoreboard.build(self.arena(), .{ .commit = commit, .test262 = files });
+        return scoreboard.build(self.arena(), .{ .commit = commit, .test262 = files, .synthetic = true });
     }
 
     fn board(self: *Fixture, reports: []const []const u8, card: ?[]const u8) !scoreboard.board.Board {
@@ -92,6 +94,9 @@ const Fixture = struct {
         zig_product: []const u8 = "SyntheticFixture/1",
         viewport: [2]u32 = .{ 200, 150 },
         extra: ?u32 = null,
+        zig_sha256: []const u8 = hash_a,
+        human_agent: ?std.json.Value = null,
+        chrome_styled: ?std.json.Value = null,
     };
 
     /// A Test262 report whose header matches its lines.
@@ -152,19 +157,68 @@ const Fixture = struct {
             .chrome_problem = null,
             .zig_problem = null,
             .chrome = .{ .product = paired.chrome_product, .sha256 = paired.chrome_sha256 },
-            .zig = .{ .product = options.zig_product, .sha256 = hash_a },
+            .zig = .{ .product = options.zig_product, .sha256 = options.zig_sha256 },
             .machine = .{ .host = options.host, .os = "none", .arch = "none", .cpu = "none" },
             .viewport = options.viewport,
             .box_tolerance_px = paired.box_tolerance_px,
             .summary = summary,
             .slices = rows,
             .same_engine = options.extra,
+            .human_agent = options.human_agent,
+            .chrome_styled = options.chrome_styled,
         }, .{});
+    }
+
+    /// The member another comparison has in a report. The first side of `rows`
+    /// is in their `chrome` fields and the second in `zig`.
+    fn comparison(self: *Fixture, comptime member: paired.Member, rows: []const paired.Row, failure: ?[]const u8) !std.json.Value {
+        const sides: [2][]const u8 = if (member == .human_agent) .{ "human", "agent" } else .{ "chrome", "styled" };
+        var counts: paired.Counts = .{};
+        const values = try self.arena().alloc(std.json.Value, rows.len);
+        for (rows, values) |r, *value| {
+            counts.add(r.status);
+            var object: std.json.ObjectMap = .empty;
+            try object.put(self.arena(), "page", .{ .string = r.page });
+            try object.put(self.arena(), "slice", .{ .string = r.slice });
+            try object.put(self.arena(), "status", .{ .string = @tagName(r.status) });
+            if (r.detail.len > 0) try object.put(self.arena(), "detail", .{ .string = r.detail });
+            for ([_]?[]const u8{ r.chrome_evidence_sha256, r.zig_evidence_sha256, r.chrome_control_sha256, r.zig_control_sha256 }, 0..) |hash, n| {
+                const key = try std.fmt.allocPrint(self.arena(), "{s}_{s}_sha256", .{ sides[n % 2], if (n < 2) "evidence" else "control" });
+                try object.put(self.arena(), key, if (hash) |text| .{ .string = text } else .null);
+            }
+            value.* = .{ .object = object };
+        }
+        const text = try std.json.Stringify.valueAlloc(self.arena(), .{
+            .compares = "made up",
+            .sides = sides,
+            .styled = if (member == .chrome_styled) .{ .product = "styled-engine", .sha256 = hash_b } else null,
+            .failure = failure,
+            .correctness_sha256 = if (failure == null) @as([]const u8, &paired.correctnessHash(rows)) else null,
+            .summary = counts,
+            .left_out = .{.{ .page = "input-unpainted-button", .reason = "made up" }},
+            .rows = values,
+        }, .{});
+        return std.json.parseFromSliceLeaky(std.json.Value, self.arena(), text, .{});
+    }
+
+    /// An equal row for everything the runner plans.
+    fn whole(self: *Fixture, member: paired.Member) ![]paired.Row {
+        const plan = try member.plan(self.arena());
+        const rows = try self.arena().alloc(paired.Row, plan.len);
+        for (rows, plan) |*r, item| r.* = if (std.mem.startsWith(u8, item[0], "input-")) inputRow(item[0], item[1], .equal) else row(item[0], item[1], .equal);
+        return rows;
+    }
+
+    fn table(self: *Fixture, board_: scoreboard.board.Board) ![]const u8 {
+        var text: std.Io.Writer.Allocating = .init(self.arena());
+        try board_.writeText(&text.writer);
+        return text.written();
     }
 };
 
 const hash_a: []const u8 = &@as([64]u8, @splat('a'));
 const hash_b: []const u8 = &@as([64]u8, @splat('b'));
+const hash_c: []const u8 = &@as([64]u8, @splat('c'));
 
 fn row(page: []const u8, slice: []const u8, status: paired.Status) paired.Row {
     return .{
@@ -173,8 +227,20 @@ fn row(page: []const u8, slice: []const u8, status: paired.Status) paired.Row {
         .status = status,
         .chrome_evidence_sha256 = hash_a,
         .zig_evidence_sha256 = if (status == .equal) hash_a else hash_b,
+        .chrome_control_sha256 = null,
+        .zig_control_sha256 = null,
         .timing = .null,
     };
+}
+
+/// A row of a page that gets input, which changed both sides unless the status
+/// says that it did not.
+fn inputRow(page: []const u8, slice: []const u8, status: paired.Status) paired.Row {
+    var out = row(page, slice, if (status == .input_independent) .equal else status);
+    out.status = status;
+    out.chrome_control_sha256 = if (status == .input_independent) hash_a else hash_c;
+    out.zig_control_sha256 = out.chrome_control_sha256;
+    return out;
 }
 
 fn line(path: []const u8, variant: @FieldType(test262.Line, "variant"), v4: scoreboard.board.Outcome) test262.Line {
@@ -193,18 +259,21 @@ test "files from the real writers are recounted into separate classes" {
     const board = try f.board(&.{paired_file}, wpt_file);
 
     const chrome = scoreboard.board.count(board.of(.same_machine_chrome));
-    try testing.expectEqual(4, chrome.get(.equal));
-    try testing.expectEqual(1, chrome.get(.different));
-    try testing.expectEqual(1, chrome.get(.unsupported));
+    try testing.expectEqual(5, chrome.get(.equal));
+    try testing.expectEqual(2, chrome.get(.different));
+    try testing.expectEqual(2, chrome.get(.unsupported));
     try testing.expectEqual(2, chrome.get(.@"error"));
     const authored = scoreboard.board.count(board.of(.authored_case));
     try testing.expectEqual(2, authored.get(.pass));
     try testing.expectEqual(1, authored.get(.xfail));
-    try testing.expectEqual(11, board.rows.len);
+    try testing.expectEqual(17, board.rows.len);
 
     var text: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&text.writer);
-    try testing.expectEqualStrings(
+    var plan: [3]usize = undefined;
+    for (&plan, [_]paired.Member{ .slices, .chrome_styled, .human_agent }) |*n, member| n.* = (try member.plan(f.arena())).len;
+    const expected = try std.fmt.allocPrint(f.arena(),
+        \\SYNTHETIC: built from made-up fixtures, not from measurements
         \\Source commit 0123456789abcdef0123456789ABCDEF01234567 (given by the caller; only Test262 reports record a commit of their own)
         \\
         \\Authored case (Zig only)
@@ -214,19 +283,221 @@ test "files from the real writers are recounted into separate classes" {
         \\  total                              2           0           1           0           0           0           3
         \\
         \\Same-machine Chrome comparison: SyntheticFixture/1
-        \\                                 equal   different unsupported       error       total
-        \\  box                                1           0           0           1           2
-        \\  dom                                2           0           0           0           2
-        \\  pixels                             0           1           0           1           2
-        \\  style                              1           0           1           0           2
-        \\  total                              4           1           1           2           8
+        \\                                 equal   different input-indep unsupported       error       total
+        \\  box                                1           0           0           0           1           2
+        \\  dom                                2           0           0           0           0           2
+        \\  events                             1           0           0           0           0           1
+        \\  pixels                             0           1           0           0           1           2
+        \\  style                              1           0           0           1           0           2
+        \\  url                                0           0           1           0           0           1
+        \\  total                              5           1           1           1           2          10
+        \\  build dddddddddddd, INCOMPLETE: 2 errors, {d} of {d} planned rows missing, 0 rows not planned
+        \\  shared with other engines: 2 with the same Chrome evidence, 0 without common Chrome evidence and not comparable between engines
+        \\
+        \\Same-machine Chrome comparison: SyntheticStyled/1
+        \\                                 equal   different input-indep unsupported       error       total
+        \\  dom                                0           1           0           0           0           1
+        \\  style                              0           0           0           1           0           1
+        \\  total                              0           1           0           1           0           2
+        \\  build 555555555555, INCOMPLETE: 0 errors, {d} of {d} planned rows missing, 0 rows not planned
+        \\  shared with other engines: 2 with the same Chrome evidence, 0 without common Chrome evidence and not comparable between engines
         \\
         \\Upstream standard file: not measured (no zig-browser-test262-v1 report was given)
         \\
-        \\Same-engine human/agent comparison: not measured (this program has no reader for such a report yet)
+        \\Same-engine human/agent comparison: SyntheticFixture/1
+        \\                                 equal   different input-indep unsupported       error       total
+        \\  events                             1           0           0           0           0           1
+        \\  url                                0           0           1           0           0           1
+        \\  total                              1           0           1           0           0           2
+        \\  build dddddddddddd, INCOMPLETE: 0 errors, {d} of {d} planned rows missing, 0 rows not planned
         \\
         \\
-    , text.written()[0..std.mem.indexOf(u8, text.written(), "paired report").?]);
+    , .{ plan[0] - 10, plan[0], plan[1] - 2, plan[1], plan[2] - 2, plan[2] });
+    // Which rows are missing first depends on the runner's pages.
+    var seen: std.ArrayList(u8) = .empty;
+    var lines = std.mem.splitScalar(u8, text.written()[0..std.mem.indexOf(u8, text.written(), "paired report").?], '\n');
+    while (lines.next()) |l| {
+        if (std.mem.startsWith(u8, l, "  missing: ")) continue;
+        if (seen.items.len > 0) try seen.append(f.arena(), '\n');
+        try seen.appendSlice(f.arena(), l);
+    }
+    try testing.expectEqualStrings(expected, seen.items);
+}
+
+test "a fixture is refused as a result" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    for ([_]scoreboard.Inputs{
+        .{ .commit = commit, .paired = &.{.{ .name = "paired", .bytes = paired_file }} },
+        .{ .commit = commit, .test262 = &.{.{ .name = "test262", .bytes = test262_file }} },
+        .{ .commit = commit, .wpt = .{ .name = "wpt", .bytes = wpt_file } },
+    }) |inputs| try Fixture.refusedFor(try scoreboard.build(f.arena(), inputs), "synthetic fixture, not a measurement");
+
+    // Files without the mark are not affected, and only they give an unmarked board.
+    const real: scoreboard.File = .{ .name = "paired", .bytes = try f.sealed(&.{row("a", "dom", .equal)}, .{}) };
+    const board = try Fixture.accepted(try scoreboard.build(f.arena(), .{ .commit = commit, .paired = &.{real} }));
+    try testing.expect(std.mem.indexOf(u8, try f.table(board), "SYNTHETIC") == null);
+    try testing.expect(std.mem.indexOf(u8, try board.json(f.arena()), "\"synthetic\": false") != null);
+    const marked = try f.board(&.{paired_file}, null);
+    try testing.expect(std.mem.indexOf(u8, try marked.json(f.arena()), "\"synthetic\": true") != null);
+}
+
+fn hasLine(text: []const u8, start: []const u8) bool {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |l| if (std.mem.startsWith(u8, l, start)) return true;
+    return false;
+}
+
+test "only a whole table without errors is called complete" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const rows = try f.whole(.slices);
+    const n = rows.len;
+    const all = try f.table(try f.board(&.{try f.sealed(rows, .{})}, null));
+    try testing.expect(hasLine(all, try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, complete: all {d} planned rows, no errors", .{n})));
+    try testing.expect(std.mem.indexOf(u8, all, "INCOMPLETE") == null);
+
+    // Two partial runs of one build make a whole one.
+    const halves = try f.table(try f.board(&.{ try f.sealed(rows[0 .. n / 2], .{}), try f.sealed(rows[n / 2 ..], .{}) }, null));
+    try testing.expect(std.mem.indexOf(u8, halves, ", complete: all ") != null);
+
+    const short = try f.board(&.{try f.sealed(rows[0 .. n - 1], .{})}, null);
+    const gap = try std.fmt.allocPrint(f.arena(), "{s}/{s}", .{ rows[n - 1].page, rows[n - 1].slice });
+    try testing.expect(hasLine(try f.table(short), try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, INCOMPLETE: 0 errors, 1 of {d} planned rows missing, 0 rows not planned", .{n})));
+    try testing.expect(hasLine(try f.table(short), try std.fmt.allocPrint(f.arena(), "  missing: {s}", .{gap})));
+    const doc = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), try short.json(f.arena()), .{});
+    const engine = doc.object.get("classes").?.object.get("same_machine_chrome").?.object.get("engines").?.object.get("SyntheticFixture/1").?.object;
+    try testing.expect(!engine.get("complete").?.bool);
+    try testing.expectEqualStrings(gap, engine.get("missing").?.array.items[0].string);
+
+    const extra = try std.mem.concat(f.arena(), paired.Row, &.{ rows, &.{row("elsewhere", "dom", .equal)} });
+    try testing.expect(std.mem.indexOf(u8, try f.table(try f.board(&.{try f.sealed(extra, .{})}, null)), "missing, 1 rows not planned\n") != null);
+
+    // One good row among errors.
+    for (rows[1..]) |*r| {
+        r.status = .@"error";
+        r.zig_evidence_sha256 = null;
+    }
+    const poor = try f.table(try f.board(&.{try f.sealed(rows, .{})}, null));
+    try testing.expect(hasLine(poor, try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, INCOMPLETE: {d} errors, 0 of {d} planned rows missing", .{ n - 1, n })));
+}
+
+test "one table holds one build of an engine" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const first = try f.sealed(&.{row("a", "dom", .equal)}, .{});
+    // No row is shared, so nothing but the build can tell them apart.
+    const second = try f.sealed(&.{row("b", "dom", .equal)}, .{ .zig_sha256 = hash_b });
+    try f.expectRefused(&.{ first, second }, null, "another build of SyntheticFixture/1 (bbbbbbbbbbbb) than an earlier report (aaaaaaaaaaaa)");
+    _ = try f.board(&.{ first, try f.sealed(&.{row("b", "dom", .equal)}, .{}) }, null);
+}
+
+test "the other comparisons of a paired report are read into tables of their own" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const chrome = [_]paired.Row{row("block-flow", "dom", .equal)};
+    const human = try f.whole(.human_agent);
+    human[0].status = .different;
+    human[0].zig_evidence_sha256 = hash_b;
+    const styled = [_]paired.Row{ row("block-flow", "dom", .equal), row("block-flow", "style", .different) };
+    const report = try f.sealed(&chrome, .{
+        .human_agent = try f.comparison(.human_agent, human, null),
+        .chrome_styled = try f.comparison(.chrome_styled, &styled, null),
+    });
+    const board = try f.board(&.{report}, null);
+    try testing.expectEqual(human.len, board.of(.same_engine_human_agent).len);
+    try testing.expectEqual(1, scoreboard.board.count(board.of(.same_engine_human_agent)).get(.different));
+    try testing.expectEqual(3, board.of(.same_machine_chrome).len);
+    try testing.expectEqual(0, board.paired[0].unread_members.len - 1); // `same_engine`
+    const text = try f.table(board);
+    try testing.expect(std.mem.indexOf(u8, text, "Same-engine human/agent comparison: SyntheticFixture/1\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "Same-machine Chrome comparison: styled-engine\n") != null);
+    try testing.expect(hasLine(text, try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, complete: all {d} planned", .{human.len})));
+    try testing.expect(std.mem.indexOf(u8, text, "human_agent leaves out 1 pages") != null);
+    // Chrome's evidence is shared with the engine's own table.
+    for (board.of(.same_machine_chrome)) |r| if (std.mem.eql(u8, r.group, "dom")) try testing.expectEqual(.common, r.chrome_reference);
+
+    // A comparison that failed leaves the others alone and shows none of its rows.
+    const failed = try f.board(&.{try f.sealed(&chrome, .{ .human_agent = try f.comparison(.human_agent, human, "the engine\x1b was lost") })}, null);
+    try testing.expectEqual(1, failed.rows.len);
+    const why = try f.table(failed);
+    try testing.expect(std.mem.indexOf(u8, why, "Same-engine human/agent comparison: not measured") != null);
+    try testing.expect(std.mem.indexOf(u8, why, try std.fmt.allocPrint(f.arena(), "human_agent FAILED, its {d} rows are not on this board: the engine? was lost\n", .{human.len})) != null);
+
+    // Both are held to their own rows like the comparison with Chrome.
+    var moved = styled;
+    moved[0].chrome_evidence_sha256 = hash_c;
+    moved[0].zig_evidence_sha256 = hash_c;
+    var still = human[0..2].*;
+    still[1].zig_control_sha256 = hash_a;
+    for ([_]struct { Fixture.Options, []const u8 }{
+        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &moved, null) }, "Chrome returned other evidence for block-flow/dom" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &still, null) }, "\"equal\" but does not show that input changed it" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &.{ human[1], human[1] }, null) }, "duplicate row" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &.{}, null) }, "human_agent claims to be finished but has no rows" },
+        .{ .{ .human_agent = try f.comparison(.chrome_styled, &styled, null) }, "human_agent has other sides" },
+        .{ .{ .zig_product = "styled-engine", .chrome_styled = try f.comparison(.chrome_styled, &styled, null) }, "names its program like the engine" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        try f.expectRefused(&.{try f.sealed(&chrome, case[0])}, null, case[1]);
+    }
+
+    // Both actors share one visit without input, also with the engine's own table.
+    const focus = [_]paired.Row{inputRow("input-tab", "focus", .equal)};
+    const with_input = [_]paired.Row{ chrome[0], focus[0] };
+    _ = try f.board(&.{try f.sealed(&with_input, .{ .human_agent = try f.comparison(.human_agent, &focus, null) })}, null);
+    var apart = focus;
+    apart[0].zig_control_sha256 = hash_b;
+    var alone = [_]paired.Row{inputRow("input-tab", "focus", .different)};
+    alone[0].zig_control_sha256 = null;
+    var elsewhere = focus;
+    elsewhere[0].chrome_control_sha256 = hash_b;
+    elsewhere[0].zig_control_sha256 = hash_b;
+    var idle_lost = [_]paired.Row{ focus[0], focus[0] };
+    idle_lost[1].page = "input-shift-tab";
+    idle_lost[0].status = .@"error";
+    idle_lost[0].chrome_control_sha256 = null;
+    idle_lost[0].zig_control_sha256 = null;
+    var left_out = focus;
+    left_out[0].page = "input-unpainted-button";
+    // Chrome visits the static pages once for both of its tables.
+    var one_sided = [_]paired.Row{ row("block-flow", "dom", .unsupported), row("block-flow", "style", .unsupported) };
+    for (&one_sided) |*r| r.zig_evidence_sha256 = null;
+    var forgotten = styled;
+    forgotten[0].status = .@"error";
+    forgotten[0].chrome_evidence_sha256 = null;
+    var controlled = styled;
+    controlled[1] = inputRow("block-flow", "style", .different);
+    controlled[1].zig_control_sha256 = null;
+    for ([_]struct { Fixture.Options, []const u8 }{
+        .{ .{ .human_agent = try f.comparison(.human_agent, &apart, null) }, "input-tab/focus has other evidence without input for human than for agent" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &alone, null) }, "input-tab/focus has other evidence without input for human than for agent" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &elsewhere, null) }, "other evidence without input for input-tab/focus than the comparison with Chrome" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &idle_lost, null) }, "other evidence without input for input-tab/focus than the comparison with Chrome" },
+        .{ .{ .human_agent = try f.comparison(.human_agent, &left_out, null) }, "human_agent has rows for input-unpainted-button and also leaves it out" },
+        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &one_sided, null) }, "chrome_styled claims to be finished but no row has evidence from both sides" },
+        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &forgotten, null) }, "Chrome returned other evidence for block-flow/dom" },
+        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &controlled, null) }, "block-flow/style has evidence without input" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        try f.expectRefused(&.{try f.sealed(&with_input, case[0])}, null, case[1]);
+    }
+    const member = std.mem.indexOf(u8, report, "\"human_agent\":").?;
+    for ([_][3][]const u8{
+        .{ "\"different\":1", "\"different\":0", "the summary of human_agent does not match its rows" },
+        .{ "\"correctness_sha256\":\"", "\"correctness_sha256\":\"0", "correctness_sha256 of human_agent is" },
+        .{ "\"agent_control_sha256\"", "\"agent_kontrol_sha256\"", "human_agent row 1 has no agent_control_sha256" },
+        .{ "\"slice\"", "\"weight\":1,\"slice\"", "human_agent row 1 does not have the expected form: UnknownField" },
+        .{ "\"slice\"", "\"control\":[],\"slice\"", "human_agent row 1 has a member \"control\"" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        const changed = try std.mem.concat(f.arena(), u8, &.{ report[0..member], try f.edit(report[member..], case[0], case[1]) });
+        try f.expectRefused(&.{changed}, null, case[2]);
+    }
+    // Another report has to agree with it, too.
+    human[1] = inputRow(human[1].page, human[1].slice, .different);
+    const again = try f.sealed(&chrome, .{ .human_agent = try f.comparison(.human_agent, human, null) });
+    try f.expectRefused(&.{ report, again }, null, "(equal and different)");
 }
 
 test "missing inputs are not measured, never zero" {
@@ -250,7 +521,7 @@ test "missing inputs are not measured, never zero" {
 test "JSON is sorted, independent of argument order, and carries its own hash" {
     var f: Fixture = .{};
     defer f.deinit();
-    const other = try f.sealed(&.{ row("z-page", "dom", .equal), row("a-page", "dom", .different) }, .{});
+    const other = try f.sealed(&.{ row("z-page", "dom", .equal), row("a-page", "dom", .different) }, .{ .zig_sha256 = &@as([64]u8, @splat('d')) });
     const one = try (try f.board(&.{ paired_file, other }, wpt_file)).json(f.arena());
     const two = try (try f.board(&.{ other, paired_file }, wpt_file)).json(f.arena());
     try testing.expectEqualStrings(one, two);
@@ -262,12 +533,16 @@ test "JSON is sorted, independent of argument order, and carries its own hash" {
     try testing.expectEqualStrings(commit, doc.object.get("source_commit").?.string);
 
     const rows = doc.object.get("rows").?.array.items;
-    try testing.expectEqual(13, rows.len);
+    try testing.expectEqual(19, rows.len);
     try testing.expectEqualStrings("Authored case (Zig only)", rows[0].object.get("compared").?.string);
     try testing.expectEqualStrings("Same-machine Chrome comparison", rows[3].object.get("compared").?.string);
     try testing.expectEqualStrings("a-page", rows[5].object.get("name").?.string);
     try testing.expectEqualStrings("z-page", rows[8].object.get("name").?.string);
-    try testing.expect(std.mem.indexOf(u8, one, "percent") == null and std.mem.indexOf(u8, one, "pct") == null);
+    const human = rows[17].object;
+    try testing.expectEqualStrings("Same-engine human/agent comparison", human.get("compared").?.string);
+    try testing.expectEqualStrings(&@as([64]u8, @splat('1')), human.get("agent_evidence_sha256").?.string);
+    try testing.expectEqualStrings(&@as([64]u8, @splat('e')), human.get("human_control_sha256").?.string);
+    try testing.expect(std.mem.indexOf(u8, one, "percent\"") == null and std.mem.indexOf(u8, one, "pct") == null);
 }
 
 test "the commit must be a full hash" {
@@ -292,7 +567,7 @@ test "slices and members added to the paired report later stay visible" {
     try testing.expectEqual(.unsupported, rows[2].status);
     var text: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&text.writer);
-    try testing.expect(std.mem.indexOf(u8, text.written(), "\n  event-log                          1           0           1           0           2\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "\n  event-log                          1           0           0           1           0           2\n") != null);
     try testing.expect(std.mem.indexOf(u8, text.written(), "not read: same_engine\n") != null);
 }
 
@@ -351,6 +626,30 @@ test "two engines stand side by side and are never added" {
     var moved = row("a", "dom", .different);
     moved.chrome_evidence_sha256 = &@as([64]u8, @splat('c'));
     try f.expectRefused(&.{ v2, try f.sealed(&.{moved}, .{ .zig_product = "engine-v4" }) }, null, "Chrome returned other evidence for a/dom than in the report for engine-v2");
+
+    // So does another page before the input, or not knowing what it was.
+    const tab = inputRow("input-tab", "focus", .equal);
+    const before = try f.sealed(&.{tab}, .{ .zig_product = "engine-v2" });
+    for ((try f.board(&.{ before, try f.sealed(&.{tab}, .{ .zig_product = "engine-v4" }) }, null)).rows) |r| try testing.expectEqual(.common, r.chrome_reference);
+    var conflicting = tab;
+    conflicting.chrome_control_sha256 = hash_b;
+    var silent = conflicting;
+    silent.status = .@"error";
+    silent.chrome_evidence_sha256 = null;
+    var unknown = inputRow("input-tab", "focus", .different);
+    unknown.chrome_control_sha256 = null;
+    for ([_]struct { paired.Row, []const u8 }{
+        .{ conflicting, "Chrome returned other evidence without input for input-tab/focus than in the report for engine-v2" },
+        .{ silent, "Chrome returned other evidence without input for input-tab/focus than in the report for engine-v2" },
+        .{ unknown, "input-tab/focus has no evidence from Chrome without input here or in the report for engine-v2" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        const v4_input = try f.sealed(&.{ case[0], row("a", "dom", .equal) }, .{ .zig_product = "engine-v4" });
+        try f.expectRefused(&.{ before, v4_input }, null, case[1]);
+    }
+    // Two gaps are no agreement either.
+    const gaps = [_][]const u8{ try f.sealed(&.{unknown}, .{ .zig_product = "engine-v2" }), try f.sealed(&.{unknown}, .{ .zig_product = "engine-v4" }) };
+    try f.expectRefused(&gaps, null, "input-tab/focus has no evidence from Chrome without input");
 }
 
 test "engines without common Chrome evidence are kept but marked" {
@@ -439,12 +738,13 @@ test "a Test262 report is recounted per target" {
     try board.writeText(&text.writer);
     const start = std.mem.indexOf(u8, text.written(), "Upstream").?;
     try testing.expectEqualStrings(
-        \\Upstream standard file: Test262 slice "all" (test/language and test/built-ins, without annexB, intl402 and staging), only paths starting with test/language/fixture/
+        \\Upstream standard file: PART of Test262 slice "all" (test/language and test/built-ins, without annexB, intl402 and staging)
+        \\  FILTERED to paths starting with test/language/fixture/: 4 of 47729 files, not a total of the slice
         \\  report REPORT, Test262 169bb1606b2f, engines at 111111111111, NOT the source commit above
         \\  results                         pass        fail unsupported     timeout       crash       total   files with every variant passing
-        \\  v4                                 3           1           1           0           1           6   1 of 4
-        \\  v2                                 2           3           1           0           0           6   1 of 4
-        \\  chrome                             5           0           0           1           0           6   3 of 4
+        \\  v4                                 3           1           1           0           1           6   1 of 4 selected
+        \\  v2                                 2           3           1           0           0           6   1 of 4 selected
+        \\  chrome                             5           0           0           1           0           6   3 of 4 selected
         \\
     , try f.edit(text.written()[start..std.mem.indexOf(u8, text.written(), "\nSame-engine").?], board.test262[0].file_sha256[0..12], "REPORT"));
 
@@ -455,6 +755,8 @@ test "a Test262 report is recounted per target" {
     try testing.expectEqualStrings("all", report.get("slice").?.string);
     try testing.expectEqual(1, report.get("targets").?.object.get("v4").?.object.get("results").?.object.get("crash").?.integer);
     try testing.expect(!report.contains("total"));
+    try testing.expect(!report.get("whole_slice").?.bool);
+    try testing.expectEqual(47729, report.get("files_in_whole_slice").?.integer);
 }
 
 test "Test262 reports whose claims do not follow from their lines are refused" {
@@ -506,7 +808,7 @@ test "Test262 reports whose claims do not follow from their lines are refused" {
         var scratch: std.heap.ArenaAllocator = .init(testing.allocator);
         defer scratch.deinit();
         const cut: scoreboard.File = .{ .name = "cut", .bytes = test262_file[0..len] };
-        try testing.expect(try scoreboard.build(scratch.allocator(), .{ .commit = commit, .test262 = &.{cut} }) == .refused);
+        try testing.expect(try scoreboard.build(scratch.allocator(), .{ .commit = commit, .synthetic = true, .test262 = &.{cut} }) == .refused);
     }
 }
 
@@ -533,6 +835,8 @@ test "a whole BigInt slice is accepted under its own name only" {
     try board.writeText(&text.writer);
     try testing.expect(std.mem.indexOf(u8, text.written(), "slice \"bigint\" (only files about BigInt, not the whole suite)\n") != null);
     try testing.expect(std.mem.indexOf(u8, text.written(), "NOT the source commit") == null);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "FILTERED") == null and std.mem.indexOf(u8, text.written(), "selected") == null);
+    try testing.expect(std.mem.indexOf(u8, try board.json(f.arena()), "\"whole_slice\": true") != null);
 
     try Fixture.refusedFor(try f.build262(&.{try f.sealed262(lines, .{ .slice = .all, .filter = "" })}), "the slice \"all\" is 47729 files");
     try Fixture.refusedFor(try f.build262(&.{try f.sealed262(lines[0 .. lines.len - 1], .{ .slice = .bigint, .filter = "" })}), "but this has 1507 and 2992");
@@ -567,18 +871,20 @@ test "Test262 runs of one source must agree and other sources stand alone" {
         try testing.expectEqual(3, source.results);
     }
     const other: []const u8 = &@as([40]u8, @splat('9'));
-    board = try Fixture.accepted(try f.build262(&.{ first, try f.sealed262(&changed, .{ .v4_tree = other, .engines_commit = other }), try f.sealed262(&changed, .{ .engines_modified = true }) }));
-    try testing.expectEqual(3, board.test262.len);
+    board = try Fixture.accepted(try f.build262(&.{ first, try f.sealed262(&changed, .{ .v4_tree = other, .engines_commit = other }), try f.sealed262(&changed, .{ .engines_modified = true, .engines_commit = other }), try f.sealed262(&changed, .{ .engines_modified = true }) }));
+    try testing.expectEqual(4, board.test262.len);
     var matching: usize = 0;
     for (board.test262) |source| {
         try testing.expectEqual(1, source.agreeing_runs);
         matching += @intFromBool(source.engines_match_source_commit);
     }
-    try testing.expectEqual(1, matching);
+    // One of the two that match is modified, and one of the two that do not.
+    try testing.expectEqual(2, matching);
     var text: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&text.writer);
     try testing.expectEqual(1, std.mem.count(u8, text.written(), ", MODIFIED\n"));
-    try testing.expectEqual(1, std.mem.count(u8, text.written(), ", NOT the source commit above\n"));
+    try testing.expectEqual(1, std.mem.count(u8, text.written(), ", MODIFIED, NOT the source commit above\n"));
+    try testing.expectEqual(2, std.mem.count(u8, text.written(), ", NOT the source commit above\n"));
 }
 
 test "a wpt-v2 gate must follow from its counters, findings and cases" {
@@ -590,13 +896,16 @@ test "a wpt-v2 gate must follow from its counters, findings and cases" {
         const reason = try std.fmt.allocPrint(f.arena(), "claims to pass with 1 {s}", .{name});
         try f.expectRefused(&.{}, try f.edit(wpt_file, from, to), reason);
     }
+    const gate = std.mem.indexOf(u8, wpt_file, ",\n  \"gate\"").?;
+    try f.expectRefused(&.{}, try std.mem.concat(f.arena(), u8, &.{ wpt_file[0..gate], "\n}\n" }), "has no gate");
+    try f.expectRefused(&.{}, try f.edit(wpt_file, wpt_file[gate + 12 .. wpt_file.len - 3], "null"), "has no gate");
     const missing = "{\"kind\":\"MISSING_CASE\",\"id\":\"css/gone\",\"detail\":\"omitted\"}";
     const listed = try f.edit(wpt_file, "\"findings\":[]", "\"findings\":[" ++ missing ++ "]");
     try f.expectRefused(&.{}, listed, "counts 0 missing_cases but lists 1");
     const counted = try f.edit(listed, "\"missing_cases\":0", "\"missing_cases\":1");
     try f.expectRefused(&.{}, counted, "claims to pass with 1 missing_cases");
     const failed = try f.board(&.{}, try f.edit(counted, "\"passed\":true", "\"passed\":false"));
-    try testing.expectEqual(false, failed.wpt.?.gate_passed.?);
+    try testing.expect(!failed.wpt.?.gate_passed);
     try f.expectRefused(&.{}, try f.edit(wpt_file, "\"passed\":true", "\"passed\":false"), "fails without a finding");
     try f.expectRefused(&.{}, try f.edit(wpt_file, "\"missing_cases\":0,", ""), "scorecard does not have the expected form");
 
@@ -628,7 +937,7 @@ test "paired reports whose claims do not follow from their rows are refused" {
         .{ "b47c4d39", "b47c4d38", "Chrome executable hash" },
         .{ "\"box_tolerance_px\": 0.015625", "\"box_tolerance_px\": 1", "box tolerance" },
         .{ "\"error\": 2", "\"error\": 1", "summary for \"all\"" },
-        .{ "\"paired\": 5", "\"paired\": 8", "summary for \"all\"" },
+        .{ "\"paired\": 6", "\"paired\": 8", "summary for \"all\"" },
         .{ "\"dom\": {\n      \"equal\": 2", "\"dom\": {\n      \"equal\": 3", "summary for \"dom\"" },
         .{ "\"dom\": {", "\"doom\": {", "leaves out \"dom\"" },
         .{ "\"detail\": \"zig failed: BadReply\"", "\"detail\": \"zig failed: BadReplies\"", "correctness_sha256 is" },
@@ -657,18 +966,52 @@ test "sealed paired reports with impossible rows are refused" {
     no_difference.zig_evidence_sha256 = hash_a;
     var bad_hash = row("b", "box", .different);
     bad_hash.zig_evidence_sha256 = "none";
+    var unmoved = inputRow("input-tab", "focus", .input_independent);
+    unmoved.status = .equal;
+    var half_unmoved = unmoved;
+    half_unmoved.chrome_control_sha256 = hash_c;
+    var moved = inputRow("input-tab", "focus", .equal);
+    moved.status = .input_independent;
+    var uncontrolled = row("b", "dom", .equal);
+    uncontrolled.status = .input_independent;
     var silent = row("b", "dom", .@"error");
     silent.zig_evidence_sha256 = null;
+    var deaf = row("c", "dom", .@"error");
+    deaf.chrome_evidence_sha256 = null;
+    var idle_lost = inputRow("input-tab", "focus", .equal);
+    idle_lost.status = .@"error";
+    idle_lost.zig_control_sha256 = null;
+    _ = try f.board(&.{try f.sealed(&.{ good, idle_lost, row("b", "style", .unsupported), row("b", "box", .@"error") }, .{})}, null);
+    var with_all = idle_lost;
+    with_all.zig_control_sha256 = hash_c;
+    var hidden = idle_lost;
+    hidden.zig_evidence_sha256 = hash_b;
+    var controlled = row("block-flow", "dom", .different);
+    controlled.zig_control_sha256 = hash_c;
     for ([_]struct { []const paired.Row, []const u8 }{
         .{ &.{ good, good }, "duplicate row a/dom" },
-        .{ &.{ good, one_sided }, "without evidence from Zig" },
+        .{ &.{ good, one_sided }, "without evidence from zig" },
+        .{ &.{ good, row("input-tab", "events", .equal) }, "input-tab/events is \"equal\" but does not show that input changed it" },
+        .{ &.{ good, row("input-tab", "dom", .equal) }, "input-tab/dom is \"equal\" but does not" },
+        .{ &.{ good, unmoved }, "input-tab/focus is \"equal\" but does not" },
+        .{ &.{ good, half_unmoved }, "input-tab/focus is \"equal\" but does not" },
+        .{ &.{ good, moved }, "\"input_independent\" but its hashes do not show that" },
+        .{ &.{ good, uncontrolled }, "\"input_independent\" but its hashes do not show that" },
         .{ &.{ good, unequal }, "evidence hashes say otherwise" },
         .{ &.{ good, no_difference }, "evidence hashes say otherwise" },
-        .{ &.{ good, bad_hash }, "Zig evidence is not a SHA-256" },
+        .{ &.{ good, bad_hash }, "zig evidence is not a SHA-256" },
         .{ &.{ good, row("b", "all", .equal) }, "may not be called" },
         .{ &.{ good, row("b\x1b[2J", "dom", .equal) }, "bad page name \"b?[2J\"" },
         .{ &.{ good, row("b", "dom equal", .equal) }, "bad slice name" },
         .{ &.{ good, row("b", &@as([201]u8, @splat('x')), .equal) }, "bad slice name" },
+        .{ &.{ silent, deaf }, "incomplete run: no page has evidence from both browsers" },
+        .{ &.{ good, row("b", "dom", .unsupported) }, "b/dom is \"unsupported\" although both sides gave evidence" },
+        .{ &.{ good, row("b", "box", .unsupported) }, "b/box is \"unsupported\" although both sides gave evidence" },
+        .{ &.{ good, row("b", "pixels", .@"error") }, "b/pixels is \"error\" although both sides gave evidence" },
+        .{ &.{ good, with_all }, "input-tab/focus is \"error\" although both sides gave evidence" },
+        .{ &.{ good, hidden }, "input-tab/focus is \"error\" although both sides gave evidence" },
+        .{ &.{ good, controlled }, "block-flow/dom has evidence without input, but the page never gets any" },
+        .{ &.{ good, inputRow("block-flow", "dom", .input_independent) }, "block-flow/dom has evidence without input" },
         .{ &.{silent}, "incomplete run: zig returned no evidence" },
         .{ &.{}, "incomplete run: chrome returned no evidence" },
     }) |case| {
@@ -762,7 +1105,7 @@ test "hostile bytes are refused, not trusted or crashed on" {
     for (0..paired_file.len - 2) |len| {
         var scratch: std.heap.ArenaAllocator = .init(testing.allocator);
         defer scratch.deinit();
-        const result = try scoreboard.build(scratch.allocator(), .{ .commit = commit, .paired = &.{.{ .name = "cut", .bytes = paired_file[0..len] }} });
+        const result = try scoreboard.build(scratch.allocator(), .{ .commit = commit, .synthetic = true, .paired = &.{.{ .name = "cut", .bytes = paired_file[0..len] }} });
         try testing.expect(result == .refused);
     }
     for (0..paired_file.len) |at| {
@@ -770,11 +1113,15 @@ test "hostile bytes are refused, not trusted or crashed on" {
         defer scratch.deinit();
         const bytes = try scratch.allocator().dupe(u8, paired_file);
         bytes[at] = if (bytes[at] == '9') '8' else '9';
-        switch (try scoreboard.build(scratch.allocator(), .{ .commit = commit, .paired = &.{.{ .name = "flip", .bytes = bytes }} })) {
+        switch (try scoreboard.build(scratch.allocator(), .{ .commit = commit, .synthetic = true, .paired = &.{.{ .name = "flip", .bytes = bytes }} })) {
             .refused => {},
             .board => |b| {
-                try testing.expectEqual(8, b.rows.len);
-                try testing.expectEqual(4, scoreboard.board.count(b.rows).get(.equal));
+                const human = b.of(.same_engine_human_agent).len;
+                // A comparison under a damaged name is listed as not read.
+                if (b.rows.len == 12) {
+                    try testing.expectEqual(1, b.paired[0].unread_members.len);
+                } else try testing.expectEqual(14, b.rows.len);
+                try testing.expectEqual(4 + 1 + human / 2, scoreboard.board.count(b.rows).get(.equal));
             },
         }
     }
@@ -796,6 +1143,7 @@ test "running out of memory at any point is reported as such" {
             defer arena.deinit();
             const result = try scoreboard.build(arena.allocator(), .{
                 .commit = commit,
+                .synthetic = true,
                 .paired = &.{.{ .name = "paired", .bytes = paired_file }},
                 .test262 = &.{.{ .name = "test262", .bytes = test262_file }},
                 .wpt = .{ .name = "wpt", .bytes = wpt_file },

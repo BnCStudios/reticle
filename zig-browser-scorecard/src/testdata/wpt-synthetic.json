@@ -1,5 +1,6 @@
 {
   "schema_version": 4,
+  "synthetic": true,
   "headline": {"authored_passed":2,"authored_total":3,"upstream_files_executed":0,"chromium_comparisons":0},
   "related_upstream_pins": {"wpt":"87fa1c988337be8a0629c8f78d7a89c8d29d8c32","test262":"169bb1606b2fa39589677883e833eb5ebf210cd9"},
   "scorecard_digest": "0x5792408de9833e30",

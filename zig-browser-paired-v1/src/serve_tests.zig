@@ -218,12 +218,18 @@ test "the engine performs every interaction and both actors reach the same page"
             try testing.expectEqualStrings(@tagName(slice), @tagName(seen.samples.get(slice).?.evidence));
         }
         try testing.expect(seen.samples.get(.events).?.evidence.events.len > 0);
+        const idle = try paired.interact.collectIdle(arena, testing.io, &s, item, .synchronous);
+        try testing.expectEqualStrings("", idle.samples.get(.events).?.evidence.events);
+        try testing.expectEqualStrings(try std.mem.concat(arena, u8, &.{ paired.interactions.origin, "/", item.id }), idle.samples.get(.url).?.evidence.url);
         // The previous visit's log and state must not carry over.
         const again = try paired.interact.collect(arena, testing.io, &s, item, .synchronous);
         for (item.slices()) |slice| {
             try testing.expectEqual(seen.samples.get(slice).?.evidence.sha256().?, again.samples.get(slice).?.evidence.sha256().?);
         }
     }
+
+    const insert = try paired.interact.collect(arena, testing.io, &s, paired.interactions.find("input-maxlength-insert").?, .synchronous);
+    try testing.expect(std.mem.indexOf(u8, insert.samples.get(.events).?.evidence.events, "insertText \"ab\u{1f600}\" value=\"\"\n") != null);
 
     const click = paired.interactions.find("input-button-click").?;
     const human = try paired.interact.collectAs(arena, testing.io, &s, click, .human);

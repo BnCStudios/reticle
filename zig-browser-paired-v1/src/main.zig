@@ -62,6 +62,14 @@ pub fn main(init: std.process.Init) !u8 {
             std.debug.print("refusing {s}: only Chrome for Testing {s} is accepted\n", .{ runner.chrome.product, paired.chrome.pinned_version });
             return 1;
         },
+        error.WrongChromeExecutable => {
+            std.debug.print("refusing {s}: its SHA-256 is {s}, not the {s} of Chrome for Testing {s}\n", .{
+                chrome, &runner.chrome.sha256.?, runner.chrome_sha256, paired.chrome.pinned_version,
+            });
+            return 1;
+        },
+        // `start` has said which file and why.
+        error.ChromeUnreadable => return 1,
         else => |e| return e,
     };
 }
@@ -81,6 +89,8 @@ fn removeTree(io: std.Io, path: []const u8) void {
 pub const Browser = struct {
     name: []const u8,
     exe: []const u8,
+    /// Of the file that was last opened to be started; only kept for Chrome.
+    sha256: ?[64]u8 = null,
     product: []const u8 = "",
     optimize: ?[]const u8 = null,
     flags: []const []const u8 = &.{},
@@ -118,6 +128,8 @@ pub const Runner = struct {
     scratch: []const u8,
     chrome: Browser,
     zig: Browser,
+    /// Only a file with this hash is started as Chrome.
+    chrome_sha256: []const u8 = paired.chrome.executable_sha256,
     /// Executable of the styled runtime, when it takes part.
     styled: ?[]const u8 = null,
     site: ?paired.site.Site = null,
@@ -134,7 +146,6 @@ pub const Runner = struct {
     pub fn compare(self: *Runner, altered: ?[]const u8) !paired.report.Report {
         const arena = self.arena;
         const load_before = try self.systemText("/proc/loadavg");
-        const chrome_sha = try self.hashFile(self.chrome.exe);
         const zig_sha = try self.hashFile(self.zig.exe);
 
         self.site = .{ .arena = arena, .documents = try paired.interactions.documents(arena) };
@@ -147,12 +158,18 @@ pub const Runner = struct {
             const chrome = try self.visit(&self.chrome, .{ .static = .{ .page = page, .html = page.html } });
             const zig = try self.visit(&self.zig, .{ .static = .{ .page = page, .html = zig_html } });
             try chrome_static.append(arena, chrome);
-            try record(arena, &records, page.id, &paired.judge.static_slices, chrome, zig);
+            try record(arena, &records, page.id, &paired.judge.static_slices, chrome, zig, null);
         }
-        for (&paired.interactions.all) |*item| {
+        // A pass of its own: right after a visit to the same page, Chrome could
+        // restore what the input did there.
+        var idle: [paired.interactions.all.len][2]paired.collect.Outcome = undefined;
+        for (&paired.interactions.all, &idle) |*item, *outcomes| {
+            outcomes.* = .{ try self.visit(&self.chrome, .{ .idle = item }), try self.visit(&self.zig, .{ .idle = item }) };
+        }
+        for (&paired.interactions.all, idle) |*item, outcomes| {
             const chrome = try self.visit(&self.chrome, .{ .interaction = item });
             const zig = try self.visit(&self.zig, .{ .interaction = item });
-            try record(arena, &records, item.id, item.slices(), chrome, zig);
+            try record(arena, &records, item.id, item.slices(), chrome, zig, outcomes);
         }
 
         // The other comparisons use the engine again. What happens to it there
@@ -161,13 +178,13 @@ pub const Runner = struct {
         const zig_side = self.zig;
 
         var comparisons: std.ArrayList(paired.report.Comparison) = .empty;
-        try comparisons.append(arena, try self.compareActors());
+        try comparisons.append(arena, try self.compareActors(&idle));
         if (self.styled) |exe| try comparisons.append(arena, try self.compareStyled(exe, chrome_static.items));
 
         const uts = std.posix.uname();
         const cpu = try self.cpuFacts();
         return .{
-            .chrome = .{ .product = chrome_side.product, .sha256 = chrome_sha, .flags = chrome_side.flags },
+            .chrome = .{ .product = chrome_side.product, .sha256 = chrome_side.sha256.?, .flags = chrome_side.flags },
             .zig = .{ .product = zig_side.product, .sha256 = zig_sha, .flags = zig_side.flags, .optimize = zig_side.optimize },
             .machine = .{
                 .host = std.mem.sliceTo(&uts.nodename, 0),
@@ -187,18 +204,26 @@ pub const Runner = struct {
         };
     }
 
-    fn record(
+    /// `idle` holds the visits without input, for a page that gets some.
+    pub fn record(
         arena: std.mem.Allocator,
         records: *std.ArrayList(paired.report.SliceRecord),
         page: []const u8,
         slices: []const paired.judge.Slice,
         chrome: paired.collect.Outcome,
         zig: paired.collect.Outcome,
+        idle: ?[2]paired.collect.Outcome,
     ) !void {
         for (slices) |slice| {
             const c = chrome.samples.get(slice).?;
             const z = zig.samples.get(slice).?;
-            const verdict = try paired.judge.judge(arena, c.evidence, z.evidence);
+            var verdict = try paired.judge.judge(arena, c.evidence, z.evidence);
+            var control: [2]?[64]u8 = .{ null, null };
+            if (idle) |outcomes| {
+                const without = evidenceOf(outcomes, slice);
+                verdict = try paired.judge.requireInput(arena, .{ "chrome", "zig" }, verdict, .{ c.evidence, z.evidence }, without);
+                for (&control, without) |*hash, evidence| hash.* = evidence.sha256();
+            }
             try records.append(arena, .{
                 .page = page,
                 .slice = slice,
@@ -206,26 +231,42 @@ pub const Runner = struct {
                 .detail = verdict.detail,
                 .chrome_evidence = c.evidence.sha256(),
                 .zig_evidence = z.evidence.sha256(),
+                .chrome_control = control[0],
+                .zig_control = control[1],
                 .chrome_ns = c.ns,
                 .zig_ns = z.ns,
             });
         }
     }
 
+    fn evidenceOf(outcomes: [2]paired.collect.Outcome, slice: paired.judge.Slice) [2]paired.judge.Evidence {
+        return .{ outcomes[0].samples.get(slice).?.evidence, outcomes[1].samples.get(slice).?.evidence };
+    }
+
     /// The same tasks in the v2 engine by CDP input and by its agent actions.
-    fn compareActors(self: *Runner) !paired.report.Comparison {
+    fn compareActors(self: *Runner, idle: []const [2]paired.collect.Outcome) !paired.report.Comparison {
         const arena = self.arena;
         const sides: paired.judge.Names = .{ "human", "agent" };
         var rows: std.ArrayList(paired.report.Comparison.Row) = .empty;
         var left_out: std.ArrayList(paired.report.Comparison.LeftOut) = .empty;
-        for (&paired.interactions.all) |*item| {
+        for (&paired.interactions.all, idle) |*item, outcomes| {
             if (item.agent == null) {
                 try left_out.append(arena, .{ .page = item.id, .reason = item.no_agent });
                 continue;
             }
             const human = try self.visit(&self.zig, .{ .actor = .{ .item = item, .actor = .human } });
             const agent = try self.visit(&self.zig, .{ .actor = .{ .item = item, .actor = .agent } });
-            for (item.slices()) |slice| try rows.append(arena, try row(arena, sides, item.id, slice, human.samples.get(slice).?.evidence, agent.samples.get(slice).?.evidence));
+            for (item.slices()) |slice| {
+                const seen = evidenceOf(.{ human, agent }, slice);
+                // Both sides are the v2 engine, so they share its visit without input.
+                const without = outcomes[1].samples.get(slice).?.evidence;
+                var compared = try row(arena, sides, item.id, slice, seen[0], seen[1]);
+                const verdict = try paired.judge.requireInput(arena, sides, .{ .status = compared.status, .detail = compared.detail }, seen, .{ without, without });
+                compared.status = verdict.status;
+                compared.detail = verdict.detail;
+                compared.control = @splat(without.sha256());
+                try rows.append(arena, compared);
+            }
         }
         return .{
             .member = "human_agent",
@@ -251,9 +292,8 @@ pub const Runner = struct {
         var problem: ?[]const u8 = null;
         if (self.hashFile(exe)) |sha256| {
             second = .{ .product = "zig-styled-browser", .sha256 = sha256, .flags = &.{} };
-        } else |err| switch (err) {
-            error.OutOfMemory => |e| return e,
-            else => problem = try std.fmt.allocPrint(arena, "the styled executable could not be read ({t}): {s}", .{ err, exe }),
+        } else |err| {
+            problem = try std.fmt.allocPrint(arena, "the styled executable could not be read ({t}): {s}", .{ err, exe });
         }
         var rows: std.ArrayList(paired.report.Comparison.Row) = .empty;
         for (&paired.pages.all, chrome) |*page, reference| {
@@ -308,8 +348,8 @@ pub const Runner = struct {
         for (0..every.len + 1) |i| {
             const slice: ?paired.judge.Slice = if (i < every.len) every[i] else null;
             const c: paired.report.Counts = .of(report.records, slice);
-            try w.print("{s}: equal={d} different={d} unsupported={d} error={d}\n", .{
-                if (slice) |s| @tagName(s) else "all", c.equal, c.different, c.unsupported, c.@"error",
+            try w.print("{s}: equal={d} different={d} input_independent={d} unsupported={d} error={d}\n", .{
+                if (slice) |s| @tagName(s) else "all", c.equal, c.different, c.input_independent, c.unsupported, c.@"error",
             });
         }
         for (report.comparisons) |comparison| {
@@ -317,8 +357,8 @@ pub const Runner = struct {
                 if (r.status == .different or r.status == .@"error") try w.print("{s}: {t} {s}/{t}: {s}\n", .{ comparison.member, r.status, r.page, r.slice, r.detail });
             }
             const c = comparison.counts();
-            try w.print("{s}: equal={d} different={d} unsupported={d} error={d} correctness_sha256={s}\n", .{
-                comparison.member, c.equal, c.different, c.unsupported, c.@"error", if (comparison.hash()) |*hash| hash else "none",
+            try w.print("{s}: equal={d} different={d} input_independent={d} unsupported={d} error={d} correctness_sha256={s}\n", .{
+                comparison.member, c.equal, c.different, c.input_independent, c.unsupported, c.@"error", if (comparison.hash()) |*hash| hash else "none",
             });
             if (comparison.failure()) |reason| try w.print("failed: {s}: {s}\n", .{ comparison.member, reason });
         }
@@ -331,12 +371,14 @@ pub const Runner = struct {
     const Task = union(enum) {
         static: struct { page: *const paired.pages.Page, html: []const u8 },
         interaction: *const paired.interactions.Interaction,
+        /// The page of an interaction without its input.
+        idle: *const paired.interactions.Interaction,
         actor: struct { item: *const paired.interactions.Interaction, actor: paired.interact.Actor },
 
         fn slices(self: Task) []const paired.judge.Slice {
             return switch (self) {
                 .static => &paired.judge.static_slices,
-                .interaction => |item| item.slices(),
+                .interaction, .idle => |item| item.slices(),
                 .actor => |a| a.item.slices(),
             };
         }
@@ -347,7 +389,7 @@ pub const Runner = struct {
             if (browser.problem) |problem| return paired.collect.unavailable(task.slices(), problem);
             const stderr_path = try std.fmt.allocPrint(self.arena, "{s}/{s}-{d}.stderr", .{ self.scratch, browser.name, browser.launches });
             self.start(browser, stderr_path) catch |err| switch (err) {
-                error.OutOfMemory, error.WrongChromeVersion => |e| return e,
+                error.OutOfMemory, error.WrongChromeVersion, error.WrongChromeExecutable, error.ChromeUnreadable => |e| return e,
                 else => {
                     browser.abandon();
                     // The launch error matters more than a problem reading its log.
@@ -367,9 +409,11 @@ pub const Runner = struct {
             };
         }
         const s = &browser.session.?;
+        const pace: paired.interact.Pace = if (browser == &self.chrome) .{ .asynchronous = .fromSeconds(10) } else .synchronous;
         const outcome = switch (task) {
             .static => |t| try paired.collect.collect(self.arena, self.io, s, t.page, t.html),
-            .interaction => |item| try paired.interact.collect(self.arena, self.io, s, item, if (browser == &self.chrome) .{ .asynchronous = .fromSeconds(10) } else .synchronous),
+            .interaction => |item| try paired.interact.collect(self.arena, self.io, s, item, pace),
+            .idle => |item| try paired.interact.collectIdle(self.arena, self.io, s, item, pace),
             .actor => |a| try paired.interact.collectAs(self.arena, self.io, s, a.item, a.actor),
         };
         if (outcome.lost) browser.abandon();
@@ -380,6 +424,21 @@ pub const Runner = struct {
         const arena = self.arena;
         browser.launches += 1;
         const is_chrome = browser == &self.chrome;
+        var exe = browser.exe;
+        var checked: ?launch.Executable = null;
+        defer if (checked) |file| file.close(self.io);
+        if (is_chrome) {
+            checked = launch.Executable.open(arena, self.io, browser.exe) catch |err| switch (err) {
+                error.OutOfMemory => |e| return e,
+                else => {
+                    std.debug.print("cannot read {s}: {t}\n", .{ browser.exe, err });
+                    return error.ChromeUnreadable;
+                },
+            };
+            browser.sha256 = checked.?.sha256;
+            if (!std.mem.eql(u8, &checked.?.sha256, self.chrome_sha256)) return error.WrongChromeExecutable;
+            exe = checked.?.path;
+        }
         var flags = browser.flags;
         if (is_chrome) {
             browser.flags = &paired.chrome.flags;
@@ -390,7 +449,7 @@ pub const Runner = struct {
 
         const stderr = try std.Io.Dir.cwd().createFile(self.io, stderr_path, .{});
         defer stderr.close(self.io);
-        browser.process = try launch.Process.start(arena, self.io, browser.exe, flags, stderr);
+        browser.process = try launch.Process.start(arena, self.io, exe, flags, stderr);
         browser.session = .init(arena, browser.process.?.link());
         const s = &browser.session.?;
 
@@ -463,15 +522,6 @@ pub const Runner = struct {
     fn hashFile(self: *Runner, path: []const u8) ![64]u8 {
         const file = try std.Io.Dir.cwd().openFile(self.io, path, .{});
         defer file.close(self.io);
-        var hasher: std.crypto.hash.sha2.Sha256 = .init(.{});
-        const buf = try self.arena.alloc(u8, 1 << 20);
-        while (true) {
-            const n = file.readStreaming(self.io, &.{buf}) catch |err| switch (err) {
-                error.EndOfStream => break,
-                else => |e| return e,
-            };
-            hasher.update(buf[0..n]);
-        }
-        return std.fmt.bytesToHex(hasher.finalResult(), .lower);
+        return launch.hashFile(self.io, file);
     }
 };

@@ -1,10 +1,11 @@
 {
   "format": "zig-browser-paired-v1",
+  "synthetic": true,
   "complete": true,
   "failure": null,
-  "correctness_sha256": "ffbc32b2c26eda1da7ec67cf40d7ff6ca5f716ac88eedd20b92113e0ecd62552",
-  "chrome_evidence_sha256": "0a88787e5dfa976fe6f0bb9c88d9cd842a04706056d83af5f742dc1390e3d9f6",
-  "zig_evidence_sha256": "2ae711e610f157706d30d751460b850cdcc7a735a1d38824f3b4e67942750b8f",
+  "correctness_sha256": "4f3a710860ac6d25c799be586a2e82bb480e49b1114ea96d41aa51ddfdf68a15",
+  "chrome_evidence_sha256": "f61e396fa50074d8b515d89a7bee6bc7addfeb23baaec7dade30d5166acbd64e",
+  "zig_evidence_sha256": "062d36547387879900f818cc8042c5ccd092983b665a57c754862fdec1938b90",
   "altered_zig_page": null,
   "chrome_problem": null,
   "zig_problem": null,
@@ -37,15 +38,17 @@
   "box_tolerance_px": 0.015625,
   "summary": {
     "all": {
-      "equal": 4,
+      "equal": 5,
       "different": 1,
+      "input_independent": 1,
       "unsupported": 1,
       "error": 2,
-      "paired": 5
+      "paired": 6
     },
     "dom": {
       "equal": 2,
       "different": 0,
+      "input_independent": 0,
       "unsupported": 0,
       "error": 0,
       "paired": 2
@@ -53,6 +56,7 @@
     "style": {
       "equal": 1,
       "different": 0,
+      "input_independent": 0,
       "unsupported": 1,
       "error": 0,
       "paired": 1
@@ -60,6 +64,7 @@
     "box": {
       "equal": 1,
       "different": 0,
+      "input_independent": 0,
       "unsupported": 0,
       "error": 1,
       "paired": 1
@@ -67,9 +72,42 @@
     "pixels": {
       "equal": 0,
       "different": 1,
+      "input_independent": 0,
       "unsupported": 0,
       "error": 1,
       "paired": 1
+    },
+    "events": {
+      "equal": 1,
+      "different": 0,
+      "input_independent": 0,
+      "unsupported": 0,
+      "error": 0,
+      "paired": 1
+    },
+    "focus": {
+      "equal": 0,
+      "different": 0,
+      "input_independent": 0,
+      "unsupported": 0,
+      "error": 0,
+      "paired": 0
+    },
+    "form": {
+      "equal": 0,
+      "different": 0,
+      "input_independent": 0,
+      "unsupported": 0,
+      "error": 0,
+      "paired": 0
+    },
+    "url": {
+      "equal": 0,
+      "different": 0,
+      "input_independent": 1,
+      "unsupported": 0,
+      "error": 0,
+      "paired": 0
     }
   },
   "slices": [
@@ -79,6 +117,8 @@
       "status": "equal",
       "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "zig_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": 5,
@@ -92,6 +132,8 @@
       "detail": "#a height: no value from zig",
       "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "zig_evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
@@ -104,6 +146,8 @@
       "status": "equal",
       "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "zig_evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
@@ -117,6 +161,8 @@
       "detail": "3 of 9 pixels \"x\"\n",
       "chrome_evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "zig_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
@@ -129,6 +175,8 @@
       "status": "equal",
       "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "zig_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
@@ -141,6 +189,8 @@
       "status": "equal",
       "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "zig_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
@@ -154,6 +204,8 @@
       "detail": "zig failed: BadReply",
       "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "zig_evidence_sha256": null,
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
@@ -167,11 +219,131 @@
       "detail": "zig failed: EndOfStream",
       "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "zig_evidence_sha256": null,
+      "chrome_control_sha256": null,
+      "zig_control_sha256": null,
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "input-button-click",
+      "slice": "events",
+      "status": "equal",
+      "chrome_evidence_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "zig_evidence_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "chrome_control_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "zig_control_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "input-button-click",
+      "slice": "url",
+      "status": "input_independent",
+      "detail": "both sides show the same without input",
+      "chrome_evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "zig_evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "chrome_control_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "zig_control_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "timing": {
         "diagnostic": true,
         "chrome_ns": null,
         "zig_ns": null
       }
     }
-  ]
+  ],
+  "human_agent": {
+    "compares": "made up",
+    "sides": [
+      "human",
+      "agent"
+    ],
+    "failure": null,
+    "correctness_sha256": "4ca6a697fa5e9b82836177c1dc357a60726ea0e1270213986d1df99aaa4943e5",
+    "summary": {
+      "equal": 1,
+      "different": 0,
+      "input_independent": 1,
+      "unsupported": 0,
+      "error": 0,
+      "paired": 1
+    },
+    "left_out": [
+      {
+        "page": "input-tab",
+        "reason": "made up"
+      }
+    ],
+    "rows": [
+      {
+        "page": "input-button-click",
+        "slice": "events",
+        "status": "equal",
+        "human_evidence_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "agent_evidence_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "human_control_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "agent_control_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      },
+      {
+        "page": "input-button-click",
+        "slice": "url",
+        "status": "input_independent",
+        "detail": "both sides show the same without input",
+        "human_evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "agent_evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "human_control_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "agent_control_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    ]
+  },
+  "chrome_styled": {
+    "compares": "made up",
+    "sides": [
+      "chrome",
+      "styled"
+    ],
+    "styled": {
+      "product": "SyntheticStyled/1",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
+      "flags": []
+    },
+    "failure": null,
+    "correctness_sha256": "6781de35bb8225798c61446d42c98c2bb26765cb9dedf87d4801d25009d5248f",
+    "summary": {
+      "equal": 0,
+      "different": 1,
+      "input_independent": 0,
+      "unsupported": 1,
+      "error": 0,
+      "paired": 1
+    },
+    "left_out": [],
+    "rows": [
+      {
+        "page": "block-flow",
+        "slice": "dom",
+        "status": "different",
+        "detail": "node 1",
+        "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "styled_evidence_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+        "chrome_control_sha256": null,
+        "styled_control_sha256": null
+      },
+      {
+        "page": "block-flow",
+        "slice": "style",
+        "status": "unsupported",
+        "detail": "styled unsupported: none",
+        "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "styled_evidence_sha256": null,
+        "chrome_control_sha256": null,
+        "styled_control_sha256": null
+      }
+    ]
+  }
 }

@@ -5,6 +5,13 @@ const main = @import("main.zig");
 
 const testing = std.testing;
 
+/// Lets a test start something other than Chrome in its place.
+fn sha256Of(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
+    const file: launch.Executable = try .open(arena, testing.io, path);
+    file.close(testing.io);
+    return arena.dupe(u8, &file.sha256);
+}
+
 test "browsers that cannot start are tried once and reported" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -17,6 +24,7 @@ test "browsers that cannot start are tried once and reported" {
         .io = testing.io,
         .scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path}),
         .chrome = .{ .name = "chrome", .exe = "/bin/false" },
+        .chrome_sha256 = try sha256Of(arena, "/bin/false"),
         .zig = .{ .name = "zig", .exe = "/bin/false" },
     };
     const report = try runner.compare(null);
@@ -50,6 +58,7 @@ test "an unreadable stderr does not hide the launch error" {
         .io = testing.io,
         .scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path}),
         .chrome = .{ .name = "chrome", .exe = "/bin/false" },
+        .chrome_sha256 = try sha256Of(arena, "/bin/false"),
         // Prints more than the runner is willing to read, then exits.
         .zig = .{ .name = "zig", .exe = "/bin/sh", .flags = &.{ "-c", "head -c 2000000 /dev/zero >&2" } },
     };
@@ -93,6 +102,25 @@ fn comparisonJson(arena: std.mem.Allocator, report: paired.report.Report, member
     return value.object.get(member).?.object;
 }
 
+test "a page that gets input is recorded with its visits without any" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var visits: [3]paired.collect.Outcome = undefined;
+    for (&visits, [_][]const u8{ "#go", "none", "#go" }) |*visit, focus| {
+        visit.* = .{ .samples = .{} };
+        visit.samples.put(.focus, .{ .evidence = .{ .focus = focus } });
+        visit.samples.put(.url, .{ .evidence = .{ .url = "u" } });
+    }
+    var records: std.ArrayList(paired.report.SliceRecord) = .empty;
+    try main.Runner.record(arena, &records, "p", &.{ .focus, .url }, visits[0], visits[2], .{ visits[1], visits[1] });
+    try main.Runner.record(arena, &records, "p", &.{.url}, visits[0], visits[2], null);
+    for (records.items, [_]paired.judge.Status{ .equal, .input_independent, .equal }) |r, status| try testing.expectEqual(status, r.status);
+    try testing.expect(!std.mem.eql(u8, &records.items[0].chrome_control.?, &records.items[0].chrome_evidence.?));
+    try testing.expectEqual(records.items[1].zig_evidence, records.items[1].zig_control);
+    try testing.expectEqual(null, records.items[2].chrome_control);
+}
+
 /// Passes messages to the engine until the first human visit begins, then
 /// disconnects. It refuses to start a second time.
 const leaves_before_human =
@@ -119,6 +147,7 @@ test "an engine lost during the agent tasks leaves the finished comparison alone
         .io = testing.io,
         .scratch = scratch,
         .chrome = .{ .name = "chrome", .exe = "/bin/false" },
+        .chrome_sha256 = try sha256Of(arena, "/bin/false"),
         .zig = .{ .name = "zig", .exe = "/bin/bash", .flags = &.{ "-c", leaves_before_human, "bash", @import("paths").engine, marker } },
     };
     var report = try reportOf(&runner);
@@ -175,6 +204,7 @@ fn expectStyledRows(arena: std.mem.Allocator, scratch: []const u8, name: []const
         .io = testing.io,
         .scratch = scratch,
         .chrome = .{ .name = "chrome", .exe = "/bin/false" },
+        .chrome_sha256 = try sha256Of(arena, "/bin/false"),
         .zig = .{ .name = "zig", .exe = "/bin/false" },
         .styled = try std.fmt.allocPrint(arena, "{s}/{s}", .{ scratch, name }),
     };
@@ -204,6 +234,7 @@ test "a styled executable that cannot be read is reported beside the finished co
             .io = testing.io,
             .scratch = scratch,
             .chrome = .{ .name = "chrome", .exe = "/bin/false" },
+            .chrome_sha256 = try sha256Of(arena, "/bin/false"),
             .zig = .{ .name = "zig", .exe = @import("paths").engine },
             .styled = exe,
         };
@@ -211,6 +242,13 @@ test "a styled executable that cannot be read is reported beside the finished co
         try testing.expect(report.records[0].zig_evidence != null);
         try testing.expectEqual(2, report.comparisons.len);
         try testing.expect(report.comparisons[0].hash() != null);
+        for (report.comparisons[0].rows) |row| {
+            if (!std.mem.eql(u8, row.page, "input-button-click")) continue;
+            if (row.slice == .url) try testing.expectEqual(.input_independent, row.status);
+            if (row.slice != .events) continue;
+            try testing.expectEqual(.equal, row.status);
+            for (row.evidence, row.control) |seen, idle| try testing.expect(!std.mem.eql(u8, &seen.?, &idle.?));
+        }
         const styled = report.comparisons[1];
         try testing.expectEqual(null, styled.hash());
         try testing.expectEqual(paired.report.Counts{ .@"error" = paired.pages.all.len * paired.judge.static_slices.len }, styled.counts());
@@ -218,4 +256,96 @@ test "a styled executable that cannot be read is reported beside the finished co
         try testing.expect(std.mem.startsWith(u8, why.string, "the styled executable could not be read"));
         try testing.expect(std.mem.endsWith(u8, why.string, exe));
     }
+}
+
+/// Reports the pinned version and leaves a mark next to itself.
+const imposter =
+    \\#!/bin/sh
+    \\: >"{s}"
+    \\printf '{{"id":1,"result":{{"product":"HeadlessChrome/158.0.8127.107"}}}}\0' >&4
+    \\
+;
+
+test "a program that only reports the pinned version is refused before it starts" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path});
+    const marker = try std.fmt.allocPrint(arena, "{s}/started", .{scratch});
+    const wrapper = try std.fmt.allocPrint(arena, "{s}/chrome", .{scratch});
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "chrome", .data = try std.fmt.allocPrint(arena, imposter, .{marker}), .flags = .{ .permissions = .executable_file } });
+
+    var runner: main.Runner = .{
+        .arena = arena,
+        .io = testing.io,
+        .scratch = scratch,
+        .chrome = .{ .name = "chrome", .exe = wrapper },
+        .zig = .{ .name = "zig", .exe = "/bin/false" },
+    };
+    if (runner.compare(null)) |_| return error.TestImposterAccepted else |err| try testing.expectEqualStrings("WrongChromeExecutable", @errorName(err));
+    try testing.expectError(error.FileNotFound, tmp.dir.access(testing.io, "started", .{}));
+
+    // Its hash is all that was wrong with it: the version is accepted.
+    runner.chrome_sha256 = try sha256Of(arena, wrapper);
+    runner.chrome.launches = 0;
+    _ = try runner.compare(null);
+    try tmp.dir.access(testing.io, "started", .{});
+    try testing.expectEqualStrings("HeadlessChrome/158.0.8127.107", runner.chrome.product);
+
+    runner.chrome = .{ .name = "chrome", .exe = "/nonexistent/chrome" };
+    try testing.expectError(error.ChromeUnreadable, runner.compare(null));
+}
+
+test "the file that starts is the one that was hashed, not what its path names by then" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    for ([_][]const u8{ "program", "other" }) |name| try tmp.dir.writeFile(testing.io, .{
+        .sub_path = name,
+        .data = try std.fmt.allocPrint(arena, "#!/bin/sh\nprintf {s} >&4\n", .{name}),
+        .flags = .{ .permissions = .executable_file },
+    });
+    const checked: launch.Executable = try .open(arena, testing.io, try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}/program", .{&tmp.sub_path}));
+    defer checked.close(testing.io);
+    try tmp.dir.rename("other", tmp.dir, "program", testing.io);
+
+    const stderr = try tmp.dir.createFile(testing.io, "stderr", .{});
+    defer stderr.close(testing.io);
+    const process: *launch.Process = try .start(arena, testing.io, checked.path, &.{}, stderr);
+    defer process.kill();
+    process.deadline = .fromNow(testing.io, .{ .raw = .fromSeconds(20), .clock = .awake });
+    var buf: [64]u8 = undefined;
+    const link = process.link();
+    const n = try link.recvFn(link.ctx, &buf);
+    try testing.expectEqualStrings("program", buf[0..n]);
+}
+
+test "a Chrome that cannot be read ends the program with one line and no report" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const paths = @import("paths");
+    const out = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}/report.json", .{&tmp.sub_path});
+    const argv = [_][]const u8{ paths.runner, "--chrome", "/nonexistent/chrome", "--zig", paths.engine, "--out", out };
+    const result = try std.process.run(arena, testing.io, .{ .argv = &argv });
+    try testing.expectEqualStrings("cannot read /nonexistent/chrome: FileNotFound\n", result.stderr);
+    try testing.expectEqual(1, result.term.exited);
+    var left = tmp.dir.iterate();
+    try testing.expectEqual(null, try left.next(testing.io));
+}
+
+test "hashing an executable keeps no buffer for it" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    for (0..8) |_| {
+        const checked: launch.Executable = try .open(arena_state.allocator(), testing.io, "/bin/sh");
+        checked.close(testing.io);
+    }
+    try testing.expect(arena_state.queryCapacity() < 64 << 10);
 }

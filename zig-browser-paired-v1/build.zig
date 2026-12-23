@@ -85,9 +85,10 @@ pub fn build(b: *std.Build) void {
     }
 
     const test_step = b.step("test", "Run zig-browser-paired-v1 tests");
-    // The run tests start the real engine behind a script.
+    // The run tests start the real engine behind a script, and the runner itself.
     const paths = b.addOptions();
     paths.addOptionPath("engine", child.getEmittedBin());
+    paths.addOptionPath("runner", runner.getEmittedBin());
     const suites = [_]struct { file: []const u8, imports: []const Import, linux_only: bool = false }{
         .{ .file = "src/tests.zig", .imports = &.{core} },
         .{ .file = "src/serve_tests.zig", .imports = &.{ core, engine } },

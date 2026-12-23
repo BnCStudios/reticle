@@ -11,10 +11,14 @@ pub const static_slices = [_]Slice{ .dom, .style, .box, .pixels };
 pub const Status = enum {
     equal,
     different,
+    /// Equal, but at least one side shows the same when it is sent no input, so
+    /// the row says nothing about input.
+    input_independent,
     unsupported,
     @"error",
 
-    /// Only slices where both browsers produced complete evidence are paired.
+    /// Only slices where both browsers produced complete evidence about what
+    /// the page is there to show are paired.
     pub fn isPaired(self: Status) bool {
         return self == .equal or self == .different;
     }
@@ -112,6 +116,24 @@ pub fn judgeNamed(arena: std.mem.Allocator, names: Names, a: Evidence, b: Eviden
         .pixels => |image| judgePixels(arena, names, image, b.pixels),
         .unsupported, .failed => unreachable,
     };
+}
+
+/// Takes an interaction row out of the equal ones unless the input changed what
+/// both sides show. `idle` is the same slice of the same page without input. A
+/// difference stays a difference.
+pub fn requireInput(arena: std.mem.Allocator, names: Names, verdict: Verdict, seen: [2]Evidence, idle: [2]Evidence) !Verdict {
+    if (verdict.status != .equal) return verdict;
+    if (idle[0] == .failed or idle[1] == .failed or idle[0] == .unsupported or idle[1] == .unsupported) {
+        const why = try oneSided(arena, .@"error", names, idle[0], idle[1]);
+        return .{ .status = .@"error", .detail = try std.fmt.allocPrint(arena, "without input: {s}", .{why.detail}) };
+    }
+    var unchanged: [2]bool = undefined;
+    for (&unchanged, seen, idle) |*same, with, without| same.* = std.mem.eql(u8, &with.sha256().?, &without.sha256().?);
+    if (!unchanged[0] and !unchanged[1]) return verdict;
+    return .{ .status = .input_independent, .detail = if (unchanged[0] and unchanged[1])
+        "both sides show the same without input"
+    else
+        try std.fmt.allocPrint(arena, "{s} shows the same without input", .{names[@intFromBool(unchanged[1])]}) };
 }
 
 fn oneSided(arena: std.mem.Allocator, status: Status, names: Names, a: Evidence, b: Evidence) !Verdict {
