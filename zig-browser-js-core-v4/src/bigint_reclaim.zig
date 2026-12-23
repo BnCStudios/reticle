@@ -54,8 +54,9 @@ const Mover = struct {
 /// `state` fields visited here, checked against the type by `unvisited`.
 pub const state_roots = [_][]const u8{ "items", "objects", "collection_entries", "iterator_helpers", "iterator_wrappers" };
 /// `arguments_view` borrows the caller's argument list, which was complete
-/// before the call and so always lies below the floor.
-pub const parser_roots = [_][]const u8{ "return_value", "thrown", "this_value", "member_this", "cells", "callables", "arguments_view" };
+/// before the call and so always lies below the floor. `state` is visited
+/// itself, by its own list.
+pub const parser_roots = [_][]const u8{ "state", "held_values", "return_value", "thrown", "this_value", "member_this", "cells", "callables", "arguments_view" };
 
 fn visitRoots(state: anytype, parser: anytype, returned: anytype, visitor: anytype) bigint.Error!void {
     for (state.items[0..state.len]) |*binding| {
@@ -90,14 +91,19 @@ fn visitRoots(state: anytype, parser: anytype, returned: anytype, visitor: anyty
     if (returned) |value| try visitor.visit(value);
 }
 
-fn holds(comptime Value: type, comptime T: type) bool {
+/// `behind` holds the types whose pointers led here, since those may point
+/// back.
+fn holds(comptime Value: type, comptime T: type, comptime behind: []const type) bool {
     if (T == Value) return true;
     return switch (@typeInfo(T)) {
-        .optional => |info| holds(Value, info.child),
-        .array => |info| holds(Value, info.child),
-        .pointer => |info| info.child == Value,
+        .optional => |info| holds(Value, info.child, behind),
+        .array => |info| holds(Value, info.child, behind),
+        .pointer => |info| {
+            for (behind) |Seen| if (Seen == info.child) return false;
+            return holds(Value, info.child, behind ++ .{info.child});
+        },
         inline .@"struct", .@"union" => |info| {
-            for (info.field_types) |Field| if (holds(Value, Field)) return true;
+            for (info.field_types) |Field| if (holds(Value, Field, behind)) return true;
             return false;
         },
         else => false,
@@ -114,7 +120,7 @@ pub fn unvisited(comptime Value: type, comptime T: type, comptime listed: []cons
         for (listed) |root| {
             if (name.len == root.len and @import("std").mem.eql(u8, name, root)) known = true;
         }
-        if (known != holds(Value, Field)) return name;
+        if (known != holds(Value, Field, &.{})) return name;
     }
     return "";
 }

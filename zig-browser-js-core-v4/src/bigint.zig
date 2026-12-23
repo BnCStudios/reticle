@@ -264,8 +264,94 @@ pub fn formatRadix(value: integer.Const, base: u8, buffer: []u8, fuel: *usize) E
     if (base == 10) return format(value, buffer, fuel);
     try debit(fuel, value.limbs.len * value.limbs.len + 1);
     if (buffer.len < value.sizeInBaseUpperBound(base)) return error.StringLimit;
+    // The standard library starts a digit at every limb, but the three and five
+    // bits of these digits do not divide a limb.
+    if ((base == 8 or base == 32) and !value.eqlZero()) return formatBits(value, base, buffer);
     var work: [integer.calcToStringLimbsBufferLen(value_limbs, 36)]Limb = undefined;
     return buffer[0..value.toString(buffer, base, .lower, &work)];
+}
+
+fn formatBits(value: integer.Const, base: u8, buffer: []u8) []const u8 {
+    const width = std.math.log2_int(u8, base);
+    const digits = (value.bitCountAbs() + width - 1) / width;
+    const sign = @intFromBool(!value.positive);
+    if (!value.positive) buffer[0] = '-';
+    for (0..digits) |position| {
+        var digit: u8 = 0;
+        for (0..width) |bit| {
+            const at = position * width + bit;
+            if (at / limb_bits == value.limbs.len) break;
+            const word = value.limbs[at / limb_bits] >> @intCast(at % limb_bits);
+            digit |= @as(u8, @intCast(word & 1)) << @intCast(bit);
+        }
+        buffer[sign + digits - 1 - position] = std.fmt.digitToChar(digit, .lower);
+    }
+    return buffer[0 .. sign + digits];
+}
+
+test "every radix formats the digits of values longer than a limb" {
+    // Computed with Python's integers.
+    const known = [_]struct { hex: []const u8, negative: bool, base: u8, text: []const u8 }{
+        .{ .hex = "10000000000000000", .negative = false, .base = 8, .text = "2000000000000000000000" },
+        .{ .hex = "10000000000000000", .negative = false, .base = 32, .text = "g000000000000" },
+        .{ .hex = "10000000000000000", .negative = false, .base = 3, .text = "11112220022122120101211020120210210211221" },
+        .{ .hex = "10000000000000000", .negative = false, .base = 36, .text = "3w5e11264sgsg" },
+        .{ .hex = "10000000000053977", .negative = true, .base = 8, .text = "-2000000000000001234567" },
+        .{ .hex = "10000000000053977", .negative = true, .base = 32, .text = "-g00000000aebn" },
+        .{ .hex = "10000000000053977", .negative = true, .base = 3, .text = "-11112220022122120101211020121110012112002" },
+        .{ .hex = "10000000000053977", .negative = true, .base = 36, .text = "-3w5e11264zszb" },
+        .{ .hex = "1fd5863c3eb0469ec21a937a76f3432ffd73d97e447606b683ecf6f6e4a7ae225bfaff1eaaf8b0a1", .negative = false, .base = 8, .text = "3765303074175301064754103244675166746414577727173137442166015332037317336671123656104557727761725276130241" },
+        .{ .hex = "1fd5863c3eb0469ec21a937a76f3432ffd73d97e447606b683ecf6f6e4a7ae225bfaff1eaaf8b0a1", .negative = false, .base = 32, .text = "3vaocf1um139tggqidt7dsq35vun7mbu8hr0ddk3tjrfdp57loh5nunv3qlfhc51" },
+        .{ .hex = "1fd5863c3eb0469ec21a937a76f3432ffd73d97e447606b683ecf6f6e4a7ae225bfaff1eaaf8b0a1", .negative = false, .base = 3, .text = "100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000" },
+        .{ .hex = "1fd5863c3eb0469ec21a937a76f3432ffd73d97e447606b683ecf6f6e4a7ae225bfaff1eaaf8b0a1", .negative = false, .base = 36, .text = "3375wqjpxmrpeavhcpvslqcw6be4sb45nfy61n60v7llcxnro9dixzvozb0529" },
+        .{ .hex = "ffffffffffffffff", .negative = true, .base = 8, .text = "-1777777777777777777777" },
+        .{ .hex = "ffffffffffffffff", .negative = true, .base = 32, .text = "-fvvvvvvvvvvvv" },
+    };
+    var text: [max_bits + 2]u8 = undefined;
+    for (known) |item| {
+        var store: Store = .{};
+        var fuel: usize = 1 << 16;
+        const ref = try parse(&store, 16, item.hex, item.negative, &fuel);
+        try std.testing.expectEqualStrings(item.text, try formatRadix(try store.get(ref), item.base, &text, &fuel));
+    }
+
+    // Against digits carried one bit at a time, which knows nothing of limbs.
+    var rng = std.Random.DefaultPrng.init(0x7ad1c5);
+    const random = rng.random();
+    for (0..60) |round| {
+        var bytes: [max_bits / 8]u8 = undefined;
+        random.bytes(&bytes);
+        const count = if (round < 40) 1 + round else random.intRangeAtMost(usize, 1, bytes.len);
+        if (round % 3 == 0) @memset(bytes[0 .. count - 1], 0);
+        const negative = round % 2 == 1;
+        var hex: [bytes.len * 2]u8 = undefined;
+        for (0..count) |i| _ = try std.fmt.bufPrint(hex[i * 2 ..][0..2], "{x:0>2}", .{bytes[count - 1 - i]});
+        var store: Store = .{};
+        var fuel: usize = 1 << 20;
+        const value = try store.get(try parse(&store, 16, hex[0 .. count * 2], negative, &fuel));
+        for (2..37) |base| {
+            var digits: [max_bits]u8 = @splat(0);
+            var length: usize = 1;
+            for (0..count * 8) |bit| {
+                const at = count * 8 - 1 - bit;
+                var carry: usize = (bytes[at / 8] >> @intCast(at % 8)) & 1;
+                for (digits[0..length]) |*digit| {
+                    const sum = @as(usize, digit.*) * 2 + carry;
+                    digit.* = @intCast(sum % base);
+                    carry = sum / base;
+                }
+                if (carry != 0) {
+                    digits[length] = @intCast(carry);
+                    length += 1;
+                }
+            }
+            var wanted: [max_bits + 1]u8 = undefined;
+            wanted[0] = '-';
+            for (0..length) |i| wanted[1 + i] = std.fmt.digitToChar(digits[length - 1 - i], .lower);
+            const signed = negative and !value.eqlZero();
+            try std.testing.expectEqualStrings(wanted[@intFromBool(!signed) .. length + 1], try formatRadix(value, @intCast(base), &text, &fuel));
+        }
+    }
 }
 
 pub fn compareNumber(value: integer.Const, number: f64) ?std.math.Order {

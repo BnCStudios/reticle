@@ -7,6 +7,7 @@ const meta = test262.meta;
 const plan = test262.plan;
 const wire = test262.wire;
 const judge = test262.judge;
+const syntax = test262.syntax;
 const report = test262.report;
 const cdp = test262.cdp;
 
@@ -229,7 +230,7 @@ test "a file's own directive prologue is recognized" {
 }
 
 fn judged(arena: std.mem.Allocator, m: meta.Meta, response: wire.Response) !judge.Outcome {
-    const v = try judge.judge(arena, &m, .{ .response = response });
+    const v = try judge.judge(arena, &m, null, .{ .response = response });
     try expect((v.outcome == .pass) == (v.reason.len == 0));
     return v.outcome;
 }
@@ -249,9 +250,9 @@ test "judging: ordinary files" {
     // An engine that cannot parse a valid file fails it.
     try expectEqual(.fail, try judged(a, m, threw(.parse, "SyntaxError")));
     try expectEqual(.fail, try judged(a, m, .{ .result = .{ .refused = .{ .stage = .parse, .reason = "UnsupportedSyntax" } } }));
-    try expectEqual(.timeout, (try judge.judge(a, &m, .{ .timeout = "t" })).outcome);
-    try expectEqual(.crash, (try judge.judge(a, &m, .{ .crash = "c" })).outcome);
-    try expectEqual(.unsupported, (try judge.judge(a, &m, .{ .unsupported = "u" })).outcome);
+    try expectEqual(.timeout, (try judge.judge(a, &m, null, .{ .timeout = "t" })).outcome);
+    try expectEqual(.crash, (try judge.judge(a, &m, null, .{ .crash = "c" })).outcome);
+    try expectEqual(.unsupported, (try judge.judge(a, &m, null, .{ .unsupported = "u" })).outcome);
 }
 
 test "judging: negative files need the right phase and the right type" {
@@ -271,6 +272,238 @@ test "judging: negative files need the right phase and the right type" {
     try expectEqual(.pass, try judged(a, m, threw(.runtime, "Test262Error")));
     try expectEqual(.fail, try judged(a, m, threw(.runtime, "TypeError")));
     try expectEqual(.unsupported, try judged(a, m, threw(.runtime, null)));
+}
+
+test "judging: a SyntaxError proves nothing about syntax that the target lacks" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const a = arena.alloc();
+    const absent = &syntax.families[syntax.index("generator functions")];
+    var m = withFlags(&.{});
+    m.negative = .{ .phase = .parse, .type = "SyntaxError" };
+    const verdict = try judge.judge(a, &m, absent, .{ .response = threw(.parse, "SyntaxError") });
+    try expectEqual(.unsupported, verdict.outcome);
+    try expectEqualStrings("the engine rejects valid programs with generator functions too", verdict.reason);
+    // What was wrong without the syntax is wrong with it.
+    for ([_]wire.Response{
+        .{ .result = .completed },
+        threw(.runtime, "SyntaxError"),
+        threw(.parse, "ReferenceError"),
+        .{ .result = .{ .refused = .{ .stage = .parse, .reason = "UnsupportedSyntax" } } },
+    }) |response| {
+        try expectEqual(.fail, (try judge.judge(a, &m, absent, .{ .response = response })).outcome);
+    }
+    m.negative = null;
+    try expectEqual(.fail, (try judge.judge(a, &m, absent, .{ .response = threw(.parse, "SyntaxError") })).outcome);
+    m.negative = .{ .phase = .runtime, .type = "SyntaxError" };
+    try expectEqual(.pass, (try judge.judge(a, &m, absent, .{ .response = threw(.runtime, "SyntaxError") })).outcome);
+}
+
+test "syntax: a probe counts as parsed only when the target accepted it" {
+    const refused: wire.Refused = .{ .stage = .runtime, .reason = "UnsupportedSyntax" };
+    try expect(syntax.parsed(.{ .response = .{ .result = .completed } }));
+    try expect(syntax.parsed(.{ .response = threw(.runtime, "TypeError") }));
+    try expect(syntax.parsed(.{ .response = threw(.resolution, "SyntaxError") }));
+    try expect(!syntax.parsed(.{ .response = threw(.parse, "SyntaxError") }));
+    try expect(!syntax.parsed(.{ .response = .{ .result = .{ .refused = refused } } }));
+    try expect(!syntax.parsed(.{ .crash = "c" }));
+    try expect(!syntax.parsed(.{ .timeout = "t" }));
+    try expect(!syntax.parsed(.{ .unsupported = "u" }));
+}
+
+fn usedNames(arena: std.mem.Allocator, source: []const u8, features: []const []const u8) ![]const u8 {
+    return std.mem.join(arena, "|", try syntax.names(arena, try syntax.used(arena, source, features)));
+}
+
+test "syntax: every probe uses the family that it stands for" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    for (syntax.families, 0..) |family, i| {
+        var set: syntax.Set = .empty;
+        for (family.probes) |text| set.setUnion(try syntax.used(arena.alloc(), text, &.{}));
+        expect(set.isSet(i)) catch |err| {
+            std.debug.print("not found in its own probes: {s}\n", .{family.name});
+            return err;
+        };
+        for (family.features) |feature| try expect((try syntax.used(arena.alloc(), "", &.{feature})).isSet(i));
+    }
+}
+
+test "syntax: the families of invalid programs" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const cases = [_][2][]const u8{
+        .{ "$DONOTEVALUATE();\n/* class */ // yield*\n", "" },
+        .{ "$DONOTEVALUATE(); function* g() { yield\n* 1 }", "functions|generator functions|multiplication" },
+        .{ "({ *m(a = super()) {} });", "generator methods|default parameters|super calls|multiplication|assignment" },
+        .{ "class C { async *#m() {} }", "async generator methods|classes|private names|private methods|multiplication" },
+        .{ "async () => { for await (x of y) }", "arrow functions|async arrow functions|for statements|for-of statements|for-await statements" },
+        .{ "var {a, ...b,} = c", "shorthand properties|object spread and rest|binding patterns|assignment" },
+        .{ "f(...a) = 1", "spread arguments|assignment" },
+        .{ "`${ {a: 1n} }` `b", "template literals|tagged templates|BigInt literals" },
+        .{ "a / b / c; /(?<n>a)/w", "division|regular expressions|regular expression group names" },
+        .{ "if (0) label: function f() {}", "functions|if statements|labels|labelled functions" },
+        .{ "({ get a(b) {} })", "accessors" },
+        .{ "import.meta = import('x', 1)", "import()|import() options|import.meta|assignment" },
+        .{ "try {} catch ([a, a]) {}", "try statements|catch patterns" },
+        .{ "label: while (0) { break label", "while statements|break statements|labels" },
+    };
+    var wrong: usize = 0;
+    for (cases) |case| {
+        const found = try usedNames(arena.alloc(), case[0], &.{});
+        if (std.mem.eql(u8, case[1], found)) continue;
+        std.debug.print("source: {s}\n  expected {s}\n  found    {s}\n", .{ case[0], case[1], found });
+        wrong += 1;
+    }
+    try expectEqual(0, wrong);
+}
+
+fn expectFamily(arena: std.mem.Allocator, comptime family: []const u8, wanted: bool, sources: []const []const u8) !void {
+    var wrong: usize = 0;
+    for (sources) |source| {
+        if ((try syntax.used(arena, source, &.{})).isSet(syntax.index(family)) == wanted) continue;
+        std.debug.print("{s} {s} in: {s}\n", .{ family, if (wanted) "not found" else "wrongly found", source });
+        wrong += 1;
+    }
+    try expectEqual(0, wrong);
+}
+
+test "syntax: a keyword that names a property is only a name" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const a = arena.alloc();
+    const module = "import and export declarations";
+    try expectFamily(a, module, false, &.{
+        "obj.export; let x; let x;",
+        "obj?.export; obj.import; obj\n.\nexport",
+        "({export: 1, import: 2, 'a': 3, export: 4})",
+        "({export() {}, *export() {}, get export() {}, set export(v) {}, async export() {}, async *export() {}})",
+        "({import() {}, get() {}, set() {}, static() {}, async() {}, export: 1})",
+        "class C { export() {} static export() {} get export() {} static async *import() {} }",
+        "class C { export = 1; import; static export\n export\n import = 2 }",
+        "class C { a = 1\n export() {} }",
+        "class C { static {} export() {} }",
+        "class C { static() {} get() {} set() {} async() {} export() {} }",
+        "var {export: a, b: {import: c}} = d",
+        "class C { #export; #import() { this.#export } }",
+        "x = y ? {export: 1} : {import: 2}",
+        "x = {a: class { export() {} }, import: 1}",
+        "export1; $import; _export",
+    });
+    try expectFamily(a, module, true, &.{
+        "export var a",             "var a; export {a}",                       "import 'a'",             "import a from 'a'",      "{ export default 1 }", "if (0) { import a from 'a' }",
+        "({m() { export var a }})", "class C { m() { import 'a' } }",          "class C { a = export }", "({a: import a})",        "({export})",           "x\nexport var a",
+        "a: { export var a }",      "switch (0) { case 0: { export var a } }", "({a: 1}); export var a", "while 1 { export (a) }",
+    });
+    try expectFamily(a, "import()", false, &.{ "a.import(1)", "a?.import(1)", "({import(a) {}})", "class C { import(a) {} }" });
+    try expectFamily(a, "import()", true, &.{ "import(1)", "({a: import(1)})", "class C { a = import(1) }", "x = [import(1)]" });
+    try expectFamily(a, "import.meta", false, &.{"a.import.meta"});
+    try expectFamily(a, "new.target", false, &.{ "a.new.target", "new a.target" });
+    try expectFamily(a, "new.target", true, &.{"function f() { new.target }"});
+    try expectFamily(a, "async methods", false, &.{ "({async() {}})", "({async: 1})", "class C { async; static async() {} }", "a.async(b)" });
+    try expectFamily(a, "async methods", true, &.{ "({async get() {}})", "class C { static async static() {} }", "class C { a = 1\n async 'b'() {} }" });
+    try expectFamily(a, "async arrow functions", false, &.{ "async(a)", "a.async(b)" });
+    try expectFamily(a, "async arrow functions", true, &.{ "async(a) => 1", "async a => 1", "async([a], {b}) => {}" });
+    try expectFamily(a, "accessors", false, &.{ "({get() {}, set() {}})", "({get: 1, set})", "class C { get; set = 1; static get() {} }", "a.get(b)" });
+    try expectFamily(a, "accessors", true, &.{ "({get get() {}})", "({a, set set(v) {}})", "class C { static get static() {} }", "class C { get #a() {} }" });
+    try expectFamily(a, "class static blocks", false, &.{ "class C { static() {} }", "class C { static = {} }" });
+    try expectFamily(a, "super calls", false, &.{ "a.super()", "({super() {}})" });
+    try expectFamily(a, "classes", false, &.{ "a.class", "({class: 1})", "({class() {}})", "a?.class {}" });
+    try expectFamily(a, "generator functions", false, &.{ "a.function *b", "({function: 1})" });
+    try expectFamily(a, "for-of statements", false, &.{"a.for(b of c)"});
+    try expectFamily(a, "functions", true, &.{ "({async function f() {}})", "class C { async function f() {} }", "class C { function f() {} }" });
+    try expectFamily(a, "labels", false, &.{"import 'a' with {type: 'json', b: ''}"});
+    try expectFamily(a, "default parameters", true, &.{"({if(a = 1) {}})"});
+}
+
+test "syntax: where a slash starts a regular expression" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const a = arena.alloc();
+    try expectFamily(a, "regular expressions", true, &.{
+        "if (true) /(/;",
+        "while (a) /b/;",
+        "for (;;) /b/;",
+        "for (a of /b/) /c/;",
+        "for await (a of b) /c/;",
+        "with (a) /b/;",
+        "if (f(a)) /b/",
+        "do; while (a) /b/",
+        "else /b/",
+        "{} /b/",
+        "if (a) {} /b/",
+        "function f() {} /b/",
+        "async function f() {} /b/",
+        "class C {} /b/",
+        "class C extends B {} /b/",
+        "switch (a) {} /b/",
+        "a: {} /b/",
+        "switch (a) { case b ? c : d: {} /b/ }",
+        "try {} catch (e) {} /b/",
+        "a = b\n++/c/.d",
+        "`${/b/}`",
+        "x => /b/",
+        "[/b/, /c/]",
+        "a ? /b/ : /c/",
+        "({a: /b/})",
+        "class C { a = /b/ }",
+        "class C { static {} } /b/",
+        "a = () => {}\n/b/",
+        "a = async b => { c }\n/b/",
+        "a = b => () => {}\n/b/",
+        "a.const\n{} /b/",
+    });
+    try expectFamily(a, "regular expressions", false, &.{
+        "f(a) /b/ c",
+        "(a) /b/ c",
+        "a.if(b) /c/ d",
+        "a?.while(b) /c/ d",
+        "class C { #if; m() { this.#if(a) /b/ c } }",
+        "a.return /b/ c",
+        "a[0] /b/ c",
+        "a++ /b/ c",
+        "x = {} /b/ c",
+        "x = {a: {}} /b/ c",
+        "x = y ? {} /b/ c : d",
+        "({} /b/ c)",
+        "x = function () {} /b/ c",
+        "x = function* f() {} /b/ c",
+        "x = async function () {} /b/ c",
+        "(class {} /b/ c)",
+        "x = class A extends B {} /b/ c",
+        "x = class A extends b.extends {} /b/ c",
+        "x = () => function () {}\n/b/ c",
+        "x = () => ({})\n/b/ c",
+        "`a` /b/ c",
+        "`${{}}` /b/ c",
+        "this /b/ c",
+        "of /b/ c",
+    });
+    // What stands behind the slash is read as code.
+    try expectFamily(a, "import()", true, &.{ "x = {} / import('/')", "f(a) / import('/')" });
+    try expectFamily(a, "import()", false, &.{ "if (a) /import('b')/", "{} /import('b')/" });
+}
+
+test "judging: a file is as unsupported as the syntax it uses" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const a = arena.alloc();
+    var m = withFlags(&.{});
+    m.negative = .{ .phase = .parse, .type = "SyntaxError" };
+    var absent: syntax.Set = .empty;
+    absent.set(syntax.index("import and export declarations"));
+    absent.set(syntax.index("regular expressions"));
+    for ([_]struct { []const u8, judge.Outcome }{
+        .{ "obj.export; let x; let x;", .pass },
+        .{ "f() /(/;", .pass },
+        .{ "class C extends obj.extends { export() {} } let x; let x;", .pass },
+        .{ "export var x; let x;", .unsupported },
+        .{ "if (true) /(/;", .unsupported },
+        .{ "const f = () => {}\n/(/;", .unsupported },
+    }) |case| {
+        const family = syntax.firstCommon(absent, try syntax.used(a, case[0], &.{}));
+        try expectEqual(case[1], (try judge.judge(a, &m, family, .{ .response = threw(.parse, "SyntaxError") })).outcome);
+    }
 }
 
 test "judging: async files pass only on the completion message" {

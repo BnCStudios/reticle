@@ -17,6 +17,7 @@ const date_iso = @import("date_iso.zig");
 const array_like_index = @import("array_like_index.zig");
 const byte_store = @import("byte_store.zig");
 const bigint_core = @import("bigint.zig");
+const native_stack = @import("native_stack.zig");
 const bigint_intrinsic = @import("bigint_intrinsic.zig");
 const bigint_reclaim = @import("bigint_reclaim.zig");
 const wrapper_intrinsics = @import("wrapper_intrinsics.zig");
@@ -545,6 +546,13 @@ pub const State = struct {
     /// Results do not depend on the policy unless storage runs out; tests
     /// force either extreme to show that.
     pub fn runReclaiming(self: *State, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, policy: bigint_reclaim.Policy) Error!Value {
+        phase.* = null;
+        // Checked in a small frame, before the one that holds a second state.
+        if (!native_stack.hasRoom()) return error.DepthLimit;
+        return self.runTransaction(source, host, steps, phase, policy);
+    }
+
+    noinline fn runTransaction(self: *State, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, policy: bigint_reclaim.Policy) Error!Value {
         var scratch = self.*;
         var declarations: Declarations = .{};
         var execute: Parser = undefined;
@@ -559,7 +567,7 @@ pub const State = struct {
         return result;
     }
 
-    fn executeScript(scratch: *State, declarations: *Declarations, execute: *Parser, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, bindings: ?OwnedBindings, policy: bigint_reclaim.Policy) Error!Value {
+    noinline fn executeScript(scratch: *State, declarations: *Declarations, execute: *Parser, source: []const u8, host: ?Host, steps: usize, phase: *?FailurePhase, bindings: ?OwnedBindings, policy: bigint_reclaim.Policy) Error!Value {
         phase.* = null;
         if (steps > default_steps) return error.WorkLimit;
         if (source.len > max_source) return error.SourceLimit;
@@ -573,13 +581,14 @@ pub const State = struct {
         const regexp_syntax = if (host) |h| !parser_dom_syntax and h.test262_errors and
             h.inspect_js_code_units and h.fixture_heap_verdict != null and
             h.call_with_view != null and h.call == null else true;
-        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = null, .declarations = declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax };
+        const stack_floor = native_stack.floor();
+        var validate = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = null, .declarations = declarations, .validating = true, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax, .stack_floor = stack_floor };
         try validate.start();
         _ = try validate.program(false);
         try declarations.validateVarScopes();
         try declarations.validateFunctionBindings(scratch);
         phase.* = .setup;
-        execute.* = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = host, .declarations = declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax };
+        execute.* = Parser{ .tokens = .{ .source = source, .strict = strict }, .state = scratch, .host = host, .declarations = declarations, .budget = steps, .parser_dom_syntax = parser_dom_syntax, .regexp_syntax = regexp_syntax, .stack_floor = stack_floor };
         execute.owned_dom_bindings = bindings;
         execute.bigint_policy = policy;
         execute.bigint_clean = scratch.bigints.len;
@@ -621,6 +630,7 @@ const OwnedEngine = struct {
         // The retained event realm must never acquire that capability, even
         // if an embedder accidentally supplies it.
         if (dom.read_form != null) return error.HostRejected;
+        if (!native_stack.hasRoom()) return error.DepthLimit;
         var phase: ?FailurePhase = null;
         _ = try State.executeScript(&self.state, &self.declarations, &self.parser, source, .{ .ctx = dom.ctx, .parser_dom = dom }, default_steps, &phase, .{ .properties = properties, .listeners = listeners }, .pressure);
         var unused: Value = .undefined;
@@ -648,6 +658,7 @@ const OwnedEngine = struct {
 
     pub fn invoke(self: *OwnedEngine, ref: CallableRef, target: owned_dom.Target, phase: owned_event.Phase) Error!void {
         self.parser.budget = default_steps;
+        self.parser.stack_floor = native_stack.floor();
         const receiver = try self.parser.domObject(switch (target) {
             .element => |id| .{ .element = id },
             .document => .document,
@@ -1391,6 +1402,7 @@ const Parser = struct {
     // Store length after this activation's last reclaim, or at its start.
     bigint_clean: u32 = 0,
     held_values: ?*HeldValue = null,
+    stack_floor: usize = 0,
 
     /// A value that only a suspended statement's native frame refers to while
     /// further statements run in the same activation.
@@ -1607,7 +1619,13 @@ const Parser = struct {
         if (self.tok.kind != k) return error.InvalidSyntax;
         return self.advance();
     }
+    /// Every native recursion passes here, directly or in what it calls.
+    fn checkStack(self: *const Parser) Error!void {
+        if (@frameAddress() < self.stack_floor) return error.DepthLimit;
+    }
+
     fn enter(self: *Parser) Error!void {
+        try self.checkStack();
         if (self.depth == max_depth) return error.DepthLimit;
         self.depth += 1;
     }
@@ -3264,6 +3282,7 @@ const Parser = struct {
     }
 
     fn requireConstructor(self: *Parser, callable: CallableRef) Error!void {
+        try self.checkStack();
         if (callable.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null)
             return self.raiseNativeException(.TypeError);
         if (callable.methodAs(ReflectOperation, CallableRef.reflect_native_base) != null)
@@ -3327,6 +3346,7 @@ const Parser = struct {
     }
 
     fn instantiateCallable(self: *Parser, target: CallableRef, args: []const Value, new_target: CallableRef) Error!Value {
+        try self.checkStack();
         if (isBoundFunction(target)) return self.constructBoundFunction(target, args, new_target);
         if (target.methodAs(date_time.Operation, CallableRef.date_native_base) == .Date)
             return self.constructDate(target, args, new_target);
@@ -3852,16 +3872,17 @@ const Parser = struct {
         }
     }
 
-    fn callFunction(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!Value {
-        if (isBoundFunction(ref)) return self.callBoundFunction(ref, args);
-        if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return self.functionCall(op, receiver, args);
+    /// Null when `ref` is a function of the script.
+    noinline fn callIntrinsic(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!?Value {
+        if (isBoundFunction(ref)) return try self.callBoundFunction(ref, args);
+        if (ref.methodAs(FunctionOp, CallableRef.function_native_base)) |op| return try self.functionCall(op, receiver, args);
         if (ref.methodAs(ByteOp, CallableRef.byte_native_base)) |op| {
             try self.charge(true);
-            return self.byteCall(op, receiver, args);
+            return try self.byteCall(op, receiver, args);
         }
         if (ref.methodAs(ParserDomMethod, CallableRef.parser_dom_native_base)) |method| {
             try self.charge(true);
-            return self.domInvoke(method, receiver, args);
+            return try self.domInvoke(method, receiver, args);
         }
         // The diagnostic does not claim WebIDL prototypes or reflective
         // property descriptors for these exotic host wrappers.
@@ -3871,85 +3892,91 @@ const Parser = struct {
         }
         if (isClassCallable(ref)) {
             _ = try self.classRecord(ref);
-            return self.raiseNative(.TypeError);
+            return self.raiseNativeException(.TypeError);
         }
         if (ref.errorClass()) |class| {
             try self.charge(true);
-            return self.makeError(class, args);
+            return try self.makeError(class, args);
         }
         if (ref.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |native| {
             try self.charge(true);
-            return self.objectIntrinsic(native, receiver, args);
+            return try self.objectIntrinsic(native, receiver, args);
         }
         if (ref.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base)) |native| {
             try self.charge(true);
-            return self.primitiveBoxMethod(native.constructor(), receiver, .valueOf, args);
+            return try self.primitiveBoxMethod(native.constructor(), receiver, .valueOf, args);
         }
-        if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |native| return self.symbolCall(native, receiver, args);
+        if (ref.methodAs(SymbolOp, CallableRef.symbol_native_base)) |native| return try self.symbolCall(native, receiver, args);
         if (ref.methodAs(StaticBuiltin, CallableRef.static_native_base)) |native| {
             try self.charge(true);
-            return self.staticCall(native, receiver, args);
+            return try self.staticCall(native, receiver, args);
         }
         if (ref.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base)) |op| {
             try self.charge(true);
-            return self.bigIntInvoke(op, receiver, args);
+            return try self.bigIntInvoke(op, receiver, args);
         }
         if (ref.methodAs(MathMember, CallableRef.math_native_base)) |native| {
             try self.charge(true);
-            return self.mathIntrinsic(native, args);
+            return try self.mathIntrinsic(native, args);
         }
         if (ref.methodAs(date_time.Operation, CallableRef.date_native_base)) |op| {
             try self.charge(true);
-            return self.dateCall(op, receiver, args);
+            return try self.dateCall(op, receiver, args);
         }
         if (ref.methodAs(NumberMember, CallableRef.number_native_base)) |native| {
             try self.charge(true);
-            return self.numberIntrinsic(native, receiver, args);
+            return try self.numberIntrinsic(native, receiver, args);
         }
         if (ref.methodAs(RegExpOp, CallableRef.regexp_native_base)) |op| {
             try self.charge(true);
-            return self.regexpInvoke(op, receiver, args);
+            return try self.regexpInvoke(op, receiver, args);
         }
         if (ref.index == CallableRef.boolean_native_base and ref.epoch == 0) {
             try self.charge(true);
-            return self.primitiveBoxMethod(.Boolean, receiver, .toString, args);
+            return try self.primitiveBoxMethod(.Boolean, receiver, .toString, args);
         }
         if (ref.methodAs(StringMember, CallableRef.string_native_base)) |native| {
             try self.charge(true);
-            return self.stringIntrinsic(native, receiver, args);
+            return try self.stringIntrinsic(native, receiver, args);
         }
         if (ref.methodAs(DisposalOp, CallableRef.disposal_native_base)) |op| {
             try self.charge(true);
-            return self.disposalIntrinsic(op, receiver, args);
+            return try self.disposalIntrinsic(op, receiver, args);
         }
         if (ref.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base)) |native| {
             try self.charge(true);
-            return self.iteratorIntrinsic(native, receiver, args);
+            return try self.iteratorIntrinsic(native, receiver, args);
         }
         if (ref.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
             try self.charge(true);
             if ((native == .sort or native == .toSorted) and args.len != 0 and
-                args[0] != .undefined and args[0] != .callable) return self.raiseNative(.TypeError);
+                args[0] != .undefined and args[0] != .callable) return self.raiseNativeException(.TypeError);
             if (native == .keys or native == .values or native == .entries) {
-                if (receiver == .undefined or receiver == .null) return self.raiseNative(.TypeError);
+                if (receiver == .undefined or receiver == .null) return self.raiseNativeException(.TypeError);
                 const source = try self.ordinaryDescriptorTarget(try self.makeBox(.Object, &.{receiver}));
-                return self.makeArrayIterator(source, switch (native) {
+                return try self.makeArrayIterator(source, switch (native) {
                     .keys => .keys,
                     .values => .values,
                     .entries => .entries,
                     else => unreachable,
                 });
             }
-            return self.arrayMethodOnValue(receiver, native, args);
+            return try self.arrayMethodOnValue(receiver, native, args);
         }
         if (ref.methodAs(ReflectOperation, CallableRef.reflect_native_base)) |operation| {
             try self.charge(true);
-            return self.reflectOperation(operation, args);
+            return try self.reflectOperation(operation, args);
         }
         if (ref.methodAs(CollectionOp, CallableRef.collection_native_base)) |native|
-            return self.collectionCall(native, receiver, args);
+            return try self.collectionCall(native, receiver, args);
         if (ref.methodAs(uri.Operation, CallableRef.uri_native_base)) |operation|
-            return self.uriCall(operation, args);
+            return try self.uriCall(operation, args);
+        return null;
+    }
+
+    fn callFunction(self: *Parser, ref: CallableRef, args: []const Value, receiver: Value) Error!Value {
+        try self.checkStack();
+        if (try self.callIntrinsic(ref, args, receiver)) |result| return result;
         const captured = try self.getClosure(ref);
         const func = captured.function;
         try self.charge(true);
@@ -4654,6 +4681,17 @@ const Parser = struct {
         if (try self.memberUpdateHead()) |head| return self.updateMember(head, active);
         if (self.regexp_syntax and provisionalSlash(self.tok.kind)) self.tok = try self.tokens.promoteRegExpPrimary(self.tok);
         const tok = try self.advance();
+        if (tok.kind == .name) {
+            if ((self.tok.kind == .inc or self.tok.kind == .dec) and !self.tok.newline_before) {
+                const op = (try self.advance()).kind;
+                return self.update(tok.bytes, op, false, active);
+            }
+            return self.reference(tok.bytes, active);
+        }
+        return self.prefixForm(tok, active);
+    }
+
+    noinline fn prefixForm(self: *Parser, tok: Token, active: bool) Error!Value {
         return switch (tok.kind) {
             .regexp_literal => self.regexpLiteral(tok, active),
             .null => self.valuePostfix(.null, active),
@@ -4674,13 +4712,6 @@ const Parser = struct {
             .lbracket => self.valuePostfix(try self.arrayLiteral(active), active),
             .lbrace => self.valuePostfix(try self.objectLiteral(active), active),
             .text => self.valuePostfix(.{ .string = try decode(tok.bytes, self.tokens.strict) }, active),
-            .name => blk: {
-                if ((self.tok.kind == .inc or self.tok.kind == .dec) and !self.tok.newline_before) {
-                    const op = (try self.advance()).kind;
-                    break :blk self.update(tok.bytes, op, false, active);
-                }
-                break :blk self.reference(tok.bytes, active);
-            },
             .inc, .dec => blk: {
                 var groups: usize = 0;
                 while (try self.eat(.lparen)) {
@@ -5210,6 +5241,7 @@ const Parser = struct {
     }
 
     noinline fn instanceOfWithConstructor(self: *Parser, candidate: Value, constructor_value: Value) Error!Value {
+        try self.checkStack();
         if (constructor_value == .object) {
             // A non-callable object can still provide the operator's real
             // Symbol method, even for a primitive left operand.
@@ -5236,6 +5268,7 @@ const Parser = struct {
     }
 
     noinline fn ordinaryHasInstance(self: *Parser, constructor_value: Value, candidate: Value) Error!Value {
+        try self.checkStack();
         if (!self.native_dispatch_depth.enter()) return self.raiseNative(.RangeError);
         defer self.native_dispatch_depth.leave();
         if (constructor_value != .callable) return .{ .boolean = false };
@@ -5384,6 +5417,7 @@ const Parser = struct {
     /// read exactly once, before the wrapper's methods are inspected, because
     /// its getter may install a method or replace the prototype.
     fn toPrimitiveValue(self: *Parser, value: Value, hint: CoercionHint) Error!Value {
+        try self.checkStack();
         if (value != .object) return value;
         if (try self.symbolPrimitiveOverride(value, @tagName(hint))) |coerced| return coerced;
         if (try self.state.objects.boxedPrimitive(value.object)) |primitive| switch (primitive) {
@@ -7240,6 +7274,7 @@ const Parser = struct {
     }
 
     fn stepIterator(self: *Parser, record: IteratorRecord, read_value: bool) Error!?Value {
+        try self.checkStack();
         try self.charge(true);
         if (record.next != .callable) return self.raiseNativeException(.TypeError);
         if (record.iterator == .object) {
@@ -7480,6 +7515,7 @@ const Parser = struct {
     }
 
     noinline fn makeErrorWithPrototype(self: *Parser, class: heap.ErrorClass, args: []const Value, prototype: ?heap.Ref) Error!Value {
+        try self.checkStack();
         if (class == .AggregateError) return self.makeAggregateError(args, prototype);
         if (class == .SuppressedError) return self.makeSuppressedError(args, prototype);
         if (class == .Test262Error and !self.hasTest262Errors()) return error.MissingBinding;
@@ -7580,6 +7616,7 @@ const Parser = struct {
     }
 
     noinline fn errorPrototype(self: *Parser, class: heap.ErrorClass) Error!heap.Ref {
+        try self.checkStack();
         if (class == .Test262Error) return error.UnsupportedSyntax;
         const slot = &self.state.error_prototypes[@backingInt(class)];
         if (slot.*) |known| return known;
@@ -7639,6 +7676,7 @@ const Parser = struct {
     }
 
     fn jsString(self: *Parser, value: Value) Error!String {
+        try self.checkStack();
         if (value == .object) {
             if (try self.state.objects.boxedPrimitive(value.object) != null)
                 return self.jsString(try self.toPrimitiveValue(value, .string));
@@ -7676,6 +7714,7 @@ const Parser = struct {
     }
 
     fn ordinaryPrimitiveWithoutSymbol(self: *Parser, value: Value, hint: CoercionHint) Error!Value {
+        try self.checkStack();
         if (value != .object) return value;
         const ref = value.object;
         const order = if (hint == .string) [_][]const u8{ "toString", "valueOf" } else [_][]const u8{ "valueOf", "toString" };
@@ -7895,6 +7934,7 @@ const Parser = struct {
     }
 
     fn builtin(self: *Parser, path: []const u8, args: []const Value) Error!?Value {
+        try self.checkStack();
         if (self.parser_dom_syntax)
             for (args) |value| if (value == .object and self.domBrand(value.object) != null) return error.HostRejected;
         if (std.mem.eql(u8, path, "String.fromCharCode")) return try self.constructStringUnits(args, false);
@@ -8166,6 +8206,7 @@ const Parser = struct {
     }
 
     fn bin(self: *Parser, op: Kind, a: Value, b: Value) Error!Value {
+        try self.checkStack();
         if (op == .in) {
             if (b != .object) return error.InvalidOperands;
             return .{ .boolean = try self.propertyHas(.{ .object = b.object, .key = try self.propertyKey(a) }, false) };
@@ -8409,6 +8450,7 @@ const Parser = struct {
     };
 
     fn objectTag(self: *Parser, receiver: Value) Error![]const u8 {
+        try self.checkStack();
         return switch (receiver) {
             .undefined => "Undefined",
             .null => "Null",
@@ -8584,6 +8626,7 @@ const Parser = struct {
     const PrototypeRoots = struct { object: bool = false, array: bool = false };
 
     fn objectIntrinsic(self: *Parser, op: ObjectIntrinsic, receiver: Value, args: []const Value) Error!Value {
+        try self.checkStack();
         const first: Value = if (args.len > 0) args[0] else .undefined;
         return switch (op) {
             .Object => self.makeBox(.Object, args),
@@ -8675,6 +8718,7 @@ const Parser = struct {
     // direct Array toString lane owns different historical admission; this
     // bounded generic locale dispatch must not use its comma-only shortcut.
     noinline fn localeArrayToString(self: *Parser, receiver: Value) Error!Value {
+        try self.checkStack();
         try self.charge(true);
         if (receiver != .object) return error.UnsupportedSyntax;
         const ref = receiver.object;
@@ -8744,6 +8788,7 @@ const Parser = struct {
     }
 
     fn prototypeRoot(self: *Parser, kind: heap.Kind) Error!heap.Ref {
+        try self.checkStack();
         if (kind == .array) {
             if (self.state.array_prototype) |ref| return ref;
             const parent = try self.prototypeRoot(.ordinary);
@@ -9002,6 +9047,7 @@ const Parser = struct {
     }
 
     fn propertyGet(self: *Parser, p: Property) Error!Value {
+        try self.checkStack();
         if (p.callable_receiver) |ref| return self.ordinaryCallableMember(ref, p.key, false);
         if (self.isStaleClickEvent(p.object)) return error.HostRejected;
         if (self.domBrand(p.object)) |owner| return self.domMember(owner, p.key);
@@ -9072,6 +9118,7 @@ const Parser = struct {
     }
 
     fn jsonRevive(self: *Parser, holder: heap.Ref, key: heap.Key, reviver: CallableRef, source: *const JsonSource, raw: []const u8, depth: usize) Error!Value {
+        try self.checkStack();
         if (depth >= max_depth) return error.DepthLimit;
         try self.charge(true);
         const value = try self.propertyGet(.{ .object = holder, .key = key });
@@ -9113,6 +9160,7 @@ const Parser = struct {
     }
 
     fn jsonValue(self: *Parser, cursor: *json_lex.Cursor, depth: usize, source: ?*JsonSource) Error!Value {
+        try self.checkStack();
         if (depth >= max_depth) return error.DepthLimit;
         try self.charge(true);
         cursor.space();
@@ -9269,6 +9317,7 @@ const Parser = struct {
     }
 
     fn jsonWriteValue(self: *Parser, writer: *JsonWriter, input: Value, holder: Value, key: heap.Key) Error!bool {
+        try self.checkStack();
         try self.charge(true);
         var value = input;
         if (value == .object) {
@@ -9308,6 +9357,7 @@ const Parser = struct {
     }
 
     fn jsonWriteObject(self: *Parser, writer: *JsonWriter, ref: heap.Ref) Error!void {
+        try self.checkStack();
         if (writer.depth == writer.active.len) return error.DepthLimit;
         for (writer.active[0..writer.depth]) |p| if (p.identity(ref)) return self.raiseNativeException(.TypeError);
         writer.active[writer.depth] = ref;
@@ -9976,6 +10026,7 @@ const Parser = struct {
     }
 
     fn tryOwnDescriptor(self: *Parser, owner: heap.Ref, key: heap.Key, incoming: PropertyPatch) Error!bool {
+        try self.checkStack();
         if (self.uint8View(owner)) |view| if (try typedIndex(view, key)) |index| {
             if (index == .invalid or incoming.getter != null or incoming.setter != null or
                 incoming.writable == false or incoming.enumerable == false or incoming.configurable == false) return false;
@@ -11160,6 +11211,7 @@ const Parser = struct {
     }
 
     fn bytePrototype(self: *Parser, brand: ByteBrand) Error!heap.Ref {
+        try self.checkStack();
         const slot = &self.state.byte_prototypes[@backingInt(brand)];
         if (slot.*) |known| return known;
         const object = try self.state.objects.create(.ordinary);
@@ -12269,6 +12321,7 @@ const Parser = struct {
     }
 
     fn arrayMember(self: *Parser, receiver: heap.Ref, method: ArrayMember, args: []const Value) Error!Value {
+        try self.checkStack();
         if (method == .concat) return self.arrayConcat(receiver, args);
         const objects = &self.state.objects;
         if (method == .keys or method == .values or method == .entries) return self.makeArrayIterator(receiver, switch (method) {
@@ -12661,6 +12714,7 @@ const Parser = struct {
     fn flattenItem(self: *Parser, result: ArrayDestination, value: Value, count: *u32, nesting: usize, depth: f64) Error!void {
         try self.charge(true);
         if (depth > 0 and value == .object and try self.state.objects.kind(value.object) == .array) {
+            try self.checkStack();
             if (nesting >= max_depth) return error.DepthLimit;
             const length = try self.state.objects.length(value.object);
             for (0..length) |i| {
@@ -12868,6 +12922,7 @@ const Parser = struct {
         var this_value = initial_this;
         var active = executing;
         var entered_optional = false;
+        var is_method = false;
         self.member_this = null;
         while (self.tok.kind == .dot or self.tok.kind == .lbracket or self.tok.kind == .lparen or self.tok.kind == .optional_dot) {
             const optional = try self.eat(.optional_dot);
@@ -12888,7 +12943,7 @@ const Parser = struct {
                             receiver == .object and ref.identity(receiver.object)
                         else
                             false;
-                        return if (entered_optional or reflect_object or (this_value != null and this_value.?.super_read))
+                        return if (is_method or entered_optional or reflect_object or (this_value != null and this_value.?.super_read))
                             self.raiseNative(.TypeError)
                         else
                             error.InvalidOperands;
@@ -12897,517 +12952,460 @@ const Parser = struct {
                     receiver = try self.callFunction(ref, args, if (this_value) |original| original.value else .undefined);
                 }
                 this_value = null;
+                is_method = false;
                 continue;
             }
             this_value = null;
-            if (!optional and self.tok.kind == .dot and (!active or (receiver == .string and self.state.string_prototype == null))) {
-                const location = self.mark();
-                _ = try self.advance();
-                if (std.meta.stringToEnum(StringMember, self.tok.bytes)) |method| {
-                    _ = try self.advance();
-                    if (method == .length or self.tok.kind == .lparen) {
-                        receiver = try self.stringMember(receiver, method, active);
-                        continue;
-                    }
-                }
-                self.rewind(location);
-            }
-            try self.charge(active);
-            const key = if (optional and self.tok.kind != .lbracket) blk: {
-                if (self.tok.kind == .template_start) return error.InvalidSyntax;
-                const name = try self.advance();
-                break :blk try optionalPropertyIdentifier(name);
-            } else try self.nextPropertyKey(active);
-            if (active and receiver == .bigint and !self.parser_dom_syntax) {
-                const proto = try self.bigIntPrototype();
-                const member = try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = receiver });
-                if (try self.eat(.lparen)) {
-                    var args_buf: [max_args]Value = undefined;
-                    const args = try self.callArgs(&args_buf, true);
-                    if (member != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(member.callable, args, receiver);
-                } else {
-                    this_value = .{ .value = receiver };
-                    receiver = member;
-                }
-                continue;
-            }
-            if (active and receiver == .string and self.state.string_prototype != null) {
-                if (try stringOwnDescriptor(receiver.string, key)) |own| {
-                    if (try self.eat(.lparen)) {
-                        var buf: [max_args]Value = undefined;
-                        _ = try self.callArgs(&buf, true);
-                        return self.raiseNative(.TypeError);
-                    }
-                    receiver = own.value;
-                    continue;
-                }
-                const member = try self.propertyGet(.{ .object = self.state.string_prototype.?, .key = key, .primitive_receiver = receiver });
-                if (try self.eat(.lparen)) {
-                    var storage: [max_args]Value = undefined;
-                    const args = try self.callArgs(&storage, true);
-                    if (member != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(member.callable, args, receiver);
-                } else {
-                    this_value = .{ .value = receiver };
-                    receiver = member;
-                }
-                continue;
-            }
-            if (active and (receiver == .number or receiver == .boolean or receiver == .object)) {
-                if (receiver == .object and self.isStaleClickEvent(receiver.object)) return error.HostRejected;
-                const boxed = if (receiver == .object) try self.state.objects.boxedPrimitive(receiver.object) else receiver;
-                const root: ?heap.Ref = if (boxed) |primitive| live: {
-                    if (receiver != .object) break :live self.observedWrapperPrototype(primitive);
-                    if (!try self.usesLiveWrapperLookup(receiver.object, primitive)) break :live null;
-                    _ = try self.wrapperPrototype(primitive);
-                    break :live receiver.object;
-                } else null;
-                if (root) |owner| {
-                    const member = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = if (receiver == .object) null else receiver });
-                    if (try self.eat(.lparen)) {
-                        var storage: [max_args]Value = undefined;
-                        const args = try self.callArgs(&storage, true);
-                        if (member != .callable) return self.raiseNative(.TypeError);
-                        receiver = try self.callFunction(member.callable, args, receiver);
-                    } else {
-                        this_value = .{ .value = receiver };
-                        receiver = member;
-                    }
-                    continue;
-                }
-            }
-            if (active and receiver == .callable and !self.parser_dom_syntax) {
-                const op = receiver.callable.methodAs(StaticBuiltin, CallableRef.static_native_base);
-                const is_call_helper = key == .name and
-                    (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"));
-                if ((op == .Number or op == .Boolean) and
-                    (self.state.static_functions[@backingInt(op.?)] != null or (!key.isLength() and !is_call_helper)))
-                {
-                    const member = try self.ordinaryCallableMember(receiver.callable, key, true);
-                    if (try self.eat(.lparen)) {
-                        var storage: [max_args]Value = undefined;
-                        const args = try self.callArgs(&storage, true);
-                        if (member != .callable) return self.raiseNative(.TypeError);
-                        receiver = try self.callFunction(member.callable, args, receiver);
-                    } else {
-                        this_value = .{ .value = receiver };
-                        receiver = member;
-                    }
-                    continue;
-                }
-            }
-            if (active and receiver == .callable and
-                (!self.parser_dom_syntax or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null) and
-                (isBoundFunction(receiver.callable) or receiver.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null or
-                    receiver.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or
-                    receiver.callable.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null or
-                    receiver.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
-                    receiver.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
-                    (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
-                    (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
-                        std.mem.eql(u8, key.name.slice(), "toString") or
-                        (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
-                            (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))))))
-            {
-                const method = try self.ordinaryCallableMember(receiver.callable, key, false);
-                if (try self.eat(.lparen)) {
-                    var storage: [max_args]Value = undefined;
-                    const args = try self.callArgs(&storage, true);
-                    if (method != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(method.callable, args, receiver);
-                } else {
-                    this_value = .{ .value = receiver };
-                    receiver = method;
-                }
-                continue;
-            }
-            if (active and (receiver == .symbol or (receiver == .callable and receiver.callable.methodAs(SymbolOp, CallableRef.symbol_native_base) != null and
-                !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))))
-            {
-                const target = if (receiver == .symbol) try self.symbolPrototype() else try self.symbolProperties(receiver.callable.methodAs(SymbolOp, CallableRef.symbol_native_base).?);
-                const location: Property = .{ .object = target, .key = key };
-                const member = if (try self.locateProperty(location, false)) |found|
-                    if (!found.accessor) found.value else if (found.getter == .undefined) .undefined else try self.callFunction(found.getter.callable, &.{}, receiver)
-                else if (receiver == .symbol)
-                    (try self.standardMember(location)) orelse .undefined
-                else
-                    .undefined;
-                if (try self.eat(.lparen)) {
-                    var storage: [max_args]Value = undefined;
-                    const args = try self.callArgs(&storage, true);
-                    if (member != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(member.callable, args, receiver);
-                } else {
-                    this_value = .{ .value = receiver };
-                    receiver = member;
-                }
-                continue;
-            }
-            if (active and receiver == .string and key == .symbol and key.symbol == @backingInt(SymbolName.iterator)) {
-                this_value = .{ .value = receiver };
-                receiver = if (self.state.string_prototype) |proto|
-                    try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = receiver })
-                else
-                    iteratorCallable(.stringIterator);
-                continue;
-            }
-            if (active and receiver == .callable and isClassCallable(receiver.callable)) {
-                const class_member = try self.classStaticMember(receiver.callable, key, receiver);
-                const pristine_call_path = self.state.function_owners[@backingInt(FunctionOp.proto)] == null and
-                    key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"));
-                if (class_member != null or !pristine_call_path) {
-                    // An absent static own member is an ordinary inherited
-                    // access, including when a getter reads it on its receiver.
-                    const member = if (class_member) |own| own else try self.ordinaryCallableMember(receiver.callable, key, false);
-                    if (try self.eat(.lparen)) {
-                        var call_args: [max_args]Value = undefined;
-                        const args = try self.callArgs(&call_args, true);
-                        if (member != .callable) return self.raiseNative(.TypeError);
-                        receiver = try self.callFunction(member.callable, args, receiver);
-                    } else receiver = member;
-                    continue;
-                }
-            }
-            if (self.tok.kind == .lparen) {
-                // Computed and optional calls on pristine primitive strings
-                // use the same intrinsics as direct dot calls. The live
-                // prototype branch above still owns any overrides.
-                if (active and receiver == .string and key == .name) {
-                    const method = std.meta.stringToEnum(StringMember, key.name.slice());
-                    if (method == null and !entered_optional) return error.UnsupportedSyntax;
-                    _ = try self.advance();
-                    var arguments: [max_args]Value = undefined;
-                    const args = try self.callArgs(&arguments, true);
-                    if (method == null or method.? == .length) return self.raiseNative(.TypeError);
-                    receiver = try self.stringIntrinsic(method.?, receiver, args);
-                    continue;
-                }
-                if (active and receiver == .callable) {
-                    if (receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |ctor| {
-                        if (ctor == .Object or ctor == .Array) constructor_member: {
-                            if (key == .name and (std.mem.eql(u8, key.name.slice(), "call") or
-                                std.mem.eql(u8, key.name.slice(), "apply"))) break :constructor_member;
-                            const owner = try self.constructorProperties(ctor);
-                            const loc: Property = .{ .object = owner, .key = key };
-                            const method = if (try self.locateProperty(loc, false)) |present|
-                                if (!present.accessor) present.value else if (present.getter == .undefined)
-                                    .undefined
-                                else
-                                    try self.callFunction(present.getter.callable, &.{}, receiver)
-                            else
-                                (try self.standardMember(loc)) orelse .undefined;
-                            _ = try self.advance();
-                            var arguments: [max_args]Value = undefined;
-                            const args = try self.callArgs(&arguments, true);
-                            if (method != .callable) return self.raiseNative(.TypeError);
-                            receiver = try self.callFunction(method.callable, args, receiver);
-                            continue;
-                        }
-                    }
-                }
-                if (active and key == .name) primitive: {
-                    const unboxed = if (receiver == .object)
-                        (try self.state.objects.boxedPrimitive(receiver.object)) orelse break :primitive
-                    else
-                        receiver;
-                    const kind: BoxConstructor = switch (unboxed) {
-                        .number => .Number,
-                        .boolean => .Boolean,
-                        .string => .String,
-                        else => break :primitive,
-                    };
-                    if (receiver == .object and self.observedWrapperPrototype(unboxed) != null)
-                        break :primitive;
-                    const method_name = key.name.slice();
-                    if (kind == .Number) {
-                        if (std.meta.stringToEnum(number_decimal.Mode, method_name)) |method| {
-                            if (receiver == .object and try self.state.objects.get(receiver.object, key) != null)
-                                return error.UnsupportedSyntax;
-                            _ = try self.advance();
-                            var primitive_args: [max_args]Value = undefined;
-                            const args = try self.callArgs(&primitive_args, true);
-                            receiver = try self.numberDecimalMethod(receiver, method, args);
-                            continue;
-                        }
-                    }
-                    if (std.meta.stringToEnum(BoxMethod, method_name)) |method| {
-                        if (receiver == .object and try self.state.objects.get(receiver.object, key) != null)
-                            return error.UnsupportedSyntax;
-                        _ = try self.advance();
-                        var primitive_args: [max_args]Value = undefined;
-                        const args = try self.callArgs(&primitive_args, true);
-                        receiver = try self.primitiveBoxMethod(kind, receiver, method, args);
-                        continue;
-                    }
-                    if (receiver == .object and kind == .String) {
-                        if (std.meta.stringToEnum(StringMember, method_name)) |method| {
-                            if (method == .length or try self.state.objects.get(receiver.object, key) != null)
-                                return error.UnsupportedSyntax;
-                            _ = try self.advance();
-                            var storage: [max_args]Value = undefined;
-                            const args = try self.callArgs(&storage, true);
-                            receiver = try self.stringIntrinsic(method, receiver, args);
-                            continue;
-                        }
-                    }
-                }
-                if (active and receiver == .object and key == .name and
-                    std.mem.eql(u8, key.name.slice(), "toString"))
-                {
-                    if (try self.state.objects.errorClass(receiver.object)) |class| if (class == .Test262Error or !self.errorRealmObserved()) {
-                        if (try self.state.objects.get(receiver.object, key) != null) return error.UnsupportedSyntax;
-                        _ = try self.advance();
-                        var arguments: [max_args]Value = undefined;
-                        _ = try self.callArgs(&arguments, true);
-                        const converted = try self.errorString(receiver.object, class);
-                        receiver = .{ .string = converted };
-                        continue;
-                    };
-                }
-                if (active and receiver == .object) {
-                    const ref = receiver.object;
-                    const member: ?Value = if (self.domBrand(ref)) |owner|
-                        try self.domMember(owner, key)
-                    else receiver_method: {
-                        const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
-                        break :receiver_method if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
-                    };
-                    // The materialized Math namespace uses ordinary
-                    // method Get/Call for its aliases and computed keys.
-                    // Keep the legacy refusal for unadmitted receivers.
-                    const ordinary_math = if (self.state.math_namespace) |math| math.identity(ref) else false;
-                    if ((entered_optional or ordinary_math) and (member == null or member.? != .callable)) {
-                        _ = try self.advance();
-                        var arguments: [max_args]Value = undefined;
-                        _ = try self.callArgs(&arguments, true);
-                        return self.raiseNative(.TypeError);
-                    }
-                    if (member) |value| {
-                        if (value != .callable) return error.UnsupportedSyntax;
-                        _ = try self.advance();
-                        var arguments: [max_args]Value = undefined;
-                        const args = try self.callArgs(&arguments, true);
-                        receiver = try self.callFunction(value.callable, args, .{ .object = ref });
-                        continue;
-                    }
-                }
-                if (active and receiver == .callable and key == .name and
-                    (std.mem.eql(u8, key.name.slice(), "hasOwnProperty") or
-                        std.mem.eql(u8, key.name.slice(), "propertyIsEnumerable")))
-                {
-                    if (try self.reflectFunctionProperties(receiver.callable)) |owner| {
-                        const location: Property = .{ .object = owner, .key = key };
-                        const method = if (try self.locateProperty(location, false)) |prop|
-                            if (!prop.accessor) prop.value else if (prop.getter == .undefined)
-                                .undefined
-                            else
-                                try self.callFunction(prop.getter.callable, &.{}, receiver)
-                        else
-                            (try self.standardMember(location)) orelse return error.UnsupportedSyntax;
-                        _ = try self.advance();
-                        var arguments: [max_args]Value = undefined;
-                        const args = try self.callArgs(&arguments, true);
-                        if (method != .callable) return self.raiseNative(.TypeError);
-                        receiver = try self.callFunction(method.callable, args, receiver);
-                        continue;
-                    }
-                }
-                if (active and receiver == .callable and receiver.callable.errorClass() == .Error and
-                    key == .name and std.mem.eql(u8, key.name.slice(), "isError"))
-                {
-                    const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
-                    const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return error.UnsupportedSyntax;
-                    const member = if (!own.accessor) own.value else if (own.getter == .undefined) .undefined else try self.callFunction(own.getter.callable, &.{}, receiver);
-                    _ = try self.advance();
-                    var storage: [max_args]Value = undefined;
-                    const args = try self.callArgs(&storage, true);
-                    if (member != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(member.callable, args, receiver);
-                    continue;
-                }
-                if (active and receiver == .callable and
-                    receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor and
-                    !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))
-                {
-                    const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
-                    const member = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver });
-                    _ = try self.advance();
-                    var storage: [max_args]Value = undefined;
-                    const args = try self.callArgs(&storage, true);
-                    if (member != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(member.callable, args, receiver);
-                    continue;
-                }
-                if (active and receiver == .callable and
-                    receiver.callable.methodAs(CollectionOp, CallableRef.collection_native_base) == .Map and
-                    key == .name and std.mem.eql(u8, key.name.slice(), "groupBy"))
-                {
-                    const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
-                    const member = try self.propertyGet(.{ .object = owner, .key = key });
-                    _ = try self.advance();
-                    var arguments: [max_args]Value = undefined;
-                    const args = try self.callArgs(&arguments, true);
-                    if (member != .callable) return self.raiseNative(.TypeError);
-                    receiver = try self.callFunction(member.callable, args, receiver);
-                    continue;
-                }
-                if (active and receiver == .callable and receiver.callable.epoch != 0 and !isClassCallable(receiver.callable)) {
-                    // Only materialize when a callable's shape has actually
-                    // been touched. Ordinary direct callbacks need no heap
-                    // allocation to use inherited call/apply.
-                    _ = try self.getClosure(receiver.callable);
-                    if (self.callable_properties[receiver.callable.index]) |owner| {
-                        if (try self.locateProperty(.{ .object = owner, .key = key }, true)) |own| {
-                            const method = if (!own.accessor)
-                                own.value
-                            else if (own.getter == .undefined)
-                                .undefined
-                            else
-                                try self.callFunction(own.getter.callable, &.{}, receiver);
-                            _ = try self.advance();
-                            var arguments: [max_args]Value = undefined;
-                            const args = try self.callArgs(&arguments, true);
-                            if (method != .callable) return self.raiseNative(.TypeError);
-                            receiver = try self.callFunction(method.callable, args, receiver);
-                            continue;
-                        }
-                    }
-                }
-                if (active and receiver == .callable and key == .name and
-                    (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))
-                {
-                    const ref = receiver.callable;
-                    _ = try self.advance();
-                    var arguments: [max_args]Value = undefined;
-                    const args = try self.callArgs(&arguments, true);
-                    const this_arg: Value = if (args.len > 0) args[0] else .undefined;
-                    if (std.mem.eql(u8, key.name.slice(), "apply")) {
-                        var storage: [max_args]Value = undefined;
-                        const list = try self.applyArguments(if (args.len > 1) args[1] else .undefined, &storage);
-                        receiver = try self.callFunction(ref, list, this_arg);
-                    } else receiver = try self.callFunction(ref, if (args.len > 0) args[1..] else args, this_arg);
-                    continue;
-                }
-                if (active and entered_optional and (receiver == .null or receiver == .undefined)) return self.raiseNative(.TypeError);
-                if (active) return if (receiver == .object or receiver == .string) error.UnsupportedSyntax else error.InvalidOperands;
-                _ = try self.advance();
-                var arguments: [max_args]Value = undefined;
-                _ = try self.callArgs(&arguments, false);
-            } else if (active) {
-                this_value = .{ .value = receiver };
-                if (receiver == .object) {
-                    const ref = receiver.object;
-                    receiver = try self.propertyGet(.{ .object = ref, .key = key });
-                } else if (receiver == .callable and key == .name) {
-                    const shape = if (self.virtualConstructorProperty(receiver.callable, key))
-                        null
-                    else
-                        try self.reflectFunctionProperties(receiver.callable);
-                    if (shape) |own| {
-                        // The real Function.prototype chain is not represented
-                        // by this own-property storage; use only real own hits.
-                        const location: Property = .{ .object = own, .key = key };
-                        if (try self.locateProperty(location, true)) |part| {
-                            receiver = if (!part.accessor) part.value else if (part.getter == .undefined) .undefined else try self.callFunction(part.getter.callable, &.{}, receiver);
-                        } else if (key.isLength() or std.mem.eql(u8, key.name.slice(), "name")) {
-                            // Function.prototype has configurable empty name
-                            // and zero length while only these names are admitted.
-                            receiver = if (key.isLength()) .{ .number = 0 } else .{ .string = .{} };
-                        } else if (std.mem.eql(u8, key.name.slice(), "prototype") and
-                            nonConstructibleIntrinsic(receiver.callable))
-                        {
-                            receiver = .undefined;
-                        } else return error.UnsupportedSyntax;
-                        continue;
-                    }
-                    if (receiver.callable.errorClass()) |class| {
-                        if (key.isLength()) {
-                            receiver = .{ .number = if (class == .SuppressedError) 3 else if (class == .AggregateError) 2 else 1 };
-                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                            receiver = .{ .string = try String.init(@tagName(class)) };
-                        } else return error.UnsupportedSyntax;
-                        continue;
-                    }
-                    if (receiver.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |native| {
-                        if (key.isLength()) {
-                            receiver = .{ .number = if (native == .toString or native == .toLocaleString or native == .valueOf) 0 else 1 };
-                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                            receiver = .{ .string = try String.init(@tagName(native)) };
-                        } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
-                            receiver = if (native == .Object or native == .Array)
-                                .{ .object = try self.prototypeRoot(if (native == .Object) .ordinary else .array) }
-                            else
-                                .undefined;
-                        } else return error.UnsupportedSyntax;
-                        continue;
-                    }
-                    if (receiver.callable.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null) {
-                        if (key.isLength()) {
-                            receiver = .{ .number = 0 };
-                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                            receiver = .{ .string = try String.init("valueOf") };
-                        } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
-                            receiver = .undefined;
-                        } else return error.UnsupportedSyntax;
-                        continue;
-                    }
-                    if (receiver.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null or
-                        receiver.callable.methodAs(DisposalOp, CallableRef.disposal_native_base) != null)
-                    {
-                        const owner = (try self.reflectFunctionProperties(receiver.callable)).?;
-                        receiver = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver });
-                        continue;
-                    }
-                    if (receiver.callable.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
-                        if (key.isLength()) {
-                            receiver = .{ .number = arrayMethodLength(native) };
-                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                            receiver = .{ .string = try String.init(@tagName(native)) };
-                        } else return error.UnsupportedSyntax;
-                        continue;
-                    }
-                    if (receiver.callable.methodAs(CollectionOp, CallableRef.collection_native_base)) |native| {
-                        const meta = collectionMetadata(native);
-                        if (key.isLength()) {
-                            receiver = .{ .number = meta.length };
-                        } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                            receiver = .{ .string = try String.init(meta.name) };
-                        } else if (std.mem.eql(u8, key.name.slice(), "prototype") and native.constructorKind() != null) {
-                            receiver = .{ .object = try self.collectionPrototype(native.constructorKind().?) };
-                        } else return error.UnsupportedSyntax;
-                        continue;
-                    }
-                    const func = (try self.getClosure(receiver.callable)).function;
-                    if (key.isLength()) {
-                        receiver = .{ .number = @floatFromInt(func.formal_length) };
-                    } else if (std.mem.eql(u8, key.name.slice(), "name")) {
-                        receiver = .{ .string = try String.init(func.name) };
-                    } else return error.UnsupportedSyntax;
-                } else if ((receiver == .number or receiver == .boolean) and key == .name) {
-                    if (primitiveCallable(receiver == .number, key.name.slice())) |method|
-                        receiver = .{ .callable = method }
-                    else if (entered_optional) receiver = .undefined else return error.InvalidOperands;
-                } else if (receiver == .string and key == .name and !key.isLength()) {
-                    if (std.meta.stringToEnum(StringMember, key.name.slice())) |method|
-                        receiver = intrinsicString(method)
-                    else if (entered_optional) receiver = .undefined else return error.InvalidOperands;
-                } else if (receiver == .string and key == .index) {
-                    const unit = string_units.charAt(receiver.string.slice(), key.index) catch return error.InvalidString;
-                    receiver = if (unit) |u| .{ .string = try String.fromCanonical(u.slice()) } else .undefined;
-                } else if (receiver == .string and key.isLength()) {
-                    const len = string_units.length(receiver.string.slice()) catch return error.InvalidString;
-                    receiver = .{ .number = @floatFromInt(len) };
-                } else if (entered_optional and (receiver == .null or receiver == .undefined)) {
-                    return self.raiseNative(.TypeError);
-                } else if (entered_optional and receiver != .callable) {
-                    receiver = .undefined;
-                } else return error.InvalidOperands;
-            }
+            is_method = try self.memberStep(&receiver, &this_value, optional, entered_optional, active);
         }
         if (entered_optional and self.tok.kind == .template_start) return error.InvalidSyntax;
         self.member_this = if (active) this_value else null;
         return if (active) receiver else .undefined;
+    }
+
+    /// Reads the member that follows `receiver`. True when a call that follows
+    /// is an ordinary method call; the caller makes it, so that the frame of
+    /// this function is gone before script code runs.
+    noinline fn memberStep(self: *Parser, receiver: *Value, this_value: *?MemberReceiver, optional: bool, entered_optional: bool, active: bool) Error!bool {
+        if (!optional and self.tok.kind == .dot and (!active or (receiver.* == .string and self.state.string_prototype == null))) {
+            const location = self.mark();
+            _ = try self.advance();
+            if (std.meta.stringToEnum(StringMember, self.tok.bytes)) |method| {
+                _ = try self.advance();
+                if (method == .length or self.tok.kind == .lparen) {
+                    receiver.* = try self.stringMember(receiver.*, method, active);
+                    return false;
+                }
+            }
+            self.rewind(location);
+        }
+        try self.charge(active);
+        const key = if (optional and self.tok.kind != .lbracket) blk: {
+            if (self.tok.kind == .template_start) return error.InvalidSyntax;
+            const name = try self.advance();
+            break :blk try optionalPropertyIdentifier(name);
+        } else try self.nextPropertyKey(active);
+        if (active and receiver.* == .bigint and !self.parser_dom_syntax) {
+            const proto = try self.bigIntPrototype();
+            const member = try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = receiver.* });
+            this_value.* = .{ .value = receiver.* };
+            receiver.* = member;
+            return true;
+        }
+        if (active and receiver.* == .string and self.state.string_prototype != null) {
+            if (try stringOwnDescriptor(receiver.*.string, key)) |own| {
+                if (try self.eat(.lparen)) {
+                    var buf: [max_args]Value = undefined;
+                    _ = try self.callArgs(&buf, true);
+                    return self.raiseNativeException(.TypeError);
+                }
+                receiver.* = own.value;
+                return false;
+            }
+            const member = try self.propertyGet(.{ .object = self.state.string_prototype.?, .key = key, .primitive_receiver = receiver.* });
+            this_value.* = .{ .value = receiver.* };
+            receiver.* = member;
+            return true;
+        }
+        if (active and (receiver.* == .number or receiver.* == .boolean or receiver.* == .object)) {
+            if (receiver.* == .object and self.isStaleClickEvent(receiver.*.object)) return error.HostRejected;
+            const boxed = if (receiver.* == .object) try self.state.objects.boxedPrimitive(receiver.*.object) else receiver.*;
+            const root: ?heap.Ref = if (boxed) |primitive| live: {
+                if (receiver.* != .object) break :live self.observedWrapperPrototype(primitive);
+                if (!try self.usesLiveWrapperLookup(receiver.*.object, primitive)) break :live null;
+                _ = try self.wrapperPrototype(primitive);
+                break :live receiver.*.object;
+            } else null;
+            if (root) |owner| {
+                const member = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = if (receiver.* == .object) null else receiver.* });
+                this_value.* = .{ .value = receiver.* };
+                receiver.* = member;
+                return true;
+            }
+        }
+        if (active and receiver.* == .callable and !self.parser_dom_syntax) {
+            const op = receiver.*.callable.methodAs(StaticBuiltin, CallableRef.static_native_base);
+            const is_call_helper = key == .name and
+                (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"));
+            if ((op == .Number or op == .Boolean) and
+                (self.state.static_functions[@backingInt(op.?)] != null or (!key.isLength() and !is_call_helper)))
+            {
+                const member = try self.ordinaryCallableMember(receiver.*.callable, key, true);
+                this_value.* = .{ .value = receiver.* };
+                receiver.* = member;
+                return true;
+            }
+        }
+        if (active and receiver.* == .callable and
+            (!self.parser_dom_syntax or receiver.*.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null) and
+            (isBoundFunction(receiver.*.callable) or receiver.*.callable.methodAs(date_time.Operation, CallableRef.date_native_base) != null or
+                receiver.*.callable.methodAs(RegExpOp, CallableRef.regexp_native_base) != null or
+                receiver.*.callable.methodAs(bigint_intrinsic.Op, CallableRef.bigint_native_base) != null or
+                receiver.*.callable.methodAs(FunctionOp, CallableRef.function_native_base) != null or
+                receiver.*.callable.methodAs(ByteOp, CallableRef.byte_native_base) != null or
+                (key == .symbol and (key.symbol == @backingInt(SymbolName.hasInstance) or key.symbol == @backingInt(SymbolName.species))) or
+                (key == .name and (std.mem.eql(u8, key.name.slice(), "bind") or
+                    std.mem.eql(u8, key.name.slice(), "toString") or
+                    (self.state.function_owners[@backingInt(FunctionOp.proto)] != null and
+                        (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))))))
+        {
+            const method = try self.ordinaryCallableMember(receiver.*.callable, key, false);
+            this_value.* = .{ .value = receiver.* };
+            receiver.* = method;
+            return true;
+        }
+        if (active and (receiver.* == .symbol or (receiver.* == .callable and receiver.*.callable.methodAs(SymbolOp, CallableRef.symbol_native_base) != null and
+            !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))))
+        {
+            const target = if (receiver.* == .symbol) try self.symbolPrototype() else try self.symbolProperties(receiver.*.callable.methodAs(SymbolOp, CallableRef.symbol_native_base).?);
+            const location: Property = .{ .object = target, .key = key };
+            const member = if (try self.locateProperty(location, false)) |found|
+                if (!found.accessor) found.value else if (found.getter == .undefined) .undefined else try self.callFunction(found.getter.callable, &.{}, receiver.*)
+            else if (receiver.* == .symbol)
+                (try self.standardMember(location)) orelse .undefined
+            else
+                .undefined;
+            this_value.* = .{ .value = receiver.* };
+            receiver.* = member;
+            return true;
+        }
+        if (active and receiver.* == .string and key == .symbol and key.symbol == @backingInt(SymbolName.iterator)) {
+            this_value.* = .{ .value = receiver.* };
+            receiver.* = if (self.state.string_prototype) |proto|
+                try self.propertyGet(.{ .object = proto, .key = key, .primitive_receiver = receiver.* })
+            else
+                iteratorCallable(.stringIterator);
+            return false;
+        }
+        if (active and receiver.* == .callable and isClassCallable(receiver.*.callable)) {
+            const class_member = try self.classStaticMember(receiver.*.callable, key, receiver.*);
+            const pristine_call_path = self.state.function_owners[@backingInt(FunctionOp.proto)] == null and
+                key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"));
+            if (class_member != null or !pristine_call_path) {
+                // An absent static own member is an ordinary inherited
+                // access, including when a getter reads it on its receiver.*.
+                const member = if (class_member) |own| own else try self.ordinaryCallableMember(receiver.*.callable, key, false);
+                if (self.tok.kind == .lparen) this_value.* = .{ .value = receiver.* };
+                receiver.* = member;
+                return true;
+            }
+        }
+        if (self.tok.kind == .lparen) {
+            // Computed and optional calls on pristine primitive strings
+            // use the same intrinsics as direct dot calls. The live
+            // prototype branch above still owns any overrides.
+            if (active and receiver.* == .string and key == .name) {
+                const method = std.meta.stringToEnum(StringMember, key.name.slice());
+                if (method == null and !entered_optional) return error.UnsupportedSyntax;
+                _ = try self.advance();
+                var arguments: [max_args]Value = undefined;
+                const args = try self.callArgs(&arguments, true);
+                if (method == null or method.? == .length) return self.raiseNativeException(.TypeError);
+                receiver.* = try self.stringIntrinsic(method.?, receiver.*, args);
+                return false;
+            }
+            if (active and receiver.* == .callable) {
+                if (receiver.*.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |ctor| {
+                    if (ctor == .Object or ctor == .Array) constructor_member: {
+                        if (key == .name and (std.mem.eql(u8, key.name.slice(), "call") or
+                            std.mem.eql(u8, key.name.slice(), "apply"))) break :constructor_member;
+                        const owner = try self.constructorProperties(ctor);
+                        const loc: Property = .{ .object = owner, .key = key };
+                        const method = if (try self.locateProperty(loc, false)) |present|
+                            if (!present.accessor) present.value else if (present.getter == .undefined)
+                                .undefined
+                            else
+                                try self.callFunction(present.getter.callable, &.{}, receiver.*)
+                        else
+                            (try self.standardMember(loc)) orelse .undefined;
+                        this_value.* = .{ .value = receiver.* };
+                        receiver.* = method;
+                        return true;
+                    }
+                }
+            }
+            if (active and key == .name) primitive: {
+                const unboxed = if (receiver.* == .object)
+                    (try self.state.objects.boxedPrimitive(receiver.*.object)) orelse break :primitive
+                else
+                    receiver.*;
+                const kind: BoxConstructor = switch (unboxed) {
+                    .number => .Number,
+                    .boolean => .Boolean,
+                    .string => .String,
+                    else => break :primitive,
+                };
+                if (receiver.* == .object and self.observedWrapperPrototype(unboxed) != null)
+                    break :primitive;
+                const method_name = key.name.slice();
+                if (kind == .Number) {
+                    if (std.meta.stringToEnum(number_decimal.Mode, method_name)) |method| {
+                        if (receiver.* == .object and try self.state.objects.get(receiver.*.object, key) != null)
+                            return error.UnsupportedSyntax;
+                        _ = try self.advance();
+                        var primitive_args: [max_args]Value = undefined;
+                        const args = try self.callArgs(&primitive_args, true);
+                        receiver.* = try self.numberDecimalMethod(receiver.*, method, args);
+                        return false;
+                    }
+                }
+                if (std.meta.stringToEnum(BoxMethod, method_name)) |method| {
+                    if (receiver.* == .object and try self.state.objects.get(receiver.*.object, key) != null)
+                        return error.UnsupportedSyntax;
+                    _ = try self.advance();
+                    var primitive_args: [max_args]Value = undefined;
+                    const args = try self.callArgs(&primitive_args, true);
+                    receiver.* = try self.primitiveBoxMethod(kind, receiver.*, method, args);
+                    return false;
+                }
+                if (receiver.* == .object and kind == .String) {
+                    if (std.meta.stringToEnum(StringMember, method_name)) |method| {
+                        if (method == .length or try self.state.objects.get(receiver.*.object, key) != null)
+                            return error.UnsupportedSyntax;
+                        _ = try self.advance();
+                        var storage: [max_args]Value = undefined;
+                        const args = try self.callArgs(&storage, true);
+                        receiver.* = try self.stringIntrinsic(method, receiver.*, args);
+                        return false;
+                    }
+                }
+            }
+            if (active and receiver.* == .object and key == .name and
+                std.mem.eql(u8, key.name.slice(), "toString"))
+            {
+                if (try self.state.objects.errorClass(receiver.*.object)) |class| if (class == .Test262Error or !self.errorRealmObserved()) {
+                    if (try self.state.objects.get(receiver.*.object, key) != null) return error.UnsupportedSyntax;
+                    _ = try self.advance();
+                    var arguments: [max_args]Value = undefined;
+                    _ = try self.callArgs(&arguments, true);
+                    const converted = try self.errorString(receiver.*.object, class);
+                    receiver.* = .{ .string = converted };
+                    return false;
+                };
+            }
+            if (active and receiver.* == .object) {
+                const ref = receiver.*.object;
+                const member: ?Value = if (self.domBrand(ref)) |owner|
+                    try self.domMember(owner, key)
+                else receiver_method: {
+                    const located = try self.locateProperty(.{ .object = ref, .key = key }, false);
+                    break :receiver_method if (located) |present| try self.getLocated(present, ref) else try self.standardMember(.{ .object = ref, .key = key });
+                };
+                // The materialized Math namespace uses ordinary
+                // method Get/Call for its aliases and computed keys.
+                // Keep the legacy refusal for unadmitted receivers.
+                const ordinary_math = if (self.state.math_namespace) |math| math.identity(ref) else false;
+                if ((entered_optional or ordinary_math) and (member == null or member.? != .callable)) {
+                    _ = try self.advance();
+                    var arguments: [max_args]Value = undefined;
+                    _ = try self.callArgs(&arguments, true);
+                    return self.raiseNativeException(.TypeError);
+                }
+                if (member) |value| {
+                    if (value != .callable) return error.UnsupportedSyntax;
+                    this_value.* = .{ .value = receiver.* };
+                    receiver.* = value;
+                    return true;
+                }
+            }
+            if (active and receiver.* == .callable and key == .name and
+                (std.mem.eql(u8, key.name.slice(), "hasOwnProperty") or
+                    std.mem.eql(u8, key.name.slice(), "propertyIsEnumerable")))
+            {
+                if (try self.reflectFunctionProperties(receiver.*.callable)) |owner| {
+                    const location: Property = .{ .object = owner, .key = key };
+                    const method = if (try self.locateProperty(location, false)) |prop|
+                        if (!prop.accessor) prop.value else if (prop.getter == .undefined)
+                            .undefined
+                        else
+                            try self.callFunction(prop.getter.callable, &.{}, receiver.*)
+                    else
+                        (try self.standardMember(location)) orelse return error.UnsupportedSyntax;
+                    this_value.* = .{ .value = receiver.* };
+                    receiver.* = method;
+                    return true;
+                }
+            }
+            if (active and receiver.* == .callable and receiver.*.callable.errorClass() == .Error and
+                key == .name and std.mem.eql(u8, key.name.slice(), "isError"))
+            {
+                const owner = (try self.reflectFunctionProperties(receiver.*.callable)).?;
+                const own = (try self.locateProperty(.{ .object = owner, .key = key }, true)) orelse return error.UnsupportedSyntax;
+                const member = if (!own.accessor) own.value else if (own.getter == .undefined) .undefined else try self.callFunction(own.getter.callable, &.{}, receiver.*);
+                this_value.* = .{ .value = receiver.* };
+                receiver.* = member;
+                return true;
+            }
+            if (active and receiver.* == .callable and
+                receiver.*.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) == .ctor and
+                !(key == .name and (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply"))))
+            {
+                const owner = (try self.reflectFunctionProperties(receiver.*.callable)).?;
+                const member = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver.* });
+                this_value.* = .{ .value = receiver.* };
+                receiver.* = member;
+                return true;
+            }
+            if (active and receiver.* == .callable and
+                receiver.*.callable.methodAs(CollectionOp, CallableRef.collection_native_base) == .Map and
+                key == .name and std.mem.eql(u8, key.name.slice(), "groupBy"))
+            {
+                const owner = (try self.reflectFunctionProperties(receiver.*.callable)).?;
+                const member = try self.propertyGet(.{ .object = owner, .key = key });
+                this_value.* = .{ .value = receiver.* };
+                receiver.* = member;
+                return true;
+            }
+            if (active and receiver.* == .callable and receiver.*.callable.epoch != 0 and !isClassCallable(receiver.*.callable)) {
+                // Only materialize when a callable's shape has actually
+                // been touched. Ordinary direct callbacks need no heap
+                // allocation to use inherited call/apply.
+                _ = try self.getClosure(receiver.*.callable);
+                if (self.callable_properties[receiver.*.callable.index]) |owner| {
+                    if (try self.locateProperty(.{ .object = owner, .key = key }, true)) |own| {
+                        const method = if (!own.accessor)
+                            own.value
+                        else if (own.getter == .undefined)
+                            .undefined
+                        else
+                            try self.callFunction(own.getter.callable, &.{}, receiver.*);
+                        this_value.* = .{ .value = receiver.* };
+                        receiver.* = method;
+                        return true;
+                    }
+                }
+            }
+            if (active and receiver.* == .callable and key == .name and
+                (std.mem.eql(u8, key.name.slice(), "call") or std.mem.eql(u8, key.name.slice(), "apply")))
+            {
+                const ref = receiver.*.callable;
+                _ = try self.advance();
+                var arguments: [max_args]Value = undefined;
+                const args = try self.callArgs(&arguments, true);
+                const this_arg: Value = if (args.len > 0) args[0] else .undefined;
+                if (std.mem.eql(u8, key.name.slice(), "apply")) {
+                    var storage: [max_args]Value = undefined;
+                    const list = try self.applyArguments(if (args.len > 1) args[1] else .undefined, &storage);
+                    receiver.* = try self.callFunction(ref, list, this_arg);
+                } else receiver.* = try self.callFunction(ref, if (args.len > 0) args[1..] else args, this_arg);
+                return false;
+            }
+            if (active and entered_optional and (receiver.* == .null or receiver.* == .undefined)) return self.raiseNativeException(.TypeError);
+            if (active) return if (receiver.* == .object or receiver.* == .string) error.UnsupportedSyntax else error.InvalidOperands;
+            _ = try self.advance();
+            var arguments: [max_args]Value = undefined;
+            _ = try self.callArgs(&arguments, false);
+        } else if (active) {
+            this_value.* = .{ .value = receiver.* };
+            if (receiver.* == .object) {
+                const ref = receiver.*.object;
+                receiver.* = try self.propertyGet(.{ .object = ref, .key = key });
+            } else if (receiver.* == .callable and key == .name) {
+                const shape = if (self.virtualConstructorProperty(receiver.*.callable, key))
+                    null
+                else
+                    try self.reflectFunctionProperties(receiver.*.callable);
+                if (shape) |own| {
+                    // The real Function.prototype chain is not represented
+                    // by this own-property storage; use only real own hits.
+                    const location: Property = .{ .object = own, .key = key };
+                    if (try self.locateProperty(location, true)) |part| {
+                        receiver.* = if (!part.accessor) part.value else if (part.getter == .undefined) .undefined else try self.callFunction(part.getter.callable, &.{}, receiver.*);
+                    } else if (key.isLength() or std.mem.eql(u8, key.name.slice(), "name")) {
+                        // Function.prototype has configurable empty name
+                        // and zero length while only these names are admitted.
+                        receiver.* = if (key.isLength()) .{ .number = 0 } else .{ .string = .{} };
+                    } else if (std.mem.eql(u8, key.name.slice(), "prototype") and
+                        nonConstructibleIntrinsic(receiver.*.callable))
+                    {
+                        receiver.* = .undefined;
+                    } else return error.UnsupportedSyntax;
+                    return false;
+                }
+                if (receiver.*.callable.errorClass()) |class| {
+                    if (key.isLength()) {
+                        receiver.* = .{ .number = if (class == .SuppressedError) 3 else if (class == .AggregateError) 2 else 1 };
+                    } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                        receiver.* = .{ .string = try String.init(@tagName(class)) };
+                    } else return error.UnsupportedSyntax;
+                    return false;
+                }
+                if (receiver.*.callable.methodAs(ObjectIntrinsic, CallableRef.object_native_base)) |native| {
+                    if (key.isLength()) {
+                        receiver.* = .{ .number = if (native == .toString or native == .toLocaleString or native == .valueOf) 0 else 1 };
+                    } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                        receiver.* = .{ .string = try String.init(@tagName(native)) };
+                    } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
+                        receiver.* = if (native == .Object or native == .Array)
+                            .{ .object = try self.prototypeRoot(if (native == .Object) .ordinary else .array) }
+                        else
+                            .undefined;
+                    } else return error.UnsupportedSyntax;
+                    return false;
+                }
+                if (receiver.*.callable.methodAs(BoxedValueOf, CallableRef.boxed_value_native_base) != null) {
+                    if (key.isLength()) {
+                        receiver.* = .{ .number = 0 };
+                    } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                        receiver.* = .{ .string = try String.init("valueOf") };
+                    } else if (std.mem.eql(u8, key.name.slice(), "prototype")) {
+                        receiver.* = .undefined;
+                    } else return error.UnsupportedSyntax;
+                    return false;
+                }
+                if (receiver.*.callable.methodAs(IteratorIntrinsic, CallableRef.iterator_native_base) != null or
+                    receiver.*.callable.methodAs(DisposalOp, CallableRef.disposal_native_base) != null)
+                {
+                    const owner = (try self.reflectFunctionProperties(receiver.*.callable)).?;
+                    receiver.* = try self.propertyGet(.{ .object = owner, .key = key, .primitive_receiver = receiver.* });
+                    return false;
+                }
+                if (receiver.*.callable.methodAs(ArrayMember, CallableRef.array_native_base)) |native| {
+                    if (key.isLength()) {
+                        receiver.* = .{ .number = arrayMethodLength(native) };
+                    } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                        receiver.* = .{ .string = try String.init(@tagName(native)) };
+                    } else return error.UnsupportedSyntax;
+                    return false;
+                }
+                if (receiver.*.callable.methodAs(CollectionOp, CallableRef.collection_native_base)) |native| {
+                    const meta = collectionMetadata(native);
+                    if (key.isLength()) {
+                        receiver.* = .{ .number = meta.length };
+                    } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                        receiver.* = .{ .string = try String.init(meta.name) };
+                    } else if (std.mem.eql(u8, key.name.slice(), "prototype") and native.constructorKind() != null) {
+                        receiver.* = .{ .object = try self.collectionPrototype(native.constructorKind().?) };
+                    } else return error.UnsupportedSyntax;
+                    return false;
+                }
+                const func = (try self.getClosure(receiver.*.callable)).function;
+                if (key.isLength()) {
+                    receiver.* = .{ .number = @floatFromInt(func.formal_length) };
+                } else if (std.mem.eql(u8, key.name.slice(), "name")) {
+                    receiver.* = .{ .string = try String.init(func.name) };
+                } else return error.UnsupportedSyntax;
+            } else if ((receiver.* == .number or receiver.* == .boolean) and key == .name) {
+                if (primitiveCallable(receiver.* == .number, key.name.slice())) |method|
+                    receiver.* = .{ .callable = method }
+                else if (entered_optional) receiver.* = .undefined else return error.InvalidOperands;
+            } else if (receiver.* == .string and key == .name and !key.isLength()) {
+                if (std.meta.stringToEnum(StringMember, key.name.slice())) |method|
+                    receiver.* = intrinsicString(method)
+                else if (entered_optional) receiver.* = .undefined else return error.InvalidOperands;
+            } else if (receiver.* == .string and key == .index) {
+                const unit = string_units.charAt(receiver.*.string.slice(), key.index) catch return error.InvalidString;
+                receiver.* = if (unit) |u| .{ .string = try String.fromCanonical(u.slice()) } else .undefined;
+            } else if (receiver.* == .string and key.isLength()) {
+                const len = string_units.length(receiver.*.string.slice()) catch return error.InvalidString;
+                receiver.* = .{ .number = @floatFromInt(len) };
+            } else if (entered_optional and (receiver.* == .null or receiver.* == .undefined)) {
+                return self.raiseNativeException(.TypeError);
+            } else if (entered_optional and receiver.* != .callable) {
+                receiver.* = .undefined;
+            } else return error.InvalidOperands;
+        }
+        return false;
     }
 
     fn callArgs(self: *Parser, args: *[max_args]Value, active: bool) Error![]const Value {
@@ -14791,6 +14789,12 @@ const Parser = struct {
                 const ref = try self.closure(func, true);
                 return self.valuePostfix(.{ .callable = ref }, true);
             }
+        }
+        return self.globalReference(initial, active);
+    }
+
+    noinline fn globalReference(self: *Parser, initial: []const u8, active: bool) Error!Value {
+        if (active) {
             if (std.meta.stringToEnum(uri.Operation, initial)) |operation|
                 return self.valuePostfix(.{ .callable = CallableRef.method(uri.Operation, operation, CallableRef.uri_native_base) }, true);
             if (std.mem.eql(u8, initial, "Symbol"))
@@ -16010,6 +16014,139 @@ test "recursion is bounded by the actual lexical call frame and rolls back mutat
     try std.testing.expectEqual(0, state.get("count").?.number);
     const status = try state.run("function kind(a,b=5){return a+b;} typeof ((kind)) === 'function' && kind.length === 1 && kind(2) === 7;", null);
     try std.testing.expect(status == .boolean and status.boolean);
+}
+
+fn repeat(comptime text: []const u8, comptime count: usize) []const u8 {
+    var out: []const u8 = "";
+    for (0..count) |_| out = out ++ text;
+    return out;
+}
+
+const StackProbe = struct {
+    state: *State,
+    source: []const u8,
+    result: Error!Value = .undefined,
+    phase: ?FailurePhase = null,
+
+    fn body(self: *StackProbe) void {
+        self.result = self.state.runBudgetWithPhase(self.source, null, default_steps, &self.phase);
+    }
+
+    fn start(self: *StackProbe, stack_size: usize) !void {
+        const thread = try std.Thread.spawn(.{ .stack_size = stack_size }, body, .{self});
+        thread.join();
+    }
+
+    /// Runs `source` on a thread with a stack of `stack_size` bytes.
+    fn on(state: *State, source: []const u8, stack_size: usize) !Error!Value {
+        var probe: StackProbe = .{ .state = state, .source = source };
+        try probe.start(stack_size);
+        return probe.result;
+    }
+};
+
+test "a refusal for lack of stack leaves no failure phase of an earlier run" {
+    // Windows gives a thread at least the program's own stack.
+    if (@import("builtin").os.tag == .windows) return error.SkipZigTest;
+    var state: State = .{};
+    var probe: StackProbe = .{ .state = &state, .source = "let let", .phase = null };
+    try probe.start(native_stack.execution + native_stack.reserve + (3 << 20));
+    try std.testing.expectError(error.InvalidSyntax, probe.result);
+    try std.testing.expectEqual(.parse, probe.phase.?);
+    try probe.start(1 << 20);
+    try std.testing.expectError(error.DepthLimit, probe.result);
+    try std.testing.expectEqual(null, probe.phase);
+}
+
+test "where the stack is unknown no script starts" {
+    const all = std.math.maxInt(usize);
+    try std.testing.expectEqual(all, native_stack.floorAbove(null));
+    try std.testing.expectEqual(4096 + native_stack.reserve, native_stack.floorAbove(4096));
+    // Linux: an unlimited stack still ends where other mappings may begin.
+    const top = 1 << 30;
+    try std.testing.expectEqual(top - (8 << 20), native_stack.firstThreadBottom(top, 8 << 20).?);
+    try std.testing.expectEqual(top - (64 << 20), native_stack.firstThreadBottom(top, std.math.maxInt(u64)).?);
+    try std.testing.expectEqual(null, native_stack.firstThreadBottom(0, 8 << 20));
+}
+
+test "a Linux thread that cannot read its mappings runs no script" {
+    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    var state: State = .{};
+    const size = native_stack.execution + native_stack.reserve + (3 << 20);
+    try std.testing.expectEqual(3, (try try StackProbe.on(&state, "1+2", size)).number);
+    const files = try std.posix.getrlimit(.NOFILE);
+    // No file can be opened now, `/proc/self/maps` included.
+    try std.posix.setrlimit(.NOFILE, .{ .cur = 0, .max = files.max });
+    const refused = StackProbe.on(&state, "1+2", size);
+    try std.posix.setrlimit(.NOFILE, files);
+    try std.testing.expectError(error.DepthLimit, try refused);
+}
+
+test "a script stops with DepthLimit before the native stack of any thread ends" {
+    const shallow = "function f(n){ return n<1 ? 0 : 1+f(n-1); } count=9; f(2)";
+    const recursive = [_][]const u8{
+        "count++; function f(){ return 1+f(); } f()",
+        "count++; function f(){ return [1].map(()=>f()); } f()",
+        "count++; const o={valueOf(){ return 1+o; }}; 1+o",
+        "count++; const o={toString(){ return `${o}`; }}; `${o}`",
+        "count++; const o={get x(){ return this.x; }}; o.x",
+        "count++; class A { constructor(){ this.a=new A(); } } new A()",
+        "count++; function f(a=f()){ } f()",
+        "count++; const o={toJSON(){ return JSON.stringify(o); }}; JSON.stringify(o)",
+        "count++; JSON.parse('[1]',function g(k,v){ return JSON.parse('[1]',g); })",
+        "count++; function f(){ [3,2,1].sort(()=>f()); } f()",
+        "count++; function f(){ try { f(); } finally { f(); } } f()",
+        "count++; function f(){ return Reflect.apply(f,null,[]); } f()",
+    };
+    const least = native_stack.execution + native_stack.reserve;
+    var state: State = .{};
+    _ = try state.run("let count=0;", null);
+    // Windows commits the size asked for, but reserves at least the program's own.
+    const exact = @import("builtin").os.tag != .windows;
+    // Too small to start in, then from hardly enough to more than enough.
+    if (exact) try std.testing.expectError(error.DepthLimit, try StackProbe.on(&state, shallow, 1 << 20));
+    const value = try try StackProbe.on(&state, shallow, least + (3 << 20));
+    try std.testing.expectEqual(2, value.number);
+    _ = try state.run("count=0;", null);
+    // Deep in syntax or data alone; whether these fit depends on the stack.
+    const nested = comptime [_][]const u8{
+        repeat("(", 14) ++ "0" ++ repeat(")", 14),
+        repeat("[", 14) ++ repeat("]", 14) ++ ".length",
+        repeat("`${", 9) ++ "0" ++ repeat("}`", 9),
+        repeat("{", 20) ++ "0" ++ repeat("}", 20),
+        repeat("0?0:", 14) ++ "0",
+        repeat("!", 28) ++ "0",
+        repeat("function f(){ ", 12) ++ "0" ++ repeat("}", 12),
+        "let " ++ repeat("[", 14) ++ "a" ++ repeat("]", 14) ++ "=" ++ repeat("[", 14) ++ "1" ++ repeat("]", 14) ++ "; a",
+        "JSON.parse('" ++ repeat("[", 18) ++ repeat("]", 18) ++ "').length",
+        "JSON.stringify(JSON.parse('" ++ repeat("[", 9) ++ repeat("]", 9) ++ "')).length",
+        "JSON.parse('" ++ repeat("[", 9) ++ repeat("]", 9) ++ "').flat(9).length",
+        "JSON.parse('" ++ repeat("[", 9) ++ repeat("]", 9) ++ "',(k,v)=>v).length",
+        "/" ++ repeat("(", 32) ++ "a" ++ repeat(")", 32) ++ "/.test('a')",
+        "[1].values()" ++ repeat(".map(v=>v)", 16) ++ ".next().value",
+    };
+    var size: usize = least;
+    while (size <= least + (12 << 20)) : (size += 1 << 20) {
+        for (recursive) |source| {
+            errdefer std.debug.print("{d}: {s}\n", .{ size, source });
+            _ = (try StackProbe.on(&state, source, size)) catch |err| {
+                // On a large stack the bounded heap may be full first.
+                if (err != error.DepthLimit and err != error.ObjectLimit) return err;
+                try std.testing.expect(err == error.DepthLimit or !exact or size > least + (3 << 20));
+                try std.testing.expectEqual(0, state.get("count").?.number);
+                continue;
+            };
+            return error.TestUnexpectedResult;
+        }
+        for (nested) |source| {
+            var fresh: State = .{};
+            errdefer std.debug.print("{d}: {s}\n", .{ size, source });
+            _ = (try StackProbe.on(&fresh, source, size)) catch |err| {
+                try std.testing.expectEqual(error.DepthLimit, err);
+                try std.testing.expect(size < least + (12 << 20));
+            };
+        }
+    }
 }
 
 test "strict directives are scoped to the function body and reject non-simple lists" {

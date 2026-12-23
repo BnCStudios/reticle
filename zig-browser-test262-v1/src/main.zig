@@ -9,6 +9,7 @@ const files = @import("files.zig");
 const pool = @import("pool.zig");
 
 const plan = test262.plan;
+const syntax = test262.syntax;
 const Record = test262.report.Record;
 
 const Options = struct {
@@ -67,13 +68,19 @@ pub fn main(init: std.process.Init) !u8 {
         .slice = options.slice,
         .filter = options.filter,
         .engines_commit = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD" }),
-        .engines_modified = (try git(arena, io, options.engines, &.{ "status", "--porcelain", "--", "zig-browser-js-v2", "zig-browser-js-core-v4" })).len > 0,
+        .engines_modified = (try git(arena, io, options.engines, &.{ "status", "--porcelain", "--", "zig-browser-js-v2", "zig-browser-js-core-v4", ":(exclude,glob)**/.zig-cache/**", ":(exclude,glob)**/zig-out/**" })).len > 0,
         .v4_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-core-v4" }),
         .v2_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-v2" }),
         .engine_build_mode = builtin.mode,
         .chrome = test262.cdp.pinned_version,
         .chrome_sha256 = &chrome_sha,
         .deadline_ms = options.@"deadline-ms",
+        // Syntax that each target rejects in valid programs.
+        .syntax_missing = .{
+            .v4 = try syntax.names(arena, shared.absent.get(.v4)),
+            .v2 = try syntax.names(arena, shared.absent.get(.v2)),
+            .chrome = try syntax.names(arena, shared.absent.get(.chrome)),
+        },
         .results = records.len,
         .results_sha256 = &hash,
         .elapsed_ms = started.untilNow(io, .awake).toMilliseconds(),
@@ -164,12 +171,14 @@ const Shared = struct {
     scratch: []const u8,
     threads: []std.Thread,
     cases: []Case,
+    absent: std.enums.EnumArray(plan.Target, syntax.Set) = .initFill(.empty),
     next: std.atomic.Value(usize) = .init(0),
     mutex: std.Io.Mutex = .init,
     failure: ?anyerror = null,
     failed_path: []const u8 = "",
 
     fn run(self: *Shared) !void {
+        try probe(self);
         try pool.run(self.threads, self);
         if (self.failure) |err| return err;
     }
@@ -183,6 +192,51 @@ const Shared = struct {
         self.next.store(self.cases.len, .monotonic);
     }
 };
+
+/// Finds the syntax that each target cannot parse in a valid program.
+fn probe(shared: *Shared) !void {
+    var arena_state: std.heap.ArenaAllocator = .init(shared.gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const scratch = try std.fmt.allocPrint(shared.gpa, "{s}/probe", .{shared.scratch});
+    defer shared.gpa.free(scratch);
+    try std.Io.Dir.cwd().createDir(shared.io, scratch, .default_dir);
+    const request_path = try std.fmt.allocPrint(shared.gpa, "{s}/request.json", .{scratch});
+    defer shared.gpa.free(request_path);
+    var browser = newBrowser(shared, scratch);
+    defer browser.stop();
+
+    for (syntax.families, 0..) |family, i| for (family.probes) |text| for (std.enums.values(plan.Target)) |target| {
+        _ = arena_state.reset(.retain_capacity);
+        shared.failed_path = family.name;
+        const observation: test262.judge.Observation = if (family.module and target != .chrome)
+            .{ .unsupported = plan.no_modules }
+        else
+            try runText(shared, arena, target, request_path, &browser, .{
+                .path = chrome.probe_path,
+                .text = text,
+                .harness = &.{},
+                .strict = false,
+                .is_module = family.module,
+                .is_async = false,
+            });
+        // Too slow is not the same as unable; a guess would change results.
+        if (observation == .timeout) return error.ProbeTimeout;
+        if (!syntax.parsed(observation)) shared.absent.getPtr(target).set(i);
+    };
+    shared.failed_path = "";
+}
+
+fn newBrowser(shared: *Shared, scratch: []const u8) chrome.Chrome {
+    return .{
+        .gpa = shared.gpa,
+        .io = shared.io,
+        .exe = shared.options.chrome,
+        .checkout = shared.options.test262,
+        .scratch = scratch,
+        .deadline_ms = shared.options.@"deadline-ms",
+    };
+}
 
 fn worker(shared: *Shared, index: usize) void {
     var case_path: []const u8 = "";
@@ -207,14 +261,7 @@ fn work(shared: *Shared, index: usize, case_path: *[]const u8) !void {
     const request_path = try std.fmt.allocPrint(shared.gpa, "{s}/request.json", .{scratch});
     defer shared.gpa.free(request_path);
 
-    var browser: chrome.Chrome = .{
-        .gpa = shared.gpa,
-        .io = shared.io,
-        .exe = shared.options.chrome,
-        .checkout = shared.options.test262,
-        .scratch = scratch,
-        .deadline_ms = shared.options.@"deadline-ms",
-    };
+    var browser = newBrowser(shared, scratch);
     defer browser.stop();
     while (true) {
         const n = shared.next.fetchAdd(1, .monotonic);
@@ -241,29 +288,53 @@ fn runCase(shared: *Shared, arena: std.mem.Allocator, case: *const Case, target:
         file.* = .{ .name = name, .text = try readFile(shared, arena, try std.fmt.allocPrint(arena, "harness/{s}", .{name})) };
         source.* = file.text;
     }
-    const strict = case.variant.isStrict();
     const observation: test262.judge.Observation = if (try plan.unsupported(arena, target, case.path, &meta, sources)) |reason|
         .{ .unsupported = reason }
-    else switch (target) {
-        .chrome => try browser.observe(arena, .{
+    else
+        try runText(shared, arena, target, request_path, browser, .{
             .path = case.path,
+            .text = text,
             .harness = harness,
-            .text = if (strict) try std.mem.concat(arena, u8, &.{ plan.strict_prefix, text }) else text,
+            .strict = case.variant.isStrict(),
             .is_module = case.variant == .module,
             .is_async = meta.has(.async),
+        });
+    const absent = if (meta.negative == null) null else syntax.firstCommon(
+        shared.absent.get(target),
+        try syntax.used(arena, text, meta.features),
+    );
+    return test262.judge.judge(arena, &meta, absent, observation);
+}
+
+const Program = struct {
+    path: []const u8,
+    text: []const u8,
+    harness: []const test262.wire.Source,
+    strict: bool,
+    is_module: bool,
+    is_async: bool,
+};
+
+fn runText(shared: *Shared, arena: std.mem.Allocator, target: plan.Target, request_path: []const u8, browser: *chrome.Chrome, program: Program) !test262.judge.Observation {
+    return switch (target) {
+        .chrome => browser.observe(arena, .{
+            .path = program.path,
+            .harness = program.harness,
+            .text = if (program.strict) try std.mem.concat(arena, u8, &.{ plan.strict_prefix, program.text }) else program.text,
+            .is_module = program.is_module,
+            .is_async = program.is_async,
         }),
-        .v2, .v4 => try spawn.observe(arena, shared.io, .{
+        .v2, .v4 => spawn.observe(arena, shared.io, .{
             .exe = if (target == .v2) shared.options.v2 else shared.options.v4,
             .request_path = request_path,
             .deadline_ms = shared.options.@"deadline-ms",
         }, .{
-            .harness = harness,
-            .test_file = .{ .name = case.path, .text = text },
-            .strict = strict,
-            .is_async = meta.has(.async),
+            .harness = program.harness,
+            .test_file = .{ .name = program.path, .text = program.text },
+            .strict = program.strict,
+            .is_async = program.is_async,
         }),
     };
-    return test262.judge.judge(arena, &meta, observation);
 }
 
 fn readFile(shared: *Shared, arena: std.mem.Allocator, path: []const u8) ![]const u8 {

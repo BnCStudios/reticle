@@ -13,6 +13,8 @@ const Value = std.json.Value;
 /// from the checkout.
 const origin = "https://test262.invalid/";
 const page_name = "__test262_page__.html";
+/// A module with the text of the job, not of a file.
+pub const probe_path = "test/__test262_probe__.js";
 
 pub const flags = [_][]const u8{
     "--remote-debugging-pipe",
@@ -79,7 +81,8 @@ pub const Job = struct {
     /// Path below the checkout, e.g. `test/language/x.js`.
     path: []const u8,
     harness: []const wire.Source,
-    /// The complete script text, directive included; unused for modules.
+    /// The complete script text, directive included. Modules come from the
+    /// checkout instead, except the one at `probe_path`.
     text: []const u8,
     is_module: bool,
     is_async: bool,
@@ -110,9 +113,11 @@ pub const Chrome = struct {
     arena: std.mem.Allocator = undefined,
     deadline: std.Io.Timeout = .none,
     page: cdp.Page = .{ .session = "", .frame = "" },
+    probe: []const u8 = "",
 
     pub fn observe(self: *Chrome, arena: std.mem.Allocator, job: Job) !Observation {
         self.arena = arena;
+        self.probe = job.text;
         self.prepare(job.path) catch |first| {
             // A page left behind by the previous file may be unusable.
             if (first == error.OutOfMemory or first == error.WrongChromeVersion) return first;
@@ -344,6 +349,10 @@ pub const Chrome = struct {
                 body = "<!doctype html><title></title>";
                 code = 200;
                 kind = "text/html";
+            } else if (std.mem.eql(u8, path, probe_path)) {
+                body = self.probe;
+                code = 200;
+                kind = "text/javascript";
             } else if (std.mem.startsWith(u8, path, "test/") and std.mem.indexOf(u8, path, "..") == null) {
                 const file = try std.fs.path.join(self.arena, &.{ self.checkout, path });
                 if (std.Io.Dir.cwd().readFileAlloc(self.io, file, self.arena, .limited(16 << 20))) |data| {

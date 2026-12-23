@@ -161,6 +161,18 @@ test "engine processes answer across the pipe" {
     }
 }
 
+test "engine processes show which syntax they lack" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_][]const u8{ paths.v2, paths.v4 }) |exe| {
+        const functions = &test262.syntax.families[test262.syntax.index("functions")];
+        for (functions.probes) |text| {
+            try expect(test262.syntax.parsed(try observe(arena.allocator(), exe, 60_000, text)));
+        }
+        try expect(!test262.syntax.parsed(try observe(arena.allocator(), exe, 60_000, "function f( {}")));
+    }
+}
+
 test "a crash, a hang and a flood each cost one observation" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

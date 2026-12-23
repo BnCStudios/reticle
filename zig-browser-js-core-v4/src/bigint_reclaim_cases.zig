@@ -293,3 +293,13 @@ test "live exceptions survive reclaims through rethrow, finally and nested try" 
 test "deep recursion keeps each caller's operands" {
     try expectTrue("function f(n){ ; return n===0n ? 1n : n*3n**20n-f(n-1n); } let e=1n; for(let n=1n;n<=15n;n=n+1n){ e=n*3n**20n-e; } f(15n)===e");
 }
+
+test "the root lists cover values that are reached only through pointers" {
+    const Fake = struct { id: u8 };
+    const Node = struct { value: *Fake, next: ?*@This() };
+    const Frame = struct { count: u32, name: ?*const u8, held: ?*Node, plain: Fake };
+    try testing.expectEqualStrings("held", comptime reclaim.unvisited(Fake, Frame, &.{"plain"}));
+    try testing.expectEqualStrings("plain", comptime reclaim.unvisited(Fake, Frame, &.{"held"}));
+    try testing.expectEqualStrings("name", comptime reclaim.unvisited(Fake, Frame, &.{ "name", "held", "plain" }));
+    try testing.expectEqualStrings("", comptime reclaim.unvisited(Fake, Frame, &.{ "held", "plain" }));
+}

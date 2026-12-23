@@ -29,6 +29,16 @@ A completed run exits 0 however many files fail.
   valid file. `unsupported` means the host cannot offer what the file needs:
   a member of `$262`, module code, a `[[CanBlock]]` value or ECMA-402. It is
   also used when v4 hides the type that a runtime-negative file must check.
+- A file that expects a SyntaxError passes only where the target can parse the
+  syntax that the file uses. Before a run, every target gets small valid
+  programs for each syntax family in `src/syntax.zig`. If it rejects one, gives
+  up on it or crashes, its SyntaxErrors on files that use the family are
+  `unsupported`. The header lists these families as `syntax_missing`.
+- Which families a file uses comes from its `features` and from its tokens, as
+  the file itself cannot be parsed. The method has limits: an engine that
+  parses a family's probes but not a rarer form of it still passes a file for
+  the wrong reason, probes run in sloppy mode only, and code inside strings
+  (`eval`, `Function`, `RegExp`) is not looked at.
 - v4 functions do not outlive the script that defines them, so v4 receives
   the harness and the test joined as one script. Both count towards its fixed
   source limit.

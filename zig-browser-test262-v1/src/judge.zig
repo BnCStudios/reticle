@@ -3,6 +3,7 @@
 const std = @import("std");
 const meta = @import("meta.zig");
 const wire = @import("wire.zig");
+const syntax = @import("syntax.zig");
 
 pub const Outcome = enum { pass, fail, unsupported, timeout, crash };
 
@@ -28,7 +29,10 @@ pub fn isFinal(text: []const u8) bool {
 const complete = "Test262:AsyncTestComplete";
 const failure = "Test262:AsyncTestFailure:";
 
-pub fn judge(arena: std.mem.Allocator, m: *const meta.Meta, observation: Observation) !Verdict {
+/// `absent` is a syntax family that the file uses and the target cannot parse
+/// in a valid program. The target would reject the file whether or not it knew
+/// the error that the file is about, so its SyntaxError proves nothing.
+pub fn judge(arena: std.mem.Allocator, m: *const meta.Meta, absent: ?*const syntax.Family, observation: Observation) !Verdict {
     const response = switch (observation) {
         .unsupported => |reason| return .{ .outcome = .unsupported, .reason = reason },
         .timeout => |reason| return .{ .outcome = .timeout, .reason = reason },
@@ -40,7 +44,7 @@ pub fn judge(arena: std.mem.Allocator, m: *const meta.Meta, observation: Observa
             if (r.stage == .harness) return fail(arena, "harness {s}: {s}", .{ r.file, r.reason });
             return fail(arena, "{t}: engine error {s}", .{ r.stage, r.reason });
         },
-        .thrown => |t| return judgeThrown(arena, m, t),
+        .thrown => |t| return judgeThrown(arena, m, absent, t),
         .completed => {},
     }
     if (m.negative) |n| return fail(arena, "expected {s} in phase {t}, but the file completed", .{ n.type, n.phase });
@@ -55,7 +59,7 @@ pub fn judge(arena: std.mem.Allocator, m: *const meta.Meta, observation: Observa
     return .{ .outcome = .fail, .reason = "async: the file finished without reporting completion" };
 }
 
-fn judgeThrown(arena: std.mem.Allocator, m: *const meta.Meta, t: wire.Thrown) !Verdict {
+fn judgeThrown(arena: std.mem.Allocator, m: *const meta.Meta, absent: ?*const syntax.Family, t: wire.Thrown) !Verdict {
     const name = t.type orelse "exception of a type the engine does not expose";
     if (t.stage == .harness) return fail(arena, "harness {s}: {s}: {s}", .{ t.file, name, t.message });
     const n = m.negative orelse return fail(arena, "{t}: {s}: {s}", .{ t.stage, name, t.message });
@@ -69,7 +73,13 @@ fn judgeThrown(arena: std.mem.Allocator, m: *const meta.Meta, t: wire.Thrown) !V
             .outcome = .unsupported,
             .reason = "the engine does not expose the type of an uncaught exception",
         };
-        if (std.mem.eql(u8, actual, n.type)) return .{ .outcome = .pass };
+        if (std.mem.eql(u8, actual, n.type)) {
+            const family = if (n.phase == .parse) absent else null;
+            return if (family) |f| .{
+                .outcome = .unsupported,
+                .reason = try std.fmt.allocPrint(arena, "the engine rejects valid programs with {s} too", .{f.name}),
+            } else .{ .outcome = .pass };
+        }
     }
     return fail(arena, "expected {s} in phase {t}, got {s} in phase {t}", .{ n.type, n.phase, name, t.stage });
 }

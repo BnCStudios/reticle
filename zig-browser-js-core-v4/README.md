@@ -43,7 +43,12 @@ before a statement and when a script function returns. Values that existed when
 a still-running function was called stay until it returns, so one long native
 loop such as reduce keeps each result its callbacks return. Source size, token count,
 binding count, recursion depth, string bytes and instruction fuel are
-independently bounded. Host refusal and engine resource exhaustion are not
+independently bounded. A script also gets `DepthLimit` when the native stack of
+its thread runs short, so how deep it may recurse depends on that stack; a run
+needs 3 MiB of free stack to start (7 MiB in Debug). Where the engine cannot
+find out how large the stack is, every run gets `DepthLimit`: on systems other
+than Linux, macOS and Windows, freestanding ones included, and on a Linux
+thread other than the first when `/proc/self/maps` cannot be read. Host refusal and engine resource exhaustion are not
 catchable JS exception values.
 
 No general prototype chain, getters/setters, descriptors, constructors,
