@@ -12,6 +12,10 @@ fn sha256Of(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
     return arena.dupe(u8, &file.sha256);
 }
 
+/// For a script that answers or exits: if it is gone before the runner has sent
+/// its first request, sending fails and nothing the script wrote is read.
+const await_request = "head -c 1 <&3 >/dev/null\n";
+
 test "browsers that cannot start are tried once and reported" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -60,7 +64,7 @@ test "an unreadable stderr does not hide the launch error" {
         .chrome = .{ .name = "chrome", .exe = "/bin/false" },
         .chrome_sha256 = try sha256Of(arena, "/bin/false"),
         // Prints more than the runner is willing to read, then exits.
-        .zig = .{ .name = "zig", .exe = "/bin/sh", .flags = &.{ "-c", "head -c 2000000 /dev/zero >&2" } },
+        .zig = .{ .name = "zig", .exe = "/bin/sh", .flags = &.{ "-c", await_request ++ "head -c 2000000 /dev/zero >&2" } },
     };
     const report = try runner.compare(null);
     try testing.expectEqualStrings("the Zig engine did not start (PeerClosed): (stderr unreadable: StreamTooLong)", report.zig_problem.?);
@@ -262,6 +266,8 @@ test "a styled executable that cannot be read is reported beside the finished co
 const imposter =
     \\#!/bin/sh
     \\: >"{s}"
+    \\
+++ await_request ++
     \\printf '{{"id":1,"result":{{"product":"HeadlessChrome/158.0.8127.107"}}}}\0' >&4
     \\
 ;
