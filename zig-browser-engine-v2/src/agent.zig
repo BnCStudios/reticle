@@ -414,7 +414,8 @@ fn reachesControl(doc: *const Dom, hit: NodeId, node: NodeId) bool {
 }
 
 /// Painted viewport bounds of every live element, indexed by node id. An element's bounds
-/// include its descendants. Elements that paint nothing visible stay null.
+/// include its descendants. Elements that paint nothing visible stay null, as do those that an
+/// opacity on them or around them makes invisible.
 fn paintedRects(
     allocator: std.mem.Allocator,
     doc: *const Dom,
@@ -426,13 +427,20 @@ fn paintedRects(
 
     var transforms: std.ArrayList(render_v2.Affine2D) = .empty;
     defer transforms.deinit(allocator);
+    var opacities: std.ArrayList(f32) = .empty;
+    defer opacities.deinit(allocator);
     for (page.render_list.commands.items) |cmd| {
+        const opacity = if (opacities.items.len > 0) opacities.items[opacities.items.len - 1] else 1.0;
         const top = if (transforms.items.len > 0) transforms.items[transforms.items.len - 1] else render_v2.Affine2D.identity;
         switch (cmd.kind) {
             .push_transform => try transforms.append(allocator, top.multiply(cmd.matrix)),
             .pop_transform => _ = transforms.pop(),
+            .push_layer => try opacities.append(allocator, opacity * layerOpacity(cmd)),
+            .pop_layer => _ = opacities.pop(),
             .fill_rect, .rounded_rect, .stroke_rect, .draw_text, .draw_image => {
                 if (cmd.rect.w <= 0 or cmd.rect.h <= 0) continue;
+                // Less than half of the smallest step a pixel can take.
+                if (opacity * 255 < 0.5) continue;
                 if (cmd.node_id >= page.layout_to_dom.items.len) continue;
                 if (!page.tree.nodes.items[cmd.node_id].style.visible) continue;
                 const render_id = page.layout_to_dom.items[cmd.node_id];
@@ -450,6 +458,16 @@ fn paintedRects(
         }
     }
     return rects;
+}
+
+/// What a layer lets through of what is painted in it.
+fn layerOpacity(cmd: render_v2.RenderCommand) f32 {
+    var opacity = cmd.opacity;
+    for (cmd.filters.ops[0..cmd.filters.len]) |op| switch (op) {
+        .opacity => |amount| opacity *= amount,
+        else => {},
+    };
+    return opacity;
 }
 
 fn transformedBounds(m: render_v2.Affine2D, r: layout_v2.Rect) layout_v2.Rect {

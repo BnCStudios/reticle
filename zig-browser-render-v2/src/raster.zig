@@ -819,6 +819,7 @@ pub fn rasterizeClipped(
                     }
                 }
             },
+            .hit_box => {},
             .draw_text => {
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.text.len > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
@@ -2626,6 +2627,28 @@ fn drawBlurredTextShadow(
     }
 }
 
+/// A bullet for fonts without that glyph, in the middle of the advance `w`.
+fn drawBullet(
+    target: RenderTarget,
+    x: f32,
+    baseline: f32,
+    w: f32,
+    fs: f32,
+    color: layout_v2.Color,
+    opacity: f32,
+    clip_state: ClipState,
+    xf: TransformEntry,
+) void {
+    const size = @max(2.0, fs * 0.35);
+    const rect: layout_v2.Rect = .{ .x = x + (w - size) / 2.0, .y = baseline - fs * 0.36 - size / 2.0, .w = size, .h = size };
+    const radii = gradient.ResolvedCornerRadii.uniform(size / 2.0, size, size);
+    if (xf.is_identity) {
+        drawRoundedRect(target, rect, radii, color, opacity, clip_state);
+    } else {
+        drawRoundedRectTransformed(target, rect, radii, color, opacity, clip_state, xf);
+    }
+}
+
 fn drawTextRun(
     target: RenderTarget,
     font_opt: ?font_v1.Font,
@@ -2659,7 +2682,9 @@ fn drawTextRun(
                         pen_x += @as(f32, @floatFromInt(font.kerning(pg, gid))) * scale;
                     }
                     if (cache.getOrRasterize(font, .{ .codepoint = cp, .px_size_quarter_pt = qp })) |bmp| {
-                        if (!bmp.isEmpty()) {
+                        if (cp == pipeline.password_bullet and gid == 0) {
+                            drawBullet(target, pen_x, baseline, bmp.advance_x, fs, color, opacity, clip_state, xf);
+                        } else if (!bmp.isEmpty()) {
                             const gx0: i32 = @intFromFloat(@round(pen_x + @as(f32, @floatFromInt(bmp.bearing_x))));
                             const gy0: i32 = @intFromFloat(@round(baseline - @as(f32, @floatFromInt(bmp.bearing_y))));
                             if (xf.is_identity) {
@@ -2690,6 +2715,11 @@ fn drawTextRun(
         var i: usize = 0;
         while (i < seg.len) {
             const cp = nextUtf8Codepoint(seg, &i);
+            if (cp == pipeline.password_bullet) {
+                drawBullet(target, pen_x, baseline, cell_w, fs, color, opacity, clip_state, xf);
+                pen_x += cell_w;
+                continue;
+            }
             const rows = bitmap5x7(cp);
             var ry: usize = 0;
             while (ry < 7) : (ry += 1) {

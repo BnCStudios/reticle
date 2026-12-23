@@ -2,6 +2,7 @@ const std = @import("std");
 const dom_runtime_v2 = @import("dom_runtime_v2");
 const js_v2 = @import("js_v2");
 const net_v1 = @import("net_v1");
+const input = @import("devtools_v2").input;
 
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
@@ -179,22 +180,16 @@ pub fn validateControl(
     // Empty non-required fields pass remaining constraints per HTML spec.
     if (val.len == 0 or is_checkbox or is_radio) return .{};
 
-    // 2. minlength / maxlength
-    if (doc.getAttribute(control_id, "minlength")) |raw_minlen| {
-        const trimmed = std.mem.trim(u8, raw_minlen, " \t\r\n");
-        if (std.fmt.parseInt(usize, trimmed, 10)) |min_len| {
-            if (val.len < min_len) {
-                return .{ .valid = false, .invalid_node = control_id, .reason = .too_short };
-            }
-        } else |_| {}
-    }
-    if (doc.getAttribute(control_id, "maxlength")) |raw_maxlen| {
-        const trimmed = std.mem.trim(u8, raw_maxlen, " \t\r\n");
-        if (std.fmt.parseInt(usize, trimmed, 10)) |max_len| {
-            if (val.len > max_len) {
-                return .{ .valid = false, .invalid_node = control_id, .reason = .too_long };
-            }
-        } else |_| {}
+    // 2. minlength and maxlength, only for a value that the user changed last. Typing never
+    // exceeds maxlength, but deleting can leave a longer value from the page above it.
+    if (n.form_state.user_edited) {
+        const units = input.utf16Length(val);
+        if (input.lengthLimit(doc, control_id, "minlength")) |limit| {
+            if (units < limit) return .{ .valid = false, .invalid_node = control_id, .reason = .too_short };
+        }
+        if (input.lengthLimit(doc, control_id, "maxlength")) |limit| {
+            if (units > limit) return .{ .valid = false, .invalid_node = control_id, .reason = .too_long };
+        }
     }
 
     // 3. min / max (numeric inputs)

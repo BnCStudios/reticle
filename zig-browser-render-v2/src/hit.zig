@@ -32,7 +32,7 @@ const HitTransformEntry = struct {
 
 /// Maps a viewport coordinate `(x, y)` through the stacking-ordered `RenderDisplayList`
 /// using exact inverse 2D affine transforms and per-clip local-space checks, returning
-/// the topmost painted hit target with originating DOM node, enclosing `<a href>`, and
+/// the topmost box, painted or not, with originating DOM node, enclosing `<a href>`, and
 /// form control metadata.
 pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget {
     if (!std.math.isFinite(x) or !std.math.isFinite(y)) return null;
@@ -90,7 +90,7 @@ pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget
                 if (clip_len > 0) clip_len -= 1;
             },
             .push_layer, .pop_layer, .stroke_outline => {},
-            .fill_rect, .rounded_rect, .stroke_rect, .draw_text, .draw_image => {
+            .fill_rect, .rounded_rect, .stroke_rect, .hit_box, .draw_text, .draw_image => {
                 if (cmd.node_id >= page.tree.nodes.items.len) continue;
                 const lnode = page.tree.nodes.items[cmd.node_id];
                 if (!lnode.style.pointer_events or !lnode.style.visible) continue;
@@ -123,7 +123,7 @@ pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget
                 const pt = inv.apply(x, y);
                 if (!cmd.rect.contains(pt.x, pt.y)) continue;
 
-                if (cmd.kind == .fill_rect or cmd.kind == .rounded_rect or cmd.kind == .stroke_rect or cmd.kind == .draw_image) {
+                if (cmd.kind != .draw_text) {
                     if (page.nodeExtra(cmd.node_id)) |extra| {
                         if (!extra.corner_radii.isZero()) {
                             const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);

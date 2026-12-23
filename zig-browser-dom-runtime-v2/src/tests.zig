@@ -1936,3 +1936,37 @@ test "tabbableAround splits the tab stops at a node in document order" {
     try std.testing.expectEqualSlices(rt.NodeId, &.{ doc.getElementById("a").?, doc.getElementById("b").?, doc.getElementById("c").? }, around.ids);
     try std.testing.expectEqual(@as(usize, 1), around.before);
 }
+
+test "a value knows how often it changed and whether the user changed it last" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<html><body><form id="f"><input id="i" value="one"><textarea id="a">one</textarea></form></body></html>
+    , .{});
+    defer doc.deinit();
+    const form = doc.getElementById("f").?;
+    for ([_][]const u8{ "i", "a" }) |id| {
+        errdefer std.debug.print("field: {s}\n", .{id});
+        const field = doc.getElementById(id).?;
+        const state = &doc.getMut(field).?.form_state;
+        const Step = struct { act: enum { script, user, reset }, value: []const u8 = "", changes: u64, edited: bool };
+        for ([_]Step{
+            .{ .act = .reset, .changes = 0, .edited = false },
+            .{ .act = .script, .value = "one", .changes = 0, .edited = false },
+            .{ .act = .reset, .changes = 0, .edited = false },
+            .{ .act = .script, .value = "two", .changes = 1, .edited = false },
+            .{ .act = .script, .value = "one", .changes = 2, .edited = false },
+            .{ .act = .user, .value = "on", .changes = 3, .edited = true },
+            .{ .act = .script, .value = "on", .changes = 3, .edited = false },
+            .{ .act = .user, .value = "o", .changes = 4, .edited = true },
+            .{ .act = .reset, .changes = 5, .edited = false },
+        }, 0..) |step, i| {
+            errdefer std.debug.print("step {d}\n", .{i});
+            switch (step.act) {
+                .script => try rt.forms.setValue(&doc, field, step.value),
+                .user => try rt.forms.editValue(&doc, field, step.value),
+                .reset => rt.forms.resetForm(&doc, form),
+            }
+            try std.testing.expectEqual(step.changes, state.value_revision);
+            try std.testing.expectEqual(step.edited, state.user_edited);
+        }
+    }
+}

@@ -3,6 +3,7 @@ const dom_rt = @import("dom_runtime_v2");
 const layout_v2 = @import("layout_v2");
 const render_v2 = @import("render_v2");
 const json_rpc = @import("json_rpc.zig");
+const input = @import("input.zig");
 
 pub const max_ax_nodes: usize = 4_096;
 
@@ -322,7 +323,13 @@ fn computeAccessibleValue(allocator: std.mem.Allocator, doc: *const dom_rt.Dom, 
     if (n.kind != .element) return null;
     if (std.mem.eql(u8, n.tag, "input") or std.mem.eql(u8, n.tag, "textarea") or std.mem.eql(u8, n.tag, "select")) {
         const val = try dom_rt.forms.getValue(doc, allocator, id);
-        return val;
+        if (!std.mem.eql(u8, n.tag, "input") or
+            !std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "text", "password")) return val;
+        defer allocator.free(val);
+        // Like the screen, the tree never says what was typed. Chrome counts UTF-16 units here.
+        const bullets = try allocator.alloc([3]u8, input.utf16Length(val));
+        @memset(bullets, "\u{2022}".*);
+        return std.mem.sliceAsBytes(bullets);
     }
     return null;
 }

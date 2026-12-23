@@ -442,6 +442,17 @@ pub fn buildPage(
     return page;
 }
 
+/// What a password field shows for each character.
+pub const password_bullet: u21 = 0x2022;
+
+fn bullets(arena: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error![]const u8 {
+    var count: usize = 0;
+    for (value) |c| count += @intFromBool(c & 0xc0 != 0x80);
+    const out = try arena.alloc([3]u8, count);
+    @memset(out, std.unicode.utf8EncodeComptime(password_bullet));
+    return std.mem.sliceAsBytes(out);
+}
+
 const BuildCtx = struct {
     page: *PageContext,
     dom_to_elem: []const ?usize,
@@ -535,8 +546,12 @@ const BuildCtx = struct {
 
         // Form controls (<input>) carry display text in value/placeholder attributes.
         if (std.mem.eql(u8, dn.tag, "input")) {
-            const label = self.page.doc.getAttr(dom_id, "value") orelse
-                self.page.doc.getAttr(dom_id, "placeholder") orelse "";
+            const value = self.page.doc.getAttr(dom_id, "value");
+            const is_password = std.ascii.eqlIgnoreCase(self.page.doc.getAttr(dom_id, "type") orelse "", "password");
+            const label = if (value != null and is_password)
+                try bullets(self.page.text_arena.allocator(), value.?)
+            else
+                value orelse self.page.doc.getAttr(dom_id, "placeholder") orelse "";
             if (label.len > 0) {
                 var ts = style;
                 ts.display = .inline_flow;

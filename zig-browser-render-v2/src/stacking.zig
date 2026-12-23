@@ -17,6 +17,8 @@ pub const RenderCommandKind = enum {
     rounded_rect,
     draw_text,
     draw_image,
+    /// Paints nothing: the area of a box that has neither background nor border, for hit testing.
+    hit_box,
     push_clip,
     pop_clip,
     push_transform,
@@ -530,6 +532,13 @@ fn emitPseudoStackingSubtree(
     try emitFlowPhase(tree, node_extras, node_id, child_dx, child_dy, .inlines, list, depth + 1);
 }
 
+/// Whether the box can be hit where its contents are not. An inline box is as large as its text,
+/// and one that wraps would also cover text beside it.
+fn takesHits(n: layout_v2.LayoutNode) bool {
+    return n.geom.border.w > 0 and n.geom.border.h > 0 and
+        n.kind != .text and n.kind != .image and n.style.display != .inline_flow;
+}
+
 fn emitBoxBackgroundAndBorder(
     tree: *const layout_v2.LayoutTree,
     node_extras: []const pipeline.NodePaintExtra,
@@ -545,6 +554,11 @@ fn emitBoxBackgroundAndBorder(
 
     const has_bg_paint = s.background_color.isVisible() or
         (if (extra) |ex| (ex.gradient_index != null or ex.shadows.len > 0 or ex.bg_image.image_id > 0) else false);
+
+    const has_border_paint = s.border_color.isVisible() and s.border.any();
+    if (!has_bg_paint and !has_border_paint and takesHits(n)) {
+        try list.push(.{ .kind = .hit_box, .node_id = id, .rect = br, .radius = s.border_radius });
+    }
 
     if (has_bg_paint and br.w > 0 and br.h > 0) {
         if (s.border_radius > 0) {
@@ -565,7 +579,7 @@ fn emitBoxBackgroundAndBorder(
         }
     }
 
-    if (s.border_color.isVisible() and s.border.any() and br.w > 0 and br.h > 0) {
+    if (has_border_paint and br.w > 0 and br.h > 0) {
         const sw = @max(@max(s.border.top, s.border.bottom), @max(s.border.left, s.border.right));
         try list.push(.{
             .kind = .stroke_rect,

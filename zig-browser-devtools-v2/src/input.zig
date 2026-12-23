@@ -7,7 +7,7 @@
 //!   inputDom() *Dom
 //!   inputDispatcher() *EventDispatcher
 //!   inputEpoch() u64                      changes whenever the document is replaced
-//!   inputHitTest(x: f32, y: f32) !?NodeId topmost painted element at a viewport point
+//!   inputHitTest(x: f32, y: f32) !?NodeId topmost element whose box is at a viewport point
 //!   inputIsRendered(id: NodeId) !bool     whether the element has a visible box
 //!   inputScrollOffset() [2]f64            current document scroll offset
 //!   inputScroll(dx: f64, dy: f64) !void
@@ -110,10 +110,37 @@ pub const InputState = struct {
     }
 };
 
+/// All text of one field. Without it the caret is at the end of the focused field; no other
+/// selection exists yet.
+pub const TextSelection = struct {
+    field: NodeId = none,
+    epoch: u64 = 0,
+    /// A script that changes the value moves the caret to its end, even if it then puts the old
+    /// value back.
+    value_revision: u64 = 0,
+    /// Notices a new default value, which has no revision.
+    value_hash: u64 = 0,
+
+    fn of(host: anytype, field: NodeId, value: []const u8) TextSelection {
+        return .{
+            .field = field,
+            .epoch = host.inputEpoch(),
+            .value_revision = host.inputDom().get(field).?.form_state.value_revision,
+            .value_hash = std.hash.Wyhash.hash(0, value),
+        };
+    }
+
+    fn covers(self: TextSelection, host: anytype, field: NodeId, value: []const u8) bool {
+        return self.field == field and std.meta.eql(self, of(host, field, value));
+    }
+};
+
 /// Input state kept per origin, so an agent action between a person's press and release (or the
-/// other way round) cannot disturb the gesture in progress.
+/// other way round) cannot disturb the gesture in progress. They share the selection as they
+/// share the focus.
 pub const InputStates = struct {
     states: std.EnumArray(Origin, InputState) = .initFill(.{}),
+    selection: TextSelection = .{},
 
     pub fn of(self: *InputStates, origin: Origin) *InputState {
         return self.states.getPtr(origin);
@@ -130,6 +157,8 @@ pub const Outcome = struct {
     clicked: bool = false,
     default_prevented: bool = false,
     text_inserted: bool = false,
+    /// Enter in a text area inserted no line break.
+    line_break_rejected: bool = false,
     navigated: bool = false,
     submitted: bool = false,
     /// Characters of `typeText` that took effect.
@@ -215,7 +244,8 @@ pub fn parseKey(params: ?std.json.ObjectMap) Parsed(KeyInput) {
     if (key.len == 0) {
         key = if (std.mem.eql(u8, code, "Space"))
             " "
-        else if (std.mem.eql(u8, code, "Tab") or std.mem.eql(u8, code, "Enter"))
+        else if (std.mem.eql(u8, code, "Tab") or std.mem.eql(u8, code, "Enter") or
+            std.mem.eql(u8, code, "Backspace") or std.mem.eql(u8, code, "Delete"))
             code
         else if (std.mem.eql(u8, text, "\r") or std.mem.eql(u8, text, "\n"))
             "Enter"
@@ -280,7 +310,9 @@ const digit_codes: [10][6]u8 = blk: {
 
 /// Physical key `code` for a key value on a US layout; empty when there is no such key.
 pub fn codeForKey(key: []const u8) []const u8 {
-    if (std.mem.eql(u8, key, "Tab") or std.mem.eql(u8, key, "Enter") or std.mem.eql(u8, key, "Escape")) return key;
+    for ([_][]const u8{ "Tab", "Enter", "Escape", "Backspace", "Delete" }) |name| {
+        if (std.mem.eql(u8, key, name)) return name;
+    }
     if (key.len != 1) return "";
     const c = key[0];
     if (std.ascii.isAlphabetic(c)) return &letter_codes[std.ascii.toUpper(c) - 'A'];
@@ -317,8 +349,13 @@ fn needsShift(key: []const u8) bool {
     return std.ascii.isUpper(key[0]) or std.mem.indexOfScalar(u8, "~!@#$%^&*()_+{}|:\"<>?", key[0]) != null;
 }
 
-/// Builds the keydown for one named key ("Enter", "Tab", "Space") or one printable character.
+/// Builds the keydown for one named key ("Enter", "Tab", "Space", "Backspace", "Delete"), one
+/// printable character, or the select-all chord "Control+A" or "Meta+A".
 pub fn keyDownFor(key: []const u8) ?KeyInput {
+    if (std.mem.eql(u8, key, "Backspace")) return .{ .kind = .key_down, .key = "Backspace", .code = "Backspace" };
+    if (std.mem.eql(u8, key, "Delete")) return .{ .kind = .key_down, .key = "Delete", .code = "Delete" };
+    if (std.ascii.eqlIgnoreCase(key, "Control+A")) return .{ .kind = .key_down, .key = "a", .code = "KeyA", .modifiers = .{ .ctrl = true } };
+    if (std.ascii.eqlIgnoreCase(key, "Meta+A")) return .{ .kind = .key_down, .key = "a", .code = "KeyA", .modifiers = .{ .meta = true } };
     if (std.mem.eql(u8, key, "Tab")) return .{ .kind = .key_down, .key = "Tab", .code = "Tab" };
     if (std.mem.eql(u8, key, "Escape")) return .{ .kind = .key_down, .key = "Escape", .code = "Escape" };
     if (std.mem.eql(u8, key, "Enter")) return .{ .kind = .key_down, .key = "Enter", .code = "Enter", .text = "\r" };
@@ -373,10 +410,25 @@ fn isTextInput(doc: *const Dom, id: NodeId) bool {
     });
 }
 
+/// Whether the whole text of `id` can be selected, which read-only fields allow too.
+fn isTextField(doc: *const Dom, id: NodeId) bool {
+    return isTag(doc, id, "textarea") or isTextInput(doc, id);
+}
+
 /// True when text typed at `id` changes its value.
 pub fn isTextEditable(doc: *const Dom, id: NodeId) bool {
-    if (!isTag(doc, id, "textarea") and !isTextInput(doc, id)) return false;
+    if (!isTextField(doc, id)) return false;
     return !doc.isElementDisabled(id) and !doc.hasAttribute(id, "readonly");
+}
+
+/// The `maxlength` or `minlength` of a field in UTF-16 units, when it has one that applies.
+pub fn lengthLimit(doc: *const Dom, id: NodeId, attribute: []const u8) ?usize {
+    if (inputTypeIs(doc, id, &.{ "number", "date", "month", "week", "time", "datetime-local" })) return null;
+    var digits = std.mem.trimStart(u8, doc.getAttribute(id, attribute) orelse return null, " \t\r\n\x0c");
+    if (std.mem.startsWith(u8, digits, "+")) digits = digits[1..];
+    var len: usize = 0;
+    while (len < digits.len and std.ascii.isDigit(digits[len])) len += 1;
+    return std.fmt.parseInt(usize, digits[0..len], 10) catch null;
 }
 
 fn isSubmitButton(doc: *const Dom, id: NodeId) bool {
@@ -495,6 +547,120 @@ fn countTextFields(doc: *const Dom, cur: NodeId, depth: usize) usize {
 }
 
 // ---------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------
+
+/// Length of `text` in UTF-16 units, the way scripts and length limits count it.
+pub fn utf16Length(text: []const u8) usize {
+    var units: usize = 0;
+    for (text) |c| units += if (c >= 0xf0) 2 else @intFromBool(c & 0xc0 != 0x80);
+    return units;
+}
+
+/// The longest start of `text` within `limit` UTF-16 units that splits no character.
+fn withinUnits(text: []const u8, limit: usize) []const u8 {
+    var units: usize = 0;
+    for (text, 0..) |c, i| {
+        units += if (c >= 0xf0) 2 else @intFromBool(c & 0xc0 != 0x80);
+        if (units > limit) return text[0..i];
+    }
+    return text;
+}
+
+const CodePoint = struct { start: usize, value: u21 };
+
+/// The code point that ends at `end`, or 0 at the start of the text.
+fn codePointBefore(text: []const u8, end: usize) CodePoint {
+    if (end == 0) return .{ .start = 0, .value = 0 };
+    var start = end - 1;
+    while (start > 0 and end - start < 4 and text[start] & 0xc0 == 0x80) start -= 1;
+    const len = std.unicode.utf8ByteSequenceLength(text[start]) catch 0;
+    // A stray continuation byte stands alone; a cut sequence goes as one.
+    if (len != end - start) return .{ .start = if (len < end - start) end - 1 else start, .value = std.unicode.replacement_character };
+    return .{ .start = start, .value = std.unicode.utf8Decode(text[start..end]) catch std.unicode.replacement_character };
+}
+
+fn isVariationSelector(cp: u21) bool {
+    return cp == 0xfe0e or cp == 0xfe0f;
+}
+
+fn isRegionalIndicator(cp: u21) bool {
+    return cp >= 0x1f1e6 and cp <= 0x1f1ff;
+}
+
+/// Code points that emoji are made of, by block rather than by exact property.
+fn isEmoji(cp: u21) bool {
+    return switch (cp) {
+        0xa9, 0xae, 0x203c, 0x2049, 0x2122, 0x2139, 0x2190...0x2bff, 0x3030, 0x303d, 0x3297, 0x3299, 0x1f000...0x1faff => true,
+        else => false,
+    };
+}
+
+/// Where the tag characters that end at `end` start, when a cancel tag completes them.
+fn tagSequenceStart(text: []const u8, end: usize) ?usize {
+    const cancel = codePointBefore(text, end);
+    if (cancel.value != 0xe007f) return null;
+    var start = cancel.start;
+    while (true) {
+        const tag = codePointBefore(text, start);
+        if (tag.value < 0xe0020 or tag.value > 0xe007e) break;
+        start = tag.start;
+    }
+    return if (start < cancel.start) start else null;
+}
+
+/// The code point before `end` without the variation selector and skin tone that follow it.
+fn styledCodePointBefore(text: []const u8, end: usize) CodePoint {
+    var cur = codePointBefore(text, end);
+    if (isVariationSelector(cur.value)) cur = codePointBefore(text, cur.start);
+    if (cur.value >= 0x1f3fb and cur.value <= 0x1f3ff) {
+        var base = codePointBefore(text, cur.start);
+        if (isVariationSelector(base.value)) base = codePointBefore(text, base.start);
+        if (isEmoji(base.value)) return base;
+    }
+    return cur;
+}
+
+/// Where the text ends after one Backspace. As in Chrome, that removes one code point, but a
+/// whole emoji, flag or keycap.
+pub fn backspaceEnd(text: []const u8) usize {
+    const last = codePointBefore(text, text.len);
+    if (last.value == '\n') {
+        const before = codePointBefore(text, last.start);
+        return if (before.value == '\r') before.start else last.start;
+    }
+    if (last.value == 0x20e3) {
+        const base = styledCodePointBefore(text, last.start);
+        return switch (base.value) {
+            '0'...'9', '#', '*' => base.start,
+            else => last.start,
+        };
+    }
+    if (isRegionalIndicator(last.value)) {
+        // Flags are pairs, counted from the first indicator of the run.
+        var count: usize = 1;
+        var cur = codePointBefore(text, last.start);
+        while (isRegionalIndicator(cur.value)) : (cur = codePointBefore(text, cur.start)) count += 1;
+        return if (count % 2 == 0) codePointBefore(text, last.start).start else last.start;
+    }
+    if (tagSequenceStart(text, text.len)) |tags| {
+        // The flags of England, Scotland and Wales. As in Chrome, tags go together after any
+        // other character too, which then stays.
+        const base = styledCodePointBefore(text, tags);
+        return if (isEmoji(base.value)) base.start else tags;
+    }
+    var cur = styledCodePointBefore(text, text.len);
+    while (isEmoji(cur.value)) {
+        const joiner = codePointBefore(text, cur.start);
+        if (joiner.value != 0x200d) break;
+        const joined = styledCodePointBefore(text, joiner.start);
+        if (!isEmoji(joined.value)) break;
+        cur = joined;
+    }
+    return cur.start;
+}
+
+// ---------------------------------------------------------------------------
 // Dispatch
 // ---------------------------------------------------------------------------
 
@@ -560,14 +726,15 @@ fn finish(host: anytype, epoch: u64, out: *Outcome, result: anyerror!void) anyer
     if (host.inputEpoch() != epoch) out.navigated = true;
 }
 
-pub fn dispatchMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin) anyerror!Outcome {
+pub fn dispatchMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin) anyerror!Outcome {
     var out = Outcome{};
     const epoch = host.inputEpoch();
-    try finish(host, epoch, &out, runMouse(host, state, in, origin, &out));
+    try finish(host, epoch, &out, runMouse(host, states, in, origin, &out));
     return out;
 }
 
-fn runMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin, out: *Outcome) anyerror!void {
+fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin, out: *Outcome) anyerror!void {
+    const state = states.of(origin);
     if (in.kind == .pressed and origin == .human) host.inputHumanGesture();
 
     const hit = try host.inputHitTest(@floatCast(in.x), @floatCast(in.y));
@@ -629,6 +796,8 @@ fn runMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin, o
             }
             const focusable = nearestFocusable(doc, target);
             _ = try moveFocus(host, focusable);
+            // A press in the field puts the caret there.
+            if (focusable == states.selection.field) deselect(doc, states);
             if (focusable == null) doc.focus_start = target;
         },
         .released => {
@@ -739,10 +908,10 @@ fn activate(
     if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
 }
 
-pub fn dispatchKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin) anyerror!Outcome {
+pub fn dispatchKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin) anyerror!Outcome {
     var out = Outcome{};
     const epoch = host.inputEpoch();
-    try finish(host, epoch, &out, runKey(host, state, in, origin, &out));
+    try finish(host, epoch, &out, runKey(host, states, in, origin, &out));
     return out;
 }
 
@@ -778,7 +947,39 @@ fn isShortcut(in: KeyInput) bool {
     return in.modifiers.meta or (in.modifiers.ctrl and !in.modifiers.alt);
 }
 
-fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+/// Control characters other than a line break are never typed.
+fn makesCharacter(in: KeyInput) bool {
+    return in.text.len > 0 and (isEnter(in) or !std.ascii.isControl(in.text[0]));
+}
+
+/// Ctrl+A, or Meta+A as on macOS. A layout without Latin letters has it on the same physical key.
+fn isSelectAll(in: KeyInput) bool {
+    if (in.modifiers.ctrl == in.modifiers.meta or in.modifiers.alt or in.modifiers.shift) return false;
+    return std.ascii.eqlIgnoreCase(in.key, "a") or
+        (std.mem.eql(u8, in.code, "KeyA") and in.key.len > 0 and !std.ascii.isAscii(in.key[0]));
+}
+
+const DeleteKey = enum {
+    backward,
+    forward,
+
+    /// Chords that delete a word or cut are not supported.
+    fn of(in: KeyInput) ?DeleteKey {
+        if (in.modifiers.ctrl or in.modifiers.alt or in.modifiers.meta) return null;
+        if (std.mem.eql(u8, in.key, "Backspace")) return .backward;
+        return if (std.mem.eql(u8, in.key, "Delete") and !in.modifiers.shift) .forward else null;
+    }
+
+    fn inputType(self: DeleteKey) []const u8 {
+        return switch (self) {
+            .backward => "deleteContentBackward",
+            .forward => "deleteContentForward",
+        };
+    }
+};
+
+fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+    const state = states.of(origin);
     const doc = host.inputDom();
     out.target = keyTarget(doc);
     switch (in.kind) {
@@ -795,7 +996,7 @@ fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: 
             if (lostTarget(doc, in)) return;
             if (std.mem.eql(u8, in.key, "Tab")) {
                 if (!in.modifiers.ctrl and !in.modifiers.alt and !in.modifiers.meta) {
-                    try moveSequentialFocus(host, in.modifiers.shift);
+                    try moveSequentialFocus(host, states, in.modifiers.shift, origin);
                 }
                 return;
             }
@@ -804,6 +1005,14 @@ fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: 
                 state.suppress_char = true;
                 return clickNode(host, out.target, keyboardClickData(in), origin, out);
             }
+            if (isSelectAll(in)) {
+                if (doc.activeElement()) |active| try selectAll(host, states, active, origin);
+                return;
+            }
+            if (DeleteKey.of(in)) |key| {
+                if (doc.activeElement()) |active| try deleteText(host, states, active, key, origin, out);
+                return;
+            }
             if (isSpace(in)) {
                 if (doc.activeElement()) |active| {
                     // Space arms the control on keydown and activates it on keyup.
@@ -811,14 +1020,15 @@ fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: 
                 }
             }
             if (in.kind == .raw_key_down) return;
-            if (in.text.len > 0 and !isShortcut(in) and !try fireKey(host, "keypress", in, origin)) {
+            if (makesCharacter(in) and !isShortcut(in) and !try fireKey(host, "keypress", in, origin)) {
                 out.default_prevented = true;
                 return;
             }
             if (lostTarget(doc, in)) return;
-            try applyKeyText(host, in, origin, out);
+            try applyKeyText(host, states, in, origin, out);
         },
         .char => {
+            if (in.text.len > 0 and !makesCharacter(in)) return;
             if (state.suppress_char) {
                 state.suppress_char = false;
                 out.default_prevented = true;
@@ -828,7 +1038,7 @@ fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: 
                 out.default_prevented = true;
                 return;
             }
-            try applyKeyText(host, in, origin, out);
+            try applyKeyText(host, states, in, origin, out);
         },
         .key_up => {
             const armed = state.space_target;
@@ -853,12 +1063,13 @@ fn keyboardClickData(in: KeyInput) dom_rt.PointerData {
     return .{ .pointer_id = -1, .pointer_type = "", .modifiers = in.modifiers };
 }
 
-fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+fn applyKeyText(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
     const doc = host.inputDom();
     const active = doc.activeElement() orelse return;
     if (isEnter(in)) {
         if (isTag(doc, active, "textarea")) {
-            return insertInto(host, active, "\n", "insertLineBreak", origin, out);
+            defer out.line_break_rejected = !out.text_inserted;
+            return insertInto(host, states, active, "\n", "insertLineBreak", origin, out);
         }
         if (activatesOnEnter(doc, active)) return clickNode(host, active, keyboardClickData(in), origin, out);
         if (isTag(doc, active, "input")) {
@@ -876,8 +1087,8 @@ fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anye
         }
         return;
     }
-    if (in.text.len == 0 or isShortcut(in)) return;
-    try insertInto(host, active, in.text, "insertText", origin, out);
+    if (!makesCharacter(in) or isShortcut(in)) return;
+    try insertInto(host, states, active, in.text, "insertText", origin, out);
 }
 
 fn implicitSubmit(host: anytype, field: NodeId, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
@@ -893,7 +1104,7 @@ fn implicitSubmit(host: anytype, field: NodeId, in: KeyInput, origin: Origin, ou
     if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
 }
 
-fn moveSequentialFocus(host: anytype, backwards: bool) anyerror!void {
+fn moveSequentialFocus(host: anytype, states: *InputStates, backwards: bool, input_origin: Origin) anyerror!void {
     const doc = host.inputDom();
     const order = try doc.focusableOrder(doc.allocator);
     defer doc.allocator.free(order);
@@ -912,26 +1123,48 @@ fn moveSequentialFocus(host: anytype, backwards: bool) anyerror!void {
         while (left > 0) : (left -= 1) {
             const candidate = around.ids[if (backwards) left - 1 else around.ids.len - left];
             if (!try host.inputIsRendered(candidate)) continue;
-            _ = try moveFocus(host, candidate);
-            return;
+            return tabTo(host, states, candidate, input_origin);
         }
     }
     var step: usize = 1;
     while (step <= order.len) : (step += 1) {
         const idx = if (backwards) (start + order.len - step) % order.len else (start + step) % order.len;
         if (!try host.inputIsRendered(order[idx])) continue;
-        _ = try moveFocus(host, order[idx]);
-        return;
+        return tabTo(host, states, order[idx], input_origin);
     }
 }
 
+/// Tab selects the text of a single-line field that it reaches.
+fn tabTo(host: anytype, states: *InputStates, target: NodeId, origin: Origin) anyerror!void {
+    _ = try moveFocus(host, target);
+    if (isTextInput(host.inputDom(), target)) try selectAll(host, states, target, origin);
+}
+
+fn selectAll(host: anytype, states: *InputStates, field: NodeId, origin: Origin) anyerror!void {
+    const doc = host.inputDom();
+    if (doc.activeElement() != field or !isTextField(doc, field)) return;
+    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    defer doc.allocator.free(value);
+    if (value.len == 0 or states.selection.covers(host, field, value)) return;
+    states.selection = .of(host, field, value);
+    // The next key now does something else, so an agent has to look at the page again.
+    doc.markDirty();
+    try fireValueEvent(host, field, "select", origin);
+}
+
+fn deselect(doc: *Dom, states: *InputStates) void {
+    if (states.selection.field == none) return;
+    states.selection = .{};
+    doc.markDirty();
+}
+
 /// Inserts text at the focused editable element without key events (CDP `Input.insertText`).
-pub fn insertText(host: anytype, text: []const u8, origin: Origin) anyerror!Outcome {
+pub fn insertText(host: anytype, states: *InputStates, text: []const u8, origin: Origin) anyerror!Outcome {
     var out = Outcome{};
     const epoch = host.inputEpoch();
     const active = host.inputDom().activeElement() orelse return out;
     out.target = active;
-    try finish(host, epoch, &out, insertInto(host, active, text, "insertText", origin, &out));
+    try finish(host, epoch, &out, insertInto(host, states, active, text, "insertText", origin, &out));
     return out;
 }
 
@@ -948,6 +1181,7 @@ fn fireBeforeInput(host: anytype, target: NodeId, data: ?[]const u8, input_type:
 
 fn insertInto(
     host: anytype,
+    states: *InputStates,
     target: NodeId,
     raw: []const u8,
     input_type: []const u8,
@@ -960,16 +1194,18 @@ fn insertInto(
     var filtered: std.ArrayList(u8) = .empty;
     defer filtered.deinit(doc.allocator);
     const multiline = isTag(doc, target, "textarea");
-    for (raw) |c| {
-        // Single-line fields never hold line breaks.
-        if (!multiline and (c == '\r' or c == '\n')) continue;
-        try filtered.append(doc.allocator, c);
+    for (raw, 0..) |c, i| {
+        if (c == '\r' or c == '\n') {
+            // Single-line fields never hold line breaks.
+            if (!multiline or (c == '\n' and i > 0 and raw[i - 1] == '\r')) continue;
+            try filtered.append(doc.allocator, '\n');
+        } else try filtered.append(doc.allocator, c);
     }
-    const inserted = filtered.items;
-    if (inserted.len == 0) return;
+    const text = filtered.items;
+    if (text.len == 0) return;
 
-    const data: ?[]const u8 = if (std.mem.eql(u8, input_type, "insertLineBreak")) null else inserted;
-    if (!try fireBeforeInput(host, target, data, input_type, origin)) {
+    const line_break = std.mem.eql(u8, input_type, "insertLineBreak");
+    if (!try fireBeforeInput(host, target, if (line_break) null else text, input_type, origin)) {
         out.default_prevented = true;
         return;
     }
@@ -978,12 +1214,55 @@ fn insertInto(
 
     const current = try dom_rt.forms.getValue(doc, doc.allocator, target);
     defer doc.allocator.free(current);
-    const next = try std.mem.concat(doc.allocator, u8, &.{ current, inserted });
+    const kept = if (states.selection.covers(host, target, current)) "" else current;
+    const inserted = if (lengthLimit(doc, target, "maxlength")) |limit| withinUnits(text, limit -| utf16Length(kept)) else text;
+    if (inserted.len == 0 and kept.len == current.len) return;
+    const next = try std.mem.concat(doc.allocator, u8, &.{ kept, inserted });
     defer doc.allocator.free(next);
-    try dom_rt.forms.editValue(doc, target, next);
+    out.text_inserted = inserted.len > 0;
+    try applyEdit(host, states, target, next, if (line_break) null else inserted, input_type, origin);
+}
+
+/// Deletes the selected text, or one character before the caret. Nothing follows the caret.
+fn deleteText(
+    host: anytype,
+    states: *InputStates,
+    target: NodeId,
+    key: DeleteKey,
+    origin: Origin,
+    out: *Outcome,
+) anyerror!void {
+    const doc = host.inputDom();
+    if (!isTextEditable(doc, target)) return;
+    if (!try fireBeforeInput(host, target, null, key.inputType(), origin)) {
+        out.default_prevented = true;
+        return;
+    }
+    if (doc.activeElement() != target or !isTextEditable(doc, target)) return;
+
+    const current = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    defer doc.allocator.free(current);
+    const end = if (states.selection.covers(host, target, current)) 0 else switch (key) {
+        .backward => backspaceEnd(current),
+        .forward => current.len,
+    };
+    if (end == current.len) return;
+    try applyEdit(host, states, target, current[0..end], null, key.inputType(), origin);
+}
+
+fn applyEdit(
+    host: anytype,
+    states: *InputStates,
+    target: NodeId,
+    value: []const u8,
+    data: ?[]const u8,
+    input_type: []const u8,
+    origin: Origin,
+) anyerror!void {
+    try dom_rt.forms.editValue(host.inputDom(), target, value);
+    states.selection = .{};
     try host.inputMutated();
-    out.text_inserted = true;
-    var after = Event{
+    var ev = Event{
         .type_name = "input",
         .cancelable = false,
         .composed = true,
@@ -991,7 +1270,7 @@ fn insertInto(
         .is_trusted = true,
         .origin = origin,
     };
-    _ = try fire(host, target, &after);
+    _ = try fire(host, target, &ev);
 }
 
 /// Types `text` one key press per character. Line breaks press Enter. Stops as soon as the
@@ -999,7 +1278,7 @@ fn insertInto(
 /// caused it is still released.
 pub fn typeText(
     host: anytype,
-    state: *InputState,
+    states: *InputStates,
     text: []const u8,
     origin: Origin,
     only_target: ?NodeId,
@@ -1019,21 +1298,21 @@ pub fn typeText(
         }
 
         var down = keyDownFor(unit) orelse {
-            if (try typePart(host, epoch, &out, try insertText(host, unit, origin))) return out;
+            if (try typePart(host, epoch, &out, try insertText(host, states, unit, origin))) return out;
             continue;
         };
         down.only_target = only_target orelse none;
-        const pressed = try dispatchKey(host, state, down, origin);
+        const pressed = try dispatchKey(host, states, down, origin);
         // Enter takes effect without inserting text in a single-line field.
         const entered = std.mem.eql(u8, down.key, "Enter") and !pressed.default_prevented and
             (pressed.navigated or !lostTarget(host.inputDom(), down));
-        if (entered and !pressed.text_inserted) out.typed_characters += 1;
+        if (entered and !pressed.text_inserted and !pressed.line_break_rejected) out.typed_characters += 1;
         const left = try typePart(host, epoch, &out, pressed);
         const lost = left or lostTarget(host.inputDom(), down);
         down.kind = .key_up;
         down.text = "";
         // The key is released wherever the press led, even on another page.
-        const released = try dispatchKey(host, state, down, origin);
+        const released = try dispatchKey(host, states, down, origin);
         if (try typePart(host, epoch, &out, if (lost) .{} else released) or lost) return out;
     }
     return out;

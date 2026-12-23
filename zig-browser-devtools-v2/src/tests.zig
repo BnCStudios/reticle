@@ -465,3 +465,61 @@ test "typed text never becomes a key name, neither for listeners nor for logs" {
         try std.testing.expectEqualStrings(case.logged, devtools.input.loggedKeyName(key));
     }
 }
+
+test "Backspace removes one code point, but whole emoji, flags and keycaps" {
+    const cases = [_][2][]const u8{
+        .{ "", "" },
+        .{ "a", "" },
+        .{ "a\u{e9}", "a" },
+        .{ "\u{20ac}\u{20ac}", "\u{20ac}" },
+        .{ "xe\u{301}", "xe" },
+        .{ "a\r\n", "a" },
+        .{ "a\n", "a" },
+        .{ "x\u{1f600}", "x" },
+        .{ "x\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}", "x" },
+        .{ "x\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}", "x" },
+        .{ "x\u{1f44d}\u{1f3fd}", "x" },
+        .{ "x\u{2764}\u{fe0f}", "x" },
+        .{ "x\u{e9}\u{fe0f}", "x" },
+        .{ "x1\u{fe0f}\u{20e3}", "x" },
+        .{ "x\u{1f1e9}\u{1f1ea}", "x" },
+        .{ "x\u{1f1e9}\u{1f1ea}\u{1f1eb}", "x\u{1f1e9}\u{1f1ea}" },
+        .{ "a\u{200d}\u{1f600}", "a\u{200d}" },
+        // Tags go together, with the emoji that they follow. Without the cancel tag they are alone.
+        .{ "x\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}", "x" },
+        .{ "\u{1f3f4}\u{e0067}\u{e007f}\u{1f3f4}\u{e0067}\u{e007f}", "\u{1f3f4}\u{e0067}\u{e007f}" },
+        .{ "x\u{1f44d}\u{1f3fd}\u{e0067}\u{e007f}", "x" },
+        .{ "x\u{1f468}\u{200d}\u{1f3f4}\u{e0067}\u{e007f}", "x\u{1f468}\u{200d}" },
+        .{ "a\u{e0067}\u{e0062}\u{e007f}", "a" },
+        .{ "x\u{1f3f4}\u{e0067}\u{e0062}", "x\u{1f3f4}\u{e0067}" },
+        .{ "x\u{1f3f4}\u{e007f}", "x\u{1f3f4}" },
+        // Bytes that are not UTF-8 go one at a time.
+        .{ "a\x80", "a" },
+        .{ "a\xe2\x82", "a" },
+        .{ "\x80\x80\x80\x80\x80", "\x80\x80\x80\x80" },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("text: {f}\n", .{std.ascii.hexEscape(case[0], .lower)});
+        try std.testing.expectEqualStrings(case[1], case[0][0..devtools.input.backspaceEnd(case[0])]);
+    }
+}
+
+test "Backspace and select-all work in a session, and the accessibility tree hides a password" {
+    var sess = try devtools.DevToolsSession.init(std.testing.allocator, .{});
+    defer sess.deinit();
+    try sendOk(&sess, "{{\"id\":1,\"method\":\"Page.setDocumentContent\",\"params\":{{\"html\":\"<body><input id='t' type='password'></body>\"}}}}", .{});
+    const field = sess.doc.getElementById("t").?;
+    try sendOk(&sess, "{{\"id\":2,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{field});
+    try sendOk(&sess, "{{\"id\":3,\"method\":\"Input.insertText\",\"params\":{{\"text\":\"abc\\ud83d\\ude00\"}}}}", .{});
+    const tree = try sess.handleMessage("{\"id\":4,\"method\":\"Accessibility.getFullAXTree\"}");
+    defer std.testing.allocator.free(tree);
+    try std.testing.expect(std.mem.indexOf(u8, tree, "abc") == null);
+    // Chrome shows five here as well: one for each UTF-16 unit.
+    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, tree, "\u{2022}") + std.mem.count(u8, tree, "\\u2022"));
+
+    try sendOk(&sess, "{{\"id\":5,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"rawKeyDown\",\"code\":\"Backspace\"}}}}", .{});
+    try expectFieldValue(&sess, field, "abc");
+    try sendOk(&sess, "{{\"id\":6,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"rawKeyDown\",\"key\":\"\\u0444\",\"code\":\"KeyA\",\"modifiers\":2}}}}", .{});
+    try sendOk(&sess, "{{\"id\":7,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"d\",\"text\":\"d\"}}}}", .{});
+    try expectFieldValue(&sess, field, "d");
+}

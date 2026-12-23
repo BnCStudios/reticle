@@ -90,9 +90,14 @@ pub fn setValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     const n = doc.getMut(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
     if (isCheckable(doc, id)) return doc.setAttribute(id, "value", value);
+    const before = try getValue(doc, doc.allocator, id);
+    defer doc.allocator.free(before);
     const dup = try doc.allocator.dupe(u8, value);
     if (n.form_state.value) |old| doc.allocator.free(old);
     n.form_state.value = dup;
+    // Setting the same value again leaves the selection in place.
+    if (!std.mem.eql(u8, before, value)) n.form_state.value_revision += 1;
+    n.form_state.user_edited = false;
     doc.markDirty();
 }
 
@@ -105,6 +110,7 @@ pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
         doc.getMut(id).?.form_state.value_before_edit = before;
     }
     try setValue(doc, id, value);
+    doc.getMut(id).?.form_state.user_edited = true;
 }
 
 /// Restores every control in the form to its default value and checked state.
@@ -113,11 +119,24 @@ pub fn resetForm(doc: *dom.Dom, form_id: dom.NodeId) void {
     doc.markDirty();
 }
 
+fn isDefaultValue(doc: *const dom.Dom, id: dom.NodeId, value: []const u8) bool {
+    if (!std.mem.eql(u8, doc.get(id).?.tag, "textarea")) {
+        return std.mem.eql(u8, value, doc.getAttribute(id, "value") orelse "");
+    }
+    const text = doc.getTextContent(doc.allocator, id) catch return false;
+    defer doc.allocator.free(text);
+    return std.mem.eql(u8, value, text);
+}
+
 fn resetControls(doc: *dom.Dom, cur: dom.NodeId, depth: usize) void {
     if (depth > doc.limits.max_depth) return;
     const n = doc.getMut(cur) orelse return;
+    const changed = if (n.form_state.value) |value| !isDefaultValue(doc, cur, value) else false;
     n.form_state.deinit(doc.allocator);
-    n.form_state = .{ .disabled = n.form_state.disabled };
+    n.form_state = .{
+        .disabled = n.form_state.disabled,
+        .value_revision = n.form_state.value_revision + @intFromBool(changed),
+    };
     var child = n.first_child;
     while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
         resetControls(doc, child, depth + 1);

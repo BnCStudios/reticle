@@ -403,6 +403,7 @@ fn buildFingerprints(
             .pop_layer => {
                 if (layer_len > 1) layer_len -= 1;
             },
+            .hit_box => {},
             .fill_rect, .rounded_rect, .stroke_rect, .stroke_outline, .draw_text, .draw_image => {
                 if (cur_layer.opacity <= 0.0 or cur_clip.bounds.isEmpty()) continue;
 

@@ -66,7 +66,7 @@ pub const DevToolsSession = struct {
     console_enabled: bool = false,
 
     focused_node: ?dom_rt.NodeId = null,
-    input_state: input.InputState = .{},
+    input_states: input.InputStates = .{},
     console_cursor: usize = 0,
 
     cached_page: ?render_v2.PageContext = null,
@@ -273,7 +273,7 @@ pub const DevToolsSession = struct {
         }
         self.dispatcher.clear();
         self.focused_node = null;
-        self.input_state.reset();
+        self.input_states.reset();
         self.invalidateLayout();
         self.loader_seq += 1;
 
@@ -1209,14 +1209,14 @@ pub const DevToolsSession = struct {
     fn handleInputMouse(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
         return switch (input.parseMouse(params)) {
             .invalid => |msg| json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
-            .ok => |ev| self.inputResponse(req_id, input.dispatchMouse(self.inputHost(), &self.input_state, ev, .human)),
+            .ok => |ev| self.inputResponse(req_id, input.dispatchMouse(self.inputHost(), &self.input_states, ev, .human)),
         };
     }
 
     fn handleInputKey(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
         return switch (input.parseKey(params)) {
             .invalid => |msg| json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
-            .ok => |ev| self.inputResponse(req_id, input.dispatchKey(self.inputHost(), &self.input_state, ev, .human)),
+            .ok => |ev| self.inputResponse(req_id, input.dispatchKey(self.inputHost(), &self.input_states, ev, .human)),
         };
     }
 
@@ -1224,7 +1224,7 @@ pub const DevToolsSession = struct {
         const text = json_rpc.getStringParam(params, "text") orelse {
             return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing text");
         };
-        return self.inputResponse(req_id, input.insertText(self.inputHost(), text, .human));
+        return self.inputResponse(req_id, input.insertText(self.inputHost(), &self.input_states, text, .human));
     }
 
     fn handleDomFocus(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {

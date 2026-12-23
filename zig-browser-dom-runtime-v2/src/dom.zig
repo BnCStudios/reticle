@@ -97,6 +97,11 @@ pub const FormState = struct {
     disabled: ?bool = null,
     /// Value before the first user edit since the last `change` event; null when unedited.
     value_before_edit: ?[]u8 = null,
+    /// Counts changes of the value, so that a value that came back is not taken for an untouched
+    /// one. A new default value is not counted.
+    value_revision: u64 = 0,
+    /// Whether the user made the last change. Length limits apply only then.
+    user_edited: bool = false,
 
     pub fn deinit(self: *FormState, allocator: std.mem.Allocator) void {
         if (self.value) |v| allocator.free(v);

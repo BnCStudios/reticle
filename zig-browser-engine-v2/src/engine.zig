@@ -1688,7 +1688,7 @@ pub const BrowserEngine = struct {
         _ = try self.scroll(dx, rect.y);
     }
 
-    /// Topmost painted live element at a viewport point.
+    /// Topmost live element whose box is at a viewport point.
     pub fn hitTestDom(self: *BrowserEngine, x: f32, y: f32) !?NodeId {
         return hitTestLaidOut(try self.ensureLayout(), x, y);
     }
@@ -1740,7 +1740,7 @@ pub const BrowserEngine = struct {
         const detail = std.fmt.bufPrint(&buf, "bytes={d}", .{text.len}) catch unreachable;
         try self.traceInput("typeText", detail, origin);
         const doc_id = st.current_doc_id;
-        return self.settleInput(doc_id, input.typeText(InputHost{ .engine = self }, st.input_states.of(origin), text, origin, target));
+        return self.settleInput(doc_id, input.typeText(InputHost{ .engine = self }, &st.input_states, text, origin, target));
     }
 
     pub fn dispatchMouseInput(self: *BrowserEngine, event: input.MouseInput, origin: input.Origin) !input.Outcome {
@@ -1755,7 +1755,7 @@ pub const BrowserEngine = struct {
             .wheel => "mouseWheel",
         }, detail, origin);
         const doc_id = st.current_doc_id;
-        return self.settleInput(doc_id, input.dispatchMouse(InputHost{ .engine = self }, st.input_states.of(origin), event, origin));
+        return self.settleInput(doc_id, input.dispatchMouse(InputHost{ .engine = self }, &st.input_states, event, origin));
     }
 
     pub fn dispatchKeyInput(self: *BrowserEngine, event: input.KeyInput, origin: input.Origin) !input.Outcome {
@@ -1769,7 +1769,7 @@ pub const BrowserEngine = struct {
             .key_up => "keyUp",
         }, input.loggedKeyName(event), origin);
         const doc_id = st.current_doc_id;
-        return self.settleInput(doc_id, input.dispatchKey(InputHost{ .engine = self }, st.input_states.of(origin), event, origin));
+        return self.settleInput(doc_id, input.dispatchKey(InputHost{ .engine = self }, &st.input_states, event, origin));
     }
 
     /// Inserts text at the focused field without key events (CDP `Input.insertText`).
@@ -1778,7 +1778,7 @@ pub const BrowserEngine = struct {
         try st.bridge.syncWrappersToDom();
         try self.traceInput("insertText", "", .human);
         const doc_id = st.current_doc_id;
-        return self.settleInput(doc_id, input.insertText(InputHost{ .engine = self }, text, .human));
+        return self.settleInput(doc_id, input.insertText(InputHost{ .engine = self }, &st.input_states, text, .human));
     }
 
     /// Focuses an element with focus events. Returns false when it cannot take focus.
@@ -2296,7 +2296,7 @@ fn freeStringSlice(allocator: std.mem.Allocator, items: [][]u8) void {
     if (items.len > 0) allocator.free(items);
 }
 
-/// Topmost painted live element at a viewport point of an already laid out page.
+/// Topmost live element whose box is at a viewport point of an already laid out page.
 pub fn hitTestLaidOut(page: *const render_v2.PageContext, x: f32, y: f32) ?NodeId {
     const hit = render_v2.hitTestPage(page, x, y) orelse return null;
     return resolveRenderHitToDom(page, hit.dom_node);
