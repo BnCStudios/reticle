@@ -18,7 +18,8 @@ pub fn main(init: std.process.Init) !void {
     const a = init.arena.allocator();
     var root = try std.Io.Dir.cwd().openDir(init.io, ".", .{ .iterate = true });
     defer root.close(init.io);
-    const packages = try findPackages(a, init.io, root);
+    const args = try init.minimal.args.toSlice(a);
+    const packages = try findPackages(a, init.io, root, if (args.len > 1) args[1] else null);
     var problems: std.Io.Writer.Allocating = .init(a);
     const count = try check(packages, .{ .native = &registry.native, .excluded = &registry.excluded }, &problems.writer);
     if (count != 0) {
@@ -28,19 +29,30 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("{d} packages: {d} gated, {d} excluded\n", .{ packages.len, registry.native.len, registry.excluded.len });
 }
 
-/// Every directory in `root` with a build.zig, whatever its name. Dot
-/// directories hold caches and tools.
-fn findPackages(a: std.mem.Allocator, io: std.Io, root: std.Io.Dir) ![]const Package {
+/// Every directory below `root` with a build.zig, at any depth and whatever its
+/// name. Leaves out `vendor` and everything `isSkipped` names. A link counts as a
+/// package but is not searched, because it could lead back to its own parent.
+fn findPackages(a: std.mem.Allocator, io: std.Io, root: std.Io.Dir, vendor: ?[]const u8) ![]const Package {
+    const vendored = if (vendor) |path| try relativeToRoot(a, io, root, path) else null;
     var packages: std.ArrayList(Package) = .empty;
-    var entries = root.iterate();
-    while (try entries.next(io)) |entry| {
-        if (entry.kind == .file or entry.name[0] == '.') continue;
-        const name = try a.dupe(u8, entry.name);
-        try packages.append(a, .{
-            .name = name,
-            .build = try readOptional(a, io, root, name, "build.zig") orelse continue,
-            .manifest = try readOptional(a, io, root, name, "build.zig.zon") orelse "",
-        });
+    var pending: std.ArrayList([]const u8) = .empty;
+    try pending.append(a, "");
+    while (pending.pop()) |parent| {
+        var dir = try root.openDir(io, if (parent.len == 0) "." else parent, .{ .iterate = true });
+        defer dir.close(io);
+        var entries = dir.iterate();
+        while (try entries.next(io)) |entry| {
+            if (entry.kind != .directory and entry.kind != .sym_link) continue;
+            if (isSkipped(entry.name)) continue;
+            const path = if (parent.len == 0) try a.dupe(u8, entry.name) else try std.fmt.allocPrint(a, "{s}/{s}", .{ parent, entry.name });
+            if (vendored != null and std.mem.eql(u8, path, vendored.?)) continue;
+            if (entry.kind == .directory) try pending.append(a, path);
+            try packages.append(a, .{
+                .name = path,
+                .build = try readOptional(a, io, root, path, "build.zig") orelse continue,
+                .manifest = try readOptional(a, io, root, path, "build.zig.zon") orelse "",
+            });
+        }
     }
     std.mem.sort(Package, packages.items, {}, struct {
         fn less(_: void, left: Package, right: Package) bool {
@@ -50,10 +62,32 @@ fn findPackages(a: std.mem.Allocator, io: std.Io, root: std.Io.Dir) ![]const Pac
     return packages.items;
 }
 
+/// The path as `findPackages` spells it, or null if it is missing or not below `root`.
+fn relativeToRoot(a: std.mem.Allocator, io: std.Io, root: std.Io.Dir, path: []const u8) !?[]const u8 {
+    const target = root.realPathFileAlloc(io, path, a) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+    const base = try root.realPathFileAlloc(io, ".", a);
+    if (!std.mem.startsWith(u8, target, base) or target.len == base.len or target[base.len] != std.fs.path.sep) return null;
+    const relative = target[base.len + 1 ..];
+    std.mem.replaceScalar(u8, relative, std.fs.path.sep, '/');
+    return relative;
+}
+
+/// Caches, build output and fetched dependencies, by the names Zig and npm use.
+fn isSkipped(name: []const u8) bool {
+    if (name[0] == '.') return true;
+    for ([_][]const u8{ "zig-cache", "zig-out", "zig-pkg", "node_modules" }) |skipped| {
+        if (std.mem.eql(u8, name, skipped)) return true;
+    }
+    return false;
+}
+
 fn readOptional(a: std.mem.Allocator, io: std.Io, root: std.Io.Dir, package: []const u8, file: []const u8) !?[:0]const u8 {
     const path = try std.fs.path.join(a, &.{ package, file });
     const raw = root.readFileAlloc(io, path, a, .limited(4 * 1024 * 1024)) catch |err| switch (err) {
-        error.FileNotFound => return null,
+        error.FileNotFound, error.NotDir => return null,
         else => return err,
     };
     return try a.dupeSentinel(u8, raw, 0);
@@ -74,9 +108,13 @@ fn check(packages: []const Package, reg: Registry, out: *std.Io.Writer) !usize {
             count += 1;
         }
         const entry = gate orelse continue;
+        if (!runsTests(entry)) {
+            try out.print("{s}: its gate runs no `test` or `test-*` step\n", .{package.name});
+            count += 1;
+        }
         // An `audit` gate names the other checks too: its build.zig could stop
         // running one of them, and nothing here would show it.
-        for ([_][]const u8{ "audit", "fmt-check", "freestanding" }) |step| {
+        for ([_][]const u8{ "audit", "test", "fmt-check", "freestanding" }) |step| {
             if (!namesStep(package.build, step) or runsStep(entry, step)) continue;
             try out.print("{s}: has a `{s}` step that its gate does not run\n", .{ package.name, step });
             count += 1;
@@ -141,6 +179,18 @@ fn runsStep(entry: registry.Gate, step: []const u8) bool {
     return false;
 }
 
+/// Formatting and compile checks alone do not gate a package. An `audit` step does
+/// not count: its build.zig could stop running the tests, and nothing would show it.
+fn runsTests(entry: registry.Gate) bool {
+    if (isTestStep(entry.target)) return true;
+    for (entry.also) |step| if (isTestStep(step)) return true;
+    return false;
+}
+
+fn isTestStep(step: []const u8) bool {
+    return std.mem.eql(u8, step, "test") or std.mem.startsWith(u8, step, "test-");
+}
+
 /// Whether a build.zig has `name` as a whole string literal. A step can take its
 /// name from a constant or a table, so this does not look for the `step` call.
 fn namesStep(source: [:0]const u8, name: []const u8) bool {
@@ -188,12 +238,12 @@ test "a gate must run every check the package offers" {
     const packages = [_]Package{
         .{ .name = "zig-browser-a", .build = full_build },
         .{ .name = "zig-browser-b", .build = "b.step(\"audit\", \"\"); b.step(\"test\", \"\");" },
-        .{ .name = "zig-browser-c", .build = "b.step(\"audit\", \"\"); const name = \"freestanding\"; b.step(name, \"\");" },
+        .{ .name = "zig-browser-c", .build = "b.step(\"audit\", \"\"); b.step(\"test-unit\", \"\"); const name = \"freestanding\"; b.step(name, \"\");" },
     };
     const lazy = [_]registry.Gate{
         .{ .package = "zig-browser-a", .target = "test", .lane = "a", .also = &.{"fmt-check"} },
         .{ .package = "zig-browser-b", .target = "test", .lane = "b" },
-        .{ .package = "zig-browser-c", .target = "audit", .lane = "c" },
+        .{ .package = "zig-browser-c", .target = "audit", .lane = "c", .also = &.{"test-unit"} },
     };
     try expectProblems(
         \\zig-browser-a: has a `freestanding` step that its gate does not run
@@ -203,10 +253,33 @@ test "a gate must run every check the package offers" {
     , &packages, .{ .native = &lazy, .excluded = &.{} });
     const complete = [_]registry.Gate{
         .{ .package = "zig-browser-a", .target = "test", .lane = "a", .also = &.{ "fmt-check", "freestanding" } },
-        .{ .package = "zig-browser-b", .target = "audit", .lane = "b" },
-        .{ .package = "zig-browser-c", .target = "audit", .lane = "c", .also = &.{"freestanding"} },
+        .{ .package = "zig-browser-b", .target = "audit", .lane = "b", .also = &.{"test"} },
+        .{ .package = "zig-browser-c", .target = "audit", .lane = "c", .also = &.{ "test-unit", "freestanding" } },
     };
     try expectProblems("", &packages, .{ .native = &complete, .excluded = &.{} });
+}
+
+test "a gate must run tests" {
+    const packages = [_]Package{
+        .{ .name = "zig-browser-a", .build = full_build },
+        .{ .name = "zig-browser-b", .build = "b.step(\"audit\", \"\"); b.step(\"test\", \"\");" },
+        .{ .name = "zig-browser-c", .build = "b.step(\"prove\", \"\");" },
+        .{ .name = "zig-browser-d", .build = "b.step(\"test-ledger\", \"\");" },
+    };
+    const gates = [_]registry.Gate{
+        .{ .package = "zig-browser-a", .target = "fmt-check", .lane = "a", .also = &.{"freestanding"} },
+        .{ .package = "zig-browser-b", .target = "audit", .lane = "b" },
+        .{ .package = "zig-browser-c", .target = "prove", .lane = "c" },
+        .{ .package = "zig-browser-d", .target = "install", .lane = "d", .also = &.{"test-ledger"} },
+    };
+    try expectProblems(
+        \\zig-browser-a: its gate runs no `test` or `test-*` step
+        \\zig-browser-a: has a `test` step that its gate does not run
+        \\zig-browser-b: its gate runs no `test` or `test-*` step
+        \\zig-browser-b: has a `test` step that its gate does not run
+        \\zig-browser-c: its gate runs no `test` or `test-*` step
+        \\
+    , &packages, .{ .native = &gates, .excluded = &.{} });
 }
 
 test "vendored must match the manifest" {
@@ -255,18 +328,46 @@ test "step names are found in code, not in comments or longer strings" {
     try std.testing.expect(!namesStep("b.step(\"audit-map\", \"Run the audit\");", "audit"));
 }
 
-test "every root directory with a build.zig is a package, whatever its name" {
+test "every directory with a build.zig is a package, at any depth" {
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
-    for ([_][]const u8{ "zig-renderer", "docs", ".zig-cache" }) |name| try tmp.dir.createDir(io, name, .default_dir);
-    for ([_][]const u8{ "build.zig", "zig-renderer/build.zig", "docs/readme.md", ".zig-cache/build.zig" }) |path| {
-        try tmp.dir.writeFile(io, .{ .sub_path = path, .data = plain_build });
+    for ([_][]const u8{
+        "",
+        "zig-renderer/",
+        "zig-renderer/tools/deep/",
+        "reports/standards/",
+        "deps/burin/",
+        "other/deps/burin/",
+        ".zig-cache/o/",
+        "zig-renderer/.zig-cache/o/",
+        "zig-renderer/zig-pkg/dep/",
+        "zig-renderer/zig-out/copy/",
+        "zig-renderer/node_modules/dep/",
+        "zig-cache/o/",
+    }) |dir| {
+        try tmp.dir.createDirPath(io, if (dir.len == 0) "." else dir);
+        try tmp.dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena.allocator(), "{s}build.zig", .{dir}), .data = plain_build });
     }
-    const packages = try findPackages(arena.allocator(), io, tmp.dir);
-    try std.testing.expectEqual(1, packages.len);
-    try std.testing.expectEqualStrings("zig-renderer", packages[0].name);
-    try std.testing.expectEqualStrings(plain_build, packages[0].build);
+    try tmp.dir.writeFile(io, .{ .sub_path = "reports/readme.md", .data = plain_build });
+    try tmp.dir.symLink(io, "../zig-renderer", "reports/link", .{ .is_directory = true });
+    try tmp.dir.symLink(io, "readme.md", "reports/file-link", .{});
+
+    const absolute = try tmp.dir.realPathFileAlloc(io, "deps", arena.allocator());
+    for ([_][]const u8{ "deps", "./deps/", absolute }) |vendor| {
+        const packages = try findPackages(arena.allocator(), io, tmp.dir, vendor);
+        try expectNames(&.{ "other/deps/burin", "reports/link", "reports/standards", "zig-renderer", "zig-renderer/tools/deep" }, packages);
+        try std.testing.expectEqualStrings(plain_build, packages[0].build);
+    }
+    for ([_]?[]const u8{ null, ".", "missing", "/" }) |vendor| {
+        const packages = try findPackages(arena.allocator(), io, tmp.dir, vendor);
+        try expectNames(&.{ "deps/burin", "other/deps/burin", "reports/link", "reports/standards", "zig-renderer", "zig-renderer/tools/deep" }, packages);
+    }
+}
+
+fn expectNames(expected: []const []const u8, packages: []const Package) !void {
+    try std.testing.expectEqual(expected.len, packages.len);
+    for (expected, packages) |name, package| try std.testing.expectEqualStrings(name, package.name);
 }

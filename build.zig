@@ -27,25 +27,27 @@ pub fn build(b: *std.Build) void {
     });
     const check_coverage = b.addRunArtifact(coverage);
     check_coverage.setCwd(b.path("."));
+    // Vendored dependencies are not packages of this repository.
+    check_coverage.addArg(vendor);
     // It reads the package directories, which the build graph does not track.
     check_coverage.has_side_effects = true;
     b.step("audit-coverage", "Fail if a package is missing from the audit registry or registered wrongly").dependOn(&check_coverage.step);
 
     const each = b.step("audit-each", "Run every package audit independently, so one failure hides no other (-j1 runs them one at a time)");
     each.dependOn(&check_coverage.step);
-    var previous: *std.Build.Step = &check_coverage.step;
+    var previous: []const *std.Build.Step = &.{&check_coverage.step};
     var selected = false;
     for (registry.native) |entry| {
         const alias = b.fmt("test-{s}", .{entry.lane.?});
         const lane = b.step(alias, b.fmt("Run {s}'s real package audit independently", .{entry.package}));
-        lane.dependOn(packageGate(b, entry, config, null));
+        for (packageGate(b, entry, config, &.{})) |step| lane.dependOn(step);
         each.dependOn(lane);
         if (only) |path| if (!std.mem.eql(u8, entry.package, path)) continue;
         previous = packageGate(b, entry, config, previous);
         selected = true;
     }
     if (selected) {
-        audit.dependOn(previous);
+        for (previous) |step| audit.dependOn(step);
     } else {
         audit.dependOn(&b.addFail("Unknown package; see zig build audit-map").step);
     }
@@ -90,8 +92,6 @@ pub fn build(b: *std.Build) void {
                 .target = b.graph.host,
                 .optimize = test_optimize,
             }),
-            .use_llvm = false,
-            .use_lld = false,
         });
         test_map.dependOn(&b.addRunArtifact(tests).step);
     }
@@ -116,12 +116,19 @@ fn optionPath(b: *std.Build, path: []const u8) std.Build.LazyPath {
     return if (std.fs.path.isAbsolute(path)) b.graph.cwdRelativePath(path) else b.path(path);
 }
 
-fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, previous: ?*std.Build.Step) *std.Build.Step {
-    if (config.jobs == 0 or config.jobs > 16) return &b.addFail("-Dpackage-jobs must be between 1 and 16").step;
+/// The gate passes only if every returned step does. Neither step waits for the
+/// other, so an unformatted file does not hide the test results.
+fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, previous: []const *std.Build.Step) []const *std.Build.Step {
+    if (config.jobs == 0 or config.jobs > 16) return failedGate(b, "-Dpackage-jobs must be between 1 and 16");
     // `--system` forbids fetching. A package without dependencies gets an empty
     // directory, so it needs no vendor directory and cannot gain one unnoticed.
     const vendor_dir = if (!entry.vendored) b.addWriteFiles().getDirectory() else optionPath(b, config.vendor);
     const pkg = entry.package;
+    // Zig 0.17.1's self-hosted aarch64-macos backend does not finish even an
+    // empty test file, and takes gigabytes of memory while it tries.
+    const host = b.graph.host.result;
+    if ((config.runtime_self_hosted or config.core_self_hosted) and host.cpu.arch == .aarch64 and host.os.tag == .macos)
+        return failedGate(b, "-Druntime-self-hosted and -Dcore-self-hosted are refused on an aarch64-macos host: Zig 0.17.1 runs out of memory there");
     const command = b.addSystemCommand(&.{ b.graph.zig_exe, "build", entry.target });
     command.addArgs(entry.also);
     command.addArg("--system");
@@ -148,7 +155,13 @@ fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, prev
         .paths = &.{ b.path(b.pathJoin(&.{ pkg, entry.sources })), b.path(b.pathJoin(&.{ pkg, "build.zig" })) },
         .check = true,
     });
-    if (previous) |step| format.step.dependOn(step);
-    command.step.dependOn(&format.step);
-    return &command.step;
+    for (previous) |step| {
+        format.step.dependOn(step);
+        command.step.dependOn(step);
+    }
+    return b.allocator.dupe(*std.Build.Step, &.{ &format.step, &command.step }) catch @panic("OOM");
+}
+
+fn failedGate(b: *std.Build, message: []const u8) []const *std.Build.Step {
+    return b.allocator.dupe(*std.Build.Step, &.{&b.addFail(message).step}) catch @panic("OOM");
 }

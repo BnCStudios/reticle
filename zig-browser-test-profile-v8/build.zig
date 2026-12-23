@@ -143,7 +143,7 @@ pub fn build(b: *std.Build) void {
         });
         if (comptime std.mem.eql(u8, probe[0], "--specified")) probe_module.addImport("cascade", cssom_style);
         if (comptime std.mem.eql(u8, probe[0], "--computed")) probe_module.addImport("grid_tracks", cssom_grid_tracks);
-        const artifact = b.addExecutable(.{ .name = probe[2], .root_module = probe_module, .use_llvm = false, .use_lld = false });
+        const artifact = b.addExecutable(.{ .name = probe[2], .root_module = probe_module });
         retained_cssom.addArg(probe[0]);
         retained_cssom.addArtifactArg(artifact);
     }

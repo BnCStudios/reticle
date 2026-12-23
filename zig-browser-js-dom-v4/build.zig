@@ -58,9 +58,11 @@ pub fn build(b: *std.Build) void {
     cli_tests.addArtifactArg(cli);
     const native = b.addRunArtifact(b.addTest(.{ .root_module = core, .use_llvm = backend, .use_lld = backend }));
     const fmt = b.addFmt(.{ .paths = &.{ b.path("src"), b.path("build.zig") }, .check = true });
-    const audit = b.step("audit", "Run native, Sinebar replay, and actual CLI tests");
+    const tests = b.step("test", "Run native, Sinebar replay, and actual CLI tests");
+    const audit = b.step("audit", "Run the tests and check formatting");
     audit.dependOn(&fmt.step);
-    audit.dependOn(&cli_tests.step);
-    audit.dependOn(&native.step);
-    audit.dependOn(&replay_tests.step);
+    audit.dependOn(tests);
+    tests.dependOn(&cli_tests.step);
+    tests.dependOn(&native.step);
+    tests.dependOn(&replay_tests.step);
 }

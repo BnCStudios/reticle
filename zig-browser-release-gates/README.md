@@ -33,11 +33,14 @@ set size caps. `zig build test-audit-map` checks the source accounting and
 the registry check below.
 
 `audit_registry.zig` lists the gates. `zig build audit-coverage`, which
-`audit` runs first, fails when a package with a `build.zig` is neither
-gated nor excluded with a reason, or when its gate skips an `audit`,
-`fmt-check` or `freestanding` step that the package has. Packages without
+`audit` runs first, fails when a package with a `build.zig`, at any depth,
+is neither gated nor excluded with a reason, when its gate names no `test`
+or `test-*` step, or when its gate skips an `audit`, `test`, `fmt-check` or
+`freestanding` step that the package has. It does not search dot directories, `zig-cache`,
+`zig-out`, `zig-pkg`, `node_modules` or the vendor directory. Packages without
 external dependencies build against an empty package directory; the others
-are marked `vendored` and need `-Dvendor-dir`.
+are marked `vendored` and need `-Dvendor-dir`. A gate runs its format check
+and its tests side by side and fails if either fails.
 
 For work that changes independent packages, request only the needed
 audits. For example, this runs the actual layout and loopback package

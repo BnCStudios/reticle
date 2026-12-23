@@ -9,12 +9,12 @@ This branch is the experimental AI-first Zig engine. It holds two engine lines t
 
 | Scope | Verified / pinned inventory | Coverage |
 |---|---:|---:|
-| CSS WPT variants | 3,018 / 40,514 | 7.45% |
-| JavaScript Test262 original files | 10,920 / 53,832 | 20.29% |
+| CSS WPT variants | 3,030 / 40,514 | 7.48% |
+| JavaScript Test262 original files | 11,638 / 53,832 | 21.62% |
 | HTML tree-construction cases | 1,956 / 1,973 | 99.14% |
-| Archived desktop sites yielding an original first frame | 1 / 10 | 10% |
+| Archived desktop sites yielding an original first frame | 2 / 10 | 20% |
 
-These are the counts in the [latest recorded receipt](zig-browser-compliance-v5/standards/native-product-flows-wave378/receipt.json). The root audit does not re-run them. They cover frozen inventories, not browser-wide parity, and say nothing about v2.
+These counts were recorded on 2026-12-12 in [this receipt](zig-browser-compliance-v5/standards/native-live-dom-and-revalidate/receipt.json). They describe the engine of that day: the root audit does not re-run them, and the engine has changed since. `git grep -l pinned_suite_counts` lists every receipt with suite counts, and [`zig-browser-test262-v1`](zig-browser-test262-v1/README.md) measures Test262 on the current engines with its own rules. The counts above cover frozen inventories, not browser-wide parity, and say nothing about v2.
 
 ## v2: authored cases
 
@@ -35,4 +35,4 @@ zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every fail
 
 Gates run offline. `DIR` holds the unpacked pinned Burin, Sluice, Sinebar and Caisson packages, each in a directory named after its hash in `build.zig.zon`; it defaults to `zig-pkg`. Only packages with those dependencies need it. Some gates also need `python3` or `node`. The `styled-runtime` gate needs the pinned Noto Sans; name the files with `-Dfont-regular=PATH -Dfont-bold=PATH` when they are not installed in the system directory.
 
-A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig); until it has one, `zig build audit` fails.
+A new package, at any depth, needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig); until it has one, `zig build audit` fails.

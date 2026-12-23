@@ -22,15 +22,17 @@ pub fn build(b: *std.Build) void {
     const app = b.addExecutable(.{ .name = "zig-html-tree", .root_module = root });
     b.installArtifact(app);
     const audit = b.step("audit", "Verify strict parser and browser tree contracts and formatting");
+    const tests = b.step("test", "Run the parser and browser tree tests");
+    audit.dependOn(tests);
     const native = b.addRunArtifact(b.addTest(.{ .root_module = dom }));
-    audit.dependOn(&native.step);
+    tests.dependOn(&native.step);
     const browser = b.createModule(.{ .root_source_file = b.path("src/browser_tree.zig"), .target = target, .optimize = optimize });
     browser.addImport("dom", dom);
-    audit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = browser })).step);
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = browser })).step);
     const serialization = b.createModule(.{ .root_source_file = b.path("src/serialize.zig"), .target = target, .optimize = optimize });
     serialization.addImport("dom", dom);
-    audit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = serialization })).step);
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = serialization })).step);
     const bytes = b.createModule(.{ .root_source_file = b.path("src/html_bytes.zig"), .target = target, .optimize = optimize });
-    audit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = bytes })).step);
+    tests.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = bytes })).step);
     audit.dependOn(&b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("src") }, .check = true }).step);
 }
