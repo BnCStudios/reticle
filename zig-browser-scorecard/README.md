@@ -1,45 +1,32 @@
-# Paired interaction & exact-head Chromium scoreboard
+# Scoreboard
 
-Two complementary tools live in this directory:
-
-1. **Exact-head Zig scoreboard (`build.zig`, `src/scoreboard.zig`, `src/main.zig`)**:
-   Emits a schema-2 exact-head matrix anchored to commit `582a5e533b4e27cfad934133a500227df4d2aa7a` covering `zig-browser-e2e-v1`, `zig-browser-styled-flow`, `zig-browser-session-v3`, and `zig-browser-test-profile-v8`.
-2. **Paired interaction scorer (`scorecard.py`)**:
-   Scores frozen schema-1 paired experiment logs (`SPEC.json`, `RUNS.jsonl`).
-
-Neither tool is a browser driver or a Chromium benchmark result.
-
-## Strict evidence-class separation
-
-Every row and experiment belongs to exactly one evidence class:
-
-- `offline_fixture`: deterministic offline/freestanding or built-in fixture verification (for example, `zig-browser-styled-flow` and `zig-browser-session-v3` offline replay).
-- `real_browser_evidence`: live loopback or actual browser runtime execution (for example, `zig-browser-e2e-v1` live Sluice loopback, `zig-browser-session-v3` live Sluice loopback, and same-machine Chromium runs).
-- `standards_compliance`: WPT or reference-oracle conformance suites.
-
-Rules enforced by both harnesses:
-
-- Rows from different evidence classes are never pooled.
-- `offline_fixture` and `standards_compliance` runs never earn `chromium_parity_eligible` or speed-comparison ratios.
-- Chromium and Windows/Burin rows are marked `untested` with an explicit reason whenever unavailable on the host.
-- Parity requires same-machine (`host_id` / `setup.machine` match) verified `real_browser_evidence` runs for both engines on the exact same `head_commit`.
-
-## Zig 0.17.1 verification
+`zig-browser-scoreboard` builds one scoreboard from result files. It runs no browser and no tests itself.
 
 ```sh
-zig build audit --summary all
-zig build audit -Doptimize=ReleaseSafe --summary all
-zig fmt --check build.zig src
-zig build matrix
+zig build run -- --commit "$(git rev-parse HEAD)" \
+  --paired /path/to/paired-report.json \
+  --wpt ../zig-browser-wpt-v2/src/baseline_scorecard.json \
+  --json /path/to/scoreboard.json
 ```
 
-`zig build audit` runs `fmt-check`, native unit tests (`src/scoreboard.zig` and `src/main.zig`), `aarch64-freestanding` object compilation of the core (`src/freestanding.zig`), and the `zig-browser-scoreboard` JSON matrix smoke check.
+- `--commit` is required, must be a full hash and is printed as given. The input files do not record a commit, so the program cannot check that they belong to it.
+- `--paired` takes a `zig-browser-paired-v1` report and may be repeated. Runs that agree confirm each other's rows and are counted once.
+- `--wpt` takes the `zig-browser-wpt-v2` scorecard, schema 4. The committed baseline is what an earlier run produced, not a new run.
+- The table goes to standard output, the full result with every row to `--json`.
 
-## Python paired scorer
+Every row says what it compared: an authored case (Zig only), Chrome on the same machine, an upstream standard file, or the human and agent routes of one engine. These classes are never added together, and there is no overall percentage. A class without input is "not measured". There is no reader yet for the last two classes; `src/root.zig` says where the Test262 one goes.
+
+Totals and hashes are worked out again from the rows. The program refuses unknown formats, totals or hashes that do not match, duplicate rows, incomplete runs, runs with an altered page, any Chrome but the pinned one, and reports that disagree about a slice. If one file is refused, it says why, writes no scoreboard and exits with 1. Slices that the paired runner adds later appear under their own names; other new members of a file are listed as not read.
+
+`scoreboard_sha256` is the SHA-256 of the JSON file with those 64 digits set to zero.
+
+`zig build audit` runs the format check, the tests and the freestanding build, and builds the program.
+
+## Python scorer for repeated trials
+
+`scorecard.py` scores a frozen experiment (`SPEC.json`, `RUNS.jsonl`): repeated rounds by human and agent on both engines, exact outcomes, wrong-target actions and latency ratios. The Zig program reads no such data, and `zig-browser-release-gates/validate.py` expects this script's output for gate G14, so it stays.
 
 ```sh
 python3 -B -m unittest -v
 python3 scorecard.py examples/synthetic-spec.json examples/synthetic-runs.jsonl
 ```
-
-Freeze the spec before sampling with schema `1`, `experiment_id`, `kind` (`synthetic_demo` or `actual_browser`), optional `evidence_class` (`offline_fixture`, `real_browser_evidence`, or `standards_compliance`), positive `rounds`, `cases` (`id`, lowercase `fixture_sha256`, exact `expected_outcome`), and equivalent `setups.zig` / `setups.chromium`. Ratios are suppressed unless both engines have complete paired coverage, exact outcomes, zero wrong targets, equivalent setups, `real_browser_evidence`, and at least 20 rounds.

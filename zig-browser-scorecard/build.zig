@@ -5,7 +5,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const scoreboard_mod = b.addModule("browser_scoreboard", .{
-        .root_source_file = b.path("src/scoreboard.zig"),
+        .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
     });
@@ -26,21 +26,20 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
 
     const run_cmd = b.addRunArtifact(exe);
-    const matrix_step = b.step("matrix", "Emit the exact-head Chromium scoreboard matrix JSON");
-    matrix_step.dependOn(&run_cmd.step);
+    run_cmd.addPassthruArgs();
+    const run_step = b.step("run", "Build a scoreboard from the files given after --");
+    run_step.dependOn(&run_cmd.step);
 
     const scoreboard_tests = b.addRunArtifact(b.addTest(.{ .root_module = scoreboard_mod }));
-    const main_tests = b.addRunArtifact(b.addTest(.{ .root_module = main_mod }));
     const test_step = b.step("test", "Run scoreboard unit tests");
     test_step.dependOn(&scoreboard_tests.step);
-    test_step.dependOn(&main_tests.step);
 
     const freestanding_target = b.resolveTargetQuery(.{
         .cpu_arch = .aarch64,
         .os_tag = .freestanding,
     });
     const freestanding_core = b.createModule(.{
-        .root_source_file = b.path("src/scoreboard.zig"),
+        .root_source_file = b.path("src/root.zig"),
         .target = freestanding_target,
         .optimize = .ReleaseSafe,
     });
@@ -66,9 +65,9 @@ pub fn build(b: *std.Build) void {
     const fmt_step = b.step("fmt-check", "Check Zig formatting across build.zig and src/");
     fmt_step.dependOn(&fmt.step);
 
-    const audit_step = b.step("audit", "Run formatting, unit tests, freestanding proof, and matrix smoke check");
+    const audit_step = b.step("audit", "Run formatting, unit tests, the freestanding proof, and build the program");
     audit_step.dependOn(fmt_step);
     audit_step.dependOn(test_step);
     audit_step.dependOn(freestanding_step);
-    audit_step.dependOn(matrix_step);
+    audit_step.dependOn(&exe.step);
 }

@@ -1,0 +1,177 @@
+{
+  "format": "zig-browser-paired-v1",
+  "complete": true,
+  "failure": null,
+  "correctness_sha256": "ffbc32b2c26eda1da7ec67cf40d7ff6ca5f716ac88eedd20b92113e0ecd62552",
+  "chrome_evidence_sha256": "0a88787e5dfa976fe6f0bb9c88d9cd842a04706056d83af5f742dc1390e3d9f6",
+  "zig_evidence_sha256": "2ae711e610f157706d30d751460b850cdcc7a735a1d38824f3b4e67942750b8f",
+  "altered_zig_page": null,
+  "chrome_problem": null,
+  "zig_problem": null,
+  "chrome": {
+    "product": "HeadlessChrome/158.0.8127.107",
+    "sha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+    "flags": [
+      "--remote-debugging-pipe"
+    ]
+  },
+  "zig": {
+    "product": "SyntheticFixture/1",
+    "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "flags": [],
+    "optimize": "ReleaseSafe"
+  },
+  "machine": {
+    "host": "synthetic-fixture",
+    "os": "none",
+    "arch": "none",
+    "cpu": "none",
+    "logical_cpus": 1,
+    "load_before": "0",
+    "load_after": "0"
+  },
+  "viewport": [
+    200,
+    150
+  ],
+  "box_tolerance_px": 0.015625,
+  "summary": {
+    "all": {
+      "equal": 4,
+      "different": 1,
+      "unsupported": 1,
+      "error": 2,
+      "paired": 5
+    },
+    "dom": {
+      "equal": 2,
+      "different": 0,
+      "unsupported": 0,
+      "error": 0,
+      "paired": 2
+    },
+    "style": {
+      "equal": 1,
+      "different": 0,
+      "unsupported": 1,
+      "error": 0,
+      "paired": 1
+    },
+    "box": {
+      "equal": 1,
+      "different": 0,
+      "unsupported": 0,
+      "error": 1,
+      "paired": 1
+    },
+    "pixels": {
+      "equal": 0,
+      "different": 1,
+      "unsupported": 0,
+      "error": 1,
+      "paired": 1
+    }
+  },
+  "slices": [
+    {
+      "page": "block-flow",
+      "slice": "dom",
+      "status": "equal",
+      "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "zig_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": 5,
+        "zig_ns": 6
+      }
+    },
+    {
+      "page": "block-flow",
+      "slice": "style",
+      "status": "unsupported",
+      "detail": "#a height: no value from zig",
+      "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "zig_evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "block-flow",
+      "slice": "box",
+      "status": "equal",
+      "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "zig_evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "block-flow",
+      "slice": "pixels",
+      "status": "different",
+      "detail": "3 of 9 pixels \"x\"\n",
+      "chrome_evidence_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "zig_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "grid-tracks",
+      "slice": "dom",
+      "status": "equal",
+      "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "zig_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "grid-tracks",
+      "slice": "style",
+      "status": "equal",
+      "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "zig_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "grid-tracks",
+      "slice": "box",
+      "status": "error",
+      "detail": "zig failed: BadReply",
+      "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "zig_evidence_sha256": null,
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    },
+    {
+      "page": "grid-tracks",
+      "slice": "pixels",
+      "status": "error",
+      "detail": "zig failed: EndOfStream",
+      "chrome_evidence_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "zig_evidence_sha256": null,
+      "timing": {
+        "diagnostic": true,
+        "chrome_ns": null,
+        "zig_ns": null
+      }
+    }
+  ]
+}

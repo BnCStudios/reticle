@@ -1,0 +1,31 @@
+{
+  "schema_version": 4,
+  "headline": {"authored_passed":2,"authored_total":3,"upstream_files_executed":0,"chromium_comparisons":0},
+  "related_upstream_pins": {"wpt":"87fa1c988337be8a0629c8f78d7a89c8d29d8c32","test262":"169bb1606b2fa39589677883e833eb5ebf210cd9"},
+  "scorecard_digest": "0x5792408de9833e30",
+  "totals": {"pass":2,"xfail":1,"fail":0,"xpass":0,"total":3,"pass_pct":66.67},
+  "styles": {
+    "wpt": {"pass":1,"xfail":1,"fail":0,"xpass":0,"total":2,"pass_pct":50.00},
+    "test262": {"pass":1,"xfail":0,"fail":0,"xpass":0,"total":1,"pass_pct":100.00},
+    "cdp": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "browser_fixture": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00}
+  },
+  "subsystems": {
+    "html5": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "css": {"pass":1,"xfail":1,"fail":0,"xpass":0,"total":2,"pass_pct":50.00},
+    "layout": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "svg_render": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "js_engine": {"pass":1,"xfail":0,"fail":0,"xpass":0,"total":1,"pass_pct":100.00},
+    "dom_runtime": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "storage_security": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "devtools": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "engine": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00},
+    "fixtures": {"pass":0,"xfail":0,"fail":0,"xpass":0,"total":0,"pass_pct":0.00}
+  },
+  "cases": [
+    {"id":"css/one","class":"authored","related_upstream":{"repo":"wpt","path":"css/a.html","blob":"0123456789012345678901234567890123456789"},"style":"wpt","subsystem":"css","outcome":"PASS","name":"One \"quoted\""},
+    {"id":"js/two","class":"authored","style":"test262","subsystem":"js_engine","outcome":"PASS","name":"Two"},
+    {"id":"css/three","class":"authored","style":"wpt","subsystem":"css","outcome":"XFAIL","name":"Three","detail":"spec gap"}
+  ],
+  "gate": {"passed":true,"regressions":0,"unexpected_failures":0,"unexpected_xpasses":0,"missing_cases":0,"duplicate_ids":0,"invalid_metadata":0,"new_cases":0,"findings":[]}
+}

@@ -1,0 +1,294 @@
+//! Reads one zig-browser-paired-v1 report. Everything the report says about
+//! itself is worked out again from its rows.
+
+const std = @import("std");
+const board = @import("board.zig");
+const input = @import("input.zig");
+
+const Context = input.Context;
+const Error = input.Error;
+const Shown = input.Shown;
+const Sha256 = std.crypto.hash.sha2.Sha256;
+
+pub const format_name = "zig-browser-paired-v1";
+pub const max_bytes = 16 << 20;
+
+pub const chrome_product = "HeadlessChrome/158.0.8127.107";
+pub const chrome_sha256 = "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614";
+/// A wider tolerance would make `equal` mean something else.
+pub const box_tolerance_px: f64 = 1.0 / 64.0;
+
+pub const Status = enum { equal, different, unsupported, @"error" };
+
+pub const Row = struct {
+    page: []const u8,
+    slice: []const u8,
+    status: Status,
+    detail: []const u8 = "",
+    chrome_evidence_sha256: ?[]const u8,
+    zig_evidence_sha256: ?[]const u8,
+    timing: std.json.Value,
+
+    fn same(a: Row, b: Row) bool {
+        return a.status == b.status and std.mem.eql(u8, a.detail, b.detail) and
+            sameText(a.chrome_evidence_sha256, b.chrome_evidence_sha256) and
+            sameText(a.zig_evidence_sha256, b.zig_evidence_sha256);
+    }
+};
+
+pub const Counts = struct {
+    equal: u64 = 0,
+    different: u64 = 0,
+    unsupported: u64 = 0,
+    @"error": u64 = 0,
+    /// Slices for which both browsers gave complete evidence.
+    paired: u64 = 0,
+
+    pub fn add(self: *Counts, status: Status) void {
+        switch (status) {
+            inline else => |s| @field(self, @tagName(s)) += 1,
+        }
+        if (status == .equal or status == .different) self.paired += 1;
+    }
+};
+
+const Executable = struct {
+    product: []const u8,
+    sha256: []const u8,
+    optimize: ?[]const u8 = null,
+};
+
+const Machine = struct { host: []const u8, os: []const u8, arch: []const u8, cpu: []const u8 };
+
+const Document = struct {
+    format: []const u8,
+    complete: bool,
+    failure: ?[]const u8,
+    correctness_sha256: ?[]const u8,
+    chrome_evidence_sha256: []const u8,
+    zig_evidence_sha256: []const u8,
+    altered_zig_page: ?[]const u8,
+    chrome_problem: ?[]const u8,
+    zig_problem: ?[]const u8,
+    chrome: Executable,
+    zig: Executable,
+    machine: Machine,
+    viewport: [2]u32,
+    box_tolerance_px: f64,
+    summary: std.json.ArrayHashMap(Counts),
+    slices: []const std.json.Value,
+};
+
+pub const Key = struct {
+    page: []const u8,
+    slice: []const u8,
+
+    const HashContext = struct {
+        pub fn hash(_: HashContext, key: Key) u32 {
+            var h: std.hash.Wyhash = .init(key.page.len);
+            h.update(key.page);
+            h.update(key.slice);
+            return @truncate(h.final());
+        }
+        pub fn eql(_: HashContext, a: Key, b: Key, _: usize) bool {
+            return std.mem.eql(u8, a.page, b.page) and std.mem.eql(u8, a.slice, b.slice);
+        }
+    };
+};
+
+pub const Report = struct {
+    source: board.PairedSource,
+    rows: std.array_hash_map.Custom(Key, Row, Key.HashContext, true),
+};
+
+pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
+    const object = try ctx.parse(bytes, max_bytes);
+    const format = object.get("format") orelse return ctx.refuse("no \"format\"", .{});
+    if (format != .string) return ctx.refuse("\"format\" is not text", .{});
+    if (!std.mem.eql(u8, format.string, format_name)) {
+        return ctx.refuse("unknown format \"{f}\", expected {s}", .{ Shown{ .text = format.string }, format_name });
+    }
+    if (!object.contains("complete")) return ctx.refuse("does not say whether the run was complete", .{});
+    const doc = try ctx.typed(Document, .{ .object = object }, "report", .ignore_unknown);
+
+    if (doc.chrome_problem orelse doc.zig_problem) |why| {
+        return ctx.refuse("incomplete run: {f}", .{Shown{ .text = why }});
+    }
+    if (!doc.complete) return ctx.refuse("incomplete run: {f}", .{Shown{ .text = doc.failure orelse "no reason given" }});
+    if (doc.altered_zig_page) |page| {
+        return ctx.refuse("page \"{f}\" was altered for the Zig side, so this is a self-check and not evidence", .{Shown{ .text = page }});
+    }
+    if (doc.failure) |why| return ctx.refuse("failed run: {f}", .{Shown{ .text = why }});
+    if (!std.mem.eql(u8, doc.chrome.product, chrome_product)) {
+        return ctx.refuse("Chrome is \"{f}\", not the pinned {s}", .{ Shown{ .text = doc.chrome.product }, chrome_product });
+    }
+    if (!std.mem.eql(u8, doc.chrome.sha256, chrome_sha256)) {
+        return ctx.refuse("the Chrome executable hash is \"{f}\", not the pinned one", .{Shown{ .text = doc.chrome.sha256 }});
+    }
+    if (doc.box_tolerance_px != box_tolerance_px) return ctx.refuse("box tolerance is {d} px, not {d}", .{ doc.box_tolerance_px, box_tolerance_px });
+    try ctx.requireName("Zig product", doc.zig.product);
+    try ctx.requireSha256("the Zig executable hash", doc.zig.sha256);
+
+    const rows = try ctx.arena.alloc(Row, doc.slices.len);
+    var by_key: @FieldType(Report, "rows") = .empty;
+    for (rows, doc.slices, 1..) |*row, value, number| {
+        // A member this reader does not know could change what the row means,
+        // so rows are read strictly.
+        row.* = try ctx.typed(Row, value, try std.fmt.allocPrint(ctx.arena, "row {d}", .{number}), .refuse_unknown);
+        try checkRow(ctx, row.*);
+        const entry = try by_key.getOrPut(ctx.arena, .{ .page = row.page, .slice = row.slice });
+        if (entry.found_existing) return ctx.refuse("duplicate row {s}/{s}", .{ row.page, row.slice });
+        entry.value_ptr.* = row.*;
+    }
+    inline for (.{ "chrome", "zig" }) |side| {
+        for (rows) |row| {
+            if (@field(row, side ++ "_evidence_sha256") != null) break;
+        } else return ctx.refuse("incomplete run: " ++ side ++ " returned no evidence for any page", .{});
+        try checkHash(ctx, side ++ "_evidence_sha256", @field(doc, side ++ "_evidence_sha256"), &evidenceHash(rows, side));
+    }
+    try checkSummary(ctx, doc.summary.map, rows);
+    const claimed = doc.correctness_sha256 orelse return ctx.refuse("claims to be complete but has no correctness_sha256", .{});
+    try checkHash(ctx, "correctness_sha256", claimed, &correctnessHash(rows));
+
+    return .{
+        .rows = by_key,
+        .source = .{
+            .file_sha256 = try input.sha256(ctx.arena, bytes),
+            .correctness_sha256 = claimed,
+            .rows = rows.len,
+            .host = doc.machine.host,
+            .os = doc.machine.os,
+            .arch = doc.machine.arch,
+            .cpu = doc.machine.cpu,
+            .viewport = doc.viewport,
+            .chrome_product = doc.chrome.product,
+            .chrome_sha256 = doc.chrome.sha256,
+            .zig_product = doc.zig.product,
+            .zig_sha256 = doc.zig.sha256,
+            .zig_optimize = doc.zig.optimize,
+            .unread_members = try ctx.unread(object, Document),
+        },
+    };
+}
+
+fn checkRow(ctx: *Context, row: Row) Error!void {
+    try ctx.requireName("page name", row.page);
+    try ctx.requireName("slice name", row.slice);
+    // `summary` uses this name for the total.
+    if (std.mem.eql(u8, row.slice, "all")) return ctx.refuse("a slice may not be called \"all\"", .{});
+    if (row.chrome_evidence_sha256) |hash| try ctx.requireSha256("Chrome evidence", hash);
+    if (row.zig_evidence_sha256) |hash| try ctx.requireSha256("Zig evidence", hash);
+    if (row.status != .equal and row.status != .different) return;
+
+    const chrome = row.chrome_evidence_sha256 orelse
+        return ctx.refuse("{s}/{s} is \"{t}\" without evidence from Chrome", .{ row.page, row.slice, row.status });
+    const zig = row.zig_evidence_sha256 orelse
+        return ctx.refuse("{s}/{s} is \"{t}\" without evidence from Zig", .{ row.page, row.slice, row.status });
+    const same = std.mem.eql(u8, chrome, zig);
+    // Only `box` has a tolerance. How slices added later are judged is not
+    // known here, so nothing is assumed about them.
+    const exact = isOneOf(row.slice, &.{ "dom", "style", "pixels" });
+    if ((row.status == .equal and !same and exact) or
+        (row.status == .different and same and (exact or std.mem.eql(u8, row.slice, "box"))))
+    {
+        return ctx.refuse("{s}/{s} is \"{t}\" but its evidence hashes say otherwise", .{ row.page, row.slice, row.status });
+    }
+}
+
+fn checkSummary(ctx: *Context, claimed: std.array_hash_map.String(Counts), rows: []const Row) Error!void {
+    var counted: std.array_hash_map.String(Counts) = .empty;
+    try counted.put(ctx.arena, "all", .{});
+    for (rows) |row| {
+        counted.getPtr("all").?.add(row.status);
+        (try counted.getOrPutValue(ctx.arena, row.slice, .{})).value_ptr.add(row.status);
+    }
+    for (counted.keys()) |name| {
+        if (!claimed.contains(name)) return ctx.refuse("the summary leaves out \"{s}\"", .{name});
+    }
+    for (claimed.keys(), claimed.values()) |name, claim| {
+        // The writer also lists slices without any row.
+        const count = counted.get(name) orelse Counts{};
+        if (!std.meta.eql(claim, count)) return ctx.refuse("the summary for \"{f}\" does not match the rows", .{Shown{ .text = name }});
+    }
+}
+
+fn checkHash(ctx: *Context, name: []const u8, claimed: []const u8, counted: []const u8) Error!void {
+    if (!std.mem.eql(u8, claimed, counted)) {
+        return ctx.refuse("{s} is \"{f}\" but the rows give {s}", .{ name, Shown{ .text = claimed }, counted });
+    }
+}
+
+/// Same fields and framing as `Report.correctnessHash` in zig-browser-paired-v1.
+pub fn correctnessHash(rows: []const Row) [64]u8 {
+    var h: Sha256 = .init(.{});
+    for (rows) |row| {
+        hashField(&h, row.page);
+        hashField(&h, row.slice);
+        hashField(&h, @tagName(row.status));
+        hashField(&h, row.detail);
+        hashField(&h, row.chrome_evidence_sha256 orelse "none");
+        hashField(&h, row.zig_evidence_sha256 orelse "none");
+    }
+    return std.fmt.bytesToHex(h.finalResult(), .lower);
+}
+
+pub fn evidenceHash(rows: []const Row, comptime side: []const u8) [64]u8 {
+    var h: Sha256 = .init(.{});
+    for (rows) |row| {
+        hashField(&h, row.page);
+        hashField(&h, row.slice);
+        hashField(&h, @field(row, side ++ "_evidence_sha256") orelse "none");
+    }
+    return std.fmt.bytesToHex(h.finalResult(), .lower);
+}
+
+fn hashField(h: *Sha256, bytes: []const u8) void {
+    var len: [8]u8 = undefined;
+    std.mem.writeInt(u64, &len, bytes.len, .little);
+    h.update(&len);
+    h.update(bytes);
+}
+
+/// Refuses two reports that cannot stand on one scoreboard, naming the slices
+/// on which they disagree.
+pub fn requireCompatible(ctx: *Context, a: Report, b: Report) Error!void {
+    if (std.mem.eql(u8, a.source.file_sha256, b.source.file_sha256)) return ctx.refuse("the same report was given twice", .{});
+    if (!std.mem.eql(u8, a.source.zig_product, b.source.zig_product)) {
+        return ctx.refuse("measures {s}, but another report measures {s}", .{ b.source.zig_product, a.source.zig_product });
+    }
+    if (!std.mem.eql(u32, &a.source.viewport, &b.source.viewport)) return ctx.refuse("uses another viewport than an earlier report", .{});
+
+    var shared: usize = 0;
+    var disagree: usize = 0;
+    var names: std.Io.Writer.Allocating = .init(ctx.arena);
+    for (b.rows.keys(), b.rows.values()) |key, row| {
+        const other = a.rows.get(key) orelse continue;
+        shared += 1;
+        if (other.same(row)) continue;
+        disagree += 1;
+        if (disagree > 20) continue;
+        const separator = if (disagree > 1) ", " else "";
+        (if (other.status != row.status)
+            names.writer.print("{s}{s}/{s} ({t} and {t})", .{ separator, key.page, key.slice, other.status, row.status })
+        else
+            names.writer.print("{s}{s}/{s} (both {t}, other evidence)", .{ separator, key.page, key.slice, row.status })) catch return error.OutOfMemory;
+    }
+    if (disagree > 20) names.writer.print(" and {d} more", .{disagree - 20}) catch return error.OutOfMemory;
+    if (disagree > 0) return ctx.refuse("disagrees with an earlier report (correctness {s} and {s}) on: {s}", .{
+        a.source.correctness_sha256, b.source.correctness_sha256, names.written(),
+    });
+    const same_set = shared == a.rows.count() and shared == b.rows.count();
+    if (same_set and !std.mem.eql(u8, a.source.correctness_sha256, b.source.correctness_sha256)) {
+        return ctx.refuse("has the rows of an earlier report in another order", .{});
+    }
+}
+
+fn sameText(a: ?[]const u8, b: ?[]const u8) bool {
+    const x = a orelse return b == null;
+    return std.mem.eql(u8, x, b orelse return false);
+}
+
+fn isOneOf(text: []const u8, names: []const []const u8) bool {
+    for (names) |name| if (std.mem.eql(u8, name, text)) return true;
+    return false;
+}

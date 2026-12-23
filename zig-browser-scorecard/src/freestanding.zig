@@ -1,11 +1,17 @@
+const std = @import("std");
 const scoreboard = @import("scoreboard");
 
-export fn scoreboard_exact_head_parity_eligible() callconv(.c) u8 {
-    const eval = scoreboard.evaluate(scoreboard.head_commit, &scoreboard.exact_head_matrix);
-    return if (eval.chromium_parity_eligible) 1 else 0;
-}
+var memory: [1 << 20]u8 = undefined;
 
-export fn scoreboard_exact_head_row_count() callconv(.c) u16 {
-    const eval = scoreboard.evaluate(scoreboard.head_commit, &scoreboard.exact_head_matrix);
-    return eval.total_rows;
+/// Number of rows in the scorecard, or -1 when it is refused.
+export fn scoreboard_wpt_rows(bytes: [*]const u8, len: usize) callconv(.c) i64 {
+    var fixed: std.heap.FixedBufferAllocator = .init(&memory);
+    const result = scoreboard.build(fixed.allocator(), .{
+        .commit = &@as([40]u8, @splat('0')),
+        .wpt = .{ .name = "scorecard", .bytes = bytes[0..len] },
+    }) catch return -1;
+    return switch (result) {
+        .board => |b| if (b.json(fixed.allocator())) |_| @intCast(b.rows.len) else |_| -1,
+        .refused => -1,
+    };
 }
