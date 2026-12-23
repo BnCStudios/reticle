@@ -741,6 +741,7 @@ pub const LayoutTree = struct {
             if (run.node_id == id) {
                 run.x += dx;
                 run.y += dy;
+                run.baseline += dy;
             }
         }
         for (n.children.items) |cid| {

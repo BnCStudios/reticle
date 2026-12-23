@@ -1499,3 +1499,32 @@ test "absolutely positioned boxes extend the scroll container that holds their c
         try std.testing.expectApproxEqAbs(case.h, size.h, 0.01);
     }
 }
+
+test "text keeps its baseline when its box is moved" {
+    const Case = struct { parent: layout.LayoutStyle, child: layout.LayoutStyle = .{} };
+    const cases = [_]Case{
+        .{ .parent = .{ .position = .relative }, .child = .{ .position = .absolute, .top = .{ .px = 20 } } },
+        .{ .parent = .{}, .child = .{ .position = .relative, .top = .{ .px = 20 } } },
+        .{ .parent = .{}, .child = .{ .position = .fixed, .top = .{ .px = 20 } } },
+        .{ .parent = .{ .display = .flex, .align_items = .center, .height = .{ .px = 100 } } },
+        .{ .parent = .{ .display = .grid, .align_items = .center, .grid_template_rows_spec = "100px" } },
+        .{ .parent = .{ .padding = layout.Edges.all(20) }, .child = .{ .display = .inline_block } },
+    };
+    const fb = makeFallback();
+    for (cases, 0..) |case, i| {
+        errdefer std.debug.print("case {d}\n", .{i});
+        var tree = layout.LayoutTree.init(std.testing.allocator, 400, 300);
+        defer tree.deinit();
+        const doc = try tree.addNode(.document, .{});
+        const parent = try tree.addNode(.element, case.parent);
+        const child = try tree.addNode(.element, case.child);
+        try tree.appendChild(doc, parent);
+        try tree.appendChild(parent, child);
+        try tree.appendChild(child, try tree.addText("text", .{ .font_size = 16 }));
+        try layout.layoutTree(&tree, fb.measurer());
+        try std.testing.expectEqual(1, tree.line_runs.items.len);
+        const run = tree.line_runs.items[0];
+        try std.testing.expect(run.y >= 20);
+        try std.testing.expectApproxEqAbs(run.y + 16 * 0.8, run.baseline, 0.01);
+    }
+}
