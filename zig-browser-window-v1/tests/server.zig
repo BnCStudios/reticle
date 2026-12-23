@@ -11,6 +11,7 @@ pub const File = struct {
     status: []const u8 = "200 OK",
     content_type: []const u8 = "text/html; charset=utf-8",
     location: ?[]const u8 = null,
+    policies: []const []const u8 = &.{},
     delay_ms: i64 = 0,
 };
 /// The pages of the desktop proof.
@@ -133,6 +134,7 @@ pub const Server = struct {
         if (file.delay_ms > 0) try std.Io.sleep(self.io, .fromMilliseconds(file.delay_ms), .awake);
         try writer.interface.print("HTTP/1.1 {s}\r\nContent-Type: {s}\r\nContent-Length: {d}\r\nConnection: close\r\n", .{ file.status, file.content_type, file.bytes.len });
         if (file.location) |location| try writer.interface.print("Location: {s}\r\n", .{location});
+        for (file.policies) |policy| try writer.interface.print("Content-Security-Policy: {s}\r\n", .{policy});
         try writer.interface.writeAll("\r\n");
         try writer.interface.writeAll(file.bytes);
         try writer.interface.flush();

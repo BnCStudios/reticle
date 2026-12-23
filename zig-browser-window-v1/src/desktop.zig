@@ -8,6 +8,7 @@ const Message = extern struct { window: ?HWND, id: u32, wide: usize, long: isize
 const LastInput = extern struct { size: u32 = @sizeOf(LastInput), tick: u32 = 0 };
 
 extern "user32" fn PeekMessageW(*Message, ?HWND, u32, u32, u32) callconv(.winapi) c_int;
+extern "user32" fn GetKeyState(c_int) callconv(.winapi) i16;
 extern "user32" fn GetMessagePos() callconv(.winapi) u32;
 extern "user32" fn GetWindowRect(HWND, *win32.Rect) callconv(.winapi) c_int;
 extern "user32" fn GetClientRect(HWND, *win32.Rect) callconv(.winapi) c_int;
@@ -29,6 +30,17 @@ pub fn typedUnit(window: HWND) u16 {
     var message: Message = undefined;
     if (PeekMessageW(&message, window, wm_char, wm_char, 0) == 0) return 0;
     return @truncate(message.wide);
+}
+
+/// The modifier keys that were down for the message being handled, in the bits
+/// that Burin uses for keys.
+pub fn heldModifiers() u8 {
+    var bits: u8 = 0;
+    for ([_]struct { c_int, u8 }{ .{ win32.vk.shift, 1 }, .{ win32.vk.control, 2 }, .{ win32.vk.alt, 4 }, .{ 0x5b, 8 }, .{ 0x5c, 8 } }) |key|
+        if (GetKeyState(key[0]) < 0) {
+            bits |= key[1];
+        };
+    return bits;
 }
 
 /// Where the pointer was for the message being handled, in screen pixels.

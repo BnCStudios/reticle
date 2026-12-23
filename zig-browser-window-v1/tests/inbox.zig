@@ -14,7 +14,7 @@ fn plain(event: keys.Event) inbox.Input {
 }
 
 fn move(x: i32) inbox.Input {
-    return plain(.{ .move = .{ .x = x, .y = 0 } });
+    return plain(.{ .move = .{ .at = .{ .x = x, .y = 0 } } });
 }
 
 test "waiting input keeps its order, and a key does not drop the pointer move before it" {

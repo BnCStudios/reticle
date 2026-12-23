@@ -44,6 +44,7 @@ pub const Point = struct {
     }
 };
 
+pub const Move = struct { at: Point, modifiers: Modifiers = .{} };
 pub const Press = struct { at: Point, button: Button, modifiers: Modifiers = .{} };
 
 pub const Key = struct {
@@ -55,16 +56,26 @@ pub const Key = struct {
     pub fn name(self: *const Key) []const u8 {
         if (named(self.vk)) |text| return text;
         if (self.character.len > 0) return self.character.slice();
+        // Ctrl and Alt chords type nothing. Windows numbers these keys by their capitals.
+        switch (self.vk) {
+            'A'...'Z' => return (if (self.modifiers.shift) capitals else small)[self.vk - 'A' ..][0..1],
+            '0'...'9' => if (!self.modifiers.shift) return digits[self.vk - '0' ..][0..1],
+            else => {},
+        }
         return "Unidentified";
     }
 };
 
+const capitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const small = "abcdefghijklmnopqrstuvwxyz";
+const digits = "0123456789";
+
 pub const Event = union(enum) {
-    move: Point,
+    move: Move,
     pointer_down: Press,
     pointer_up: Press,
     /// `notches` is positive when the wheel turns away from the user.
-    wheel: struct { at: Point, notches: f32 },
+    wheel: struct { at: Point, notches: f32, modifiers: Modifiers = .{} },
     key_down: Key,
     text: Character,
     key_up: Key,
@@ -106,11 +117,15 @@ fn named(key: u8) ?[]const u8 {
     };
 }
 
-/// One Burin host input. `at` and `character` come from Windows itself: Burin
-/// divides positions by the display scale and does not say what a key typed.
+/// One Burin host input. `held`, `at` and `character` come from Windows itself:
+/// Burin gives no modifiers with the pointer, divides positions by the display
+/// scale and does not say what a key typed.
 pub const HostInput = struct {
     kind: u8,
     button_or_mods: u8 = 0,
+    /// The modifiers held at a pointer event, in Burin's bits. No default, so
+    /// that a caller cannot forget them.
+    held: u8,
     at: Point = .{ .x = 0, .y = 0 },
     notches: f32 = 0,
     vk: u32 = 0,
@@ -128,13 +143,17 @@ pub const kind = struct {
     pub const text = 6;
 };
 
+fn modifiersFrom(bits: u8) Modifiers {
+    return .{ .shift = bits & 1 != 0, .ctrl = bits & 2 != 0, .alt = bits & 4 != 0, .meta = bits & 8 != 0 };
+}
+
 /// Pasted text and Tab's own character have no meaning here.
 pub fn translate(host: HostInput) ?Event {
     switch (host.kind) {
-        kind.move => return .{ .move = host.at },
-        kind.wheel => return .{ .wheel = .{ .at = host.at, .notches = host.notches } },
+        kind.move => return .{ .move = .{ .at = host.at, .modifiers = modifiersFrom(host.held) } },
+        kind.wheel => return .{ .wheel = .{ .at = host.at, .notches = host.notches, .modifiers = modifiersFrom(host.held) } },
         kind.down, kind.up => {
-            const press: Press = .{ .at = host.at, .button = switch (host.button_or_mods) {
+            const press: Press = .{ .at = host.at, .modifiers = modifiersFrom(host.held), .button = switch (host.button_or_mods) {
                 1 => .left,
                 2 => .right,
                 3 => .middle,
@@ -145,12 +164,7 @@ pub fn translate(host: HostInput) ?Event {
         kind.key_down, kind.key_up => {
             const key: Key = .{
                 .vk = std.math.cast(u8, host.vk) orelse return null,
-                .modifiers = .{
-                    .shift = host.button_or_mods & 1 != 0,
-                    .ctrl = host.button_or_mods & 2 != 0,
-                    .alt = host.button_or_mods & 4 != 0,
-                    .meta = host.button_or_mods & 8 != 0,
-                },
+                .modifiers = modifiersFrom(host.button_or_mods),
                 .character = host.character,
             };
             return if (host.kind == kind.key_down) .{ .key_down = key } else .{ .key_up = key };
@@ -163,8 +177,15 @@ pub fn translate(host: HostInput) ?Event {
     }
 }
 
-/// Where and when an input message came from.
+/// Where and when an input message came from. `injected` means that it carries
+/// the tag of this package's own input process.
 pub const Origin = struct { injected: bool, made_ms: u32 };
+
+/// What the output calls such input. Another program can inject input without
+/// the tag, so untagged input is never evidence of a person.
+pub fn originLabel(injected: bool) []const u8 {
+    return if (injected) "os-injected-input" else "untagged-window-input";
+}
 
 /// Windows posts a character without the origin of its key press, so the press
 /// is remembered for exactly one character and forgotten on key-up. A character

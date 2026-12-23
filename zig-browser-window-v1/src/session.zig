@@ -1,6 +1,8 @@
-//! The one engine session behind a window. A person's window input and an
-//! agent's commands both end here, and both go through the engine's own input
-//! path. Host-neutral: it needs no window.
+//! The one engine session behind a window. Window input and an agent's commands
+//! both end here, and both go through the engine's own input path. Window input
+//! takes the engine's `.human` route, whoever or whatever made it. "Person" in
+//! this file means that route, not a known human. Host-neutral: it needs no
+//! window.
 const std = @import("std");
 const engine_v2 = @import("engine_v2");
 const net = @import("net_v1");
@@ -370,13 +372,20 @@ pub const Session = struct {
     fn dispatch(self: *Session, event: keys.Event, repeat: bool) !void {
         const engine = &self.engine;
         switch (event) {
-            .move => |at| _ = try engine.dispatchMouseInput(.{ .kind = .moved, .x = @floatFromInt(at.x), .y = @floatFromInt(at.y), .button = .none }, .human),
+            .move => |move| _ = try engine.dispatchMouseInput(.{
+                .kind = .moved,
+                .x = @floatFromInt(move.at.x),
+                .y = @floatFromInt(move.at.y),
+                .button = .none,
+                .modifiers = move.modifiers,
+            }, .human),
             .wheel => |turn| _ = try engine.dispatchMouseInput(.{
                 .kind = .wheel,
                 .x = @floatFromInt(turn.at.x),
                 .y = @floatFromInt(turn.at.y),
                 .button = .none,
                 .delta_y = -turn.notches * pixels_per_notch,
+                .modifiers = turn.modifiers,
             }, .human),
             .pointer_down, .pointer_up => |press, tag| _ = try engine.dispatchMouseInput(.{
                 .kind = if (tag == .pointer_down) .pressed else .released,
@@ -547,16 +556,37 @@ pub const Session = struct {
         defer response.deinit();
         if (response.status != 200) return error.UnexpectedStatus;
         if (!std.mem.eql(u8, response.content_type.mime(), "text/html")) return error.UnexpectedContentType;
-        try self.rehearse(url, response.body);
-        try self.engine.navigateHtml(url, response.body);
+        const headers: engine_v2.ResponseHeaders = .{ .content_security_policy = response.content_security_policy };
+        if (headers.content_security_policy) |policy| try self.checkPolicy(policy, response.body);
+        try self.rehearse(url, response.body, headers);
+        try self.engine.navigateHtmlWithHeaders(url, response.body, headers);
         self.loading_ms += @intCast(@max(0, began.untilNow(self.io, .awake).toMilliseconds()));
+    }
+
+    /// A page must satisfy every policy it comes with, but the engine applies
+    /// one: it reads the text after a comma as part of the policy before it, and
+    /// ignores policies in the page when there is a header. Applying less than
+    /// the server asked for is worse than not opening the page.
+    fn checkPolicy(self: *Session, policy: []const u8, html: []const u8) !void {
+        if (std.mem.indexOfScalar(u8, policy, ',') != null) return error.SeveralSecurityPolicies;
+        const Dom = @TypeOf(self.engine.dom().*);
+        var doc: Dom = try .loadHtml(self.gpa, html, self.engine.state.options.limits.dom);
+        defer doc.deinit();
+        const metas = try doc.getElementsByTagName(self.gpa, "meta");
+        defer self.gpa.free(metas);
+        for (metas) |meta| {
+            const name = doc.getAttribute(meta, "http-equiv") orelse continue;
+            const content = doc.getAttribute(meta, "content") orelse continue;
+            if (content.len == 0) continue;
+            if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, name, " \t\r\n"), "content-security-policy")) return error.SeveralSecurityPolicies;
+        }
     }
 
     /// Loads and paints the page in an engine of its own first. Loading it
     /// destroys the page before it, so afterwards it would be too late to find
     /// out that it cannot be shown. Its scripts see a copy of the storage and
     /// cookies, so they do nothing here that lasts.
-    fn rehearse(self: *Session, url: []const u8, html: []const u8) !void {
+    fn rehearse(self: *Session, url: []const u8, html: []const u8, headers: engine_v2.ResponseHeaders) !void {
         var options = self.engine.state.options;
         options.initial_epoch_s = self.engine.epochSeconds();
         var trial: engine_v2.BrowserEngine = try .init(self.gpa, options);
@@ -564,7 +594,7 @@ pub const Session = struct {
         const profile = try self.engine.exportProfileSnapshot(self.gpa);
         defer self.gpa.free(profile);
         try trial.importProfileSnapshot(profile);
-        try trial.navigateHtml(url, html);
+        try trial.navigateHtmlWithHeaders(url, html, headers);
         if (trial.takeUnloadedNavigation()) |next| {
             // It only sends the user on.
             var gone = next;

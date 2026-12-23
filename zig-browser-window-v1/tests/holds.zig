@@ -25,14 +25,14 @@ const enter: keys.Key = .{ .vk = 13 };
 const letter: keys.Key = .{ .vk = 'X', .character = .fromUtf16('x') };
 
 fn nudge(press: keys.Press) keys.Event {
-    return .{ .move = .{ .x = press.at.x + 1, .y = press.at.y } };
+    return .{ .move = .{ .at = .{ .x = press.at.x + 1, .y = press.at.y } } };
 }
 
 test "a release does nothing on a page that changed under the button, whatever came in between" {
     const between = [_][]const keys.Event{
         &.{},
-        &.{.{ .move = .{ .x = 9, .y = 9 } }},
-        &.{ .{ .move = .{ .x = 9, .y = 9 } }, .{ .move = .{ .x = 10, .y = 9 } } },
+        &.{.{ .move = .{ .at = .{ .x = 9, .y = 9 } } }},
+        &.{ .{ .move = .{ .at = .{ .x = 9, .y = 9 } } }, .{ .move = .{ .at = .{ .x = 10, .y = 9 } } } },
         &.{.{ .wheel = .{ .at = .{ .x = 9, .y = 9 }, .notches = -1 } }},
         &.{ .{ .key_down = letter }, .{ .key_up = letter } },
         &.{ .{ .pointer_down = .{ .button = .right, .at = .{ .x = 300, .y = 300 } } }, .{ .pointer_up = .{ .button = .right, .at = .{ .x = 300, .y = 300 } } } },
@@ -59,9 +59,9 @@ test "a release does nothing on a page that changed under the button, whatever c
 test "Space does nothing on a page that changed while it was held, whatever came in between" {
     const between = [_][]const keys.Event{
         &.{},
-        &.{.{ .move = .{ .x = 400, .y = 300 } }},
+        &.{.{ .move = .{ .at = .{ .x = 400, .y = 300 } } }},
         &.{ .{ .key_down = letter }, .{ .key_up = letter } },
-        &.{ .{ .key_down = .{ .vk = 0x10 } }, .{ .move = .{ .x = 9, .y = 9 } }, .{ .key_up = .{ .vk = 0x10 } } },
+        &.{ .{ .key_down = .{ .vk = 0x10 } }, .{ .move = .{ .at = .{ .x = 9, .y = 9 } } }, .{ .key_up = .{ .vk = 0x10 } } },
     };
     for (between, 0..) |events, case| {
         errdefer std.debug.print("case {d}\n", .{case});

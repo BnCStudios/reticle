@@ -24,6 +24,16 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
   engine first, so its scripts run twice; nothing of the first run is kept. If the page on display
   changes into one, `page_error` says why, the window turns white, and only Alt+Left and Alt+Right
   work until the page changes again.
+- The `origin` of window input is `os-injected-input` when it carries the tag of this package's input
+  process, and `untagged-window-input` otherwise. Another program can inject input without that tag,
+  so neither label says that a person made it.
+- A page event reports the Shift, Ctrl, Alt and Windows keys held at a pointer or key event. A letter
+  or digit pressed with Ctrl or Alt is named by its key when it types no character. Punctuation, or a
+  digit with Shift, is then `Unidentified`.
+- The server's `Content-Security-Policy` applies as far as the engine supports its directives. The
+  engine applies one policy per page, so a page is not opened when its headers hold several, or when it
+  has a header and a `<meta>` policy: `navigation_error` is `SeveralSecurityPolicies`. `Set-Cookie` is
+  ignored.
 - While a page loads, up to 256 inputs wait. Further ones are dropped with a `dropped` line.
 - Only `http://127.0.0.1` pages load. Images, external styles and external scripts are not fetched.
 - Going back, forward and `location.reload()` show the stored copy of a page and do not ask the server.
@@ -34,8 +44,9 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
 
 ## Steps
 
-- `zig build test` and `zig build fmt-check` work on every host.
-- `zig build window` (Windows only) installs the program, an input process and the proof.
+- `zig build test` and `zig build fmt-check` work on every host. `test` also compiles the Windows
+  programs, which it does not run, and needs the pinned Burin package for them.
+- `zig build window` (any host, for Windows) installs the program, an input process and the proof.
 - `zig-browser-window-proof WINDOW INPUT REPORT [MIN_IDLE_SECONDS]` needs an unlocked desktop that
   nobody is using. It takes the mouse and keyboard for about a minute and stops when its window loses
   the foreground. Its evidence is OS-injected input and GDI paint, not human testing. It writes a

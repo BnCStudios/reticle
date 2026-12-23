@@ -92,11 +92,11 @@ test "window messages become engine input" {
     // A window at (-100, 40) with the pointer on a monitor left of the primary.
     const at = keys.Point.fromScreen(0x0032_ffa6, -100, 40);
     try testing.expectEqualDeep(keys.Point{ .x = 10, .y = 10 }, at);
-    const down = keys.translate(.{ .kind = keys.kind.down, .button_or_mods = 1, .at = at }).?.pointer_down;
+    const down = keys.translate(.{ .kind = keys.kind.down, .button_or_mods = 1, .at = at, .held = 0 }).?.pointer_down;
     try testing.expectEqualDeep(keys.Press{ .button = .left, .at = at }, down);
-    try testing.expectEqual(.right, keys.translate(.{ .kind = keys.kind.up, .button_or_mods = 2 }).?.pointer_up.button);
+    try testing.expectEqual(.right, keys.translate(.{ .kind = keys.kind.up, .button_or_mods = 2, .held = 0 }).?.pointer_up.button);
 
-    const chord = keys.translate(.{ .kind = keys.kind.key_down, .button_or_mods = 1 | 4, .vk = 9 }).?.key_down;
+    const chord = keys.translate(.{ .kind = keys.kind.key_down, .button_or_mods = 1 | 4, .vk = 9, .held = 0 }).?.key_down;
     try testing.expectEqualDeep(keys.Modifiers{ .shift = true, .alt = true }, chord.modifiers);
     try testing.expectEqualStrings("Tab", chord.name());
     // A character sent as VK_PACKET has no key of its own.
@@ -105,11 +105,62 @@ test "window messages become engine input" {
     try testing.expectEqualStrings("Unidentified", (keys.Key{ .vk = 0xe7, .character = .fromUtf16(0xd83d) }).name());
     try testing.expectEqualStrings("Enter", (keys.Key{ .vk = 13, .character = .fromUtf16('\r') }).name());
 
-    try testing.expectEqualStrings("\u{1f600}", keys.translate(.{ .kind = keys.kind.text, .text = "\u{1f600}" }).?.text.slice());
+    try testing.expectEqualStrings("\u{1f600}", keys.translate(.{ .kind = keys.kind.text, .text = "\u{1f600}", .held = 0 }).?.text.slice());
     // Tab's own character, and pasted text.
-    try testing.expectEqual(null, keys.translate(.{ .kind = keys.kind.text, .text = "\t" }));
-    try testing.expectEqual(null, keys.translate(.{ .kind = keys.kind.text, .text = "ab" }));
-    try testing.expectEqual(null, keys.translate(.{ .kind = keys.kind.text, .button_or_mods = 2, .text = "a" }));
+    try testing.expectEqual(null, keys.translate(.{ .kind = keys.kind.text, .text = "\t", .held = 0 }));
+    try testing.expectEqual(null, keys.translate(.{ .kind = keys.kind.text, .text = "ab", .held = 0 }));
+    try testing.expectEqual(null, keys.translate(.{ .kind = keys.kind.text, .button_or_mods = 2, .text = "a", .held = 0 }));
+}
+
+test "modifiers held at a window message reach the page's events" {
+    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes =
+        \\<button id="b" type="button" style="display:block;width:200px;height:30px;background:#ccc">go</button><script>
+        \\["mousemove", "mousedown", "mouseup", "click", "auxclick", "wheel", "keydown", "keyup"].forEach(function (type) {
+        \\  document.addEventListener(type, function (ev) {
+        \\    console.log(type + (ev.key ? " " + ev.key + " " + ev.code : "") + (ev.shiftKey ? " shift" : "") + (ev.ctrlKey ? " ctrl" : "") + (ev.altKey ? " alt" : "") + (ev.metaKey ? " meta" : ""));
+        \\  });
+        \\});
+        \\</script>
+    }}, "/");
+    defer fixture.close();
+    const at = (try fixture.press("b")).at;
+    const Case = struct { keys.HostInput, []const u8 };
+    for ([_]Case{
+        .{ .{ .kind = keys.kind.move, .at = at, .held = 2 }, "mousemove ctrl\n" },
+        .{ .{ .kind = keys.kind.down, .at = at, .button_or_mods = 1, .held = 2 }, "mousedown ctrl\n" },
+        .{ .{ .kind = keys.kind.up, .at = at, .button_or_mods = 1, .held = 2 | 1 }, "mouseup shift ctrl\nclick shift ctrl\n" },
+        .{ .{ .kind = keys.kind.down, .at = at, .button_or_mods = 3, .held = 4 }, "mousedown alt\n" },
+        .{ .{ .kind = keys.kind.up, .at = at, .button_or_mods = 3, .held = 8 }, "mouseup meta\nauxclick meta\n" },
+        .{ .{ .kind = keys.kind.wheel, .at = at, .notches = -1, .held = 1 }, "wheel shift\n" },
+        .{ .{ .kind = keys.kind.down, .at = at, .button_or_mods = 1, .held = 0 }, "mousedown\n" },
+        .{ .{ .kind = keys.kind.up, .at = at, .button_or_mods = 1, .held = 0 }, "mouseup\nclick\n" },
+        // Windows gives no character for these.
+        .{ .{ .kind = keys.kind.key_down, .vk = 'A', .button_or_mods = 2, .held = 2 }, "keydown a KeyA ctrl\n" },
+        .{ .{ .kind = keys.kind.key_up, .vk = 'A', .button_or_mods = 2, .held = 2 }, "keyup a KeyA ctrl\n" },
+        .{ .{ .kind = keys.kind.key_down, .vk = 'Z', .button_or_mods = 1 | 4, .held = 1 | 4 }, "keydown Z KeyZ shift alt\n" },
+        .{ .{ .kind = keys.kind.key_up, .vk = 'Z', .button_or_mods = 4, .held = 4 }, "keyup z KeyZ alt\n" },
+        .{ .{ .kind = keys.kind.key_down, .vk = '9', .button_or_mods = 2, .held = 2 }, "keydown 9 Digit9 ctrl\n" },
+        // What Shift makes of a digit depends on the keyboard layout.
+        .{ .{ .kind = keys.kind.key_down, .vk = '1', .button_or_mods = 1 | 2, .held = 1 | 2 }, "keydown Unidentified  shift ctrl\n" },
+        // AltGr can type a character, which then counts.
+        .{ .{ .kind = keys.kind.key_down, .vk = 'Q', .button_or_mods = 2 | 4, .held = 2 | 4, .character = .fromUtf16('@') }, "keydown @ Digit2 ctrl alt\n" },
+    }) |case| {
+        try fixture.now(keys.translate(case[0]).?);
+        try fixture.expectConsole(case[1]);
+    }
+}
+
+test "window input is labelled by its tag and never as a person's" {
+    try testing.expectEqualStrings("os-injected-input", keys.originLabel(true));
+    try testing.expectEqualStrings("untagged-window-input", keys.originLabel(false));
+}
+
+test "a frame has the blue, green, red and opaque bytes that Windows paints" {
+    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = "<body style=\"margin:0\"><div style=\"width:480px;height:360px;background:#123456\"></div>" }}, "/");
+    defer fixture.close();
+    const pixels = try fixture.render();
+    defer testing.allocator.free(pixels);
+    try testing.expectEqual(gate.Pixel{ 0x56, 0x34, 0x12, 0xff }, pixels[100 * 480 + 100]);
 }
 
 test "pointer, keyboard and agent leave the same document and pixels" {
@@ -202,7 +253,7 @@ test "window input for a frame that is no longer the page is refused" {
     try fixture.click("refresh");
     try fixture.expect("stale_frame", first, .{ .pointer_down = buy });
     try fixture.expect("not_pressed", first, .{ .pointer_up = buy });
-    try fixture.expect("stale_frame", first, .{ .move = buy.at });
+    try fixture.expect("stale_frame", first, .{ .move = .{ .at = buy.at } });
     try fixture.expect("stale_frame", first, .{ .key_down = .{ .vk = 9 } });
     try fixture.expect("not_pressed", first, .{ .key_up = .{ .vk = 9 } });
     var resized = try fixture.session.stamp();

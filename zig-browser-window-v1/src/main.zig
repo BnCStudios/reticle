@@ -104,6 +104,7 @@ fn onInput(s: *Shared, id: u32, kind: u8, detail: u8, _: f32, _: f32, _: f32, no
     const event = keys.translate(.{
         .kind = kind,
         .button_or_mods = detail,
+        .held = desktop.heldModifiers(),
         .at = .fromScreen(desktop.messagePosition(), corner.x, corner.y),
         .notches = notches,
         .vk = key,
@@ -255,7 +256,7 @@ const Actor = struct {
         const changed = try self.publish();
         // A pointer that only passes over the page is not worth a line.
         if (input.event == .move and !changed and !self.failedNews()) return;
-        try self.record(@tagName(input.event), if (input.injected) "os-injected-input" else "untagged-window-input", .{ .refusal = refusal });
+        try self.record(@tagName(input.event), keys.originLabel(input.injected), .{ .refusal = refusal });
     }
 
     /// The last operation failed in a way that no line has told yet.

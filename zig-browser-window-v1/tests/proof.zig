@@ -573,7 +573,7 @@ const Run = struct {
             try self.need(self.heard("offer 2 got pointerup") == 0 and self.heard("offer 2 got click") == 0, "the release reached the new control");
             try self.click(try self.find(try self.observe(), "Buy"));
             try self.need(self.heard("offer 2 got click") == 1, "input did not resume");
-            try self.passed("agent replaced the control between a person's press and release: release refused, next click works");
+            try self.passed("agent replaced the control between an injected press and release: release refused, next click works");
         }
         {
             try self.click(try self.find(try self.observe(), "Item"));
@@ -584,7 +584,7 @@ const Run = struct {
                 errdefer hiding.end();
                 try self.hiddenAgent(plan, buy.nodeId);
                 if (std.mem.eql(u8, kind, "cover")) {
-                    // A person can still type into a covered window that has the keyboard.
+                    // A covered window that has the keyboard still gets typed keys.
                     try self.act("character {d}", .{'x'}, &.{ "key_down", "text", "key_up" }, null);
                     try self.quiet(1000, "a covered frame was reported as shown");
                     try self.act("character {d}", .{'y'}, &.{ "key_down", "text" }, "stale_frame");

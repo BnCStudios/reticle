@@ -390,6 +390,9 @@ pub const Response = struct {
     revalidated: bool = false,
     etag_buf: [cache_mod.max_etag_bytes]u8 = @splat(0),
     etag_len: usize = 0,
+    /// The enforced `Content-Security-Policy`, or null. Repeated headers are joined with ", ",
+    /// so a comma separates policies that all apply.
+    content_security_policy: ?[]u8 = null,
     body: []u8 = &.{},
     allocator: std.mem.Allocator,
 
@@ -398,6 +401,10 @@ pub const Response = struct {
     }
 
     pub fn deinit(self: *Response) void {
+        if (self.content_security_policy) |csp| {
+            self.allocator.free(csp);
+            self.content_security_policy = null;
+        }
         if (self.body.len > 0) {
             self.allocator.free(self.body);
             self.body = &.{};
@@ -549,7 +556,7 @@ pub fn fetch(
         );
 
         if (isRedirectStatus(hop.status) and hop.location_len > 0) {
-            if (hop.body.len > 0) allocator.free(hop.body);
+            hop.deinit(allocator);
             if (redirects >= opts.max_redirects) return error.TooManyRedirects;
             const transition = try evaluateRedirectTransition(
                 &current_url,
@@ -637,6 +644,10 @@ pub fn fetch(
                     .now_sec = effective_now_sec,
                 })) |merged| {
                     if (hop.body.len > 0) allocator.free(hop.body);
+                    // The cache has no room for the policy, so a later hit would lose it. The entry
+                    // is fresh again already, so it has to go even when the copy below fails.
+                    defer if (hop.content_security_policy != null) http_cache.invalidate(orig_slice, canon_slice);
+                    errdefer if (hop.content_security_policy) |csp| allocator.free(csp);
                     const body_copy: []u8 = if (current_method == .HEAD or merged.body.len == 0) &.{} else blk: {
                         const c = try allocator.alloc(u8, merged.body.len);
                         @memcpy(c, merged.body);
@@ -651,6 +662,7 @@ pub fn fetch(
                         .was_chunked = false,
                         .from_cache = true,
                         .revalidated = true,
+                        .content_security_policy = hop.content_security_policy,
                         .body = body_copy,
                         .allocator = allocator,
                     };
@@ -661,12 +673,15 @@ pub fn fetch(
             }
         }
 
-        // Populate cache on cacheable GET responses (or invalidate on no-store).
+        // Populate cache on cacheable GET responses (or invalidate on no-store). A cache entry
+        // has no room for a security policy, so a response with one is not kept.
         if (opts.cache) |http_cache| {
             if (current_method == .GET) {
                 const orig_slice = current_url.formatOrigin(&origin_buf) catch "";
                 const canon_slice = current_url.formatCanonicalUrl(&canon_buf) catch "";
-                if (orig_slice.len > 0 and canon_slice.len > 0) {
+                if (hop.content_security_policy != null) {
+                    http_cache.invalidate(orig_slice, canon_slice);
+                } else if (orig_slice.len > 0 and canon_slice.len > 0) {
                     _ = http_cache.store(.{
                         .origin = orig_slice,
                         .canonical_url = canon_slice,
@@ -692,6 +707,7 @@ pub fn fetch(
             .was_chunked = hop.was_chunked,
             .from_cache = false,
             .revalidated = false,
+            .content_security_policy = hop.content_security_policy,
             .body = hop.body,
             .allocator = allocator,
         };
@@ -716,7 +732,13 @@ const HopResult = struct {
     has_vary: bool = false,
     vary: [cache_mod.max_vary_header_bytes]u8 = @splat(0),
     vary_len: usize = 0,
+    content_security_policy: ?[]u8 = null,
     body: []u8 = &.{},
+
+    fn deinit(self: HopResult, allocator: std.mem.Allocator) void {
+        if (self.content_security_policy) |csp| allocator.free(csp);
+        if (self.body.len > 0) allocator.free(self.body);
+    }
 };
 
 fn isRedirectStatus(status: u16) bool {
@@ -751,9 +773,7 @@ fn fetchSingleHopWithDeadline(
         while (sel.cancel()) |elem| {
             switch (elem) {
                 .work => |res| {
-                    if (res) |hop| {
-                        if (hop.body.len > 0) allocator.free(hop.body);
-                    } else |_| {}
+                    if (res) |hop| hop.deinit(allocator) else |_| {}
                 },
                 .timer => {},
             }
@@ -1015,6 +1035,16 @@ fn appendVaryHeader(hop: *HopResult, v: []const u8) void {
     }
 }
 
+fn appendSecurityPolicy(allocator: std.mem.Allocator, hop: *HopResult, v: []const u8) !void {
+    if (v.len == 0) return;
+    const earlier = hop.content_security_policy orelse {
+        hop.content_security_policy = try allocator.dupe(u8, v);
+        return;
+    };
+    hop.content_security_policy = try std.mem.concat(allocator, u8, &.{ earlier, ", ", v });
+    allocator.free(earlier);
+}
+
 fn executeHttp1Exchange(
     allocator: std.mem.Allocator,
     reader: *std.Io.Reader,
@@ -1095,6 +1125,7 @@ fn executeHttp1Exchange(
 
     var chunk: [2048]u8 = undefined;
     var hop: HopResult = .{};
+    errdefer if (hop.content_security_policy) |csp| allocator.free(csp);
     var content_length: ?usize = null;
     var body_start: usize = 0;
     var info_count: u8 = 0;
@@ -1175,6 +1206,8 @@ fn executeHttp1Exchange(
                 }
             } else if (std.ascii.eqlIgnoreCase(k, "vary")) {
                 appendVaryHeader(&hop, v);
+            } else if (std.ascii.eqlIgnoreCase(k, "content-security-policy")) {
+                try appendSecurityPolicy(allocator, &hop, v);
             } else if (std.ascii.eqlIgnoreCase(k, "set-cookie")) {
                 if (opts.cookies) |jar| {
                     _ = jar.storeSetCookie(
@@ -1838,6 +1871,119 @@ test "live loopback http cache 304 revalidation no-store vary and referer downgr
     });
     defer r_ref.deinit();
     try std.testing.expectEqualStrings("NO_REFERER", r_ref.body);
+}
+
+fn testHandlerSecurityPolicy(req: []const u8, w: *std.Io.Writer, _: *std.atomic.Value(bool)) void {
+    const end = "Content-Length: 2\r\nConnection: close\r\n\r\nOK";
+    if (std.mem.startsWith(u8, req, "GET /two ")) {
+        w.writeAll("HTTP/1.1 200 OK\r\ncontent-SECURITY-policy: img-src 'self'\r\n" ++
+            "Content-Security-Policy-Report-Only: style-src 'none'\r\n" ++
+            "Content-Security-Policy:  script-src 'none' \r\n" ++ end) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /report-only ")) {
+        w.writeAll("HTTP/1.1 200 OK\r\nContent-Security-Policy-Report-Only: script-src 'none'\r\n" ++
+            "Content-Security-Policy:\r\n" ++ end) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /to-plain ")) {
+        w.writeAll("HTTP/1.1 302 Found\r\nLocation: /report-only\r\nContent-Security-Policy: script-src 'none'\r\n" ++ end) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /to-two ")) {
+        w.writeAll("HTTP/1.1 302 Found\r\nLocation: /two\r\nContent-Security-Policy: default-src 'none'\r\n" ++ end) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /large ")) {
+        w.writeAll("HTTP/1.1 200 OK\r\nContent-Security-Policy: script-src ") catch {};
+        w.splatByteAll('a', 1100) catch {};
+        w.writeAll("\r\n" ++ end) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /cached ")) {
+        const revalidated = std.mem.indexOf(u8, req, "If-None-Match") != null;
+        w.writeAll(if (revalidated) "HTTP/1.1 304 Not Modified\r\n" else "HTTP/1.1 200 OK\r\n") catch {};
+        w.writeAll("ETag: \"e\"\r\nCache-Control: max-age=30\r\n") catch {};
+        if (revalidated or cache_test_hits.fetchAdd(1, .acq_rel) > 0) w.writeAll("Content-Security-Policy: script-src 'none'\r\n") catch {};
+        w.writeAll(if (revalidated) "Connection: close\r\n\r\n" else end) catch {};
+    }
+}
+
+test "live loopback security policy comes whole from the final response and is never lost" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var srv = try TestServer.start(io, testHandlerSecurityPolicy, 16);
+    try srv.spawn();
+    defer srv.finish();
+    var url_buf: [128]u8 = undefined;
+    const two: ?[]const u8 = "img-src 'self', script-src 'none'";
+    for ([_]struct { []const u8, ?[]const u8 }{
+        .{ "/two", two },
+        .{ "/report-only", null },
+        .{ "/to-plain", null },
+        .{ "/to-two", two },
+    }) |case| {
+        errdefer std.debug.print("path: {s}\n", .{case[0]});
+        var got = try fetch(gpa, io, try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}{s}", .{ srv.port, case[0] }), .{});
+        defer got.deinit();
+        try std.testing.expectEqualStrings("OK", got.body);
+        try std.testing.expectEqualDeep(case[1], @as(?[]const u8, got.content_security_policy));
+    }
+
+    const large = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/large", .{srv.port});
+    try std.testing.expectError(error.ResponseHeadersTooLarge, fetch(gpa, io, large, .{ .max_header_bytes = 1024 }));
+
+    // Kept without a policy, then revalidated with one, then sent with one: no later hit lacks it.
+    cache_test_hits.store(0, .release);
+    var http_cache = cache_mod.HttpCache.init(gpa, .{});
+    defer http_cache.deinit();
+    const cached = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/cached", .{srv.port});
+    for ([_]i64{ 1000, 1050, 1051, 1052 }, 0..) |now_sec, index| {
+        errdefer std.debug.print("fetch {d}\n", .{index});
+        var got = try fetch(gpa, io, cached, .{ .cache = &http_cache, .now_sec = now_sec });
+        defer got.deinit();
+        try std.testing.expectEqualStrings("OK", got.body);
+        try std.testing.expectEqual(index == 1, got.revalidated);
+        try std.testing.expectEqualDeep(if (index == 0) null else @as(?[]const u8, "script-src 'none'"), @as(?[]const u8, got.content_security_policy));
+    }
+}
+
+test "live loopback revalidation that runs out of memory leaves no cached body without its new policy" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var srv = try TestServer.start(io, testHandlerSecurityPolicy, 256);
+    try srv.spawn();
+    defer srv.finish();
+    var url_buf: [128]u8 = undefined;
+    const url = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/cached", .{srv.port});
+    var fail_index: usize = 0;
+    while (fail_index < 64) : (fail_index += 1) {
+        errdefer std.debug.print("allocation {d}\n", .{fail_index});
+        cache_test_hits.store(0, .release);
+        var http_cache = cache_mod.HttpCache.init(gpa, .{});
+        defer http_cache.deinit();
+        var first = try fetch(gpa, io, url, .{ .cache = &http_cache, .now_sec = 1000 });
+        first.deinit();
+        var failing: std.testing.FailingAllocator = .init(gpa, .{ .fail_index = fail_index });
+        const failed = if (fetch(failing.allocator(), io, url, .{ .cache = &http_cache, .now_sec = 1050 })) |got| blk: {
+            var response = got;
+            response.deinit();
+            break :blk false;
+        } else |_| true;
+        var next = try fetch(gpa, io, url, .{ .cache = &http_cache, .now_sec = 1051 });
+        defer next.deinit();
+        try std.testing.expectEqualDeep(@as(?[]const u8, "script-src 'none'"), @as(?[]const u8, next.content_security_policy));
+        if (!failed) break;
+    }
+    // The policy and the body copy at least.
+    try std.testing.expect(fail_index >= 2 and fail_index < 64);
+}
+
+fn exchangeWithPolicies(allocator: std.mem.Allocator, ending: []const u8) !void {
+    var raw_buf: [512]u8 = undefined;
+    var reader: std.Io.Reader = .fixed(try std.fmt.bufPrint(&raw_buf, "HTTP/1.1 200 OK\r\nContent-Security-Policy: a\r\nContent-Security-Policy: b\r\n{s}", .{ending}));
+    var out: [512]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&out);
+    const target = try ParsedUrl.parse("http://127.0.0.1/");
+    const hop = try executeHttp1Exchange(allocator, &reader, &writer, null, &target, .GET, "", null, null, null, null, false, null, true, 0, .{ .max_response_bytes = 64 });
+    defer hop.deinit(allocator);
+    try std.testing.expectEqualStrings("a, b", hop.content_security_policy.?);
+}
+
+test "a security policy is freed when the response fails after it, and an allocation failure fails the response" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, exchangeWithPolicies, .{"Content-Length: 2\r\n\r\nOK"});
+    try std.testing.expectError(error.InvalidContentLength, exchangeWithPolicies(std.testing.allocator, "Content-Length: x\r\n\r\n"));
+    try std.testing.expectError(error.IncompleteResponse, exchangeWithPolicies(std.testing.allocator, "Content-Length: 3\r\n\r\nOK"));
 }
 
 test "network policy blocks public ip by default and blocks ssrf ips in public_web mode" {

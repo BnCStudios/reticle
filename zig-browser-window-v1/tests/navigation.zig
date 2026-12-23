@@ -178,6 +178,78 @@ test "a form is posted once with its type and body" {
     try testing.expect(std.mem.endsWith(u8, request, "\r\n\r\nq=a+b%26c"));
 }
 
+const ran = "<p id=\"o\">no</p><a id=\"a\" href=\"/\">go</a><script>document.getElementById('o').textContent = 'yes';</script>";
+const no_scripts = [_][]const u8{"script-src 'none'"};
+
+test "the server's security policy holds for the first page, links, forms and history" {
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = style ++ "<form method=\"post\" action=\"/post\"><button id=\"b\">send</button></form>" ++ ran, .policies = &no_scripts },
+        .{ .target = "/post", .bytes = style ++ ran, .policies = &no_scripts },
+        .{ .target = "/open", .bytes = style ++ ran },
+    }, "/");
+    defer fixture.close();
+    try fixture.expectText("o", "no");
+    try fixture.expectConsole("csp blocked inline script\n");
+    try fixture.click("b");
+    try fixture.expectPath("/post");
+    try fixture.expectText("o", "no");
+    try fixture.click("a");
+    try fixture.expectPath("/");
+    try fixture.expectText("o", "no");
+    try fixture.tap(back.vk, "", back.modifiers);
+    try fixture.expectPath("/post");
+    try fixture.expectText("o", "no");
+    // The policy goes with its page.
+    const doc = fixture.session.engine.dom();
+    try doc.setAttribute(doc.getElementById("a").?, "href", "/open");
+    try fixture.click("a");
+    try fixture.expectText("o", "yes");
+}
+
+test "a script that the policy blocks does not run in the trial load either" {
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = link("/p") },
+        // Only a script that runs makes this page impossible to show.
+        .{ .target = "/p", .bytes = "<p id=\"o\">fine</p><script>document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>", .policies = &no_scripts },
+    }, "/");
+    defer fixture.close();
+    try fixture.click("a");
+    try testing.expectEqual(null, fixture.session.navigation_error);
+    try fixture.expectPath("/p");
+    try fixture.expectText("o", "fine");
+}
+
+test "a page with more policies than the engine can apply is not opened" {
+    const meta = "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\">";
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = link("/list") },
+        .{ .target = "/list", .bytes = ran, .policies = &.{"img-src 'self', script-src 'none'"} },
+        .{ .target = "/twice", .bytes = ran, .policies = &.{ "img-src 'self'", "script-src 'none'" } },
+        .{ .target = "/meta", .bytes = meta ++ ran, .policies = &.{"img-src 'self'"} },
+        .{ .target = "/no-content", .bytes = "<meta http-equiv=\"Content-Security-Policy\"><meta http-equiv=\"Content-Security-Policy\" content=\"\">" ++ ran, .policies = &.{"script-src 'none'"} },
+        .{ .target = "/only-meta", .bytes = meta ++ ran },
+    }, "/");
+    defer fixture.close();
+    const doc = fixture.session.engine.dom();
+    const document = fixture.session.engine.documentId();
+    for ([_][]const u8{ "/list", "/twice", "/meta" }) |href| {
+        errdefer std.debug.print("href: {s}\n", .{href});
+        try doc.setAttribute(doc.getElementById("a").?, "href", href);
+        try fixture.click("a");
+        try testing.expectEqual(error.SeveralSecurityPolicies, fixture.session.navigation_error orelse error.None);
+        try testing.expectEqual(document, fixture.session.engine.documentId());
+    }
+    try doc.setAttribute(doc.getElementById("a").?, "href", "/no-content");
+    try fixture.click("a");
+    try testing.expectEqual(null, fixture.session.navigation_error);
+    try fixture.expectText("o", "no");
+    const next = fixture.session.engine.dom();
+    try next.setAttribute(next.getElementById("a").?, "href", "/only-meta");
+    try fixture.click("a");
+    try fixture.expectPath("/only-meta");
+    try fixture.expectText("o", "no");
+}
+
 test "the last navigation that a listener asks for is the one that happens" {
     var fixture: Fixture = try .serve(&.{
         .{ .target = "/", .bytes = comptime button("document.getElementById('f').submit(); location.href = '/last';") ++ "<form id=\"f\" method=\"post\" action=\"/post\"></form>" },
@@ -247,7 +319,7 @@ test "a page that becomes impossible to show is reported, and the person can lea
         const seen = try session.stamp();
         try fixture.expect("page_not_displayable", seen, .{ .pointer_down = press });
         try fixture.expect("not_pressed", seen, .{ .pointer_up = press });
-        try fixture.expect("page_not_displayable", seen, .{ .move = press.at });
+        try fixture.expect("page_not_displayable", seen, .{ .move = .{ .at = press.at } });
         try fixture.expect("page_not_displayable", seen, .{ .key_down = .{ .vk = ' ' } });
         try fixture.expect("not_pressed", seen, .{ .key_up = .{ .vk = ' ' } });
         try testing.expectEqualStrings("page_not_displayable", (try session.agent("{\"method\":\"observe\"}", true)).refusal.?);
