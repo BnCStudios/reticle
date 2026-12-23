@@ -1548,6 +1548,20 @@ pub const Program = struct {
         return false;
     }
 
+    /// Callers parse into undefined memory, so every field needs a value here.
+    /// The rule arrays are skipped: their counts bound every read.
+    fn resetToDefaults(self: *Program) void {
+        const info = @typeInfo(Program).@"struct";
+        inline for (info.field_names, info.field_types, info.field_attrs) |name, Field, attrs| {
+            if (comptime !isRuleArray(name)) @field(self, name) = comptime attrs.defaultValue(Field).?;
+        }
+    }
+
+    fn isRuleArray(name: []const u8) bool {
+        for ([_][]const u8{ "rules", "selectors", "parts" }) |array| if (std.mem.eql(u8, name, array)) return true;
+        return false;
+    }
+
     fn ruleView(self: *const Program) []const Rule {
         return if (self.captured) |store| store.rules else &self.rules;
     }
@@ -8877,7 +8891,7 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     if (source.len > byte_limit) return error.SourceLimit;
     if (authority.any() and (!profile.linkedContainers() or profile.nativeInputParts())) return error.UnsupportedSelector;
     if (!values.validFor(profile)) return error.UnsupportedProperty;
-    program.certify_values = false;
+    program.resetToDefaults();
     program.checked_capture_values = profile.certifiedLinked();
     program.declaration_policy = if (profile == .initial_size_containment)
         .initial_size_containment
@@ -8888,45 +8902,10 @@ fn parseIntoPolicy(source: []const u8, profile: SourceProfile, program: *Program
     else if (profile == .recovered_size_and_boxless)
         .recovered_size_and_boxless
     else if (profile == .neutral_grayscale_probe) .neutral_grayscale_probe else if (profile == .integral_svg_mask) .integral_svg_mask else if (profile == .container_certified_linked_passive_block_fit) .capture_passive_block_fit else if (profile.vectorHints()) .capture_vectors else if (profile.independentShapeRendering() or profile.independentListDisplay()) independentDeclarationPolicy(profile) else if (profile.linkedFontSynthesis()) .capture_synthesis else if (program.checked_capture_values) .capture else .legacy;
-    program.border_device_snap_1x = false;
-    program.css_initial_border_none = false;
-    program.generated_after_inline_margin_64 = false;
-    program.stock_positive_block_margin_64 = false;
-    program.responsive_image_origin = null;
-    program.responsive_image_viewport = 0;
-    program.has_generated = false;
-    program.has_first_letter = false;
-    program.has_placeholder = false;
-    program.has_selection = false;
-    program.has_file_selector_button = false;
-    program.has_independent_dormant_search_decoration = false;
-    program.has_independent_dormant_temporal_reset = false;
-    program.has_independent_dormant_spin_reset = false;
-    program.native_input_required = 0;
-    program.has_passive_intrinsic_height = false;
-    program.has_independent_fit_height = false;
-    program.has_touch_action = false;
-    program.has_independent_dormant_touch = false;
-    program.has_independent_scrollbar_none = false;
-    program.has_author_scale = false;
-    program.has_scrollbar_appearance = false;
-    program.font_viewport = null;
-    program.font_zero = null;
-    program.ahem_x_height = null;
-    program.color_scheme_options = .{};
     program.compact_variables = compact_arena != null;
-    program.sparse_invalid_registration_defaults = false;
     program.layer_aware = marks != null;
     program.captured = captured;
-    program.registrations = &.{};
-    program.initial_keyframes = null;
-    program.offline_images = null;
-    program.pending_background_sink = null;
-    program.ordinary_inline_math_store = null; // parseInto may initialize allocator-owned storage.
     var mark_index: usize = 0;
-    program.count = 0;
-    program.selectors_count = 0;
-    program.parts_count = 0;
     var rest = try betweenRules(source);
     while (rest.len != 0) {
         if (program.count == program.ruleView().len) return error.RuleLimit;
@@ -12397,6 +12376,25 @@ test "computed identity transform exact held authored cascade fragments" {
     sheet.probe_identity_transform_context = true;
     try std.testing.expect((try sheet.compute(.{ .tag = "div" })).transform.?.identity_context);
     try std.testing.expectError(error.UncertifiedComputedValue, sheet.compute(.{ .tag = "div", .classes = &.{"shift"} }));
+}
+
+test "parsing into dirty memory leaves no field from its previous contents" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const sheet = try a.create(Program);
+    @memset(std.mem.asBytes(sheet), 1);
+    try parseInto("", .inline_only, sheet);
+    const info = @typeInfo(Program).@"struct";
+    inline for (info.field_names, info.field_types, info.field_attrs) |name, Field, attrs| {
+        if (@typeInfo(Field) != .array)
+            try std.testing.expectEqualDeep(comptime attrs.defaultValue(Field).?, @field(sheet, name));
+    }
+    @memset(std.mem.asBytes(sheet), 1);
+    try parseCompactInto("div{transform:translate3d(0,0,0) rotate(0deg)} p{color:color-mix(in srgb, red 25%, transparent)}", .archive_initial_certified_linked, sheet, a);
+    try std.testing.expect(sheet.compact_variables and sheet.checked_capture_values and !sheet.layer_aware);
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(.{ .tag = "div" }, &.{}, null, .{}, a));
+    try std.testing.expectError(error.UncertifiedComputedValue, sheet.computeResolved(.{ .tag = "p" }, &.{}, null, .{}, a));
 }
 
 test "computed identity transform renderer API default certifies no unknown context" {
