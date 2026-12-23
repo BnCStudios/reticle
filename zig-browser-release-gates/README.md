@@ -29,7 +29,15 @@ a runnable root target. `zig build audit-map-files` shows the current Zig
 source-file inventory and the owning package's test target. Line counts
 are informational: total physical lines, lines covered by top-level test
 declarations, and other lines. The map does not claim per-file coverage or
-set size caps. `zig build test-audit-map` checks the source accounting.
+set size caps. `zig build test-audit-map` checks the source accounting and
+the registry check below.
+
+`audit_registry.zig` lists the gates. `zig build audit-coverage`, which
+`audit` runs first, fails when a package with a `build.zig` is neither
+gated nor excluded with a reason, or when its gate skips an `audit`,
+`fmt-check` or `freestanding` step that the package has. Packages without
+external dependencies build against an empty package directory; the others
+are marked `vendored` and need `-Dvendor-dir`.
 
 For work that changes independent packages, request only the needed
 audits. For example, this runs the actual layout and loopback package
@@ -40,7 +48,8 @@ zig build test-layout test-loopback -j2 -Dpackage-jobs=1 -Dvendor-dir="$VENDOR"
 ```
 
 The original all-package `audit` stays ordered so small build hosts do not
-compile every package together. Running isolated checks does not replace
+compile every package together. It stops at the first failure; `audit-each`
+runs every gate regardless, one at a time with `-j1`. Running isolated checks does not replace
 the integrated reference-browser and retention checks in the release gate.
 Treat the inventories as a way to find and verify owner boundaries, not a
 reason to split a cohesive algorithm or weaken its tests.
