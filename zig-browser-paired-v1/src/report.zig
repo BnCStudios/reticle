@@ -52,6 +52,92 @@ pub const Executable = struct {
     optimize: ?[]const u8 = null,
 };
 
+/// A comparison other than Chrome against the v2 engine. It has its own member
+/// in the report, because every row of `slices` is read as one of those.
+pub const Comparison = struct {
+    member: []const u8,
+    /// What the rows compare, in words.
+    what: []const u8,
+    /// Name the two sides in the rows.
+    sides: judge.Names,
+    /// The program behind the second side when it is not the report's `zig`.
+    second: ?Executable = null,
+    /// Pages of the report that have no rows here, and why.
+    left_out: []const LeftOut = &.{},
+    /// Set when a program behind it could not be used to the end.
+    problem: ?[]const u8 = null,
+    rows: []const Row,
+
+    pub const LeftOut = struct { page: []const u8, reason: []const u8 };
+
+    pub const Row = struct {
+        page: []const u8,
+        slice: judge.Slice,
+        status: judge.Status,
+        detail: []const u8 = "",
+        evidence: [2]?[64]u8 = .{ null, null },
+    };
+
+    pub fn counts(self: Comparison) Counts {
+        var out: Counts = .{};
+        for (self.rows) |row| out.add(row.status);
+        return out;
+    }
+
+    /// Why it cannot be used, or null. Evidence from the two sides about
+    /// different rows compares nothing.
+    pub fn failure(self: Comparison) ?[]const u8 {
+        if (self.problem) |text| return text;
+        for (self.rows) |row| if (row.evidence[0] != null and row.evidence[1] != null) return null;
+        return "no row has evidence from both sides";
+    }
+
+    pub fn hash(self: Comparison) ?[64]u8 {
+        if (self.failure() != null) return null;
+        var h: Sha256 = .init(.{});
+        for (self.rows) |row| {
+            hashField(&h, row.page);
+            hashField(&h, @tagName(row.slice));
+            hashField(&h, @tagName(row.status));
+            hashField(&h, row.detail);
+            for (row.evidence) |evidence| hashField(&h, if (evidence) |*e| e else "none");
+        }
+        return std.fmt.bytesToHex(h.finalResult(), .lower);
+    }
+
+    fn write(self: Comparison, s: *std.json.Stringify) !void {
+        try s.objectField(self.member);
+        try s.beginObject();
+        try member(s, "compares", self.what);
+        try member(s, "sides", self.sides);
+        if (self.second) |exe| {
+            try s.objectField(self.sides[1]);
+            try writeExecutable(s, exe);
+        }
+        try member(s, "failure", self.failure());
+        try optionalHash(s, "correctness_sha256", self.hash());
+        try s.objectField("summary");
+        try writeCounts(s, self.counts());
+        try member(s, "left_out", self.left_out);
+        try s.objectField("rows");
+        try s.beginArray();
+        for (self.rows) |row| {
+            try s.beginObject();
+            try member(s, "page", row.page);
+            try member(s, "slice", @tagName(row.slice));
+            try member(s, "status", @tagName(row.status));
+            if (row.detail.len > 0) try member(s, "detail", row.detail);
+            for (self.sides, row.evidence) |side, evidence| {
+                var buf: [64]u8 = undefined;
+                try optionalHash(s, try std.fmt.bufPrint(&buf, "{s}_evidence_sha256", .{side}), evidence);
+            }
+            try s.endObject();
+        }
+        try s.endArray();
+        try s.endObject();
+    }
+};
+
 pub const Side = enum { chrome, zig };
 
 pub const Machine = struct {
@@ -76,6 +162,8 @@ pub const Report = struct {
     chrome_problem: ?[]const u8 = null,
     zig_problem: ?[]const u8 = null,
     records: []const SliceRecord,
+    /// Not covered by any hash of the report itself.
+    comparisons: []const Comparison = &.{},
 
     /// Why one browser's side of the run cannot be used, or null.
     pub fn problem(self: Report, comptime side: Side) ?[]const u8 {
@@ -84,14 +172,26 @@ pub const Report = struct {
         return @tagName(side) ++ " returned no evidence for any page";
     }
 
-    /// Whether both browsers stayed usable to the end.
-    pub fn complete(self: Report) bool {
-        return self.problem(.chrome) == null and self.problem(.zig) == null;
+    fn incomplete(self: Report) ?[]const u8 {
+        if (self.problem(.chrome) orelse self.problem(.zig)) |text| return text;
+        for (self.records) |r| if (r.chrome_evidence != null and r.zig_evidence != null) return null;
+        return "no page has evidence from both browsers";
     }
 
-    /// Why the whole run must not count as a success, or null.
+    /// Whether both browsers stayed usable to the end and met on some page.
+    pub fn complete(self: Report) bool {
+        return self.incomplete() == null;
+    }
+
+    /// Whether everything that was asked for could be compared.
+    pub fn succeeded(self: Report) bool {
+        for (self.comparisons) |comparison| if (comparison.failure() != null) return false;
+        return self.failure() == null;
+    }
+
+    /// Why the comparison with Chrome must not count as a success, or null.
     pub fn failure(self: Report) ?[]const u8 {
-        if (self.problem(.chrome) orelse self.problem(.zig)) |text| return text;
+        if (self.incomplete()) |text| return text;
         const altered = self.altered_zig_page orelse return null;
         // Other slices of a page may differ unaltered; the DOM only does here.
         for (self.records) |r| {
@@ -165,6 +265,7 @@ pub const Report = struct {
         try s.beginArray();
         for (self.records) |r| try writeRecord(&s, r);
         try s.endArray();
+        for (self.comparisons) |comparison| try comparison.write(&s);
         try s.endObject();
         try w.writeByte('\n');
     }

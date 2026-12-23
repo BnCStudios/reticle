@@ -18,7 +18,8 @@ pub const Sample = struct {
     ns: ?u64 = null,
 };
 
-pub const Samples = std.enums.EnumArray(judge.Slice, Sample);
+/// Holds the slices that the visit was meant to observe.
+pub const Samples = std.enums.EnumMap(judge.Slice, Sample);
 
 pub const Outcome = struct {
     samples: Samples,
@@ -29,48 +30,69 @@ pub const Outcome = struct {
 const Problem = union(enum) { unsupported: []const u8, failed: []const u8 };
 
 pub fn collect(arena: std.mem.Allocator, io: std.Io, s: *Session, page: *const pages.Page, html: []const u8) !Outcome {
-    var c: Collector = .{ .arena = arena, .io = io, .s = s, .page = page };
-    var samples: Samples = .initUndefined();
-    var root: i64 = 0;
-
-    c.load(html) catch |err| {
-        const evidence = try c.explain(err);
-        return .{ .samples = .initFill(.{ .evidence = evidence }), .lost = c.lost };
-    };
-    var loss: judge.Evidence = undefined;
-    for (std.enums.values(judge.Slice)) |slice| {
-        // A broken transport cannot answer anything else; a refusal can.
-        if (c.lost) {
-            samples.set(slice, .{ .evidence = loss });
-            continue;
-        }
-        const sample = switch (slice) {
-            .dom => c.dom(&root),
-            .style => c.style(),
-            .box => c.box(root),
-            .pixels => c.pixels(),
-        } catch |err| failed: {
-            const evidence = try c.explain(err);
-            if (c.lost) loss = evidence;
-            break :failed Sample{ .evidence = evidence };
-        };
-        samples.set(slice, sample);
-    }
-    return .{ .samples = samples, .lost = c.lost };
+    var c: Collector = .{ .arena = arena, .io = io, .s = s };
+    c.load(html) catch |err| return c.stopped(&judge.static_slices, err);
+    return c.observe(&judge.static_slices, page.targets);
 }
 
 /// Evidence for a browser that could not be asked at all.
-pub fn unavailable(reason: []const u8) Outcome {
-    return .{ .samples = .initFill(.{ .evidence = .{ .failed = reason } }) };
+pub fn unavailable(slices: []const judge.Slice, reason: []const u8) Outcome {
+    return .{ .samples = fill(slices, .{ .failed = reason }) };
 }
 
-const Collector = struct {
+fn fill(slices: []const judge.Slice, evidence: judge.Evidence) Samples {
+    var samples: Samples = .{};
+    for (slices) |slice| samples.put(slice, .{ .evidence = evidence });
+    return samples;
+}
+
+pub const Collector = struct {
     arena: std.mem.Allocator,
     io: std.Io,
     s: *Session,
-    page: *const pages.Page,
     problem: ?Problem = null,
     lost: bool = false,
+
+    /// Every slice shares the reason why the page could not be observed.
+    pub fn stopped(self: *Collector, slices: []const judge.Slice, err: anyerror) !Outcome {
+        const evidence = try self.explain(err);
+        return .{ .samples = fill(slices, evidence), .lost = self.lost };
+    }
+
+    pub fn observe(self: *Collector, slices: []const judge.Slice, targets: []const pages.Target) !Outcome {
+        var samples: Samples = .{};
+        var root: i64 = 0;
+        var loss: judge.Evidence = undefined;
+        for (slices) |slice| {
+            // A broken transport cannot answer anything else; a refusal can.
+            if (self.lost) {
+                samples.put(slice, .{ .evidence = loss });
+                continue;
+            }
+            const sample = switch (slice) {
+                .dom => self.dom(&root),
+                .style => self.style(targets),
+                .box => self.box(targets, root),
+                .pixels => self.pixels(),
+                .events => self.textSlice(.events, events_expression),
+                .focus => self.textSlice(.focus, focus_expression),
+                .form => self.textSlice(.form, form_expression),
+                .url => self.textSlice(.url, "location.href"),
+            } catch |err| failed: {
+                const evidence = try self.explain(err);
+                if (self.lost) loss = evidence;
+                break :failed Sample{ .evidence = evidence };
+            };
+            samples.put(slice, sample);
+        }
+        return .{ .samples = samples, .lost = self.lost };
+    }
+
+    /// Ends the visit with this explanation.
+    pub fn refuse(self: *Collector, comptime fmt: []const u8, args: anytype) error{ OutOfMemory, Refused } {
+        self.problem = .{ .failed = try std.fmt.allocPrint(self.arena, fmt, args) };
+        return error.Refused;
+    }
 
     fn explain(self: *Collector, err: anyerror) !judge.Evidence {
         if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -99,7 +121,7 @@ const Collector = struct {
         }
     }
 
-    fn call(self: *Collector, method: []const u8, params: anytype) !Value {
+    pub fn call(self: *Collector, method: []const u8, params: anytype) !Value {
         return self.need(method, try self.s.call(method, params));
     }
 
@@ -114,11 +136,11 @@ const Collector = struct {
         return values;
     }
 
-    fn now(self: *Collector) std.Io.Timestamp {
+    pub fn now(self: *Collector) std.Io.Timestamp {
         return .now(self.io, .awake);
     }
 
-    fn since(self: *Collector, start: std.Io.Timestamp) u64 {
+    pub fn since(self: *Collector, start: std.Io.Timestamp) u64 {
         return @intCast(@max(0, start.untilNow(self.io, .awake).toNanoseconds()));
     }
 
@@ -139,10 +161,25 @@ const Collector = struct {
         return .{ .evidence = .{ .dom = out.written() }, .ns = ns };
     }
 
-    fn style(self: *Collector) !Sample {
+    /// The value of a script expression that yields text.
+    pub fn evaluate(self: *Collector, expression: []const u8) ![]const u8 {
+        const result = try self.call("Runtime.evaluate", .{ .expression = expression, .returnByValue = true });
+        if (session.field(result, "exceptionDetails")) |details| {
+            return self.refuse("{s} threw: {s}", .{ expression[0..@min(expression.len, 60)], session.stringAt(details, &.{"text"}) orelse "" });
+        }
+        return session.stringAt(result, &.{ "result", "value" }) orelse error.BadReply;
+    }
+
+    fn textSlice(self: *Collector, comptime slice: judge.Slice, expression: []const u8) !Sample {
+        const start = self.now();
+        const value = try self.evaluate(expression);
+        return .{ .evidence = @unionInit(judge.Evidence, @tagName(slice), value), .ns = self.since(start) };
+    }
+
+    fn style(self: *Collector, targets: []const pages.Target) !Sample {
         const Params = struct { expression: []const u8, returnByValue: bool = true };
-        const params = try self.arena.alloc(Params, self.page.targets.len);
-        for (params, self.page.targets) |*p, target| {
+        const params = try self.arena.alloc(Params, targets.len);
+        for (params, targets) |*p, target| {
             var js: std.Io.Writer.Allocating = .init(self.arena);
             try js.writer.print("(function(){{var s=getComputedStyle(document.querySelector(\"#{s}\"));return [", .{target.id});
             for (target.properties, 0..) |property, i| {
@@ -156,7 +193,7 @@ const Collector = struct {
         const ns = self.since(start);
 
         var rows: std.ArrayList(judge.StyleRow) = .empty;
-        for (results, self.page.targets) |result, target| {
+        for (results, targets) |result, target| {
             if (session.field(result, "exceptionDetails")) |details| {
                 self.problem = .{ .failed = try std.fmt.allocPrint(self.arena, "getComputedStyle(#{s}) threw: {s}", .{
                     target.id, session.stringAt(details, &.{"text"}) orelse "",
@@ -177,8 +214,7 @@ const Collector = struct {
         return .{ .evidence = .{ .style = rows.items }, .ns = ns };
     }
 
-    fn box(self: *Collector, root: i64) !Sample {
-        const targets = self.page.targets;
+    fn box(self: *Collector, targets: []const pages.Target, root: i64) !Sample {
         const Query = struct { nodeId: i64, selector: []const u8 };
         const queries = try self.arena.alloc(Query, targets.len);
         for (queries, targets) |*q, target| {
@@ -225,7 +261,27 @@ const Collector = struct {
     }
 };
 
-fn integer(value: Value, name: []const u8) !i64 {
+const events_expression = "sessionStorage.getItem(\"log\") || \"\"";
+
+// `document.activeElement` is not used because the v2 engine lacks it.
+const focus_expression =
+    \\(function () { var e = document.querySelector(":focus"); return e ? "#" + e.id : "none"; })()
+;
+
+// The checked state is read through the selector: the v2 engine has no `checked` property.
+const form_expression =
+    \\(function () {
+    \\  var out = "", list = document.querySelectorAll("input, textarea"), on = document.querySelectorAll(":checked");
+    \\  for (var i = 0; i < list.length; i++) {
+    \\    var checked = false;
+    \\    for (var j = 0; j < on.length; j++) if (on[j].id === list[i].id) checked = true;
+    \\    out += "#" + list[i].id + " value=" + JSON.stringify(list[i].value) + " checked=" + checked + "\n";
+    \\  }
+    \\  return out;
+    \\})()
+;
+
+pub fn integer(value: Value, name: []const u8) !i64 {
     const v = session.field(value, name) orelse return error.BadReply;
     return if (v == .integer) v.integer else error.BadReply;
 }

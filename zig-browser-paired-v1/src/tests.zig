@@ -142,6 +142,10 @@ const samples = [_]judge.Evidence{
     .{ .style = &.{.{ .id = "a", .property = "width", .value = "10px" }} },
     .{ .box = &.{box_a} },
     .{ .pixels = .{ .width = 1, .height = 1, .rgba = &red } },
+    .{ .events = "click #go\n" },
+    .{ .focus = "#go" },
+    .{ .form = "#name value=\"a\" checked=false\n" },
+    .{ .url = "https://paired.example/a" },
 };
 
 test "one-sided results are never equal or paired" {
@@ -292,6 +296,14 @@ test "a run without one of the browsers fails and has no correctness hash" {
         try testing.expect(!parsed.value.object.get("complete").?.bool);
         try testing.expectEqualStrings(reason, parsed.value.object.get("failure").?.string);
     }
+    // Each browser answered, but never about the same page.
+    var silent_chrome = paired_record;
+    silent_chrome.status = .@"error";
+    silent_chrome.chrome_evidence = null;
+    const apart = exampleReport(&.{ silent_zig, silent_chrome });
+    try testing.expectEqual(null, apart.correctnessHash());
+    try testing.expectEqualStrings("no page has evidence from both browsers", apart.failure() orelse return error.NotReported);
+    try testing.expect(!apart.complete());
     // One lost page is an error slice, not a broken run.
     try testing.expectEqual(null, exampleReport(&.{ paired_record, silent_zig }).failure());
 }
@@ -451,4 +463,275 @@ test "altering a page adds one element" {
     try testing.expectEqual(1, std.mem.count(u8, html, "id=\"altered\""));
     try testing.expectError(error.NoBody, paired.pages.alter(arena.allocator(), "<p>"));
     try testing.expectEqual(null, paired.pages.find("missing"));
+}
+
+test "event logs are compared as sequences and differences keep their position" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const chrome: judge.Evidence = .{ .events = "down #a\nfocus #a\nup #a\nclick #a\n" };
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "down #a\nup #a\nclick #a\n", "only chrome: 2 [focus #a]" },
+        .{ "down #a\nfocus #a\nup #a\nclick #a\nclick #a\n", "only zig: 5 [click #a]" },
+        .{ "down #a\nup #a\nfocus #a\nclick #a prevented\n", "only chrome: 2 [focus #a], 4 [click #a]; only zig: 3 [focus #a], 4 [click #a prevented]" },
+        .{ "", "only chrome: 1 [down #a], 2 [focus #a], 3 [up #a], 4 [click #a]" },
+    }) |case| {
+        const verdict = try judge.judge(a, chrome, .{ .events = case[0] });
+        try testing.expectEqual(.different, verdict.status);
+        try testing.expectEqualStrings(case[1], verdict.detail);
+    }
+}
+
+test "focus, address and form differences are one line with both values" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const focus = try judge.judgeNamed(a, .{ "human", "agent" }, .{ .focus = "#a" }, .{ .focus = "none" });
+    try testing.expectEqual(.different, focus.status);
+    try testing.expectEqualStrings("human [#a] agent [none]", focus.detail);
+    const url = try judge.judge(a, .{ .url = "u#x" }, .{ .url = "u" });
+    try testing.expectEqualStrings("chrome [u#x] zig [u]", url.detail);
+    const form = try judge.judge(a, .{ .form = "#a value=\"\"\n#b value=\"1\"\n" }, .{ .form = "#a value=\"\"\n#b value=\"\"\n" });
+    try testing.expectEqual(.different, form.status);
+    try testing.expectEqualStrings("control 2: chrome [#b value=\"1\"] zig [#b value=\"\"]", form.detail);
+}
+
+test "interactions are well formed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const documents = try paired.interactions.documents(a);
+    for (&paired.interactions.all, 0..) |*item, i| {
+        errdefer std.debug.print("page {s}\n", .{item.id});
+        try testing.expect(std.mem.startsWith(u8, item.id, "input-"));
+        for (paired.interactions.all[0..i]) |other| try testing.expect(!std.mem.eql(u8, other.id, item.id));
+        try testing.expect(item.steps.len > 0);
+        var leaves: usize = 0;
+        for (item.steps) |step| {
+            if (!step.leaves) continue;
+            leaves += 1;
+            // Only a completed press leaves a page; the wait would otherwise come too early.
+            const kind = switch (step.input) {
+                .mouse => |m| m.type,
+                .key => |k| k.type,
+            };
+            try testing.expect(std.mem.eql(u8, kind, "mouseReleased") or std.mem.eql(u8, kind, "keyDown"));
+        }
+        try testing.expectEqual(@as(usize, @intFromBool(item.lands != null)), leaves);
+        try testing.expect((item.agent == null) == (item.no_agent.len > 0));
+        if (item.agent) |acts| for (acts) |act| {
+            const attribute = try std.fmt.allocPrint(a, " id=\"{s}\"", .{act.id});
+            try testing.expectEqual(1, std.mem.count(u8, item.html, attribute));
+        };
+        if (item.lands) |path| if (std.mem.startsWith(u8, path, "/landed")) {
+            const url = try std.mem.concat(a, u8, &.{ paired.interactions.origin, path });
+            const known = for (documents) |d| {
+                if (std.mem.eql(u8, d.url, url)) break true;
+            } else false;
+            try testing.expect(known);
+        };
+    }
+}
+
+fn expectInput(expected: []const u8, step: paired.interactions.Step) !void {
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    switch (step.input) {
+        inline else => |params| try std.json.Stringify.value(params, .{ .emit_null_optional_fields = false }, &out.writer),
+    }
+    try testing.expectEqualStrings(expected, out.written());
+}
+
+test "the messages say what a mouse and a keyboard would" {
+    const shift_tab = paired.interactions.find("input-shift-tab").?.steps;
+    try expectInput("{\"type\":\"mouseMoved\",\"x\":60,\"y\":115,\"button\":\"none\",\"buttons\":0,\"clickCount\":0}", shift_tab[0]);
+    try expectInput("{\"type\":\"mousePressed\",\"x\":60,\"y\":115,\"button\":\"left\",\"buttons\":1,\"clickCount\":1}", shift_tab[1]);
+    try expectInput("{\"type\":\"mouseReleased\",\"x\":60,\"y\":115,\"button\":\"left\",\"buttons\":0,\"clickCount\":1}", shift_tab[2]);
+    try expectInput("{\"type\":\"rawKeyDown\",\"key\":\"Tab\",\"code\":\"Tab\",\"windowsVirtualKeyCode\":9,\"modifiers\":8}", shift_tab[3]);
+    try expectInput("{\"type\":\"keyUp\",\"key\":\"Tab\",\"code\":\"Tab\",\"windowsVirtualKeyCode\":9,\"modifiers\":8}", shift_tab[4]);
+    const text = paired.interactions.find("input-type-textarea").?.steps;
+    try expectInput("{\"type\":\"keyDown\",\"key\":\"a\",\"code\":\"KeyA\",\"text\":\"a\",\"windowsVirtualKeyCode\":65,\"modifiers\":0}", text[3]);
+    try expectInput("{\"type\":\"keyDown\",\"key\":\"Enter\",\"code\":\"Enter\",\"text\":\"\\r\",\"windowsVirtualKeyCode\":13,\"modifiers\":0}", text[5]);
+}
+
+test "a page request is answered with its document and nothing else" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var script: Script = .{ .incoming = "{\"method\":\"Fetch.requestPaused\",\"params\":{\"requestId\":\"r1\",\"request\":{\"url\":\"https://paired.example/a\"}}}\x00" ++
+        "{\"method\":\"Fetch.requestPaused\",\"params\":{\"requestId\":\"r2\",\"request\":{\"url\":\"https://paired.example/favicon.ico\"}}}\x00" ++
+        "{\"method\":\"Other.event\",\"params\":{}}\x00{\"id\":2,\"result\":{}}\x00{\"id\":3,\"result\":{}}\x00{\"id\":1,\"result\":{}}\x00" };
+    defer script.sent.deinit(testing.allocator);
+    var site: paired.site.Site = .{ .arena = a, .documents = &.{.{ .url = "https://paired.example/a", .html = "<p>" }} };
+    var s: Session = .init(a, script.link());
+    s.listener = site.listener();
+    _ = try s.call("Page.navigate", .{ .url = "https://paired.example/a" });
+
+    var sent = std.mem.splitScalar(u8, script.sent.items, 0);
+    _ = sent.next();
+    for ([_][]const u8{ "r1", "r2" }, [_]i64{ 200, 404 }, [_][]const u8{ "PHA+", "" }) |id, code, body| {
+        const message = try std.json.parseFromSliceLeaky(std.json.Value, a, sent.next().?, .{});
+        try testing.expectEqualStrings("Fetch.fulfillRequest", paired.session.stringAt(message, &.{"method"}).?);
+        try testing.expectEqualStrings(id, paired.session.stringAt(message, &.{ "params", "requestId" }).?);
+        try testing.expectEqualStrings(body, paired.session.stringAt(message, &.{ "params", "body" }).?);
+        try testing.expectEqual(code, message.object.get("params").?.object.get("responseCode").?.integer);
+    }
+    try testing.expectEqualStrings("", sent.rest());
+}
+
+/// A browser that acknowledges everything and answers waits from a list.
+const Waiting = struct {
+    /// Replies to `awaitPromise` requests; the last one repeats.
+    answers: []const []const u8,
+    waits: usize = 0,
+    log: std.ArrayList(u8) = .empty,
+    reply: std.Io.Writer.Allocating = .init(testing.allocator),
+    taken: usize = 0,
+
+    fn deinit(self: *Waiting) void {
+        self.log.deinit(testing.allocator);
+        self.reply.deinit();
+    }
+
+    fn send(ctx: *anyopaque, bytes: []const u8) anyerror!void {
+        const self: *Waiting = @ptrCast(@alignCast(ctx));
+        const message = try std.json.parseFromSlice(std.json.Value, testing.allocator, bytes[0 .. bytes.len - 1], .{});
+        defer message.deinit();
+        const id = message.value.object.get("id").?.integer;
+        if (std.mem.indexOf(u8, bytes, "awaitPromise") != null) {
+            try self.log.append(testing.allocator, 'w');
+            const answer = self.answers[@min(self.waits, self.answers.len - 1)];
+            self.waits += 1;
+            try self.reply.writer.print("{{\"id\":{d},{s}}}\x00", .{ id, answer });
+            return;
+        }
+        if (std.mem.indexOf(u8, bytes, "\"Input.") != null) try self.log.append(testing.allocator, 'i');
+        if (std.mem.indexOf(u8, bytes, "captureScreenshot") != null) try self.log.append(testing.allocator, 'p');
+        try self.reply.writer.print("{{\"id\":{d},\"result\":{{\"result\":{{\"value\":\"\"}}}}}}\x00", .{id});
+    }
+
+    fn recv(ctx: *anyopaque, buf: []u8) anyerror!usize {
+        const self: *Waiting = @ptrCast(@alignCast(ctx));
+        const rest = self.reply.written()[self.taken..];
+        const n = @min(buf.len, rest.len);
+        @memcpy(buf[0..n], rest[0..n]);
+        self.taken += n;
+        return n;
+    }
+};
+
+const held = "\"result\":{\"result\":{\"value\":true}}";
+const not_held = "\"result\":{\"result\":{\"value\":false}}";
+const gone = "\"error\":{\"code\":-32000,\"message\":\"Inspected target navigated or closed\"}";
+
+test "the next input and the pixels wait until the page has landed" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const item = paired.interactions.find("input-link-enter").?;
+    var peer: Waiting = .{ .answers = &.{ held, not_held, gone, not_held, held } };
+    defer peer.deinit();
+    var s: Session = .init(arena.allocator(), .{ .ctx = &peer, .sendFn = Waiting.send, .recvFn = Waiting.recv });
+    const outcome = try paired.interact.collect(arena.allocator(), testing.io, &s, item, .{ .asynchronous = .fromSeconds(60) });
+    try testing.expect(!outcome.lost);
+    // Loading, three moves of the pointer, Tab, Enter down, landing, Enter up, painting.
+    try testing.expectEqualStrings("w" ++ "iii" ++ "ii" ++ "i" ++ "wwww" ++ "i" ++ "w" ++ "p", peer.log.items);
+}
+
+test "a page that never gets there is an error and not evidence" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const item = paired.interactions.find("input-link-click").?;
+    var peer: Waiting = .{ .answers = &.{ held, not_held } };
+    defer peer.deinit();
+    var s: Session = .init(arena.allocator(), .{ .ctx = &peer, .sendFn = Waiting.send, .recvFn = Waiting.recv });
+    const outcome = try paired.interact.collect(arena.allocator(), testing.io, &s, item, .{ .asynchronous = .fromMilliseconds(20) });
+    try testing.expect(!outcome.lost);
+    for (item.slices()) |slice| {
+        const why = outcome.samples.get(slice).?.evidence.failed;
+        try testing.expect(std.mem.startsWith(u8, why, "the page never reached: location.pathname"));
+    }
+}
+
+test "other comparisons stay out of the slices and out of the report's hash" {
+    const row: report.Comparison.Row = .{ .page = "p", .slice = .events, .status = .different, .detail = "d", .evidence = .{ @splat('a'), @splat('b') } };
+    var with = exampleReport(&.{paired_record});
+    const without = with;
+    with.comparisons = &.{.{ .member = "human_agent", .what = "w", .sides = .{ "human", "agent" }, .left_out = &.{.{ .page = "q", .reason = "r" }}, .rows = &.{row} }};
+    try testing.expectEqual(without.correctnessHash().?, with.correctnessHash().?);
+    try testing.expectEqual(null, with.failure());
+
+    var out: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer out.deinit();
+    try with.write(&out.writer);
+    const parsed = try std.json.parseFromSlice(std.json.Value, testing.allocator, out.written(), .{});
+    defer parsed.deinit();
+    const top = parsed.value.object;
+    try testing.expectEqual(1, top.get("slices").?.array.items.len);
+    try testing.expectEqual(0, top.get("summary").?.object.get("events").?.object.get("different").?.integer);
+    const member = top.get("human_agent").?.object;
+    try testing.expectEqual(1, member.get("summary").?.object.get("different").?.integer);
+    const written = member.get("rows").?.array.items[0].object;
+    try testing.expectEqualStrings(&@as([64]u8, @splat('a')), written.get("human_evidence_sha256").?.string);
+    try testing.expectEqualStrings(&@as([64]u8, @splat('b')), written.get("agent_evidence_sha256").?.string);
+    try testing.expectEqualStrings(&with.comparisons[0].hash().?, member.get("correctness_sha256").?.string);
+
+    var one_sided = with.comparisons[0];
+    one_sided.rows = &.{.{ .page = "p", .slice = .events, .status = .@"error", .evidence = .{ @splat('a'), null } }};
+    try testing.expectEqual(null, one_sided.hash());
+    // The other side's evidence in another row does not help.
+    one_sided.rows = &.{ one_sided.rows[0], .{ .page = "q", .slice = .events, .status = .@"error", .evidence = .{ null, @splat('b') } } };
+    try testing.expectEqual(null, one_sided.hash());
+}
+
+test "a comparison that could not be made fails the run but not the one with Chrome" {
+    const row: report.Comparison.Row = .{ .page = "p", .slice = .dom, .status = .equal, .evidence = .{ @splat('a'), @splat('a') } };
+    const good: report.Comparison = .{ .member = "human_agent", .what = "w", .sides = .{ "human", "agent" }, .rows = &.{row} };
+    var lost = good;
+    lost.problem = "did not start again";
+    var empty = good;
+    empty.rows = &.{};
+    var run = exampleReport(&.{paired_record});
+    run.comparisons = &.{good};
+    try testing.expect(run.succeeded());
+    for ([_]report.Comparison{ lost, empty }) |bad| {
+        run.comparisons = &.{ good, bad };
+        try testing.expectEqual(null, bad.hash());
+        try testing.expect(!run.succeeded());
+        try testing.expectEqual(null, run.failure());
+        try testing.expect(run.correctnessHash() != null);
+    }
+}
+
+const styled_html = "<!doctype html><p id=\"a\">x</p>";
+const styled_rows =
+    \\"observation":{"mode":"no_quirks","doctype":{"name":"html","public_id":"","system_id":"","force_quirks":false,"preceding_metadata":0},"rows":[
+    \\{"kind":"element","parent":null,"value":"html","namespace":null,"attributes":[]},
+    \\{"kind":"element","parent":0,"value":"body","namespace":null,"attributes":[]},
+    \\{"kind":"element","parent":1,"value":"p","namespace":null,"attributes":[{"name":"id","local_name":"id","namespace":null,"value":"a"}]},
+    \\{"kind":"text","parent":2,"value":"x","namespace":null,"attributes":[]}]}}
+;
+
+test "the styled runtime's document is rewritten and its other slices are unsupported" {
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(styled_html, &digest, .{});
+    const text = try std.fmt.allocPrint(a, "{{\"schema\":\"zig-document/1\",\"capability\":\"inert\",\"source_sha256\":\"{s}\",{s}", .{ &std.fmt.bytesToHex(digest, .lower), styled_rows });
+    const document: paired.styled.Run = .{ .output = text };
+    const frame: paired.styled.Run = .{ .refused = "zig-styled-browser: UnsupportedStyle" };
+    const seen = try paired.styled.observe(a, .dom, styled_html, document, frame);
+    try testing.expectEqualStrings("#document\n #doctype html\n html\n  body\n   p \"id\"=\"a\"\n    #text \"x\"\n", seen.dom);
+
+    const other = try paired.styled.observe(a, .dom, "<p>", document, frame);
+    try testing.expectEqualStrings("failed", @tagName(other));
+    try testing.expectEqualStrings("inspect-document: OtherDocument", other.failed);
+    try testing.expectEqualStrings("inspect-document: MalformedDocument", (try paired.styled.observe(a, .dom, styled_html, .{ .output = text[0 .. text.len - 3] }, frame)).failed);
+    try testing.expect(try paired.styled.observe(a, .dom, styled_html, frame, frame) == .unsupported);
+    for ([_]judge.Slice{ .style, .box, .pixels }) |slice| {
+        try testing.expect(try paired.styled.observe(a, slice, styled_html, document, .{ .output = "{}" }) == .unsupported);
+        const refused = try paired.styled.observe(a, slice, styled_html, document, frame);
+        try testing.expect(std.mem.endsWith(u8, refused.unsupported, "UnsupportedStyle"));
+        try testing.expect(try paired.styled.observe(a, slice, styled_html, document, .{ .broken = "Timeout" }) == .failed);
+    }
 }

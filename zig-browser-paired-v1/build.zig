@@ -48,6 +48,8 @@ pub fn build(b: *std.Build) void {
     const out = b.option([]const u8, "out", "Absolute path of the JSON report to write");
     const alter = b.option([]const u8, "alter-zig", "Alter this page on the Zig side only; the run fails unless it is reported as different");
 
+    const styled = b.option([]const u8, "styled", "Absolute path to a zig-styled-browser built from zig-browser-styled-runtime-v3; adds its static pages");
+
     const core: Import = .{ .name = "paired", .module = pairedModule(b, target, optimize) };
     const engine: Import = .{ .name = "engine_v2", .module = engineModule(b, target, optimize) };
 
@@ -74,6 +76,7 @@ pub fn build(b: *std.Build) void {
         run.addArgs(&.{ "--chrome", chrome.?, "--out", out.?, "--zig" });
         run.addArtifactArg(child);
         if (alter) |id| run.addArgs(&.{ "--alter-zig", id });
+        if (styled) |path| run.addArgs(&.{ "--styled", path });
         run.stdio = .inherit;
         run.has_side_effects = true;
         paired_step.dependOn(&run.step);
@@ -82,10 +85,13 @@ pub fn build(b: *std.Build) void {
     }
 
     const test_step = b.step("test", "Run zig-browser-paired-v1 tests");
+    // The run tests start the real engine behind a script.
+    const paths = b.addOptions();
+    paths.addOptionPath("engine", child.getEmittedBin());
     const suites = [_]struct { file: []const u8, imports: []const Import, linux_only: bool = false }{
         .{ .file = "src/tests.zig", .imports = &.{core} },
         .{ .file = "src/serve_tests.zig", .imports = &.{ core, engine } },
-        .{ .file = "src/run_tests.zig", .imports = &.{core}, .linux_only = true },
+        .{ .file = "src/run_tests.zig", .imports = &.{ core, .{ .name = "paths", .module = paths.createModule() } }, .linux_only = true },
     };
     for (suites) |suite| {
         if (suite.linux_only and target.result.os.tag != .linux) continue;

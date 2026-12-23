@@ -3,7 +3,10 @@
 const std = @import("std");
 const png = @import("png.zig");
 
-pub const Slice = enum { dom, style, box, pixels };
+/// The last four are only observed on interaction pages, after the input.
+pub const Slice = enum { dom, style, box, pixels, events, focus, form, url };
+
+pub const static_slices = [_]Slice{ .dom, .style, .box, .pixels };
 
 pub const Status = enum {
     equal,
@@ -41,6 +44,12 @@ pub const Evidence = union(enum) {
     style: []const StyleRow,
     box: []const BoxRow,
     pixels: png.Image,
+    /// One line per event, in the order the page saw them.
+    events: []const u8,
+    focus: []const u8,
+    /// One line per form control.
+    form: []const u8,
+    url: []const u8,
     unsupported: []const u8,
     failed: []const u8,
 
@@ -56,7 +65,7 @@ pub const Evidence = union(enum) {
 
     fn writeCanonical(self: Evidence, w: *std.Io.Writer) !void {
         switch (self) {
-            .dom => |text| try w.writeAll(text),
+            .dom, .events, .focus, .form, .url => |text| try w.writeAll(text),
             .style => |rows| for (rows) |row| {
                 try w.print("{s}\t{s}\t{s}\n", .{ row.id, row.property, row.value });
             },
@@ -79,24 +88,35 @@ pub const Verdict = struct {
     detail: []const u8 = "",
 };
 
+/// Names of the two sides, used in details.
+pub const Names = [2][]const u8;
+
 pub fn judge(arena: std.mem.Allocator, chrome: Evidence, zig: Evidence) !Verdict {
-    if (chrome == .failed or zig == .failed) return oneSided(arena, .@"error", chrome, zig);
-    if (chrome == .unsupported or zig == .unsupported) return oneSided(arena, .unsupported, chrome, zig);
-    if (std.meta.activeTag(chrome) != std.meta.activeTag(zig)) {
-        return .{ .status = .@"error", .detail = "browsers returned different kinds of evidence" };
+    return judgeNamed(arena, .{ "chrome", "zig" }, chrome, zig);
+}
+
+pub fn judgeNamed(arena: std.mem.Allocator, names: Names, a: Evidence, b: Evidence) !Verdict {
+    if (a == .failed or b == .failed) return oneSided(arena, .@"error", names, a, b);
+    if (a == .unsupported or b == .unsupported) return oneSided(arena, .unsupported, names, a, b);
+    if (std.meta.activeTag(a) != std.meta.activeTag(b)) {
+        return .{ .status = .@"error", .detail = "the two sides returned different kinds of evidence" };
     }
-    return switch (chrome) {
-        .dom => |text| judgeDom(arena, text, zig.dom),
-        .style => |rows| judgeStyle(arena, rows, zig.style),
-        .box => |rows| judgeBox(arena, rows, zig.box),
-        .pixels => |image| judgePixels(arena, image, zig.pixels),
+    return switch (a) {
+        .dom => |text| judgeLines(arena, names, "node", text, b.dom),
+        .form => |text| judgeLines(arena, names, "control", text, b.form),
+        .events => |text| judgeEvents(arena, names, text, b.events),
+        .focus => |text| judgeText(arena, names, text, b.focus),
+        .url => |text| judgeText(arena, names, text, b.url),
+        .style => |rows| judgeStyle(arena, names, rows, b.style),
+        .box => |rows| judgeBox(arena, names, rows, b.box),
+        .pixels => |image| judgePixels(arena, names, image, b.pixels),
         .unsupported, .failed => unreachable,
     };
 }
 
-fn oneSided(arena: std.mem.Allocator, status: Status, chrome: Evidence, zig: Evidence) !Verdict {
+fn oneSided(arena: std.mem.Allocator, status: Status, names: Names, a: Evidence, b: Evidence) !Verdict {
     var out: std.Io.Writer.Allocating = .init(arena);
-    for ([_][]const u8{ "chrome", "zig" }, [_]Evidence{ chrome, zig }) |name, side| {
+    for (names, [_]Evidence{ a, b }) |name, side| {
         const label, const reason = switch (side) {
             .failed => |r| .{ "failed", r },
             .unsupported => |r| .{ "unsupported", r },
@@ -108,24 +128,81 @@ fn oneSided(arena: std.mem.Allocator, status: Status, chrome: Evidence, zig: Evi
     return .{ .status = status, .detail = out.written() };
 }
 
-fn judgeDom(arena: std.mem.Allocator, chrome: []const u8, zig: []const u8) !Verdict {
-    if (std.mem.eql(u8, chrome, zig)) return .{ .status = .equal };
-    var chrome_lines = std.mem.splitScalar(u8, chrome, '\n');
-    var zig_lines = std.mem.splitScalar(u8, zig, '\n');
+fn judgeText(arena: std.mem.Allocator, names: Names, a: []const u8, b: []const u8) !Verdict {
+    if (std.mem.eql(u8, a, b)) return .{ .status = .equal };
+    return .{ .status = .different, .detail = try std.fmt.allocPrint(arena, "{s} [{s}] {s} [{s}]", .{ names[0], a, names[1], b }) };
+}
+
+fn judgeLines(arena: std.mem.Allocator, names: Names, unit: []const u8, a: []const u8, b: []const u8) !Verdict {
+    if (std.mem.eql(u8, a, b)) return .{ .status = .equal };
+    var a_lines = std.mem.splitScalar(u8, a, '\n');
+    var b_lines = std.mem.splitScalar(u8, b, '\n');
     var line: usize = 1;
     while (true) : (line += 1) {
-        const c = chrome_lines.next();
-        const z = zig_lines.next();
-        if (c != null and z != null and std.mem.eql(u8, c.?, z.?)) continue;
+        const x = a_lines.next();
+        const y = b_lines.next();
+        if (x != null and y != null and std.mem.eql(u8, x.?, y.?)) continue;
         return .{ .status = .different, .detail = try std.fmt.allocPrint(
             arena,
-            "node {d}: chrome [{s}] zig [{s}]",
-            .{ line, std.mem.trim(u8, c orelse "", " "), std.mem.trim(u8, z orelse "", " ") },
+            "{s} {d}: {s} [{s}] {s} [{s}]",
+            .{ unit, line, names[0], std.mem.trim(u8, x orelse "", " "), names[1], std.mem.trim(u8, y orelse "", " ") },
         ) };
     }
 }
 
-fn judgeStyle(arena: std.mem.Allocator, chrome: []const StyleRow, zig: []const StyleRow) !Verdict {
+/// Lists the events that keep the two logs from being the same sequence, each
+/// with its position in its own log. An event that moved appears on both sides.
+fn judgeEvents(arena: std.mem.Allocator, names: Names, a: []const u8, b: []const u8) !Verdict {
+    if (std.mem.eql(u8, a, b)) return .{ .status = .equal };
+    const lines = [2][]const []const u8{ try splitLines(arena, a), try splitLines(arena, b) };
+    const width = lines[1].len + 1;
+    // common[i * width + j] is the longest common subsequence of a[i..] and b[j..].
+    const common = try arena.alloc(u32, (lines[0].len + 1) * width);
+    @memset(common, 0);
+    var i = lines[0].len;
+    while (i > 0) {
+        i -= 1;
+        var j = lines[1].len;
+        while (j > 0) {
+            j -= 1;
+            common[i * width + j] = if (std.mem.eql(u8, lines[0][i], lines[1][j]))
+                common[(i + 1) * width + j + 1] + 1
+            else
+                @max(common[(i + 1) * width + j], common[i * width + j + 1]);
+        }
+    }
+    var only: [2]std.Io.Writer.Allocating = .{ .init(arena), .init(arena) };
+    var at = [2]usize{ 0, 0 };
+    while (at[0] < lines[0].len or at[1] < lines[1].len) {
+        const both = at[0] < lines[0].len and at[1] < lines[1].len;
+        if (both and std.mem.eql(u8, lines[0][at[0]], lines[1][at[1]])) {
+            at[0] += 1;
+            at[1] += 1;
+            continue;
+        }
+        const side: usize = if (at[1] == lines[1].len) 0 else if (at[0] == lines[0].len) 1 else @intFromBool(common[(at[0] + 1) * width + at[1]] < common[at[0] * width + at[1] + 1]);
+        const w = &only[side].writer;
+        if (only[side].written().len > 0) try w.writeAll(", ");
+        try w.print("{d} [{s}]", .{ at[side] + 1, lines[side][at[side]] });
+        at[side] += 1;
+    }
+    var out: std.Io.Writer.Allocating = .init(arena);
+    for (names, &only) |name, *text| {
+        if (text.written().len == 0) continue;
+        if (out.written().len > 0) try out.writer.writeAll("; ");
+        try out.writer.print("only {s}: {s}", .{ name, text.written() });
+    }
+    return .{ .status = .different, .detail = out.written() };
+}
+
+fn splitLines(arena: std.mem.Allocator, text: []const u8) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    var lines = std.mem.tokenizeScalar(u8, text, '\n');
+    while (lines.next()) |line| try out.append(arena, line);
+    return out.items;
+}
+
+fn judgeStyle(arena: std.mem.Allocator, names: Names, chrome: []const StyleRow, zig: []const StyleRow) !Verdict {
     if (chrome.len == 0 or chrome.len != zig.len) {
         return .{ .status = .@"error", .detail = "style row counts do not match" };
     }
@@ -137,12 +214,12 @@ fn judgeStyle(arena: std.mem.Allocator, chrome: []const StyleRow, zig: []const S
         }
         // CSSOM never yields an empty value for a longhand it implements.
         if (c.value.len == 0 or z.value.len == 0) {
-            const side = if (z.value.len > 0) "chrome" else if (c.value.len > 0) "zig" else "both";
+            const side = if (z.value.len > 0) names[0] else if (c.value.len > 0) names[1] else "both";
             if (missing.written().len > 0) try missing.writer.writeAll("; ");
             try missing.writer.print("#{s} {s}: no value from {s}", .{ c.id, c.property, side });
         } else if (!std.mem.eql(u8, c.value, z.value)) {
             if (different.written().len > 0) try different.writer.writeAll("; ");
-            try different.writer.print("#{s} {s}: chrome [{s}] zig [{s}]", .{ c.id, c.property, c.value, z.value });
+            try different.writer.print("#{s} {s}: {s} [{s}] {s} [{s}]", .{ c.id, c.property, names[0], c.value, names[1], z.value });
         }
     }
     // A value only one browser reports is one-sided, so the slice cannot be
@@ -155,7 +232,7 @@ fn judgeStyle(arena: std.mem.Allocator, chrome: []const StyleRow, zig: []const S
     return .{ .status = .equal };
 }
 
-fn judgeBox(arena: std.mem.Allocator, chrome: []const BoxRow, zig: []const BoxRow) !Verdict {
+fn judgeBox(arena: std.mem.Allocator, names: Names, chrome: []const BoxRow, zig: []const BoxRow) !Verdict {
     if (chrome.len == 0 or chrome.len != zig.len) {
         return .{ .status = .@"error", .detail = "box row counts do not match" };
     }
@@ -169,9 +246,9 @@ fn judgeBox(arena: std.mem.Allocator, chrome: []const BoxRow, zig: []const BoxRo
             } else true;
             if (same) continue;
             if (out.written().len > 0) try out.writer.writeAll("; ");
-            try out.writer.print("#{s} {s}: chrome ", .{ c.id, name });
+            try out.writer.print("#{s} {s}: {s} ", .{ c.id, name, names[0] });
             try writeRect(&out.writer, cq);
-            try out.writer.writeAll(" zig ");
+            try out.writer.print(" {s} ", .{names[1]});
             try writeRect(&out.writer, zq);
         }
     }
@@ -183,12 +260,12 @@ fn writeRect(w: *std.Io.Writer, quad: [8]f64) !void {
     try w.print("[{d} {d} {d}x{d}]", .{ quad[0], quad[1], quad[4] - quad[0], quad[5] - quad[1] });
 }
 
-fn judgePixels(arena: std.mem.Allocator, chrome: png.Image, zig: png.Image) !Verdict {
+fn judgePixels(arena: std.mem.Allocator, names: Names, chrome: png.Image, zig: png.Image) !Verdict {
     if (chrome.width != zig.width or chrome.height != zig.height) {
         return .{ .status = .different, .detail = try std.fmt.allocPrint(
             arena,
-            "chrome {d}x{d} zig {d}x{d}",
-            .{ chrome.width, chrome.height, zig.width, zig.height },
+            "{s} {d}x{d} {s} {d}x{d}",
+            .{ names[0], chrome.width, chrome.height, names[1], zig.width, zig.height },
         ) };
     }
     const total = @as(usize, chrome.width) * chrome.height;
@@ -206,7 +283,7 @@ fn judgePixels(arena: std.mem.Allocator, chrome: png.Image, zig: png.Image) !Ver
     if (count == 0) return .{ .status = .equal };
     return .{ .status = .different, .detail = try std.fmt.allocPrint(
         arena,
-        "{d} of {d} pixels, max channel delta {d}, first at ({d},{d}): chrome {any} zig {any}",
-        .{ count, total, max_delta, first % chrome.width, first / chrome.width, chrome.rgba[first * 4 ..][0..4].*, zig.rgba[first * 4 ..][0..4].* },
+        "{d} of {d} pixels, max channel delta {d}, first at ({d},{d}): {s} {any} {s} {any}",
+        .{ count, total, max_delta, first % chrome.width, first / chrome.width, names[0], chrome.rgba[first * 4 ..][0..4].*, names[1], zig.rgba[first * 4 ..][0..4].* },
     ) };
 }

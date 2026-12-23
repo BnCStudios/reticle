@@ -23,6 +23,12 @@ pub const Reply = union(enum) {
     failure: Failure,
 };
 
+/// Receives protocol events while a reply is awaited. It may send requests.
+pub const Listener = struct {
+    ctx: *anyopaque,
+    eventFn: *const fn (ctx: *anyopaque, session: *Session, method: []const u8, params: std.json.Value) anyerror!void,
+};
+
 /// Serializes as `{}`; an anonymous `.{}` would serialize as an array.
 pub const NoParams = struct {};
 
@@ -33,6 +39,7 @@ pub const Session = struct {
     splitter: frame.Splitter,
     next_id: i64 = 1,
     session_id: ?[]const u8 = null,
+    listener: ?Listener = null,
     waiting: std.AutoHashMapUnmanaged(i64, void) = .empty,
     arrived: std.AutoHashMapUnmanaged(i64, Reply) = .empty,
 
@@ -74,7 +81,7 @@ pub const Session = struct {
         return self.wait(try self.send(method, params));
     }
 
-    fn accept(self: *Session, message: []const u8) !void {
+    fn accept(self: *Session, message: []const u8) anyerror!void {
         const value = std.json.parseFromSliceLeaky(std.json.Value, self.arena, message, .{
             .allocate = .alloc_always,
         }) catch |err| switch (err) {
@@ -83,9 +90,11 @@ pub const Session = struct {
         };
         if (value != .object) return error.MalformedMessage;
         const id_value = value.object.get("id") orelse {
-            // Events carry a method and no ID; the runner does not need them.
-            if (value.object.get("method") == null) return error.MalformedMessage;
-            return;
+            // Events carry a method and no ID.
+            const method = value.object.get("method") orelse return error.MalformedMessage;
+            if (method != .string) return error.MalformedMessage;
+            const listener = self.listener orelse return;
+            return listener.eventFn(listener.ctx, self, method.string, value.object.get("params") orelse .null);
         };
         if (id_value != .integer) return error.MalformedMessage;
         const id = id_value.integer;

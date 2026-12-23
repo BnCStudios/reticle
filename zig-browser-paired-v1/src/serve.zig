@@ -1,5 +1,5 @@
 //! Answers pipe messages with the v2 engine. The engine handles everything it
-//! already implements; only page loading, viewport and version are added here.
+//! already implements; only page loading, documents, viewport and version are added here.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -71,6 +71,13 @@ pub const Server = struct {
             _ = paired.session.stringAt(params, &.{"frameId"}) orelse return error.MissingFrameId;
             const html = paired.session.stringAt(params, &.{"html"}) orelse return error.MissingHtml;
             try self.engine.navigateHtml("about:blank", html);
+            return try success(arena, request, paired.session.NoParams{});
+        }
+        // Chrome gets the same documents by answering its requests, see site.zig.
+        if (std.mem.eql(u8, method, "Fixture.addDocument")) {
+            const url = paired.session.stringAt(params, &.{"url"}) orelse return error.MissingUrl;
+            const html = paired.session.stringAt(params, &.{"html"}) orelse return error.MissingHtml;
+            try self.engine.addRoute(url, html);
             return try success(arena, request, paired.session.NoParams{});
         }
         if (std.mem.eql(u8, method, "Emulation.setDeviceMetricsOverride")) {
