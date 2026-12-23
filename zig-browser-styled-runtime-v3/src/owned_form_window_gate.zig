@@ -62,6 +62,76 @@ pub const Gate = struct {
     }
 };
 
+/// The frame shared by the painting thread and the actor, and the desktop reads
+/// that prove it is shown. A desktop has `capture([]Pixel) !void` and `now() u32`.
+pub const Presentation = struct {
+    // Guards the gate: the UI thread paints and stamps, the actor publishes.
+    lock: std.Io.Mutex = .init,
+    gate: Gate = .{},
+    pixels: [pixel_count]Pixel = undefined,
+    captured: [pixel_count]Pixel = undefined,
+    attempts: u32 = 0,
+
+    pub const Sight = struct {
+        matched: bool,
+        /// Set only by the first match of a frame.
+        confirmed: ?driver.FrameStamp = null,
+    };
+
+    pub fn publish(self: *Presentation, io: std.Io, frame: driver.NativeFrameView) !void {
+        const pixels = std.mem.bytesAsSlice(Pixel, frame.bgra);
+        if (pixels.len != pixel_count) return error.UnsupportedWindowSurface;
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        for (&self.pixels, pixels) |*to, from| to.* = from;
+        self.gate.publish(frame.stamp);
+        self.attempts = 0;
+    }
+
+    pub fn waiting(self: *Presentation, io: std.Io) bool {
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        return self.gate.waiting();
+    }
+
+    /// Reads the desktop now and reports whether it shows the newest frame.
+    /// Only the calling thread replaces that frame, so the source bytes cannot
+    /// change between the desktop read and the comparison.
+    pub fn look(self: *Presentation, io: std.Io, desktop: anytype) !Sight {
+        self.lock.lockUncancelable(io);
+        const painted = self.gate.painted != null;
+        const first = self.gate.waiting();
+        self.lock.unlock(io);
+        if (!painted) return .{ .matched = false };
+        desktop.capture(&self.captured) catch |err| switch (err) {
+            // The frame is not shown, and may be again.
+            error.WindowHidden => return .{ .matched = false },
+            else => return err,
+        };
+        const now_ms = desktop.now();
+        self.attempts += 1;
+        self.lock.lockUncancelable(io);
+        defer self.lock.unlock(io);
+        const matched = self.gate.confirm(&self.pixels, &self.captured, now_ms);
+        return .{ .matched = matched, .confirmed = if (matched and first) self.gate.confirmed else null };
+    }
+};
+
+/// Applies an agent command. `visible` comes from a desktop read made just
+/// before; a cover that arrives in between is missed.
+pub fn agentLine(allocator: std.mem.Allocator, bridge: *driver.Bridge, visible: bool, line: []const u8) !void {
+    if (!visible) return error.FrameNotVisible;
+    return pilot.semanticLine(allocator, bridge, line);
+}
+
+/// Input refused with these errors is recorded; any other error ends the pilot.
+pub fn refused(err: anyerror) bool {
+    return switch (err) {
+        error.NoConfirmedFrame, error.FrameNotVisible => true,
+        else => pilot.recoverable(err),
+    };
+}
+
 /// Where and when an input message came from.
 pub const Origin = struct { injected: bool, made_ms: u32 };
 

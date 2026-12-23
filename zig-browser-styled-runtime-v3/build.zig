@@ -84,6 +84,7 @@ pub fn build(b: *std.Build) void {
         stable.addImport(name, intake.import_table.get(name).?);
 
     const self_hosted_cli = b.option(bool, "self-hosted-cli", "Use the Zig self-hosted backend for the CLI") orelse false;
+    if (self_hosted_cli) refuseSelfHosted(b, "self-hosted-cli");
     const root = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
@@ -252,6 +253,7 @@ pub fn build(b: *std.Build) void {
     conditional_scroll_io.addArtifactArg(cli);
     journey_step.dependOn(&conditional_scroll_io.step);
     const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use the Zig self-hosted backend for native package tests") orelse false;
+    if (self_hosted_tests) refuseSelfHosted(b, "self-hosted-tests");
     const test_backend: ?bool = if (self_hosted_tests) false else null;
     const ordinary_hidden_hint = b.createModule(.{
         .root_source_file = b.path("../zig-browser-css-intake/src/html_hidden_presentation.zig"),
@@ -647,6 +649,8 @@ pub fn build(b: *std.Build) void {
     passive_head.dependOn(&b.addRunArtifact(activity_witness).step);
     const tests = b.step("test", "Exercise the real Sluice/CSS/Burin executable against local fixtures");
     tests.dependOn(passive_head);
+    tests.dependOn(window_checks_step);
+    tests.dependOn(form_result_step);
     tests.dependOn(layout_owner_gate);
     tests.dependOn(material_owners);
     tests.dependOn(&b.addRunArtifact(copy_check).step);
@@ -747,4 +751,46 @@ pub fn build(b: *std.Build) void {
     const audit = b.step("audit", "Run formatting and loopback integration tests");
     audit.dependOn(tests);
     audit.dependOn(&formatting.step);
+
+    const freestanding = b.step("freestanding", "Compile the painter and the host-neutral form pilot parts for aarch64-freestanding ReleaseSafe");
+    freestanding.dependOn(&freestandingObject(b).step);
+    audit.dependOn(freestanding);
+}
+
+fn freestandingObject(b: *std.Build) *std.Build.Step.Compile {
+    const target = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .freestanding });
+    const names = [_][]const u8{ "dom", "cascade", "layout", "browser_font_contract", "intake", "trusted_text", "browser_tree", "painter" };
+    const roots = [_][]const u8{
+        "../zig-headless/src/dom.zig",
+        "../zig-browser-style/src/cascade.zig",
+        "../zig-browser-layout/layout.zig",
+        "../zig-browser-style/src/browser_font_contract.zig",
+        "../zig-browser-css-intake/src/intake.zig",
+        "../zig-browser-style/src/browser_font_backend.zig",
+        "../zig-browser-html-oracle-v6/src/browser_tree.zig",
+        "src/frame.zig",
+    };
+    var modules: [names.len]*std.Build.Module = undefined;
+    // Each module may import the ones listed before it.
+    for (roots, 0..) |root, i| {
+        modules[i] = b.createModule(.{ .root_source_file = b.path(root), .target = target, .optimize = .ReleaseSafe });
+        for (names[0..i], modules[0..i]) |name, module| modules[i].addImport(name, module);
+    }
+    const painter = modules[names.len - 1];
+    painter.addImport("burin", b.dependency("burin", .{ .target = target, .optimize = .ReleaseSafe, .sluice = false }).module("burin"));
+    const object = b.addObject(.{ .name = "zig_browser_styled_runtime_v3_freestanding", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/freestanding.zig"),
+        .target = target,
+        .optimize = .ReleaseSafe,
+    }) });
+    object.root_module.addImport("painter", painter);
+    return object;
+}
+
+/// Zig 0.17.1's self-hosted backend never finishes on aarch64-macos, and its
+/// memory grows until the machine fails.
+fn refuseSelfHosted(b: *std.Build, option: []const u8) void {
+    const host = b.graph.host.result;
+    if (host.cpu.arch == .aarch64 and host.os.tag == .macos)
+        std.process.fatal("-D{s} is refused on aarch64-macos: Zig 0.17.1's self-hosted backend never finishes there", .{option});
 }

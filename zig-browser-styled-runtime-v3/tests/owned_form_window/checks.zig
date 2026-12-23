@@ -197,6 +197,85 @@ test "agent command from an earlier revision changes nothing" {
     try testing.expectEqual(@as(u64, 2), session.observe().revision);
 }
 
+const Desktop = struct {
+    source: *const [gate.pixel_count]gate.Pixel,
+    state: enum { shown, covered, hidden, gone, resized, broken } = .shown,
+
+    pub fn capture(self: *const Desktop, out: []gate.Pixel) error{ WindowHidden, CaptureSize, WindowGone, CaptureFailed }!void {
+        switch (self.state) {
+            .shown => @memcpy(out, self.source),
+            .covered => @memset(out, .{ 9, 9, 9, 255 }),
+            .hidden => return error.WindowHidden,
+            .gone => return error.WindowGone,
+            .resized => return error.CaptureSize,
+            .broken => return error.CaptureFailed,
+        }
+    }
+
+    pub fn now(_: *const Desktop) u32 {
+        return 100;
+    }
+};
+
+test "an agent command for a frame that is not shown is refused, and works once it is shown" {
+    const io = testing.io;
+    var session = try formSession();
+    var bridge: gate.driver.Bridge = .{ .session = &session, .nonce = nonce };
+    const shown = try testing.allocator.create(gate.Presentation);
+    defer testing.allocator.destroy(shown);
+    shown.* = .{};
+    @memset(&shown.pixels, .{ 1, 2, 3, 255 });
+    shown.gate.publish(stamp(1));
+    var desktop: Desktop = .{ .source = &shown.pixels };
+    // The host has not painted the frame yet.
+    try testing.expect(!(try shown.look(io, &desktop)).matched);
+    shown.gate.paint();
+    // Hidden before its first confirmation: it keeps waiting.
+    desktop.state = .hidden;
+    try testing.expectEqualDeep(gate.Presentation.Sight{ .matched = false }, shown.look(io, &desktop));
+    try testing.expect(shown.waiting(io));
+    desktop.state = .shown;
+    try testing.expectEqualDeep(gate.Presentation.Sight{ .matched = true, .confirmed = stamp(1) }, shown.look(io, &desktop));
+    try testing.expectEqualDeep(gate.Presentation.Sight{ .matched = true }, shown.look(io, &desktop));
+
+    const field = (try bridge.observe()).field.?;
+    var buffer: [512]u8 = undefined;
+    const line = try std.fmt.bufPrint(&buffer, "{{\"command\":\"focus\",\"revision\":1,\"nonce\":\"{s}\",\"stable_id\":\"{s}\"}}", .{
+        std.fmt.bytesToHex(nonce, .lower), std.fmt.bytesToHex(field.stable_id, .lower),
+    });
+    const before = shown.gate;
+    for ([_]@TypeOf(desktop.state){ .hidden, .covered }) |state| {
+        desktop.state = state;
+        const seen = shown.look(io, &desktop);
+        try testing.expectEqualDeep(gate.Presentation.Sight{ .matched = false }, seen);
+        const outcome = gate.agentLine(testing.allocator, &bridge, (try seen).matched, line);
+        try testing.expectError(error.FrameNotVisible, outcome);
+        try testing.expectEqualDeep(before, shown.gate);
+        try testing.expectEqual(@as(u64, 1), session.observe().revision);
+        try testing.expect(!session.observe().focused);
+    }
+    try testing.expect(gate.refused(error.FrameNotVisible));
+    desktop.state = .shown;
+    try gate.agentLine(testing.allocator, &bridge, (try shown.look(io, &desktop)).matched, line);
+    try testing.expectEqual(@as(u64, 2), session.observe().revision);
+    try testing.expect(session.observe().focused);
+}
+
+test "a desktop that cannot be read ends the pilot" {
+    const shown = try testing.allocator.create(gate.Presentation);
+    defer testing.allocator.destroy(shown);
+    shown.* = .{};
+    shown.gate.publish(stamp(1));
+    shown.gate.paint();
+    var desktop: Desktop = .{ .source = &shown.pixels };
+    for ([_]@TypeOf(desktop.state){ .gone, .resized, .broken }, [_]anyerror{ error.WindowGone, error.CaptureSize, error.CaptureFailed }) |state, failure| {
+        desktop.state = state;
+        try testing.expectError(failure, shown.look(testing.io, &desktop));
+        try testing.expect(!gate.refused(failure));
+    }
+    try testing.expect(gate.refused(error.NoConfirmedFrame) and gate.refused(error.StaleReference));
+}
+
 test "loopback server returns the pinned files and records exact requests" {
     const server = try testing.allocator.create(loopback.Server);
     defer testing.allocator.destroy(server);

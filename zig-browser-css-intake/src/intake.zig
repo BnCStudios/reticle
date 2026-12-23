@@ -2190,7 +2190,9 @@ const AtomicInlineStage = struct {
                 if (!isAny(attr.name, &.{ "id", "class", "style" })) return false;
             }
             var g: GeneratedBoxes = .{};
-            const computed = try compute(sheet, doc, indexes, i, parent_computed, css_storage, scratch, implied, &g, null);
+            var computed = try compute(sheet, doc, indexes, i, parent_computed, css_storage, scratch, implied, &g, null);
+            // The cascade leaves an inherited white-space unset.
+            computed.style.white_space = computed.style.white_space orelse p.white_space;
             const style = computed.style;
             const h = fixedHeight(style.height) orelse return false;
             const intrinsic = style.width == null and provider.ordinary_stock_default_serif;
@@ -2349,8 +2351,9 @@ fn positionOrdinaryDefaultWord(provider: TextMetricsProvider, cs: cascade.Comput
     }, out) orelse error.UnsupportedOrdinaryDefaultShaping;
 }
 
-/// Called only for the ordinary stock provider on real immutable HTML
-/// owners. It must not turn on other font, pseudo, language or site paths.
+/// Called only for the ordinary stock provider and for one measured flex word,
+/// on real immutable HTML owners. It must not turn on other font, pseudo,
+/// language or site paths.
 fn ordinaryStockDefaultLatin(doc: dom.Document, indexes: []const NodeInfo, source: usize) bool {
     if (source >= doc.nodes.len) return false;
     var cursor: ?usize = source;
@@ -18611,7 +18614,8 @@ noinline fn finishRenderOwners(ctx: *const RenderOwnerContext, frontier: *Render
                 if (source_index >= doc.nodes.len or source_index + 1 >= doc.nodes.len or
                     !isAny(doc.nodes[source_index].value, &.{ "div", "span" }) or
                     doc.nodes[source_index].parent != @as(u16, @intCast(host.id - 1)) or
-                    (!provider.ordinary_stock_default_serif and !states[source_index].english_default_latin) or
+                    (!provider.ordinary_stock_default_serif and !states[source_index].english_default_latin and
+                        !ordinaryStockDefaultLatin(doc, indexes, source_index)) or
                     doc.nodes[source_index + 1].kind != .text or
                     doc.nodes[source_index + 1].parent != @as(u16, @intCast(source_index)) or
                     (source_index + 2 < doc.nodes.len and doc.nodes[source_index + 2].parent == @as(u16, @intCast(source_index))) or
@@ -29271,10 +29275,21 @@ test "grid shorthand deferred query does not supply grid layout or unknown gramm
     try buildWithPreferences(a, html, test_options, prefs, null, &receipt, &frame);
     try std.testing.expectEqual(cascade.Color{ .r = 0, .g = 128, .b = 0 }, frame.boxes[0].color.?);
     const committed = frame.result;
-    const active = "<!doctype html><style>" ++ query ++ "{p{grid:1fr / 1fr}}</style><p>Not painted</p>";
+    // The query is true, but these live declarations still have no used value.
+    inline for (.{ "grid:var(--tw)", "grid:auto-flow / auto-flow" }) |decl| {
+        const active = "<!doctype html><style>" ++ query ++ "{p{" ++ decl ++ "}}</style><p>Not painted</p>";
+        receipt = .{};
+        try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, active, test_options, prefs, null, &receipt, &frame));
+        try std.testing.expectEqualDeep(committed, frame.result);
+    }
+    // Explicit tracks are supported, and do nothing on a box that is not a grid
+    // container (CSS Grid 1, section 7.1).
+    const block = frame.boxes[0].geometry;
+    const tracks = "<!doctype html><style>p{color:red}" ++ query ++ "{p{color:green;grid:1fr / 1fr}}</style><p>Candidate</p>";
     receipt = .{};
-    try std.testing.expectError(error.UncertifiedStylesheet, buildWithPreferences(a, active, test_options, prefs, null, &receipt, &frame));
+    try buildWithPreferences(a, tracks, test_options, prefs, null, &receipt, &frame);
     try std.testing.expectEqualDeep(committed, frame.result);
+    try std.testing.expectEqualDeep(block, frame.boxes[0].geometry);
 }
 
 test "certified fresh focus is positive-subject only and possible autofocus retains frame" {
@@ -30000,7 +30015,7 @@ fn inlineChildBaselineShape(raw: *const anyopaque, req: FontRequest, out: []Posi
         g.* = .{ .layout_advance_64 = advance, .draw_pen_65536 = pen * 1024 };
         pen += advance;
     }
-    if (req.measure_positioned_inline_ink) face.positioned_inline_ink = .{ .above = 576, .below = 128, .right = pen / 1024 };
+    if (req.measure_positioned_inline_ink) face.positioned_inline_ink = .{ .above = 576, .below = 128, .right = pen };
     return face;
 }
 const atomic_inline_test_provider: TextMetricsProvider = .{ .ctx = &test_face_context, .resolve = inlineChildBaselineFace, .position_local_ascii = inlineChildBaselineShape };
@@ -30108,7 +30123,9 @@ test "ordinary measured words survive flex growth, a fractional origin, and nati
     absent.text_metrics = null;
     receipt = .{};
     const retained = frame.result;
-    try std.testing.expectError(error.UnsupportedFlexItemMetrics, buildWithPreferences(a, source, body_fixture_options, absent, null, &receipt, &frame));
+    // Without a provider, any size but the initial one is refused while text is
+    // collected, before flex items are measured.
+    try std.testing.expectError(error.UnsupportedFontMetrics, buildWithPreferences(a, source, body_fixture_options, absent, null, &receipt, &frame));
     try std.testing.expectEqualDeep(retained, frame.result);
 }
 

@@ -29,6 +29,7 @@ pub fn build(b: *std.Build) void {
     core.addImport("events", events);
     core.addAnonymousImport("parity_fixture", .{ .root_source_file = b.path("fixtures/parity.html") });
     const self_hosted = b.option(bool, "self-hosted-native", "Use Zig's self-hosted backend for native CLI and test builds") orelse false;
+    if (self_hosted) refuseSelfHosted(b, "self-hosted-native");
     const backend: ?bool = if (self_hosted) false else null;
     const cli = b.addExecutable(.{
         .name = "zig-js-page",
@@ -65,4 +66,12 @@ pub fn build(b: *std.Build) void {
     tests.dependOn(&cli_tests.step);
     tests.dependOn(&native.step);
     tests.dependOn(&replay_tests.step);
+}
+
+/// Zig 0.17.1's self-hosted backend never finishes on aarch64-macos, and its
+/// memory grows until the machine fails.
+fn refuseSelfHosted(b: *std.Build, option: []const u8) void {
+    const host = b.graph.host.result;
+    if (host.cpu.arch == .aarch64 and host.os.tag == .macos)
+        std.process.fatal("-D{s} is refused on aarch64-macos: Zig 0.17.1's self-hosted backend never finishes there", .{option});
 }

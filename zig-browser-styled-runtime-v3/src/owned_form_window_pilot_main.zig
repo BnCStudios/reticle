@@ -50,20 +50,25 @@ const Shared = struct {
     bridge: *driver.Bridge,
     hwnd: win32.HWND = undefined,
     queue: std.Io.Queue(Item),
-    lock: std.Io.Mutex = .init,
-    // Guarded by lock: the UI thread paints and stamps, the actor publishes.
-    gate: gate.Gate = .{},
-    pixels: [gate.pixel_count]gate.Pixel = undefined,
-    captured: [gate.pixel_count]gate.Pixel = undefined,
+    shown: gate.Presentation = .{},
+    // Guarded by the presentation's lock.
     fault: ?anyerror = null,
     // UI thread only.
     key: gate.KeyPress = .{},
     failure: ?anyerror = null,
+
+    pub fn capture(s: *Shared, out: []gate.Pixel) !void {
+        return win32.captureClient(s.hwnd, gate.width, gate.height, out);
+    }
+
+    pub fn now(_: *Shared) u32 {
+        return win32.GetTickCount();
+    }
 };
 
 fn onFrame(s: *Shared, id: u32, out: [*]gate.Pixel, width: u32, height: u32, scale: f32, _: c_int, _: c_int) callconv(.c) void {
-    s.lock.lockUncancelable(s.io);
-    defer s.lock.unlock(s.io);
+    s.shown.lock.lockUncancelable(s.io);
+    defer s.shown.lock.unlock(s.io);
     if (id != surface) return;
     gate.admitScale(win32.GetDpiForWindow(s.hwnd), scale) catch |err| {
         s.fault = err;
@@ -73,12 +78,12 @@ fn onFrame(s: *Shared, id: u32, out: [*]gate.Pixel, width: u32, height: u32, sca
         s.fault = error.UnsupportedWindowSurface;
         return;
     }
-    if (s.gate.newest == null) return;
-    gate.copyFrame(out[0..gate.pixel_count], &s.pixels) catch |err| {
+    if (s.shown.gate.newest == null) return;
+    gate.copyFrame(out[0..gate.pixel_count], &s.shown.pixels) catch |err| {
         s.fault = err;
         return;
     };
-    s.gate.paint();
+    s.shown.gate.paint();
 }
 
 fn onInput(s: *Shared, id: u32, kind: u8, detail: u8, x: f32, y: f32, _: f32, _: f32, key: u32, text: ?[*]const u8, text_len: u8) callconv(.c) void {
@@ -95,19 +100,19 @@ fn onInput(s: *Shared, id: u32, kind: u8, detail: u8, x: f32, y: f32, _: f32, _:
         .key = key,
         .text = if (text) |bytes| bytes[0..text_len] else "",
     }) orelse return;
-    s.lock.lockUncancelable(s.io);
+    s.shown.lock.lockUncancelable(s.io);
     const item: Item = .{ .window = .{
-        .confirmed = s.gate.inputStamp(origin.made_ms),
+        .confirmed = s.shown.gate.inputStamp(origin.made_ms),
         .event = event,
         .injected = origin.injected,
     } };
-    s.lock.unlock(s.io);
+    s.shown.lock.unlock(s.io);
     // Never block the message loop: a full queue ends the pilot instead.
     const kept = s.queue.putUncancelable(s.io, &.{item}, 0) catch return;
     if (kept == 1) return;
-    s.lock.lockUncancelable(s.io);
+    s.shown.lock.lockUncancelable(s.io);
     s.fault = error.WindowInputOverflow;
-    s.lock.unlock(s.io);
+    s.shown.lock.unlock(s.io);
 }
 
 fn readAgent(s: *Shared) void {
@@ -128,50 +133,23 @@ const Actor = struct {
     s: *Shared,
     gpa: std.mem.Allocator,
     out: *std.Io.Writer,
-    attempts: u32 = 0,
 
     fn publish(self: *Actor) !void {
-        const frame = try self.s.bridge.nativeFrame();
-        const pixels = std.mem.bytesAsSlice(gate.Pixel, frame.bgra);
-        if (pixels.len != gate.pixel_count) return error.UnsupportedWindowSurface;
-        self.s.lock.lockUncancelable(self.s.io);
-        defer self.s.lock.unlock(self.s.io);
-        for (&self.s.pixels, pixels) |*to, from| to.* = from;
-        self.s.gate.publish(frame.stamp);
-        self.attempts = 0;
+        try self.s.shown.publish(self.s.io, try self.s.bridge.nativeFrame());
     }
 
-    fn waiting(self: *Actor) bool {
-        self.s.lock.lockUncancelable(self.s.io);
-        defer self.s.lock.unlock(self.s.io);
-        return self.s.gate.waiting();
-    }
-
-    /// Reads the desktop now and reports whether it shows the newest frame.
-    /// Only this thread replaces that frame, so the source bytes cannot change
-    /// between the desktop read and the comparison.
     fn visible(self: *Actor) !bool {
-        self.s.lock.lockUncancelable(self.s.io);
-        const painted = self.s.gate.painted != null;
-        self.s.lock.unlock(self.s.io);
-        if (!painted) return false;
-        const first = self.waiting();
-        try win32.captureClient(self.s.hwnd, gate.width, gate.height, &self.s.captured);
-        const now_ms = win32.GetTickCount();
-        self.attempts += 1;
-        self.s.lock.lockUncancelable(self.s.io);
-        const matched = self.s.gate.confirm(&self.s.pixels, &self.s.captured, now_ms);
-        const confirmed = self.s.gate.confirmed;
-        self.s.lock.unlock(self.s.io);
-        if (!matched or !first) return matched;
-        const digest = hash(&self.s.captured);
-        try pilot.write(self.out, .{
-            .kind = "confirmed",
-            .revision = confirmed.?.version.revision,
-            .capture_sha256 = digest[0..],
-            .capture_attempts = self.attempts,
-        });
-        return true;
+        const seen = try self.s.shown.look(self.s.io, self.s);
+        if (seen.confirmed) |stamp| {
+            const digest = hash(&self.s.shown.captured);
+            try pilot.write(self.out, .{
+                .kind = "confirmed",
+                .revision = stamp.version.revision,
+                .capture_sha256 = digest[0..],
+                .capture_attempts = self.s.shown.attempts,
+            });
+        }
+        return seen.matched;
     }
 
     fn apply(self: *Actor, item: Item) !bool {
@@ -181,8 +159,7 @@ const Actor = struct {
         var operation: []const u8 = "agent";
         const outcome: anyerror!void = switch (item) {
             .closed => |failure| return failure orelse false,
-            // Checked just before applying; a cover that arrives in between is missed.
-            .agent => |line| if (try self.visible()) pilot.semanticLine(self.gpa, bridge, line.bytes[0..line.len]) else error.FrameNotVisible,
+            .agent => |line| gate.agentLine(self.gpa, bridge, try self.visible(), line.bytes[0..line.len]),
             .window => |input| blk: {
                 origin = if (input.injected) "os-injected-input" else "untagged-window-input";
                 operation = @tagName(input.event);
@@ -191,10 +168,7 @@ const Actor = struct {
             },
         };
         const refusal: ?anyerror = if (outcome) |_| null else |err| err;
-        if (refusal) |err| switch (err) {
-            error.NoConfirmedFrame, error.FrameNotVisible => {},
-            else => if (!pilot.recoverable(err)) return err,
-        };
+        if (refusal) |err| if (!gate.refused(err)) return err;
         const after = try bridge.stamp();
         if (!after.version.same(before.version)) try self.publish();
         try pilot.record(self.out, bridge, origin, operation, refusal);
@@ -205,15 +179,15 @@ const Actor = struct {
         try self.publish();
         try pilot.record(self.out, self.s.bridge, "semantic-api", "initial", null);
         while (true) {
-            self.s.lock.lockUncancelable(self.s.io);
+            self.s.shown.lock.lockUncancelable(self.s.io);
             const fault = self.s.fault;
-            self.s.lock.unlock(self.s.io);
+            self.s.shown.lock.unlock(self.s.io);
             if (fault) |err| return err;
             var item: [1]Item = undefined;
             if (try self.s.queue.getUncancelable(self.s.io, &item, 0) == 1) {
                 if (!try self.apply(item[0])) return;
             } else try std.Io.sleep(self.s.io, .fromMilliseconds(2), .awake);
-            if (self.waiting()) _ = try self.visible();
+            if (self.s.shown.waiting(self.s.io)) _ = try self.visible();
         }
     }
 };
@@ -271,9 +245,9 @@ pub fn main(init: std.process.Init) !void {
     const actor_thread = try std.Thread.spawn(.{}, actorThread, .{&actor});
     const host_status = burin_win32_run(&config, &.{ .on_frame = onFrame, .on_input = onInput });
     // Closing the window by hand ends the actor too.
-    shared.lock.lockUncancelable(init.io);
+    shared.shown.lock.lockUncancelable(init.io);
     if (shared.fault == null) shared.fault = error.WindowClosed;
-    shared.lock.unlock(init.io);
+    shared.shown.lock.unlock(init.io);
     actor_thread.join();
     if (shared.failure == null and host_status != 0) shared.failure = error.WindowHostFailed;
     if (shared.failure) |err| try pilot.write(&output.interface, .{ .kind = "failed", .@"error" = @errorName(err) });

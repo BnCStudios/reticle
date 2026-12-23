@@ -27,6 +27,7 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const module = core(b, target, optimize);
     const self_hosted = b.option(bool, "self-hosted-native", "Use Zig's self-hosted backend for native CLI and test builds") orelse false;
+    if (self_hosted) refuseSelfHosted(b, "self-hosted-native");
     const backend: ?bool = if (self_hosted) false else null;
     const cli_root = b.createModule(.{
         .root_source_file = b.path("src/cli.zig"),
@@ -231,10 +232,16 @@ fn addTrustedScrollbarGate(b: *std.Build) void {
     const probe = b.addExecutable(.{
         .name = "trusted-scrollbar-none-fixture",
         .root_module = root,
-        .use_llvm = false,
-        .use_lld = false,
     });
     const run = b.addRunArtifact(probe);
     b.step("test-independent-scrollbar-none", "Verify closed scrollbar-width:none, exact Noto text, and preserved hit ownership")
         .dependOn(&run.step);
+}
+
+/// Zig 0.17.1's self-hosted backend never finishes on aarch64-macos, and its
+/// memory grows until the machine fails.
+fn refuseSelfHosted(b: *std.Build, option: []const u8) void {
+    const host = b.graph.host.result;
+    if (host.cpu.arch == .aarch64 and host.os.tag == .macos)
+        std.process.fatal("-D{s} is refused on aarch64-macos: Zig 0.17.1's self-hosted backend never finishes there", .{option});
 }

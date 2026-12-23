@@ -57,7 +57,9 @@ pub extern "user32" fn SetForegroundWindow(HWND) callconv(.winapi) c_int;
 pub extern "user32" fn GetDpiForWindow(HWND) callconv(.winapi) u32;
 pub extern "user32" fn GetSystemMetrics(c_int) callconv(.winapi) c_int;
 extern "user32" fn SetProcessDpiAwarenessContext(isize) callconv(.winapi) c_int;
+extern "user32" fn IsWindow(HWND) callconv(.winapi) c_int;
 extern "user32" fn IsWindowVisible(HWND) callconv(.winapi) c_int;
+extern "user32" fn IsIconic(HWND) callconv(.winapi) c_int;
 extern "user32" fn GetClientRect(HWND, *Rect) callconv(.winapi) c_int;
 extern "user32" fn ClientToScreen(HWND, *Point) callconv(.winapi) c_int;
 extern "user32" fn WindowFromPoint(Point) callconv(.winapi) ?HWND;
@@ -88,15 +90,22 @@ pub fn clientOrigin(window: HWND) !Point {
     return at;
 }
 
+/// A window that still exists but is hidden or minimized.
+fn hidden(window: HWND) bool {
+    return IsWindow(window) != 0 and (IsWindowVisible(window) == 0 or IsIconic(window) != 0);
+}
+
 /// Reads the desktop area under the window's client rectangle. Whatever covers
 /// the window is what this returns. Desktop pixels carry no alpha, so it is
-/// reported opaque.
+/// reported opaque. `WindowHidden` means that the window shows nothing now but
+/// may again; every other error is a failed read.
 pub fn captureClient(window: HWND, width: u32, height: u32, out: []Pixel) !void {
     if (out.len != @as(usize, width) * height) return error.CaptureSize;
-    if (IsWindowVisible(window) == 0) return error.WindowGone;
+    if (hidden(window)) return error.WindowHidden;
     var client: Rect = undefined;
     if (GetClientRect(window, &client) == 0) return error.WindowGone;
-    if (client.right != width or client.bottom != height) return error.CaptureSize;
+    // It may have been minimized since the first check.
+    if (client.right != width or client.bottom != height) return if (hidden(window)) error.WindowHidden else error.CaptureSize;
     const at = try clientOrigin(window);
     return captureScreen(at, width, height, out);
 }

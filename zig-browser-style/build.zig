@@ -4,6 +4,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const self_hosted_tests = b.option(bool, "self-hosted-tests", "Use Zig's self-hosted backend for native package tests") orelse false;
+    if (self_hosted_tests) refuseSelfHosted(b, "self-hosted-tests");
     const test_backend: ?bool = if (self_hosted_tests) false else null;
 
     const source = b.path("src/cascade.zig");
@@ -154,4 +155,12 @@ pub fn build(b: *std.Build) void {
     audit.dependOn(tests);
     audit.dependOn(boundaries);
     audit.dependOn(@import("tools/native_test_graph.zig").add(b));
+}
+
+/// Zig 0.17.1's self-hosted backend never finishes on aarch64-macos, and its
+/// memory grows until the machine fails.
+fn refuseSelfHosted(b: *std.Build, option: []const u8) void {
+    const host = b.graph.host.result;
+    if (host.cpu.arch == .aarch64 and host.os.tag == .macos)
+        std.process.fatal("-D{s} is refused on aarch64-macos: Zig 0.17.1's self-hosted backend never finishes there", .{option});
 }

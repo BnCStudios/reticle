@@ -47,7 +47,7 @@ pub const native = [_]Gate{
     .{ .package = "zig-browser-style", .target = "audit", .also = &.{"test"}, .lane = "style" },
     .{ .package = "zig-browser-layout", .target = "audit", .also = &.{"test"}, .lane = "layout", .sources = "." },
     .{ .package = "zig-browser-css-intake", .target = "audit", .also = &.{"test"}, .lane = "css-intake" },
-    .{ .package = "zig-browser-styled-runtime-v3", .target = "audit", .also = &.{"test"}, .lane = "styled-runtime", .vendored = true },
+    .{ .package = "zig-browser-styled-runtime-v3", .target = "audit", .also = &.{ "test", "freestanding" }, .lane = "styled-runtime", .vendored = true },
     .{ .package = "zig-headless", .target = "audit", .also = &.{"test"}, .lane = "headless", .vendored = true },
     .{ .package = "zig-browser-html-oracle-v6", .target = "audit", .also = &.{"test"}, .lane = "html" },
     .{ .package = "zig-browser-js-core-v4", .target = "audit", .also = &.{"test"}, .lane = "js-core" },

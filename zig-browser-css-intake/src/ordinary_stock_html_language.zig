@@ -1,5 +1,5 @@
 //! Source-only language witness for the exact ordinary stock default font
-//! profile. A missing HTML language is not an authored non-English choice.
+//! profile and for one measured flex word. A missing HTML language is not an authored non-English choice.
 //! This does not change State.english_default_latin or authorize any other
 //! shaper. Keep the first explicit nearest lang, and reject XML provenance
 //! anywhere on the admitted ordinary HTML ancestry.
