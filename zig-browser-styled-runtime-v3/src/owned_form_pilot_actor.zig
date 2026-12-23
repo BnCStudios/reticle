@@ -171,7 +171,7 @@ pub fn recoverable(e: anyerror) bool {
         error.StaleReference, error.StaleRevision, error.UnknownControl, error.WrongControlRole,
         error.InvalidOwnedFormCommand, error.InvalidOwnedFormWireDigest, error.UnknownField, error.DuplicateField,
         error.SyntaxError, error.UnexpectedToken, error.InvalidInput, error.UnownedWindowText,
-        error.UnsupportedWindowText, error.NoOwnedFormBackEntry, error.NoOwnedFormForwardEntry => true,
+        error.UnsupportedWindowText, error.UnsupportedWindowKey, error.NoOwnedFormBackEntry, error.NoOwnedFormForwardEntry => true,
         else => false,
     };
 }

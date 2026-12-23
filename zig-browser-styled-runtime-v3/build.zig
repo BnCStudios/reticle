@@ -120,6 +120,75 @@ pub fn build(b: *std.Build) void {
     const headless_pilot_step = b.step("install-search-agent-pilot", "Build only the exact owned search semantic pilot");
     headless_pilot_step.dependOn(&b.addInstallArtifact(headless_pilot_bin, .{}).step);
 
+    // The window pilot is opt-in and Windows-only. It is never installed by
+    // the default build.
+    const window_step = b.step("install-search-window-pilot", "Build the Windows desktop pilot, its input process and its proof");
+    const window_win32 = b.createModule(.{
+        .root_source_file = b.path("src/owned_form_win32.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const window_fixture = [_][]const u8{ "named.html", "results.html", "theme.css" };
+    if (target.result.os.tag == .windows) {
+        const window_main = b.createModule(.{
+            .root_source_file = b.path("src/owned_form_window_pilot_main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        });
+        window_main.addImport("transport", transport);
+        window_main.addImport("layout", intake.import_table.get("layout").?);
+        window_main.addImport("painter", painter);
+        window_main.addIncludePath(burin.path("include"));
+        window_main.addIncludePath(burin.path("hosts/windows"));
+        window_main.addCSourceFiles(.{
+            .root = burin.path("hosts/windows"),
+            .files = &.{ "burin_win32_host.c", "burin_win32_tray.c", "burin_win32_uia.c" },
+            .flags = &.{ "-std=c11", "-DBURIN_WIN32_SEPARATE_TUS", "-DBURIN_WIN32_USE_ZIG_C_API" },
+        });
+        window_main.linkLibrary(burin.artifact("burin"));
+        const window_input = b.createModule(.{ .root_source_file = b.path("tests/owned_form_window/input.zig"), .target = target, .optimize = optimize });
+        const window_proof = b.createModule(.{ .root_source_file = b.path("tests/owned_form_window/proof.zig"), .target = target, .optimize = optimize });
+        for (window_fixture) |name| window_proof.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("../zig-browser-compliance-v5/headless-owned-search/fixture/{s}", .{name})) });
+        inline for (.{ "user32", "gdi32", "dwmapi" }) |library| window_win32.linkSystemLibrary(library, .{});
+        inline for (.{
+            .{ "zig-owned-search-window-pilot", window_main },
+            .{ "zig-owned-search-window-input", window_input },
+            .{ "zig-owned-search-window-proof", window_proof },
+        }) |program| {
+            program[1].addImport("win32", window_win32);
+            const compiled = b.addExecutable(.{ .name = program[0], .root_module = program[1] });
+            window_step.dependOn(&b.addInstallArtifact(compiled, .{}).step);
+        }
+    } else window_step.dependOn(&b.addFail("install-search-window-pilot needs a Windows target").step);
+
+    const window_checks_step = b.step("test-owned-form-window", "Check frame confirmation, input stamping, stale refusals and the loopback fixture server");
+    const window_gate = b.createModule(.{
+        .root_source_file = b.path("src/owned_form_window_gate.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    window_gate.addImport("transport", transport);
+    window_gate.addImport("layout", intake.import_table.get("layout").?);
+    window_gate.addImport("painter", painter);
+    const window_checks = b.createModule(.{
+        .root_source_file = b.path("tests/owned_form_window/checks.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    window_checks.addImport("pilot_gate", window_gate);
+    window_checks.addImport("transport", transport);
+    window_checks.addImport("painter", painter);
+    for (window_fixture) |name| window_checks.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("../zig-browser-compliance-v5/headless-owned-search/fixture/{s}", .{name})) });
+    window_checks_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "window-checks", .root_module = window_checks })).step);
+    window_checks_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "host-intent", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/owned_form_host_intent.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) })).step);
+    if (target.result.os.tag == .windows)
+        window_checks_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "win32", .root_module = window_win32 })).step);
+
     // The separate wire probe only consumes an exact, caller-armed GET
     // lease; it does not provide a browser form or an automation command.
     const form_result_probe = b.createModule(.{

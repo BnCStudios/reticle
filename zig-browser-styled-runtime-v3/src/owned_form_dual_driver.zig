@@ -11,6 +11,7 @@ pub const Event = union(enum) {
     cancel_pointer,
     text: route.Text,
     backspace,
+    focus_next,
     enter,
     back,
     forward,
@@ -28,7 +29,9 @@ pub const FrameStamp = struct {
 };
 
 pub const WindowEvent = struct {
-    shown: FrameStamp,
+    /// The last frame confirmed on the desktop when the input was made. It may
+    /// have been covered since.
+    confirmed: FrameStamp,
     kind: Event,
 };
 
@@ -155,13 +158,14 @@ pub const Bridge = struct {
     }
 
     /// Conservative one-form bootstrap keyboard route: physical printable
-    /// ASCII text plus Backspace, Enter, Alt+Left and Alt+Right. No clipboard,
-    /// inferred modifiers, synthesized DOM events or implied IME/Unicode
-    /// grapheme support. Headless fill retains existing UTF-8 semantics.
+    /// ASCII text plus Tab into the unfocused field, Backspace, Enter, Alt+Left
+    /// and Alt+Right. No clipboard, inferred modifiers, synthesized DOM events
+    /// or implied IME/Unicode grapheme support. Headless fill retains existing
+    /// UTF-8 semantics.
     pub fn window(self: *Bridge, input: WindowEvent) !void {
-        if (input.shown.surface != self.surface) return error.UnsupportedWindowSurface;
+        if (input.confirmed.surface != self.surface) return error.UnsupportedWindowSurface;
         const now = try self.snapshot();
-        if (!input.shown.matches(now)) {
+        if (!input.confirmed.matches(now)) {
             self.pointer.armed = null;
             return error.StaleReference;
         }
@@ -193,6 +197,11 @@ pub const Bridge = struct {
                 remaining.len -= 1;
                 remaining.bytes[remaining.len] = 0;
                 break :blk .{ .replace = .{ .target = try now.reference(.field), .text = remaining } };
+            },
+            .focus_next => blk: {
+                const f = now.form orelse return error.UnknownControl;
+                if (f.focused) return error.UnsupportedWindowKey;
+                break :blk .{ .focus = try now.reference(.field) };
             },
             .enter => blk: {
                 const f = now.form orelse return error.UnknownControl;
