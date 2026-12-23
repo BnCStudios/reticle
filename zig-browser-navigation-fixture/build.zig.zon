@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .sluice = .{
-            .url = "git+https://github.com/William-BnCRocks/sluice#9486c19470e32bfa908fa3cef8dd0d85defb6fd9",
-            .hash = "sluice-0.3.0-ZuzMs51sLQAknYNyPCDjT5h8-wASocBR2aWwlb-6GkKd",
+            .url = "git+https://github.com/William-BnCRocks/sluice#d746427d9bccc564fc7fe01ad46d19796f98b585",
+            .hash = "sluice-0.3.0-ZuzMs_0PTgAlnztbge2EUJ2Lo-UbPg1bcirpeNQwEn-o",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "pages", "tests", "manifest.json", "README.md" },

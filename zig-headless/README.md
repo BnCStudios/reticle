@@ -11,3 +11,6 @@ zig-out/bin/zig-headless preview-svg fixtures/hello.html > hello.svg
 `inspect` emits versioned, ordered JSON nodes with zero-based parent IDs. `inspect-http` uses Sluice to read a local saved response, not to connect to a server. `preview-svg` uses Burin's deterministic SVG exporter with a deliberately limited ASCII text layout. DOM tests use Sinebar for repeatability and allocation failures. The engine never follows links or fetches assets. Give the CLI only trusted local paths, not paths from untrusted agents or shared writable directories. It rejects nonregular inputs but cannot prevent a concurrent path replacement between the portable stat and open.
 
 UTF-8 input is capped at 1 MiB, 16,384 nodes and 128 nesting levels. This is a strict subset; there is no WHATWG error recovery, character-reference decoding, style cascade, JavaScript, network navigation, images, or browser automation protocol. It is not a Chromium replacement or a benchmark result. Caisson is intentionally not in this offline path.
+
+Burin draws text with outlines from DejaVu Sans Bold. They are in the built program and in
+`fixtures/hello.expected.svg`, and every copy needs [their licence](LICENSE-dejavu.txt).

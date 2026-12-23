@@ -14,7 +14,7 @@ zig build -Doptimize=ReleaseSafe
 Keep this directory beside `zig-headless`, `zig-browser-live-form`, and
 `zig-browser-layout`; the build imports their actual source entry points. Burin
 is pinned by commit and package hash. When using a pre-existing verified cache,
-`zig fetch ../zig-headless/zig-pkg/burin-0.1.0-SQgOl5IXPwAJFl9gptP_DSIvB3D6qm1hUIs_OVZfPIu_`
+`zig fetch ../zig-headless/zig-pkg/burin-0.3.0-SQgOl7fWmgDruiaoZfF2Qaq70L7xggZpSu0uzyUITqPn`
 seeds the same pin.
 
 The proof draws ASCII text and basic button geometry in a fixed-width vertical
@@ -23,3 +23,6 @@ invoked only together with the committed form revision; the form engine checks
 that revision. SVG output is read-only. CSS, scripting, forms submitting to a
 server, external fonts, links as an action, and browser conformance are not
 claimed.
+
+Burin draws text with outlines from DejaVu Sans Bold. They are in the built program and in
+`examples/volunteer.svg`, and every copy needs [their licence](LICENSE-dejavu.txt).

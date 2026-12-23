@@ -5,13 +5,13 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .burin = .{
-            .url = "git+https://github.com/William-BnCRocks/burin#6c8844d65dfdb3e0119be2ae7bfc3179a106b49d",
-            .hash = "burin-0.1.0-SQgOl5IXPwAJFl9gptP_DSIvB3D6qm1hUIs_OVZfPIu_",
+            .url = "git+https://github.com/William-BnCRocks/burin#4377063023e2b6e8e2d09553398826d986ea480b",
+            .hash = "burin-0.3.0-SQgOl7fWmgDruiaoZfF2Qaq70L7xggZpSu0uzyUITqPn",
         },
         .sluice = .{
-            .url = "git+https://github.com/William-BnCRocks/sluice#9486c19470e32bfa908fa3cef8dd0d85defb6fd9",
-            .hash = "sluice-0.3.0-ZuzMs51sLQAknYNyPCDjT5h8-wASocBR2aWwlb-6GkKd",
+            .url = "git+https://github.com/William-BnCRocks/sluice#d746427d9bccc564fc7fe01ad46d19796f98b585",
+            .hash = "sluice-0.3.0-ZuzMs_0PTgAlnztbge2EUJ2Lo-UbPg1bcirpeNQwEn-o",
         },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "demo", "README.md" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "demo", "README.md", "LICENSE-dejavu.txt" },
 }

@@ -21,13 +21,13 @@ values; repeatability alone is not correctness.
 
 Keep this directory alongside `zig-browser-session-v3`, `zig-browser-live-form`
 and `zig-headless`. Build with Zig 0.17.1 and Python 3. The manifest pins public
-Sinebar commit `8a98a2c0a006d92377f7ccf24c7a23f77ca9e126` with a Zig content
+Sinebar commit `60767863c3236084074a10c3b4b1582dc86c0894` with a Zig content
 hash. Ordinary Zig package resolution checks the pin. If offline and the pinned
 Sinebar source is already available locally, verify and seed it with:
 
 ```sh
 cd zig-browser-sinebar-v3
-expected=sinebar-0.1.0-X9PGUZrGEQDkBXS7QZ6MDlowPxGN3JwNbic8vWJ8ed09
+expected=sinebar-0.1.1-X9PGUcigGQAL9FWyIBhHujWzwJxKlHR1G0S7wrx-EQWn
 actual=$(zig fetch --pkg-dir "$PWD/zig-pkg" /path/to/pinned/sinebar-source)
 test "$actual" = "$expected"
 ```

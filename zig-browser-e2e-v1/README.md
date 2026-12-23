@@ -3,8 +3,8 @@
 End-to-end consumer integration proof wiring the pinned Zig `0.17.1` BnC stack packages with zero stubs:
 
 1. **Sluice (`sluice` `0.3.0`, `core` profile):** Real HTTP/1.1 loopback fetch via `sluice_client.requestHttp1` with explicit SSRF loopback opt-in, bounded redirects (`max_redirects`), bounded response bytes (`max_body_bytes`), and read/write/total timeouts.
-2. **Burin (`burin` `0.1.0`):** Deterministic static-capacity display-list paint (`burin.instance.Instance`, packed self-describing `.glyph` codepoints) and SVG export (`burin.svg_export.writeSvg`).
-3. **Sinebar (`sinebar` `0.1.0`):** `SBTR` binary trace encoding (`encodeTraceInto`), header validation (`decodeHeader`), bounded fixed-buffer decoding (`decodeTraceWithBudget`), and cold-replay differential oracle verification across two independent runs.
+2. **Burin (`burin` `0.3.0`):** Deterministic static-capacity display-list paint (`burin.instance.Instance`, packed self-describing `.glyph` codepoints) and SVG export (`burin.svg_export.writeSvg`).
+3. **Sinebar (`sinebar` `0.1.1`):** `SBTR` binary trace encoding (`encodeTraceInto`), header validation (`decodeHeader`), bounded fixed-buffer decoding (`decodeTraceWithBudget`), and cold-replay differential oracle verification across two independent runs.
 
 ## Audit Commands
 

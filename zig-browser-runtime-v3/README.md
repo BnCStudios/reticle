@@ -32,3 +32,6 @@ The output action list is inspection only. There is no action dispatch, session
 history, real browser interoperability, CSS intake, or Chromium claim here.
 The supported visible subset follows the parent HTML projection and Burin flow
 layout. Keep the neighboring modules in the same relative layout when building.
+
+Burin draws text with outlines from DejaVu Sans Bold. They are in the built program and in
+the snapshots in `demo/`, and every copy needs [their licence](LICENSE-dejavu.txt).

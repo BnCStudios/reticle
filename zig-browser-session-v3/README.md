@@ -47,7 +47,7 @@ Each stdin command emits a JSON line tagged with `"mode":"live_loopback"`:
 
 ### Bounded navigation and origin/session guarantees
 
-- **Pinned Sluice transport**: Uses pinned `sluice` (`9486c19470e32bfa908fa3cef8dd0d85defb6fd9`) with `ssrf_policy = .{ .allow_loopback = true }`, `enforce_ssrf = true`, explicit read/write/idle/total timeouts, and a 16 KiB response body cap.
+- **Pinned Sluice transport**: Uses pinned `sluice` (`d746427d9bccc564fc7fe01ad46d19796f98b585`) with `ssrf_policy = .{ .allow_loopback = true }`, `enforce_ssrf = true`, explicit read/write/idle/total timeouts, and a 16 KiB response body cap.
 - **Controlled redirects**: Follows `301`, `302`, `303`, `307`, and `308` up to 4 hops (`TooManyRedirects` on the 5th), detects self-loops and multi-hop cycles (`RedirectLoop`), rejects missing/malformed `Location` headers, and confines redirects strictly to the same `http://127.0.0.1:<port>` origin (`CrossOriginRedirect`).
 - **Atomic rollback**: Non-200 HTTP responses, non-`text/html` content types, non-`identity` `Content-Encoding`, oversized bodies (`> 16 KiB`), malformed HTML, and stalled socket timeouts leave the active rendered frame, revision, forward history branch, and origin storage unchanged.
 - **Origin & session isolation**: Volatile per-origin storage is keyed by committed `origin_port` inside each session; separate sessions on the same `127.0.0.1:<port>` cannot see each other's storage, tabs, or action tokens.

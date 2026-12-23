@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .sinebar = .{
-            .url = "git+https://github.com/William-BnCRocks/sinebar#8a98a2c0a006d92377f7ccf24c7a23f77ca9e126",
-            .hash = "sinebar-0.1.0-X9PGUZrGEQDkBXS7QZ6MDlowPxGN3JwNbic8vWJ8ed09",
+            .url = "git+https://github.com/William-BnCRocks/sinebar#60767863c3236084074a10c3b4b1582dc86c0894",
+            .hash = "sinebar-0.1.1-X9PGUcigGQAL9FWyIBhHujWzwJxKlHR1G0S7wrx-EQWn",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "test_replay.py", "README.md" },

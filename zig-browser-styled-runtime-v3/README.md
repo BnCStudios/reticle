@@ -65,3 +65,6 @@ local fixtures, not a general web or untrusted-script browser.
 Static mode supports the documented selector/cascade subset, bounded nested
 media rules, backgrounds, solid borders, block geometry and viewport scroll.
 No general browser window, full CSS, or network beyond controlled loopback.
+
+Burin draws text with outlines from DejaVu Sans Bold. They are in the built program and in
+the SVG in `demo/`, and every copy needs [their licence](LICENSE-dejavu.txt).

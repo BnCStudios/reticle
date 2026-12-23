@@ -8,8 +8,8 @@
         // The same pin as zig-browser-styled-runtime-v3. Only the Windows
         // program needs it.
         .burin = .{
-            .url = "git+https://github.com/William-BnCRocks/burin#6c8844d65dfdb3e0119be2ae7bfc3179a106b49d",
-            .hash = "burin-0.1.0-SQgOl5IXPwAJFl9gptP_DSIvB3D6qm1hUIs_OVZfPIu_",
+            .url = "git+https://github.com/William-BnCRocks/burin#4377063023e2b6e8e2d09553398826d986ea480b",
+            .hash = "burin-0.3.0-SQgOl7fWmgDruiaoZfF2Qaq70L7xggZpSu0uzyUITqPn",
             .lazy = true,
         },
     },

@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .caisson = .{
-            .url = "git+https://github.com/William-BnCRocks/caisson#e7a8207df7b2c214aa335851c1c8eaef4c85fb97",
-            .hash = "caisson-0.5.0-8Vve7cERGAAYR9Sx8OHEIVVTExYEoV8RiwiIk5Ha-drE",
+            .url = "git+https://github.com/William-BnCRocks/caisson#dc2e52e4605a232751d6b2244b00cc652d2c9df3",
+            .hash = "caisson-0.5.0-8Vve7SjKGQAQQghl31UpYfGZwxYHwSnptOP8Ja5-iMzx",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "README.md", "capability.py", "test_capability.py", "run-tests.sh" },
