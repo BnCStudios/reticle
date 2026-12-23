@@ -1438,3 +1438,64 @@ test "hardening: checkAllAllocationFailures OOM coverage for flex freeze and gri
 
     try std.testing.checkAllAllocationFailures(std.testing.allocator, Run.run, .{});
 }
+
+test "absolutely positioned boxes extend the scroll container that holds their containing block" {
+    const Case = struct {
+        scroller: layout.LayoutStyle = .{},
+        middle: layout.LayoutStyle = .{},
+        leaf: layout.LayoutStyle,
+        /// Content size of the 100x80 scroller.
+        w: f32 = 100,
+        h: f32 = 80,
+    };
+    const abs = layout.LayoutStyle{
+        .position = .absolute,
+        .top = .{ .px = 300 },
+        .left = .{ .px = 150 },
+        .width = .{ .px = 20 },
+        .height = .{ .px = 50 },
+    };
+    const with = struct {
+        fn f(base: layout.LayoutStyle, comptime field: []const u8, value: anytype) layout.LayoutStyle {
+            var s = base;
+            @field(s, field) = value;
+            return s;
+        }
+    }.f;
+    const relative = layout.LayoutStyle{ .position = .relative };
+    const cases = [_]Case{
+        .{ .scroller = relative, .leaf = abs, .w = 170, .h = 350 },
+        .{ .middle = relative, .leaf = abs, .w = 170, .h = 350 },
+        // The containing block is outside the scroller.
+        .{ .leaf = abs },
+        // A clip between the box and its containing block does not apply to it.
+        .{ .scroller = relative, .middle = .{ .overflow_x = .hidden, .overflow_y = .hidden }, .leaf = abs, .w = 170, .h = 350 },
+        .{ .scroller = relative, .middle = .{ .position = .relative, .overflow_x = .hidden, .overflow_y = .hidden }, .leaf = abs },
+        // An empty box, one before the start edges, and one fixed to the viewport do not count.
+        .{ .scroller = relative, .leaf = with(abs, "width", layout.Length{ .px = 0 }) },
+        .{ .scroller = relative, .leaf = with(abs, "left", layout.Length{ .px = -50 }) },
+        .{ .scroller = relative, .leaf = with(abs, "position", .fixed) },
+    };
+    const fb = makeFallback();
+    for (cases, 0..) |case, i| {
+        errdefer std.debug.print("case {d}\n", .{i});
+        var tree = layout.LayoutTree.init(std.testing.allocator, 400, 300);
+        defer tree.deinit();
+        const doc = try tree.addNode(.document, .{});
+        var scroller_style = case.scroller;
+        scroller_style.width = .{ .px = 100 };
+        scroller_style.height = .{ .px = 80 };
+        scroller_style.overflow_x = .auto;
+        scroller_style.overflow_y = .auto;
+        const scroller = try tree.addNode(.element, scroller_style);
+        const middle = try tree.addNode(.element, case.middle);
+        const leaf = try tree.addNode(.element, case.leaf);
+        try tree.appendChild(doc, scroller);
+        try tree.appendChild(scroller, middle);
+        try tree.appendChild(middle, leaf);
+        try layout.layoutTree(&tree, fb.measurer());
+        const size = tree.nodes.items[scroller].geom.scroll_size;
+        try std.testing.expectApproxEqAbs(case.w, size.w, 0.01);
+        try std.testing.expectApproxEqAbs(case.h, size.h, 0.01);
+    }
+}

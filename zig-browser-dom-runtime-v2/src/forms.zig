@@ -42,9 +42,27 @@ pub fn setChecked(doc: *dom.Dom, id: dom.NodeId, checked: bool) void {
     doc.markDirty();
 }
 
+/// Sets the state as a script's `checked = ...` does: checking a radio button unchecks its group.
+pub fn assignChecked(doc: *dom.Dom, id: dom.NodeId, checked: bool) void {
+    if (checked and isInputOfType(doc, id, "radio")) _ = uncheckRadioGroup(doc, id);
+    setChecked(doc, id, checked);
+}
+
+fn isInputOfType(doc: *const dom.Dom, id: dom.NodeId, type_name: []const u8) bool {
+    const n = doc.get(id) orelse return false;
+    return n.kind == .element and std.mem.eql(u8, n.tag, "input") and
+        std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "text", type_name);
+}
+
+fn isCheckable(doc: *const dom.Dom, id: dom.NodeId) bool {
+    return isInputOfType(doc, id, "checkbox") or isInputOfType(doc, id, "radio");
+}
+
 pub fn getValue(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeId) ![]u8 {
     const n = doc.get(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
+    // Checkboxes and radio buttons have no value besides the attribute.
+    if (isCheckable(doc, id)) return allocator.dupe(u8, doc.getAttribute(id, "value") orelse "on");
 
     if (std.mem.eql(u8, n.tag, "select")) {
         const sel_idx = getSelectedIndex(doc, id) orelse return allocator.dupe(u8, "");
@@ -71,6 +89,7 @@ pub fn getValue(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeI
 pub fn setValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     const n = doc.getMut(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
+    if (isCheckable(doc, id)) return doc.setAttribute(id, "value", value);
     const dup = try doc.allocator.dupe(u8, value);
     if (n.form_state.value) |old| doc.allocator.free(old);
     n.form_state.value = dup;
@@ -375,8 +394,7 @@ fn collectFormFields(
                     const t = doc.getAttribute(cur, "type") orelse "text";
                     if (std.ascii.eqlIgnoreCase(t, "checkbox") or std.ascii.eqlIgnoreCase(t, "radio")) {
                         if (isChecked(doc, cur)) {
-                            const raw_val = doc.getAttribute(cur, "value") orelse "on";
-                            const val = try allocator.dupe(u8, raw_val);
+                            const val = try getValue(doc, allocator, cur);
                             errdefer allocator.free(val);
                             try appendOwnedField(allocator, fields, owned_vals, name, val);
                         }

@@ -99,7 +99,8 @@ const ButtonPress = struct {
 pub const InputState = struct {
     buttons: u16 = 0,
     presses: std.EnumArray(MouseButton, ButtonPress) = .initFill(.{}),
-    /// Set by a cancelled pointerdown until the last button is released.
+    /// Set by a cancelled pointerdown until the last button is released. It drops the mouse events
+    /// and, with mousedown, the focus change that is mousedown's default action.
     suppress_compat_mouse: bool = false,
     space_target: NodeId = none,
     suppress_char: bool = false,
@@ -409,7 +410,7 @@ fn findActivation(doc: *const Dom, target: NodeId) Activation {
             if (inputTypeIs(doc, cur, &.{ "checkbox", "radio" })) return .{ .kind = .toggle, .node = cur };
             return .{};
         }
-        if (isTag(doc, cur, "a") and doc.hasAttribute(cur, "href")) return .{ .kind = .link, .node = cur };
+        if (isLink(doc, cur)) return .{ .kind = .link, .node = cur };
         if (isTag(doc, cur, "label")) return .{ .kind = .label, .node = cur };
         cur = n.parent;
     }
@@ -423,8 +424,11 @@ fn activatesOnSpace(doc: *const Dom, id: NodeId) bool {
 
 fn activatesOnEnter(doc: *const Dom, id: NodeId) bool {
     return isTag(doc, id, "button") or
-        inputTypeIs(doc, id, &.{ "submit", "button", "reset", "image" }) or
-        (isTag(doc, id, "a") and doc.hasAttribute(id, "href"));
+        inputTypeIs(doc, id, &.{ "submit", "button", "reset", "image" });
+}
+
+fn isLink(doc: *const Dom, id: NodeId) bool {
+    return isTag(doc, id, "a") and doc.hasAttribute(id, "href");
 }
 
 fn hasDisabledControlAncestor(doc: *const Dom, id: NodeId) bool {
@@ -588,7 +592,8 @@ fn runMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin, o
             data.button = -1;
             data.buttons = state.buttons;
             _ = try firePointer(host, target, "pointermove", data, origin);
-            if (state.suppress_compat_mouse or hasDisabledControlAncestor(doc, target)) return;
+            if (state.suppress_compat_mouse) return;
+            // A disabled control gets mousemove, unlike mousedown, mouseup and click.
             data.button = 0;
             out.default_prevented = !try firePointer(host, target, "mousemove", data, origin);
         },
@@ -616,13 +621,15 @@ fn runMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin, o
             } else {
                 _ = try firePointer(host, target, "pointermove", data, origin);
             }
-            if (hasDisabledControlAncestor(doc, target)) return;
-            // Cancelling pointerdown suppresses the mouse events but not focus movement.
-            if (!state.suppress_compat_mouse and !try firePointer(host, target, "mousedown", data, origin)) {
+            if (state.suppress_compat_mouse) return;
+            // A disabled control gets no mousedown, but pressing it still takes focus elsewhere.
+            if (!hasDisabledControlAncestor(doc, target) and !try firePointer(host, target, "mousedown", data, origin)) {
                 out.default_prevented = true;
                 return;
             }
-            _ = try moveFocus(host, nearestFocusable(doc, target));
+            const focusable = nearestFocusable(doc, target);
+            _ = try moveFocus(host, focusable);
+            if (focusable == null) doc.focus_start = target;
         },
         .released => {
             state.buttons = in.buttons orelse (state.buttons & ~in.button.mask());
@@ -792,6 +799,11 @@ fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: 
                 }
                 return;
             }
+            if (isEnter(in) and isLink(doc, out.target) and doc.activeElement() == out.target) {
+                // Unlike a button, a link acts on the keydown itself, which then makes no character.
+                state.suppress_char = true;
+                return clickNode(host, out.target, keyboardClickData(in), origin, out);
+            }
             if (isSpace(in)) {
                 if (doc.activeElement()) |active| {
                     // Space arms the control on keydown and activates it on keyup.
@@ -850,6 +862,11 @@ fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anye
         }
         if (activatesOnEnter(doc, active)) return clickNode(host, active, keyboardClickData(in), origin, out);
         if (isTag(doc, active, "input")) {
+            // The line break is announced although a single-line field never inserts it.
+            if (isTextEditable(doc, active) and !try fireBeforeInput(host, active, null, "insertLineBreak", origin)) {
+                out.default_prevented = true;
+                return;
+            }
             // Enter finishes editing just as leaving the field does.
             const epoch = host.inputEpoch();
             try doc.commitTextEdit(active, host.inputDispatcher(), origin);
@@ -883,8 +900,21 @@ fn moveSequentialFocus(host: anytype, backwards: bool) anyerror!void {
     if (order.len == 0) return;
 
     var start: usize = if (backwards) 0 else order.len - 1;
-    if (doc.activeElement()) |active| {
-        if (std.mem.indexOfScalar(NodeId, order, active)) |idx| start = idx;
+    const origin = doc.activeElement() orelse doc.focus_start;
+    if (std.mem.indexOfScalar(NodeId, order, origin)) |idx| {
+        start = idx;
+    } else if (doc.isConnected(origin)) {
+        // From a place that is not a tab stop itself, the nearest one in the document comes next,
+        // whatever its tabindex.
+        const around = try doc.tabbableAround(doc.allocator, origin);
+        defer doc.allocator.free(around.ids);
+        var left = if (backwards) around.before else around.ids.len - around.before;
+        while (left > 0) : (left -= 1) {
+            const candidate = around.ids[if (backwards) left - 1 else around.ids.len - left];
+            if (!try host.inputIsRendered(candidate)) continue;
+            _ = try moveFocus(host, candidate);
+            return;
+        }
     }
     var step: usize = 1;
     while (step <= order.len) : (step += 1) {
@@ -903,6 +933,17 @@ pub fn insertText(host: anytype, text: []const u8, origin: Origin) anyerror!Outc
     out.target = active;
     try finish(host, epoch, &out, insertInto(host, active, text, "insertText", origin, &out));
     return out;
+}
+
+fn fireBeforeInput(host: anytype, target: NodeId, data: ?[]const u8, input_type: []const u8, origin: Origin) anyerror!bool {
+    var ev = Event{
+        .type_name = "beforeinput",
+        .composed = true,
+        .payload = .{ .text_input = .{ .data = data, .input_type = input_type } },
+        .is_trusted = true,
+        .origin = origin,
+    };
+    return fire(host, target, &ev);
 }
 
 fn insertInto(
@@ -927,17 +968,8 @@ fn insertInto(
     const inserted = filtered.items;
     if (inserted.len == 0) return;
 
-    var before = Event{
-        .type_name = "beforeinput",
-        .composed = true,
-        .payload = .{ .text_input = .{
-            .data = if (std.mem.eql(u8, input_type, "insertLineBreak")) null else inserted,
-            .input_type = input_type,
-        } },
-        .is_trusted = true,
-        .origin = origin,
-    };
-    if (!try fire(host, target, &before)) {
+    const data: ?[]const u8 = if (std.mem.eql(u8, input_type, "insertLineBreak")) null else inserted;
+    if (!try fireBeforeInput(host, target, data, input_type, origin)) {
         out.default_prevented = true;
         return;
     }
@@ -955,7 +987,7 @@ fn insertInto(
         .type_name = "input",
         .cancelable = false,
         .composed = true,
-        .payload = before.payload,
+        .payload = .{ .text_input = .{ .data = data, .input_type = input_type } },
         .is_trusted = true,
         .origin = origin,
     };
@@ -963,7 +995,8 @@ fn insertInto(
 }
 
 /// Types `text` one key press per character. Line breaks press Enter. Stops as soon as the
-/// document is replaced or, with `only_target`, as soon as that element loses focus.
+/// document is replaced or, with `only_target`, as soon as that element loses focus. The key that
+/// caused it is still released.
 pub fn typeText(
     host: anytype,
     state: *InputState,
@@ -995,11 +1028,13 @@ pub fn typeText(
         const entered = std.mem.eql(u8, down.key, "Enter") and !pressed.default_prevented and
             (pressed.navigated or !lostTarget(host.inputDom(), down));
         if (entered and !pressed.text_inserted) out.typed_characters += 1;
-        if (try typePart(host, epoch, &out, pressed)) return out;
-        if (lostTarget(host.inputDom(), down)) return out;
+        const left = try typePart(host, epoch, &out, pressed);
+        const lost = left or lostTarget(host.inputDom(), down);
         down.kind = .key_up;
         down.text = "";
-        if (try typePart(host, epoch, &out, try dispatchKey(host, state, down, origin))) return out;
+        // The key is released wherever the press led, even on another page.
+        const released = try dispatchKey(host, state, down, origin);
+        if (try typePart(host, epoch, &out, if (lost) .{} else released) or lost) return out;
     }
     return out;
 }

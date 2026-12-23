@@ -1510,3 +1510,29 @@ test "Track AQ: combined SHA-256 determinism, hostile/malformed inputs, and Fail
     }
     try std.testing.expect(fail_idx < 400);
 }
+
+test "options.focused gives one element its :focus style" {
+    const html =
+        \\<html><head><style>body { margin: 0; } p { margin: 0; height: 20px; background: #ff0000; } p:focus { background: #0000ff; }</style></head>
+        \\<body><p key="1"></p><p key="2"></p></body></html>
+    ;
+    const red = [3]u8{ 255, 0, 0 };
+    const blue = [3]u8{ 0, 0, 255 };
+    const Case = struct { focused: ?[]const u8, colors: [2][3]u8 };
+    for ([_]Case{
+        .{ .focused = null, .colors = .{ red, red } },
+        .{ .focused = "2", .colors = .{ red, blue } },
+        .{ .focused = "3", .colors = .{ red, red } },
+    }) |case| {
+        var result = try render.renderPage(std.testing.allocator, html, .{
+            .viewport_width = 40,
+            .viewport_height = 40,
+            .focused = if (case.focused) |value| .{ .name = "key", .value = value } else null,
+        });
+        defer result.deinit();
+        for (case.colors, 0..) |color, row| {
+            const px = result.framebuffer.getPixel(20, @intCast(row * 20 + 10));
+            try std.testing.expectEqual(color, [3]u8{ px.r, px.g, px.b });
+        }
+    }
+}

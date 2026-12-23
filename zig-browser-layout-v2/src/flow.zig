@@ -263,27 +263,66 @@ pub fn finalizeScrollBoundsSubtree(tree: *LayoutTree, id: NodeId, depth: usize) 
     finalizeScrollBounds(tree, id, depth);
 }
 
-fn accumulateScrollExtents(
+/// How boxes that share a containing block count towards one scroll container's content.
+const ExtentScope = struct {
+    /// The containing block is the container itself or lies inside it.
+    inside: bool,
+    /// An ancestor between them clips this axis.
+    clip_x: bool = false,
+    clip_y: bool = false,
+};
+
+const ExtentScopes = struct { flow: ExtentScope, absolute: ExtentScope, fixed: ExtentScope };
+
+/// Grows `max_r` and `max_b` to the right and bottom edges of everything `id` can scroll to: its
+/// in-flow content, and absolutely positioned boxes whose containing block it is or holds.
+pub fn accumulateScrollExtents(tree: *const LayoutTree, id: NodeId, max_r: *f32, max_b: *f32, depth: usize) void {
+    if (id >= tree.nodes.items.len) return;
+    const n = tree.nodes.items[id];
+    extendScrollExtents(tree, id, .{
+        .flow = .{ .inside = true },
+        .absolute = .{ .inside = n.style.establishesAbsoluteContainingBlock(tree.root == id) },
+        .fixed = .{ .inside = n.style.establishesFixedContainingBlock() },
+    }, .{ n.geom.padding.x, n.geom.padding.y }, max_r, max_b, depth);
+}
+
+fn extendScrollExtents(
     tree: *const LayoutTree,
     parent_id: NodeId,
+    scopes: ExtentScopes,
+    start: [2]f32,
     max_r: *f32,
     max_b: *f32,
     depth: usize,
 ) void {
-    if (depth >= box.max_depth or parent_id >= tree.nodes.items.len) return;
+    if (depth >= box.max_depth) return;
     for (tree.nodes.items[parent_id].children.items) |cid| {
         const cn = tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
-        if (cn.style.position == .absolute or cn.style.position == .fixed) continue;
-        max_r.* = @max(max_r.*, cn.geom.margin.right());
-        max_b.* = @max(max_b.*, cn.geom.margin.bottom());
-        if (!cn.style.overflow_x.clips() or !cn.style.overflow_y.clips()) {
-            var sub_r = max_r.*;
-            var sub_b = max_b.*;
-            accumulateScrollExtents(tree, cid, &sub_r, &sub_b, depth + 1);
-            if (!cn.style.overflow_x.clips()) max_r.* = @max(max_r.*, sub_r);
-            if (!cn.style.overflow_y.clips()) max_b.* = @max(max_b.*, sub_b);
+        const out_of_flow = cn.style.position == .absolute or cn.style.position == .fixed;
+        const scope = switch (cn.style.position) {
+            .absolute => scopes.absolute,
+            .fixed => scopes.fixed,
+            else => scopes.flow,
+        };
+        const area = if (out_of_flow) cn.geom.border else cn.geom.margin;
+        // An empty box, or one wholly before the start edges, cannot be scrolled to.
+        const reachable = !out_of_flow or (area.w > 0 and area.h > 0 and area.right() > start[0] and area.bottom() > start[1]);
+        if (scope.inside and reachable) {
+            if (!scope.clip_x) max_r.* = @max(max_r.*, area.right());
+            if (!scope.clip_y) max_b.* = @max(max_b.*, area.bottom());
         }
+
+        const within: ExtentScope = .{
+            .inside = scope.inside,
+            .clip_x = scope.clip_x or cn.style.overflow_x.clips(),
+            .clip_y = scope.clip_y or cn.style.overflow_y.clips(),
+        };
+        extendScrollExtents(tree, cid, .{
+            .flow = within,
+            .absolute = if (cn.style.establishesAbsoluteContainingBlock(false)) within else scopes.absolute,
+            .fixed = if (cn.style.establishesFixedContainingBlock()) within else scopes.fixed,
+        }, start, max_r, max_b, depth + 1);
     }
 }
 

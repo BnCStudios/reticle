@@ -342,18 +342,9 @@ pub const Bridge = struct {
         try addHostMethod(vm, elem_proto, "requestSubmit", self, jsFormRequestSubmit);
         inline for (comptime std.enums.values(ContentProperty)) |property| {
             const accessor = ContentAccessor(property);
-            const name = @tagName(property);
-            _ = try elem_proto.defineProperty(ha, name, .{
-                .has_get = true,
-                .getter = .{ .native_fn = try vm.heap.newNativeFn(name, accessor.get, self) },
-                .has_set = true,
-                .setter = .{ .native_fn = try vm.heap.newNativeFn(name, accessor.set, self) },
-                .has_enumerable = true,
-                .enumerable = true,
-                .has_configurable = true,
-                .configurable = true,
-            });
+            try addHostAccessor(vm, elem_proto, @tagName(property), self, accessor.get, accessor.set);
         }
+        try addHostAccessor(vm, elem_proto, "checked", self, jsElemCheckedGet, jsElemCheckedSet);
         self.element_proto = elem_proto;
 
         const event_proto = try vm.heap.newObject(vm.object_proto);
@@ -370,6 +361,7 @@ pub const Bridge = struct {
         try addHostMethod(vm, doc_obj, "createElement", self, jsDocCreateElement);
         try addHostMethod(vm, doc_obj, "addEventListener", self, jsElemAddEventListener);
         try addHostMethod(vm, doc_obj, "dispatchEvent", self, jsElemDispatchEvent);
+        try addHostAccessor(vm, doc_obj, "activeElement", self, jsDocActiveElement, null);
         try doc_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(self.dom.root) });
 
         const cur_title = try self.readDomTitleAlloc();
@@ -537,7 +529,9 @@ pub const Bridge = struct {
             } else {
                 try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString("") });
             }
-            if (u.fragment()) |frag| {
+            // An empty fragment is left out, although the URL keeps its "#".
+            const frag = u.fragment() orelse "";
+            if (frag.len > 0) {
                 const hash_s = try std.fmt.allocPrint(self.allocator, "#{s}", .{frag});
                 defer self.allocator.free(hash_s);
                 try self.location_hash.write(vm, loc_obj, "hash", hash_s);
@@ -618,10 +612,20 @@ pub const Bridge = struct {
     }
 
     pub fn dispatchWindowEvent(self: *Bridge, event_type: []const u8, state_json: ?[]const u8) !void {
-        return self.dispatchWindowEventInner(event_type, state_json, true);
+        return self.dispatchWindowEventInner(event_type, state_json, null, true);
     }
 
-    fn dispatchWindowEventInner(self: *Bridge, event_type: []const u8, state_json: ?[]const u8, is_trusted: bool) !void {
+    pub fn dispatchHashChange(self: *Bridge, old_url: []const u8, new_url: []const u8) !void {
+        return self.dispatchWindowEventInner("hashchange", null, .{ old_url, new_url }, true);
+    }
+
+    fn dispatchWindowEventInner(
+        self: *Bridge,
+        event_type: []const u8,
+        state_json: ?[]const u8,
+        hash_change: ?[2][]const u8,
+        is_trusted: bool,
+    ) !void {
         const win_obj = self.window_obj orelse return;
         const vm = &self.js.inner;
         const ha = vm.heap.alloc();
@@ -639,6 +643,10 @@ pub const Bridge = struct {
         if (std.mem.eql(u8, event_type, "popstate")) {
             const st_val = try self.parseJsonToJsValue(state_json);
             try ev_obj.set(ha, "state", st_val);
+        }
+        if (hash_change) |urls| {
+            try ev_obj.set(ha, "oldURL", .{ .string = try vm.heap.newString(urls[0]) });
+            try ev_obj.set(ha, "newURL", .{ .string = try vm.heap.newString(urls[1]) });
         }
 
         // Fire inline property handler (onpopstate / onload / onbeforeunload)
@@ -902,6 +910,7 @@ pub const Bridge = struct {
         for (std.enums.values(ContentProperty)) |property| {
             if (w.obj.getOwnProp(@tagName(property)) != null) return false;
         }
+        if (w.obj.getOwnProp("checked") != null) return false;
         return w.class_name.isUntouched(w.obj, "className") and
             w.id.isUntouched(w.obj, "id") and
             w.value.isUntouched(w.obj, "value");
@@ -910,6 +919,11 @@ pub const Bridge = struct {
     /// `Object.assign` and similar built-ins store plain values on the element without calling the
     /// prototype's setters. Applies such values to the document and uncovers the accessors again.
     fn applyShadowedContent(self: *Bridge, obj: *JsObject, node_id: NodeId) !void {
+        if (isInputElement(self.dom, node_id)) {
+            if (obj.getOwnProp("checked")) |own| {
+                if (!own.isAccessor() and obj.delete("checked")) dom_runtime_v2.forms.assignChecked(self.dom, node_id, own.val.isTruthy());
+            }
+        }
         var assigned: ?struct { ContentProperty, Value } = null;
         for ([_]ContentProperty{ .textContent, .outerHTML, .innerHTML }) |property| {
             const own = obj.getOwnProp(@tagName(property)) orelse continue;
@@ -1111,7 +1125,7 @@ pub const Bridge = struct {
         }
     }
 
-    fn registerJsListener(self: *Bridge, node_id: NodeId, type_name: []const u8, callback: Value) !void {
+    fn registerJsListener(self: *Bridge, node_id: NodeId, type_name: []const u8, callback: Value, options: dom_runtime_v2.ListenerOptions) !void {
         var slot: ?*JsListener = null;
         for (self.listeners) |*l| {
             if (!l.in_use) {
@@ -1127,7 +1141,7 @@ pub const Bridge = struct {
             .in_use = true,
         };
         self.listener_count += 1;
-        _ = self.events.addEventListener(node_id, type_name, domEventTrampoline, entry, .{}) catch |err| {
+        _ = self.events.addEventListener(node_id, type_name, domEventTrampoline, entry, options) catch |err| {
             entry.in_use = false;
             self.listener_count -= 1;
             return err;
@@ -1144,6 +1158,26 @@ fn addHostMethod(
 ) !void {
     const nf = try vm.heap.newNativeFn(name, func, bridge);
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
+}
+
+fn addHostAccessor(
+    vm: *Vm,
+    obj: *JsObject,
+    name: []const u8,
+    bridge: *Bridge,
+    get: js_v2.NativeFnPtr,
+    set: ?js_v2.NativeFnPtr,
+) !void {
+    _ = try obj.defineProperty(vm.heap.alloc(), name, .{
+        .has_get = true,
+        .getter = .{ .native_fn = try vm.heap.newNativeFn(name, get, bridge) },
+        .has_set = set != null,
+        .setter = if (set) |f| .{ .native_fn = try vm.heap.newNativeFn(name, f, bridge) } else .undefined,
+        .has_enumerable = true,
+        .enumerable = true,
+        .has_configurable = true,
+        .configurable = true,
+    });
 }
 
 fn vmFromOpaque(ptr: *anyopaque) *Vm {
@@ -1526,6 +1560,20 @@ fn jsDocQuerySelectorAll(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, ar
     return .{ .array = arr };
 }
 
+fn jsDocActiveElement(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const doc = bridge.dom;
+    if (doc.activeElement()) |id| {
+        // Outside its shadow tree, focus shows only as the host.
+        return bridge.wrapNode(dom_runtime_v2.shadow.retarget(doc, id, doc.root));
+    }
+    for ([_]NodeId{ doc.body_id, doc.html_id }) |id| {
+        if (doc.isConnected(id)) return bridge.wrapNode(id);
+    }
+    return .null_val;
+}
+
 fn jsDocCreateElement(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
@@ -1605,7 +1653,40 @@ fn jsElemAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, a
     if (args.len < 2) return .undefined;
     if (args[1] != .function and args[1] != .native_fn) return .undefined;
     const type_s = try vm.valueToString(args[0]);
-    try bridge.registerJsListener(nid, type_s.bytes, args[1]);
+    const options: Value = if (args.len > 2) args[2] else .undefined;
+    const capture = switch (options) {
+        .object => |o| if (o.get("capture")) |v| v.isTruthy() else false,
+        else => options.isTruthy(),
+    };
+    try bridge.registerJsListener(nid, type_s.bytes, args[1], .{ .capture = capture });
+    return .undefined;
+}
+
+fn isInputElement(doc: *const Dom, id: NodeId) bool {
+    const n = doc.get(id) orelse return false;
+    return n.kind == .element and std.mem.eql(u8, n.tag, "input");
+}
+
+fn jsElemCheckedGet(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    // All elements share one prototype, but only inputs have this property.
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    if (!isInputElement(bridge.dom, nid)) return .undefined;
+    try bridge.syncWrappersToDom();
+    return .{ .bool_val = dom_runtime_v2.forms.isChecked(bridge.dom, nid) };
+}
+
+fn jsElemCheckedSet(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const val: Value = if (args.len > 0) args[0] else .undefined;
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    if (!isInputElement(bridge.dom, nid)) {
+        try this_val.object.set(vmFromOpaque(vm_p).heap.alloc(), "checked", val);
+        return .undefined;
+    }
+    try bridge.syncWrappersToDom();
+    dom_runtime_v2.forms.assignChecked(bridge.dom, nid, val.isTruthy());
+    try bridge.refreshAllWrappers();
     return .undefined;
 }
 
@@ -2207,7 +2288,7 @@ fn jsWindowDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []c
         .object => |o| if (o.get("type")) |tv| (try vm.valueToString(tv)).bytes else return .{ .bool_val = false },
         else => return .{ .bool_val = false },
     };
-    try bridge.dispatchWindowEventInner(type_name, null, false);
+    try bridge.dispatchWindowEventInner(type_name, null, null, false);
     return .{ .bool_val = true };
 }
 

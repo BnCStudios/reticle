@@ -122,6 +122,8 @@ const HistorySnapshot = struct {
     csp_header: ?[]u8 = null,
     doc_id: u64 = 0,
     state_json: ?[]u8 = null,
+    /// Scroll position when this entry was left, to return to.
+    scroll: [2]f32 = .{ 0, 0 },
 
     fn deinit(self: *HistorySnapshot, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
@@ -931,12 +933,14 @@ pub const BrowserEngine = struct {
         // cannot desync history_index from currentUrl().
         try st.history.ensureUnusedCapacity(st.allocator, 1);
 
+        // The history owns the snapshots once they are in it.
+        var in_history = false;
         const u_snap = try st.allocator.dupe(u8, url);
-        errdefer st.allocator.free(u_snap);
+        errdefer if (!in_history) st.allocator.free(u_snap);
         const h_snap = try st.allocator.dupe(u8, html);
-        errdefer st.allocator.free(h_snap);
+        errdefer if (!in_history) st.allocator.free(h_snap);
         const csp_snap: ?[]u8 = if (headers.content_security_policy) |c| try st.allocator.dupe(u8, c) else null;
-        errdefer if (csp_snap) |c| st.allocator.free(c);
+        errdefer if (!in_history) if (csp_snap) |c| st.allocator.free(c);
 
         try self.loadDocumentInternal(url, html, headers.content_security_policy);
 
@@ -960,8 +964,10 @@ pub const BrowserEngine = struct {
             .doc_id = st.current_doc_id,
             .state_json = null,
         });
+        in_history = true;
         st.history_index = st.history.items.len - 1;
         try st.bridge.refreshHistoryObject();
+        try self.scrollToFragment();
         try self.flushPendingNavigation();
     }
 
@@ -1031,16 +1037,25 @@ pub const BrowserEngine = struct {
         const cur_doc_id = st.history.items[cur_idx].doc_id;
         const target_snap = st.history.items[next_idx];
 
+        st.history.items[cur_idx].scroll = .{ st.scroll_x, st.scroll_y };
         st.history_index = next_idx;
 
         // Same-document history traversal (pushState / replaceState): update URL & state and fire popstate.
         if (target_snap.doc_id != 0 and target_snap.doc_id == cur_doc_id) {
-            const new_url = try st.allocator.dupe(u8, target_snap.url);
-            st.allocator.free(st.current_url);
+            // Listeners can change the current URL, but not the addresses hashchange reports.
+            const to_url = try st.allocator.dupe(u8, target_snap.url);
+            defer st.allocator.free(to_url);
+            const new_url = try st.allocator.dupe(u8, to_url);
+            const old_url = st.current_url;
+            defer st.allocator.free(old_url);
             st.current_url = new_url;
             try st.bridge.refreshLocationObject();
             try st.bridge.refreshHistoryObject();
+            try self.scrollTo(target_snap.scroll);
             try st.bridge.dispatchWindowEvent("popstate", target_snap.state_json);
+            const same_place = std.mem.eql(u8, old_url, to_url);
+            if (!same_place and (isFragmentChange(old_url, to_url) or isFragmentChange(to_url, old_url)))
+                try st.bridge.dispatchHashChange(old_url, to_url);
             try self.flushPendingNavigation();
             return true;
         }
@@ -1516,6 +1531,12 @@ pub const BrowserEngine = struct {
             break :blk filtered_resources.items;
         } else st.options.resources;
 
+        var focused_buf: [16]u8 = undefined;
+        const focused: ?css_v2.Attribute = if (st.dom.activeElement()) |id| .{
+            .name = node_id_attribute,
+            .value = std.fmt.bufPrint(&focused_buf, "{d}", .{id}) catch unreachable,
+        } else null;
+
         var page = try render_v2.buildPage(st.allocator, serialized, .{
             .viewport_width = st.options.viewport_width,
             .viewport_height = st.options.viewport_height,
@@ -1524,6 +1545,7 @@ pub const BrowserEngine = struct {
             .font_bytes = st.options.font_bytes,
             .background = st.options.background,
             .color_scheme = st.options.color_scheme,
+            .focused = focused,
         });
         var committed = false;
         errdefer if (!committed) page.deinit();
@@ -1532,16 +1554,21 @@ pub const BrowserEngine = struct {
             const root = &page.tree.nodes.items[0];
             const vw: f32 = @floatFromInt(st.options.viewport_width);
             const vh: f32 = @floatFromInt(st.options.viewport_height);
+            var content_right: f32 = 0;
+            var content_bottom: f32 = 0;
+            layout_v2.flow.accumulateScrollExtents(&page.tree, 0, &content_right, &content_bottom, 0);
+            // Content that sticks out of the root box counts unless the page hides it.
+            if (root.style.overflow_x == .hidden) content_right = 0;
+            if (root.style.overflow_y == .hidden) content_bottom = 0;
             root.style.overflow_x = .auto;
             root.style.overflow_y = .auto;
-            if (root.geom.padding.w > vw) {
-                root.geom.scroll_size.w = @max(root.geom.scroll_size.w, root.geom.padding.w);
-                root.geom.padding.w = vw;
-            }
-            if (root.geom.padding.h > vh) {
-                root.geom.scroll_size.h = @max(root.geom.scroll_size.h, root.geom.padding.h);
-                root.geom.padding.h = vh;
-            }
+            const laid_out = root.geom.padding;
+            root.geom.padding.w = @min(laid_out.w, vw);
+            root.geom.padding.h = @min(laid_out.h, vh);
+            root.geom.scroll_size = .{
+                .w = @max(root.geom.scroll_size.w, laid_out.w, root.geom.padding.w + content_right - vw),
+                .h = @max(root.geom.scroll_size.h, laid_out.h, root.geom.padding.h + content_bottom - vh),
+            };
             if (st.scroll_x != 0 or st.scroll_y != 0) {
                 _ = try render_v2.scrollPage(&page, 0, st.scroll_x, st.scroll_y);
             }
@@ -1588,6 +1615,33 @@ pub const BrowserEngine = struct {
             st.scroll_y = page.tree.nodes.items[0].scroll_y;
         }
         return changed;
+    }
+
+    /// Scrolls the document to a position, or as close to it as its content allows.
+    fn scrollTo(self: *BrowserEngine, position: [2]f32) !void {
+        const st = self.state;
+        if (st.scroll_x == position[0] and st.scroll_y == position[1]) return;
+        _ = try self.scroll(position[0] - st.scroll_x, position[1] - st.scroll_y);
+    }
+
+    /// Brings the top of an element to the top of the viewport and moves sideways only as far as
+    /// needed. Only the document scrolls, not scroll containers around the element.
+    fn scrollToElement(self: *BrowserEngine, node: NodeId) !void {
+        const page = try self.ensureLayout();
+        const tree = &page.tree;
+        const id = devtools_mod.findLayoutNodeForDom(page, node) orelse return;
+        var cur = id;
+        while (cur != layout_v2.invalid_node) : (cur = tree.nodes.items[cur].parent) {
+            // What is fixed to the viewport is in view already.
+            if (tree.nodes.items[cur].style.position == .fixed) return;
+        }
+        if (id == tree.root) return self.scrollTo(.{ self.state.scroll_x, 0 });
+        const rect = layout_v2.getBoundingClientRect(tree, id) orelse return;
+        const width: f32 = @floatFromInt(self.state.options.viewport_width);
+        const before = rect.x < 0;
+        const after = rect.right() > width;
+        const dx: f32 = if (before == after) 0 else if (before == (rect.w <= width)) rect.x else rect.right() - width;
+        _ = try self.scroll(dx, rect.y);
     }
 
     /// Topmost painted live element at a viewport point.
@@ -1860,10 +1914,13 @@ pub const BrowserEngine = struct {
         var current_buf: [net_v1.url.max_url_bytes]u8 = undefined;
         // Without its fragment, because that is how routes are registered.
         var resolved = href;
+        var url_buf: [net_v1.url.max_url_bytes]u8 = undefined;
+        var url = href;
         if (net_v1.url.Url.parse(st.current_url)) |base| {
             if (net_v1.url.Url.resolveWithBaseHref(&base, null, href)) |u| {
                 if (u.formatHref(&resolved_buf)) |s| {
                     resolved = s;
+                    url = u.formatHrefWithFragment(&url_buf) catch s;
                     const current = base.formatHref(&current_buf) catch "";
                     const same_document = u.has_fragment and std.mem.eql(u8, s, current);
                     if (same_document) return self.followFragment(u.fragment_buf[0..u.fragment_len], replace_fragment);
@@ -1880,7 +1937,7 @@ pub const BrowserEngine = struct {
             return true;
         }
         const route = self.findRouteEntry(resolved) orelse self.findRouteEntry(href) orelse return false;
-        try self.navigateMatchedRoute(resolved, route);
+        try self.navigateMatchedRoute(url, route);
         return true;
     }
 
@@ -1905,15 +1962,63 @@ pub const BrowserEngine = struct {
     /// Moves to another fragment of the current document, which stays loaded.
     fn navigateFragment(self: *BrowserEngine, url: []const u8, is_replace: bool) !void {
         const st = self.state;
-        const same_url = std.mem.eql(u8, st.current_url, url);
+        const old_url = try st.allocator.dupe(u8, st.current_url);
+        defer st.allocator.free(old_url);
+        const same_url = std.mem.eql(u8, old_url, url);
         hostHistoryPushState(st, "null", url, is_replace or same_url) catch |err| switch (err) {
             // Documents with an opaque origin cannot change their URL.
             error.SecurityError => return,
             else => return err,
         };
+        // Moving the focus runs listeners, which can change the current URL.
+        const new_url = try st.allocator.dupe(u8, st.current_url);
+        defer st.allocator.free(new_url);
         try st.bridge.refreshLocationObject();
         try st.bridge.refreshHistoryObject();
-        if (!same_url) try st.bridge.dispatchWindowEvent("hashchange", null);
+        try self.scrollToFragment();
+        if (!same_url) try st.bridge.dispatchHashChange(old_url, new_url);
+    }
+
+    /// Scrolls to what the current URL's fragment names and moves focus there, or off the element
+    /// that has it when the target cannot take focus. A name that matches nothing changes nothing.
+    fn scrollToFragment(self: *BrowserEngine) !void {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+        const hash = std.mem.indexOfScalar(u8, st.current_url, '#') orelse return;
+        const fragment = try st.allocator.dupe(u8, st.current_url[hash + 1 ..]);
+        defer st.allocator.free(fragment);
+        const target = try self.findFragmentTarget(fragment) orelse blk: {
+            const decoded = std.Uri.percentDecodeInPlace(fragment);
+            if (decoded.len == 0) return self.scrollTo(.{ 0, 0 });
+            break :blk try self.findFragmentTarget(decoded) orelse {
+                if (std.ascii.eqlIgnoreCase(decoded, "top")) try self.scrollTo(.{ 0, 0 });
+                return;
+            };
+        };
+
+        try self.scrollToElement(target);
+        const takes_focus = st.dom.isFocusable(target) and try self.isBeingRendered(target);
+        _ = try input.moveFocus(InputHost{ .engine = self }, if (takes_focus) target else null);
+        st.dom.focus_start = target;
+    }
+
+    /// Whether `node` has a visible box, which may be empty.
+    fn isBeingRendered(self: *BrowserEngine, node: NodeId) !bool {
+        const page = try self.ensureLayout();
+        const id = devtools_mod.findLayoutNodeForDom(page, node) orelse return false;
+        return page.tree.nodes.items[id].style.visible;
+    }
+
+    fn findFragmentTarget(self: *BrowserEngine, name: []const u8) !?NodeId {
+        const st = self.state;
+        if (name.len == 0) return null;
+        if (st.dom.getElementById(name)) |id| return id;
+        const anchors = try st.dom.getElementsByTagName(st.allocator, "a");
+        defer st.allocator.free(anchors);
+        for (anchors) |id| {
+            if (std.mem.eql(u8, st.dom.getAttribute(id, "name") orelse continue, name)) return id;
+        }
+        return null;
     }
 
     fn findRouteEntry(self: *const BrowserEngine, url: []const u8) ?*const RouteEntry {
@@ -2048,12 +2153,13 @@ pub const DocumentStream = struct {
         errdefer if (!dom_transferred) new_dom.deinit();
 
         try st.history.ensureUnusedCapacity(alloc, 1);
+        var in_history = false;
         const u_snap = try alloc.dupe(u8, self.url);
-        errdefer alloc.free(u_snap);
+        errdefer if (!in_history) alloc.free(u_snap);
         const h_snap = try alloc.dupe(u8, self.raw_html.items);
-        errdefer alloc.free(h_snap);
+        errdefer if (!in_history) alloc.free(h_snap);
         const csp_snap: ?[]u8 = if (self.csp_header) |c| try alloc.dupe(u8, c) else null;
-        errdefer if (csp_snap) |c| alloc.free(c);
+        errdefer if (!in_history) if (csp_snap) |c| alloc.free(c);
 
         dom_transferred = true;
         try self.engine.loadDocumentFromDom(self.url, new_dom, self.total_bytes, self.csp_header);
@@ -2077,6 +2183,7 @@ pub const DocumentStream = struct {
             .doc_id = st.current_doc_id,
             .state_json = null,
         });
+        in_history = true;
         st.history_index = st.history.items.len - 1;
         try st.bridge.refreshHistoryObject();
         try self.engine.flushPendingNavigation();
@@ -2153,6 +2260,9 @@ pub fn resolveRenderHitToDom(page: *const render_v2.PageContext, hit_dom: html_v
     }
     return null;
 }
+
+/// Names each element's live node in the serialized page.
+const node_id_attribute = "data-zbe-nid";
 
 /// Serializes a live `dom_runtime_v2.Dom` into HTML for `render_v2`, stamping
 /// `data-zbe-nid="<id>"` on each element for exact hit-test-to-DOM mapping and
@@ -2376,6 +2486,7 @@ fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]co
         errdefer if (csp_dup) |c| alloc.free(c);
         const u_snap = try alloc.dupe(u8, resolved_url);
         errdefer alloc.free(u_snap);
+        st.history.items[idx].scroll = .{ st.scroll_x, st.scroll_y };
 
         // Truncate forward entries.
         var trim_idx = idx + 1;

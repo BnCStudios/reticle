@@ -157,11 +157,12 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
                 }
             }
             var out = try engine.dispatchKeyInput(key_down, .agent);
-            if (out.navigated) return .{ .performed = out };
+            // The key is released wherever the press led, even on another page.
             var key_up = key_down;
             key_up.kind = .key_up;
             key_up.text = "";
             const up = try engine.dispatchKeyInput(key_up, .agent);
+            if (out.navigated) return .{ .performed = out };
             out.clicked = out.clicked or up.clicked;
             out.default_prevented = out.default_prevented or up.default_prevented;
             out.navigated = up.navigated;

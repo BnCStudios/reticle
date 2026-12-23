@@ -1843,3 +1843,96 @@ test "an edited field fires change before blur only when its value differs, and 
     try std.testing.expect(rt.forms.isChecked(&doc, c) and rt.forms.isChecked(&doc, r1));
     try std.testing.expect(!rt.forms.isChecked(&doc, r2) and rt.forms.isChecked(&doc, r3));
 }
+
+test "capturing listeners on the target run before the others" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<html><body><button id=\"btn\">Go</button></body></html>", .{});
+    defer doc.deinit();
+    var disp = rt.EventDispatcher.init(std.testing.allocator, 8);
+    defer disp.deinit();
+    const btn = doc.getElementById("btn").?;
+    const Log = struct {
+        buf: [8]u8 = @splat(0),
+        len: usize = 0,
+        fn on(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const l: *@This() = @ptrCast(@alignCast(ctx.?));
+            l.buf[l.len] = if (ev.phase == .at_target) 'b' else '?';
+            l.len += 1;
+        }
+        fn onCapture(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const l: *@This() = @ptrCast(@alignCast(ctx.?));
+            l.buf[l.len] = if (ev.phase == .at_target) 'c' else '?';
+            l.len += 1;
+        }
+        fn stop(_: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            ev.stopPropagation();
+        }
+    };
+    var log = Log{};
+    _ = try disp.addEventListener(btn, "click", Log.on, &log, .{});
+    _ = try disp.addEventListener(btn, "click", Log.onCapture, &log, .{ .capture = true });
+    var ev = rt.Event{ .type_name = "click" };
+    _ = try disp.dispatch(&doc, btn, &ev);
+    try std.testing.expectEqualStrings("cb", log.buf[0..log.len]);
+
+    // Stopping propagation while capturing leaves out the target's other listeners.
+    _ = try disp.addEventListener(btn, "click", Log.stop, null, .{ .capture = true });
+    log.len = 0;
+    var stopped = rt.Event{ .type_name = "click" };
+    _ = try disp.dispatch(&doc, btn, &stopped);
+    try std.testing.expectEqualStrings("c", log.buf[0..log.len]);
+}
+
+test "a checkbox or radio button's value is its attribute or on" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<html><body><form id="f" action="/s"><input id="c" type="checkbox" name="c" checked><input id="r" type="RADIO" name="r">
+        \\<input id="r2" type="radio" name="r" checked><input id="t" name="t"></form></body></html>
+    , .{});
+    defer doc.deinit();
+    const Case = struct { id: []const u8, value: []const u8 };
+    for ([_]Case{ .{ .id = "c", .value = "on" }, .{ .id = "r", .value = "on" }, .{ .id = "t", .value = "" } }) |case| {
+        const value = try rt.forms.getValue(&doc, std.testing.allocator, doc.getElementById(case.id).?);
+        defer std.testing.allocator.free(value);
+        try std.testing.expectEqualStrings(case.value, value);
+    }
+    try rt.forms.setValue(&doc, doc.getElementById("c").?, "yes");
+    try std.testing.expectEqualStrings("yes", doc.getAttribute(doc.getElementById("c").?, "value").?);
+    rt.forms.assignChecked(&doc, doc.getElementById("r").?, true);
+    try std.testing.expect(!rt.forms.isChecked(&doc, doc.getElementById("r2").?));
+
+    var request = try rt.forms.buildSubmission(std.testing.allocator, &doc, doc.getElementById("f").?, null, "https://example.com/", null);
+    defer request.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("https://example.com/s?c=yes&r=on&t=", request.url);
+}
+
+test "removing the focused element or its ancestor fires no focus events" {
+    for ([_][]const u8{ "name", "box" }) |removed| {
+        var doc = try rt.Dom.loadHtml(std.testing.allocator, "<html><body><div id=\"box\"><input id=\"name\"></div></body></html>", .{});
+        defer doc.deinit();
+        var disp = rt.EventDispatcher.init(std.testing.allocator, 8);
+        defer disp.deinit();
+        const name = doc.getElementById("name").?;
+        try std.testing.expect(try doc.focusWithEvents(name, &disp));
+        var fired: usize = 0;
+        const Counter = struct {
+            fn on(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+                @as(*usize, @ptrCast(@alignCast(ctx.?))).* += 1;
+            }
+        };
+        for ([_][]const u8{ "blur", "focusout", "change" }) |kind| _ = try disp.addEventListener(name, kind, Counter.on, &fired, .{});
+        const gone = doc.getElementById(removed).?;
+        _ = try doc.removeChild(doc.get(gone).?.parent, gone);
+        try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
+        try std.testing.expectEqual(@as(usize, 0), fired);
+    }
+}
+
+test "tabbableAround splits the tab stops at a node in document order" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<html><body><button id="a" tabindex="2">a</button><div id="at"><button id="b">b</button></div><button id="c" tabindex="1">c</button></body></html>
+    , .{});
+    defer doc.deinit();
+    const around = try doc.tabbableAround(std.testing.allocator, doc.getElementById("at").?);
+    defer std.testing.allocator.free(around.ids);
+    try std.testing.expectEqualSlices(rt.NodeId, &.{ doc.getElementById("a").?, doc.getElementById("b").?, doc.getElementById("c").? }, around.ids);
+    try std.testing.expectEqual(@as(usize, 1), around.before);
+}

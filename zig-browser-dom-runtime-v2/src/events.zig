@@ -520,12 +520,13 @@ pub const EventDispatcher = struct {
             }
         }
 
-        // 2. Target phase: all listeners on target (both capture & bubble) in registration order
-        if (!event.propagation_stopped and path.items.len > 0) {
+        // 2. Target phase: capturing listeners first, then the others.
+        for ([_]bool{ true, false }) |capture| {
+            if (event.propagation_stopped) break;
             const entry = path.items[0];
             event.phase = .at_target;
             self.prepareEventForEntry(doc, event, path.items, entry);
-            try self.invokeNodeListeners(doc, entry.node, event, null);
+            try self.invokeNodeListeners(doc, entry.node, event, capture);
         }
 
         // 3. Bubble phase: parent of target -> outermost ancestor
@@ -580,7 +581,7 @@ pub const EventDispatcher = struct {
         doc: *dom.Dom,
         node_id: dom.NodeId,
         event: *Event,
-        capture_filter: ?bool,
+        capture: bool,
     ) !void {
         event.immediate_stopped = false;
 
@@ -591,9 +592,7 @@ pub const EventDispatcher = struct {
         for (self.listeners.items) |l| {
             if (l.isInactive() or l.node_id != node_id) continue;
             if (!std.mem.eql(u8, l.type_name, event.type_name)) continue;
-            if (capture_filter) |want_cap| {
-                if (l.capture != want_cap) continue;
-            }
+            if (l.capture != capture) continue;
             try matching.append(self.allocator, l.id);
         }
 

@@ -317,7 +317,7 @@ pub const NodeIterator = struct {
     }
 };
 
-fn nextInTreeOrder(doc: *const dom.Dom, root: dom.NodeId, cur: dom.NodeId) ?dom.NodeId {
+pub fn nextInTreeOrder(doc: *const dom.Dom, root: dom.NodeId, cur: dom.NodeId) ?dom.NodeId {
     const n = doc.get(cur) orelse return null;
     if (n.first_child != dom.none) return n.first_child;
 

@@ -1,5 +1,6 @@
 const std = @import("std");
 const box = @import("box.zig");
+const flow = @import("flow.zig");
 
 const NodeId = box.NodeId;
 const Rect = box.Rect;
@@ -49,11 +50,11 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
     var scroll_w = @max(client_w, box.sanitizeNonNeg(n.geom.scroll_size.w));
     var scroll_h = @max(client_h, box.sanitizeNonNeg(n.geom.scroll_size.h));
 
-    // For non-clipping containers, compute extent from direct/descendant in-flow children.
+    // For non-clipping containers, compute the extent from the content.
     if (!n.style.overflow_x.clips() and !n.style.overflow_y.clips()) {
         var max_r: f32 = pad.x + pad.w;
         var max_b: f32 = pad.y + pad.h;
-        collectUnclippedExtents(tree, node_id, &max_r, &max_b, 0);
+        flow.accumulateScrollExtents(tree, node_id, &max_r, &max_b, 0);
         scroll_w = @max(scroll_w, max_r - pad.x);
         scroll_h = @max(scroll_h, max_b - pad.y);
     }
@@ -71,30 +72,6 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
         .max_scroll_x = max_sx,
         .max_scroll_y = max_sy,
     };
-}
-
-fn collectUnclippedExtents(
-    tree: *const LayoutTree,
-    parent_id: NodeId,
-    max_r: *f32,
-    max_b: *f32,
-    depth: usize,
-) void {
-    if (depth >= box.max_depth or parent_id >= tree.nodes.items.len) return;
-    for (tree.nodes.items[parent_id].children.items) |cid| {
-        const cn = tree.nodes.items[cid];
-        if (cn.style.display == .none) continue;
-        if (cn.style.position == .absolute or cn.style.position == .fixed) continue;
-        max_r.* = @max(max_r.*, cn.geom.margin.right());
-        max_b.* = @max(max_b.*, cn.geom.margin.bottom());
-        if (!cn.style.overflow_x.clips() or !cn.style.overflow_y.clips()) {
-            var sub_r = max_r.*;
-            var sub_b = max_b.*;
-            collectUnclippedExtents(tree, cid, &sub_r, &sub_b, depth + 1);
-            if (!cn.style.overflow_x.clips()) max_r.* = @max(max_r.*, sub_r);
-            if (!cn.style.overflow_y.clips()) max_b.* = @max(max_b.*, sub_b);
-        }
-    }
 }
 
 /// Computes `Element.getBoundingClientRect()` — the node's border-box in viewport

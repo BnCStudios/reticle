@@ -49,6 +49,8 @@ pub const RenderOptions = struct {
     background: layout_v2.Color = layout_v2.Color.white,
     color_scheme: css_v2.ColorScheme = .light,
     max_images: usize = max_images,
+    /// The element that `:focus` matches, named by an attribute only it has.
+    focused: ?css_v2.Attribute = null,
 };
 
 pub const max_gradients: usize = 512;
@@ -289,6 +291,9 @@ pub fn buildPage(
                 state.disabled = true;
             } else if (std.mem.eql(u8, a.name, "checked")) {
                 state.checked = true;
+            }
+            if (options.focused) |f| {
+                if (std.mem.eql(u8, a.name, f.name) and std.mem.eql(u8, a.value, f.value)) state.focus = true;
             }
         }
 

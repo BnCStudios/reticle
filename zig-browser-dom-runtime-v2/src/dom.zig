@@ -241,6 +241,9 @@ pub const Dom = struct {
     body_id: NodeId = none,
     generation: u64 = 1,
     active_element: NodeId = none,
+    /// Where Tab continues while nothing has focus (HTML "sequential focus navigation starting
+    /// point"): the last focused element, pressed place, or fragment target.
+    focus_start: NodeId = none,
     focus_dispatch_depth: u8 = 0,
     observers: std.ArrayList(*observer.MutationObserver) = .empty,
     mutation_microtask_pending: bool = false,
@@ -669,6 +672,8 @@ pub const Dom = struct {
         return self.active_element;
     }
 
+    /// Drops the focus of an element that can no longer have it. No blur, focusout or change event
+    /// fires: HTML's removing steps say so explicitly, although Chrome does fire them.
     fn revalidateFocus(self: *Dom) void {
         if (self.active_element == none) return;
         if (!self.isFocusable(self.active_element)) {
@@ -689,6 +694,7 @@ pub const Dom = struct {
         }
         self.getMut(node_id).?.focus = true;
         self.active_element = node_id;
+        self.focus_start = node_id;
         self.markDirty();
         return true;
     }
@@ -741,6 +747,7 @@ pub const Dom = struct {
         }
         self.getMut(node_id).?.focus = true;
         self.active_element = node_id;
+        self.focus_start = node_id;
         self.markDirty();
 
         const epoch = dispatcher.epoch;
@@ -872,6 +879,25 @@ pub const Dom = struct {
             out[idx] = e.id;
         }
         return out;
+    }
+
+    pub const TabbableAround = struct {
+        ids: []NodeId,
+        /// How many of `ids` come before the origin.
+        before: usize,
+    };
+
+    /// All tabbable elements in tree order, ignoring tabindex values, split at `origin`.
+    pub fn tabbableAround(self: *const Dom, allocator: std.mem.Allocator, origin: NodeId) !TabbableAround {
+        var ids: std.ArrayList(NodeId) = .empty;
+        defer ids.deinit(allocator);
+        var before: usize = 0;
+        var cur: ?NodeId = self.root;
+        while (cur) |id| : (cur = traversal.nextInTreeOrder(self, self.root, id)) {
+            if (id == origin) before = ids.items.len;
+            if (self.isTabbable(id)) try ids.append(allocator, id);
+        }
+        return .{ .ids = try ids.toOwnedSlice(allocator), .before = before };
     }
 
     fn collectTabbable(
