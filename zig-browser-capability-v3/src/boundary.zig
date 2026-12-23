@@ -1752,6 +1752,175 @@ test "hardened PoP skew cap, non-PoP high-privilege rejection, wrong-key broker,
     try std.testing.expectEqual(Verdict.capsule_expired, zero_clock.verdict);
 }
 
+/// A broker with one session, one capsule valid from 1000 to 2000, and a handle for it.
+const Fixture = struct {
+    const session: OriginSession = .{ .origin = "https://alpha.local", .session_id = 10, .document_generation = 1 };
+    const capsule_id: caisson.revocation.CapsuleId = @splat(0xe1);
+    const refused_before_unseal: caisson.revocation.CapsuleId = @splat(0);
+    const path = "/item";
+
+    broker: CapabilityBroker,
+    route: Route,
+    wire_buf: [MAX_CAPSULE_WIRE_LEN]u8,
+    wire_len: usize,
+    handle_buf: [HANDLE_MAX_LEN]u8,
+    handle_len: usize,
+
+    fn init(self: *Fixture, route: Route, handle_expires_at: u64, pop_pk: ?[caisson.capsule.POP_PK_LEN]u8) !void {
+        self.route = route;
+        self.broker = try CapabilityBroker.initDeterministic(&@splat(0x15), &@splat(0x2c), CapabilityBroker.routeBit(route));
+        errdefer self.broker.deinit();
+        try self.broker.registerSession(session.origin, session.session_id, session.document_generation);
+        const wire = try sealSyntheticCapsule(&self.broker.broker_pk, session, route, "alpha.local", path, "worker-a", capsule_id, 1000, 2000, 1, "synthetic-fixture", pop_pk, 0x45, &self.wire_buf);
+        self.wire_len = wire.len;
+        const handle = try self.broker.mintHandle(session, route, "alpha.local", path, "worker-a", capsule_id, 1000, handle_expires_at, 1, wire, &self.handle_buf);
+        self.handle_len = handle.len;
+    }
+
+    fn request(self: *const Fixture, handle: []const u8, now_unix: u64, pop: ?PopProof) Invocation {
+        return .{
+            .origin_session = session,
+            .route = self.route,
+            .host = "alpha.local",
+            .path = path,
+            .runner_id = "worker-a",
+            .handle = handle,
+            .capsule_wire = self.wire_buf[0..self.wire_len],
+            .now_unix = now_unix,
+            .pop = pop,
+        };
+    }
+
+    fn issuedHandle(self: *const Fixture) []const u8 {
+        return self.handle_buf[0..self.handle_len];
+    }
+
+    fn expectAllowed(self: *Fixture, req: Invocation) !void {
+        const sinks = self.broker.sink_count;
+        const receipt = self.broker.invoke(req);
+        try std.testing.expectEqual(Verdict.allowed, receipt.verdict);
+        try std.testing.expectEqual(sinks + 1, receipt.ordinal);
+        try std.testing.expectEqual(sinks + 1, self.broker.sink_count);
+    }
+
+    /// The request must be refused with `verdict` and change nothing but the request counters.
+    /// `id` tells where: a receipt names the capsule only once its handle has been accepted.
+    fn expectRefused(self: *Fixture, verdict: Verdict, id: caisson.revocation.CapsuleId, req: Invocation) !void {
+        const broker = &self.broker;
+        const sinks = broker.sink_count;
+        const nonces = broker.pop_nonce_count;
+        const clock = broker.access_clock;
+        const revocations = broker.revocations.stateHash64();
+        const denied = broker.denied_requests;
+        const receipt = broker.invoke(req);
+        try std.testing.expectEqual(verdict, receipt.verdict);
+        try std.testing.expectEqual(id, receipt.capsule_id);
+        try std.testing.expectEqual(@as(u64, 0), receipt.ordinal);
+        try std.testing.expectEqual(sinks, receipt.sink_effect_count);
+        try std.testing.expectEqual(sinks, broker.sink_count);
+        try std.testing.expectEqual(nonces, broker.pop_nonce_count);
+        try std.testing.expectEqual(clock, broker.access_clock);
+        try std.testing.expectEqual(revocations, broker.revocations.stateHash64());
+        try std.testing.expectEqual(denied + 1, broker.denied_requests);
+    }
+};
+
+test "a handle is refused from its own expiry second while its capsule is still valid" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.read_summary, 1500, null);
+    defer fixture.broker.deinit();
+    const handle = fixture.issuedHandle();
+    try fixture.expectAllowed(fixture.request(handle, 1499, null));
+    for ([_]u64{ 1500, 1999 }) |now| {
+        try fixture.expectRefused(.capsule_expired, Fixture.refused_before_unseal, fixture.request(handle, now, null));
+    }
+}
+
+test "a revoked capsule is refused at its handle, before it is unsealed" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.read_summary, 2000, null);
+    defer fixture.broker.deinit();
+    const req = fixture.request(fixture.issuedHandle(), 1200, null);
+    try fixture.expectAllowed(req);
+    try fixture.broker.revocations.revokeCapsule(Fixture.capsule_id, 0);
+    try fixture.expectRefused(.capsule_revoked, Fixture.refused_before_unseal, req);
+}
+
+test "a handle revoked by its capsule MAC tag, which the capsule header does not carry, is refused" {
+    var fixture: Fixture = undefined;
+    try fixture.init(.read_summary, 2000, null);
+    defer fixture.broker.deinit();
+    const req = fixture.request(fixture.issuedHandle(), 1200, null);
+    try fixture.expectAllowed(req);
+    const mac = fixture.broker.computeCapsuleMac(req.capsule_wire);
+    var tag_buf: [MAX_TAG_LEN]u8 = undefined;
+    try fixture.broker.revocations.revokeTag(CapabilityBroker.capsuleMacTag(&mac, &tag_buf), 0);
+    try fixture.expectRefused(.capsule_revoked, Fixture.refused_before_unseal, req);
+}
+
+test "a handle with a changed MAC, or with a later expiry under its old MAC, is refused" {
+    const cap = caisson.capability_handle;
+    const base64 = std.base64.url_safe_no_pad;
+    var fixture: Fixture = undefined;
+    try fixture.init(.read_summary, 1500, null);
+    defer fixture.broker.deinit();
+    const handle = fixture.issuedHandle();
+    try fixture.expectAllowed(fixture.request(handle, 1200, null));
+
+    // Changed as bytes, so that the handle stays well-formed and only its MAC is wrong.
+    const encoded = handle[handle.len - cap.ENCODED_FRAME_LEN ..];
+    var issued: [cap.FRAME_LEN]u8 = undefined;
+    try base64.Decoder.decode(&issued, encoded);
+    var forged_buf: [HANDLE_MAX_LEN]u8 = undefined;
+    const forged = forged_buf[0..handle.len];
+    @memcpy(forged, handle);
+    const forged_encoded = forged[handle.len - cap.ENCODED_FRAME_LEN ..];
+
+    for (cap.PAYLOAD_LEN..cap.FRAME_LEN) |i| {
+        var frame = issued;
+        frame[i] ^= 0x01;
+        _ = base64.Encoder.encode(forged_encoded, &frame);
+        try fixture.expectRefused(.handle_rejected, Fixture.refused_before_unseal, fixture.request(forged, 1200, null));
+    }
+
+    var frame = issued;
+    const expires_at = frame[28..36];
+    try std.testing.expectEqual(@as(u64, 1500), std.mem.readInt(u64, expires_at, .little));
+    std.mem.writeInt(u64, expires_at, 1900, .little);
+    _ = base64.Encoder.encode(forged_encoded, &frame);
+    try fixture.expectRefused(.handle_rejected, Fixture.refused_before_unseal, fixture.request(forged, 1600, null));
+}
+
+test "a PoP with a bad signature is refused and does not use up its nonce" {
+    const Ed25519 = std.crypto.sign.Ed25519;
+    const key = try Ed25519.KeyPair.generateDeterministic(@splat(0x52));
+    const other_key = try Ed25519.KeyPair.generateDeterministic(@splat(0x53));
+    var fixture: Fixture = undefined;
+    try fixture.init(.export_note, 2000, key.public_key.toBytes());
+    defer fixture.broker.deinit();
+    const handle = fixture.issuedHandle();
+
+    const nonce: [caisson.capsule.POP_NONCE_LEN]u8 = @splat(0xa7);
+    var digest: [32]u8 = undefined;
+    caisson.capsule.computePopDigest(&Fixture.capsule_id, "POST", "alpha.local", Fixture.path, 1200, &nonce, &digest);
+    const good = (try key.sign(&digest, null)).toBytes();
+    var other_digest: [32]u8 = undefined;
+    caisson.capsule.computePopDigest(&Fixture.capsule_id, "POST", "alpha.local", "/other", 1200, &nonce, &other_digest);
+
+    var bad = [_][caisson.capsule.POP_SIG_LEN]u8{
+        good,
+        good,
+        (try other_key.sign(&digest, null)).toBytes(),
+        (try key.sign(&other_digest, null)).toBytes(),
+    };
+    bad[0][0] ^= 0x01;
+    bad[1][32] ^= 0x01;
+    for (bad) |signature| {
+        try fixture.expectRefused(.pop_denied, Fixture.capsule_id, fixture.request(handle, 1200, .{ .timestamp_unix = 1200, .nonce = nonce, .signature = signature }));
+    }
+    try fixture.expectAllowed(fixture.request(handle, 1200, .{ .timestamp_unix = 1200, .nonce = nonce, .signature = good }));
+}
+
 test "untracked sessions, future generations, stale generations, cross-scheme/port origins, and LRU eviction fail closed" {
     const mac_key: [HANDLE_KEY_LEN]u8 = @splat(0x61);
     const broker_sk: [caisson.hpke.XWing.SECRET_KEY_LEN]u8 = @splat(0x62);

@@ -10,6 +10,7 @@ pub fn build(b: *std.Build) void {
     const config: PackageOptions = .{
         .vendor = vendor,
         .jobs = jobs,
+        .max_rss = b.option([]const u8, "package-maxrss", "Memory that the declared compiles of one package gate may use together (default 6G)") orelse "6G",
         .runtime_self_hosted = runtime_self_hosted,
         .core_self_hosted = core_self_hosted,
         .font_regular = b.option([]const u8, "font-regular", "Path of the pinned Noto Sans Regular for the styled runtime audit (default: the system font)"),
@@ -105,6 +106,7 @@ pub fn build(b: *std.Build) void {
 const PackageOptions = struct {
     vendor: []const u8,
     jobs: u8,
+    max_rss: []const u8,
     runtime_self_hosted: bool,
     core_self_hosted: bool,
     font_regular: ?[]const u8,
@@ -133,7 +135,7 @@ fn packageGate(b: *std.Build, entry: registry.Gate, config: PackageOptions, prev
     command.addArgs(entry.also);
     command.addArg("--system");
     command.addDirectoryArg(vendor_dir);
-    command.addArgs(&.{ "-Doptimize=ReleaseSafe", b.fmt("-j{d}", .{config.jobs}), "--summary", "all" });
+    command.addArgs(&.{ "-Doptimize=ReleaseSafe", b.fmt("-j{d}", .{config.jobs}), "--maxrss", config.max_rss, "--summary", "all" });
     // Zig 0.17.1 aborts under `--system` when its global cache holds a lazy
     // package that the vendor directory lacks, so these gates use their own.
     if (entry.vendored) command.setEnvironmentVariable("ZIG_GLOBAL_CACHE_DIR", "../.zig-cache/vendored-gates");

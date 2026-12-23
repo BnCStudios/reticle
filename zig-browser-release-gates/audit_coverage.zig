@@ -1,5 +1,6 @@
-//! Fails when a package has a build.zig that no root gate runs, or when its
-//! registry entry would skip a check the package offers.
+//! Fails when a package has a build.zig that no root gate runs, when its
+//! registry entry would skip a check the package offers, or when two packages
+//! pin different commits of one repository.
 const std = @import("std");
 const registry = @import("audit_registry.zig");
 
@@ -21,9 +22,10 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(a);
     const packages = try findPackages(a, init.io, root, if (args.len > 1) args[1] else null);
     var problems: std.Io.Writer.Allocating = .init(a);
-    const count = try check(packages, .{ .native = &registry.native, .excluded = &registry.excluded }, &problems.writer);
+    const count = try check(packages, .{ .native = &registry.native, .excluded = &registry.excluded }, &problems.writer) +
+        try checkPins(a, packages, &problems.writer);
     if (count != 0) {
-        std.debug.print("{s}{d} problem(s) in zig-browser-release-gates/audit_registry.zig\n", .{ problems.written(), count });
+        std.debug.print("{s}{d} problem(s); the gates are in zig-browser-release-gates/audit_registry.zig, the pins in each build.zig.zon\n", .{ problems.written(), count });
         std.process.exit(1);
     }
     std.debug.print("{d} packages: {d} gated, {d} excluded\n", .{ packages.len, registry.native.len, registry.excluded.len });
@@ -213,6 +215,104 @@ fn fetches(manifest: [:0]const u8) bool {
     }
 }
 
+const Pin = struct {
+    package: []const u8,
+    repository: []const u8,
+    commit: []const u8,
+};
+
+/// Writes one line for each package that pins a repository at another commit than
+/// the first package that pins it, and returns how many lines there were.
+fn checkPins(a: std.mem.Allocator, packages: []const Package, out: *std.Io.Writer) !usize {
+    var count: usize = 0;
+    var pins: std.ArrayList(Pin) = .empty;
+    for (packages) |package| {
+        if (package.manifest.len == 0) continue;
+        const first = pins.items.len;
+        appendPins(a, package, &pins) catch |err| switch (err) {
+            error.ParseZon => {
+                try out.print("{s}: cannot read the dependencies in its build.zig.zon\n", .{package.name});
+                count += 1;
+            },
+            else => return err,
+        };
+        for (pins.items[first..], first..) |pin, index| {
+            const earlier = for (pins.items[0..index]) |other| {
+                if (std.ascii.eqlIgnoreCase(other.repository, pin.repository)) break other;
+            } else continue;
+            if (std.mem.eql(u8, earlier.commit, pin.commit)) continue;
+            try out.print("{s}: pins {s} at {s}, but {s} pins it at {s}\n", .{ pin.package, pin.repository, pin.commit, earlier.package, earlier.commit });
+            count += 1;
+        }
+    }
+    return count;
+}
+
+fn appendPins(a: std.mem.Allocator, package: Package, pins: *std.ArrayList(Pin)) !void {
+    const zon = std.zon.parse;
+    const Node = std.zig.Zoir.Node;
+    const tree = try std.zig.Ast.parse(a, package.manifest, .{ .mode = .zon });
+    const zoir = try std.zig.ZonGen.generate(a, tree, .{});
+    if (zoir.hasCompileErrors()) return error.ParseZon;
+    var diagnostics: zon.Diagnostics = undefined;
+    var options: zon.FromZoirOptions = .{
+        .arena = a,
+        .ast = &tree,
+        .zoir = &zoir,
+        .diagnostics = &diagnostics,
+        .ignore_unknown_fields = true,
+    };
+    const manifest = try zon.fromZoir(struct { dependencies: ?Node.Index = null }, options);
+    const dependencies = switch ((manifest.dependencies orelse return).get(&zoir)) {
+        .struct_literal => |literal| literal.vals,
+        .empty_literal => return,
+        else => return error.ParseZon,
+    };
+    for (0..dependencies.len) |index| {
+        options.node = dependencies.at(@intCast(index));
+        const dependency = try zon.fromZoir(struct { url: ?[]const u8 = null }, options);
+        try pins.append(a, try pinOf(a, package.name, dependency.url orelse continue));
+    }
+}
+
+/// Splits `git+URL#COMMIT`, a forge's `URL/archive/COMMIT.tar.gz` or GitHub's
+/// `codeload.github.com/OWNER/NAME/tar.gz/COMMIT`. Any other URL is a repository
+/// of its own, so only the same URL can clash with it.
+fn pinOf(a: std.mem.Allocator, package: []const u8, url: []const u8) !Pin {
+    const hash = std.mem.findScalar(u8, url, '#') orelse url.len;
+    const query = std.mem.findScalar(u8, url[0..hash], '?') orelse hash;
+    var repository = url[0..query];
+    var commit: []const u8 = if (hash < url.len) url[hash + 1 ..] else "no commit";
+    const codeload = "https://codeload.github.com/";
+    if (hash < url.len) {
+        // The commit is known.
+    } else if (std.ascii.startsWithIgnoreCase(repository, codeload)) {
+        var parts = std.mem.splitScalar(u8, repository[codeload.len..], '/');
+        const owner = parts.first();
+        const name = parts.next() orelse "";
+        // The archive format comes before the commit.
+        if (parts.next() != null and parts.rest().len > 0) {
+            commit = parts.rest();
+            repository = try std.fmt.allocPrint(a, "https://github.com/{s}/{s}", .{ owner, name });
+        }
+    } else if (std.mem.findPos(u8, repository, nameEnd(repository), "/archive/")) |archive| {
+        commit = repository[archive + "/archive/".len ..];
+        repository = repository[0..archive];
+        for ([_][]const u8{ ".tar.gz", ".tar.xz", ".tar.zst", ".tgz", ".zip" }) |extension| commit = std.mem.cutSuffix(u8, commit, extension) orelse commit;
+    }
+    repository = std.mem.cutPrefix(u8, repository, "git+") orelse repository;
+    repository = std.mem.trimEnd(u8, repository, "/");
+    repository = std.mem.cutSuffix(u8, repository, ".git") orelse repository;
+    return .{ .package = package, .repository = repository, .commit = commit };
+}
+
+/// Where `https://HOST/OWNER/NAME` ends in `url`. What follows can contain any word.
+fn nameEnd(url: []const u8) usize {
+    var end = if (std.mem.find(u8, url, "://")) |scheme| scheme + "://".len else 0;
+    for (0..3) |i| end = std.mem.findScalarPos(u8, url, end + @intFromBool(i > 0), '/') orelse return url.len;
+    return end;
+}
+
 fn expectProblems(expected: []const u8, packages: []const Package, reg: Registry) !void {
     var out: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer out.deinit();
@@ -296,6 +396,86 @@ test "vendored must match the manifest" {
         \\zig-browser-b: `vendored` is true but build.zig.zon says otherwise
         \\
     , &packages, .{ .native = &wrong, .excluded = &.{} });
+}
+
+fn expectPinProblems(expected: []const u8, packages: []const Package) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var out: std.Io.Writer.Allocating = .init(arena.allocator());
+    const count = try checkPins(arena.allocator(), packages, &out.writer);
+    try std.testing.expectEqualStrings(expected, out.written());
+    try std.testing.expectEqual(std.mem.count(u8, expected, "\n"), count);
+}
+
+fn manifestWith(comptime dependencies: []const u8) [:0]const u8 {
+    return ".{ .name = .a, .version = \"0.1.0\", .dependencies = .{" ++ dependencies ++ "}, .paths = .{\"src\"} }";
+}
+
+test "two packages must not pin different commits of one repository" {
+    const old = manifestWith(".burin = .{ .url = \"git+https://example.org/x/burin#aaa\", .hash = \"h\" }, .near = .{ .path = \"../near\" }");
+    const new = manifestWith(".@\"re-named\" = .{ .hash = \"h\", .url = \"git+https://example.org/x/burin#bbb\", .lazy = true }");
+    const other = manifestWith(".burin = .{ .url = \"git+https://example.org/y/burin#ccc\" }, .sluice = .{ .url = \"git+https://example.org/x/sluice#ddd\" }");
+    try expectPinProblems("", &.{
+        .{ .name = "a", .build = plain_build, .manifest = old },
+        .{ .name = "b", .build = plain_build, .manifest = old },
+        .{ .name = "c", .build = plain_build, .manifest = other },
+        .{ .name = "d", .build = plain_build, .manifest = manifestWith("") },
+        .{ .name = "e", .build = plain_build, .manifest = ".{ .name = .e }" },
+        .{ .name = "f", .build = plain_build },
+    });
+    try expectPinProblems(
+        \\c: pins https://example.org/x/burin at bbb, but a pins it at aaa
+        \\d: pins https://example.org/x/burin at bbb, but a pins it at aaa
+        \\
+    , &.{
+        .{ .name = "a", .build = plain_build, .manifest = old },
+        .{ .name = "b", .build = plain_build, .manifest = other },
+        .{ .name = "c", .build = plain_build, .manifest = new },
+        .{ .name = "d", .build = plain_build, .manifest = new },
+    });
+    try expectPinProblems("a: pins https://example.org/x/burin at bbb, but a pins it at aaa\n", &.{
+        .{ .name = "a", .build = plain_build, .manifest = manifestWith(".one = .{ .url = \"git+https://example.org/x/burin#aaa\" }, .two = .{ .url = \"git+https://example.org/x/burin#bbb\" }") },
+    });
+}
+
+test "one repository has several spellings" {
+    const first: Package = .{ .name = "a", .build = plain_build, .manifest = manifestWith(".x = .{ .url = \"git+https://github.com/x/burin#aaa\" }") };
+    inline for (.{
+        .{ "git+https://github.com/x/burin.git#", "" },
+        .{ "git+https://github.com/x/burin/#", "" },
+        .{ "git+https://github.com/x/burin?ref=main#", "" },
+        .{ "https://github.com/x/burin/archive/", ".tar.gz" },
+        .{ "https://github.com/x/burin/archive/", ".zip?download=1" },
+        .{ "https://codeload.github.com/x/burin/tar.gz/", "" },
+        .{ "https://codeload.github.com/x/burin/zip/", "?token=1" },
+    }) |spelling| {
+        const same = manifestWith(".x = .{ .url = \"" ++ spelling[0] ++ "aaa" ++ spelling[1] ++ "\" }");
+        const other = manifestWith(".x = .{ .url = \"" ++ spelling[0] ++ "bbb" ++ spelling[1] ++ "\" }");
+        try expectPinProblems("", &.{ first, .{ .name = "b", .build = plain_build, .manifest = same } });
+        try expectPinProblems("b: pins https://github.com/x/burin at bbb, but a pins it at aaa\n", &.{ first, .{ .name = "b", .build = plain_build, .manifest = other } });
+    }
+    // A repository and a part of a branch can be called "archive".
+    const archive: Package = .{ .name = "a", .build = plain_build, .manifest = manifestWith(".x = .{ .url = \"git+https://github.com/x/archive#aaa\" }") };
+    inline for (.{
+        .{ "https://codeload.github.com/x/archive/tar.gz/", "bbb", "" },
+        .{ "https://github.com/x/archive/archive/", "bbb", ".tar.gz" },
+        .{ "https://github.com/x/archive/archive/", "refs/heads/archive/release", ".tar.gz" },
+    }) |parts| {
+        const url = parts[0] ++ parts[1] ++ parts[2];
+        try expectPinProblems("b: pins https://github.com/x/archive at " ++ parts[1] ++ ", but a pins it at aaa\n", &.{ archive, .{ .name = "b", .build = plain_build, .manifest = manifestWith(".x = .{ .url = \"" ++ url ++ "\" }") } });
+    }
+    try expectPinProblems("b: pins https://GitHub.com/X/Burin at bbb, but a pins it at aaa\n", &.{ first, .{ .name = "b", .build = plain_build, .manifest = manifestWith(".x = .{ .url = \"git+https://GitHub.com/X/Burin#bbb\" }") } });
+    try expectPinProblems("b: pins https://github.com/x/burin at no commit, but a pins it at aaa\n", &.{ first, .{ .name = "b", .build = plain_build, .manifest = manifestWith(".x = .{ .url = \"git+https://github.com/x/burin\" }") } });
+}
+
+test "a manifest that cannot be read is a problem" {
+    for ([_][:0]const u8{
+        ".{ .dependencies = .{",
+        ".{ .dependencies = \"none\" }",
+        ".{ .dependencies = .{ .x = .{ .url = 1 } } }",
+    }) |manifest| {
+        try expectPinProblems("a: cannot read the dependencies in its build.zig.zon\n", &.{.{ .name = "a", .build = plain_build, .manifest = manifest }});
+    }
 }
 
 test "stale, repeated and incomplete entries are problems" {

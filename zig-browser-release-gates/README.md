@@ -36,7 +36,8 @@ the registry check below.
 `audit` runs first, fails when a package with a `build.zig`, at any depth,
 is neither gated nor excluded with a reason, when its gate names no `test`
 or `test-*` step, or when its gate skips an `audit`, `test`, `fmt-check` or
-`freestanding` step that the package has. It does not search dot directories, `zig-cache`,
+`freestanding` step that the package has. It also fails when two packages
+pin different commits of the same repository. It does not search dot directories, `zig-cache`,
 `zig-out`, `zig-pkg`, `node_modules` or the vendor directory. Packages without
 external dependencies build against an empty package directory; the others
 are marked `vendored` and need `-Dvendor-dir`. A gate runs its format check
@@ -44,7 +45,9 @@ and its tests side by side and fails if either fails.
 
 For work that changes independent packages, request only the needed
 audits. For example, this runs the actual layout and loopback package
-audits with independent format checks and one compiler job per package:
+audits with independent format checks and one compiler job per package.
+The largest compiles declare their memory, and a gate runs only as many
+together as fit in `-Dpackage-maxrss` (default 6G):
 
 ```sh
 zig build test-layout test-loopback -j2 -Dpackage-jobs=1 -Dvendor-dir="$VENDOR"
