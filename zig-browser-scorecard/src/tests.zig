@@ -1,17 +1,20 @@
-//! The two files in testdata were written by the real writers in
-//! zig-browser-paired-v1 and zig-browser-wpt-v2 from made-up rows, so their
-//! hashes check this package's own arithmetic. Other inputs are edits of them
+//! The files in testdata were written by the real writers in
+//! zig-browser-paired-v1, zig-browser-wpt-v2 and zig-browser-test262-v1 from
+//! made-up rows, so their hashes check this package's own arithmetic. Other inputs are edits of them
 //! or are sealed here with matching totals and hashes.
 
 const std = @import("std");
 const scoreboard = @import("root.zig");
 const paired = scoreboard.paired;
+const test262 = scoreboard.test262;
 const wpt = scoreboard.wpt;
 
 const testing = std.testing;
 const commit = "0123456789abcdef0123456789ABCDEF01234567";
+const commit_lower = "0123456789abcdef0123456789abcdef01234567";
 const paired_file = @embedFile("testdata/paired-synthetic.json");
 const wpt_file = @embedFile("testdata/wpt-synthetic.json");
+const test262_file = @embedFile("testdata/test262-synthetic.ndjson");
 
 const Fixture = struct {
     arena_state: std.heap.ArenaAllocator = .init(testing.allocator),
@@ -43,8 +46,18 @@ const Fixture = struct {
         });
     }
 
+    fn build262(self: *Fixture, reports: []const []const u8) !scoreboard.Result {
+        const files = try self.arena().alloc(scoreboard.File, reports.len);
+        for (files, reports) |*file, bytes| file.* = .{ .name = "test262", .bytes = bytes };
+        return scoreboard.build(self.arena(), .{ .commit = commit, .test262 = files });
+    }
+
     fn board(self: *Fixture, reports: []const []const u8, card: ?[]const u8) !scoreboard.board.Board {
-        switch (try self.build(reports, card)) {
+        return accepted(try self.build(reports, card));
+    }
+
+    fn accepted(result: scoreboard.Result) !scoreboard.board.Board {
+        switch (result) {
             .board => |b| return b,
             .refused => |list| {
                 for (list) |r| std.debug.print("refused {s}: {s}\n", .{ r.name, r.reason });
@@ -54,7 +67,11 @@ const Fixture = struct {
     }
 
     fn expectRefused(self: *Fixture, reports: []const []const u8, card: ?[]const u8, reason: []const u8) !void {
-        switch (try self.build(reports, card)) {
+        return refusedFor(try self.build(reports, card), reason);
+    }
+
+    fn refusedFor(result: scoreboard.Result, reason: []const u8) !void {
+        switch (result) {
             .board => {
                 std.debug.print("accepted, expected: {s}\n", .{reason});
                 return error.TestExpectedRefusal;
@@ -75,6 +92,45 @@ const Fixture = struct {
         zig_product: []const u8 = "SyntheticFixture/1",
         viewport: [2]u32 = .{ 200, 150 },
         extra: ?u32 = null,
+    };
+
+    /// A Test262 report whose header matches its lines.
+    fn sealed262(self: *Fixture, lines: []const test262.Line, header: Header262) ![]const u8 {
+        var text: std.Io.Writer.Allocating = .init(self.arena());
+        for (lines) |l| {
+            try std.json.Stringify.value(l, .{}, &text.writer);
+            try text.writer.writeByte('\n');
+        }
+        return self.sealedText(text.written(), lines.len, header);
+    }
+
+    fn sealedText(self: *Fixture, lines: []const u8, results: usize, header: Header262) ![]const u8 {
+        return std.fmt.allocPrint(self.arena(), "{f}\n{s}", .{ std.json.fmt(.{
+            .test262_commit = wpt.test262_pin,
+            .slice = header.slice,
+            .filter = header.filter,
+            .engines_commit = header.engines_commit,
+            .engines_modified = header.engines_modified,
+            .v4_tree = header.v4_tree,
+            .v2_tree = commit_lower,
+            .engine_build_mode = "safe",
+            .chrome = "158.0.8127.107",
+            .chrome_sha256 = paired.chrome_sha256,
+            .deadline_ms = 20000,
+            .results = results,
+            .results_sha256 = try scoreboard.input.sha256(self.arena(), lines),
+            .elapsed_ms = header.elapsed_ms,
+            .jobs = 4,
+        }, .{}), lines });
+    }
+
+    const Header262 = struct {
+        slice: scoreboard.board.Test262Slice = .all,
+        filter: []const u8 = "test/language/",
+        engines_commit: []const u8 = commit_lower,
+        engines_modified: bool = false,
+        v4_tree: []const u8 = commit_lower,
+        elapsed_ms: u32 = 1,
     };
 
     /// A report whose totals and hashes all match its rows.
@@ -121,6 +177,16 @@ fn row(page: []const u8, slice: []const u8, status: paired.Status) paired.Row {
     };
 }
 
+fn line(path: []const u8, variant: @FieldType(test262.Line, "variant"), v4: scoreboard.board.Outcome) test262.Line {
+    return .{
+        .path = path,
+        .variant = variant,
+        .v4 = .{ .outcome = v4, .reason = if (v4 == .pass) "" else "why" },
+        .v2 = .{ .outcome = .fail, .reason = "why" },
+        .chrome = .{ .outcome = .pass, .reason = "" },
+    };
+}
+
 test "files from the real writers are recounted into separate classes" {
     var f: Fixture = .{};
     defer f.deinit();
@@ -139,7 +205,7 @@ test "files from the real writers are recounted into separate classes" {
     var text: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&text.writer);
     try testing.expectEqualStrings(
-        \\Source commit 0123456789abcdef0123456789ABCDEF01234567 (given by the caller; the inputs do not record a commit)
+        \\Source commit 0123456789abcdef0123456789ABCDEF01234567 (given by the caller; only Test262 reports record a commit of their own)
         \\
         \\Authored case (Zig only)
         \\                                  pass        fail       xfail       xpass unsupported       error       total
@@ -147,7 +213,7 @@ test "files from the real writers are recounted into separate classes" {
         \\  js_engine                          1           0           0           0           0           0           1
         \\  total                              2           0           1           0           0           0           3
         \\
-        \\Same-machine Chrome comparison
+        \\Same-machine Chrome comparison: SyntheticFixture/1
         \\                                 equal   different unsupported       error       total
         \\  box                                1           0           0           1           2
         \\  dom                                2           0           0           0           2
@@ -155,7 +221,7 @@ test "files from the real writers are recounted into separate classes" {
         \\  style                              1           0           1           0           2
         \\  total                              4           1           1           2           8
         \\
-        \\Upstream standard file: not measured (this program has no reader for such a report yet)
+        \\Upstream standard file: not measured (no zig-browser-test262-v1 report was given)
         \\
         \\Same-engine human/agent comparison: not measured (this program has no reader for such a report yet)
         \\
@@ -254,8 +320,295 @@ test "reports that disagree are refused and the slices are named" {
     try f.expectRefused(&.{ first, try f.sealed(&.{ changed[1], row("c", "dom", .equal) }, .{}) }, null, "on: a/box (different and equal)");
     try f.expectRefused(&.{ first, try f.sealed(&.{ base[1], base[0], base[2] }, .{}) }, null, "in another order");
     try f.expectRefused(&.{ first, first }, null, "given twice");
-    try f.expectRefused(&.{ first, try f.sealed(&.{row("c", "dom", .equal)}, .{ .zig_product = "OtherEngine/4" }) }, null, "measures OtherEngine/4, but another");
     try f.expectRefused(&.{ first, try f.sealed(&.{row("c", "dom", .equal)}, .{ .viewport = .{ 9, 9 } }) }, null, "another viewport");
+}
+
+test "two engines stand side by side and are never added" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const v2 = try f.sealed(&.{ row("a", "dom", .equal), row("a", "box", .different) }, .{ .zig_product = "engine-v2" });
+    const v4 = try f.sealed(&.{ row("a", "dom", .different), row("a", "box", .equal), row("b", "box", .equal) }, .{ .zig_product = "engine-v4" });
+    const board = try f.board(&.{ v4, v2 }, null);
+    try testing.expectEqual(5, board.rows.len);
+    for (board.rows) |r| try testing.expectEqual(1, r.reports);
+
+    const doc = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), try board.json(f.arena()), .{});
+    const class = doc.object.get("classes").?.object.get("same_machine_chrome").?.object;
+    try testing.expect(!class.contains("counts"));
+    const engines = class.get("engines").?.object;
+    try testing.expectEqual(2, engines.count());
+    try testing.expectEqual(2, engines.get("engine-v2").?.object.get("counts").?.object.get("total").?.integer);
+    try testing.expectEqual(3, engines.get("engine-v4").?.object.get("counts").?.object.get("total").?.integer);
+    var text: std.Io.Writer.Allocating = .init(f.arena());
+    try board.writeText(&text.writer);
+    try testing.expectEqual(1, std.mem.count(u8, text.written(), "Same-machine Chrome comparison: engine-v2\n"));
+    try testing.expectEqual(1, std.mem.count(u8, text.written(), "Same-machine Chrome comparison: engine-v4\n"));
+
+    // The same engine must still agree with itself.
+    const other = try f.sealed(&.{row("a", "dom", .different)}, .{ .zig_product = "engine-v2" });
+    try f.expectRefused(&.{ v4, v2, other }, null, "on: a/dom (equal and different)");
+    // Other Chrome evidence means that the engines were given other pages.
+    var moved = row("a", "dom", .different);
+    moved.chrome_evidence_sha256 = &@as([64]u8, @splat('c'));
+    try f.expectRefused(&.{ v2, try f.sealed(&.{moved}, .{ .zig_product = "engine-v4" }) }, null, "Chrome returned other evidence for a/dom than in the report for engine-v2");
+}
+
+test "engines without common Chrome evidence are kept but marked" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    var silent = row("b", "box", .@"error");
+    silent.chrome_evidence_sha256 = null;
+    const v2 = try f.sealed(&.{ row("a", "dom", .equal), row("b", "box", .equal), row("c", "dom", .equal) }, .{ .zig_product = "engine-v2" });
+    const v4 = try f.sealed(&.{ row("a", "dom", .different), silent }, .{ .zig_product = "engine-v4" });
+    for ([_][2][]const u8{ .{ v2, v4 }, .{ v4, v2 } }) |order| {
+        const board = try f.board(&order, null);
+        try testing.expectEqual(5, board.rows.len);
+        for (board.rows) |r| try testing.expectEqual(@as(scoreboard.board.ChromeReference, switch (r.name[0]) {
+            'a' => .common,
+            'b' => .not_established,
+            else => .one_engine,
+        }), r.chrome_reference);
+        var text: std.Io.Writer.Allocating = .init(f.arena());
+        try board.writeText(&text.writer);
+        const note = "  shared with other engines: 1 with the same Chrome evidence, 1 without common Chrome evidence and not comparable between engines\n";
+        try testing.expectEqual(2, std.mem.count(u8, text.written(), note));
+        const json = try board.json(f.arena());
+        try testing.expectEqual(2, std.mem.count(u8, json, "\"chrome_reference\": \"not_established\""));
+        try testing.expectEqual(2, std.mem.count(u8, json, "\"no_common_chrome_evidence\": 1"));
+    }
+    // A third engine without evidence takes the common reference away from all.
+    var mute = row("a", "dom", .unsupported);
+    mute.chrome_evidence_sha256 = null;
+    const third = try f.board(&.{ v2, v4, try f.sealed(&.{ mute, row("d", "dom", .equal) }, .{ .zig_product = "engine-v9" }) }, null);
+    for (third.rows) |r| if (r.name[0] == 'a') try testing.expectEqual(.not_established, r.chrome_reference);
+    // One engine alone is compared with nothing.
+    const alone = try (try f.board(&.{v4}, null)).json(f.arena());
+    try testing.expect(std.mem.indexOf(u8, alone, "chrome_reference") == null and std.mem.indexOf(u8, alone, "shared_with") == null);
+}
+
+test "unknown nested members are listed by path" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    var report: []const u8 = paired_file;
+    for ([_][2][]const u8{
+        .{ "\"machine\": {", "\"machine\": {\"new_measurement\": 1," },
+        .{ "\"chrome\": {", "\"chrome\": {\"gpu\": {\"deep\": 1}," },
+        .{ "\"zig\": {", "\"zig\": {\"stack\": 1," },
+        .{ "\"dom\": {", "\"dom\": {\"skipped\": 3," },
+        .{ "\"diagnostic\": true", "\"diagnostic\": true, \"layout_ns\": 1" },
+    }) |change| report = try f.edit(report, change[0], change[1]);
+    var card: []const u8 = wpt_file;
+    for ([_][2][]const u8{
+        .{ "\"gate\": {", "\"gate\": {\"flaky\":2," },
+        .{ "\"headline\": {", "\"headline\": {\"hidden\":2," },
+        .{ "\"related_upstream_pins\": {", "\"related_upstream_pins\": {\"other\":\"x\"," },
+    }) |change| card = try f.edit(card, change[0], change[1]);
+    const board = try f.board(&.{report}, card);
+    var text: std.Io.Writer.Allocating = .init(f.arena());
+    try board.writeText(&text.writer);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "not read: chrome.gpu machine.new_measurement slices[].timing.layout_ns summary.dom.skipped zig.stack\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "not read: gate.flaky headline.hidden related_upstream_pins.other\n") != null);
+    // Also inside lists, once however many elements have the member.
+    const new_cases = "{\"kind\":\"NEW_CASE\",\"id\":\"css/one\",\"detail\":\"new\",\"waived\":true}," ++
+        "{\"kind\":\"NEW_CASE\",\"id\":\"js/two\",\"detail\":\"new\",\"waived\":true,\"by\":{\"whom\":1}}";
+    const findings = try f.edit(try f.edit(wpt_file, "\"findings\":[]", "\"findings\":[" ++ new_cases ++ "]"), "\"new_cases\":0", "\"new_cases\":2");
+    const listed = (try f.board(&.{}, findings)).wpt.?.unread_members;
+    try testing.expectEqual(2, listed.len);
+    try testing.expectEqualStrings("gate.findings[].by", listed[0]);
+    try testing.expectEqualStrings("gate.findings[].waived", listed[1]);
+    const Nested = struct { groups: []const struct { items: ?[]const struct { id: u32 } } };
+    var ctx: scoreboard.input.Context = .{ .arena = f.arena() };
+    var names: std.ArrayList([]const u8) = .empty;
+    const nested = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), "{\"groups\":[{\"items\":null},{\"items\":[{\"id\":1},{\"id\":2,\"x\":3}]}]}", .{});
+    try ctx.addUnread(&names, "", nested, Nested);
+    try testing.expectEqual(1, names.items.len);
+    try testing.expectEqualStrings("groups[].items[].x", names.items[0]);
+    // Nothing is listed for what the writers really emit.
+    const plain = try f.board(&.{paired_file}, wpt_file);
+    try testing.expectEqual(0, plain.paired[0].unread_members.len);
+    try testing.expectEqual(0, plain.wpt.?.unread_members.len);
+    try f.expectRefused(&.{try f.edit(paired_file, "\"machine\": {", "\"machine\": {\"a\\u001b\": 1,")}, null, "bad member name \"machine.a?\"");
+}
+
+test "a Test262 report is recounted per target" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const board = try Fixture.accepted(try f.build262(&.{test262_file}));
+    try testing.expectEqual(0, board.rows.len);
+    var text: std.Io.Writer.Allocating = .init(f.arena());
+    try board.writeText(&text.writer);
+    const start = std.mem.indexOf(u8, text.written(), "Upstream").?;
+    try testing.expectEqualStrings(
+        \\Upstream standard file: Test262 slice "all" (test/language and test/built-ins, without annexB, intl402 and staging), only paths starting with test/language/fixture/
+        \\  report REPORT, Test262 169bb1606b2f, engines at 111111111111, NOT the source commit above
+        \\  results                         pass        fail unsupported     timeout       crash       total   files with every variant passing
+        \\  v4                                 3           1           1           0           1           6   1 of 4
+        \\  v2                                 2           3           1           0           0           6   1 of 4
+        \\  chrome                             5           0           0           1           0           6   3 of 4
+        \\
+    , try f.edit(text.written()[start..std.mem.indexOf(u8, text.written(), "\nSame-engine").?], board.test262[0].file_sha256[0..12], "REPORT"));
+
+    const doc = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), try board.json(f.arena()), .{});
+    const class = doc.object.get("classes").?.object.get("upstream_file").?.object;
+    try testing.expect(class.get("measured").?.bool and !class.contains("counts"));
+    const report = class.get("reports").?.array.items[0].object;
+    try testing.expectEqualStrings("all", report.get("slice").?.string);
+    try testing.expectEqual(1, report.get("targets").?.object.get("v4").?.object.get("results").?.object.get("crash").?.integer);
+    try testing.expect(!report.contains("total"));
+}
+
+test "Test262 reports whose claims do not follow from their lines are refused" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    for ([_]struct { []const u8, []const u8, []const u8 }{
+        .{ "test262_commit", "commit", "not the header" },
+        .{ "169bb1606b", "169bb1606c", "Test262 is at \"169bb1606c" },
+        .{ "158.0.8127.107", "158.0.8127.108", "Chrome is \"158.0.8127.108\"" },
+        .{ "b47c4d39", "b47c4d38", "Chrome executable hash" },
+        .{ "\"slice\":\"all\"", "\"slice\":\"everything\"", "header does not have the expected form" },
+        .{ "\"filter\":\"test/language/fixture/\"", "\"filter\":\"\"", "the slice \"all\" is 47729 files and 92194 results, but this has 4 and 6" },
+        .{ "\"filter\":\"test/language/fixture/\"", "\"filter\":\"test/built-ins/\"", "a.js does not belong to the slice" },
+        .{ "\"filter\":\"test", "\"filter\":\"te st", "bad filter" },
+        .{ "\"engines_commit\":\"1", "\"engines_commit\":\"x", "engines_commit is not a Git object" },
+        .{ "\"results\":6", "\"results\":7", "says 7 results, but there are 6" },
+        .{ "\"results_sha256\":\"8", "\"results_sha256\":\"9", "results_sha256 is" },
+        .{ "\"outcome\":\"crash\"", "\"outcome\":\"pass\"", "results_sha256 is" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        try Fixture.refusedFor(try f.build262(&.{try f.edit(test262_file, case[0], case[1])}), case[2]);
+    }
+    // The rest have matching hashes, so only the named check can catch them.
+    const a = line("test/language/a.js", .default, .pass);
+    const a_strict = line("test/language/a.js", .strict, .pass);
+    const b = line("test/language/b.js", .module, .pass);
+    var no_reason = line("test/language/c.js", .default, .fail);
+    no_reason.v4.reason = "";
+    var excuse = line("test/language/c.js", .default, .pass);
+    excuse.chrome.reason = "why";
+    for ([_]struct { []const test262.Line, []const u8 }{
+        .{ &.{}, "no results" },
+        .{ &.{ a, a }, "duplicate line for test/language/a.js (default)" },
+        .{ &.{ a, a_strict, b, a_strict }, "test/language/a.js is out of order" },
+        .{ &.{ a_strict, a }, "cannot have the variants strict and default" },
+        .{ &.{ b, line("test/language/b.js", .strict, .pass) }, "cannot have the variants module and strict" },
+        .{ &.{no_reason}, "a reason must be given" },
+        .{ &.{excuse}, "a reason must be given" },
+        .{ &.{line("test/language/a b.js", .default, .pass)}, "bad path" },
+        .{ &.{line("test/language/a.mjs", .default, .pass)}, "does not belong" },
+        .{ &.{line("test/language/" ++ &@as([200]u8, @splat('x')) ++ ".js", .default, .pass)}, "bad path" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        try Fixture.refusedFor(try f.build262(&.{try f.sealed262(case[0], .{})}), case[1]);
+    }
+    try Fixture.refusedFor(try f.build262(&.{try f.sealed262(&.{line("test/annexB/a.js", .default, .pass)}, .{ .filter = "test/" })}), "does not belong");
+    for ([_][]const u8{ "", "{}", "{}\n", "[]\n", "\n\n\n" }) |bytes| try testing.expect(try f.build262(&.{bytes}) == .refused);
+    for (0..test262_file.len) |len| {
+        var scratch: std.heap.ArenaAllocator = .init(testing.allocator);
+        defer scratch.deinit();
+        const cut: scoreboard.File = .{ .name = "cut", .bytes = test262_file[0..len] };
+        try testing.expect(try scoreboard.build(scratch.allocator(), .{ .commit = commit, .test262 = &.{cut} }) == .refused);
+    }
+}
+
+test "a whole BigInt slice is accepted under its own name only" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const size = test262.sliceSize(.bigint);
+    const lines = try f.arena().alloc(test262.Line, size.results);
+    const single = 2 * size.files - size.results;
+    for (0..size.files) |n| {
+        const path = try std.fmt.allocPrint(f.arena(), "test/language/{d:0>5}.js", .{n});
+        if (n < single) {
+            lines[n] = line(path, .raw, .pass);
+        } else {
+            const at = single + 2 * (n - single);
+            lines[at] = line(path, .default, .pass);
+            lines[at + 1] = line(path, .strict, .fail);
+        }
+    }
+    const board = try Fixture.accepted(try f.build262(&.{try f.sealed262(lines, .{ .slice = .bigint, .filter = "" })}));
+    try testing.expectEqual(size.files, board.test262[0].files);
+    try testing.expectEqual(single, board.test262[0].targets.get(.v4).files_passed);
+    var text: std.Io.Writer.Allocating = .init(f.arena());
+    try board.writeText(&text.writer);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "slice \"bigint\" (only files about BigInt, not the whole suite)\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "NOT the source commit") == null);
+
+    try Fixture.refusedFor(try f.build262(&.{try f.sealed262(lines, .{ .slice = .all, .filter = "" })}), "the slice \"all\" is 47729 files");
+    try Fixture.refusedFor(try f.build262(&.{try f.sealed262(lines[0 .. lines.len - 1], .{ .slice = .bigint, .filter = "" })}), "but this has 1507 and 2992");
+}
+
+test "Test262 runs of one source must agree and other sources stand alone" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const lines = [_]test262.Line{ line("test/language/a.js", .default, .pass), line("test/language/a.js", .strict, .crash), line("test/language/b.js", .raw, .pass) };
+    var changed = lines;
+    changed[1].v2.reason = "another why";
+    changed[2].v4 = .{ .outcome = .timeout, .reason = "why" };
+    const first = try f.sealed262(&lines, .{});
+    const second = try f.sealed262(&changed, .{});
+    try Fixture.refusedFor(try f.build262(&.{ first, first }), "given twice");
+    try Fixture.refusedFor(try f.build262(&.{ first, second }), "on: test/language/a.js (strict), test/language/b.js (raw)");
+    try Fixture.refusedFor(try f.build262(&.{ first, try f.sealed262(lines[0..2], .{}) }), "covers other files");
+
+    try Fixture.refusedFor(try f.build262(&.{ try f.sealed262(lines[0..2], .{}), first }), "covers other files");
+
+    // The same results in another spelling have another hash but still agree.
+    var spaced: std.Io.Writer.Allocating = .init(f.arena());
+    for (lines) |l| try spaced.writer.print("{f}\n", .{std.json.fmt(l, .{})});
+    const spelled = try f.sealedText(try f.edit(spaced.written(), "\"path\":\"test/", "\"path\": \"\\u0074est/"), lines.len, .{});
+    const twice = try Fixture.accepted(try f.build262(&.{ first, spelled }));
+    try testing.expect(!std.mem.eql(u8, twice.test262[0].results_sha256, twice.test262[1].results_sha256));
+    for (twice.test262) |source| try testing.expectEqual(2, source.agreeing_runs);
+
+    var board = try Fixture.accepted(try f.build262(&.{ first, try f.sealed262(&lines, .{ .elapsed_ms = 2 }), try f.sealed262(&lines, .{ .elapsed_ms = 3 }) }));
+    for (board.test262) |source| {
+        try testing.expectEqual(3, source.agreeing_runs);
+        try testing.expectEqual(3, source.results);
+    }
+    const other: []const u8 = &@as([40]u8, @splat('9'));
+    board = try Fixture.accepted(try f.build262(&.{ first, try f.sealed262(&changed, .{ .v4_tree = other, .engines_commit = other }), try f.sealed262(&changed, .{ .engines_modified = true }) }));
+    try testing.expectEqual(3, board.test262.len);
+    var matching: usize = 0;
+    for (board.test262) |source| {
+        try testing.expectEqual(1, source.agreeing_runs);
+        matching += @intFromBool(source.engines_match_source_commit);
+    }
+    try testing.expectEqual(1, matching);
+    var text: std.Io.Writer.Allocating = .init(f.arena());
+    try board.writeText(&text.writer);
+    try testing.expectEqual(1, std.mem.count(u8, text.written(), ", MODIFIED\n"));
+    try testing.expectEqual(1, std.mem.count(u8, text.written(), ", NOT the source commit above\n"));
+}
+
+test "a wpt-v2 gate must follow from its counters, findings and cases" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    for ([_][]const u8{ "regressions", "unexpected_failures", "unexpected_xpasses", "missing_cases", "duplicate_ids", "invalid_metadata" }) |name| {
+        const from = try std.fmt.allocPrint(f.arena(), "\"{s}\":0", .{name});
+        const to = try std.fmt.allocPrint(f.arena(), "\"{s}\":1", .{name});
+        const reason = try std.fmt.allocPrint(f.arena(), "claims to pass with 1 {s}", .{name});
+        try f.expectRefused(&.{}, try f.edit(wpt_file, from, to), reason);
+    }
+    const missing = "{\"kind\":\"MISSING_CASE\",\"id\":\"css/gone\",\"detail\":\"omitted\"}";
+    const listed = try f.edit(wpt_file, "\"findings\":[]", "\"findings\":[" ++ missing ++ "]");
+    try f.expectRefused(&.{}, listed, "counts 0 missing_cases but lists 1");
+    const counted = try f.edit(listed, "\"missing_cases\":0", "\"missing_cases\":1");
+    try f.expectRefused(&.{}, counted, "claims to pass with 1 missing_cases");
+    const failed = try f.board(&.{}, try f.edit(counted, "\"passed\":true", "\"passed\":false"));
+    try testing.expectEqual(false, failed.wpt.?.gate_passed.?);
+    try f.expectRefused(&.{}, try f.edit(wpt_file, "\"passed\":true", "\"passed\":false"), "fails without a finding");
+    try f.expectRefused(&.{}, try f.edit(wpt_file, "\"missing_cases\":0,", ""), "scorecard does not have the expected form");
+
+    // New cases block only in a strict run, so a pass is possible but shown.
+    const new_case = "{\"kind\":\"NEW_CASE\",\"id\":\"css/one\",\"detail\":\"new\"}";
+    const board = try f.board(&.{}, try f.edit(try f.edit(wpt_file, "\"findings\":[]", "\"findings\":[" ++ new_case ++ "]"), "\"new_cases\":0", "\"new_cases\":1"));
+    var text: std.Io.Writer.Allocating = .init(f.arena());
+    try board.writeText(&text.writer);
+    try testing.expect(std.mem.indexOf(u8, text.written(), "3 cases, 1 not in its baseline\n") != null);
+    const gone = "{\"kind\":\"NEW_CASE\",\"id\":\"css/gone\",\"detail\":\"new\"}";
+    try f.expectRefused(&.{}, try f.edit(try f.edit(wpt_file, "\"findings\":[]", "\"findings\":[" ++ gone ++ "]"), "\"new_cases\":0", "\"new_cases\":1"), "calls \"css/gone\" a new case, but there is no such case");
+    try f.expectRefused(&.{}, try f.edit(try f.edit(wpt_file, "\"findings\":[]", "\"findings\":[" ++ new_case ++ "," ++ new_case ++ "]"), "\"new_cases\":0", "\"new_cases\":2"), "counts the new case \"css/one\" twice");
 }
 
 test "paired reports whose claims do not follow from their rows are refused" {
@@ -368,14 +721,27 @@ test "a failing case is shown as failing" {
         .styles = .{ .wpt = tally },
         .subsystems = .{ .css = tally },
         .cases = &cases,
-        .gate = .{ .passed = false },
+        .gate = .{
+            .passed = false,
+            .regressions = 1,
+            .unexpected_failures = 0,
+            .unexpected_xpasses = 0,
+            .missing_cases = 0,
+            .duplicate_ids = 0,
+            .invalid_metadata = 0,
+            .new_cases = 0,
+            .findings = .{.{ .kind = "REGRESSION", .id = "x/one", .detail = "AssertionFailed" }},
+        },
     }, .{ .emit_null_optional_fields = false });
     const board = try f.board(&.{}, text);
     try testing.expectEqual(1, scoreboard.board.count(board.of(.authored_case)).get(.fail));
     var table: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&table.writer);
     try testing.expect(std.mem.indexOf(u8, table.written(), "its own gate FAILED") != null);
-    try f.expectRefused(&.{}, try f.edit(text, "\"passed\":false", "\"passed\":true"), "claims to pass although");
+    const only_new = try f.edit(try f.edit(try f.edit(text, "REGRESSION", "NEW_CASE"), "\"regressions\":1", "\"regressions\":0"), "\"new_cases\":0", "\"new_cases\":1");
+    try f.expectRefused(&.{}, only_new, "calls \"x/one\" only new, but it is FAIL");
+    const quiet = try f.edit(try f.edit(text, "\"regressions\":1", "\"regressions\":0"), "{\"kind\":\"REGRESSION\",\"id\":\"x/one\",\"detail\":\"AssertionFailed\"}", "");
+    try f.expectRefused(&.{}, try f.edit(quiet, "\"passed\":false", "\"passed\":true"), "leaves out a case that is FAIL");
 }
 
 test "hostile bytes are refused, not trusted or crashed on" {
@@ -419,7 +785,7 @@ test "all refused files are reported together" {
     defer f.deinit();
     const result = try f.build(&.{ "{}", paired_file, "[]" }, "{}");
     try testing.expectEqual(3, result.refused.len);
-    const many: [scoreboard.max_paired + 1][]const u8 = @splat(paired_file);
+    const many: [scoreboard.max_reports + 1][]const u8 = @splat(paired_file);
     try f.expectRefused(&many, null, "too many");
 }
 
@@ -431,6 +797,7 @@ test "running out of memory at any point is reported as such" {
             const result = try scoreboard.build(arena.allocator(), .{
                 .commit = commit,
                 .paired = &.{.{ .name = "paired", .bytes = paired_file }},
+                .test262 = &.{.{ .name = "test262", .bytes = test262_file }},
                 .wpt = .{ .name = "wpt", .bytes = wpt_file },
             });
             _ = try result.board.json(arena.allocator());

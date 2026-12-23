@@ -78,7 +78,60 @@ const Document = struct {
     styles: std.json.ArrayHashMap(Tally),
     subsystems: std.json.ArrayHashMap(Tally),
     cases: []const std.json.Value,
-    gate: ?struct { passed: bool } = null,
+    gate: ?Gate = null,
+};
+
+const Finding = struct {
+    kind: enum { REGRESSION, UNEXPECTED_FAILURE, UNEXPECTED_XPASS, MISSING_CASE, DUPLICATE_ID, INVALID_METADATA, NEW_CASE },
+    id: []const u8,
+    detail: []const u8,
+};
+
+const Gate = struct {
+    passed: bool,
+    regressions: u64,
+    unexpected_failures: u64,
+    unexpected_xpasses: u64,
+    missing_cases: u64,
+    duplicate_ids: u64,
+    invalid_metadata: u64,
+    new_cases: u64,
+    findings: []const Finding,
+
+    /// The counters against the findings, both against the cases, and the
+    /// verdict against all of them.
+    fn check(self: Gate, ctx: *Context, totals: Tally, cases: std.array_hash_map.String(Outcome)) Error!void {
+        var counts: std.enums.EnumArray(@FieldType(Finding, "kind"), u64) = .initFill(0);
+        for (self.findings) |finding| counts.getPtr(finding.kind).* += 1;
+        inline for (.{
+            .{ "regressions", .REGRESSION },
+            .{ "unexpected_failures", .UNEXPECTED_FAILURE },
+            .{ "unexpected_xpasses", .UNEXPECTED_XPASS },
+            .{ "missing_cases", .MISSING_CASE },
+            .{ "duplicate_ids", .DUPLICATE_ID },
+            .{ "invalid_metadata", .INVALID_METADATA },
+            .{ "new_cases", .NEW_CASE },
+        }) |pair| {
+            const claim = @field(self, pair[0]);
+            // Only the writer knows whether it was told to block on new cases.
+            const blocks = pair[1] != .NEW_CASE;
+            if (self.passed and blocks and claim > 0) return ctx.refuse("its gate claims to pass with {d} " ++ pair[0], .{claim});
+            if (claim != counts.get(pair[1])) return ctx.refuse("its gate counts {d} " ++ pair[0] ++ " but lists {d}", .{ claim, counts.get(pair[1]) });
+        }
+        var new: std.array_hash_map.String(void) = .empty;
+        for (self.findings) |finding| {
+            if (finding.kind != .NEW_CASE) continue;
+            const id: Shown = .{ .text = finding.id };
+            const outcome = cases.get(finding.id) orelse return ctx.refuse("its gate calls \"{f}\" a new case, but there is no such case", .{id});
+            // The writer files a new case that does neither under another kind.
+            if (outcome != .PASS and outcome != .XFAIL) return ctx.refuse("its gate calls \"{f}\" only new, but it is {t}", .{ id, outcome });
+            if ((try new.getOrPut(ctx.arena, finding.id)).found_existing) return ctx.refuse("its gate counts the new case \"{f}\" twice", .{id});
+        }
+        if (self.regressions + self.unexpected_failures < totals.fail or self.unexpected_xpasses < totals.xpass) {
+            return ctx.refuse("its gate leaves out a case that is FAIL or XPASS", .{});
+        }
+        if (!self.passed and self.findings.len == 0) return ctx.refuse("its gate fails without a finding", .{});
+    }
 };
 
 pub const Scorecard = struct {
@@ -99,7 +152,7 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Scorecard {
     if (doc.cases.len == 0) return ctx.refuse("has no cases", .{});
 
     const cases = try ctx.arena.alloc(Case, doc.cases.len);
-    var seen: std.array_hash_map.String(void) = .empty;
+    var seen: std.array_hash_map.String(Outcome) = .empty;
     var totals: Tally = .{};
     var styles: Tallies = .empty;
     var subsystems: Tallies = .empty;
@@ -113,7 +166,9 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Scorecard {
         if (case.class != .authored) {
             return ctx.refuse("{s} is \"{t}\", for which this schema carries no evidence", .{ case.id, case.class });
         }
-        if ((try seen.getOrPut(ctx.arena, case.id)).found_existing) return ctx.refuse("duplicate case {s}", .{case.id});
+        const entry = try seen.getOrPut(ctx.arena, case.id);
+        if (entry.found_existing) return ctx.refuse("duplicate case {s}", .{case.id});
+        entry.value_ptr.* = case.outcome;
         totals.add(case.outcome);
         (try styles.getOrPutValue(ctx.arena, case.style, .{})).value_ptr.add(case.outcome);
         (try subsystems.getOrPutValue(ctx.arena, case.subsystem, .{})).value_ptr.add(case.outcome);
@@ -131,9 +186,9 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Scorecard {
     if (!std.mem.eql(u8, doc.scorecard_digest, counted)) {
         return ctx.refuse("scorecard_digest is \"{f}\" but the cases give {s}", .{ Shown{ .text = doc.scorecard_digest }, counted });
     }
-    if (doc.gate) |gate| if (gate.passed and (totals.fail > 0 or totals.xpass > 0)) {
-        return ctx.refuse("its gate claims to pass although a case is FAIL or XPASS", .{});
-    };
+    if (doc.gate) |gate| try gate.check(ctx, totals, seen);
+    var unread: std.ArrayList([]const u8) = .empty;
+    try ctx.addUnread(&unread, "", .{ .object = object }, Document);
 
     return .{
         .cases = cases,
@@ -143,7 +198,8 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Scorecard {
             .scorecard_digest = counted,
             .cases = cases.len,
             .gate_passed = if (doc.gate) |gate| gate.passed else null,
-            .unread_members = try ctx.unread(object, Document),
+            .new_cases = if (doc.gate) |gate| gate.new_cases else null,
+            .unread_members = input.sorted(unread.items),
         },
     };
 }

@@ -56,9 +56,21 @@ const Executable = struct {
     product: []const u8,
     sha256: []const u8,
     optimize: ?[]const u8 = null,
+    // Members with a `Value` are known but not used, here and below.
+    flags: std.json.Value = .null,
 };
 
-const Machine = struct { host: []const u8, os: []const u8, arch: []const u8, cpu: []const u8 };
+const Machine = struct {
+    host: []const u8,
+    os: []const u8,
+    arch: []const u8,
+    cpu: []const u8,
+    logical_cpus: std.json.Value = .null,
+    load_before: std.json.Value = .null,
+    load_after: std.json.Value = .null,
+};
+
+const Timing = struct { diagnostic: std.json.Value, chrome_ns: std.json.Value, zig_ns: std.json.Value };
 
 const Document = struct {
     format: []const u8,
@@ -80,18 +92,22 @@ const Document = struct {
 };
 
 pub const Key = struct {
+    /// Reports for different engines have different rows for the same page.
+    engine: []const u8,
     page: []const u8,
     slice: []const u8,
 
     const HashContext = struct {
         pub fn hash(_: HashContext, key: Key) u32 {
             var h: std.hash.Wyhash = .init(key.page.len);
+            h.update(key.engine);
             h.update(key.page);
             h.update(key.slice);
             return @truncate(h.final());
         }
         pub fn eql(_: HashContext, a: Key, b: Key, _: usize) bool {
-            return std.mem.eql(u8, a.page, b.page) and std.mem.eql(u8, a.slice, b.slice);
+            return std.mem.eql(u8, a.engine, b.engine) and std.mem.eql(u8, a.page, b.page) and
+                std.mem.eql(u8, a.slice, b.slice);
         }
     };
 };
@@ -131,12 +147,15 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
 
     const rows = try ctx.arena.alloc(Row, doc.slices.len);
     var by_key: @FieldType(Report, "rows") = .empty;
+    var unread: std.ArrayList([]const u8) = .empty;
+    try ctx.addUnread(&unread, "", .{ .object = object }, Document);
     for (rows, doc.slices, 1..) |*row, value, number| {
         // A member this reader does not know could change what the row means,
         // so rows are read strictly.
         row.* = try ctx.typed(Row, value, try std.fmt.allocPrint(ctx.arena, "row {d}", .{number}), .refuse_unknown);
         try checkRow(ctx, row.*);
-        const entry = try by_key.getOrPut(ctx.arena, .{ .page = row.page, .slice = row.slice });
+        try ctx.addUnread(&unread, "slices[].timing.", row.timing, Timing);
+        const entry = try by_key.getOrPut(ctx.arena, .{ .engine = doc.zig.product, .page = row.page, .slice = row.slice });
         if (entry.found_existing) return ctx.refuse("duplicate row {s}/{s}", .{ row.page, row.slice });
         entry.value_ptr.* = row.*;
     }
@@ -166,7 +185,7 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
             .zig_product = doc.zig.product,
             .zig_sha256 = doc.zig.sha256,
             .zig_optimize = doc.zig.optimize,
-            .unread_members = try ctx.unread(object, Document),
+            .unread_members = input.sorted(unread.items),
         },
     };
 }
@@ -253,16 +272,25 @@ fn hashField(h: *Sha256, bytes: []const u8) void {
 /// on which they disagree.
 pub fn requireCompatible(ctx: *Context, a: Report, b: Report) Error!void {
     if (std.mem.eql(u8, a.source.file_sha256, b.source.file_sha256)) return ctx.refuse("the same report was given twice", .{});
-    if (!std.mem.eql(u8, a.source.zig_product, b.source.zig_product)) {
-        return ctx.refuse("measures {s}, but another report measures {s}", .{ b.source.zig_product, a.source.zig_product });
-    }
+    const same_engine = std.mem.eql(u8, a.source.zig_product, b.source.zig_product);
     if (!std.mem.eql(u32, &a.source.viewport, &b.source.viewport)) return ctx.refuse("uses another viewport than an earlier report", .{});
 
     var shared: usize = 0;
     var disagree: usize = 0;
     var names: std.Io.Writer.Allocating = .init(ctx.arena);
     for (b.rows.keys(), b.rows.values()) |key, row| {
-        const other = a.rows.get(key) orelse continue;
+        const other = a.rows.get(.{ .engine = a.source.zig_product, .page = key.page, .slice = key.slice }) orelse continue;
+        if (!same_engine) {
+            // Side by side only means something if Chrome was given the same
+            // pages. Without evidence on both sides that stays open, and the
+            // board marks the row `ChromeReference.not_established`.
+            const x = other.chrome_evidence_sha256 orelse continue;
+            const y = row.chrome_evidence_sha256 orelse continue;
+            if (std.mem.eql(u8, x, y)) continue;
+            return ctx.refuse("Chrome returned other evidence for {s}/{s} than in the report for {s}, so they do not show the same pages", .{
+                key.page, key.slice, a.source.zig_product,
+            });
+        }
         shared += 1;
         if (other.same(row)) continue;
         disagree += 1;
@@ -277,6 +305,7 @@ pub fn requireCompatible(ctx: *Context, a: Report, b: Report) Error!void {
     if (disagree > 0) return ctx.refuse("disagrees with an earlier report (correctness {s} and {s}) on: {s}", .{
         a.source.correctness_sha256, b.source.correctness_sha256, names.written(),
     });
+    if (!same_engine) return;
     const same_set = shared == a.rows.count() and shared == b.rows.count();
     if (same_set and !std.mem.eql(u8, a.source.correctness_sha256, b.source.correctness_sha256)) {
         return ctx.refuse("has the rows of an earlier report in another order", .{});

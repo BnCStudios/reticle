@@ -4,6 +4,8 @@ const std = @import("std");
 
 pub const Error = error{ Refused, OutOfMemory };
 
+pub const max_name = 200;
+
 pub const Context = struct {
     arena: std.mem.Allocator,
     /// Why the last `error.Refused` was returned.
@@ -40,7 +42,7 @@ pub const Context = struct {
     pub fn requireName(self: *Context, what: []const u8, name: []const u8) Error!void {
         const good = for (name) |c| {
             if (!std.ascii.isPrint(c) or c == ' ') break false;
-        } else name.len > 0 and name.len <= 200;
+        } else name.len > 0 and name.len <= max_name;
         if (!good) return self.refuse("bad {s} \"{f}\"", .{ what, Shown{ .text = name } });
     }
 
@@ -48,21 +50,53 @@ pub const Context = struct {
         if (!isLowerHex(text, 64)) return self.refuse("{s} is not a SHA-256: \"{f}\"", .{ what, Shown{ .text = text } });
     }
 
-    /// Members the reader does not look at, sorted, so they are not lost silently.
-    pub fn unread(self: *Context, object: std.json.ObjectMap, comptime Known: type) Error![]const []const u8 {
-        var names: std.ArrayList([]const u8) = .empty;
-        for (object.keys()) |key| {
-            const known = for (std.meta.fieldNames(Known)) |name| {
-                if (std.mem.eql(u8, name, key)) break true;
+    /// Collects the paths of members that `T` does not have, such as
+    /// `machine.new_member` or `gate.findings[].new_member`, so that they are
+    /// not lost silently. `prefix` is empty or ends with a dot.
+    pub fn addUnread(self: *Context, names: *std.ArrayList([]const u8), prefix: []const u8, value: std.json.Value, comptime T: type) Error!void {
+        const info = @typeInfo(T);
+        if (info == .optional) return self.addUnread(names, prefix, value, info.optional.child);
+        if (info == .pointer) {
+            if (value != .array) return;
+            const items = try std.mem.concat(self.arena, u8, &.{ prefix[0 .. prefix.len - 1], "[]." });
+            for (value.array.items) |item| try self.addUnread(names, items, item, info.pointer.child);
+            return;
+        }
+        if (info != .@"struct" or value != .object) return;
+        for (value.object.keys(), value.object.values()) |key, item| {
+            const path = try std.mem.concat(self.arena, u8, &.{ prefix, key });
+            if (comptime isMap(T)) {
+                const Item = @FieldType(@FieldType(T, "map").KV, "value");
+                try self.addUnread(names, try std.mem.concat(self.arena, u8, &.{ path, "." }), item, Item);
+                continue;
+            }
+            const known = inline for (comptime std.meta.fieldNames(T)) |name| {
+                if (std.mem.eql(u8, name, key)) {
+                    try self.addUnread(names, try std.mem.concat(self.arena, u8, &.{ path, "." }), item, @FieldType(T, name));
+                    break true;
+                }
             } else false;
             if (known) continue;
-            try self.requireName("member name", key);
-            try names.append(self.arena, key);
+            const listed = for (names.items) |name| {
+                if (std.mem.eql(u8, name, path)) break true;
+            } else false;
+            if (listed) continue;
+            try self.requireName("member name", path);
+            if (names.items.len == 100) return self.refuse("more than 100 unknown members", .{});
+            try names.append(self.arena, path);
         }
-        std.mem.sort([]const u8, names.items, {}, lessThan);
-        return names.items;
+    }
+
+    /// `std.json.ArrayHashMap`, whose keys are data.
+    fn isMap(comptime T: type) bool {
+        return @hasField(T, "map") and @hasDecl(T, "jsonParse");
     }
 };
+
+pub fn sorted(names: [][]const u8) []const []const u8 {
+    std.mem.sort([]const u8, names, {}, lessThan);
+    return names;
+}
 
 /// Text from an input, made safe for a one-line message.
 pub const Shown = struct {
@@ -90,6 +124,6 @@ pub fn sha256(arena: std.mem.Allocator, bytes: []const u8) ![]const u8 {
     return arena.dupe(u8, &std.fmt.bytesToHex(digest, .lower));
 }
 
-pub fn lessThan(_: void, a: []const u8, b: []const u8) bool {
+fn lessThan(_: void, a: []const u8, b: []const u8) bool {
     return std.mem.lessThan(u8, a, b);
 }

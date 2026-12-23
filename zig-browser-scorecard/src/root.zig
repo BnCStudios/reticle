@@ -1,25 +1,23 @@
 //! Builds one scoreboard from result files. A file that cannot be trusted is
 //! refused, and then there is no scoreboard at all.
-//!
-//! To add the Test262 report: write a reader beside `wpt.zig` that recounts
-//! the file, append its rows here with `Class.upstream_file`, give `Board` its
-//! source record, and adjust `Class.statuses` and `Class.whyNotMeasured`.
 
 const std = @import("std");
 
 pub const board = @import("board.zig");
 pub const input = @import("input.zig");
 pub const paired = @import("paired.zig");
+pub const test262 = @import("test262.zig");
 pub const wpt = @import("wpt.zig");
 
-/// More reports than this are refused; every pair is compared.
-pub const max_paired = 16;
+/// More reports of one kind than this are refused; every pair is compared.
+pub const max_reports = 16;
 
 pub const File = struct { name: []const u8, bytes: []const u8 };
 
 pub const Inputs = struct {
     commit: []const u8,
     paired: []const File = &.{},
+    test262: []const File = &.{},
     wpt: ?File = null,
 };
 
@@ -42,8 +40,8 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
     var ctx: input.Context = .{ .arena = arena };
     var refused: std.ArrayList(Refusal) = .empty;
     if (!isCommit(inputs.commit)) try refused.append(arena, .{ .name = "commit", .reason = "not a full commit hash" });
-    if (inputs.paired.len > max_paired) {
-        try refused.append(arena, .{ .name = "paired reports", .reason = "too many" });
+    if (inputs.paired.len > max_reports or inputs.test262.len > max_reports) {
+        try refused.append(arena, .{ .name = "reports", .reason = "too many" });
         return .{ .refused = refused.items };
     }
 
@@ -60,6 +58,26 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             };
         }
         try reports.append(arena, report);
+    }
+    var sweeps: std.ArrayList(test262.Report) = .empty;
+    next: for (inputs.test262) |file| {
+        var report = test262.read(&ctx, file.bytes) catch |err| {
+            try note(arena, &refused, file, &ctx, err);
+            continue;
+        };
+        report.source.engines_match_source_commit = std.ascii.eqlIgnoreCase(report.source.engines_commit, inputs.commit) and
+            !report.source.engines_modified;
+        for (sweeps.items) |*earlier| {
+            const again = test262.repeats(&ctx, earlier.*, report) catch |err| {
+                try note(arena, &refused, file, &ctx, err);
+                continue :next;
+            };
+            if (!again) continue;
+            // The runs may come in any order, so the count goes on all of them.
+            earlier.source.agreeing_runs += 1;
+            report.source.agreeing_runs = earlier.source.agreeing_runs;
+        }
+        try sweeps.append(arena, report);
     }
     const scorecard: ?wpt.Scorecard = if (inputs.wpt) |file| wpt.read(&ctx, file.bytes) catch |err| failed: {
         try note(arena, &refused, file, &ctx, err);
@@ -82,6 +100,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             }
             try rows.append(arena, .{
                 .class = .same_machine_chrome,
+                .engine = key.engine,
                 .group = row.slice,
                 .name = row.page,
                 .status = switch (row.status) {
@@ -93,6 +112,17 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             });
         }
     }
+    // The index is still the row's place in `rows`.
+    for (merged.keys(), rows.items) |key, *row| for (reports.items) |report| {
+        if (std.mem.eql(u8, report.source.zig_product, key.engine)) continue;
+        const other = merged.getIndex(.{ .engine = report.source.zig_product, .page = key.page, .slice = key.slice }) orelse continue;
+        // Evidence that differs was refused above.
+        if (row.chrome_evidence_sha256 == null or rows.items[other].chrome_evidence_sha256 == null) {
+            row.chrome_reference = .not_established;
+        } else if (row.chrome_reference == .one_engine) {
+            row.chrome_reference = .common;
+        }
+    };
     if (scorecard) |card| for (card.cases) |case| try rows.append(arena, .{
         .class = .authored_case,
         .group = case.subsystem,
@@ -105,11 +135,15 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
         },
         .detail = case.detail,
     });
+    const sweep_sources = try arena.alloc(board.Test262Source, sweeps.items.len);
+    for (sweep_sources, sweeps.items) |*source, sweep| source.* = sweep.source;
+    std.mem.sort(board.Test262Source, sweep_sources, {}, board.Test262Source.lessThan);
     std.mem.sort(board.PairedSource, sources, {}, board.PairedSource.lessThan);
     std.mem.sort(board.Row, rows.items, {}, board.Row.lessThan);
     return .{ .board = .{
         .commit = inputs.commit,
         .paired = sources,
+        .test262 = sweep_sources,
         .wpt = if (scorecard) |card| card.source else null,
         .rows = rows.items,
     } };
