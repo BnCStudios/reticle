@@ -219,7 +219,7 @@ fn isIgnoredNode(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Nod
     }
 }
 
-fn computeRole(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) []const u8 {
+pub fn computeRole(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) []const u8 {
     return switch (n.kind) {
         .document => "RootWebArea",
         .text => "StaticText",
@@ -273,7 +273,7 @@ fn isFocusable(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node)
         std.mem.eql(u8, n.tag, "textarea");
 }
 
-fn computeAccessibleName(allocator: std.mem.Allocator, doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) ![]u8 {
+pub fn computeAccessibleName(allocator: std.mem.Allocator, doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) ![]u8 {
     switch (n.kind) {
         .text => {
             const trimmed = std.mem.trim(u8, n.text, " \t\r\n");

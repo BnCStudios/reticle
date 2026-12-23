@@ -328,3 +328,140 @@ test "FailingAllocator OOM sweep produces zero leaks" {
         }
     }.run, .{});
 }
+
+const EventLog = struct {
+    buf: [512]u8 = undefined,
+    len: usize = 0,
+    cancel: []const u8 = "",
+
+    fn on(ctx: ?*anyopaque, ev: *dom_rt.Event, _: *dom_rt.Dom) void {
+        const self: *EventLog = @ptrCast(@alignCast(ctx.?));
+        if (std.mem.eql(u8, ev.type_name, self.cancel)) ev.preventDefault();
+        const part = std.fmt.bufPrint(self.buf[self.len..], "{s} ", .{ev.type_name}) catch return;
+        self.len += part.len;
+    }
+
+    fn listen(self: *EventLog, sess: *devtools.DevToolsSession, node: dom_rt.NodeId) !void {
+        const types = [_][]const u8{ "pointerdown", "mousedown", "focus", "pointerup", "mouseup", "click", "keydown", "keypress", "beforeinput", "input", "change", "keyup" };
+        for (types) |name| _ = try sess.dispatcher.addEventListener(node, name, on, self, .{});
+    }
+
+    fn take(self: *EventLog) []const u8 {
+        defer self.len = 0;
+        return std.mem.trimEnd(u8, self.buf[0..self.len], " ");
+    }
+};
+
+fn sendOk(sess: *devtools.DevToolsSession, comptime fmt: []const u8, args: anytype) !void {
+    const allocator = std.testing.allocator;
+    const request = try std.fmt.allocPrint(allocator, fmt, args);
+    defer allocator.free(request);
+    const response = try sess.handleMessage(request);
+    defer allocator.free(response);
+    try std.testing.expect(std.mem.indexOf(u8, response, "\"result\":{}") != null);
+}
+
+fn expectFieldValue(sess: *devtools.DevToolsSession, node: dom_rt.NodeId, expected: []const u8) !void {
+    const value = try dom_rt.forms.getValue(&sess.doc, std.testing.allocator, node);
+    defer std.testing.allocator.free(value);
+    try std.testing.expectEqualStrings(expected, value);
+}
+
+test "session input uses the shared translator: order, DOM.focus, insertText, and cancelled keydown" {
+    const allocator = std.testing.allocator;
+    var sess = try devtools.DevToolsSession.init(allocator, .{});
+    defer sess.deinit();
+    try sendOk(&sess, "{{\"id\":1,\"method\":\"Page.setDocumentContent\",\"params\":{{\"html\":\"<body><input id='t'><input id='c' type='checkbox'><p id='p'>x</p></body>\"}}}}", .{});
+    const field = sess.doc.getElementById("t").?;
+    const check = sess.doc.getElementById("c").?;
+    var log = EventLog{};
+    try log.listen(&sess, field);
+    try log.listen(&sess, check);
+
+    const page_box = try std.fmt.allocPrint(allocator, "{{\"id\":2,\"method\":\"DOM.getBoxModel\",\"params\":{{\"nodeId\":{d}}}}}", .{check});
+    defer allocator.free(page_box);
+    const box_resp = try sess.handleMessage(page_box);
+    defer allocator.free(box_resp);
+    var parsed = try parseJson(allocator, box_resp);
+    defer parsed.deinit();
+    const border = parsed.value.object.get("result").?.object.get("model").?.object.get("border").?.array.items;
+    const num = struct {
+        fn of(v: std.json.Value) f64 {
+            return switch (v) {
+                .integer => |i| @floatFromInt(i),
+                .float => |f| f,
+                else => 0,
+            };
+        }
+    }.of;
+    const x = (num(border[0]) + num(border[4])) / 2;
+    const y = (num(border[1]) + num(border[5])) / 2;
+    for ([_][]const u8{ "mousePressed", "mouseReleased" }) |kind| {
+        try sendOk(&sess, "{{\"id\":3,\"method\":\"Input.dispatchMouseEvent\",\"params\":{{\"type\":\"{s}\",\"x\":{d:.2},\"y\":{d:.2}}}}}", .{ kind, x, y });
+    }
+    try std.testing.expectEqualStrings("pointerdown mousedown focus pointerup mouseup click input change", log.take());
+    try std.testing.expect(dom_rt.forms.isChecked(&sess.doc, check));
+
+    try sendOk(&sess, "{{\"id\":4,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{field});
+    try std.testing.expectEqualStrings("focus", log.take());
+    try std.testing.expectEqual(field, sess.focused_node.?);
+    try sendOk(&sess, "{{\"id\":5,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"a\",\"text\":\"a\"}}}}", .{});
+    try sendOk(&sess, "{{\"id\":6,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyUp\",\"key\":\"a\"}}}}", .{});
+    try std.testing.expectEqualStrings("keydown keypress beforeinput input keyup", log.take());
+    try sendOk(&sess, "{{\"id\":7,\"method\":\"Input.insertText\",\"params\":{{\"text\":\"bc\"}}}}", .{});
+    try std.testing.expectEqualStrings("beforeinput input", log.take());
+    try expectFieldValue(&sess, field, "abc");
+
+    log.cancel = "keydown";
+    try sendOk(&sess, "{{\"id\":8,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"d\",\"text\":\"d\"}}}}", .{});
+    try std.testing.expectEqualStrings("keydown", log.take());
+    try expectFieldValue(&sess, field, "abc");
+
+    const bad = try std.fmt.allocPrint(allocator, "{{\"id\":9,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{sess.doc.getElementById("p").?});
+    defer allocator.free(bad);
+    const refused = try sess.handleMessage(bad);
+    defer allocator.free(refused);
+    try std.testing.expect(std.mem.indexOf(u8, refused, "not focusable") != null);
+}
+
+test "key translation fills in key and code from whichever field the client sends" {
+    const Case = struct { json: []const u8, key: []const u8, code: []const u8 };
+    const cases = [_]Case{
+        .{ .json = "{\"type\":\"keyDown\",\"code\":\"Space\"}", .key = " ", .code = "Space" },
+        .{ .json = "{\"type\":\"keyDown\",\"key\":\"Space\"}", .key = " ", .code = "Space" },
+        .{ .json = "{\"type\":\"char\",\"text\":\"\\r\"}", .key = "Enter", .code = "Enter" },
+        .{ .json = "{\"type\":\"keyDown\",\"text\":\"Z\"}", .key = "Z", .code = "KeyZ" },
+        .{ .json = "{\"type\":\"keyUp\",\"key\":\"7\"}", .key = "7", .code = "Digit7" },
+        .{ .json = "{\"type\":\"keyDown\"}", .key = "Unidentified", .code = "" },
+    };
+    for (cases) |case| {
+        var parsed = try parseJson(std.testing.allocator, case.json);
+        defer parsed.deinit();
+        const key = devtools.input.parseKey(parsed.value.object).ok;
+        try std.testing.expectEqualStrings(case.key, key.key);
+        try std.testing.expectEqualStrings(case.code, key.code);
+    }
+    try std.testing.expect(devtools.input.keyDownFor("ab") == null);
+    try std.testing.expect(devtools.input.keyDownFor("\x01") == null);
+    try std.testing.expect(devtools.input.keyDownFor("Q").?.modifiers.shift);
+}
+
+test "typed text never becomes a key name, neither for listeners nor for logs" {
+    const Case = struct { json: []const u8, key: []const u8, logged: []const u8 };
+    const cases = [_]Case{
+        .{ .json = "{\"type\":\"char\",\"text\":\"Hunter2\"}", .key = "Unidentified", .logged = "character" },
+        .{ .json = "{\"type\":\"char\",\"text\":\"Enter\"}", .key = "Unidentified", .logged = "character" },
+        .{ .json = "{\"type\":\"keyDown\",\"key\":\"Hunter2\"}", .key = "Hunter2", .logged = "character" },
+        .{ .json = "{\"type\":\"keyDown\",\"key\":\"Tab\",\"text\":\"Tab\"}", .key = "Tab", .logged = "character" },
+        .{ .json = "{\"type\":\"char\",\"text\":\"\\u00e9\"}", .key = "\u{00e9}", .logged = "character" },
+        .{ .json = "{\"type\":\"keyDown\",\"key\":\"Enter\",\"text\":\"\\r\"}", .key = "Enter", .logged = "Enter" },
+        .{ .json = "{\"type\":\"rawKeyDown\",\"key\":\"ArrowLeft\"}", .key = "ArrowLeft", .logged = "ArrowLeft" },
+    };
+    for (cases) |case| {
+        var parsed = try parseJson(std.testing.allocator, case.json);
+        defer parsed.deinit();
+        const key = devtools.input.parseKey(parsed.value.object).ok;
+        try std.testing.expectEqualStrings(case.key, key.key);
+        try std.testing.expectEqualStrings(case.logged, devtools.input.loggedKeyName(key));
+    }
+}

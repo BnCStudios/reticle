@@ -22,6 +22,60 @@ pub const EventDetail = union(enum) {
     boolean: bool,
 };
 
+/// Who caused an event. `none` covers script-dispatched and internally generated events.
+pub const EventOrigin = enum {
+    none,
+    human,
+    agent,
+};
+
+/// Keyboard modifier state. Bit order matches the CDP `modifiers` field.
+pub const Modifiers = packed struct(u8) {
+    alt: bool = false,
+    ctrl: bool = false,
+    meta: bool = false,
+    shift: bool = false,
+    _reserved: u4 = 0,
+};
+
+pub const PointerData = struct {
+    client_x: f64 = 0,
+    client_y: f64 = 0,
+    page_x: f64 = 0,
+    page_y: f64 = 0,
+    delta_x: f64 = 0,
+    delta_y: f64 = 0,
+    /// DOM `button`: 0 left, 1 middle, 2 right, -1 when no button changed.
+    button: i8 = 0,
+    /// DOM `buttons`: bitmask of the buttons still held.
+    buttons: u16 = 0,
+    click_count: u32 = 0,
+    pointer_id: i32 = 1,
+    pointer_type: []const u8 = "mouse",
+    modifiers: Modifiers = .{},
+};
+
+pub const KeyData = struct {
+    key: []const u8,
+    code: []const u8 = "",
+    location: u8 = 0,
+    repeat: bool = false,
+    modifiers: Modifiers = .{},
+};
+
+pub const TextInputData = struct {
+    data: ?[]const u8 = null,
+    input_type: []const u8 = "insertText",
+};
+
+/// Typed data for user-interface events. Slices are borrowed for the duration of the dispatch.
+pub const EventPayload = union(enum) {
+    none,
+    pointer: PointerData,
+    key: KeyData,
+    text_input: TextInputData,
+};
+
 pub const CustomEventOptions = struct {
     bubbles: bool = false,
     cancelable: bool = false,
@@ -98,6 +152,12 @@ pub const Event = struct {
     immediate_stopped: bool = false,
     in_passive_listener: bool = false,
     detail: EventDetail = .none,
+    payload: EventPayload = .none,
+    /// True only for events the browser itself generates; script-dispatched events stay false.
+    is_trusted: bool = false,
+    origin: EventOrigin = .none,
+    /// The host's script object for this event, shared by every listener of one dispatch.
+    script_object: ?*anyopaque = null,
     composed_path_buf: [max_event_path]dom.NodeId = @splat(dom.none),
     composed_path_len: usize = 0,
 
@@ -250,6 +310,8 @@ pub const EventDispatcher = struct {
     listeners: std.ArrayList(ListenerEntry) = .empty,
     next_id: u64 = 1,
     dispatch_depth: u8 = 0,
+    /// Changes when the document is replaced, so a dispatch in progress can stop.
+    epoch: u64 = 0,
 
     pub fn init(allocator: std.mem.Allocator, max_listeners: usize) EventDispatcher {
         return .{
@@ -265,7 +327,9 @@ pub const EventDispatcher = struct {
         self.listeners.deinit(self.allocator);
     }
 
+    /// Drops every listener. Hosts call this when they replace the document.
     pub fn clear(self: *EventDispatcher) void {
+        self.epoch +%= 1;
         for (self.listeners.items) |l| {
             self.allocator.free(l.type_name);
         }

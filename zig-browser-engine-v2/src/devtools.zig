@@ -9,6 +9,9 @@ const devtools_v2 = @import("devtools_v2");
 
 const json_rpc = devtools_v2.json_rpc;
 const a11y = devtools_v2.a11y;
+const input = devtools_v2.input;
+const agent_mod = @import("agent.zig");
+const bridge_mod = @import("bridge.zig");
 const Dom = dom_runtime_v2.Dom;
 const NodeId = dom_runtime_v2.NodeId;
 const none = dom_runtime_v2.none;
@@ -22,6 +25,7 @@ pub const TraceCategory = enum {
     security,
     devtools,
     network,
+    input,
 
     pub fn name(self: TraceCategory) []const u8 {
         return switch (self) {
@@ -33,6 +37,7 @@ pub const TraceCategory = enum {
             .security => "security",
             .devtools => "devtools",
             .network => "network",
+            .input => "input",
         };
     }
 };
@@ -44,6 +49,8 @@ pub const TraceEntry = struct {
     category: TraceCategory,
     name: []u8,
     detail: []u8,
+    /// Set on input entries only: whether a human or an agent caused the input.
+    origin: input.Origin = .none,
 
     pub fn deinit(self: *TraceEntry, allocator: std.mem.Allocator) void {
         allocator.free(self.name);
@@ -94,6 +101,18 @@ pub const TraceLog = struct {
         event_name: []const u8,
         detail: []const u8,
     ) !void {
+        return self.recordWithOrigin(epoch_s, virtual_ms, category, event_name, detail, .none);
+    }
+
+    pub fn recordWithOrigin(
+        self: *TraceLog,
+        epoch_s: i64,
+        virtual_ms: u64,
+        category: TraceCategory,
+        event_name: []const u8,
+        detail: []const u8,
+        origin: input.Origin,
+    ) !void {
         if (self.max_entries == 0) return;
 
         const name_slice = event_name[0..@min(event_name.len, 128)];
@@ -118,6 +137,7 @@ pub const TraceLog = struct {
             .category = category,
             .name = name_dup,
             .detail = detail_dup,
+            .origin = origin,
         });
     }
 
@@ -138,6 +158,7 @@ pub const TraceLog = struct {
                 .category = e.category,
                 .name = name_dup,
                 .detail = detail_dup,
+                .origin = e.origin,
             });
         }
         return copy;
@@ -159,6 +180,10 @@ pub const TraceLog = struct {
             try w.string(e.name);
             try w.raw(",\"detail\":");
             try w.string(e.detail);
+            if (e.origin != .none) {
+                try w.raw(",\"origin\":");
+                try w.string(@tagName(e.origin));
+            }
             try w.byte('}');
         }
         try w.byte(']');
@@ -545,6 +570,39 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
     if (std.mem.eql(u8, method, "DOM.resolveNode")) {
         return handleDomResolveNode(engine, allocator, req_id, params);
     }
+    if (std.mem.eql(u8, method, "DOM.focus")) {
+        return handleDomFocus(engine, allocator, req_id, params);
+    }
+
+    // Input domain
+    if (std.mem.eql(u8, method, "Input.dispatchMouseEvent")) {
+        return switch (input.parseMouse(params)) {
+            .invalid => |msg| json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
+            .ok => |ev| inputResponse(allocator, req_id, engine.dispatchMouseInput(ev, .human)),
+        };
+    }
+    if (std.mem.eql(u8, method, "Input.dispatchKeyEvent")) {
+        return switch (input.parseKey(params)) {
+            .invalid => |msg| json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
+            .ok => |ev| inputResponse(allocator, req_id, engine.dispatchKeyInput(ev, .human)),
+        };
+    }
+    if (std.mem.eql(u8, method, "Input.insertText")) {
+        const text = json_rpc.getStringParam(params, "text") orelse {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing text");
+        };
+        return inputResponse(allocator, req_id, engine.insertText(text));
+    }
+
+    // Agent domain
+    if (std.mem.eql(u8, method, "Agent.observe")) {
+        const observed = try agent_mod.observeJson(engine, allocator);
+        defer allocator.free(observed);
+        return json_rpc.formatResponse(allocator, req_id, observed);
+    }
+    if (std.mem.eql(u8, method, "Agent.act")) {
+        return handleAgentAct(engine, allocator, req_id, params);
+    }
 
     // Runtime domain
     if (std.mem.eql(u8, method, "Runtime.enable")) {
@@ -567,8 +625,7 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
     // Accessibility domain
     if (std.mem.eql(u8, method, "Accessibility.getFullAXTree")) {
         const page = try engine.ensureLayout();
-        const focused: ?NodeId = if (st.focused_node != none) st.focused_node else null;
-        const ax_json = try a11y.buildFullAXTreeJson(allocator, &st.dom, page, focused);
+        const ax_json = try a11y.buildFullAXTreeJson(allocator, &st.dom, page, st.dom.activeElement());
         defer allocator.free(ax_json);
         return json_rpc.formatResponse(allocator, req_id, ax_json);
     }
@@ -986,7 +1043,7 @@ fn handleDomGetBoxModel(
     }
 
     const page = try engine.ensureLayout();
-    const li = findLayoutNodeForDom(&st.dom, page, nid) orelse {
+    const li = findLayoutNodeForDom(page, nid) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Could not compute box model");
     };
     const ln = page.tree.getNode(li) orelse {
@@ -1011,24 +1068,15 @@ fn handleDomGetBoxModel(
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
-fn findLayoutNodeForDom(doc: *const Dom, page: *const render_v2.PageContext, dom_id: NodeId) ?layout_v2.NodeId {
-    if (doc.getAttribute(dom_id, "id")) |elem_id| {
-        if (elem_id.len > 0) {
-            if (page.findLayoutNodeById(elem_id)) |li| return li;
-        }
-    }
-    const target_ord = a11y.elementOrderIndex(doc, dom_id) orelse return null;
-    var seen_ord: usize = 0;
-    for (page.doc.nodes.items, 0..) |pn, p_dom_idx| {
-        if (pn.kind != .element) continue;
-        if (seen_ord == target_ord) {
-            const p_dom_id: u32 = @intCast(p_dom_idx);
-            for (page.layout_to_dom.items, 0..) |mapped_dom, li| {
-                if (mapped_dom == p_dom_id) return @intCast(li);
-            }
-            return null;
-        }
-        seen_ord += 1;
+/// Finds the layout box of a live element through the node id that `serializeDomForRender`
+/// stamps on it. Matching by `id` attribute would return the wrong box for duplicate ids.
+pub fn findLayoutNodeForDom(page: *const render_v2.PageContext, dom_id: NodeId) ?layout_v2.NodeId {
+    var buf: [16]u8 = undefined;
+    const want = std.fmt.bufPrint(&buf, "{d}", .{dom_id}) catch return null;
+    for (page.layout_to_dom.items, 0..) |render_id, li| {
+        if (render_id == html_v2.tree.none) continue;
+        const stamp = page.doc.getAttr(render_id, "data-zbe-nid") orelse continue;
+        if (std.mem.eql(u8, stamp, want)) return @intCast(li);
     }
     return null;
 }
@@ -1212,6 +1260,83 @@ fn handleDomResolveNode(
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
+fn inputResponse(allocator: std.mem.Allocator, req_id: ?i64, result: anyerror!input.Outcome) ![]u8 {
+    _ = result catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
+    };
+    return json_rpc.formatResponse(allocator, req_id, "{}");
+}
+
+fn handleDomFocus(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const st = engine.state;
+    const nid: NodeId = if (json_rpc.getStringParam(params, "objectId")) |oid| blk: {
+        const val = st.devtools.lookupRemoteObject(oid) orelse {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown objectId");
+        };
+        break :blk bridge_mod.extractNodeId(val) orelse {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Object is not a node");
+        };
+    } else blk: {
+        const nid_i = json_rpc.getIntParam(params, "nodeId") orelse json_rpc.getIntParam(params, "backendNodeId") orelse {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
+        };
+        break :blk std.math.cast(NodeId, nid_i) orelse {
+            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
+        };
+    };
+    const focused = engine.focusNode(nid) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
+    };
+    if (!focused) {
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Element is not focusable");
+    }
+    return json_rpc.formatResponse(allocator, req_id, "{}");
+}
+
+fn handleAgentAct(
+    engine: anytype,
+    allocator: std.mem.Allocator,
+    req_id: ?i64,
+    params: ?std.json.ObjectMap,
+) ![]u8 {
+    const request = switch (agent_mod.parseAct(params)) {
+        .ok => |r| r,
+        .invalid => |msg| return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
+    };
+    const result = agent_mod.act(engine, request) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
+    };
+    switch (result) {
+        .refused => |reason| return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, reason.message()),
+        .performed => |outcome| {
+            var w = json_rpc.JsonWriter.init(allocator);
+            defer w.deinit();
+            try w.raw("{\"performed\":true,\"clicked\":");
+            try w.boolean(outcome.clicked);
+            try w.raw(",\"textInserted\":");
+            try w.boolean(outcome.text_inserted);
+            try w.raw(",\"defaultPrevented\":");
+            try w.boolean(outcome.default_prevented);
+            try w.raw(",\"navigated\":");
+            try w.boolean(outcome.navigated);
+            try w.raw(",\"submitted\":");
+            try w.boolean(outcome.submitted);
+            try w.raw(",\"typedCharacters\":");
+            try w.int(outcome.typed_characters);
+            try w.byte('}');
+            return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+        },
+    }
+}
+
 fn handleRuntimeEvaluate(
     engine: anytype,
     allocator: std.mem.Allocator,
@@ -1325,6 +1450,9 @@ fn handleRuntimeCallFunctionOn(
     st.js.resetInstructionCount();
     const res_val = vm.callValue(fn_val, this_val, js_args.items) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
+        engine.flushPendingNavigation() catch |nav_err| {
+            if (nav_err == error.OutOfMemory) return error.OutOfMemory;
+        };
         var w = json_rpc.JsonWriter.init(allocator);
         defer w.deinit();
         try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
@@ -1342,6 +1470,11 @@ fn handleRuntimeCallFunctionOn(
     try w.raw("{\"result\":");
     try writeRemoteObject(st, &w, res_val, return_by_value);
     try w.byte('}');
+    // The result is written out first: a navigation destroys the heap it lives in.
+    engine.flushPendingNavigation() catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
+    };
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 

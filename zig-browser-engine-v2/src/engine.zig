@@ -14,6 +14,7 @@ const timers_mod = @import("timers.zig");
 const bridge_mod = @import("bridge.zig");
 const security_mod = @import("security.zig");
 const devtools_mod = @import("devtools.zig");
+const input = devtools_v2.input;
 const forms_mod = @import("forms.zig");
 const fetch_mod = @import("fetch.zig");
 const storage_bindings_mod = @import("storage_bindings.zig");
@@ -86,6 +87,7 @@ pub const ClickResult = struct {
     focused_node: NodeId = none,
     navigated: bool = false,
     submitted: bool = false,
+    clicked: bool = false,
 };
 
 pub const SubmissionRecord = struct {
@@ -144,6 +146,38 @@ const RouteEntry = struct {
     }
 };
 
+/// Everything an observer can see that moves or changes controls. Two observations with equal
+/// keys describe the same displayed page.
+const RevisionKey = struct {
+    url_hash: [std.crypto.hash.sha2.Sha256.digest_length]u8,
+    generation: u64,
+    scroll_x: f32,
+    scroll_y: f32,
+    viewport_width: u32,
+    viewport_height: u32,
+    color_scheme: css_v2.ColorScheme,
+};
+
+/// A navigation that a script asked for. It runs after the script returns, because loading a
+/// document destroys the VM that is executing the script. A later request replaces it.
+const PendingNavigation = union(enum) {
+    location: struct { url: []u8, replace: bool },
+    reload,
+    traverse: i32,
+    submission: struct { url: []u8, method: dom_runtime_v2.forms.FormMethod, body_len: usize },
+
+    fn deinit(self: PendingNavigation, allocator: std.mem.Allocator) void {
+        switch (self) {
+            .location => |l| allocator.free(l.url),
+            .submission => |s| allocator.free(s.url),
+            .reload, .traverse => {},
+        }
+    }
+};
+
+/// Navigations that scripts may chain, for example pages that redirect while loading.
+const max_chained_navigations: usize = 20;
+
 /// Heap-allocated inner state so host pointers inside JS closures and DOM
 /// event listeners remain permanently valid even if `BrowserEngine` is moved.
 pub const EngineState = struct {
@@ -175,16 +209,19 @@ pub const EngineState = struct {
     layout_dirty: bool = true,
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
-    focused_node: NodeId = none,
+    input_states: input.InputStates = .{},
+    human_gestures: u64 = 0,
+    human_activated: bool = false,
+    revision: u64 = 0,
+    revision_key: ?RevisionKey = null,
     current_url: []u8,
     history: std.ArrayList(HistorySnapshot) = .empty,
     history_index: ?usize = null,
     routes: std.ArrayList(RouteEntry) = .empty,
     last_submission: ?SubmissionRecord = null,
     last_navigated_href: ?[]u8 = null,
-    pending_nav_url: ?[]u8 = null,
-    pending_nav_replace: bool = false,
-    pending_nav_reload: bool = false,
+    pending_nav: ?PendingNavigation = null,
+    flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,
 };
 
@@ -390,7 +427,7 @@ pub const BrowserEngine = struct {
         st.routes.deinit(alloc);
         if (st.last_submission) |*sub| sub.deinit(alloc);
         if (st.last_navigated_href) |href| alloc.free(href);
-        if (st.pending_nav_url) |u| alloc.free(u);
+        if (st.pending_nav) |nav| nav.deinit(alloc);
         alloc.destroy(st);
         self.* = undefined;
     }
@@ -563,6 +600,7 @@ pub const BrowserEngine = struct {
         }
         if (delivered > 0) {
             try st.bridge.refreshStorageLengths();
+            try self.flushPendingNavigation();
         }
         return delivered;
     }
@@ -582,6 +620,7 @@ pub const BrowserEngine = struct {
                 if (err == error.OutOfMemory) return error.OutOfMemory;
             };
             try st.bridge.syncWrappersToDom();
+            try self.flushPendingNavigation();
             return n;
         }
         return 0;
@@ -602,6 +641,7 @@ pub const BrowserEngine = struct {
                 if (err == error.OutOfMemory) return error.OutOfMemory;
             };
             try st.bridge.syncWrappersToDom();
+            try self.flushPendingNavigation();
         }
     }
 
@@ -922,6 +962,7 @@ pub const BrowserEngine = struct {
         });
         st.history_index = st.history.items.len - 1;
         try st.bridge.refreshHistoryObject();
+        try self.flushPendingNavigation();
     }
 
     /// Starts incremental HTML ingestion using `html_v2.StreamParser`.
@@ -1000,6 +1041,7 @@ pub const BrowserEngine = struct {
             try st.bridge.refreshLocationObject();
             try st.bridge.refreshHistoryObject();
             try st.bridge.dispatchWindowEvent("popstate", target_snap.state_json);
+            try self.flushPendingNavigation();
             return true;
         }
 
@@ -1007,6 +1049,7 @@ pub const BrowserEngine = struct {
         try self.loadDocumentInternal(target_snap.url, target_snap.html, target_snap.csp_header);
         st.history.items[next_idx].doc_id = st.current_doc_id;
         try st.bridge.refreshHistoryObject();
+        try self.flushPendingNavigation();
         return true;
     }
 
@@ -1023,6 +1066,7 @@ pub const BrowserEngine = struct {
         const idx = st.history_index orelse return false;
         const snap = st.history.items[idx];
         try self.loadDocumentInternal(snap.url, snap.html, snap.csp_header);
+        try self.flushPendingNavigation();
         return true;
     }
 
@@ -1085,6 +1129,9 @@ pub const BrowserEngine = struct {
             };
         }
 
+        // Whatever the outgoing document still asked for no longer applies.
+        self.dropPendingNavigation();
+
         // Commit swap cleanly.
         if (st.cached_page) |*p| {
             p.deinit();
@@ -1112,6 +1159,20 @@ pub const BrowserEngine = struct {
 
         if (st.csp) |*old_csp| old_csp.deinit();
         st.csp = new_csp;
+        // Everything that identifies or tracks the document changes with it, before any step
+        // that can still fail.
+        st.current_doc_id = st.next_doc_id;
+        st.next_doc_id += 1;
+        st.has_loaded_document = true;
+        st.input_states.reset();
+        st.human_activated = false;
+        st.revision = 0;
+        st.revision_key = null;
+        st.scroll_x = 0;
+        st.scroll_y = 0;
+        st.layout_dirty = true;
+        st.rendered_generation = 0;
+        st.last_csp_audit_generation = 0;
         swapped = true;
 
         if (!st.current_origin.is_opaque) {
@@ -1120,16 +1181,6 @@ pub const BrowserEngine = struct {
                 else => {},
             };
         }
-
-        st.current_doc_id = st.next_doc_id;
-        st.next_doc_id += 1;
-        st.has_loaded_document = true;
-        st.focused_node = none;
-        st.scroll_x = 0;
-        st.scroll_y = 0;
-        st.layout_dirty = true;
-        st.rendered_generation = 0;
-        st.last_csp_audit_generation = 0;
 
         const doc_req_id = st.devtools.nextRequestId();
         try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, "GET", "Document");
@@ -1221,7 +1272,7 @@ pub const BrowserEngine = struct {
                 continue;
             }
 
-            _ = self.evalJs(code) catch |err| {
+            _ = self.runScript(code) catch |err| {
                 if (err == error.OutOfMemory) return error.OutOfMemory;
                 const msg = std.fmt.allocPrint(st.allocator, "script error: {s}", .{@errorName(err)}) catch null;
                 if (msg) |m| {
@@ -1233,7 +1284,17 @@ pub const BrowserEngine = struct {
         }
     }
 
+    /// Runs a script, then any navigation it asked for. The result is `undefined` when that
+    /// replaced the document, because the value's heap went with it.
     pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_v2.Value {
+        const doc_id = self.state.current_doc_id;
+        const result = self.runScript(source);
+        try self.flushPendingNavigation();
+        const val = try result;
+        return if (self.state.current_doc_id == doc_id) val else .undefined;
+    }
+
+    fn runScript(self: *BrowserEngine, source: []const u8) !js_v2.Value {
         const st = self.state;
         try st.bridge.syncWrappersToDom();
         try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
@@ -1244,33 +1305,60 @@ pub const BrowserEngine = struct {
         const val = try st.js.eval(exec_source);
         try st.js.drainMicrotasks();
         try st.bridge.syncWrappersToDom();
-        try self.flushPendingNavigation();
         return val;
     }
 
-    fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
-        const st = self.state;
-        if (st.pending_nav_reload) {
-            st.pending_nav_reload = false;
-            _ = try self.reload();
-            return;
-        }
-        if (st.pending_nav_url) |url| {
-            const is_replace = st.pending_nav_replace;
-            st.pending_nav_url = null;
-            st.pending_nav_replace = false;
-            defer st.allocator.free(url);
+    fn queueNavigation(self: *BrowserEngine, nav: PendingNavigation) void {
+        self.dropPendingNavigation();
+        self.state.pending_nav = nav;
+    }
 
-            const prev_idx = st.history_index;
-            const navigated = try self.followHref(url);
-            if (navigated and is_replace and prev_idx != null and st.history.items.len >= 2) {
-                const drop_idx = prev_idx.?;
-                if (drop_idx < st.history.items.len - 1) {
-                    st.history.items[drop_idx].deinit(st.allocator);
-                    _ = st.history.orderedRemove(drop_idx);
-                    st.history_index = st.history.items.len - 1;
-                    try st.bridge.refreshHistoryObject();
-                }
+    fn dropPendingNavigation(self: *BrowserEngine) void {
+        const st = self.state;
+        if (st.pending_nav) |nav| nav.deinit(st.allocator);
+        st.pending_nav = null;
+    }
+
+    /// Runs the navigation that scripts asked for, then any that the new page asks for while it
+    /// loads. Must only be called when no script is running.
+    pub fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
+        const st = self.state;
+        if (st.flushing_nav) return;
+        st.flushing_nav = true;
+        defer st.flushing_nav = false;
+
+        var chained: usize = 0;
+        while (st.pending_nav) |nav| : (chained += 1) {
+            st.pending_nav = null;
+            defer nav.deinit(st.allocator);
+            if (chained >= max_chained_navigations) {
+                st.console.push(.err, "navigation stopped: too many redirects") catch {};
+                return;
+            }
+            switch (nav) {
+                .reload => _ = try self.reload(),
+                // back() followed by forward() stays here; go(0) would reload.
+                .traverse => |delta| if (delta != 0) {
+                    _ = try self.go(delta);
+                },
+                .submission => |s| try self.navigateSubmission(s.url, s.method, s.body_len),
+                .location => |l| try self.navigateLocation(l.url, l.replace),
+            }
+        }
+    }
+
+    fn navigateLocation(self: *BrowserEngine, url: []const u8, is_replace: bool) !void {
+        const st = self.state;
+        if (isFragmentChange(st.current_url, url)) return self.navigateFragment(url, is_replace);
+        const prev_idx = st.history_index;
+        const navigated = try self.followHref(url, is_replace);
+        if (navigated and is_replace and prev_idx != null and st.history.items.len >= 2) {
+            const drop_idx = prev_idx.?;
+            if (drop_idx < st.history.items.len - 1) {
+                st.history.items[drop_idx].deinit(st.allocator);
+                _ = st.history.orderedRemove(drop_idx);
+                st.history_index = st.history.items.len - 1;
+                try st.bridge.refreshHistoryObject();
             }
         }
     }
@@ -1288,9 +1376,14 @@ pub const BrowserEngine = struct {
     pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         const st = self.state;
         const target_ms = st.timers.now_ms +| ms;
+        const doc_id = st.current_doc_id;
         var fired: usize = 0;
 
         while (fired < st.timers.max_fires_per_tick) {
+            // A callback may have asked to leave. The new document starts its own timeline.
+            try self.flushPendingNavigation();
+            if (st.current_doc_id != doc_id) return fired;
+
             // Find earliest due timestamp across timers, fetch async events, and rAF frames.
             var next_timer_due: ?u64 = null;
             for (st.timers.entries.items) |e| {
@@ -1372,6 +1465,8 @@ pub const BrowserEngine = struct {
             fired += 1;
         }
 
+        try self.flushPendingNavigation();
+        if (st.current_doc_id != doc_id) return fired;
         st.timers.now_ms = target_ms;
         st.timers.compact();
         return fired;
@@ -1495,128 +1590,209 @@ pub const BrowserEngine = struct {
         return changed;
     }
 
+    /// Topmost painted live element at a viewport point.
+    pub fn hitTestDom(self: *BrowserEngine, x: f32, y: f32) !?NodeId {
+        return hitTestLaidOut(try self.ensureLayout(), x, y);
+    }
+
+    /// Presses and releases the left button at a viewport point, as a human pointer.
     pub fn click(self: *BrowserEngine, x: f32, y: f32) !ClickResult {
-        const st = self.state;
-        const page = try self.ensureLayout();
+        return self.clickAs(x, y, .human);
+    }
 
-        const hit = render_v2.hitTestPage(page, x, y) orelse return .{};
-        const dom_id = resolveRenderHitToDom(page, hit.dom_node) orelse return .{};
-
+    pub fn clickAs(self: *BrowserEngine, x: f32, y: f32, origin: input.Origin) !ClickResult {
+        const pressed = try self.dispatchMouseInput(.{ .kind = .pressed, .x = x, .y = y }, origin);
         var res = ClickResult{
-            .hit = true,
-            .dom_node = dom_id,
+            .hit = pressed.hit,
+            .dom_node = if (pressed.hit) pressed.target else none,
+            .navigated = pressed.navigated,
+            .default_prevented = pressed.default_prevented,
         };
+        if (pressed.navigated) return res;
 
-        var ev = dom_runtime_v2.Event{
-            .type_name = "click",
-            .bubbles = true,
-            .cancelable = true,
-        };
-        const not_prevented = try st.events.dispatch(&st.dom, dom_id, &ev);
-        try st.bridge.syncWrappersToDom();
-        res.default_prevented = !not_prevented;
-
-        if (!not_prevented) return res;
-
-        // Default actions: focus input, toggle checkbox/radio, submit form, or follow <a href>.
-        var cur: NodeId = dom_id;
-        var steps: usize = 0;
-        while (cur != none and steps <= st.options.limits.dom.max_depth) : (steps += 1) {
-            const n = st.dom.get(cur) orelse break;
-            if (n.kind == .element) {
-                if (std.mem.eql(u8, n.tag, "input")) {
-                    const t = st.dom.getAttribute(cur, "type") orelse "text";
-                    if (std.ascii.eqlIgnoreCase(t, "submit")) {
-                        if (dom_runtime_v2.forms.findAncestorForm(&st.dom, cur)) |fid| {
-                            res.submitted = try self.submitFormNode(fid, cur);
-                            return res;
-                        }
-                    } else if (std.ascii.eqlIgnoreCase(t, "checkbox") or std.ascii.eqlIgnoreCase(t, "radio")) {
-                        _ = dom_runtime_v2.forms.toggleControl(&st.dom, cur);
-                        self.setFocusNode(cur);
-                        res.focused_node = cur;
-                        return res;
-                    } else {
-                        self.setFocusNode(cur);
-                        res.focused_node = cur;
-                        return res;
-                    }
-                } else if (std.mem.eql(u8, n.tag, "textarea") or std.mem.eql(u8, n.tag, "select")) {
-                    self.setFocusNode(cur);
-                    res.focused_node = cur;
-                    return res;
-                } else if (std.mem.eql(u8, n.tag, "button")) {
-                    const t = st.dom.getAttribute(cur, "type") orelse "submit";
-                    if (std.ascii.eqlIgnoreCase(t, "submit")) {
-                        if (dom_runtime_v2.forms.findAncestorForm(&st.dom, cur)) |fid| {
-                            res.submitted = try self.submitFormNode(fid, cur);
-                            return res;
-                        }
-                    }
-                } else if (std.mem.eql(u8, n.tag, "a")) {
-                    if (st.dom.getAttribute(cur, "href")) |href| {
-                        res.navigated = try self.followHref(href);
-                        return res;
-                    }
-                }
+        const released = try self.dispatchMouseInput(.{ .kind = .released, .x = x, .y = y }, origin);
+        res.clicked = released.clicked;
+        res.default_prevented = res.default_prevented or released.default_prevented;
+        res.navigated = released.navigated;
+        res.submitted = released.submitted;
+        if (!released.navigated) {
+            if (self.state.dom.activeElement()) |active| {
+                if (active == res.dom_node or self.state.dom.isAncestor(active, res.dom_node)) res.focused_node = active;
             }
-            cur = n.parent;
         }
-
         return res;
     }
 
+    /// Types into the focused element, one key press per character, as a human keyboard.
     pub fn typeText(self: *BrowserEngine, text: []const u8) !void {
+        if (self.state.dom.activeElement() == null) return error.NoFocusedInput;
+        _ = try self.typeTextAs(text, .human);
+    }
+
+    pub fn typeTextAs(self: *BrowserEngine, text: []const u8, origin: input.Origin) !input.Outcome {
+        return self.typeTextInto(null, text, origin);
+    }
+
+    /// Types into the focused element. With `target`, typing stops once that element loses focus.
+    pub fn typeTextInto(self: *BrowserEngine, target: ?NodeId, text: []const u8, origin: input.Origin) !input.Outcome {
         const st = self.state;
-        const fid = st.focused_node;
-        if (fid == none or st.dom.get(fid) == null) return error.NoFocusedInput;
-
-        const cur_val = try dom_runtime_v2.forms.getValue(&st.dom, st.allocator, fid);
-        defer st.allocator.free(cur_val);
-
-        const next_val = try std.fmt.allocPrint(st.allocator, "{s}{s}", .{ cur_val, text });
-        defer st.allocator.free(next_val);
-
-        try dom_runtime_v2.forms.setValue(&st.dom, fid, next_val);
-        try st.bridge.refreshAllWrappers();
-
-        var ev = dom_runtime_v2.Event{
-            .type_name = "input",
-            .bubbles = true,
-            .cancelable = false,
-        };
-        _ = try st.events.dispatch(&st.dom, fid, &ev);
         try st.bridge.syncWrappersToDom();
+        var buf: [48]u8 = undefined;
+        // The text itself stays out of the trace because it may be a password.
+        const detail = std.fmt.bufPrint(&buf, "bytes={d}", .{text.len}) catch unreachable;
+        try self.traceInput("typeText", detail, origin);
+        const doc_id = st.current_doc_id;
+        return self.settleInput(doc_id, input.typeText(InputHost{ .engine = self }, st.input_states.of(origin), text, origin, target));
+    }
+
+    pub fn dispatchMouseInput(self: *BrowserEngine, event: input.MouseInput, origin: input.Origin) !input.Outcome {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+        var buf: [1400]u8 = undefined;
+        const detail = std.fmt.bufPrint(&buf, "x={d:.2} y={d:.2} button={s}", .{ event.x, event.y, @tagName(event.button) }) catch "";
+        try self.traceInput(switch (event.kind) {
+            .pressed => "mousePressed",
+            .released => "mouseReleased",
+            .moved => "mouseMoved",
+            .wheel => "mouseWheel",
+        }, detail, origin);
+        const doc_id = st.current_doc_id;
+        return self.settleInput(doc_id, input.dispatchMouse(InputHost{ .engine = self }, st.input_states.of(origin), event, origin));
+    }
+
+    pub fn dispatchKeyInput(self: *BrowserEngine, event: input.KeyInput, origin: input.Origin) !input.Outcome {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+
+        try self.traceInput(switch (event.kind) {
+            .key_down => "keyDown",
+            .raw_key_down => "rawKeyDown",
+            .char => "char",
+            .key_up => "keyUp",
+        }, input.loggedKeyName(event), origin);
+        const doc_id = st.current_doc_id;
+        return self.settleInput(doc_id, input.dispatchKey(InputHost{ .engine = self }, st.input_states.of(origin), event, origin));
+    }
+
+    /// Inserts text at the focused field without key events (CDP `Input.insertText`).
+    pub fn insertText(self: *BrowserEngine, text: []const u8) !input.Outcome {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+        try self.traceInput("insertText", "", .human);
+        const doc_id = st.current_doc_id;
+        return self.settleInput(doc_id, input.insertText(InputHost{ .engine = self }, text, .human));
+    }
+
+    /// Focuses an element with focus events. Returns false when it cannot take focus.
+    pub fn focusNode(self: *BrowserEngine, node: NodeId) !bool {
+        try self.state.bridge.syncWrappersToDom();
+        const moved = input.moveFocus(InputHost{ .engine = self }, node) catch |err| switch (err) {
+            error.InputDocumentReplaced => return true,
+            else => return err,
+        };
+        try self.flushPendingNavigation();
+        return moved;
+    }
+
+    /// Finishes one input action: runs any navigation its listeners requested.
+    fn settleInput(self: *BrowserEngine, doc_id: u64, result: anyerror!input.Outcome) !input.Outcome {
+        var outcome = result catch |err| {
+            // A navigation asked for before the failure must not run during a later call.
+            if (err != error.OutOfMemory) self.flushPendingNavigation() catch {};
+            return err;
+        };
+        try self.flushPendingNavigation();
+        if (self.state.current_doc_id != doc_id) outcome.navigated = true;
+        return outcome;
+    }
+
+    fn traceInput(self: *BrowserEngine, name: []const u8, detail: []const u8, origin: input.Origin) !void {
+        const st = self.state;
+        try st.devtools.trace.recordWithOrigin(st.epoch_s, st.timers.now_ms, .input, name, detail, origin);
+    }
+
+    /// Number of human presses and key presses so far. Agent input never changes this.
+    pub fn humanGestureCount(self: *const BrowserEngine) u64 {
+        return self.state.human_gestures;
+    }
+
+    /// Whether a human has interacted with the current document.
+    pub fn hasHumanActivation(self: *const BrowserEngine) bool {
+        return self.state.human_activated;
+    }
+
+    /// Identifies the loaded document; every navigation or reload changes it.
+    pub fn documentId(self: *const BrowserEngine) u64 {
+        return self.state.current_doc_id;
+    }
+
+    /// Revision of the displayed page within the current document. It changes whenever the URL,
+    /// DOM, form state, focus, scroll position, viewport, or color scheme changed since the last call.
+    pub fn documentRevision(self: *BrowserEngine) !u64 {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+        var url_hash: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(st.current_url, &url_hash, .{});
+        const key = RevisionKey{
+            .url_hash = url_hash,
+            .generation = st.dom.generation,
+            .scroll_x = st.scroll_x,
+            .scroll_y = st.scroll_y,
+            .viewport_width = st.options.viewport_width,
+            .viewport_height = st.options.viewport_height,
+            .color_scheme = st.options.color_scheme,
+        };
+        if (st.revision_key == null or !std.meta.eql(st.revision_key.?, key)) {
+            st.revision += 1;
+            st.revision_key = key;
+        }
+        return st.revision;
     }
 
     pub fn submitForm(self: *BrowserEngine, selector: []const u8) !bool {
         const st = self.state;
         try st.bridge.syncWrappersToDom();
         const form_id = (try st.dom.querySelector(st.allocator, selector)) orelse return error.FormNotFound;
-        return try self.submitFormNode(form_id, null);
+        const submitted = try self.submitFormNode(form_id, null);
+        try self.flushPendingNavigation();
+        return submitted;
     }
 
+    /// Submits a form for the user. Must only be called when no script is running.
     fn submitFormNode(self: *BrowserEngine, form_id: NodeId, submitter_id: ?NodeId) !bool {
-        return self.submitFormNodeInternal(form_id, submitter_id, false);
+        const nav = try self.prepareFormSubmission(form_id, submitter_id, false) orelse return false;
+        defer nav.deinit(self.state.allocator);
+        self.dropPendingNavigation();
+        try self.navigateSubmission(nav.submission.url, nav.submission.method, nav.submission.body_len);
+        return true;
     }
 
-    fn submitFormNodeInternal(self: *BrowserEngine, form_id: NodeId, submitter_id: ?NodeId, bypass_validation_and_event: bool) !bool {
+    /// Validates the form, fires `submit`, and records the submission. Returns the navigation
+    /// that completes it, or null when the page or the constraints stopped it.
+    fn prepareFormSubmission(
+        self: *BrowserEngine,
+        form_id: NodeId,
+        submitter_id: ?NodeId,
+        bypass_validation_and_event: bool,
+    ) !?PendingNavigation {
         const st = self.state;
+        if (!st.dom.isConnected(form_id)) return null;
         if (!bypass_validation_and_event) {
             if (!forms_mod.shouldSkipValidation(&st.dom, form_id, submitter_id)) {
                 const vres = try forms_mod.validateForm(st.allocator, &st.dom, &st.events, form_id, true);
                 try st.bridge.syncWrappersToDom();
-                if (!vres.valid) return false;
+                if (!vres.valid) return null;
             }
 
             var ev = dom_runtime_v2.Event{
                 .type_name = "submit",
                 .bubbles = true,
                 .cancelable = true,
+                .is_trusted = true,
             };
             const not_prevented = try st.events.dispatch(&st.dom, form_id, &ev);
             try st.bridge.syncWrappersToDom();
-            if (!not_prevented) return false;
+            if (!not_prevented or !st.dom.isConnected(form_id)) return null;
         }
 
         const base_url = if (std.mem.indexOf(u8, st.current_url, "://") != null)
@@ -1635,6 +1811,8 @@ pub const BrowserEngine = struct {
 
         try self.checkUrlAllowed(req.url);
 
+        const nav_url = try st.allocator.dupe(u8, req.url);
+        errdefer st.allocator.free(nav_url);
         var committed = false;
         const url_dup = try st.allocator.dupe(u8, req.url);
         errdefer if (!committed) st.allocator.free(url_dup);
@@ -1651,36 +1829,51 @@ pub const BrowserEngine = struct {
             .content_type = ct_dup,
         };
         committed = true;
-
-        // Navigate if a registered route matches the submitted URL; otherwise emit CDP Network events for the submission.
-        const navigated = try self.navigateToRoute(req.url);
-        if (!navigated) {
-            const req_id = st.devtools.nextRequestId();
-            const method_name = if (req.method == .POST) "POST" else "GET";
-            try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, req_id, req.url, method_name, "Document");
-            try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, req_id, req.url, 200, "OK", "text/html", &.{}, "Document");
-            try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, req_id, req.body.len);
-        }
-        return true;
+        return .{ .submission = .{ .url = nav_url, .method = req.method, .body_len = req.body.len } };
     }
 
-    fn followHref(self: *BrowserEngine, href: []const u8) !bool {
+    /// Navigates if a registered route matches the submitted URL; otherwise emits CDP Network
+    /// events for the submission.
+    fn navigateSubmission(
+        self: *BrowserEngine,
+        url: []const u8,
+        method: dom_runtime_v2.forms.FormMethod,
+        body_len: usize,
+    ) !void {
         const st = self.state;
+        if (try self.navigateToRoute(url)) return;
+        const req_id = st.devtools.nextRequestId();
+        const method_name = if (method == .POST) "POST" else "GET";
+        try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, req_id, url, method_name, "Document");
+        try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, req_id, url, 200, "OK", "text/html", &.{}, "Document");
+        try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, req_id, body_len);
+    }
+
+    /// Follows a link or `location` URL. Returns whether a new document was loaded.
+    fn followHref(self: *BrowserEngine, href_raw: []const u8, replace_fragment: bool) !bool {
+        const st = self.state;
+        const href = std.mem.trim(u8, href_raw, " \t\r\n");
+        // Script URLs are not supported, and running one would not leave the document either.
+        if (std.ascii.startsWithIgnoreCase(href, "javascript:")) return false;
+
         var resolved_buf: [net_v1.url.max_url_bytes]u8 = undefined;
-        const resolved: []const u8 = blk: {
-            if (net_v1.url.Url.parse(st.current_url)) |base| {
-                if (net_v1.url.Url.resolveWithBaseHref(&base, null, href)) |u| {
-                    if (u.formatHref(&resolved_buf)) |s| break :blk s else |_| {}
+        var current_buf: [net_v1.url.max_url_bytes]u8 = undefined;
+        // Without its fragment, because that is how routes are registered.
+        var resolved = href;
+        if (net_v1.url.Url.parse(st.current_url)) |base| {
+            if (net_v1.url.Url.resolveWithBaseHref(&base, null, href)) |u| {
+                if (u.formatHref(&resolved_buf)) |s| {
+                    resolved = s;
+                    const current = base.formatHref(&current_buf) catch "";
+                    const same_document = u.has_fragment and std.mem.eql(u8, s, current);
+                    if (same_document) return self.followFragment(u.fragment_buf[0..u.fragment_len], replace_fragment);
                 } else |_| {}
             } else |_| {}
-            break :blk href;
-        };
+        } else |_| {}
+        if (std.mem.startsWith(u8, href, "#")) return self.followFragment(href[1..], replace_fragment);
 
         try self.checkUrlAllowed(resolved);
-
-        const dup_href = try st.allocator.dupe(u8, resolved);
-        if (st.last_navigated_href) |old| st.allocator.free(old);
-        st.last_navigated_href = dup_href;
+        try self.noteFollowedHref(resolved);
 
         if (std.mem.eql(u8, resolved, "about:blank")) {
             try self.navigateHtmlWithHeaders(resolved, "<!doctype html><html><head></head><body></body></html>", .{});
@@ -1691,20 +1884,43 @@ pub const BrowserEngine = struct {
         return true;
     }
 
+    fn followFragment(self: *BrowserEngine, fragment: []const u8, is_replace: bool) !bool {
+        const st = self.state;
+        const current = st.current_url;
+        const base = current[0 .. std.mem.indexOfScalar(u8, current, '#') orelse current.len];
+        const url = try std.fmt.allocPrint(st.allocator, "{s}#{s}", .{ base, fragment });
+        defer st.allocator.free(url);
+        try self.noteFollowedHref(url);
+        try self.navigateFragment(url, is_replace);
+        return false;
+    }
+
+    fn noteFollowedHref(self: *BrowserEngine, url: []const u8) !void {
+        const st = self.state;
+        const copy = try st.allocator.dupe(u8, url);
+        if (st.last_navigated_href) |old| st.allocator.free(old);
+        st.last_navigated_href = copy;
+    }
+
+    /// Moves to another fragment of the current document, which stays loaded.
+    fn navigateFragment(self: *BrowserEngine, url: []const u8, is_replace: bool) !void {
+        const st = self.state;
+        const same_url = std.mem.eql(u8, st.current_url, url);
+        hostHistoryPushState(st, "null", url, is_replace or same_url) catch |err| switch (err) {
+            // Documents with an opaque origin cannot change their URL.
+            error.SecurityError => return,
+            else => return err,
+        };
+        try st.bridge.refreshLocationObject();
+        try st.bridge.refreshHistoryObject();
+        if (!same_url) try st.bridge.dispatchWindowEvent("hashchange", null);
+    }
+
     fn findRouteEntry(self: *const BrowserEngine, url: []const u8) ?*const RouteEntry {
         for (self.state.routes.items) |*r| {
             if (std.mem.eql(u8, r.url, url)) return r;
         }
         return null;
-    }
-
-    fn setFocusNode(self: *BrowserEngine, target: NodeId) void {
-        const st = self.state;
-        if (st.focused_node != none) {
-            if (st.dom.getMut(st.focused_node)) |old| old.focus = false;
-        }
-        st.focused_node = target;
-        if (st.dom.getMut(target)) |n| n.focus = true;
     }
 
     pub fn domSummary(self: *const BrowserEngine) DomSummary {
@@ -1736,6 +1952,68 @@ pub const BrowserEngine = struct {
         const page = try self.ensureLayout();
         const lid = page.findLayoutNodeById(elem_id) orelse return null;
         return page.tree.nodes.items[lid].geom.border;
+    }
+};
+
+/// Adapts the engine to the shared input translator in `devtools_v2.input`.
+const InputHost = struct {
+    engine: *BrowserEngine,
+
+    pub fn inputDom(self: InputHost) *Dom {
+        return &self.engine.state.dom;
+    }
+
+    pub fn inputDispatcher(self: InputHost) *dom_runtime_v2.EventDispatcher {
+        return &self.engine.state.events;
+    }
+
+    pub fn inputEpoch(self: InputHost) u64 {
+        return self.engine.state.current_doc_id;
+    }
+
+    pub fn inputHitTest(self: InputHost, x: f32, y: f32) anyerror!?NodeId {
+        return self.engine.hitTestDom(x, y);
+    }
+
+    pub fn inputIsRendered(self: InputHost, id: NodeId) anyerror!bool {
+        const page = try self.engine.ensureLayout();
+        const li = devtools_mod.findLayoutNodeForDom(page, id) orelse return false;
+        const ln = page.tree.getNode(li) orelse return false;
+        return ln.style.visible and ln.geom.border.w > 0 and ln.geom.border.h > 0;
+    }
+
+    pub fn inputScrollOffset(self: InputHost) [2]f64 {
+        return .{ self.engine.state.scroll_x, self.engine.state.scroll_y };
+    }
+
+    pub fn inputScroll(self: InputHost, dx: f64, dy: f64) anyerror!void {
+        _ = try self.engine.scroll(@floatCast(dx), @floatCast(dy));
+    }
+
+    pub fn inputSettle(self: InputHost) anyerror!void {
+        try self.engine.state.bridge.syncWrappersToDom();
+    }
+
+    pub fn inputMutated(self: InputHost) anyerror!void {
+        try self.engine.state.bridge.refreshAllWrappers();
+    }
+
+    pub fn inputHumanGesture(self: InputHost) void {
+        self.engine.state.human_gestures += 1;
+        self.engine.state.human_activated = true;
+    }
+
+    pub fn inputSubmit(self: InputHost, form: NodeId, submitter: ?NodeId) anyerror!bool {
+        return self.engine.submitFormNode(form, submitter);
+    }
+
+    pub fn inputFollowLink(self: InputHost, href: []const u8) anyerror!bool {
+        // A navigation that a listener asked for stays queued unless the link replaces the document.
+        return self.engine.followHref(href, false);
+    }
+
+    pub fn inputFollowPending(self: InputHost) anyerror!void {
+        try self.engine.flushPendingNavigation();
     }
 };
 
@@ -1801,6 +2079,7 @@ pub const DocumentStream = struct {
         });
         st.history_index = st.history.items.len - 1;
         try st.bridge.refreshHistoryObject();
+        try self.engine.flushPendingNavigation();
     }
 
     pub fn deinit(self: *DocumentStream) void {
@@ -1827,6 +2106,13 @@ fn findMetaCsp(doc: *const Dom) ?[]const u8 {
     return null;
 }
 
+/// Whether going from `current` to `target` only moves to a fragment of the same document.
+fn isFragmentChange(current: []const u8, target: []const u8) bool {
+    const target_hash = std.mem.indexOfScalar(u8, target, '#') orelse return false;
+    const current_hash = std.mem.indexOfScalar(u8, current, '#') orelse current.len;
+    return std.mem.eql(u8, current[0..current_hash], target[0..target_hash]);
+}
+
 fn dupeStringSlice(allocator: std.mem.Allocator, items: []const []const u8) ![][]u8 {
     if (items.len == 0) return &.{};
     const out = try allocator.alloc([]u8, items.len);
@@ -1847,7 +2133,13 @@ fn freeStringSlice(allocator: std.mem.Allocator, items: [][]u8) void {
     if (items.len > 0) allocator.free(items);
 }
 
-fn resolveRenderHitToDom(page: *const render_v2.PageContext, hit_dom: html_v2.tree.NodeId) ?NodeId {
+/// Topmost painted live element at a viewport point of an already laid out page.
+pub fn hitTestLaidOut(page: *const render_v2.PageContext, x: f32, y: f32) ?NodeId {
+    const hit = render_v2.hitTestPage(page, x, y) orelse return null;
+    return resolveRenderHitToDom(page, hit.dom_node);
+}
+
+pub fn resolveRenderHitToDom(page: *const render_v2.PageContext, hit_dom: html_v2.tree.NodeId) ?NodeId {
     var cur = hit_dom;
     var depth: usize = 0;
     while (cur != html_v2.tree.none and cur < page.doc.nodes.items.len and depth < 256) : (depth += 1) {
@@ -2113,7 +2405,10 @@ fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]co
 
 fn hostHistoryGo(ctx: ?*anyopaque, delta: i32) anyerror!bool {
     var eng = engineFromCtx(ctx);
-    return eng.go(delta);
+    // Calls add up: two back() calls in one script go back two entries.
+    const queued: i32 = if (eng.state.pending_nav) |nav| (if (nav == .traverse) nav.traverse else 0) else 0;
+    eng.queueNavigation(if (delta == 0) .reload else .{ .traverse = queued +| delta });
+    return true;
 }
 
 fn hostHistoryLength(ctx: ?*anyopaque) usize {
@@ -2136,22 +2431,17 @@ fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool) a
 
     try eng.checkUrlAllowed(resolved);
 
-    if (st.pending_nav_url) |old| st.allocator.free(old);
-    st.pending_nav_url = resolved;
-    st.pending_nav_replace = is_replace;
-    st.pending_nav_reload = false;
+    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace } });
 }
 
 fn hostLocationReload(ctx: ?*anyopaque) anyerror!void {
-    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
-    if (st.pending_nav_url) |old| {
-        st.allocator.free(old);
-        st.pending_nav_url = null;
-    }
-    st.pending_nav_reload = true;
+    var eng = engineFromCtx(ctx);
+    eng.queueNavigation(.reload);
 }
 
 fn hostSubmitForm(ctx: ?*anyopaque, form_id: NodeId, submitter_id: ?NodeId, bypass: bool) anyerror!bool {
     var eng = engineFromCtx(ctx);
-    return eng.submitFormNodeInternal(form_id, submitter_id, bypass);
+    const nav = try eng.prepareFormSubmission(form_id, submitter_id, bypass) orelse return false;
+    eng.queueNavigation(nav);
+    return true;
 }

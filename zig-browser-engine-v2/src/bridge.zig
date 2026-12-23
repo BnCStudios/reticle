@@ -22,26 +22,117 @@ const DomEvent = dom_runtime_v2.Event;
 const Value = js_v2.Value;
 const Vm = js_v2.vm.Vm;
 const JsObject = js_v2.value.JsObject;
+const JsString = js_v2.value.JsString;
+
+/// One DOM text mirrored into a script object property. The JS heap never frees, so a new string
+/// is made only when the text changed, and text that grows at its end shares one buffer.
+const MirroredText = struct {
+    /// String last written to the property. Any other value there was assigned by the page.
+    js: ?*JsString = null,
+    /// JS-heap buffer behind `js` once the text has grown; `tail_len` bytes of it are in use.
+    tail: []u8 = &.{},
+    tail_len: usize = 0,
+
+    const min_tail_bytes: usize = 64;
+
+    fn isUntouched(self: *const MirroredText, obj: *const JsObject, name: []const u8) bool {
+        const current = obj.getOwn(name) orelse return false;
+        return current == .string and current.string == self.js;
+    }
+
+    /// Text the page assigned to the property since the last `write`, or null.
+    fn pageAssigned(self: *const MirroredText, vm: *Vm, obj: *const JsObject, name: []const u8) !?*JsString {
+        const current = obj.getOwn(name) orelse return null;
+        if (current == .string and current.string == self.js) return null;
+        const text = try vm.valueToString(current);
+        if (self.js) |js| {
+            if (std.mem.eql(u8, js.bytes, text.bytes)) return null;
+        }
+        return text;
+    }
+
+    fn write(self: *MirroredText, vm: *Vm, obj: *JsObject, name: []const u8, text: []const u8) !void {
+        if (obj.getOwn(name)) |current| {
+            // Also keeps a string the page itself assigned.
+            if (current == .string and std.mem.eql(u8, current.string.bytes, text)) {
+                self.js = current.string;
+                return;
+            }
+        }
+        if (self.js) |js| {
+            if (std.mem.eql(u8, js.bytes, text)) return obj.set(vm.heap.alloc(), name, .{ .string = js });
+        }
+        const fresh = try self.makeString(&vm.heap, text);
+        self.js = fresh;
+        try obj.set(vm.heap.alloc(), name, .{ .string = fresh });
+    }
+
+    /// Shared string for `text`, reusing the previous one when nothing changed.
+    fn string(self: *MirroredText, heap: *js_v2.value.Heap, text: []const u8) !*JsString {
+        if (self.js) |js| {
+            if (std.mem.eql(u8, js.bytes, text)) return js;
+        }
+        const fresh = try self.makeString(heap, text);
+        self.js = fresh;
+        return fresh;
+    }
+
+    fn makeString(self: *MirroredText, heap: *js_v2.value.Heap, text: []const u8) !*JsString {
+        const old = self.js orelse return heap.newString(text);
+        const grew_a_little = text.len >= min_tail_bytes and text.len <= old.bytes.len * 2;
+        if (!grew_a_little or !std.mem.startsWith(u8, text, old.bytes)) return heap.newString(text);
+
+        const in_tail = self.tail.len > 0 and old.bytes.ptr == self.tail.ptr and old.bytes.len == self.tail_len;
+        if (!in_tail or text.len > self.tail.len) {
+            const capacity = text.len * 2;
+            if (heap.string_bytes + capacity > heap.limits.max_string_bytes) return heap.newString(text);
+            const grown = try heap.alloc().alloc(u8, capacity);
+            heap.string_bytes += capacity;
+            @memcpy(grown[0..old.bytes.len], old.bytes);
+            self.tail = grown;
+        }
+        // Strings the page already holds end at or before `old.bytes.len`, so they never change.
+        @memcpy(self.tail[old.bytes.len..text.len], text[old.bytes.len..]);
+        self.tail_len = text.len;
+        try heap.countObj();
+        const fresh = try heap.alloc().create(JsString);
+        fresh.* = .{ .bytes = self.tail[0..text.len] };
+        return fresh;
+    }
+};
+
+/// Element properties computed from the subtree. They are accessors on the element prototype, so
+/// a page only pays for the ones its scripts read. The JS heap never frees strings: a script that
+/// reads one of them after every key still uses up a copy of that text each time.
+const ContentProperty = enum { textContent, innerHTML, outerHTML };
+
+const ContentText = struct {
+    text: MirroredText = .{},
+    /// DOM generation `text` was computed for.
+    generation: ?u64 = null,
+};
 
 pub const WrapperEntry = struct {
     node_id: NodeId,
     obj: *JsObject,
-    last_text_content: []u8,
-    last_inner_html: []u8,
-    last_outer_html: []u8,
-    last_class_name: []u8,
-    last_id: []u8,
-    last_value: []u8,
-
-    fn deinit(self: *WrapperEntry, allocator: std.mem.Allocator) void {
-        allocator.free(self.last_text_content);
-        allocator.free(self.last_inner_html);
-        allocator.free(self.last_outer_html);
-        allocator.free(self.last_class_name);
-        allocator.free(self.last_id);
-        allocator.free(self.last_value);
-    }
+    /// DOM generation the properties were last written for.
+    generation: ?u64 = null,
+    /// Last text handed out for each content property, indexed by `ContentProperty`.
+    content: std.EnumArray(ContentProperty, ContentText) = .initFill(.{}),
+    class_name: MirroredText = .{},
+    id: MirroredText = .{},
+    value: MirroredText = .{},
 };
+
+/// The event a running listener was called for. Listeners can nest, so these form a chain.
+const ActiveEvent = struct {
+    obj: *JsObject,
+    event: *DomEvent,
+    outer: ?*const ActiveEvent,
+};
+
+const max_interned_strings: usize = 512;
+const max_interned_bytes: usize = 32;
 
 pub const JsListener = struct {
     bridge: *Bridge,
@@ -92,12 +183,17 @@ pub const Bridge = struct {
     location_obj: ?*JsObject = null,
     history_obj: ?*JsObject = null,
     element_proto: ?*JsObject = null,
+    event_proto: ?*JsObject = null,
+    active_event: ?*const ActiveEvent = null,
+    /// Short strings that events repeat, such as type names and keys.
+    interned: std.StringHashMapUnmanaged(*JsString) = .empty,
     class_list_proto: ?*JsObject = null,
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
-    last_title: []u8 = &.{},
-    last_cookie: []u8 = &.{},
-    last_location_href: []u8 = &.{},
+    title: MirroredText = .{},
+    cookie: MirroredText = .{},
+    location_href: MirroredText = .{},
+    location_hash: MirroredText = .{},
     ready_state: []const u8 = "loading",
     window_listeners: [max_window_listeners]WindowListener = @splat(.{}),
     host: HostCallbacks = .{},
@@ -157,27 +253,20 @@ pub const Bridge = struct {
     pub fn deinit(self: *Bridge) void {
         self.clearState();
         self.wrappers.deinit(self.allocator);
+        self.interned.deinit(self.allocator);
         self.allocator.free(self.listeners);
         self.* = undefined;
     }
 
     pub fn clearState(self: *Bridge) void {
-        for (self.wrappers.items) |*w| w.deinit(self.allocator);
         self.wrappers.clearRetainingCapacity();
+        self.interned.clearRetainingCapacity();
         for (self.listeners) |*l| l.in_use = false;
         self.listener_count = 0;
-        if (self.last_title.len > 0) {
-            self.allocator.free(self.last_title);
-            self.last_title = &.{};
-        }
-        if (self.last_cookie.len > 0) {
-            self.allocator.free(self.last_cookie);
-            self.last_cookie = &.{};
-        }
-        if (self.last_location_href.len > 0) {
-            self.allocator.free(self.last_location_href);
-            self.last_location_href = &.{};
-        }
+        self.title = .{};
+        self.cookie = .{};
+        self.location_href = .{};
+        self.location_hash = .{};
         for (&self.window_listeners) |*wl| {
             if (wl.in_use and wl.event_type.len > 0) {
                 self.allocator.free(wl.event_type);
@@ -189,6 +278,7 @@ pub const Bridge = struct {
         self.location_obj = null;
         self.history_obj = null;
         self.element_proto = null;
+        self.event_proto = null;
         self.class_list_proto = null;
         self.local_storage_obj = null;
         self.session_storage_obj = null;
@@ -250,7 +340,27 @@ pub const Bridge = struct {
         try addHostMethod(vm, elem_proto, "reportValidity", self, jsElemReportValidity);
         try addHostMethod(vm, elem_proto, "submit", self, jsFormSubmit);
         try addHostMethod(vm, elem_proto, "requestSubmit", self, jsFormRequestSubmit);
+        inline for (comptime std.enums.values(ContentProperty)) |property| {
+            const accessor = ContentAccessor(property);
+            const name = @tagName(property);
+            _ = try elem_proto.defineProperty(ha, name, .{
+                .has_get = true,
+                .getter = .{ .native_fn = try vm.heap.newNativeFn(name, accessor.get, self) },
+                .has_set = true,
+                .setter = .{ .native_fn = try vm.heap.newNativeFn(name, accessor.set, self) },
+                .has_enumerable = true,
+                .enumerable = true,
+                .has_configurable = true,
+                .configurable = true,
+            });
+        }
         self.element_proto = elem_proto;
+
+        const event_proto = try vm.heap.newObject(vm.object_proto);
+        try addHostMethod(vm, event_proto, "preventDefault", self, jsEventPreventDefault);
+        try addHostMethod(vm, event_proto, "stopPropagation", self, jsEventStopPropagation);
+        try addHostMethod(vm, event_proto, "stopImmediatePropagation", self, jsEventStopImmediatePropagation);
+        self.event_proto = event_proto;
 
         // 5. document object
         const doc_obj = try vm.heap.newObject(vm.object_proto);
@@ -263,9 +373,8 @@ pub const Bridge = struct {
         try doc_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(self.dom.root) });
 
         const cur_title = try self.readDomTitleAlloc();
-        if (self.last_title.len > 0) self.allocator.free(self.last_title);
-        self.last_title = cur_title;
-        try doc_obj.set(ha, "title", .{ .string = try vm.heap.newString(self.last_title) });
+        defer self.allocator.free(cur_title);
+        try self.title.write(vm, doc_obj, "title", cur_title);
         try doc_obj.set(ha, "readyState", .{ .string = try vm.heap.newString(self.ready_state) });
 
         if (self.dom.body_id != dom_runtime_v2.none) {
@@ -398,11 +507,7 @@ pub const Bridge = struct {
         const ha = vm.heap.alloc();
         const raw = self.current_url.*;
 
-        const href_dup = try self.allocator.dupe(u8, raw);
-        if (self.last_location_href.len > 0) self.allocator.free(self.last_location_href);
-        self.last_location_href = href_dup;
-
-        try loc_obj.set(ha, "href", .{ .string = try vm.heap.newString(raw) });
+        try self.location_href.write(vm, loc_obj, "href", raw);
         const origin_str = try self.current_origin.serialize(self.allocator);
         defer self.allocator.free(origin_str);
         try loc_obj.set(ha, "origin", .{ .string = try vm.heap.newString(origin_str) });
@@ -435,9 +540,9 @@ pub const Bridge = struct {
             if (u.fragment()) |frag| {
                 const hash_s = try std.fmt.allocPrint(self.allocator, "#{s}", .{frag});
                 defer self.allocator.free(hash_s);
-                try loc_obj.set(ha, "hash", .{ .string = try vm.heap.newString(hash_s) });
+                try self.location_hash.write(vm, loc_obj, "hash", hash_s);
             } else {
-                try loc_obj.set(ha, "hash", .{ .string = try vm.heap.newString("") });
+                try self.location_hash.write(vm, loc_obj, "hash", "");
             }
         } else |_| {
             try loc_obj.set(ha, "protocol", .{ .string = try vm.heap.newString("about:") });
@@ -446,7 +551,7 @@ pub const Bridge = struct {
             try loc_obj.set(ha, "port", .{ .string = try vm.heap.newString("") });
             try loc_obj.set(ha, "pathname", .{ .string = try vm.heap.newString(if (std.mem.startsWith(u8, raw, "about:")) raw[6..] else raw) });
             try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString("") });
-            try loc_obj.set(ha, "hash", .{ .string = try vm.heap.newString("") });
+            try self.location_hash.write(vm, loc_obj, "hash", "");
         }
     }
 
@@ -503,6 +608,7 @@ pub const Bridge = struct {
             .type_name = event_type,
             .bubbles = true,
             .cancelable = false,
+            .is_trusted = true,
         };
         _ = self.events.dispatch(self.dom, self.dom.root, &ev) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -512,6 +618,10 @@ pub const Bridge = struct {
     }
 
     pub fn dispatchWindowEvent(self: *Bridge, event_type: []const u8, state_json: ?[]const u8) !void {
+        return self.dispatchWindowEventInner(event_type, state_json, true);
+    }
+
+    fn dispatchWindowEventInner(self: *Bridge, event_type: []const u8, state_json: ?[]const u8, is_trusted: bool) !void {
         const win_obj = self.window_obj orelse return;
         const vm = &self.js.inner;
         const ha = vm.heap.alloc();
@@ -525,6 +635,7 @@ pub const Bridge = struct {
         try ev_obj.set(ha, "bubbles", .{ .bool_val = false });
         try ev_obj.set(ha, "cancelable", .{ .bool_val = std.mem.eql(u8, event_type, "beforeunload") });
         try ev_obj.set(ha, "defaultPrevented", .{ .bool_val = false });
+        try ev_obj.set(ha, "isTrusted", .{ .bool_val = is_trusted });
         if (std.mem.eql(u8, event_type, "popstate")) {
             const st_val = try self.parseJsonToJsValue(state_json);
             try ev_obj.set(ha, "state", st_val);
@@ -537,6 +648,8 @@ pub const Bridge = struct {
             "onload"
         else if (std.mem.eql(u8, event_type, "beforeunload"))
             "onbeforeunload"
+        else if (std.mem.eql(u8, event_type, "hashchange"))
+            "onhashchange"
         else
             null;
         if (prop_name) |pn| {
@@ -589,6 +702,7 @@ pub const Bridge = struct {
         try ev_obj.set(ha, "currentTarget", .{ .object = win_obj });
         try ev_obj.set(ha, "bubbles", .{ .bool_val = false });
         try ev_obj.set(ha, "cancelable", .{ .bool_val = false });
+        try ev_obj.set(ha, "isTrusted", .{ .bool_val = true });
         if (ev.key) |k| {
             try ev_obj.set(ha, "key", .{ .string = try vm.heap.newString(k) });
         } else {
@@ -657,9 +771,8 @@ pub const Bridge = struct {
             self.epoch_s.*,
             .{ .is_http_api = false, .is_same_site = true },
         );
-        if (self.last_cookie.len > 0) self.allocator.free(self.last_cookie);
-        self.last_cookie = cookie_hdr;
-        try doc_obj.set(vm.heap.alloc(), "cookie", .{ .string = try vm.heap.newString(self.last_cookie) });
+        defer self.allocator.free(cookie_hdr);
+        try self.cookie.write(vm, doc_obj, "cookie", cookie_hdr);
     }
 
     pub fn refreshStorageLengths(self: *Bridge) !void {
@@ -692,145 +805,181 @@ pub const Bridge = struct {
 
         // 1. Sync document.title and document.cookie
         if (self.doc_obj) |doc_obj| {
-            if (doc_obj.getOwn("title")) |tval| {
-                const tstr = try vm.valueToString(tval);
-                if (!std.mem.eql(u8, tstr.bytes, self.last_title)) {
-                    try self.writeDomTitle(tstr.bytes);
-                    const dup = try self.allocator.dupe(u8, tstr.bytes);
-                    if (self.last_title.len > 0) self.allocator.free(self.last_title);
-                    self.last_title = dup;
-                }
+            if (try self.title.pageAssigned(vm, doc_obj, "title")) |assigned| {
+                try self.writeDomTitle(assigned.bytes);
+                try self.title.write(vm, doc_obj, "title", assigned.bytes);
             }
-            if (doc_obj.getOwn("cookie")) |cval| {
-                const cstr = try vm.valueToString(cval);
-                if (!std.mem.eql(u8, cstr.bytes, self.last_cookie)) {
-                    _ = try self.profile.cookies.setCookie(
-                        self.current_url.*,
-                        cstr.bytes,
-                        self.epoch_s.*,
-                        false,
-                    );
-                    self.devtools.trace.record(
-                        self.epoch_s.*,
-                        self.timers.now_ms,
-                        .cookie,
-                        "document.cookie.set",
-                        self.current_url.*,
-                    ) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                    };
-                    try self.refreshDocumentCookie();
-                }
+            if (try self.cookie.pageAssigned(vm, doc_obj, "cookie")) |assigned| {
+                _ = try self.profile.cookies.setCookie(
+                    self.current_url.*,
+                    assigned.bytes,
+                    self.epoch_s.*,
+                    false,
+                );
+                self.devtools.trace.record(
+                    self.epoch_s.*,
+                    self.timers.now_ms,
+                    .cookie,
+                    "document.cookie.set",
+                    self.current_url.*,
+                ) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                };
+                try self.refreshDocumentCookie();
             }
         }
 
         // 2. Sync each wrapped element (index loop to avoid slice invalidation)
         var w_idx: usize = 0;
         while (w_idx < self.wrappers.items.len) : (w_idx += 1) {
+            const entry = self.wrappers.items[w_idx];
+            if (self.dom.get(entry.node_id) == null) continue;
+
+            if (wrapperIsUntouched(&entry)) {
+                if (entry.generation != self.dom.generation) try self.refreshWrapperEntryByIndex(w_idx);
+                continue;
+            }
+
+            try self.applyShadowedContent(entry.obj, entry.node_id);
+            // A page's own toString() may have wrapped more nodes and moved the entries.
             const w = &self.wrappers.items[w_idx];
-            if (self.dom.get(w.node_id) == null) continue;
 
-            var html_changed = false;
-            if (w.obj.getOwn("innerHTML")) |ih_val| {
-                const ih_str = try vm.valueToString(ih_val);
-                if (!std.mem.eql(u8, ih_str.bytes, w.last_inner_html)) {
-                    modern_dom_css.setInnerHtmlWithFragment(self.allocator, self.dom, w.node_id, ih_str.bytes) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
-                    html_changed = true;
-                }
+            if (try w.class_name.pageAssigned(vm, w.obj, "className")) |text| {
+                self.dom.setAttribute(w.node_id, "class", text.bytes) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => {},
+                };
             }
 
-            if (!html_changed) {
-                if (w.obj.getOwn("outerHTML")) |oh_val| {
-                    const oh_str = try vm.valueToString(oh_val);
-                    if (!std.mem.eql(u8, oh_str.bytes, w.last_outer_html)) {
-                        modern_dom_css.setOuterHtmlWithFragment(self.allocator, self.dom, w.node_id, oh_str.bytes) catch |err| switch (err) {
-                            error.OutOfMemory => return error.OutOfMemory,
-                            else => {},
-                        };
-                        html_changed = true;
-                    }
-                }
+            if (try w.id.pageAssigned(vm, w.obj, "id")) |text| {
+                self.dom.setAttribute(w.node_id, "id", text.bytes) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => {},
+                };
             }
 
-            if (!html_changed) {
-                if (w.obj.getOwn("textContent")) |tc_val| {
-                    const tc_str = try vm.valueToString(tc_val);
-                    if (!std.mem.eql(u8, tc_str.bytes, w.last_text_content)) {
-                        self.dom.setTextContent(w.node_id, tc_str.bytes) catch |err| switch (err) {
-                            error.OutOfMemory => return error.OutOfMemory,
-                            else => {},
-                        };
-                    }
-                }
-            }
-
-            if (w.obj.getOwn("className")) |cn_val| {
-                const cn_str = try vm.valueToString(cn_val);
-                if (!std.mem.eql(u8, cn_str.bytes, w.last_class_name)) {
-                    self.dom.setAttribute(w.node_id, "class", cn_str.bytes) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
-                }
-            }
-
-            if (w.obj.getOwn("id")) |id_val| {
-                const id_str = try vm.valueToString(id_val);
-                if (!std.mem.eql(u8, id_str.bytes, w.last_id)) {
-                    self.dom.setAttribute(w.node_id, "id", id_str.bytes) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
-                }
-            }
-
-            if (w.obj.getOwn("value")) |v_val| {
-                const v_str = try vm.valueToString(v_val);
-                if (!std.mem.eql(u8, v_str.bytes, w.last_value)) {
-                    dom_runtime_v2.forms.setValue(self.dom, w.node_id, v_str.bytes) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
-                }
+            if (try w.value.pageAssigned(vm, w.obj, "value")) |text| {
+                dom_runtime_v2.forms.setValue(self.dom, w.node_id, text.bytes) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => {},
+                };
             }
 
             try self.refreshWrapperEntryByIndex(w_idx);
         }
 
-        // 3. Detect `location.href = "..."` assignment
+        // 3. Detect `location.href = "..."` and `location.hash = "..."` assignments
         if (self.location_obj) |loc_obj| {
-            if (loc_obj.getOwn("href")) |hv| {
-                const hstr = try vm.valueToString(hv);
-                if (!std.mem.eql(u8, hstr.bytes, self.last_location_href)) {
-                    const target = try self.allocator.dupe(u8, hstr.bytes);
-                    defer self.allocator.free(target);
-                    if (self.host.location_assign) |assign_fn| {
-                        self.syncing = false;
-                        assign_fn(self.host.ctx, target, false) catch |err| switch (err) {
-                            error.OutOfMemory => return error.OutOfMemory,
-                            else => {},
-                        };
-                        return;
-                    }
+            if (try self.location_hash.pageAssigned(vm, loc_obj, "hash")) |assigned| {
+                try self.location_hash.write(vm, loc_obj, "hash", if (self.location_hash.js) |js| js.bytes else "");
+                const name = if (std.mem.startsWith(u8, assigned.bytes, "#")) assigned.bytes[1..] else assigned.bytes;
+                const url = self.current_url.*;
+                const base = url[0 .. std.mem.indexOfScalar(u8, url, '#') orelse url.len];
+                const target = try std.fmt.allocPrint(self.allocator, "{s}#{s}", .{ base, name });
+                defer self.allocator.free(target);
+                if (self.host.location_assign) |assign_fn| {
+                    assign_fn(self.host.ctx, target, false) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => {},
+                    };
+                }
+            }
+            if (try self.location_href.pageAssigned(vm, loc_obj, "href")) |target| {
+                // `href` keeps naming the current document until the navigation happens, so one
+                // assignment asks for exactly one navigation.
+                try self.location_href.write(vm, loc_obj, "href", self.current_url.*);
+                if (self.host.location_assign) |assign_fn| {
+                    assign_fn(self.host.ctx, target.bytes, false) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => {},
+                    };
                 }
             }
         }
     }
 
+    fn wrapperIsUntouched(w: *const WrapperEntry) bool {
+        for (std.enums.values(ContentProperty)) |property| {
+            if (w.obj.getOwnProp(@tagName(property)) != null) return false;
+        }
+        return w.class_name.isUntouched(w.obj, "className") and
+            w.id.isUntouched(w.obj, "id") and
+            w.value.isUntouched(w.obj, "value");
+    }
+
+    /// `Object.assign` and similar built-ins store plain values on the element without calling the
+    /// prototype's setters. Applies such values to the document and uncovers the accessors again.
+    fn applyShadowedContent(self: *Bridge, obj: *JsObject, node_id: NodeId) !void {
+        var assigned: ?struct { ContentProperty, Value } = null;
+        for ([_]ContentProperty{ .textContent, .outerHTML, .innerHTML }) |property| {
+            const own = obj.getOwnProp(@tagName(property)) orelse continue;
+            if (own.isAccessor() or !obj.delete(@tagName(property))) continue;
+            assigned = .{ property, own.val };
+        }
+        const property, const val = assigned orelse return;
+        try self.setContent(node_id, property, try self.contentText(val));
+    }
+
+    fn contentText(self: *Bridge, val: Value) ![]const u8 {
+        if (val == .null_val) return "";
+        return (try self.js.inner.valueToString(val)).bytes;
+    }
+
+    fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: []const u8) !void {
+        const result = switch (property) {
+            .textContent => self.dom.setTextContent(node_id, text),
+            .innerHTML => modern_dom_css.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text),
+            .outerHTML => modern_dom_css.setOuterHtmlWithFragment(self.allocator, self.dom, node_id, text),
+        };
+        result catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => {},
+        };
+    }
+
+    /// Current value of a content property. Must be called with page assignments already synced.
+    fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsString {
+        const entry = for (self.wrappers.items) |*w| {
+            if (w.node_id == node_id) break w;
+        } else return self.internString("");
+        const cached = entry.content.getPtr(property);
+        if (cached.generation == self.dom.generation) return cached.text.js.?;
+
+        const text = switch (property) {
+            .textContent => self.dom.getTextContent(self.allocator, node_id),
+            .innerHTML => modern_dom_css.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, .{}, &.{}),
+            .outerHTML => modern_dom_css.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, .{}),
+        } catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => try self.allocator.dupe(u8, ""),
+        };
+        defer self.allocator.free(text);
+        const js = try cached.text.string(&self.js.inner.heap, text);
+        cached.generation = self.dom.generation;
+        return js;
+    }
+
+    /// Shared JS string for short text that repeats, so that events do not fill the JS heap.
+    fn internString(self: *Bridge, text: []const u8) !*JsString {
+        const heap = &self.js.inner.heap;
+        if (text.len > max_interned_bytes) return heap.newString(text);
+        if (self.interned.get(text)) |js| return js;
+        const js = try heap.newString(text);
+        if (self.interned.count() < max_interned_strings) try self.interned.put(self.allocator, js.bytes, js);
+        return js;
+    }
+
     pub fn refreshAllWrappers(self: *Bridge) !void {
         var idx: usize = 0;
         while (idx < self.wrappers.items.len) : (idx += 1) {
+            if (self.wrappers.items[idx].generation == self.dom.generation) continue;
             try self.refreshWrapperEntryByIndex(idx);
         }
         if (self.doc_obj) |doc_obj| {
             const vm = &self.js.inner;
             const cur_title = try self.readDomTitleAlloc();
-            if (self.last_title.len > 0) self.allocator.free(self.last_title);
-            self.last_title = cur_title;
-            try doc_obj.set(vm.heap.alloc(), "title", .{ .string = try vm.heap.newString(self.last_title) });
+            defer self.allocator.free(cur_title);
+            try self.title.write(vm, doc_obj, "title", cur_title);
             try self.refreshDocumentCookie();
         }
         try self.refreshStorageLengths();
@@ -849,7 +998,7 @@ pub const Bridge = struct {
         }
         for (self.wrappers.items, 0..) |w, idx| {
             if (w.node_id == node_id) {
-                try self.refreshWrapperEntryByIndex(idx);
+                if (w.generation != self.dom.generation) try self.refreshWrapperEntryByIndex(idx);
                 return .{ .object = self.wrappers.items[idx].obj };
             }
         }
@@ -871,23 +1020,11 @@ pub const Bridge = struct {
         const cl_obj = try vm.heap.newObject(self.class_list_proto);
         try cl_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(node_id) });
         try obj.set(ha, "classList", .{ .object = cl_obj });
+        if (self.findWrapperObj(n.shadow_root)) |sr_obj| try sr_obj.set(ha, "host", .{ .object = obj });
 
-        const entry = WrapperEntry{
-            .node_id = node_id,
-            .obj = obj,
-            .last_text_content = &.{},
-            .last_inner_html = &.{},
-            .last_outer_html = &.{},
-            .last_class_name = &.{},
-            .last_id = &.{},
-            .last_value = &.{},
-        };
-        try self.wrappers.append(self.allocator, entry);
+        try self.wrappers.append(self.allocator, .{ .node_id = node_id, .obj = obj });
         const new_idx = self.wrappers.items.len - 1;
-        errdefer {
-            var popped = self.wrappers.pop();
-            if (popped) |*p| p.deinit(self.allocator);
-        }
+        errdefer _ = self.wrappers.pop();
 
         try self.refreshWrapperEntryByIndex(new_idx);
         return .{ .object = obj };
@@ -896,51 +1033,20 @@ pub const Bridge = struct {
     fn refreshWrapperEntryByIndex(self: *Bridge, idx: usize) !void {
         const vm = &self.js.inner;
         const ha = vm.heap.alloc();
-        const node_id = self.wrappers.items[idx].node_id;
-        const obj = self.wrappers.items[idx].obj;
+        const entry = &self.wrappers.items[idx];
+        const node_id = entry.node_id;
+        const obj = entry.obj;
+        const generation = self.dom.generation;
 
-        const tc = self.dom.getTextContent(self.allocator, node_id) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-        };
-        self.allocator.free(self.wrappers.items[idx].last_text_content);
-        self.wrappers.items[idx].last_text_content = tc;
-        try obj.set(ha, "textContent", .{ .string = try vm.heap.newString(tc) });
-
-        const ih = modern_dom_css.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, .{}, &.{}) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => try self.allocator.dupe(u8, ""),
-        };
-        self.allocator.free(self.wrappers.items[idx].last_inner_html);
-        self.wrappers.items[idx].last_inner_html = ih;
-        try obj.set(ha, "innerHTML", .{ .string = try vm.heap.newString(ih) });
-
-        const oh = modern_dom_css.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, .{}) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => try self.allocator.dupe(u8, ""),
-        };
-        self.allocator.free(self.wrappers.items[idx].last_outer_html);
-        self.wrappers.items[idx].last_outer_html = oh;
-        try obj.set(ha, "outerHTML", .{ .string = try vm.heap.newString(oh) });
-
-        const cls = self.dom.getAttribute(node_id, "class") orelse "";
-        const cls_dup = try self.allocator.dupe(u8, cls);
-        self.allocator.free(self.wrappers.items[idx].last_class_name);
-        self.wrappers.items[idx].last_class_name = cls_dup;
-        try obj.set(ha, "className", .{ .string = try vm.heap.newString(cls_dup) });
-
-        const id_str = self.dom.getAttribute(node_id, "id") orelse "";
-        const id_dup = try self.allocator.dupe(u8, id_str);
-        self.allocator.free(self.wrappers.items[idx].last_id);
-        self.wrappers.items[idx].last_id = id_dup;
-        try obj.set(ha, "id", .{ .string = try vm.heap.newString(id_dup) });
+        try entry.class_name.write(vm, obj, "className", self.dom.getAttribute(node_id, "class") orelse "");
+        try entry.id.write(vm, obj, "id", self.dom.getAttribute(node_id, "id") orelse "");
 
         const val_str = dom_runtime_v2.forms.getValue(self.dom, self.allocator, node_id) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.InvalidNode => try self.allocator.dupe(u8, ""),
         };
-        self.allocator.free(self.wrappers.items[idx].last_value);
-        self.wrappers.items[idx].last_value = val_str;
-        try obj.set(ha, "value", .{ .string = try vm.heap.newString(val_str) });
+        defer self.allocator.free(val_str);
+        try entry.value.write(vm, obj, "value", val_str);
 
         if (self.dom.get(node_id)) |node| {
             if (node.isShadowRoot()) {
@@ -948,7 +1054,7 @@ pub const Bridge = struct {
                     .open => "open",
                     .closed => "closed",
                 };
-                try obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode_str) });
+                try obj.set(ha, "mode", .{ .string = try self.internString(mode_str) });
                 try obj.set(ha, "delegatesFocus", .{ .bool_val = node.shadow_delegates_focus });
                 try obj.set(ha, "clonable", .{ .bool_val = node.shadow_clonable });
                 try obj.set(ha, "serializable", .{ .bool_val = node.shadow_serializable });
@@ -972,6 +1078,8 @@ pub const Bridge = struct {
                 try obj.set(ha, "shadowRoot", .null_val);
             }
         }
+        // Wrapping a shadow root above may have moved the entry.
+        self.wrappers.items[idx].generation = generation;
     }
 
     pub fn readDomTitleAlloc(self: *const Bridge) ![]u8 {
@@ -1046,13 +1154,37 @@ fn bridgeFromCtx(ctx: ?*anyopaque) *Bridge {
     return @ptrCast(@alignCast(ctx.?));
 }
 
-fn extractNodeId(val: Value) ?NodeId {
+pub fn extractNodeId(val: Value) ?NodeId {
     if (val != .object) return null;
     const nid_val = val.object.getOwn("__zbe_nid") orelse return null;
     if (nid_val != .number) return null;
     const n = nid_val.number;
     if (!std.math.isFinite(n) or n < 0 or n >= @as(f64, @floatFromInt(dom_runtime_v2.none))) return null;
     return @intFromFloat(n);
+}
+
+fn ContentAccessor(comptime property: ContentProperty) type {
+    return struct {
+        fn get(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+            const bridge = bridgeFromCtx(ctx);
+            const node_id = extractNodeId(this_val) orelse
+                return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
+            try bridge.syncWrappersToDom();
+            return .{ .string = try bridge.readContent(node_id, property) };
+        }
+
+        fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            const bridge = bridgeFromCtx(ctx);
+            const node_id = extractNodeId(this_val) orelse
+                return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
+            const text = try bridge.contentText(if (args.len > 0) args[0] else .undefined);
+            // Earlier assignments to other properties take effect first.
+            try bridge.syncWrappersToDom();
+            try bridge.setContent(node_id, property, text);
+            try bridge.refreshAllWrappers();
+            return .undefined;
+        }
+    };
 }
 
 // ---------------------------------------------------------------------------
@@ -1217,33 +1349,96 @@ fn jsEventCtor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     try obj.set(ha, "bubbles", .{ .bool_val = bubbles });
     try obj.set(ha, "cancelable", .{ .bool_val = cancelable });
     try obj.set(ha, "defaultPrevented", .{ .bool_val = false });
+    try obj.set(ha, "isTrusted", .{ .bool_val = false });
     return .{ .object = obj };
 }
 
-fn jsEventPreventDefault(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const ev: *DomEvent = @ptrCast(@alignCast(ctx.?));
-    ev.preventDefault();
-    if (this_val == .object) {
-        for (this_val.object.props.items) |*p| {
-            if (std.mem.eql(u8, p.key, "defaultPrevented")) {
-                p.val = .{ .bool_val = ev.default_prevented };
-                break;
-            }
-        }
+/// The event behind `this_val` while one of its listeners runs. An event object the page kept
+/// after its dispatch no longer refers to anything.
+fn activeEvent(ctx: ?*anyopaque, this_val: Value) ?*DomEvent {
+    if (this_val != .object) return null;
+    var cur = bridgeFromCtx(ctx).active_event;
+    while (cur) |active| : (cur = active.outer) {
+        if (active.obj == this_val.object) return active.event;
     }
+    return null;
+}
+
+fn jsEventPreventDefault(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const ev = activeEvent(ctx, this_val) orelse return .undefined;
+    ev.preventDefault();
+    try this_val.object.set(vmFromOpaque(vm_p).heap.alloc(), "defaultPrevented", .{ .bool_val = ev.default_prevented });
     return .undefined;
 }
 
-fn jsEventStopPropagation(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    const ev: *DomEvent = @ptrCast(@alignCast(ctx.?));
-    ev.stopPropagation();
+fn jsEventStopPropagation(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    if (activeEvent(ctx, this_val)) |ev| ev.stopPropagation();
     return .undefined;
 }
 
-fn jsEventStopImmediatePropagation(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    const ev: *DomEvent = @ptrCast(@alignCast(ctx.?));
-    ev.stopImmediatePropagation();
+fn jsEventStopImmediatePropagation(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    if (activeEvent(ctx, this_val)) |ev| ev.stopImmediatePropagation();
     return .undefined;
+}
+
+fn setEventPayload(bridge: *Bridge, ev_obj: *JsObject, payload: dom_runtime_v2.EventPayload) !void {
+    const vm = &bridge.js.inner;
+    const ha = vm.heap.alloc();
+    switch (payload) {
+        .none => {},
+        .pointer => |p| {
+            const numbers = [_]struct { []const u8, f64 }{
+                .{ "clientX", p.client_x },
+                .{ "clientY", p.client_y },
+                .{ "x", p.client_x },
+                .{ "y", p.client_y },
+                .{ "pageX", p.page_x },
+                .{ "pageY", p.page_y },
+                .{ "screenX", p.client_x },
+                .{ "screenY", p.client_y },
+                .{ "deltaX", p.delta_x },
+                .{ "deltaY", p.delta_y },
+                .{ "button", @floatFromInt(p.button) },
+                .{ "buttons", @floatFromInt(p.buttons) },
+                .{ "detail", @floatFromInt(p.click_count) },
+                .{ "pointerId", @floatFromInt(p.pointer_id) },
+            };
+            for (numbers) |entry| try ev_obj.set(ha, entry[0], .{ .number = entry[1] });
+            try ev_obj.set(ha, "pointerType", .{ .string = try bridge.internString(p.pointer_type) });
+            try setEventModifiers(vm, ev_obj, p.modifiers);
+        },
+        .key => |k| {
+            try ev_obj.set(ha, "key", .{ .string = try bridge.internString(k.key) });
+            try ev_obj.set(ha, "code", .{ .string = try bridge.internString(k.code) });
+            try ev_obj.set(ha, "location", .{ .number = @floatFromInt(k.location) });
+            try ev_obj.set(ha, "repeat", .{ .bool_val = k.repeat });
+            try setEventModifiers(vm, ev_obj, k.modifiers);
+        },
+        .text_input => |t| {
+            try ev_obj.set(ha, "data", if (t.data) |d| .{ .string = try bridge.internString(d) } else .null_val);
+            try ev_obj.set(ha, "inputType", .{ .string = try bridge.internString(t.input_type) });
+        },
+    }
+}
+
+fn setEventModifiers(vm: *Vm, ev_obj: *JsObject, modifiers: dom_runtime_v2.Modifiers) !void {
+    const ha = vm.heap.alloc();
+    try ev_obj.set(ha, "altKey", .{ .bool_val = modifiers.alt });
+    try ev_obj.set(ha, "ctrlKey", .{ .bool_val = modifiers.ctrl });
+    try ev_obj.set(ha, "metaKey", .{ .bool_val = modifiers.meta });
+    try ev_obj.set(ha, "shiftKey", .{ .bool_val = modifiers.shift });
+}
+
+fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent, current_target: Value) !void {
+    const ha = bridge.js.inner.heap.alloc();
+    try ev_obj.set(ha, "type", .{ .string = try bridge.internString(event.type_name) });
+    try ev_obj.set(ha, "bubbles", .{ .bool_val = event.bubbles });
+    try ev_obj.set(ha, "cancelable", .{ .bool_val = event.cancelable });
+    try ev_obj.set(ha, "defaultPrevented", .{ .bool_val = event.default_prevented });
+    try ev_obj.set(ha, "isTrusted", .{ .bool_val = event.is_trusted });
+    try setEventPayload(bridge, ev_obj, event.payload);
+    try ev_obj.set(ha, "target", bridge.wrapNode(event.target) catch .null_val);
+    try ev_obj.set(ha, "currentTarget", current_target);
 }
 
 fn domEventTrampoline(ctx: ?*anyopaque, event: *DomEvent, _: *Dom) void {
@@ -1251,28 +1446,21 @@ fn domEventTrampoline(ctx: ?*anyopaque, event: *DomEvent, _: *Dom) void {
     if (!listener.in_use) return;
     const bridge = listener.bridge;
     const vm = &bridge.js.inner;
-    const ha = vm.heap.alloc();
 
     bridge.syncWrappersToDom() catch {};
 
-    const ev_obj = vm.heap.newObject(vm.object_proto) catch return;
-    const type_s = vm.heap.newString(event.type_name) catch return;
-    ev_obj.set(ha, "type", .{ .string = type_s }) catch return;
-    ev_obj.set(ha, "bubbles", .{ .bool_val = event.bubbles }) catch return;
-    ev_obj.set(ha, "cancelable", .{ .bool_val = event.cancelable }) catch return;
-    ev_obj.set(ha, "defaultPrevented", .{ .bool_val = event.default_prevented }) catch return;
-
-    const target_val = bridge.wrapNode(event.target) catch .null_val;
+    // Every listener of one dispatch gets the same object, with its fields set again each time.
+    const ev_obj: *JsObject = if (event.script_object) |existing|
+        @ptrCast(@alignCast(existing))
+    else
+        vm.heap.newObject(bridge.event_proto) catch return;
+    event.script_object = ev_obj;
     const cur_val = bridge.wrapNode(event.current_target) catch .null_val;
-    ev_obj.set(ha, "target", target_val) catch return;
-    ev_obj.set(ha, "currentTarget", cur_val) catch return;
+    setEventFields(bridge, ev_obj, event, cur_val) catch return;
 
-    const pd_fn = vm.heap.newNativeFn("preventDefault", jsEventPreventDefault, event) catch return;
-    const sp_fn = vm.heap.newNativeFn("stopPropagation", jsEventStopPropagation, event) catch return;
-    const sip_fn = vm.heap.newNativeFn("stopImmediatePropagation", jsEventStopImmediatePropagation, event) catch return;
-    ev_obj.set(ha, "preventDefault", .{ .native_fn = pd_fn }) catch return;
-    ev_obj.set(ha, "stopPropagation", .{ .native_fn = sp_fn }) catch return;
-    ev_obj.set(ha, "stopImmediatePropagation", .{ .native_fn = sip_fn }) catch return;
+    const active = ActiveEvent{ .obj = ev_obj, .event = event, .outer = bridge.active_event };
+    bridge.active_event = &active;
+    defer bridge.active_event = active.outer;
 
     vm.resetInstructionCount();
     _ = vm.callValue(listener.callback, cur_val, &.{.{ .object = ev_obj }}) catch {};
@@ -2019,7 +2207,7 @@ fn jsWindowDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []c
         .object => |o| if (o.get("type")) |tv| (try vm.valueToString(tv)).bytes else return .{ .bool_val = false },
         else => return .{ .bool_val = false },
     };
-    try bridge.dispatchWindowEvent(type_name, null);
+    try bridge.dispatchWindowEventInner(type_name, null, false);
     return .{ .bool_val = true };
 }
 
@@ -2152,7 +2340,7 @@ fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []co
     const form_id = dom_runtime_v2.forms.findAncestorForm(bridge.dom, nid);
     const res = try forms_mod.validateControl(bridge.allocator, bridge.dom, nid, form_id);
     if (!res.valid) {
-        var ev = DomEvent{ .type_name = "invalid", .bubbles = false, .cancelable = true };
+        var ev = DomEvent{ .type_name = "invalid", .bubbles = false, .cancelable = true, .is_trusted = true };
         _ = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {},

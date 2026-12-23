@@ -77,6 +77,64 @@ pub fn setValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     doc.markDirty();
 }
 
+/// Sets the value on behalf of the user and remembers the value from before the first edit,
+/// so the matching `change` event can fire later.
+pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
+    const n = doc.get(id) orelse return error.InvalidNode;
+    if (n.form_state.value_before_edit == null) {
+        const before = try getValue(doc, doc.allocator, id);
+        doc.getMut(id).?.form_state.value_before_edit = before;
+    }
+    try setValue(doc, id, value);
+}
+
+/// Restores every control in the form to its default value and checked state.
+pub fn resetForm(doc: *dom.Dom, form_id: dom.NodeId) void {
+    resetControls(doc, form_id, 0);
+    doc.markDirty();
+}
+
+fn resetControls(doc: *dom.Dom, cur: dom.NodeId, depth: usize) void {
+    if (depth > doc.limits.max_depth) return;
+    const n = doc.getMut(cur) orelse return;
+    n.form_state.deinit(doc.allocator);
+    n.form_state = .{ .disabled = n.form_state.disabled };
+    var child = n.first_child;
+    while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
+        resetControls(doc, child, depth + 1);
+    }
+}
+
+fn isLabelable(doc: *const dom.Dom, id: dom.NodeId) bool {
+    const n = doc.get(id) orelse return false;
+    if (n.kind != .element) return false;
+    if (std.mem.eql(u8, n.tag, "input")) {
+        return !std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "text", "hidden");
+    }
+    return std.mem.eql(u8, n.tag, "button") or std.mem.eql(u8, n.tag, "select") or std.mem.eql(u8, n.tag, "textarea");
+}
+
+/// The control a `<label>` names: the element its `for` attribute identifies, or without that
+/// attribute the first labelable descendant.
+pub fn labeledControl(doc: *const dom.Dom, label_id: dom.NodeId) ?dom.NodeId {
+    if (doc.getAttribute(label_id, "for")) |target_id| {
+        const id = doc.getElementById(target_id) orelse return null;
+        return if (isLabelable(doc, id)) id else null;
+    }
+    return firstLabelable(doc, label_id, 0);
+}
+
+fn firstLabelable(doc: *const dom.Dom, cur: dom.NodeId, depth: usize) ?dom.NodeId {
+    if (depth > doc.limits.max_depth) return null;
+    const n = doc.get(cur) orelse return null;
+    if (isLabelable(doc, cur)) return cur;
+    var child = n.first_child;
+    while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
+        if (firstLabelable(doc, child, depth + 1)) |found| return found;
+    }
+    return null;
+}
+
 pub fn getSelectedIndex(doc: *const dom.Dom, select_id: dom.NodeId) ?usize {
     const n = doc.get(select_id) orelse return null;
     if (n.kind != .element or !std.mem.eql(u8, n.tag, "select")) return null;
@@ -133,16 +191,43 @@ pub fn toggleControl(doc: *dom.Dom, id: dom.NodeId) bool {
         return next;
     }
     if (std.ascii.eqlIgnoreCase(input_type, "radio")) {
-        if (doc.getAttribute(id, "name")) |radio_name| {
-            const scope = findAncestorForm(doc, id) orelse doc.root;
-            if (scope != dom.none) {
-                uncheckRadiosInScope(doc, scope, radio_name, id, 0);
-            }
-        }
+        _ = uncheckRadioGroup(doc, id);
         setChecked(doc, id, true);
         return true;
     }
     return false;
+}
+
+/// A checkbox or radio change that can be taken back when its click event is cancelled.
+pub const Toggle = struct {
+    node: dom.NodeId,
+    was_checked: bool,
+    /// Radio button that was checked in the same group before.
+    group_checked: dom.NodeId = dom.none,
+
+    pub fn apply(doc: *dom.Dom, id: dom.NodeId) Toggle {
+        var self = Toggle{ .node = id, .was_checked = isChecked(doc, id) };
+        if (std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "", "radio")) {
+            self.group_checked = uncheckRadioGroup(doc, id);
+        }
+        _ = toggleControl(doc, id);
+        return self;
+    }
+
+    pub fn revert(self: Toggle, doc: *dom.Dom) void {
+        setChecked(doc, self.node, self.was_checked);
+        if (self.group_checked != dom.none) setChecked(doc, self.group_checked, true);
+    }
+};
+
+/// Unchecks the other radio buttons in the group of `id` and returns the one that was checked.
+fn uncheckRadioGroup(doc: *dom.Dom, id: dom.NodeId) dom.NodeId {
+    var was_checked: dom.NodeId = dom.none;
+    const name = doc.getAttribute(id, "name") orelse return was_checked;
+    if (name.len == 0) return was_checked;
+    const scope = findAncestorForm(doc, id) orelse doc.root;
+    uncheckRadiosInScope(doc, scope, scope, name, id, &was_checked, 0);
+    return was_checked;
 }
 
 pub fn findAncestorForm(doc: *const dom.Dom, id: dom.NodeId) ?dom.NodeId {
@@ -156,14 +241,25 @@ pub fn findAncestorForm(doc: *const dom.Dom, id: dom.NodeId) ?dom.NodeId {
     return null;
 }
 
-fn uncheckRadiosInScope(doc: *dom.Dom, cur: dom.NodeId, name: []const u8, keep_id: dom.NodeId, depth: usize) void {
+fn uncheckRadiosInScope(
+    doc: *dom.Dom,
+    scope: dom.NodeId,
+    cur: dom.NodeId,
+    name: []const u8,
+    keep_id: dom.NodeId,
+    was_checked: *dom.NodeId,
+    depth: usize,
+) void {
     if (depth > doc.limits.max_depth) return;
     const n = doc.get(cur) orelse return;
+    // Radio buttons in a form never share a group with those outside it.
+    if (cur != scope and n.kind == .element and std.mem.eql(u8, n.tag, "form")) return;
     if (cur != keep_id and n.kind == .element and std.mem.eql(u8, n.tag, "input")) {
         const t = doc.getAttribute(cur, "type") orelse "";
         if (std.ascii.eqlIgnoreCase(t, "radio")) {
             if (doc.getAttribute(cur, "name")) |rn| {
                 if (std.mem.eql(u8, rn, name)) {
+                    if (isChecked(doc, cur)) was_checked.* = cur;
                     doc.getMut(cur).?.form_state.checked = false;
                 }
             }
@@ -172,7 +268,7 @@ fn uncheckRadiosInScope(doc: *dom.Dom, cur: dom.NodeId, name: []const u8, keep_i
     var child = n.first_child;
     while (child != dom.none) {
         const next = doc.nodes.items[child].next_sibling;
-        uncheckRadiosInScope(doc, child, name, keep_id, depth + 1);
+        uncheckRadiosInScope(doc, scope, child, name, keep_id, was_checked, depth + 1);
         child = next;
     }
 }

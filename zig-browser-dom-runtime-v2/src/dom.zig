@@ -95,10 +95,14 @@ pub const FormState = struct {
     checked: ?bool = null,
     selected_index: ?usize = null,
     disabled: ?bool = null,
+    /// Value before the first user edit since the last `change` event; null when unedited.
+    value_before_edit: ?[]u8 = null,
 
     pub fn deinit(self: *FormState, allocator: std.mem.Allocator) void {
         if (self.value) |v| allocator.free(v);
         self.value = null;
+        if (self.value_before_edit) |v| allocator.free(v);
+        self.value_before_edit = null;
     }
 };
 
@@ -581,7 +585,7 @@ pub const Dom = struct {
         return std.fmt.parseInt(i32, trimmed, 10) catch null;
     }
 
-    fn isElementDisabled(self: *const Dom, id: NodeId) bool {
+    pub fn isElementDisabled(self: *const Dom, id: NodeId) bool {
         const n = self.get(id) orelse return true;
         if (n.form_state.disabled) |d| return d;
         if (self.hasAttribute(id, "disabled")) return true;
@@ -699,6 +703,29 @@ pub const Dom = struct {
         return true;
     }
 
+    /// Fires `change` when the user edited the text at `id` and it now differs from before.
+    pub fn commitTextEdit(
+        self: *Dom,
+        id: NodeId,
+        dispatcher: *events.EventDispatcher,
+        origin: events.EventOrigin,
+    ) events.EventError!void {
+        const n = self.getMut(id) orelse return;
+        const before = n.form_state.value_before_edit orelse return;
+        n.form_state.value_before_edit = null;
+        const allocator = self.allocator;
+        defer allocator.free(before);
+        if (!self.isConnected(id) or std.mem.eql(u8, before, n.form_state.value orelse "")) return;
+        var ev = events.Event{
+            .type_name = "change",
+            .cancelable = false,
+            .is_trusted = true,
+            .origin = origin,
+        };
+        _ = try dispatcher.dispatch(self, id, &ev);
+    }
+
+    /// Stops after the current event when a listener replaces the document.
     pub fn focusWithEvents(
         self: *Dom,
         node_id: NodeId,
@@ -716,25 +743,35 @@ pub const Dom = struct {
         self.active_element = node_id;
         self.markDirty();
 
+        const epoch = dispatcher.epoch;
         self.focus_dispatch_depth += 1;
-        defer self.focus_dispatch_depth -= 1;
+        defer if (dispatcher.epoch == epoch) {
+            self.focus_dispatch_depth -= 1;
+        };
 
         if (prev != none and self.get(prev) != null) {
+            try self.commitTextEdit(prev, dispatcher, .none);
+            if (dispatcher.epoch != epoch) return true;
+
             var blur_ev = events.Event{
                 .type_name = "blur",
                 .bubbles = false,
                 .cancelable = false,
+                .is_trusted = true,
                 .related_target = node_id,
             };
             _ = try dispatcher.dispatch(self, prev, &blur_ev);
+            if (dispatcher.epoch != epoch) return true;
 
             var focusout_ev = events.Event{
                 .type_name = "focusout",
                 .bubbles = true,
                 .cancelable = false,
+                .is_trusted = true,
                 .related_target = node_id,
             };
             _ = try dispatcher.dispatch(self, prev, &focusout_ev);
+            if (dispatcher.epoch != epoch) return true;
         }
 
         if (self.get(node_id) != null) {
@@ -742,14 +779,17 @@ pub const Dom = struct {
                 .type_name = "focus",
                 .bubbles = false,
                 .cancelable = false,
+                .is_trusted = true,
                 .related_target = prev,
             };
             _ = try dispatcher.dispatch(self, node_id, &focus_ev);
+            if (dispatcher.epoch != epoch) return true;
 
             var focusin_ev = events.Event{
                 .type_name = "focusin",
                 .bubbles = true,
                 .cancelable = false,
+                .is_trusted = true,
                 .related_target = prev,
             };
             _ = try dispatcher.dispatch(self, node_id, &focusin_ev);
@@ -769,22 +809,31 @@ pub const Dom = struct {
         self.active_element = none;
         self.markDirty();
 
+        const epoch = dispatcher.epoch;
         self.focus_dispatch_depth += 1;
-        defer self.focus_dispatch_depth -= 1;
+        defer if (dispatcher.epoch == epoch) {
+            self.focus_dispatch_depth -= 1;
+        };
 
         if (self.get(prev) != null) {
+            try self.commitTextEdit(prev, dispatcher, .none);
+            if (dispatcher.epoch != epoch) return true;
+
             var blur_ev = events.Event{
                 .type_name = "blur",
                 .bubbles = false,
                 .cancelable = false,
+                .is_trusted = true,
                 .related_target = none,
             };
             _ = try dispatcher.dispatch(self, prev, &blur_ev);
+            if (dispatcher.epoch != epoch) return true;
 
             var focusout_ev = events.Event{
                 .type_name = "focusout",
                 .bubbles = true,
                 .cancelable = false,
+                .is_trusted = true,
                 .related_target = none,
             };
             _ = try dispatcher.dispatch(self, prev, &focusout_ev);

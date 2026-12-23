@@ -1686,3 +1686,160 @@ test "Track AV: FailingAllocator OOM sweep across ShadowRoot, slots, composed ev
         }
     }.run, .{});
 }
+
+test "input payload, trust, and origin reach listeners; script events default to untrusted" {
+    const allocator = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(allocator, "<body><input id=\"a\"><input id=\"b\"></body>", .{});
+    defer doc.deinit();
+    var dispatcher = rt.EventDispatcher.init(allocator, 16);
+    defer dispatcher.deinit();
+    const a = doc.getElementById("a").?;
+
+    const Seen = struct {
+        x: f64 = 0,
+        buttons: u16 = 0,
+        shift: bool = false,
+        trusted: ?bool = null,
+        origin: rt.EventOrigin = .none,
+
+        fn on(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            self.trusted = ev.is_trusted;
+            self.origin = ev.origin;
+            switch (ev.payload) {
+                .pointer => |p| {
+                    self.x = p.client_x;
+                    self.buttons = p.buttons;
+                    self.shift = p.modifiers.shift;
+                },
+                else => {},
+            }
+        }
+    };
+    var seen = Seen{};
+    for ([_][]const u8{ "mousedown", "custom", "focus" }) |name| {
+        _ = try dispatcher.addEventListener(a, name, Seen.on, &seen, .{});
+    }
+
+    var press = rt.Event{
+        .type_name = "mousedown",
+        .payload = .{ .pointer = .{ .client_x = 12.5, .buttons = 1, .modifiers = .{ .shift = true } } },
+        .is_trusted = true,
+        .origin = .agent,
+    };
+    _ = try dispatcher.dispatch(&doc, a, &press);
+    try std.testing.expectEqual(@as(f64, 12.5), seen.x);
+    try std.testing.expectEqual(@as(u16, 1), seen.buttons);
+    try std.testing.expect(seen.shift);
+    try std.testing.expect(seen.trusted.?);
+    try std.testing.expectEqual(rt.EventOrigin.agent, seen.origin);
+
+    var custom = rt.Event{ .type_name = "custom" };
+    _ = try dispatcher.dispatch(&doc, a, &custom);
+    try std.testing.expect(!seen.trusted.?);
+    try std.testing.expectEqual(rt.EventOrigin.none, seen.origin);
+
+    try std.testing.expect(try doc.focusWithEvents(a, &dispatcher));
+    try std.testing.expect(seen.trusted.?);
+
+    // The bit order is the CDP `modifiers` field: Alt=1, Ctrl=2, Meta=4, Shift=8.
+    try std.testing.expectEqual(rt.Modifiers{ .ctrl = true, .shift = true }, @as(rt.Modifiers, @bitCast(@as(u8, 10))));
+}
+
+test "focus stops when a blur listener replaces the document" {
+    const allocator = std.testing.allocator;
+    const Page = struct {
+        dispatcher: *rt.EventDispatcher,
+        late_events: usize = 0,
+
+        fn replace(ctx: ?*anyopaque, _: *rt.Event, doc: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            const next = rt.Dom.loadHtml(std.testing.allocator, "<body><input></body>", .{}) catch unreachable;
+            doc.deinit();
+            doc.* = next;
+            self.dispatcher.clear();
+            for (0..doc.nodes.items.len) |id| {
+                for ([_][]const u8{ "focus", "focusin", "focusout" }) |name| {
+                    _ = self.dispatcher.addEventListener(@intCast(id), name, count, self, .{}) catch unreachable;
+                }
+            }
+        }
+
+        fn count(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            self.late_events += 1;
+        }
+    };
+    for ([_]bool{ true, false }) |move| {
+        var doc = try rt.Dom.loadHtml(allocator, "<body><input id=\"a\"><input id=\"b\"></body>", .{});
+        defer doc.deinit();
+        var dispatcher = rt.EventDispatcher.init(allocator, 64);
+        defer dispatcher.deinit();
+        var page = Page{ .dispatcher = &dispatcher };
+        const a = doc.getElementById("a").?;
+        const b = doc.getElementById("b").?;
+        try std.testing.expect(doc.focus(a));
+        _ = try dispatcher.addEventListener(a, "blur", Page.replace, &page, .{});
+        _ = if (move) try doc.focusWithEvents(b, &dispatcher) else try doc.blurWithEvents(&dispatcher);
+        try std.testing.expectEqual(@as(usize, 0), page.late_events);
+        try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
+    }
+}
+
+test "an edited field fires change before blur only when its value differs, and reset restores defaults" {
+    const allocator = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(allocator,
+        \\<body><form id="f"><input id="t" value="one"><input id="c" type="checkbox" checked>
+        \\<input id="r1" type="radio" name="g" checked><input id="r2" type="radio" name="g"></form>
+        \\<input id="r3" type="radio" name="g" checked></body>
+    , .{});
+    defer doc.deinit();
+    var dispatcher = rt.EventDispatcher.init(allocator, 16);
+    defer dispatcher.deinit();
+    const Log = struct {
+        buf: [64]u8 = undefined,
+        len: usize = 0,
+        fn on(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            const part = std.fmt.bufPrint(self.buf[self.len..], "{s} ", .{ev.type_name}) catch return;
+            self.len += part.len;
+        }
+    };
+    var log = Log{};
+    const t = doc.getElementById("t").?;
+    for ([_][]const u8{ "change", "blur" }) |name| _ = try dispatcher.addEventListener(t, name, Log.on, &log, .{});
+
+    try std.testing.expect(doc.focus(t));
+    try rt.forms.editValue(&doc, t, "two");
+    try rt.forms.editValue(&doc, t, "three");
+    _ = try doc.blurWithEvents(&dispatcher);
+    try std.testing.expectEqualStrings("change blur ", log.buf[0..log.len]);
+
+    log.len = 0;
+    try std.testing.expect(doc.focus(t));
+    try rt.forms.editValue(&doc, t, "four");
+    try rt.forms.editValue(&doc, t, "three");
+    _ = try doc.blurWithEvents(&dispatcher);
+    try std.testing.expectEqualStrings("blur ", log.buf[0..log.len]);
+
+    const c = doc.getElementById("c").?;
+    const r1 = doc.getElementById("r1").?;
+    const r2 = doc.getElementById("r2").?;
+    const r3 = doc.getElementById("r3").?;
+    const taken_back = rt.forms.Toggle.apply(&doc, r2);
+    try std.testing.expect(rt.forms.isChecked(&doc, r2) and !rt.forms.isChecked(&doc, r1));
+    taken_back.revert(&doc);
+    try std.testing.expect(!rt.forms.isChecked(&doc, r2) and rt.forms.isChecked(&doc, r1));
+
+    _ = rt.forms.Toggle.apply(&doc, r2);
+    _ = rt.forms.Toggle.apply(&doc, c);
+    _ = rt.forms.toggleControl(&doc, r3);
+    try std.testing.expect(rt.forms.isChecked(&doc, r2));
+    try rt.forms.editValue(&doc, t, "five");
+    rt.forms.resetForm(&doc, doc.getElementById("f").?);
+    const value = try rt.forms.getValue(&doc, allocator, t);
+    defer allocator.free(value);
+    try std.testing.expectEqualStrings("one", value);
+    try std.testing.expect(rt.forms.isChecked(&doc, c) and rt.forms.isChecked(&doc, r1));
+    try std.testing.expect(!rt.forms.isChecked(&doc, r2) and rt.forms.isChecked(&doc, r3));
+}

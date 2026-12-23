@@ -7,6 +7,7 @@ const render_v2 = @import("render_v2");
 const js_v2 = @import("js_v2");
 const json_rpc = @import("json_rpc.zig");
 const a11y = @import("a11y.zig");
+const input = @import("input.zig");
 
 pub const DevToolsLimits = struct {
     dom: dom_rt.Limits = .{},
@@ -65,6 +66,7 @@ pub const DevToolsSession = struct {
     console_enabled: bool = false,
 
     focused_node: ?dom_rt.NodeId = null,
+    input_state: input.InputState = .{},
     console_cursor: usize = 0,
 
     cached_page: ?render_v2.PageContext = null,
@@ -210,6 +212,9 @@ pub const DevToolsSession = struct {
         if (std.mem.eql(u8, method, "DOM.getBoxModel")) {
             return self.handleDomGetBoxModel(req_id, params);
         }
+        if (std.mem.eql(u8, method, "DOM.focus")) {
+            return self.handleDomFocus(req_id, params);
+        }
 
         // CSS domain
         if (std.mem.eql(u8, method, "CSS.getComputedStyleForNode")) {
@@ -239,6 +244,9 @@ pub const DevToolsSession = struct {
         if (std.mem.eql(u8, method, "Input.dispatchKeyEvent")) {
             return self.handleInputKey(req_id, params);
         }
+        if (std.mem.eql(u8, method, "Input.insertText")) {
+            return self.handleInputInsertText(req_id, params);
+        }
 
         // Accessibility domain
         if (std.mem.eql(u8, method, "Accessibility.getFullAXTree")) {
@@ -265,6 +273,7 @@ pub const DevToolsSession = struct {
         }
         self.dispatcher.clear();
         self.focused_node = null;
+        self.input_state.reset();
         self.invalidateLayout();
         self.loader_seq += 1;
 
@@ -1121,98 +1130,117 @@ pub const DevToolsSession = struct {
         return findDomByElemOrd(&self.doc, self.doc.root, target_ord, &cur_ord, 0);
     }
 
-    fn handleInputMouse(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
-        const ev_type = json_rpc.getStringParam(params, "type") orelse {
-            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing type");
-        };
-        const x = json_rpc.getFloatParam(params, "x") orelse {
-            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing x");
-        };
-        const y = json_rpc.getFloatParam(params, "y") orelse {
-            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing y");
-        };
+    /// Adapts the session to the shared translator in `input.zig`. The session has no form
+    /// submission or link navigation, so those default actions report `false`.
+    const InputHost = struct {
+        sess: *DevToolsSession,
 
-        const page = try self.ensureLayout();
-        const hit_opt = render_v2.hitTestPage(page, @floatCast(x), @floatCast(y));
-
-        const target_id: dom_rt.NodeId = if (hit_opt) |h|
-            self.mapRenderDomToLiveDom(page, h.dom_node) orelse (if (self.doc.body_id != dom_rt.none) self.doc.body_id else self.doc.root)
-        else
-            (if (self.doc.body_id != dom_rt.none) self.doc.body_id else self.doc.root);
-
-        if (target_id != dom_rt.none and self.doc.get(target_id) != null) {
-            if (std.mem.eql(u8, ev_type, "mouseMoved")) {
-                var ev = dom_rt.Event{ .type_name = "mousemove", .bubbles = true, .cancelable = true };
-                _ = try self.dispatcher.dispatch(&self.doc, target_id, &ev);
-            } else if (std.mem.eql(u8, ev_type, "mousePressed")) {
-                self.setFocus(target_id);
-                var ev = dom_rt.Event{ .type_name = "mousedown", .bubbles = true, .cancelable = true };
-                _ = try self.dispatcher.dispatch(&self.doc, target_id, &ev);
-            } else if (std.mem.eql(u8, ev_type, "mouseReleased")) {
-                var up = dom_rt.Event{ .type_name = "mouseup", .bubbles = true, .cancelable = true };
-                _ = try self.dispatcher.dispatch(&self.doc, target_id, &up);
-                var clk = dom_rt.Event{ .type_name = "click", .bubbles = true, .cancelable = true };
-                const not_prevented = try self.dispatcher.dispatch(&self.doc, target_id, &clk);
-                if (not_prevented) {
-                    _ = dom_rt.forms.toggleControl(&self.doc, target_id);
-                }
-            } else {
-                return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unsupported mouse event type");
-            }
+        pub fn inputDom(self: InputHost) *dom_rt.Dom {
+            return &self.sess.doc;
         }
 
+        pub fn inputDispatcher(self: InputHost) *dom_rt.EventDispatcher {
+            return &self.sess.dispatcher;
+        }
+
+        pub fn inputEpoch(self: InputHost) u64 {
+            return self.sess.loader_seq;
+        }
+
+        pub fn inputHitTest(self: InputHost, x: f32, y: f32) !?dom_rt.NodeId {
+            const page = try self.sess.ensureLayout();
+            const hit = render_v2.hitTestPage(page, x, y) orelse return null;
+            return self.sess.mapRenderDomToLiveDom(page, hit.dom_node);
+        }
+
+        pub fn inputIsRendered(self: InputHost, id: dom_rt.NodeId) !bool {
+            const page = try self.sess.ensureLayout();
+            const li = self.sess.findLayoutNodeForDom(page, id) orelse return false;
+            const ln = page.tree.getNode(li) orelse return false;
+            return ln.style.visible and ln.geom.border.w > 0 and ln.geom.border.h > 0;
+        }
+
+        pub fn inputScrollOffset(_: InputHost) [2]f64 {
+            return .{ 0, 0 };
+        }
+
+        pub fn inputScroll(_: InputHost, _: f64, _: f64) !void {}
+
+        pub fn inputSettle(self: InputHost) !void {
+            self.sess.focused_node = self.sess.doc.activeElement();
+        }
+
+        pub fn inputMutated(_: InputHost) !void {}
+
+        pub fn inputHumanGesture(_: InputHost) void {}
+
+        pub fn inputSubmit(_: InputHost, _: dom_rt.NodeId, _: ?dom_rt.NodeId) !bool {
+            return false;
+        }
+
+        pub fn inputFollowLink(_: InputHost, _: []const u8) !bool {
+            return false;
+        }
+
+        pub fn inputFollowPending(_: InputHost) !void {}
+    };
+
+    /// `focused_node` is a public field that callers may set directly, so make the document
+    /// agree with it before translating input.
+    fn inputHost(self: *DevToolsSession) InputHost {
+        if (self.focused_node != self.doc.activeElement()) {
+            if (self.focused_node) |id| {
+                _ = self.doc.focus(id);
+            } else {
+                _ = self.doc.blur();
+            }
+        }
+        return .{ .sess = self };
+    }
+
+    fn inputResponse(self: *DevToolsSession, req_id: ?i64, result: anyerror!input.Outcome) ![]u8 {
+        _ = result catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
+        };
         return json_rpc.formatResponse(self.allocator, req_id, "{}");
     }
 
-    fn setFocus(self: *DevToolsSession, new_focus: dom_rt.NodeId) void {
-        if (self.focused_node) |old| {
-            if (self.doc.getMut(old)) |on| on.focus = false;
-        }
-        if (self.doc.getMut(new_focus)) |nn| {
-            nn.focus = true;
-            self.focused_node = new_focus;
-        }
+    fn handleInputMouse(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
+        return switch (input.parseMouse(params)) {
+            .invalid => |msg| json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
+            .ok => |ev| self.inputResponse(req_id, input.dispatchMouse(self.inputHost(), &self.input_state, ev, .human)),
+        };
     }
 
     fn handleInputKey(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
-        const ev_type = json_rpc.getStringParam(params, "type") orelse {
-            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing type");
+        return switch (input.parseKey(params)) {
+            .invalid => |msg| json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
+            .ok => |ev| self.inputResponse(req_id, input.dispatchKey(self.inputHost(), &self.input_state, ev, .human)),
         };
-        const text = json_rpc.getStringParam(params, "text");
+    }
 
-        const target_id: dom_rt.NodeId = self.focused_node orelse
-            (if (self.doc.body_id != dom_rt.none) self.doc.body_id else self.doc.root);
+    fn handleInputInsertText(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
+        const text = json_rpc.getStringParam(params, "text") orelse {
+            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing text");
+        };
+        return self.inputResponse(req_id, input.insertText(self.inputHost(), text, .human));
+    }
 
-        if (target_id != dom_rt.none and self.doc.get(target_id) != null) {
-            const dom_ev_name: []const u8 = if (std.mem.eql(u8, ev_type, "keyDown") or std.mem.eql(u8, ev_type, "rawKeyDown"))
-                "keydown"
-            else if (std.mem.eql(u8, ev_type, "keyUp"))
-                "keyup"
-            else if (std.mem.eql(u8, ev_type, "char"))
-                "keypress"
-            else
-                return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unsupported key event type");
-
-            var ev = dom_rt.Event{ .type_name = dom_ev_name, .bubbles = true, .cancelable = true };
-            const not_prevented = try self.dispatcher.dispatch(&self.doc, target_id, &ev);
-
-            if (not_prevented and text != null and text.?.len > 0 and
-                (std.mem.eql(u8, ev_type, "keyDown") or std.mem.eql(u8, ev_type, "char")))
-            {
-                if (self.doc.get(target_id)) |tn| {
-                    if (tn.kind == .element and (std.mem.eql(u8, tn.tag, "input") or std.mem.eql(u8, tn.tag, "textarea"))) {
-                        const cur_val = try dom_rt.forms.getValue(&self.doc, self.allocator, target_id);
-                        defer self.allocator.free(cur_val);
-                        const next_val = try std.fmt.allocPrint(self.allocator, "{s}{s}", .{ cur_val, text.? });
-                        defer self.allocator.free(next_val);
-                        try dom_rt.forms.setValue(&self.doc, target_id, next_val);
-                        var inp_ev = dom_rt.Event{ .type_name = "input", .bubbles = true, .cancelable = false };
-                        _ = try self.dispatcher.dispatch(&self.doc, target_id, &inp_ev);
-                    }
-                }
-            }
+    fn handleDomFocus(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {
+        const nid_i = json_rpc.getIntParam(params, "nodeId") orelse json_rpc.getIntParam(params, "backendNodeId") orelse {
+            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
+        };
+        const nid = std.math.cast(dom_rt.NodeId, nid_i) orelse {
+            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
+        };
+        const focused = input.moveFocus(self.inputHost(), nid) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
+        };
+        if (!focused) {
+            return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.server_error, "Element is not focusable");
         }
-
         return json_rpc.formatResponse(self.allocator, req_id, "{}");
     }
 

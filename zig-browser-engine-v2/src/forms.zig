@@ -265,6 +265,7 @@ pub fn validateForm(
                         .type_name = "invalid",
                         .bubbles = false,
                         .cancelable = true,
+                        .is_trusted = true,
                     };
                     _ = ev_disp.dispatch(doc, cid, &ev) catch |err| switch (err) {
                         error.OutOfMemory => return error.OutOfMemory,

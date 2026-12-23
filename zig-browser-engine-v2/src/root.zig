@@ -6,6 +6,8 @@ pub const devtools = @import("devtools.zig");
 pub const forms = @import("forms.zig");
 pub const fetch = @import("fetch.zig");
 pub const engine = @import("engine.zig");
+pub const agent = @import("agent.zig");
+pub const input = @import("devtools_v2").input;
 
 pub const ConsoleLevel = console.ConsoleLevel;
 pub const ConsoleEntry = console.ConsoleEntry;

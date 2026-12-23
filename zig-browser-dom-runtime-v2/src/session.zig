@@ -612,7 +612,7 @@ pub const PageSession = struct {
     }
 
     pub fn submitForm(self: *PageSession, form_id: dom.NodeId, submitter_id: ?dom.NodeId) !?u16 {
-        var ev = events.Event{ .type_name = "submit", .bubbles = true, .cancelable = true };
+        var ev = events.Event{ .type_name = "submit", .bubbles = true, .cancelable = true, .is_trusted = true };
         const proceed = try self.events.dispatch(&self.doc, form_id, &ev);
         if (!proceed) return null;
 

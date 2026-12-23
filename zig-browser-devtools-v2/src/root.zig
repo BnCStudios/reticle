@@ -1,5 +1,6 @@
 pub const json_rpc = @import("json_rpc.zig");
 pub const a11y = @import("a11y.zig");
+pub const input = @import("input.zig");
 pub const session = @import("session.zig");
 
 pub const ErrorCode = json_rpc.ErrorCode;

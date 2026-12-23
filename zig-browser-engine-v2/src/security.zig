@@ -121,6 +121,11 @@ pub fn resolveUrlAlloc(
     if (hasUriScheme(ref)) {
         return allocator.dupe(u8, ref);
     }
+    // A fragment or query replaces the same part of the base and keeps its path.
+    if (ref[0] == '#' or ref[0] == '?') {
+        const cut = std.mem.indexOfAny(u8, base_url, if (ref[0] == '#') "#" else "?#") orelse base_url.len;
+        return std.mem.concat(allocator, u8, &.{ base_url[0..cut], ref });
+    }
 
     var parsed = storage_v2.ParsedUrl.parse(allocator, base_url) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

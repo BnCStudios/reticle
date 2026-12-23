@@ -1,0 +1,1023 @@
+//! Single translator from raw pointer/keyboard input to trusted DOM events and default actions.
+//!
+//! `DevToolsSession` and the unified engine both drive this module, so protocol input, native
+//! `click()`/`typeText()` calls, and agent actions all share one event order.
+//!
+//! The `host` argument of every dispatch function must provide:
+//!   inputDom() *Dom
+//!   inputDispatcher() *EventDispatcher
+//!   inputEpoch() u64                      changes whenever the document is replaced
+//!   inputHitTest(x: f32, y: f32) !?NodeId topmost painted element at a viewport point
+//!   inputIsRendered(id: NodeId) !bool     whether the element has a visible box
+//!   inputScrollOffset() [2]f64            current document scroll offset
+//!   inputScroll(dx: f64, dy: f64) !void
+//!   inputSettle() !void                   called after each event so script mutations land
+//!   inputMutated() !void                  called after the translator mutates the DOM itself
+//!   inputHumanGesture() void              called only for human-origin activation input
+//!   inputSubmit(form: NodeId, submitter: ?NodeId) !bool
+//!   inputFollowLink(href: []const u8) !bool
+//!   inputFollowPending() !void            runs any navigation that scripts asked for
+
+const std = @import("std");
+const dom_rt = @import("dom_runtime_v2");
+const json_rpc = @import("json_rpc.zig");
+
+const Dom = dom_rt.Dom;
+const NodeId = dom_rt.NodeId;
+const none = dom_rt.none;
+const Event = dom_rt.Event;
+
+pub const Origin = dom_rt.EventOrigin;
+pub const Modifiers = dom_rt.Modifiers;
+
+pub const MouseKind = enum { pressed, released, moved, wheel };
+
+pub const MouseButton = enum {
+    none,
+    left,
+    middle,
+    right,
+    back,
+    forward,
+
+    pub fn domButton(self: MouseButton) i8 {
+        return switch (self) {
+            .none => -1,
+            .left => 0,
+            .middle => 1,
+            .right => 2,
+            .back => 3,
+            .forward => 4,
+        };
+    }
+
+    pub fn mask(self: MouseButton) u16 {
+        return switch (self) {
+            .none => 0,
+            .left => 1,
+            .right => 2,
+            .middle => 4,
+            .back => 8,
+            .forward => 16,
+        };
+    }
+};
+
+pub const MouseInput = struct {
+    kind: MouseKind,
+    x: f64,
+    y: f64,
+    button: MouseButton = .left,
+    /// Overrides the tracked button bitmask when the caller supplies one.
+    buttons: ?u16 = null,
+    click_count: u32 = 1,
+    modifiers: Modifiers = .{},
+    delta_x: f64 = 0,
+    delta_y: f64 = 0,
+};
+
+pub const KeyKind = enum { key_down, raw_key_down, char, key_up };
+
+pub const KeyInput = struct {
+    kind: KeyKind,
+    key: []const u8,
+    code: []const u8 = "",
+    text: []const u8 = "",
+    modifiers: Modifiers = .{},
+    location: u8 = 0,
+    repeat: bool = false,
+    /// When set, the key has no effect once a listener moved focus away from this element.
+    only_target: NodeId = none,
+};
+
+const ButtonPress = struct {
+    target: NodeId = none,
+    epoch: u64 = 0,
+};
+
+/// Input state that must survive between separate press/release or keydown/keyup messages.
+pub const InputState = struct {
+    buttons: u16 = 0,
+    presses: std.EnumArray(MouseButton, ButtonPress) = .initFill(.{}),
+    /// Set by a cancelled pointerdown until the last button is released.
+    suppress_compat_mouse: bool = false,
+    space_target: NodeId = none,
+    suppress_char: bool = false,
+
+    pub fn reset(self: *InputState) void {
+        self.* = .{};
+    }
+};
+
+/// Input state kept per origin, so an agent action between a person's press and release (or the
+/// other way round) cannot disturb the gesture in progress.
+pub const InputStates = struct {
+    states: std.EnumArray(Origin, InputState) = .initFill(.{}),
+
+    pub fn of(self: *InputStates, origin: Origin) *InputState {
+        return self.states.getPtr(origin);
+    }
+
+    pub fn reset(self: *InputStates) void {
+        self.* = .{};
+    }
+};
+
+pub const Outcome = struct {
+    hit: bool = false,
+    target: NodeId = none,
+    clicked: bool = false,
+    default_prevented: bool = false,
+    text_inserted: bool = false,
+    navigated: bool = false,
+    submitted: bool = false,
+    /// Characters of `typeText` that took effect.
+    typed_characters: usize = 0,
+};
+
+pub fn Parsed(comptime T: type) type {
+    return union(enum) {
+        ok: T,
+        invalid: []const u8,
+    };
+}
+
+// ---------------------------------------------------------------------------
+// CDP parameter translation
+// ---------------------------------------------------------------------------
+
+fn parseModifiers(params: ?std.json.ObjectMap) Modifiers {
+    const raw = json_rpc.getIntParam(params, "modifiers") orelse return .{};
+    return @bitCast(@as(u8, @intCast(raw & 0x0f)));
+}
+
+pub fn parseMouse(params: ?std.json.ObjectMap) Parsed(MouseInput) {
+    const type_name = json_rpc.getStringParam(params, "type") orelse return .{ .invalid = "Missing type" };
+    const kind: MouseKind = if (std.mem.eql(u8, type_name, "mousePressed"))
+        .pressed
+    else if (std.mem.eql(u8, type_name, "mouseReleased"))
+        .released
+    else if (std.mem.eql(u8, type_name, "mouseMoved"))
+        .moved
+    else if (std.mem.eql(u8, type_name, "mouseWheel"))
+        .wheel
+    else
+        return .{ .invalid = "Unsupported mouse event type" };
+
+    const x = json_rpc.getFloatParam(params, "x") orelse return .{ .invalid = "Missing x" };
+    const y = json_rpc.getFloatParam(params, "y") orelse return .{ .invalid = "Missing y" };
+
+    const default_button: MouseButton = if (kind == .pressed or kind == .released) .left else .none;
+    const button: MouseButton = if (json_rpc.getStringParam(params, "button")) |name|
+        std.meta.stringToEnum(MouseButton, name) orelse return .{ .invalid = "Unknown button" }
+    else
+        default_button;
+
+    const buttons: ?u16 = if (json_rpc.getIntParam(params, "buttons")) |raw|
+        std.math.cast(u16, raw) orelse return .{ .invalid = "Invalid buttons" }
+    else
+        null;
+    const click_count: u32 = if (json_rpc.getIntParam(params, "clickCount")) |raw|
+        std.math.cast(u32, raw) orelse return .{ .invalid = "Invalid clickCount" }
+    else
+        1;
+
+    return .{ .ok = .{
+        .kind = kind,
+        .x = x,
+        .y = y,
+        .button = button,
+        .buttons = buttons,
+        .click_count = click_count,
+        .modifiers = parseModifiers(params),
+        .delta_x = json_rpc.getFloatParam(params, "deltaX") orelse 0,
+        .delta_y = json_rpc.getFloatParam(params, "deltaY") orelse 0,
+    } };
+}
+
+pub fn parseKey(params: ?std.json.ObjectMap) Parsed(KeyInput) {
+    const type_name = json_rpc.getStringParam(params, "type") orelse return .{ .invalid = "Missing type" };
+    const kind: KeyKind = if (std.mem.eql(u8, type_name, "keyDown"))
+        .key_down
+    else if (std.mem.eql(u8, type_name, "rawKeyDown"))
+        .raw_key_down
+    else if (std.mem.eql(u8, type_name, "char"))
+        .char
+    else if (std.mem.eql(u8, type_name, "keyUp"))
+        .key_up
+    else
+        return .{ .invalid = "Unsupported key event type" };
+
+    const text = json_rpc.getStringParam(params, "text") orelse "";
+    var code = json_rpc.getStringParam(params, "code") orelse "";
+    var key = json_rpc.getStringParam(params, "key") orelse "";
+    if (key.len == 0) {
+        key = if (std.mem.eql(u8, code, "Space"))
+            " "
+        else if (std.mem.eql(u8, code, "Tab") or std.mem.eql(u8, code, "Enter"))
+            code
+        else if (std.mem.eql(u8, text, "\r") or std.mem.eql(u8, text, "\n"))
+            "Enter"
+        else if (isSingleCharacter(text))
+            text
+        else
+            "Unidentified";
+    } else if (std.mem.eql(u8, key, "Space")) {
+        key = " ";
+    }
+    if (code.len == 0) code = codeForKey(key);
+
+    const location: u8 = if (json_rpc.getIntParam(params, "location")) |raw|
+        (if (raw >= 0 and raw <= 3) @intCast(raw) else return .{ .invalid = "Invalid location" })
+    else
+        0;
+
+    return .{ .ok = .{
+        .kind = kind,
+        .key = key,
+        .code = code,
+        .text = text,
+        .modifiers = parseModifiers(params),
+        .location = location,
+        .repeat = json_rpc.getBoolParam(params, "autoRepeat") orelse false,
+    } };
+}
+
+fn isSingleCharacter(text: []const u8) bool {
+    if (text.len == 0) return false;
+    const len = std.unicode.utf8ByteSequenceLength(text[0]) catch return false;
+    return len == text.len;
+}
+
+/// Name of the pressed key for logs. Anything that could be typed text becomes "character",
+/// because it may be part of a password.
+pub fn loggedKeyName(in: KeyInput) []const u8 {
+    if (in.text.len > 0 and !std.ascii.isControl(in.text[0])) return "character";
+    const named = [_][]const u8{
+        "Enter",   "Tab",   "Escape", "Backspace",   "Delete",   "Insert",     "Home",
+        "End",     "Shift", "PageUp", "PageDown",    "ArrowUp",  "ArrowDown",  "ArrowLeft",
+        "Control", "Alt",   "Meta",   "ContextMenu", "CapsLock", "ArrowRight", "Unidentified",
+        "F1",      "F2",    "F3",     "F4",          "F5",       "F6",         "F7",
+        "F8",      "F9",    "F10",    "F11",         "F12",
+    };
+    for (named) |name| {
+        if (std.mem.eql(u8, in.key, name)) return name;
+    }
+    return "character";
+}
+
+const letter_codes: [26][4]u8 = blk: {
+    var out: [26][4]u8 = undefined;
+    for (&out, 0..) |*c, i| c.* = .{ 'K', 'e', 'y', 'A' + @as(u8, @intCast(i)) };
+    break :blk out;
+};
+const digit_codes: [10][6]u8 = blk: {
+    var out: [10][6]u8 = undefined;
+    for (&out, 0..) |*c, i| c.* = .{ 'D', 'i', 'g', 'i', 't', '0' + @as(u8, @intCast(i)) };
+    break :blk out;
+};
+
+/// Physical key `code` for a key value on a US layout; empty when there is no such key.
+pub fn codeForKey(key: []const u8) []const u8 {
+    if (std.mem.eql(u8, key, "Tab") or std.mem.eql(u8, key, "Enter") or std.mem.eql(u8, key, "Escape")) return key;
+    if (key.len != 1) return "";
+    const c = key[0];
+    if (std.ascii.isAlphabetic(c)) return &letter_codes[std.ascii.toUpper(c) - 'A'];
+    if (std.ascii.isDigit(c)) return &digit_codes[c - '0'];
+    return switch (c) {
+        ' ' => "Space",
+        ')' => &digit_codes[0],
+        '!' => &digit_codes[1],
+        '@' => &digit_codes[2],
+        '#' => &digit_codes[3],
+        '$' => &digit_codes[4],
+        '%' => &digit_codes[5],
+        '^' => &digit_codes[6],
+        '&' => &digit_codes[7],
+        '*' => &digit_codes[8],
+        '(' => &digit_codes[9],
+        '-', '_' => "Minus",
+        '=', '+' => "Equal",
+        '[', '{' => "BracketLeft",
+        ']', '}' => "BracketRight",
+        '\\', '|' => "Backslash",
+        ';', ':' => "Semicolon",
+        '\'', '"' => "Quote",
+        '`', '~' => "Backquote",
+        ',', '<' => "Comma",
+        '.', '>' => "Period",
+        '/', '?' => "Slash",
+        else => "",
+    };
+}
+
+fn needsShift(key: []const u8) bool {
+    if (key.len != 1) return false;
+    return std.ascii.isUpper(key[0]) or std.mem.indexOfScalar(u8, "~!@#$%^&*()_+{}|:\"<>?", key[0]) != null;
+}
+
+/// Builds the keydown for one named key ("Enter", "Tab", "Space") or one printable character.
+pub fn keyDownFor(key: []const u8) ?KeyInput {
+    if (std.mem.eql(u8, key, "Tab")) return .{ .kind = .key_down, .key = "Tab", .code = "Tab" };
+    if (std.mem.eql(u8, key, "Escape")) return .{ .kind = .key_down, .key = "Escape", .code = "Escape" };
+    if (std.mem.eql(u8, key, "Enter")) return .{ .kind = .key_down, .key = "Enter", .code = "Enter", .text = "\r" };
+    if (std.mem.eql(u8, key, "Space")) return .{ .kind = .key_down, .key = " ", .code = "Space", .text = " " };
+    if (key.len == 0) return null;
+    const len = std.unicode.utf8ByteSequenceLength(key[0]) catch return null;
+    if (len != key.len or !std.unicode.utf8ValidateSlice(key)) return null;
+    if (key.len == 1 and std.ascii.isControl(key[0])) return null;
+    return .{
+        .kind = .key_down,
+        .key = key,
+        .code = codeForKey(key),
+        .text = key,
+        .modifiers = .{ .shift = needsShift(key) },
+    };
+}
+
+// ---------------------------------------------------------------------------
+// Element queries
+// ---------------------------------------------------------------------------
+
+fn isTag(doc: *const Dom, id: NodeId, tag: []const u8) bool {
+    const n = doc.get(id) orelse return false;
+    return n.kind == .element and std.ascii.eqlIgnoreCase(n.tag, tag);
+}
+
+fn inputType(doc: *const Dom, id: NodeId) []const u8 {
+    return std.mem.trim(u8, doc.getAttribute(id, "type") orelse "text", " \t\r\n");
+}
+
+fn inputTypeIs(doc: *const Dom, id: NodeId, comptime names: []const []const u8) bool {
+    if (!isTag(doc, id, "input")) return false;
+    const t = inputType(doc, id);
+    inline for (names) |name| {
+        if (std.ascii.eqlIgnoreCase(t, name)) return true;
+    }
+    return false;
+}
+
+pub fn isFormControl(doc: *const Dom, id: NodeId) bool {
+    return isTag(doc, id, "input") or isTag(doc, id, "button") or
+        isTag(doc, id, "select") or isTag(doc, id, "textarea");
+}
+
+pub fn isDisabledControl(doc: *const Dom, id: NodeId) bool {
+    return isFormControl(doc, id) and doc.isElementDisabled(id);
+}
+
+fn isTextInput(doc: *const Dom, id: NodeId) bool {
+    return isTag(doc, id, "input") and !inputTypeIs(doc, id, &.{
+        "checkbox", "radio", "submit", "button", "reset", "image", "file", "hidden", "range", "color",
+    });
+}
+
+/// True when text typed at `id` changes its value.
+pub fn isTextEditable(doc: *const Dom, id: NodeId) bool {
+    if (!isTag(doc, id, "textarea") and !isTextInput(doc, id)) return false;
+    return !doc.isElementDisabled(id) and !doc.hasAttribute(id, "readonly");
+}
+
+fn isSubmitButton(doc: *const Dom, id: NodeId) bool {
+    if (isTag(doc, id, "button")) {
+        const t = doc.getAttribute(id, "type") orelse "submit";
+        return !std.ascii.eqlIgnoreCase(t, "button") and !std.ascii.eqlIgnoreCase(t, "reset");
+    }
+    return inputTypeIs(doc, id, &.{ "submit", "image" });
+}
+
+fn isResetButton(doc: *const Dom, id: NodeId) bool {
+    if (isTag(doc, id, "button")) return std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "", "reset");
+    return inputTypeIs(doc, id, &.{"reset"});
+}
+
+const Activation = struct {
+    kind: enum { none, submit, reset, toggle, link, label } = .none,
+    node: NodeId = none,
+};
+
+/// The default action of a click at `target`: that of the nearest activatable element around it.
+fn findActivation(doc: *const Dom, target: NodeId) Activation {
+    var cur = target;
+    var steps: usize = 0;
+    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
+        const n = doc.get(cur) orelse return .{};
+        if (isFormControl(doc, cur)) {
+            if (isDisabledControl(doc, cur)) return .{};
+            if (isSubmitButton(doc, cur)) return .{ .kind = .submit, .node = cur };
+            if (isResetButton(doc, cur)) return .{ .kind = .reset, .node = cur };
+            if (inputTypeIs(doc, cur, &.{ "checkbox", "radio" })) return .{ .kind = .toggle, .node = cur };
+            return .{};
+        }
+        if (isTag(doc, cur, "a") and doc.hasAttribute(cur, "href")) return .{ .kind = .link, .node = cur };
+        if (isTag(doc, cur, "label")) return .{ .kind = .label, .node = cur };
+        cur = n.parent;
+    }
+    return .{};
+}
+
+fn activatesOnSpace(doc: *const Dom, id: NodeId) bool {
+    return isTag(doc, id, "button") or
+        inputTypeIs(doc, id, &.{ "checkbox", "radio", "submit", "button", "reset", "image" });
+}
+
+fn activatesOnEnter(doc: *const Dom, id: NodeId) bool {
+    return isTag(doc, id, "button") or
+        inputTypeIs(doc, id, &.{ "submit", "button", "reset", "image" }) or
+        (isTag(doc, id, "a") and doc.hasAttribute(id, "href"));
+}
+
+fn hasDisabledControlAncestor(doc: *const Dom, id: NodeId) bool {
+    var cur = id;
+    var steps: usize = 0;
+    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
+        const n = doc.get(cur) orelse return false;
+        if (isDisabledControl(doc, cur)) return true;
+        cur = n.parent;
+    }
+    return false;
+}
+
+fn nearestFocusable(doc: *const Dom, id: NodeId) ?NodeId {
+    var cur = id;
+    var steps: usize = 0;
+    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
+        const n = doc.get(cur) orelse return null;
+        if (doc.isFocusable(cur)) return cur;
+        cur = n.parent;
+    }
+    return null;
+}
+
+fn commonAncestor(doc: *const Dom, a: NodeId, b: NodeId) ?NodeId {
+    var cur = a;
+    var steps: usize = 0;
+    while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
+        const n = doc.get(cur) orelse return null;
+        if (cur == b or doc.isAncestor(cur, b)) return if (n.kind == .element) cur else null;
+        cur = n.parent;
+    }
+    return null;
+}
+
+fn fallbackTarget(doc: *const Dom) NodeId {
+    return if (doc.body_id != none and doc.isConnected(doc.body_id)) doc.body_id else doc.root;
+}
+
+fn keyTarget(doc: *const Dom) NodeId {
+    return doc.activeElement() orelse fallbackTarget(doc);
+}
+
+fn findSubmitButton(doc: *const Dom, cur: NodeId, depth: usize) ?NodeId {
+    if (depth > doc.limits.max_depth) return null;
+    const n = doc.get(cur) orelse return null;
+    if (isSubmitButton(doc, cur)) return cur;
+    var child = n.first_child;
+    while (child != none) : (child = doc.nodes.items[child].next_sibling) {
+        if (findSubmitButton(doc, child, depth + 1)) |found| return found;
+    }
+    return null;
+}
+
+fn countTextFields(doc: *const Dom, cur: NodeId, depth: usize) usize {
+    if (depth > doc.limits.max_depth) return 0;
+    const n = doc.get(cur) orelse return 0;
+    var total: usize = @intFromBool(isTextInput(doc, cur));
+    var child = n.first_child;
+    while (child != none) : (child = doc.nodes.items[child].next_sibling) {
+        total += countTextFields(doc, child, depth + 1);
+    }
+    return total;
+}
+
+// ---------------------------------------------------------------------------
+// Dispatch
+// ---------------------------------------------------------------------------
+
+/// Dispatches one event. Returns `error.InputDocumentReplaced` when a listener replaced the
+/// document, because the remaining events of the gesture then have no valid target. The public
+/// dispatch functions turn that error into `Outcome.navigated`.
+fn fire(host: anytype, target: NodeId, event: *Event) anyerror!bool {
+    const epoch = host.inputEpoch();
+    const not_prevented = try host.inputDispatcher().dispatch(host.inputDom(), target, event);
+    try host.inputSettle();
+    if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
+    return not_prevented;
+}
+
+fn firePointer(
+    host: anytype,
+    target: NodeId,
+    type_name: []const u8,
+    data: dom_rt.PointerData,
+    origin: Origin,
+) anyerror!bool {
+    var ev = Event{
+        .type_name = type_name,
+        .composed = true,
+        .payload = .{ .pointer = data },
+        .is_trusted = true,
+        .origin = origin,
+    };
+    return fire(host, target, &ev);
+}
+
+/// Fires a non-cancelable `input` or `change` event without extra data at `target`.
+fn fireValueEvent(host: anytype, target: NodeId, type_name: []const u8, origin: Origin) anyerror!void {
+    if (!host.inputDom().isConnected(target)) return;
+    var ev = Event{
+        .type_name = type_name,
+        .cancelable = false,
+        .composed = std.mem.eql(u8, type_name, "input"),
+        .is_trusted = true,
+        .origin = origin,
+    };
+    _ = try fire(host, target, &ev);
+}
+
+/// Moves focus to `target`, or clears it when `target` is null, firing the focus events.
+pub fn moveFocus(host: anytype, target: ?NodeId) anyerror!bool {
+    const doc = host.inputDom();
+    const epoch = host.inputEpoch();
+    const moved = if (target) |id|
+        try doc.focusWithEvents(id, host.inputDispatcher())
+    else
+        try doc.blurWithEvents(host.inputDispatcher());
+    try host.inputSettle();
+    if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
+    return moved;
+}
+
+fn finish(host: anytype, epoch: u64, out: *Outcome, result: anyerror!void) anyerror!void {
+    result catch |err| switch (err) {
+        error.InputDocumentReplaced => {},
+        else => return err,
+    };
+    if (host.inputEpoch() != epoch) out.navigated = true;
+}
+
+pub fn dispatchMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin) anyerror!Outcome {
+    var out = Outcome{};
+    const epoch = host.inputEpoch();
+    try finish(host, epoch, &out, runMouse(host, state, in, origin, &out));
+    return out;
+}
+
+fn runMouse(host: anytype, state: *InputState, in: MouseInput, origin: Origin, out: *Outcome) anyerror!void {
+    if (in.kind == .pressed and origin == .human) host.inputHumanGesture();
+
+    const hit = try host.inputHitTest(@floatCast(in.x), @floatCast(in.y));
+    const doc = host.inputDom();
+    const target = hit orelse fallbackTarget(doc);
+    if (target == none or doc.get(target) == null) return;
+    out.hit = hit != null;
+    out.target = target;
+
+    const scroll = host.inputScrollOffset();
+    var data = dom_rt.PointerData{
+        .client_x = in.x,
+        .client_y = in.y,
+        .page_x = in.x + scroll[0],
+        .page_y = in.y + scroll[1],
+        .modifiers = in.modifiers,
+    };
+
+    switch (in.kind) {
+        .moved => {
+            if (in.buttons) |b| state.buttons = b;
+            data.button = -1;
+            data.buttons = state.buttons;
+            _ = try firePointer(host, target, "pointermove", data, origin);
+            if (state.suppress_compat_mouse or hasDisabledControlAncestor(doc, target)) return;
+            data.button = 0;
+            out.default_prevented = !try firePointer(host, target, "mousemove", data, origin);
+        },
+        .wheel => {
+            data.buttons = in.buttons orelse state.buttons;
+            data.delta_x = in.delta_x;
+            data.delta_y = in.delta_y;
+            if (try firePointer(host, target, "wheel", data, origin)) {
+                try host.inputScroll(in.delta_x, in.delta_y);
+            } else {
+                out.default_prevented = true;
+            }
+        },
+        .pressed => {
+            const first_button = state.buttons & ~in.button.mask() == 0;
+            state.buttons = in.buttons orelse (state.buttons | in.button.mask());
+            state.presses.set(in.button, .{ .target = target, .epoch = host.inputEpoch() });
+            data.button = in.button.domButton();
+            data.buttons = state.buttons;
+            data.click_count = in.click_count;
+
+            // One pointer goes down once: further buttons only change its state.
+            if (first_button) {
+                state.suppress_compat_mouse = !try firePointer(host, target, "pointerdown", data, origin);
+            } else {
+                _ = try firePointer(host, target, "pointermove", data, origin);
+            }
+            if (hasDisabledControlAncestor(doc, target)) return;
+            // Cancelling pointerdown suppresses the mouse events but not focus movement.
+            if (!state.suppress_compat_mouse and !try firePointer(host, target, "mousedown", data, origin)) {
+                out.default_prevented = true;
+                return;
+            }
+            _ = try moveFocus(host, nearestFocusable(doc, target));
+        },
+        .released => {
+            state.buttons = in.buttons orelse (state.buttons & ~in.button.mask());
+            const last_button = state.buttons == 0;
+            const press = state.presses.get(in.button);
+            state.presses.set(in.button, .{});
+            const suppress = state.suppress_compat_mouse;
+            if (last_button) state.suppress_compat_mouse = false;
+            data.button = in.button.domButton();
+            data.buttons = state.buttons;
+            data.click_count = in.click_count;
+
+            _ = try firePointer(host, target, if (last_button) "pointerup" else "pointermove", data, origin);
+            if (!suppress and !hasDisabledControlAncestor(doc, target)) {
+                _ = try firePointer(host, target, "mouseup", data, origin);
+            }
+            if (press.target == none or press.epoch != host.inputEpoch() or in.click_count == 0) return;
+            // An element that left the document since the press gets no click.
+            if (!doc.isConnected(press.target) or !doc.isConnected(target)) return;
+            const click_target = commonAncestor(doc, press.target, target) orelse return;
+            if (hasDisabledControlAncestor(doc, click_target)) return;
+            if (in.button != .left) {
+                _ = try firePointer(host, click_target, "auxclick", data, origin);
+                return;
+            }
+            try clickNode(host, click_target, data, origin, out);
+            if (in.click_count == 2 and doc.isConnected(click_target)) {
+                _ = try firePointer(host, click_target, "dblclick", data, origin);
+            }
+        },
+    }
+}
+
+fn clickNode(
+    host: anytype,
+    target: NodeId,
+    data: dom_rt.PointerData,
+    origin: Origin,
+    out: *Outcome,
+) anyerror!void {
+    const doc = host.inputDom();
+    const action = findActivation(doc, target);
+    // Checkboxes and radio buttons already show their new state to click listeners.
+    const toggle: ?dom_rt.forms.Toggle = if (action.kind == .toggle) dom_rt.forms.Toggle.apply(doc, action.node) else null;
+    if (toggle != null) try host.inputMutated();
+
+    out.clicked = true;
+    if (!try firePointer(host, target, "click", data, origin)) {
+        out.default_prevented = true;
+        if (toggle) |t| {
+            t.revert(doc);
+            try host.inputMutated();
+        }
+        return;
+    }
+    if (toggle) |t| {
+        if (dom_rt.forms.isChecked(doc, t.node) == t.was_checked) return;
+        try fireValueEvent(host, t.node, "input", origin);
+        try fireValueEvent(host, t.node, "change", origin);
+        return;
+    }
+    try activate(host, action, data, origin, out);
+}
+
+/// Runs the default action of a click after its listeners, which may have removed or disabled
+/// the element.
+fn activate(
+    host: anytype,
+    action: Activation,
+    data: dom_rt.PointerData,
+    origin: Origin,
+    out: *Outcome,
+) anyerror!void {
+    const doc = host.inputDom();
+    const epoch = host.inputEpoch();
+    if (action.kind == .none or !doc.isConnected(action.node) or isDisabledControl(doc, action.node)) return;
+    switch (action.kind) {
+        .none, .toggle => {},
+        .submit => {
+            const form = dom_rt.forms.findAncestorForm(doc, action.node) orelse return;
+            out.submitted = try host.inputSubmit(form, action.node);
+        },
+        .reset => {
+            const form = dom_rt.forms.findAncestorForm(doc, action.node) orelse return;
+            var ev = Event{ .type_name = "reset", .is_trusted = true, .origin = origin };
+            if (!try fire(host, form, &ev)) return;
+            dom_rt.forms.resetForm(doc, form);
+            try host.inputMutated();
+        },
+        .link => {
+            const href = doc.getAttribute(action.node, "href") orelse return;
+            out.navigated = try host.inputFollowLink(href);
+        },
+        .label => {
+            const control = dom_rt.forms.labeledControl(doc, action.node) orelse return;
+            if (isDisabledControl(doc, control)) return;
+            _ = try moveFocus(host, control);
+            if (!doc.isConnected(control) or isDisabledControl(doc, control)) return;
+            // The control's own click bubbles through the label but finds the control first.
+            var forwarded = data;
+            forwarded.pointer_id = -1;
+            forwarded.pointer_type = "";
+            forwarded.click_count = 0;
+            try clickNode(host, control, forwarded, origin, out);
+        },
+    }
+    if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
+}
+
+pub fn dispatchKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin) anyerror!Outcome {
+    var out = Outcome{};
+    const epoch = host.inputEpoch();
+    try finish(host, epoch, &out, runKey(host, state, in, origin, &out));
+    return out;
+}
+
+fn fireKey(host: anytype, type_name: []const u8, in: KeyInput, origin: Origin) anyerror!bool {
+    const target = keyTarget(host.inputDom());
+    if (target == none) return true;
+    var ev = Event{
+        .type_name = type_name,
+        .composed = true,
+        .payload = .{ .key = .{
+            .key = in.key,
+            .code = in.code,
+            .location = in.location,
+            .repeat = in.repeat,
+            .modifiers = in.modifiers,
+        } },
+        .is_trusted = true,
+        .origin = origin,
+    };
+    return fire(host, target, &ev);
+}
+
+fn isEnter(in: KeyInput) bool {
+    return std.mem.eql(u8, in.key, "Enter") or std.mem.eql(u8, in.text, "\r") or std.mem.eql(u8, in.text, "\n");
+}
+
+fn isSpace(in: KeyInput) bool {
+    return std.mem.eql(u8, in.key, " ");
+}
+
+/// Ctrl/Meta chords are shortcuts; Ctrl+Alt is AltGr and still produces text.
+fn isShortcut(in: KeyInput) bool {
+    return in.modifiers.meta or (in.modifiers.ctrl and !in.modifiers.alt);
+}
+
+fn runKey(host: anytype, state: *InputState, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+    const doc = host.inputDom();
+    out.target = keyTarget(doc);
+    switch (in.kind) {
+        .key_down, .raw_key_down => {
+            if (origin == .human and !std.mem.eql(u8, in.key, "Escape")) host.inputHumanGesture();
+            // Other keys pressed while Space is held do not disarm the control.
+            if (isSpace(in)) state.space_target = none;
+            state.suppress_char = false;
+            if (!try fireKey(host, "keydown", in, origin)) {
+                state.suppress_char = true;
+                out.default_prevented = true;
+                return;
+            }
+            if (lostTarget(doc, in)) return;
+            if (std.mem.eql(u8, in.key, "Tab")) {
+                if (!in.modifiers.ctrl and !in.modifiers.alt and !in.modifiers.meta) {
+                    try moveSequentialFocus(host, in.modifiers.shift);
+                }
+                return;
+            }
+            if (isSpace(in)) {
+                if (doc.activeElement()) |active| {
+                    // Space arms the control on keydown and activates it on keyup.
+                    if (activatesOnSpace(doc, active)) state.space_target = active;
+                }
+            }
+            if (in.kind == .raw_key_down) return;
+            if (in.text.len > 0 and !isShortcut(in) and !try fireKey(host, "keypress", in, origin)) {
+                out.default_prevented = true;
+                return;
+            }
+            if (lostTarget(doc, in)) return;
+            try applyKeyText(host, in, origin, out);
+        },
+        .char => {
+            if (state.suppress_char) {
+                state.suppress_char = false;
+                out.default_prevented = true;
+                return;
+            }
+            if (!try fireKey(host, "keypress", in, origin)) {
+                out.default_prevented = true;
+                return;
+            }
+            try applyKeyText(host, in, origin, out);
+        },
+        .key_up => {
+            const armed = state.space_target;
+            if (isSpace(in)) state.space_target = none;
+            state.suppress_char = false;
+            if (!try fireKey(host, "keyup", in, origin)) {
+                out.default_prevented = true;
+                return;
+            }
+            if (isSpace(in) and armed != none and doc.activeElement() == armed) {
+                try clickNode(host, armed, keyboardClickData(in), origin, out);
+            }
+        },
+    }
+}
+
+fn lostTarget(doc: *const Dom, in: KeyInput) bool {
+    return in.only_target != none and doc.activeElement() != in.only_target;
+}
+
+fn keyboardClickData(in: KeyInput) dom_rt.PointerData {
+    return .{ .pointer_id = -1, .pointer_type = "", .modifiers = in.modifiers };
+}
+
+fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+    const doc = host.inputDom();
+    const active = doc.activeElement() orelse return;
+    if (isEnter(in)) {
+        if (isTag(doc, active, "textarea")) {
+            return insertInto(host, active, "\n", "insertLineBreak", origin, out);
+        }
+        if (activatesOnEnter(doc, active)) return clickNode(host, active, keyboardClickData(in), origin, out);
+        if (isTag(doc, active, "input")) {
+            // Enter finishes editing just as leaving the field does.
+            const epoch = host.inputEpoch();
+            try doc.commitTextEdit(active, host.inputDispatcher(), origin);
+            try host.inputSettle();
+            if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
+            if (doc.isConnected(active)) try implicitSubmit(host, active, in, origin, out);
+        }
+        return;
+    }
+    if (in.text.len == 0 or isShortcut(in)) return;
+    try insertInto(host, active, in.text, "insertText", origin, out);
+}
+
+fn implicitSubmit(host: anytype, field: NodeId, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+    const doc = host.inputDom();
+    const form = dom_rt.forms.findAncestorForm(doc, field) orelse return;
+    if (findSubmitButton(doc, form, 0)) |button| {
+        if (isDisabledControl(doc, button)) return;
+        return clickNode(host, button, keyboardClickData(in), origin, out);
+    }
+    if (countTextFields(doc, form, 0) > 1) return;
+    const epoch = host.inputEpoch();
+    out.submitted = try host.inputSubmit(form, null);
+    if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
+}
+
+fn moveSequentialFocus(host: anytype, backwards: bool) anyerror!void {
+    const doc = host.inputDom();
+    const order = try doc.focusableOrder(doc.allocator);
+    defer doc.allocator.free(order);
+    if (order.len == 0) return;
+
+    var start: usize = if (backwards) 0 else order.len - 1;
+    if (doc.activeElement()) |active| {
+        if (std.mem.indexOfScalar(NodeId, order, active)) |idx| start = idx;
+    }
+    var step: usize = 1;
+    while (step <= order.len) : (step += 1) {
+        const idx = if (backwards) (start + order.len - step) % order.len else (start + step) % order.len;
+        if (!try host.inputIsRendered(order[idx])) continue;
+        _ = try moveFocus(host, order[idx]);
+        return;
+    }
+}
+
+/// Inserts text at the focused editable element without key events (CDP `Input.insertText`).
+pub fn insertText(host: anytype, text: []const u8, origin: Origin) anyerror!Outcome {
+    var out = Outcome{};
+    const epoch = host.inputEpoch();
+    const active = host.inputDom().activeElement() orelse return out;
+    out.target = active;
+    try finish(host, epoch, &out, insertInto(host, active, text, "insertText", origin, &out));
+    return out;
+}
+
+fn insertInto(
+    host: anytype,
+    target: NodeId,
+    raw: []const u8,
+    input_type: []const u8,
+    origin: Origin,
+    out: *Outcome,
+) anyerror!void {
+    const doc = host.inputDom();
+    if (!isTextEditable(doc, target)) return;
+
+    var filtered: std.ArrayList(u8) = .empty;
+    defer filtered.deinit(doc.allocator);
+    const multiline = isTag(doc, target, "textarea");
+    for (raw) |c| {
+        // Single-line fields never hold line breaks.
+        if (!multiline and (c == '\r' or c == '\n')) continue;
+        try filtered.append(doc.allocator, c);
+    }
+    const inserted = filtered.items;
+    if (inserted.len == 0) return;
+
+    var before = Event{
+        .type_name = "beforeinput",
+        .composed = true,
+        .payload = .{ .text_input = .{
+            .data = if (std.mem.eql(u8, input_type, "insertLineBreak")) null else inserted,
+            .input_type = input_type,
+        } },
+        .is_trusted = true,
+        .origin = origin,
+    };
+    if (!try fire(host, target, &before)) {
+        out.default_prevented = true;
+        return;
+    }
+    // A listener may have removed, locked, or left the field.
+    if (doc.activeElement() != target or !isTextEditable(doc, target)) return;
+
+    const current = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    defer doc.allocator.free(current);
+    const next = try std.mem.concat(doc.allocator, u8, &.{ current, inserted });
+    defer doc.allocator.free(next);
+    try dom_rt.forms.editValue(doc, target, next);
+    try host.inputMutated();
+    out.text_inserted = true;
+    var after = Event{
+        .type_name = "input",
+        .cancelable = false,
+        .composed = true,
+        .payload = before.payload,
+        .is_trusted = true,
+        .origin = origin,
+    };
+    _ = try fire(host, target, &after);
+}
+
+/// Types `text` one key press per character. Line breaks press Enter. Stops as soon as the
+/// document is replaced or, with `only_target`, as soon as that element loses focus.
+pub fn typeText(
+    host: anytype,
+    state: *InputState,
+    text: []const u8,
+    origin: Origin,
+    only_target: ?NodeId,
+) anyerror!Outcome {
+    var out = Outcome{ .target = keyTarget(host.inputDom()) };
+    const epoch = host.inputEpoch();
+    var i: usize = 0;
+    while (i < text.len) {
+        if (only_target != null and host.inputDom().activeElement() != only_target) return out;
+        var len: usize = std.unicode.utf8ByteSequenceLength(text[i]) catch 1;
+        if (i + len > text.len) len = 1;
+        var unit = text[i .. i + len];
+        i += len;
+        if (unit[0] == '\r' or unit[0] == '\n') {
+            if (unit[0] == '\r' and i < text.len and text[i] == '\n') i += 1;
+            unit = "Enter";
+        }
+
+        var down = keyDownFor(unit) orelse {
+            if (try typePart(host, epoch, &out, try insertText(host, unit, origin))) return out;
+            continue;
+        };
+        down.only_target = only_target orelse none;
+        const pressed = try dispatchKey(host, state, down, origin);
+        // Enter takes effect without inserting text in a single-line field.
+        const entered = std.mem.eql(u8, down.key, "Enter") and !pressed.default_prevented and
+            (pressed.navigated or !lostTarget(host.inputDom(), down));
+        if (entered and !pressed.text_inserted) out.typed_characters += 1;
+        if (try typePart(host, epoch, &out, pressed)) return out;
+        if (lostTarget(host.inputDom(), down)) return out;
+        down.kind = .key_up;
+        down.text = "";
+        if (try typePart(host, epoch, &out, try dispatchKey(host, state, down, origin))) return out;
+    }
+    return out;
+}
+
+/// Adds one event's outcome and lets any navigation it asked for happen before the next event.
+/// Returns true when typing must stop because the document is gone.
+fn typePart(host: anytype, epoch: u64, out: *Outcome, part: Outcome) anyerror!bool {
+    mergeOutcome(out, part);
+    if (part.text_inserted) out.typed_characters += 1;
+    try host.inputFollowPending();
+    if (host.inputEpoch() != epoch) out.navigated = true;
+    return out.navigated;
+}
+
+fn mergeOutcome(into: *Outcome, part: Outcome) void {
+    into.clicked = into.clicked or part.clicked;
+    into.default_prevented = into.default_prevented or part.default_prevented;
+    into.text_inserted = into.text_inserted or part.text_inserted;
+    into.navigated = into.navigated or part.navigated;
+    into.submitted = into.submitted or part.submitted;
+}
