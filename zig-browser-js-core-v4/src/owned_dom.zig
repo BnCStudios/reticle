@@ -242,3 +242,67 @@ test "owned DOM rejects unmodeled events and poisons a failed listener turn" {
     try std.testing.expectError(error.HostRejected, realm.dispatchClick(3));
     try std.testing.expectError(error.HostRejected, realm.dispatchClick(4));
 }
+
+test "owned DOM retained realm survives 100+ clicks with event objects, BigInt state, and rejects stale handles" {
+    var owner = try Fixture.init();
+    var click_props = Fixture.properties;
+    click_props.click_events = true;
+    const source =
+        \\const target = document.getElementById("target");
+        \\let count = 0n;
+        \\let first_event = null;
+        \\let same_identity = false;
+        \\target.addEventListener("click", (ev) => {
+        \\    count = count + 1n;
+        \\    if (first_event === null) first_event = ev;
+        \\    else if (ev === first_event) same_identity = true;
+        \\    if (ev.type === "click" && ev.target === target && ev.currentTarget === target) {
+        \\        ev.preventDefault();
+        \\    }
+        \\    target.textContent = String(count) + (same_identity ? ":same" : ":distinct");
+        \\});
+    ;
+    const realm = try vm.OwnedDomRealm.create(std.testing.allocator, source, Fixture.digest(source), owner.dom(), click_props);
+    defer realm.deinit();
+    var route: Route = .{};
+    try route.add(.{ .element = 3 });
+    for (0..120) |_| {
+        const res = try realm.dispatchClickRoute(&route);
+        try std.testing.expectEqual(@as(usize, 1), res.invoked);
+        try std.testing.expect(res.canceled);
+    }
+    try std.testing.expectEqualStrings("120:distinct", owner.text.slice());
+
+    // A saved event handle from a prior click must be rejected on a later click.
+    var stale_owner = try Fixture.init();
+    const stale_source =
+        \\const target = document.getElementById("target");
+        \\let saved = null;
+        \\target.addEventListener("click", (ev) => {
+        \\    if (saved === null) { saved = ev; return; }
+        \\    saved.preventDefault();
+        \\});
+    ;
+    const stale_realm = try vm.OwnedDomRealm.create(std.testing.allocator, stale_source, Fixture.digest(stale_source), stale_owner.dom(), click_props);
+    defer stale_realm.deinit();
+    _ = try stale_realm.dispatchClickRoute(&route);
+    try std.testing.expectError(error.HostRejected, stale_realm.dispatchClickRoute(&route));
+}
+
+test "owned DOM compaction remaps BigInt values held in captured block-scoped cells" {
+    var owner = try Fixture.init();
+    const source =
+        \\const target = document.getElementById("target");
+        \\{
+        \\    let count = 0n;
+        \\    target.addEventListener("click", () => {
+        \\        count = count + 1n;
+        \\        target.textContent = String(count);
+        \\    });
+        \\}
+    ;
+    const realm = try vm.OwnedDomRealm.create(std.testing.allocator, source, Fixture.digest(source), owner.dom(), Fixture.properties);
+    defer realm.deinit();
+    for (0..120) |_| try std.testing.expectEqual(@as(usize, 1), try realm.dispatchClick(3));
+    try std.testing.expectEqualStrings("120", owner.text.slice());
+}

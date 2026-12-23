@@ -17,8 +17,8 @@ pub const Op = enum {
     pub fn arity(op: Op) f64 {
         return switch (op) {
             .asUintN, .asIntN => 2,
-            .ctor, .toString => 1,
-            .toLocaleString, .valueOf => 0,
+            .ctor => 1,
+            .toString, .toLocaleString, .valueOf => 0,
         };
     }
 };

@@ -236,11 +236,11 @@ test "TimeClip, UTC rounding, Gregorian extremes and IEEE operation order" {
         .hours = 80_063_993_375,
         .minutes = 29,
         .seconds = 1,
-        .milliseconds = -288_230_376_151_711_740,
+        .milliseconds = -288_230_376_151_711_740.0,
     }, true).epoch_ms);
     try std.testing.expectEqual(@as(i64, 34_447_360), utc(.{
         .year = 1970,
         .date = 213_503_982_336,
-        .milliseconds = -18_446_744_073_709_552_000,
+        .milliseconds = -18_446_744_073_709_552_000.0,
     }, true).epoch_ms);
 }

@@ -111,3 +111,158 @@ test "boxed BigInt survives cross-transaction compaction and rolls back on exhau
     const v2 = try state.run("boxed.valueOf() === 123456789012345678901234567890n;", null);
     try std.testing.expect(v2 == .boolean and v2.boolean);
 }
+
+test "BigInt.prototype.toString arity and own intrinsic descriptors match ECMA-262" {
+    try check(
+        "const dTag = Object.getOwnPropertyDescriptor(BigInt.prototype, Symbol.toStringTag); " ++
+            "const dProto = Object.getOwnPropertyDescriptor(BigInt, 'prototype'); " ++
+            "const dStr = Object.getOwnPropertyDescriptor(BigInt.prototype, 'toString'); " ++
+            "const dVal = Object.getOwnPropertyDescriptor(BigInt.prototype, 'valueOf'); " ++
+            "BigInt.name === 'BigInt' && BigInt.length === 1 && " ++
+            "BigInt.asIntN.length === 2 && BigInt.asUintN.length === 2 && " ++
+            "BigInt.prototype.toString.length === 0 && BigInt.prototype.valueOf.length === 0 && " ++
+            "dTag.value === 'BigInt' && !dTag.writable && !dTag.enumerable && dTag.configurable && " ++
+            "!dProto.writable && !dProto.enumerable && !dProto.configurable && " ++
+            "dStr.writable && !dStr.enumerable && dStr.configurable && " ++
+            "dVal.writable && !dVal.enumerable && dVal.configurable;",
+    );
+}
+
+test "ordinary objects and overridden wrappers coerce to BigInt with exact ToPrimitive hints" {
+    try check(
+        "let hints = ''; " ++
+            "const mk = (v) => ({ [Symbol.toPrimitive](h) { hints += h + ';'; return v; } }); " ++
+            "const sum = mk(2n) + mk(3n); " ++
+            "const diff = mk(9n) - mk(4n); " ++
+            "const lt = mk(1n) < mk(2n); " ++
+            "const eq = mk(5n) == 5n; " ++
+            "const neg = -({ valueOf() { return 6n; } }); " ++
+            "const not = ~({ valueOf() { return 6n; } }); " ++
+            "let plus_err = false; try { +({ valueOf() { return 1n; } }); } catch (e) { plus_err = e instanceof TypeError; } " ++
+            "let x = { valueOf() { return 4n; } }; const post = x++; " ++
+            "const box = Object(1n); box[Symbol.toPrimitive] = () => 99n; " ++
+            "const box_add = box + 1n; " ++
+            "const str_add = ({ valueOf() { return 2n; }, toString() { return 'bad'; } }) + 'x'; " ++
+            "sum === 5n && diff === 5n && lt && eq && neg === -6n && not === -7n && plus_err && " ++
+            "post === 4n && x === 5n && box_add === 100n && str_add === '2x' && " ++
+            "hints === 'default;default;number;number;number;number;default;';",
+    );
+}
+
+test "ordinary object ToPrimitive returning BigInt rolls back cleanly on fuel and storage exhaustion" {
+    var state: vm.State = .{};
+    _ = try state.run("var keeper = 42n;", null);
+    const before_epoch = state.bigints.epoch;
+    var phase: ?vm.FailurePhase = null;
+    try std.testing.expectError(
+        error.BigIntLimit,
+        state.runBudgetWithPhase("keeper = 1n; ({ valueOf() { return 1n; } }) << ({ valueOf() { return 4096n; } });", null, 4096, &phase),
+    );
+    try std.testing.expectEqual(@as(?vm.FailurePhase, .runtime), phase);
+    try std.testing.expectEqual(before_epoch, state.bigints.epoch);
+
+    try std.testing.expectError(
+        error.WorkLimit,
+        state.runBudgetWithPhase("keeper = 2n; ({ valueOf() { while (true) {} } }) + 1n;", null, 48, &phase),
+    );
+    try std.testing.expectEqual(@as(?vm.FailurePhase, .runtime), phase);
+    try std.testing.expectEqual(before_epoch, state.bigints.epoch);
+
+    const after = try state.run("keeper === 42n;", null);
+    try std.testing.expect(after == .boolean and after.boolean);
+}
+
+test "ToPrimitive recomputes prototype roots after user valueOf or toString mutates prototype" {
+    try check(
+        "let threw_plain = false; " ++
+            "try { var o = { valueOf() { Object.setPrototypeOf(o, null); return {}; } }; o + ''; } " ++
+            "catch (e) { threw_plain = e instanceof TypeError; } " ++
+            "let threw_box = false; " ++
+            "try { var b = Object(42); b.valueOf = function() { Object.setPrototypeOf(b, null); return {}; }; b + ''; } " ++
+            "catch (e) { threw_box = e instanceof TypeError; } " ++
+            "let threw_getter = false; " ++
+            "try { var g = {}; Object.defineProperty(g, 'valueOf', { get() { Object.setPrototypeOf(g, null); return 1; } }); g + ''; } " ++
+            "catch (e) { threw_getter = e instanceof TypeError; } " ++
+            "threw_plain && threw_box && threw_getter;",
+    );
+}
+
+test "State.compact remaps BigInt values in iterator wrappers and iterator helpers" {
+    var state: vm.State = .{};
+    _ = try state.run(
+        "var w = Iterator.from({ next: 123456789012345678901234567890n }); " ++
+            "var h = Iterator.from({ next: 987654321098765432109876543210n }).take(1);",
+        null,
+    );
+    _ = try state.run("var bump = 1n + 2n;", null);
+    for (state.iterator_wrappers) |slot| if (slot) |record| {
+        if (record.next == .bigint) {
+            try std.testing.expectEqual(state.bigints.epoch, record.next.bigint.epoch);
+            _ = try state.bigints.get(record.next.bigint);
+        }
+    };
+    for (state.iterator_helpers) |slot| if (slot) |helper| {
+        if (helper.underlying.next == .bigint) {
+            try std.testing.expectEqual(state.bigints.epoch, helper.underlying.next.bigint.epoch);
+            _ = try state.bigints.get(helper.underlying.next.bigint);
+        }
+    };
+    const threw = try state.run(
+        "let a = false, b = false; " ++
+            "try { w.next(); } catch (e) { a = e instanceof TypeError; } " ++
+            "try { h.next(); } catch (e) { b = e instanceof TypeError; } " ++
+            "a && b;",
+        null,
+    );
+    try std.testing.expect(threw == .boolean and threw.boolean);
+}
+
+test "boxed BigInt conversion reads Symbol.toPrimitive exactly once" {
+    const setup =
+        "let reads = 0; const box = Object(2n); " ++
+        "Object.defineProperty(box, Symbol.toPrimitive, { get() { reads += 1; return undefined; } }); ";
+    try check(setup ++ "const n = new Number(box); reads === 1 && n.valueOf() === 2;");
+    try check(setup ++ "Number(box) === 2 && reads === 1;");
+    try check(setup ++ "`${box}` === '2' && reads === 1;");
+}
+
+test "Symbol.toPrimitive runs before a wrapper's methods are resolved" {
+    const install =
+        "const arm = (box, result) => Object.defineProperty(box, Symbol.toPrimitive, " ++
+        "{ get() { this.valueOf = () => result; return undefined; } }); ";
+    try check(install ++ "const box = Object(1n); arm(box, 9n); box + 1n === 10n;");
+    try check(install ++ "const box = Object(1n); arm(box, 9n); -box === -9n;");
+    try check(install ++ "const box = Object(1); arm(box, 9); box + 1 === 10;");
+    // A callable hook wins without reading an own accessor.
+    const accessor =
+        "let reads = 0; const box = Object(1n); " ++
+        "Object.defineProperty(box, 'valueOf', { get() { reads += 1; return () => 5n; } }); ";
+    try check(accessor ++ "box[Symbol.toPrimitive] = () => 41n; box + 1n === 42n && reads === 0;");
+    try check(accessor ++ "box + 1n === 6n && reads === 1;");
+}
+
+test "boxed BigInt coercion observes a replaced prototype" {
+    try check(
+        "const box = Object(1n); Object.setPrototypeOf(box, null); let hits = 0; " ++
+            "for (const f of [() => box + 1n, () => -box, () => box < 2n, () => box == 1n, () => Number(box), () => `${box}`, () => parseInt(box), () => Math.abs(box)]) " ++
+            "try { f(); } catch (e) { if (e instanceof TypeError) hits += 1; } hits === 8;",
+    );
+    try check("const c = Object(1n); Object.setPrototypeOf(c, { valueOf() { return 99n; } }); c + 1n === 100n && new Number(c).valueOf() === 99;");
+    // Object.prototype supplies the methods; there is no BigInt fallback.
+    try check("const c = Object(1n); Object.setPrototypeOf(c, {}); c + '!' === '[object Object]!' && ({ '[object Object]': 7 })[c] === 7 && Number.isNaN(Math.abs(c));");
+    // Array.prototype.toString on a non-Array is refused, not approximated.
+    var state: vm.State = .{};
+    try std.testing.expectError(error.UnsupportedSyntax, state.run("const c = Object(1n); Object.setPrototypeOf(c, []); c + '!';", null));
+}
+
+test "boxed BigInt coercion observes patched BigInt.prototype methods" {
+    try check("BigInt.prototype.valueOf = () => 7n; Object(1n) + 1n === 8n && Number(Object(1n)) === 7 && 1n + 1n === 2n;");
+    try check("BigInt.prototype.valueOf = () => 2; (1).toFixed(Object(1n)) === '1.00' && (5).toString(Object(1n)) === '101';");
+    try check("BigInt.prototype.toString = () => '12'; parseInt(Object(1n)) === 12 && Object(1n) + 1n === 2n;");
+    try check("delete BigInt.prototype.valueOf; Object(1n) + '!' === '1!';");
+    try check("delete BigInt.prototype.valueOf; delete BigInt.prototype.toString; Object(1n) + '!' === '[object BigInt]!';");
+}
+
+test "a materialized Object.prototype does not hide the virtual Array.prototype" {
+    try check("const root = Object.prototype; [1, 2] + '!' === '1,2!';");
+}

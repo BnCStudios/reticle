@@ -98,6 +98,7 @@ pub fn Store(comptime Value: type) type {
             extensible: bool = true,
             length_writable: bool = true,
             prototype: Prototype = .standard,
+            epoch: u64 = 1,
         };
         pub const Attributes = packed struct {
             writable: bool = false,
@@ -155,9 +156,40 @@ pub fn Store(comptime Value: type) type {
         pub fn create(self: *Self, type_: Kind) Error!Ref {
             if (self.object_count == max_objects) return error.ObjectLimit;
             const ref: Ref = .{ .slot = self.object_count, .epoch = self.epoch };
-            self.objects[self.object_count] = .{ .kind = type_ };
+            self.objects[self.object_count] = .{ .kind = type_, .epoch = self.epoch };
             self.object_count += 1;
             return ref;
+        }
+
+        pub fn slotEpoch(self: *const Self, slot: u16) u64 {
+            return self.objects[slot].epoch;
+        }
+
+        fn clearSlotProperties(self: *Self, slot: u16) void {
+            var write_index: u16 = 0;
+            for (self.properties[0..self.property_count]) |prop| {
+                if (prop.object == slot) continue;
+                self.properties[write_index] = prop;
+                write_index += 1;
+            }
+            self.property_count = write_index;
+        }
+
+        pub fn recycle(self: *Self, slot: u16, type_: Kind) Error!Ref {
+            if (slot >= self.object_count) return error.InvalidObjectRef;
+            if (self.objects[slot].epoch == std.math.maxInt(u64)) return error.ObjectLimit;
+            self.clearSlotProperties(slot);
+            const next_epoch = self.objects[slot].epoch + 1;
+            self.objects[slot] = .{ .kind = type_, .epoch = next_epoch };
+            return .{ .slot = slot, .epoch = next_epoch };
+        }
+
+        pub fn invalidateSlot(self: *Self, slot: u16) void {
+            if (slot >= self.object_count) return;
+            self.clearSlotProperties(slot);
+            if (self.objects[slot].epoch < std.math.maxInt(u64)) {
+                self.objects[slot].epoch += 1;
+            }
         }
 
         pub fn createArguments(self: *Self) Error!Ref {
@@ -222,7 +254,7 @@ pub fn Store(comptime Value: type) type {
         }
 
         fn validateRef(self: *const Self, ref: Ref) Error!void {
-            if (ref.epoch != self.epoch or ref.slot >= self.object_count) return error.InvalidObjectRef;
+            if (ref.slot >= self.object_count or ref.epoch != self.objects[ref.slot].epoch) return error.InvalidObjectRef;
         }
 
         pub fn kind(self: *const Self, ref: Ref) Error!Kind {
@@ -646,4 +678,13 @@ test "named properties are preserved across sparse max-index shortening" {
     try heap.setLength(a, 0);
     try std.testing.expectEqual(@as(?u32, 9), try heap.get(a, try Key.fromAscii("4294967295")));
     try std.testing.expectEqual(@as(?u32, null), try heap.get(a, .{ .index = 4_294_967_294 }));
+}
+
+test "recycled object slots reject handles from the previous occupant" {
+    var store: Store(f64) = .{};
+    const old = try store.create(.ordinary);
+    const fresh = try store.recycle(old.slot, .ordinary);
+    try std.testing.expectEqual(old.slot, fresh.slot);
+    try std.testing.expectError(error.InvalidObjectRef, store.kind(old));
+    try std.testing.expectEqual(Kind.ordinary, try store.kind(fresh));
 }
