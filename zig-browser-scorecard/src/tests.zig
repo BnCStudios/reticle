@@ -1,5 +1,5 @@
 //! The files in testdata were written by the real writers in
-//! zig-browser-paired-v1, zig-browser-wpt-v2 and zig-browser-test262-v1 from
+//! zig-browser-paired, zig-browser-wpt and zig-browser-test262 from
 //! made-up rows, so their hashes check this package's own arithmetic. By hand,
 //! the `synthetic` mark was added and what the writers no longer write removed. Other inputs are edits of them or are
 //! sealed here with matching totals and hashes.
@@ -7,7 +7,7 @@
 const std = @import("std");
 const scoreboard = @import("root.zig");
 const paired = scoreboard.paired;
-const runner = @import("paired_v1");
+const runner = @import("paired");
 const test262 = scoreboard.test262;
 const wpt = scoreboard.wpt;
 
@@ -676,7 +676,7 @@ test "only our engine is accepted, whatever else is right" {
     defer f.deinit();
     const rows = [_]paired.Row{row("a", "dom", .equal)};
     _ = try f.board(&.{try f.sealed(&rows, .{})}, null);
-    for ([_][]const u8{ "", "zig-browser-engine-v2", "zig-browser ", "HeadlessChrome/158.0.8127.107" }) |product| {
+    for ([_][]const u8{ "", "zig-browser-engine", "zig-browser ", "HeadlessChrome/158.0.8127.107" }) |product| {
         const reason = try std.fmt.allocPrint(f.arena(), "the engine is \"{s}\", not zig-browser", .{product});
         try f.expectRefused(&.{try f.sealed(&rows, .{ .zig_product = product })}, null, reason);
     }
@@ -906,7 +906,7 @@ test "Test262 runs of one source must agree and other sources stand alone" {
     try testing.expectEqual(2, std.mem.count(u8, text.written(), ", NOT the source commit above\n"));
 }
 
-test "a wpt-v2 gate must follow from its counters, findings and cases" {
+test "a wpt gate must follow from its counters, findings and cases" {
     var f: Fixture = .{};
     defer f.deinit();
     for ([_][]const u8{ "regressions", "unexpected_failures", "unexpected_xpasses", "missing_cases", "duplicate_ids", "invalid_metadata" }) |name| {
@@ -975,7 +975,7 @@ test "paired reports whose claims do not follow from their rows are refused" {
 test "a report in another format is refused before anything in it is read" {
     var f: Fixture = .{};
     defer f.deinit();
-    for ([_][]const u8{ "zig-browser-paired-v1", "zig-browser-paired/1", "zig-browser-paired/3" }) |format| {
+    for ([_][]const u8{ "zig-browser-paired", "zig-browser-paired/1", "zig-browser-paired/3" }) |format| {
         const reason = try std.fmt.allocPrint(f.arena(), "is in the format \"{s}\"; only zig-browser-paired/2 is read, so measure again", .{format});
         try f.expectRefused(&.{try f.edit(paired_file, paired.format_name, format)}, null, reason);
         const bare = try std.fmt.allocPrint(f.arena(), "{{\"format\":\"{s}\"}}", .{format});
@@ -1059,7 +1059,7 @@ test "sealed paired reports with impossible rows are refused" {
     }
 }
 
-test "wpt-v2 scorecards whose claims do not follow from their cases are refused" {
+test "wpt scorecards whose claims do not follow from their cases are refused" {
     var f: Fixture = .{};
     defer f.deinit();
     for ([_]struct { []const u8, []const u8, []const u8 }{

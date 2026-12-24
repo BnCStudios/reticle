@@ -1,0 +1,357 @@
+const std = @import("std");
+const html_mod = @import("html");
+const css_mod = @import("css");
+const events = @import("events.zig");
+const observer = @import("observer.zig");
+const shadow = @import("shadow.zig");
+const dataset_mod = @import("dataset.zig");
+const range_mod = @import("range.zig");
+const traversal = @import("traversal.zig");
+const node_mod = @import("node.zig");
+const class_list = @import("class_list.zig");
+const markup = @import("markup.zig");
+const node_store = @import("node_store.zig");
+const node_position = @import("node_position.zig");
+const insertion = @import("insertion.zig");
+const changed_styles = @import("changed_styles.zig");
+const attributes = @import("attributes.zig");
+const text_content = @import("text_content.zig");
+const query = @import("query.zig");
+const mutation_notify = @import("mutation_notify.zig");
+const focus_mod = @import("focus.zig");
+
+pub const NodeId = node_mod.NodeId;
+pub const none = node_mod.none;
+pub const Limits = node_mod.Limits;
+pub const DomError = node_mod.DomError;
+pub const NodeKind = node_mod.NodeKind;
+pub const ExtendedNodeKind = node_mod.ExtendedNodeKind;
+pub const GetRootNodeOptions = node_mod.GetRootNodeOptions;
+pub const InsertPosition = node_mod.InsertPosition;
+pub const Node = node_mod.Node;
+pub const ClassList = class_list.ClassList;
+pub const DOMTokenList = class_list.DOMTokenList;
+const mapHtmlShadowMode = markup.mapHtmlShadowMode;
+const allocNode = node_store.allocNode;
+const nodeDepth = node_position.nodeDepth;
+
+pub const Dom = struct {
+    allocator: std.mem.Allocator,
+    limits: Limits,
+    nodes: std.ArrayList(Node) = .empty,
+    root: NodeId = none,
+    html_id: NodeId = none,
+    head_id: NodeId = none,
+    body_id: NodeId = none,
+    generation: u64 = 1,
+    active_element: NodeId = none,
+    /// Where Tab continues while nothing has focus (HTML "sequential focus navigation starting
+    /// point"): the last focused element, pressed place, or fragment target.
+    focus_start: NodeId = none,
+    focus_dispatch_depth: u8 = 0,
+    observers: std.ArrayList(*observer.MutationObserver) = .empty,
+    mutation_microtask_pending: bool = false,
+    first_changed_style: NodeId = none,
+    last_changed_style: NodeId = none,
+
+    pub fn initEmpty(allocator: std.mem.Allocator, limits: Limits) DomError!Dom {
+        var self = Dom{
+            .allocator = allocator,
+            .limits = limits,
+        };
+        errdefer self.deinit();
+        self.root = try allocNode(&self, .{ .kind = .document });
+        return self;
+    }
+
+    pub fn loadHtml(allocator: std.mem.Allocator, html: []const u8, limits: Limits) !Dom {
+        var parsed = try html_mod.parse(allocator, html, limits.htmlLimits());
+        defer parsed.deinit();
+
+        var self = Dom{
+            .allocator = allocator,
+            .limits = limits,
+        };
+        errdefer self.deinit();
+
+        if (parsed.nodes.items.len > limits.max_nodes) return error.NodeLimitExceeded;
+        try self.nodes.ensureTotalCapacity(allocator, parsed.nodes.items.len);
+
+        for (parsed.nodes.items) |src| {
+            var n = Node{
+                .kind = switch (src.kind) {
+                    .document, .document_fragment, .shadow_root => .document,
+                    .doctype => .doctype,
+                    .element => .element,
+                    .text => .text,
+                    .comment => .comment,
+                },
+                .is_document_fragment = src.kind == .document_fragment,
+                .is_shadow_root = src.kind == .shadow_root,
+                .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
+                .shadow_host = src.shadow_host,
+                .shadow_root = src.shadow_root,
+                .shadow_delegates_focus = src.shadow_delegates_focus,
+                .shadow_clonable = src.shadow_clonable,
+                .shadow_serializable = src.shadow_serializable,
+                .parent = src.parent,
+                .first_child = src.first_child,
+                .last_child = src.last_child,
+                .prev_sibling = src.prev_sibling,
+                .next_sibling = src.next_sibling,
+            };
+            errdefer n.deinit(allocator);
+
+            if (src.tag.len > 0) {
+                n.tag = try allocator.dupe(u8, src.tag);
+            }
+            if (src.text.len > 0) {
+                n.text = try allocator.dupe(u8, src.text);
+            }
+            if (src.attrs.len > limits.max_attrs_per_node) return error.AttrLimitExceeded;
+            for (src.attrs) |sa| {
+                const name = try allocator.dupe(u8, sa.name);
+                errdefer allocator.free(name);
+                const val = try allocator.dupe(u8, sa.value);
+                errdefer allocator.free(val);
+                try n.attrs.append(allocator, .{ .name = name, .value = val });
+            }
+            try self.nodes.append(allocator, n);
+        }
+
+        self.root = parsed.root;
+        self.html_id = parsed.html_id;
+        self.head_id = parsed.head_id;
+        self.body_id = parsed.body_id;
+        return self;
+    }
+
+    pub fn deinit(self: *Dom) void {
+        for (self.observers.items) |obs| {
+            obs.doc = null;
+        }
+        self.observers.deinit(self.allocator);
+        for (self.nodes.items) |*n| {
+            n.deinit(self.allocator);
+        }
+        self.nodes.deinit(self.allocator);
+    }
+
+    pub fn markDirty(self: *Dom) void {
+        self.generation +%= 1;
+    }
+
+    pub fn get(self: *const Dom, id: NodeId) ?*const Node {
+        if (id == none or id >= self.nodes.items.len) return null;
+        return &self.nodes.items[id];
+    }
+
+    pub fn getMut(self: *Dom, id: NodeId) ?*Node {
+        if (id == none or id >= self.nodes.items.len) return null;
+        return &self.nodes.items[id];
+    }
+
+    pub fn isDocumentFragment(self: *const Dom, id: NodeId) bool {
+        const n = self.get(id) orelse return false;
+        return n.isDocumentFragment();
+    }
+
+    pub fn classList(self: *Dom, id: NodeId) ClassList {
+        return .{ .dom = self, .node_id = id };
+    }
+
+    pub fn dataset(self: *Dom, id: NodeId) dataset_mod.Dataset {
+        return .{ .doc = self, .node_id = id };
+    }
+
+    pub fn createRange(self: *Dom) range_mod.Range {
+        return range_mod.Range.init(self);
+    }
+
+    pub fn createTreeWalker(
+        self: *const Dom,
+        root_id: NodeId,
+        what_to_show: u32,
+        filter: ?traversal.NodeFilterFn,
+        filter_ctx: ?*anyopaque,
+    ) traversal.TreeWalker {
+        return traversal.TreeWalker.init(self, root_id, what_to_show, filter, filter_ctx);
+    }
+
+    pub fn createNodeIterator(
+        self: *const Dom,
+        root_id: NodeId,
+        what_to_show: u32,
+        filter: ?traversal.NodeFilterFn,
+        filter_ctx: ?*anyopaque,
+    ) traversal.NodeIterator {
+        return traversal.NodeIterator.init(self, root_id, what_to_show, filter, filter_ctx);
+    }
+
+    pub fn attachShadow(self: *Dom, host_id: NodeId, mode: shadow.ShadowMode) DomError!NodeId {
+        const host = self.get(host_id) orelse return error.InvalidNode;
+        if (host.kind != .element) return error.NotSupportedError;
+        if (host.shadow_root != none) return error.NotSupportedError;
+        if (!shadow.isValidShadowHostTag(host.tag)) return error.NotSupportedError;
+        if (nodeDepth(self, host_id) >= self.limits.max_depth) return error.NestingLimitExceeded;
+
+        const sr_id = try allocNode(self, .{
+            .kind = .document,
+            .is_shadow_root = true,
+            .shadow_mode = mode,
+            .shadow_host = host_id,
+        });
+        self.getMut(host_id).?.shadow_root = sr_id;
+        self.markDirty();
+        return sr_id;
+    }
+
+    pub fn shadowRoot(self: *const Dom, host_id: NodeId) ?NodeId {
+        const host = self.get(host_id) orelse return null;
+        if (host.shadow_root == none) return null;
+        const sr = self.get(host.shadow_root) orelse return null;
+        if (!sr.isShadowRoot() or sr.shadow_mode != .open) return null;
+        return host.shadow_root;
+    }
+
+    pub fn internalShadowRoot(self: *const Dom, host_id: NodeId) ?NodeId {
+        const host = self.get(host_id) orelse return null;
+        if (host.shadow_root == none) return null;
+        const sr = self.get(host.shadow_root) orelse return null;
+        if (!sr.isShadowRoot()) return null;
+        return host.shadow_root;
+    }
+
+    pub fn shadowHost(self: *const Dom, sr_id: NodeId) ?NodeId {
+        const sr = self.get(sr_id) orelse return null;
+        if (!sr.isShadowRoot() or sr.shadow_host == none) return null;
+        return sr.shadow_host;
+    }
+
+    pub fn shadowMode(self: *const Dom, sr_id: NodeId) ?shadow.ShadowMode {
+        const sr = self.get(sr_id) orelse return null;
+        if (!sr.isShadowRoot()) return null;
+        return sr.shadow_mode;
+    }
+
+    pub fn shadowDelegatesFocus(self: *const Dom, sr_id: NodeId) bool {
+        const sr = self.get(sr_id) orelse return false;
+        if (!sr.isShadowRoot()) return false;
+        return sr.shadow_delegates_focus;
+    }
+
+    pub fn shadowClonable(self: *const Dom, sr_id: NodeId) bool {
+        const sr = self.get(sr_id) orelse return false;
+        if (!sr.isShadowRoot()) return false;
+        return sr.shadow_clonable;
+    }
+
+    pub fn shadowSerializable(self: *const Dom, sr_id: NodeId) bool {
+        const sr = self.get(sr_id) orelse return false;
+        if (!sr.isShadowRoot()) return false;
+        return sr.shadow_serializable;
+    }
+
+    pub fn isShadowRoot(self: *const Dom, id: NodeId) bool {
+        const n = self.get(id) orelse return false;
+        return n.isShadowRoot();
+    }
+
+    pub fn assignedSlot(self: *const Dom, node_id: NodeId) ?NodeId {
+        return shadow.assignedSlot(self, node_id, true);
+    }
+
+    pub fn assignedNodes(
+        self: *const Dom,
+        allocator: std.mem.Allocator,
+        slot_id: NodeId,
+        opts: shadow.AssignedNodesOptions,
+    ) ![]NodeId {
+        return shadow.assignedNodes(allocator, self, slot_id, opts);
+    }
+
+    pub fn assignedElements(
+        self: *const Dom,
+        allocator: std.mem.Allocator,
+        slot_id: NodeId,
+        opts: shadow.AssignedNodesOptions,
+    ) ![]NodeId {
+        return shadow.assignedElements(allocator, self, slot_id, opts);
+    }
+
+    pub const createElement = node_store.createElement;
+    pub const createTextNode = node_store.createTextNode;
+    pub const createComment = node_store.createComment;
+    pub const createDocumentFragment = node_store.createDocumentFragment;
+    pub const cloneNode = node_store.cloneNode;
+
+    pub const isConnected = node_position.isConnected;
+    pub const isAncestor = node_position.isAncestor;
+    pub const rootOfTree = node_position.rootOfTree;
+    pub const getRootNode = node_position.getRootNode;
+
+    pub const appendChild = insertion.appendChild;
+    pub const insertBefore = insertion.insertBefore;
+    pub const replaceChild = insertion.replaceChild;
+    pub const removeChild = insertion.removeChild;
+    pub const insertAdjacentElement = insertion.insertAdjacentElement;
+
+    pub const firstChangedStyle = changed_styles.firstChangedStyle;
+    pub const dropChangedStyle = changed_styles.dropChangedStyle;
+
+    pub const getAttribute = attributes.getAttribute;
+    pub const hasAttribute = attributes.hasAttribute;
+    pub const setAttribute = attributes.setAttribute;
+    pub const removeAttribute = attributes.removeAttribute;
+
+    pub const classListContains = class_list.classListContains;
+    pub const classListLength = class_list.classListLength;
+    pub const classListItem = class_list.classListItem;
+    pub const classListAdd = class_list.classListAdd;
+    pub const classListRemove = class_list.classListRemove;
+    pub const classListToggle = class_list.classListToggle;
+    pub const classListToggleForce = class_list.classListToggleForce;
+    pub const classListReplace = class_list.classListReplace;
+
+    pub const getTextContent = text_content.getTextContent;
+    pub const getChildText = text_content.getChildText;
+    pub const setTextContent = text_content.setTextContent;
+
+    pub const insertAdjacentHTML = markup.insertAdjacentHTML;
+    pub const getInnerHTML = markup.getInnerHTML;
+    pub const setInnerHTML = markup.setInnerHTML;
+
+    pub const getElementById = query.getElementById;
+    pub const getElementByIdIn = query.getElementByIdIn;
+    pub const getElementsByTagName = query.getElementsByTagName;
+    pub const getElementsByClassName = query.getElementsByClassName;
+    pub const matches = query.matches;
+    pub const closest = query.closest;
+    pub const querySelector = query.querySelector;
+    pub const querySelectorAll = query.querySelectorAll;
+    pub const querySelectorIn = query.querySelectorIn;
+    pub const querySelectorAllIn = query.querySelectorAllIn;
+
+    pub const attachObserver = mutation_notify.attachObserver;
+    pub const detachObserver = mutation_notify.detachObserver;
+    pub const hasPendingMutationRecords = mutation_notify.hasPendingMutationRecords;
+    pub const deliverMutationRecords = mutation_notify.deliverMutationRecords;
+
+    pub const tabIndex = focus_mod.tabIndex;
+    pub const isElementDisabled = focus_mod.isElementDisabled;
+    pub const isFocusable = focus_mod.isFocusable;
+    pub const isTabbable = focus_mod.isTabbable;
+    pub const activeElement = focus_mod.activeElement;
+    pub const focus = focus_mod.focus;
+    pub const blur = focus_mod.blur;
+    pub const commitTextEdit = focus_mod.commitTextEdit;
+    pub const Visibility = focus_mod.Visibility;
+    pub const focusWithEvents = focus_mod.focusWithEvents;
+    pub const focusVisibleWithEvents = focus_mod.focusVisibleWithEvents;
+    pub const blurWithEvents = focus_mod.blurWithEvents;
+    pub const focusableOrder = focus_mod.focusableOrder;
+    pub const TabbableAround = focus_mod.TabbableAround;
+    pub const tabbableAround = focus_mod.tabbableAround;
+    pub const focusNext = focus_mod.focusNext;
+    pub const focusPrev = focus_mod.focusPrev;
+};

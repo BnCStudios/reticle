@@ -1,0 +1,199 @@
+const storage_mod = @import("storage");
+const dom_runtime_mod = @import("dom_runtime");
+const bridge_mod = @import("../bridge.zig");
+const computed_style = @import("../computed_style.zig");
+const engine_mod = @import("../engine.zig");
+const security_mod = @import("../security.zig");
+const csp_mod = @import("csp.zig");
+const state_mod = @import("state.zig");
+
+const NodeId = dom_runtime_mod.NodeId;
+const BrowserEngine = engine_mod.BrowserEngine;
+const EngineState = state_mod.EngineState;
+const addMetaPolicies = csp_mod.addMetaPolicies;
+const headStart = csp_mod.headStart;
+const newMetaPolicy = csp_mod.newMetaPolicy;
+
+fn hostStyleDecisions(ctx: ?*anyopaque) anyerror!?*const computed_style.StyleDecisions {
+    var eng = engineFromCtx(ctx);
+    return eng.styleDecisions();
+}
+
+/// Script may have put a `<style>` or a `<meta>` policy into the document. As in Chrome, the policies
+/// that one call inserts do not apply to the styles that it inserts.
+fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    var eng = engineFromCtx(ctx);
+    try eng.decideStyles();
+    if (st.csp_generation == st.dom.generation) return;
+    if (newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
+        st.csp_generation = st.dom.generation;
+        return;
+    }
+    if (st.csp) |*list| {
+        try addMetaPolicies(list, &st.dom, true);
+    } else {
+        // What is in the document already was allowed without a policy.
+        try eng.decideAllStyles(.now);
+        var list = storage_mod.policy.CspList.init(st.allocator);
+        errdefer list.deinit();
+        try addMetaPolicies(&list, &st.dom, true);
+        if (list.entries.items.len > 0) st.csp = list;
+    }
+    st.csp_generation = st.dom.generation;
+}
+
+pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
+    return .{
+        .ctx = st,
+        .history_push_state = hostHistoryPushState,
+        .history_go = hostHistoryGo,
+        .history_length = hostHistoryLength,
+        .history_state_json = hostHistoryStateJson,
+        .location_assign = hostLocationAssign,
+        .location_reload = hostLocationReload,
+        .submit_form = hostSubmitForm,
+        .focus_first = hostFocusFirst,
+        .blur_element = hostBlurElement,
+        .document_changed = hostDocumentChanged,
+        .style_decisions = hostStyleDecisions,
+    };
+}
+
+fn engineFromCtx(ctx: ?*anyopaque) BrowserEngine {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    return .{ .state = st };
+}
+
+pub fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    const alloc = st.allocator;
+
+    const resolved_url: []u8 = if (url_opt) |raw_u| blk: {
+        const res = try security_mod.resolveUrlAlloc(alloc, st.current_url, raw_u);
+        errdefer alloc.free(res);
+        // Same-origin enforcement per HTML History spec.
+        var target_origin = storage_mod.Origin.fromUrl(alloc, res) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return error.SecurityError,
+        };
+        defer target_origin.deinit(alloc);
+        if (!st.current_origin.isSameOrigin(&target_origin)) {
+            return error.SecurityError;
+        }
+        break :blk res;
+    } else try alloc.dupe(u8, st.current_url);
+    errdefer alloc.free(resolved_url);
+
+    const state_dup = try alloc.dupe(u8, state_json);
+    errdefer alloc.free(state_dup);
+
+    if (st.history_index == null) {
+        const html_dup = try alloc.dupe(u8, "");
+        errdefer alloc.free(html_dup);
+        const u_snap = try alloc.dupe(u8, resolved_url);
+        errdefer alloc.free(u_snap);
+        try st.history.append(alloc, .{
+            .url = u_snap,
+            .html = html_dup,
+            .doc_id = st.current_doc_id,
+            .state_json = state_dup,
+        });
+        st.history_index = st.history.items.len - 1;
+    } else if (is_replace) {
+        const idx = st.history_index.?;
+        const u_snap = try alloc.dupe(u8, resolved_url);
+        alloc.free(st.history.items[idx].url);
+        st.history.items[idx].url = u_snap;
+        if (st.history.items[idx].state_json) |old_s| alloc.free(old_s);
+        st.history.items[idx].state_json = state_dup;
+        st.history.items[idx].doc_id = st.current_doc_id;
+    } else {
+        const idx = st.history_index.?;
+        try st.history.ensureUnusedCapacity(alloc, 1);
+        const html_dup = try alloc.dupe(u8, st.history.items[idx].html);
+        errdefer alloc.free(html_dup);
+        const csp_dup: ?[]u8 = if (st.history.items[idx].csp_header) |c| try alloc.dupe(u8, c) else null;
+        errdefer if (csp_dup) |c| alloc.free(c);
+        const u_snap = try alloc.dupe(u8, resolved_url);
+        errdefer alloc.free(u_snap);
+        st.history.items[idx].scroll = .{ st.scroll_x, st.scroll_y };
+
+        // Truncate forward entries.
+        var trim_idx = idx + 1;
+        while (trim_idx < st.history.items.len) : (trim_idx += 1) {
+            st.history.items[trim_idx].deinit(alloc);
+        }
+        st.history.items.len = idx + 1;
+
+        if (st.history.items.len >= st.options.limits.max_history) {
+            st.history.items[0].deinit(alloc);
+            _ = st.history.orderedRemove(0);
+        }
+
+        st.history.appendAssumeCapacity(.{
+            .url = u_snap,
+            .html = html_dup,
+            .csp_header = csp_dup,
+            .doc_id = st.current_doc_id,
+            .state_json = state_dup,
+        });
+        st.history_index = st.history.items.len - 1;
+    }
+
+    alloc.free(st.current_url);
+    st.current_url = resolved_url;
+}
+
+fn hostHistoryGo(ctx: ?*anyopaque, delta: i32) anyerror!bool {
+    var eng = engineFromCtx(ctx);
+    // Calls add up: two back() calls in one script go back two entries.
+    const queued: i32 = if (eng.state.pending_nav) |nav| (if (nav == .traverse) nav.traverse else 0) else 0;
+    eng.queueNavigation(if (delta == 0) .reload else .{ .traverse = queued +| delta });
+    return true;
+}
+
+fn hostHistoryLength(ctx: ?*anyopaque) usize {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    return st.history.items.len;
+}
+
+fn hostHistoryStateJson(ctx: ?*anyopaque) ?[]const u8 {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    const idx = st.history_index orelse return null;
+    if (idx >= st.history.items.len) return null;
+    return st.history.items[idx].state_json;
+}
+
+fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    const st = eng.state;
+    const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_url);
+    errdefer st.allocator.free(resolved);
+
+    try eng.checkUrlAllowed(resolved);
+
+    eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace } });
+}
+
+fn hostLocationReload(ctx: ?*anyopaque) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    eng.queueNavigation(.reload);
+}
+
+fn hostSubmitForm(ctx: ?*anyopaque, form_id: NodeId, submitter_id: ?NodeId, bypass: bool) anyerror!bool {
+    var eng = engineFromCtx(ctx);
+    const nav = try eng.prepareFormSubmission(form_id, submitter_id, bypass) orelse return false;
+    eng.queueNavigation(nav);
+    return true;
+}
+
+fn hostFocusFirst(ctx: ?*anyopaque, nodes: []const NodeId) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    try eng.focusFirst(nodes);
+}
+
+fn hostBlurElement(ctx: ?*anyopaque, node: NodeId) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    if (eng.state.dom.activeElement() == node) try eng.moveScriptFocus(null);
+}

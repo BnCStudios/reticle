@@ -1,0 +1,180 @@
+const std = @import("std");
+const html_mod = @import("html");
+const shadow = @import("shadow.zig");
+const focus_mod = @import("focus.zig");
+
+const focus = focus_mod.focus;
+
+pub const NodeId = u32;
+pub const none: NodeId = std.math.maxInt(NodeId);
+
+pub const Limits = struct {
+    max_nodes: usize = 65_536,
+    max_attrs_per_node: usize = 64,
+    max_html_bytes: usize = 1024 * 1024,
+    max_depth: usize = 256,
+    max_selector_results: usize = 4_096,
+    max_not_depth: u8 = 4,
+    max_mutation_observers: usize = 64,
+    max_mutation_records_per_observer: usize = 1_024,
+    max_focus_dispatch_depth: u8 = 8,
+
+    pub fn htmlLimits(self: Limits) html_mod.Limits {
+        return .{
+            .max_nodes = self.max_nodes,
+            .max_depth = self.max_depth,
+            .tokenizer = .{
+                .max_input_bytes = self.max_html_bytes,
+                .max_attrs_per_tag = self.max_attrs_per_node,
+            },
+        };
+    }
+};
+
+pub const DomError = error{
+    NodeLimitExceeded,
+    AttrLimitExceeded,
+    InvalidNode,
+    HierarchyRequestError,
+    NotFoundError,
+    InvalidSelector,
+    InvalidCharacterError,
+    SyntaxError,
+    NestingLimitExceeded,
+    NotSupportedError,
+    OutOfMemory,
+};
+
+pub const NodeKind = enum {
+    document,
+    doctype,
+    element,
+    text,
+    comment,
+};
+
+pub const ExtendedNodeKind = enum {
+    document,
+    doctype,
+    element,
+    text,
+    comment,
+    document_fragment,
+    shadow_root,
+};
+
+pub const GetRootNodeOptions = struct {
+    composed: bool = false,
+};
+
+pub const InsertPosition = enum {
+    beforebegin,
+    afterbegin,
+    beforeend,
+    afterend,
+
+    pub fn parse(raw: []const u8) ?InsertPosition {
+        if (std.ascii.eqlIgnoreCase(raw, "beforebegin")) return .beforebegin;
+        if (std.ascii.eqlIgnoreCase(raw, "afterbegin")) return .afterbegin;
+        if (std.ascii.eqlIgnoreCase(raw, "beforeend")) return .beforeend;
+        if (std.ascii.eqlIgnoreCase(raw, "afterend")) return .afterend;
+        return null;
+    }
+};
+
+pub const Attr = struct {
+    name: []u8,
+    value: []u8,
+};
+
+pub const FormState = struct {
+    value: ?[]u8 = null,
+    checked: ?bool = null,
+    selected_index: ?usize = null,
+    disabled: ?bool = null,
+    /// Value before the first user edit since the last `change` event; null when unedited.
+    value_before_edit: ?[]u8 = null,
+    /// Counts changes of the value, so that a value that came back is not taken for an untouched
+    /// one. A new default value is not counted.
+    value_revision: u64 = 0,
+    /// Whether the user made the last change. Length limits apply only then.
+    user_edited: bool = false,
+
+    pub fn deinit(self: *FormState, allocator: std.mem.Allocator) void {
+        if (self.value) |v| allocator.free(v);
+        self.value = null;
+        if (self.value_before_edit) |v| allocator.free(v);
+        self.value_before_edit = null;
+    }
+};
+
+pub const Node = struct {
+    kind: NodeKind,
+    parent: NodeId = none,
+    first_child: NodeId = none,
+    last_child: NodeId = none,
+    prev_sibling: NodeId = none,
+    next_sibling: NodeId = none,
+    tag: []u8 = &.{},
+    namespace: []u8 = &.{},
+    attrs: std.ArrayList(Attr) = .empty,
+    text: []u8 = &.{},
+    form_state: FormState = .{},
+    hover: bool = false,
+    focus: bool = false,
+    is_document_fragment: bool = false,
+    is_shadow_root: bool = false,
+    shadow_mode: shadow.ShadowMode = .open,
+    shadow_host: NodeId = none,
+    shadow_root: NodeId = none,
+    shadow_delegates_focus: bool = false,
+    shadow_clonable: bool = false,
+    shadow_serializable: bool = false,
+    /// Set while the element is in the list that `Dom.firstChangedStyle` starts.
+    style_changed: bool = false,
+    next_changed_style: NodeId = none,
+
+    pub fn isDocumentFragment(self: *const Node) bool {
+        return self.kind == .document and self.is_document_fragment;
+    }
+
+    pub fn isShadowRoot(self: *const Node) bool {
+        return self.kind == .document and self.is_shadow_root;
+    }
+
+    pub fn extendedKind(self: *const Node) ExtendedNodeKind {
+        if (self.isShadowRoot()) return .shadow_root;
+        if (self.isDocumentFragment()) return .document_fragment;
+        return switch (self.kind) {
+            .document => .document,
+            .doctype => .doctype,
+            .element => .element,
+            .text => .text,
+            .comment => .comment,
+        };
+    }
+
+    /// W3C DOM Node.nodeType numeric constant.
+    pub fn nodeType(self: *const Node) u16 {
+        if (self.isDocumentFragment() or self.isShadowRoot()) return 11;
+        return switch (self.kind) {
+            .element => 1,
+            .text => 3,
+            .comment => 8,
+            .document => 9,
+            .doctype => 10,
+        };
+    }
+
+    pub fn deinit(self: *Node, allocator: std.mem.Allocator) void {
+        if (self.tag.len > 0) allocator.free(self.tag);
+        if (self.namespace.len > 0) allocator.free(self.namespace);
+        if (self.text.len > 0) allocator.free(self.text);
+        for (self.attrs.items) |a| {
+            allocator.free(a.name);
+            allocator.free(a.value);
+        }
+        self.attrs.deinit(allocator);
+        self.form_state.deinit(allocator);
+    }
+};

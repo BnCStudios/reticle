@@ -1,0 +1,296 @@
+const std = @import("std");
+const html_mod = @import("html");
+const shadow = @import("shadow.zig");
+const dom = @import("dom.zig");
+const node_mod = @import("node.zig");
+const node_store = @import("node_store.zig");
+const node_position = @import("node_position.zig");
+const changed_styles = @import("changed_styles.zig");
+const text_content = @import("text_content.zig");
+const mutation_notify = @import("mutation_notify.zig");
+const focus_mod = @import("focus.zig");
+
+const Dom = dom.Dom;
+const NodeId = node_mod.NodeId;
+const none = node_mod.none;
+const InsertPosition = node_mod.InsertPosition;
+const Node = node_mod.Node;
+const allocNode = node_store.allocNode;
+const rollbackNodes = node_store.rollbackNodes;
+const validateInsertChildDepth = node_position.validateInsertChildDepth;
+const noteStyleChange = changed_styles.noteStyleChange;
+const noteInsertedStyles = changed_styles.noteInsertedStyles;
+const collectDirectChildren = text_content.collectDirectChildren;
+const removeAllChildren = text_content.removeAllChildren;
+const notifyChildList = mutation_notify.notifyChildList;
+const revalidateFocus = focus_mod.revalidateFocus;
+
+fn appendEscapedText(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {
+    for (s) |c| {
+        switch (c) {
+            '&' => try out.appendSlice(allocator, "&amp;"),
+            '<' => try out.appendSlice(allocator, "&lt;"),
+            '>' => try out.appendSlice(allocator, "&gt;"),
+            else => try out.append(allocator, c),
+        }
+    }
+}
+
+fn appendEscapedAttr(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {
+    for (s) |c| {
+        switch (c) {
+            '&' => try out.appendSlice(allocator, "&amp;"),
+            '"' => try out.appendSlice(allocator, "&quot;"),
+            '<' => try out.appendSlice(allocator, "&lt;"),
+            '>' => try out.appendSlice(allocator, "&gt;"),
+            else => try out.append(allocator, c),
+        }
+    }
+}
+
+pub fn mapHtmlShadowMode(mode: ?html_mod.tree.ShadowRootMode) shadow.ShadowMode {
+    return switch (mode orelse .open) {
+        .open => .open,
+        .closed => .closed,
+    };
+}
+
+pub fn insertAdjacentHTML(
+    self: *Dom,
+    target_id: NodeId,
+    position: InsertPosition,
+    html_fragment: []const u8,
+) !void {
+    const target = self.get(target_id) orelse return error.InvalidNode;
+    if (target.kind != .element) return error.InvalidNode;
+
+    const dest_parent: NodeId = switch (position) {
+        .beforebegin, .afterend => blk: {
+            const pid = target.parent;
+            if (pid == none) return error.HierarchyRequestError;
+            const p = self.get(pid) orelse return error.HierarchyRequestError;
+            if (p.kind == .document and !p.is_document_fragment) return error.HierarchyRequestError;
+            break :blk pid;
+        },
+        .afterbegin, .beforeend => target_id,
+    };
+    const ref_child: NodeId = switch (position) {
+        .beforebegin => target_id,
+        .afterbegin => target.first_child,
+        .beforeend => none,
+        .afterend => target.next_sibling,
+    };
+
+    var parsed = try html_mod.parse(self.allocator, html_fragment, self.limits.htmlLimits());
+    defer parsed.deinit();
+
+    const src_container = if (parsed.body_id != html_mod.tree.none) parsed.body_id else parsed.root;
+    var imported = try importChildren(self, &parsed, src_container, dest_parent);
+    defer imported.deinit(self.allocator);
+    if (imported.items.len == 0) return;
+
+    // Splice imported nodes atomically before ref_child in dest_parent.
+    const prev_sib: NodeId = if (ref_child != none)
+        self.get(ref_child).?.prev_sibling
+    else
+        self.get(dest_parent).?.last_child;
+
+    const first_imp = imported.items[0];
+    const last_imp = imported.items[imported.items.len - 1];
+
+    for (imported.items, 0..) |nid, idx| {
+        const mn = self.getMut(nid).?;
+        mn.parent = dest_parent;
+        mn.prev_sibling = if (idx == 0) prev_sib else imported.items[idx - 1];
+        mn.next_sibling = if (idx + 1 < imported.items.len) imported.items[idx + 1] else ref_child;
+    }
+
+    if (prev_sib != none) {
+        self.getMut(prev_sib).?.next_sibling = first_imp;
+    } else {
+        self.getMut(dest_parent).?.first_child = first_imp;
+    }
+    if (ref_child != none) {
+        self.getMut(ref_child).?.prev_sibling = last_imp;
+    } else {
+        self.getMut(dest_parent).?.last_child = last_imp;
+    }
+
+    revalidateFocus(self);
+    self.markDirty();
+    noteStyleChange(self, dest_parent);
+    for (imported.items) |nid| noteInsertedStyles(self, nid);
+    try notifyChildList(self, dest_parent, imported.items, &.{}, prev_sib, ref_child);
+}
+
+pub fn getInnerHTML(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    const n = self.get(id) orelse return error.InvalidNode;
+    var child = n.first_child;
+    while (child != none) {
+        try serializeNode(self, child, allocator, &out, 0);
+        child = self.nodes.items[child].next_sibling;
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+fn serializeNode(
+    self: *const Dom,
+    id: NodeId,
+    allocator: std.mem.Allocator,
+    out: *std.ArrayList(u8),
+    depth: usize,
+) !void {
+    if (depth > self.limits.max_depth) return;
+    const n = self.get(id) orelse return;
+    switch (n.kind) {
+        .text => try appendEscapedText(allocator, out, n.text),
+        .comment => {
+            try out.appendSlice(allocator, "<!--");
+            try out.appendSlice(allocator, n.text);
+            try out.appendSlice(allocator, "-->");
+        },
+        .element => {
+            try out.append(allocator, '<');
+            try out.appendSlice(allocator, n.tag);
+            for (n.attrs.items) |a| {
+                try out.append(allocator, ' ');
+                try out.appendSlice(allocator, a.name);
+                try out.appendSlice(allocator, "=\"");
+                try appendEscapedAttr(allocator, out, a.value);
+                try out.append(allocator, '"');
+            }
+            try out.append(allocator, '>');
+            if (!html_mod.tree.isVoidElement(n.tag)) {
+                var child = n.first_child;
+                while (child != none) {
+                    try serializeNode(self, child, allocator, out, depth + 1);
+                    child = self.nodes.items[child].next_sibling;
+                }
+                try out.appendSlice(allocator, "</");
+                try out.appendSlice(allocator, n.tag);
+                try out.append(allocator, '>');
+            }
+        },
+        else => {},
+    }
+}
+
+pub fn setInnerHTML(self: *Dom, id: NodeId, html_fragment: []const u8) !void {
+    const n = self.get(id) orelse return error.InvalidNode;
+    if (n.kind != .element and n.kind != .document) return error.HierarchyRequestError;
+
+    var parsed = try html_mod.parse(self.allocator, html_fragment, self.limits.htmlLimits());
+    defer parsed.deinit();
+
+    const src_container = if (parsed.body_id != html_mod.tree.none) parsed.body_id else parsed.root;
+
+    var removed_list: std.ArrayList(NodeId) = .empty;
+    defer removed_list.deinit(self.allocator);
+    if (self.observers.items.len > 0) {
+        try collectDirectChildren(self, id, &removed_list);
+    }
+    var added_list = try importChildren(self, &parsed, src_container, id);
+    defer added_list.deinit(self.allocator);
+
+    removeAllChildren(self, id);
+    for (added_list.items, 0..) |added, i| {
+        const node = self.getMut(added).?;
+        node.parent = id;
+        node.prev_sibling = if (i == 0) none else added_list.items[i - 1];
+        node.next_sibling = if (i + 1 < added_list.items.len) added_list.items[i + 1] else none;
+    }
+    if (added_list.items.len > 0) {
+        const parent = self.getMut(id).?;
+        parent.first_child = added_list.items[0];
+        parent.last_child = added_list.items[added_list.items.len - 1];
+    }
+    revalidateFocus(self);
+    self.markDirty();
+    noteStyleChange(self, id);
+    for (added_list.items) |added| noteInsertedStyles(self, added);
+    // One record for the whole replacement.
+    if (removed_list.items.len > 0 or added_list.items.len > 0) {
+        try notifyChildList(self, id, added_list.items, removed_list.items, none, none);
+    }
+}
+
+/// Copies the children of `src_parent` into nodes without a parent that fit under `dest_parent`.
+/// The document keeps none of them if that fails.
+fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html_mod.tree.NodeId, dest_parent: NodeId) !std.ArrayList(NodeId) {
+    const saved_len = self.nodes.items.len;
+    errdefer rollbackNodes(self, saved_len);
+    var imported: std.ArrayList(NodeId) = .empty;
+    errdefer imported.deinit(self.allocator);
+    var child = parsed.get(src_parent).first_child;
+    while (child != html_mod.tree.none) : (child = parsed.get(child).next_sibling) {
+        const id = try importSubtreeDetached(self, parsed, child, 0);
+        try validateInsertChildDepth(self, dest_parent, id);
+        try imported.append(self.allocator, id);
+    }
+    return imported;
+}
+
+fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: html_mod.tree.NodeId, depth: usize) !NodeId {
+    if (depth > self.limits.max_depth) return error.HierarchyRequestError;
+    const src = parsed.get(src_id);
+
+    var n = Node{
+        .kind = switch (src.kind) {
+            .document, .document_fragment, .shadow_root => .document,
+            .doctype => .doctype,
+            .element => .element,
+            .text => .text,
+            .comment => .comment,
+        },
+        .is_document_fragment = src.kind == .document_fragment,
+        .is_shadow_root = src.kind == .shadow_root,
+        .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
+        .shadow_delegates_focus = src.shadow_delegates_focus,
+        .shadow_clonable = src.shadow_clonable,
+        .shadow_serializable = src.shadow_serializable,
+    };
+    var transferred = false;
+    errdefer if (!transferred) n.deinit(self.allocator);
+
+    if (src.tag.len > 0) n.tag = try self.allocator.dupe(u8, src.tag);
+    if (src.text.len > 0) n.text = try self.allocator.dupe(u8, src.text);
+    if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
+    for (src.attrs) |sa| {
+        const an = try self.allocator.dupe(u8, sa.name);
+        errdefer self.allocator.free(an);
+        const av = try self.allocator.dupe(u8, sa.value);
+        errdefer self.allocator.free(av);
+        try n.attrs.append(self.allocator, .{ .name = an, .value = av });
+    }
+
+    const new_id = try allocNode(self, n);
+    transferred = true;
+
+    if (src.kind == .element and src.shadow_root != html_mod.tree.none) {
+        const sr_new = try importSubtreeDetached(self, parsed, src.shadow_root, depth + 1);
+        self.getMut(new_id).?.shadow_root = sr_new;
+        self.getMut(sr_new).?.shadow_host = new_id;
+    }
+
+    var child = src.first_child;
+    while (child != html_mod.tree.none) {
+        const c_new = try importSubtreeDetached(self, parsed, child, depth + 1);
+        const p_mut = self.getMut(new_id).?;
+        const last = p_mut.last_child;
+        if (last != none) {
+            self.getMut(last).?.next_sibling = c_new;
+        } else {
+            p_mut.first_child = c_new;
+        }
+        p_mut.last_child = c_new;
+        const c_mut = self.getMut(c_new).?;
+        c_mut.parent = new_id;
+        c_mut.prev_sibling = last;
+        c_mut.next_sibling = none;
+
+        child = parsed.get(child).next_sibling;
+    }
+    return new_id;
+}

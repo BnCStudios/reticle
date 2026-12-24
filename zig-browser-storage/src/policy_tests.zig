@@ -1,0 +1,314 @@
+const std = @import("std");
+const s = @import("storage");
+
+test "CORS preflight and actual response validation including wildcard+credentials rejection" {
+    const allocator = std.testing.allocator;
+
+    var req_origin = try s.Origin.fromUrl(allocator, "https://app.example.com");
+    defer req_origin.deinit(allocator);
+    var target_origin = try s.Origin.fromUrl(allocator, "https://api.other.test");
+    defer target_origin.deinit(allocator);
+
+    // Simple GET without custom headers does not need preflight.
+    const simple_req = s.CorsRequest{
+        .request_origin = &req_origin,
+        .target_origin = &target_origin,
+        .method = "GET",
+        .credentials = false,
+    };
+    try std.testing.expect(!s.policy.needsPreflight(simple_req));
+
+    // PUT with X-Token needs preflight.
+    const custom_headers = [_]s.policy.HeaderPair{
+        .{ .name = "X-Token", .value = "abc" },
+    };
+    const cred_req = s.CorsRequest{
+        .request_origin = &req_origin,
+        .target_origin = &target_origin,
+        .method = "PUT",
+        .credentials = true,
+        .headers = &custom_headers,
+    };
+    try std.testing.expect(s.policy.needsPreflight(cred_req));
+
+    // Fail-closed: wildcard '*' with credentials MUST be rejected.
+    const d_wild_cred = try s.policy.validatePreflightResponse(allocator, cred_req, .{
+        .allow_origin = "*",
+        .allow_credentials = "true",
+        .allow_methods = "PUT",
+        .allow_headers = "X-Token",
+    });
+    try std.testing.expect(!d_wild_cred.allowed);
+    try std.testing.expectEqual(s.policy.CorsRejectReason.wildcard_with_credentials, d_wild_cred.reason);
+
+    const d_actual_wild = try s.policy.validateActualResponse(allocator, cred_req, .{
+        .allow_origin = "*",
+        .allow_credentials = "true",
+    });
+    try std.testing.expect(!d_actual_wild.allowed);
+    try std.testing.expectEqual(s.policy.CorsRejectReason.wildcard_with_credentials, d_actual_wild.reason);
+
+    // Exact origin + credentials + methods + headers succeeds with clamped max-age.
+    const d_ok = try s.policy.validatePreflightResponse(allocator, cred_req, .{
+        .allow_origin = "https://app.example.com",
+        .allow_credentials = "true",
+        .allow_methods = "GET, PUT, DELETE",
+        .allow_headers = "content-type, x-token",
+        .max_age = "999999",
+    });
+    try std.testing.expect(d_ok.allowed);
+    try std.testing.expectEqual(s.policy.max_preflight_cache_seconds, d_ok.max_age_seconds);
+
+    // Missing allowed header fails closed.
+    const d_bad_hdr = try s.policy.validatePreflightResponse(allocator, cred_req, .{
+        .allow_origin = "https://app.example.com",
+        .allow_credentials = "true",
+        .allow_methods = "PUT",
+        .allow_headers = "Content-Type",
+    });
+    try std.testing.expect(!d_bad_hdr.allowed);
+    try std.testing.expectEqual(s.policy.CorsRejectReason.header_not_allowed, d_bad_hdr.reason);
+}
+
+test "CSP parsing, 'none'/'self'/nonce enforcement, fallback, and violation reports" {
+    const allocator = std.testing.allocator;
+
+    var doc_origin = try s.Origin.fromUrl(allocator, "https://app.example.com/index.html");
+    defer doc_origin.deinit(allocator);
+
+    var csp = try s.CspPolicy.parse(
+        allocator,
+        "default-src 'self'; script-src 'nonce-xyz123' https://cdn.example.com; img-src 'self' data: *.images.test; style-src 'unsafe-inline' 'self'; frame-ancestors 'none'",
+    );
+    defer csp.deinit();
+
+    // script-src: nonce allowed, inline without nonce blocked, external CDN allowed, evil blocked.
+    try std.testing.expect(csp.allows(.script_src, &doc_origin, null, "xyz123"));
+    try std.testing.expect(!csp.allows(.script_src, &doc_origin, null, "wrong"));
+    try std.testing.expect(!csp.allows(.script_src, &doc_origin, null, null));
+    try std.testing.expect(csp.allows(.script_src, &doc_origin, "https://cdn.example.com/app.js", null));
+    try std.testing.expect(!try csp.enforce(.script_src, &doc_origin, "https://evil.test/xss.js", null));
+
+    // style-src: unsafe-inline allowed when no nonce is present.
+    try std.testing.expect(csp.allows(.style_src, &doc_origin, null, null));
+
+    // img-src: data:, self, wildcard subdomain allowed; apex domain rejected.
+    try std.testing.expect(csp.allows(.img_src, &doc_origin, "data:image/png;base64,AA==", null));
+    try std.testing.expect(csp.allows(.img_src, &doc_origin, "https://s1.images.test/a.png", null));
+    try std.testing.expect(!csp.allows(.img_src, &doc_origin, "https://images.test/a.png", null));
+
+    // connect-src falls back to default-src 'self'.
+    try std.testing.expect(csp.allows(.connect_src, &doc_origin, "https://app.example.com/api", null));
+    try std.testing.expect(!try csp.enforce(.connect_src, &doc_origin, "https://other.test/api", null));
+
+    // frame-ancestors 'none' blocks even same-origin.
+    try std.testing.expect(!try csp.enforce(.frame_ancestors, &doc_origin, "https://app.example.com/", null));
+
+    try std.testing.expectEqual(@as(usize, 3), csp.violations.items.len);
+    try std.testing.expectEqual(s.CspDirective.script_src, csp.violations.items[0].directive);
+    try std.testing.expectEqualStrings("https://evil.test/xss.js", csp.violations.items[0].blocked_uri);
+}
+
+test "CSP lists: all policies have to allow a request, and each that does not reports it" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var list = s.policy.CspList.init(allocator);
+    defer list.deinit();
+
+    try list.addHeader("img-src 'self' https://cdn.test, script-src 'none', , unknown-directive x");
+    try std.testing.expectEqual(@as(usize, 2), list.entries.items.len);
+    try list.addMeta("frame-ancestors 'none'; img-src https://cdn.test , script-src 'none'", 10, false);
+    try std.testing.expectEqual(@as(usize, 3), list.entries.items.len);
+
+    // The policy of a <meta> covers what follows it.
+    const own = "https://app.example.com/a.png";
+    for ([_]u32{ 0, 10 }) |before| {
+        list.position = before;
+        try std.testing.expect(list.allows(.img_src, &origin, own, null));
+    }
+    list.position = 11;
+    try std.testing.expect(!try list.enforce(.img_src, &origin, own, null, null));
+    try std.testing.expect(try list.enforce(.img_src, &origin, "https://cdn.test/a.png", null, null));
+    try std.testing.expectEqual(@as(usize, 1), list.violations.items.len);
+    try std.testing.expect(!try list.enforce(.img_src, &origin, "https://evil.test/a.png", null, null));
+    try std.testing.expectEqual(@as(usize, 3), list.violations.items.len);
+
+    try std.testing.expect(!list.allows(.script_src, &origin, null, null));
+    // A <meta> cannot restrict framing, but a header can.
+    try std.testing.expect(list.allows(.frame_ancestors, &origin, own, null));
+    try list.addHeader("frame-ancestors 'none'");
+    try std.testing.expect(!list.allows(.frame_ancestors, &origin, own, null));
+
+    const Build = struct {
+        fn run(alloc: std.mem.Allocator) !void {
+            var built = s.policy.CspList.init(alloc);
+            defer built.deinit();
+            try built.addHeader("img-src https://cdn.test:8443/a, script-src 'nonce-abc'");
+            try built.addMeta("frame-ancestors data:; img-src https://cdn.test", 1, true);
+        }
+    };
+    try std.testing.checkAllAllocationFailures(allocator, Build.run, .{});
+}
+
+test "CSP 'self' covers WebSockets of the same host, and a scheme covers its secure version" {
+    const allocator = std.testing.allocator;
+    const cases = [_]struct { []const u8, []const u8, []const u8, bool }{
+        .{ "'self'", "https://app.test/", "wss://app.test/ws", true },
+        .{ "'self'", "https://app.test/", "ws://app.test/ws", false },
+        .{ "'self'", "https://app.test/", "http://app.test/x", false },
+        .{ "'self'", "https://app.test/", "wss://app.test:8443/ws", false },
+        .{ "'self'", "https://app.test/", "wss://sub.app.test/ws", false },
+        .{ "'self'", "http://app.test/", "ws://app.test/ws", true },
+        .{ "'self'", "http://app.test/", "wss://app.test/ws", true },
+        .{ "'self'", "http://app.test:8931/", "ws://app.test:8931/ws", true },
+        .{ "'self'", "http://app.test:8931/", "wss://app.test:8931/ws", true },
+        .{ "'self'", "http://app.test:8931/", "ws://app.test:9/ws", false },
+        .{ "app.test:8931", "http://app.test:8931/", "ws://app.test:8931/ws", false },
+        .{ "http://app.test:8931", "http://app.test:8931/", "ws://app.test:8931/ws", false },
+        .{ "ws://app.test:8931", "http://app.test:8931/", "wss://app.test:8931/ws", true },
+        .{ "ws:", "http://app.test/", "wss://other.test/ws", true },
+        .{ "ws:", "http://app.test/", "http://app.test/x", false },
+        .{ "wss:", "http://app.test/", "ws://app.test/ws", false },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("{s} on {s}: {s}\n", .{ case[0], case[1], case[2] });
+        var origin = try s.Origin.fromUrl(allocator, case[1]);
+        defer origin.deinit(allocator);
+        const text = try std.mem.concat(allocator, u8, &.{ "connect-src ", case[0] });
+        defer allocator.free(text);
+        var csp = try s.CspPolicy.parse(allocator, text);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[3], csp.allows(.connect_src, &origin, case[2], null));
+    }
+}
+
+test "CSP directives fall back to the more general one, except form-action" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    const cases = [_]struct { []const u8, s.CspDirective, bool }{
+        .{ "default-src 'none'", .script_src_elem, false },
+        .{ "default-src 'none'; script-src 'self'", .script_src_elem, true },
+        .{ "script-src 'self'; script-src-elem 'none'", .script_src_elem, false },
+        .{ "script-src 'self'; script-src-elem 'none'", .script_src, true },
+        .{ "script-src 'none'; Script-Src-Elem 'self'", .script_src_elem, true },
+        .{ "style-src 'none'; script-src-elem 'self'", .style_src_elem, false },
+        .{ "style-src 'none'; style-src-elem 'self'", .style_src_elem, true },
+        .{ "default-src 'none'", .form_action, true },
+        .{ "form-action 'none'", .form_action, false },
+        .{ "form-action 'self'", .form_action, true },
+    };
+    for (cases) |case| {
+        var csp = try s.CspPolicy.parse(allocator, case[0]);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[2], csp.allows(case[1], &origin, "https://app.example.com/x", null));
+    }
+}
+
+test "CSP inline sources: nonces, hashes and 'strict-dynamic' turn 'unsafe-inline' off" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    const text = "console.log('ran')";
+    const sha256 = "'sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ='";
+    const other = "'sha256-AAAAtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ='";
+    const cases = [_]struct { []const u8, bool }{
+        .{ "script-src 'unsafe-inline'", true },
+        .{ "script-src " ++ sha256, true },
+        .{ "default-src 'self' " ++ other ++ " " ++ sha256, true },
+        // The URL alphabet of base64 means the same.
+        .{ "script-src 'SHA256-qwQmtFAWfhoZmFFtfI5A_ayUGESTJnPhDUYpggSf_dQ='", true },
+        .{ "script-src 'sha384-fi53qe5gNX7LQ9hxnmsqVOddOtYbyq/XdX7rOqbDqX9JVK/Bx4h1GfHf9/lix5y2'", true },
+        .{ "script-src 'sha512-DSfb2CRVkLIvE2rLOUcCdvKBiBcOCG+izdXFBiIUXmUwIGg7xZOxCBgZ2nR1FYeZSdNj0f/5JJgpEAS8jM4GdA=='", true },
+        .{ "script-src 'sha512-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ='", false },
+        .{ "script-src 'unsafe-inline' " ++ other, false },
+        .{ "script-src 'unsafe-inline' 'sha256-short'", false },
+        .{ "script-src 'unsafe-inline' 'nonce-a'", false },
+        .{ "script-src 'unsafe-inline' 'strict-dynamic'", false },
+        .{ "script-src 'strict-dynamic' " ++ sha256, true },
+        // Not a hash source, so it is ignored.
+        .{ "script-src 'unsafe-inline' 'sha256-a b' 'sha1-abcd' 'sha256-'", true },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("policy: {s}\n", .{case[0]});
+        var csp = try s.CspPolicy.parse(allocator, case[0]);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[1], csp.allowsInline(.script_src_elem, null, text));
+        try std.testing.expect(!csp.allowsInline(.script_src_elem, null, "other") or std.mem.indexOf(u8, case[0], "sha256-q") == null);
+    }
+
+    var style = try s.CspPolicy.parse(allocator, "style-src 'unsafe-inline' 'strict-dynamic'; script-src 'self' 'nonce-a' 'strict-dynamic'");
+    defer style.deinit();
+    try std.testing.expect(style.allowsInline(.style_src_elem, null, text));
+    try std.testing.expect(!style.allows(.script_src_elem, &origin, "https://app.example.com/a.js", null));
+    try std.testing.expect(style.allows(.script_src_elem, &origin, "https://app.example.com/a.js", "a"));
+
+    const many = "script-src 'unsafe-inline'" ++ comptime manyHosts();
+    try std.testing.expectError(error.PolicyTooLarge, s.CspPolicy.parse(allocator, many ++ " " ++ other));
+    const Build = struct {
+        fn run(alloc: std.mem.Allocator) !void {
+            var built = try s.CspPolicy.parse(alloc, "script-src " ++ sha256 ++ " 'strict-dynamic'");
+            built.deinit();
+        }
+    };
+    try std.testing.checkAllAllocationFailures(allocator, Build.run, .{});
+}
+
+fn manyHosts() []const u8 {
+    var text: []const u8 = "";
+    for (0..128) |_| text = text ++ " a.test";
+    return text;
+}
+
+test "CSP does not take missing memory for a forbidden URL" {
+    const allocator = std.testing.allocator;
+    var failing = std.testing.FailingAllocator.init(allocator, .{});
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var csp = try s.CspPolicy.parse(failing.allocator(), "connect-src 'self'");
+    defer csp.deinit();
+    var list = s.policy.CspList.init(failing.allocator());
+    defer list.deinit();
+    try list.addHeader("connect-src 'self', connect-src https:");
+
+    failing.fail_index = failing.alloc_index;
+    const own = "https://app.example.com/stream";
+    try std.testing.expect(csp.allows(.connect_src, &origin, own, null));
+    try std.testing.expect(try csp.enforce(.connect_src, &origin, own, null));
+    try std.testing.expect(list.allows(.connect_src, &origin, own, null));
+    try std.testing.expect(try list.enforce(.connect_src, &origin, own, null, null));
+    // What cannot be recorded is an error, and still not allowed.
+    const other = "https://other.example.com/stream";
+    try std.testing.expect(!csp.allows(.connect_src, &origin, other, null));
+    try std.testing.expectError(error.OutOfMemory, csp.enforce(.connect_src, &origin, other, null));
+    try std.testing.expectError(error.OutOfMemory, list.enforce(.connect_src, &origin, other, null, null));
+    try std.testing.expectEqual(@as(usize, 0), csp.violations.items.len + list.violations.items.len);
+}
+
+test "CSP reads the longest URL there can be" {
+    const allocator = std.testing.allocator;
+    const host: [s.origin.max_host_bytes]u8 = @splat('h');
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var csp = try s.CspPolicy.parse(allocator, "connect-src 'self' https://" ++ host);
+    defer csp.deinit();
+    var url: [s.origin.max_url_bytes + 1]u8 = @splat('p');
+    const start = "https://" ++ host ++ "/";
+    @memcpy(url[0..start.len], start);
+    try std.testing.expect(csp.allows(.connect_src, &origin, url[0..s.origin.max_url_bytes], null));
+    try std.testing.expect(!csp.allows(.connect_src, &origin, &url, null));
+    // The longest scheme, without a host.
+    url[s.origin.max_scheme_bytes] = ':';
+    try std.testing.expect(!csp.allows(.connect_src, &origin, url[0..s.origin.max_url_bytes], null));
+}
+
+test "CSP drops a source that it cannot read and frees it" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var csp = try s.CspPolicy.parse(allocator, "img-src https://cdn.test:port https://:443 https:// HTTPS://CDN.test:8443/a");
+    defer csp.deinit();
+    try std.testing.expect(csp.allows(.img_src, &origin, "https://cdn.test:8443/a", null));
+    try std.testing.expect(!csp.allows(.img_src, &origin, "https://cdn.test/a", null));
+}

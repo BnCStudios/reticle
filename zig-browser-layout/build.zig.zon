@@ -1,0 +1,14 @@
+.{
+    .name = .zig_browser_layout,
+    .version = "0.1.0",
+    .fingerprint = 0x315216c4e67dd921,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../zig-browser-build" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

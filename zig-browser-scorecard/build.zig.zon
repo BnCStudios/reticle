@@ -1,0 +1,16 @@
+.{
+    .name = .zig_browser_scorecard,
+    .version = "0.1.0",
+    .fingerprint = 0xc9edb75a8a0e6511,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .browser_build = .{ .path = "../zig-browser-build" },
+        .paired = .{ .path = "../zig-browser-paired" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "README.md",
+        "src",
+    },
+}

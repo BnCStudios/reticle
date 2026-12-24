@@ -4,7 +4,7 @@ const std = @import("std");
 const input = @import("input.zig");
 const test262 = @import("test262.zig");
 
-pub const format_name = "zig-browser-scoreboard/6";
+pub const format_name = "zig-browser-scoreboard/7";
 
 /// What a row compared. Rows of different classes are never added together.
 pub const Class = enum {
@@ -25,7 +25,7 @@ pub const Class = enum {
     /// Shown when no input has rows of this class.
     pub fn whyNotMeasured(self: Class) []const u8 {
         return switch (self) {
-            .authored_case => "no zig-browser-wpt-v2 scorecard was given",
+            .authored_case => "no zig-browser-wpt scorecard was given",
             .same_machine_chrome => "no paired report was given",
             .upstream_file => "no Test262 report was given",
             .same_engine_human_agent => "no paired report with a finished human_agent comparison was given",
@@ -272,7 +272,7 @@ pub const Board = struct {
         try s.beginArray();
         for (self.test262) |source| try writeTest262Source(&s, source);
         try s.endArray();
-        try member(&s, "wpt_v2", self.wpt);
+        try member(&s, "wpt", self.wpt);
         try s.endObject();
 
         try s.objectField("classes");
@@ -365,7 +365,7 @@ pub const Board = struct {
             try writeUnread(w, source.unread_members);
         }
         if (self.wpt) |source| {
-            try w.print("wpt-v2 scorecard {s}: {d} cases{s}", .{
+            try w.print("wpt scorecard {s}: {d} cases{s}", .{
                 source.file_sha256[0..12], source.cases, if (!source.gate_passed) ", its own gate FAILED" else "",
             });
             if (source.new_cases > 0) try w.print(", {d} not in its baseline", .{source.new_cases});

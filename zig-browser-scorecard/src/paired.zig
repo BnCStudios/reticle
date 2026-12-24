@@ -4,7 +4,7 @@
 const std = @import("std");
 const board = @import("board.zig");
 const input = @import("input.zig");
-const runner = @import("paired_v1");
+const runner = @import("paired");
 
 const Context = input.Context;
 const Error = input.Error;
@@ -452,7 +452,7 @@ fn checkHash(ctx: *Context, name: []const u8, claimed: []const u8, counted: []co
     }
 }
 
-/// Same fields and framing as `Report.correctnessHash` in zig-browser-paired-v1.
+/// Same fields and framing as `Report.correctnessHash` in zig-browser-paired.
 pub fn correctnessHash(rows: []const Row) [64]u8 {
     var h: Sha256 = .init(.{});
     for (rows) |row| {

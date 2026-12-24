@@ -1,0 +1,79 @@
+const std = @import("std");
+const devtools_mod = @import("devtools");
+const dispatch_mod = @import("devtools/dispatch.zig");
+const dom_mod = @import("devtools/dom.zig");
+const notes_mod = @import("devtools/notes.zig");
+const remote_objects_mod = @import("devtools/remote_objects.zig");
+const trace_mod = @import("devtools/trace.zig");
+
+const json_rpc = devtools_mod.json_rpc;
+const RemoteObjectEntry = remote_objects_mod.RemoteObjectEntry;
+const max_remote_objects = remote_objects_mod.max_remote_objects;
+
+pub const TraceLog = trace_mod.TraceLog;
+pub const NetworkHeader = notes_mod.NetworkHeader;
+pub const dispatchCdp = dispatch_mod.dispatchCdp;
+pub const findLayoutNodeForDom = dom_mod.findLayoutNodeForDom;
+
+pub const DevToolsBridge = struct {
+    allocator: std.mem.Allocator,
+    events: json_rpc.EventQueue,
+    trace: TraceLog,
+    completed_trace: ?TraceLog = null,
+    max_message_bytes: usize,
+    frame_id: []const u8 = "main-frame",
+    loader_seq: u64 = 1,
+    page_enabled: bool = false,
+    runtime_enabled: bool = false,
+    security_enabled: bool = false,
+    network_enabled: bool = false,
+    tracing_active: bool = false,
+    next_request_id: u64 = 1,
+    ssrf_blocks: u64 = 0,
+    csp_blocks: u64 = 0,
+    remote_objects: [max_remote_objects]RemoteObjectEntry = @splat(.{}),
+    next_remote_object_id: u64 = 1,
+
+    pub fn init(
+        allocator: std.mem.Allocator,
+        max_events: usize,
+        max_trace_entries: usize,
+        max_trace_detail_bytes: usize,
+        max_message_bytes: usize,
+    ) DevToolsBridge {
+        return .{
+            .allocator = allocator,
+            .events = json_rpc.EventQueue.init(allocator, max_events),
+            .trace = TraceLog.init(allocator, max_trace_entries, max_trace_detail_bytes),
+            .max_message_bytes = max_message_bytes,
+        };
+    }
+
+    pub fn deinit(self: *DevToolsBridge) void {
+        self.events.deinit();
+        self.trace.deinit();
+        if (self.completed_trace) |*ct| ct.deinit();
+    }
+
+    pub fn clearCompletedTrace(self: *DevToolsBridge) void {
+        if (self.completed_trace) |*ct| {
+            ct.deinit();
+            self.completed_trace = null;
+        }
+    }
+
+    pub const noteNavigation = notes_mod.noteNavigation;
+    pub const nextRequestId = notes_mod.nextRequestId;
+    pub const noteDomContentLoaded = notes_mod.noteDomContentLoaded;
+    pub const noteLoadCompleted = notes_mod.noteLoadCompleted;
+    pub const noteNetworkRequestWillBeSent = notes_mod.noteNetworkRequestWillBeSent;
+    pub const noteNetworkResponseReceived = notes_mod.noteNetworkResponseReceived;
+    pub const noteNetworkLoadingFinished = notes_mod.noteNetworkLoadingFinished;
+    pub const noteNetworkLoadingFailed = notes_mod.noteNetworkLoadingFailed;
+    pub const noteCspViolation = notes_mod.noteCspViolation;
+    pub const noteSsrfBlock = notes_mod.noteSsrfBlock;
+    pub const clearRemoteObjects = remote_objects_mod.clearRemoteObjects;
+    pub const registerRemoteObject = remote_objects_mod.registerRemoteObject;
+    pub const lookupRemoteObject = remote_objects_mod.lookupRemoteObject;
+    pub const releaseRemoteObject = remote_objects_mod.releaseRemoteObject;
+};

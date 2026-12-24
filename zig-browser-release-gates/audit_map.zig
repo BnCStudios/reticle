@@ -10,11 +10,11 @@ pub fn main(init: std.process.Init) !void {
     if (args.len == 2 and std.mem.eql(u8, args[1], "--files")) {
         try printFileMap(init, out);
     } else if (args.len == 1) {
-        try out.writeAll("scope\tpackage\tpackage target\tindependent root target\n");
+        try out.writeAll("scope\tpackage\tpackage steps\troot target\n");
         for (registry.native) |entry| {
-            try out.print("native\t{s}\t{s}", .{ entry.package, entry.target });
+            try out.print("native\t{s}\ttest", .{entry.package});
             for (entry.also) |step| try out.print(" {s}", .{step});
-            try out.print("\ttest-{s}\n", .{entry.lane.?});
+            try out.print("\ttest-{s}\n", .{entry.lane()});
         }
         for (registry.excluded) |entry| try out.print("excluded\t{s}\t{s}\t-\n", .{ entry.package, entry.reason });
     } else return error.InvalidAuditMapOption;
@@ -65,7 +65,7 @@ fn printFileMap(init: std.process.Init, out: *std.Io.Writer) !void {
             const content = try a.dupeSentinel(u8, raw, 0);
             defer a.free(content);
             const result = try countLines(a, content);
-            try out.print("{s}\t{s}\ttest-{s}\t{d}\t{d}\t{d}\n", .{ entry.package, file, entry.lane.?, result.total, result.tests, result.total - result.tests });
+            try out.print("{s}\t{s}\ttest-{s}\t{d}\t{d}\t{d}\n", .{ entry.package, file, entry.lane(), result.total, result.tests, result.total - result.tests });
         }
     }
 }

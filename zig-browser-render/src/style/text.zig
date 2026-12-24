@@ -1,0 +1,81 @@
+const std = @import("std");
+const css_mod = @import("css");
+const layout_mod = @import("layout");
+const page_mod = @import("../page.zig");
+const text_paint_style = @import("../text_paint_style.zig");
+const style_map = @import("../style_map.zig");
+const convert = @import("convert.zig");
+
+const RenderError = page_mod.RenderError;
+const StyleMap = style_map.StyleMap;
+const resolveColorValue = convert.resolveColorValue;
+
+pub fn map(m: *StyleMap) RenderError!void {
+    const page = m.page;
+    const cs = m.cs;
+    const len_ctx = m.len_ctx;
+    const scheme = m.scheme;
+    const out = &m.out;
+    const extra = &m.extra;
+
+    if (cs.get("white-space")) |ws| {
+        out.white_space = parseWhiteSpace(ws);
+    }
+    if (cs.get("line-height")) |lh_str| {
+        if (css_mod.values.parseLength(lh_str)) |lh_len| {
+            out.line_height = lh_len.toPx(len_ctx);
+        } else if (std.fmt.parseFloat(f32, css_mod.parser.trimCss(lh_str))) |mult| {
+            if (std.math.isFinite(mult) and mult > 0) out.line_height = mult * out.font_size;
+        } else |_| {}
+    }
+    if (cs.get("text-align")) |ta| {
+        if (std.ascii.eqlIgnoreCase(ta, "center")) out.text_align = .center else if (std.ascii.eqlIgnoreCase(ta, "right") or std.ascii.eqlIgnoreCase(ta, "end")) out.text_align = .right else out.text_align = .left;
+    }
+    if (cs.get("vertical-align")) |va| {
+        if (std.ascii.eqlIgnoreCase(va, "middle")) out.vertical_align = .middle else if (std.ascii.eqlIgnoreCase(va, "top")) out.vertical_align = .top else if (std.ascii.eqlIgnoreCase(va, "bottom")) out.vertical_align = .bottom else out.vertical_align = .baseline;
+    }
+    if (cs.getColorForScheme("color", scheme)) |cv| {
+        out.color = resolveColorValue(cv, layout_mod.Color.black);
+    }
+
+    // Text polish: text-decoration, text-shadow, text-overflow.
+    if (cs.get("text-decoration")) |td| {
+        extra.text_decoration = text_paint_style.parseTextDecorationWithScheme(td, out.color, len_ctx, extra.text_decoration, scheme);
+    }
+    if (cs.get("text-decoration-line")) |tdl| {
+        extra.text_decoration = text_paint_style.parseTextDecorationWithScheme(tdl, out.color, len_ctx, extra.text_decoration, scheme);
+    }
+    if (cs.getColorForScheme("text-decoration-color", scheme)) |tdc| {
+        extra.text_decoration.color = resolveColorValue(tdc, out.color);
+    }
+    if (cs.getLengthPx("text-decoration-thickness", len_ctx)) |tdt| {
+        if (std.math.isFinite(tdt) and tdt > 0.0) {
+            extra.text_decoration.thickness = std.math.clamp(tdt, 0.5, 32.0);
+        }
+    }
+    if (cs.get("text-shadow")) |ts_raw| {
+        const trimmed_ts = css_mod.parser.trimCss(ts_raw);
+        if (std.ascii.eqlIgnoreCase(trimmed_ts, "none")) {
+            extra.text_shadows = .{};
+        } else {
+            var tsh_buf: [text_paint_style.max_text_shadows_per_node]text_paint_style.TextShadow = undefined;
+            const tsh_count = text_paint_style.parseTextShadowWithScheme(trimmed_ts, out.color, len_ctx, &tsh_buf, scheme);
+            if (tsh_count > 0 and page.text_shadows.items.len + tsh_count <= text_paint_style.max_text_shadows_total) {
+                const start_idx: u32 = @intCast(page.text_shadows.items.len);
+                try page.text_shadows.appendSlice(page.allocator, tsh_buf[0..tsh_count]);
+                extra.text_shadows = .{ .start = start_idx, .len = @intCast(tsh_count) };
+            }
+        }
+    }
+    if (cs.get("text-overflow")) |tov| {
+        extra.text_overflow = text_paint_style.parseTextOverflow(tov);
+    }
+}
+
+fn parseWhiteSpace(raw: []const u8) layout_mod.box.WhiteSpace {
+    const s = css_mod.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "nowrap")) return .nowrap;
+    if (std.ascii.eqlIgnoreCase(s, "pre")) return .pre;
+    if (std.ascii.eqlIgnoreCase(s, "pre-wrap")) return .pre_wrap;
+    return .normal;
+}

@@ -1,5 +1,5 @@
 const std = @import("std");
-const scoreboard = @import("scoreboard");
+const scoreboard = @import("root.zig");
 
 var memory: [1 << 20]u8 = undefined;
 

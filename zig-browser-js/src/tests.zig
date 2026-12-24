@@ -1,0 +1,17 @@
+//! Tests for zig-browser-js, one file per concern in `tests/`.
+
+comptime {
+    _ = @import("tests/bigint.zig");
+    _ = @import("tests/builtins.zig");
+    _ = @import("tests/json.zig");
+    _ = @import("tests/language.zig");
+    _ = @import("tests/limits.zig");
+    _ = @import("tests/promises.zig");
+    _ = @import("tests/reentrancy.zig");
+    _ = @import("tests/regexp.zig");
+    _ = @import("tests/safety.zig");
+    _ = @import("tests/test262.zig");
+    _ = @import("tests/patterns_generators_proxies.zig");
+    _ = @import("tests/bigint_async_clone.zig");
+    _ = @import("tests/url.zig");
+}

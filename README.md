@@ -8,22 +8,24 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 
 | Package | Holds | Builds on |
 |---|---|---|
-| `zig-browser-html-v2` | HTML tokenizer and tree builder | |
-| `zig-browser-css-v2` | CSS parser, values, selectors, animation | |
-| `zig-browser-js-v2` | JavaScript engine | |
-| `zig-browser-layout-v2` | block, inline, flex, grid and table layout | |
-| `zig-browser-font-v1` | TrueType reading and glyph raster | |
-| `zig-browser-media-v1` | PNG and JPEG | |
-| `zig-browser-svg-v1` | SVG | |
-| `zig-browser-net-v1` | URLs, HTTP client, HTTP cache | |
-| `zig-browser-storage-v2` | cookies, web storage, IndexedDB, Cache API, security policies | |
-| `zig-browser-dom-runtime-v2` | live document, events, focus, forms, observers | html, css, net |
-| `zig-browser-render-v2` | page building, painting, compositing | html, css, font, layout, media, svg |
-| `zig-browser-devtools-v2` | DevTools protocol, input, accessibility tree | dom-runtime, render, js |
-| `zig-browser-engine-v2` | the browser: loading, script bridge, sessions | all of the above |
-| `zig-browser-window-v1` | desktop window on Windows, with Burin | engine |
+| `zig-browser-html` | HTML tokenizer and tree builder | |
+| `zig-browser-css` | CSS parser, values, selectors, animation | |
+| `zig-browser-js` | JavaScript engine | |
+| `zig-browser-layout` | block, inline, flex, grid and table layout | |
+| `zig-browser-font` | TrueType reading and glyph raster | |
+| `zig-browser-media` | PNG and JPEG | |
+| `zig-browser-svg` | SVG | |
+| `zig-browser-net` | URLs, HTTP client, HTTP cache | |
+| `zig-browser-storage` | cookies, web storage, IndexedDB, Cache API, security policies | |
+| `zig-browser-dom-runtime` | live document, events, focus, forms, observers | html, css, net |
+| `zig-browser-render` | page building, painting, compositing | html, css, font, layout, media, svg |
+| `zig-browser-devtools` | DevTools protocol, input, accessibility tree | dom-runtime, render, js |
+| `zig-browser-engine` | the browser: loading, script bridge, sessions | all of the above |
+| `zig-browser-window` | desktop window on Windows, with Burin | engine |
 
-Evidence: `zig-browser-wpt-v2` (authored cases, not upstream WPT), `zig-browser-test262-v1` (original Test262 files, ours and Chrome), `zig-browser-paired-v1` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).
+Evidence: `zig-browser-wpt` (authored cases, not upstream WPT), `zig-browser-test262` (original Test262 files, ours and Chrome), `zig-browser-paired` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).
+
+Each package names the packages it builds on in its own `build.zig.zon`. [`zig-browser-build`](zig-browser-build/build.zig) turns that list, a name and a list of test files into the module and the steps `test`, `fmt-check` and `freestanding`, which also work inside the package.
 
 An older engine line and its receipts were removed after commit `e4b87dbb`; git history keeps them.
 
@@ -31,7 +33,7 @@ An older engine line and its receipts were removed after commit `e4b87dbb`; git 
 
 ```sh
 zig build audit-map                       # list every gate
-zig build test-css-v2                     # run one gate
+zig build test-css                        # run one gate
 zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every failure
 ```
 

@@ -1,4 +1,4 @@
-//! Reads the zig-browser-wpt-v2 scorecard (schema 4). Totals, tables and the
+//! Reads the zig-browser-wpt scorecard (schema 4). Totals, tables and the
 //! digest are worked out again from its cases.
 
 const std = @import("std");
@@ -219,7 +219,7 @@ fn checkTable(ctx: *Context, name: []const u8, claimed: Tallies, counted: Tallie
     }
 }
 
-/// Same fields and separators as `SuiteReport.scorecardDigest` in zig-browser-wpt-v2.
+/// Same fields and separators as `SuiteReport.scorecardDigest` in zig-browser-wpt.
 pub fn digest(cases: []const Case) u64 {
     var h: std.hash.Fnv1a_64 = .init();
     h.update("v4\x00" ++ wpt_pin ++ "\x1f" ++ test262_pin ++ "\x1f");

@@ -110,14 +110,8 @@ fn check(packages: []const Package, reg: Registry, out: *std.Io.Writer) !usize {
             count += 1;
         }
         const entry = gate orelse continue;
-        if (!runsTests(entry)) {
-            try out.print("{s}: its gate runs no `test` or `test-*` step\n", .{package.name});
-            count += 1;
-        }
-        // An `audit` gate names the other checks too: its build.zig could stop
-        // running one of them, and nothing here would show it.
-        for ([_][]const u8{ "audit", "test", "fmt-check", "freestanding" }) |step| {
-            if (!namesStep(package.build, step) or runsStep(entry, step)) continue;
+        for ([_][]const u8{ "audit", "fmt-check", "freestanding" }) |step| {
+            if (!hasStep(package.build, step) or runsStep(entry, step)) continue;
             try out.print("{s}: has a `{s}` step that its gate does not run\n", .{ package.name, step });
             count += 1;
         }
@@ -131,18 +125,9 @@ fn check(packages: []const Package, reg: Registry, out: *std.Io.Writer) !usize {
             try out.print("{s}: is in `native` but has no build.zig\n", .{entry.package});
             count += 1;
         }
-        const lane = entry.lane orelse {
-            try out.print("{s}: has no lane\n", .{entry.package});
-            count += 1;
-            continue;
-        };
         for (reg.native[0..index]) |earlier| {
             if (std.mem.eql(u8, earlier.package, entry.package)) {
                 try out.print("{s}: is in `native` twice\n", .{entry.package});
-                count += 1;
-            }
-            if (earlier.lane != null and std.mem.eql(u8, earlier.lane.?, lane)) {
-                try out.print("{s}: shares lane `{s}` with {s}\n", .{ entry.package, lane, earlier.package });
                 count += 1;
             }
         }
@@ -176,36 +161,32 @@ fn isPresent(packages: []const Package, name: []const u8) bool {
 }
 
 fn runsStep(entry: registry.Gate, step: []const u8) bool {
-    if (std.mem.eql(u8, entry.target, step)) return true;
     for (entry.also) |other| if (std.mem.eql(u8, other, step)) return true;
     return false;
 }
 
-/// Formatting and compile checks alone do not gate a package. An `audit` step does
-/// not count: its build.zig could stop running the tests, and nothing would show it.
-fn runsTests(entry: registry.Gate) bool {
-    if (isTestStep(entry.target)) return true;
-    for (entry.also) |step| if (isTestStep(step)) return true;
-    return false;
+/// `zig-browser-build` adds some steps for a package that calls its functions.
+fn hasStep(source: [:0]const u8, step: []const u8) bool {
+    if (names(source, .string_literal, step)) return true;
+    const format = std.mem.eql(u8, step, "fmt-check");
+    if (format and names(source, .identifier, "formatCheck")) return true;
+    return (format or std.mem.eql(u8, step, "freestanding")) and names(source, .identifier, "library");
 }
 
-fn isTestStep(step: []const u8) bool {
-    return std.mem.eql(u8, step, "test") or std.mem.startsWith(u8, step, "test-");
-}
-
-/// Whether a build.zig has `name` as a whole string literal. A step can take its
-/// name from a constant or a table, so this does not look for the `step` call.
-fn namesStep(source: [:0]const u8, name: []const u8) bool {
+/// Whether a build.zig has `name` as a whole string literal or identifier. A step
+/// can take its name from a constant or a table, so this does not look for the
+/// `step` call.
+fn names(source: [:0]const u8, tag: std.zig.Token.Tag, name: []const u8) bool {
     var tokens = std.zig.Tokenizer.init(source);
     while (true) {
         const token = tokens.next();
         if (token.tag == .eof) return false;
-        if (token.tag != .string_literal) continue;
-        if (std.mem.eql(u8, source[token.loc.start + 1 .. token.loc.end - 1], name)) return true;
+        if (token.tag != tag) continue;
+        const text = source[token.loc.start..token.loc.end];
+        if (std.mem.eql(u8, if (tag == .string_literal) text[1 .. text.len - 1] else text, name)) return true;
     }
 }
 
-/// Whether a build.zig.zon has a dependency with a `.url`.
 fn fetches(manifest: [:0]const u8) bool {
     var tokens = std.zig.Tokenizer.init(manifest);
     while (true) {
@@ -327,7 +308,7 @@ const full_build = "b.step(\"test\", \"\"); b.step(\"fmt-check\", \"\"); b.step(
 test "an unregistered package is a problem until it is gated or excluded" {
     const packages = [_]Package{.{ .name = "zig-browser-new", .build = plain_build }};
     try expectProblems("zig-browser-new: has a build.zig but is in neither `native` nor `excluded`\n", &packages, .{ .native = &.{}, .excluded = &.{} });
-    const gate: registry.Gate = .{ .package = "zig-browser-new", .target = "test", .lane = "new" };
+    const gate: registry.Gate = .{ .package = "zig-browser-new" };
     const exclusion: registry.Exclusion = .{ .package = "zig-browser-new", .reason = "needs a corpus" };
     try expectProblems("", &packages, .{ .native = &.{gate}, .excluded = &.{} });
     try expectProblems("", &packages, .{ .native = &.{}, .excluded = &.{exclusion} });
@@ -338,48 +319,34 @@ test "a gate must run every check the package offers" {
     const packages = [_]Package{
         .{ .name = "zig-browser-a", .build = full_build },
         .{ .name = "zig-browser-b", .build = "b.step(\"audit\", \"\"); b.step(\"test\", \"\");" },
-        .{ .name = "zig-browser-c", .build = "b.step(\"audit\", \"\"); b.step(\"test-unit\", \"\"); const name = \"freestanding\"; b.step(name, \"\");" },
+        .{ .name = "zig-browser-c", .build = "const name = \"freestanding\"; b.step(name, \"\");" },
+        .{ .name = "zig-browser-d", .build = "@import(\"browser_build\").library(b, .{ .name = \"d\" });" },
+        .{ .name = "zig-browser-e", .build = "package.formatCheck(b, &.{\"src\"});" },
     };
     const lazy = [_]registry.Gate{
-        .{ .package = "zig-browser-a", .target = "test", .lane = "a", .also = &.{"fmt-check"} },
-        .{ .package = "zig-browser-b", .target = "test", .lane = "b" },
-        .{ .package = "zig-browser-c", .target = "audit", .lane = "c", .also = &.{"test-unit"} },
+        .{ .package = "zig-browser-a", .also = &.{"fmt-check"} },
+        .{ .package = "zig-browser-b", .also = &.{} },
+        .{ .package = "zig-browser-c", .also = &.{} },
+        .{ .package = "zig-browser-d", .also = &.{} },
+        .{ .package = "zig-browser-e", .also = &.{} },
     };
     try expectProblems(
         \\zig-browser-a: has a `freestanding` step that its gate does not run
         \\zig-browser-b: has a `audit` step that its gate does not run
         \\zig-browser-c: has a `freestanding` step that its gate does not run
+        \\zig-browser-d: has a `fmt-check` step that its gate does not run
+        \\zig-browser-d: has a `freestanding` step that its gate does not run
+        \\zig-browser-e: has a `fmt-check` step that its gate does not run
         \\
     , &packages, .{ .native = &lazy, .excluded = &.{} });
     const complete = [_]registry.Gate{
-        .{ .package = "zig-browser-a", .target = "test", .lane = "a", .also = &.{ "fmt-check", "freestanding" } },
-        .{ .package = "zig-browser-b", .target = "audit", .lane = "b", .also = &.{"test"} },
-        .{ .package = "zig-browser-c", .target = "audit", .lane = "c", .also = &.{ "test-unit", "freestanding" } },
+        .{ .package = "zig-browser-a" },
+        .{ .package = "zig-browser-b", .also = &.{"audit"} },
+        .{ .package = "zig-browser-c", .also = &.{"freestanding"} },
+        .{ .package = "zig-browser-d" },
+        .{ .package = "zig-browser-e", .also = &.{"fmt-check"} },
     };
     try expectProblems("", &packages, .{ .native = &complete, .excluded = &.{} });
-}
-
-test "a gate must run tests" {
-    const packages = [_]Package{
-        .{ .name = "zig-browser-a", .build = full_build },
-        .{ .name = "zig-browser-b", .build = "b.step(\"audit\", \"\"); b.step(\"test\", \"\");" },
-        .{ .name = "zig-browser-c", .build = "b.step(\"prove\", \"\");" },
-        .{ .name = "zig-browser-d", .build = "b.step(\"test-ledger\", \"\");" },
-    };
-    const gates = [_]registry.Gate{
-        .{ .package = "zig-browser-a", .target = "fmt-check", .lane = "a", .also = &.{"freestanding"} },
-        .{ .package = "zig-browser-b", .target = "audit", .lane = "b" },
-        .{ .package = "zig-browser-c", .target = "prove", .lane = "c" },
-        .{ .package = "zig-browser-d", .target = "install", .lane = "d", .also = &.{"test-ledger"} },
-    };
-    try expectProblems(
-        \\zig-browser-a: its gate runs no `test` or `test-*` step
-        \\zig-browser-a: has a `test` step that its gate does not run
-        \\zig-browser-b: its gate runs no `test` or `test-*` step
-        \\zig-browser-b: has a `test` step that its gate does not run
-        \\zig-browser-c: its gate runs no `test` or `test-*` step
-        \\
-    , &packages, .{ .native = &gates, .excluded = &.{} });
 }
 
 test "vendored must match the manifest" {
@@ -388,8 +355,8 @@ test "vendored must match the manifest" {
         .{ .name = "zig-browser-b", .build = plain_build, .manifest = ".{ .dependencies = .{}, .paths = .{\"url\"} } // url" },
     };
     const wrong = [_]registry.Gate{
-        .{ .package = "zig-browser-a", .target = "test", .lane = "a" },
-        .{ .package = "zig-browser-b", .target = "test", .lane = "b", .vendored = true },
+        .{ .package = "zig-browser-a" },
+        .{ .package = "zig-browser-b", .vendored = true },
     };
     try expectProblems(
         \\zig-browser-a: `vendored` is false but build.zig.zon says otherwise
@@ -484,17 +451,15 @@ test "stale, repeated and incomplete entries are problems" {
         .{ .name = "zig-browser-c", .build = plain_build },
     };
     const gates = [_]registry.Gate{
-        .{ .package = "zig-browser-a", .target = "test", .lane = "a" },
-        .{ .package = "zig-browser-a", .target = "test", .lane = "a2" },
-        .{ .package = "zig-browser-gone", .target = "test", .lane = "a" },
-        .{ .package = "zig-browser-c", .target = "test" },
+        .{ .package = "zig-browser-a" },
+        .{ .package = "zig-browser-a" },
+        .{ .package = "zig-browser-gone" },
+        .{ .package = "zig-browser-c" },
     };
     const exclusions = [_]registry.Exclusion{.{ .package = "zig-browser-old", .reason = "" }};
     try expectProblems(
         \\zig-browser-a: is in `native` twice
         \\zig-browser-gone: is in `native` but has no build.zig
-        \\zig-browser-gone: shares lane `a` with zig-browser-a
-        \\zig-browser-c: has no lane
         \\zig-browser-old: is in `excluded` but has no build.zig
         \\zig-browser-old: is excluded without a reason
         \\
@@ -502,10 +467,11 @@ test "stale, repeated and incomplete entries are problems" {
 }
 
 test "step names are found in code, not in comments or longer strings" {
-    try std.testing.expect(namesStep("b.step( \"audit\", \"\")", "audit"));
-    try std.testing.expect(namesStep("const names = .{\"audit\"};", "audit"));
-    try std.testing.expect(!namesStep("// b.step(\"audit\", \"\")", "audit"));
-    try std.testing.expect(!namesStep("b.step(\"audit-map\", \"Run the audit\");", "audit"));
+    try std.testing.expect(hasStep("b.step( \"audit\", \"\")", "audit"));
+    try std.testing.expect(hasStep("const names = .{\"audit\"};", "audit"));
+    try std.testing.expect(!hasStep("// b.step(\"audit\", \"\")", "audit"));
+    try std.testing.expect(!hasStep("b.step(\"audit-map\", \"Run the audit\");", "audit"));
+    try std.testing.expect(!hasStep("b.addLibrary(.{ .name = \"library\" }); // library", "freestanding"));
 }
 
 test "every directory with a build.zig is a package, at any depth" {
