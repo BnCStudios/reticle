@@ -153,9 +153,10 @@ pub fn bigIntUnary(self: *Vm, op: bytecode.OpCode, a: *const value.JsBigInt) Err
     return .{ .bigint = res };
 }
 
+/// The order of the bytes of two strings, by units.
 pub fn orderText(self: *Vm, a: []const u8, b: []const u8) Error!std.math.Order {
     try self.chargeScan(@min(a.len, b.len));
-    return std.mem.order(u8, a, b);
+    return value.string.order(a, b);
 }
 
 pub fn strictEqualsCharged(self: *Vm, a: Value, b: Value) Error!bool {

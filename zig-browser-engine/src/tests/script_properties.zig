@@ -131,6 +131,9 @@ test "content properties follow the document and accept every kind of assignment
         .{ "box.textContent = 'four'; box.innerHTML", "four" },
         .{ "box.innerHTML = '<b>old</b>'; box.querySelector('b').outerHTML = '<u>new</u>'; box.innerHTML", "<u>new</u>" },
         .{ "box.textContent = null; box.innerHTML.length", "0" },
+        .{ "box.textContent = '\u{e9}'.repeat(40); box.textContent += '\u{1F600}'; box.textContent.length + ' ' + box.textContent[40].charCodeAt(0)", "42 55357" },
+        .{ "box.textContent += 'x'; box.textContent.slice(-3)", "\u{1F600}x" },
+        .{ "box.textContent = '\\ud83d'; box.textContent.charCodeAt(0)", "55357" },
         .{ "('innerHTML' in box) + ' ' + (box.innerHTML === box.innerHTML)", "true true" },
     };
     for (steps) |step| {

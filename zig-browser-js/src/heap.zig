@@ -9,6 +9,7 @@ const host_types = @import("value/host_types.zig");
 const object_mod = @import("value/object.zig");
 const regexp = @import("regexp.zig");
 const suspended = @import("value/suspended.zig");
+const string = @import("value/string.zig");
 const url = @import("url.zig");
 const value = @import("value.zig");
 
@@ -28,7 +29,7 @@ const JsPromise = suspended.JsPromise;
 const JsProxy = value.JsProxy;
 const JsRegExp = host_types.JsRegExp;
 const JsSet = collections.JsSet;
-const JsString = value.JsString;
+const JsString = string.JsString;
 const JsSymbol = value.JsSymbol;
 const JsTextDecoder = host_types.JsTextDecoder;
 const JsTextEncoder = host_types.JsTextEncoder;
@@ -107,9 +108,9 @@ pub const Heap = struct {
     string_bytes: usize = 0,
     array_buffer_bytes: usize = 0,
     next_symbol_id: u64 = 1,
-    /// The empty string and those of one byte, made once.
+    /// The empty string and those of one ASCII character, made once.
     empty: ?*JsString = null,
-    chars: [256]?*JsString = @splat(null),
+    chars: [128]?*JsString = @splat(null),
 
     pub fn init(backing: std.mem.Allocator, limits: HeapLimits) std.mem.Allocator.Error!Heap {
         const meter = try backing.create(Meter);
@@ -136,26 +137,31 @@ pub const Heap = struct {
         self.object_count += 1;
     }
 
+    /// A string of the characters in `bytes`, which are UTF-8 or WTF-8. What is not
+    /// text in them becomes U+FFFD.
     pub fn newString(self: *Heap, bytes: []const u8) HeapError!*JsString {
-        const shared = switch (bytes.len) {
-            0 => &self.empty,
-            1 => &self.chars[bytes[0]],
-            else => return try self.newLongString(bytes),
-        };
+        if (bytes.len > 1 or (bytes.len == 1 and bytes[0] >= 0x80)) return try self.newLongString(bytes);
+        const shared = if (bytes.len == 0) &self.empty else &self.chars[bytes[0]];
         if (shared.* == null) shared.* = try self.newLongString(bytes);
         return shared.*.?;
     }
 
     fn newLongString(self: *Heap, bytes: []const u8) HeapError!*JsString {
-        if (self.string_bytes + bytes.len > self.limits.max_string_bytes) {
-            return error.StringLimitExceeded;
-        }
-        try self.countObj();
-        const dup = try self.alloc().dupe(u8, bytes);
+        const shape = string.shapeOf(bytes);
+        const text = try self.newText(shape.len);
+        if (shape.changed) string.writeText(text, bytes) else @memcpy(text, bytes);
         const s = try self.alloc().create(JsString);
-        s.* = .{ .bytes = dup };
-        self.string_bytes += bytes.len;
+        s.* = .{ .bytes = text, .len = shape.units };
         return s;
+    }
+
+    /// Room for the bytes of a new string, counted as one.
+    pub fn newText(self: *Heap, len: usize) HeapError![]u8 {
+        if (len > self.limits.max_string_bytes -| self.string_bytes) return error.StringLimitExceeded;
+        try self.countObj();
+        const text = try self.alloc().alloc(u8, len);
+        self.string_bytes += len;
+        return text;
     }
 
     pub fn newSymbol(self: *Heap, description: ?[]const u8) HeapError!*JsSymbol {

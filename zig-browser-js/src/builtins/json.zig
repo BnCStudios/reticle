@@ -1,5 +1,5 @@
 //! Strict RFC 8259 JSON.parse and JSON.stringify with bounded depth, output
-//! budgets, UTF-16 surrogate pair decoding, circular-reference detection,
+//! budgets, circular-reference detection,
 //! optional reviver/replacer, and space indentation.
 
 const std = @import("std");
@@ -129,9 +129,11 @@ const JsonParser = struct {
         if (self.pos + 4 > self.src.len) {
             return self.vm.throwJsError("SyntaxError", "Invalid unicode escape in JSON");
         }
-        const v = std.fmt.parseInt(u16, self.src[self.pos .. self.pos + 4], 16) catch {
-            return self.vm.throwJsError("SyntaxError", "Invalid unicode escape in JSON");
-        };
+        var v: u16 = 0;
+        for (self.src[self.pos..][0..4]) |c| {
+            const digit = std.fmt.charToDigit(c, 16) catch return self.vm.throwJsError("SyntaxError", "Invalid unicode escape in JSON");
+            v = v << 4 | digit;
+        }
         self.pos += 4;
         return v;
     }
@@ -168,32 +170,8 @@ const JsonParser = struct {
                     'r' => try buf.append(self.vm.backing, '\r'),
                     't' => try buf.append(self.vm.backing, '\t'),
                     'u' => {
-                        const unit1 = try self.parseHex4();
-                        var cp: u21 = unit1;
-                        // Decode UTF-16 surrogate pairs when a high surrogate is followed by a low surrogate.
-                        if (unit1 >= 0xD800 and unit1 <= 0xDBFF) {
-                            if (self.pos + 6 <= self.src.len and self.src[self.pos] == '\\' and self.src[self.pos + 1] == 'u') {
-                                const saved = self.pos;
-                                self.pos += 2;
-                                const unit2 = self.parseHex4() catch {
-                                    self.pos = saved;
-                                    return self.vm.throwJsError("SyntaxError", "Invalid unicode escape in JSON");
-                                };
-                                if (unit2 >= 0xDC00 and unit2 <= 0xDFFF) {
-                                    cp = 0x10000 + ((@as(u21, unit1 - 0xD800) << 10) | @as(u21, unit2 - 0xDC00));
-                                } else {
-                                    self.pos = saved;
-                                    cp = 0xFFFD;
-                                }
-                            } else {
-                                cp = 0xFFFD;
-                            }
-                        } else if (unit1 >= 0xDC00 and unit1 <= 0xDFFF) {
-                            cp = 0xFFFD;
-                        }
-                        var enc: [4]u8 = undefined;
-                        const n = std.unicode.utf8Encode(cp, &enc) catch 0;
-                        try buf.appendSlice(self.vm.backing, enc[0..n]);
+                        // The two halves of a pair become one character.
+                        try value.string.appendCodePoint(self.vm.backing, &buf, try self.parseHex4());
                     },
                     else => return self.vm.throwJsError("SyntaxError", "Invalid escape in JSON string"),
                 }
@@ -383,26 +361,30 @@ const Stringifier = struct {
     fn appendJsonString(self: *Stringifier, bytes: []const u8) vm_mod.Error!void {
         try self.vm.chargeElements(bytes.len);
         try self.appendByte('"');
-        for (bytes) |c| {
-            switch (c) {
-                '"' => try self.appendSlice("\\\""),
-                '\\' => try self.appendSlice("\\\\"),
-                '\n' => try self.appendSlice("\\n"),
-                '\r' => try self.appendSlice("\\r"),
-                '\t' => try self.appendSlice("\\t"),
-                0x08 => try self.appendSlice("\\b"),
-                0x0c => try self.appendSlice("\\f"),
-                else => {
-                    if (c < 0x20) {
-                        var tmp: [6]u8 = undefined;
-                        const s = std.fmt.bufPrint(&tmp, "\\u{x:0>4}", .{c}) catch unreachable;
-                        try self.appendSlice(s);
-                    } else {
-                        try self.appendByte(c);
-                    }
-                },
-            }
+        var start: usize = 0;
+        for (bytes, 0..) |c, i| {
+            var buf: [6]u8 = undefined;
+            const escape: []const u8 = switch (c) {
+                '"' => "\\\"",
+                '\\' => "\\\\",
+                '\n' => "\\n",
+                '\r' => "\\r",
+                '\t' => "\\t",
+                0x08 => "\\b",
+                0x0c => "\\f",
+                0...0x07, 0x0b, 0x0e...0x1f => std.fmt.bufPrint(&buf, "\\u{x:0>4}", .{c}) catch unreachable,
+                // Half of a surrogate pair is not text.
+                0xED => if (i + 2 < bytes.len and bytes[i + 1] >= 0xA0)
+                    std.fmt.bufPrint(&buf, "\\u{x:0>4}", .{value.string.decode(bytes[i..]).cp.?}) catch unreachable
+                else
+                    continue,
+                else => continue,
+            };
+            try self.appendSlice(bytes[start..i]);
+            try self.appendSlice(escape);
+            start = i + @as(usize, if (c == 0xED) 3 else 1);
         }
+        try self.appendSlice(bytes[start..]);
         try self.appendByte('"');
     }
 
@@ -605,8 +587,7 @@ pub fn stringify(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
             @memset(indent_buf[0..count], ' ');
             indent = indent_buf[0..count];
         } else if (sp == .string) {
-            const len = @min(sp.string.bytes.len, 10);
-            indent = sp.string.bytes[0..len];
+            indent = (try vm.substring(sp.string, 0, @min(sp.string.len, 10))).bytes;
         }
     }
 

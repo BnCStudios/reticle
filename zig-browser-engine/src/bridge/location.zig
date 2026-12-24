@@ -82,7 +82,7 @@ fn jsLocationAssign(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const 
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     if (args.len == 0) return .undefined;
-    const url_s = try vm.valueToString(args[0]);
+    const url_s = try vm.toUsvString(args[0]);
     const copy = try bridge.allocator.dupe(u8, url_s.bytes);
     defer bridge.allocator.free(copy);
     if (bridge.host.location_assign) |f| {
@@ -98,7 +98,7 @@ fn jsLocationReplace(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     if (args.len == 0) return .undefined;
-    const url_s = try vm.valueToString(args[0]);
+    const url_s = try vm.toUsvString(args[0]);
     const copy = try bridge.allocator.dupe(u8, url_s.bytes);
     defer bridge.allocator.free(copy);
     if (bridge.host.location_assign) |f| {

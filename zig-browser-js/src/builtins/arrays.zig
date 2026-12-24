@@ -156,7 +156,7 @@ pub fn setOrDelete(vm: *Vm, obj: Value, i: usize, val: ?Value) Error!void {
 
 pub fn setLength(vm: *Vm, obj: Value, len: usize) Error!void {
     // The trap of a proxy can keep the key.
-    var length = value.JsString{ .bytes = "length" };
+    var length = value.JsString.ascii("length");
     const key = if (obj == .proxy) try vm.heap.newString("length") else &length;
     try setKey(vm, obj, .{ .string = key }, number(len));
 }

@@ -87,6 +87,7 @@ pub fn getPropertyWithReceiver(self: *Vm, obj: Value, key_val: Value, receiver: 
     if (obj == .proxy) return try self.proxyGet(obj.proxy, key_val, receiver);
     if (elementIndex(key_val)) |i| switch (obj) {
         .array => |a| if (a.at(i)) |item| return item,
+        .string => |s| if (i < s.len) return try self.unitString(s, i),
         .typed_array => |ta| return try typed_arrays.get(self, ta, i),
         else => {},
     };

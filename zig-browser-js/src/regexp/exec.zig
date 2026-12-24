@@ -95,7 +95,7 @@ fn execAt(
                 if (pos < input.len) {
                     const ch = input[pos];
                     if (compiled.flags.dot_all or (ch != '\n' and ch != '\r')) {
-                        pos += if (compiled.flags.unicode) utf8Step(input, pos) else 1;
+                        pos += utf8Step(input, pos);
                         pc += 1;
                     } else {
                         failed = true;
@@ -106,7 +106,7 @@ fn execAt(
             },
             .char_class => |idx| {
                 if (pos < input.len and compiled.classes[idx].contains(input[pos])) {
-                    pos += 1;
+                    pos += utf8Step(input, pos);
                     pc += 1;
                 } else {
                     failed = true;
@@ -269,7 +269,7 @@ pub fn execCounted(
             return m;
         }
         if (start == input.len) break;
-        start += if (compiled.flags.unicode) utf8Step(input, start) else 1;
+        start += utf8Step(input, start);
     }
     return null;
 }

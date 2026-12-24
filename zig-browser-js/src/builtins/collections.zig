@@ -217,9 +217,11 @@ fn setCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
             }
         },
         .string => |str| {
-            for (0..str.bytes.len) |i| {
-                const ch = try vm.heap.newString(str.bytes[i .. i + 1]);
-                try setAddItemBounded(vm, s, .{ .string = ch });
+            var i: usize = 0;
+            while (i < str.bytes.len) {
+                const end = i + value.string.charLen(str.bytes[i..]);
+                try setAddItemBounded(vm, s, .{ .string = try vm.heap.newString(str.bytes[i..end]) });
+                i = end;
             }
         },
         .url_search_params => |p| {

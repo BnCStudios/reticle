@@ -30,7 +30,7 @@ fn textEncoderEncode(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, arg
     const vm = vmFromOpaque(vm_opaque);
     if (this_val != .text_encoder) return vm.throwJsError("TypeError", "Expected TextEncoder receiver");
     const input: []const u8 = if (args.len > 0 and args[0] != .undefined)
-        (try vm.valueToString(args[0])).bytes
+        (try vm.toUsvString(args[0])).bytes
     else
         "";
     const ab = try vm.heap.newArrayBuffer(input.len);
@@ -43,7 +43,7 @@ fn textEncoderEncodeInto(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value,
     const vm = vmFromOpaque(vm_opaque);
     if (this_val != .text_encoder) return vm.throwJsError("TypeError", "Expected TextEncoder receiver");
     const input: []const u8 = if (args.len > 0 and args[0] != .undefined)
-        (try vm.valueToString(args[0])).bytes
+        (try vm.toUsvString(args[0])).bytes
     else
         "";
     if (args.len < 2 or args[1] != .typed_array or args[1].typed_array.kind != .uint8) {
@@ -127,36 +127,9 @@ fn textDecoderDecode(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, arg
         bytes = bytes[3..];
     }
 
-    try vm.chargeText(bytes.len);
-    if (std.unicode.utf8ValidateSlice(bytes)) {
-        return .{ .string = try vm.heap.newString(bytes) };
-    }
     if (td.fatal) {
-        return vm.throwJsError("TypeError", "The encoded data was not valid for encoding utf-8");
+        try vm.chargeText(bytes.len);
+        if (!std.unicode.utf8ValidateSlice(bytes)) return vm.throwJsError("TypeError", "The encoded data was not valid for encoding utf-8");
     }
-
-    try vm.chargeElements(bytes.len);
-    // Non-fatal WHATWG UTF-8 replacement with U+FFFD (\xEF\xBF\xBD).
-    var out: std.ArrayListUnmanaged(u8) = .empty;
-    defer out.deinit(vm.backing);
-    var i: usize = 0;
-    while (i < bytes.len) {
-        const b0 = bytes[i];
-        if (b0 < 0x80) {
-            try out.append(vm.backing, b0);
-            i += 1;
-            continue;
-        }
-        const seq_len = std.unicode.utf8ByteSequenceLength(b0) catch 0;
-        if (seq_len >= 2 and i + seq_len <= bytes.len) {
-            if (std.unicode.utf8Decode(bytes[i .. i + seq_len])) |_| {
-                try out.appendSlice(vm.backing, bytes[i .. i + seq_len]);
-                i += seq_len;
-                continue;
-            } else |_| {}
-        }
-        try out.appendSlice(vm.backing, "\xEF\xBF\xBD");
-        i += 1;
-    }
-    return .{ .string = try vm.heap.newString(out.items) };
+    return .{ .string = try vm.decodeUtf8(bytes) };
 }

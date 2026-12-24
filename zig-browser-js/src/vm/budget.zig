@@ -167,7 +167,10 @@ pub fn newRegExp(self: *Vm, pattern: []const u8, flags: []const u8) Error!*value
 /// `regexp.exec`, charged for the steps it takes.
 pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: []const u8, from: usize) Error!?regexp.Match {
     var steps: usize = 0;
-    const match = regexp.execCounted(self.backing, &re.compiled, input, from, self.limits.regexp, &steps);
+    var start = from;
+    // A match begins at a character.
+    while (start < input.len and input[start] & 0xC0 == 0x80) start += 1;
+    const match = regexp.execCounted(self.backing, &re.compiled, input, start, self.limits.regexp, &steps);
     try self.chargeElements(steps);
     return try match;
 }

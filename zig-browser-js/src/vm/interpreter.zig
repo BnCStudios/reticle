@@ -626,15 +626,7 @@ pub fn execInstruction(
             if (a == .string or b == .string) {
                 const sa = try self.valueToString(a);
                 const sb = try self.valueToString(b);
-                const total = sa.bytes.len + sb.bytes.len;
-                if (self.heap.string_bytes + total > self.heap.limits.max_string_bytes) {
-                    return error.StringLimitExceeded;
-                }
-                const buf = try self.backing.alloc(u8, total);
-                defer self.backing.free(buf);
-                @memcpy(buf[0..sa.bytes.len], sa.bytes);
-                @memcpy(buf[sa.bytes.len..], sb.bytes);
-                try self.push(.{ .string = try self.heap.newString(buf) });
+                try self.push(.{ .string = try value.string.concat(&self.heap, sa, sb) });
             } else {
                 try self.push(try self.arithmetic(.add, a, b));
             }

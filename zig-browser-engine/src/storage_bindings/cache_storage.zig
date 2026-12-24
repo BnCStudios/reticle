@@ -1,6 +1,7 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
+const body_mod = @import("../fetch/body.zig");
 const security_mod = @import("../security.zig");
 const host_mod = @import("host.zig");
 const json_mod = @import("json.zig");
@@ -64,13 +65,13 @@ fn extractCacheRequest(vm: *Vm, host: *StorageBindingsHost, val: Value) !OwnedCa
     var raw_url: []const u8 = "";
     var method_s: []const u8 = "GET";
     if (val == .object) {
-        raw_url = if (val.object.get("url")) |uv| (try vm.valueToString(uv)).bytes else "";
+        raw_url = if (val.object.get("url")) |uv| (try vm.toUsvString(uv)).bytes else "";
         method_s = if (val.object.get("method")) |mv|
             if (mv != .undefined and mv != .null_val) (try vm.valueToString(mv)).bytes else "GET"
         else
             "GET";
     } else {
-        raw_url = (try vm.valueToString(val)).bytes;
+        raw_url = (try vm.toUsvString(val)).bytes;
     }
     const resolved = try security_mod.resolveUrlAlloc(host.allocator, host.current_url.*, raw_url);
     return .{ .url = resolved, .method = method_s };
@@ -97,7 +98,7 @@ fn makeMatchedResponseJs(
     try resp.set(ha, "statusText", .{ .string = try vm.heap.newString(matched.status_text) });
     try resp.set(ha, "ok", .{ .bool_val = matched.status >= 200 and matched.status <= 299 });
     try resp.set(ha, "url", .{ .string = try vm.heap.newString(matched.url) });
-    try resp.set(ha, "__zbe_body", .{ .string = try vm.heap.newString(matched.body) });
+    try resp.set(ha, "__zbe_body", try body_mod.makeBody(vm, matched.body));
 
     const hdr_obj = try vm.heap.newObject(host.cache_headers_proto orelse vm.object_proto);
     const hdr_map = try vm.heap.newObject(vm.object_proto);
@@ -136,21 +137,14 @@ fn jsCacheHeadersHas(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: 
 fn jsCacheRespText(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const p = try vm.heap.newPromise();
-    const body_val: Value = if (this_val == .object)
-        this_val.object.getOwn("__zbe_body") orelse .{ .string = try vm.heap.newString("") }
-    else
-        .{ .string = try vm.heap.newString("") };
-    try vm.resolvePromise(p, body_val);
+    try vm.resolvePromise(p, try body_mod.bodyText(vm, if (this_val == .object) this_val.object.getOwn("__zbe_body") else null));
     return .{ .promise = p };
 }
 
 fn jsCacheRespJson(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const p = try vm.heap.newPromise();
-    const body_bytes = if (this_val == .object)
-        if (this_val.object.getOwn("__zbe_body")) |bv| (try vm.valueToString(bv)).bytes else ""
-    else
-        "";
+    const body_bytes = (try body_mod.bodyText(vm, if (this_val == .object) this_val.object.getOwn("__zbe_body") else null)).string.bytes;
     const parsed = jsonParseValue(vm, body_bytes) catch |err| {
         if (err != error.JsException) return err;
         const err_obj = try vm.heap.newError("SyntaxError", "Invalid JSON in cached response");
@@ -309,7 +303,7 @@ fn jsCachePut(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const
             if (stv == .string) status_text = stv.string.bytes;
         }
         if (ro.getOwn("__zbe_body")) |bv| {
-            if (bv == .string) body_bytes = bv.string.bytes;
+            body_bytes = try body_mod.bodyBytes(vm, bv);
         } else if (ro.getOwn("__zbe_resp_body")) |bv| {
             if (bv == .string) body_bytes = bv.string.bytes;
         } else if (ro.getOwn("_body")) |bv| {

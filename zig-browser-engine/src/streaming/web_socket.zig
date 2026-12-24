@@ -50,7 +50,7 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     if (args.len == 0) return vm.throwJsError("TypeError", "WebSocket requires a URL");
-    const raw_url = (try vm.valueToString(args[0])).bytes;
+    const raw_url = (try vm.toUsvString(args[0])).bytes;
     if (!isValidWsUrl(raw_url)) {
         return vm.throwJsError("SyntaxError", "WebSocket URL must use ws:// or wss:// scheme");
     }
@@ -212,7 +212,7 @@ fn jsWsSend(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const V
     if (slot.ready_state != .open) {
         return vm.throwJsError("InvalidStateError", "WebSocket is not open");
     }
-    const payload = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "";
+    const payload = if (args.len > 0) (try vm.toUsvString(args[0])).bytes else "";
     if (payload.len > default_max_ws_frame_bytes) {
         return vm.throwJsError("RangeError", "WebSocket payload exceeds limit");
     }
@@ -237,7 +237,7 @@ fn jsWsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const 
         }
         code = @intFromFloat(cf);
     }
-    const reason = if (args.len > 1 and args[1] != .undefined) (try vm.valueToString(args[1])).bytes else "";
+    const reason = if (args.len > 1 and args[1] != .undefined) (try vm.toUsvString(args[1])).bytes else "";
     if (reason.len > 123) {
         return vm.throwJsError("SyntaxError", "WebSocket close reason exceeds 123 bytes");
     }
@@ -299,7 +299,7 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
         .text, .binary => {
             const msg_evt = try vm.heap.newObject(vm.object_proto);
             try msg_evt.set(ha, "type", .{ .string = try vm.heap.newString("message") });
-            try msg_evt.set(ha, "data", .{ .string = try vm.heap.newString(decoded.frame.payload) });
+            try msg_evt.set(ha, "data", .{ .string = try vm.decodeUtf8(decoded.frame.payload) });
             try fireListenersAndProp(host, obj, &slot.listeners, "message", "onmessage", msg_evt);
         },
         .ping => {

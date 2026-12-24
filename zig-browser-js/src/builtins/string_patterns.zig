@@ -73,14 +73,15 @@ fn appendExpandedReplacement(
 
 pub fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const s = try string.requireString(vm, this_val);
-    if (args.len == 0) return .{ .string = try vm.heap.newString(s) };
+    const text = try string.thisString(vm, this_val);
+    if (args.len == 0) return .{ .string = text };
 
     const repl_arg = if (args.len >= 2) args[1] else Value.undefined;
     const is_fn = repl_arg == .function or repl_arg == .native_fn;
 
     if (args[0] == .regexp) {
         const re = args[0].regexp;
+        const s = text.bytes;
         const global = re.compiled.flags.global;
         if (global) re.last_index = 0;
 
@@ -112,7 +113,7 @@ pub fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: 
                         try cb_args.append(vm.backing, .undefined);
                     }
                 }
-                try cb_args.append(vm.backing, .{ .number = @floatFromInt(m.start) });
+                try cb_args.append(vm.backing, common.number(value.string.unitCount(s[0..m.start])));
                 try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s) });
                 const cb_res = try vm.callValue(repl_arg, .undefined, cb_args.items);
                 const cb_str = try vm.valueToString(cb_res);
@@ -136,35 +137,43 @@ pub fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: 
         return .{ .string = try vm.heap.newString(buf.items) };
     }
 
-    const needle = (try vm.valueToString(args[0])).bytes;
-    const repl = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
+    return try replaceText(vm, text, try vm.valueToString(args[0]), repl_arg, false);
+}
 
-    if (try common.indexOf(vm, s, 0, needle)) |idx| {
-        var buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(vm.backing);
-        try string.appendText(vm, &buf, s[0..idx]);
+/// Replace the first `needle` in `s`, or all of them.
+fn replaceText(vm: *Vm, s: *value.JsString, needle: *value.JsString, repl_arg: Value, all: bool) vm_mod.Error!Value {
+    const is_fn = repl_arg == .function or repl_arg == .native_fn;
+    const repl = if (is_fn) "" else (try vm.valueToString(repl_arg)).bytes;
+    const units = try vm.unitsOf(s);
+    if (all and needle.len == 0) try vm.chargeElements(copy_cost *| s.len);
+
+    var buf: std.ArrayListUnmanaged(u8) = .empty;
+    defer buf.deinit(vm.backing);
+    var matched = false;
+    var from: usize = 0;
+    var last_end: usize = 0;
+    while (try vm.indexOfText(s, from, needle)) |at| {
+        matched = true;
+        try string.appendUnits(vm, &buf, units.slice(last_end, at));
         if (is_fn) {
-            const cb_args = [_]Value{
-                .{ .string = try vm.heap.newString(needle) },
-                .{ .number = @floatFromInt(idx) },
-                .{ .string = try vm.heap.newString(s) },
-            };
-            const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
-            const cb_str = try vm.valueToString(cb_res);
-            try string.appendText(vm, &buf, cb_str.bytes);
+            const cb_res = try vm.callValue(repl_arg, .undefined, &.{ .{ .string = needle }, common.number(at), .{ .string = s } });
+            try string.appendText(vm, &buf, (try vm.valueToString(cb_res)).bytes);
         } else {
             try string.appendText(vm, &buf, repl);
         }
-        try string.appendText(vm, &buf, s[idx + needle.len ..]);
-        return .{ .string = try vm.heap.newString(buf.items) };
+        last_end = at + needle.len;
+        if (!all) break;
+        from = last_end + @intFromBool(needle.len == 0);
     }
-    return .{ .string = try vm.heap.newString(s) };
+    if (!matched) return .{ .string = s };
+    try string.appendUnits(vm, &buf, units.slice(last_end, s.len));
+    return .{ .string = try vm.heap.newString(buf.items) };
 }
 
 pub fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const s = try string.requireString(vm, this_val);
-    if (args.len == 0) return .{ .string = try vm.heap.newString(s) };
+    const s = try string.thisString(vm, this_val);
+    if (args.len == 0) return .{ .string = s };
 
     if (args[0] == .regexp) {
         if (!args[0].regexp.compiled.flags.global) {
@@ -174,57 +183,7 @@ pub fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, arg
     }
 
     const repl_arg = if (args.len >= 2) args[1] else Value.undefined;
-    const is_fn = repl_arg == .function or repl_arg == .native_fn;
-    const needle = (try vm.valueToString(args[0])).bytes;
-    const repl = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
-
-    var buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(vm.backing);
-
-    if (needle.len == 0) {
-        try vm.chargeElements(copy_cost * s.len);
-        var pos: usize = 0;
-        while (pos <= s.len) : (pos += 1) {
-            if (is_fn) {
-                const cb_args = [_]Value{
-                    .{ .string = try vm.heap.newString("") },
-                    .{ .number = @floatFromInt(pos) },
-                    .{ .string = try vm.heap.newString(s) },
-                };
-                const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
-                const cb_str = try vm.valueToString(cb_res);
-                try string.appendText(vm, &buf, cb_str.bytes);
-            } else {
-                try string.appendText(vm, &buf, repl);
-            }
-            if (pos < s.len) try string.appendText(vm, &buf, s[pos..][0..1]);
-        }
-        return .{ .string = try vm.heap.newString(buf.items) };
-    }
-
-    var pos: usize = 0;
-    while (pos <= s.len) {
-        if (try common.indexOf(vm, s, pos, needle)) |idx| {
-            try string.appendText(vm, &buf, s[pos..idx]);
-            if (is_fn) {
-                const cb_args = [_]Value{
-                    .{ .string = try vm.heap.newString(needle) },
-                    .{ .number = @floatFromInt(idx) },
-                    .{ .string = try vm.heap.newString(s) },
-                };
-                const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
-                const cb_str = try vm.valueToString(cb_res);
-                try string.appendText(vm, &buf, cb_str.bytes);
-            } else {
-                try string.appendText(vm, &buf, repl);
-            }
-            pos = idx + needle.len;
-        } else {
-            try string.appendText(vm, &buf, s[pos..]);
-            break;
-        }
-    }
-    return .{ .string = try vm.heap.newString(buf.items) };
+    return try replaceText(vm, s, try vm.valueToString(args[0]), repl_arg, true);
 }
 
 pub fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -271,7 +230,7 @@ pub fn stringSearch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: [
         break :blk try vm.newRegExp(pat, "");
     };
     const maybe_m = try vm.execRegExp(re, s, 0);
-    if (maybe_m) |m| return .{ .number = @floatFromInt(m.start) };
+    if (maybe_m) |m| return common.number(value.string.unitCount(s[0..m.start]));
     return .{ .number = -1.0 };
 }
 

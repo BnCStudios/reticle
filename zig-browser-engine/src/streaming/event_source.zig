@@ -63,7 +63,7 @@ pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSl
         if (url_or_id_slot.ready_state == 2) break;
         const msg_evt = try vm.heap.newObject(vm.object_proto);
         try msg_evt.set(ha, "type", .{ .string = try vm.heap.newString(ev.event_type) });
-        try msg_evt.set(ha, "data", .{ .string = try vm.heap.newString(ev.data) });
+        try msg_evt.set(ha, "data", .{ .string = try vm.decodeUtf8(ev.data) });
         try msg_evt.set(ha, "lastEventId", .{ .string = try vm.heap.newString(ev.last_event_id) });
         try msg_evt.set(ha, "origin", .{ .string = try vm.heap.newString(origin_str) });
         const prop: ?[]const u8 = if (std.mem.eql(u8, ev.event_type, "message")) "onmessage" else null;
@@ -76,7 +76,7 @@ fn jsEsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     if (args.len == 0) return vm.throwJsError("TypeError", "EventSource requires a URL");
-    const raw_url = (try vm.valueToString(args[0])).bytes;
+    const raw_url = (try vm.toUsvString(args[0])).bytes;
 
     var with_creds = false;
     if (args.len > 1 and args[1] == .object) {

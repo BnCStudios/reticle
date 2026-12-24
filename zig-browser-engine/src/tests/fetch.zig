@@ -80,6 +80,7 @@ test "fetch API: Headers, Request, Response text/json/arrayBuffer/clone and Form
         .headers = &.{.{ .name = "Content-Type", .value = "application/octet-stream" }},
     });
 
+    try eng.addFetchRoute(.{ .url = "https://app.example/api/binary", .method = "GET", .status = 200, .status_text = "OK", .body = "\xFF\x00\xE9", .headers = &.{} });
     try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
 
     _ = try eng.evalJs(
@@ -113,8 +114,18 @@ test "fetch API: Headers, Request, Response text/json/arrayBuffer/clone and Form
         \\  console.log("ab:" + ab.byteLength + ":" + ab.bytes[0] + "," + ab.bytes[1] + "," + ab.bytes[2]);
         \\});
     );
+    _ = try eng.evalJs(
+        \\fetch("/api/binary").then(function(r) {
+        \\  r.clone().text().then(function(t) { console.log(escapeUnits(t)); });
+        \\  return r.arrayBuffer();
+        \\}).then(function(ab) { console.log(ab.bytes.join()); });
+        \\function escapeUnits(t) { return t.split("").map(function(c) { return c.charCodeAt(0); }).join(); }
+        \\fetch("/api/echo", { method: "POST", body: "a\ud83d" });
+    );
 
-    try std.testing.expectEqual(@as(usize, 7), eng.consoleRing().len());
+    try std.testing.expectEqual(@as(usize, 9), eng.consoleRing().len());
+    try std.testing.expectEqualStrings("65533,0,65533", eng.consoleRing().get(7).?.message);
+    try std.testing.expectEqualStrings("255,0,233", eng.consoleRing().get(8).?.message);
     try std.testing.expectEqualStrings("hdr:alpha, beta:true", eng.consoleRing().get(0).?.message);
     try std.testing.expectEqualStrings("hdr_del:false", eng.consoleRing().get(1).?.message);
     try std.testing.expectEqualStrings("resp:true:201:Created:t-42", eng.consoleRing().get(2).?.message);
@@ -125,7 +136,8 @@ test "fetch API: Headers, Request, Response text/json/arrayBuffer/clone and Form
 
     // Verify FormData multipart serialization was sent to /api/echo
     const logs = eng.fetchLogs();
-    try std.testing.expectEqual(@as(usize, 2), logs.len);
+    try std.testing.expectEqual(@as(usize, 4), logs.len);
+    try std.testing.expectEqualStrings("a\u{FFFD}", logs[3].body);
     try std.testing.expectEqualStrings("POST", logs[0].method);
     try std.testing.expect(std.mem.indexOf(u8, logs[0].content_type, "multipart/form-data; boundary=") != null);
     try std.testing.expect(std.mem.indexOf(u8, logs[0].body, "name=\"user\"\r\n\r\nalice") != null);
@@ -492,4 +504,39 @@ test "OOM sweep: FailingAllocator across fetch, AbortController, FormData, histo
     }.run;
 
     try std.testing.checkAllAllocationFailures(std.testing.allocator, scenario, .{});
+}
+
+fn expectLines(source: []const u8, lines: []const []const u8) !void {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    try eng.addFetchRoute(.{ .url = "https://app.example/half", .method = "GET", .status = 200, .status_text = "OK", .body = "\xED\xA0\xBD\xED\xB8\x80", .headers = &.{} });
+    try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs(source);
+    try std.testing.expectEqual(lines.len, eng.consoleRing().len());
+    for (lines, 0..) |line, i| try std.testing.expectEqualStrings(line, eng.consoleRing().get(i).?.message);
+}
+
+test "a body is decoded as UTF-8, which has no halves of pairs" {
+    try expectLines(
+        \\fetch("/half").then(function(r) {
+        \\  r.clone().text().then(function(t) { console.log(t === "\ufffd".repeat(6)); });
+        \\  return r.arrayBuffer();
+        \\}).then(function(ab) { console.log(ab.bytes.join()); });
+    , &.{ "true", "237,160,189,237,184,128" });
+}
+
+test "a request and its clone keep the bytes that they were given" {
+    try expectLines(
+        \\var view = new Uint8Array([65]);
+        \\var req = new Request("/x", { method: "POST", body: view.buffer });
+        \\var copy = req.clone();
+        \\view[0] = 66;
+        \\Promise.all([req.arrayBuffer(), copy.arrayBuffer()]).then(function(r) { console.log(r[0].bytes + ":" + r[1].bytes); });
+    , &.{"65:65"});
+}
+
+test "text that is read from a body is not counted twice" {
+    try expectLines(
+        \\new Response("x".repeat(3 << 20)).text().then(function(t) { console.log(t.length); });
+    , &.{"3145728"});
 }

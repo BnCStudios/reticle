@@ -7,6 +7,7 @@
 const std = @import("std");
 const bigint = @import("bigint.zig");
 const numbers = @import("numbers.zig");
+const string = @import("value/string.zig");
 
 pub const Limits = struct {
     max_input_bytes: usize = 2 * 1024 * 1024,
@@ -478,7 +479,7 @@ pub const Lexer = struct {
                 const at = out.items.len;
                 try self.appendEscape(&out);
                 const valid = if (at == 0) isIdentStart(out.items[at]) else isIdentContinue(out.items[at]);
-                if (!valid or !isIdentEscape(out.items[at..], at == 0)) return error.InvalidSyntax;
+                if (!valid or !isIdentEscape(out.items[at..], at == 0) or string.nextHalf(out.items[at..], 0) != null) return error.InvalidSyntax;
             } else if (isIdentContinue(c)) {
                 try out.append(self.allocator, c);
                 self.pos += 1;
@@ -568,18 +569,8 @@ pub const Lexer = struct {
                     self.pos += 1;
                 } else {
                     cp = try self.lexHex4();
-                    // The two halves of a surrogate pair are one character.
-                    if (cp >= 0xD800 and cp <= 0xDBFF and std.mem.startsWith(u8, self.src[self.pos..], "\\u")) {
-                        self.pos += 2;
-                        const low = try self.lexHex4();
-                        if (low < 0xDC00 or low > 0xDFFF) return error.InvalidSyntax;
-                        cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
-                    }
                 }
-                if (cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF)) return error.InvalidSyntax;
-                var buf: [4]u8 = undefined;
-                const n = std.unicode.utf8Encode(@intCast(cp), &buf) catch return error.InvalidSyntax;
-                try out.appendSlice(self.allocator, buf[0..n]);
+                try string.appendCodePoint(self.allocator, out, @intCast(cp));
             },
             else => {
                 // A line separator after the backslash continues the line.

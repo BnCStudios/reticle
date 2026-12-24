@@ -5,6 +5,7 @@ const devtools_mod = @import("../devtools.zig");
 const guard = @import("../guard.zig");
 const security_mod = @import("../security.zig");
 const abort_mod = @import("abort.zig");
+const body_mod = @import("body.zig");
 const host_mod = @import("host.zig");
 const request_mod = @import("request.zig");
 const response_mod = @import("response.zig");
@@ -89,7 +90,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const req_obj = try makeRequestObj(vm, host, args);
     const url_str = (req_obj.getOwn("url").?.string).bytes;
     const method_str = (req_obj.getOwn("method").?.string).bytes;
-    const body_str = (req_obj.getOwn("__zbe_body").?.string).bytes;
+    const body_str = try body_mod.bodyBytes(vm, req_obj.getOwn("__zbe_body"));
     const creds = CredentialsMode.parse((req_obj.getOwn("credentials").?.string).bytes);
     const mode = FetchMode.parse((req_obj.getOwn("mode").?.string).bytes);
     const signal_val = req_obj.getOwn("signal") orelse .undefined;

@@ -34,7 +34,8 @@
 //!
 //! Values and heap
 //!   heap.zig                      `Heap`: every allocation of a heap object, heap limits
-//!   value.zig                     `Value`, strings, symbols, proxies, errors; names of all value types
+//!   value.zig                     `Value`, symbols, proxies, errors; names of all value types
+//!   value/string.zig              `JsString`, its UTF-16 units
 //!   value/property.zig            properties, attributes, descriptors
 //!   value/object.zig              `JsObject`, property search
 //!   value/array.zig               `JsArray`, holes
@@ -60,6 +61,7 @@
 //!   vm/iteration.zig              the iterator protocol
 //!   vm/convert.zig                conversions between types
 //!   vm/operators.zig              arithmetic, comparison, `instanceof`
+//!   vm/text.zig                   charged work on strings
 //!   vm/errors.zig                 throwing errors of the engine
 //!   vm/promises.zig               settling promises, microtasks
 //!   vm/generators.zig             generators

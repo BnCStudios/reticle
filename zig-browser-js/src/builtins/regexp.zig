@@ -28,7 +28,7 @@ pub fn buildMatchArray(vm: *Vm, input: []const u8, m: regexp.Match) vm_mod.Error
         }
     }
     const props = try vm.heap.newObject(vm.object_proto);
-    try props.set(vm.heap.alloc(), "index", .{ .number = @floatFromInt(m.start) });
+    try props.set(vm.heap.alloc(), "index", common.number(value.string.unitCount(input[0..m.start])));
     try props.set(vm.heap.alloc(), "input", .{ .string = try vm.heap.newString(input) });
     arr.props = props;
     return .{ .array = arr };

@@ -469,7 +469,7 @@ test "invalid source is rejected" {
         "({ get a(x) {} })",              "({ set a() {} })",                              "({ __proto__: 1, __proto__: 2 })",            "`\\u`",
         "/(/",                            "/a/gg",                                         "if (1) let x",                                "while (1) function f() {}",
         "var a b",                        "function* g() { var yield; }",                  "async function f() { var await; }",           "switch (1) { default: default: }",
-        "try {} catch (e) { let e; }",    "var v\\u0061r; v\\u0061r x",                    "'\\uD800'",                                   "a\n=> 1",
+        "try {} catch (e) { let e; }",    "var v\\u0061r; v\\u0061r x",                    "'\\u{D800'",                                  "a\n=> 1",
         "({ g\\u0065t a() {} })",         "\\u0061sync function f() {}",                   "class A { st\\u0061tic { } x y }",            "function f() { new.t\\u0061rget; }",
         "({ \\u0064ebugger })",           "var \\u200Ca;",                                 "a\\u2E2F;",                                   "a\\u0020b;",
         "if (1) a: function f() {}",      "while (0) let\n[a] = 1",                        "[...a,] = []",                                "({ ...a, } = {})",

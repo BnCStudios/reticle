@@ -164,7 +164,7 @@ test "an overwritten matchAll iterator is rejected" {
 }
 
 test "indexes beyond the integer range" {
-    try expectEval("'abc'.charAt(1e300) + '|' + 'a,b'.split(',', 1e300).length + '|' + [1].at(-1e300)", "|2|undefined");
+    try expectEval("'abc'.charAt(1e300) + '|' + 'a,b'.split(',', 1e300).length + '|' + [1].at(-1e300)", "|0|undefined");
     try expectEval("const a = [1, 2]; try { a.length = 1e300; } catch (e) {} const r = /a/g; r.lastIndex = 1e300; a.length + ':' + r.test('a')", "2:false");
     try expectEval("const t = new Uint8Array(2); t.at(Infinity) + ':' + t.slice(-1e300).length + ':' + t.slice(1e300).length", "undefined:2:0");
     try expectEval("let r; try { [1].with(1e300, 0); } catch (e) { r = e.name; } r", "RangeError");

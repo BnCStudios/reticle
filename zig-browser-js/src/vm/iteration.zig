@@ -259,11 +259,9 @@ pub fn collectWith(self: *Vm, iterable: Value, method: Value) Error!*value.JsArr
             while (i < s.bytes.len) {
                 if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
                 self.instruction_count += 1;
-                const seq_len: usize = std.unicode.utf8ByteSequenceLength(s.bytes[i]) catch 1;
-                const step_len: usize = @min(seq_len, s.bytes.len - i);
-                const ch = try self.heap.newString(s.bytes[i .. i + step_len]);
-                try arr.items.append(self.heap.alloc(), .{ .string = ch });
-                i += step_len;
+                const end = i + value.string.charLen(s.bytes[i..]);
+                try arr.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(s.bytes[i..end]) });
+                i = end;
             }
         },
         else => return self.throwJsError("TypeError", "Value is not iterable"),

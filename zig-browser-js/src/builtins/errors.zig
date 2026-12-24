@@ -51,7 +51,11 @@ fn constructor(comptime name: []const u8, comptime default: instances.Intrinsic)
             const text = if (message == .undefined) "" else (try vm.valueToString(message)).bytes;
             const err = try vm.heap.newError(name, text);
             try installErrorCause(vm, err, common.arg(rest, 1));
-            if (default == .aggregate_error_proto) err.errors = try vm.collectIterable(common.arg(args, 0));
+            if (default == .aggregate_error_proto) {
+                const errors = try vm.collectIterable(common.arg(args, 0));
+                if (errors.items.items.len > vm.limits.max_collection_entries) return vm.throwJsError("RangeError", "AggregateError errors exceeds collection limit");
+                err.errors = errors;
+            }
             try instances.setInstanceProto(vm, .{ .err = err }, proto);
             return .{ .err = err };
         }

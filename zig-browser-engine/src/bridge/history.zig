@@ -42,7 +42,7 @@ fn jsHistoryPushOrReplace(vm: *Vm, bridge: *Bridge, args: []const Value, is_repl
 
     var url_opt: ?[]const u8 = null;
     if (args.len >= 3 and args[2] != .undefined and args[2] != .null_val) {
-        url_opt = (try vm.valueToString(args[2])).bytes;
+        url_opt = (try vm.toUsvString(args[2])).bytes;
     }
 
     if (bridge.host.history_push_state) |f| {

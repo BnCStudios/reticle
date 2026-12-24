@@ -172,15 +172,14 @@ pub fn toObject(self: *Vm, val: Value) Error!Value {
     (try obj.ensureRare(self.heap.alloc())).primitive = val;
     if (val == .string) {
         const alloc = self.heap.alloc();
-        const bytes = val.string.bytes;
-        try self.chargeElements(property_cost * bytes.len);
-        try obj.props.ensureTotalCapacityPrecise(alloc, bytes.len + 1);
-        for (0..bytes.len) |i| {
-            const char = try self.heap.newString(bytes[i..][0..1]);
+        const len = val.string.len;
+        try self.chargeElements(property_cost *| len);
+        try obj.props.ensureTotalCapacityPrecise(alloc, len + 1);
+        for (0..len) |i| {
             const key = try std.fmt.allocPrint(alloc, "{d}", .{i});
-            try obj.append(alloc, .{ .key = key, .val = .{ .string = char }, .writable = false, .configurable = false });
+            try obj.append(alloc, .{ .key = key, .val = try self.unitString(val.string, i), .writable = false, .configurable = false });
         }
-        try obj.append(alloc, .{ .key = "length", .val = .{ .number = @floatFromInt(bytes.len) }, .writable = false, .enumerable = false, .configurable = false });
+        try obj.append(alloc, .{ .key = "length", .val = .{ .number = @floatFromInt(len) }, .writable = false, .enumerable = false, .configurable = false });
     }
     return .{ .object = obj };
 }

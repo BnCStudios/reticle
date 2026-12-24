@@ -44,13 +44,13 @@ test "negative and budget enforcement tests" {
         try testing.expectError(error.CallDepthExceeded, eng.eval("function f(n) { return f(n + 1); } f(0);"));
     }
 
-    // Heap object limit
+    // Heap object limit, well above what the engine itself starts with
     {
         var eng = try js.Engine.init(testing.allocator, .{
-            .heap = .{ .max_heap_objects = 600 },
+            .heap = .{ .max_heap_objects = 2000 },
         });
         defer eng.deinit();
-        try testing.expectError(error.HeapLimitExceeded, eng.eval("const a = []; for (let i = 0; i < 1000; i++) a.push({ i });"));
+        try testing.expectError(error.HeapLimitExceeded, eng.eval("const a = []; for (let i = 0; i < 5000; i++) a.push({ i });"));
     }
 
     // Syntax error
@@ -213,4 +213,25 @@ fn trackAoOomWorkload(allocator: std.mem.Allocator) anyerror!void {
 
 test "FailingAllocator OOM sweep across async/await, destructuring, Symbols, TypedArrays, and TextEncoder/Decoder has zero leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, trackAoOomWorkload, .{});
+}
+
+test "an AggregateError keeps no more errors than a collection" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_collection_entries = 2 });
+    defer eng.deinit();
+    const res = try eng.eval(
+        \\const name = (list) => { try { return new AggregateError(list).errors.length; } catch (e) { return e.name; } };
+        \\[name([1, 2]), name([1, 2, 3]), name("ab"), name("abc")].join()
+    );
+    try testing.expectEqualStrings("2,RangeError,2,RangeError", res.string.bytes);
+}
+
+test "spreading and converting a list is not limited to the size of a collection" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_collection_entries = 2 });
+    defer eng.deinit();
+    const res = try eng.eval(
+        \\let count = 0;
+        \\for (const c of "abcd") count++;
+        \\[[...[1, 2, 3]].length, Math.max(...[1, 2, 3]), new Uint8Array([1, 2, 3]).length, count].join()
+    );
+    try testing.expectEqualStrings("3,3,3,4", res.string.bytes);
 }

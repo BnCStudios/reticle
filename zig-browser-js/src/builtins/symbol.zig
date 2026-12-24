@@ -25,6 +25,12 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     _ = try vm.function_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_has_instance, .constant(.{ .native_fn = has_instance }));
     try install_fn.constant(vm, symbol_ctor.props.?, "species", .{ .symbol = vm.sym_species });
     try install_fn.constant(vm, symbol_ctor.props.?, "isConcatSpreadable", .{ .symbol = vm.sym_is_concat_spreadable });
+    try install_fn.constant(vm, symbol_ctor.props.?, "match", .{ .symbol = vm.sym_match });
+    try install_fn.constant(vm, symbol_ctor.props.?, "matchAll", .{ .symbol = vm.sym_match_all });
+    try install_fn.constant(vm, symbol_ctor.props.?, "replace", .{ .symbol = vm.sym_replace });
+    try install_fn.constant(vm, symbol_ctor.props.?, "search", .{ .symbol = vm.sym_search });
+    try install_fn.constant(vm, symbol_ctor.props.?, "split", .{ .symbol = vm.sym_split });
+    try install_fn.constant(vm, symbol_ctor.props.?, "unscopables", .{ .symbol = vm.sym_unscopables });
 }
 
 fn symbolCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

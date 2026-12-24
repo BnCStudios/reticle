@@ -1,4 +1,5 @@
 const std = @import("std");
+const js = @import("js");
 
 pub const max_message_bytes: usize = 2 * 1024 * 1024;
 pub const max_queued_events: usize = 512;
@@ -37,6 +38,13 @@ pub const JsonWriter = struct {
     }
 
     pub fn string(self: *JsonWriter, s: []const u8) !void {
+        if (js.value.string.nextHalf(s, 0) != null) {
+            // Script can make half of a surrogate pair, which UTF-8 cannot hold.
+            const formed = try self.allocator.dupe(u8, s);
+            defer self.allocator.free(formed);
+            js.value.string.replaceHalves(formed);
+            return self.string(formed);
+        }
         try self.buf.append(self.allocator, '"');
         var rest = s;
         while (true) {

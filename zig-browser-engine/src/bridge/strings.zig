@@ -64,6 +64,8 @@ pub const MirroredText = struct {
         const old = self.js orelse return heap.newString(text);
         const grew_a_little = text.len >= min_tail_bytes and text.len <= old.bytes.len * 2;
         if (!grew_a_little or !std.mem.startsWith(u8, text, old.bytes)) return heap.newString(text);
+        const shape = js_mod.value.string.shapeOf(text);
+        if (shape.changed) return heap.newString(text);
 
         const in_tail = self.tail.len > 0 and old.bytes.ptr == self.tail.ptr and old.bytes.len == self.tail_len;
         if (!in_tail or text.len > self.tail.len) {
@@ -79,7 +81,7 @@ pub const MirroredText = struct {
         self.tail_len = text.len;
         try heap.countObj();
         const fresh = try heap.alloc().create(JsString);
-        fresh.* = .{ .bytes = self.tail[0..text.len] };
+        fresh.* = .{ .bytes = self.tail[0..text.len], .len = shape.units };
         return fresh;
     }
 };

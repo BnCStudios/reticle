@@ -64,22 +64,39 @@ fn uspCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
                     return vm.throwJsError("TypeError", "URLSearchParams sequence entry must be a [key, value] pair");
                 }
                 const k_val, const v_val = pair.array.items.items[0..2].*;
-                const k = (try vm.valueToString(k_val)).bytes;
-                const v = (try vm.valueToString(v_val)).bytes;
+                const k = (try vm.toUsvString(k_val)).bytes;
+                const v = (try vm.toUsvString(v_val)).bytes;
                 try appendParamChecked(vm, p, k, v);
             }
         },
         .object => |obj| {
             var props = try copy_props.OwnProps.init(vm, obj);
             defer props.deinit();
+            // Keys that differ only in halves of pairs become the same one, whose last
+            // value counts.
+            var repaired: std.StringHashMapUnmanaged(usize) = .empty;
+            defer repaired.deinit(vm.backing);
             while (try props.next()) |prop| {
                 if (prop.sym != null) break;
-                const v = (try vm.valueToString(prop.val)).bytes;
-                try appendParamChecked(vm, p, prop.key, v);
+                try vm.chargeScan(prop.key.len);
+                const k = if (value.string.nextHalf(prop.key, 0) == null) prop.key else (try vm.wellFormed(try vm.heap.newString(prop.key))).bytes;
+                const v = (try vm.toUsvString(prop.val)).bytes;
+                if (std.mem.indexOf(u8, k, "\u{FFFD}") != null) {
+                    if (repaired.get(k)) |i| {
+                        try vm.chargeScan(v.len);
+                        p.entries.items[i].val = try vm.heap.alloc().dupe(u8, v);
+                        continue;
+                    }
+                    try appendParamChecked(vm, p, k, v);
+                    const i = p.entries.items.len - 1;
+                    try repaired.put(vm.backing, p.entries.items[i].key, i);
+                    continue;
+                }
+                try appendParamChecked(vm, p, k, v);
             }
         },
         else => {
-            const raw = (try vm.valueToString(args[0])).bytes;
+            const raw = (try vm.toUsvString(args[0])).bytes;
             try vm.chargeElements(@min(raw.len, url.MAX_QUERY_BYTES));
             const parsed = url.parseQuery(vm.backing, raw) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -103,7 +120,7 @@ fn uspGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
     if (args.len == 0) return .null_val;
-    const key = (try vm.valueToString(args[0])).bytes;
+    const key = (try vm.toUsvString(args[0])).bytes;
     try vm.chargeSearch(p.entries.items.len, key.len);
     for (p.entries.items) |e| {
         if (std.mem.eql(u8, e.key, key)) {
@@ -118,7 +135,7 @@ fn uspGetAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const p = try requireUsp(vm, this_val);
     const out = try vm.heap.newArray();
     if (args.len == 0) return .{ .array = out };
-    const key = (try vm.valueToString(args[0])).bytes;
+    const key = (try vm.toUsvString(args[0])).bytes;
     try vm.chargeSearch(p.entries.items.len, key.len);
     for (p.entries.items) |e| {
         if (std.mem.eql(u8, e.key, key)) {
@@ -132,9 +149,9 @@ fn uspHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
     if (args.len == 0) return .{ .bool_val = false };
-    const key = (try vm.valueToString(args[0])).bytes;
+    const key = (try vm.toUsvString(args[0])).bytes;
     const has_val_filter = args.len >= 2 and args[1] != .undefined;
-    const val_filter = if (has_val_filter) (try vm.valueToString(args[1])).bytes else "";
+    const val_filter = if (has_val_filter) (try vm.toUsvString(args[1])).bytes else "";
     try vm.chargeSearch(p.entries.items.len, key.len + val_filter.len);
     for (p.entries.items) |e| {
         if (std.mem.eql(u8, e.key, key)) {
@@ -150,8 +167,8 @@ fn uspAppend(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
     if (args.len < 2) return vm.throwJsError("TypeError", "URLSearchParams.prototype.append requires 2 arguments");
-    const k = (try vm.valueToString(args[0])).bytes;
-    const v = (try vm.valueToString(args[1])).bytes;
+    const k = (try vm.toUsvString(args[0])).bytes;
+    const v = (try vm.toUsvString(args[1])).bytes;
     try appendParamChecked(vm, p, k, v);
     return .undefined;
 }
@@ -160,8 +177,8 @@ fn uspSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
     if (args.len < 2) return vm.throwJsError("TypeError", "URLSearchParams.prototype.set requires 2 arguments");
-    const k = (try vm.valueToString(args[0])).bytes;
-    const v = (try vm.valueToString(args[1])).bytes;
+    const k = (try vm.toUsvString(args[0])).bytes;
+    const v = (try vm.toUsvString(args[1])).bytes;
     try vm.chargeSearch(p.entries.items.len, k.len);
     try vm.chargeScan(v.len);
     const owned_v = try vm.heap.alloc().dupe(u8, v);
@@ -191,9 +208,9 @@ fn uspDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
     if (args.len == 0) return .undefined;
-    const k = (try vm.valueToString(args[0])).bytes;
+    const k = (try vm.toUsvString(args[0])).bytes;
     const has_val_filter = args.len >= 2 and args[1] != .undefined;
-    const val_filter = if (has_val_filter) (try vm.valueToString(args[1])).bytes else "";
+    const val_filter = if (has_val_filter) (try vm.toUsvString(args[1])).bytes else "";
     try vm.chargeSearch(p.entries.items.len, k.len + val_filter.len);
     var i: usize = 0;
     while (i < p.entries.items.len) {
@@ -294,13 +311,13 @@ fn chargeUrl(vm: *Vm, text: []const u8) vm_mod.Error!void {
 fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (args.len == 0) return vm.throwJsError("TypeError", "URL constructor requires at least 1 argument");
-    const input = (try vm.valueToString(args[0])).bytes;
+    const input = (try vm.toUsvString(args[0])).bytes;
 
     var base_parsed: ?url.ParsedUrl = null;
     defer if (base_parsed) |*bp| bp.deinit(vm.backing);
 
     if (args.len >= 2 and args[1] != .undefined) {
-        const base_str = (try vm.valueToString(args[1])).bytes;
+        const base_str = (try vm.toUsvString(args[1])).bytes;
         try chargeUrl(vm, base_str);
         base_parsed = url.parseUrl(vm.backing, base_str, null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

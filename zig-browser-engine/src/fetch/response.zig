@@ -56,7 +56,7 @@ pub fn makeResponseObj(
         try headersSetInternal(vm, host.allocator, hdr_obj, h.name, h.value, true);
     }
     try obj.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("Response") });
-    try obj.set(ha, "__zbe_body", .{ .string = try vm.heap.newString(body) });
+    try obj.set(ha, "__zbe_body", try body_mod.makeBody(vm, body));
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(url) });
     try obj.set(ha, "status", .{ .number = @floatFromInt(status) });
     try obj.set(ha, "statusText", .{ .string = try vm.heap.newString(status_text) });
@@ -75,7 +75,7 @@ fn jsResponseCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Va
 
     var body_str: []const u8 = "";
     if (args.len > 0 and args[0] != .undefined and args[0] != .null_val) {
-        body_str = (try vm.valueToString(args[0])).bytes;
+        body_str = (try vm.toUsvString(args[0])).bytes;
     }
     var status: u16 = 200;
     var status_text: []const u8 = "OK";
@@ -155,7 +155,7 @@ fn jsResponseClone(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []con
     const status_n: u16 = if (obj.getOwn("status")) |v| @intFromFloat(@max(0.0, @min(v.toNumber(), 599.0))) else 200;
     const st_s = if (obj.getOwn("statusText")) |v| (try vm.valueToString(v)).bytes else "";
     const type_s = if (obj.getOwn("type")) |v| (try vm.valueToString(v)).bytes else "default";
-    const body_s = if (obj.getOwn("__zbe_body")) |v| (try vm.valueToString(v)).bytes else "";
+    const body_s = try body_mod.bodyBytes(vm, obj.getOwn("__zbe_body"));
     const clone_obj = try makeResponseObj(vm, host, url_s, status_n, st_s, type_s, body_s, &.{});
     if (obj.getOwn("headers")) |src_hdrs| {
         if (clone_obj.getOwn("headers")) |dst_hdrs| {

@@ -59,7 +59,7 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
             std.mem.eql(u8, args[0].object.getOwn("__zbe_kind").?.string.bytes, "Request"))
         {
             const src = args[0].object;
-            if (src.getOwn("url")) |u| raw_url = (try vm.valueToString(u)).bytes;
+            if (src.getOwn("url")) |u| raw_url = (try vm.toUsvString(u)).bytes;
             if (src.getOwn("method")) |m| method_raw = (try vm.valueToString(m)).bytes;
             if (src.getOwn("__zbe_body")) |b| body_val = b;
             if (src.getOwn("credentials")) |c| creds = CredentialsMode.parse((try vm.valueToString(c)).bytes);
@@ -67,7 +67,7 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
             if (src.getOwn("signal")) |sg| signal_val = sg;
             if (src.getOwn("headers")) |sh| try populateHeadersFromValue(vm, host, hdr_obj, sh);
         } else {
-            raw_url = (try vm.valueToString(args[0])).bytes;
+            raw_url = (try vm.toUsvString(args[0])).bytes;
         }
     }
 
@@ -113,7 +113,7 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
                 try headersSetInternal(vm, host.allocator, hdr_obj, "content-type", forms_mod.FormEnctype.multipart.mimeType(), false);
             }
         } else {
-            body_str_val = .{ .string = try vm.valueToString(body_val) };
+            body_str_val = try body_mod.extractBody(vm, body_val);
         }
     }
 

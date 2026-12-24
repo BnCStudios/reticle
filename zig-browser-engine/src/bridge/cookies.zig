@@ -44,7 +44,7 @@ fn jsDocumentCookieSet(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const raw_val: Value = if (args.len > 0) args[0] else .undefined;
-    const cstr = try vm.valueToString(raw_val);
+    const cstr = try vm.toUsvString(raw_val);
     _ = try bridge.profile.cookies.setCookie(
         bridge.current_url.*,
         cstr.bytes,

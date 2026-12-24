@@ -85,8 +85,8 @@ fn jsFormDataAppend(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const ha = vm.heap.alloc();
     const arr = getFormDataArray(this_val) orelse return .undefined;
     if (args.len < 2 or arr.items.items.len >= max_form_data_entries) return .undefined;
-    const ks = try vm.valueToString(args[0]);
-    const vs = try vm.valueToString(args[1]);
+    const ks = try vm.toUsvString(args[0]);
+    const vs = try vm.toUsvString(args[1]);
     const pair = try vm.heap.newArray();
     try pair.items.append(ha, .{ .string = ks });
     try pair.items.append(ha, .{ .string = vs });
@@ -99,8 +99,8 @@ fn jsFormDataSet(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     const ha = vm.heap.alloc();
     const arr = getFormDataArray(this_val) orelse return .undefined;
     if (args.len < 2) return .undefined;
-    const ks = try vm.valueToString(args[0]);
-    const vs = try vm.valueToString(args[1]);
+    const ks = try vm.toUsvString(args[0]);
+    const vs = try vm.toUsvString(args[1]);
 
     var replaced = false;
     var write_idx: usize = 0;
@@ -133,7 +133,7 @@ fn jsFormDataGet(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     const vm = vmFromOpaque(vm_p);
     const arr = getFormDataArray(this_val) orelse return .null_val;
     if (args.len == 0) return .null_val;
-    const ks = try vm.valueToString(args[0]);
+    const ks = try vm.toUsvString(args[0]);
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2 and item.array.items.items[0] == .string and
             std.mem.eql(u8, item.array.items.items[0].string.bytes, ks.bytes))
@@ -150,7 +150,7 @@ fn jsFormDataGetAll(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const out = try vm.heap.newArray();
     const arr = getFormDataArray(this_val) orelse return .{ .array = out };
     if (args.len == 0) return .{ .array = out };
-    const ks = try vm.valueToString(args[0]);
+    const ks = try vm.toUsvString(args[0]);
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2 and item.array.items.items[0] == .string and
             std.mem.eql(u8, item.array.items.items[0].string.bytes, ks.bytes))
@@ -165,7 +165,7 @@ fn jsFormDataHas(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     const vm = vmFromOpaque(vm_p);
     const arr = getFormDataArray(this_val) orelse return .{ .bool_val = false };
     if (args.len == 0) return .{ .bool_val = false };
-    const ks = try vm.valueToString(args[0]);
+    const ks = try vm.toUsvString(args[0]);
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2 and item.array.items.items[0] == .string and
             std.mem.eql(u8, item.array.items.items[0].string.bytes, ks.bytes))
@@ -180,7 +180,7 @@ fn jsFormDataDelete(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const vm = vmFromOpaque(vm_p);
     const arr = getFormDataArray(this_val) orelse return .undefined;
     if (args.len == 0) return .undefined;
-    const ks = try vm.valueToString(args[0]);
+    const ks = try vm.toUsvString(args[0]);
     var write_idx: usize = 0;
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2 and item.array.items.items[0] == .string and

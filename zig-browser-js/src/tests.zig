@@ -14,6 +14,7 @@ comptime {
     _ = @import("tests/safety.zig");
     _ = @import("tests/temporal.zig");
     _ = @import("tests/test262.zig");
+    _ = @import("tests/text.zig");
     _ = @import("tests/patterns_generators_proxies.zig");
     _ = @import("tests/bigint_async_clone.zig");
     _ = @import("tests/url.zig");

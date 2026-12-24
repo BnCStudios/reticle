@@ -223,9 +223,9 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
         },
         .string => |s| {
             if (arrayIndex(key)) |i| {
-                if (i < s.bytes.len) return dataProp(key, .{ .string = try vm.heap.newString(s.bytes[i..][0..1]) }, false, true, false);
+                if (i < s.len) return dataProp(key, try vm.unitString(s, i), false, true, false);
             } else if (std.mem.eql(u8, key, "length")) {
-                return dataProp(key, .{ .number = @floatFromInt(s.bytes.len) }, false, false, false);
+                return dataProp(key, .{ .number = @floatFromInt(s.len) }, false, false, false);
             }
         },
         .typed_array => |ta| if (try elementKey(vm, key)) |i| {
@@ -370,7 +370,7 @@ pub fn ownKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
     const alloc = vm.heap.alloc();
     const count = switch (val) {
         .array => |a| a.items.items.len,
-        .string => |s| s.bytes.len,
+        .string => |s| s.len,
         .typed_array => |ta| ta.len(),
         else => 0,
     };

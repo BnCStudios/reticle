@@ -25,6 +25,7 @@ const promises = @import("vm/promises.zig");
 const properties = @import("vm/properties.zig");
 const proxy = @import("vm/proxy.zig");
 const regexp = @import("regexp.zig");
+const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
 const value = @import("value.zig");
 
@@ -152,6 +153,12 @@ pub const Vm = struct {
     sym_species: *value.JsSymbol,
     sym_has_instance: *value.JsSymbol,
     sym_is_concat_spreadable: *value.JsSymbol,
+    sym_match: *value.JsSymbol,
+    sym_match_all: *value.JsSymbol,
+    sym_replace: *value.JsSymbol,
+    sym_search: *value.JsSymbol,
+    sym_split: *value.JsSymbol,
+    sym_unscopables: *value.JsSymbol,
 
     pub const declareLets = interpreter.declareLets;
     pub const push = interpreter.push;
@@ -197,6 +204,14 @@ pub const Vm = struct {
     pub const toNumber = convert.toNumber;
     pub const toIntegerOrInfinity = convert.toIntegerOrInfinity;
     pub const toObject = convert.toObject;
+
+    pub const unitsOf = text.unitsOf;
+    pub const unitString = text.unitString;
+    pub const substring = text.substring;
+    pub const wellFormed = text.wellFormed;
+    pub const decodeUtf8 = text.decodeUtf8;
+    pub const toUsvString = text.toUsvString;
+    pub const indexOfText = text.indexOf;
 
     pub const instanceOf = operators.instanceOf;
     pub const ordinaryHasInstance = operators.ordinaryHasInstance;
@@ -321,6 +336,12 @@ pub const Vm = struct {
         const sym_species = try heap.newSymbol("Symbol.species");
         const sym_has_instance = try heap.newSymbol("Symbol.hasInstance");
         const sym_is_concat_spreadable = try heap.newSymbol("Symbol.isConcatSpreadable");
+        const sym_match = try heap.newSymbol("Symbol.match");
+        const sym_match_all = try heap.newSymbol("Symbol.matchAll");
+        const sym_replace = try heap.newSymbol("Symbol.replace");
+        const sym_search = try heap.newSymbol("Symbol.search");
+        const sym_split = try heap.newSymbol("Symbol.split");
+        const sym_unscopables = try heap.newSymbol("Symbol.unscopables");
         const return_marker = try heap.newSymbol(null);
         const throw_type_error = try heap.newBuiltin("", errors_mod.throwRestricted, null, 0);
 
@@ -373,6 +394,12 @@ pub const Vm = struct {
             .sym_species = sym_species,
             .sym_has_instance = sym_has_instance,
             .sym_is_concat_spreadable = sym_is_concat_spreadable,
+            .sym_match = sym_match,
+            .sym_match_all = sym_match_all,
+            .sym_replace = sym_replace,
+            .sym_search = sym_search,
+            .sym_split = sym_split,
+            .sym_unscopables = sym_unscopables,
             .return_marker = return_marker,
             .throw_type_error = throw_type_error,
         };
@@ -447,7 +474,11 @@ pub const Vm = struct {
     }
 
     pub fn eval(self: *Vm, source: []const u8) Error!Value {
-        var prog = try parser.parse(self.backing, source, self.limits.parser);
+        const shape = value.string.shapeOf(source);
+        const fixed: ?[]u8 = if (shape.changed) try self.backing.alloc(u8, shape.len) else null;
+        defer if (fixed) |bytes| self.backing.free(bytes);
+        if (fixed) |bytes| value.string.writeText(bytes, source);
+        var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
         defer prog.deinit();
 
         var unit = try compiler.compile(self.backing, &prog);

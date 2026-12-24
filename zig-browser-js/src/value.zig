@@ -10,6 +10,7 @@ const heap = @import("heap.zig");
 const host_types = @import("value/host_types.zig");
 const object_mod = @import("value/object.zig");
 const property = @import("value/property.zig");
+pub const string = @import("value/string.zig");
 const suspended = @import("value/suspended.zig");
 
 const JsTextDecoder = host_types.JsTextDecoder;
@@ -54,6 +55,7 @@ pub const Binding = env_mod.Binding;
 pub const Env = env_mod.Env;
 pub const Heap = heap.Heap;
 pub const JsBigInt = bigint.JsBigInt;
+pub const JsString = string.JsString;
 
 pub const Value = union(enum) {
     undefined,
@@ -322,10 +324,6 @@ pub fn saturatingInt(comptime T: type, n: f64) T {
 }
 
 pub const formatNumberAlloc = numbers.formatAlloc;
-
-pub const JsString = struct {
-    bytes: []const u8,
-};
 
 pub const JsSymbol = struct {
     id: u64,
