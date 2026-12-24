@@ -14,6 +14,7 @@ comptime {
     _ = @import("tests/regexp.zig");
     _ = @import("tests/regexp_matching.zig");
     _ = @import("tests/regexp_methods.zig");
+    _ = @import("tests/regexp_unicode.zig");
     _ = @import("tests/safety.zig");
     _ = @import("tests/temporal.zig");
     _ = @import("tests/test262.zig");

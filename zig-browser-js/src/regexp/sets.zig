@@ -54,7 +54,7 @@ pub const Class = struct {
     }
 };
 
-fn has(ranges: []const Range, c: u21) bool {
+pub fn has(ranges: []const Range, c: u21) bool {
     var lo: usize = 0;
     var hi = ranges.len;
     while (lo < hi) {
@@ -83,9 +83,46 @@ pub const Builder = struct {
         var from: u21 = 0;
         for (ranges) |r| {
             if (r.lo > from) try self.add(from, r.lo - 1);
+            if (r.hi == last_code) return;
             from = r.hi + 1;
         }
         if (from <= last_code) try self.add(from, last_code);
+    }
+
+    // These take and leave sorted ranges that do not touch.
+
+    pub fn complement(self: *Builder) Error!void {
+        var others: Builder = .{ .allocator = self.allocator };
+        errdefer others.ranges.deinit(self.allocator);
+        try others.addOthers(self.ranges.items);
+        self.replace(others);
+    }
+
+    pub fn intersect(self: *Builder, ranges: []const Range) Error!void {
+        var both: Builder = .{ .allocator = self.allocator };
+        errdefer both.ranges.deinit(self.allocator);
+        const mine = self.ranges.items;
+        var i: usize = 0;
+        var k: usize = 0;
+        while (i < mine.len and k < ranges.len) {
+            const lo = @max(mine[i].lo, ranges[k].lo);
+            const hi = @min(mine[i].hi, ranges[k].hi);
+            if (lo <= hi) try both.add(lo, hi);
+            if (mine[i].hi < ranges[k].hi) i += 1 else k += 1;
+        }
+        self.replace(both);
+    }
+
+    pub fn subtract(self: *Builder, ranges: []const Range) Error!void {
+        var others: Builder = .{ .allocator = self.allocator };
+        defer others.ranges.deinit(self.allocator);
+        try others.addOthers(ranges);
+        try self.intersect(others.ranges.items);
+    }
+
+    fn replace(self: *Builder, by: Builder) void {
+        self.ranges.deinit(self.allocator);
+        self.ranges = by.ranges;
     }
 
     /// Sort the ranges and join those that touch.
@@ -121,5 +158,17 @@ test "a normalized set and its complement" {
     defer others.ranges.deinit(std.testing.allocator);
     try others.addOthers(set.ranges.items);
     try std.testing.expectEqualSlices(Range, &.{ .{ .lo = 0, .hi = '`' }, .{ .lo = 'e', .hi = 'w' }, .{ .lo = '{', .hi = last_code } }, others.ranges.items);
+    try set.intersect(&.{ .{ .lo = 'b', .hi = 'x' }, .{ .lo = 'z', .hi = last_code } });
+    try std.testing.expectEqualSlices(Range, &.{ .{ .lo = 'b', .hi = 'd' }, .{ .lo = 'x', .hi = 'x' }, .{ .lo = 'z', .hi = 'z' } }, set.ranges.items);
+    try set.subtract(&.{ .{ .lo = 'c', .hi = 'c' }, .{ .lo = 'z', .hi = 'z' } });
+    try std.testing.expectEqualSlices(Range, &.{ .{ .lo = 'b', .hi = 'b' }, .{ .lo = 'd', .hi = 'd' }, .{ .lo = 'x', .hi = 'x' } }, set.ranges.items);
+    try others.complement();
+    try others.complement();
+    try std.testing.expectEqual(3, others.ranges.items.len);
+    try others.complement();
+    try std.testing.expectEqualSlices(Range, &.{ .{ .lo = 'a', .hi = 'd' }, .{ .lo = 'x', .hi = 'z' } }, others.ranges.items);
+    try others.complement();
+    try set.addAll(&.{ .{ .lo = 'a', .hi = 'd' }, .{ .lo = 'x', .hi = 'z' } });
+    set.normalize();
     for (0..last_code + 1) |c| try std.testing.expect(has(set.ranges.items, @intCast(c)) != has(others.ranges.items, @intCast(c)));
 }

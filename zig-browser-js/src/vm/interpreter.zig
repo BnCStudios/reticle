@@ -386,9 +386,10 @@ pub fn execInstruction(
             try self.push(.{ .object = obj });
         },
         .make_regex => {
-            const rx = chunk.consts[inst.operand].regex;
-            const re_obj = try self.newRegExp(rx.pattern, rx.flags);
-            try self.push(.{ .regexp = re_obj });
+            const literal = &chunk.consts[inst.operand].regex;
+            const made = literal.made orelse try self.newRegExp(literal.pattern, literal.flags);
+            literal.made = made;
+            try self.push(.{ .regexp = try self.copyRegExp(made) });
         },
         .object_set => {
             const val = try self.pop();

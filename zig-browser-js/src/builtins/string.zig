@@ -102,23 +102,6 @@ pub fn appendText(vm: *Vm, buf: *Text, bytes: []const u8) Error!void {
     try buf.appendSlice(vm.backing, bytes);
 }
 
-/// `appendText` for a part of a string that can begin or end inside a character.
-pub fn appendUnits(vm: *Vm, buf: *Text, units: text.Units) Error!void {
-    switch (units) {
-        .ascii => |bytes| try appendText(vm, buf, bytes),
-        .wide => |wide| {
-            try vm.chargeBytes(wide.len *| 3);
-            var i: usize = 0;
-            while (i < wide.len) {
-                const cp = units.codePointAt(i);
-                if (buf.items.len + 4 > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
-                try text.appendCodePoint(vm.backing, buf, cp);
-                i += if (cp > 0xFFFF) 2 else 1;
-            }
-        },
-    }
-}
-
 /// An integer argument, within 0...len.
 fn position(vm: *Vm, val: Value, len: usize) Error!usize {
     const n = try vm.toIntegerOrInfinity(val);

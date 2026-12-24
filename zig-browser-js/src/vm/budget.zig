@@ -23,6 +23,10 @@ const free_comparisons = 64;
 pub const text_cost = 32;
 /// What listing or copying a property costs, in elements.
 pub const property_cost = 16;
+/// What a step of matching a regular expression costs, in elements.
+const regexp_step_cost = 32;
+/// What a range of a class or an instruction of its program costs, in elements.
+const regexp_part_cost = 16;
 /// What calling a native function costs, in elements.
 pub const native_call_cost = 16;
 
@@ -157,23 +161,40 @@ pub fn newRegExp(self: *Vm, pattern: []const u8, flags: []const u8) Error!*value
         error.HeapLimitExceeded => return error.HeapLimitExceeded,
         error.StringLimitExceeded => return error.StringLimitExceeded,
         else => {
-            if (err == error.PatternTooComplex) try self.chargeElements(regexp.MAX_RANGES);
+            if (err == error.PatternTooComplex) try self.chargeElements(regexp_part_cost * regexp.MAX_RANGES);
             return self.throwJsError("SyntaxError", "Invalid regular expression");
         },
     };
-    try self.chargeElements(re.compiled.size());
-    // Being the first property of its own, and there forever, it is always at the start.
+    try self.chargeElements(regexp_part_cost *| re.compiled.cost());
+    try addLastIndex(self, re);
+    return re;
+}
+
+/// A new regular expression like `re`, which does not compile it again.
+pub fn copyRegExp(self: *Vm, re: *const value.JsRegExp) Error!*value.JsRegExp {
+    const copy = try self.heap.copyRegExp(re);
+    try addLastIndex(self, copy);
+    return copy;
+}
+
+/// Being the first property of its own, and there forever, it is always at the start.
+fn addLastIndex(self: *Vm, re: *value.JsRegExp) Error!void {
     const props = (try objects.ensureProps(self, .{ .regexp = re })).?;
     try props.append(self.heap.alloc(), .{ .key = "lastIndex", .val = .{ .number = 0 }, .enumerable = false, .configurable = false });
-    return re;
 }
 
 /// The first match from `from` on, or only one that starts there, charged for the
 /// steps it takes. The caller frees it with `vm.backing`.
 pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
+    const affordable = (self.limits.max_instructions -| self.instruction_count) *| (elements_per_instruction / regexp_step_cost);
     var steps: usize = 0;
-    const match = regexp.execCounted(self.backing, &re.compiled, input, from, only_here, self.limits.regexp, &steps);
-    self.chargeElements(steps) catch |err| {
+    const match = regexp.execCounted(self.backing, re.compiled, input, from, only_here, .{
+        .max_steps = affordable,
+        .max_backtrack_depth = self.limits.regexp.max_backtrack_depth,
+    }, &steps);
+    // Only the budget of a script can stop it there, so that is what has run out.
+    const stopped = steps == affordable and if (match) |_| false else |err| err == error.RegExpBudgetExceeded;
+    self.chargeElements(steps *| regexp_step_cost +| if (stopped) @as(usize, elements_per_instruction) else 0) catch |err| {
         if (match catch null) |found| found.deinit(self.backing);
         return err;
     };

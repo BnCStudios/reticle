@@ -65,7 +65,7 @@ const Matches = struct {
         if (self.from > self.units.len()) return null;
         const flags = self.re.compiled.flags;
         const m = try re_mod.findFrom(self.vm, self.re, self.units, self.from, flags.sticky) orelse return null;
-        self.from = if (m.end > m.start) m.end else re_mod.advance(self.units, m.end, flags.unicode);
+        self.from = if (m.end > m.start) m.end else re_mod.advance(self.units, m.end, flags.readsPairs());
         return m;
     }
 };
@@ -156,7 +156,7 @@ fn replace(vm: *Vm, this: Value, args: []const Value) Error!Value {
             const matched = try vm.substring(s, m.start, m.end);
             try groups.append(arena, .{ .string = matched });
             try re_mod.appendGroups(vm, &groups, arena, s, m);
-            const named = try re_mod.namedGroups(vm, &this.regexp.compiled, m, groups.items);
+            const named = try re_mod.namedGroups(vm, this.regexp.compiled, m, groups.items);
             try list.append(arena, .{ .matched = matched, .position = m.start, .groups = .{ .captures = groups.items[1..], .named = named } });
         }
     } else {
@@ -192,12 +192,12 @@ fn replaceWithText(vm: *Vm, re: *value.JsRegExp, s: *JsString, template: *JsStri
     if (!re.compiled.flags.global) {
         const m = try re_mod.execMatch(vm, re, s) orelse return .{ .string = s };
         defer m.deinit(vm.backing);
-        try expandMatch(out, by, text, &re.compiled, m);
+        try expandMatch(out, by, text, re.compiled, m);
     } else {
         var matches = try Matches.start(vm, re, s);
         while (try matches.next()) |m| {
             defer m.deinit(vm.backing);
-            try expandMatch(out, by, text, &re.compiled, m);
+            try expandMatch(out, by, text, re.compiled, m);
         }
     }
     return try finishReplace(out, s);
@@ -288,7 +288,7 @@ fn splitPlain(vm: *Vm, re: *const value.JsRegExp, s: *JsString, limit: usize) Er
         if (s.len == 0) return .{ .array = out };
         if (m.start >= s.len) break;
         if (m.end == done) {
-            from = re_mod.advance(units, m.start, re.compiled.flags.unicode);
+            from = re_mod.advance(units, m.start, re.compiled.flags.readsPairs());
             continue;
         }
         try out.items.append(alloc, .{ .string = try vm.substring(s, done, m.start) });

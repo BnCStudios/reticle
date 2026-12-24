@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("ast.zig");
+const JsRegExp = @import("value/host_types.zig").JsRegExp;
 
 pub const EvalSite = ast.EvalSite;
 
@@ -221,6 +222,8 @@ pub const ConstVal = union(enum) {
     regex: struct {
         pattern: []const u8,
         flags: []const u8,
+        /// Made the first time the literal is reached. Script never gets this one.
+        made: ?*const JsRegExp = null,
     },
     func_proto: FuncProto,
     names: []const []const u8,

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const casing = @import("casing.zig");
+const class_sets = @import("class_sets.zig");
 const classes = @import("classes.zig");
 const escapes = @import("escapes.zig");
 const regexp = @import("../regexp.zig");
@@ -25,6 +26,8 @@ pub const Node = struct {
 
 pub const Kind = union(enum) {
     atom: Atom,
+    /// The longest of the strings in `Pattern.string_sets`, or the atom.
+    strings: struct { atom: Atom, strings: u32 },
     line_start: struct { multiline: bool },
     line_end: struct { multiline: bool },
     word_boundary: struct { negated: bool, folded: bool },
@@ -66,6 +69,10 @@ pub const Pattern = struct {
     ranges: []const sets.Range,
     /// Counts the whole match as group 0.
     group_count: u32,
+    /// Strings that a class has besides its characters.
+    string_sets: []const []const []const u8,
+    /// What the classes cost to make.
+    class_work: usize,
     names: []const Name,
     name_groups: []const u32,
 };
@@ -101,11 +108,14 @@ pub const Parser = struct {
     arena: std.mem.Allocator,
     text: string.Units,
     pos: usize = 0,
+    /// Whether the flag `u` or `v` is set, and whether that is `v`.
     unicode: bool,
+    has_sets: bool,
     modifiers: Modifiers,
     nodes: std.ArrayListUnmanaged(Node) = .empty,
     open: std.ArrayListUnmanaged(Open) = .empty,
     sets: classes.List = .{},
+    string_sets: std.ArrayListUnmanaged([]const []const u8) = .empty,
     group_count: u32 = 1,
     /// How many groups the whole pattern has, and whether one of them has a name.
     total_groups: u32 = 1,
@@ -127,7 +137,8 @@ pub const Parser = struct {
         var self: Parser = .{
             .arena = arena,
             .text = try unitsOf(arena, text),
-            .unicode = flags.unicode,
+            .unicode = flags.readsPairs(),
+            .has_sets = flags.unicode_sets,
             .modifiers = .{ .ignore_case = flags.ignore_case, .multiline = flags.multiline, .dot_all = flags.dot_all },
         };
         self.countGroups();
@@ -166,6 +177,8 @@ pub const Parser = struct {
             .classes = self.sets.classes.items,
             .ranges = self.sets.ranges.items,
             .group_count = self.group_count,
+            .string_sets = self.string_sets.items,
+            .class_work = self.sets.spent,
             .names = names,
             .name_groups = name_groups,
         };
@@ -314,7 +327,14 @@ pub const Parser = struct {
     }
 
     fn addKind(self: *Parser, kind: Kind, can_repeat: bool) Error!void {
-        const node = try self.newNode(.{ .can_be_empty = kind != .atom, .kind = kind });
+        const can_be_empty = switch (kind) {
+            .atom => false,
+            .strings => |s| for (self.string_sets.items[s.strings]) |text| {
+                if (text.len == 0) break true;
+            } else false,
+            else => true,
+        };
+        const node = try self.newNode(.{ .can_be_empty = can_be_empty, .kind = kind });
         try self.addTerm(node, can_repeat, self.group_count);
     }
 
@@ -338,7 +358,7 @@ pub const Parser = struct {
             '(' => try self.parseGroup(),
             ')' => try self.closeGroup(),
             '.' => try self.addKind(.{ .atom = if (self.modifiers.dot_all) .any else .not_line_end }, true),
-            '[' => try self.addKind(.{ .atom = try classes.parse(self) }, true),
+            '[' => try self.addKind(if (self.has_sets) try class_sets.parse(self) else .{ .atom = try classes.parse(self) }, true),
             '\\' => try self.parseEscape(),
             '*', '+', '?' => return error.InvalidPattern,
             '{' => {
@@ -488,6 +508,10 @@ pub const Parser = struct {
             'd', 'D', 's', 'S', 'w', 'W' => {
                 self.pos += 1;
                 return try self.addKind(.{ .atom = .{ .class = try classes.shorthand(self, @intCast(c)) } }, true);
+            },
+            'p', 'P' => if (self.unicode) {
+                self.pos += 1;
+                return try self.addKind(try classes.parseProperty(self, c == 'P'), true);
             },
             'k' => if (self.unicode or self.has_names) {
                 self.pos += 1;

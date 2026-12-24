@@ -27,7 +27,7 @@ const flag_getters = [_]struct { []const u8, u8, value.NativeFnPtr }{
     .{ "multiline", 'm', flagGetter("multiline") },
     .{ "dotAll", 's', flagGetter("dot_all") },
     .{ "unicode", 'u', flagGetter("unicode") },
-    .{ "unicodeSets", 'v', flagGetter(null) },
+    .{ "unicodeSets", 'v', flagGetter("unicode_sets") },
     .{ "sticky", 'y', flagGetter("sticky") },
 };
 
@@ -183,12 +183,12 @@ fn isPrototype(vm: *const Vm, this: Value) bool {
     return this == .object and this.object == vm.regexp_proto;
 }
 
-fn flagGetter(comptime field: ?[]const u8) value.NativeFnPtr {
+fn flagGetter(comptime field: []const u8) value.NativeFnPtr {
     return native(struct {
         fn get(vm: *Vm, this: Value, _: []const Value) Error!Value {
             if (isPrototype(vm, this)) return .undefined;
             const re = try need(vm, this);
-            return .{ .bool_val = if (field) |name| @field(re.compiled.flags, name) else false };
+            return .{ .bool_val = @field(re.compiled.flags, field) };
         }
     }.get);
 }
@@ -289,7 +289,7 @@ pub fn execMatch(vm: *Vm, re: *value.JsRegExp, s: *JsString) Error!?regexp.Match
 /// The first match from `from` on, or only one that starts there. With the flag `u`
 /// that is never between the halves of a pair.
 pub fn findFrom(vm: *Vm, re: *const value.JsRegExp, units: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
-    const inside = re.compiled.flags.unicode and from > 0 and from < units.len() and units.codePointAt(from - 1) > 0xFFFF;
+    const inside = re.compiled.flags.readsPairs() and from > 0 and from < units.len() and units.codePointAt(from - 1) > 0xFFFF;
     return try vm.execRegExp(re, units, from - @intFromBool(inside), only_here);
 }
 
@@ -309,7 +309,7 @@ pub fn execObject(vm: *Vm, re: Value, s: *JsString) Error!Value {
 fn execArray(vm: *Vm, re: *value.JsRegExp, s: *JsString) Error!Value {
     const m = try execMatch(vm, re, s) orelse return .null_val;
     defer m.deinit(vm.backing);
-    return try matchArray(vm, &re.compiled, s, m);
+    return try matchArray(vm, re.compiled, s, m);
 }
 
 fn exec(vm: *Vm, this: Value, args: []const Value) Error!Value {

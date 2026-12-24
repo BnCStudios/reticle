@@ -3,8 +3,10 @@
 //!   regexp/syntax.zig      pattern to tree
 //!   regexp/escapes.zig     escapes for single characters, group names
 //!   regexp/classes.zig     `[…]`, `\d`, `\s`, `\w`
+//!   regexp/class_sets.zig  `[…]` with the flag `v`
+//!   regexp/properties.zig  `\p{…}`
 //!   regexp/sets.zig        sets of characters
-//!   regexp/casing.zig      comparing without regard to case, with case_data.zig
+//!   regexp/casing.zig      comparing without regard to case
 //!   regexp/compile.zig     tree to instructions
 //!   regexp/exec.zig        matching
 //!   regexp/reader.zig      reading characters or units
@@ -32,8 +34,6 @@ pub const NO_MATCH: u32 = std.math.maxInt(u32);
 pub const CompileError = error{
     OutOfMemory,
     InvalidPattern,
-    /// Valid, but beyond this engine: properties of characters.
-    UnsupportedPattern,
     InvalidFlags,
     PatternTooLarge,
     PatternTooComplex,
@@ -51,10 +51,11 @@ pub const Flags = struct {
     multiline: bool = false,
     dot_all: bool = false,
     unicode: bool = false,
+    unicode_sets: bool = false,
     sticky: bool = false,
 
     /// In the order of the fields.
-    const letters = "dgimsuy";
+    const letters = "dgimsuvy";
     pub const Buffer = [letters.len]u8;
 
     pub fn parse(raw: []const u8) CompileError!Flags {
@@ -66,7 +67,13 @@ pub const Flags = struct {
                 @field(self, name) = true;
             };
         }
+        if (self.unicode and self.unicode_sets) return error.InvalidFlags;
         return self;
+    }
+
+    /// Whether a pair of units is one character, which both `u` and `v` ask for.
+    pub inline fn readsPairs(self: Flags) bool {
+        return self.unicode or self.unicode_sets;
     }
 
     pub fn formatCanonical(self: Flags, buf: *Buffer) []const u8 {
@@ -80,7 +87,8 @@ pub const Flags = struct {
 };
 
 pub const ExecLimits = struct {
-    max_steps: usize = 200_000,
+    /// The caller of the matcher sets this to what it can afford.
+    max_steps: usize = std.math.maxInt(usize),
     max_backtrack_depth: usize = 4096,
 };
 
@@ -151,6 +159,8 @@ pub fn sourceText(allocator: std.mem.Allocator, pattern: []const u8) std.mem.All
 
 test {
     _ = @import("regexp/casing.zig");
+    _ = @import("regexp/properties.zig");
+    _ = @import("unicode.zig");
     _ = @import("regexp/reader.zig");
     _ = sets;
 }

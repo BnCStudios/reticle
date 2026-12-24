@@ -17,6 +17,8 @@ pub const Op = union(enum) {
     atom: Atom,
     /// Reads the character before the position.
     atom_back: Atom,
+    /// The longest of some strings: a place in `Compiled.string_sets`.
+    strings: u32,
     /// An atom that is repeated: a place in `Compiled.runs`.
     run: u32,
     line_start: struct { multiline: bool },
@@ -46,6 +48,19 @@ pub const Op = union(enum) {
 
 pub const Run = struct { atom: Atom, min: u32, max: u32, lazy: bool, back: bool };
 
+/// Strings, and the characters of `atom`, any of which can match.
+pub const StringSet = struct {
+    atom: Atom,
+    has_empty: bool,
+    back: bool,
+    /// The first characters: a part of `Compiled.tries`.
+    first: u32,
+    len: u32,
+};
+
+/// A character of a string, and those that can follow it, sorted.
+pub const TrieNode = struct { char: u21, ends: bool, first: u32 = 0, len: u32 = 0 };
+
 pub const Loop = struct {
     min: u32,
     max: u32,
@@ -67,6 +82,8 @@ pub const Compiled = struct {
     loops: []const Loop = &.{},
     classes: []const sets.Class = &.{},
     ranges: []const sets.Range = &.{},
+    string_sets: []const StringSet = &.{},
+    tries: []const TrieNode = &.{},
     /// Numbers of groups: what names and back references are for.
     groups: []const u32 = &.{},
     names: []const syntax.Name = &.{},
@@ -75,6 +92,8 @@ pub const Compiled = struct {
     /// Counts the whole match as group 0.
     capture_count: u32 = 1,
     register_count: u32 = 2,
+    /// What the classes took to make, in ranges.
+    class_work: usize = 0,
     /// ASCII characters that a match can start with; null when it can start with anything.
     first: ?reader.AsciiSet = null,
 
@@ -86,13 +105,25 @@ pub const Compiled = struct {
         self.* = undefined;
     }
 
+    /// Which of `len` nodes from `first` on is for the character `c`.
+    pub fn findNext(self: *const Compiled, first: u32, len: u32, atom: Atom, c: u21) ?*const TrieNode {
+        const wanted = if (atom == .folded_class) casing.canonicalize(c, true) else c;
+        const nodes = self.tries[first..][0..len];
+        const i = std.sort.partitionPoint(TrieNode, nodes, wanted, struct {
+            fn before(char: u21, node: TrieNode) bool {
+                return node.char < char;
+            }
+        }.before);
+        return if (i < nodes.len and nodes[i].char == wanted) &nodes[i] else null;
+    }
+
     pub fn groupsOf(self: *const Compiled, name: syntax.Name) []const u32 {
         return self.groups[name.start..][0..name.len];
     }
 
-    /// How much there is of it, for its price.
-    pub fn size(self: *const Compiled) usize {
-        return self.ops.len + self.ranges.len + self.groups.len;
+    /// What it took to make, for its price.
+    pub fn cost(self: *const Compiled) usize {
+        return self.ops.len + self.class_work + self.tries.len + self.groups.len;
     }
 };
 
@@ -116,6 +147,8 @@ const Compiler = struct {
     runs: std.ArrayListUnmanaged(Run) = .empty,
     loops: std.ArrayListUnmanaged(Loop) = .empty,
     groups: std.ArrayListUnmanaged(u32) = .empty,
+    string_sets: std.ArrayListUnmanaged(StringSet) = .empty,
+    tries: std.ArrayListUnmanaged(TrieNode) = .empty,
     tasks: std.ArrayListUnmanaged(Task) = .empty,
     register_count: u32,
 
@@ -192,6 +225,10 @@ const Compiler = struct {
     fn compileNode(self: *Compiler, node: u32, back: bool) Allocator.Error!void {
         switch (self.pattern.nodes[node].kind) {
             .atom => |atom| try self.emit(if (back) .{ .atom_back = atom } else .{ .atom = atom }),
+            .strings => |s| {
+                try self.addStrings(s.atom, self.pattern.string_sets[s.strings], back);
+                try self.emit(.{ .strings = @intCast(self.string_sets.items.len - 1) });
+            },
             .line_start => |x| try self.emit(.{ .line_start = .{ .multiline = x.multiline } }),
             .line_end => |x| try self.emit(.{ .line_end = .{ .multiline = x.multiline } }),
             .word_boundary => |x| try self.emit(.{ .word_boundary = .{ .negated = x.negated, .folded = x.folded } }),
@@ -228,6 +265,59 @@ const Compiler = struct {
             .repeat => |repeat| try self.compileRepeat(repeat, back),
             .alternative => unreachable,
         }
+    }
+
+    fn addStrings(self: *Compiler, atom: Atom, strings: []const []const u8, back: bool) Allocator.Error!void {
+        var set: StringSet = .{ .atom = atom, .has_empty = false, .back = back, .first = 0, .len = 0 };
+        var sorted: std.ArrayListUnmanaged([]const u21) = .empty;
+        for (strings) |text| {
+            if (text.len == 0) {
+                set.has_empty = true;
+                continue;
+            }
+            var codes: std.ArrayListUnmanaged(u21) = .empty;
+            var i: usize = 0;
+            while (i < text.len) {
+                const len = std.unicode.utf8ByteSequenceLength(text[i]) catch unreachable;
+                try codes.append(self.arena, std.unicode.wtf8Decode(text[i..][0..len]) catch unreachable);
+                i += len;
+            }
+            if (back) std.mem.reverse(u21, codes.items);
+            try sorted.append(self.arena, codes.items);
+        }
+        std.mem.sortUnstable([]const u21, sorted.items, {}, struct {
+            fn lessThan(_: void, a: []const u21, b: []const u21) bool {
+                return std.mem.order(u21, a, b) == .lt;
+            }
+        }.lessThan);
+        // Nodes whose followers are still to be added: those that `from` up to `to` have after `depth` characters.
+        const Pending = struct { node: ?usize, from: usize, to: usize, depth: usize };
+        var pending: std.ArrayListUnmanaged(Pending) = .empty;
+        try pending.append(self.arena, .{ .node = null, .from = 0, .to = sorted.items.len, .depth = 0 });
+        while (pending.pop()) |p| {
+            const first: u32 = @intCast(self.tries.items.len);
+            var i = p.from;
+            while (i < p.to) {
+                const char = sorted.items[i][p.depth];
+                const start = i;
+                while (i < p.to and sorted.items[i][p.depth] == char) i += 1;
+                // The shortest comes first.
+                const ends = sorted.items[start].len == p.depth + 1;
+                const node = self.tries.items.len;
+                try self.tries.append(self.arena, .{ .char = char, .ends = ends });
+                const rest = start + @intFromBool(ends);
+                if (rest < i) try pending.append(self.arena, .{ .node = node, .from = rest, .to = i, .depth = p.depth + 1 });
+            }
+            const len = @as(u32, @intCast(self.tries.items.len)) - first;
+            if (p.node) |node| {
+                self.tries.items[node].first = first;
+                self.tries.items[node].len = len;
+            } else {
+                set.first = first;
+                set.len = len;
+            }
+        }
+        try self.string_sets.append(self.arena, set);
     }
 
     fn compileRepeat(self: *Compiler, repeat: @FieldType(syntax.Kind, "repeat"), back: bool) Allocator.Error!void {
@@ -293,6 +383,7 @@ pub fn compileWith(allocator: Allocator, scratch: Allocator, text: []const u8, f
         .flags = flags,
         .capture_count = pattern.group_count,
         .register_count = self.register_count,
+        .class_work = pattern.class_work,
     };
     errdefer result.deinit(allocator);
     result.ops = try allocator.dupe(Op, self.ops.items);
@@ -300,6 +391,8 @@ pub fn compileWith(allocator: Allocator, scratch: Allocator, text: []const u8, f
     result.loops = try allocator.dupe(Loop, self.loops.items);
     result.classes = try allocator.dupe(sets.Class, pattern.classes);
     result.ranges = try allocator.dupe(sets.Range, pattern.ranges);
+    result.string_sets = try allocator.dupe(StringSet, self.string_sets.items);
+    result.tries = try allocator.dupe(TrieNode, self.tries.items);
     result.groups = try allocator.dupe(u32, self.groups.items);
     result.name_text = try allocator.dupe(u8, name_text.items);
     const names = try allocator.dupe(syntax.Name, pattern.names);
@@ -327,6 +420,14 @@ fn firstCharacters(code: *const Compiled) ?reader.AsciiSet {
             .atom => |atom| {
                 addFirst(code, atom, &result);
                 continue;
+            },
+            .strings => |i| {
+                const set = &code.string_sets[i];
+                addFirst(code, set.atom, &result);
+                for (0..0x80) |c| {
+                    if (code.findNext(set.first, set.len, set.atom, @intCast(c)) != null) result.add(@intCast(c));
+                }
+                if (!set.has_empty) continue;
             },
             .run => |i| {
                 addFirst(code, code.runs[i].atom, &result);
@@ -362,9 +463,9 @@ fn addFirst(code: *const Compiled, atom: Atom, result: *reader.AsciiSet) void {
 pub inline fn matches(code: *const Compiled, atom: Atom, c: u21) bool {
     return switch (atom) {
         .char => |wanted| c == wanted,
-        .folded_char => |wanted| c == wanted or casing.canonicalize(c, code.flags.unicode) == wanted,
+        .folded_char => |wanted| c == wanted or casing.canonicalize(c, code.flags.readsPairs()) == wanted,
         .class => |i| code.classes[i].contains(code.ranges, c),
-        .folded_class => |i| code.classes[i].contains(code.ranges, casing.canonicalize(c, code.flags.unicode)),
+        .folded_class => |i| code.classes[i].contains(code.ranges, casing.canonicalize(c, code.flags.readsPairs())),
         .not_line_end => !sets.isLineEnd(c),
         .any => true,
     };

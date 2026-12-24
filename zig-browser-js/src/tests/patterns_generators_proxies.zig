@@ -74,15 +74,12 @@ test "RegExp unicode flag, backreferences, String.prototype.search, and matchAll
 
 test "RegExp backref ReDoS step budget enforcement" {
     var eng = try js.Engine.init(testing.allocator, .{
-        .regexp = .{
-            .max_steps = 4000,
-            .max_backtrack_depth = 256,
-        },
+        .max_instructions = 1000,
     });
     defer eng.deinit();
 
     try testing.expectError(
-        error.RegExpBudgetExceeded,
+        error.InstructionLimitExceeded,
         eng.eval("/^((a+)+\\1)+b$/.test('aaaaaaaaaaaaaaaaaaaaaaaaac')"),
     );
 

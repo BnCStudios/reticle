@@ -9,8 +9,9 @@ pub const JsRegExp = struct {
     /// The pattern, escaped where the property `source` is.
     source: []const u8,
     flags_str: []const u8,
-    compiled: regexp.Compiled,
-    /// Always there; its first property is `lastIndex`.
+    /// Shared by all that a literal makes.
+    compiled: *const regexp.Compiled,
+    /// There once script can see it; its first property is `lastIndex`.
     props: ?*JsObject = null,
 };
 

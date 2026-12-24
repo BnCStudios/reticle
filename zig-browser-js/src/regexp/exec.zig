@@ -104,6 +104,11 @@ fn Matcher(comptime Text: type) type {
                         pc += 1;
                         break :ok true;
                     },
+                    .strings => |i| ok: {
+                        pos = try self.takeString(&self.code.string_sets[i], pc, pos) orelse break :ok false;
+                        pc += 1;
+                        break :ok true;
+                    },
                     .run => |i| ok: {
                         pos = try self.takeRun(&self.code.runs[i], pc, pos) orelse break :ok false;
                         pc += 1;
@@ -239,7 +244,7 @@ fn Matcher(comptime Text: type) type {
                 const wanted = if (back) self.text.prev(at, end) else self.text.next(at);
                 const char = self.read(pos, back) orelse return null;
                 if (char.code != wanted.code) {
-                    const unicode = self.code.flags.unicode;
+                    const unicode = self.code.flags.readsPairs();
                     if (!ignore_case or casing.canonicalize(char.code, unicode) != casing.canonicalize(wanted.code, unicode)) return null;
                 }
                 at = wanted.pos;
@@ -269,6 +274,30 @@ fn Matcher(comptime Text: type) type {
                 try self.pushFrame(pc, pos, .{ .greedy = @intCast(least) });
             }
             return pos;
+        }
+
+        /// The longest string of a set that is here; shorter ones are for later.
+        fn takeString(self: *Self, strings: *const compile_mod.StringSet, pc: u32, start: usize) ExecError!?usize {
+            var found: ?usize = if (strings.has_empty) start else null;
+            var first = strings.first;
+            var len = strings.len;
+            var pos = start;
+            while (self.read(pos, strings.back)) |char| {
+                const node = self.code.findNext(first, len, strings.atom, char.code);
+                const ends = if (node) |n| n.ends else false;
+                const is_one = pos == start and matches(self.code, strings.atom, char.code);
+                pos = char.pos;
+                try self.count(1);
+                if (ends or is_one) {
+                    if (found) |shorter| try self.pushFrame(pc + 1, shorter, .plain);
+                    found = pos;
+                }
+                const n = node orelse break;
+                if (n.len == 0) break;
+                first = n.first;
+                len = n.len;
+            }
+            return found;
         }
 
         const Place = struct { pc: u32, pos: usize };
@@ -388,7 +417,7 @@ pub fn execCounted(
     if (input.len() >= unset) return error.RegExpBudgetExceeded;
     return switch (input) {
         .ascii => |units| try execIn(reader.Reader(u8, false), allocator, compiled, .{ .units = units }, from, only_here, limits, steps),
-        .wide => |units| if (compiled.flags.unicode)
+        .wide => |units| if (compiled.flags.readsPairs())
             try execIn(reader.Reader(u16, true), allocator, compiled, .{ .units = units }, from, only_here, limits, steps)
         else
             try execIn(reader.Reader(u16, false), allocator, compiled, .{ .units = units }, from, only_here, limits, steps),

@@ -103,6 +103,7 @@ test "replacing" {
         .{ "const by = { toString: () => '<$&>' }; ['ab'.replace(/b/, by), 'ab'.replace('b', by), 'ab'.replace(/(?:)/g, 5), 'ab'.replaceAll('a', null)].join()", "a<b>,a<b>,5a5b5,nullb" },
         // A text is searched by units too.
         .{ "const s = '\\u{1F600}'; [s.replace('\\ud83d', 'x') === 'x\\ude00', (s + s).replaceAll('\\ude00', 'x') === '\\ud83dx\\ud83dx', s.replaceAll('', '-') === '-\\ud83d-\\ude00-'].join()", "true,true,true" },
+        .{ "const s = '\\u{1F600}'; let all = ''; s.replaceAll('', (_, at, whole) => { all += at + (whole === s ? ' ' : '?'); }); [s.replace('\\ude00', '\\ude01') === '\\u{1F601}', all, 'aaa'.replaceAll('aa', 'b')].join()", "true,0 1 2 ,ba" },
         // `exec` can give anything back.
         .{ "const r = /a/; r.exec = () => ({ index: 1, 0: 'bc', length: 2, 1: 7, groups: { k: 'K' } }); 'abcd'.replace(r, '<$&$1$<k>$\\'>')", "a<bc7Kd>d" },
         .{ "const r = /a/; r.exec = () => ({ index: 99, 0: 'long' }); 'ab'.replace(r, '!')", "ab!" },

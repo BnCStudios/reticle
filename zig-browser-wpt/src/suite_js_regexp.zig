@@ -128,7 +128,7 @@ pub fn testRegExpRedosStepBudget(allocator: std.mem.Allocator) !void {
     try expect(direct_res == error.RegExpBudgetExceeded);
 
     var eng = try js.Engine.init(allocator, .{
-        .regexp = .{ .max_steps = 5_000, .max_backtrack_depth = 256 },
+        .max_instructions = 1000,
     });
     defer eng.deinit();
     const vm_res = eng.eval(
@@ -138,5 +138,5 @@ pub fn testRegExpRedosStepBudget(allocator: std.mem.Allocator) !void {
         \\  "caught"
         \\}
     );
-    try expect(vm_res == error.RegExpBudgetExceeded);
+    try expect(vm_res == error.InstructionLimitExceeded);
 }

@@ -52,7 +52,8 @@ pub const Limits = struct {
     time_zone: time_value.Zone = .{},
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
-    regexp: regexp.ExecLimits = .{},
+    /// How many places to go back to a match can remember. Its steps are instructions.
+    regexp: struct { max_backtrack_depth: usize = 4096 } = .{},
 };
 
 pub const Error = parser.Error || compiler.Error || value.HeapError || error{
@@ -202,6 +203,7 @@ pub const Vm = struct {
     pub const noteScope = budget_mod.noteScope;
     pub const storeProp = budget_mod.storeProp;
     pub const newRegExp = budget_mod.newRegExp;
+    pub const copyRegExp = budget_mod.copyRegExp;
     pub const execRegExp = budget_mod.execRegExp;
     pub const chargeElements = budget_mod.chargeElements;
     pub const begin = budget_mod.begin;

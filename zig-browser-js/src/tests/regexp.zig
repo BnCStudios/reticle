@@ -174,17 +174,6 @@ test "RegExp groups with names, indices and the sticky flag" {
     try testing.expect(ok == .bool_val and ok.bool_val);
 }
 
-test "a pattern that needs properties of characters throws when it is reached" {
-    var eng = try js.Engine.init(testing.allocator, .{});
-    defer eng.deinit();
-    const ok = try eng.eval(
-        \\let thrown = 0;
-        \\try { /\p{L}/u; } catch (e) { if (e instanceof SyntaxError) thrown++; }
-        \\thrown === 1 && /\p{2}/.test("pp")
-    );
-    try testing.expect(ok == .bool_val and ok.bool_val);
-}
-
 test "RegExp invalid syntax and adversarial step budget enforcement" {
     // Invalid syntax and flags throw SyntaxError in JS.
     {
@@ -222,11 +211,11 @@ test "RegExp invalid syntax and adversarial step budget enforcement" {
     // JS VM budget enforcement is fail-closed and non-catchable.
     {
         var eng = try js.Engine.init(testing.allocator, .{
-            .regexp = .{ .max_steps = 5_000, .max_backtrack_depth = 256 },
+            .max_instructions = 1000,
         });
         defer eng.deinit();
         try testing.expectError(
-            error.RegExpBudgetExceeded,
+            error.InstructionLimitExceeded,
             eng.eval(
                 \\try {
                 \\  /(a+)+$/.test("aaaaaaaaaaaaaaaaaaaaaaaaaaaa!");

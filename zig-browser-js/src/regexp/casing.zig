@@ -1,7 +1,7 @@
 //! ECMA-262 `Canonicalize`: which characters are the same without regard to case.
 
 const std = @import("std");
-const data = @import("case_data.zig");
+const data = @import("../unicode/folding.zig");
 const sets = @import("sets.zig");
 
 /// `c` as compared by the flag `i`: folded with `u`, in upper case without.
@@ -37,7 +37,8 @@ fn shift(c: u21, delta: i32) u21 {
 /// has to be again after this.
 pub fn addCanonical(set: *sets.Builder, unicode: bool) sets.Error!void {
     const runs: []const data.Run = if (unicode) &data.fold else &data.upper;
-    for (0..set.ranges.items.len) |r| {
+    const count = set.ranges.items.len;
+    for (0..count) |r| {
         const range = set.ranges.items[r];
         for (runs[firstEndingFrom(runs, range.lo)..]) |run| {
             if (run.first > range.hi) break;
@@ -50,7 +51,8 @@ pub fn addCanonical(set: *sets.Builder, unicode: bool) sets.Error!void {
             lo += (lo - run.first) % run.step;
             while (lo <= hi) : (lo += run.step) {
                 const c = shift(lo, run.delta);
-                try set.add(c, c);
+                // Most sets have both cases, and need not be sorted again.
+                if (!sets.has(set.ranges.items[0..count], c)) try set.add(c, c);
             }
         }
     }

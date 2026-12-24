@@ -34,7 +34,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
             _ = regexp.compile(scratch.allocator(), tok.lexeme, tok.regex_flags) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.InvalidPattern, error.InvalidFlags => return error.InvalidSyntax,
-                // One that this engine cannot do throws when it is reached.
+                // One that is too large throws when it is reached.
                 else => {},
             };
             break :blk try self.newExpr(.{ .regex_lit = .{ .pattern = tok.lexeme, .flags = tok.regex_flags } });

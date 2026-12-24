@@ -120,6 +120,7 @@
 //!   dates/time_value.zig          the time of a Date, the local time zone
 //!   dates/units.zig               units of Temporal, rounding
 //!   numbers.zig                   numbers from and to text, remainder, power
+//!   unicode.zig                   properties of characters, with the data in unicode/
 //!   regexp.zig                    limits, flags, matches; maps the files in regexp/
 //!   url.zig                       URL and query parsing
 

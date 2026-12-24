@@ -4,6 +4,7 @@ const std = @import("std");
 const regexp = @import("../regexp.zig");
 const string = @import("../value/string.zig");
 const syntax = @import("syntax.zig");
+const unicode = @import("../unicode.zig");
 
 const Error = regexp.CompileError;
 const Parser = syntax.Parser;
@@ -56,8 +57,6 @@ pub fn parseCharacter(p: *Parser, in_class: bool) Error!u21 {
             if (p.unicode) return error.InvalidPattern;
             return c;
         },
-        // Properties of characters, which need tables that are not here yet.
-        'p', 'P' => if (p.unicode and p.takeText("{")) return error.UnsupportedPattern,
         else => {},
     }
     if (p.unicode) return switch (c) {
@@ -141,7 +140,7 @@ pub fn parseGroupName(p: *Parser) Error![]const u8 {
             if (!p.takeText("u")) return error.InvalidPattern;
             c = try parseUnicode(p, true) orelse return error.InvalidPattern;
         }
-        if (!isNameCharacter(c, name.items.len == 0)) return error.InvalidPattern;
+        if (!(if (name.items.len == 0) unicode.isIdStart(c) else unicode.isIdContinue(c))) return error.InvalidPattern;
         var buf: [4]u8 = undefined;
         const len = std.unicode.wtf8Encode(c, &buf) catch return error.InvalidPattern;
         try name.appendSlice(p.arena, buf[0..len]);
@@ -150,13 +149,24 @@ pub fn parseGroupName(p: *Parser) Error![]const u8 {
     return name.items;
 }
 
-/// Characters outside of ASCII are not told apart, as in the names of variables.
-fn isNameCharacter(c: u21, first: bool) bool {
-    return switch (c) {
-        'a'...'z', 'A'...'Z', '_', '$' => true,
-        '0'...'9' => !first,
-        0...'#', '%'...'/', ':'...'@', '['...'^', '`', '{'...0x7F => false,
-        0xD800...0xDFFF => false,
-        else => true,
+pub const Property = struct { name: []const u8, value: ?[]const u8 };
+
+/// `{name}` or `{name=value}` after `\p`.
+pub fn parseProperty(p: *Parser) Error!Property {
+    if (!p.takeText("{")) return error.InvalidPattern;
+    const name = try parsePropertyWord(p);
+    const value = if (p.takeText("=")) try parsePropertyWord(p) else null;
+    if (!p.takeText("}")) return error.InvalidPattern;
+    return .{ .name = name, .value = value };
+}
+
+fn parsePropertyWord(p: *Parser) Error![]const u8 {
+    var word: std.ArrayListUnmanaged(u8) = .empty;
+    while (true) switch (p.peek()) {
+        'a'...'z', 'A'...'Z', '0'...'9', '_' => |c| {
+            try word.append(p.arena, @intCast(c));
+            p.pos += 1;
+        },
+        else => return word.items,
     };
 }
