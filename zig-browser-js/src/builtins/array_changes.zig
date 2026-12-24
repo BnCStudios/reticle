@@ -25,7 +25,7 @@ fn searchedIn(vm: *Vm, obj: Value) Searched {
     for (0..64) |_| {
         const o = cur orelse break;
         res.keys +|= o.props.items.len;
-        res.has_index = res.has_index or o.has_index;
+        res.has_index = res.has_index or o.has_index or o.owner() != null;
         cur = o.proto;
     }
     return res;
@@ -45,11 +45,48 @@ fn changeCost(vm: *Vm, obj: Value, count: usize) usize {
     return count *| (16 +| keys / 8);
 }
 
-/// Pay in advance for moving `count` elements within an array, and return how much
-/// of the budget that may take. Only elements that are missing can cost something:
-/// each is looked for in the prototypes.
+/// Whether moving elements of an object could throw before all are moved: by an
+/// accessor or a trap, or as an element cannot be changed.
+fn canThrow(vm: *Vm, obj: Value) Error!bool {
+    var cur = obj;
+    for (0..64) |_| {
+        if (cur == .proxy) {
+            const handler = cur.proxy.handler orelse return true;
+            if (handler != .object) return true;
+            for ([_][]const u8{ "has", "get", "set", "deleteProperty", "getOwnPropertyDescriptor", "defineProperty", "getPrototypeOf" }) |trap| {
+                if (try vm.find(handler.object, trap) != null) return true;
+            }
+            cur = cur.proxy.target;
+            continue;
+        }
+        if (cur != .object) return true;
+        const o = cur.object;
+        if (!o.extensible or o.primitive() != null) return true;
+        if (o.has_index) {
+            try vm.chargeElements(o.props.items.len);
+            for (o.props.items) |p| {
+                if (p.key.len == 0 or !std.ascii.isDigit(p.key[0])) continue;
+                if (p.isAccessor() or !p.writable or !p.configurable) return true;
+            }
+        }
+        cur = (o.proto orelse return false).asValue();
+    }
+    return true;
+}
+
+/// Make sure that `count` elements can be moved within an object, and return how
+/// much of the budget that may take.
 fn payForMoves(vm: *Vm, obj: Value, count: usize) Error!usize {
-    if (obj != .array or obj.array.isDense()) return 0;
+    if (obj != .array) {
+        // Each step pays for itself, but the budget must be enough for all, unless
+        // the work can end before that.
+        const cost = changeCost(vm, obj, count +| 2);
+        if (cost <= vm.limits.max_instructions -| vm.instruction_count) return cost;
+        return if (try canThrow(vm, obj)) 0 else error.InstructionLimitExceeded;
+    }
+    // Only elements that are missing can cost something: each is looked for in the
+    // prototypes.
+    if (obj.array.isDense()) return 0;
     const searched = searchedIn(vm, obj);
     if (!searched.has_index) return 0;
     const elements = count *| (512 +| 2 *| searched.keys);
@@ -168,7 +205,8 @@ pub fn splice(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
         return out;
     }
     if (obj == .array) vm.noteElements(len - start);
-    try vm.begin(try payForMoves(vm, obj, len - start + items.len));
+    const moved = if (items.len == count) 0 else len - start;
+    try vm.begin(try payForMoves(vm, obj, moved + items.len));
     defer vm.finish();
     if (items.len < count) {
         for (start + count..len) |i| {

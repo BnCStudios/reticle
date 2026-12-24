@@ -44,13 +44,14 @@ test "negative and budget enforcement tests" {
         try testing.expectError(error.CallDepthExceeded, eng.eval("function f(n) { return f(n + 1); } f(0);"));
     }
 
-    // Heap object limit, well above what the engine itself starts with
+    // Heap object limit
     {
-        var eng = try js.Engine.init(testing.allocator, .{
-            .heap = .{ .max_heap_objects = 2000 },
-        });
+        var eng = try js.Engine.init(testing.allocator, .{});
         defer eng.deinit();
-        try testing.expectError(error.HeapLimitExceeded, eng.eval("const a = []; for (let i = 0; i < 5000; i++) a.push({ i });"));
+        const heap = &eng.inner.heap;
+        // What the built-ins take is no part of this.
+        heap.limits.max_heap_objects = heap.object_count + 100;
+        try testing.expectError(error.HeapLimitExceeded, eng.eval("const a = []; for (let i = 0; i < 1000; i++) a.push({ i });"));
     }
 
     // Syntax error

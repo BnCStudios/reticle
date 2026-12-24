@@ -885,21 +885,7 @@ pub fn execInstruction(
         .iter_keys => {
             const obj = try self.pop();
             const arr = try self.heap.newArray();
-            try objects.enumerableKeys(self, obj, arr);
-            var cur = objects.protoOf(self, obj);
-            var depth: usize = 0;
-            while (cur) |co| : (depth += 1) {
-                if (depth >= 64) break;
-                for (co.props.items) |p| {
-                    try self.chargeSearch(arr.items.items.len, p.key.len);
-                    if (!p.enumerable) continue;
-                    const dup = for (arr.items.items) |existing| {
-                        if (std.mem.eql(u8, existing.string.bytes, p.key)) break true;
-                    } else false;
-                    if (!dup) try arr.items.append(self.heap.alloc(), .{ .string = try self.heap.newString(p.key) });
-                }
-                cur = co.proto;
-            }
+            try objects.inheritedKeys(self, obj, arr);
             try self.push(.{ .array = arr });
             try self.push(.{ .number = 0 });
         },

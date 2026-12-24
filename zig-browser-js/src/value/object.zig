@@ -77,6 +77,12 @@ pub const JsObject = struct {
         return if (self.rare) |x| x.primitive else null;
     }
 
+    /// The value whose properties this holds, when that is not a plain object. It
+    /// can have others, such as the elements of an array.
+    pub fn owner(self: *const JsObject) ?Value {
+        return if (self.rare) |x| x.owner else null;
+    }
+
     pub fn arrayIter(self: *const JsObject) ?*ArrayIterState {
         return if (self.rare) |x| x.array_iter else null;
     }
@@ -105,6 +111,8 @@ pub const JsObject = struct {
         var cur: ?*const JsObject = self;
         for (0..max_proto_depth) |searched| {
             const o = cur orelse return .{ .exists = false, .searched = searched };
+            // What that has is not all in its properties, so it may.
+            if (o.owner() != null) return .{ .exists = true, .searched = searched };
             if (o.has_index) {
                 var buf: [20]u8 = undefined;
                 const key = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
@@ -117,8 +125,7 @@ pub const JsObject = struct {
     }
 
     pub fn asValue(self: *JsObject) Value {
-        if (self.rare) |x| if (x.owner) |owner| return owner;
-        return .{ .object = self };
+        return self.owner() orelse .{ .object = self };
     }
 
     pub fn freeze(self: *JsObject) void {
@@ -184,7 +191,7 @@ pub const JsObject = struct {
             .key = k,
             .val = if (desc.isAccessor()) .undefined else if (desc.has_value) desc.val else .undefined,
             .getter = if (desc.has_get) desc.getter else null,
-            .setter = if (desc.has_set) desc.setter else null,
+            .setter = if (desc.has_set and desc.setter != null) desc.setter else if (desc.isAccessor() and desc.getter == null) .undefined else null,
             .writable = if (desc.isAccessor()) false else if (desc.has_writable) desc.writable else false,
             .enumerable = if (desc.has_enumerable) desc.enumerable else false,
             .configurable = if (desc.has_configurable) desc.configurable else false,
@@ -214,7 +221,7 @@ pub const JsObject = struct {
             .sym = sym,
             .val = if (desc.isAccessor()) .undefined else if (desc.has_value) desc.val else .undefined,
             .getter = if (desc.has_get) desc.getter else null,
-            .setter = if (desc.has_set) desc.setter else null,
+            .setter = if (desc.has_set and desc.setter != null) desc.setter else if (desc.isAccessor() and desc.getter == null) .undefined else null,
             .writable = if (desc.isAccessor()) false else if (desc.has_writable) desc.writable else false,
             .enumerable = if (desc.has_enumerable) desc.enumerable else false,
             .configurable = if (desc.has_configurable) desc.configurable else false,

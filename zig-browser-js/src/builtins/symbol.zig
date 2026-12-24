@@ -1,6 +1,6 @@
 const std = @import("std");
 const common = @import("common.zig");
-const function = @import("function.zig");
+const function_prototype = @import("function_prototype.zig");
 const install_fn = @import("install.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -21,7 +21,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.constant(vm, symbol_ctor.props.?, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
     try install_fn.constant(vm, symbol_ctor.props.?, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
     try install_fn.constant(vm, symbol_ctor.props.?, "hasInstance", .{ .symbol = vm.sym_has_instance });
-    const has_instance = try vm.heap.newBuiltin("[Symbol.hasInstance]", function.functionHasInstance, null, 1);
+    const has_instance = try vm.heap.newBuiltin("[Symbol.hasInstance]", function_prototype.hasInstance, null, 1);
     _ = try vm.function_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_has_instance, .constant(.{ .native_fn = has_instance }));
     try install_fn.constant(vm, symbol_ctor.props.?, "species", .{ .symbol = vm.sym_species });
     try install_fn.constant(vm, symbol_ctor.props.?, "isConcatSpreadable", .{ .symbol = vm.sym_is_concat_spreadable });

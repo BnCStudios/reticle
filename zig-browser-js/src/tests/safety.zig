@@ -74,7 +74,7 @@ test "making objects counts towards the call depth" {
 
 /// Use a proxy twice and compare the names of what that throws.
 fn expectOperation(name: []const u8, use: []const u8, trap: []const u8, expected: []const u8, comptime setup: []const u8) !void {
-    var source: []const u8 = try gpa.dupe(u8, helper ++ "function f() {} function trap() { return ['a']; }\n" ++ setup ++ "\nt(() => { USE; }) + t(() => { USE; })");
+    var source: []const u8 = try gpa.dupe(u8, helper ++ "function f() {} function trap() { return ['prototype']; }\n" ++ setup ++ "\nt(() => { USE; }) + t(() => { USE; })");
     defer gpa.free(source);
     for ([_][2][]const u8{ .{ "NAME", name }, .{ "USE", use }, .{ "TRAP", trap } }) |pair| {
         const next = try std.mem.replaceOwned(u8, gpa, source, pair[0], pair[1]);
@@ -85,21 +85,22 @@ fn expectOperation(name: []const u8, use: []const u8, trap: []const u8, expected
 }
 
 test "a proxy that is revoked while it is used" {
-    const Operation = struct { trap: []const u8, use: []const u8, takes_key: bool = false };
+    const Operation = struct { trap: []const u8, use: []const u8, takes_key: bool = false, untrapped: []const u8 = "noneTypeError" };
     const operations = [_]Operation{
         .{ .trap = "get", .use = "p[k]", .takes_key = true },
-        .{ .trap = "set", .use = "p[k] = 1", .takes_key = true },
+        .{ .trap = "set", .use = "p[k] = 1", .takes_key = true, .untrapped = "TypeErrorTypeError" },
         .{ .trap = "has", .use = "k in p", .takes_key = true },
         .{ .trap = "deleteProperty", .use = "delete p[k]", .takes_key = true },
-        .{ .trap = "ownKeys", .use = "Object.keys(p)" },
+        .{ .trap = "ownKeys", .use = "Reflect.ownKeys(p)" },
         .{ .trap = "setPrototypeOf", .use = "Object.setPrototypeOf(p, null)" },
         .{ .trap = "apply", .use = "p()" },
         .{ .trap = "construct", .use = "new p()" },
     };
     for (operations) |op| {
-        // Without a trap the target is used.
+        // Without a trap the target is used. A write then defines the property on
+        // the proxy.
         for ([_][]const u8{ "trap", "undefined" }) |trap| {
-            try expectOperation(op.trap, op.use, trap, "noneTypeError",
+            try expectOperation(op.trap, op.use, trap, if (trap.len == 4) "noneTypeError" else op.untrapped,
                 \\var r = Proxy.revocable(f, { get NAME() { r.revoke(); return TRAP; } }), p = r.proxy, k = 'k';
             );
             // The key is converted before the operation looks at the handler.
@@ -212,7 +213,7 @@ test "native work is charged in proportion to its size" {
         .{ 1_000, object, "Object.keys(o)" },
         .{ 1_000, object, "Object.values(o)" },
         .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(['k' + i, i]);", "Object.fromEntries(a)" },
-        .{ 60_000, object ++ "var p = Object.create(o);", "for (var k in p);" },
+        .{ 1_500, object ++ "var p = Object.create(o);", "for (var k in p);" },
         .{ 60_000, object ++ "var s = JSON.stringify(o);", "JSON.parse(s)" },
         .{ 5_000, "var o = {}, k = Symbol(); for (var i = 0; i < 9000; i++) o[Symbol()] = i;", "for (var i = 0; i < 200; i++) o[k]" },
         .{ 6_000, "var a = [1, 1]; for (var i = 0; i < 14; i++) a = [a, a];", "JSON.stringify(a).length" },
@@ -313,6 +314,14 @@ const changes = [_]Change{
     .{ .make = inherits_length, .change = "o => [].pop.call(o)", .view = list_view },
     .{ .make = array_like, .change = "o => [].sort.call(o)", .view = list_view },
     .{ .make = array_like, .change = "o => [].reverse.call(o)", .view = bag_view },
+    .{ .make = array_like, .change = "o => [].shift.call(o)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].unshift.call(o, 1, 2, 3)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].splice.call(o, 2, 9, 1, 2)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].splice.call(o, 2, 2, 1, 2, 3, 4, 5)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].copyWithin.call(o, 0, 5, 20)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].copyWithin.call(o, 5, 0, 20)", .view = list_view },
+    .{ .make = "() => new Proxy((" ++ array_like ++ ")(), {})", .change = "o => [].shift.call(o)", .view = list_view },
+    .{ .make = "() => Object.setPrototypeOf((" ++ with_holes[long_proto.len..] ++ ")(), [,,,,,,,,1])", .change = "a => a.unshift(1, 2, 3)", .view = list_view },
     // Collections and properties.
     .{ .make = "() => new Map(Array.from({ length: 200 }, (_, i) => [i, i]))", .change = "m => m.set(200, 1)", .view = "m => m.size + ':' + [...m.keys()].join()" },
     .{ .make = "() => new Map(Array.from({ length: 200 }, (_, i) => [i, i]))", .change = "m => m.delete(90)", .view = "m => m.size + ':' + [...m.keys()].join()" },

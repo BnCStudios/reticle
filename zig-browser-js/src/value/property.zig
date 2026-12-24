@@ -1,4 +1,3 @@
-const std = @import("std");
 const lazy = @import("../builtins/lazy.zig");
 const value = @import("../value.zig");
 
@@ -8,6 +7,8 @@ const Value = value.Value;
 pub const Property = struct {
     key: []const u8,
     val: Value = .undefined,
+    /// An accessor has at least one of these. When script gave it neither, the
+    /// setter is `.undefined`.
     getter: ?Value = null,
     setter: ?Value = null,
     writable: bool = true,
@@ -53,6 +54,14 @@ pub const PropDescriptorInput = struct {
         return .{ .has_value = true, .val = val, .has_writable = true, .writable = true, .has_configurable = true, .configurable = true };
     }
 
+    /// A property as an assignment makes it.
+    pub fn assigned(val: Value) PropDescriptorInput {
+        var desc = hidden(val);
+        desc.has_enumerable = true;
+        desc.enumerable = true;
+        return desc;
+    }
+
     pub fn constant(val: Value) PropDescriptorInput {
         return .{ .has_value = true, .val = val };
     }
@@ -80,17 +89,9 @@ pub fn mergeElement(cur: ?Property, key: []const u8, desc: PropDescriptorInput) 
     return p;
 }
 
-fn sameValue(a: Value, b: Value) bool {
-    if (a == .number and b == .number and a.number == 0 and b.number == 0) {
-        return std.math.signbit(a.number) == std.math.signbit(b.number);
-    }
-    return a.sameValueZero(b);
-}
-
 fn sameValueOpt(a: ?Value, b: ?Value) bool {
-    if (a == null and b == null) return true;
-    if (a == null or b == null) return false;
-    return a.?.sameValueZero(b.?);
+    const undef: Value = .undefined;
+    return (a orelse undef).sameValueZero(b orelse undef);
 }
 
 pub fn applyDescriptorToProp(p: *Property, desc: PropDescriptorInput) bool {
@@ -105,7 +106,7 @@ pub fn applyDescriptorToProp(p: *Property, desc: PropDescriptorInput) bool {
         } else {
             if (!p.writable) {
                 if (desc.has_writable and desc.writable) return false;
-                if (desc.has_value and !sameValue(desc.val, p.val)) return false;
+                if (desc.has_value and !desc.val.sameValue(p.val)) return false;
                 return true;
             }
         }
@@ -118,6 +119,7 @@ pub fn applyDescriptorToProp(p: *Property, desc: PropDescriptorInput) bool {
         }
         if (desc.has_get) p.getter = desc.getter;
         if (desc.has_set) p.setter = desc.setter;
+        if (!p.isAccessor()) p.setter = .undefined;
     } else if (desc.isData()) {
         if (p.isAccessor()) {
             p.getter = null;
@@ -143,7 +145,7 @@ pub fn applyDescriptorToSymbolProp(p: *SymbolProperty, desc: PropDescriptorInput
         } else {
             if (!p.writable) {
                 if (desc.has_writable and desc.writable) return false;
-                if (desc.has_value and !sameValue(desc.val, p.val)) return false;
+                if (desc.has_value and !desc.val.sameValue(p.val)) return false;
                 return true;
             }
         }
@@ -155,6 +157,7 @@ pub fn applyDescriptorToSymbolProp(p: *SymbolProperty, desc: PropDescriptorInput
         }
         if (desc.has_get) p.getter = desc.getter;
         if (desc.has_set) p.setter = desc.setter;
+        if (!p.isAccessor()) p.setter = .undefined;
     } else if (desc.isData()) {
         if (p.isAccessor()) {
             p.getter = null;

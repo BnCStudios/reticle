@@ -72,30 +72,18 @@ pub fn copyOwnProps(self: *Vm, dst: *value.JsObject, src: *value.JsObject) Error
     }
 }
 
-/// `copyOwnProps` for the other kinds of objects, without the keys in `excluded`.
+/// ECMA-262 `CopyDataProperties` for any kind of object.
 pub fn copyOther(self: *Vm, dst: *value.JsObject, src: Value, excluded: []const Value) Error!void {
-    const keys = try self.heap.newArray();
-    try objects.enumerableKeys(self, src, keys);
+    const keys = try self.ownKeys(src);
     next_key: for (keys.items.items) |key| {
         try self.chargeValueSearch(excluded.len, key);
         for (excluded) |ex| if (ex.strictEquals(key)) continue :next_key;
-        try self.defineData(.{ .object = dst }, key, try self.getProperty(src, key));
-    }
-    const pr = objects.props(src) orelse return;
-    const symbols = try self.backing.dupe(value.SymbolProperty, pr.symbol_props.items);
-    defer self.backing.free(symbols);
-    next_symbol: for (symbols) |p| {
-        const key = Value{ .symbol = p.sym };
-        try self.chargeSearch(excluded.len, 0);
-        for (excluded) |ex| if (ex.strictEquals(key)) continue :next_symbol;
-        if (p.enumerable) try self.defineData(.{ .object = dst }, key, try self.getProperty(src, key));
+        const own = try objects.getOwnProperty(self, src, key) orelse continue;
+        if (own.enumerable) try self.defineData(.{ .object = dst }, key, try self.getProperty(src, key));
     }
 }
 
 /// ECMA-262 `CreateDataPropertyOrThrow`.
 pub fn defineData(self: *Vm, obj: Value, key: Value, val: Value) Error!void {
-    var desc = value.PropDescriptorInput.hidden(val);
-    desc.has_enumerable = true;
-    desc.enumerable = true;
-    if (!try objects.defineOwnProperty(self, obj, key, desc)) return self.throwJsError("TypeError", "Cannot define property");
+    if (!try self.createData(obj, key, val)) return self.throwJsError("TypeError", "Cannot define property");
 }

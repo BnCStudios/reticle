@@ -8,6 +8,8 @@
 const std = @import("std");
 const arrays = @import("../builtins/arrays.zig");
 const budget = @import("budget.zig");
+const properties = @import("properties.zig");
+const proxy = @import("proxy.zig");
 const typed_arrays = @import("../builtins/typed_arrays.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -57,47 +59,52 @@ fn functionProto(vm: *const Vm, f: *const value.JsFunction) *JsObject {
 /// The object holding the ordinary own properties of `val`, if there is one yet.
 pub fn props(val: Value) ?*JsObject {
     return switch (val) {
-        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol, .proxy => null,
+        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => null,
         .object => |o| o,
         inline else => |p| p.props,
     };
 }
 
-fn isOwned(pr: *const JsObject) bool {
-    return if (pr.rare) |rare| rare.owner != null else false;
-}
-
+/// The prototype of anything but a proxy.
 pub fn protoOf(vm: *const Vm, val: Value) ?*JsObject {
     if (val == .object) return val.object.proto;
     if (props(val)) |pr| {
         // Embedders give the properties of a function `Object.prototype`, which
         // stands for the usual prototype of the kind.
-        if (pr.proto != vm.object_proto or isOwned(pr)) return pr.proto;
+        if (pr.proto != vm.object_proto or pr.owner() != null) return pr.proto;
     }
     return intrinsicProto(vm, val);
 }
 
-/// Change the prototype. Returns false when the object does not allow it.
+/// `[[GetPrototypeOf]]`.
+pub fn getProto(vm: *Vm, val: Value) Error!?*JsObject {
+    return if (val == .proxy) try proxy.getProto(vm, val.proxy) else protoOf(vm, val);
+}
+
+/// `[[SetPrototypeOf]]`. Returns false when the object does not allow it.
 pub fn setProto(vm: *Vm, val: Value, proto: ?*JsObject) Error!bool {
     if (val == .proxy) return try vm.proxySetProto(val.proxy, proto);
     if (protoOf(vm, val) == proto) return true;
     const pr = try ensureProps(vm, val) orelse return true;
-    if (!pr.extensible) return false;
+    if (val == .array and !val.array.extensible) return false;
+    // That of `Object.prototype` never changes.
+    if (!pr.extensible or pr == vm.object_proto) return false;
     var cur = proto;
     while (cur) |p| : (cur = p.proto) {
         vm.noteElements(1);
         if (p == pr) return false;
+        if (p.owner()) |owner| if (owner == .proxy) break;
     }
     pr.proto = proto;
     return true;
 }
 
-/// Like `props`, but creates the object. Null only for primitives and proxies.
+/// Like `props`, but creates the object. Null only for primitives.
 /// The built-in fields of functions and errors are then ordinary properties, so
 /// that script can change, delete and list them.
 pub fn ensureProps(vm: *Vm, val: Value) Error!?*JsObject {
     switch (val) {
-        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol, .proxy => return null,
+        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => return null,
         .object => |o| return o,
         .function => |f| {
             if (!f.fields_in_props) try defineFunctionFields(vm, val, f, f.param_count);
@@ -124,6 +131,7 @@ pub fn ensureProps(vm: *Vm, val: Value) Error!?*JsObject {
             if (p.props == null) {
                 p.props = try vm.heap.newObject(intrinsicProto(vm, val));
                 (try p.props.?.ensureRare(vm.heap.alloc())).owner = val;
+                if (val == .array) p.props.?.extensible = val.array.extensible;
             }
             return p.props.?;
         },
@@ -139,7 +147,7 @@ pub fn functionProps(vm: *Vm, val: Value) Error!*JsObject {
         else => unreachable,
     };
     if (slot.* == null) slot.* = try vm.heap.newObject(intrinsicProto(vm, val));
-    if (slot.*.?.proto == vm.object_proto and !isOwned(slot.*.?)) slot.*.?.proto = intrinsicProto(vm, val);
+    if (slot.*.?.proto == vm.object_proto and slot.*.?.owner() == null) slot.*.?.proto = intrinsicProto(vm, val);
     (try slot.*.?.ensureRare(vm.heap.alloc())).owner = val;
     return slot.*.?;
 }
@@ -210,6 +218,34 @@ pub fn elementKey(vm: *Vm, key: []const u8) Error!?usize {
     return if (std.mem.eql(u8, text, key)) past_end else null;
 }
 
+/// A property key that is not converted any more.
+pub const Key = union(enum) {
+    text: []const u8,
+    symbol: *value.JsSymbol,
+};
+
+/// `[[GetOwnProperty]]`. The `key` of the result says nothing.
+pub fn getOwnProperty(vm: *Vm, val: Value, key_val: Value) Error!?Property {
+    if (val == .proxy) return try proxy.getOwn(vm, val.proxy, try vm.propertyKey(key_val));
+    var buf: Vm.KeyBuffer = undefined;
+    return try ownByKey(vm, val, try properties.keyOf(vm, key_val, &buf));
+}
+
+/// `getOwnProperty` of anything but a proxy.
+pub fn ownByKey(vm: *Vm, val: Value, key: Key) Error!?Property {
+    switch (key) {
+        .text => |text| return try ownProperty(vm, val, text),
+        .symbol => |sym| {
+            const p = try vm.findOwnSymbol(props(val) orelse return null, sym) orelse return null;
+            return ofSymbol(p);
+        },
+    }
+}
+
+pub fn ofSymbol(p: value.SymbolProperty) Property {
+    return .{ .key = "", .val = p.val, .getter = p.getter, .setter = p.setter, .writable = p.writable, .enumerable = p.enumerable, .configurable = p.configurable };
+}
+
 /// The own property of `val` named `key`, for any value but a proxy.
 pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
     switch (val) {
@@ -243,11 +279,28 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
         },
         else => {},
     }
-    const pr = switch (val) {
-        .function, .native_fn, .err => try ensureProps(vm, val),
-        else => props(val),
+    if (props(val)) |pr| if (try vm.findOwn(pr, key)) |p| return p;
+    // What becomes an ordinary property when script changes something.
+    const field: ?Value = switch (val) {
+        .function => |f| if (f.fields_in_props) null else try functionField(vm, key, f.name, f.param_count),
+        .native_fn => |nf| if (nf.fields_in_props) null else try functionField(vm, key, nf.name, nf.length),
+        .err => |e| if (e.props == null) try errorField(vm, key, e) else null,
+        else => null,
     };
-    return if (pr) |p| try vm.findOwn(p, key) else null;
+    return dataProp(key, field orelse return null, val == .err, false, true);
+}
+
+fn functionField(vm: *Vm, key: []const u8, name: []const u8, length: u16) Error!?Value {
+    if (std.mem.eql(u8, key, "name")) return .{ .string = try vm.heap.newString(name) };
+    return if (std.mem.eql(u8, key, "length")) .{ .number = @floatFromInt(length) } else null;
+}
+
+fn errorField(vm: *Vm, key: []const u8, e: *const value.JsError) Error!?Value {
+    if (std.mem.eql(u8, key, "message")) return if (e.message.len > 0) .{ .string = try vm.heap.newString(e.message) } else null;
+    if (std.mem.eql(u8, key, "name")) return if (vm.isUnlistedErrorName(e.name)) .{ .string = try vm.heap.newString(e.name) } else null;
+    if (std.mem.eql(u8, key, "cause")) return e.cause;
+    if (std.mem.eql(u8, key, "errors")) return if (e.errors) |errors| .{ .array = errors } else null;
+    return null;
 }
 
 fn defineElement(vm: *Vm, a: *value.JsArray, i: usize, key: []const u8, desc: value.PropDescriptorInput) Error!bool {
@@ -274,7 +327,12 @@ fn defineElement(vm: *Vm, a: *value.JsArray, i: usize, key: []const u8, desc: va
 fn defineLength(vm: *Vm, a: *value.JsArray, desc: value.PropDescriptorInput) Error!bool {
     var ok = true;
     if (desc.has_value) {
-        const len = try arrays.toLength(vm, desc.val);
+        const len = if (desc.val.isObjectLike()) len: {
+            // The standard converts it twice, and wants the same both times.
+            const first: u32 = @bitCast((Value{ .number = try vm.toNumber(desc.val) }).toInt32());
+            if (try vm.toNumber(desc.val) != @as(f64, @floatFromInt(first))) return vm.throwJsError("RangeError", "Invalid array length");
+            break :len first;
+        } else try arrays.toLength(vm, desc.val);
         if (desc.isAccessor() or (desc.has_configurable and desc.configurable) or (desc.has_enumerable and desc.enumerable)) return false;
         const fixed = a.length_fixed or a.frozen;
         if (fixed and ((desc.has_writable and desc.writable) or len != a.items.items.len)) return false;
@@ -289,27 +347,36 @@ fn defineLength(vm: *Vm, a: *value.JsArray, desc: value.PropDescriptorInput) Err
 
 /// `[[DefineOwnProperty]]`.
 pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDescriptorInput) Error!bool {
+    if (val == .proxy) return try proxy.defineOwn(vm, val.proxy, try vm.propertyKey(key_val), desc);
+    var buf: Vm.KeyBuffer = undefined;
+    return try defineByKey(vm, val, try properties.keyOf(vm, key_val, &buf), desc);
+}
+
+/// `defineOwnProperty` of anything but a proxy.
+pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptorInput) Error!bool {
     // A read-only property compares the value with its own.
     if (desc.has_value) try vm.chargeBytes(Vm.comparedBytes(desc.val));
-    if (key_val == .symbol) {
-        const pr = try ensureProps(vm, val) orelse return false;
-        try vm.chargeSearch(pr.symbol_props.items.len, 0);
-        return try pr.defineSymbolProperty(vm.heap.alloc(), key_val.symbol, desc);
-    }
-    var buf: Vm.KeyBuffer = undefined;
-    const key = try vm.keyText(key_val, &buf);
+    const key = switch (any_key) {
+        .text => |text| text,
+        .symbol => |sym| {
+            const pr = try ensureProps(vm, val) orelse return false;
+            try vm.chargeSearch(pr.symbol_props.items.len, 0);
+            return try pr.defineSymbolProperty(vm.heap.alloc(), sym, desc);
+        },
+    };
     switch (val) {
         .array => |a| {
             if (arrayIndex(key)) |i| return try defineElement(vm, a, i, key, desc);
             if (std.mem.eql(u8, key, "length")) return try defineLength(vm, a, desc);
-            if (!a.extensible and (a.props == null or try vm.findOwn(a.props.?, key) == null)) return false;
         },
         .typed_array => |ta| if (try elementKey(vm, key)) |i| {
             if (i >= ta.len() or desc.isAccessor()) return false;
             if (desc.has_configurable and !desc.configurable) return false;
             if (desc.has_enumerable and !desc.enumerable) return false;
             if (desc.has_writable and !desc.writable) return false;
-            return if (desc.has_value) try vm.setPropertyChecked(val, key_val, desc.val, val) else true;
+            // The conversion can run script that shortens the array.
+            if (desc.has_value) ta.put(i, try typed_arrays.toBits(vm, ta.kind, desc.val));
+            return true;
         },
         .function => |f| if (std.mem.eql(u8, key, "prototype") and f.prototype != null) {
             if (desc.isAccessor() or desc.configurable or desc.enumerable) return false;
@@ -338,7 +405,7 @@ pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
         return true;
     };
     if (val == .typed_array and try elementKey(vm, key) != null) return false;
-    const pr = props(val) orelse return true;
+    const pr = (try ensureProps(vm, val)).?;
     // The properties after it move up.
     try vm.chargeSearch(pr.props.items.len, key.len);
     try vm.chargeBytes(pr.props.items.len * @sizeOf(Property));
@@ -394,28 +461,21 @@ pub fn ownKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
     const pr = props(val) orelse return;
     const keys = try orderedKeys(vm, pr);
     defer vm.backing.free(keys);
-    for (keys, 0..) |key, i| {
-        // `prototype` follows `length` and `name`.
-        if (i == 2 and val == .function and val.function.prototype != null) {
-            try out.items.append(alloc, .{ .string = try vm.heap.newString("prototype") });
+    // `prototype` follows `length` and `name`, which come after the indices.
+    var before_prototype: usize = if (val == .function and val.function.prototype != null) 3 else 0;
+    for (keys) |key| {
+        if (before_prototype > 0 and arrayIndex(key) == null) {
+            before_prototype -= 1;
+            if (before_prototype == 0) try out.items.append(alloc, .{ .string = try vm.heap.newString("prototype") });
         }
         try out.items.append(alloc, .{ .string = try vm.heap.newString(key) });
     }
-    if (val == .function and val.function.prototype != null and pr.props.items.len <= 2) {
-        try out.items.append(alloc, .{ .string = try vm.heap.newString("prototype") });
-    }
+    if (before_prototype > 0) try out.items.append(alloc, .{ .string = try vm.heap.newString("prototype") });
     for (pr.symbol_props.items) |p| try out.items.append(alloc, .{ .symbol = p.sym });
 }
 
 /// Append the enumerable own string keys of `val`.
 pub fn enumerableKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
-    if (val == .proxy) {
-        const keys = try vm.ownKeys(val);
-        for (keys.items.items) |key| {
-            if (key == .string) try out.items.append(vm.heap.alloc(), key);
-        }
-        return;
-    }
     if (val == .object) {
         const keys = try orderedKeys(vm, val.object);
         defer vm.backing.free(keys);
@@ -424,12 +484,42 @@ pub fn enumerableKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
         }
         return;
     }
-    const keys = try vm.heap.newArray();
-    try ownKeys(vm, val, keys);
+    const keys = try vm.ownKeys(val);
     for (keys.items.items) |key| {
         if (key != .string) continue;
-        const own = try ownProperty(vm, val, key.string.bytes) orelse continue;
+        const own = try getOwnProperty(vm, val, key) orelse continue;
         if (own.enumerable) try out.items.append(vm.heap.alloc(), key);
+    }
+}
+
+/// Append the keys that `for (key in val)` visits.
+pub fn inheritedKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
+    // Also those that are not enumerable, which hide others of the same name.
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    defer seen.deinit(vm.backing);
+    var cur: ?Value = val;
+    while (cur) |obj| {
+        const proto = try getProto(vm, obj);
+        if (obj == .object) {
+            const keys = try orderedKeys(vm, obj.object);
+            defer vm.backing.free(keys);
+            for (keys, 0..) |key, i| {
+                try vm.chargeElements(8 + key.len / 4);
+                if ((try seen.getOrPut(vm.backing, key)).found_existing) continue;
+                if ((try vm.findOwnNear(obj.object, i, key)).?.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
+            }
+        } else {
+            const keys = try vm.ownKeys(obj);
+            try vm.chargeElements(8 * keys.items.items.len);
+            for (keys.items.items) |key| {
+                if (key != .string or seen.contains(key.string.bytes)) continue;
+                const own = try getOwnProperty(vm, obj, key) orelse continue;
+                try vm.chargeText(key.string.bytes.len);
+                try seen.put(vm.backing, key.string.bytes, {});
+                if (own.enumerable) try out.items.append(vm.heap.alloc(), key);
+            }
+        }
+        cur = if (proto) |p| p.asValue() else null;
     }
 }
 

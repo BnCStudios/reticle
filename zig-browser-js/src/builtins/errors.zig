@@ -2,6 +2,7 @@ const std = @import("std");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
+const objects = @import("../vm/objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -29,8 +30,42 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
         try proto.defineHidden(vm.heap.alloc(), "name", .{ .string = try vm.heap.newString(name) });
         try proto.defineHidden(vm.heap.alloc(), "message", .{ .string = try vm.heap.newString("") });
         // The specific constructors inherit from `Error`.
-        if (field != .error_proto) ctor.props.?.proto = vm.getGlobal("Error").?.native_fn.props;
+        if (field != .error_proto) {
+            ctor.props.?.proto = vm.getGlobal("Error").?.native_fn.props;
+        } else try install_fn.method(vm, ctor.props.?, "isError", 1, common.native(isError));
     }
+    try install_fn.getter(vm, vm.error_proto, "stack", common.native(getStack));
+    _ = try vm.error_proto.defineProperty(vm.heap.alloc(), "stack", .{
+        .has_set = true,
+        .setter = .{ .native_fn = try vm.heap.newBuiltin("set stack", common.native(setStack), null, 1) },
+    });
+}
+
+fn isError(_: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
+    return .{ .bool_val = common.arg(args, 0) == .err };
+}
+
+fn getStack(vm: *Vm, this_val: Value, _: []const Value) vm_mod.Error!Value {
+    if (!this_val.isObjectLike()) return vm.throwJsError("TypeError", "Error.prototype.stack requires an object");
+    if (this_val != .err) return .undefined;
+    const err = this_val.err;
+    // The calls that led to the error are not recorded.
+    const text = try std.mem.concat(vm.backing, u8, &.{ err.name, if (err.message.len > 0) ": " else "", err.message });
+    defer vm.backing.free(text);
+    return .{ .string = try vm.heap.newString(text) };
+}
+
+/// Writing `stack` makes it an ordinary property of the error.
+fn setStack(vm: *Vm, this_val: Value, args: []const Value) vm_mod.Error!Value {
+    const stack = common.arg(args, 0);
+    if (!this_val.isObjectLike() or stack != .string) return vm.throwJsError("TypeError", "Error.prototype.stack takes a string");
+    if (this_val == .object and this_val.object == vm.error_proto) return vm.throwJsError("TypeError", "Cannot assign to the stack of Error.prototype");
+    const key = Value{ .string = try vm.heap.newString("stack") };
+    const done = if (try objects.getOwnProperty(vm, this_val, key) == null)
+        try vm.createData(this_val, key, stack)
+    else
+        try vm.setPropertyChecked(this_val, key, stack, this_val);
+    return if (done) .undefined else vm.throwJsError("TypeError", "Cannot assign to a read-only property");
 }
 
 fn installErrorCause(vm: *Vm, err_obj: *value.JsError, opts: Value) vm_mod.Error!void {
@@ -57,6 +92,9 @@ fn constructor(comptime name: []const u8, comptime default: instances.Intrinsic)
                 err.errors = errors;
             }
             try instances.setInstanceProto(vm, .{ .err = err }, proto);
+            if (message != .undefined and text.len == 0) {
+                try (try objects.ensureProps(vm, .{ .err = err })).?.defineHidden(vm.heap.alloc(), "message", .{ .string = try vm.heap.newString("") });
+            }
             return .{ .err = err };
         }
     }.call);

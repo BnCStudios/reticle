@@ -57,7 +57,9 @@
 //!   vm/properties.zig             get, set, has, delete
 //!   vm/objects.zig                own properties and prototypes of every kind of value
 //!   vm/copy_props.zig             spread, rest, defining data properties
-//!   vm/proxy.zig                  proxy traps
+//!   vm/descriptors.zig            property descriptors as objects of script
+//!   vm/integrity.zig              extensible, sealed and frozen objects
+//!   vm/proxy.zig                  proxy traps and their invariants
 //!   vm/iteration.zig              the iterator protocol
 //!   vm/eval.zig                   `eval`, functions from text, loading compiled code
 //!   vm/with_scope.zig             variables that are properties in a `with` statement
@@ -83,7 +85,7 @@
 //!   builtins/console.zig          console
 //!   builtins/date.zig             Date
 //!   builtins/errors.zig           Error and its subclasses
-//!   builtins/function.zig         Function.prototype
+//!   builtins/function_prototype.zig  Function.prototype
 //!   builtins/generators.zig       generator and async generator methods
 //!   builtins/globals.zig          global constants, parseInt, parseFloat, isNaN, isFinite
 //!   builtins/iterators.zig        `Symbol.iterator` methods, array iterators
@@ -92,6 +94,7 @@
 //!   builtins/lazy.zig             built-ins that are made when first needed
 //!   builtins/number.zig           Number, Boolean
 //!   builtins/object.zig           Object
+//!   builtins/object_legacy.zig    `__proto__`, `__defineGetter__` and the like
 //!   builtins/promise.zig          Promise
 //!   builtins/reflection.zig       Proxy, Reflect
 //!   builtins/regexp.zig           RegExp, its flags, `exec`

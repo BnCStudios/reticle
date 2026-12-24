@@ -76,7 +76,7 @@ pub fn constructorCtx(vm: *Vm, name: []const u8, length: u8, func: value.NativeF
 pub fn hiddenConstructor(vm: *Vm, name: []const u8, length: u8, func: value.NativeFnPtr, ctx: ?*anyopaque, proto: *value.JsObject) vm_mod.Error!*value.JsNativeFn {
     const ctor = try vm.heap.newNativeFn(name, func, ctx);
     ctor.length = length;
-    try constant(vm, try statics(vm, ctor), "prototype", .{ .object = proto });
+    try constant(vm, try statics(vm, ctor), "prototype", proto.asValue());
     try proto.defineHidden(vm.heap.alloc(), "constructor", .{ .native_fn = ctor });
     return ctor;
 }

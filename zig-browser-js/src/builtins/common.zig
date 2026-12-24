@@ -43,6 +43,17 @@ pub fn getNamed(vm: *Vm, obj: Value, name: []const u8) Error!Value {
     return try vm.getNamed(obj, name);
 }
 
+/// ECMA-262 `IsArray`.
+pub fn isArray(vm: *Vm, val: Value) Error!bool {
+    var cur = val;
+    while (cur == .proxy) {
+        if (cur.proxy.handler == null) return vm.throwJsError("TypeError", "Proxy has been revoked");
+        try vm.chargeElements(1);
+        cur = cur.proxy.target;
+    }
+    return cur == .array;
+}
+
 /// An index argument that counts from the end when negative, within 0...len.
 pub fn relative(vm: *Vm, val: Value, len: usize, default: usize) Error!usize {
     if (val == .undefined) return default;

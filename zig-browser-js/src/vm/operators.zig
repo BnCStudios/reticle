@@ -2,7 +2,7 @@ const std = @import("std");
 const bigint = @import("../bigint.zig");
 const bigint_builtins = @import("../builtins/bigint.zig");
 const bytecode = @import("../bytecode.zig");
-const function = @import("../builtins/function.zig");
+const function_prototype = @import("../builtins/function_prototype.zig");
 const numbers = @import("../numbers.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
@@ -16,7 +16,7 @@ const Vm = vm_mod.Vm;
 pub fn instanceOf(self: *Vm, obj: Value, target: Value) Error!bool {
     if (!target.isObjectLike()) return self.throwJsError("TypeError", "Right-hand side of 'instanceof' is not an object");
     const method = try self.getProperty(target, .{ .symbol = self.sym_has_instance });
-    if (!method.isNullish() and !(method == .native_fn and method.native_fn.func == &function.functionHasInstance)) {
+    if (!method.isNullish() and !(method == .native_fn and method.native_fn.func == function_prototype.hasInstance)) {
         if (!method.isCallable()) return self.throwJsError("TypeError", "Symbol.hasInstance is not a function");
         return (try self.callValue(method, target, &.{obj})).isTruthy();
     }
@@ -27,7 +27,7 @@ pub fn instanceOf(self: *Vm, obj: Value, target: Value) Error!bool {
 /// ECMA-262 `OrdinaryHasInstance`.
 pub fn ordinaryHasInstance(self: *Vm, ctor: Value, obj: Value) Error!bool {
     if (!ctor.isCallable()) return false;
-    if (function.boundTarget(ctor)) |target| {
+    if (function_prototype.boundTarget(ctor)) |target| {
         if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
         self.call_depth += 1;
         defer self.call_depth -= 1;
@@ -37,16 +37,10 @@ pub fn ordinaryHasInstance(self: *Vm, ctor: Value, obj: Value) Error!bool {
     const target = try self.getNamed(ctor, "prototype");
     const proto = try objects.ensureProps(self, target) orelse
         return self.throwJsError("TypeError", "Function has a prototype that is not an object");
-    return protoChainContains(objects.protoOf(self, obj), proto);
-}
-
-fn protoChainContains(start: ?*value.JsObject, target: *value.JsObject) bool {
-    var cur = start;
-    var depth: usize = 0;
-    while (cur) |p| : (depth += 1) {
-        if (depth >= 64) break;
-        if (p == target) return true;
-        cur = p.proto;
+    var cur = obj;
+    while (try objects.getProto(self, cur)) |p| : (cur = p.asValue()) {
+        try self.chargeElements(1);
+        if (p == proto) return true;
     }
     return false;
 }

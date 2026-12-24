@@ -1,6 +1,6 @@
 const arrays = @import("arrays.zig");
 const common = @import("common.zig");
-const function = @import("function.zig");
+const function_prototype = @import("function_prototype.zig");
 const install_fn = @import("install.zig");
 const typed_arrays = @import("typed_arrays.zig");
 const value = @import("../value.zig");
@@ -26,7 +26,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
 
 fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (this_val == .object) return try vm.makeArrayIterator(try function.listFromArrayLike(vm, this_val));
+    if (this_val == .object) return try vm.makeArrayIterator(try function_prototype.listFromArrayLike(vm, this_val));
     const arr = try vm.collectIterable(this_val);
     return try vm.makeArrayIterator(arr);
 }

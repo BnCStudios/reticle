@@ -5,12 +5,15 @@ comptime {
     _ = @import("tests/builtins.zig");
     _ = @import("tests/eval.zig");
     _ = @import("tests/date.zig");
+    _ = @import("tests/function_prototype.zig");
     _ = @import("tests/json.zig");
     _ = @import("tests/language.zig");
     _ = @import("tests/lazy.zig");
     _ = @import("tests/limits.zig");
     _ = @import("tests/new_target.zig");
+    _ = @import("tests/object_model.zig");
     _ = @import("tests/promises.zig");
+    _ = @import("tests/proxies.zig");
     _ = @import("tests/reentrancy.zig");
     _ = @import("tests/regexp.zig");
     _ = @import("tests/regexp_matching.zig");

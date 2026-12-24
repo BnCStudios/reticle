@@ -22,6 +22,7 @@ const Vm = vm_mod.Vm;
 const arg = common.arg;
 const callbackArg = common.callbackArg;
 const getNamed = common.getNamed;
+const isArray = common.isArray;
 const native = common.native;
 const number = common.number;
 const relative = common.relative;
@@ -177,16 +178,6 @@ pub fn append(vm: *Vm, out: *value.JsArray, val: Value) Error!void {
 pub fn define(vm: *Vm, out: Value, i: usize, val: Value) Error!void {
     if (isPlain(out) and i == out.array.items.items.len) return try append(vm, out.array, val);
     try vm.defineData(out, number(i), val);
-}
-
-fn isArray(vm: *Vm, val: Value) Error!bool {
-    var cur = val;
-    for (0..32) |_| {
-        if (cur != .proxy) return cur == .array;
-        if (cur.proxy.handler == null) return vm.throwJsError("TypeError", "Proxy has been revoked");
-        cur = cur.proxy.target;
-    }
-    return false;
 }
 
 fn newArray(vm: *Vm) Error!Value {

@@ -227,6 +227,13 @@ pub const Value = union(enum) {
         return strictEquals(a, b);
     }
 
+    pub fn sameValue(a: Value, b: Value) bool {
+        if (a == .number and b == .number and a.number == 0 and b.number == 0) {
+            return std.math.signbit(a.number) == std.math.signbit(b.number);
+        }
+        return sameValueZero(a, b);
+    }
+
     pub fn looseEquals(a: Value, b: Value) bool {
         if (std.meta.activeTag(a) == std.meta.activeTag(b)) return strictEquals(a, b);
         if (a.isNullish() and b.isNullish()) return true;
@@ -342,6 +349,8 @@ pub const JsSymbol = struct {
 pub const JsProxy = struct {
     target: Value,
     handler: ?Value, // null when revoked
+    /// Holds the private members and stands for the proxy in the `proto` of others.
+    props: ?*JsObject = null,
 };
 
 pub const JsError = struct {

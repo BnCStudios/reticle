@@ -7,7 +7,7 @@ const code_from_strings = @import("builtins/code_from_strings.zig");
 const collections = @import("builtins/collections.zig");
 const console = @import("builtins/console.zig");
 const errors = @import("builtins/errors.zig");
-const function = @import("builtins/function.zig");
+const function_prototype = @import("builtins/function_prototype.zig");
 const generators = @import("builtins/generators.zig");
 const globals = @import("builtins/globals.zig");
 const iterators = @import("builtins/iterators.zig");
@@ -32,8 +32,8 @@ const Vm = vm_mod.Vm;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     try globals.install(vm);
+    try function_prototype.install(vm);
     try code_from_strings.install(vm);
-    try function.install(vm);
     try object.install(vm);
     try arrays.install(vm);
     try string.install(vm);
