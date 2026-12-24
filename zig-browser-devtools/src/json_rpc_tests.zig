@@ -1,0 +1,48 @@
+const std = @import("std");
+const json_rpc = @import("devtools").json_rpc;
+
+const testing = std.testing;
+
+test "a JSON string escapes what it must and copies the rest" {
+    const gpa = testing.allocator;
+    var w: json_rpc.JsonWriter = .init(gpa);
+    defer w.deinit();
+    try w.string("");
+    try w.string("plain \u{e9}\u{1f600}\x7f");
+    try w.string("\"a\\b\n\r\t\x08\x0c\x00\x1f\"");
+    try testing.expectEqualStrings("\"\"" ++ "\"plain \u{e9}\u{1f600}\x7f\"" ++
+        "\"\\\"a\\\\b\\n\\r\\t\\b\\f\\u0000\\u001f\\\"\"", w.buf.items);
+
+    // Every character, alone and between others, reads back as it was.
+    for (0..0x80) |c| {
+        const text = [_]u8{ @intCast(c), 'x', @intCast(c), @intCast(c) };
+        w.buf.clearRetainingCapacity();
+        try w.string(&text);
+        const back = try std.json.parseFromSlice([]const u8, gpa, w.buf.items, .{});
+        defer back.deinit();
+        try testing.expectEqualStrings(&text, back.value);
+    }
+}
+
+fn dataResponse(gpa: std.mem.Allocator, id: ?i64, bytes: []const u8) !void {
+    const reply = try json_rpc.formatDataResponse(gpa, id, bytes);
+    defer gpa.free(reply);
+    const back = try std.json.parseFromSlice(struct { id: ?i64, result: struct { data: []const u8 } }, testing.allocator, reply, .{});
+    defer back.deinit();
+    try testing.expectEqual(id, back.value.id);
+    var decoded: [64]u8 = undefined;
+    const decoder = std.base64.standard.Decoder;
+    const len = try decoder.calcSizeForSlice(back.value.result.data);
+    try decoder.decode(decoded[0..len], back.value.result.data);
+    try testing.expectEqualSlices(u8, bytes, decoded[0..len]);
+}
+
+test "a reply with data holds the bytes in base64" {
+    const bytes = "\x00\xff\x10 picture \xfe\xed";
+    for (0..bytes.len + 1) |len| try dataResponse(testing.allocator, @intCast(len), bytes[0..len]);
+    // The longest id there is.
+    try testing.checkAllAllocationFailures(testing.allocator, dataResponse, .{ @as(?i64, std.math.minInt(i64)), bytes });
+    const reply = try json_rpc.formatDataResponse(testing.allocator, null, "abcd");
+    defer testing.allocator.free(reply);
+    try testing.expectEqualStrings("{\"id\":null,\"result\":{\"data\":\"YWJjZA==\"}}", reply);
+}

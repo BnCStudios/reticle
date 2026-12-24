@@ -2,6 +2,8 @@ const std = @import("std");
 
 pub const max_png_dim: u32 = 4096;
 pub const max_png_pixels: u64 = 4096 * 4096;
+/// Bytes that one stored DEFLATE block can hold.
+const max_block = 65535;
 
 pub const EncodeError = error{
     InvalidDimensions,
@@ -29,19 +31,9 @@ pub fn encodeRgba(
 
     const row_bytes: usize = @as(usize, width) * 4;
     const raw_len: usize = @as(usize, height) * (1 + row_bytes);
-
-    // Build zlib stream: 2-byte header + stored DEFLATE blocks + 4-byte Adler-32.
-    const max_block: usize = 65535;
-    const num_blocks: usize = if (raw_len == 0) 1 else (raw_len + max_block - 1) / max_block;
+    const num_blocks = (raw_len + max_block - 1) / max_block;
     const zlib_len: usize = 2 + raw_len + num_blocks * 5 + 4;
 
-    var out: std.ArrayList(u8) = .empty;
-    errdefer out.deinit(allocator);
-    try out.ensureTotalCapacity(allocator, 8 + (12 + 13) + (12 + zlib_len) + 12);
-
-    try out.appendSlice(allocator, &png_signature);
-
-    // IHDR chunk
     var ihdr: [13]u8 = undefined;
     std.mem.writeInt(u32, ihdr[0..4], width, .big);
     std.mem.writeInt(u32, ihdr[4..8], height, .big);
@@ -50,78 +42,115 @@ pub fn encodeRgba(
     ihdr[10] = 0; // compression
     ihdr[11] = 0; // filter
     ihdr[12] = 0; // interlace
-    try appendChunk(allocator, &out, "IHDR", &ihdr);
 
-    // Build filtered scanlines (filter type 0 = None per row) and zlib wrapper.
-    var raw = try allocator.alloc(u8, raw_len);
-    defer allocator.free(raw);
+    const chunk_extra = 12;
+    var out: Output = .{ .bytes = try allocator.alloc(u8, png_signature.len + (chunk_extra + ihdr.len) + (chunk_extra + zlib_len) + chunk_extra) };
+    out.put(&png_signature);
 
-    var y: usize = 0;
-    while (y < height) : (y += 1) {
-        const dst_off = y * (1 + row_bytes);
-        raw[dst_off] = 0;
-        const src_off = y * row_bytes;
-        @memcpy(raw[dst_off + 1 .. dst_off + 1 + row_bytes], pixels[src_off .. src_off + row_bytes]);
+    const header = out.beginChunk("IHDR", ihdr.len);
+    out.put(&ihdr);
+    out.endChunk(header);
+
+    const data = out.beginChunk("IDAT", zlib_len);
+    // CMF=0x78 (DEFLATE, 32K window), FLG=0x01 (FCHECK makes 0x7801 % 31 == 0).
+    out.put(&.{ 0x78, 0x01 });
+    var stored: Stored = .{ .out = &out, .left = raw_len };
+    for (0..height) |y| {
+        stored.put(&.{0}); // filter: none
+        stored.put(pixels[y * row_bytes ..][0..row_bytes]);
     }
+    std.debug.assert(stored.left == 0 and stored.room == 0);
+    out.putInt(u32, stored.adler.adler, .big);
+    out.endChunk(data);
 
-    var zlib = try std.ArrayList(u8).initCapacity(allocator, zlib_len);
-    defer zlib.deinit(allocator);
-
-    // Zlib header: CMF=0x78 (DEFLATE, 32K window), FLG=0x01 (FCHECK makes 0x7801 % 31 == 0).
-    try zlib.appendSlice(allocator, &.{ 0x78, 0x01 });
-
-    var offset: usize = 0;
-    while (offset < raw.len) {
-        const remaining = raw.len - offset;
-        const chunk_len: u16 = @intCast(@min(remaining, max_block));
-        const is_final: u8 = if (offset + chunk_len >= raw.len) 1 else 0;
-        try zlib.append(allocator, is_final);
-        var len_bytes: [4]u8 = undefined;
-        std.mem.writeInt(u16, len_bytes[0..2], chunk_len, .little);
-        std.mem.writeInt(u16, len_bytes[2..4], ~chunk_len, .little);
-        try zlib.appendSlice(allocator, &len_bytes);
-        try zlib.appendSlice(allocator, raw[offset .. offset + chunk_len]);
-        offset += chunk_len;
-    }
-
-    const adler = adler32(raw);
-    var adler_bytes: [4]u8 = undefined;
-    std.mem.writeInt(u32, &adler_bytes, adler, .big);
-    try zlib.appendSlice(allocator, &adler_bytes);
-
-    try appendChunk(allocator, &out, "IDAT", zlib.items);
-    try appendChunk(allocator, &out, "IEND", &.{});
-
-    return out.toOwnedSlice(allocator);
+    out.endChunk(out.beginChunk("IEND", 0));
+    std.debug.assert(out.len == out.bytes.len);
+    return out.bytes;
 }
 
-fn appendChunk(
-    allocator: std.mem.Allocator,
-    out: *std.ArrayList(u8),
-    chunk_type: *const [4]u8,
-    data: []const u8,
-) EncodeError!void {
-    var len_buf: [4]u8 = undefined;
-    std.mem.writeInt(u32, &len_buf, @intCast(data.len), .big);
-    try out.appendSlice(allocator, &len_buf);
-    try out.appendSlice(allocator, chunk_type);
-    try out.appendSlice(allocator, data);
+/// The finished file, whose length is known before its first byte.
+const Output = struct {
+    bytes: []u8,
+    len: usize = 0,
 
-    var crc = std.hash.Crc32.init();
-    crc.update(chunk_type);
-    crc.update(data);
-    var crc_buf: [4]u8 = undefined;
-    std.mem.writeInt(u32, &crc_buf, crc.final(), .big);
-    try out.appendSlice(allocator, &crc_buf);
-}
-
-fn adler32(data: []const u8) u32 {
-    const mod: u32 = 65521;
-    var s1: u32 = 1;
-    var s2: u32 = 0;
-    for (data) |b| {
-        s1 = (s1 + b) % mod;
-        s2 = (s2 + s1) % mod;
+    fn put(self: *Output, bytes: []const u8) void {
+        @memcpy(self.bytes[self.len..][0..bytes.len], bytes);
+        self.len += bytes.len;
     }
-    return (s2 << 16) | s1;
+
+    fn putInt(self: *Output, comptime T: type, value: T, endian: std.builtin.Endian) void {
+        std.mem.writeInt(T, self.bytes[self.len..][0..@sizeOf(T)], value, endian);
+        self.len += @sizeOf(T);
+    }
+
+    /// Returns where the bytes start that the chunk's checksum covers.
+    fn beginChunk(self: *Output, chunk_type: *const [4]u8, len: usize) usize {
+        self.putInt(u32, @intCast(len), .big);
+        const start = self.len;
+        self.put(chunk_type);
+        return start;
+    }
+
+    fn endChunk(self: *Output, start: usize) void {
+        self.putInt(u32, crc32(self.bytes[start..self.len]), .big);
+    }
+};
+
+/// Splits what is put into it into stored DEFLATE blocks.
+const Stored = struct {
+    out: *Output,
+    /// Bytes still to come, the current block's included.
+    left: usize,
+    /// Bytes still to come in the current block.
+    room: usize = 0,
+    adler: std.hash.Adler32 = .{},
+
+    fn put(self: *Stored, bytes: []const u8) void {
+        self.adler.update(bytes);
+        var rest = bytes;
+        while (rest.len > 0) {
+            if (self.room == 0) {
+                self.room = @min(self.left, max_block);
+                self.out.put(&.{@intFromBool(self.room == self.left)});
+                self.out.putInt(u16, @intCast(self.room), .little);
+                self.out.putInt(u16, ~@as(u16, @intCast(self.room)), .little);
+            }
+            const n = @min(rest.len, self.room);
+            self.out.put(rest[0..n]);
+            rest = rest[n..];
+            self.room -= n;
+            self.left -= n;
+        }
+    }
+};
+
+/// `crc_tables[k][b]` is the CRC of the byte `b` followed by `k` zero bytes.
+const crc_tables: [8][256]u32 = tables: {
+    @setEvalBranchQuota(20_000);
+    var out: [8][256]u32 = undefined;
+    for (&out[0], 0..) |*entry, i| {
+        var crc: u32 = i;
+        for (0..8) |_| crc = if (crc & 1 == 1) 0xedb88320 ^ (crc >> 1) else crc >> 1;
+        entry.* = crc;
+    }
+    for (1..8) |k| for (&out[k], out[k - 1]) |*entry, shorter| {
+        entry.* = out[0][shorter & 0xff] ^ (shorter >> 8);
+    };
+    break :tables out;
+};
+
+/// The checksum of PNG chunks. `std.hash.Crc32` gives the same but takes one
+/// byte at a time.
+fn crc32(data: []const u8) u32 {
+    const t = &crc_tables;
+    var crc: u32 = 0xffffffff;
+    var rest = data;
+    while (rest.len >= 8) : (rest = rest[8..]) {
+        const low = crc ^ std.mem.readInt(u32, rest[0..4], .little);
+        const high = std.mem.readInt(u32, rest[4..8], .little);
+        crc = t[7][low & 0xff] ^ t[6][low >> 8 & 0xff] ^ t[5][low >> 16 & 0xff] ^ t[4][low >> 24] ^
+            t[3][high & 0xff] ^ t[2][high >> 8 & 0xff] ^ t[1][high >> 16 & 0xff] ^ t[0][high >> 24];
+    }
+    for (rest) |byte| crc = t[0][(crc ^ byte) & 0xff] ^ (crc >> 8);
+    return ~crc;
 }

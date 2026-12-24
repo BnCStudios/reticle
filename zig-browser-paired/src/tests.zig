@@ -642,6 +642,9 @@ const Waiting = struct {
     /// Replies to `awaitPromise` requests; the last one repeats.
     answers: []const []const u8,
     waits: usize = 0,
+    /// Pictures to answer with; the last one repeats.
+    pictures: []const []const u8 = &.{""},
+    taken_pictures: usize = 0,
     log: std.ArrayList(u8) = .empty,
     reply: std.Io.Writer.Allocating = .init(testing.allocator),
     taken: usize = 0,
@@ -664,7 +667,13 @@ const Waiting = struct {
             return;
         }
         if (std.mem.indexOf(u8, bytes, "\"Input.") != null) try self.log.append(testing.allocator, 'i');
-        if (std.mem.indexOf(u8, bytes, "captureScreenshot") != null) try self.log.append(testing.allocator, 'p');
+        if (std.mem.indexOf(u8, bytes, "captureScreenshot") != null) {
+            if (self.log.getLastOrNull() != 'p') try self.log.append(testing.allocator, 'p');
+            const picture = self.pictures[@min(self.taken_pictures, self.pictures.len - 1)];
+            self.taken_pictures += 1;
+            try self.reply.writer.print("{{\"id\":{d},\"result\":{{\"data\":\"{s}\"}}}}\x00", .{ id, picture });
+            return;
+        }
         try self.reply.writer.print("{{\"id\":{d},\"result\":{{\"result\":{{\"value\":\"\"}}}}}}\x00", .{id});
     }
 
@@ -693,6 +702,47 @@ test "the next input and the pixels wait until the page has landed" {
     try testing.expect(!outcome.lost);
     // Loading, three moves of the pointer, Tab, Enter down, landing, Enter up, painting.
     try testing.expectEqualStrings("w" ++ "iii" ++ "ii" ++ "i" ++ "wwww" ++ "i" ++ "w" ++ "p", peer.log.items);
+}
+
+/// The base64 of a picture of one pixel.
+fn onePixel(arena: std.mem.Allocator, grey: u8) ![]const u8 {
+    const file = try encodePng(1, 1, 4, &.{ grey, grey, grey, 255 });
+    defer testing.allocator.free(file);
+    const text = try arena.alloc(u8, std.base64.standard.Encoder.calcSize(file.len));
+    return std.base64.standard.Encoder.encode(text, file);
+}
+
+fn pixelsOf(arena: std.mem.Allocator, peer: *Waiting, limit: std.Io.Duration) !paired.judge.Evidence {
+    var s: Session = .init(arena, .{ .ctx = peer, .sendFn = Waiting.send, .recvFn = Waiting.recv });
+    const item = paired.interactions.find("input-maxlength-shortened").?;
+    const outcome = try paired.interact.collect(arena, testing.io, &s, item, .{ .asynchronous = limit });
+    try testing.expect(!outcome.lost);
+    return outcome.samples.get(.pixels).?.evidence;
+}
+
+test "the picture that counts is the one that stays" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var fade: [6][]const u8 = undefined;
+    for (&fade, 0..) |*picture, i| picture.* = try onePixel(arena, @intCast(i));
+    // Two steps of the fade that look the same do not end it.
+    fade[1] = fade[0];
+
+    var fading: Waiting = .{ .answers = &.{held}, .pictures = &fade };
+    defer fading.deinit();
+    const seen = try pixelsOf(arena, &fading, .fromSeconds(60));
+    try testing.expectEqualSlices(u8, &.{ 5, 5, 5, 255 }, seen.pixels.rgba);
+    try testing.expect(fading.taken_pictures > fade.len);
+
+    // More pictures than fit into the time, each unlike the one before.
+    var blinking: [40][]const u8 = undefined;
+    for (&blinking, 0..) |*picture, i| picture.* = fade[4 + i % 2];
+    var restless: Waiting = .{ .answers = &.{held}, .pictures = &blinking };
+    defer restless.deinit();
+    const never = try pixelsOf(arena, &restless, .fromMilliseconds(400));
+    try testing.expectEqualStrings("failed", @tagName(never));
+    try testing.expectEqualStrings("the picture never stopped changing", never.failed);
 }
 
 test "a page that never gets there is an error and not evidence" {

@@ -132,7 +132,7 @@ pub fn renderRgba(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
 pub fn renderPng(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
     const st = self.state;
     const page = try self.ensureLayout();
-    var fb = try render_mod.Framebuffer.init(st.allocator, st.options.viewport_width, st.options.viewport_height);
+    var fb = try render_mod.Framebuffer.init(allocator, st.options.viewport_width, st.options.viewport_height);
     defer fb.deinit();
     try render_mod.rasterize(page, &fb, st.options.background);
     return render_mod.encodePng(allocator, fb.width, fb.height, fb.pixels);

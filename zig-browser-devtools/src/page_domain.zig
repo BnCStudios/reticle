@@ -193,16 +193,5 @@ pub fn handlePageCaptureScreenshot(self: *DevToolsSession, req_id: ?i64) ![]u8 {
 
     const png_bytes = try rendered.toPng(self.allocator);
     defer self.allocator.free(png_bytes);
-
-    const b64_len = std.base64.standard.Encoder.calcSize(png_bytes.len);
-    const b64 = try self.allocator.alloc(u8, b64_len);
-    defer self.allocator.free(b64);
-    _ = std.base64.standard.Encoder.encode(b64, png_bytes);
-
-    var w = json_rpc.JsonWriter.init(self.allocator);
-    defer w.deinit();
-    try w.raw("{\"data\":");
-    try w.string(b64);
-    try w.byte('}');
-    return json_rpc.formatResponse(self.allocator, req_id, w.buf.items);
+    return json_rpc.formatDataResponse(self.allocator, req_id, png_bytes);
 }

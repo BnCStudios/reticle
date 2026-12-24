@@ -20,21 +20,30 @@ pub const optimize_mode = switch (builtin.mode) {
 pub const Server = struct {
     gpa: std.mem.Allocator,
     engine: engine_mod.BrowserEngine,
+    /// For one request and its reply. Its memory is kept for the next one, so
+    /// that a picture does not take new pages from the system every time.
+    scratch: std.heap.ArenaAllocator,
+
+    const kept_scratch = 4 << 20;
 
     pub fn init(gpa: std.mem.Allocator, viewport: [2]u32) !Server {
-        return .{ .gpa = gpa, .engine = try .init(gpa, .{ .viewport_width = viewport[0], .viewport_height = viewport[1] }) };
+        return .{
+            .gpa = gpa,
+            .engine = try .init(gpa, .{ .viewport_width = viewport[0], .viewport_height = viewport[1] }),
+            .scratch = .init(gpa),
+        };
     }
 
     pub fn deinit(self: *Server) void {
         self.engine.deinit();
+        self.scratch.deinit();
         self.* = undefined;
     }
 
     /// Writes the reply and any queued events as terminated messages.
     pub fn answer(self: *Server, message: []const u8, out: *std.Io.Writer) !void {
-        var arena_state: std.heap.ArenaAllocator = .init(self.gpa);
-        defer arena_state.deinit();
-        const arena = arena_state.allocator();
+        defer _ = self.scratch.reset(.{ .retain_with_limit = kept_scratch });
+        const arena = self.scratch.allocator();
 
         const own = self.answerOwn(arena, message) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,

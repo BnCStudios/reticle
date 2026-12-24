@@ -2,6 +2,10 @@ const std = @import("std");
 const devtools = @import("devtools");
 const dom_rt = @import("dom_runtime");
 
+comptime {
+    _ = @import("json_rpc_tests.zig");
+}
+
 fn parseJson(allocator: std.mem.Allocator, raw: []const u8) !std.json.Parsed(std.json.Value) {
     return std.json.parseFromSlice(std.json.Value, allocator, raw, .{ .allocate = .alloc_always });
 }

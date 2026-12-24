@@ -7,6 +7,7 @@ const engine = @import("engine");
 const paths = @import("paths");
 const files = @import("files.zig");
 const pool = @import("pool.zig");
+const chrome = @import("chrome.zig");
 const spawn = @import("spawn.zig");
 
 const wire = test262.wire;
@@ -163,6 +164,14 @@ test "a crash, a hang and a flood each cost one observation" {
     try expect((try observe(a, paths.fixture, 60_000, "GARBAGE")) == .crash);
     try expect((try observe(a, paths.fixture, 60_000, "")) == .crash);
     try expectEqualStrings("no result within 300 ms", (try observe(a, paths.fixture, 300, "HANG")).timeout);
+}
+
+test "Chrome gets its pipes on 3 and 4 and no session bus" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const probe = "read line <&3 || :; printf '%s' \"$DBUS_SESSION_BUS_ADDRESS\" >&4; echo lost";
+    const result = try std.process.run(arena.allocator(), std.testing.io, .{ .argv = &.{ "/bin/sh", "-c", chrome.pipe_script, "/bin/sh", "-c", probe } });
+    try expectEqualStrings("disabled:", result.stdout);
 }
 
 fn tmpPath(arena: std.mem.Allocator, tmp: *std.testing.TmpDir, name: []const u8) ![]const u8 {

@@ -52,6 +52,14 @@ pub const Collector = struct {
     s: *Session,
     problem: ?Problem = null,
     lost: bool = false,
+    /// For a browser that goes on painting after it has answered: the longest
+    /// wait for a picture that stays the same.
+    still_within: ?std.Io.Duration = null,
+
+    /// Longer than any two steps of an animation are apart, so that one is seen
+    /// to be running. Chrome fades its form validation messages in.
+    const still_for: std.Io.Duration = .fromMilliseconds(250);
+    const between_pictures: std.Io.Duration = .fromMilliseconds(40);
 
     /// Every slice shares the reason why the page could not be observed.
     pub fn stopped(self: *Collector, slices: []const judge.Slice, err: anyerror) !Outcome {
@@ -251,8 +259,22 @@ pub const Collector = struct {
 
     fn pixels(self: *Collector) !Sample {
         const start = self.now();
-        const result = try self.call("Page.captureScreenshot", .{ .format = "png" });
+        var result = try self.call("Page.captureScreenshot", .{ .format = "png" });
         const ns = self.since(start);
+        if (self.still_within) |limit| {
+            var picture = session.stringAt(result, &.{"data"}) orelse return error.BadReply;
+            var changed = start;
+            while (self.since(changed) < still_for.toNanoseconds()) {
+                try self.io.sleep(between_pictures, .awake);
+                const asked = self.now();
+                result = try self.call("Page.captureScreenshot", .{ .format = "png" });
+                const next = session.stringAt(result, &.{"data"}) orelse return error.BadReply;
+                if (std.mem.eql(u8, picture, next)) continue;
+                if (self.since(start) >= limit.toNanoseconds()) return self.refuse("the picture never stopped changing", .{});
+                picture = next;
+                changed = asked;
+            }
+        }
         return .{ .evidence = try screenshot(self.arena, result), .ns = ns };
     }
 };

@@ -17,20 +17,27 @@ pub const Pace = union(enum) {
     asynchronous: std.Io.Duration,
     /// Every request is finished when it is answered, as in our engine.
     synchronous,
+
+    fn limit(self: Pace) ?std.Io.Duration {
+        return switch (self) {
+            .asynchronous => |duration| duration,
+            .synchronous => null,
+        };
+    }
 };
 
 pub const Actor = enum { human, agent };
 
 /// Sends the page's input over CDP, each one after the last was acknowledged.
 pub fn collect(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const Interaction, pace: Pace) !Outcome {
-    var v: Visit = .{ .c = .{ .arena = arena, .io = io, .s = s }, .item = item, .pace = pace };
+    var v: Visit = .{ .c = .{ .arena = arena, .io = io, .s = s, .still_within = pace.limit() }, .item = item, .pace = pace };
     v.run() catch |err| return v.c.stopped(item.slices(), err);
     return v.c.observe(item.slices(), &.{});
 }
 
 /// Opens the page and sends it nothing, to tell what input changes.
 pub fn collectIdle(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const Interaction, pace: Pace) !Outcome {
-    var v: Visit = .{ .c = .{ .arena = arena, .io = io, .s = s }, .item = item, .pace = pace };
+    var v: Visit = .{ .c = .{ .arena = arena, .io = io, .s = s, .still_within = pace.limit() }, .item = item, .pace = pace };
     v.open() catch |err| return v.c.stopped(item.slices(), err);
     return v.c.observe(item.slices(), &.{});
 }
@@ -139,10 +146,7 @@ pub const Visit = struct {
     /// Waits until the page says that `condition` holds and that two frames have
     /// begun since, so that the state it describes has been painted.
     fn settle(self: *Visit, condition: []const u8) !void {
-        const deadline = switch (self.pace) {
-            .synchronous => return,
-            .asynchronous => |duration| duration,
-        };
+        const deadline = self.pace.limit() orelse return;
         const expression = try std.fmt.allocPrint(self.c.arena,
             \\new Promise(function (done) {{
             \\  var held = !!({s});

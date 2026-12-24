@@ -72,6 +72,14 @@ test "an unreadable stderr does not hide the launch error" {
     try testing.expectEqualStrings("the Zig engine did not start (PeerClosed): (stderr unreadable: StreamTooLong)", report.zig_problem.?);
 }
 
+test "Chrome is started without a session bus" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const probe = "read line <&3 || :; printf '%s' \"$DBUS_SESSION_BUS_ADDRESS\" >&4; echo lost";
+    const result = try std.process.run(arena_state.allocator(), testing.io, .{ .argv = &.{ "/bin/sh", "-c", paired.chrome.pipe_script, "/bin/sh", "-c", probe } });
+    try testing.expectEqualStrings("disabled:", result.stdout);
+}
+
 test "steady events do not extend the wait for a reply" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

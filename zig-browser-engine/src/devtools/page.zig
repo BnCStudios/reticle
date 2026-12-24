@@ -56,16 +56,5 @@ pub fn handlePageNavigate(
 pub fn handlePageCaptureScreenshot(engine: anytype, allocator: std.mem.Allocator, req_id: ?i64) ![]u8 {
     const png_bytes = try engine.renderPng(allocator);
     defer allocator.free(png_bytes);
-
-    const b64_len = std.base64.standard.Encoder.calcSize(png_bytes.len);
-    const b64 = try allocator.alloc(u8, b64_len);
-    defer allocator.free(b64);
-    _ = std.base64.standard.Encoder.encode(b64, png_bytes);
-
-    var w = json_rpc.JsonWriter.init(allocator);
-    defer w.deinit();
-    try w.raw("{\"data\":");
-    try w.string(b64);
-    try w.byte('}');
-    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+    return json_rpc.formatDataResponse(allocator, req_id, png_bytes);
 }

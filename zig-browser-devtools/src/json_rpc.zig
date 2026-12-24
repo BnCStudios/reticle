@@ -38,27 +38,46 @@ pub const JsonWriter = struct {
 
     pub fn string(self: *JsonWriter, s: []const u8) !void {
         try self.buf.append(self.allocator, '"');
-        for (s) |c| {
-            switch (c) {
-                '"' => try self.buf.appendSlice(self.allocator, "\\\""),
-                '\\' => try self.buf.appendSlice(self.allocator, "\\\\"),
-                '\n' => try self.buf.appendSlice(self.allocator, "\\n"),
-                '\r' => try self.buf.appendSlice(self.allocator, "\\r"),
-                '\t' => try self.buf.appendSlice(self.allocator, "\\t"),
-                0x08 => try self.buf.appendSlice(self.allocator, "\\b"),
-                0x0c => try self.buf.appendSlice(self.allocator, "\\f"),
-                else => {
-                    if (c < 0x20) {
-                        var hex_buf: [6]u8 = undefined;
-                        const esc = std.fmt.bufPrint(&hex_buf, "\\u{x:0>4}", .{c}) catch unreachable;
-                        try self.buf.appendSlice(self.allocator, esc);
-                    } else {
-                        try self.buf.append(self.allocator, c);
-                    }
-                },
-            }
+        var rest = s;
+        while (true) {
+            var plain: usize = 0;
+            while (plain < rest.len and !needsEscape(rest[plain])) plain += 1;
+            try self.buf.appendSlice(self.allocator, rest[0..plain]);
+            if (plain == rest.len) break;
+            try self.escaped(rest[plain]);
+            rest = rest[plain + 1 ..];
         }
         try self.buf.append(self.allocator, '"');
+    }
+
+    fn needsEscape(c: u8) bool {
+        return c < 0x20 or c == '"' or c == '\\';
+    }
+
+    fn escaped(self: *JsonWriter, c: u8) !void {
+        switch (c) {
+            '"' => try self.raw("\\\""),
+            '\\' => try self.raw("\\\\"),
+            '\n' => try self.raw("\\n"),
+            '\r' => try self.raw("\\r"),
+            '\t' => try self.raw("\\t"),
+            0x08 => try self.raw("\\b"),
+            0x0c => try self.raw("\\f"),
+            else => {
+                var buf: [6]u8 = undefined;
+                try self.raw(std.fmt.bufPrint(&buf, "\\u{x:0>4}", .{c}) catch unreachable);
+            },
+        }
+    }
+
+    /// The bytes as a string in base64.
+    pub fn base64(self: *JsonWriter, bytes: []const u8) !void {
+        const encoder = std.base64.standard.Encoder;
+        const len = encoder.calcSize(bytes.len);
+        try self.buf.ensureUnusedCapacity(self.allocator, len + 2);
+        self.buf.appendAssumeCapacity('"');
+        _ = encoder.encode(self.buf.addManyAsSliceAssumeCapacity(len), bytes);
+        self.buf.appendAssumeCapacity('"');
     }
 
     pub fn fieldName(self: *JsonWriter, name: []const u8) !void {
@@ -97,13 +116,8 @@ pub const JsonWriter = struct {
     }
 };
 
-pub fn formatResponse(
-    allocator: std.mem.Allocator,
-    id: ?i64,
-    result_json: []const u8,
-) ![]u8 {
-    var w = JsonWriter.init(allocator);
-    errdefer w.deinit();
+/// Everything of a reply before its result. The result and a `}` follow.
+fn beginResponse(w: *JsonWriter, id: ?i64) !void {
     try w.raw("{\"id\":");
     if (id) |req_id| {
         try w.int(req_id);
@@ -111,8 +125,35 @@ pub fn formatResponse(
         try w.nullVal();
     }
     try w.raw(",\"result\":");
+}
+
+/// Room for `{"id":` with any id, `,"result":` and `}`.
+const response_extra = 48;
+
+pub fn formatResponse(
+    allocator: std.mem.Allocator,
+    id: ?i64,
+    result_json: []const u8,
+) ![]u8 {
+    var w = JsonWriter.init(allocator);
+    errdefer w.deinit();
+    try w.buf.ensureTotalCapacityPrecise(allocator, result_json.len + response_extra);
+    try beginResponse(&w, id);
     try w.raw(result_json);
     try w.byte('}');
+    return w.toOwnedSlice();
+}
+
+/// A reply with `{"data":"..."}`, the bytes in base64. It is written once, because
+/// a picture is large.
+pub fn formatDataResponse(allocator: std.mem.Allocator, id: ?i64, bytes: []const u8) ![]u8 {
+    var w = JsonWriter.init(allocator);
+    errdefer w.deinit();
+    try w.buf.ensureTotalCapacityPrecise(allocator, std.base64.standard.Encoder.calcSize(bytes.len) + response_extra + "{\"data\":\"\"}".len);
+    try beginResponse(&w, id);
+    try w.raw("{\"data\":");
+    try w.base64(bytes);
+    try w.raw("}}");
     return w.toOwnedSlice();
 }
 

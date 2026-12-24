@@ -25,8 +25,10 @@ pub const flags = [_][]const u8{
 };
 
 /// Moves the pipes from stdin/stdout to descriptors 3 and 4, where
-/// `--remote-debugging-pipe` expects them.
-const pipe_script = "exec \"$0\" \"$@\" 3<&0 4>&1 </dev/null >/dev/null";
+/// `--remote-debugging-pipe` expects them. Without a session bus Chrome cannot
+/// ask systemd to move its main process out of the cgroup it was started in,
+/// where a memory limit would not cover it.
+pub const pipe_script = "export DBUS_SESSION_BUS_ADDRESS=disabled:; exec \"$0\" \"$@\" 3<&0 4>&1 </dev/null >/dev/null";
 
 /// Defines `print` and `$262`, and evaluates to a module loader.
 const host_script =
