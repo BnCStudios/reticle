@@ -44,12 +44,14 @@
 //!   value/buffers.zig             ArrayBuffer, DataView, typed array data
 //!   value/host_types.zig          RegExp, URL and text coding data
 //!   value/env.zig                 variables of a scope
+//!   value/internal.zig            state that a built-in keeps in its objects; use it for new built-ins
 //!
 //! Running
 //!   vm.zig                        `Vm`: fields, start and end, prototypes, host calls
 //!   vm/interpreter.zig            the instruction loop, operand stack, handlers
 //!   vm/budget.zig                 instruction budget, charged searches
 //!   vm/calls.zig                  calls, construction, `arguments`
+//!   vm/instances.zig              `new.target` for constructors written in Zig
 //!   vm/classes.zig                class members, `super`, private names
 //!   vm/properties.zig             get, set, has, delete
 //!   vm/objects.zig                own properties and prototypes of every kind of value

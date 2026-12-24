@@ -1,4 +1,5 @@
 const std = @import("std");
+const internal_mod = @import("internal.zig");
 const property = @import("property.zig");
 const value = @import("../value.zig");
 
@@ -56,6 +57,8 @@ pub const JsObject = struct {
         owner: ?Value = null,
         /// Set in Array Iterators.
         array_iter: ?*ArrayIterState = null,
+        /// Set in objects of a built-in that keeps state in them.
+        internal: ?internal_mod.Internal = null,
     };
 
     /// The part to change; made when the object has none yet.

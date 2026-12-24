@@ -17,12 +17,16 @@ const engine_path = "zig-browser-js";
 
 const Options = struct {
     test262: []const u8,
-    chrome: []const u8,
     out: []const u8,
     /// Executable of our engine's process.
     zig: []const u8,
     /// Repository that holds the engine sources, for the report's identity.
     engine: []const u8,
+    /// The pinned Chrome. Without it only our engine runs, and the scorecard
+    /// refuses the report.
+    chrome: []const u8 = "",
+    /// An earlier report to compare our engine's results with.
+    baseline: []const u8 = "",
     slice: plan.Slice = .bigint,
     /// Keeps only paths that start with this text.
     filter: []const u8 = "",
@@ -40,8 +44,10 @@ pub fn main(init: std.process.Init) !u8 {
     test262.checkout.verify(head, status) catch |err| std.process.fatal("refusing {s}: {s} (need an unmodified checkout of {s})", .{
         options.test262, @errorName(err), test262.checkout.pinned_commit,
     });
-    const chrome_sha = try hashFile(arena, io, options.chrome);
-    if (!std.mem.eql(u8, &chrome_sha, test262.cdp.pinned_sha256)) std.process.fatal("refusing {s}: not the pinned Chrome {s}", .{ options.chrome, test262.cdp.pinned_version });
+    const with_chrome = options.chrome.len > 0;
+    if (with_chrome and !std.mem.eql(u8, &try hashFile(arena, io, options.chrome), test262.cdp.pinned_sha256)) std.process.fatal("refusing {s}: not the pinned Chrome {s}", .{ options.chrome, test262.cdp.pinned_version });
+
+    const baseline = if (options.baseline.len == 0) null else std.Io.Dir.cwd().readFileAlloc(io, options.baseline, arena, .limited(256 << 20)) catch |err| std.process.fatal("cannot read {s}: {s}", .{ options.baseline, @errorName(err) });
 
     // Read before the run: it takes an hour, and the checkout may change meanwhile.
     const engine_commit = try git(arena, io, options.engine, &.{ "rev-parse", "HEAD" });
@@ -80,8 +86,8 @@ pub fn main(init: std.process.Init) !u8 {
         .engine_modified = engine_modified,
         .zig_tree = zig_tree,
         .engine_build_mode = builtin.mode,
-        .chrome = test262.cdp.pinned_version,
-        .chrome_sha256 = &chrome_sha,
+        .chrome = if (with_chrome) test262.cdp.pinned_version else null,
+        .chrome_sha256 = if (with_chrome) test262.cdp.pinned_sha256 else null,
         .deadline_ms = options.@"deadline-ms",
         // Syntax that each target rejects in valid programs.
         .syntax_missing = .{
@@ -99,10 +105,17 @@ pub fn main(init: std.process.Init) !u8 {
 
     var buf: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(io, &buf);
-    try test262.report.writeSummary(&stdout.interface, records);
+    try test262.report.writeSummary(&stdout.interface, records, with_chrome);
     try stdout.interface.print("results_sha256={s}\n", .{&hash});
+    var lost: usize = 0;
+    if (baseline) |text| {
+        const changes = test262.report.compare(arena, text, records) catch |err| std.process.fatal("{s} is not a whole report of this program: {s}", .{ options.baseline, @errorName(err) });
+        for (changes.lost) |r| try stdout.interface.print("no longer passes: {s} ({t}): {s}\n", .{ r.path, r.variant, r.verdicts.get(.zig).reason });
+        lost = changes.lost.len;
+        try stdout.interface.print("against the baseline: {d} newly pass, {d} no longer pass, {d} not in it\n", .{ changes.gained, lost, changes.unknown });
+    }
     try stdout.interface.flush();
-    return 0;
+    return @intFromBool(lost > 0);
 }
 
 fn parseOptions(args: []const [:0]const u8) !Options {
@@ -126,10 +139,10 @@ fn parseOptions(args: []const [:0]const u8) !Options {
         } else false;
         if (!known) std.process.fatal("unknown argument {s}", .{args[i]});
     }
-    const defaults: Options = .{ .test262 = "", .chrome = "", .out = "", .zig = "", .engine = "" };
+    const defaults: Options = .{ .test262 = "", .out = "", .zig = "", .engine = "" };
     inline for (fields.field_names, 0..) |name, n| {
         if (!seen[n]) {
-            if (n < 5) std.process.fatal("--{s} is required", .{name});
+            if (n < 4) std.process.fatal("--{s} is required", .{name});
             @field(options, name) = @field(defaults, name);
         }
     }
@@ -140,7 +153,7 @@ fn parseOptions(args: []const [:0]const u8) !Options {
 const Case = struct {
     path: []const u8,
     variant: plan.Variant,
-    verdicts: test262.report.Verdicts = .initUndefined(),
+    verdicts: test262.report.Verdicts = .initFill(.{ .outcome = .unsupported, .reason = "not run" }),
 };
 
 /// Every selected file in every variant, sorted. The list comes from the
@@ -184,6 +197,10 @@ const Shared = struct {
     failure: ?anyerror = null,
     failed_path: []const u8 = "",
 
+    fn targets(self: *const Shared) []const plan.Target {
+        return if (self.options.chrome.len > 0) &.{ .zig, .chrome } else &.{.zig};
+    }
+
     fn run(self: *Shared) !void {
         try probe(self);
         try pool.run(self.threads, self);
@@ -213,7 +230,7 @@ fn probe(shared: *Shared) !void {
     var browser = newBrowser(shared, scratch);
     defer browser.stop();
 
-    for (syntax.families, 0..) |family, i| for (family.probes) |text| for (std.enums.values(plan.Target)) |target| {
+    for (syntax.families, 0..) |family, i| for (family.probes) |text| for (shared.targets()) |target| {
         _ = arena_state.reset(.retain_capacity);
         shared.failed_path = family.name;
         const observation: test262.judge.Observation = if (family.module and target != .chrome)
@@ -277,7 +294,7 @@ fn work(shared: *Shared, index: usize, case_path: *[]const u8) !void {
         _ = arena_state.reset(.retain_capacity);
         const case = &shared.cases[n];
         case_path.* = case.path;
-        for (std.enums.values(plan.Target)) |target| {
+        for (shared.targets()) |target| {
             const verdict = try runCase(shared, arena, case, target, request_path, &browser);
             case.verdicts.set(target, .{ .outcome = verdict.outcome, .reason = try shared.gpa.dupe(u8, verdict.reason) });
         }

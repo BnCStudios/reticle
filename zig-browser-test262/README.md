@@ -20,6 +20,10 @@ the engine sources from another checkout of this repository (one that has a
 `zig-browser-js` directory; older commits do not), and `-Djobs` and
 `-Ddeadline-ms` set the load and the wall time per result.
 
+While working on the engine, leave out `-Dchrome`: only our engine runs, and the
+scorecard refuses such a report. `-Dbaseline=<earlier report>` lists every
+result that our engine no longer passes and fails if there is one.
+
 The report is NDJSON: a header with `"format": "zig-browser-test262/2"`, then
 one line per file and variant, sorted. `results_sha256` covers those lines
 only; they hold no times or versions. A completed run exits 0 however many files fail.

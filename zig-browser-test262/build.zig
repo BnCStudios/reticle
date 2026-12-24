@@ -6,7 +6,8 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const checkout = b.option([]const u8, "test262", "Absolute path of an unmodified checkout of the pinned Test262 commit");
-    const chrome = b.option([]const u8, "chrome", "Absolute path of the pinned Chrome headless-shell executable");
+    const chrome = b.option([]const u8, "chrome", "Absolute path of the pinned Chrome headless-shell executable; without it only our engine runs");
+    const baseline = b.option([]const u8, "baseline", "Absolute path of an earlier report; fails if our engine no longer passes something it passed there");
     const out = b.option([]const u8, "out", "Absolute path of the NDJSON report to write");
     const slice = b.option([]const u8, "slice", "bigint (default) or all of test/language and test/built-ins") orelse "bigint";
     const filter = b.option([]const u8, "filter", "Run only paths that start with this text") orelse "";
@@ -46,11 +47,13 @@ pub fn build(b: *std.Build) void {
     }) });
     b.installArtifact(runner);
 
-    const run_step = b.step("test262", "Run original Test262 files on our engine and Chrome (-Dtest262, -Dchrome, -Dout)");
-    if (isAbsolute(checkout) and isAbsolute(chrome) and isAbsolute(out)) {
+    const run_step = b.step("test262", "Run original Test262 files on our engine and Chrome (-Dtest262, -Dout, -Dchrome)");
+    if (isAbsolute(checkout) and isAbsolute(out) and (chrome == null or isAbsolute(chrome)) and (baseline == null or isAbsolute(baseline))) {
         const run = b.addRunArtifact(runner);
-        run.addArgs(&.{ "--test262", checkout.?, "--chrome", chrome.?, "--out", out.?, "--slice", slice, "--filter", filter });
+        run.addArgs(&.{ "--test262", checkout.?, "--out", out.?, "--slice", slice, "--filter", filter });
         run.addArgs(&.{ "--jobs", b.fmt("{d}", .{jobs}), "--deadline-ms", b.fmt("{d}", .{deadline}) });
+        if (chrome) |path| run.addArgs(&.{ "--chrome", path });
+        if (baseline) |path| run.addArgs(&.{ "--baseline", path });
         run.addArg("--engine");
         run.addDirectoryArg(engine_checkout);
         run.addArg("--zig");
@@ -59,7 +62,7 @@ pub fn build(b: *std.Build) void {
         run.has_side_effects = true;
         run_step.dependOn(&run.step);
     } else {
-        run_step.dependOn(&b.addFail("Supply absolute -Dtest262, -Dchrome and -Dout").step);
+        run_step.dependOn(&b.addFail("Supply absolute -Dtest262 and -Dout; -Dchrome and -Dbaseline must be absolute too").step);
     }
 
     const fixture = b.addExecutable(.{ .name = "test262-fixture", .root_module = b.createModule(.{

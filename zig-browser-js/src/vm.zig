@@ -93,6 +93,8 @@ pub const Vm = struct {
     virtual_now_ms: i64 = 0,
     thrown: ?Value = null,
     in_construct_call: bool = false,
+    /// What `new` was used on while a native constructor starts; `instances.zig`.
+    new_target: Value = .undefined,
     /// `thrown` holds this while a generator leaves because of `return()`: its
     /// `finally` blocks run, its `catch` blocks do not.
     return_marker: *value.JsSymbol,
@@ -122,6 +124,7 @@ pub const Vm = struct {
     array_buffer_proto: *value.JsObject,
     data_view_proto: *value.JsObject,
     typed_array_proto: *value.JsObject,
+    object_ctor: *value.JsNativeFn = undefined,
     array_ctor: *value.JsNativeFn = undefined,
     array_buffer_ctor: *value.JsNativeFn = undefined,
     typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject),

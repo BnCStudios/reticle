@@ -115,13 +115,6 @@ pub fn initFields(vm: *Vm, class_fn: *const value.JsFunction, instance: Value) E
     if (class.fields_init) |init| _ = try vm.callValue(.{ .function = init }, instance, &.{});
 }
 
-/// The prototype for an instance made by `new_target`, or null if it has none.
-pub fn instanceProto(vm: *Vm, new_target: Value) Error!?*JsObject {
-    if (new_target == .function) if (new_target.function.prototype) |proto| return proto;
-    const proto = try vm.getNamed(new_target, "prototype");
-    return try objects.ensureProps(vm, proto);
-}
-
 // ---------------------------------------------------------------------------
 // Private names
 // ---------------------------------------------------------------------------

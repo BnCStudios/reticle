@@ -520,6 +520,50 @@ test "report: order, line format, counts and hash" {
     try expect(!std.mem.eql(u8, &before, &try report.resultsHash(a, &records)));
 }
 
+test "report: a comparison names what our engine no longer passes" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const a = arena.alloc();
+    const earlier = [_]report.Record{
+        record("a.js", .default, .pass, .pass),
+        record("a.js", .strict, .pass, .pass),
+        record("b.js", .default, .fail, .pass),
+        record("c.js", .raw, .fail, .pass),
+    };
+    var old: std.Io.Writer.Allocating = .init(a);
+    try old.writer.print("{{\"format\":\"{s}\",\"results_sha256\":\"{s}\"}}\n", .{ report.format_name, try report.resultsHash(a, &earlier) });
+    for (earlier) |r| try r.write(&old.writer);
+
+    const now = [_]report.Record{
+        record("a.js", .default, .pass, .fail),
+        record("a.js", .strict, .timeout, .pass),
+        record("b.js", .default, .pass, .pass),
+        record("b.js", .strict, .pass, .pass),
+        record("c.js", .raw, .crash, .pass),
+        record("d.js", .raw, .fail, .pass),
+    };
+    const changes = try report.compare(a, old.written(), &now);
+    try expectEqual(1, changes.lost.len);
+    try expectEqual(plan.Variant.strict, changes.lost[0].variant);
+    try expectEqual(1, changes.gained);
+    try expectEqual(2, changes.unknown);
+    try expectError(error.OtherFormat, report.compare(a, "{\"format\":\"zig-browser-test262/1\"}\n", &now));
+    // Cut off after a whole line.
+    const cut = std.mem.lastIndexOfScalar(u8, old.written()[0 .. old.written().len - 1], '\n').? + 1;
+    try expectError(error.Damaged, report.compare(a, old.written()[0..cut], &now));
+}
+
+test "report: the summary leaves out a Chrome that did not run" {
+    var arena: Arena = .{};
+    defer arena.state.deinit();
+    const records = [_]report.Record{record("a.js", .raw, .pass, .unsupported)};
+    for ([_]bool{ true, false }) |with_chrome| {
+        var out: std.Io.Writer.Allocating = .init(arena.alloc());
+        try report.writeSummary(&out.writer, &records, with_chrome);
+        try expectEqual(with_chrome, std.mem.indexOf(u8, out.written(), "chrome") != null);
+    }
+}
+
 test "engine text is bounded, printable and valid UTF-8" {
     var arena: Arena = .{};
     defer arena.state.deinit();

@@ -10,6 +10,7 @@ const array_changes = @import("array_changes.zig");
 const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const object = @import("object.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -234,7 +235,9 @@ pub fn reserve(vm: *Vm, out: Value, count: usize) Error!void {
 // ---- Constructor ----
 
 fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {
+    const proto = try instances.instanceProto(vm, instances.takeNewTarget(vm), .array_proto);
     const out = try newArray(vm);
+    try instances.setInstanceProto(vm, out, proto);
     if (args.len == 1 and args[0] == .number) {
         _ = try setLengthTo(vm, out.array, try toLength(vm, args[0]));
         return out;

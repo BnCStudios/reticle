@@ -2,6 +2,7 @@ const std = @import("std");
 const budget_mod = @import("budget.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
+const instances = @import("instances.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -33,8 +34,13 @@ pub fn callValue(self: *Vm, callee: Value, this_val: Value, args: []const Value)
             try self.chargeElements(native_call_cost);
             // A plain call made while a native constructor is running is not `new`.
             const prev_construct = self.in_construct_call;
+            const prev_target = self.new_target;
             self.in_construct_call = false;
-            defer self.in_construct_call = prev_construct;
+            self.new_target = .undefined;
+            defer {
+                self.in_construct_call = prev_construct;
+                self.new_target = prev_target;
+            }
             return nf.func(@ptrCast(self), nf.ctx, this_val, args) catch |err| {
                 return self.mapNativeError(err);
             };
@@ -79,7 +85,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
         // The parameters are bound at once; the body waits for `next`.
         _ = try self.runCode(f.chunk_index, body_ip, call_env, bound_this, f);
     }
-    const own_proto = if (f.is_generator) try classes.instanceProto(self, .{ .function = f }) else null;
+    const own_proto = if (f.is_generator) try instances.ownProto(self, .{ .function = f }) else null;
     const gen_proto = own_proto orelse if (f.is_async) self.async_generator_proto else self.generator_proto;
     if (f.is_async and f.is_generator) {
         const gen = try self.heap.newAsyncGenerator(.{
@@ -163,7 +169,7 @@ pub fn constructValueWithNewTarget(self: *Vm, callee: Value, args: []const Value
             if (!callee.isConstructor()) return self.throwJsError("TypeError", "Value is not a constructor");
             // The constructor of a derived class gets its instance from `super()`.
             if (f.is_derived) return try callFunction(self, f, .undefined, args, new_target);
-            const proto = try classes.instanceProto(self, new_target) orelse self.object_proto;
+            const proto = try instances.instanceProto(self, new_target, .object_proto);
             const instance = Value{ .object = try self.heap.newObject(proto) };
             try classes.initFields(self, f, instance);
             const res = try callFunction(self, f, instance, args, new_target);
@@ -174,18 +180,19 @@ pub fn constructValueWithNewTarget(self: *Vm, callee: Value, args: []const Value
                 return self.throwJsError("TypeError", "Value is not a constructor");
             }
             try self.chargeElements(native_call_cost);
-            const is_subclass = !callee.strictEquals(new_target);
-            if (is_subclass and std.mem.eql(u8, nf.name, "Object")) {
-                return .{ .object = try self.heap.newObject(try classes.instanceProto(self, new_target) orelse self.object_proto) };
-            }
             const prev_construct = self.in_construct_call;
+            const prev_target = self.new_target;
             self.in_construct_call = true;
-            defer self.in_construct_call = prev_construct;
+            self.new_target = new_target;
+            defer {
+                self.in_construct_call = prev_construct;
+                self.new_target = prev_target;
+            }
             const res = nf.func(@ptrCast(self), nf.ctx, .undefined, args) catch |err| {
                 return self.mapNativeError(err);
             };
-            if (!is_subclass) return res;
-            const proto = try classes.instanceProto(self, new_target);
+            if (self.new_target == .undefined or callee.strictEquals(new_target)) return res;
+            const proto = try instances.ownProto(self, new_target);
             // A host constructor may return nothing.
             if (!res.isObjectLike()) return .{ .object = try self.heap.newObject(proto orelse self.object_proto) };
             if (proto) |p| _ = try objects.setProto(self, res, p);

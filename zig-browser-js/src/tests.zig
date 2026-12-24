@@ -1,4 +1,4 @@
-//! Tests for zig-browser-js, one file per concern in `tests/`.
+//! Tests for zig-browser-js, one file per concern in `tests/`. `root.zig` imports them.
 
 comptime {
     _ = @import("tests/bigint.zig");
@@ -6,6 +6,7 @@ comptime {
     _ = @import("tests/json.zig");
     _ = @import("tests/language.zig");
     _ = @import("tests/limits.zig");
+    _ = @import("tests/new_target.zig");
     _ = @import("tests/promises.zig");
     _ = @import("tests/reentrancy.zig");
     _ = @import("tests/regexp.zig");

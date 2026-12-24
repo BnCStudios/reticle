@@ -57,12 +57,16 @@ pub fn props(val: Value) ?*JsObject {
     };
 }
 
+fn isOwned(pr: *const JsObject) bool {
+    return if (pr.rare) |rare| rare.owner != null else false;
+}
+
 pub fn protoOf(vm: *const Vm, val: Value) ?*JsObject {
     if (val == .object) return val.object.proto;
     if (props(val)) |pr| {
         // Embedders give the properties of a function `Object.prototype`, which
         // stands for the usual prototype of the kind.
-        if (pr.proto != vm.object_proto) return pr.proto;
+        if (pr.proto != vm.object_proto or isOwned(pr)) return pr.proto;
     }
     return intrinsicProto(vm, val);
 }
@@ -129,6 +133,7 @@ pub fn functionProps(vm: *Vm, val: Value) Error!*JsObject {
         else => unreachable,
     };
     if (slot.* == null) slot.* = try vm.heap.newObject(vm.function_proto);
+    if (slot.*.?.proto == vm.object_proto and !isOwned(slot.*.?)) slot.*.?.proto = vm.function_proto;
     (try slot.*.?.ensureRare(vm.heap.alloc())).owner = val;
     return slot.*.?;
 }

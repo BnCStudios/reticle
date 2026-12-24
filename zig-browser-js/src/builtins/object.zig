@@ -2,6 +2,7 @@ const std = @import("std");
 const common = @import("common.zig");
 const copy_props = @import("../vm/copy_props.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const objects = @import("../vm/objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -22,6 +23,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
 
     // Object constructor + statics
     const object_ctor = try install_fn.constructor(vm, "Object", 1, objectCtor, vm.object_proto);
+    vm.object_ctor = object_ctor;
     try install_fn.method(vm, object_ctor.props.?, "keys", 1, objectKeys);
     try install_fn.method(vm, object_ctor.props.?, "values", 1, objectValues);
     try install_fn.method(vm, object_ctor.props.?, "entries", 1, objectEntries);
@@ -50,6 +52,10 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
 
 fn objectCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
+    const new_target = instances.takeNewTarget(vm);
+    if (new_target != .undefined and !new_target.strictEquals(.{ .native_fn = vm.object_ctor })) {
+        return .{ .object = try vm.heap.newObject(try instances.instanceProto(vm, new_target, .object_proto)) };
+    }
     if (args.len > 0 and !args[0].isNullish()) return try vm.toObject(args[0]);
     return .{ .object = try vm.heap.newObject(vm.object_proto) };
 }
