@@ -1,8 +1,0 @@
-/css/CSS2/margin-padding-clear/padding-bottom-091.xht
-/css/CSS2/margin-padding-clear/padding-bottom-094.xht
-/css/CSS2/margin-padding-clear/padding-bottom-095.xht
-/css/CSS2/margin-padding-clear/padding-bottom-103.xht
-/css/CSS2/margin-padding-clear/padding-top-091.xht
-/css/CSS2/margin-padding-clear/padding-top-094.xht
-/css/CSS2/margin-padding-clear/padding-top-095.xht
-/css/CSS2/margin-padding-clear/padding-top-103.xht

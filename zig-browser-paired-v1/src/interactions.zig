@@ -73,7 +73,7 @@ pub const Interaction = struct {
 pub const Document = struct { url: []const u8, html: []const u8 };
 
 /// Every document the pages load or lead to. URLs include the query, because
-/// the v2 engine looks documents up by their exact URL.
+/// our engine looks documents up by their exact URL.
 pub fn documents(arena: std.mem.Allocator) ![]const Document {
     var out: std.ArrayList(Document) = .empty;
     for (&all) |*item| {

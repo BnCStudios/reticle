@@ -1,4 +1,4 @@
-//! Reads one zig-browser-test262-v1 report: a header line, then one sorted
+//! Reads one zig-browser-test262/2 report: a header line, then one sorted
 //! line per file and variant. The lines are read one at a time, so memory
 //! stays near the size of the file.
 
@@ -11,6 +11,8 @@ const wpt = @import("wpt.zig");
 const Context = input.Context;
 const Error = input.Error;
 const Shown = input.Shown;
+
+pub const format_name = "zig-browser-test262/2";
 
 /// A full sweep is about 26 MB.
 pub const max_bytes = 64 << 20;
@@ -28,12 +30,11 @@ const Verdict = struct {
 pub const Line = struct {
     path: []const u8,
     variant: Variant,
-    v4: Verdict,
-    v2: Verdict,
+    zig: Verdict,
     chrome: Verdict,
 
     fn sameResults(a: Line, b: Line) bool {
-        inline for (.{ "v4", "v2", "chrome" }) |target| {
+        inline for (.{ "zig", "chrome" }) |target| {
             const x = @field(a, target);
             const y = @field(b, target);
             if (x.outcome != y.outcome or !std.mem.eql(u8, x.reason, y.reason)) return false;
@@ -43,13 +44,13 @@ pub const Line = struct {
 };
 
 pub const Header = struct {
+    format: []const u8,
     test262_commit: []const u8,
     slice: board.Test262Slice,
     filter: []const u8,
-    engines_commit: []const u8,
-    engines_modified: bool,
-    v4_tree: []const u8,
-    v2_tree: []const u8,
+    engine_commit: []const u8,
+    engine_modified: bool,
+    zig_tree: []const u8,
     engine_build_mode: []const u8,
     chrome: []const u8,
     chrome_sha256: []const u8,
@@ -79,7 +80,10 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
     if (bytes.len > max_bytes) return ctx.refuse("larger than {d} bytes", .{max_bytes});
     const header_end = std.mem.indexOfScalar(u8, bytes, '\n') orelse return ctx.refuse("has no header line", .{});
     const object = try ctx.parse(bytes[0..header_end], 1 << 16);
-    if (!object.contains("test262_commit")) return ctx.refuse("the first line is not the header of a zig-browser-test262-v1 report", .{});
+    if (!object.contains("test262_commit")) return ctx.refuse("the first line is not the header of a Test262 report", .{});
+    // Before formats had a name, the lines also held a second engine.
+    const format = object.get("format") orelse return ctx.refuse("is in an older format, which has no name; only {s} is read, so measure again with this source", .{format_name});
+    try ctx.requireFormat(format, format_name);
     const header = try ctx.typed(Header, .{ .object = object }, "header", .ignore_unknown);
     try ctx.requireMeasured(header.synthetic);
     try checkHeader(ctx, header);
@@ -153,10 +157,9 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
             .filter = header.filter,
             .files = files,
             .results = results,
-            .engines_commit = header.engines_commit,
-            .engines_modified = header.engines_modified,
-            .v4_tree = header.v4_tree,
-            .v2_tree = header.v2_tree,
+            .engine_commit = header.engine_commit,
+            .engine_modified = header.engine_modified,
+            .zig_tree = header.zig_tree,
             .engine_build_mode = header.engine_build_mode,
             .chrome_product = paired.chrome_product,
             .chrome_sha256 = header.chrome_sha256,
@@ -177,7 +180,7 @@ fn checkHeader(ctx: *Context, header: Header) Error!void {
     if (!std.mem.eql(u8, header.chrome_sha256, paired.chrome_sha256)) {
         return ctx.refuse("the Chrome executable hash is \"{f}\", not the pinned one", .{Shown{ .text = header.chrome_sha256 }});
     }
-    inline for (.{ "engines_commit", "v4_tree", "v2_tree" }) |name| {
+    inline for (.{ "engine_commit", "zig_tree" }) |name| {
         if (!input.isLowerHex(@field(header, name), 40)) {
             return ctx.refuse(name ++ " is not a Git object: \"{f}\"", .{Shown{ .text = @field(header, name) }});
         }
@@ -225,9 +228,9 @@ pub fn repeats(ctx: *Context, a: Report, b: Report) Error!bool {
     const y = b.source;
     if (std.mem.eql(u8, x.file_sha256, y.file_sha256)) return ctx.refuse("the same report was given twice", .{});
     // Trees do not identify modified sources.
-    if (x.engines_modified or y.engines_modified) return false;
+    if (x.engine_modified or y.engine_modified) return false;
     if (x.slice != y.slice or x.deadline_ms != y.deadline_ms) return false;
-    inline for (.{ "filter", "v4_tree", "v2_tree", "engine_build_mode" }) |name| {
+    inline for (.{ "filter", "zig_tree", "engine_build_mode" }) |name| {
         if (!std.mem.eql(u8, @field(x, name), @field(y, name))) return false;
     }
     if (std.mem.eql(u8, x.results_sha256, y.results_sha256)) return true;
@@ -252,7 +255,7 @@ pub fn repeats(ctx: *Context, a: Report, b: Report) Error!bool {
     // The hashes cover bytes, so the same results written differently get here.
     if (disagree == 0) return true;
     if (disagree > 20) names.writer.print(" and {d} more", .{disagree - 20}) catch return error.OutOfMemory;
-    return ctx.refuse("disagrees with an earlier run of the same slice and engine sources on: {s}", .{names.written()});
+    return ctx.refuse("disagrees with an earlier run of the same slice and engine source on: {s}", .{names.written()});
 }
 
 fn otherFiles(ctx: *Context) Error {

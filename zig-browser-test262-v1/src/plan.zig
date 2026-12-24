@@ -6,7 +6,7 @@ const meta = @import("meta.zig");
 
 const Meta = meta.Meta;
 
-pub const Target = enum { v4, v2, chrome };
+pub const Target = enum { zig, chrome };
 
 pub const Variant = enum {
     default,
@@ -72,8 +72,7 @@ fn isBigIntPath(path: []const u8) bool {
 /// Members of `$262` that a target implements with the specified behavior.
 pub fn hostMembers(target: Target) []const []const u8 {
     return switch (target) {
-        .v4 => &.{},
-        .v2 => &.{"evalScript"},
+        .zig => &.{"evalScript"},
         .chrome => &.{ "evalScript", "createRealm", "detachArrayBuffer", "global", "IsHTMLDDA" },
     };
 }
@@ -113,96 +112,4 @@ fn missingHostMember(target: Target, source: []const u8) ?[]const u8 {
         }
     }
     return null;
-}
-
-/// True when the source starts with a directive prologue that contains a
-/// `"use strict"` directive. A directive is a statement that consists of one
-/// string literal, compared as written: escapes make it a different directive.
-pub fn hasStrictDirective(source: []const u8) bool {
-    var i: usize = 0;
-    if (std.mem.startsWith(u8, source, "#!")) i = lineEnd(source, 0);
-    i = skipTrivia(source, i, true).end;
-    while (i < source.len and (source[i] == '"' or source[i] == '\'')) {
-        const close = stringEnd(source, i) orelse return false;
-        const text = source[i + 1 .. close];
-        const gap = skipTrivia(source, close + 1, false);
-        i = gap.end;
-        if (i < source.len and source[i] == ';') {
-            i = skipTrivia(source, i + 1, false).end;
-        } else if (i < source.len and source[i] != '}') {
-            if (!gap.newline or continuesExpression(source[i..])) return false;
-        }
-        if (std.mem.eql(u8, text, "use strict")) return true;
-    }
-    return false;
-}
-
-/// Index of the closing quote of the string literal that opens at `open`.
-fn stringEnd(source: []const u8, open: usize) ?usize {
-    var i = open + 1;
-    while (i < source.len) : (i += 1) switch (source[i]) {
-        '\\' => i += if (std.mem.startsWith(u8, source[i + 1 ..], "\r\n")) 2 else 1,
-        '\r', '\n' => return null,
-        else => |c| if (c == source[open]) return i,
-    };
-    return null;
-}
-
-/// Whether the token after a line break carries on the expression before it,
-/// so that no semicolon is inserted there.
-fn continuesExpression(rest: []const u8) bool {
-    // `++` and `--` may not follow a line break, so they start a statement.
-    if (std.mem.startsWith(u8, rest, "++") or std.mem.startsWith(u8, rest, "--")) return false;
-    if (std.mem.startsWith(u8, rest, "!=")) return true;
-    if (std.mem.indexOfScalar(u8, ".([`+-*/%,?:<>=&|^)]", rest[0]) != null) return true;
-    for ([_][]const u8{ "in", "instanceof" }) |word| {
-        if (!std.mem.startsWith(u8, rest, word)) continue;
-        if (rest.len == word.len) return true;
-        const next = rest[word.len];
-        if (!std.ascii.isAlphanumeric(next) and next != '_' and next != '$' and next != '\\' and
-            (next < 0x80 or trivia(rest[word.len..]) != null)) return true;
-    }
-    return false;
-}
-
-const Gap = struct { end: usize, newline: bool };
-
-/// Skips white space and comments, the HTML-like ones of Annex B included.
-fn skipTrivia(source: []const u8, from: usize, line_start: bool) Gap {
-    var gap: Gap = .{ .end = from, .newline = line_start };
-    while (gap.end < source.len) {
-        const rest = source[gap.end..];
-        if (trivia(rest)) |t| {
-            gap.end += t.len;
-            if (t.newline) gap.newline = true;
-        } else if (std.mem.startsWith(u8, rest, "//") or std.mem.startsWith(u8, rest, "<!--") or
-            (gap.newline and std.mem.startsWith(u8, rest, "-->")))
-        {
-            gap.end = lineEnd(source, gap.end);
-        } else if (std.mem.startsWith(u8, rest, "/*")) {
-            const close = std.mem.indexOfPos(u8, rest, 2, "*/") orelse rest.len;
-            if (lineEnd(rest[0..close], 0) < close) gap.newline = true;
-            gap.end += @min(close + 2, rest.len);
-        } else break;
-    }
-    return gap;
-}
-
-fn lineEnd(source: []const u8, from: usize) usize {
-    var i = from;
-    while (i < source.len) : (i += 1) if (trivia(source[i..])) |t| if (t.newline) return i;
-    return source.len;
-}
-
-const Trivia = struct { len: usize, newline: bool };
-
-/// The white space or line terminator character at the start of `text`.
-fn trivia(text: []const u8) ?Trivia {
-    const len = std.unicode.utf8ByteSequenceLength(text[0]) catch return null;
-    if (len > text.len) return null;
-    return switch (std.unicode.utf8Decode(text[0..len]) catch return null) {
-        '\n', '\r', 0x2028, 0x2029 => .{ .len = len, .newline = true },
-        '\t', 0x0b, 0x0c, ' ', 0xa0, 0x1680, 0x2000...0x200a, 0x202f, 0x205f, 0x3000, 0xfeff => .{ .len = len, .newline = false },
-        else => null,
-    };
 }

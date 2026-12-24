@@ -1,9 +1,0 @@
-body {margin:0; background-color:#fff}
-.marker{display:block;width:72px;height:24px;background-color:#d21d7d}
-.spacer{display:block;height:1100px}
-main{display:block}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
-.item{position:relative;display:flex;flex-direction:column}
-.holder{display:block;order:1}
-.cell{height:12px}
-img{display:block;max-width:100%;height:auto}

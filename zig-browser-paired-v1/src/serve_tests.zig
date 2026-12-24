@@ -84,7 +84,7 @@ test "added methods validate input and unknown ones stay unknown" {
     var s: Session = .init(arena, loopback.link());
 
     const version = try s.call("Browser.getVersion", paired.session.NoParams{});
-    try testing.expectEqualStrings(serve.product, paired.session.stringAt(version.result, &.{"product"}).?);
+    try testing.expectEqualStrings("zig-browser", paired.session.stringAt(version.result, &.{"product"}).?);
     try testing.expectEqualStrings(serve.optimize_mode, paired.session.stringAt(version.result, &.{"optimizeMode"}).?);
     try testing.expectEqual(paired.session.method_not_found, (try s.call("Nope.nope", paired.session.NoParams{})).failure.code);
     try testing.expectEqualStrings("MissingHtml", (try s.call("Page.setDocumentContent", .{ .frameId = "f" })).failure.message);

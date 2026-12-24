@@ -14,7 +14,7 @@ pub const Sample = struct {
     evidence: judge.Evidence,
     /// Request-to-reply wall time seen by the driver. Diagnostic only: the
     /// browsers do different work per slice, e.g. Chrome lays out for `style`
-    /// and the v2 engine only for `box`, so the two sides are not comparable.
+    /// and our engine only for `box`, so the two sides are not comparable.
     ns: ?u64 = null,
 };
 
@@ -263,12 +263,12 @@ pub const Collector = struct {
 
 const events_expression = "sessionStorage.getItem(\"log\") || \"\"";
 
-// `document.activeElement` is not used because the v2 engine lacks it.
+// `document.activeElement` is not used because our engine lacks it.
 const focus_expression =
     \\(function () { var e = document.querySelector(":focus"); return e ? "#" + e.id : "none"; })()
 ;
 
-// The checked state is read through the selector: the v2 engine has no `checked` property.
+// The checked state is read through the selector: our engine has no `checked` property.
 const form_expression =
     \\(function () {
     \\  var out = "", list = document.querySelectorAll("input, textarea"), on = document.querySelectorAll(":checked");

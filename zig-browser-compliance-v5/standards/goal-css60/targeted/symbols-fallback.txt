@@ -1,7 +1,0 @@
-/css/CSS2/selectors/first-letter-punctuation-012.xht
-/css/CSS2/selectors/first-letter-punctuation-013.xht
-/css/CSS2/selectors/first-letter-punctuation-014.xht
-/css/CSS2/selectors/first-letter-punctuation-015.xht
-/css/CSS2/selectors/first-letter-punctuation-016.xht
-/css/CSS2/selectors/first-letter-punctuation-017.xht
-/css/CSS2/selectors/first-letter-punctuation-018.xht

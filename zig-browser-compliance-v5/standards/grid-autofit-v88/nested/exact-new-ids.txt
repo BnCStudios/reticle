@@ -1,2 +1,0 @@
-/css/css-grid/grid-definition/grid-auto-repeat-multiple-values-002.html
-/css/css-grid/grid-definition/grid-auto-repeat-multiple-values-003.html

@@ -1,5 +1,0 @@
-/css/css-sizing/stretch/min-width-1.html
-/css/css-sizing/stretch/block-height-009.html
-/css/css-sizing/stretch/block-height-010.html
-/css/css-sizing/stretch/abspos-1.html
-/css/css-sizing/stretch/abspos-2.html

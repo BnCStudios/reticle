@@ -1,3 +1,0 @@
-encoded-journey	PASS
-retained-charset-wpt	PASS
-retained-charset-transport	PASS

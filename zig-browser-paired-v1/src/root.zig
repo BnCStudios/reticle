@@ -9,7 +9,6 @@ pub const png = @import("png.zig");
 pub const report = @import("report.zig");
 pub const session = @import("session.zig");
 pub const site = @import("site.zig");
-pub const styled = @import("styled.zig");
 
 comptime {
     // Library code is otherwise analyzed only where a program uses it.
@@ -29,6 +28,5 @@ comptime {
         _ = &report.Report.write;
         _ = &report.Report.failure;
         _ = &site.Site.listener;
-        _ = &styled.dom;
     }
 }

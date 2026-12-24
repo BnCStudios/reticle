@@ -1,5 +1,0 @@
-# Exact pinned static container reftest replay
-
-Revalidates the 20 previously uncredited, script-free HTML container-query pairs selected from the pinned closed static catalog. This independent runner requires native and Chromium RGB to agree on both unchanged endpoints, the manifest relation to pass, and nonuniform image evidence. It can therefore withhold cases a less restrictive harness could admit. The original files keep their archived bytes; no network, new WPT expectations, or rewritten CSS. Chromium runs in a sandboxed offline context. For a source containing a container at-rule only the specialized native first-frame profile is enabled; plain reference sides use the ordinary certified fixed profile.
-
-Regenerate the catalog with the pinned existing static census tool. Use the commands documented in the release, or invoke `replay.py --help`. The separate Move 37 evidence contains actual Chromium reference outcomes for all 20 pairs. This audit does not equate a native refusal to a Chromium failure or a passing reftest.

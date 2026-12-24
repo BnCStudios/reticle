@@ -1,6 +1,0 @@
-# Owned direct stroked path typed zero CSS reset
-Physical published v204-outline base; two-file source-only overlay and apply-check. Scope activates only within the already certified compact rounded inline SVG owner. A sole direct source path must have fill=none, currentColor stroke and positive finite literal strokewidth; existing actual SVG extract owns geometry/path validation and publish. No cloned path, arbitrary SVG, active fill/stroke, nonzero reset, or missing/malformed vector accepted. Scoped CSS proof does not use the separate author-fill lane.
-
-Authored compact wrapper with the *original Search SVG path*, not the real DOM125 search button: 9/9 full RGB at DPR1/2/4 across three independent variants. Direct isolated 15px unwrapped SVG reference is RGB exact through DPR8; authored wrapped variants have 205/277/219 edge residual pixels at DPR8, documented not credited. Chromium zero-reset removal leaves identical pixels in each case. Eight atomics: live stroke, live fill, 1px border, transform, invalid d, absent source currentColor, second path, unowned reset. This does not admit any actual DOM125 owner yet. Original exact archive unchanged 8 routes / 0 frame / DOM125 flex refusal. Full 2067 retention unchanged. No push.
-
-Native renderer SHA 5be049756f63b6108fcb35a6654d31ef5656be9ade43e7e5221e63f783be79d5.

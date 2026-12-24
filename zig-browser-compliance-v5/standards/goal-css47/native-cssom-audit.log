@@ -1,8 +1,0 @@
-Build Summary: 6/6 steps succeeded; 11/11 tests passed
-cssom-probe success
-+- install zig-cssom-probe success
-   +- compile exe zig-cssom-probe safe native success 18s MaxRSS:464M
-test-cssom success
-+- run test 11 pass (11 total) 1ms MaxRSS:1M
-   +- compile test safe native success 20s MaxRSS:474M
-

@@ -1,3 +1,0 @@
-1/2 transaction-test.test.fixed byte store and view survive successive script transactions...OK
-2/2 transaction-test.test.failed execution discards created bytes; configured cap is never a fake RangeError...OK
-All 2 tests passed.

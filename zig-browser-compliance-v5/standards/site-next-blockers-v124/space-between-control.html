@@ -1,8 +1,0 @@
-<!doctype html><style>*{box-sizing:border-box}body{margin:0}.r{display:flex;justify-content:space-between}.r>i{flex:0 0 auto;height:1px;width:1px}.rev{flex-direction:row-reverse}</style><pre id=out></pre><script>
-const out=[];for(const reverse of [false,true])for(let n=2;n<=9;n++)for(let free=0;free<2*(n-1);free++){const d=document.createElement('div');d.className=reverse?'r rev':'r';d.style.width=(n+free/64)+'px';for(let i=0;i<n;i++)d.append(document.createElement('i'));document.body.append(d); const m=d.getBoundingClientRect().width*64; const pos=[...d.children].map(e=>e.getBoundingClientRect().x*64); const normalized=reverse? pos.map(p=>m-p-64):pos;out.push({reverse,n,free,offset:normalized.map((p,i)=>p-i*64)});d.remove();}document.getElementById('out').textContent=JSON.stringify(out);
-</script>
-<style>#archive-width-control{box-sizing:border-box;width:1280px;padding-inline:24px;align-items:center}#archive-width-control i:nth-child(1){width:100.359375px;height:29px}#archive-width-control i:nth-child(2){width:254px;height:38px}#archive-width-control i:nth-child(3){width:100px;height:24px}</style>
-<div id=archive-width-control class=r><i></i><i></i><i></i></div><pre id=archive></pre>
-<script>
-document.getElementById('archive').textContent=JSON.stringify([...document.querySelectorAll('#archive-width-control i')].map(e=>{const box=e.getBoundingClientRect(),row=e.parentNode.getBoundingClientRect();return [box.x,box.y-row.y,box.width,box.height].map(n=>n*64)}));
-</script>

@@ -62,5 +62,5 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
   and Arev licences (Copyright (c) 2003 Bitstream, Inc.; Copyright (c) 2006 Tavmjong Bah; DejaVu's own
   changes are public domain). Those licences require their notices in every copy, so do not
   distribute the program without
-  [the DejaVu licence text](https://github.com/dejavu-fonts/dejavu-fonts/blob/version_2_37/LICENSE).
+  [the DejaVu licence text](LICENSE-dejavu.txt).
 - Page text uses the engine's built-in 5x7 bitmap glyphs. No font file is loaded for it.

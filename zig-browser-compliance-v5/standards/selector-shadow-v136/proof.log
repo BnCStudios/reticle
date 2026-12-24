@@ -1,7 +1,0 @@
-1/6 proof.test.is keeps specificity of an absent ID, where never adds specificity...OK
-2/6 proof.test.forgiving invalid arms are not unknown arms; strict invalid is not absence...OK
-3/6 proof.test.conjunction needs one necessary positive fact and disjunction needs all...OK
-4/6 proof.test.bounded arms and saturated specificity never promote parse certainty...OK
-5/6 proof.test.a strict list never lets an unmatched arm raise the matching arm's rank...OK
-6/6 proof.test.all-invalid forgiving arms make a valid no-match group, not an invalid rule...OK
-All 6 tests passed.

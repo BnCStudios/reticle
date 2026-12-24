@@ -1,8 +1,0 @@
-/css/CSS2/floats/float-avoids-float-with-margin-001.html
-/css/CSS2/floats/float-avoids-float-with-margin-002.html
-/css/CSS2/floats/float-avoids-float-with-margin-003.html
-/css/CSS2/floats/float-avoids-float-with-margin-004.html
-/css/CSS2/floats/float-avoids-float-with-margin-005.html
-/css/CSS2/floats/float-avoids-float-with-margin-006.html
-/css/CSS2/floats/float-avoids-float-with-margin-007.html
-/css/CSS2/floats/float-avoids-float-with-margin-008.html

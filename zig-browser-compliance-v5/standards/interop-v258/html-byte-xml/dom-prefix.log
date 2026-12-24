@@ -1,6 +1,0 @@
-1/5 dom.test.source-backed preorder, case insensitive closers and quoted tag boundaries...OK
-2/5 dom.test.raw text states do not expose markup from script or CSS as nodes...OK
-3/5 dom.test.refuses malformed or oversized input without partial result...OK
-4/5 dom.test.SVG self-closing syntax is namespace and attribute aware...OK
-5/5 dom.test.bounded XML-shaped inert HTML preamble preserves explicit standards doctype and source nodes...OK
-All 5 tests passed.

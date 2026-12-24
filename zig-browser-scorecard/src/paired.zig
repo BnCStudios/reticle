@@ -1,4 +1,4 @@
-//! Reads one zig-browser-paired-v1 report. Everything the report says about
+//! Reads one zig-browser-paired/2 report. Everything the report says about
 //! itself is worked out again from its rows.
 
 const std = @import("std");
@@ -11,9 +11,11 @@ const Error = input.Error;
 const Shown = input.Shown;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
-pub const format_name = "zig-browser-paired-v1";
+pub const format_name = "zig-browser-paired/2";
 pub const max_bytes = 16 << 20;
 
+/// The only engine a report can be about.
+pub const zig_product = "zig-browser";
 pub const chrome_product = "HeadlessChrome/158.0.8127.107";
 pub const chrome_sha256 = "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614";
 /// A wider tolerance would make `equal` mean something else.
@@ -21,8 +23,8 @@ pub const box_tolerance_px: f64 = 1.0 / 64.0;
 
 pub const Status = enum { equal, different, input_independent, unsupported, @"error" };
 
-/// Also holds the rows of the other comparisons, whose first side is then
-/// `chrome` here and whose second is `zig`.
+/// Also holds the rows of `human_agent`, whose first side is then `chrome` here
+/// and whose second is `zig`.
 pub const Row = struct {
     page: []const u8,
     slice: []const u8,
@@ -99,15 +101,12 @@ const Document = struct {
     summary: std.json.ArrayHashMap(Counts),
     slices: []const std.json.Value,
     human_agent: ?std.json.Value = null,
-    chrome_styled: ?std.json.Value = null,
     synthetic: bool = false,
 };
 
 const Comparison = struct {
     compares: std.json.Value,
     sides: [2][]const u8,
-    /// The program behind the second side, when it is not the report's engine.
-    styled: ?Executable = null,
     failure: ?[]const u8,
     correctness_sha256: ?[]const u8,
     summary: Counts,
@@ -115,11 +114,10 @@ const Comparison = struct {
     rows: []const std.json.Value,
 };
 
-/// The three tables a report can hold.
+/// The two tables a report can hold.
 pub const Member = enum {
     slices,
     human_agent,
-    chrome_styled,
 
     fn class(self: Member) board.Class {
         return if (self == .human_agent) .same_engine_human_agent else .same_machine_chrome;
@@ -129,28 +127,25 @@ pub const Member = enum {
         return switch (self) {
             .slices => .{ "chrome", "zig" },
             .human_agent => .{ "human", "agent" },
-            .chrome_styled => .{ "chrome", "styled" },
         };
     }
 
     /// Every page and slice the runner visits for it, in this source tree.
     pub fn plan(self: Member, arena: std.mem.Allocator) ![]const [2][]const u8 {
         var out: std.ArrayList([2][]const u8) = .empty;
-        if (self != .human_agent) for (&runner.pages.all) |*page| for (runner.judge.static_slices) |slice| {
+        if (self == .slices) for (&runner.pages.all) |*page| for (runner.judge.static_slices) |slice| {
             try out.append(arena, .{ page.id, @tagName(slice) });
         };
-        if (self != .chrome_styled) for (&runner.interactions.all) |*item| {
+        for (&runner.interactions.all) |*item| {
             if (self == .human_agent and item.agent == null) continue;
             for (item.slices()) |slice| try out.append(arena, .{ item.id, @tagName(slice) });
-        };
+        }
         return out.items;
     }
 };
 
 pub const Key = struct {
     class: board.Class,
-    /// Reports for different engines have different rows for the same page.
-    engine: []const u8,
     page: []const u8,
     slice: []const u8,
 
@@ -158,14 +153,12 @@ pub const Key = struct {
         pub fn hash(_: HashContext, key: Key) u32 {
             var h: std.hash.Wyhash = .init(key.page.len);
             h.update(@tagName(key.class));
-            h.update(key.engine);
             h.update(key.page);
             h.update(key.slice);
             return @truncate(h.final());
         }
         pub fn eql(_: HashContext, a: Key, b: Key, _: usize) bool {
-            return a.class == b.class and std.mem.eql(u8, a.engine, b.engine) and std.mem.eql(u8, a.page, b.page) and
-                std.mem.eql(u8, a.slice, b.slice);
+            return a.class == b.class and std.mem.eql(u8, a.page, b.page) and std.mem.eql(u8, a.slice, b.slice);
         }
     };
 };
@@ -174,8 +167,7 @@ pub const Rows = std.array_hash_map.Custom(Key, Row, Key.HashContext, true);
 
 pub const Table = struct {
     member: Member,
-    engine: []const u8,
-    engine_sha256: []const u8,
+    zig_sha256: []const u8,
     correctness_sha256: []const u8,
     rows: Rows,
 
@@ -192,10 +184,7 @@ pub const Report = struct {
 pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
     const object = try ctx.parse(bytes, max_bytes);
     const format = object.get("format") orelse return ctx.refuse("no \"format\"", .{});
-    if (format != .string) return ctx.refuse("\"format\" is not text", .{});
-    if (!std.mem.eql(u8, format.string, format_name)) {
-        return ctx.refuse("unknown format \"{f}\", expected {s}", .{ Shown{ .text = format.string }, format_name });
-    }
+    try ctx.requireFormat(format, format_name);
     if (!object.contains("complete")) return ctx.refuse("does not say whether the run was complete", .{});
     const doc = try ctx.typed(Document, .{ .object = object }, "report", .ignore_unknown);
     try ctx.requireMeasured(doc.synthetic);
@@ -215,7 +204,9 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
         return ctx.refuse("the Chrome executable hash is \"{f}\", not the pinned one", .{Shown{ .text = doc.chrome.sha256 }});
     }
     if (doc.box_tolerance_px != box_tolerance_px) return ctx.refuse("box tolerance is {d} px, not {d}", .{ doc.box_tolerance_px, box_tolerance_px });
-    try ctx.requireName("Zig product", doc.zig.product);
+    if (!std.mem.eql(u8, doc.zig.product, zig_product)) {
+        return ctx.refuse("the engine is \"{f}\", not {s}", .{ Shown{ .text = doc.zig.product }, zig_product });
+    }
     try ctx.requireSha256("the Zig executable hash", doc.zig.sha256);
 
     const rows = try ctx.arena.alloc(Row, doc.slices.len);
@@ -242,20 +233,17 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
     var tables: std.ArrayList(Table) = .empty;
     try tables.append(ctx.arena, .{
         .member = .slices,
-        .engine = doc.zig.product,
-        .engine_sha256 = doc.zig.sha256,
+        .zig_sha256 = doc.zig.sha256,
         .correctness_sha256 = claimed,
-        .rows = try byKey(ctx, .slices, doc.zig.product, rows),
+        .rows = try byKey(ctx, .slices, rows),
     });
     var comparisons: std.ArrayList(board.ComparisonSource) = .empty;
-    inline for (.{ Member.human_agent, Member.chrome_styled }) |member| {
-        if (@field(doc, @tagName(member))) |value| {
-            const source, const table = try readComparison(ctx, member, value, doc.zig, &unread);
-            try comparisons.append(ctx.arena, source);
-            if (member == .human_agent) try requireSameIdle(ctx, tables.items[0], table) else try requireSameChrome(ctx, tables.items[0], table, .one_run);
-            // Some rows of a failed comparison could look like results.
-            if (source.failure == null) try tables.append(ctx.arena, table);
-        }
+    if (doc.human_agent) |value| {
+        const source, const table = try readComparison(ctx, .human_agent, value, doc.zig, &unread);
+        try comparisons.append(ctx.arena, source);
+        try requireSameIdle(ctx, tables.items[0], table);
+        // Some rows of a failed comparison could look like results.
+        if (source.failure == null) try tables.append(ctx.arena, table);
     }
 
     return .{
@@ -280,10 +268,10 @@ pub fn read(ctx: *Context, bytes: []const u8) Error!Report {
     };
 }
 
-fn byKey(ctx: *Context, member: Member, engine: []const u8, rows: []const Row) Error!Rows {
+fn byKey(ctx: *Context, member: Member, rows: []const Row) Error!Rows {
     var out: Rows = .empty;
     for (rows) |row| {
-        const entry = try out.getOrPut(ctx.arena, .{ .class = member.class(), .engine = engine, .page = row.page, .slice = row.slice });
+        const entry = try out.getOrPut(ctx.arena, .{ .class = member.class(), .page = row.page, .slice = row.slice });
         if (entry.found_existing) return ctx.refuse("duplicate row {s}/{s}", .{ row.page, row.slice });
         entry.value_ptr.* = row;
     }
@@ -299,13 +287,6 @@ fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value,
     try ctx.addUnread(unread, name ++ ".", value, Comparison);
     if (!std.mem.eql(u8, doc.sides[0], sides[0]) or !std.mem.eql(u8, doc.sides[1], sides[1])) return ctx.refuse(name ++ " has other sides than " ++ sides[0] ++ " and " ++ sides[1], .{});
     for (doc.left_out) |left_out| try ctx.requireName("page name", left_out.page);
-
-    const engine: ?Executable = if (member == .chrome_styled) doc.styled else zig;
-    if (engine) |program| {
-        try ctx.requireName(name ++ " product", program.product);
-        try ctx.requireSha256("the executable hash of " ++ name, program.sha256);
-        if (member == .chrome_styled and std.mem.eql(u8, program.product, zig.product)) return ctx.refuse(name ++ " names its program like the engine of the report", .{});
-    } else if (doc.failure == null) return ctx.refuse(name ++ " does not name its program", .{});
 
     const RowJson = struct {
         page: []const u8,
@@ -333,15 +314,12 @@ fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value,
         };
         try checkRow(ctx, member, row.*);
         // Both are the same engine, which visits the page without input once.
-        if (member == .human_agent and !sameText(row.chrome_control_sha256, row.zig_control_sha256)) {
+        if (!sameText(row.chrome_control_sha256, row.zig_control_sha256)) {
             return ctx.refuse("{s}/{s} has other evidence without input for human than for agent", .{ row.page, row.slice });
         }
         for (doc.left_out) |left_out| if (std.mem.eql(u8, left_out.page, row.page)) {
             return ctx.refuse(name ++ " has rows for {s} and also leaves it out", .{row.page});
         };
-        if (engine == null and row.zig_evidence_sha256 != null) {
-            return ctx.refuse("{s}/{s} has evidence from " ++ sides[1] ++ ", but " ++ name ++ " does not name its program", .{ row.page, row.slice });
-        }
         counts.add(row.status);
     }
     if (rows.len == 0) return ctx.refuse(name ++ " has no rows", .{});
@@ -353,22 +331,17 @@ fn readComparison(ctx: *Context, comptime member: Member, value: std.json.Value,
         const claimed = doc.correctness_sha256 orelse return ctx.refuse(name ++ " claims to be finished but has no correctness_sha256", .{});
         try checkHash(ctx, "correctness_sha256 of " ++ name, claimed, &correctnessHash(rows));
     }
-    const product = if (engine) |program| program.product else "";
-    const sha256 = if (engine) |program| program.sha256 else "";
     return .{ .{
         .member = name,
-        .engine = product,
-        .engine_sha256 = sha256,
         .correctness_sha256 = doc.correctness_sha256,
         .failure = doc.failure,
         .rows = rows.len,
         .left_out = doc.left_out,
     }, .{
         .member = member,
-        .engine = product,
-        .engine_sha256 = sha256,
+        .zig_sha256 = zig.sha256,
         .correctness_sha256 = doc.correctness_sha256 orelse "",
-        .rows = try byKey(ctx, member, product, rows),
+        .rows = try byKey(ctx, member, rows),
     } };
 }
 
@@ -412,7 +385,7 @@ fn checkRow(ctx: *Context, member: Member, row: Row) Error!void {
         if (text) |hash| try ctx.requireSha256(what, hash);
     }
     const with_control = row.chrome_control_sha256 != null and row.zig_control_sha256 != null;
-    if ((row.chrome_control_sha256 != null or row.zig_control_sha256 != null) and (member == .chrome_styled or runner.pages.find(row.page) != null)) {
+    if ((row.chrome_control_sha256 != null or row.zig_control_sha256 != null) and runner.pages.find(row.page) != null) {
         return ctx.refuse("{s}/{s} has evidence without input, but the page never gets any", .{ row.page, row.slice });
     }
     if (row.status == .unsupported or row.status == .@"error") {
@@ -517,30 +490,16 @@ fn hashField(h: *Sha256, bytes: []const u8) void {
 pub fn requireCompatible(ctx: *Context, a: Report, b: Report) Error!void {
     if (std.mem.eql(u8, a.source.file_sha256, b.source.file_sha256)) return ctx.refuse("the same report was given twice", .{});
     if (!std.mem.eql(u32, &a.source.viewport, &b.source.viewport)) return ctx.refuse("uses another viewport than an earlier report", .{});
-    try requireOneRole(ctx, a, b);
-    try requireOneRole(ctx, b, a);
     for (a.tables) |x| for (b.tables) |y| {
-        if (x.class() != y.class()) continue;
-        if (std.mem.eql(u8, x.engine, y.engine)) try requireSameRun(ctx, x, y) else try requireSameChrome(ctx, x, y, .two_runs);
+        if (x.class() == y.class()) try requireSameRun(ctx, x, y);
     };
 }
 
-/// A program cannot be the engine of one report and beside the engine in another:
-/// each is planned differently, and only one plan can say whether a table is
-/// complete. A comparison that failed has no table, but names its program too.
-fn requireOneRole(ctx: *Context, a: Report, b: Report) Error!void {
-    for (a.source.comparisons) |c| {
-        if (std.mem.eql(u8, c.member, @tagName(Member.chrome_styled)) and std.mem.eql(u8, c.engine, b.tables[0].engine)) {
-            return ctx.refuse("{s} is the engine of one report and the chrome_styled side of another", .{c.engine});
-        }
-    }
-}
-
-/// Two tables of one engine become one, so they must be of one build and agree.
+/// Two tables of one class become one, so they must be of one build and agree.
 fn requireSameRun(ctx: *Context, a: Table, b: Table) Error!void {
-    if (!std.mem.eql(u8, a.engine_sha256, b.engine_sha256)) {
-        return ctx.refuse("is about another build of {s} ({s}) than an earlier report ({s}); one table holds one build", .{
-            b.engine, b.engine_sha256[0..12], a.engine_sha256[0..12],
+    if (!std.mem.eql(u8, a.zig_sha256, b.zig_sha256)) {
+        return ctx.refuse("is about another build ({s}) than an earlier report ({s}); one table holds one build", .{
+            b.zig_sha256[0..12], a.zig_sha256[0..12],
         });
     }
     var shared: usize = 0;
@@ -568,40 +527,10 @@ fn requireSameRun(ctx: *Context, a: Table, b: Table) Error!void {
     }
 }
 
-/// Side by side only means something if Chrome was given the same pages.
-/// Without evidence on both sides that stays open, and the board marks the row
-/// `ChromeReference.not_established`.
-///
-/// Tables of one run share one visit by Chrome, so there a gap must be in both.
-fn requireSameChrome(ctx: *Context, a: Table, b: Table, from: enum { one_run, two_runs }) Error!void {
-    if (a.class() != .same_machine_chrome or b.class() != .same_machine_chrome) return;
-    for (b.rows.keys(), b.rows.values()) |key, row| {
-        const other = a.rows.get(.{ .class = key.class, .engine = a.engine, .page = key.page, .slice = key.slice }) orelse continue;
-        const both = other.chrome_evidence_sha256 != null and row.chrome_evidence_sha256 != null;
-        if ((both or from == .one_run) and !sameText(other.chrome_evidence_sha256, row.chrome_evidence_sha256)) {
-            return ctx.refuse("Chrome returned other evidence for {s}/{s} than in the report for {s}, so they do not show the same pages", .{
-                key.page, key.slice, a.engine,
-            });
-        }
-        const x = other.chrome_control_sha256;
-        const y = row.chrome_control_sha256;
-        if (x != null and y != null and !sameText(x, y)) {
-            return ctx.refuse("Chrome returned other evidence without input for {s}/{s} than in the report for {s}, so they do not show the same pages", .{
-                key.page, key.slice, a.engine,
-            });
-        }
-        if (both and (x == null or y == null) and (x != null or y != null or aboutInput(row))) {
-            return ctx.refuse("{s}/{s} has no evidence from Chrome without input here or in the report for {s}, so what the input did cannot be compared", .{
-                key.page, key.slice, a.engine,
-            });
-        }
-    }
-}
-
 /// People and agents are held against the engine's own visits without input.
 fn requireSameIdle(ctx: *Context, slices: Table, actors: Table) Error!void {
     for (actors.rows.keys(), actors.rows.values()) |key, row| {
-        const other = slices.rows.get(.{ .class = slices.class(), .engine = slices.engine, .page = key.page, .slice = key.slice }) orelse continue;
+        const other = slices.rows.get(.{ .class = slices.class(), .page = key.page, .slice = key.slice }) orelse continue;
         if (!sameText(other.zig_control_sha256, row.zig_control_sha256)) {
             return ctx.refuse("human_agent has other evidence without input for {s}/{s} than the comparison with Chrome", .{ key.page, key.slice });
         }

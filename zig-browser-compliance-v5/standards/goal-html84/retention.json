@@ -1,8 +1,0 @@
-{
-  "evidence_sha256": "24cc0566c2777d39c95f75a1a6b89c7fbcf6e120eb9e681c02f9438b12cc8a29",
-  "files": 62,
-  "invocations": 10277,
-  "originals": 1973,
-  "verified_same_prior_current": true,
-  "wpt_revision": "87fa1c988337be8a0629c8f78d7a89c8d29d8c32"
-}

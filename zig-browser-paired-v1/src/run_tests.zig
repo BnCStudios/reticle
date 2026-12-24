@@ -171,95 +171,35 @@ test "an engine lost during the agent tasks leaves the finished comparison alone
     try testing.expect(std.mem.startsWith(u8, why.string, "the Zig engine did not start"));
 }
 
-test "only a known refusal of the styled runtime is unsupported" {
+test "the engine's own comparison is finished without Chrome" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
 
-    const scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path});
-    const Case = struct { script: []const u8, side: []const u8, reason: []const u8 };
-    for ([_]Case{
-        .{ .script = "echo 'zig-styled-browser: UnsupportedValue' >&2; exit 1", .side = "styled unsupported: ", .reason = "refused the page: zig-styled-browser: UnsupportedValue" },
-        .{ .script = "echo 'zig-styled-browser: OutOfMemory' >&2; exit 1", .side = "styled failed: ", .reason = "exit status 1: zig-styled-browser: OutOfMemory" },
-        .{ .script = "echo 'zig-styled-browser: UnsupportedClock' >&2; exit 1", .side = "styled failed: ", .reason = "exit status 1: zig-styled-browser: UnsupportedClock" },
-        .{ .script = "echo 'zig-styled-browser: UnsupportedValue' >&2; exit 2", .side = "styled failed: ", .reason = "exit status 2: zig-styled-browser: UnsupportedValue" },
-        .{ .script = "echo 'zig-styled-browser: UnsupportedValue' >&2; echo more >&2; exit 1", .side = "styled failed: ", .reason = "exit status 1: zig-styled-browser: UnsupportedValue" },
-        .{ .script = "exit 1", .side = "styled failed: ", .reason = "exit status 1: " },
-        .{ .script = "kill -9 $$", .side = "styled failed: ", .reason = "it was killed by a signal" },
-    }, 0..) |case, i| {
-        const name = try std.fmt.allocPrint(arena, "styled-{d}", .{i});
-        try tmp.dir.writeFile(testing.io, .{
-            .sub_path = name,
-            .data = try std.fmt.allocPrint(arena, "#!/bin/sh\n{s}\n", .{case.script}),
-            .flags = .{ .permissions = .executable_file },
-        });
-        try expectStyledRows(arena, scratch, name, case.side, case.reason);
-    }
-    // Readable, but not a program.
-    try tmp.dir.writeFile(testing.io, .{ .sub_path = "text", .data = "text" });
-    try expectStyledRows(arena, scratch, "text", "styled failed: ", "exit status 126: ");
-}
-
-fn expectStyledRows(arena: std.mem.Allocator, scratch: []const u8, name: []const u8, side: []const u8, reason: []const u8) !void {
     var runner: main.Runner = .{
         .arena = arena,
         .io = testing.io,
-        .scratch = scratch,
+        .scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path}),
         .chrome = .{ .name = "chrome", .exe = "/bin/false" },
         .chrome_sha256 = try sha256Of(arena, "/bin/false"),
-        .zig = .{ .name = "zig", .exe = "/bin/false" },
-        .styled = try std.fmt.allocPrint(arena, "{s}/{s}", .{ scratch, name }),
+        .zig = .{ .name = "zig", .exe = @import("paths").engine },
     };
     const report = try reportOf(&runner);
-    const rows = report.comparisons[1].rows;
-    try testing.expectEqual(paired.pages.all.len * paired.judge.static_slices.len, rows.len);
-    for (rows) |row| {
-        // Chrome did not start, so the row is an error either way and the
-        // detail says what became of the other side.
-        errdefer std.debug.print("{s}/{t} of {s}: {t} {s}\n", .{ row.page, row.slice, name, row.status, row.detail });
-        try testing.expect(std.mem.indexOf(u8, row.detail, side) != null);
-        try testing.expect(std.mem.indexOf(u8, row.detail, reason) != null);
+    try testing.expect(report.records[0].zig_evidence != null);
+    try testing.expectEqual(1, report.comparisons.len);
+    try testing.expect(report.comparisons[0].hash() != null);
+    var clicked: usize = 0;
+    for (report.comparisons[0].rows) |row| {
+        if (!std.mem.eql(u8, row.page, "input-button-click")) continue;
+        if (row.slice == .url) try testing.expectEqual(.input_independent, row.status);
+        if (row.slice != .events) continue;
+        clicked += 1;
+        try testing.expectEqual(.equal, row.status);
+        for (row.evidence, row.control) |seen, idle| try testing.expect(!std.mem.eql(u8, &seen.?, &idle.?));
     }
-}
-
-test "a styled executable that cannot be read is reported beside the finished comparisons" {
-    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-
-    const scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path});
-    for ([_][]const u8{ "/nonexistent/styled", scratch }) |exe| {
-        var runner: main.Runner = .{
-            .arena = arena,
-            .io = testing.io,
-            .scratch = scratch,
-            .chrome = .{ .name = "chrome", .exe = "/bin/false" },
-            .chrome_sha256 = try sha256Of(arena, "/bin/false"),
-            .zig = .{ .name = "zig", .exe = @import("paths").engine },
-            .styled = exe,
-        };
-        const report = try reportOf(&runner);
-        try testing.expect(report.records[0].zig_evidence != null);
-        try testing.expectEqual(2, report.comparisons.len);
-        try testing.expect(report.comparisons[0].hash() != null);
-        for (report.comparisons[0].rows) |row| {
-            if (!std.mem.eql(u8, row.page, "input-button-click")) continue;
-            if (row.slice == .url) try testing.expectEqual(.input_independent, row.status);
-            if (row.slice != .events) continue;
-            try testing.expectEqual(.equal, row.status);
-            for (row.evidence, row.control) |seen, idle| try testing.expect(!std.mem.eql(u8, &seen.?, &idle.?));
-        }
-        const styled = report.comparisons[1];
-        try testing.expectEqual(null, styled.hash());
-        try testing.expectEqual(paired.report.Counts{ .@"error" = paired.pages.all.len * paired.judge.static_slices.len }, styled.counts());
-        const why = (try comparisonJson(arena, report, "chrome_styled")).get("failure") orelse return error.LossNotReported;
-        try testing.expect(std.mem.startsWith(u8, why.string, "the styled executable could not be read"));
-        try testing.expect(std.mem.endsWith(u8, why.string, exe));
-    }
+    try testing.expectEqual(1, clicked);
 }
 
 /// Reports the pinned version and leaves a mark next to itself.

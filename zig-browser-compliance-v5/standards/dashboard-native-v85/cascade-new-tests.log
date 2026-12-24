@@ -1,6 +1,0 @@
-1/1 cascade.test.transparent background reset participates in normal and important author order...OK
-All 1 tests passed.
-1/1 cascade.test.none is the only proven filter value, even after variable substitution...OK
-All 1 tests passed.
-1/1 cascade.test.decoration ink has independent alpha and shorthand priority, and no Chromium vendor alias...OK
-All 1 tests passed.

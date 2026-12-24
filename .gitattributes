@@ -3,9 +3,3 @@
 *.gz binary
 *.jpg binary
 *.png binary
-*.sbtr binary
-
-# Pinned upstream sources and a captured response whose exact bytes are tested.
-zig-browser-compliance-v5/standards/fixture/test262/** -text
-zig-browser-js-core-v4/test/*262/** -text
-zig-headless/fixtures/hello.http -text

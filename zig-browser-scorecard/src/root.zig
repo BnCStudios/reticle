@@ -67,7 +67,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             try note(arena, &refused, file, &ctx, err);
             continue;
         };
-        report.source.engines_match_source_commit = std.ascii.eqlIgnoreCase(report.source.engines_commit, inputs.commit);
+        report.source.engine_matches_source_commit = std.ascii.eqlIgnoreCase(report.source.engine_commit, inputs.commit);
         for (sweeps.items) |*earlier| {
             const again = test262.repeats(&ctx, earlier.*, report) catch |err| {
                 try note(arena, &refused, file, &ctx, err);
@@ -101,7 +101,6 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             }
             try rows.append(arena, .{
                 .class = key.class,
-                .engine = key.engine,
                 .group = row.slice,
                 .name = row.page,
                 .status = switch (row.status) {
@@ -115,21 +114,8 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
     }
     var coverage: std.ArrayList(board.Coverage) = .empty;
     for (reports.items) |report| next: for (report.tables) |table| {
-        for (coverage.items) |known| {
-            if (known.class == table.class() and std.mem.eql(u8, known.engine, table.engine)) continue :next;
-        }
+        for (coverage.items) |known| if (known.class == table.class()) continue :next;
         try coverage.append(arena, try cover(arena, table, merged));
-    };
-    // The index is still the row's place in `rows`.
-    for (merged.keys(), rows.items) |key, *row| for (coverage.items) |table| {
-        if (key.class != .same_machine_chrome or table.class != key.class or std.mem.eql(u8, table.engine, key.engine)) continue;
-        const other = merged.getIndex(.{ .class = key.class, .engine = table.engine, .page = key.page, .slice = key.slice }) orelse continue;
-        // Evidence that differs was refused above.
-        if (row.evidence[0] == null or rows.items[other].evidence[0] == null) {
-            row.chrome_reference = .not_established;
-        } else if (row.chrome_reference == .one_engine) {
-            row.chrome_reference = .common;
-        }
     };
     if (scorecard) |card| for (card.cases) |case| try rows.append(arena, .{
         .class = .authored_case,
@@ -159,20 +145,19 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
     } };
 }
 
-/// Holds all rows of the table's engine against what the runner plans.
+/// Holds all rows of the table's class against what the runner plans.
 fn cover(arena: std.mem.Allocator, table: paired.Table, merged: paired.Rows) !board.Coverage {
     const plan = try table.member.plan(arena);
     var missing: std.ArrayList([]const u8) = .empty;
     for (plan) |item| {
-        if (merged.contains(.{ .class = table.class(), .engine = table.engine, .page = item[0], .slice = item[1] })) continue;
+        if (merged.contains(.{ .class = table.class(), .page = item[0], .slice = item[1] })) continue;
         try missing.append(arena, try std.mem.concat(arena, u8, &.{ item[0], "/", item[1] }));
     }
     var rows: usize = 0;
-    for (merged.keys()) |key| rows += @intFromBool(key.class == table.class() and std.mem.eql(u8, key.engine, table.engine));
+    for (merged.keys()) |key| rows += @intFromBool(key.class == table.class());
     return .{
         .class = table.class(),
-        .engine = table.engine,
-        .engine_sha256 = table.engine_sha256,
+        .zig_sha256 = table.zig_sha256,
         .planned = plan.len,
         .missing = missing.items,
         .unplanned = rows - (plan.len - missing.items.len),

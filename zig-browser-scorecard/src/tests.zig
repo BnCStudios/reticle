@@ -1,12 +1,13 @@
 //! The files in testdata were written by the real writers in
 //! zig-browser-paired-v1, zig-browser-wpt-v2 and zig-browser-test262-v1 from
-//! made-up rows, so their hashes check this package's own arithmetic. Only the
-//! `synthetic` mark was added by hand. Other inputs are edits of them or are
+//! made-up rows, so their hashes check this package's own arithmetic. By hand,
+//! the `synthetic` mark was added and what the writers no longer write removed. Other inputs are edits of them or are
 //! sealed here with matching totals and hashes.
 
 const std = @import("std");
 const scoreboard = @import("root.zig");
 const paired = scoreboard.paired;
+const runner = @import("paired_v1");
 const test262 = scoreboard.test262;
 const wpt = scoreboard.wpt;
 
@@ -91,12 +92,11 @@ const Fixture = struct {
     const Options = struct {
         /// Only distinguishes otherwise equal files, like a timing would.
         host: []const u8 = "synthetic-fixture",
-        zig_product: []const u8 = "SyntheticFixture/1",
+        zig_product: []const u8 = paired.zig_product,
         viewport: [2]u32 = .{ 200, 150 },
         extra: ?u32 = null,
         zig_sha256: []const u8 = hash_a,
         human_agent: ?std.json.Value = null,
-        chrome_styled: ?std.json.Value = null,
     };
 
     /// A Test262 report whose header matches its lines.
@@ -111,13 +111,13 @@ const Fixture = struct {
 
     fn sealedText(self: *Fixture, lines: []const u8, results: usize, header: Header262) ![]const u8 {
         return std.fmt.allocPrint(self.arena(), "{f}\n{s}", .{ std.json.fmt(.{
+            .format = header.format,
             .test262_commit = wpt.test262_pin,
             .slice = header.slice,
             .filter = header.filter,
-            .engines_commit = header.engines_commit,
-            .engines_modified = header.engines_modified,
-            .v4_tree = header.v4_tree,
-            .v2_tree = commit_lower,
+            .engine_commit = header.engine_commit,
+            .engine_modified = header.engine_modified,
+            .zig_tree = header.zig_tree,
             .engine_build_mode = "safe",
             .chrome = "158.0.8127.107",
             .chrome_sha256 = paired.chrome_sha256,
@@ -130,11 +130,12 @@ const Fixture = struct {
     }
 
     const Header262 = struct {
+        format: []const u8 = test262.format_name,
         slice: scoreboard.board.Test262Slice = .all,
         filter: []const u8 = "test/language/",
-        engines_commit: []const u8 = commit_lower,
-        engines_modified: bool = false,
-        v4_tree: []const u8 = commit_lower,
+        engine_commit: []const u8 = commit_lower,
+        engine_modified: bool = false,
+        zig_tree: []const u8 = commit_lower,
         elapsed_ms: u32 = 1,
     };
 
@@ -165,14 +166,13 @@ const Fixture = struct {
             .slices = rows,
             .same_engine = options.extra,
             .human_agent = options.human_agent,
-            .chrome_styled = options.chrome_styled,
         }, .{});
     }
 
-    /// The member another comparison has in a report. The first side of `rows`
-    /// is in their `chrome` fields and the second in `zig`.
-    fn comparison(self: *Fixture, comptime member: paired.Member, rows: []const paired.Row, failure: ?[]const u8) !std.json.Value {
-        const sides: [2][]const u8 = if (member == .human_agent) .{ "human", "agent" } else .{ "chrome", "styled" };
+    /// The member that people against agents have in a report. People are in the
+    /// `chrome` fields of `rows` and agents in `zig`.
+    fn actors(self: *Fixture, rows: []const paired.Row, failure: ?[]const u8) !std.json.Value {
+        const sides: [2][]const u8 = .{ "human", "agent" };
         var counts: paired.Counts = .{};
         const values = try self.arena().alloc(std.json.Value, rows.len);
         for (rows, values) |r, *value| {
@@ -191,7 +191,6 @@ const Fixture = struct {
         const text = try std.json.Stringify.valueAlloc(self.arena(), .{
             .compares = "made up",
             .sides = sides,
-            .styled = if (member == .chrome_styled) .{ .product = "styled-engine", .sha256 = hash_b } else null,
             .failure = failure,
             .correctness_sha256 = if (failure == null) @as([]const u8, &paired.correctnessHash(rows)) else null,
             .summary = counts,
@@ -243,12 +242,11 @@ fn inputRow(page: []const u8, slice: []const u8, status: paired.Status) paired.R
     return out;
 }
 
-fn line(path: []const u8, variant: @FieldType(test262.Line, "variant"), v4: scoreboard.board.Outcome) test262.Line {
+fn line(path: []const u8, variant: @FieldType(test262.Line, "variant"), zig: scoreboard.board.Outcome) test262.Line {
     return .{
         .path = path,
         .variant = variant,
-        .v4 = .{ .outcome = v4, .reason = if (v4 == .pass) "" else "why" },
-        .v2 = .{ .outcome = .fail, .reason = "why" },
+        .zig = .{ .outcome = zig, .reason = if (zig == .pass) "" else "why" },
         .chrome = .{ .outcome = .pass, .reason = "" },
     };
 }
@@ -260,18 +258,18 @@ test "files from the real writers are recounted into separate classes" {
 
     const chrome = scoreboard.board.count(board.of(.same_machine_chrome));
     try testing.expectEqual(5, chrome.get(.equal));
-    try testing.expectEqual(2, chrome.get(.different));
-    try testing.expectEqual(2, chrome.get(.unsupported));
+    try testing.expectEqual(1, chrome.get(.different));
+    try testing.expectEqual(1, chrome.get(.unsupported));
     try testing.expectEqual(2, chrome.get(.@"error"));
     const authored = scoreboard.board.count(board.of(.authored_case));
     try testing.expectEqual(2, authored.get(.pass));
     try testing.expectEqual(1, authored.get(.xfail));
-    try testing.expectEqual(17, board.rows.len);
+    try testing.expectEqual(15, board.rows.len);
 
     var text: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&text.writer);
-    var plan: [3]usize = undefined;
-    for (&plan, [_]paired.Member{ .slices, .chrome_styled, .human_agent }) |*n, member| n.* = (try member.plan(f.arena())).len;
+    var plan: [2]usize = undefined;
+    for (&plan, [_]paired.Member{ .slices, .human_agent }) |*n, member| n.* = (try member.plan(f.arena())).len;
     const expected = try std.fmt.allocPrint(f.arena(),
         \\SYNTHETIC: built from made-up fixtures, not from measurements
         \\Source commit 0123456789abcdef0123456789ABCDEF01234567 (given by the caller; only Test262 reports record a commit of their own)
@@ -282,7 +280,7 @@ test "files from the real writers are recounted into separate classes" {
         \\  js_engine                          1           0           0           0           0           0           1
         \\  total                              2           0           1           0           0           0           3
         \\
-        \\Same-machine Chrome comparison: SyntheticFixture/1
+        \\Same-machine Chrome comparison
         \\                                 equal   different input-indep unsupported       error       total
         \\  box                                1           0           0           0           1           2
         \\  dom                                2           0           0           0           0           2
@@ -292,19 +290,10 @@ test "files from the real writers are recounted into separate classes" {
         \\  url                                0           0           1           0           0           1
         \\  total                              5           1           1           1           2          10
         \\  build dddddddddddd, INCOMPLETE: 2 errors, {d} of {d} planned rows missing, 0 rows not planned
-        \\  shared with other engines: 2 with the same Chrome evidence, 0 without common Chrome evidence and not comparable between engines
         \\
-        \\Same-machine Chrome comparison: SyntheticStyled/1
-        \\                                 equal   different input-indep unsupported       error       total
-        \\  dom                                0           1           0           0           0           1
-        \\  style                              0           0           0           1           0           1
-        \\  total                              0           1           0           1           0           2
-        \\  build 555555555555, INCOMPLETE: 0 errors, {d} of {d} planned rows missing, 0 rows not planned
-        \\  shared with other engines: 2 with the same Chrome evidence, 0 without common Chrome evidence and not comparable between engines
+        \\Upstream standard file: not measured (no Test262 report was given)
         \\
-        \\Upstream standard file: not measured (no zig-browser-test262-v1 report was given)
-        \\
-        \\Same-engine human/agent comparison: SyntheticFixture/1
+        \\Same-engine human/agent comparison
         \\                                 equal   different input-indep unsupported       error       total
         \\  events                             1           0           0           0           0           1
         \\  url                                0           0           1           0           0           1
@@ -312,7 +301,7 @@ test "files from the real writers are recounted into separate classes" {
         \\  build dddddddddddd, INCOMPLETE: 0 errors, {d} of {d} planned rows missing, 0 rows not planned
         \\
         \\
-    , .{ plan[0] - 10, plan[0], plan[1] - 2, plan[1], plan[2] - 2, plan[2] });
+    , .{ plan[0] - 10, plan[0], plan[1] - 2, plan[1] });
     // Which rows are missing first depends on the runner's pages.
     var seen: std.ArrayList(u8) = .empty;
     var lines = std.mem.splitScalar(u8, text.written()[0..std.mem.indexOf(u8, text.written(), "paired report").?], '\n');
@@ -366,9 +355,9 @@ test "only a whole table without errors is called complete" {
     try testing.expect(hasLine(try f.table(short), try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, INCOMPLETE: 0 errors, 1 of {d} planned rows missing, 0 rows not planned", .{n})));
     try testing.expect(hasLine(try f.table(short), try std.fmt.allocPrint(f.arena(), "  missing: {s}", .{gap})));
     const doc = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), try short.json(f.arena()), .{});
-    const engine = doc.object.get("classes").?.object.get("same_machine_chrome").?.object.get("engines").?.object.get("SyntheticFixture/1").?.object;
-    try testing.expect(!engine.get("complete").?.bool);
-    try testing.expectEqualStrings(gap, engine.get("missing").?.array.items[0].string);
+    const table = doc.object.get("classes").?.object.get("same_machine_chrome").?.object;
+    try testing.expect(!table.get("complete").?.bool);
+    try testing.expectEqualStrings(gap, table.get("missing").?.array.items[0].string);
 
     const extra = try std.mem.concat(f.arena(), paired.Row, &.{ rows, &.{row("elsewhere", "dom", .equal)} });
     try testing.expect(std.mem.indexOf(u8, try f.table(try f.board(&.{try f.sealed(extra, .{})}, null)), "missing, 1 rows not planned\n") != null);
@@ -382,61 +371,51 @@ test "only a whole table without errors is called complete" {
     try testing.expect(hasLine(poor, try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, INCOMPLETE: {d} errors, 0 of {d} planned rows missing", .{ n - 1, n })));
 }
 
-test "one table holds one build of an engine" {
+test "one table holds one build of the engine" {
     var f: Fixture = .{};
     defer f.deinit();
     const first = try f.sealed(&.{row("a", "dom", .equal)}, .{});
     // No row is shared, so nothing but the build can tell them apart.
     const second = try f.sealed(&.{row("b", "dom", .equal)}, .{ .zig_sha256 = hash_b });
-    try f.expectRefused(&.{ first, second }, null, "another build of SyntheticFixture/1 (bbbbbbbbbbbb) than an earlier report (aaaaaaaaaaaa)");
+    try f.expectRefused(&.{ first, second }, null, "another build (bbbbbbbbbbbb) than an earlier report (aaaaaaaaaaaa)");
     _ = try f.board(&.{ first, try f.sealed(&.{row("b", "dom", .equal)}, .{}) }, null);
 }
 
-test "the other comparisons of a paired report are read into tables of their own" {
+test "people against agents are read into a table of their own" {
     var f: Fixture = .{};
     defer f.deinit();
     const chrome = [_]paired.Row{row("block-flow", "dom", .equal)};
     const human = try f.whole(.human_agent);
     human[0].status = .different;
     human[0].zig_evidence_sha256 = hash_b;
-    const styled = [_]paired.Row{ row("block-flow", "dom", .equal), row("block-flow", "style", .different) };
-    const report = try f.sealed(&chrome, .{
-        .human_agent = try f.comparison(.human_agent, human, null),
-        .chrome_styled = try f.comparison(.chrome_styled, &styled, null),
-    });
+    const report = try f.sealed(&chrome, .{ .human_agent = try f.actors(human, null) });
     const board = try f.board(&.{report}, null);
     try testing.expectEqual(human.len, board.of(.same_engine_human_agent).len);
     try testing.expectEqual(1, scoreboard.board.count(board.of(.same_engine_human_agent)).get(.different));
-    try testing.expectEqual(3, board.of(.same_machine_chrome).len);
+    try testing.expectEqual(1, board.of(.same_machine_chrome).len);
     try testing.expectEqual(0, board.paired[0].unread_members.len - 1); // `same_engine`
     const text = try f.table(board);
-    try testing.expect(std.mem.indexOf(u8, text, "Same-engine human/agent comparison: SyntheticFixture/1\n") != null);
-    try testing.expect(std.mem.indexOf(u8, text, "Same-machine Chrome comparison: styled-engine\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "\nSame-engine human/agent comparison\n") != null);
     try testing.expect(hasLine(text, try std.fmt.allocPrint(f.arena(), "  build aaaaaaaaaaaa, complete: all {d} planned", .{human.len})));
     try testing.expect(std.mem.indexOf(u8, text, "human_agent leaves out 1 pages") != null);
-    // Chrome's evidence is shared with the engine's own table.
-    for (board.of(.same_machine_chrome)) |r| if (std.mem.eql(u8, r.group, "dom")) try testing.expectEqual(.common, r.chrome_reference);
 
     // A comparison that failed leaves the others alone and shows none of its rows.
-    const failed = try f.board(&.{try f.sealed(&chrome, .{ .human_agent = try f.comparison(.human_agent, human, "the engine\x1b was lost") })}, null);
+    const failed = try f.board(&.{try f.sealed(&chrome, .{ .human_agent = try f.actors(human, "the engine\x1b was lost") })}, null);
     try testing.expectEqual(1, failed.rows.len);
     const why = try f.table(failed);
     try testing.expect(std.mem.indexOf(u8, why, "Same-engine human/agent comparison: not measured") != null);
     try testing.expect(std.mem.indexOf(u8, why, try std.fmt.allocPrint(f.arena(), "human_agent FAILED, its {d} rows are not on this board: the engine? was lost\n", .{human.len})) != null);
 
-    // Both are held to their own rows like the comparison with Chrome.
-    var moved = styled;
-    moved[0].chrome_evidence_sha256 = hash_c;
-    moved[0].zig_evidence_sha256 = hash_c;
+    // It is held to its own rows like the comparison with Chrome.
     var still = human[0..2].*;
     still[1].zig_control_sha256 = hash_a;
+    var other_sides = try f.actors(human, null);
+    other_sides.object.getPtr("sides").?.array.items[0] = .{ .string = "chrome" };
     for ([_]struct { Fixture.Options, []const u8 }{
-        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &moved, null) }, "Chrome returned other evidence for block-flow/dom" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &still, null) }, "\"equal\" but does not show that input changed it" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &.{ human[1], human[1] }, null) }, "duplicate row" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &.{}, null) }, "human_agent has no rows" },
-        .{ .{ .human_agent = try f.comparison(.chrome_styled, &styled, null) }, "human_agent has other sides" },
-        .{ .{ .zig_product = "styled-engine", .chrome_styled = try f.comparison(.chrome_styled, &styled, null) }, "names its program like the engine" },
+        .{ .{ .human_agent = try f.actors(&still, null) }, "\"equal\" but does not show that input changed it" },
+        .{ .{ .human_agent = try f.actors(&.{ human[1], human[1] }, null) }, "duplicate row" },
+        .{ .{ .human_agent = try f.actors(&.{}, null) }, "human_agent has no rows" },
+        .{ .{ .human_agent = other_sides }, "human_agent has other sides than human and agent" },
     }) |case| {
         errdefer std.debug.print("case: {s}\n", .{case[1]});
         try f.expectRefused(&.{try f.sealed(&chrome, case[0])}, null, case[1]);
@@ -445,7 +424,7 @@ test "the other comparisons of a paired report are read into tables of their own
     // Both actors share one visit without input, also with the engine's own table.
     const focus = [_]paired.Row{inputRow("input-tab", "focus", .equal)};
     const with_input = [_]paired.Row{ chrome[0], focus[0] };
-    _ = try f.board(&.{try f.sealed(&with_input, .{ .human_agent = try f.comparison(.human_agent, &focus, null) })}, null);
+    _ = try f.board(&.{try f.sealed(&with_input, .{ .human_agent = try f.actors(&focus, null) })}, null);
     var apart = focus;
     apart[0].zig_control_sha256 = hash_b;
     var alone = [_]paired.Row{inputRow("input-tab", "focus", .different)};
@@ -460,24 +439,19 @@ test "the other comparisons of a paired report are read into tables of their own
     idle_lost[0].zig_control_sha256 = null;
     var left_out = focus;
     left_out[0].page = "input-unpainted-button";
-    // Chrome visits the static pages once for both of its tables.
-    var one_sided = [_]paired.Row{ row("block-flow", "dom", .unsupported), row("block-flow", "style", .unsupported) };
-    for (&one_sided) |*r| r.zig_evidence_sha256 = null;
-    var forgotten = styled;
-    forgotten[0].status = .@"error";
-    forgotten[0].chrome_evidence_sha256 = null;
-    var controlled = styled;
-    controlled[1] = inputRow("block-flow", "style", .different);
-    controlled[1].zig_control_sha256 = null;
+    // What only one side showed is no comparison.
+    var one_sided = [_]paired.Row{inputRow("input-shift-tab", "focus", .@"error")};
+    one_sided[0].zig_evidence_sha256 = null;
+    var static = [_]paired.Row{ focus[0], inputRow("block-flow", "style", .different) };
+    static[1].zig_control_sha256 = static[1].chrome_control_sha256;
     for ([_]struct { Fixture.Options, []const u8 }{
-        .{ .{ .human_agent = try f.comparison(.human_agent, &apart, null) }, "input-tab/focus has other evidence without input for human than for agent" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &alone, null) }, "input-tab/focus has other evidence without input for human than for agent" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &elsewhere, null) }, "other evidence without input for input-tab/focus than the comparison with Chrome" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &idle_lost, null) }, "other evidence without input for input-tab/focus than the comparison with Chrome" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &left_out, null) }, "human_agent has rows for input-unpainted-button and also leaves it out" },
-        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &one_sided, null) }, "chrome_styled claims to be finished but no row has evidence from both sides" },
-        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &forgotten, null) }, "Chrome returned other evidence for block-flow/dom" },
-        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &controlled, null) }, "block-flow/style has evidence without input" },
+        .{ .{ .human_agent = try f.actors(&apart, null) }, "input-tab/focus has other evidence without input for human than for agent" },
+        .{ .{ .human_agent = try f.actors(&alone, null) }, "input-tab/focus has other evidence without input for human than for agent" },
+        .{ .{ .human_agent = try f.actors(&elsewhere, null) }, "other evidence without input for input-tab/focus than the comparison with Chrome" },
+        .{ .{ .human_agent = try f.actors(&idle_lost, null) }, "other evidence without input for input-tab/focus than the comparison with Chrome" },
+        .{ .{ .human_agent = try f.actors(&left_out, null) }, "human_agent has rows for input-unpainted-button and also leaves it out" },
+        .{ .{ .human_agent = try f.actors(&one_sided, null) }, "human_agent claims to be finished but no row has evidence from both sides" },
+        .{ .{ .human_agent = try f.actors(&static, null) }, "block-flow/style has evidence without input" },
     }) |case| {
         errdefer std.debug.print("case: {s}\n", .{case[1]});
         try f.expectRefused(&.{try f.sealed(&with_input, case[0])}, null, case[1]);
@@ -496,7 +470,7 @@ test "the other comparisons of a paired report are read into tables of their own
     }
     // Another report has to agree with it, too.
     human[1] = inputRow(human[1].page, human[1].slice, .different);
-    const again = try f.sealed(&chrome, .{ .human_agent = try f.comparison(.human_agent, human, null) });
+    const again = try f.sealed(&chrome, .{ .human_agent = try f.actors(human, null) });
     try f.expectRefused(&.{ report, again }, null, "(equal and different)");
 }
 
@@ -505,46 +479,29 @@ test "a comparison that failed is held to its rows all the same" {
     defer f.deinit();
     const slices = [_]paired.Row{ row("block-flow", "dom", .equal), inputRow("input-tab", "focus", .equal) };
     const focus = [_]paired.Row{slices[1]};
-    const styled = [_]paired.Row{ row("block-flow", "dom", .equal), row("block-flow", "style", .different) };
-    var unread = styled;
-    for (&unread) |*r| {
-        r.status = .@"error";
-        r.zig_evidence_sha256 = null;
-    }
-    const lost = try f.comparison(.human_agent, &focus, "lost");
-    var unnamed = try f.comparison(.chrome_styled, &unread, "could not be read");
-    try unnamed.object.put(f.arena(), "styled", .null);
-    // What the runner writes when the engine is lost or the program is not there.
-    const failed = try f.board(&.{try f.sealed(&slices, .{ .human_agent = lost, .chrome_styled = unnamed })}, null);
+    const lost = try f.actors(&focus, "lost");
+    // What the runner writes when the engine is lost.
+    const failed = try f.board(&.{try f.sealed(&slices, .{ .human_agent = lost })}, null);
     try testing.expectEqual(2, failed.rows.len);
+    try testing.expectEqual(1, failed.paired[0].comparisons.len);
     for (failed.paired[0].comparisons) |c| try testing.expect(c.failure != null and c.correctness_sha256 == null);
 
-    var hashed = try f.comparison(.human_agent, &focus, "lost");
+    var hashed = try f.actors(&focus, "lost");
     try hashed.object.put(f.arena(), "correctness_sha256", .{ .string = &paired.correctnessHash(&focus) });
-    var miscounted = try f.comparison(.human_agent, &focus, "lost");
+    var miscounted = try f.actors(&focus, "lost");
     try miscounted.object.getPtr("summary").?.object.put(f.arena(), "equal", .{ .integer = 7 });
-    var anonymous = try f.comparison(.chrome_styled, &styled, "lost");
-    try anonymous.object.put(f.arena(), "styled", .null);
-    var misnamed = try f.comparison(.chrome_styled, &styled, "lost");
-    try misnamed.object.getPtr("styled").?.object.put(f.arena(), "sha256", .{ .string = "none" });
     var unlike = focus;
     unlike[0].zig_evidence_sha256 = hash_b;
     var elsewhere = focus;
     elsewhere[0].chrome_control_sha256 = hash_b;
     elsewhere[0].zig_control_sha256 = hash_b;
-    var moved = unread;
-    moved[0].chrome_evidence_sha256 = hash_c;
     for ([_]struct { Fixture.Options, []const u8 }{
         .{ .{ .human_agent = hashed }, "human_agent says it failed but has a correctness_sha256" },
         .{ .{ .human_agent = miscounted }, "the summary of human_agent does not match its rows" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &.{}, "lost") }, "human_agent has no rows" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &.{ focus[0], focus[0] }, "lost") }, "duplicate row" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &unlike, "lost") }, "evidence hashes say otherwise" },
-        .{ .{ .human_agent = try f.comparison(.human_agent, &elsewhere, "lost") }, "than the comparison with Chrome" },
-        .{ .{ .chrome_styled = try f.comparison(.chrome_styled, &moved, "lost") }, "Chrome returned other evidence for block-flow/dom" },
-        .{ .{ .chrome_styled = anonymous }, "block-flow/dom has evidence from styled, but chrome_styled does not name its program" },
-        .{ .{ .chrome_styled = misnamed }, "the executable hash of chrome_styled is not a SHA-256" },
-        .{ .{ .zig_product = "styled-engine", .chrome_styled = try f.comparison(.chrome_styled, &styled, "lost") }, "names its program like the engine" },
+        .{ .{ .human_agent = try f.actors(&.{}, "lost") }, "human_agent has no rows" },
+        .{ .{ .human_agent = try f.actors(&.{ focus[0], focus[0] }, "lost") }, "duplicate row" },
+        .{ .{ .human_agent = try f.actors(&unlike, "lost") }, "evidence hashes say otherwise" },
+        .{ .{ .human_agent = try f.actors(&elsewhere, "lost") }, "than the comparison with Chrome" },
     }) |case| {
         errdefer std.debug.print("case: {s}\n", .{case[1]});
         try f.expectRefused(&.{try f.sealed(&slices, case[0])}, null, case[1]);
@@ -584,12 +541,12 @@ test "JSON is sorted, independent of argument order, and carries its own hash" {
     try testing.expectEqualStrings(commit, doc.object.get("source_commit").?.string);
 
     const rows = doc.object.get("rows").?.array.items;
-    try testing.expectEqual(19, rows.len);
+    try testing.expectEqual(17, rows.len);
     try testing.expectEqualStrings("Authored case (Zig only)", rows[0].object.get("compared").?.string);
     try testing.expectEqualStrings("Same-machine Chrome comparison", rows[3].object.get("compared").?.string);
     try testing.expectEqualStrings("a-page", rows[5].object.get("name").?.string);
     try testing.expectEqualStrings("z-page", rows[8].object.get("name").?.string);
-    const human = rows[17].object;
+    const human = rows[15].object;
     try testing.expectEqualStrings("Same-engine human/agent comparison", human.get("compared").?.string);
     try testing.expectEqualStrings(&@as([64]u8, @splat('1')), human.get("agent_evidence_sha256").?.string);
     try testing.expectEqualStrings(&@as([64]u8, @splat('e')), human.get("human_control_sha256").?.string);
@@ -615,32 +572,20 @@ test "the order of the files does not matter" {
     defer f.deinit();
     const dom = row("block-flow", "dom", .equal);
     const focus = inputRow("input-tab", "focus", .equal);
-    const styled = try f.comparison(.chrome_styled, &.{ dom, row("block-flow", "style", .different) }, null);
     var no_control = inputRow("input-tab", "focus", .different);
     no_control.chrome_control_sha256 = null;
     var mute = row("block-flow", "dom", .unsupported);
     mute.chrome_evidence_sha256 = null;
 
-    // The same program cannot be the engine of one report and beside it in another.
-    const beside = try f.sealed(&.{ dom, focus }, .{ .chrome_styled = styled });
-    const alone = try f.sealed(&.{dom}, .{ .zig_product = "styled-engine", .zig_sha256 = hash_b });
-    try testing.expect(!try expectSymmetric(&f, try f.build(&.{ beside, alone }, null), try f.build(&.{ alone, beside }, null)));
-    const failed = try f.sealed(&.{ dom, focus }, .{ .chrome_styled = try f.comparison(.chrome_styled, &.{dom}, "lost") });
-    for ([_][2][]const u8{ .{ failed, alone }, .{ alone, failed }, .{ beside, alone }, .{ alone, beside } }) |pair| {
-        try f.expectRefused(&pair, null, "styled-engine is the engine of one report and the chrome_styled side of another");
-    }
-    _ = try f.board(&.{ failed, try f.sealed(&.{dom}, .{ .zig_product = "engine-v9" }) }, null);
-
     const reports = [_][]const u8{
-        beside,
-        alone,
-        try f.sealed(&.{ dom, focus }, .{ .host = "second", .human_agent = try f.comparison(.human_agent, &.{focus}, null) }),
-        try f.sealed(&.{dom}, .{ .human_agent = try f.comparison(.human_agent, &.{focus}, "lost") }),
+        try f.sealed(&.{dom}, .{ .host = "first" }),
+        try f.sealed(&.{ dom, focus }, .{ .host = "second", .human_agent = try f.actors(&.{focus}, null) }),
+        try f.sealed(&.{dom}, .{ .human_agent = try f.actors(&.{focus}, "lost") }),
         try f.sealed(&.{ focus, dom }, .{}),
         try f.sealed(&.{ row("block-flow", "dom", .different), row("elsewhere", "dom", .equal) }, .{}),
         try f.sealed(&.{dom}, .{ .zig_sha256 = hash_c }),
-        try f.sealed(&.{ dom, no_control }, .{ .zig_product = "engine-v4" }),
-        try f.sealed(&.{ mute, focus }, .{ .zig_product = "engine-v9" }),
+        try f.sealed(&.{ dom, no_control }, .{}),
+        try f.sealed(&.{ mute, focus }, .{}),
         "{}",
     };
     var accepted: usize = 0;
@@ -649,22 +594,21 @@ test "the order of the files does not matter" {
         const card: ?[]const u8 = if (i % 2 == 0) wpt_file else null;
         accepted += @intFromBool(try expectSymmetric(&f, try f.build(&.{ x, y }, card), try f.build(&.{ y, x }, card)));
     };
-    try testing.expect(accepted > 5);
-    // Three engines, one of them without evidence from Chrome.
-    const three = [_][]const u8{ reports[2], reports[8], try f.sealed(&.{ dom, focus }, .{ .zig_product = "engine-v4" }) };
+    try testing.expectEqual(7, accepted);
+    const three = [_][]const u8{ reports[0], reports[1], reports[2] };
     for ([_][3]usize{ .{ 1, 0, 2 }, .{ 2, 1, 0 }, .{ 1, 2, 0 } }) |o| {
         try testing.expect(try expectSymmetric(&f, try f.build(&three, null), try f.build(&.{ three[o[0]], three[o[1]], three[o[2]] }, null)));
     }
 
     const lines = [_]test262.Line{ line("test/language/a.js", .default, .pass), line("test/language/b.js", .raw, .pass) };
     var changed = lines;
-    changed[1].v4 = .{ .outcome = .timeout, .reason = "why" };
+    changed[1].zig = .{ .outcome = .timeout, .reason = "why" };
     const sweeps = [_][]const u8{
         try f.sealed262(&lines, .{}),
         try f.sealed262(&lines, .{ .elapsed_ms = 2 }),
         try f.sealed262(&changed, .{}),
         try f.sealed262(lines[0..1], .{}),
-        try f.sealed262(&changed, .{ .engines_modified = true }),
+        try f.sealed262(&changed, .{ .engine_modified = true }),
     };
     accepted = 0;
     for (sweeps, 0..) |x, i| for (sweeps[0..i], 0..) |y, j| {
@@ -727,91 +671,38 @@ test "reports that disagree are refused and the slices are named" {
     try f.expectRefused(&.{ first, try f.sealed(&.{row("c", "dom", .equal)}, .{ .viewport = .{ 9, 9 } }) }, null, "another viewport");
 }
 
-test "two engines stand side by side and are never added" {
+test "only our engine is accepted, whatever else is right" {
     var f: Fixture = .{};
     defer f.deinit();
-    const v2 = try f.sealed(&.{ row("a", "dom", .equal), row("a", "box", .different) }, .{ .zig_product = "engine-v2" });
-    const v4 = try f.sealed(&.{ row("a", "dom", .different), row("a", "box", .equal), row("b", "box", .equal) }, .{ .zig_product = "engine-v4" });
-    const board = try f.board(&.{ v4, v2 }, null);
-    try testing.expectEqual(5, board.rows.len);
-    for (board.rows) |r| try testing.expectEqual(1, r.reports);
-
-    const doc = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), try board.json(f.arena()), .{});
-    const class = doc.object.get("classes").?.object.get("same_machine_chrome").?.object;
-    try testing.expect(!class.contains("counts"));
-    const engines = class.get("engines").?.object;
-    try testing.expectEqual(2, engines.count());
-    try testing.expectEqual(2, engines.get("engine-v2").?.object.get("counts").?.object.get("total").?.integer);
-    try testing.expectEqual(3, engines.get("engine-v4").?.object.get("counts").?.object.get("total").?.integer);
-    var text: std.Io.Writer.Allocating = .init(f.arena());
-    try board.writeText(&text.writer);
-    try testing.expectEqual(1, std.mem.count(u8, text.written(), "Same-machine Chrome comparison: engine-v2\n"));
-    try testing.expectEqual(1, std.mem.count(u8, text.written(), "Same-machine Chrome comparison: engine-v4\n"));
-
-    // The same engine must still agree with itself.
-    const other = try f.sealed(&.{row("a", "dom", .different)}, .{ .zig_product = "engine-v2" });
-    try f.expectRefused(&.{ v4, v2, other }, null, "on: a/dom (equal and different)");
-    // Other Chrome evidence means that the engines were given other pages.
-    var moved = row("a", "dom", .different);
-    moved.chrome_evidence_sha256 = &@as([64]u8, @splat('c'));
-    try f.expectRefused(&.{ v2, try f.sealed(&.{moved}, .{ .zig_product = "engine-v4" }) }, null, "Chrome returned other evidence for a/dom than in the report for engine-v2");
-
-    // So does another page before the input, or not knowing what it was.
-    const tab = inputRow("input-tab", "focus", .equal);
-    const before = try f.sealed(&.{tab}, .{ .zig_product = "engine-v2" });
-    for ((try f.board(&.{ before, try f.sealed(&.{tab}, .{ .zig_product = "engine-v4" }) }, null)).rows) |r| try testing.expectEqual(.common, r.chrome_reference);
-    var conflicting = tab;
-    conflicting.chrome_control_sha256 = hash_b;
-    var silent = conflicting;
-    silent.status = .@"error";
-    silent.chrome_evidence_sha256 = null;
-    var unknown = inputRow("input-tab", "focus", .different);
-    unknown.chrome_control_sha256 = null;
-    for ([_]struct { paired.Row, []const u8 }{
-        .{ conflicting, "Chrome returned other evidence without input for input-tab/focus than in the report for engine-v2" },
-        .{ silent, "Chrome returned other evidence without input for input-tab/focus than in the report for engine-v2" },
-        .{ unknown, "input-tab/focus has no evidence from Chrome without input here or in the report for engine-v2" },
-    }) |case| {
-        errdefer std.debug.print("case: {s}\n", .{case[1]});
-        const v4_input = try f.sealed(&.{ case[0], row("a", "dom", .equal) }, .{ .zig_product = "engine-v4" });
-        try f.expectRefused(&.{ before, v4_input }, null, case[1]);
+    const rows = [_]paired.Row{row("a", "dom", .equal)};
+    _ = try f.board(&.{try f.sealed(&rows, .{})}, null);
+    for ([_][]const u8{ "", "zig-browser-engine-v2", "zig-browser ", "HeadlessChrome/158.0.8127.107" }) |product| {
+        const reason = try std.fmt.allocPrint(f.arena(), "the engine is \"{s}\", not zig-browser", .{product});
+        try f.expectRefused(&.{try f.sealed(&rows, .{ .zig_product = product })}, null, reason);
     }
-    // Two gaps are no agreement either.
-    const gaps = [_][]const u8{ try f.sealed(&.{unknown}, .{ .zig_product = "engine-v2" }), try f.sealed(&.{unknown}, .{ .zig_product = "engine-v4" }) };
-    try f.expectRefused(&gaps, null, "input-tab/focus has no evidence from Chrome without input");
 }
 
-test "engines without common Chrome evidence are kept but marked" {
+test "runs with other evidence from Chrome are refused" {
     var f: Fixture = .{};
     defer f.deinit();
-    var silent = row("b", "box", .@"error");
-    silent.chrome_evidence_sha256 = null;
-    const v2 = try f.sealed(&.{ row("a", "dom", .equal), row("b", "box", .equal), row("c", "dom", .equal) }, .{ .zig_product = "engine-v2" });
-    const v4 = try f.sealed(&.{ row("a", "dom", .different), silent }, .{ .zig_product = "engine-v4" });
-    for ([_][2][]const u8{ .{ v2, v4 }, .{ v4, v2 } }) |order| {
-        const board = try f.board(&order, null);
-        try testing.expectEqual(5, board.rows.len);
-        for (board.rows) |r| try testing.expectEqual(@as(scoreboard.board.ChromeReference, switch (r.name[0]) {
-            'a' => .common,
-            'b' => .not_established,
-            else => .one_engine,
-        }), r.chrome_reference);
-        var text: std.Io.Writer.Allocating = .init(f.arena());
-        try board.writeText(&text.writer);
-        const note = "  shared with other engines: 1 with the same Chrome evidence, 1 without common Chrome evidence and not comparable between engines\n";
-        try testing.expectEqual(2, std.mem.count(u8, text.written(), note));
-        const json = try board.json(f.arena());
-        try testing.expectEqual(2, std.mem.count(u8, json, "\"chrome_reference\": \"not_established\""));
-        try testing.expectEqual(2, std.mem.count(u8, json, "\"no_common_chrome_evidence\": 1"));
+    const tab = inputRow("input-tab", "focus", .different);
+    const first = try f.sealed(&.{ row("a", "dom", .different), tab }, .{});
+    // Other Chrome evidence means that Chrome was given other pages.
+    var moved = row("a", "dom", .different);
+    moved.chrome_evidence_sha256 = hash_c;
+    // So does another page before the input, or not knowing what it was.
+    var before = tab;
+    before.chrome_control_sha256 = hash_b;
+    var unknown = tab;
+    unknown.chrome_control_sha256 = null;
+    for ([_]struct { paired.Row, []const u8 }{
+        .{ moved, "on: a/dom (both different, other evidence)" },
+        .{ before, "on: input-tab/focus (both different, other evidence)" },
+        .{ unknown, "on: input-tab/focus (both different, other evidence)" },
+    }) |case| {
+        errdefer std.debug.print("case: {s}\n", .{case[1]});
+        try f.expectRefused(&.{ first, try f.sealed(&.{case[0]}, .{}) }, null, case[1]);
     }
-    // A third engine without evidence takes the common reference away from all.
-    var mute = row("a", "dom", .unsupported);
-    mute.chrome_evidence_sha256 = null;
-    const third = try f.board(&.{ v2, v4, try f.sealed(&.{ mute, row("d", "dom", .equal) }, .{ .zig_product = "engine-v9" }) }, null);
-    for (third.rows) |r| if (r.name[0] == 'a') try testing.expectEqual(.not_established, r.chrome_reference);
-    // One engine alone is compared with nothing.
-    const alone = try (try f.board(&.{v4}, null)).json(f.arena());
-    try testing.expect(std.mem.indexOf(u8, alone, "chrome_reference") == null and std.mem.indexOf(u8, alone, "shared_with") == null);
 }
 
 test "unknown nested members are listed by path" {
@@ -869,10 +760,9 @@ test "a Test262 report is recounted per target" {
     try testing.expectEqualStrings(
         \\Upstream standard file: PART of Test262 slice "all" (test/language and test/built-ins, without annexB, intl402 and staging)
         \\  FILTERED to paths starting with test/language/fixture/: 4 of 47729 files, not a total of the slice
-        \\  report REPORT, Test262 169bb1606b2f, engines at 111111111111, NOT the source commit above
+        \\  report REPORT, Test262 169bb1606b2f, engine at 111111111111, NOT the source commit above
         \\  results                         pass        fail unsupported     timeout       crash       total   files with every variant passing
-        \\  v4                                 3           1           1           0           1           6   1 of 4 selected
-        \\  v2                                 2           3           1           0           0           6   1 of 4 selected
+        \\  zig                                2           3           1           0           0           6   1 of 4 selected
         \\  chrome                             5           0           0           1           0           6   3 of 4 selected
         \\
     , try f.edit(text.written()[start..std.mem.indexOf(u8, text.written(), "\nSame-engine").?], board.test262[0].file_sha256[0..12], "REPORT"));
@@ -882,7 +772,7 @@ test "a Test262 report is recounted per target" {
     try testing.expect(class.get("measured").?.bool and !class.contains("counts"));
     const report = class.get("reports").?.array.items[0].object;
     try testing.expectEqualStrings("all", report.get("slice").?.string);
-    try testing.expectEqual(1, report.get("targets").?.object.get("v4").?.object.get("results").?.object.get("crash").?.integer);
+    try testing.expectEqual(3, report.get("targets").?.object.get("zig").?.object.get("results").?.object.get("fail").?.integer);
     try testing.expect(!report.contains("total"));
     try testing.expect(!report.get("whole_slice").?.bool);
     try testing.expectEqual(47729, report.get("files_in_whole_slice").?.integer);
@@ -900,10 +790,10 @@ test "Test262 reports whose claims do not follow from their lines are refused" {
         .{ "\"filter\":\"test/language/fixture/\"", "\"filter\":\"\"", "the slice \"all\" is 47729 files and 92194 results, but this has 4 and 6" },
         .{ "\"filter\":\"test/language/fixture/\"", "\"filter\":\"test/built-ins/\"", "a.js does not belong to the slice" },
         .{ "\"filter\":\"test", "\"filter\":\"te st", "bad filter" },
-        .{ "\"engines_commit\":\"1", "\"engines_commit\":\"x", "engines_commit is not a Git object" },
+        .{ "\"engine_commit\":\"1", "\"engine_commit\":\"x", "engine_commit is not a Git object" },
         .{ "\"results\":6", "\"results\":7", "says 7 results, but there are 6" },
-        .{ "\"results_sha256\":\"8", "\"results_sha256\":\"9", "results_sha256 is" },
-        .{ "\"outcome\":\"crash\"", "\"outcome\":\"pass\"", "results_sha256 is" },
+        .{ "\"results_sha256\":\"7", "\"results_sha256\":\"9", "results_sha256 is" },
+        .{ "\"outcome\":\"timeout\"", "\"outcome\":\"pass\"", "results_sha256 is" },
     }) |case| {
         errdefer std.debug.print("case: {s}\n", .{case[1]});
         try Fixture.refusedFor(try f.build262(&.{try f.edit(test262_file, case[0], case[1])}), case[2]);
@@ -913,7 +803,7 @@ test "Test262 reports whose claims do not follow from their lines are refused" {
     const a_strict = line("test/language/a.js", .strict, .pass);
     const b = line("test/language/b.js", .module, .pass);
     var no_reason = line("test/language/c.js", .default, .fail);
-    no_reason.v4.reason = "";
+    no_reason.zig.reason = "";
     var excuse = line("test/language/c.js", .default, .pass);
     excuse.chrome.reason = "why";
     for ([_]struct { []const test262.Line, []const u8 }{
@@ -959,7 +849,7 @@ test "a whole BigInt slice is accepted under its own name only" {
     }
     const board = try Fixture.accepted(try f.build262(&.{try f.sealed262(lines, .{ .slice = .bigint, .filter = "" })}));
     try testing.expectEqual(size.files, board.test262[0].files);
-    try testing.expectEqual(single, board.test262[0].targets.get(.v4).files_passed);
+    try testing.expectEqual(single, board.test262[0].targets.get(.zig).files_passed);
     var text: std.Io.Writer.Allocating = .init(f.arena());
     try board.writeText(&text.writer);
     try testing.expect(std.mem.indexOf(u8, text.written(), "slice \"bigint\" (only files about BigInt, not the whole suite)\n") != null);
@@ -976,8 +866,8 @@ test "Test262 runs of one source must agree and other sources stand alone" {
     defer f.deinit();
     const lines = [_]test262.Line{ line("test/language/a.js", .default, .pass), line("test/language/a.js", .strict, .crash), line("test/language/b.js", .raw, .pass) };
     var changed = lines;
-    changed[1].v2.reason = "another why";
-    changed[2].v4 = .{ .outcome = .timeout, .reason = "why" };
+    changed[1].zig.reason = "another why";
+    changed[2].zig = .{ .outcome = .timeout, .reason = "why" };
     const first = try f.sealed262(&lines, .{});
     const second = try f.sealed262(&changed, .{});
     try Fixture.refusedFor(try f.build262(&.{ first, first }), "given twice");
@@ -1000,12 +890,12 @@ test "Test262 runs of one source must agree and other sources stand alone" {
         try testing.expectEqual(3, source.results);
     }
     const other: []const u8 = &@as([40]u8, @splat('9'));
-    board = try Fixture.accepted(try f.build262(&.{ first, try f.sealed262(&changed, .{ .v4_tree = other, .engines_commit = other }), try f.sealed262(&changed, .{ .engines_modified = true, .engines_commit = other }), try f.sealed262(&changed, .{ .engines_modified = true }) }));
+    board = try Fixture.accepted(try f.build262(&.{ first, try f.sealed262(&changed, .{ .zig_tree = other, .engine_commit = other }), try f.sealed262(&changed, .{ .engine_modified = true, .engine_commit = other }), try f.sealed262(&changed, .{ .engine_modified = true }) }));
     try testing.expectEqual(4, board.test262.len);
     var matching: usize = 0;
     for (board.test262) |source| {
         try testing.expectEqual(1, source.agreeing_runs);
-        matching += @intFromBool(source.engines_match_source_commit);
+        matching += @intFromBool(source.engine_matches_source_commit);
     }
     // One of the two that match is modified, and one of the two that do not.
     try testing.expectEqual(2, matching);
@@ -1054,7 +944,6 @@ test "paired reports whose claims do not follow from their rows are refused" {
     defer f.deinit();
     const Case = struct { []const u8, []const u8, []const u8 };
     for ([_]Case{
-        .{ "zig-browser-paired-v1", "zig-browser-paired-v2", "unknown format \"zig-browser-paired-v2\"" },
         .{ "\"format\"", "\"kind\"", "no \"format\"" },
         .{ "\"complete\": true,", "", "does not say whether the run was complete" },
         .{ "\"complete\": true", "\"complete\": false", "incomplete run: no reason given" },
@@ -1081,6 +970,27 @@ test "paired reports whose claims do not follow from their rows are refused" {
     }
     const claimed = std.mem.indexOf(u8, paired_file, "\"correctness_sha256\": \"").? + 23;
     try f.expectRefused(&.{try f.edit(paired_file, paired_file[claimed - 1 ..][0..66], "null")}, null, "no correctness_sha256");
+}
+
+test "a report in another format is refused before anything in it is read" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    for ([_][]const u8{ "zig-browser-paired-v1", "zig-browser-paired/1", "zig-browser-paired/3" }) |format| {
+        const reason = try std.fmt.allocPrint(f.arena(), "is in the format \"{s}\"; only zig-browser-paired/2 is read, so measure again", .{format});
+        try f.expectRefused(&.{try f.edit(paired_file, paired.format_name, format)}, null, reason);
+        const bare = try std.fmt.allocPrint(f.arena(), "{{\"format\":\"{s}\"}}", .{format});
+        try f.expectRefused(&.{bare}, null, reason);
+    }
+    // What the runner wrote while it also ran a second engine.
+    const old_header = "{\"test262_commit\":\"" ++ wpt.test262_pin ++ "\",\"slice\":\"all\",\"engines_commit\":\"" ++ commit_lower ++ "\"}\n";
+    const old_line = "{\"path\":\"test/language/a.js\",\"variant\":\"raw\",\"v4\":{\"outcome\":\"pass\",\"reason\":\"\"},\"v2\":{\"outcome\":\"pass\",\"reason\":\"\"},\"chrome\":{\"outcome\":\"pass\",\"reason\":\"\"}}\n";
+    try Fixture.refusedFor(try f.build262(&.{old_header ++ old_line}), "is in an older format, which has no name; only zig-browser-test262/2 is read, so measure again");
+    try Fixture.refusedFor(try f.build262(&.{try f.sealed262(&.{line("test/language/a.js", .raw, .pass)}, .{ .format = "zig-browser-test262/3" })}), "is in the format \"zig-browser-test262/3\"; only zig-browser-test262/2 is read");
+}
+
+test "the paired runner writes what this package reads" {
+    try testing.expectEqualStrings(runner.report.format_name, paired.format_name);
+    try testing.expectEqualStrings(runner.report.zig_product, paired.zig_product);
 }
 
 test "sealed paired reports with impossible rows are refused" {
@@ -1247,9 +1157,9 @@ test "hostile bytes are refused, not trusted or crashed on" {
             .board => |b| {
                 const human = b.of(.same_engine_human_agent).len;
                 // A comparison under a damaged name is listed as not read.
-                if (b.rows.len == 12) {
+                if (b.rows.len == 10) {
                     try testing.expectEqual(1, b.paired[0].unread_members.len);
-                } else try testing.expectEqual(14, b.rows.len);
+                } else try testing.expectEqual(12, b.rows.len);
                 try testing.expectEqual(4 + 1 + human / 2, scoreboard.board.count(b.rows).get(.equal));
             },
         }

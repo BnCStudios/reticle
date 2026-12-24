@@ -1,7 +1,0 @@
-# JavaScript locale dispatch and fitted dotted borders
-
-Native Object.prototype.toLocaleString resolves the live toString method with the original receiver and no forwarded arguments; the generic array path also uses the live join property or the genuine Object string fallback. Unmodeled Number, BigInt, and Array locale intrinsics are not replaced with the generic implementation. Seven unchanged Test262 originals now pass both required modes against pinned Chromium. The 9,250 previously credited files were separately replayed through identical before/after diagnostic adapters (18,341 modes, zero changes). New verified ledger: 9,257/53,832.
-
-The identical ReleaseSafe diagnostic test launcher at 64 MiB passes 192/192 old and 195/195 new VM units. The separate normal 8 MiB all-VM test runner aborts on the same pre-existing lexical-recursion unit on both sources; product launch settings were not changed. Standalone native CLI and the focused method tests pass independently.
-
-Fitted native CSS borders extend the proved integral square-corner, opaque uniform 1px path to 2px or 3px, preserving shared paint limits, real side endpoint phase and corner ownership. Native SVG output produced 106 mask matches against pinned Chromium with seven out-of-scope atomic refusals; 14 prior 1px full RGB and SVG hashes stayed identical, while eight unchanged WPT inputs remained unsupported. These authored dotted masks and the broader standalone algorithm are not new WPT credits.

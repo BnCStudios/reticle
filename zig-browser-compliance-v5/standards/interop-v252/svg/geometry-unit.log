@@ -1,4 +1,0 @@
-1/3 svg_viewport_geometry.test.exact block SVG viewport keeps archive subpixels and refuses unrelated paths...OK
-2/3 svg_viewport_geometry.test.inline root clip snaps host origin and edges without changing view size...OK
-3/3 svg_viewport_geometry.test.only used parent phase snaps a unit positioned SVG host...OK
-All 3 tests passed.

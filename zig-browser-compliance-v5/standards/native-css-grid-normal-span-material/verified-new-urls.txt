@@ -1,2 +1,0 @@
-/css/css-gaps/flex/flex-gap-decorations-024.html
-/css/css-gaps/grid/grid-gap-decorations-040.html

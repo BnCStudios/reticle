@@ -1,5 +1,0 @@
-/css/cssom/CSSKeyframeRule.html
-/css/cssom/cssom-setProperty-shorthand.html
-/css/cssom/cssstyledeclaration-setter-declarations.html
-/css/cssom/cssstyledeclaration-setter-logical.html
-/css/cssom/style-set-cssText.html

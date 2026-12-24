@@ -1,10 +1,9 @@
-//! Tests of the engine adapters and of the process boundary, on small
+//! Tests of the engine adapter and of the process boundary, on small
 //! authored scripts.
 
 const std = @import("std");
 const test262 = @import("test262");
-const v2 = @import("engine_v2");
-const v4 = @import("engine_v4");
+const engine = @import("engine");
 const paths = @import("paths");
 const files = @import("files.zig");
 const pool = @import("pool.zig");
@@ -24,87 +23,77 @@ const harness = [_]wire.Source{
 };
 
 fn request(text: []const u8) wire.Request {
-    return .{ .harness = &harness, .test_file = .{ .name = "t.js", .text = text }, .strict = false, .is_async = false };
+    return .{ .harness = &harness, .test_file = .{ .name = "t.js", .text = text }, .strict = false };
 }
 
-fn expectThrown(response: wire.Response, stage: wire.Stage, name: ?[]const u8) !wire.Thrown {
+fn expectThrown(response: wire.Response, stage: wire.Stage, name: []const u8) !wire.Thrown {
     const t = switch (response.result) {
         .thrown => |t| t,
         else => return error.NothingThrown,
     };
     try expectEqual(stage, t.stage);
-    if (name) |n| try expectEqualStrings(n, t.type orelse return error.TypeHidden) else try expectEqual(null, t.type);
+    try expectEqualStrings(name, t.type);
     return t;
 }
 
-test "both engines: harness functions reach the test" {
+test "harness functions reach the test" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    inline for (.{ v2, v4 }) |engine| {
-        const ok = try engine.run(arena.allocator(), request("assert(1 + 1 === 2, 'sum');"));
-        try expect(ok.result == .completed);
-        const parse = try engine.run(arena.allocator(), request("assert(true, ''); var 1;"));
-        _ = try expectThrown(parse, .parse, "SyntaxError");
-    }
+    const ok = try engine.run(arena.allocator(), request("assert(1 + 1 === 2, 'sum');"));
+    try expect(ok.result == .completed);
+    const parse = try engine.run(arena.allocator(), request("assert(true, ''); var 1;"));
+    _ = try expectThrown(parse, .parse, "SyntaxError");
 }
 
-test "both engines: a harness file that does not load is named" {
+test "a harness file that does not load is named" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var r = request("1;");
     r.harness = &.{ harness[0], .{ .name = "broken.js", .text = "var 1;" } };
-    inline for (.{ v2, v4 }) |engine| {
-        const t = try expectThrown(try engine.run(arena.allocator(), r), .harness, "SyntaxError");
-        try expectEqualStrings("broken.js", t.file);
-    }
+    const t = try expectThrown(try engine.run(arena.allocator(), r), .harness, "SyntaxError");
+    try expectEqualStrings("broken.js", t.file);
 }
 
-test "both engines: async files report through print" {
+test "async files report through print" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var r = request("print('Test262:AsyncTestComplete');");
-    r.is_async = true;
-    inline for (.{ v2, v4 }) |engine| {
-        const response = try engine.run(arena.allocator(), r);
-        try expect(response.result == .completed);
-        try expectEqual(1, response.prints.len);
-        try expectEqualStrings("Test262:AsyncTestComplete", response.prints[0]);
-    }
+    const r = request("print('Test262:AsyncTestComplete');");
+    const response = try engine.run(arena.allocator(), r);
+    try expect(response.result == .completed);
+    try expectEqual(1, response.prints.len);
+    try expectEqualStrings("Test262:AsyncTestComplete", response.prints[0]);
 }
 
-test "both engines: a completion message is kept after many other prints" {
+test "a completion message is kept after many other prints" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    var r = request("for (var i = 0; i < 40; i++) print('note'); print('Test262:AsyncTestComplete');");
-    r.is_async = true;
-    inline for (.{ v2, v4 }) |engine| {
-        const response = try engine.run(arena.allocator(), r);
-        try expectEqual(wire.max_prints + 1, response.prints.len);
-        try expectEqualStrings("Test262:AsyncTestComplete", response.prints[wire.max_prints]);
-    }
+    const r = request("for (var i = 0; i < 40; i++) print('note'); print('Test262:AsyncTestComplete');");
+    const response = try engine.run(arena.allocator(), r);
+    try expectEqual(wire.max_prints + 1, response.prints.len);
+    try expectEqualStrings("Test262:AsyncTestComplete", response.prints[wire.max_prints]);
 }
 
-test "v2: type and message of an uncaught exception" {
+test "type and message of an uncaught exception" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const t = try expectThrown(try v2.run(arena.allocator(), request("null.x;")), .runtime, "TypeError");
+    const t = try expectThrown(try engine.run(arena.allocator(), request("null.x;")), .runtime, "TypeError");
     try expect(t.message.len > 0);
-    const text = try expectThrown(try v2.run(arena.allocator(), request("throw 'plain';")), .runtime, "string");
+    const text = try expectThrown(try engine.run(arena.allocator(), request("throw 'plain';")), .runtime, "string");
     try expectEqualStrings("plain", text.message);
 }
 
-test "v2: microtasks run before the result is read" {
+test "microtasks run before the result is read" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const response = try v2.run(arena.allocator(), request("Promise.resolve(7).then(function (v) { print('got ' + v); });"));
+    const response = try engine.run(arena.allocator(), request("Promise.resolve(7).then(function (v) { print('got ' + v); });"));
     try expectEqual(1, response.prints.len);
     try expectEqualStrings("got 7", response.prints[0]);
 }
 
-test "v2: $262.evalScript runs global code and throws SyntaxError" {
+test "$262.evalScript runs global code and throws SyntaxError" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const response = try v2.run(arena.allocator(), request(
+    const response = try engine.run(arena.allocator(), request(
         \\$262.evalScript("var made = 5;");
         \\assert(made === 5, "global");
         \\var caught = false;
@@ -114,29 +103,23 @@ test "v2: $262.evalScript runs global code and throws SyntaxError" {
     try expect(response.result == .completed);
 }
 
-test "v4: an uncaught exception has a message but no type" {
-    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
-    defer arena.deinit();
-    const t = try expectThrown(try v4.run(arena.allocator(), request("assert(false, 'why');")), .runtime, null);
-    try expect(std.mem.indexOf(u8, t.message, "why") != null);
-}
-
-test "v4: strict mode comes from the variant or from the file's own directive" {
+test "only the strict variant is strict" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var r = request("010;");
-    try expect((try v4.run(arena.allocator(), r)).result == .completed);
+    try expect((try engine.run(arena.allocator(), r)).result == .completed);
     r.strict = true;
-    _ = try expectThrown(try v4.run(arena.allocator(), r), .parse, "SyntaxError");
-    _ = try expectThrown(try v4.run(arena.allocator(), request("// note\n'use strict'; 010;")), .parse, "SyntaxError");
+    _ = try expectThrown(try engine.run(arena.allocator(), r), .parse, "SyntaxError");
 }
 
-test "v4: an engine limit is not a JavaScript exception" {
+test "an engine limit is not a JavaScript exception" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const response = try v4.run(arena.allocator(), request("//" ++ @as([8192]u8, @splat('x'))));
+    const deep = @as([1000]u8, @splat('(')) ++ "1" ++ @as([1000]u8, @splat(')')) ++ ";";
+    const response = try engine.run(arena.allocator(), request(deep));
     try expect(response.result == .refused);
-    try expectEqualStrings("SourceLimit", response.result.refused.reason);
+    try expectEqual(.parse, response.result.refused.stage);
+    try expectEqualStrings("MaxDepthExceeded", response.result.refused.reason);
 }
 
 fn observe(arena: std.mem.Allocator, exe: []const u8, deadline_ms: u32, text: []const u8) !test262.judge.Observation {
@@ -150,27 +133,23 @@ fn observe(arena: std.mem.Allocator, exe: []const u8, deadline_ms: u32, text: []
     }, request(text));
 }
 
-test "engine processes answer across the pipe" {
+test "the engine process answers across the pipe" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    for ([_][]const u8{ paths.v2, paths.v4 }) |exe| {
-        const good = try observe(arena.allocator(), exe, 60_000, "assert(true, '');");
-        try expect(good.response.result == .completed);
-        const bad = try observe(arena.allocator(), exe, 60_000, "var 1;");
-        _ = try expectThrown(bad.response, .parse, "SyntaxError");
-    }
+    const good = try observe(arena.allocator(), paths.zig, 60_000, "assert(true, '');");
+    try expect(good.response.result == .completed);
+    const bad = try observe(arena.allocator(), paths.zig, 60_000, "var 1;");
+    _ = try expectThrown(bad.response, .parse, "SyntaxError");
 }
 
-test "engine processes show which syntax they lack" {
+test "the engine process shows which syntax it lacks" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    for ([_][]const u8{ paths.v2, paths.v4 }) |exe| {
-        const functions = &test262.syntax.families[test262.syntax.index("functions")];
-        for (functions.probes) |text| {
-            try expect(test262.syntax.parsed(try observe(arena.allocator(), exe, 60_000, text)));
-        }
-        try expect(!test262.syntax.parsed(try observe(arena.allocator(), exe, 60_000, "function f( {}")));
+    const functions = &test262.syntax.families[test262.syntax.index("functions")];
+    for (functions.probes) |text| {
+        try expect(test262.syntax.parsed(try observe(arena.allocator(), paths.zig, 60_000, text)));
     }
+    try expect(!test262.syntax.parsed(try observe(arena.allocator(), paths.zig, 60_000, "function f( {}")));
 }
 
 test "a crash, a hang and a flood each cost one observation" {

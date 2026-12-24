@@ -149,84 +149,15 @@ test "only missing host facilities make a file unsupported" {
     const path = "test/language/x.js";
     const plain = withFlags(&.{});
     const eval_source = "/*---\ninfo: $262.agent\n---*/\n// $262.agent\n$262.evalScript('1');";
-    try expectEqual(null, try plan.unsupported(a, .v2, path, &plain, &.{eval_source}));
-    try expectEqualStrings("the host cannot provide $262.evalScript", (try plan.unsupported(a, .v4, path, &plain, &.{eval_source})).?);
+    try expectEqual(null, try plan.unsupported(a, .zig, path, &plain, &.{eval_source}));
+    try expectEqualStrings("the host cannot provide $262.createRealm", (try plan.unsupported(a, .zig, path, &plain, &.{ "x", "f($262.createRealm())" })).?);
     try expectEqual(null, try plan.unsupported(a, .chrome, path, &plain, &.{ "x", "f($262.createRealm())" }));
     try expectEqualStrings("the host cannot provide $262.agent", (try plan.unsupported(a, .chrome, path, &plain, &.{ "x", "$262.agent.start('')" })).?);
     const module = withFlags(&.{.module});
-    try expect(try plan.unsupported(a, .v2, path, &module, &.{}) != null);
+    try expect(try plan.unsupported(a, .zig, path, &module, &.{}) != null);
     try expect(try plan.unsupported(a, .chrome, path, &module, &.{}) == null);
     const blocks = withFlags(&.{.CanBlockIsTrue});
     try expect(try plan.unsupported(a, .chrome, path, &blocks, &.{}) != null);
-}
-
-test "a file's own directive prologue is recognized" {
-    const cases = [_]struct { []const u8, bool }{
-        // The statement ends: semicolon, end of file, `}` or a line break.
-        .{ "'use strict';", true },
-        .{ "\"use strict\"", true },
-        .{ "/* a */ // b\n'use strict';", true },
-        .{ "#!shebang\n'use strict';", true },
-        .{ "\u{feff}'use strict'\u{a0};", true },
-        .{ "'use strict' /* c */ ; x", true },
-        .{ "'use strict' }", true },
-        .{ "'use strict'\nvar x;", true },
-        .{ "'use strict'\r\nvar x;", true },
-        .{ "'use strict'\u{2028}var x;", true },
-        .{ "'use strict' // c\nvar x;", true },
-        .{ "'use strict' /* \n */ var x;", true },
-        .{ "'use strict'\n++x", true },
-        .{ "'use strict'\n--x", true },
-        .{ "'use strict'\n!x", true },
-        .{ "'use strict'\ninner()", true },
-        .{ "'use strict'\nin$()", true },
-        .{ "'use strict'\n--> html comment\nx", true },
-        .{ "'use strict'\n<!-- html comment\nx", true },
-        // Later in the prologue.
-        .{ "\"other\"; 'use strict'\nx", true },
-        .{ "'a'\n'use strict'", true },
-        .{ "'it\\'s'; 'use strict';", true },
-        .{ "'a\\\r\nb'; 'use strict';", true },
-        // One string literal is not the whole statement.
-        .{ "'use strict' + x", false },
-        .{ "'use strict'.length", false },
-        .{ "'use strict', x;", false },
-        .{ "'use strict' in x;", false },
-        .{ "('use strict');", false },
-        .{ "'use strict'\n+ x", false },
-        .{ "'use strict'\n.length", false },
-        .{ "'use strict'\n[0]", false },
-        .{ "'use strict'\n(0)", false },
-        .{ "'use strict'\n`t`", false },
-        .{ "'use strict'\n/ 2", false },
-        .{ "'use strict'\n!= x", false },
-        .{ "'use strict'\n= x", false },
-        .{ "'use strict'\n? 1 : 2", false },
-        .{ "'use strict'\nin x", false },
-        .{ "'use strict'\ninstanceof x", false },
-        .{ "'use strict' // c\n// d\n.length", false },
-        .{ "'use strict' var x;", false },
-        .{ "'a' + 'b'; 'use strict';", false },
-        .{ "'a'\n+ 'b'; 'use strict';", false },
-        // Escaped or otherwise different text.
-        .{ "'use\\u0020strict';", false },
-        .{ "'use str\\\nict';", false },
-        .{ "'\\x75se strict';", false },
-        .{ "'use  strict';", false },
-        .{ "'Use strict';", false },
-        // Not in the prologue, or not a string at all.
-        .{ "x; 'use strict';", false },
-        .{ "; 'use strict';", false },
-        .{ "// 'use strict'", false },
-        .{ "'use strict", false },
-        .{ "'use strict\n'", false },
-        .{ "`use strict`;", false },
-        .{ "", false },
-    };
-    for (cases) |case| expectEqual(case[1], plan.hasStrictDirective(case[0])) catch |err| {
-        std.debug.print("source: {s}\n", .{case[0]});
-        return err;
-    };
 }
 
 fn judged(arena: std.mem.Allocator, m: meta.Meta, response: wire.Response) !judge.Outcome {
@@ -235,7 +166,7 @@ fn judged(arena: std.mem.Allocator, m: meta.Meta, response: wire.Response) !judg
     return v.outcome;
 }
 
-fn threw(stage: wire.Stage, name: ?[]const u8) wire.Response {
+fn threw(stage: wire.Stage, name: []const u8) wire.Response {
     return .{ .result = .{ .thrown = .{ .stage = stage, .type = name } } };
 }
 
@@ -246,7 +177,6 @@ test "judging: ordinary files" {
     const m = withFlags(&.{});
     try expectEqual(.pass, try judged(a, m, .{ .result = .completed }));
     try expectEqual(.fail, try judged(a, m, threw(.runtime, "Test262Error")));
-    try expectEqual(.fail, try judged(a, m, threw(.runtime, null)));
     // An engine that cannot parse a valid file fails it.
     try expectEqual(.fail, try judged(a, m, threw(.parse, "SyntaxError")));
     try expectEqual(.fail, try judged(a, m, .{ .result = .{ .refused = .{ .stage = .parse, .reason = "UnsupportedSyntax" } } }));
@@ -271,7 +201,6 @@ test "judging: negative files need the right phase and the right type" {
     m.negative = .{ .phase = .runtime, .type = "Test262Error" };
     try expectEqual(.pass, try judged(a, m, threw(.runtime, "Test262Error")));
     try expectEqual(.fail, try judged(a, m, threw(.runtime, "TypeError")));
-    try expectEqual(.unsupported, try judged(a, m, threw(.runtime, null)));
 }
 
 test "judging: a SyntaxError proves nothing about syntax that the target lacks" {
@@ -547,10 +476,9 @@ test "every file of the pinned tree must be present and unchanged" {
     try expectError(error.MalformedTree, test262.checkout.parseTree(a, "100644 blob ce01"));
 }
 
-fn record(path: []const u8, variant: plan.Variant, v4: judge.Outcome, v2: judge.Outcome, chrome: judge.Outcome) report.Record {
+fn record(path: []const u8, variant: plan.Variant, zig: judge.Outcome, chrome: judge.Outcome) report.Record {
     return .{ .path = path, .variant = variant, .verdicts = .init(.{
-        .v4 = .{ .outcome = v4, .reason = "r" },
-        .v2 = .{ .outcome = v2 },
+        .zig = .{ .outcome = zig, .reason = "r" },
         .chrome = .{ .outcome = chrome },
     }) };
 }
@@ -560,11 +488,12 @@ test "report: order, line format, counts and hash" {
     defer arena.state.deinit();
     const a = arena.alloc();
     var records = [_]report.Record{
-        record("b.js", .default, .fail, .pass, .pass),
-        record("a.js", .strict, .fail, .pass, .pass),
-        record("a.js", .default, .pass, .fail, .pass),
-        record("c.js", .raw, .crash, .pass, .fail),
-        record("d.js", .raw, .timeout, .unsupported, .unsupported),
+        record("b.js", .default, .pass, .pass),
+        record("a.js", .strict, .pass, .pass),
+        record("a.js", .default, .fail, .pass),
+        record("c.js", .raw, .pass, .fail),
+        record("d.js", .raw, .unsupported, .unsupported),
+        record("e.js", .raw, .pass, .crash),
     };
     std.mem.sort(report.Record, &records, {}, report.Record.lessThan);
     try expectEqualStrings("a.js", records[0].path);
@@ -574,16 +503,16 @@ test "report: order, line format, counts and hash" {
     var line: std.Io.Writer.Allocating = .init(a);
     try records[1].write(&line.writer);
     try expectEqualStrings(
-        \\{"path":"a.js","variant":"strict","v4":{"outcome":"fail","reason":"r"},"v2":{"outcome":"pass","reason":""},"chrome":{"outcome":"pass","reason":""}}
+        \\{"path":"a.js","variant":"strict","zig":{"outcome":"pass","reason":"r"},"chrome":{"outcome":"pass","reason":""}}
         \\
     , line.written());
 
-    const v2 = report.totals(&records, .v2);
-    try expectEqual(3, v2.get(.pass));
-    try expectEqual(1, v2.get(.unsupported));
+    const zig = report.totals(&records, .zig);
+    try expectEqual(4, zig.get(.pass));
+    try expectEqual(1, zig.get(.unsupported));
     // a.js passes in its last variant only, so the file does not count as passed.
-    try expectEqual(report.Files{ .total = 4, .passed = 2 }, report.files(&records, .v2));
-    try expectEqual(report.Versus{ .both_pass = 2, .only_chrome = 1, .only_engine = 1, .neither = 1 }, report.Versus.of(&records, .v2));
+    try expectEqual(report.Files{ .total = 5, .passed = 3 }, report.files(&records, .zig));
+    try expectEqual(report.Versus{ .both_pass = 2, .only_chrome = 1, .only_zig = 2, .neither = 1 }, report.Versus.of(&records));
 
     const before = try report.resultsHash(a, &records);
     try expectEqualStrings(&before, &try report.resultsHash(a, &records));

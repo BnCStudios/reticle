@@ -1,5 +1,5 @@
 {
-  "format": "zig-browser-paired-v1",
+  "format": "zig-browser-paired/2",
   "synthetic": true,
   "complete": true,
   "failure": null,
@@ -17,7 +17,7 @@
     ]
   },
   "zig": {
-    "product": "SyntheticFixture/1",
+    "product": "zig-browser",
     "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
     "flags": [],
     "optimize": "ReleaseSafe"
@@ -298,51 +298,6 @@
         "agent_evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "human_control_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
         "agent_control_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-      }
-    ]
-  },
-  "chrome_styled": {
-    "compares": "made up",
-    "sides": [
-      "chrome",
-      "styled"
-    ],
-    "styled": {
-      "product": "SyntheticStyled/1",
-      "sha256": "5555555555555555555555555555555555555555555555555555555555555555",
-      "flags": []
-    },
-    "failure": null,
-    "correctness_sha256": "6781de35bb8225798c61446d42c98c2bb26765cb9dedf87d4801d25009d5248f",
-    "summary": {
-      "equal": 0,
-      "different": 1,
-      "input_independent": 0,
-      "unsupported": 1,
-      "error": 0,
-      "paired": 1
-    },
-    "left_out": [],
-    "rows": [
-      {
-        "page": "block-flow",
-        "slice": "dom",
-        "status": "different",
-        "detail": "node 1",
-        "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "styled_evidence_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
-        "chrome_control_sha256": null,
-        "styled_control_sha256": null
-      },
-      {
-        "page": "block-flow",
-        "slice": "style",
-        "status": "unsupported",
-        "detail": "styled unsupported: none",
-        "chrome_evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-        "styled_evidence_sha256": null,
-        "chrome_control_sha256": null,
-        "styled_control_sha256": null
       }
     ]
   }

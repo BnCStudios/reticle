@@ -1,6 +1,0 @@
-1/5 static_xhtml.test.XHTML XML declaration, comments, standard doctype, balanced tree and CDATA...OK
-2/5 static_xhtml.test.XML tree does not infer HTML closes, namespaces, or missing elements...OK
-3/5 static_xhtml.test.XHTML excludes unsupported markup and entity mechanisms, and rejects invalid scalars...OK
-4/5 static_xhtml.test.bounded XHTML tree preserves whitespace nodes but not empty CDATA or comments...OK
-5/5 static_xhtml.test.stock XHTML external subset identifies a built-in nonbreaking-space scalar only...OK
-All 5 tests passed.

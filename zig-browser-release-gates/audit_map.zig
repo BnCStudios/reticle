@@ -16,7 +16,6 @@ pub fn main(init: std.process.Init) !void {
             for (entry.also) |step| try out.print(" {s}", .{step});
             try out.print("\ttest-{s}\n", .{entry.lane.?});
         }
-        for (registry.separate) |entry| try out.print("separate prerequisites\t{s}\t{s}\t-\n", .{ entry.package, entry.target });
         for (registry.excluded) |entry| try out.print("excluded\t{s}\t{s}\t-\n", .{ entry.package, entry.reason });
     } else return error.InvalidAuditMapOption;
     try out.flush();

@@ -6,6 +6,9 @@ const plan = @import("plan.zig");
 
 const Verdict = judge.Verdict;
 
+/// First member of the header. A change to what the lines mean needs a new one.
+pub const format_name = "zig-browser-test262/2";
+
 pub const Verdicts = std.enums.EnumArray(plan.Target, Verdict);
 
 pub const Record = struct {
@@ -25,8 +28,7 @@ pub const Record = struct {
         try std.json.Stringify.value(.{
             .path = self.path,
             .variant = self.variant,
-            .v4 = self.verdicts.get(.v4),
-            .v2 = self.verdicts.get(.v2),
+            .zig = self.verdicts.get(.zig),
             .chrome = self.verdicts.get(.chrome),
         }, .{}, w);
         try w.writeByte('\n');
@@ -53,19 +55,19 @@ pub fn totals(records: []const Record, target: plan.Target) Totals {
     return out;
 }
 
-/// How one engine relates to Chrome over the same variants.
+/// How our engine relates to Chrome over the same variants.
 pub const Versus = struct {
     both_pass: usize = 0,
     only_chrome: usize = 0,
-    only_engine: usize = 0,
+    only_zig: usize = 0,
     neither: usize = 0,
 
-    pub fn of(records: []const Record, engine: plan.Target) Versus {
+    pub fn of(records: []const Record) Versus {
         var out: Versus = .{};
         for (records) |r| {
-            const e = r.verdicts.get(engine).outcome == .pass;
+            const z = r.verdicts.get(.zig).outcome == .pass;
             const c = r.verdicts.get(.chrome).outcome == .pass;
-            const slot = if (e and c) &out.both_pass else if (c) &out.only_chrome else if (e) &out.only_engine else &out.neither;
+            const slot = if (z and c) &out.both_pass else if (c) &out.only_chrome else if (z) &out.only_zig else &out.neither;
             slot.* += 1;
         }
         return out;
@@ -103,10 +105,8 @@ pub fn writeSummary(w: *std.Io.Writer, records: []const Record) !void {
             target, t.get(.pass), t.get(.fail), t.get(.unsupported), t.get(.timeout), t.get(.crash), f.passed, f.total,
         });
     }
-    for ([_]plan.Target{ .v4, .v2 }) |engine| {
-        const v: Versus = .of(records, engine);
-        try w.print("{t} against chrome: both pass {d}, only chrome passes {d}, only {t} passes {d}, neither passes {d}\n", .{
-            engine, v.both_pass, v.only_chrome, engine, v.only_engine, v.neither,
-        });
-    }
+    const v: Versus = .of(records);
+    try w.print("zig against chrome: both pass {d}, only chrome passes {d}, only zig passes {d}, neither passes {d}\n", .{
+        v.both_pass, v.only_chrome, v.only_zig, v.neither,
+    });
 }

@@ -1,5 +1,0 @@
-test/language/expressions/arrow-function/dstr/ary-init-iter-get-err-array-prototype.js
-test/language/expressions/function/dstr/ary-init-iter-get-err-array-prototype.js
-test/language/statements/const/dstr/ary-init-iter-get-err-array-prototype.js
-test/language/statements/let/dstr/ary-init-iter-get-err-array-prototype.js
-test/language/statements/variable/dstr/ary-init-iter-get-err-array-prototype.js

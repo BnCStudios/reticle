@@ -1,2 +1,0 @@
-/css/CSS2/borders/groove-default.html
-/css/CSS2/borders/ridge-default.html

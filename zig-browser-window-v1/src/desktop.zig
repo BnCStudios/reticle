@@ -1,5 +1,5 @@
 //! Win32 calls for the window program, its input process and its proof, on top
-//! of the declarations and screen capture in the older engine line's pilot.
+//! of the declarations and screen capture in `win32.zig`.
 const std = @import("std");
 pub const win32 = @import("win32");
 

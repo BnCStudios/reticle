@@ -1,4 +1,4 @@
-//! Answers pipe messages with the v2 engine. The engine handles everything it
+//! Answers pipe messages with our engine. The engine handles everything it
 //! already implements; only page loading, documents, viewport and version are added here.
 
 const std = @import("std");
@@ -8,8 +8,6 @@ const paired = @import("paired");
 
 const Value = std.json.Value;
 const field = paired.session.field;
-
-pub const product = "zig-browser-engine-v2";
 
 /// How this engine binary was built.
 pub const optimize_mode = switch (builtin.mode) {
@@ -65,7 +63,7 @@ pub const Server = struct {
         const params = field(request, "params") orelse .null;
 
         if (std.mem.eql(u8, method, "Browser.getVersion")) {
-            return try success(arena, request, .{ .protocolVersion = "1.3", .product = product, .optimizeMode = optimize_mode });
+            return try success(arena, request, .{ .protocolVersion = "1.3", .product = paired.report.zig_product, .optimizeMode = optimize_mode });
         }
         if (std.mem.eql(u8, method, "Page.setDocumentContent")) {
             _ = paired.session.stringAt(params, &.{"frameId"}) orelse return error.MissingFrameId;

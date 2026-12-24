@@ -54,6 +54,14 @@ pub const Context = struct {
         if (!good) return self.refuse("bad {s} \"{f}\"", .{ what, Shown{ .text = name } });
     }
 
+    /// An older or newer report could mean something else by the same members,
+    /// so nothing else in it is read.
+    pub fn requireFormat(self: *Context, value: std.json.Value, expected: []const u8) Error!void {
+        if (value != .string) return self.refuse("\"format\" is not text", .{});
+        if (std.mem.eql(u8, value.string, expected)) return;
+        return self.refuse("is in the format \"{f}\"; only {s} is read, so measure again with this source", .{ Shown{ .text = value.string }, expected });
+    }
+
     pub fn requireSha256(self: *Context, what: []const u8, text: []const u8) Error!void {
         if (!isLowerHex(text, 64)) return self.refuse("{s} is not a SHA-256: \"{f}\"", .{ what, Shown{ .text = text } });
     }

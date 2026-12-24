@@ -5,6 +5,12 @@ const judge = @import("judge.zig");
 
 const Sha256 = std.crypto.hash.sha2.Sha256;
 
+/// A change to what a report means needs a new one.
+pub const format_name = "zig-browser-paired/2";
+
+/// What our engine calls itself, as Chrome does with "HeadlessChrome/...".
+pub const zig_product = "zig-browser";
+
 pub const SliceRecord = struct {
     page: []const u8,
     slice: judge.Slice,
@@ -56,7 +62,7 @@ pub const Executable = struct {
     optimize: ?[]const u8 = null,
 };
 
-/// A comparison other than Chrome against the v2 engine. It has its own member
+/// A comparison other than Chrome against our engine. It has its own member
 /// in the report, because every row of `slices` is read as one of those.
 pub const Comparison = struct {
     member: []const u8,
@@ -64,8 +70,6 @@ pub const Comparison = struct {
     what: []const u8,
     /// Name the two sides in the rows.
     sides: judge.Names,
-    /// The program behind the second side when it is not the report's `zig`.
-    second: ?Executable = null,
     /// Pages of the report that have no rows here, and why.
     left_out: []const LeftOut = &.{},
     /// Set when a program behind it could not be used to the end.
@@ -116,10 +120,6 @@ pub const Comparison = struct {
         try s.beginObject();
         try member(s, "compares", self.what);
         try member(s, "sides", self.sides);
-        if (self.second) |exe| {
-            try s.objectField(self.sides[1]);
-            try writeExecutable(s, exe);
-        }
         try member(s, "failure", self.failure());
         try optionalHash(s, "correctness_sha256", self.hash());
         try s.objectField("summary");
@@ -243,7 +243,7 @@ pub const Report = struct {
     pub fn write(self: Report, w: *std.Io.Writer) !void {
         var s: std.json.Stringify = .{ .writer = w, .options = .{ .whitespace = .indent_2 } };
         try s.beginObject();
-        try member(&s, "format", "zig-browser-paired-v1");
+        try member(&s, "format", format_name);
         // An incomplete run has no correctness hash and must not be compared.
         try member(&s, "complete", self.complete());
         try member(&s, "failure", self.failure());

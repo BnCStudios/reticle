@@ -1,2 +1,0 @@
-/css/CSS2/floats-clear/second-float-inside-empty-cleared-block-after-margin.html
-/css/CSS2/floats-clear/second-float-inside-empty-cleared-block.html

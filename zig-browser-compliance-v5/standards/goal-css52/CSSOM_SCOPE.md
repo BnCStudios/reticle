@@ -1,8 +1,0 @@
-# Native CSSOM breadth (checkpoint 52)
-The checkpoint changes only the specified/computed CSSOM modules for this lane. This lane implements property grammar and serialization, not multicolumn, flex balancing, or containment layout or paint.
-
-Implements length/count/height multicol serialization (including a slash height), bounded containment and intrinsic-size grammar, grid gap legacy aliases and grid auto-flow canonicalization, numeric and page-name grammar, shape margins and computed threshold clipping. Unsupported context-dependent length units and math are not expanded by this tranche. Sources of grammar include CSSWG CSS Multicol 2, CSS Flexbox 2, CSS Containment and Box Alignment.
-
-`replay-cssom.py` uses checksum-pinned original fixture bytes and stock scripts in a sandboxed Chromium. It independently verifies the guarded controls, the native result and its serialization roundtrip, and Chromium's complete harness outcome. It selects only source rows disjoint from the v51 ledger for the gain computation. No unsupported or partial fixture is marked as passed. The old retained cohorts are native replay of the credited, complete CSSOM cases against their archived fixture expectations; this is not fresh Chromium replay of all old CSSOM tests. Geometry, color-only driver, and downstream browser runtime are separate lanes.
-
-Evidence: `paired-specified.json`, `paired-computed.json`, `retained-specified.json`, `retained-computed.json`. The stock flex-line-count computed variant still does not complete because arbitrary CSS round/NaN handling is not implemented; stock Chromium has own column-fill and column-span reference gaps.

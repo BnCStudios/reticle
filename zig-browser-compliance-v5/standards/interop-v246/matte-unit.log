@@ -1,4 +1,0 @@
-Verified independent RGBA sources and three opaque mattes: 18792 pixels; fixtures 4224f02d36716fffa5f2f46e129e48921e2bc68c505be79a5be28dd81d31750d
-1/2 matte-oracle.test.exact captured mattes match all eligible native RGB and hold partial inset...OK
-2/2 rgb_matte.test.opaque, absent and partial inset coverage remain distinct...OK
-All 2 tests passed.

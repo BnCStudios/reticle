@@ -1,9 +1,0 @@
-/css/css-sizing/aspect-ratio/abspos-001.html
-/css/css-sizing/aspect-ratio/abspos-002.html
-/css/css-sizing/aspect-ratio/abspos-003.html
-/css/css-sizing/aspect-ratio/abspos-005.html
-/css/css-sizing/aspect-ratio/abspos-006.html
-/css/css-sizing/aspect-ratio/abspos-009.html
-/css/css-sizing/aspect-ratio/abspos-010.html
-/css/css-sizing/aspect-ratio/abspos-011.html
-/css/css-sizing/aspect-ratio/abspos-019.html

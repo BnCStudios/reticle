@@ -1,3 +1,0 @@
-1/2 owned_rounded_inset.test.rounded inset is a clipped negative mask, not an ordinary evenodd ring...OK
-2/2 owned_rounded_inset.test.same inset source slot and rank refuse parent, promotion, links, actions and effective clipping...OK
-All 2 tests passed.

@@ -12,7 +12,6 @@ pub const Request = struct {
     /// The original file; `strict` asks the engine process to add the directive.
     test_file: Source,
     strict: bool,
-    is_async: bool,
 };
 
 pub const Stage = enum { harness, parse, resolution, runtime };
@@ -22,8 +21,8 @@ pub const Thrown = struct {
     stage: Stage,
     /// The harness file, for `Stage.harness`.
     file: []const u8 = "",
-    /// Name of the exception's constructor; null when the engine hides it.
-    type: ?[]const u8,
+    /// Name of the exception's constructor.
+    type: []const u8,
     message: []const u8 = "",
 };
 

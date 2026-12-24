@@ -1,4 +1,4 @@
-//! Runs original Test262 files on the v4 engine, the v2 engine and Chrome.
+//! Runs original Test262 files on our engine and Chrome.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -12,14 +12,17 @@ const plan = test262.plan;
 const syntax = test262.syntax;
 const Record = test262.report.Record;
 
+/// Directory of the engine under test in this repository.
+const engine_path = "zig-browser-js-v2";
+
 const Options = struct {
     test262: []const u8,
     chrome: []const u8,
     out: []const u8,
-    v2: []const u8,
-    v4: []const u8,
+    /// Executable of our engine's process.
+    zig: []const u8,
     /// Repository that holds the engine sources, for the report's identity.
-    engines: []const u8,
+    engine: []const u8,
     slice: plan.Slice = .bigint,
     /// Keeps only paths that start with this text.
     filter: []const u8 = "",
@@ -41,10 +44,9 @@ pub fn main(init: std.process.Init) !u8 {
     if (!std.mem.eql(u8, &chrome_sha, test262.cdp.pinned_sha256)) std.process.fatal("refusing {s}: not the pinned Chrome {s}", .{ options.chrome, test262.cdp.pinned_version });
 
     // Read before the run: it takes an hour, and the checkout may change meanwhile.
-    const engines_commit = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD" });
-    const engines_modified = (try git(arena, io, options.engines, &.{ "status", "--porcelain", "--", "zig-browser-js-v2", "zig-browser-js-core-v4", ":(exclude,glob)**/.zig-cache/**", ":(exclude,glob)**/zig-out/**" })).len > 0;
-    const v4_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-core-v4" });
-    const v2_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-v2" });
+    const engine_commit = try git(arena, io, options.engine, &.{ "rev-parse", "HEAD" });
+    const engine_modified = (try git(arena, io, options.engine, &.{ "status", "--porcelain", "--", engine_path, ":(exclude,glob)**/.zig-cache/**", ":(exclude,glob)**/zig-out/**" })).len > 0;
+    const zig_tree = try git(arena, io, options.engine, &.{ "rev-parse", "HEAD:" ++ engine_path });
 
     const started: std.Io.Timestamp = .now(io, .awake);
     const cases = try collect(arena, io, options);
@@ -70,21 +72,20 @@ pub fn main(init: std.process.Init) !u8 {
 
     var out: std.Io.Writer.Allocating = .init(arena);
     try std.json.Stringify.value(.{
+        .format = test262.report.format_name,
         .test262_commit = test262.checkout.pinned_commit,
         .slice = options.slice,
         .filter = options.filter,
-        .engines_commit = engines_commit,
-        .engines_modified = engines_modified,
-        .v4_tree = v4_tree,
-        .v2_tree = v2_tree,
+        .engine_commit = engine_commit,
+        .engine_modified = engine_modified,
+        .zig_tree = zig_tree,
         .engine_build_mode = builtin.mode,
         .chrome = test262.cdp.pinned_version,
         .chrome_sha256 = &chrome_sha,
         .deadline_ms = options.@"deadline-ms",
         // Syntax that each target rejects in valid programs.
         .syntax_missing = .{
-            .v4 = try syntax.names(arena, shared.absent.get(.v4)),
-            .v2 = try syntax.names(arena, shared.absent.get(.v2)),
+            .zig = try syntax.names(arena, shared.absent.get(.zig)),
             .chrome = try syntax.names(arena, shared.absent.get(.chrome)),
         },
         .results = records.len,
@@ -125,10 +126,10 @@ fn parseOptions(args: []const [:0]const u8) !Options {
         } else false;
         if (!known) std.process.fatal("unknown argument {s}", .{args[i]});
     }
-    const defaults: Options = .{ .test262 = "", .chrome = "", .out = "", .v2 = "", .v4 = "", .engines = "" };
+    const defaults: Options = .{ .test262 = "", .chrome = "", .out = "", .zig = "", .engine = "" };
     inline for (fields.field_names, 0..) |name, n| {
         if (!seen[n]) {
-            if (n < 6) std.process.fatal("--{s} is required", .{name});
+            if (n < 5) std.process.fatal("--{s} is required", .{name});
             @field(options, name) = @field(defaults, name);
         }
     }
@@ -330,15 +331,14 @@ fn runText(shared: *Shared, arena: std.mem.Allocator, target: plan.Target, reque
             .is_module = program.is_module,
             .is_async = program.is_async,
         }),
-        .v2, .v4 => spawn.observe(arena, shared.io, .{
-            .exe = if (target == .v2) shared.options.v2 else shared.options.v4,
+        .zig => spawn.observe(arena, shared.io, .{
+            .exe = shared.options.zig,
             .request_path = request_path,
             .deadline_ms = shared.options.@"deadline-ms",
         }, .{
             .harness = program.harness,
             .test_file = .{ .name = program.path, .text = program.text },
             .strict = program.strict,
-            .is_async = program.is_async,
         }),
     };
 }

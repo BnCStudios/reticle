@@ -1,8 +1,0 @@
-{
-  "chromium_sha256": "41c6ba49c20ef1c9ebe6352d50482b601612c72549a728681dce301d1dfa01a1",
-  "zig_png_sha256": "529c03fd6b76805b9a8317facd2a289aa0934113aa6fe13400d1f215d3ab5afe",
-  "pair_sha256": "6ff2dcfb0a8f112ebb50207decb8ebbca5bb3d35a8a23350dcb80a8e11957baf",
-  "differing_pixels": 165477,
-  "differing_pixels_gt_one_channel": 15636,
-  "pixel_total": 1024000
-}

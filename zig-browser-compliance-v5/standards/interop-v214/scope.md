@@ -1,7 +1,0 @@
-# Verified native interoperability v214
-
-Iterator.prototype.includes implements the Stage 3 proposal behavior exercised by the pinned Chromium build. It validates skips without coercion, observes skipped iterator values, uses SameValueZero, and performs the real required close behavior under the shared bounded native dispatch. Fourteen previously uncredited frozen Test262 files pass all 28 applicable native modes; all 18,389 prior mode diagnostics are unchanged across 9,274 IDs. Score 9,288/53,832. This is pinned Chromium/proposal coverage, not a claim of finalized ECMAScript conformance. Normal CLI tests and the separate unchanged diagnostic stack VM profile passed.
-
-The real authored Tailwind-like PRE scrollport preserves its measured extent, 12px shell and 8px clip radius, the entire source string, and the clipped glyph stream. Four authored native frames cover fitting and unequal/fractional overflowing widths. Existing source geometry and sampled interior, corner and edge points agree with pinned Chromium. The fitting control has exact corners; overflowing cases have 57 corner AA deltas each of at most one channel value. Five unsupported variants return no output. Actual Tailwind is still blocked by the enclosing original Grid and as yet unproved source features.
-
-All ten offline originals and 2,067 prior renderer results were replayed unchanged. Bootstrap remains the only substantive original first frame. All 22 CSS cases added in the preceding release still match their references.

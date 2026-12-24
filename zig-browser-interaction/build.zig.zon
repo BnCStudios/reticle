@@ -1,7 +1,0 @@
-.{
-    .name = .zig_browser_interaction,
-    .version = "0.1.0",
-    .fingerprint = 0x45691c11bb6ea365,
-    .minimum_zig_version = "0.17.1",
-    .paths = .{ "build.zig", "build.zig.zon", "README.md", "src", "web", "test", "tools" },
-}

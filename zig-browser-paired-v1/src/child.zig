@@ -1,4 +1,4 @@
-//! v2 engine process: reads messages from descriptor 3, answers on 4.
+//! Our engine's process: reads messages from descriptor 3, answers on 4.
 
 const std = @import("std");
 const paired = @import("paired");

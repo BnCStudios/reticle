@@ -38,9 +38,8 @@ pub fn build(b: *std.Build) void {
     const windows = if (target.result.os.tag == .windows) target else b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows });
     const burin = b.lazyDependency("burin", .{ .target = windows, .optimize = optimize, .sluice = false }) orelse return;
 
-    // The declarations and screen capture of the older engine line's pilot.
     const win32 = b.createModule(.{
-        .root_source_file = b.path("../zig-browser-styled-runtime-v3/src/owned_form_win32.zig"),
+        .root_source_file = b.path("src/win32.zig"),
         .target = windows,
         .optimize = optimize,
     });

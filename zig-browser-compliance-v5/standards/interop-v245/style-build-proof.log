@@ -1,5 +1,0 @@
-Build Summary: 3/3 steps succeeded; 110/110 tests passed
-test-cssom-computed success
-+- run test 110 pass (110 total) 30ms MaxRSS:4M
-   +- compile test safe native success 44s MaxRSS:714M
-

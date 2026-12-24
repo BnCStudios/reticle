@@ -1,7 +1,6 @@
-//! Runs every authored page through the pinned Chrome and the v2 engine and
-//! writes one scoreboard. The v2 engine also repeats the interactions as its
-//! own agent, and a build of the styled runtime (v4 line) can be added for the
-//! static pages; both go into members of their own.
+//! Runs every authored page through the pinned Chrome and our engine and
+//! writes one report. Our engine also repeats the interactions as its own
+//! agent, which goes into a member of its own.
 
 const std = @import("std");
 const paired = @import("paired");
@@ -17,7 +16,6 @@ pub fn main(init: std.process.Init) !u8 {
     var zig_path: ?[]const u8 = null;
     var out_path: ?[]const u8 = null;
     var altered: ?[]const u8 = null;
-    var styled_path: ?[]const u8 = null;
     var args = try init.minimal.args.iterateAllocator(arena);
     _ = args.next();
     while (args.next()) |arg| {
@@ -29,8 +27,6 @@ pub fn main(init: std.process.Init) !u8 {
             &out_path
         else if (std.mem.eql(u8, arg, "--alter-zig"))
             &altered
-        else if (std.mem.eql(u8, arg, "--styled"))
-            &styled_path
         else
             std.process.fatal("unknown argument: {s}", .{arg});
         target.* = args.next() orelse std.process.fatal("{s} needs a value", .{arg});
@@ -53,7 +49,6 @@ pub fn main(init: std.process.Init) !u8 {
         .scratch = scratch,
         .chrome = .{ .name = "chrome", .exe = chrome },
         .zig = .{ .name = "zig", .exe = zig },
-        .styled = styled_path,
     };
     defer runner.chrome.stop();
     defer runner.zig.stop();
@@ -130,8 +125,6 @@ pub const Runner = struct {
     zig: Browser,
     /// Only a file with this hash is started as Chrome.
     chrome_sha256: []const u8 = paired.chrome.executable_sha256,
-    /// Executable of the styled runtime, when it takes part.
-    styled: ?[]const u8 = null,
     site: ?paired.site.Site = null,
 
     fn run(self: *Runner, out: []const u8, altered: ?[]const u8) !u8 {
@@ -151,13 +144,11 @@ pub const Runner = struct {
         self.site = .{ .arena = arena, .documents = try paired.interactions.documents(arena) };
 
         var records: std.ArrayList(paired.report.SliceRecord) = .empty;
-        var chrome_static: std.ArrayList(paired.collect.Outcome) = .empty;
         for (&paired.pages.all) |*page| {
             const is_altered = altered != null and std.mem.eql(u8, altered.?, page.id);
             const zig_html = if (is_altered) try paired.pages.alter(arena, page.html) else page.html;
             const chrome = try self.visit(&self.chrome, .{ .static = .{ .page = page, .html = page.html } });
             const zig = try self.visit(&self.zig, .{ .static = .{ .page = page, .html = zig_html } });
-            try chrome_static.append(arena, chrome);
             try record(arena, &records, page.id, &paired.judge.static_slices, chrome, zig, null);
         }
         // A pass of its own: right after a visit to the same page, Chrome could
@@ -172,14 +163,12 @@ pub const Runner = struct {
             try record(arena, &records, item.id, item.slices(), chrome, zig, outcomes);
         }
 
-        // The other comparisons use the engine again. What happens to it there
+        // The other comparison uses the engine again. What happens to it there
         // must not change the comparison with Chrome, which is finished.
         const chrome_side = self.chrome;
         const zig_side = self.zig;
 
-        var comparisons: std.ArrayList(paired.report.Comparison) = .empty;
-        try comparisons.append(arena, try self.compareActors(&idle));
-        if (self.styled) |exe| try comparisons.append(arena, try self.compareStyled(exe, chrome_static.items));
+        const comparisons = try arena.dupe(paired.report.Comparison, &.{try self.compareActors(&idle)});
 
         const uts = std.posix.uname();
         const cpu = try self.cpuFacts();
@@ -200,7 +189,7 @@ pub const Runner = struct {
             .chrome_problem = chrome_side.problem,
             .zig_problem = zig_side.problem,
             .records = records.items,
-            .comparisons = comparisons.items,
+            .comparisons = comparisons,
         };
     }
 
@@ -243,7 +232,7 @@ pub const Runner = struct {
         return .{ outcomes[0].samples.get(slice).?.evidence, outcomes[1].samples.get(slice).?.evidence };
     }
 
-    /// The same tasks in the v2 engine by CDP input and by its agent actions.
+    /// The same tasks in our engine by CDP input and by its agent actions.
     fn compareActors(self: *Runner, idle: []const [2]paired.collect.Outcome) !paired.report.Comparison {
         const arena = self.arena;
         const sides: paired.judge.Names = .{ "human", "agent" };
@@ -258,7 +247,7 @@ pub const Runner = struct {
             const agent = try self.visit(&self.zig, .{ .actor = .{ .item = item, .actor = .agent } });
             for (item.slices()) |slice| {
                 const seen = evidenceOf(.{ human, agent }, slice);
-                // Both sides are the v2 engine, so they share its visit without input.
+                // Both sides are our engine, so they share its visit without input.
                 const without = outcomes[1].samples.get(slice).?.evidence;
                 var compared = try row(arena, sides, item.id, slice, seen[0], seen[1]);
                 const verdict = try paired.judge.requireInput(arena, sides, .{ .status = compared.status, .detail = compared.detail }, seen, .{ without, without });
@@ -270,7 +259,7 @@ pub const Runner = struct {
         }
         return .{
             .member = "human_agent",
-            .what = "human/agent, same engine: CDP pointer and keyboard input against agent actions in the v2 engine, without Chrome",
+            .what = "human/agent, same engine: CDP pointer and keyboard input against agent actions in our engine, without Chrome",
             .sides = sides,
             .left_out = left_out.items,
             .problem = self.zig.problem,
@@ -281,60 +270,6 @@ pub const Runner = struct {
     fn row(arena: std.mem.Allocator, sides: paired.judge.Names, page: []const u8, slice: paired.judge.Slice, a: paired.judge.Evidence, b: paired.judge.Evidence) !paired.report.Comparison.Row {
         const verdict = try paired.judge.judgeNamed(arena, sides, a, b);
         return .{ .page = page, .slice = slice, .status = verdict.status, .detail = verdict.detail, .evidence = .{ a.sha256(), b.sha256() } };
-    }
-
-    /// Static pages in the styled runtime, whose command line shows the parsed
-    /// document but neither styles nor boxes nor a raster image.
-    fn compareStyled(self: *Runner, exe: []const u8, chrome: []const paired.collect.Outcome) !paired.report.Comparison {
-        const arena = self.arena;
-        const sides: paired.judge.Names = .{ "chrome", "styled" };
-        var second: ?paired.report.Executable = null;
-        var problem: ?[]const u8 = null;
-        if (self.hashFile(exe)) |sha256| {
-            second = .{ .product = "zig-styled-browser", .sha256 = sha256, .flags = &.{} };
-        } else |err| {
-            problem = try std.fmt.allocPrint(arena, "the styled executable could not be read ({t}): {s}", .{ err, exe });
-        }
-        var rows: std.ArrayList(paired.report.Comparison.Row) = .empty;
-        for (&paired.pages.all, chrome) |*page, reference| {
-            if (problem) |why| {
-                for (paired.judge.static_slices) |slice| try rows.append(arena, try row(arena, sides, page.id, slice, reference.samples.get(slice).?.evidence, .{ .failed = why }));
-                continue;
-            }
-            const input = try std.fmt.allocPrint(arena, "{s}/styled-{s}.html", .{ self.scratch, page.id });
-            try std.Io.Dir.cwd().writeFile(self.io, .{ .sub_path = input, .data = page.html });
-            const width = try std.fmt.allocPrint(arena, "{d}", .{paired.pages.viewport[0]});
-            const height = try std.fmt.allocPrint(arena, "{d}", .{paired.pages.viewport[1]});
-            const document = try self.runStyled(&.{ exe, "inspect-document", "inert" }, input);
-            const frame = try self.runStyled(&.{ exe, "snapshot", "--viewport", width, height }, input);
-            for (paired.judge.static_slices) |slice| {
-                const evidence = try paired.styled.observe(arena, slice, page.html, document, frame);
-                try rows.append(arena, try row(arena, sides, page.id, slice, reference.samples.get(slice).?.evidence, evidence));
-            }
-        }
-        return .{
-            .member = "chrome_styled",
-            .what = "Chrome against the styled runtime (v4 line), static pages through its command line",
-            .sides = sides,
-            .second = second,
-            .problem = problem,
-            .rows = rows.items,
-        };
-    }
-
-    fn runStyled(self: *Runner, argv: []const []const u8, input: []const u8) !paired.styled.Run {
-        const script = "in=$1; shift; exec \"$@\" <\"$in\"";
-        const result = std.process.run(self.arena, self.io, .{
-            .argv = try std.mem.concat(self.arena, []const u8, &.{ &.{ "/bin/sh", "-c", script, "sh", input }, argv }),
-            .stdout_limit = .limited(16 << 20),
-            .stderr_limit = .limited(1 << 20),
-            .timeout = .{ .duration = .{ .raw = .fromSeconds(30), .clock = .awake } },
-        }) catch |err| switch (err) {
-            error.OutOfMemory => |e| return e,
-            else => |e| return .{ .broken = @errorName(e) },
-        };
-        if (result.term != .exited) return .{ .broken = "it was killed by a signal" };
-        return paired.styled.classify(self.arena, result.term.exited, result.stdout, result.stderr);
     }
 
     fn printSummary(self: *Runner, report: paired.report.Report) !void {

@@ -60,28 +60,21 @@ pub fn judge(arena: std.mem.Allocator, m: *const meta.Meta, absent: ?*const synt
 }
 
 fn judgeThrown(arena: std.mem.Allocator, m: *const meta.Meta, absent: ?*const syntax.Family, t: wire.Thrown) !Verdict {
-    const name = t.type orelse "exception of a type the engine does not expose";
-    if (t.stage == .harness) return fail(arena, "harness {s}: {s}: {s}", .{ t.file, name, t.message });
-    const n = m.negative orelse return fail(arena, "{t}: {s}: {s}", .{ t.stage, name, t.message });
+    if (t.stage == .harness) return fail(arena, "harness {s}: {s}: {s}", .{ t.file, t.type, t.message });
+    const n = m.negative orelse return fail(arena, "{t}: {s}: {s}", .{ t.stage, t.type, t.message });
     const expected: wire.Stage = switch (n.phase) {
         .parse => .parse,
         .resolution => .resolution,
         .runtime => .runtime,
     };
-    if (t.stage == expected) {
-        const actual = t.type orelse return .{
+    if (t.stage == expected and std.mem.eql(u8, t.type, n.type)) {
+        const family = if (n.phase == .parse) absent else null;
+        return if (family) |f| .{
             .outcome = .unsupported,
-            .reason = "the engine does not expose the type of an uncaught exception",
-        };
-        if (std.mem.eql(u8, actual, n.type)) {
-            const family = if (n.phase == .parse) absent else null;
-            return if (family) |f| .{
-                .outcome = .unsupported,
-                .reason = try std.fmt.allocPrint(arena, "the engine rejects valid programs with {s} too", .{f.name}),
-            } else .{ .outcome = .pass };
-        }
+            .reason = try std.fmt.allocPrint(arena, "the engine rejects valid programs with {s} too", .{f.name}),
+        } else .{ .outcome = .pass };
     }
-    return fail(arena, "expected {s} in phase {t}, got {s} in phase {t}", .{ n.type, n.phase, name, t.stage });
+    return fail(arena, "expected {s} in phase {t}, got {s} in phase {t}", .{ n.type, n.phase, t.type, t.stage });
 }
 
 fn fail(arena: std.mem.Allocator, comptime format: []const u8, args: anytype) !Verdict {

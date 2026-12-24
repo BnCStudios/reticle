@@ -4,7 +4,7 @@ const std = @import("std");
 const input = @import("input.zig");
 const test262 = @import("test262.zig");
 
-pub const format_name = "zig-browser-scoreboard-v5";
+pub const format_name = "zig-browser-scoreboard/6";
 
 /// What a row compared. Rows of different classes are never added together.
 pub const Class = enum {
@@ -26,8 +26,8 @@ pub const Class = enum {
     pub fn whyNotMeasured(self: Class) []const u8 {
         return switch (self) {
             .authored_case => "no zig-browser-wpt-v2 scorecard was given",
-            .same_machine_chrome => "no zig-browser-paired-v1 report was given",
-            .upstream_file => "no zig-browser-test262-v1 report was given",
+            .same_machine_chrome => "no paired report was given",
+            .upstream_file => "no Test262 report was given",
             .same_engine_human_agent => "no paired report with a finished human_agent comparison was given",
         };
     }
@@ -69,21 +69,8 @@ pub const Status = enum {
     }
 };
 
-/// Whether a row may be set against the same page and slice of another engine.
-pub const ChromeReference = enum {
-    /// No other engine has this row.
-    one_engine,
-    /// Chrome returned the same evidence in every engine's report.
-    common,
-    /// Chrome returned no evidence in at least one of the reports, so nothing
-    /// shows that the engines were measured against the same result.
-    not_established,
-};
-
 pub const Row = struct {
     class: Class,
-    /// The Zig engine that was compared. Engines are never added together.
-    engine: []const u8 = "",
     /// Slice or subsystem.
     group: []const u8,
     /// Page or case ID.
@@ -94,26 +81,22 @@ pub const Row = struct {
     evidence: [2]?[]const u8 = .{ null, null },
     /// The same without input.
     control: [2]?[]const u8 = .{ null, null },
-    chrome_reference: ChromeReference = .one_engine,
     /// Input files that contain this row, all with the same result.
     reports: usize = 1,
 
     pub fn lessThan(_: void, a: Row, b: Row) bool {
         if (a.class != b.class) return @backingInt(a.class) < @backingInt(b.class);
-        for ([_][2][]const u8{ .{ a.engine, b.engine }, .{ a.group, b.group } }) |pair| {
-            const order = std.mem.order(u8, pair[0], pair[1]);
-            if (order != .eq) return order == .lt;
-        }
+        const order = std.mem.order(u8, a.group, b.group);
+        if (order != .eq) return order == .lt;
         return std.mem.lessThan(u8, a.name, b.name);
     }
 };
 
-/// The rows of one engine in one class against what the paired runner plans.
+/// The rows of one class against what the paired runner plans.
 pub const Coverage = struct {
     class: Class,
-    engine: []const u8,
-    /// All rows come from this one executable.
-    engine_sha256: []const u8,
+    /// All rows come from this one executable of our engine.
+    zig_sha256: []const u8,
     planned: usize,
     /// Planned rows, as page/slice, that no report has.
     missing: []const []const u8,
@@ -129,8 +112,6 @@ pub const Coverage = struct {
 /// A comparison that a paired report holds beside the one with Chrome.
 pub const ComparisonSource = struct {
     member: []const u8,
-    engine: []const u8,
-    engine_sha256: []const u8,
     correctness_sha256: ?[]const u8,
     /// Set when it could not be made. Its rows are then not on the board.
     failure: ?[]const u8,
@@ -185,7 +166,7 @@ pub const Test262Slice = enum {
     }
 };
 
-pub const Target = enum { v4, v2, chrome };
+pub const Target = enum { zig, chrome };
 
 pub const Outcome = enum { pass, fail, unsupported, timeout, crash };
 
@@ -198,8 +179,8 @@ pub const TargetCounts = struct {
 
 pub const Test262Targets = std.enums.EnumArray(Target, TargetCounts);
 
-/// One report with the counts of its three targets, which are three separate
-/// engines. Its lines are too many to repeat; `results_sha256` identifies them.
+/// One report with the counts of our engine and of Chrome. Its lines are too
+/// many to repeat; `results_sha256` identifies them.
 pub const Test262Source = struct {
     file_sha256: []const u8,
     results_sha256: []const u8,
@@ -208,17 +189,16 @@ pub const Test262Source = struct {
     filter: []const u8,
     files: usize,
     results: usize,
-    engines_commit: []const u8,
-    engines_modified: bool,
+    engine_commit: []const u8,
+    engine_modified: bool,
     /// Compares only the commits. Sources can match and still be modified.
-    engines_match_source_commit: bool = false,
-    v4_tree: []const u8,
-    v2_tree: []const u8,
+    engine_matches_source_commit: bool = false,
+    zig_tree: []const u8,
     engine_build_mode: []const u8,
     chrome_product: []const u8,
     chrome_sha256: []const u8,
     deadline_ms: u64,
-    /// Reports given for this slice and these engine sources, this one
+    /// Reports given for this slice and this engine source, this one
     /// included, all with the same results.
     agreeing_runs: usize = 1,
     targets: Test262Targets,
@@ -238,7 +218,7 @@ pub const Board = struct {
     wpt: ?WptSource,
     /// Sorted by `Row.lessThan`, without duplicates.
     rows: []const Row,
-    /// One for every engine in a class that has engines.
+    /// One for every class that a paired report has a table for.
     coverage: []const Coverage,
     /// Built from fixtures, for a test.
     synthetic: bool = false,
@@ -272,11 +252,9 @@ pub const Board = struct {
         return if (class == .upstream_file) self.test262.len > 0 else self.of(class).len > 0;
     }
 
-    fn coverageOf(self: Board, rows: []const Row) Coverage {
-        for (self.coverage) |coverage| {
-            if (coverage.class == rows[0].class and std.mem.eql(u8, coverage.engine, rows[0].engine)) return coverage;
-        }
-        unreachable;
+    fn coverageOf(self: Board, class: Class) ?Coverage {
+        for (self.coverage) |coverage| if (coverage.class == class) return coverage;
+        return null;
     }
 
     fn writeJson(self: Board, w: *std.Io.Writer) !void {
@@ -314,22 +292,10 @@ pub const Board = struct {
                     for (self.test262) |source| try writeTest262Counts(&s, source);
                     try s.endArray();
                 },
-                .same_machine_chrome, .same_engine_human_agent => {
-                    try s.objectField("engines");
-                    try s.beginObject();
-                    var engines: Runs = .{ .rows = rows, .by = .engine };
-                    while (engines.next()) |engine| {
-                        try s.objectField(engine[0].engine);
-                        try s.beginObject();
-                        try writeCoverage(&s, self.coverageOf(engine), count(engine).get(.@"error"));
-                        try writeTables(&s, class, engine);
-                        const shared: Shared = .of(engine);
-                        if (shared.any()) try member(&s, "shared_with_other_engines", shared);
-                        try s.endObject();
-                    }
-                    try s.endObject();
+                .authored_case, .same_machine_chrome, .same_engine_human_agent => {
+                    if (self.coverageOf(class)) |coverage| try writeCoverage(&s, coverage, count(rows).get(.@"error"));
+                    try writeTables(&s, class, rows);
                 },
-                .authored_case => try writeTables(&s, class, rows),
             }
             try s.endObject();
         }
@@ -340,7 +306,6 @@ pub const Board = struct {
         for (self.rows) |row| {
             try s.beginObject();
             try member(&s, "compared", row.class.title());
-            if (row.engine.len > 0) try member(&s, "engine", row.engine);
             try member(&s, "group", row.group);
             try member(&s, "name", row.name);
             try member(&s, "status", @tagName(row.status));
@@ -352,7 +317,6 @@ pub const Board = struct {
                         try member(&s, std.fmt.bufPrint(&buffer, "{s}_" ++ kind ++ "_sha256", .{side}) catch unreachable, hash);
                     }
                 }
-                if (row.chrome_reference != .one_engine) try member(&s, "chrome_reference", row.chrome_reference);
             }
             try member(&s, "reports", row.reports);
             try s.endObject();
@@ -374,20 +338,14 @@ pub const Board = struct {
                 for (self.test262) |source| try writeTest262Text(w, source);
                 continue;
             }
-            var engines: Runs = .{ .rows = self.of(class), .by = .engine };
-            while (engines.next()) |rows| {
-                try w.print("\n{s}{s}{s}\n  {s: <24}", .{ class.title(), if (rows[0].engine.len > 0) ": " else "", rows[0].engine, "" });
-                for (class.statuses()) |status| try w.print(" {s: >11}", .{status.heading()});
-                try w.print(" {s: >11}\n", .{"total"});
-                var groups: Runs = .{ .rows = rows, .by = .group };
-                while (groups.next()) |group| try writeLine(w, class, group[0].group, group);
-                try writeLine(w, class, "total", rows);
-                if (rows[0].engine.len > 0) try writeCoverageText(w, self.coverageOf(rows), count(rows).get(.@"error"));
-                const shared: Shared = .of(rows);
-                if (shared.any()) try w.print("  shared with other engines: {d} with the same Chrome evidence, {d} without common Chrome evidence and not comparable between engines\n", .{
-                    shared.common_chrome_evidence, shared.no_common_chrome_evidence,
-                });
-            }
+            const rows = self.of(class);
+            try w.print("\n{s}\n  {s: <24}", .{ class.title(), "" });
+            for (class.statuses()) |status| try w.print(" {s: >11}", .{status.heading()});
+            try w.print(" {s: >11}\n", .{"total"});
+            var groups: Groups = .{ .rows = rows };
+            while (groups.next()) |group| try writeLine(w, class, group[0].group, group);
+            try writeLine(w, class, "total", rows);
+            if (self.coverageOf(class)) |coverage| try writeCoverageText(w, coverage, count(rows).get(.@"error"));
         }
         try w.writeByte('\n');
         for (self.paired) |p| {
@@ -397,7 +355,7 @@ pub const Board = struct {
             for (p.comparisons) |c| {
                 if (c.failure) |why| {
                     try w.print("  {s} FAILED, its {d} rows are not on this board: {f}\n", .{ c.member, c.rows, input.Shown{ .text = why } });
-                } else try w.print("  {s}: {d} rows, executable {s}\n", .{ c.member, c.rows, c.engine_sha256[0..12] });
+                } else try w.print("  {s}: {d} rows\n", .{ c.member, c.rows });
                 if (c.left_out.len > 0) try w.print("  {s} leaves out {d} pages, with reasons in the JSON\n", .{ c.member, c.left_out.len });
             }
             try writeUnread(w, p.unread_members);
@@ -414,48 +372,20 @@ pub const Board = struct {
             try w.writeByte('\n');
             try writeUnread(w, source.unread_members);
         }
-        try w.writeAll("Classes and engines are never added together.\n");
+        try w.writeAll("Classes are never added together, and neither are our engine and Chrome.\n");
     }
 };
 
-/// Splits sorted rows into runs with the same engine or group.
-const Runs = struct {
+/// Splits sorted rows of one class into runs with the same group.
+const Groups = struct {
     rows: []const Row,
-    by: enum { engine, group },
 
-    fn next(self: *Runs) ?[]const Row {
+    fn next(self: *Groups) ?[]const Row {
         if (self.rows.len == 0) return null;
         var end: usize = 1;
-        while (end < self.rows.len and std.mem.eql(u8, self.key(end), self.key(0))) end += 1;
+        while (end < self.rows.len and std.mem.eql(u8, self.rows[end].group, self.rows[0].group)) end += 1;
         defer self.rows = self.rows[end..];
         return self.rows[0..end];
-    }
-
-    fn key(self: Runs, index: usize) []const u8 {
-        return switch (self.by) {
-            .engine => self.rows[index].engine,
-            .group => self.rows[index].group,
-        };
-    }
-};
-
-/// Rows that another engine has too.
-const Shared = struct {
-    common_chrome_evidence: usize = 0,
-    no_common_chrome_evidence: usize = 0,
-
-    fn of(rows: []const Row) Shared {
-        var out: Shared = .{};
-        for (rows) |row| switch (row.chrome_reference) {
-            .one_engine => {},
-            .common => out.common_chrome_evidence += 1,
-            .not_established => out.no_common_chrome_evidence += 1,
-        };
-        return out;
-    }
-
-    fn any(self: Shared) bool {
-        return self.common_chrome_evidence + self.no_common_chrome_evidence > 0;
     }
 };
 
@@ -470,7 +400,7 @@ fn writeTables(s: *std.json.Stringify, class: Class, rows: []const Row) !void {
     try writeCounts(s, class, rows);
     try s.objectField("groups");
     try s.beginObject();
-    var groups: Runs = .{ .rows = rows, .by = .group };
+    var groups: Groups = .{ .rows = rows };
     while (groups.next()) |group| {
         try s.objectField(group[0].group);
         try writeCounts(s, class, group);
@@ -479,7 +409,7 @@ fn writeTables(s: *std.json.Stringify, class: Class, rows: []const Row) !void {
 }
 
 fn writeCoverage(s: *std.json.Stringify, coverage: Coverage, errors: usize) !void {
-    try member(s, "engine_sha256", coverage.engine_sha256);
+    try member(s, "zig_sha256", coverage.zig_sha256);
     try member(s, "complete", coverage.complete(errors));
     try member(s, "planned", coverage.planned);
     try member(s, "missing", coverage.missing);
@@ -487,7 +417,7 @@ fn writeCoverage(s: *std.json.Stringify, coverage: Coverage, errors: usize) !voi
 }
 
 fn writeCoverageText(w: *std.Io.Writer, coverage: Coverage, errors: usize) !void {
-    try w.print("  build {s}, ", .{coverage.engine_sha256[0..12]});
+    try w.print("  build {s}, ", .{coverage.zig_sha256[0..12]});
     if (coverage.complete(errors)) return w.print("complete: all {d} planned rows, no errors\n", .{coverage.planned});
     try w.print("INCOMPLETE: {d} errors, {d} of {d} planned rows missing, {d} rows not planned\n", .{
         errors, coverage.missing.len, coverage.planned, coverage.unplanned,
@@ -541,9 +471,9 @@ fn writeTest262Text(w: *std.Io.Writer, source: Test262Source) !void {
     if (filtered) try w.print("\n  FILTERED to paths starting with {s}: {d} of {d} files, not a total of the slice", .{
         source.filter, source.files, test262.sliceSize(source.slice).files,
     });
-    try w.print("\n  report {s}, Test262 {s}, engines at {s}", .{ source.file_sha256[0..12], source.test262_commit[0..12], source.engines_commit[0..12] });
-    if (source.engines_modified) try w.writeAll(", MODIFIED");
-    if (!source.engines_match_source_commit) try w.writeAll(", NOT the source commit above");
+    try w.print("\n  report {s}, Test262 {s}, engine at {s}", .{ source.file_sha256[0..12], source.test262_commit[0..12], source.engine_commit[0..12] });
+    if (source.engine_modified) try w.writeAll(", MODIFIED");
+    if (!source.engine_matches_source_commit) try w.writeAll(", NOT the source commit above");
     if (source.agreeing_runs > 1) try w.print(", {d} runs agree", .{source.agreeing_runs});
     try w.print("\n  {s: <24}", .{"results"});
     for (std.enums.values(Outcome)) |outcome| try w.print(" {s: >11}", .{@tagName(outcome)});

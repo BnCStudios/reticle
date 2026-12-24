@@ -1,2 +1,0 @@
-1/1 vm.test.String.raw reads raw length once, accesses each value in order and skips excess substitutions...OK
-All 1 tests passed.

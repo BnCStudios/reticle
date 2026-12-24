@@ -1,5 +1,0 @@
-/css/CSS2/text/text-transform-002.xht
-/css/CSS2/text/text-transform-003.xht
-/css/CSS2/text/text-transform-004.xht
-/css/CSS2/text/text-transform-lowercase-001.xht
-/css/CSS2/text/text-transform-uppercase-001.xht

@@ -15,7 +15,7 @@ pub const Pace = union(enum) {
     /// Navigation, scrolling and painting go on after an input is acknowledged,
     /// so the page itself has to say when they are done, within this time.
     asynchronous: std.Io.Duration,
-    /// Every request is finished when it is answered, as in the v2 engine.
+    /// Every request is finished when it is answered, as in our engine.
     synchronous,
 };
 
@@ -35,7 +35,7 @@ pub fn collectIdle(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *con
     return v.c.observe(item.slices(), &.{});
 }
 
-/// Performs the task in the v2 engine as one of its two actors and requires the
+/// Performs the task in our engine as one of its two actors and requires the
 /// engine's trace to say that all input came from that actor.
 pub fn collectAs(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const Interaction, actor: Actor) !Outcome {
     var v: Visit = .{ .c = .{ .arena = arena, .io = io, .s = s }, .item = item, .pace = .synchronous };

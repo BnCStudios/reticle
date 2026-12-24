@@ -765,37 +765,3 @@ test "a comparison that could not be made fails the run but not the one with Chr
         try testing.expect(run.correctnessHash() != null);
     }
 }
-
-const styled_html = "<!doctype html><p id=\"a\">x</p>";
-const styled_rows =
-    \\"observation":{"mode":"no_quirks","doctype":{"name":"html","public_id":"","system_id":"","force_quirks":false,"preceding_metadata":0},"rows":[
-    \\{"kind":"element","parent":null,"value":"html","namespace":null,"attributes":[]},
-    \\{"kind":"element","parent":0,"value":"body","namespace":null,"attributes":[]},
-    \\{"kind":"element","parent":1,"value":"p","namespace":null,"attributes":[{"name":"id","local_name":"id","namespace":null,"value":"a"}]},
-    \\{"kind":"text","parent":2,"value":"x","namespace":null,"attributes":[]}]}}
-;
-
-test "the styled runtime's document is rewritten and its other slices are unsupported" {
-    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(styled_html, &digest, .{});
-    const text = try std.fmt.allocPrint(a, "{{\"schema\":\"zig-document/1\",\"capability\":\"inert\",\"source_sha256\":\"{s}\",{s}", .{ &std.fmt.bytesToHex(digest, .lower), styled_rows });
-    const document: paired.styled.Run = .{ .output = text };
-    const frame: paired.styled.Run = .{ .refused = "zig-styled-browser: UnsupportedStyle" };
-    const seen = try paired.styled.observe(a, .dom, styled_html, document, frame);
-    try testing.expectEqualStrings("#document\n #doctype html\n html\n  body\n   p \"id\"=\"a\"\n    #text \"x\"\n", seen.dom);
-
-    const other = try paired.styled.observe(a, .dom, "<p>", document, frame);
-    try testing.expectEqualStrings("failed", @tagName(other));
-    try testing.expectEqualStrings("inspect-document: OtherDocument", other.failed);
-    try testing.expectEqualStrings("inspect-document: MalformedDocument", (try paired.styled.observe(a, .dom, styled_html, .{ .output = text[0 .. text.len - 3] }, frame)).failed);
-    try testing.expect(try paired.styled.observe(a, .dom, styled_html, frame, frame) == .unsupported);
-    for ([_]judge.Slice{ .style, .box, .pixels }) |slice| {
-        try testing.expect(try paired.styled.observe(a, slice, styled_html, document, .{ .output = "{}" }) == .unsupported);
-        const refused = try paired.styled.observe(a, slice, styled_html, document, frame);
-        try testing.expect(std.mem.endsWith(u8, refused.unsupported, "UnsupportedStyle"));
-        try testing.expect(try paired.styled.observe(a, slice, styled_html, document, .{ .broken = "Timeout" }) == .failed);
-    }
-}

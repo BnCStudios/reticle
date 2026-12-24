@@ -1,4 +1,0 @@
-{
-  "legacy_harness_case": "v35 expected UnsupportedSyntax for an unbounded loop",
-  "verified_v235_and_v236": "Both exit 1 with WorkLimit and emit zero bytes. Current 16-case CLI suite reports correct error and passes."
-}

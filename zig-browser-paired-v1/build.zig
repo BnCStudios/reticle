@@ -17,7 +17,7 @@ fn sibling(
     });
 }
 
-/// The v2 engine with the same module graph as its own package.
+/// Our engine with the same module graph as its own package.
 fn engineModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
     const html: Import = .{ .name = "html_v2", .module = sibling(b, "html-v2", target, optimize, &.{}) };
     const css: Import = .{ .name = "css_v2", .module = sibling(b, "css-v2", target, optimize, &.{}) };
@@ -48,8 +48,6 @@ pub fn build(b: *std.Build) void {
     const out = b.option([]const u8, "out", "Absolute path of the JSON report to write");
     const alter = b.option([]const u8, "alter-zig", "Alter this page on the Zig side only; the run fails unless it is reported as different");
 
-    const styled = b.option([]const u8, "styled", "Absolute path to a zig-styled-browser built from zig-browser-styled-runtime-v3; adds its static pages");
-
     const core: Import = .{ .name = "paired", .module = pairedModule(b, target, optimize) };
     const engine: Import = .{ .name = "engine_v2", .module = engineModule(b, target, optimize) };
 
@@ -70,13 +68,12 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(child);
     b.installArtifact(runner);
 
-    const paired_step = b.step("paired", "Compare the v2 engine with the pinned Chrome (-Dchrome, -Dout)");
+    const paired_step = b.step("paired", "Compare our engine with the pinned Chrome (-Dchrome, -Dout)");
     if (chrome != null and out != null and std.fs.path.isAbsolute(chrome.?) and std.fs.path.isAbsolute(out.?)) {
         const run = b.addRunArtifact(runner);
         run.addArgs(&.{ "--chrome", chrome.?, "--out", out.?, "--zig" });
         run.addArtifactArg(child);
         if (alter) |id| run.addArgs(&.{ "--alter-zig", id });
-        if (styled) |path| run.addArgs(&.{ "--styled", path });
         run.stdio = .inherit;
         run.has_side_effects = true;
         paired_step.dependOn(&run.step);
