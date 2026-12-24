@@ -40,6 +40,12 @@ pub fn main(init: std.process.Init) !u8 {
     const chrome_sha = try hashFile(arena, io, options.chrome);
     if (!std.mem.eql(u8, &chrome_sha, test262.cdp.pinned_sha256)) std.process.fatal("refusing {s}: not the pinned Chrome {s}", .{ options.chrome, test262.cdp.pinned_version });
 
+    // Read before the run: it takes an hour, and the checkout may change meanwhile.
+    const engines_commit = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD" });
+    const engines_modified = (try git(arena, io, options.engines, &.{ "status", "--porcelain", "--", "zig-browser-js-v2", "zig-browser-js-core-v4", ":(exclude,glob)**/.zig-cache/**", ":(exclude,glob)**/zig-out/**" })).len > 0;
+    const v4_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-core-v4" });
+    const v2_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-v2" });
+
     const started: std.Io.Timestamp = .now(io, .awake);
     const cases = try collect(arena, io, options);
     if (cases.len == 0) std.process.fatal("no test file matches the selection", .{});
@@ -67,10 +73,10 @@ pub fn main(init: std.process.Init) !u8 {
         .test262_commit = test262.checkout.pinned_commit,
         .slice = options.slice,
         .filter = options.filter,
-        .engines_commit = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD" }),
-        .engines_modified = (try git(arena, io, options.engines, &.{ "status", "--porcelain", "--", "zig-browser-js-v2", "zig-browser-js-core-v4", ":(exclude,glob)**/.zig-cache/**", ":(exclude,glob)**/zig-out/**" })).len > 0,
-        .v4_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-core-v4" }),
-        .v2_tree = try git(arena, io, options.engines, &.{ "rev-parse", "HEAD:zig-browser-js-v2" }),
+        .engines_commit = engines_commit,
+        .engines_modified = engines_modified,
+        .v4_tree = v4_tree,
+        .v2_tree = v2_tree,
         .engine_build_mode = builtin.mode,
         .chrome = test262.cdp.pinned_version,
         .chrome_sha256 = &chrome_sha,
