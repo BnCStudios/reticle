@@ -5,6 +5,8 @@
 const std = @import("std");
 const paired = @import("paired");
 const launch = @import("launch.zig");
+const machine = @import("machine.zig");
+const setup = @import("setup.zig");
 
 const Session = paired.session.Session;
 
@@ -41,7 +43,7 @@ pub fn main(init: std.process.Init) !u8 {
     io.random(&random);
     const scratch = try std.fmt.allocPrint(arena, "{s}.{s}.tmp", .{ out, &std.fmt.bytesToHex(random, .lower) });
     try std.Io.Dir.cwd().createDirPath(io, scratch);
-    defer removeTree(io, scratch);
+    defer machine.removeTree(io, scratch);
 
     var runner: Runner = .{
         .arena = arena,
@@ -69,18 +71,6 @@ pub fn main(init: std.process.Init) !u8 {
     };
 }
 
-fn removeTree(io: std.Io, path: []const u8) void {
-    // Browser helpers may still be writing for a moment after the main exit.
-    for (0..20) |_| {
-        std.Io.Dir.cwd().deleteTree(io, path) catch {
-            io.sleep(.fromMilliseconds(100), .awake) catch return;
-            continue;
-        };
-        return;
-    }
-    std.debug.print("could not remove {s}\n", .{path});
-}
-
 pub const Browser = struct {
     name: []const u8,
     exe: []const u8,
@@ -95,7 +85,7 @@ pub const Browser = struct {
     /// Set when it could not be started; it is not tried again.
     problem: ?[]const u8 = null,
 
-    fn stop(self: *Browser) void {
+    pub fn stop(self: *Browser) void {
         if (self.session) |*s| {
             // Chrome keeps running after its pipe closes unless told to exit.
             s.session_id = null;
@@ -138,7 +128,7 @@ pub const Runner = struct {
 
     pub fn compare(self: *Runner, altered: ?[]const u8) !paired.report.Report {
         const arena = self.arena;
-        const load_before = try self.systemText("/proc/loadavg");
+        const load_before = try machine.text(self.arena, self.io, "/proc/loadavg");
         const zig_sha = try self.hashFile(self.zig.exe);
 
         self.site = .{ .arena = arena, .documents = try paired.interactions.documents(arena) };
@@ -171,7 +161,7 @@ pub const Runner = struct {
         const comparisons = try arena.dupe(paired.report.Comparison, &.{try self.compareActors(&idle)});
 
         const uts = std.posix.uname();
-        const cpu = try self.cpuFacts();
+        const cpu = try machine.cpu(arena, self.io);
         return .{
             .chrome = .{ .product = chrome_side.product, .sha256 = chrome_side.sha256.?, .flags = chrome_side.flags },
             .zig = .{ .product = zig_side.product, .sha256 = zig_sha, .flags = zig_side.flags, .optimize = zig_side.optimize },
@@ -182,7 +172,7 @@ pub const Runner = struct {
                 .cpu = cpu.model,
                 .logical_cpus = cpu.count,
                 .load_before = load_before,
-                .load_after = try self.systemText("/proc/loadavg"),
+                .load_after = try machine.text(self.arena, self.io, "/proc/loadavg"),
             },
             .viewport = paired.pages.viewport,
             .altered_zig_page = altered,
@@ -333,7 +323,7 @@ pub const Runner = struct {
                         else => try std.fmt.allocPrint(self.arena, "(stderr unreadable: {t})", .{read_err}),
                     };
                     if (browser == &self.chrome) {
-                        const restricted: ?[]const u8 = self.systemText("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") catch null;
+                        const restricted: ?[]const u8 = machine.text(self.arena, self.io, "/proc/sys/kernel/apparmor_restrict_unprivileged_userns") catch null;
                         browser.problem = try paired.chrome.explainLaunchFailure(self.arena, stderr, restricted, @errorName(err));
                     } else {
                         const text = std.mem.trim(u8, stderr, " \n");
@@ -388,70 +378,14 @@ pub const Runner = struct {
         browser.session = .init(arena, browser.process.?.link());
         const s = &browser.session.?;
 
-        const version = try expect(try s.call("Browser.getVersion", paired.session.NoParams{}));
-        browser.product = paired.session.stringAt(version, &.{"product"}) orelse return error.BadReply;
-        browser.optimize = paired.session.stringAt(version, &.{"optimizeMode"});
-        if (is_chrome) {
-            try paired.chrome.requirePinned(browser.product);
-            const target = try expect(try s.call("Target.createTarget", .{ .url = "about:blank" }));
-            const target_id = paired.session.stringAt(target, &.{"targetId"}) orelse return error.BadReply;
-            const attached = try expect(try s.call("Target.attachToTarget", .{ .targetId = target_id, .flatten = true }));
-            s.session_id = paired.session.stringAt(attached, &.{"sessionId"}) orelse return error.BadReply;
-            // Chrome omits whitespace-only text nodes unless asked for them.
-            _ = try expect(try s.call("DOM.enable", .{ .includeWhitespace = "all" }));
-            // Without it, focus events depend on whether the window has focus.
-            _ = try expect(try s.call("Emulation.setFocusEmulationEnabled", .{ .enabled = true }));
-            s.listener = self.site.?.listener();
-            _ = try expect(try s.call("Fetch.enable", paired.site.Site.enable));
-        } else for (self.site.?.documents) |document| {
-            _ = try expect(try s.call("Fixture.addDocument", document));
-        }
-        _ = try expect(try s.call("Page.enable", paired.session.NoParams{}));
-        _ = try expect(try s.call("Emulation.setDeviceMetricsOverride", .{
-            .width = paired.pages.viewport[0],
-            .height = paired.pages.viewport[1],
-            .deviceScaleFactor = 1,
-            .mobile = false,
-        }));
-    }
-
-    fn expect(reply: paired.session.Reply) !std.json.Value {
-        return switch (reply) {
-            .result => |value| value,
-            .failure => error.SetupRefused,
-        };
-    }
-
-    fn systemText(self: *Runner, path: []const u8) ![]const u8 {
-        // Kernel files report a size of zero, so read until the end instead.
-        const file = try std.Io.Dir.cwd().openFile(self.io, path, .{});
-        defer file.close(self.io);
-        var text: std.ArrayList(u8) = .empty;
-        var buf: [4096]u8 = undefined;
-        while (true) {
-            const n = file.readStreaming(self.io, &.{&buf}) catch |err| switch (err) {
-                error.EndOfStream => break,
-                else => |e| return e,
-            };
-            try text.appendSlice(self.arena, buf[0..n]);
-        }
-        const trimmed = std.mem.trim(u8, text.items, " \n");
-        return if (trimmed.len > 0) trimmed else error.EmptySystemFile;
-    }
-
-    fn cpuFacts(self: *Runner) !struct { model: []const u8, count: usize } {
-        const text = try self.systemText("/proc/cpuinfo");
-        var model: []const u8 = "unknown";
-        var count: usize = 0;
-        var lines = std.mem.splitScalar(u8, text, '\n');
-        while (lines.next()) |line| {
-            const colon = std.mem.indexOfScalar(u8, line, ':') orelse continue;
-            const name = std.mem.trim(u8, line[0..colon], " \t");
-            if (std.mem.eql(u8, name, "processor")) count += 1;
-            if (std.mem.eql(u8, name, "model name")) model = std.mem.trim(u8, line[colon + 1 ..], " \t");
-        }
-        if (count == 0) return error.NoCpuFacts;
-        return .{ .model = model, .count = count };
+        const version = try setup.version(s);
+        browser.product = version.product;
+        browser.optimize = version.optimize;
+        const side: paired.report.Side = if (is_chrome) .chrome else .zig;
+        if (is_chrome) try paired.chrome.requirePinned(browser.product);
+        try setup.attach(s, side);
+        try setup.serve(s, side, &self.site.?);
+        try setup.size(s);
     }
 
     fn hashFile(self: *Runner, path: []const u8) ![64]u8 {

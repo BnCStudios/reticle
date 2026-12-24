@@ -1,7 +1,9 @@
 const std = @import("std");
 const paired = @import("paired");
 const launch = @import("launch.zig");
+const machine = @import("machine.zig");
 const main = @import("main.zig");
+const benchmark_run = @import("benchmark_run.zig");
 
 const testing = std.testing;
 
@@ -294,4 +296,141 @@ test "hashing an executable keeps no buffer for it" {
         checked.close(testing.io);
     }
     try testing.expect(arena_state.queryCapacity() < 64 << 10);
+}
+
+test "kernel files are read as they are written" {
+    const stat = "cpu  10 1 5 1000 200 2 3 4 7 0\ncpu0 1 2 3 4 5 6 7 8 9 10\n";
+    try testing.expectEqual(10 + 1 + 5 + 2 + 3 + 4, try machine.busyTicks(stat));
+    const events = "low 0\nmax 3\noom 0\noom_kill 1";
+    try testing.expectEqual(3, try machine.number(events, "max "));
+    try testing.expectEqual(1, try machine.number(events, "oom_kill "));
+    try testing.expectEqual(61, try machine.number("Pss:                  61 kB\nPss_Dirty: 5 kB", "Pss:"));
+    try testing.expectError(error.MissingNumber, machine.number(events, "high "));
+}
+
+test "a process is found with everything that descends from it" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const stderr = try tmp.dir.createFile(testing.io, "stderr", .{});
+    defer stderr.close(testing.io);
+    // Says so once its own child runs, which ends when it does.
+    const process: *launch.Process = try .start(arena, testing.io, "/bin/sh", &.{ "-c", "(sleep 20) & printf x >&4; wait" }, stderr);
+    process.deadline = .fromNow(testing.io, .{ .raw = .fromSeconds(20), .clock = .awake });
+    var buf: [1]u8 = undefined;
+    const link = process.link();
+    _ = try link.recvFn(link.ctx, &buf);
+    const pid = try std.fmt.allocPrint(arena, "{d}", .{process.child.id.?});
+    const family = try machine.family(arena, testing.io, .{}, pid);
+    try testing.expect(family.len >= 2);
+    for (family) |member| if (!std.mem.eql(u8, member, pid)) std.posix.kill(try std.fmt.parseInt(std.posix.pid_t, member, 10), .KILL) catch {};
+    process.kill();
+    try testing.expectEqual(0, (try machine.family(arena, testing.io, .{}, pid)).len);
+}
+
+/// What our engine shows, lent to the other side.
+fn ownRecords(arena: std.mem.Allocator, scratch: []const u8) ![]const paired.report.SliceRecord {
+    var runner: main.Runner = .{
+        .arena = arena,
+        .io = testing.io,
+        .scratch = scratch,
+        .chrome = .{ .name = "chrome", .exe = "/bin/false" },
+        .chrome_sha256 = try sha256Of(arena, "/bin/false"),
+        .zig = .{ .name = "zig", .exe = @import("paths").engine },
+    };
+    const compared = compared: {
+        defer runner.zig.stop();
+        break :compared try runner.compare(null);
+    };
+    const records = try arena.dupe(paired.report.SliceRecord, compared.records);
+    for (records) |*r| r.chrome_evidence = r.zig_evidence;
+    return records;
+}
+
+/// Times only our engine. The other program ends before its first reply.
+fn timed(arena: std.mem.Allocator, scratch: []const u8, records: []const paired.report.SliceRecord, altered: ?[]const u8) !paired.benchmark.report.Document {
+    const io = testing.io;
+    const none: launch.Executable = try .open(arena, io, "/bin/false");
+    defer none.close(io);
+    const engine: launch.Executable = try .open(arena, io, @import("paths").engine);
+    defer engine.close(io);
+    const names = [_][]const u8{ "block-flow", "float-clear", "input-checkbox-click" };
+    const pages = try arena.alloc(paired.benchmark.plan.Page, names.len);
+    for (pages, names, 0..) |*page, name, i| page.* = .{
+        .page = name,
+        .kind = if (i < 2) .static else .interaction,
+        .fixture_sha256 = paired.benchmark.plan.fixtureHash(name).?,
+    };
+    const plan: paired.benchmark.plan.Plan = .{
+        .seed = 1,
+        .cold_rounds = 2,
+        .warm_blocks = 4,
+        .warmup_rounds = 1,
+        .warm_rounds = 2,
+        .memory_runs = 0,
+        .memory_passes = 2,
+        .pages = pages,
+        .left_out = &.{},
+    };
+    var bench: benchmark_run.Bench = .{
+        .arena = arena,
+        .gpa = testing.allocator,
+        .io = io,
+        .scratch = scratch,
+        .exes = .init(.{ .chrome = none, .zig = engine }),
+        .plan = plan,
+        .site = .{ .arena = arena, .documents = try paired.interactions.documents(arena) },
+        .expected = try benchmark_run.Bench.expect(arena, pages, records),
+        .altered = altered,
+        .busy_allowed = true,
+    };
+    try bench.run();
+    return .{
+        .failure = null,
+        .correctness_sha256 = @splat('0'),
+        .altered_zig_page = altered,
+        .chrome = .{ .product = "", .sha256 = none.sha256, .flags = &.{} },
+        .zig = .{ .product = "", .sha256 = engine.sha256, .flags = &.{} },
+        .machine = .{ .host = "", .os = "", .arch = "", .cpu = "", .logical_cpus = 1, .allowed_cpus = "", .governor = null },
+        .viewport = paired.pages.viewport,
+        .plan = plan,
+        .activity = bench.activity.items,
+        .rounds = bench.rounds.items,
+        .memory = bench.readings.items,
+    };
+}
+
+test "rounds with the right result have times, and wrong ones are kept without" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const scratch = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{&tmp.sub_path});
+
+    // Not every machine says who is using it.
+    _ = machine.Reading.take(testing.allocator, testing.io) catch return error.SkipZigTest;
+    const records = try ownRecords(arena, scratch);
+    for ([_]?[]const u8{ null, "float-clear" }) |altered| {
+        const doc = try timed(arena, scratch, records, altered);
+        try testing.expectEqualStrings("none", try doc.gap(arena) orelse "none");
+        var wrong: usize = 0;
+        for (doc.rounds) |r| {
+            errdefer std.debug.print("{t} {d} {s}: {t} {s}\n", .{ r.section, r.block, r.page, r.outcome, r.detail });
+            const expected: paired.benchmark.report.Outcome = if (paired.benchmark.plan.turn(r.block).engine == .chrome)
+                .@"error"
+            else if (altered != null and std.mem.eql(u8, r.page, altered.?))
+                .wrong
+            else
+                .exact;
+            try testing.expectEqual(expected, r.outcome);
+            wrong += @intFromBool(expected == .wrong);
+            if (expected == .exact) try testing.expect(r.last_ns.? > 10_000) else try testing.expect(r.detail.len > 0);
+        }
+        // Two cold starts, and three rounds in each of two processes.
+        try testing.expectEqual(@as(usize, if (altered == null) 0 else 2 + 6), wrong);
+        try testing.expect(try doc.problem(arena) != null);
+    }
 }

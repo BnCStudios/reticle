@@ -1,7 +1,9 @@
 //! The scoreboard itself: rows, counts per class, and the two outputs.
 
 const std = @import("std");
+const benchmark = @import("benchmark.zig");
 const input = @import("input.zig");
+const runner = @import("paired");
 const test262 = @import("test262.zig");
 
 pub const format_name = "zig-browser-scoreboard/7";
@@ -209,6 +211,26 @@ pub const Test262Source = struct {
     }
 };
 
+/// One benchmark. Runs are shown beside each other and never pooled.
+pub const BenchmarkSource = struct {
+    file_sha256: []const u8,
+    correctness_sha256: []const u8,
+    zig_sha256: []const u8,
+    zig_optimize: ?[]const u8,
+    machine: runner.benchmark.report.Machine,
+    failure: ?[]const u8,
+    /// Stretches of timed blocks, and those in which others used the machine.
+    watched: usize,
+    not_quiet: usize,
+    busiest_foreign_cores: f64,
+    plan: runner.benchmark.plan.Plan,
+    rows: []const runner.benchmark.report.SummaryRow,
+
+    pub fn lessThan(_: void, a: BenchmarkSource, b: BenchmarkSource) bool {
+        return std.mem.lessThan(u8, a.file_sha256, b.file_sha256);
+    }
+};
+
 pub const Counts = std.enums.EnumArray(Status, usize);
 
 pub const Board = struct {
@@ -216,6 +238,7 @@ pub const Board = struct {
     paired: []const PairedSource,
     test262: []const Test262Source,
     wpt: ?WptSource,
+    benchmarks: []const BenchmarkSource = &.{},
     /// Sorted by `Row.lessThan`, without duplicates.
     rows: []const Row,
     /// One for every class that a paired report has a table for.
@@ -301,6 +324,11 @@ pub const Board = struct {
         }
         try s.endObject();
 
+        try s.objectField("benchmarks");
+        try s.beginArray();
+        for (self.benchmarks) |source| try benchmark.writeSource(&s, source);
+        try s.endArray();
+
         try s.objectField("rows");
         try s.beginArray();
         for (self.rows) |row| {
@@ -347,6 +375,7 @@ pub const Board = struct {
             try writeLine(w, class, "total", rows);
             if (self.coverageOf(class)) |coverage| try writeCoverageText(w, coverage, count(rows).get(.@"error"));
         }
+        for (self.benchmarks) |source| try benchmark.writeText(w, source);
         try w.writeByte('\n');
         for (self.paired) |p| {
             try w.print("paired report {s}: {d} rows, {s} against {s}, Zig executable {s}\n", .{

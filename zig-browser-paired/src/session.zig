@@ -47,6 +47,19 @@ pub const Session = struct {
         return .{ .arena = arena, .link = link, .splitter = .{ .gpa = arena } };
     }
 
+    /// Continues in another arena, so that the replies read so far can be freed.
+    /// Replies that nobody waited for are dropped.
+    pub fn moveTo(self: *Session, arena: std.mem.Allocator) !void {
+        var next: Session = .init(arena, self.link);
+        next.next_id = self.next_id;
+        next.listener = self.listener;
+        if (self.session_id) |id| next.session_id = try arena.dupe(u8, id);
+        try next.splitter.push(self.splitter.buf.items[self.splitter.start..]);
+        var ids = self.waiting.keyIterator();
+        while (ids.next()) |id| try next.waiting.put(arena, id.*, {});
+        self.* = next;
+    }
+
     pub fn send(self: *Session, method: []const u8, params: anytype) !i64 {
         const id = self.next_id;
         self.next_id += 1;

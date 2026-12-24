@@ -94,7 +94,7 @@ pub const Collector = struct {
         return error.Refused;
     }
 
-    fn explain(self: *Collector, err: anyerror) !judge.Evidence {
+    pub fn explain(self: *Collector, err: anyerror) !judge.Evidence {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         if (err == error.Refused) {
             const problem = self.problem.?;
@@ -253,23 +253,28 @@ pub const Collector = struct {
         const start = self.now();
         const result = try self.call("Page.captureScreenshot", .{ .format = "png" });
         const ns = self.since(start);
-        const text = session.stringAt(result, &.{"data"}) orelse return error.BadReply;
-        const decoder = std.base64.standard.Decoder;
-        const bytes = try self.arena.alloc(u8, decoder.calcSizeForSlice(text) catch return error.BadReply);
-        decoder.decode(bytes, text) catch return error.BadReply;
-        return .{ .evidence = .{ .pixels = try png.decode(self.arena, bytes) }, .ns = ns };
+        return .{ .evidence = try screenshot(self.arena, result), .ns = ns };
     }
 };
 
-const events_expression = "sessionStorage.getItem(\"log\") || \"\"";
+/// The pixels in the result of `Page.captureScreenshot`.
+pub fn screenshot(arena: std.mem.Allocator, result: Value) !judge.Evidence {
+    const text = session.stringAt(result, &.{"data"}) orelse return error.BadReply;
+    const decoder = std.base64.standard.Decoder;
+    const bytes = try arena.alloc(u8, decoder.calcSizeForSlice(text) catch return error.BadReply);
+    decoder.decode(bytes, text) catch return error.BadReply;
+    return .{ .pixels = try png.decode(arena, bytes) };
+}
+
+pub const events_expression = "sessionStorage.getItem(\"log\") || \"\"";
 
 // `document.activeElement` is not used because our engine lacks it.
-const focus_expression =
+pub const focus_expression =
     \\(function () { var e = document.querySelector(":focus"); return e ? "#" + e.id : "none"; })()
 ;
 
 // The checked state is read through the selector: our engine has no `checked` property.
-const form_expression =
+pub const form_expression =
     \\(function () {
     \\  var out = "", list = document.querySelectorAll("input, textarea"), on = document.querySelectorAll(":checked");
     \\  for (var i = 0; i < list.length; i++) {

@@ -1,3 +1,8 @@
+pub const benchmark = struct {
+    pub const plan = @import("benchmark/plan.zig");
+    pub const report = @import("benchmark/report.zig");
+    pub const statistics = @import("benchmark/statistics.zig");
+};
 pub const chrome = @import("chrome.zig");
 pub const collect = @import("collect.zig");
 pub const frame = @import("frame.zig");
@@ -13,6 +18,11 @@ pub const site = @import("site.zig");
 comptime {
     // Library code is otherwise analyzed only where a program uses it.
     if (@import("builtin").os.tag == .freestanding) {
+        _ = &benchmark.plan.select;
+        _ = &benchmark.report.Document.problem;
+        _ = &benchmark.report.Document.write;
+        _ = &benchmark.report.summarize;
+        _ = &benchmark.report.writeRow;
         _ = &chrome.requirePinned;
         _ = &interact.collectIdle;
         _ = &judge.requireInput;

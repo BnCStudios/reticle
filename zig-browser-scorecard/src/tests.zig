@@ -8,6 +8,7 @@ const std = @import("std");
 const scoreboard = @import("root.zig");
 const paired = scoreboard.paired;
 const runner = @import("paired");
+const timing = runner.benchmark.report;
 const test262 = scoreboard.test262;
 const wpt = scoreboard.wpt;
 
@@ -206,6 +207,69 @@ const Fixture = struct {
         const rows = try self.arena().alloc(paired.Row, plan.len);
         for (rows, plan) |*r, item| r.* = if (std.mem.startsWith(u8, item[0], "input-")) inputRow(item[0], item[1], .equal) else row(item[0], item[1], .equal);
         return rows;
+    }
+
+    /// The paired report and a whole benchmark that belongs to it. Chrome takes
+    /// 40 ms for everything and our engine 5 ms.
+    fn timed(self: *Fixture, blocks: u32, rounds: u32) !struct { []const u8, timing.Document } {
+        const arena_ = self.arena();
+        const rows = try self.whole(.slices);
+        for (rows) |*r| {
+            if (std.mem.eql(u8, r.page, "grid-tracks") and std.mem.eql(u8, r.slice, "box")) r.* = row(r.page, r.slice, .different);
+        }
+        const report = try self.sealed(rows, .{ .viewport = runner.pages.viewport });
+
+        const plain = try arena_.alloc(runner.benchmark.plan.Row, rows.len);
+        for (plain, rows) |*out, r| out.* = .{
+            .page = r.page,
+            .slice = std.meta.stringToEnum(runner.judge.Slice, r.slice).?,
+            .status = if (r.status == .equal) .equal else .different,
+        };
+        const chosen = try runner.benchmark.plan.select(arena_, plain);
+        const plan: runner.benchmark.plan.Plan = .{
+            .seed = 1,
+            .cold_rounds = 0,
+            .warm_blocks = blocks,
+            .warmup_rounds = 0,
+            .warm_rounds = rounds,
+            .memory_runs = 0,
+            .memory_passes = 2,
+            .pages = chosen.pages,
+            .left_out = chosen.left_out,
+        };
+        const planned = try timing.plannedRounds(arena_, plan);
+        const out = try arena_.alloc(timing.Round, planned.len);
+        for (out, planned) |*r, p| {
+            const last: u64 = if (runner.benchmark.plan.turn(p.block).engine == .chrome) 40_000_000 else 5_000_000;
+            r.* = .{ .section = p.section, .block = p.block, .page = p.page, .round = p.round, .outcome = .exact, .first_ns = if (p.kind == .interaction) last - 1 else null, .last_ns = last };
+        }
+        const activity = try arena_.dupe(timing.Activity, &.{.{ .section = .warm, .first_block = 0, .last_block = blocks - 1, .wall_ns = 1, .foreign_cores = 0.5, .pressure = 0, .io_pressure = 0, .load_before = 0, .load_after = 0 }});
+        return .{ report, .{
+            .failure = null,
+            .correctness_sha256 = paired.correctnessHash(rows),
+            .chrome = .{ .product = paired.chrome_product, .sha256 = paired.chrome_sha256[0..64].*, .flags = &.{} },
+            .zig = .{ .product = paired.zig_product, .sha256 = hash_a[0..64].*, .flags = &.{} },
+            .machine = .{ .host = "synthetic", .os = "none", .arch = "none", .cpu = "none", .logical_cpus = 1, .allowed_cpus = "0", .governor = null },
+            .viewport = runner.pages.viewport,
+            .plan = plan,
+            .activity = activity,
+            .rounds = out,
+            .memory = &.{},
+        } };
+    }
+
+    fn withBenchmarks(self: *Fixture, reports: []const []const u8, docs: []const timing.Document) !scoreboard.Result {
+        const files = try self.arena().alloc(scoreboard.File, docs.len);
+        for (files, docs) |*file, doc| file.* = .{ .name = "benchmark", .bytes = try self.written(doc) };
+        const given = try self.arena().alloc(scoreboard.File, reports.len);
+        for (given, reports) |*file, bytes| file.* = .{ .name = "paired", .bytes = bytes };
+        return scoreboard.build(self.arena(), .{ .commit = commit, .paired = given, .benchmarks = files, .synthetic = true });
+    }
+
+    fn written(self: *Fixture, doc: timing.Document) ![]const u8 {
+        var out: std.Io.Writer.Allocating = .init(self.arena());
+        try doc.write(&out.writer);
+        return out.written();
     }
 
     fn table(self: *Fixture, board_: scoreboard.board.Board) ![]const u8 {
@@ -1190,4 +1254,140 @@ test "running out of memory at any point is reported as such" {
             _ = try result.board.json(arena.allocator());
         }
     }.run, .{});
+}
+
+test "a benchmark is worked out again from its samples and shown beside its counts" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const report, const doc = try f.timed(8, 5);
+    const board = try Fixture.accepted(try f.withBenchmarks(&.{report}, &.{doc}));
+    try testing.expectEqual(1, board.benchmarks.len);
+    const source = board.benchmarks[0];
+    try testing.expectEqual(null, source.failure);
+    var interactions: usize = 0;
+    for (doc.plan.pages) |p| interactions += @intFromBool(p.kind == .interaction);
+    try testing.expectEqual(doc.plan.pages.len + interactions, source.rows.len);
+    for (source.rows) |r| {
+        try testing.expectEqual(20, r.chrome.exact);
+        try testing.expectEqual(20, r.zig.planned);
+        try testing.expectEqual(5, r.results.get(.p95).zig.value.? / 999_999);
+        try testing.expectEqual(.zig_lower, r.results.get(.p50).verdict);
+        try testing.expect(!std.mem.eql(u8, r.name, "grid-tracks"));
+    }
+    const text = try f.table(board);
+    try testing.expectEqual(2 * 2 * source.rows.len, std.mem.count(u8, text, " 20/20 "));
+    try testing.expect(std.mem.indexOf(u8, text, "NOT QUIET") == null);
+
+    const json = try std.json.parseFromSliceLeaky(std.json.Value, f.arena(), try board.json(f.arena()), .{});
+    const shown = json.object.get("benchmarks").?.array.items[0].object;
+    try testing.expectEqual(source.rows.len, shown.get("rows").?.array.items.len);
+    const first = shown.get("rows").?.array.items[0].object;
+    try testing.expectEqual(20, first.get("zig").?.object.get("right").?.integer);
+    try testing.expectEqualStrings("zig_lower", first.get("compared_p95").?.object.get("verdict").?.string);
+    // Nothing sums up the rows.
+    for (shown.keys()) |key| for ([_][]const u8{ "score", "overall", "ratio", "mean", "total" }) |word| {
+        try testing.expect(std.mem.indexOf(u8, key, word) == null);
+    };
+
+    // Two runs stand beside each other, in an order of their own.
+    var other = doc;
+    other.machine.host = "second";
+    const both = try (try Fixture.accepted(try f.withBenchmarks(&.{report}, &.{ doc, other }))).json(f.arena());
+    try testing.expectEqualStrings(both, try (try Fixture.accepted(try f.withBenchmarks(&.{report}, &.{ other, doc }))).json(f.arena()));
+}
+
+test "a benchmark without its own paired report is refused" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const report, const doc = try f.timed(4, 1);
+    const needed = "no paired report with the correctness";
+    try Fixture.refusedFor(try f.withBenchmarks(&.{}, &.{doc}), needed);
+    try Fixture.refusedFor(try f.withBenchmarks(&.{paired_file}, &.{doc}), needed);
+    var other = doc;
+    other.zig.sha256 = @splat('b');
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), needed);
+    other = doc;
+    other.correctness_sha256 = @splat('b');
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), needed);
+}
+
+test "benchmarks whose claims do not follow from their rounds are refused" {
+    var f: Fixture = .{};
+    defer f.deinit();
+    const report, const doc = try f.timed(4, 1);
+
+    var other = doc;
+    other.chrome.sha256 = @splat('b');
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "not the pinned one");
+    other = doc;
+    other.zig.product = "other";
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "the engine is");
+    other = doc;
+    other.altered_zig_page = "block-flow";
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "self-check");
+    other = doc;
+    other.viewport = .{ 1, 1 };
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "viewport");
+    other = doc;
+    other.rounds = doc.rounds[1..];
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "are planned");
+
+    // A page that is slow may not be left out, and one that differs not be timed.
+    other = doc;
+    other.plan.pages = doc.plan.pages[1..];
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "pages, but the paired report allows");
+    const pages = try f.arena().dupe(runner.benchmark.plan.Page, doc.plan.pages);
+    pages[0].page = "grid-tracks";
+    other.plan.pages = pages;
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "times \"grid-tracks\"");
+    pages[0] = doc.plan.pages[0];
+    pages[0].fixture_sha256 = @splat('0');
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "not the page of this source");
+    other = doc;
+    other.plan.left_out = &.{};
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "left out");
+
+    // It has to say itself that a result was wrong. Then the board says so too.
+    const rounds = try f.arena().dupe(timing.Round, doc.rounds);
+    rounds[0].outcome = .wrong;
+    rounds[0].first_ns = null;
+    rounds[0].last_ns = null;
+    other = doc;
+    other.rounds = rounds;
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "says \"no failure\" about itself");
+    other.failure = try other.problem(f.arena());
+    const board = try Fixture.accepted(try f.withBenchmarks(&.{report}, &.{other}));
+    const text = try f.table(board);
+    try testing.expect(std.mem.indexOf(u8, text, "  FAILED: 1 of ") != null);
+    try testing.expect(std.mem.indexOf(u8, text, " 1/2 ") != null);
+
+    const activity = try f.arena().dupe(timing.Activity, doc.activity);
+    activity[0].foreign_cores = 3;
+    other = doc;
+    other.activity = activity;
+    const noisy = try f.table(try Fixture.accepted(try f.withBenchmarks(&.{report}, &.{other})));
+    try testing.expect(std.mem.indexOf(u8, noisy, "NOT QUIET: others used the machine in 1 of 1 stretches, up to 3.0 CPUs") != null);
+    activity[0].foreign_cores = -1;
+    try Fixture.refusedFor(try f.withBenchmarks(&.{report}, &.{other}), "not a number");
+
+    const text_file = try f.written(doc);
+    for ([_][2][]const u8{
+        .{ try f.edit(text_file, "benchmark/2", "benchmark/1"), "only zig-browser-benchmark/2 is read" },
+        .{ try f.edit(text_file, "{\"format\"", "{\"later\":1,\"format\""), "expected form" },
+        .{ try f.edit(text_file, "{\"format\"", "{\"synthetic\":7,\"format\""), "not true or false" },
+    }) |case| {
+        const result = try scoreboard.build(f.arena(), .{
+            .commit = commit,
+            .synthetic = true,
+            .paired = &.{.{ .name = "paired", .bytes = report }},
+            .benchmarks = &.{.{ .name = "benchmark", .bytes = case[0] }},
+        });
+        try Fixture.refusedFor(result, case[1]);
+    }
+    const marked = try scoreboard.build(f.arena(), .{
+        .commit = commit,
+        .paired = &.{.{ .name = "paired", .bytes = report }},
+        .benchmarks = &.{.{ .name = "benchmark", .bytes = try f.edit(text_file, "{\"format\"", "{\"synthetic\":true,\"format\"") }},
+    });
+    try Fixture.refusedFor(marked, "synthetic fixture");
 }

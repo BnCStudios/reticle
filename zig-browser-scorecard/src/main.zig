@@ -5,7 +5,7 @@ const std = @import("std");
 const scoreboard = @import("scoreboard");
 
 const usage =
-    \\usage: zig-browser-scoreboard --commit HASH [--paired FILE]... [--test262 FILE]... [--wpt FILE] [--json OUT]
+    \\usage: zig-browser-scoreboard --commit HASH [--paired FILE]... [--test262 FILE]... [--benchmark FILE]... [--wpt FILE] [--json OUT]
     \\
 ;
 
@@ -18,6 +18,7 @@ pub fn main(init: std.process.Init) !u8 {
     var out: ?[]const u8 = null;
     var paired: std.ArrayList(scoreboard.File) = .empty;
     var test262: std.ArrayList(scoreboard.File) = .empty;
+    var benchmarks: std.ArrayList(scoreboard.File) = .empty;
     var args = try init.minimal.args.iterateAllocator(arena);
     _ = args.next();
     while (args.next()) |arg| {
@@ -28,6 +29,10 @@ pub fn main(init: std.process.Init) !u8 {
         }
         if (std.mem.eql(u8, arg, "--test262")) {
             try test262.append(arena, try read(io, arena, value, scoreboard.test262.max_bytes));
+            continue;
+        }
+        if (std.mem.eql(u8, arg, "--benchmark")) {
+            try benchmarks.append(arena, try read(io, arena, value, scoreboard.benchmark.max_bytes));
             continue;
         }
         const target = if (std.mem.eql(u8, arg, "--commit"))
@@ -46,6 +51,7 @@ pub fn main(init: std.process.Init) !u8 {
         .commit = commit orelse std.process.fatal("--commit is required\n{s}", .{usage}),
         .paired = paired.items,
         .test262 = test262.items,
+        .benchmarks = benchmarks.items,
         .wpt = if (wpt) |path| try read(io, arena, path, scoreboard.wpt.max_bytes) else null,
     });
     const board = switch (result) {

@@ -3,6 +3,7 @@
 
 const std = @import("std");
 
+pub const benchmark = @import("benchmark.zig");
 pub const board = @import("board.zig");
 pub const input = @import("input.zig");
 pub const paired = @import("paired.zig");
@@ -18,6 +19,7 @@ pub const Inputs = struct {
     commit: []const u8,
     paired: []const File = &.{},
     test262: []const File = &.{},
+    benchmarks: []const File = &.{},
     wpt: ?File = null,
     /// For tests only: accepts files marked as fixtures and marks the board.
     synthetic: bool = false,
@@ -42,7 +44,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
     var ctx: input.Context = .{ .arena = arena, .accept_synthetic = inputs.synthetic };
     var refused: std.ArrayList(Refusal) = .empty;
     if (!isCommit(inputs.commit)) try refused.append(arena, .{ .name = "commit", .reason = "not a full commit hash" });
-    if (inputs.paired.len > max_reports or inputs.test262.len > max_reports) {
+    if (inputs.paired.len > max_reports or inputs.test262.len > max_reports or inputs.benchmarks.len > max_reports) {
         try refused.append(arena, .{ .name = "reports", .reason = "too many" });
         return .{ .refused = refused.items };
     }
@@ -60,6 +62,15 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
             };
         }
         try reports.append(arena, report);
+    }
+    var benchmarks: std.ArrayList(board.BenchmarkSource) = .empty;
+    next: for (inputs.benchmarks) |file| {
+        const source = benchmark.read(&ctx, file.bytes, reports.items) catch |err| {
+            try note(arena, &refused, file, &ctx, err);
+            continue;
+        };
+        for (benchmarks.items) |earlier| if (std.mem.eql(u8, earlier.file_sha256, source.file_sha256)) continue :next;
+        try benchmarks.append(arena, source);
     }
     var sweeps: std.ArrayList(test262.Report) = .empty;
     next: for (inputs.test262) |file| {
@@ -132,6 +143,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
     const sweep_sources = try arena.alloc(board.Test262Source, sweeps.items.len);
     for (sweep_sources, sweeps.items) |*source, sweep| source.* = sweep.source;
     std.mem.sort(board.Test262Source, sweep_sources, {}, board.Test262Source.lessThan);
+    std.mem.sort(board.BenchmarkSource, benchmarks.items, {}, board.BenchmarkSource.lessThan);
     std.mem.sort(board.PairedSource, sources, {}, board.PairedSource.lessThan);
     std.mem.sort(board.Row, rows.items, {}, board.Row.lessThan);
     return .{ .board = .{
@@ -139,6 +151,7 @@ pub fn build(arena: std.mem.Allocator, inputs: Inputs) error{OutOfMemory}!Result
         .paired = sources,
         .test262 = sweep_sources,
         .wpt = if (scorecard) |card| card.source else null,
+        .benchmarks = benchmarks.items,
         .rows = rows.items,
         .coverage = coverage.items,
         .synthetic = inputs.synthetic,

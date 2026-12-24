@@ -43,7 +43,8 @@ pub fn collectAs(arena: std.mem.Allocator, io: std.Io, s: *Session, item: *const
     return v.c.observe(item.slices(), &.{});
 }
 
-const Visit = struct {
+/// Its parts are for callers that do something between them.
+pub const Visit = struct {
     c: Collector,
     item: *const Interaction,
     pace: Pace,
@@ -69,7 +70,7 @@ const Visit = struct {
         try self.requireOrigin(actor);
     }
 
-    fn open(self: *Visit) !void {
+    pub fn open(self: *Visit) !void {
         const path = try self.item.path(self.c.arena);
         const url = try std.mem.concat(self.c.arena, u8, &.{ interactions.origin, path });
         const reply = try self.c.call("Page.navigate", .{ .url = url });
@@ -80,12 +81,17 @@ const Visit = struct {
     }
 
     fn perform(self: *Visit, step: interactions.Step) !void {
+        try self.send(step);
+        if (step.leaves) try self.settle(try self.landing());
+    }
+
+    /// Returns when the input was acknowledged.
+    pub fn send(self: *Visit, step: interactions.Step) !void {
         _ = switch (step.input) {
             .mouse => |params| try self.c.call("Input.dispatchMouseEvent", params),
             .key => |params| try self.c.call("Input.dispatchKeyEvent", params),
             .text => |text| try self.c.call("Input.insertText", .{ .text = text }),
         };
-        if (step.leaves) try self.settle(try self.landing());
     }
 
     /// Every action is planned against a fresh observation, as the engine requires.

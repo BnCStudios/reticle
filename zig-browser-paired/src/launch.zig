@@ -50,7 +50,12 @@ pub const Process = struct {
 
     /// `stderr` receives everything the browser prints.
     pub fn start(arena: std.mem.Allocator, io: std.Io, exe: []const u8, flags: []const []const u8, stderr: std.Io.File) !*Process {
-        const argv = try std.mem.concat(arena, []const u8, &.{ &.{ "/bin/sh", "-c", paired.chrome.pipe_script, exe }, flags });
+        return startUnder(arena, io, &.{}, exe, flags, stderr);
+    }
+
+    /// `prefix` is a command that runs the command after it in its own place.
+    pub fn startUnder(arena: std.mem.Allocator, io: std.Io, prefix: []const []const u8, exe: []const u8, flags: []const []const u8, stderr: std.Io.File) !*Process {
+        const argv = try std.mem.concat(arena, []const u8, &.{ prefix, &.{ "/bin/sh", "-c", paired.chrome.pipe_script, exe }, flags });
         const self = try arena.create(Process);
         self.* = .{ .io = io, .deadline = .now(io, .awake), .child = try std.process.spawn(io, .{
             .argv = argv,
