@@ -151,6 +151,335 @@ test "native loops use up the instruction budget" {
     try expectEval("var r; try { Array.prototype.slice.call({ length: 4294967296 }); } catch (e) { r = e; } r instanceof RangeError", "true");
 }
 
+test "native work is charged in proportion to its size" {
+    const object = "var o = {}; for (var i = 0; i < 9000; i++) o['k' + i] = i; ";
+    const text = "var a = 'x'.repeat(1000000), b = 'x'.repeat(1000000); ";
+    const long_keys = "var p = 'x'.repeat(8000), k = p + 'last', a = []; for (var i = 0; i < 300; i++) a.push(p + (1000 + i)); ";
+    // What each needs at least, without the setup.
+    const sources = [_]struct { usize, []const u8, []const u8 }{
+        // Arrays in arrays are converted without a call or an instruction each.
+        .{ 60_000, "var a = [1, 1]; for (var i = 0; i < 17; i++) a = [a, a];", "String(a).length" },
+        .{ 60_000, "var a = [[]]; for (var i = 0; i < 17; i++) a = [a, a];", "a.join('').length" },
+        .{ 30_000, "var a = [1, 1]; for (var i = 0; i < 12; i++) a = [a, a]; for (var i = 0; i < 200; i++) a = [a];", "for (var i = 0; i < 12; i++) String(a)" },
+        .{ 1_000, "var a = new Float64Array(5000).fill(0.5);", "a.join('')" },
+        // Collections look through their entries.
+        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i);", "new Set(a)" },
+        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push([i, i]);", "new Map(a)" },
+        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i); a = new Set(a);", "structuredClone(a)" },
+        .{ 5_000, "var s = new Set(); for (var i = 0; i < 9000; i++) s.add(i);", "for (var i = 0; i < 200; i++) s.has(-1)" },
+        .{ 5_000, "var s = new WeakMap(), k = {}; for (var i = 0; i < 9000; i++) s.set({}, i);", "for (var i = 0; i < 200; i++) s.get(k)" },
+        .{ 5_000, "for (var i = 0; i < 9000; i++) Symbol.for('k' + i);", "for (var i = 0; i < 200; i++) Symbol.for('k8999')" },
+        .{ 7_000, long_keys ++ "var m = new Map(); for (var s of a) m.set(s, 1);", "for (var i = 0; i < 100; i++) m.get(k)" },
+        .{ 7_000, long_keys, "for (var i = 0; i < 100; i++) a.includes(k)" },
+        // Strings are compared and converted byte by byte.
+        .{ 6_000, text, "for (var i = 0; i < 100; i++) a === b" },
+        .{ 6_000, text, "for (var i = 0; i < 100; i++) a == b" },
+        .{ 6_000, text, "for (var i = 0; i < 100; i++) switch (a) { case b: }" },
+        .{ 40_000, text, "for (var i = 0; i < 100; i++) a < b" },
+        .{ 18_000, "var a = '1'.repeat(1000000);", "for (var i = 0; i < 10; i++) +a" },
+        .{ 18_000, "var a = '1'.repeat(1000000);", "for (var i = 0; i < 10; i++) a == 1" },
+        .{ 18_000, "var a = '1'.repeat(1000000);", "for (var i = 0; i < 10; i++) parseInt(a)" },
+        .{ 18_000, "var a = '1'.repeat(1000000);", "for (var i = 0; i < 10; i++) parseFloat(a)" },
+        .{ 18_000, "var a = ' '.repeat(1000000);", "for (var i = 0; i < 10; i++) a.trim()" },
+        .{ 6_000, text, "for (var i = 0; i < 100; i++) a.indexOf('y')" },
+        .{ 18_000, text, "for (var i = 0; i < 10; i++) a.includes('xy')" },
+        .{ 10_000, "var a = 'x'.repeat(400000);", "for (var i = 0; i < 15; i++) a.split('xy')" },
+        .{ 10_000, "var a = 'x'.repeat(400000);", "for (var i = 0; i < 15; i++) a.replaceAll('xy', '')" },
+        .{ 6_000, text, "for (var i = 0; i < 100; i++) a.startsWith(b)" },
+        .{ 100_000, text ++ "b = 'x'.repeat(500) + 'y' + 'x'.repeat(500);", "a.indexOf(b)" },
+        .{ 10_000, "var a = 'a'.repeat(12), r = /(a+)+b/;", "for (var i = 0; i < 30; i++) r.test(a)" },
+        .{ 1_000, "var p = '[' + 'a'.repeat(200000);", "for (var i = 0; i < 10; i++) try { new RegExp(p) } catch (e) {}" },
+        .{ 1_000, "var p = 'a'.repeat(16000);", "for (var i = 0; i < 10; i++) try { new URL(p) } catch (e) {}" },
+        .{ 7_000, "var a = 'x'.repeat(1000000), e = new TextEncoder(), b = new Uint8Array(1000000);", "e.encodeInto(a, b)" },
+        .{ 6_000, text ++ "a = [a];", "for (var i = 0; i < 100; i++) a.includes(b)" },
+        .{ 6_000, text ++ "a = [a];", "for (var i = 0; i < 100; i++) a.indexOf(b)" },
+        .{ 5_000, "var a = [1n << 4000n], b = 1n << 4000n;", "for (var i = 0; i < 200; i++) a.includes(b)" },
+        .{ 6_000, "var a = 'x'.repeat(1000000) + 'y', b = 'y'.repeat(33);", "for (var i = 0; i < 100; i++) a.indexOf(b)" },
+        .{ 6_000, text ++ "var o = {}; Object.defineProperty(o, 'p', { value: a });", "for (var i = 0; i < 100; i++) Object.defineProperty(o, 'p', { value: b })" },
+        .{ 18_000, "var a = ' '.repeat(1000000);", "for (var i = 0; i < 10; i++) try { new TextDecoder(a) } catch (e) {}" },
+        // Objects look through their keys.
+        .{ 5_000, object, "for (var i = 0; i < 200; i++) o.zz" },
+        .{ 5_000, object ++ "var p = Object.create(o);", "for (var i = 0; i < 200; i++) p.zz" },
+        .{ 12_000, "var p = 'x'.repeat(100000), k = p + 'z', o = {}; for (var i = 0; i < 10; i++) o[p + i] = 1;", "for (var i = 0; i < 500; i++) o[k]" },
+        .{ 5_000, object, "for (var i = 0; i < 200; i++) 'zz' in o" },
+        .{ 5_000, object, "for (var i = 0; i < 200; i++) o.k8999 = 1" },
+        .{ 5_000, object, "for (var i = 0; i < 200; i++) delete o.zz" },
+        .{ 5_000, object, "for (var i = 0; i < 200; i++) o.hasOwnProperty('zz')" },
+        .{ 5_000, object, "for (var i = 0; i < 200; i++) Object.freeze(o)" },
+        .{ 60_000, object, "({ ...o })" },
+        .{ 60_000, object, "var { k1, ...rest } = o" },
+        .{ 60_000, object ++ "var t = { ...o };", "Object.assign(t, o)" },
+        .{ 1_000, object, "Object.keys(o)" },
+        .{ 1_000, object, "Object.values(o)" },
+        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(['k' + i, i]);", "Object.fromEntries(a)" },
+        .{ 60_000, object ++ "var p = Object.create(o);", "for (var k in p);" },
+        .{ 60_000, object ++ "var s = JSON.stringify(o);", "JSON.parse(s)" },
+        .{ 5_000, "var o = {}, k = Symbol(); for (var i = 0; i < 9000; i++) o[Symbol()] = i;", "for (var i = 0; i < 200; i++) o[k]" },
+        .{ 6_000, "var a = [1, 1]; for (var i = 0; i < 14; i++) a = [a, a];", "JSON.stringify(a).length" },
+        .{ 10_000, "var o = {}, q = {}; for (var i = 0; i < 15000; i++) o = Object.create(o);", "for (var i = 0; i < 100; i++) q.isPrototypeOf(o)" },
+    };
+    // Scopes look through their names.
+    var names: std.ArrayList(u8) = .empty;
+    defer names.deinit(gpa);
+    for (0..4000) |i| try names.print(gpa, "{s}v{d} = 1", .{ if (i > 0) ", " else "", i });
+    const scopes = [_]struct { usize, []const u8, []const u8 }{
+        .{ 600_000, "var ", "; for (var i = 0; i < 20000; i++) v3999" },
+        .{ 600_000, "var ", "; for (var i = 0; i < 20000; i++) v3999 = 2" },
+        .{ 400_000, "(() => { let ", "; (() => { for (var i = 0; i < 20000; i++) v3999; })(); })()" },
+        // Each round of the loop has variables of its own.
+        .{ 170_000, "for (let i = 0, ", "; i < 10000; i++) 1" },
+    };
+    const long_name: [8000]u8 = @splat('v');
+    const few_names = comptime blk: {
+        var list: []const u8 = "";
+        for (0..10) |i| list = list ++ long_name ++ .{'a' + i} ++ ",";
+        break :blk list ++ long_name;
+    };
+    try expectLimit(.{ .max_instructions = 330_000 }, error.InstructionLimitExceeded, "var i = 0, " ++ few_names ++ "; for (; i < 20000; i++) " ++ long_name);
+    for (scopes) |scope| {
+        const source = try std.mem.concat(gpa, u8, &.{ scope[1], names.items, scope[2] });
+        defer gpa.free(source);
+        errdefer std.debug.print("{s}...{s}\n", .{ scope[1], scope[2] });
+        var vm = try Vm.init(gpa, .{ .max_instructions = scope[0] });
+        defer vm.deinit();
+        try std.testing.expectError(error.InstructionLimitExceeded, vm.eval(source));
+    }
+    for (sources) |source| {
+        const least, const setup, const work = source;
+        errdefer std.debug.print("{s}\n", .{work});
+        var vm = try Vm.init(gpa, .{ .max_instructions = 10_000_000 });
+        defer vm.deinit();
+        _ = try vm.eval(setup);
+        vm.resetInstructionCount();
+        vm.limits.max_instructions = least;
+        try std.testing.expectError(error.InstructionLimitExceeded, vm.eval(work));
+    }
+    // Searches of a few short things are part of the instruction.
+    var vm = try Vm.init(gpa, .{ .max_instructions = 40_000 });
+    defer vm.deinit();
+    _ = try vm.eval("var o = { a: 1, b: 2 }, s = new Set([1, 2]), t = 'some text'; for (var i = 0; i < 1000; i++) { o.b; o.c; s.has(2); t === 'some thing'; t.indexOf('x'); }");
+}
+
+/// A change to an object, and what it leaves behind. `make` returns the object,
+/// `view` what must stay the same or change as a whole.
+const Change = struct {
+    make: []const u8,
+    change: []const u8,
+    view: []const u8 = "o => o.length + ':' + [].map.call(o, x => x).join()",
+};
+
+const list_view = "o => { var r = [o.length]; for (var i = 0; i < o.length; i++) r.push(Object.hasOwn(o, i) ? o[i] : '-'); return r.join(); }";
+/// The elements in any order, for what can stop between two exchanges.
+const bag_view = "o => { var r = []; for (var i = 0; i < o.length; i++) r.push(Object.hasOwn(o, i) ? o[i] : '-'); return o.length + ':' + r.sort().join(); }";
+/// Arrays look for missing elements in all of these.
+const long_proto = "Array.prototype[900] = 0; for (var i = 0; i < 2000; i++) Array.prototype['q' + i] = i; ";
+const with_holes = long_proto ++ "() => { var a = []; for (var i = 0; i < 24; i++) if (i % 3) a[(i * 7) % 24] = i; a.length = 24; return a; }";
+const array_like = "() => { var o = {}; for (var i = 0; i < 400; i++) o['q' + i] = i; for (i = 0; i < 24; i++) if (i % 3) o[(i * 7) % 24] = i; o.length = 24; return o; }";
+const inherits_length = "() => { var o = Object.create({ length: 24 }); for (var i = 0; i < 1500; i++) o['q' + i] = i; o[23] = 5; return o; }";
+const params = "() => { var p = new URLSearchParams(); for (var i = 0; i < 20; i++) p.append('k'.repeat(5000) + (90 - i % 18), i); return p; }";
+const params_view = "p => { var r = []; p.forEach((v, k) => r.push(k.slice(-2) + v)); return r.length + ':' + r.join(); }";
+const keyed = "() => { var o = { p: 1 }; for (var i = 0; i < 400; i++) o['q' + i] = i; o.last = 2; return o; }";
+const keyed_view = "o => Object.keys(o).length + ' ' + o.p + ' ' + o.last + ' ' + Object.isFrozen(o) + Object.isSealed(o) + Object.isExtensible(o)";
+
+const changes = [_]Change{
+    .{ .make = params, .change = "p => p.sort()", .view = params_view },
+    .{ .make = params, .change = "p => p.set('k'.repeat(5000) + 90, 'new')", .view = params_view },
+    .{ .make = params, .change = "p => p.set('new'.repeat(5000), 'new')", .view = params_view },
+    .{ .make = params, .change = "p => p.delete('k'.repeat(5000) + 90)", .view = params_view },
+    .{ .make = "() => new URL('http://a/b?k=1&l=2')", .change = "u => { u.search = 'm=3&n=4' + '&o'.repeat(200); }", .view = "u => u.search + [...u.searchParams.keys()].length" },
+    // Arrays that are moved in one go.
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => (i * 9) % 700)", .change = "a => a.sort((x, y) => x - y)" },
+    .{ .make = "() => Array.from({ length: 60 }, (_, i) => 'k'.repeat(500) + (900 - i))", .change = "a => a.sort()" },
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.reverse()" },
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.shift()" },
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.unshift(1, 2, 3)" },
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.splice(10, 300, 1, 2, 3)" },
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.copyWithin(0, 100)" },
+    .{ .make = "() => Array.from({ length: 700 }, (_, i) => i)", .change = "a => { a.length = 10; }" },
+    .{ .make = "() => Float64Array.from({ length: 700 }, (_, i) => (i * 9) % 700)", .change = "a => a.sort()" },
+    .{ .make = "() => Float64Array.from({ length: 700 }, (_, i) => (i * 9) % 700)", .change = "a => a.sort((x, y) => x - y)" },
+    .{ .make = "() => Float64Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.reverse()" },
+    .{ .make = "() => Float64Array.from({ length: 700 }, (_, i) => i)", .change = "a => a.copyWithin(0, 100)" },
+    // Arrays and other objects that are changed step by step.
+    .{ .make = with_holes, .change = "a => a.shift()", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.unshift(1, 2, 3)", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.splice(2, 9, 1, 2)", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.splice(2, 2, 1, 2, 3, 4, 5)", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.copyWithin(0, 5, 20)", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.copyWithin(5, 0, 20)", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.pop()", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.sort()", .view = list_view },
+    .{ .make = with_holes, .change = "a => a.reverse()", .view = bag_view },
+    .{ .make = inherits_length, .change = "o => [].pop.call(o)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].sort.call(o)", .view = list_view },
+    .{ .make = array_like, .change = "o => [].reverse.call(o)", .view = bag_view },
+    // Collections and properties.
+    .{ .make = "() => new Map(Array.from({ length: 200 }, (_, i) => [i, i]))", .change = "m => m.set(200, 1)", .view = "m => m.size + ':' + [...m.keys()].join()" },
+    .{ .make = "() => new Map(Array.from({ length: 200 }, (_, i) => [i, i]))", .change = "m => m.delete(90)", .view = "m => m.size + ':' + [...m.keys()].join()" },
+    .{ .make = "() => new Set(Array.from({ length: 200 }, (_, i) => i))", .change = "s => s.add(200)", .view = "s => s.size + ':' + [...s].join()" },
+    .{ .make = "() => new Set(Array.from({ length: 200 }, (_, i) => i))", .change = "s => s.delete(90)", .view = "s => s.size + ':' + [...s].join()" },
+    .{ .make = keyed, .change = "o => { o.last = 3; }", .view = keyed_view },
+    .{ .make = keyed, .change = "o => { o.fresh = 3; }", .view = keyed_view },
+    .{ .make = keyed, .change = "o => { delete o.p; }", .view = keyed_view },
+    .{ .make = keyed, .change = "o => { Object.defineProperty(o, 'last', { get() { return 'got'; }, enumerable: true }); }", .view = keyed_view },
+    .{ .make = keyed, .change = "o => { Object.seal(o); }", .view = keyed_view },
+    .{ .make = keyed, .change = "o => { Object.freeze(o); }", .view = keyed_view },
+};
+
+test "a change that runs out of budget does not stop halfway" {
+    var failed: usize = 0;
+    var stops: usize = 0;
+    for (changes) |c| {
+        // The object is made anew for each budget.
+        var vm = try Vm.init(gpa, .{ .max_instructions = 100_000_000, .heap = .{ .max_heap_objects = 10_000_000, .max_string_bytes = 1 << 30 } });
+        defer vm.deinit();
+        errdefer std.debug.print("{s}\n", .{c.change});
+        const make = try vm.eval(c.make);
+        const change = try vm.eval(c.change);
+        const view = try vm.eval(c.view);
+
+        const untouched = try vm.callValue(make, .undefined, &.{});
+        const before = try vm.callValue(view, .undefined, &.{untouched});
+        vm.resetInstructionCount();
+        _ = try vm.callValue(change, .undefined, &.{untouched});
+        const needed = vm.instruction_count;
+        const after = try vm.callValue(view, .undefined, &.{untouched});
+
+        // Every budget, or for work that takes long as many as there is time for.
+        const step = @max(1, needed / 50);
+        var budget: usize = 0;
+        while (budget <= needed) : (budget += step) {
+            const obj = try vm.callValue(make, .undefined, &.{});
+            vm.resetInstructionCount();
+            vm.limits.max_instructions = budget;
+            const res = vm.callValue(change, .undefined, &.{obj});
+            vm.limits.max_instructions = 100_000_000;
+            vm.resetInstructionCount();
+            if (res) |_| {} else |err| {
+                try std.testing.expectEqual(error.InstructionLimitExceeded, err);
+                stops += 1;
+            }
+            const now = try vm.callValue(view, .undefined, &.{obj});
+            if (now.strictEquals(before) or now.strictEquals(after)) continue;
+            std.debug.print("{s} with a budget of {d} of {d}:\n  {s}\n", .{ c.change, budget, needed, now.string.bytes[0..@min(300, now.string.bytes.len)] });
+            failed += 1;
+            break;
+        }
+    }
+    try std.testing.expect(stops > changes.len);
+    try std.testing.expectEqual(0, failed);
+}
+
+test "a change that has begun can go on for what it costs" {
+    var vm = try Vm.init(gpa, .{ .max_instructions = 100 });
+    defer vm.deinit();
+    const small = try vm.eval("() => 1");
+    vm.resetInstructionCount();
+    try vm.begin(10);
+    // Script gets nothing of it, and leaves it to the change.
+    _ = try vm.callValue(small, .undefined, &.{});
+    try std.testing.expectEqual(110, vm.limits.max_instructions);
+    vm.instruction_count = 100;
+    try std.testing.expectError(error.InstructionLimitExceeded, vm.callValue(small, .undefined, &.{}));
+    try std.testing.expectEqual(110, vm.limits.max_instructions);
+    try vm.chargeElements(128 * 10);
+    try std.testing.expectError(error.InstructionLimitExceeded, vm.chargeElements(128));
+    vm.finish();
+    try std.testing.expectEqual(100, vm.limits.max_instructions);
+    // None begins once the budget is used up.
+    try std.testing.expectError(error.InstructionLimitExceeded, vm.begin(10));
+    try std.testing.expectEqual(100, vm.limits.max_instructions);
+}
+
+test "script that a change calls gets no more than the budget" {
+    // What is called while elements are moved ends in `spin`, which counts as fast as
+    // the script can. `use` takes part of the budget before that.
+    const count = "var n = 0, spins = 0; function spin() { spins++; for (;;) n++; } function use(k) { for (var i = 0; i < k; i++) n++; } ";
+    const setter = count ++ "var a = [2, 1]; Object.defineProperty(a, 0, { get() { return 5; }, set(v) { spin(); }, configurable: true }); ";
+    const trap = count ++ "var a = new Proxy([3, 2, 1], { set() { spin(); } }); ";
+    const like = count ++ "var a = { length: 3, 1: 2, 2: 1, get 0() { return 3; }, set 0(v) { spin(); } }; ";
+    const holes = count ++ "for (var i = 0; i < 2000; i++) Array.prototype['q' + i] = i; Array.prototype[900] = 0; " ++
+        "var a = []; a.length = 40; Object.defineProperty(a, 1, { get() { return 5; }, set(v) { spin(); }, configurable: true }); a[0] = 7; a[2] = 1; a[3] = 4; a[38] = 3; ";
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{ setter, "a.sort((x, y) => { use(2000); return x - y; })" },
+        .{ setter, "a.reverse()" },
+        .{ trap, "a.sort((x, y) => { use(300); return x - y; })" },
+        .{ trap, "a.reverse()" },
+        .{ trap, "a.shift()" },
+        .{ trap, "a.unshift(1)" },
+        .{ trap, "a.splice(0, 1)" },
+        .{ trap, "a.copyWithin(0, 1)" },
+        .{ trap, "a.pop()" },
+        .{ like, "[].sort.call(a, (x, y) => { use(300); return x - y; })" },
+        .{ like, "[].reverse.call(a)" },
+        .{ holes, "a.shift()" },
+        .{ holes, "a.unshift(1)" },
+        .{ holes, "a.splice(0, 1)" },
+        .{ holes, "a.copyWithin(0, 2)" },
+        .{ holes, "a.sort((x, y) => { use(100); return x - y; })" },
+        .{ holes, "a.reverse()" },
+        // The getter runs before the change begins, and takes most of the budget.
+        .{ count ++ "var a = [1, 2]; Object.defineProperty(a, 0, { get() { use(2000); return 1; }, set(v) { spin(); } }); ", "a.reverse()" },
+        // Getters while elements are moved.
+        .{ count ++ "for (var i = 0; i < 2000; i++) Array.prototype['q' + i] = i; Array.prototype[900] = 0; " ++
+            "var a = []; a.length = 40; Object.defineProperty(a, 2, { get() { spin(); } }); ", "a.shift()" },
+        // `length` is set last.
+        .{ count ++ "var a = { get length() { return 1; }, set length(v) { spin(); }, 0: 1 }; ", "[].pop.call(a)" },
+        // A change within a change.
+        .{ setter ++ "var b = [1, 2]; Object.defineProperty(b, 0, { get() { return 1; }, set(v) { a.sort((x, y) => { use(300); return x - y; }); } }); ", "b.reverse()" },
+        // A setter that is native itself.
+        .{ setter ++ "var b = [1, 2]; Object.defineProperty(b, 0, { get() { return 1; }, set: a.reverse.bind(a) }); ", "b.reverse()" },
+    };
+    const budget = 40_000;
+    var most: f64 = 0;
+    var failed: usize = 0;
+    for ([_]struct { []const u8, []const u8 }{.{ count, "spin()" }} ++ cases) |c| {
+        errdefer std.debug.print("{s}\n", .{c[1]});
+        var vm = try Vm.init(gpa, .{ .max_instructions = 10_000_000 });
+        defer vm.deinit();
+        _ = try vm.eval(c[0]);
+        vm.resetInstructionCount();
+        vm.limits.max_instructions = budget;
+        try std.testing.expectError(error.InstructionLimitExceeded, vm.eval(c[1]));
+        try std.testing.expectEqual(budget, vm.limits.max_instructions);
+        vm.resetInstructionCount();
+        const n = (try vm.eval("n")).number;
+        try std.testing.expectEqual(1, (try vm.eval("spins")).number);
+        if (most == 0) most = n;
+        if (n <= most) continue;
+        std.debug.print("{s} counted to {d}, not {d}\n", .{ c[1], n, most });
+        failed += 1;
+    }
+    try std.testing.expectEqual(0, failed);
+}
+
+test "NaN is found among other values" {
+    try expectEval("var a = ['a', 1n, , NaN]; [a.includes(NaN), a.indexOf(NaN), a.includes(undefined), [1, 'x'.repeat(100)].includes('x'.repeat(100)), ['1'].includes(1)].join()", "true,-1,true,true,false");
+}
+
+test "a long text is found at the end and not past it" {
+    try expectEval("var n = 'ab'.repeat(20), t = 'ab'.repeat(5) + 'c' + n; [t.indexOf(n), t.indexOf(n, 11), t.indexOf(n, 12), n.indexOf(t), t.slice(0, -1).indexOf(n)].join()", "11,11,-1,-1,-1");
+}
+
+test "a search that starts past the end takes no steps" {
+    const regexp = @import("regexp.zig");
+    var compiled = try regexp.compile(gpa, "a", "");
+    defer compiled.deinit(gpa);
+    var steps: usize = 0;
+    try std.testing.expect(try regexp.execCounted(gpa, &compiled, "bbba", 0, .{}, &steps) != null);
+    try std.testing.expect(steps > 0);
+    try std.testing.expect(try regexp.execCounted(gpa, &compiled, "bbba", 5, .{}, &steps) == null);
+    try std.testing.expectEqual(0, steps);
+}
+
+test "work that is not finished is not paid for" {
+    // Far longer than any pattern, URL or line that is accepted.
+    try expectEval("var p = 'a'.repeat(1000000), u = 'http://' + p, n = 0; for (var i = 0; i < 20; i++) { try { new RegExp(p); } catch (e) { n++; } try { new URL(u); } catch (e) { n++; } } n", "40");
+    try expectEval("console.log('x'.repeat(1000000), 'y'); console.log('z'); 1", "1");
+    // The result cannot outgrow the largest string.
+    try expectLimit(.{}, error.StringLimitExceeded, "var a = 'x'.repeat(40000); (a + 'y').replace(/y/, '$`'.repeat(1000))");
+}
+
 test "indices cost no objects" {
     try expectEval("var v = []; for (var i = 0; i < 3000; i++) v.push(i, i + 1, i + 2); var t; for (var f = 0; f < 6; f++) t = new Float32Array(v); t.length + t[8999]", "12001");
     try expectEval("var t = new Uint8Array(4), v = [1, 2, 3, 4]; for (var i = 0; i < 6000; i++) { t.set(v); Uint8Array.from(v); } t.join()", "1,2,3,4");

@@ -75,8 +75,16 @@ pub fn install(vm: *Vm, object_ctor: *value.JsNativeFn) vm_mod.Error!void {
     try install_fn.symbolMethod(vm, vm.generator_proto, vm.sym_iterator, "[Symbol.iterator]", generatorReturnThis);
 }
 
+/// Charge a look at every property of `val`.
+fn chargeProps(vm: *Vm, val: Value) vm_mod.Error!void {
+    const special = if (val == .array) if (val.array.sparse) |s| s.special.count() else 0 else 0;
+    const named = if (objects.props(val)) |pr| pr.props.items.len + pr.symbol_props.items.len else 0;
+    try vm.chargeSearch(special + named, 0);
+}
+
 fn objectFreeze(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .undefined;
+    try chargeProps(vmFromOpaque(vm_ptr), args[0]);
     switch (args[0]) {
         .object => |o| o.freeze(),
         .array => |a| {
@@ -96,8 +104,9 @@ fn objectFreeze(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     return args[0];
 }
 
-fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn objectIsFrozen(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .{ .bool_val = true };
+    try chargeProps(vmFromOpaque(vm_ptr), args[0]);
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.isFrozen(),
         .array => |a| a.isLocked(.frozen) and (a.props == null or a.props.?.isFrozen()),
@@ -108,6 +117,7 @@ fn objectIsFrozen(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
 
 fn objectSeal(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .undefined;
+    try chargeProps(vmFromOpaque(vm_ptr), args[0]);
     switch (args[0]) {
         .object => |o| o.seal(),
         .array => |a| {
@@ -120,8 +130,9 @@ fn objectSeal(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     return args[0];
 }
 
-fn objectIsSealed(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn objectIsSealed(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     if (args.len == 0) return .{ .bool_val = true };
+    try chargeProps(vmFromOpaque(vm_ptr), args[0]);
     return .{ .bool_val = switch (args[0]) {
         .object => |o| o.isSealed(),
         .array => |a| a.isLocked(.sealed) and (a.props == null or a.props.?.isSealed()),
@@ -230,7 +241,7 @@ pub fn definePropertiesOnTarget(vm: *Vm, target: Value, props_arg: Value) vm_mod
     if (props_arg == .object) {
         var props = try vm_mod.OwnProps.init(vm, props_arg.object);
         defer props.deinit();
-        while (props.next()) |p| {
+        while (try props.next()) |p| {
             const k: Value = if (p.sym) |sym| .{ .symbol = sym } else .{ .string = try vm.heap.newString(p.key) };
             const dv = try props.read(p);
             const ok = try definePropertyInternal(vm, target, k, dv);
@@ -265,7 +276,7 @@ fn buildDescriptorObject(vm: *Vm, val: Value, getter: ?Value, setter: ?Value, wr
 fn getOwnPropDescInternal(vm: *Vm, target: Value, key_val: Value) vm_mod.Error!Value {
     if (key_val == .symbol) {
         const pr = objects.props(target) orelse return .undefined;
-        const p = pr.getOwnSymbolProp(key_val.symbol) orelse return .undefined;
+        const p = try vm.findOwnSymbol(pr, key_val.symbol) orelse return .undefined;
         return try buildDescriptorObject(vm, p.val, p.getter, p.setter, p.writable, p.enumerable, p.configurable);
     }
     const key = (try vm.valueToString(key_val)).bytes;
@@ -352,6 +363,7 @@ fn weakMapCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
             if (!k.isObjectLike()) {
                 return vm.throwJsError("TypeError", "Invalid value used as weak map key");
             }
+            try vm.chargeSearch(wm.entries.items.len, 0);
             wm.setBounded(vm.heap.alloc(), k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakMap size limit exceeded"),
@@ -365,6 +377,7 @@ fn weakMapGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_map) return vm.throwJsError("TypeError", "WeakMap.prototype.get called on non-WeakMap");
     if (args.len == 0) return .undefined;
+    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
     return this_val.weak_map.get(args[0]) orelse .undefined;
 }
 
@@ -372,6 +385,7 @@ fn weakMapHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_map) return vm.throwJsError("TypeError", "WeakMap.prototype.has called on non-WeakMap");
     if (args.len == 0) return .{ .bool_val = false };
+    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
     return .{ .bool_val = this_val.weak_map.has(args[0]) };
 }
 
@@ -383,6 +397,7 @@ fn weakMapSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     if (!k.isObjectLike()) {
         return vm.throwJsError("TypeError", "Invalid value used as weak map key");
     }
+    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
     this_val.weak_map.setBounded(vm.heap.alloc(), k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakMap size limit exceeded"),
@@ -394,6 +409,8 @@ fn weakMapDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_map) return vm.throwJsError("TypeError", "WeakMap.prototype.delete called on non-WeakMap");
     if (args.len == 0) return .{ .bool_val = false };
+    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
+    try vm.chargeBytes(this_val.weak_map.entries.items.len * @sizeOf(value.MapEntry));
     return .{ .bool_val = this_val.weak_map.delete(args[0]) };
 }
 
@@ -406,6 +423,7 @@ fn weakSetCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
             if (!it.isObjectLike()) {
                 return vm.throwJsError("TypeError", "Invalid value used in weak set");
             }
+            try vm.chargeSearch(ws.items.items.len, 0);
             ws.addBounded(vm.heap.alloc(), it, vm.limits.max_collection_entries) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakSet size limit exceeded"),
@@ -422,6 +440,7 @@ fn weakSetAdd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     if (!v.isObjectLike()) {
         return vm.throwJsError("TypeError", "Invalid value used in weak set");
     }
+    try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
     this_val.weak_set.addBounded(vm.heap.alloc(), v, vm.limits.max_collection_entries) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakSet size limit exceeded"),
@@ -433,6 +452,7 @@ fn weakSetHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_set) return vm.throwJsError("TypeError", "WeakSet.prototype.has called on non-WeakSet");
     if (args.len == 0) return .{ .bool_val = false };
+    try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
     return .{ .bool_val = this_val.weak_set.has(args[0]) };
 }
 
@@ -440,6 +460,8 @@ fn weakSetDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_set) return vm.throwJsError("TypeError", "WeakSet.prototype.delete called on non-WeakSet");
     if (args.len == 0) return .{ .bool_val = false };
+    try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
+    try vm.chargeBytes(this_val.weak_set.items.items.len * @sizeOf(Value));
     return .{ .bool_val = this_val.weak_set.delete(args[0]) };
 }
 

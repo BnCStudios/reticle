@@ -74,6 +74,7 @@ pub fn setProto(vm: *Vm, val: Value, proto: ?*JsObject) Error!bool {
     if (!pr.extensible) return false;
     var cur = proto;
     while (cur) |p| : (cur = p.proto) {
+        vm.noteElements(1);
         if (p == pr) return false;
     }
     pr.proto = proto;
@@ -185,6 +186,7 @@ pub fn arrayIndex(key: []const u8) ?usize {
 pub fn elementKey(vm: *Vm, key: []const u8) Error!?usize {
     if (arrayIndex(key)) |i| return i;
     if (key.len == 0) return null;
+    try vm.chargeText(key.len);
     switch (key[0]) {
         '0'...'9', '-', 'I', 'N' => {},
         else => return null,
@@ -236,7 +238,7 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
         .function, .native_fn, .err => try ensureProps(vm, val),
         else => props(val),
     };
-    return if (pr) |p| p.getOwnProp(key) else null;
+    return if (pr) |p| try vm.findOwn(p, key) else null;
 }
 
 fn defineElement(vm: *Vm, a: *value.JsArray, i: usize, key: []const u8, desc: value.PropDescriptorInput) Error!bool {
@@ -278,8 +280,11 @@ fn defineLength(vm: *Vm, a: *value.JsArray, desc: value.PropDescriptorInput) Err
 
 /// `[[DefineOwnProperty]]`.
 pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDescriptorInput) Error!bool {
+    // A read-only property compares the value with its own.
+    if (desc.has_value) try vm.chargeBytes(Vm.comparedBytes(desc.val));
     if (key_val == .symbol) {
         const pr = try ensureProps(vm, val) orelse return false;
+        try vm.chargeSearch(pr.symbol_props.items.len, 0);
         return try pr.defineSymbolProperty(vm.heap.alloc(), key_val.symbol, desc);
     }
     var buf: Vm.KeyBuffer = undefined;
@@ -288,7 +293,7 @@ pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDe
         .array => |a| {
             if (arrayIndex(key)) |i| return try defineElement(vm, a, i, key, desc);
             if (std.mem.eql(u8, key, "length")) return try defineLength(vm, a, desc);
-            if (!a.extensible and (a.props == null or a.props.?.getOwnProp(key) == null)) return false;
+            if (!a.extensible and (a.props == null or try vm.findOwn(a.props.?, key) == null)) return false;
         },
         .typed_array => |ta| if (try elementKey(vm, key)) |i| {
             if (i >= ta.len() or desc.isAccessor()) return false;
@@ -309,6 +314,7 @@ pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDe
         else => {},
     }
     const pr = try ensureProps(vm, val) orelse return false;
+    try vm.chargeSearch(pr.props.items.len, key.len);
     return try pr.defineProperty(vm.heap.alloc(), key, desc);
 }
 
@@ -321,12 +327,17 @@ pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
         return true;
     };
     if (val == .typed_array and try elementKey(vm, key) != null) return false;
-    return if (props(val)) |pr| pr.delete(key) else true;
+    const pr = props(val) orelse return true;
+    // The properties after it move up.
+    try vm.chargeSearch(pr.props.items.len, key.len);
+    try vm.chargeBytes(pr.props.items.len * @sizeOf(Property));
+    return pr.delete(key);
 }
 
 /// The string keys of an object in order: array indices first, sorted. The caller
 /// frees the list with `vm.backing`.
 pub fn orderedKeys(vm: *Vm, obj: *const JsObject) Error![][]const u8 {
+    try vm.chargeElements(vm_mod.property_cost * obj.props.items.len);
     const keys = try vm.backing.alloc([]const u8, obj.props.items.len);
     var count: usize = 0;
     for (obj.props.items) |p| {
@@ -357,6 +368,7 @@ pub fn ownKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
         .typed_array => |ta| ta.len(),
         else => 0,
     };
+    try vm.chargeElements(vm_mod.property_cost * count);
     for (0..count) |i| {
         if (val == .array and val.array.isHole(i)) continue;
         var buf: [20]u8 = undefined;
@@ -398,7 +410,7 @@ pub fn enumerableKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
         const keys = try orderedKeys(vm, val.object);
         defer vm.backing.free(keys);
         for (keys, 0..) |key, i| {
-            if (val.object.getOwnPropNear(i, key).?.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
+            if ((try vm.findOwnNear(val.object, i, key)).?.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
         }
         return;
     }

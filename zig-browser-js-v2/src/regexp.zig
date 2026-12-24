@@ -1040,8 +1040,22 @@ pub fn exec(
     from_index: usize,
     limits: ExecLimits,
 ) ExecError!?Match {
-    if (from_index > input.len) return null;
+    var steps: usize = 0;
+    return try execCounted(allocator, compiled, input, from_index, limits, &steps);
+}
+
+/// `exec` that sets `steps` to how many steps it took, also when it fails.
+pub fn execCounted(
+    allocator: std.mem.Allocator,
+    compiled: *const Compiled,
+    input: []const u8,
+    from_index: usize,
+    limits: ExecLimits,
+    steps: *usize,
+) ExecError!?Match {
     var steps_remaining = limits.max_steps;
+    defer steps.* = limits.max_steps - steps_remaining;
+    if (from_index > input.len) return null;
 
     const anchored_start = !compiled.flags.multiline and
         compiled.ops.len >= 2 and

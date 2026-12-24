@@ -93,6 +93,15 @@ const elements_per_instruction = 128;
 /// How much of the fastest loops costs as much as an element.
 const bytes_per_element = 128;
 const scanned_per_element = 16;
+/// How many keys, or pieces of a long key, are compared for the price of an element.
+const compared_per_element = 4;
+const key_piece = 64;
+/// A search that looks at less than this costs no more than an instruction does.
+const free_comparisons = 64;
+/// What turning an element into text costs, in elements.
+pub const text_cost = 32;
+/// What listing or copying a property costs, in elements.
+pub const property_cost = 16;
 /// What calling a native function costs, in elements.
 const native_call_cost = 16;
 
@@ -126,15 +135,15 @@ pub const OwnProps = struct {
         self.vm.backing.free(self.syms);
     }
 
-    pub fn next(self: *OwnProps) ?Entry {
+    pub fn next(self: *OwnProps) Error!?Entry {
         while (self.index < self.keys.len + self.syms.len) {
             const i = self.index;
             self.index += 1;
             if (i < self.keys.len) {
-                const p = self.obj.getOwnPropNear(i, self.keys[i]) orelse continue;
+                const p = try self.vm.findOwnNear(self.obj, i, self.keys[i]) orelse continue;
                 if (p.enumerable) return .{ .key = p.key, .val = p.val, .getter = p.getter };
             } else {
-                const p = self.obj.getOwnSymbolProp(self.syms[i - self.keys.len]) orelse continue;
+                const p = try self.vm.findOwnSymbol(self.obj, self.syms[i - self.keys.len]) orelse continue;
                 if (p.enumerable) return .{ .sym = p.sym, .val = p.val, .getter = p.getter };
             }
         }
@@ -152,6 +161,9 @@ pub const Vm = struct {
     limits: Limits,
     heap: value.Heap,
     global_env: *value.Env,
+    has_long_scope: bool = false,
+    /// How much `limits.max_instructions` is raised for a change that has begun.
+    raised_by: usize = 0,
     chunks: std.ArrayListUnmanaged(compiler.Chunk) = .empty,
     /// Keeps compiled unit arenas alive for the lifetime of the VM so closures stay valid.
     units: std.ArrayListUnmanaged(compiler.CompiledUnit) = .empty,
@@ -376,6 +388,7 @@ pub const Vm = struct {
 
     pub fn setGlobal(self: *Vm, name: []const u8, val: Value) Error!void {
         try self.global_env.defineDeletable(self.heap.alloc(), name, val);
+        self.noteScope(self.global_env, name);
     }
 
     pub fn getGlobal(self: *const Vm, name: []const u8) ?Value {
@@ -399,7 +412,11 @@ pub const Vm = struct {
     }
 
     fn declareLets(self: *Vm, env: *value.Env, names: []const []const u8) Error!void {
-        for (names) |name| try env.declareUninit(self.heap.alloc(), name);
+        try self.chargeSearch(names.len *| (env.bindings.items.len + names.len / 2), 0);
+        for (names) |name| {
+            try env.declareUninit(self.heap.alloc(), name);
+            self.noteScope(env, name);
+        }
     }
 
     fn throwUninit(self: *Vm) Error {
@@ -449,7 +466,7 @@ pub const Vm = struct {
     pub fn valueToString(self: *Vm, val: Value) Error!*value.JsString {
         if (val == .string) return val.string;
         if (val == .symbol) return self.throwJsError("TypeError", "Cannot convert a Symbol value to a string");
-        if (val == .array and self.hasDefaultArrayToString(val.array)) {
+        if (val == .array and try self.hasDefaultArrayToString(val.array)) {
             var out: std.ArrayListUnmanaged(u8) = .empty;
             defer out.deinit(self.backing);
             try self.joinArray(&out, val.array, ",");
@@ -489,13 +506,13 @@ pub const Vm = struct {
         // Conversion methods can resize `arr`: the length is read once, up front,
         // and elements removed since then read as undefined.
         const len = arr.items.items.len;
-        self.noteElements(len);
+        try self.chargeElements(text_cost *| (len + 1));
         for (0..len) |i| {
             if (i > 0) try out.appendSlice(self.backing, sep);
             if (out.items.len > self.heap.limits.max_string_bytes) return error.StringLimitExceeded;
             const item = try self.elementAt(arr, i);
             if (item.isNullish()) continue;
-            if (item == .array and self.hasDefaultArrayToString(item.array)) {
+            if (item == .array and try self.hasDefaultArrayToString(item.array)) {
                 try self.joinArray(out, item.array, ",");
                 continue;
             }
@@ -511,28 +528,29 @@ pub const Vm = struct {
     /// `arr[i]`, also if that is missing or an accessor.
     pub fn elementAt(self: *Vm, arr: *value.JsArray, i: usize) Error!Value {
         if (arr.at(i)) |item| return item;
-        if (self.isBareHole(arr, i)) return .undefined;
+        if (try self.isBareHole(arr, i)) return .undefined;
         return try self.getProperty(.{ .array = arr }, .{ .number = @floatFromInt(i) });
     }
 
     /// Whether element `i` is missing and no prototype has one either.
-    pub fn isBareHole(self: *Vm, arr: *value.JsArray, i: usize) bool {
+    pub fn isBareHole(self: *Vm, arr: *value.JsArray, i: usize) Error!bool {
         if (i < arr.items.items.len and !arr.isHole(i)) return false;
         const proto = objects.protoOf(self, .{ .array = arr }) orelse return true;
         const found = proto.findIndex(i);
         self.noteElements(found.searched);
+        try self.chargeSearch(found.compared, 0);
         return !found.exists;
     }
 
     /// Whether `ToString` of `arr` is the built-in comma join, with no user override.
-    fn hasDefaultArrayToString(self: *const Vm, arr: *const value.JsArray) bool {
+    fn hasDefaultArrayToString(self: *Vm, arr: *const value.JsArray) Error!bool {
         if (arr.props) |pr| {
-            if (pr.getOwnProp("toString") != null or pr.getOwnProp("join") != null) return false;
-            if (pr.getSymbolProp(self.sym_to_primitive) != null) return false;
+            if (try self.findOwn(pr, "toString") != null or try self.findOwn(pr, "join") != null) return false;
+            if (try self.findSymbol(pr, self.sym_to_primitive) != null) return false;
         }
-        if (self.array_proto.getSymbolProp(self.sym_to_primitive) != null) return false;
-        const to_string = self.array_proto.get("toString") orelse return false;
-        const join = self.array_proto.get("join") orelse return false;
+        if (try self.findSymbol(self.array_proto, self.sym_to_primitive) != null) return false;
+        const to_string = (try self.find(self.array_proto, "toString") orelse return false).val;
+        const join = (try self.find(self.array_proto, "join") orelse return false).val;
         return to_string == .native_fn and to_string.native_fn.func == &builtins.arrayToString and
             join == .native_fn and join.native_fn.func == &builtins.arrayJoin;
     }
@@ -566,9 +584,160 @@ pub const Vm = struct {
         try self.chargeElements(count / scanned_per_element);
     }
 
+    /// Charge the conversion of `count` bytes of text to a number, or work like it.
+    pub fn chargeText(self: *Vm, count: usize) Error!void {
+        try self.chargeElements(count / 4);
+    }
+
+    /// Charge the comparison of a key of `key_len` bytes with `count` others.
+    pub inline fn chargeSearch(self: *Vm, count: usize, key_len: usize) Error!void {
+        const compared = count *| (1 + key_len / key_piece);
+        if (compared >= free_comparisons) try self.chargeElements(compared / compared_per_element);
+    }
+
+    /// Charge the comparison of `val` with `count` other values.
+    pub fn chargeValueSearch(self: *Vm, count: usize, val: Value) Error!void {
+        try self.chargeSearch(count, comparedBytes(val));
+    }
+
+    /// How many bytes comparing `val` with another value can take.
+    pub fn comparedBytes(val: Value) usize {
+        return switch (val) {
+            .string => |s| s.bytes.len,
+            .bigint => |b| b.limbs.len * @sizeOf(u64),
+            else => 0,
+        };
+    }
+
+    // Searches of an object that are charged for the keys they look at.
+
+    pub inline fn find(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
+        var compared: usize = 0;
+        const found = obj.search(key, &compared);
+        try self.chargeSearch(compared, key.len);
+        return found;
+    }
+
+    pub inline fn findOwn(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
+        var compared: usize = 0;
+        const found = obj.searchOwn(key, &compared);
+        try self.chargeSearch(compared, key.len);
+        return found;
+    }
+
+    /// `findOwn` for a key that was at `index` when it was listed.
+    pub fn findOwnNear(self: *Vm, obj: *const value.JsObject, index: usize, key: []const u8) Error!?value.Property {
+        var compared: usize = 0;
+        const found = obj.searchOwnNear(index, key, &compared);
+        try self.chargeSearch(compared, key.len);
+        return found;
+    }
+
+    pub fn findSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.JsSymbol) Error!?value.SymbolProperty {
+        var compared: usize = 0;
+        const found = obj.searchSymbol(sym, &compared);
+        try self.chargeSearch(compared, 0);
+        return found;
+    }
+
+    pub fn findOwnSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.JsSymbol) Error!?value.SymbolProperty {
+        var compared: usize = 0;
+        const found = obj.searchOwnSymbol(sym, &compared);
+        try self.chargeSearch(compared, 0);
+        return found;
+    }
+
+    inline fn findVar(self: *Vm, env: *value.Env, name: []const u8) Error!?*value.Binding {
+        try self.chargeVarSearch(env, name);
+        return env.find(name);
+    }
+
+    /// Charge a search for a variable. Nearly every instruction makes one, so
+    /// they are only counted once a scope or a name is long.
+    inline fn chargeVarSearch(self: *Vm, env: *const value.Env, name: []const u8) Error!void {
+        if (self.has_long_scope) {
+            @branchHint(.unlikely);
+            try self.chargeLongScope(env, name);
+        }
+    }
+
+    noinline fn chargeLongScope(self: *Vm, env: *const value.Env, name: []const u8) Error!void {
+        try self.chargeSearch(env.searchLength(name), name.len);
+    }
+
+    /// To be called when `env` has got the new name `name`.
+    fn noteScope(self: *Vm, env: *const value.Env, name: []const u8) void {
+        const long: usize = if (env == self.global_env) 512 else 32;
+        if (env.bindings.items.len > long or name.len > key_piece) self.has_long_scope = true;
+    }
+
+    /// Set a property of an object that native code fills.
+    pub fn storeProp(self: *Vm, obj: *value.JsObject, key: []const u8, val: Value) Error!void {
+        try self.chargeElements(property_cost);
+        try self.chargeSearch(obj.props.items.len, key.len);
+        try obj.set(self.heap.alloc(), key, val);
+    }
+
+    /// `Heap.newRegExp`, charged for the size of the pattern and of its code.
+    pub fn newRegExp(self: *Vm, pattern: []const u8, flags: []const u8) Error!*value.JsRegExp {
+        try self.chargeElements(4 * @as(usize, @min(pattern.len, regexp.MAX_PATTERN_BYTES)));
+        const re = self.heap.newRegExp(pattern, flags) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.HeapLimitExceeded => return error.HeapLimitExceeded,
+            error.StringLimitExceeded => return error.StringLimitExceeded,
+            else => {
+                if (err == error.PatternTooComplex) try self.chargeElements(regexp.MAX_OPCODES);
+                return self.throwJsError("SyntaxError", "Invalid regular expression");
+            },
+        };
+        try self.chargeElements(re.compiled.ops.len);
+        return re;
+    }
+
+    /// `regexp.exec`, charged for the steps it takes.
+    pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: []const u8, from: usize) Error!?regexp.Match {
+        var steps: usize = 0;
+        const match = regexp.execCounted(self.backing, &re.compiled, input, from, self.limits.regexp, &steps);
+        try self.chargeElements(steps);
+        return try match;
+    }
+
     pub fn chargeElements(self: *Vm, count: usize) Error!void {
+        if (count == 0) return;
         self.noteElements(count);
         if (self.instruction_count > self.limits.max_instructions) return error.InstructionLimitExceeded;
+    }
+
+    /// Begin native work whose steps together move the elements of an object. None
+    /// may be lost when the budget runs out, as script can go on using the object
+    /// once it is renewed. So the budget is raised by `cost` until `finish`; the
+    /// instruction after that stops. Accessors and traps that the work calls do not
+    /// get what it is raised by: when they use up the budget, the work stops
+    /// halfway, as when they throw.
+    pub fn begin(self: *Vm, cost: usize) Error!void {
+        std.debug.assert(self.raised_by == 0);
+        const budget = self.limits.max_instructions;
+        if (self.instruction_count > budget) return error.InstructionLimitExceeded;
+        self.limits.max_instructions +|= cost;
+        self.raised_by = self.limits.max_instructions - budget;
+    }
+
+    pub fn finish(self: *Vm) void {
+        self.limits.max_instructions -= self.raised_by;
+        self.raised_by = 0;
+    }
+
+    /// `callValue` from work that has begun.
+    noinline fn callWithin(self: *Vm, callee: Value, this_val: Value, args: []const Value) Error!Value {
+        const raised_by = self.raised_by;
+        self.finish();
+        defer {
+            // A host function can have changed the budget.
+            const budget = self.limits.max_instructions;
+            self.limits.max_instructions +|= raised_by;
+            self.raised_by = self.limits.max_instructions - budget;
+        }
+        return try self.callValue(callee, this_val, args);
     }
 
     fn chargeBigIntFormat(self: *Vm, val: Value) Error!void {
@@ -745,12 +914,13 @@ pub const Vm = struct {
     pub fn copyOwnProps(self: *Vm, dst: *value.JsObject, src: *value.JsObject) Error!void {
         var props = try OwnProps.init(self, src);
         defer props.deinit();
-        while (props.next()) |p| {
+        while (try props.next()) |p| {
             const v = try props.read(p);
             if (p.sym) |sym| {
+                try self.chargeSearch(dst.symbol_props.items.len, 0);
                 try dst.setSymbol(self.heap.alloc(), sym, v);
             } else {
-                try dst.set(self.heap.alloc(), p.key, v);
+                try self.storeProp(dst, p.key, v);
             }
         }
     }
@@ -760,9 +930,8 @@ pub const Vm = struct {
         const keys = try self.heap.newArray();
         try objects.enumerableKeys(self, src, keys);
         next_key: for (keys.items.items) |key| {
+            try self.chargeValueSearch(excluded.len, key);
             for (excluded) |ex| if (ex.strictEquals(key)) continue :next_key;
-            // Each new property is compared with those before it.
-            try self.chargeElements(dst.props.items.len / 8);
             try self.defineData(.{ .object = dst }, key, try self.getProperty(src, key));
         }
         const pr = objects.props(src) orelse return;
@@ -770,6 +939,7 @@ pub const Vm = struct {
         defer self.backing.free(symbols);
         next_symbol: for (symbols) |p| {
             const key = Value{ .symbol = p.sym };
+            try self.chargeSearch(excluded.len, 0);
             for (excluded) |ex| if (ex.strictEquals(key)) continue :next_symbol;
             if (p.enumerable) try self.defineData(.{ .object = dst }, key, try self.getProperty(src, key));
         }
@@ -1047,10 +1217,10 @@ pub const Vm = struct {
         if (sym.is_private) return try classes.privateGet(self, obj, sym);
         if (obj == .proxy) return try self.proxyGet(obj.proxy, .{ .symbol = sym }, receiver);
         if (objects.props(obj)) |pr| {
-            if (pr.getOwnSymbolProp(sym)) |p| return try self.readProp(p, receiver);
+            if (try self.findOwnSymbol(pr, sym)) |p| return try self.readProp(p, receiver);
         }
         if (objects.protoOf(self, obj)) |proto| {
-            if (proto.getSymbolProp(sym)) |p| return try self.readProp(p, receiver);
+            if (try self.findSymbol(proto, sym)) |p| return try self.readProp(p, receiver);
         }
         return .undefined;
     }
@@ -1103,7 +1273,7 @@ pub const Vm = struct {
     fn getText(self: *Vm, obj: Value, key: []const u8, receiver: Value) Error!Value {
         switch (obj) {
             .object => |o| {
-                const p = o.getProp(key) orelse return .undefined;
+                const p = try self.find(o, key) orelse return .undefined;
                 return try self.readProp(p, receiver);
             },
             .array, .string, .regexp => {
@@ -1111,7 +1281,7 @@ pub const Vm = struct {
             },
             .typed_array => |ta| if (try objects.elementKey(self, key)) |i| return try typed_arrays.get(self, ta, i),
             .function => |f| {
-                if (!f.fields_in_props and (f.props == null or f.props.?.getOwnProp(key) == null)) {
+                if (!f.fields_in_props and (f.props == null or try self.findOwn(f.props.?, key) == null)) {
                     if (std.mem.eql(u8, key, "name")) return .{ .string = try self.heap.newString(f.name) };
                     if (std.mem.eql(u8, key, "length")) return .{ .number = @floatFromInt(f.param_count) };
                 }
@@ -1119,7 +1289,7 @@ pub const Vm = struct {
                     if (f.prototype) |proto| return proto.asValue();
                 }
             },
-            .native_fn => |nf| if (!nf.fields_in_props and (nf.props == null or nf.props.?.getOwnProp(key) == null)) {
+            .native_fn => |nf| if (!nf.fields_in_props and (nf.props == null or try self.findOwn(nf.props.?, key) == null)) {
                 if (std.mem.eql(u8, key, "name")) return .{ .string = try self.heap.newString(nf.name) };
                 if (std.mem.eql(u8, key, "length")) return .{ .number = @floatFromInt(nf.length) };
             },
@@ -1133,10 +1303,10 @@ pub const Vm = struct {
         }
         if (try objects.slotValue(self, obj, key)) |v| return v;
         if (objects.props(obj)) |pr| {
-            if (pr.getOwnProp(key)) |p| return try self.readProp(p, receiver);
+            if (try self.findOwn(pr, key)) |p| return try self.readProp(p, receiver);
         }
         if (objects.protoOf(self, obj)) |proto| {
-            if (proto.getProp(key)) |p| return try self.readProp(p, receiver);
+            if (try self.find(proto, key)) |p| return try self.readProp(p, receiver);
         }
         return .undefined;
     }
@@ -1144,8 +1314,8 @@ pub const Vm = struct {
     fn setSymbolPropertyChecked(self: *Vm, obj: Value, sym: *value.JsSymbol, val: Value, receiver: Value) Error!bool {
         if (obj.isNullish()) return self.throwJsError("TypeError", "Cannot set properties of null or undefined");
         if (obj == .proxy) return try self.proxySet(obj.proxy, .{ .symbol = sym }, val, receiver);
-        const own = if (objects.props(obj)) |pr| pr.getOwnSymbolProp(sym) else null;
-        const found = own orelse if (objects.protoOf(self, obj)) |proto| proto.getSymbolProp(sym) else null;
+        const own = if (objects.props(obj)) |pr| try self.findOwnSymbol(pr, sym) else null;
+        const found = own orelse if (objects.protoOf(self, obj)) |proto| try self.findSymbol(proto, sym) else null;
         if (found) |p| {
             if (p.setter) |setter| {
                 _ = try self.callValue(setter, receiver, &.{val});
@@ -1155,6 +1325,7 @@ pub const Vm = struct {
         }
         if (obj == .array and obj.array.frozen) return false;
         const pr = try objects.ensureProps(self, obj) orelse return false;
+        try self.chargeSearch(pr.symbol_props.items.len, 0);
         return try pr.setSymbolChecked(self.heap.alloc(), sym, val);
     }
 
@@ -1181,7 +1352,12 @@ pub const Vm = struct {
         const key = try self.keyText(key_val, &buf);
 
         switch (obj) {
-            .object => |o| if (o.replaceOwn(key, val)) return true,
+            .object => |o| {
+                var compared: usize = 0;
+                const replaced = o.replaceOwn(key, val, &compared);
+                try self.chargeSearch(compared, key.len);
+                if (replaced) return true;
+            },
             .array => |arr| {
                 if (arr.frozen) return false;
                 if (std.mem.eql(u8, key, "length")) {
@@ -1205,14 +1381,17 @@ pub const Vm = struct {
                     if (idx >= self.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
                     const len = arr.items.items.len;
                     if (idx >= len or arr.isHole(idx)) {
-                        if (objects.protoOf(self, obj)) |proto| if (proto.getIndexProp(key)) |p| {
+                        var compared: usize = 0;
+                        const inherited = if (objects.protoOf(self, obj)) |proto| proto.getIndexProp(key, &compared) else null;
+                        try self.chargeSearch(compared, key.len);
+                        if (inherited) |p| {
                             if (p.isAccessor()) {
                                 const setter = p.setter orelse return false;
                                 _ = try self.callValue(setter, receiver, &.{val});
                                 return true;
                             }
                             if (!p.writable) return false;
-                        };
+                        }
                         if (!arr.extensible or arr.sealed or (idx >= len and arr.length_fixed)) return false;
                     }
                     if (idx == len) {
@@ -1224,11 +1403,12 @@ pub const Vm = struct {
                     return true;
                 }
                 if (!arr.extensible or arr.sealed) {
-                    if (arr.props == null or arr.props.?.getOwnProp(key) == null) return false;
+                    if (arr.props == null or try self.findOwn(arr.props.?, key) == null) return false;
                 }
             },
             .regexp => |r| {
                 if (std.mem.eql(u8, key, "lastIndex")) {
+                    if (val == .string) try self.chargeText(val.string.bytes.len);
                     const n = val.toNumber();
                     if (std.math.isNan(n) or n < 0) {
                         r.last_index = 0;
@@ -1240,6 +1420,7 @@ pub const Vm = struct {
             },
             .url => |u| {
                 const s = (try self.valueToString(val)).bytes;
+                try self.chargeElements(s.len);
                 if (std.mem.eql(u8, key, "pathname")) {
                     const norm = url.normalizePath(self.backing, s) catch return false;
                     defer self.backing.free(norm);
@@ -1284,8 +1465,8 @@ pub const Vm = struct {
         }
         const own = if (obj == .function or obj == .native_fn or obj == .err)
             try objects.ownProperty(self, obj, key)
-        else if (objects.props(obj)) |pr| pr.getOwnProp(key) else null;
-        const found = own orelse if (objects.protoOf(self, obj)) |proto| proto.getProp(key) else null;
+        else if (objects.props(obj)) |pr| try self.findOwn(pr, key) else null;
+        const found = own orelse if (objects.protoOf(self, obj)) |proto| try self.find(proto, key) else null;
         if (found) |p| {
             if (p.setter) |setter| {
                 _ = try self.callValue(setter, receiver, &.{val});
@@ -1296,31 +1477,34 @@ pub const Vm = struct {
         if (found == null and try objects.slotValue(self, obj, key) != null) return false;
         // Primitives have no properties to change.
         const pr = try objects.ensureProps(self, obj) orelse return false;
-        // A new property was compared with all others.
-        if (found == null) self.noteElements(pr.props.items.len / scanned_per_element);
+        try self.chargeSearch(pr.props.items.len, key.len);
         return try pr.setChecked(self.heap.alloc(), key, val);
     }
 
     pub fn hasProperty(self: *Vm, obj: Value, key_val: Value) Error!bool {
-        if (key_val == .symbol and key_val.symbol.is_private) return classes.privateHas(obj, key_val.symbol);
+        if (key_val == .symbol and key_val.symbol.is_private) return try classes.privateHas(self, obj, key_val.symbol);
         if (obj == .proxy) return try self.proxyHas(obj.proxy, key_val);
         const proto = objects.protoOf(self, obj);
         if (key_val == .symbol) {
-            if (objects.props(obj)) |pr| if (pr.getOwnSymbolProp(key_val.symbol) != null) return true;
-            return if (proto) |p| p.getSymbolProp(key_val.symbol) != null else false;
+            if (objects.props(obj)) |pr| if (try self.findOwnSymbol(pr, key_val.symbol) != null) return true;
+            return if (proto) |p| try self.findSymbol(p, key_val.symbol) != null else false;
         }
         var buf: KeyBuffer = undefined;
         const key = try self.keyText(key_val, &buf);
-        if (obj == .object) return obj.object.getProp(key) != null;
+        if (obj == .object) return try self.find(obj.object, key) != null;
         if (obj == .typed_array) if (try objects.elementKey(self, key)) |i| return i < obj.typed_array.len();
         if (try objects.ownProperty(self, obj, key) != null) return true;
         if (try objects.slotValue(self, obj, key) != null) return true;
-        return if (proto) |p| p.getProp(key) != null else false;
+        return if (proto) |p| try self.find(p, key) != null else false;
     }
 
     pub fn deleteProperty(self: *Vm, obj: Value, key_val: Value) Error!bool {
         if (obj == .proxy) return try self.proxyDeleteProperty(obj.proxy, key_val);
-        if (key_val == .symbol) return if (objects.props(obj)) |pr| pr.deleteSymbol(key_val.symbol) else true;
+        if (key_val == .symbol) {
+            const pr = objects.props(obj) orelse return true;
+            try self.chargeSearch(pr.symbol_props.items.len, 0);
+            return pr.deleteSymbol(key_val.symbol);
+        }
         var buf: KeyBuffer = undefined;
         return try objects.deleteOwn(self, obj, try self.keyText(key_val, &buf));
     }
@@ -1419,7 +1603,9 @@ pub const Vm = struct {
         }
         const out = try self.heap.newArray();
         const len = if (res == .array) res.array.items.items.len else len: {
-            const n = (try self.getNamed(res, "length")).toNumber();
+            const length = try self.getNamed(res, "length");
+            if (length == .string) try self.chargeText(length.string.bytes.len);
+            const n = length.toNumber();
             break :len if (std.math.isNan(n) or n <= 0) 0 else @as(usize, @intFromFloat(@min(@trunc(n), 10_000.0)));
         };
         for (0..len) |i| {
@@ -1433,6 +1619,10 @@ pub const Vm = struct {
     }
 
     pub fn callValue(self: *Vm, callee: Value, this_val: Value, args: []const Value) Error!Value {
+        if (self.raised_by != 0) {
+            @branchHint(.unlikely);
+            return try self.callWithin(callee, this_val, args);
+        }
         if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
         self.call_depth += 1;
         defer self.call_depth -= 1;
@@ -1479,6 +1669,7 @@ pub const Vm = struct {
         const call_env = call.env;
         const args_arr = call.args;
         call_env.parent = f.env;
+        try self.chargeBytes(args.len * @sizeOf(Value));
         try args_arr.items.appendSlice(self.heap.alloc(), args);
         try call_env.defineKept(self.heap.alloc(), compiler.args_name, .{ .array = args_arr }, true);
         // Arrow functions share `this` and `new.target` with what they are in.
@@ -1544,6 +1735,7 @@ pub const Vm = struct {
         const alloc = self.heap.alloc();
         const obj = try self.heap.newObject(self.object_proto);
         obj.is_arguments = true;
+        try self.chargeElements(property_cost * args.len);
         for (args, 0..) |arg, i| {
             try obj.append(alloc, .{ .key = try std.fmt.allocPrint(alloc, "{d}", .{i}), .val = arg });
         }
@@ -1554,7 +1746,7 @@ pub const Vm = struct {
         } else {
             try obj.defineHidden(alloc, "callee", .{ .function = f });
         }
-        if (self.array_proto.getOwnSymbolProp(self.sym_iterator)) |p| {
+        if (try self.findOwnSymbol(self.array_proto, self.sym_iterator)) |p| {
             _ = try obj.defineSymbolProperty(alloc, self.sym_iterator, .hidden(p.val));
         }
         return .{ .object = obj };
@@ -2933,6 +3125,7 @@ pub const Vm = struct {
     pub fn toNumeric(self: *Vm, val: Value) Error!Value {
         if (val == .number) return val;
         const prim = try self.toPrimitive(val, .number);
+        if (prim == .string) try self.chargeText(prim.string.bytes.len);
         if (prim == .symbol) return self.throwJsError("TypeError", "Cannot convert a Symbol value to a number");
         return if (prim == .bigint) prim else .{ .number = prim.toNumber() };
     }
@@ -2962,7 +3155,7 @@ pub const Vm = struct {
         if (val == .string) {
             const alloc = self.heap.alloc();
             const bytes = val.string.bytes;
-            try self.chargeElements(bytes.len);
+            try self.chargeElements(property_cost * bytes.len);
             try obj.props.ensureTotalCapacityPrecise(alloc, bytes.len + 1);
             for (0..bytes.len) |i| {
                 const char = try self.heap.newString(bytes[i..][0..1]);
@@ -3009,7 +3202,7 @@ pub const Vm = struct {
         var a = try self.toPrimitive(a_val, .number);
         var b = try self.toPrimitive(b_val, .number);
         const order: ?std.math.Order = if (a == .string and b == .string)
-            std.mem.order(u8, a.string.bytes, b.string.bytes)
+            try self.orderText(a.string.bytes, b.string.bytes)
         else if (a == .bigint or b == .bigint)
             try self.compareBigIntRelational(a, b)
         else blk: {
@@ -3076,9 +3269,18 @@ pub const Vm = struct {
         return .{ .bigint = res };
     }
 
-    fn strictEqualsCharged(self: *Vm, a: Value, b: Value) Error!bool {
+    pub fn orderText(self: *Vm, a: []const u8, b: []const u8) Error!std.math.Order {
+        try self.chargeScan(@min(a.len, b.len));
+        return std.mem.order(u8, a, b);
+    }
+
+    pub fn strictEqualsCharged(self: *Vm, a: Value, b: Value) Error!bool {
         if (a == .bigint and b == .bigint) {
             try self.chargeBigInt(bigint.linearCost(a.bigint.limbs.len, b.bigint.limbs.len));
+        }
+        // Only strings of the same length are compared.
+        if (a == .string and b == .string and a.string.bytes.len == b.string.bytes.len) {
+            try self.chargeBytes(a.string.bytes.len);
         }
         return a.strictEquals(b);
     }
@@ -3096,6 +3298,11 @@ pub const Vm = struct {
             return (try self.compareBigInt(a.bigint, b)) == .eq;
         }
         if (b == .bigint) return try self.looseEqualsCharged(b, a);
+        if (std.meta.activeTag(a) == std.meta.activeTag(b)) return try self.strictEqualsCharged(a, b);
+        // A string is converted to compare it with a number or a boolean.
+        for ([_]Value{ a, b }, [_]Value{ b, a }) |text, other| {
+            if (text == .string and (other == .number or other == .bool_val)) try self.chargeText(text.string.bytes.len);
+        }
         return a.looseEquals(b);
     }
 
@@ -3173,7 +3380,7 @@ pub const Vm = struct {
             .push_false => try self.push(.{ .bool_val = false }),
             .push_this => try self.push(this_val),
             .get_this => {
-                const this = env.*.get(compiler.this_name) orelse .undefined;
+                const this = if (try self.findVar(env.*, compiler.this_name)) |b| b.val else .undefined;
                 if (this == .undefined) return self.throwJsError("ReferenceError", "Must call super constructor before accessing 'this'");
                 try self.push(this);
             },
@@ -3216,13 +3423,16 @@ pub const Vm = struct {
                 try self.declareLets(env.*, chunk.consts[inst.operand].names);
             },
             .clone_env => {
+                try self.chargeBytes(env.*.bindings.items.len * @sizeOf(value.Binding));
                 const copy = try self.heap.newEnv(env.*.parent);
                 try copy.bindings.appendSlice(self.heap.alloc(), env.*.bindings.items);
                 env.* = copy;
             },
             .declare_var => {
                 const name = chunk.consts[inst.operand].string;
+                try self.chargeSearch(2 * env.*.bindings.items.len, name.len);
                 if (env.*.findOwn(name) == null) try env.*.defineKept(self.heap.alloc(), name, .undefined, false);
+                self.noteScope(env.*, name);
             },
             .define_fname => {
                 const name = chunk.consts[inst.operand].string;
@@ -3232,20 +3442,23 @@ pub const Vm = struct {
             .define_let, .define_const, .define_var => {
                 const name = chunk.consts[inst.operand].string;
                 const val = try self.pop();
+                try self.chargeSearch(env.*.bindings.items.len, name.len);
                 // `var undefined` leaves the property of the global object alone.
                 if (inst.op == .define_var) if (env.*.findOwn(name)) |b| if (b.is_const and b.is_silent) return null;
                 try env.*.defineKept(self.heap.alloc(), name, val, inst.op == .define_const);
+                self.noteScope(env.*, name);
             },
             .get_var => {
                 const name = chunk.consts[inst.operand].string;
-                const b = env.*.find(name) orelse return self.throwJsError("ReferenceError", "Variable is not defined");
+                const b = try self.findVar(env.*, name) orelse return self.throwJsError("ReferenceError", "Variable is not defined");
                 if (b.is_uninit) return self.throwUninit();
                 try self.push(b.val);
             },
             .delete_var => {
                 const name = chunk.consts[inst.operand].string;
                 // Only what is on the global object can be deleted.
-                const local = env.*.find(name);
+                const local = try self.findVar(env.*, name);
+                try self.chargeSearch(self.global_env.bindings.items.len, name.len);
                 const global = self.global_env.findOwn(name);
                 const deletable = local == null or (local == global and local.?.is_deletable);
                 if (deletable and global != null) self.global_env.remove(name);
@@ -3269,6 +3482,7 @@ pub const Vm = struct {
             .set_var, .set_var_strict => {
                 const name = chunk.consts[inst.operand].string;
                 const val = try self.peek();
+                try self.chargeVarSearch(env.*, name);
                 switch (env.*.set(name, val)) {
                     .ok => {},
                     .is_uninit => return self.throwUninit(),
@@ -3277,7 +3491,7 @@ pub const Vm = struct {
                     .not_found => if (inst.op == .set_var_strict)
                         return self.throwJsError("ReferenceError", "Variable is not defined")
                     else
-                        try self.global_env.defineDeletable(self.heap.alloc(), name, val),
+                        try self.setGlobal(name, val),
                 }
             },
             .make_array => {
@@ -3307,6 +3521,7 @@ pub const Vm = struct {
                 if (src == .array) {
                     const start: usize = inst.operand;
                     if (start < src.array.items.items.len) {
+                        try self.chargeElements(src.array.items.items.len - start);
                         for (src.array.items.items[start..]) |it| {
                             try out.items.append(self.heap.alloc(), it);
                         }
@@ -3320,12 +3535,7 @@ pub const Vm = struct {
             },
             .make_regex => {
                 const rx = chunk.consts[inst.operand].regex;
-                const re_obj = self.heap.newRegExp(rx.pattern, rx.flags) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    error.HeapLimitExceeded => return error.HeapLimitExceeded,
-                    error.StringLimitExceeded => return error.StringLimitExceeded,
-                    else => return self.throwJsError("SyntaxError", "Invalid regular expression"),
-                };
+                const re_obj = try self.newRegExp(rx.pattern, rx.flags);
                 try self.push(.{ .regexp = re_obj });
             },
             .object_set => {
@@ -3380,7 +3590,8 @@ pub const Vm = struct {
                 if (src == .object) {
                     var props = try OwnProps.init(self, src.object);
                     defer props.deinit();
-                    next_prop: while (props.next()) |p| {
+                    next_prop: while (try props.next()) |p| {
+                        try self.chargeSearch(excl_items.len, p.key.len);
                         for (excl_items) |ek| {
                             if (p.sym) |sym| {
                                 if (ek == .symbol and ek.symbol.id == sym.id) continue :next_prop;
@@ -3391,9 +3602,10 @@ pub const Vm = struct {
                         }
                         const v = try props.read(p);
                         if (p.sym) |sym| {
+                            try self.chargeSearch(out.symbol_props.items.len, 0);
                             try out.setSymbol(self.heap.alloc(), sym, v);
                         } else {
-                            try out.set(self.heap.alloc(), p.key, v);
+                            try self.storeProp(out, p.key, v);
                         }
                     }
                 } else if (src.isObjectLike() or src == .string) {
@@ -3482,6 +3694,7 @@ pub const Vm = struct {
                 sym.is_private = true;
                 // Its environment is new, and the compiler emits each name once.
                 try env.*.bindings.append(self.heap.alloc(), .{ .name = name, .val = .{ .symbol = sym }, .is_const = true });
+                self.noteScope(env.*, name);
             },
             .define_field => {
                 const val = try self.pop();
@@ -3578,6 +3791,7 @@ pub const Vm = struct {
                 const callee = try self.pop();
                 const receiver = try self.pop();
                 const slice = if (args_arr == .array) args_arr.array.items.items else &[_]Value{};
+                try self.chargeBytes(slice.len * @sizeOf(Value));
                 const args = try self.backing.dupe(Value, slice);
                 defer self.backing.free(args);
                 const res = if (inst.operand == 1)
@@ -3599,6 +3813,7 @@ pub const Vm = struct {
             .call_super_spread => {
                 const args_arr = try self.pop();
                 const slice = if (args_arr == .array) args_arr.array.items.items else &[_]Value{};
+                try self.chargeBytes(slice.len * @sizeOf(Value));
                 const args = try self.backing.dupe(Value, slice);
                 defer self.backing.free(args);
                 const res = try classes.callSuper(self, current_fn, env.*, args);
@@ -3621,7 +3836,7 @@ pub const Vm = struct {
                 const res = try self.pop();
                 if (res.isObjectLike()) return res;
                 if (res != .undefined) return self.throwJsError("TypeError", "Derived constructors may only return an object or undefined");
-                const this = env.*.get(compiler.this_name) orelse .undefined;
+                const this = if (try self.findVar(env.*, compiler.this_name)) |b| b.val else .undefined;
                 if (this == .undefined) return self.throwJsError("ReferenceError", "Must call super constructor before returning");
                 return this;
             },
@@ -3695,7 +3910,7 @@ pub const Vm = struct {
             .typeof_op => {
                 if (inst.operand > 0) {
                     const name = chunk.consts[inst.operand - 1].string;
-                    const b = env.*.find(name);
+                    const b = try self.findVar(env.*, name);
                     if (b != null and b.?.is_uninit) return self.throwUninit();
                     const v: Value = if (b) |found| found.val else .undefined;
                     try self.push(.{ .string = try self.heap.newString(v.typeOf()) });
@@ -3810,6 +4025,7 @@ pub const Vm = struct {
                 while (cur) |co| : (depth += 1) {
                     if (depth >= 64) break;
                     for (co.props.items) |p| {
+                        try self.chargeSearch(arr.items.items.len, p.key.len);
                         if (!p.enumerable) continue;
                         const dup = for (arr.items.items) |existing| {
                             if (std.mem.eql(u8, existing.string.bytes, p.key)) break true;

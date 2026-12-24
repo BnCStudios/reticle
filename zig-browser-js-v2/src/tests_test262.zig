@@ -126,6 +126,13 @@ test "operators convert objects through their own methods" {
         .{ "({ valueOf() { return 2; } }) == 2", "true" },
         .{ "({ valueOf() { return 'b'; } }) > 'a'", "true" },
         .{ "var o = { valueOf() { return 5; } }; o++; o", "6" },
+        // The old value is not worked out from the new one.
+        .{ "var x = 0.1; [x++ === 0.1, x-- === 1.1, ++x === 1.1, --x === 1.1 - 1].join()", "true,true,true,true" },
+        .{ "var o = { x: 0.1 }; [o.x++ === 0.1, o.x-- === 1.1, ++o.x === 1.1, --o.x === 1.1 - 1].join()", "true,true,true,true" },
+        .{ "var o = [0.1], i = 0; [o[i]++ === 0.1, o[i]-- === 1.1, ++o[i] === 1.1, --o[i] === 1.1 - 1].join()", "true,true,true,true" },
+        .{ "class A { #x = 0.1; f() { return [this.#x++ === 0.1, this.#x-- === 1.1, ++this.#x === 1.1, --this.#x === 1.1 - 1].join(); } } new A().f()", "true,true,true,true" },
+        .{ "class A { get x() { return 0.1; } set x(v) { this.v = v; } } class B extends A { f() { return [super.x++ === 0.1, this.v === 1.1, --super.x === 0.1 - 1].join(); } } new B().f()", "true,true,true" },
+        .{ "var x = 9007199254740993n, o = { x }, a = [x]; class A { #x = x; f() { return this.#x++ === x && ++this.#x === x + 2n; } } [x++ === o.x, o.x-- === a[0], a[0]++ === x - 1n, --a[0] === x - 1n, new A().f()].join()", "true,true,true,true,true" },
         .{ "[1] == 1", "true" },
         .{ helpers ++ "t(() => Symbol() + 1) + t(() => +Symbol()) + t(() => 1n >>> 0n) + t(() => 1n + 1)", "TypeErrorTypeErrorTypeErrorTypeError" },
         .{ "var log = ''; ({ valueOf() { log += 'a'; } }) - { valueOf() { log += 'b'; } }; log", "ab" },

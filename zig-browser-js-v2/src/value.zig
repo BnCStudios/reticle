@@ -389,6 +389,17 @@ pub const ArrayIterState = struct {
 /// How many objects a search along prototypes looks at.
 const max_proto_depth = 64;
 
+/// Searches of a few short keys are not counted. How many of them a chain makes
+/// is bounded by `max_proto_depth`.
+fn isLongSearch(items: []const Property, key: []const u8) bool {
+    return items.len > 16 or key.len > 64;
+}
+
+/// How many of `items` a search looked at that ended at `item`.
+fn place(items: []const Property, item: *const Property) usize {
+    return (@intFromPtr(item) - @intFromPtr(items.ptr)) / @sizeOf(Property) + 1;
+}
+
 pub const JsObject = struct {
     props: std.ArrayListUnmanaged(Property) = .empty,
     symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
@@ -439,26 +450,27 @@ pub const JsObject = struct {
 
     /// The property an array inherits for the index `key`, without a search when
     /// there cannot be one.
-    pub fn getIndexProp(self: *const JsObject, key: []const u8) ?Property {
+    pub fn getIndexProp(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
         var cur: ?*const JsObject = self;
         for (0..max_proto_depth) |_| {
             const o = cur orelse break;
-            if (o.has_index) return self.getProp(key);
+            if (o.has_index) return self.search(key, compared);
             cur = o.proto;
         }
         return null;
     }
 
     /// Whether this or an object it inherits from has the index `i`, and how many
-    /// objects it took to tell.
-    pub fn findIndex(self: *const JsObject, i: usize) struct { exists: bool, searched: usize } {
+    /// objects and keys it took to tell.
+    pub fn findIndex(self: *const JsObject, i: usize) struct { exists: bool, searched: usize, compared: usize = 0 } {
         var cur: ?*const JsObject = self;
         for (0..max_proto_depth) |searched| {
             const o = cur orelse return .{ .exists = false, .searched = searched };
             if (o.has_index) {
                 var buf: [20]u8 = undefined;
                 const key = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
-                return .{ .exists = self.getProp(key) != null, .searched = max_proto_depth };
+                var compared: usize = 0;
+                return .{ .exists = self.search(key, &compared) != null, .searched = max_proto_depth, .compared = compared };
             }
             cur = o.proto;
         }
@@ -573,27 +585,49 @@ pub const JsObject = struct {
     }
 
     pub fn getOwnProp(self: *const JsObject, key: []const u8) ?Property {
-        for (self.props.items) |p| {
-            if (std.mem.eql(u8, p.key, key)) return p;
-        }
-        return null;
+        var compared: usize = 0;
+        return self.searchOwn(key, &compared);
     }
 
     pub fn getProp(self: *const JsObject, key: []const u8) ?Property {
+        var compared: usize = 0;
+        return self.search(key, &compared);
+    }
+
+    /// `getOwnProp` that adds the number of keys it looked at to `compared`, if
+    /// that was a long search.
+    pub fn searchOwn(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
+        return if (self.locate(key, compared)) |p| p.* else null;
+    }
+
+    inline fn locate(self: *const JsObject, key: []const u8, compared: *usize) ?*const Property {
+        const items = self.props.items;
+        for (items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                if (isLongSearch(items, key)) compared.* += place(items, p);
+                return p;
+            }
+        }
+        if (isLongSearch(items, key)) compared.* += items.len;
+        return null;
+    }
+
+    /// `getProp` that counts like `searchOwn`.
+    pub fn search(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
         var cur: ?*const JsObject = self;
         var depth: usize = 0;
         while (cur) |obj| : (depth += 1) {
             if (depth >= max_proto_depth) break;
-            if (obj.getOwnProp(key)) |p| return p;
+            if (obj.locate(key, compared)) |p| return p.*;
             cur = obj.proto;
         }
         return null;
     }
 
     /// The own property `key`, which was at `index` when its key was listed.
-    pub fn getOwnPropNear(self: *const JsObject, index: usize, key: []const u8) ?Property {
+    pub fn searchOwnNear(self: *const JsObject, index: usize, key: []const u8, compared: *usize) ?Property {
         if (index < self.props.items.len and self.props.items[index].key.ptr == key.ptr) return self.props.items[index];
-        return self.getOwnProp(key);
+        return self.searchOwn(key, compared);
     }
 
     pub fn getOwn(self: *const JsObject, key: []const u8) ?Value {
@@ -607,15 +641,18 @@ pub const JsObject = struct {
     }
 
     /// Change an own property that holds a value and can be written. Returns false
-    /// for any other, which needs a closer look.
-    pub fn replaceOwn(self: *JsObject, key: []const u8, val: Value) bool {
+    /// for any other, which needs a closer look. Counts like `searchOwn`.
+    pub fn replaceOwn(self: *JsObject, key: []const u8, val: Value, compared: *usize) bool {
         if (self.frozen) return false;
-        for (self.props.items) |*p| {
+        const items = self.props.items;
+        for (items) |*p| {
             if (!std.mem.eql(u8, p.key, key)) continue;
+            if (isLongSearch(items, key)) compared.* += place(items, p);
             if (!p.writable or p.isAccessor()) return false;
             p.val = val;
             return true;
         }
+        compared.* += self.props.items.len;
         return false;
     }
 
@@ -678,18 +715,32 @@ pub const JsObject = struct {
     }
 
     pub fn getOwnSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
-        for (self.symbol_props.items) |p| {
-            if (p.sym.id == sym.id) return p;
-        }
-        return null;
+        var compared: usize = 0;
+        return self.searchOwnSymbol(sym, &compared);
     }
 
     pub fn getSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
+        var compared: usize = 0;
+        return self.searchSymbol(sym, &compared);
+    }
+
+    pub fn searchOwnSymbol(self: *const JsObject, sym: *const JsSymbol, compared: *usize) ?SymbolProperty {
+        for (self.symbol_props.items, 1..) |p, n| {
+            if (p.sym.id == sym.id) {
+                compared.* += n;
+                return p;
+            }
+        }
+        compared.* += self.symbol_props.items.len;
+        return null;
+    }
+
+    pub fn searchSymbol(self: *const JsObject, sym: *const JsSymbol, compared: *usize) ?SymbolProperty {
         var cur: ?*const JsObject = self;
         var depth: usize = 0;
         while (cur) |obj| : (depth += 1) {
             if (depth >= max_proto_depth) break;
-            if (obj.getOwnSymbolProp(sym)) |p| return p;
+            if (obj.searchOwnSymbol(sym, compared)) |p| return p;
             cur = obj.proto;
         }
         return null;
@@ -1702,6 +1753,19 @@ pub const Env = struct {
             if (e.findOwn(name)) |b| return b;
         }
         return null;
+    }
+
+    /// How many names `find` looks at.
+    pub fn searchLength(self: *const Env, name: []const u8) usize {
+        var count: usize = 0;
+        var cur: ?*const Env = self;
+        while (cur) |e| : (cur = e.parent) {
+            for (e.bindings.items, 1..) |b, n| {
+                if (std.mem.eql(u8, b.name, name)) return count + n;
+            }
+            count += e.bindings.items.len;
+        }
+        return count;
     }
 
     pub fn findOwn(self: *Env, name: []const u8) ?*Binding {

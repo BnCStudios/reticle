@@ -107,20 +107,20 @@ fn charge(vm: *Vm, obj: Value) Error!void {
 
 fn get(vm: *Vm, obj: Value, i: usize) Error!Value {
     if (obj == .array) if (obj.array.at(i)) |item| return item;
-    if (isBareHole(vm, obj, i)) return .undefined;
+    if (try isBareHole(vm, obj, i)) return .undefined;
     try charge(vm, obj);
     return try vm.getProperty(obj, number(i));
 }
 
 /// Whether an array has a hole that no prototype fills.
-fn isBareHole(vm: *Vm, obj: Value, i: usize) bool {
-    return obj == .array and obj.array.isHole(i) and vm.isBareHole(obj.array, i);
+fn isBareHole(vm: *Vm, obj: Value, i: usize) Error!bool {
+    return obj == .array and obj.array.isHole(i) and try vm.isBareHole(obj.array, i);
 }
 
 /// The element, or null when the object has no such property.
 fn getIfPresent(vm: *Vm, obj: Value, i: usize) Error!?Value {
     if (obj == .array) if (obj.array.at(i)) |item| return item;
-    if (isBareHole(vm, obj, i)) return null;
+    if (try isBareHole(vm, obj, i)) return null;
     try charge(vm, obj);
     return if (try vm.hasProperty(obj, number(i))) try vm.getProperty(obj, number(i)) else null;
 }
@@ -132,7 +132,7 @@ fn setKey(vm: *Vm, obj: Value, key: Value, val: Value) Error!void {
 
 fn set(vm: *Vm, obj: Value, i: usize, val: Value) Error!void {
     if (obj == .array and !obj.array.frozen and i < obj.array.items.items.len and obj.array.specialAt(i) == null and
-        (!obj.array.isHole(i) or (obj.array.extensible and isBareHole(vm, obj, i))))
+        (!obj.array.isHole(i) or (obj.array.extensible and try isBareHole(vm, obj, i))))
     {
         return obj.array.put(i, val);
     }
@@ -192,11 +192,11 @@ fn newArray(vm: *Vm) Error!Value {
 }
 
 /// Whether nothing changed what `constructor` and `@@species` of this array say.
-fn hasDefaultSpecies(vm: *Vm, obj: Value) bool {
+fn hasDefaultSpecies(vm: *Vm, obj: Value) Error!bool {
     if (obj != .array or obj.array.props != null) return false;
-    const ctor = vm.array_proto.getOwnProp("constructor") orelse return false;
+    const ctor = try vm.findOwn(vm.array_proto, "constructor") orelse return false;
     if (!ctor.val.strictEquals(.{ .native_fn = vm.array_ctor })) return false;
-    const species = vm.array_ctor.props.?.getOwnSymbolProp(vm.sym_species) orelse return false;
+    const species = try vm.findOwnSymbol(vm.array_ctor.props.?, vm.sym_species) orelse return false;
     const getter = species.getter orelse return false;
     return getter == .native_fn and getter.native_fn.func == &Vm.returnThis;
 }
@@ -209,7 +209,7 @@ fn createLike(vm: *Vm, obj: Value, len: usize) Error!Value {
 
 /// The constructor for arrays derived from `obj`, or null for plain arrays.
 fn speciesOf(vm: *Vm, obj: Value) Error!?Value {
-    if (hasDefaultSpecies(vm, obj) or !try isArray(vm, obj)) return null;
+    if (try hasDefaultSpecies(vm, obj) or !try isArray(vm, obj)) return null;
     const ctor = try getNamed(vm, obj, "constructor");
     if (ctor == .undefined) return null;
     const species = if (ctor.isObjectLike()) try common.speciesOf(vm, ctor) orelse return null else ctor;
@@ -339,23 +339,31 @@ fn denseItems(obj: Value, len: usize) ?[]Value {
     return obj.array.items.items[0..len];
 }
 
+/// `denseItems` when comparing each with `wanted` takes no longer than a moment.
+fn quickItems(obj: Value, len: usize, wanted: Value) ?[]Value {
+    return if (Vm.comparedBytes(wanted) <= 64) denseItems(obj, len) else null;
+}
+
 fn includes(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const obj = try vm.toObject(this_val);
     const len = try lengthOf(vm, obj);
     if (len == 0) return .{ .bool_val = false };
     const start = try relative(vm, arg(args, 1), len, 0);
-    if (denseItems(obj, len)) |items| {
-        const wanted = arg(args, 0);
+    const wanted = arg(args, 0);
+    if (quickItems(obj, len, wanted)) |items| {
         const found = for (items[start..], start..) |item, i| {
             if (item.sameValueZero(wanted)) break i;
         } else len;
-        try vm.chargeScan(found - start);
+        try vm.chargeSearch(found - start, 0);
         return .{ .bool_val = found < len };
     }
     var i = start;
     defer vm.noteElements(i - start);
     while (i < len) : (i += 1) {
-        if ((try get(vm, obj, i)).sameValueZero(arg(args, 0))) return .{ .bool_val = true };
+        const item = try get(vm, obj, i);
+        // Only numbers have a value that is not equal to itself.
+        const same = if (item == .number) item.sameValueZero(wanted) else try vm.strictEqualsCharged(item, wanted);
+        if (same) return .{ .bool_val = true };
     }
     return .{ .bool_val = false };
 }
@@ -365,19 +373,19 @@ fn indexOf(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const len = try lengthOf(vm, obj);
     if (len == 0) return .{ .number = -1 };
     const start = try relative(vm, arg(args, 1), len, 0);
-    if (denseItems(obj, len)) |items| {
-        const wanted = arg(args, 0);
+    const wanted = arg(args, 0);
+    if (quickItems(obj, len, wanted)) |items| {
         const found = for (items[start..], start..) |item, i| {
             if (item.strictEquals(wanted)) break i;
         } else len;
-        try vm.chargeScan(found - start);
+        try vm.chargeSearch(found - start, 0);
         return if (found < len) number(found) else .{ .number = -1 };
     }
     var i = start;
     defer vm.noteElements(i - start);
     while (i < len) : (i += 1) {
         const item = try getIfPresent(vm, obj, i) orelse continue;
-        if (item.strictEquals(arg(args, 0))) return number(i);
+        if (try vm.strictEqualsCharged(item, wanted)) return number(i);
     }
     return .{ .number = -1 };
 }
@@ -396,7 +404,7 @@ fn lastIndexOf(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     while (i > 0) {
         i -= 1;
         const item = try getIfPresent(vm, obj, i) orelse continue;
-        if (item.strictEquals(arg(args, 0))) return number(i);
+        if (try vm.strictEqualsCharged(item, arg(args, 0))) return number(i);
     }
     return .{ .number = -1 };
 }
@@ -484,6 +492,7 @@ pub fn joinOther(vm: *Vm, obj: Value, separator: Value) Error!Value {
     defer out.deinit(vm.backing);
     for (0..len) |i| {
         if (i > 0) try out.appendSlice(vm.backing, text);
+        try vm.chargeElements(vm_mod.text_cost);
         const item = try get(vm, obj, i);
         if (!item.isNullish()) try out.appendSlice(vm.backing, (try vm.valueToString(item)).bytes);
         if (out.items.len > vm.limits.heap.max_string_bytes) return error.StringLimitExceeded;
@@ -639,6 +648,47 @@ fn flatMap(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
 
 // ---- Changing ----
 
+/// What an object and those it inherits from have to search.
+const Searched = struct { keys: usize = 0, has_index: bool = false };
+
+fn searchedIn(vm: *Vm, obj: Value) Searched {
+    var res = Searched{ .keys = if (objects.props(obj)) |pr| pr.props.items.len else 0 };
+    var cur = objects.protoOf(vm, obj);
+    for (0..64) |_| {
+        const o = cur orelse break;
+        res.keys +|= o.props.items.len;
+        res.has_index = res.has_index or o.has_index;
+        cur = o.proto;
+    }
+    return res;
+}
+
+/// More instructions than native code takes to change `count` elements. What
+/// accessors, traps and comparisons take is no part of it.
+fn changeCost(vm: *Vm, obj: Value, count: usize) usize {
+    var keys: usize = 0;
+    var cur = obj;
+    for (0..max_charged_proxies) |_| {
+        if (cur != .proxy) break;
+        if (cur.proxy.handler) |handler| keys +|= searchedIn(vm, handler).keys;
+        cur = cur.proxy.target;
+    }
+    if (cur != .proxy) keys +|= searchedIn(vm, cur).keys;
+    return count *| (16 +| keys / 8);
+}
+
+/// Pay in advance for moving `count` elements within an array, and return how much
+/// of the budget that may take. Only elements that are missing can cost something:
+/// each is looked for in the prototypes.
+fn payForMoves(vm: *Vm, obj: Value, count: usize) Error!usize {
+    if (obj != .array or obj.array.isDense()) return 0;
+    const searched = searchedIn(vm, obj);
+    if (!searched.has_index) return 0;
+    const elements = count *| (512 +| 2 *| searched.keys);
+    try vm.chargeElements(elements);
+    return elements / 128 + 64;
+}
+
 fn push(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const obj = try vm.toObject(this_val);
     if (isPlain(obj)) {
@@ -661,6 +711,8 @@ fn pop(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
         return .undefined;
     }
     const item = try get(vm, obj, len - 1);
+    try vm.begin(changeCost(vm, obj, 2));
+    defer vm.finish();
     try delete(vm, obj, len - 1);
     try setLength(vm, obj, len - 1);
     return item;
@@ -679,6 +731,8 @@ fn shift(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
         return .undefined;
     }
     const first = try get(vm, obj, 0);
+    try vm.begin(try payForMoves(vm, obj, len));
+    defer vm.finish();
     for (1..len) |i| try setOrDelete(vm, obj, i - 1, try getIfPresent(vm, obj, i));
     try delete(vm, obj, len - 1);
     try setLength(vm, obj, len - 1);
@@ -696,6 +750,8 @@ fn unshift(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const len = try lengthOf(vm, obj);
     if (args.len > 0) {
         if (args.len > max_length - len) return vm.throwJsError("TypeError", "Array is too long");
+        try vm.begin(try payForMoves(vm, obj, len + args.len));
+        defer vm.finish();
         try moveBack(vm, obj, 0, len, args.len);
         for (args, 0..) |item, i| try set(vm, obj, i, item);
     }
@@ -744,6 +800,8 @@ fn splice(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
         return out;
     }
     if (obj == .array) vm.noteElements(len - start);
+    try vm.begin(try payForMoves(vm, obj, len - start + items.len));
+    defer vm.finish();
     if (items.len < count) {
         for (start + count..len) |i| {
             try setOrDelete(vm, obj, i - count + items.len, try getIfPresent(vm, obj, i));
@@ -779,6 +837,8 @@ fn copyWithin(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const end = try relative(vm, arg(args, 2), len, len);
     const count = @min(end -| start, len - to);
     if (obj == .array) vm.noteElements(count);
+    try vm.begin(try payForMoves(vm, obj, count));
+    defer vm.finish();
     for (0..count) |n| {
         const i = if (start < to) count - 1 - n else n;
         try setOrDelete(vm, obj, to + i, try getIfPresent(vm, obj, start + i));
@@ -790,10 +850,13 @@ fn reverse(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
     const obj = try vm.toObject(this_val);
     const len = try lengthOf(vm, obj);
     if (obj == .array) vm.noteElements(len);
+    const cost = changeCost(vm, obj, 2);
     for (0..len / 2) |i| {
         const lower = try getIfPresent(vm, obj, i);
         const upper = try getIfPresent(vm, obj, len - 1 - i);
         if (lower == null and upper == null) continue;
+        try vm.begin(cost);
+        defer vm.finish();
         try setOrDelete(vm, obj, i, upper);
         try setOrDelete(vm, obj, len - 1 - i, lower);
     }
@@ -809,7 +872,7 @@ const Sorting = struct {
 
     pub fn outOfOrder(self: Sorting, a: Item, b: Item) Error!bool {
         try self.vm.chargeElements(16);
-        const compare = self.compare orelse return std.mem.order(u8, a.text, b.text) == .gt;
+        const compare = self.compare orelse return try self.vm.orderText(a.text, b.text) == .gt;
         return try self.vm.toNumber(try self.vm.callValue(compare, .undefined, &.{ a.val, b.val })) > 0;
     }
 
@@ -844,6 +907,8 @@ fn sort(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
         if (try getIfPresent(vm, obj, i)) |item| try items.append(vm.backing, item);
     }
     try (Sorting{ .vm = vm, .compare = compare }).run(items.items);
+    try vm.begin(changeCost(vm, obj, len));
+    defer vm.finish();
     for (items.items, 0..) |item, i| try set(vm, obj, i, item);
     for (items.items.len..len) |i| {
         if (try vm.hasProperty(obj, number(i))) try delete(vm, obj, i);

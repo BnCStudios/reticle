@@ -882,7 +882,7 @@ fn join(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const ta = try validate(vm, this_val);
     const len = ta.len();
     const separator = if (arg(args, 0) == .undefined) "," else (try vm.valueToString(args[0])).bytes;
-    try charge(vm, len);
+    try charge(vm, vm_mod.text_cost * len);
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(vm.backing);
     for (0..len) |i| {

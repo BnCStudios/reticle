@@ -106,3 +106,28 @@ pub fn mergeSort(comptime T: type, items: []T, scratch: []T, context: anytype) E
     }
     if (from.ptr != items.ptr) @memcpy(items, from);
 }
+
+/// `std.mem.indexOfPos`, charged for the text it goes through.
+pub fn indexOf(vm: *Vm, text: []const u8, start: usize, needle: []const u8) Error!?usize {
+    if (needle.len <= 32) {
+        const found = if (needle.len == 1)
+            std.mem.indexOfScalarPos(u8, text, start, needle[0])
+        else
+            std.mem.indexOfPos(u8, text, start, needle);
+        const searched = (found orelse text.len) - start;
+        if (needle.len == 1) try vm.chargeBytes(searched) else try vm.chargeText(searched);
+        return found;
+    }
+    if (needle.len > text.len - start) return null;
+    // How much of a long needle is compared at each place depends on the text.
+    var i = start;
+    const places = text[0 .. text.len - needle.len + 1];
+    while (std.mem.indexOfScalarPos(u8, places, i, needle[0])) |candidate| {
+        const same = std.mem.indexOfDiff(u8, text[candidate..][0..needle.len], needle) orelse needle.len;
+        try vm.chargeElements(1 + (candidate - i + same) / 16);
+        if (same == needle.len) return candidate;
+        i = candidate + 1;
+    }
+    try vm.chargeBytes(places.len - i);
+    return null;
+}

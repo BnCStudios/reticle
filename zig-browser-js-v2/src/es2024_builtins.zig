@@ -234,6 +234,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
     if (depth > state.max_depth) {
         return vm.throwJsError("RangeError", "structuredClone maximum depth exceeded");
     }
+    try vm.chargeElements(vm_mod.property_cost);
     switch (val) {
         .undefined, .null_val, .bool_val, .number, .string, .bigint => return val,
 
@@ -273,10 +274,10 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             // Getters inside the graph can change any container being cloned.
             var props = try vm_mod.OwnProps.init(vm, obj);
             defer props.deinit();
-            while (props.next()) |prop| {
+            while (try props.next()) |prop| {
                 if (prop.sym != null) break;
                 const cv = try cloneValue(state, try props.read(prop), depth + 1);
-                try cloned.set(vm.heap.alloc(), prop.key, cv);
+                try vm.storeProp(cloned, prop.key, cv);
             }
             return out_val;
         },
@@ -317,6 +318,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             for (entries) |e| {
                 const ck = try cloneValue(state, e.key, depth + 1);
                 const cv = try cloneValue(state, e.val, depth + 1);
+                try vm.chargeValueSearch(cloned.entries.items.len, ck);
                 try cloned.set(vm.heap.alloc(), ck, cv);
             }
             return out_val;
@@ -335,6 +337,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             defer vm.backing.free(items);
             for (items) |v| {
                 const cv = try cloneValue(state, v, depth + 1);
+                try vm.chargeValueSearch(cloned.items.items.len, cv);
                 try cloned.add(vm.heap.alloc(), cv);
             }
             return out_val;
@@ -346,13 +349,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             if (state.nodes >= state.max_nodes) return vm.throwJsError("RangeError", "structuredClone node limit exceeded");
             state.nodes += 1;
 
-            const cloned = vm.heap.newRegExp(r.source, r.flags_str) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.HeapLimitExceeded => return error.HeapLimitExceeded,
-                error.StringLimitExceeded => return error.StringLimitExceeded,
-                error.ArrayBufferLimitExceeded => return error.ArrayBufferLimitExceeded,
-                else => return vm.throwJsError("SyntaxError", "Failed to clone RegExp"),
-            };
+            const cloned = try vm.newRegExp(r.source, r.flags_str);
             cloned.last_index = 0;
             const out_val = Value{ .regexp = cloned };
             try state.seen.put(vm.backing, key, out_val);
@@ -366,6 +363,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             state.nodes += 1;
 
             if (ab.detached) return vm.throwJsError("DataCloneError", "An ArrayBuffer is detached and could not be cloned");
+            try vm.chargeBytes(ab.bytes.len);
             const cloned = try vm.heap.allocArrayBuffer(ab.bytes.len, ab.max_len);
             @memcpy(cloned.bytes, ab.bytes);
             const out_val = Value{ .array_buffer = cloned };

@@ -128,19 +128,20 @@ pub fn instanceProto(vm: *Vm, new_target: Value) Error!?*JsObject {
 
 /// Private elements live beside the properties, where neither reflection nor a
 /// proxy sees them.
-fn findPrivate(obj: Value, name: *const value.JsSymbol) ?*value.SymbolProperty {
+fn findPrivate(vm: *Vm, obj: Value, name: *const value.JsSymbol) Error!?*value.SymbolProperty {
     const pr = objects.props(obj) orelse return null;
     const rare = pr.rare orelse return null;
+    try vm.chargeSearch(rare.privates.items.len, 0);
     for (rare.privates.items) |*p| if (p.sym == name) return p;
     return null;
 }
 
-pub fn privateHas(obj: Value, name: *const value.JsSymbol) bool {
-    return findPrivate(obj, name) != null;
+pub fn privateHas(vm: *Vm, obj: Value, name: *const value.JsSymbol) Error!bool {
+    return try findPrivate(vm, obj, name) != null;
 }
 
 pub fn privateGet(vm: *Vm, obj: Value, name: *const value.JsSymbol) Error!Value {
-    const p = findPrivate(obj, name) orelse {
+    const p = try findPrivate(vm, obj, name) orelse {
         return vm.throwJsError("TypeError", "Cannot read a private member from an object whose class did not declare it");
     };
     if (!p.isAccessor()) return p.val;
@@ -149,7 +150,7 @@ pub fn privateGet(vm: *Vm, obj: Value, name: *const value.JsSymbol) Error!Value 
 }
 
 pub fn privateSet(vm: *Vm, obj: Value, name: *const value.JsSymbol, val: Value) Error!void {
-    const p = findPrivate(obj, name) orelse {
+    const p = try findPrivate(vm, obj, name) orelse {
         return vm.throwJsError("TypeError", "Cannot write a private member to an object whose class did not declare it");
     };
     if (p.isAccessor()) {
@@ -165,7 +166,7 @@ pub fn addPrivate(vm: *Vm, obj: Value, name: *value.JsSymbol, val: Value, kind: 
     const pr = try objects.ensureProps(vm, obj) orelse {
         return vm.throwJsError("TypeError", "Cannot add a private member to this value");
     };
-    if (findPrivate(obj, name)) |p| {
+    if (try findPrivate(vm, obj, name)) |p| {
         // The other half of an accessor.
         if (kind == .getter and p.setter != null and p.getter == null) {
             p.getter = val;

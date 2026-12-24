@@ -242,7 +242,7 @@ const JsonParser = struct {
             }
             self.pos += 1;
             const val = try self.parseValue();
-            try obj.set(self.vm.heap.alloc(), key.bytes, val);
+            try self.vm.storeProp(obj, key.bytes, val);
             self.skipWs();
             if (self.pos >= self.src.len) return self.vm.throwJsError("SyntaxError", "Unterminated JSON object");
             if (self.src[self.pos] == '}') {
@@ -288,9 +288,9 @@ fn internalizeJson(
             for (keys) |k| {
                 const new_el = try internalizeJson(vm, val, k, reviver, depth + 1);
                 if (new_el == .undefined) {
-                    _ = obj.delete(k);
+                    _ = try objects.deleteOwn(vm, val, k);
                 } else {
-                    try obj.set(vm.heap.alloc(), k, new_el);
+                    try vm.storeProp(obj, k, new_el);
                 }
             }
         },
@@ -309,6 +309,7 @@ pub fn parse(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     if (s.bytes.len > vm.limits.max_json_bytes) {
         return vm.throwJsError("RangeError", "JSON input exceeds size budget");
     }
+    try vm.chargeElements(2 * s.bytes.len);
     var jp = JsonParser{ .vm = vm, .src = s.bytes };
     const val = try jp.parseValue();
     jp.skipWs();
@@ -372,6 +373,7 @@ const Stringifier = struct {
     }
 
     fn appendJsonString(self: *Stringifier, bytes: []const u8) vm_mod.Error!void {
+        try self.vm.chargeElements(bytes.len);
         try self.appendByte('"');
         for (bytes) |c| {
             switch (c) {
@@ -410,11 +412,12 @@ const Stringifier = struct {
     }
 
     fn prepareValue(self: *Stringifier, holder: Value, key: []const u8, raw_val: Value) vm_mod.Error!Value {
+        try self.vm.chargeElements(vm_mod.text_cost);
         var val = raw_val;
         // Invoke toJSON() if present on objects, BigInts, or URLs.
         if (val == .object or val == .bigint) {
             const lookup = if (val == .object) val.object else self.vm.bigint_proto;
-            if (lookup.getProp("toJSON")) |p| {
+            if (try self.vm.find(lookup, "toJSON")) |p| {
                 const to_json = if (p.getter) |g| try self.vm.callValue(g, val, &.{}) else if (p.setter != null) Value.undefined else p.val;
                 if (to_json == .function or to_json == .native_fn) {
                     val = try self.vm.callValue(to_json, val, &.{
@@ -424,7 +427,7 @@ const Stringifier = struct {
             }
         } else if (val == .array) {
             if (val.array.props) |pr| {
-                if (pr.getProp("toJSON")) |p| {
+                if (try self.vm.find(pr, "toJSON")) |p| {
                     const to_json = if (p.getter) |g| try self.vm.callValue(g, val, &.{}) else if (p.setter != null) Value.undefined else p.val;
                     if (to_json == .function or to_json == .native_fn) {
                         val = try self.vm.callValue(to_json, val, &.{
@@ -514,8 +517,9 @@ const Stringifier = struct {
                 const listed = self.replacer == .allow_list;
                 const keys = if (listed) self.replacer.allow_list else try objects.orderedKeys(self.vm, obj);
                 defer if (!listed) self.vm.backing.free(keys);
-                for (keys) |key| {
-                    const prop = obj.getOwnProp(key) orelse continue;
+                if (listed) try self.vm.chargeElements(4 * keys.len);
+                for (keys, 0..) |key, i| {
+                    const prop = try self.vm.findOwnNear(obj, i, key) orelse continue;
                     if (!prop.enumerable and !listed) continue;
                     const prop_val = if (prop.getter) |g|
                         try self.vm.callValue(g, val, &.{})
@@ -556,6 +560,8 @@ pub fn stringify(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
             for (rep.array.items.items) |it| {
                 if (it == .string or it == .number) {
                     const ks = (try vm.valueToString(it)).bytes;
+                    try vm.chargeElements(4);
+                    try vm.chargeSearch(allow_keys.items.len, ks.len);
                     var dup = false;
                     for (allow_keys.items) |existing| {
                         if (std.mem.eql(u8, existing, ks)) {

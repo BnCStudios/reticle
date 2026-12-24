@@ -77,6 +77,7 @@ fn textEncoderEncodeInto(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value,
         code_units_read += if (cp > 0xFFFF) 2 else 1;
     }
 
+    try vm.chargeElements(src_i);
     const res = try vm.heap.newObject(vm.object_proto);
     try res.set(vm.heap.alloc(), "read", .{ .number = @floatFromInt(code_units_read) });
     try res.set(vm.heap.alloc(), "written", .{ .number = @floatFromInt(dst_i) });
@@ -95,6 +96,7 @@ fn textDecoderCtor(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, args: []cons
     const vm = vmFromOpaque(vm_opaque);
     if (args.len > 0 and args[0] != .undefined) {
         const label = (try vm.valueToString(args[0])).bytes;
+        try vm.chargeText(label.len);
         if (!isSupportedUtf8Label(label)) {
             return vm.throwJsError("RangeError", "The encoding label provided is not supported");
         }
@@ -127,6 +129,7 @@ fn textDecoderDecode(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, arg
         bytes = bytes[3..];
     }
 
+    try vm.chargeText(bytes.len);
     if (std.unicode.utf8ValidateSlice(bytes)) {
         return .{ .string = try vm.heap.newString(bytes) };
     }
@@ -134,6 +137,7 @@ fn textDecoderDecode(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, arg
         return vm.throwJsError("TypeError", "The encoded data was not valid for encoding utf-8");
     }
 
+    try vm.chargeElements(bytes.len);
     // Non-fatal WHATWG UTF-8 replacement with U+FFFD (\xEF\xBF\xBD).
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(vm.backing);

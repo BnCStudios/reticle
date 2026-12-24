@@ -24,6 +24,11 @@ fn vmFromOpaque(ptr: *anyopaque) *Vm {
     return @ptrCast(@alignCast(ptr));
 }
 
+/// What appending a value to a new list costs, in elements.
+const copy_cost = 4;
+/// What adding an entry to a collection costs apart from the search, in elements.
+const insert_cost = 8;
+
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Global constants & helpers
     const constants = [_]struct { []const u8, Value }{
@@ -262,6 +267,7 @@ fn globalParseInt(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Va
     if (args.len == 0) return .{ .number = std.math.nan(f64) };
     const s = try vm.valueToString(args[0]);
     const trimmed = bigint.trimWhitespace(s.bytes);
+    try vm.chargeText(s.bytes.len - trimmed.len);
     if (trimmed.len == 0) return .{ .number = std.math.nan(f64) };
 
     var radix: u8 = 10;
@@ -294,6 +300,7 @@ fn globalParseInt(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Va
     var digits: usize = 0;
     while (digits < slice.len) : (digits += 1) _ = std.fmt.charToDigit(slice[digits], radix) catch break;
     if (digits == 0) return .{ .number = std.math.nan(f64) };
+    try vm.chargeText(digits);
     // Decimal digits are read exactly, not accumulated.
     const n = if (radix == 10) numbers.parse(slice[0..digits]) else numbers.parseDigits(slice[0..digits], radix).?;
     return .{ .number = if (neg) -n else n };
@@ -304,6 +311,7 @@ fn globalParseFloat(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const 
     if (args.len == 0) return .{ .number = std.math.nan(f64) };
     const s = try vm.valueToString(args[0]);
     const trimmed = bigint.trimWhitespace(s.bytes);
+    try vm.chargeText(s.bytes.len - trimmed.len);
     if (trimmed.len == 0) return .{ .number = std.math.nan(f64) };
 
     var end: usize = 0;
@@ -331,6 +339,7 @@ fn globalParseFloat(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const 
         while (end < trimmed.len and trimmed[end] >= '0' and trimmed[end] <= '9') : (end += 1) exp_digits += 1;
         if (exp_digits == 0) end = exp_start;
     }
+    try vm.chargeText(end);
     const parsed = std.fmt.parseFloat(f64, trimmed[0..end]) catch std.math.nan(f64);
     return .{ .number = parsed };
 }
@@ -357,7 +366,7 @@ fn objectCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
 
 fn hasOwn(vm: *Vm, target: Value, key: Value) vm_mod.Error!bool {
     if (key == .symbol) {
-        return if (objects.props(target)) |pr| pr.getOwnSymbolProp(key.symbol) != null else false;
+        return if (objects.props(target)) |pr| try vm.findOwnSymbol(pr, key.symbol) != null else false;
     }
     return try objects.ownProperty(vm, target, (try vm.valueToString(key)).bytes) != null;
 }
@@ -385,7 +394,7 @@ fn objectPropertyIsEnumerable(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Valu
     const key = if (args.len > 0) args[0] else .undefined;
     if (key == .symbol) {
         const pr = objects.props(this_val) orelse return .{ .bool_val = false };
-        const p = pr.getOwnSymbolProp(key.symbol) orelse return .{ .bool_val = false };
+        const p = try vm.findOwnSymbol(pr, key.symbol) orelse return .{ .bool_val = false };
         return .{ .bool_val = p.enumerable };
     }
     const p = try objects.ownProperty(vm, this_val, (try vm.valueToString(key)).bytes) orelse return .{ .bool_val = false };
@@ -399,6 +408,7 @@ fn objectIsPrototypeOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args
     const target = objects.props(this_val) orelse return .{ .bool_val = false };
     var cur = objects.protoOf(vm, args[0]);
     while (cur) |p| : (cur = p.proto) {
+        try vm.chargeElements(1);
         if (p == target) return .{ .bool_val = true };
     }
     return .{ .bool_val = false };
@@ -414,13 +424,14 @@ fn objectToLocaleString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: 
     return try vm.callValue(to_string, this_val, &.{});
 }
 
-fn objectIs(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn objectIs(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const a = if (args.len > 0) args[0] else .undefined;
     const b = if (args.len > 1) args[1] else .undefined;
     if (a == .number and b == .number and a.number == 0 and b.number == 0) {
         return .{ .bool_val = std.math.signbit(a.number) == std.math.signbit(b.number) };
     }
-    return .{ .bool_val = a.sameValueZero(b) };
+    if (a == .number) return .{ .bool_val = a.sameValueZero(b) };
+    return .{ .bool_val = try vmFromOpaque(vm_ptr).strictEqualsCharged(a, b) };
 }
 
 fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -479,6 +490,7 @@ fn objectGetOwnPropertySymbols(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, arg
     try requireObjectCoercible(vm, target);
     const out = try vm.heap.newArray();
     if (objects.props(target)) |pr| {
+        try vm.chargeElements(copy_cost * pr.symbol_props.items.len);
         for (pr.symbol_props.items) |p| try out.items.append(vm.heap.alloc(), .{ .symbol = p.sym });
     }
     return .{ .array = out };
@@ -501,12 +513,13 @@ fn objectValues(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
         .object => |o| {
             var props = try vm_mod.OwnProps.init(vm, o);
             defer props.deinit();
-            while (props.next()) |p| {
+            while (try props.next()) |p| {
                 if (p.sym != null) break;
                 try out.items.append(vm.heap.alloc(), try props.read(p));
             }
         },
         .array => |a| {
+            try vm.chargeElements(copy_cost * a.items.items.len);
             for (a.items.items) |it| {
                 try out.items.append(vm.heap.alloc(), it);
             }
@@ -533,7 +546,7 @@ fn objectEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
         .object => |o| {
             var props = try vm_mod.OwnProps.init(vm, o);
             defer props.deinit();
-            while (props.next()) |p| {
+            while (try props.next()) |p| {
                 if (p.sym != null) break;
                 const v = try props.read(p);
                 const pair = try vm.heap.newArray();
@@ -586,12 +599,12 @@ fn objectFromEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
             while (i < m.entries.items.len) : (i += 1) {
                 const e = m.entries.items[i];
                 const ks = try vm.valueToString(e.key);
-                try obj.set(vm.heap.alloc(), ks.bytes, e.val);
+                try vm.storeProp(obj, ks.bytes, e.val);
             }
         },
         .url_search_params => |p| {
             for (p.entries.items) |e| {
-                try obj.set(vm.heap.alloc(), e.key, .{ .string = try vm.heap.newString(e.val) });
+                try vm.storeProp(obj, e.key, .{ .string = try vm.heap.newString(e.val) });
             }
         },
         else => {
@@ -602,14 +615,18 @@ fn objectFromEntries(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
     return .{ .object = obj };
 }
 
+fn entryPart(vm: *Vm, entry: *const value.JsObject, name: []const u8) vm_mod.Error!Value {
+    return if (try vm.find(entry, name)) |p| p.val else .undefined;
+}
+
 fn setFromEntry(vm: *Vm, obj: *value.JsObject, entry: Value) vm_mod.Error!void {
     const k_val: Value, const v_val: Value = switch (entry) {
         .array => |a| .{ a.at(0) orelse .undefined, a.at(1) orelse .undefined },
-        .object => |o| .{ o.get("0") orelse .undefined, o.get("1") orelse .undefined },
+        .object => |o| .{ try entryPart(vm, o, "0"), try entryPart(vm, o, "1") },
         else => return vm.throwJsError("TypeError", "Iterator value is not an entry object"),
     };
     const ks = try vm.valueToString(k_val);
-    try obj.set(vm.heap.alloc(), ks.bytes, v_val);
+    try vm.storeProp(obj, ks.bytes, v_val);
 }
 
 fn objectAssign(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -760,7 +777,7 @@ fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
         var search_pos: usize = 0;
         var last_end: usize = 0;
         while (search_pos <= s.len and out.items.items.len < limit) {
-            const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
+            const maybe_m = try vm.execRegExp(re, s, search_pos);
             const m = maybe_m orelse break;
 
             if (m.start == m.end and m.end == last_end) {
@@ -798,17 +815,19 @@ fn stringSplit(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
 
     const sep = (try vm.valueToString(args[0])).bytes;
     if (sep.len == 0) {
-        for (0..s.len) |i| {
-            if (out.items.items.len >= limit) break;
+        try vm.chargeElements(copy_cost * @min(s.len, limit));
+        for (0..@min(s.len, limit)) |i| {
             try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[i .. i + 1]) });
         }
         return .{ .array = out };
     }
 
-    var it = std.mem.splitSequence(u8, s, sep);
-    while (it.next()) |part| {
-        if (out.items.items.len >= limit) break;
-        try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(part) });
+    var start: usize = 0;
+    while (out.items.items.len < limit) {
+        const end = try common.indexOf(vm, s, start, sep);
+        try vm.chargeElements(copy_cost);
+        try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[start .. end orelse s.len]) });
+        start = (end orelse break) + sep.len;
     }
     return .{ .array = out };
 }
@@ -817,6 +836,7 @@ fn stringTrim(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Va
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
     const t = std.mem.trim(u8, s, " \t\n\r\x0c\x0b");
+    try vm.chargeText(s.len - t.len);
     return .{ .string = try vm.heap.newString(t) };
 }
 
@@ -824,6 +844,7 @@ fn stringTrimStart(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []con
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
     const t = std.mem.trimStart(u8, s, " \t\n\r\x0c\x0b");
+    try vm.chargeText(s.len - t.len);
     return .{ .string = try vm.heap.newString(t) };
 }
 
@@ -831,38 +852,47 @@ fn stringTrimEnd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const
     const vm = vmFromOpaque(vm_ptr);
     const s = try requireString(vm, this_val);
     const t = std.mem.trimEnd(u8, s, " \t\n\r\x0c\x0b");
+    try vm.chargeText(s.len - t.len);
     return .{ .string = try vm.heap.newString(t) };
 }
 
+/// Append to a string being built, which cannot outgrow the largest one there can be.
+fn appendText(vm: *Vm, buf: *std.ArrayListUnmanaged(u8), text: []const u8) vm_mod.Error!void {
+    if (buf.items.len + text.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
+    try vm.chargeBytes(text.len);
+    try buf.appendSlice(vm.backing, text);
+}
+
 fn appendExpandedReplacement(
-    allocator: std.mem.Allocator,
+    vm: *Vm,
     buf: *std.ArrayListUnmanaged(u8),
     input: []const u8,
     m: regexp.Match,
     repl: []const u8,
-) !void {
+) vm_mod.Error!void {
+    try vm.chargeText(repl.len);
     var i: usize = 0;
     while (i < repl.len) {
         if (repl[i] == '$' and i + 1 < repl.len) {
             const next = repl[i + 1];
             switch (next) {
                 '$' => {
-                    try buf.append(allocator, '$');
+                    try appendText(vm, buf, "$");
                     i += 2;
                     continue;
                 },
                 '&' => {
-                    try buf.appendSlice(allocator, input[m.start..m.end]);
+                    try appendText(vm, buf, input[m.start..m.end]);
                     i += 2;
                     continue;
                 },
                 '`' => {
-                    try buf.appendSlice(allocator, input[0..m.start]);
+                    try appendText(vm, buf, input[0..m.start]);
                     i += 2;
                     continue;
                 },
                 '\'' => {
-                    try buf.appendSlice(allocator, input[m.end..]);
+                    try appendText(vm, buf, input[m.end..]);
                     i += 2;
                     continue;
                 },
@@ -879,7 +909,7 @@ fn appendExpandedReplacement(
                     if (idx < m.capture_count) {
                         const sp = m.captures[idx];
                         if (sp.isMatched()) {
-                            try buf.appendSlice(allocator, input[sp.start..sp.end]);
+                            try appendText(vm, buf, input[sp.start..sp.end]);
                         }
                         i += adv;
                         continue;
@@ -888,7 +918,7 @@ fn appendExpandedReplacement(
                 else => {},
             }
         }
-        try buf.append(allocator, repl[i]);
+        try appendText(vm, buf, repl[i..][0..1]);
         i += 1;
     }
 }
@@ -916,11 +946,11 @@ fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
         var matched_any = false;
 
         while (search_pos <= s.len) {
-            const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
+            const maybe_m = try vm.execRegExp(re, s, search_pos);
             const m = maybe_m orelse break;
             matched_any = true;
 
-            try buf.appendSlice(vm.backing, s[last_end..m.start]);
+            try appendText(vm, &buf, s[last_end..m.start]);
             if (is_fn) {
                 var cb_args: std.ArrayListUnmanaged(Value) = .empty;
                 defer cb_args.deinit(vm.backing);
@@ -938,9 +968,9 @@ fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
                 try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s) });
                 const cb_res = try vm.callValue(repl_arg, .undefined, cb_args.items);
                 const cb_str = try vm.valueToString(cb_res);
-                try buf.appendSlice(vm.backing, cb_str.bytes);
+                try appendText(vm, &buf, cb_str.bytes);
             } else {
-                try appendExpandedReplacement(vm.backing, &buf, s, m, repl_str);
+                try appendExpandedReplacement(vm, &buf, s, m, repl_str);
             }
 
             last_end = m.end;
@@ -954,17 +984,17 @@ fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
         }
 
         if (!matched_any) return .{ .string = try vm.heap.newString(s) };
-        try buf.appendSlice(vm.backing, s[last_end..]);
+        try appendText(vm, &buf, s[last_end..]);
         return .{ .string = try vm.heap.newString(buf.items) };
     }
 
     const needle = (try vm.valueToString(args[0])).bytes;
     const repl = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
 
-    if (std.mem.indexOf(u8, s, needle)) |idx| {
+    if (try common.indexOf(vm, s, 0, needle)) |idx| {
         var buf: std.ArrayListUnmanaged(u8) = .empty;
         defer buf.deinit(vm.backing);
-        try buf.appendSlice(vm.backing, s[0..idx]);
+        try appendText(vm, &buf, s[0..idx]);
         if (is_fn) {
             const cb_args = [_]Value{
                 .{ .string = try vm.heap.newString(needle) },
@@ -973,11 +1003,11 @@ fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
             };
             const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
             const cb_str = try vm.valueToString(cb_res);
-            try buf.appendSlice(vm.backing, cb_str.bytes);
+            try appendText(vm, &buf, cb_str.bytes);
         } else {
-            try buf.appendSlice(vm.backing, repl);
+            try appendText(vm, &buf, repl);
         }
-        try buf.appendSlice(vm.backing, s[idx + needle.len ..]);
+        try appendText(vm, &buf, s[idx + needle.len ..]);
         return .{ .string = try vm.heap.newString(buf.items) };
     }
     return .{ .string = try vm.heap.newString(s) };
@@ -1004,6 +1034,7 @@ fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: [
     defer buf.deinit(vm.backing);
 
     if (needle.len == 0) {
+        try vm.chargeElements(copy_cost * s.len);
         var pos: usize = 0;
         while (pos <= s.len) : (pos += 1) {
             if (is_fn) {
@@ -1014,21 +1045,19 @@ fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: [
                 };
                 const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
                 const cb_str = try vm.valueToString(cb_res);
-                if (buf.items.len + cb_str.bytes.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
-                try buf.appendSlice(vm.backing, cb_str.bytes);
+                try appendText(vm, &buf, cb_str.bytes);
             } else {
-                if (buf.items.len + repl.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
-                try buf.appendSlice(vm.backing, repl);
+                try appendText(vm, &buf, repl);
             }
-            if (pos < s.len) try buf.append(vm.backing, s[pos]);
+            if (pos < s.len) try appendText(vm, &buf, s[pos..][0..1]);
         }
         return .{ .string = try vm.heap.newString(buf.items) };
     }
 
     var pos: usize = 0;
     while (pos <= s.len) {
-        if (std.mem.indexOfPos(u8, s, pos, needle)) |idx| {
-            try buf.appendSlice(vm.backing, s[pos..idx]);
+        if (try common.indexOf(vm, s, pos, needle)) |idx| {
+            try appendText(vm, &buf, s[pos..idx]);
             if (is_fn) {
                 const cb_args = [_]Value{
                     .{ .string = try vm.heap.newString(needle) },
@@ -1037,15 +1066,13 @@ fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: [
                 };
                 const cb_res = try vm.callValue(repl_arg, .undefined, &cb_args);
                 const cb_str = try vm.valueToString(cb_res);
-                if (buf.items.len + cb_str.bytes.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
-                try buf.appendSlice(vm.backing, cb_str.bytes);
+                try appendText(vm, &buf, cb_str.bytes);
             } else {
-                if (buf.items.len + repl.len > vm.heap.limits.max_string_bytes) return error.StringLimitExceeded;
-                try buf.appendSlice(vm.backing, repl);
+                try appendText(vm, &buf, repl);
             }
             pos = idx + needle.len;
         } else {
-            try buf.appendSlice(vm.backing, s[pos..]);
+            try appendText(vm, &buf, s[pos..]);
             break;
         }
     }
@@ -1059,16 +1086,11 @@ fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
         args[0].regexp
     else blk: {
         const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
-        break :blk vm.heap.newRegExp(pat, "") catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.HeapLimitExceeded => return error.HeapLimitExceeded,
-            error.StringLimitExceeded => return error.StringLimitExceeded,
-            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
-        };
+        break :blk try vm.newRegExp(pat, "");
     };
 
     if (!re.compiled.flags.global) {
-        const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, 0, vm.limits.regexp);
+        const maybe_m = try vm.execRegExp(re, s, 0);
         const m = maybe_m orelse return .null_val;
         return try buildMatchArray(vm, s, m);
     }
@@ -1077,7 +1099,7 @@ fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
     const out = try vm.heap.newArray();
     var search_pos: usize = 0;
     while (search_pos <= s.len) {
-        const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, search_pos, vm.limits.regexp);
+        const maybe_m = try vm.execRegExp(re, s, search_pos);
         const m = maybe_m orelse break;
         try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[m.start..m.end]) });
         if (m.start == m.end) {
@@ -1098,14 +1120,9 @@ fn stringSearch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
         args[0].regexp
     else blk: {
         const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
-        break :blk vm.heap.newRegExp(pat, "") catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.HeapLimitExceeded => return error.HeapLimitExceeded,
-            error.StringLimitExceeded => return error.StringLimitExceeded,
-            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
-        };
+        break :blk try vm.newRegExp(pat, "");
     };
-    const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, 0, vm.limits.regexp);
+    const maybe_m = try vm.execRegExp(re, s, 0);
     if (maybe_m) |m| return .{ .number = @floatFromInt(m.start) };
     return .{ .number = -1.0 };
 }
@@ -1114,15 +1131,15 @@ fn matchAllNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const 
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .object) return vm.throwJsError("TypeError", "Invalid matchAll iterator");
     const state = this_val.object;
-    const done_val = state.getOwn("__done") orelse Value{ .bool_val = true };
+    const done_val = if (try vm.findOwn(state, "__done")) |p| p.val else Value{ .bool_val = true };
     if (done_val.isTruthy()) {
         const res = try vm.heap.newObject(vm.object_proto);
         try res.set(vm.heap.alloc(), "value", .undefined);
         try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
         return .{ .object = res };
     }
-    const str_val = state.getOwn("__str") orelse return vm.throwJsError("TypeError", "Invalid matchAll iterator");
-    const re_val = state.getOwn("__re") orelse return vm.throwJsError("TypeError", "Invalid matchAll iterator");
+    const str_val = if (try vm.findOwn(state, "__str")) |p| p.val else return vm.throwJsError("TypeError", "Invalid matchAll iterator");
+    const re_val = if (try vm.findOwn(state, "__re")) |p| p.val else return vm.throwJsError("TypeError", "Invalid matchAll iterator");
     // The state is ordinary properties, which script can overwrite.
     if (str_val != .string or re_val != .regexp) return vm.throwJsError("TypeError", "Invalid matchAll iterator");
     const s = str_val.string.bytes;
@@ -1130,15 +1147,15 @@ fn matchAllNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const 
 
     const start_pos = re.last_index;
     if (start_pos > s.len) {
-        try state.set(vm.heap.alloc(), "__done", .{ .bool_val = true });
+        try vm.storeProp(state, "__done", .{ .bool_val = true });
         const res = try vm.heap.newObject(vm.object_proto);
         try res.set(vm.heap.alloc(), "value", .undefined);
         try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
         return .{ .object = res };
     }
-    const maybe_m = try regexp.exec(vm.backing, &re.compiled, s, start_pos, vm.limits.regexp);
+    const maybe_m = try vm.execRegExp(re, s, start_pos);
     const m = maybe_m orelse {
-        try state.set(vm.heap.alloc(), "__done", .{ .bool_val = true });
+        try vm.storeProp(state, "__done", .{ .bool_val = true });
         const res = try vm.heap.newObject(vm.object_proto);
         try res.set(vm.heap.alloc(), "value", .undefined);
         try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
@@ -1177,21 +1194,11 @@ fn stringMatchAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
         if (!orig.compiled.flags.global) {
             return vm.throwJsError("TypeError", "String.prototype.matchAll called with a non-global RegExp");
         }
-        cloned = vm.heap.newRegExp(orig.source, orig.flags_str) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.HeapLimitExceeded => return error.HeapLimitExceeded,
-            error.StringLimitExceeded => return error.StringLimitExceeded,
-            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
-        };
+        cloned = try vm.newRegExp(orig.source, orig.flags_str);
         cloned.last_index = orig.last_index;
     } else {
         const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
-        cloned = vm.heap.newRegExp(pat, "g") catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            error.HeapLimitExceeded => return error.HeapLimitExceeded,
-            error.StringLimitExceeded => return error.StringLimitExceeded,
-            else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
-        };
+        cloned = try vm.newRegExp(pat, "g");
     }
     const iter = try vm.heap.newObject(vm.object_proto);
     try iter.set(vm.heap.alloc(), "__str", .{ .string = try vm.heap.newString(s) });
@@ -1210,6 +1217,7 @@ fn stringStartsWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: [
     if (args.len == 0) return .{ .bool_val = false };
     const prefix = (try vm.valueToString(args[0])).bytes;
     const pos = try common.relative(vm, common.arg(args, 1), s.len, 0);
+    try vm.chargeBytes(prefix.len);
     return .{ .bool_val = std.mem.startsWith(u8, s[pos..], prefix) };
 }
 
@@ -1219,6 +1227,7 @@ fn stringEndsWith(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     if (args.len == 0) return .{ .bool_val = false };
     const suffix = (try vm.valueToString(args[0])).bytes;
     const end = try common.relative(vm, common.arg(args, 1), s.len, s.len);
+    try vm.chargeBytes(suffix.len);
     return .{ .bool_val = std.mem.endsWith(u8, s[0..end], suffix) };
 }
 
@@ -1228,7 +1237,7 @@ fn stringIncludes(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     if (args.len == 0) return .{ .bool_val = false };
     const needle = (try vm.valueToString(args[0])).bytes;
     const pos = try common.relative(vm, common.arg(args, 1), s.len, 0);
-    return .{ .bool_val = std.mem.indexOf(u8, s[pos..], needle) != null };
+    return .{ .bool_val = try common.indexOf(vm, s, pos, needle) != null };
 }
 
 fn stringIndexOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -1237,10 +1246,7 @@ fn stringIndexOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     if (args.len == 0) return .{ .number = -1.0 };
     const needle = (try vm.valueToString(args[0])).bytes;
     const pos = try common.relative(vm, common.arg(args, 1), s.len, 0);
-    if (std.mem.indexOf(u8, s[pos..], needle)) |rel| {
-        return .{ .number = @floatFromInt(pos + rel) };
-    }
-    return .{ .number = -1.0 };
+    return if (try common.indexOf(vm, s, pos, needle)) |i| common.number(i) else .{ .number = -1.0 };
 }
 
 fn stringToLowerCase(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -1355,6 +1361,8 @@ fn stringRepeat(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []con
 // ---------------------------------------------------------------------------
 
 fn mapSetEntryBounded(vm: *Vm, m: *value.JsMap, k: Value, v: Value) vm_mod.Error!void {
+    try vm.chargeElements(insert_cost);
+    try vm.chargeValueSearch(m.entries.items.len, k);
     m.setBounded(vm.heap.alloc(), k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.CollectionLimitExceeded => {
@@ -1364,6 +1372,8 @@ fn mapSetEntryBounded(vm: *Vm, m: *value.JsMap, k: Value, v: Value) vm_mod.Error
 }
 
 fn setAddItemBounded(vm: *Vm, s: *value.JsSet, v: Value) vm_mod.Error!void {
+    try vm.chargeElements(insert_cost);
+    try vm.chargeValueSearch(s.items.items.len, v);
     s.addBounded(vm.heap.alloc(), v, vm.limits.max_collection_entries) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.CollectionLimitExceeded => {
@@ -1380,9 +1390,7 @@ fn insertMapEntryValue(vm: *Vm, m: *value.JsMap, entry: Value) vm_mod.Error!void
             try mapSetEntryBounded(vm, m, k, v);
         },
         .object => |o| {
-            const k = o.get("0") orelse .undefined;
-            const v = o.get("1") orelse .undefined;
-            try mapSetEntryBounded(vm, m, k, v);
+            try mapSetEntryBounded(vm, m, try entryPart(vm, o, "0"), try entryPart(vm, o, "1"));
         },
         else => {
             return vm.throwJsError("TypeError", "Iterator value is not an entry object");
@@ -1431,6 +1439,7 @@ fn mapGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
     const k = if (args.len > 0) args[0] else .undefined;
+    try vm.chargeValueSearch(this_val.map.entries.items.len, k);
     return this_val.map.get(k) orelse .undefined;
 }
 
@@ -1447,6 +1456,7 @@ fn mapHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
     const k = if (args.len > 0) args[0] else .undefined;
+    try vm.chargeValueSearch(this_val.map.entries.items.len, k);
     return .{ .bool_val = this_val.map.get(k) != null };
 }
 
@@ -1454,6 +1464,8 @@ fn mapDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
     const k = if (args.len > 0) args[0] else .undefined;
+    try vm.chargeValueSearch(this_val.map.entries.items.len, k);
+    try vm.chargeBytes(this_val.map.entries.items.len * @sizeOf(value.MapEntry));
     return .{ .bool_val = this_val.map.delete(k) };
 }
 
@@ -1483,6 +1495,7 @@ fn mapKeys(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
     const out = try vm.heap.newArray();
+    try vm.chargeElements(copy_cost * this_val.map.entries.items.len);
     for (this_val.map.entries.items) |e| try out.items.append(vm.heap.alloc(), e.key);
     return .{ .array = out };
 }
@@ -1491,6 +1504,7 @@ fn mapValues(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Val
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
     const out = try vm.heap.newArray();
+    try vm.chargeElements(copy_cost * this_val.map.entries.items.len);
     for (this_val.map.entries.items) |e| try out.items.append(vm.heap.alloc(), e.val);
     return .{ .array = out };
 }
@@ -1561,6 +1575,7 @@ fn setHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
     const v = if (args.len > 0) args[0] else .undefined;
+    try vm.chargeValueSearch(this_val.set.items.items.len, v);
     return .{ .bool_val = this_val.set.has(v) };
 }
 
@@ -1568,6 +1583,8 @@ fn setDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
     const v = if (args.len > 0) args[0] else .undefined;
+    try vm.chargeValueSearch(this_val.set.items.items.len, v);
+    try vm.chargeBytes(this_val.set.items.items.len * @sizeOf(Value));
     return .{ .bool_val = this_val.set.delete(v) };
 }
 
@@ -1597,6 +1614,7 @@ fn setValues(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Val
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
     const out = try vm.heap.newArray();
+    try vm.chargeElements(copy_cost * this_val.set.items.items.len);
     for (this_val.set.items.items) |it| try out.items.append(vm.heap.alloc(), it);
     return .{ .array = out };
 }
@@ -2072,9 +2090,12 @@ fn consoleLog(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
     var line: std.ArrayListUnmanaged(u8) = .empty;
     defer line.deinit(vm.backing);
     for (args, 0..) |a, i| {
-        if (i > 0) try line.append(vm.backing, ' ');
         const s = try vm.valueToString(a);
-        try line.appendSlice(vm.backing, s.bytes);
+        if (i > 0) try line.append(vm.backing, ' ');
+        // A line that takes all the room is not logged.
+        const part = s.bytes[0..@min(s.bytes.len, vm.limits.max_console_bytes -| line.items.len)];
+        try vm.chargeScan(part.len);
+        try line.appendSlice(vm.backing, part);
     }
     try vm.appendConsoleLine(line.items);
     return .undefined;
@@ -2124,12 +2145,7 @@ fn regExpCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
         }
     }
 
-    const re_obj = vm.heap.newRegExp(pattern, flags_str) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.HeapLimitExceeded => return error.HeapLimitExceeded,
-        error.StringLimitExceeded => return error.StringLimitExceeded,
-        else => return vm.throwJsError("SyntaxError", "Invalid regular expression"),
-    };
+    const re_obj = try vm.newRegExp(pattern, flags_str);
     return .{ .regexp = re_obj };
 }
 
@@ -2146,7 +2162,7 @@ fn regExpExec(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
         return .null_val;
     }
 
-    const maybe_m = try regexp.exec(vm.backing, &re.compiled, input, start_pos, vm.limits.regexp);
+    const maybe_m = try vm.execRegExp(re, input, start_pos);
     const m = maybe_m orelse {
         if (global) re.last_index = 0;
         return .null_val;
@@ -2179,6 +2195,8 @@ fn appendParamChecked(vm: *Vm, p: *value.JsUrlSearchParams, key: []const u8, val
     if (p.entries.items.len >= url.MAX_PARAMS) {
         return vm.throwJsError("RangeError", "URLSearchParams parameter limit exceeded");
     }
+    try vm.chargeElements(insert_cost);
+    try vm.chargeScan(key.len +| val.len);
     try p.entries.append(vm.heap.alloc(), .{
         .key = try vm.heap.alloc().dupe(u8, key),
         .val = try vm.heap.alloc().dupe(u8, val),
@@ -2212,7 +2230,7 @@ fn uspCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
         .object => |obj| {
             var props = try vm_mod.OwnProps.init(vm, obj);
             defer props.deinit();
-            while (props.next()) |prop| {
+            while (try props.next()) |prop| {
                 if (prop.sym != null) break;
                 const v = (try vm.valueToString(prop.val)).bytes;
                 try appendParamChecked(vm, p, prop.key, v);
@@ -2220,6 +2238,7 @@ fn uspCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
         },
         else => {
             const raw = (try vm.valueToString(args[0])).bytes;
+            try vm.chargeElements(@min(raw.len, url.MAX_QUERY_BYTES));
             const parsed = url.parseQuery(vm.backing, raw) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => return vm.throwJsError("RangeError", "Invalid or oversized URLSearchParams input"),
@@ -2243,6 +2262,7 @@ fn uspGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const p = try requireUsp(vm, this_val);
     if (args.len == 0) return .null_val;
     const key = (try vm.valueToString(args[0])).bytes;
+    try vm.chargeSearch(p.entries.items.len, key.len);
     for (p.entries.items) |e| {
         if (std.mem.eql(u8, e.key, key)) {
             return .{ .string = try vm.heap.newString(e.val) };
@@ -2257,6 +2277,7 @@ fn uspGetAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const out = try vm.heap.newArray();
     if (args.len == 0) return .{ .array = out };
     const key = (try vm.valueToString(args[0])).bytes;
+    try vm.chargeSearch(p.entries.items.len, key.len);
     for (p.entries.items) |e| {
         if (std.mem.eql(u8, e.key, key)) {
             try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(e.val) });
@@ -2272,6 +2293,7 @@ fn uspHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     const key = (try vm.valueToString(args[0])).bytes;
     const has_val_filter = args.len >= 2 and args[1] != .undefined;
     const val_filter = if (has_val_filter) (try vm.valueToString(args[1])).bytes else "";
+    try vm.chargeSearch(p.entries.items.len, key.len + val_filter.len);
     for (p.entries.items) |e| {
         if (std.mem.eql(u8, e.key, key)) {
             if (!has_val_filter or std.mem.eql(u8, e.val, val_filter)) {
@@ -2298,6 +2320,8 @@ fn uspSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Val
     if (args.len < 2) return vm.throwJsError("TypeError", "URLSearchParams.prototype.set requires 2 arguments");
     const k = (try vm.valueToString(args[0])).bytes;
     const v = (try vm.valueToString(args[1])).bytes;
+    try vm.chargeSearch(p.entries.items.len, k.len);
+    try vm.chargeScan(v.len);
     const owned_v = try vm.heap.alloc().dupe(u8, v);
 
     var found = false;
@@ -2328,6 +2352,7 @@ fn uspDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
     const k = (try vm.valueToString(args[0])).bytes;
     const has_val_filter = args.len >= 2 and args[1] != .undefined;
     const val_filter = if (has_val_filter) (try vm.valueToString(args[1])).bytes else "";
+    try vm.chargeSearch(p.entries.items.len, k.len + val_filter.len);
     var i: usize = 0;
     while (i < p.entries.items.len) {
         if (std.mem.eql(u8, p.entries.items[i].key, k) and
@@ -2344,18 +2369,21 @@ fn uspDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const 
 fn uspSort(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     const p = try requireUsp(vm, this_val);
-    const items = p.entries.items;
-    // Stable insertion sort by key.
-    var i: usize = 1;
-    while (i < items.len) : (i += 1) {
-        const key_entry = items[i];
-        var j: usize = i;
-        while (j > 0 and std.mem.order(u8, items[j - 1].key, key_entry.key) == .gt) {
-            items[j] = items[j - 1];
-            j -= 1;
+    const Entry = value.SearchParamEntry;
+    // Sort a copy: a budget that runs out on the way leaves the entries as they were.
+    const sorted = try vm.backing.dupe(Entry, p.entries.items);
+    defer vm.backing.free(sorted);
+    const scratch = try vm.backing.alloc(Entry, sorted.len);
+    defer vm.backing.free(scratch);
+    try common.mergeSort(Entry, sorted, scratch, struct {
+        vm: *Vm,
+
+        pub fn outOfOrder(self: @This(), a: Entry, b: Entry) vm_mod.Error!bool {
+            try self.vm.chargeElements(4);
+            return try self.vm.orderText(a.key, b.key) == .gt;
         }
-        items[j] = key_entry;
-    }
+    }{ .vm = vm });
+    @memcpy(p.entries.items, sorted);
     return .undefined;
 }
 
@@ -2416,6 +2444,11 @@ fn uspToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const V
     return .{ .string = try vm.heap.newString(formatted) };
 }
 
+fn chargeUrl(vm: *Vm, text: []const u8) vm_mod.Error!void {
+    try vm.chargeScan(text.len);
+    try vm.chargeElements(@min(text.len, url.MAX_URL_BYTES));
+}
+
 fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (args.len == 0) return vm.throwJsError("TypeError", "URL constructor requires at least 1 argument");
@@ -2426,12 +2459,14 @@ fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
 
     if (args.len >= 2 and args[1] != .undefined) {
         const base_str = (try vm.valueToString(args[1])).bytes;
+        try chargeUrl(vm, base_str);
         base_parsed = url.parseUrl(vm.backing, base_str, null) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return vm.throwJsError("TypeError", "Invalid base URL"),
         };
     }
 
+    try chargeUrl(vm, input);
     var parsed = url.parseUrl(vm.backing, input, if (base_parsed) |*bp| bp else null) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return vm.throwJsError("TypeError", "Invalid URL"),
@@ -2440,6 +2475,7 @@ fn urlCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) an
 
     const params = try vm.heap.newUrlSearchParams();
     if (parsed.search.len > 0) {
+        try vm.chargeElements(parsed.search.len);
         const qp = url.parseQuery(vm.backing, parsed.search) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return vm.throwJsError("RangeError", "URL query exceeds budget"),
@@ -2488,6 +2524,7 @@ fn symbolFor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     const vm = vmFromOpaque(vm_ptr);
     const key_val = if (args.len > 0) args[0] else .undefined;
     const key = (try vm.valueToString(key_val)).bytes;
+    try vm.chargeSearch(vm.symbol_registry.items.len, key.len);
     for (vm.symbol_registry.items) |entry| {
         if (std.mem.eql(u8, entry.key, key)) {
             return .{ .symbol = entry.sym };
@@ -2505,6 +2542,7 @@ fn symbolKeyFor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
         return vm.throwJsError("TypeError", "Symbol.keyFor requires a symbol");
     }
     const target = args[0].symbol;
+    try vm.chargeSearch(vm.symbol_registry.items.len, 0);
     for (vm.symbol_registry.items) |entry| {
         if (entry.sym.id == target.id) {
             return .{ .string = try vm.heap.newString(entry.key) };
