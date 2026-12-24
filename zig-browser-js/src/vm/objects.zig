@@ -232,9 +232,6 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
             const bits = ta.at(i) orelse return null;
             return dataProp(key, try typed_arrays.fromBits(vm, ta.kind, bits), true, true, true);
         },
-        .regexp => |r| if (std.mem.eql(u8, key, "lastIndex")) {
-            return dataProp(key, .{ .number = @floatFromInt(r.last_index) }, true, false, false);
-        },
         .function => |f| if (std.mem.eql(u8, key, "prototype")) {
             if (f.prototype) |proto| return dataProp(key, proto.asValue(), !f.is_class, false, false);
         },
@@ -383,7 +380,6 @@ pub fn ownKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
     }
     switch (val) {
         .array, .string => try out.items.append(alloc, .{ .string = try vm.heap.newString("length") }),
-        .regexp => try out.items.append(alloc, .{ .string = try vm.heap.newString("lastIndex") }),
         .function, .native_fn, .err => _ = try ensureProps(vm, val),
         else => {},
     }
@@ -437,15 +433,6 @@ pub fn slotValue(vm: *Vm, val: Value, key: []const u8) Error!?Value {
         .map => |m| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(m.entries.items.len) },
         .set => |s| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(s.items.items.len) },
         .url_search_params => |p| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(p.entries.items.len) },
-        .regexp => |r| {
-            if (eql(u8, key, "source")) return .{ .string = try vm.heap.newString(r.source) };
-            if (eql(u8, key, "flags")) return .{ .string = try vm.heap.newString(r.flags_str) };
-            if (eql(u8, key, "global")) return .{ .bool_val = r.compiled.flags.global };
-            if (eql(u8, key, "ignoreCase")) return .{ .bool_val = r.compiled.flags.ignore_case };
-            if (eql(u8, key, "multiline")) return .{ .bool_val = r.compiled.flags.multiline };
-            if (eql(u8, key, "dotAll")) return .{ .bool_val = r.compiled.flags.dot_all };
-            if (eql(u8, key, "unicode")) return .{ .bool_val = r.compiled.flags.unicode };
-        },
         .symbol => |sym| if (eql(u8, key, "description")) {
             return if (sym.description) |d| .{ .string = try vm.heap.newString(d) } else .undefined;
         },

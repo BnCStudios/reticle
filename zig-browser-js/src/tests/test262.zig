@@ -417,7 +417,7 @@ test "names, imports and patterns that are nearly invalid" {
         .{ "var log = ''; var p = new Proxy({}, { setPrototypeOf(t, v) { log += v === null; return false; } }); Reflect.setPrototypeOf(p, null) + log", "falsetrue" },
         .{ "JSON.stringify([1], null, new Number(1)) + JSON.stringify([1], null, new String('-')) + JSON.stringify([1], null, 0.9) + JSON.stringify([1], null, 1.9)", "[\n 1\n][\n-1\n][1][\n 1\n]" },
         .{ "/\\uD83D\\uDE00/.test('\\u{1F600}') + ',' + /\\uD83D/.test('a')", "true,false" },
-        .{ "var f = () => /[\\u0370-\\u0374]/; var r; try { f(); } catch (e) { r = e.name; } r", "SyntaxError" },
+        .{ "var f = () => /[\\u0370-\\u0374]/.test('\\u0372'); f()", "true" },
     });
 }
 

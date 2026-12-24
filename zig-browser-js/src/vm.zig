@@ -117,6 +117,8 @@ pub const Vm = struct {
     bigint_proto: *value.JsObject,
     promise_proto: *value.JsObject,
     regexp_proto: *value.JsObject,
+    regexp_ctor: *value.JsNativeFn = undefined,
+    regexp_string_iterator_proto: *value.JsObject = undefined,
     url_proto: *value.JsObject,
     url_search_params_proto: *value.JsObject,
     object_proto: *value.JsObject,

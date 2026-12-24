@@ -343,18 +343,16 @@ pub const Heap = struct {
 
     pub fn newRegExp(self: *Heap, pattern: []const u8, flags_str: []const u8) (HeapError || regexp.CompileError)!*JsRegExp {
         try self.countObj();
-        const compiled = try regexp.compile(self.alloc(), pattern, flags_str);
-        var fbuf: [5]u8 = undefined;
+        const compiled = try regexp.compileWith(self.alloc(), self.meter.child, pattern, flags_str);
+        var fbuf: regexp.Flags.Buffer = undefined;
         const canon = compiled.flags.formatCanonical(&fbuf);
-        const src_text = if (pattern.len == 0) "(?:)" else pattern;
-        const owned_src = try self.alloc().dupe(u8, src_text);
+        const owned_src = try regexp.sourceText(self.alloc(), pattern);
         const owned_flags = try self.alloc().dupe(u8, canon);
         const r = try self.alloc().create(JsRegExp);
         r.* = .{
             .source = owned_src,
             .flags_str = owned_flags,
             .compiled = compiled,
-            .last_index = 0,
         };
         return r;
     }

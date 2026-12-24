@@ -1,39 +1,42 @@
-//! Bounded, pure-Zig regular expression compiler and iterative backtracking VM.
+//! Regular expressions of ECMA-262 on a backtracking matcher.
 //!
-//! Supports ECMAScript-style patterns (`^`, `$`, `.`, `[...]`, `[^...]`,
-//! `\d`/`\D`/`\w`/`\W`/`\s`/`\S`, `\b`/`\B`, escapes, capturing `(...)` and
-//! non-capturing `(?:...)` groups, alternation `|`, greedy and lazy quantifiers
-//! `*`, `+`, `?`, `{m}`, `{m,}`, `{m,n}`) and flags (`g`, `i`, `m`, `s`).
+//!   regexp/syntax.zig      pattern to tree
+//!   regexp/escapes.zig     escapes for single characters, group names
+//!   regexp/classes.zig     `[…]`, `\d`, `\s`, `\w`
+//!   regexp/sets.zig        sets of characters
+//!   regexp/casing.zig      comparing without regard to case, with case_data.zig
+//!   regexp/compile.zig     tree to instructions
+//!   regexp/exec.zig        matching
+//!   regexp/reader.zig      reading characters or units
 //!
-//! Enforces strict compile-time and execution-time budgets (pattern length,
-//! parse nesting depth, opcode count, capture count, step budget, and explicit
-//! backtrack stack depth) so adversarial inputs cannot hang, overflow the
-//! stack, or exhaust memory.
+//! Neither parsing, compiling nor matching nests on the native stack. The length
+//! of a pattern bounds the first two; steps and places to go back to are
+//! counted and limited in the last.
 
 const std = @import("std");
 const compile_mod = @import("regexp/compile.zig");
 const exec_mod = @import("regexp/exec.zig");
+const sets = @import("regexp/sets.zig");
 
+pub const Compiled = compile_mod.Compiled;
+pub const Name = @import("regexp/syntax.zig").Name;
 pub const compile = compile_mod.compile;
+pub const compileWith = compile_mod.compileWith;
 pub const exec = exec_mod.exec;
 pub const execCounted = exec_mod.execCounted;
-pub const MAX_PATTERN_BYTES: usize = 16 * 1024;
-pub const MAX_OPCODES: usize = 4096;
-pub const MAX_CLASSES: usize = 256;
-pub const MAX_CAPTURES: usize = 32;
-pub const MAX_PARSE_DEPTH: usize = 64;
-pub const MAX_ZERO_GUARDS: usize = 32;
+pub const MAX_PATTERN_BYTES: usize = 64 * 1024;
+/// What a pattern that is given up for its size has cost, at most.
+pub const MAX_RANGES: usize = sets.max_ranges;
 pub const NO_MATCH: u32 = std.math.maxInt(u32);
 
 pub const CompileError = error{
     OutOfMemory,
     InvalidPattern,
-    /// Valid, but beyond this engine: characters outside of Latin-1 in a class.
+    /// Valid, but beyond this engine: properties of characters.
     UnsupportedPattern,
     InvalidFlags,
     PatternTooLarge,
     PatternTooComplex,
-    MaxDepthExceeded,
 };
 
 pub const ExecError = error{
@@ -42,65 +45,37 @@ pub const ExecError = error{
 };
 
 pub const Flags = struct {
+    has_indices: bool = false,
     global: bool = false,
     ignore_case: bool = false,
     multiline: bool = false,
     dot_all: bool = false,
     unicode: bool = false,
+    sticky: bool = false,
+
+    /// In the order of the fields.
+    const letters = "dgimsuy";
+    pub const Buffer = [letters.len]u8;
 
     pub fn parse(raw: []const u8) CompileError!Flags {
-        var f: Flags = .{};
+        var self: Flags = .{};
         for (raw) |c| {
-            switch (c) {
-                'g' => {
-                    if (f.global) return error.InvalidFlags;
-                    f.global = true;
-                },
-                'i' => {
-                    if (f.ignore_case) return error.InvalidFlags;
-                    f.ignore_case = true;
-                },
-                'm' => {
-                    if (f.multiline) return error.InvalidFlags;
-                    f.multiline = true;
-                },
-                's' => {
-                    if (f.dot_all) return error.InvalidFlags;
-                    f.dot_all = true;
-                },
-                'u' => {
-                    if (f.unicode) return error.InvalidFlags;
-                    f.unicode = true;
-                },
-                else => return error.InvalidFlags,
-            }
+            const i = std.mem.indexOfScalar(u8, letters, c) orelse return error.InvalidFlags;
+            inline for (comptime std.meta.fieldNames(Flags), 0..) |name, n| if (n == i) {
+                if (@field(self, name)) return error.InvalidFlags;
+                @field(self, name) = true;
+            };
         }
-        return f;
+        return self;
     }
 
-    pub fn formatCanonical(self: Flags, buf: *[5]u8) []const u8 {
-        var n: usize = 0;
-        if (self.global) {
-            buf[n] = 'g';
-            n += 1;
-        }
-        if (self.ignore_case) {
-            buf[n] = 'i';
-            n += 1;
-        }
-        if (self.multiline) {
-            buf[n] = 'm';
-            n += 1;
-        }
-        if (self.dot_all) {
-            buf[n] = 's';
-            n += 1;
-        }
-        if (self.unicode) {
-            buf[n] = 'u';
-            n += 1;
-        }
-        return buf[0..n];
+    pub fn formatCanonical(self: Flags, buf: *Buffer) []const u8 {
+        var len: usize = 0;
+        inline for (comptime std.meta.fieldNames(Flags), letters) |name, letter| if (@field(self, name)) {
+            buf[len] = letter;
+            len += 1;
+        };
+        return buf[0..len];
     }
 };
 
@@ -109,110 +84,73 @@ pub const ExecLimits = struct {
     max_backtrack_depth: usize = 4096,
 };
 
-pub const CharClass = struct {
-    bits: [4]u64 = .{ 0, 0, 0, 0 },
-
-    pub fn set(self: *CharClass, b: u8) void {
-        self.bits[b >> 6] |= (@as(u64, 1) << @intCast(b & 63));
-    }
-
-    pub fn setCaseAware(self: *CharClass, b: u8, ignore_case: bool) void {
-        self.set(b);
-        if (ignore_case) {
-            if (b >= 'a' and b <= 'z') self.set(b - 32);
-            if (b >= 'A' and b <= 'Z') self.set(b + 32);
-        }
-    }
-
-    pub fn contains(self: *const CharClass, b: u8) bool {
-        return (self.bits[b >> 6] & (@as(u64, 1) << @intCast(b & 63))) != 0;
-    }
-
-    pub fn invert(self: *CharClass) void {
-        for (&self.bits) |*w| w.* = ~w.*;
-    }
-
-    pub fn unionWith(self: *CharClass, other: CharClass) void {
-        for (&self.bits, other.bits) |*w, o| w.* |= o;
-    }
-
-    pub fn digits() CharClass {
-        var cc: CharClass = .{};
-        var c: u16 = '0';
-        while (c <= '9') : (c += 1) cc.set(@intCast(c));
-        return cc;
-    }
-
-    pub fn word() CharClass {
-        var cc: CharClass = .{};
-        var c: u16 = '0';
-        while (c <= '9') : (c += 1) cc.set(@intCast(c));
-        c = 'A';
-        while (c <= 'Z') : (c += 1) cc.set(@intCast(c));
-        c = 'a';
-        while (c <= 'z') : (c += 1) cc.set(@intCast(c));
-        cc.set('_');
-        return cc;
-    }
-
-    pub fn space() CharClass {
-        var cc: CharClass = .{};
-        cc.set(' ');
-        cc.set('\t');
-        cc.set('\n');
-        cc.set('\r');
-        cc.set(0x0b);
-        cc.set(0x0c);
-        return cc;
-    }
-};
-
-pub const Op = union(enum) {
-    match,
-    literal: u8,
-    any_char,
-    char_class: u16,
-    anchor_start,
-    anchor_end,
-    word_boundary: bool, // true = \b, false = \B
-    save_start: u8,
-    save_end: u8,
-    jump: i32,
-    split: struct {
-        primary: i32,
-        secondary: i32,
-    },
-    zero_guard_push: u8,
-    zero_guard_check: u8,
-    backref: u8,
-};
-
-pub const Compiled = struct {
-    ops: []const Op,
-    classes: []const CharClass,
-    flags: Flags,
-    capture_count: u8,
-    guard_count: u8,
-
-    pub fn deinit(self: *Compiled, allocator: std.mem.Allocator) void {
-        allocator.free(self.ops);
-        allocator.free(self.classes);
-        self.* = undefined;
-    }
-};
-
 pub const Span = struct {
     start: u32 = NO_MATCH,
     end: u32 = NO_MATCH,
 
     pub fn isMatched(self: Span) bool {
-        return self.start != NO_MATCH and self.end != NO_MATCH and self.start <= self.end;
+        return self.start != NO_MATCH and self.end != NO_MATCH;
     }
 };
 
 pub const Match = struct {
     start: usize,
     end: usize,
-    captures: [MAX_CAPTURES]Span,
-    capture_count: u8,
+    /// The whole match, then the groups.
+    captures: []const Span,
+
+    /// The one group of this name that has matched, if any.
+    pub fn matchedGroup(self: Match, compiled: *const Compiled, name: Name) ?u32 {
+        for (compiled.groupsOf(name)) |n| if (self.captures[n].isMatched()) return n;
+        return null;
+    }
+
+    pub fn deinit(self: *const Match, allocator: std.mem.Allocator) void {
+        allocator.free(self.captures);
+    }
 };
+
+/// A pattern as the property `source` shows it: it can stand between two `/`.
+pub fn sourceText(allocator: std.mem.Allocator, pattern: []const u8) std.mem.Allocator.Error![]const u8 {
+    if (pattern.len == 0) return try allocator.dupe(u8, "(?:)");
+    var out: std.ArrayListUnmanaged(u8) = .empty;
+    errdefer out.deinit(allocator);
+    try out.ensureTotalCapacityPrecise(allocator, pattern.len);
+    var in_class = false;
+    var escaped = false;
+    var i: usize = 0;
+    while (i < pattern.len) {
+        const rest = pattern[i..];
+        const line_end: ?[]const u8 = if (rest[0] == '\n')
+            "n"
+        else if (rest[0] == '\r')
+            "r"
+        else if (std.mem.startsWith(u8, rest, "\u{2028}"))
+            "u2028"
+        else if (std.mem.startsWith(u8, rest, "\u{2029}"))
+            "u2029"
+        else
+            null;
+        const add_escape = !escaped and (line_end != null or (rest[0] == '/' and !in_class));
+        if (add_escape) try out.append(allocator, '\\');
+        if (line_end) |name| {
+            try out.appendSlice(allocator, name);
+            i += if (name.len > 1) 3 else 1;
+        } else {
+            try out.append(allocator, rest[0]);
+            i += 1;
+        }
+        if (!escaped) {
+            if (rest[0] == '[') in_class = true;
+            if (rest[0] == ']') in_class = false;
+        }
+        escaped = !escaped and rest[0] == '\\';
+    }
+    return try out.toOwnedSlice(allocator);
+}
+
+test {
+    _ = @import("regexp/casing.zig");
+    _ = @import("regexp/reader.zig");
+    _ = sets;
+}

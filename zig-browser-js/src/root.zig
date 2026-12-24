@@ -90,7 +90,9 @@
 //!   builtins/object.zig           Object
 //!   builtins/promise.zig          Promise
 //!   builtins/reflection.zig       Proxy, Reflect
-//!   builtins/regexp.zig           RegExp
+//!   builtins/regexp.zig           RegExp, its flags, `exec`
+//!   builtins/regexp_symbols.zig   RegExp.prototype[Symbol.match] and the like, `matchAll` iterators
+//!   builtins/replacement.zig      `$1` and the like in replacements
 //!   builtins/string.zig           String
 //!   builtins/string_patterns.zig  match, matchAll, replace, replaceAll, search
 //!   builtins/structured_clone.zig structuredClone
@@ -114,9 +116,7 @@
 //!   dates/time_value.zig          the time of a Date, the local time zone
 //!   dates/units.zig               units of Temporal, rounding
 //!   numbers.zig                   numbers from and to text, remainder, power
-//!   regexp.zig                    limits, flags, compiled form
-//!   regexp/compile.zig            pattern to code
-//!   regexp/exec.zig               matching
+//!   regexp.zig                    limits, flags, matches; maps the files in regexp/
 //!   url.zig                       URL and query parsing
 
 const std = @import("std");

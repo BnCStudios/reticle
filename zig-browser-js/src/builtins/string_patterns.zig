@@ -1,319 +1,109 @@
-const std = @import("std");
+//! The methods of `String.prototype` that take a pattern. An object with the right
+//! method, such as a regular expression, does the work itself.
+
 const common = @import("common.zig");
-const regexp = @import("../regexp.zig");
 const regexp_builtins = @import("regexp.zig");
+const replacement = @import("replacement.zig");
 const string = @import("string.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
+const Error = vm_mod.Error;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
-const copy_cost = common.copy_cost;
-const vmFromOpaque = common.vmFromOpaque;
+const arg = common.arg;
 
-fn appendExpandedReplacement(
-    vm: *Vm,
-    buf: *std.ArrayListUnmanaged(u8),
-    input: []const u8,
-    m: regexp.Match,
-    repl: []const u8,
-) vm_mod.Error!void {
-    try vm.chargeText(repl.len);
-    var i: usize = 0;
-    while (i < repl.len) {
-        if (repl[i] == '$' and i + 1 < repl.len) {
-            const next = repl[i + 1];
-            switch (next) {
-                '$' => {
-                    try string.appendText(vm, buf, "$");
-                    i += 2;
-                    continue;
-                },
-                '&' => {
-                    try string.appendText(vm, buf, input[m.start..m.end]);
-                    i += 2;
-                    continue;
-                },
-                '`' => {
-                    try string.appendText(vm, buf, input[0..m.start]);
-                    i += 2;
-                    continue;
-                },
-                '\'' => {
-                    try string.appendText(vm, buf, input[m.end..]);
-                    i += 2;
-                    continue;
-                },
-                '1'...'9' => {
-                    var idx: usize = next - '0';
-                    var adv: usize = 2;
-                    if (i + 2 < repl.len and repl[i + 2] >= '0' and repl[i + 2] <= '9') {
-                        const two = idx * 10 + (repl[i + 2] - '0');
-                        if (two < m.capture_count) {
-                            idx = two;
-                            adv = 3;
-                        }
-                    }
-                    if (idx < m.capture_count) {
-                        const sp = m.captures[idx];
-                        if (sp.isMatched()) {
-                            try string.appendText(vm, buf, input[sp.start..sp.end]);
-                        }
-                        i += adv;
-                        continue;
-                    }
-                },
-                else => {},
-            }
-        }
-        try string.appendText(vm, buf, repl[i..][0..1]);
-        i += 1;
+/// The method of an object for `sym`, if there is one.
+fn methodOf(vm: *Vm, pattern: Value, sym: *value.JsSymbol) Error!?Value {
+    if (!pattern.isObjectLike()) return null;
+    const method = try vm.getProperty(pattern, .{ .symbol = sym });
+    if (method.isNullish()) return null;
+    if (!method.isCallable()) return vm.throwJsError("TypeError", "Method of a pattern is not a function");
+    return method;
+}
+
+fn requireValue(vm: *Vm, this: Value) Error!void {
+    if (this.isNullish()) return vm.throwJsError("TypeError", "String method called on null or undefined");
+}
+
+/// Make a regular expression of the argument and call its method.
+fn delegate(vm: *Vm, s: *value.JsString, pattern: Value, flags: []const u8, sym: *value.JsSymbol) Error!Value {
+    const re = Value{ .regexp = try regexp_builtins.create(vm, pattern, flags) };
+    return try vm.callValue(try vm.getProperty(re, .{ .symbol = sym }), re, &.{.{ .string = s }});
+}
+
+pub fn match(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    try requireValue(vm, this);
+    if (try methodOf(vm, arg(args, 0), vm.sym_match)) |method| return try vm.callValue(method, args[0], &.{this});
+    return try delegate(vm, try vm.valueToString(this), arg(args, 0), "", vm.sym_match);
+}
+
+pub fn matchAll(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    try requireValue(vm, this);
+    try requireGlobal(vm, arg(args, 0));
+    if (try methodOf(vm, arg(args, 0), vm.sym_match_all)) |method| return try vm.callValue(method, args[0], &.{this});
+    return try delegate(vm, try vm.valueToString(this), arg(args, 0), "g", vm.sym_match_all);
+}
+
+pub fn search(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    try requireValue(vm, this);
+    if (try methodOf(vm, arg(args, 0), vm.sym_search)) |method| return try vm.callValue(method, args[0], &.{this});
+    return try delegate(vm, try vm.valueToString(this), arg(args, 0), "", vm.sym_search);
+}
+
+/// A regular expression for all matches has to have the flag `g`.
+fn requireGlobal(vm: *Vm, pattern: Value) Error!void {
+    if (!try string.isRegExp(vm, pattern)) return;
+    const flags = try vm.getNamed(pattern, "flags");
+    if (flags.isNullish()) return vm.throwJsError("TypeError", "Flags of a regular expression are missing");
+    if (!regexp_builtins.hasFlag(try vm.valueToString(flags), 'g')) {
+        return vm.throwJsError("TypeError", "Regular expression must have the flag g");
     }
 }
 
-pub fn stringReplace(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const text = try string.thisString(vm, this_val);
-    if (args.len == 0) return .{ .string = text };
-
-    const repl_arg = if (args.len >= 2) args[1] else Value.undefined;
-    const is_fn = repl_arg == .function or repl_arg == .native_fn;
-
-    if (args[0] == .regexp) {
-        const re = args[0].regexp;
-        const s = text.bytes;
-        const global = re.compiled.flags.global;
-        if (global) re.last_index = 0;
-
-        const repl_str = if (!is_fn) (try vm.valueToString(repl_arg)).bytes else "";
-
-        var buf: std.ArrayListUnmanaged(u8) = .empty;
-        defer buf.deinit(vm.backing);
-
-        var search_pos: usize = 0;
-        var last_end: usize = 0;
-        var matched_any = false;
-
-        while (search_pos <= s.len) {
-            const maybe_m = try vm.execRegExp(re, s, search_pos);
-            const m = maybe_m orelse break;
-            matched_any = true;
-
-            try string.appendText(vm, &buf, s[last_end..m.start]);
-            if (is_fn) {
-                var cb_args: std.ArrayListUnmanaged(Value) = .empty;
-                defer cb_args.deinit(vm.backing);
-                try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s[m.start..m.end]) });
-                var g: usize = 1;
-                while (g < m.capture_count) : (g += 1) {
-                    const sp = m.captures[g];
-                    if (sp.isMatched()) {
-                        try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s[sp.start..sp.end]) });
-                    } else {
-                        try cb_args.append(vm.backing, .undefined);
-                    }
-                }
-                try cb_args.append(vm.backing, common.number(value.string.unitCount(s[0..m.start])));
-                try cb_args.append(vm.backing, .{ .string = try vm.heap.newString(s) });
-                const cb_res = try vm.callValue(repl_arg, .undefined, cb_args.items);
-                const cb_str = try vm.valueToString(cb_res);
-                try string.appendText(vm, &buf, cb_str.bytes);
-            } else {
-                try appendExpandedReplacement(vm, &buf, s, m, repl_str);
-            }
-
-            last_end = m.end;
-            if (!global) break;
-            if (m.start == m.end) {
-                if (m.end >= s.len) break;
-                search_pos = m.end + 1;
-            } else {
-                search_pos = m.end;
-            }
-        }
-
-        if (!matched_any) return .{ .string = try vm.heap.newString(s) };
-        try string.appendText(vm, &buf, s[last_end..]);
-        return .{ .string = try vm.heap.newString(buf.items) };
-    }
-
-    return try replaceText(vm, text, try vm.valueToString(args[0]), repl_arg, false);
+pub fn replace(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    return try replaceText(vm, this, args, false);
 }
 
-/// Replace the first `needle` in `s`, or all of them.
-fn replaceText(vm: *Vm, s: *value.JsString, needle: *value.JsString, repl_arg: Value, all: bool) vm_mod.Error!Value {
-    const is_fn = repl_arg == .function or repl_arg == .native_fn;
-    const repl = if (is_fn) "" else (try vm.valueToString(repl_arg)).bytes;
-    const units = try vm.unitsOf(s);
-    if (all and needle.len == 0) try vm.chargeElements(copy_cost *| s.len);
+pub fn replaceAll(vm: *Vm, this: Value, args: []const Value) Error!Value {
+    return try replaceText(vm, this, args, true);
+}
 
-    var buf: std.ArrayListUnmanaged(u8) = .empty;
-    defer buf.deinit(vm.backing);
-    var matched = false;
+fn replaceText(vm: *Vm, this: Value, args: []const Value, all: bool) Error!Value {
+    try requireValue(vm, this);
+    if (all) try requireGlobal(vm, arg(args, 0));
+    if (try methodOf(vm, arg(args, 0), vm.sym_replace)) |method| {
+        return try vm.callValue(method, args[0], &.{ this, arg(args, 1) });
+    }
+    const s = try vm.valueToString(this);
+    const needle = try vm.valueToString(arg(args, 0));
+    var by = arg(args, 1);
+    if (!by.isCallable()) {
+        const made = try vm.valueToString(by);
+        by = .{ .string = made };
+    }
+
+    var out: replacement.Builder = .{ .vm = vm };
+    defer out.deinit();
+    const text = try vm.unitsOf(s);
+    var done: usize = 0;
     var from: usize = 0;
-    var last_end: usize = 0;
-    while (try vm.indexOfText(s, from, needle)) |at| {
-        matched = true;
-        try string.appendUnits(vm, &buf, units.slice(last_end, at));
-        if (is_fn) {
-            const cb_res = try vm.callValue(repl_arg, .undefined, &.{ .{ .string = needle }, common.number(at), .{ .string = s } });
-            try string.appendText(vm, &buf, (try vm.valueToString(cb_res)).bytes);
+    while (from <= s.len) {
+        const at = try vm.indexOfText(s, from, needle) orelse break;
+        try vm.chargeElements(common.copy_cost);
+        try out.append(text.slice(done, at));
+        if (by == .string) {
+            const none: replacement.Values = .{};
+            try replacement.expand(&out, try vm.unitsOf(by.string), text, at, try vm.unitsOf(needle), none);
         } else {
-            try string.appendText(vm, &buf, repl);
+            const result = try vm.callValue(by, .undefined, &.{ .{ .string = needle }, common.number(at), .{ .string = s } });
+            try out.appendString(try vm.valueToString(result));
         }
-        last_end = at + needle.len;
+        done = at + needle.len;
+        from = at + @max(needle.len, 1);
         if (!all) break;
-        from = last_end + @intFromBool(needle.len == 0);
     }
-    if (!matched) return .{ .string = s };
-    try string.appendUnits(vm, &buf, units.slice(last_end, s.len));
-    return .{ .string = try vm.heap.newString(buf.items) };
-}
-
-pub fn stringReplaceAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const s = try string.thisString(vm, this_val);
-    if (args.len == 0) return .{ .string = s };
-
-    if (args[0] == .regexp) {
-        if (!args[0].regexp.compiled.flags.global) {
-            return vm.throwJsError("TypeError", "String.prototype.replaceAll called with a non-global RegExp");
-        }
-        return try stringReplace(vm_ptr, null, this_val, args);
-    }
-
-    const repl_arg = if (args.len >= 2) args[1] else Value.undefined;
-    return try replaceText(vm, s, try vm.valueToString(args[0]), repl_arg, true);
-}
-
-pub fn stringMatch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const s = try string.requireString(vm, this_val);
-    const re: *value.JsRegExp = if (args.len > 0 and args[0] == .regexp)
-        args[0].regexp
-    else blk: {
-        const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
-        break :blk try vm.newRegExp(pat, "");
-    };
-
-    if (!re.compiled.flags.global) {
-        const maybe_m = try vm.execRegExp(re, s, 0);
-        const m = maybe_m orelse return .null_val;
-        return try regexp_builtins.buildMatchArray(vm, s, m);
-    }
-
-    re.last_index = 0;
-    const out = try vm.heap.newArray();
-    var search_pos: usize = 0;
-    while (search_pos <= s.len) {
-        const maybe_m = try vm.execRegExp(re, s, search_pos);
-        const m = maybe_m orelse break;
-        try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(s[m.start..m.end]) });
-        if (m.start == m.end) {
-            if (m.end >= s.len) break;
-            search_pos = m.end + 1;
-        } else {
-            search_pos = m.end;
-        }
-    }
-    if (out.items.items.len == 0) return .null_val;
-    return .{ .array = out };
-}
-
-pub fn stringSearch(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const s = try string.requireString(vm, this_val);
-    const re: *value.JsRegExp = if (args.len > 0 and args[0] == .regexp)
-        args[0].regexp
-    else blk: {
-        const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
-        break :blk try vm.newRegExp(pat, "");
-    };
-    const maybe_m = try vm.execRegExp(re, s, 0);
-    if (maybe_m) |m| return common.number(value.string.unitCount(s[0..m.start]));
-    return .{ .number = -1.0 };
-}
-
-fn matchAllNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .object) return vm.throwJsError("TypeError", "Invalid matchAll iterator");
-    const state = this_val.object;
-    const done_val = if (try vm.findOwn(state, "__done")) |p| p.val else Value{ .bool_val = true };
-    if (done_val.isTruthy()) {
-        const res = try vm.heap.newObject(vm.object_proto);
-        try res.set(vm.heap.alloc(), "value", .undefined);
-        try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
-        return .{ .object = res };
-    }
-    const str_val = if (try vm.findOwn(state, "__str")) |p| p.val else return vm.throwJsError("TypeError", "Invalid matchAll iterator");
-    const re_val = if (try vm.findOwn(state, "__re")) |p| p.val else return vm.throwJsError("TypeError", "Invalid matchAll iterator");
-    // The state is ordinary properties, which script can overwrite.
-    if (str_val != .string or re_val != .regexp) return vm.throwJsError("TypeError", "Invalid matchAll iterator");
-    const s = str_val.string.bytes;
-    const re = re_val.regexp;
-
-    const start_pos = re.last_index;
-    if (start_pos > s.len) {
-        try vm.storeProp(state, "__done", .{ .bool_val = true });
-        const res = try vm.heap.newObject(vm.object_proto);
-        try res.set(vm.heap.alloc(), "value", .undefined);
-        try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
-        return .{ .object = res };
-    }
-    const maybe_m = try vm.execRegExp(re, s, start_pos);
-    const m = maybe_m orelse {
-        try vm.storeProp(state, "__done", .{ .bool_val = true });
-        const res = try vm.heap.newObject(vm.object_proto);
-        try res.set(vm.heap.alloc(), "value", .undefined);
-        try res.set(vm.heap.alloc(), "done", .{ .bool_val = true });
-        return .{ .object = res };
-    };
-    if (m.start == m.end) {
-        if (m.end >= s.len) {
-            re.last_index = s.len + 1;
-        } else if (re.compiled.flags.unicode) {
-            const seq = std.unicode.utf8ByteSequenceLength(s[m.end]) catch 1;
-            const step = if (m.end + seq <= s.len) seq else 1;
-            re.last_index = m.end + step;
-        } else {
-            re.last_index = m.end + 1;
-        }
-    } else {
-        re.last_index = m.end;
-    }
-    const match_arr = try regexp_builtins.buildMatchArray(vm, s, m);
-    const res = try vm.heap.newObject(vm.object_proto);
-    try res.set(vm.heap.alloc(), "value", match_arr);
-    try res.set(vm.heap.alloc(), "done", .{ .bool_val = false });
-    return .{ .object = res };
-}
-
-fn matchAllReturnThis(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    return this_val;
-}
-
-pub fn stringMatchAll(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const s = try string.requireString(vm, this_val);
-    var cloned: *value.JsRegExp = undefined;
-    if (args.len > 0 and args[0] == .regexp) {
-        const orig = args[0].regexp;
-        if (!orig.compiled.flags.global) {
-            return vm.throwJsError("TypeError", "String.prototype.matchAll called with a non-global RegExp");
-        }
-        cloned = try vm.newRegExp(orig.source, orig.flags_str);
-        cloned.last_index = orig.last_index;
-    } else {
-        const pat = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
-        cloned = try vm.newRegExp(pat, "g");
-    }
-    const iter = try vm.heap.newObject(vm.object_proto);
-    try iter.set(vm.heap.alloc(), "__str", .{ .string = try vm.heap.newString(s) });
-    try iter.set(vm.heap.alloc(), "__re", .{ .regexp = cloned });
-    try iter.set(vm.heap.alloc(), "__done", .{ .bool_val = false });
-    const next_fn = try vm.heap.newBuiltin("next", matchAllNext, null, 0);
-    try iter.set(vm.heap.alloc(), "next", .{ .native_fn = next_fn });
-    const self_iter = try vm.heap.newBuiltin("[Symbol.iterator]", matchAllReturnThis, null, 0);
-    try iter.setSymbol(vm.heap.alloc(), vm.sym_iterator, .{ .native_fn = self_iter });
-    return .{ .object = iter };
+    if (done == 0 and out.bytes.items.len == 0) return .{ .string = s };
+    try out.append(text.slice(done, s.len));
+    return try out.finish();
 }

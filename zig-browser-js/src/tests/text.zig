@@ -62,7 +62,7 @@ test "searches find units" {
         "'\u{e9},\u{1F600},'.split(',').length === 3 && 'a,b,c'.split(',', -1).length === 3 && 'ab'.split('', 1).length === 1",
         "var r; try { 'a'.includes(/a/); } catch (e) { r = e.name; } r === 'TypeError'",
         "'\u{e9}xa'.search(/a/) === 2 && /a/.exec('\u{1F600}a').index === 2",
-        "'\u{e9}a'.replace(/(?:)/g, '-') === '-\u{e9}-a-' && '\u{e9}\u{1F600}'.replace(/./g, c => c + '|') === '\u{e9}|\u{1F600}|'",
+        "'\u{e9}a'.replace(/(?:)/g, '-') === '-\u{e9}-a-' && '\u{e9}\u{1F600}'.replace(/./g, c => c + '|') === '\u{e9}|\\ud83d|\\ude00|' && '\u{1F600}'.replace(/./gu, c => c + '|') === '\u{1F600}|'",
     });
 }
 

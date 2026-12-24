@@ -158,9 +158,8 @@ test "script cannot reach internal variables" {
     try expectEval("function f() { const __this = 1; return (() => this.v)(); } f.call({ v: 7 })", "7");
 }
 
-test "an overwritten matchAll iterator is rejected" {
-    try expectEval("const it = 'aa'.matchAll(/a/g); it.__str = 5; let r; try { it.next(); } catch (e) { r = e.name; } r", "TypeError");
-    try expectEval("const it = 'aa'.matchAll(/a/g); it.__re = 5; let r; try { it.next(); } catch (e) { r = e.name; } r", "TypeError");
+test "only a matchAll iterator has its next" {
+    try expectEval("const it = 'aa'.matchAll(/a/g); let r; try { it.next.call({}); } catch (e) { r = e.name; } r + [...it].length", "TypeError2");
 }
 
 test "indexes beyond the integer range" {

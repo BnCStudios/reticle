@@ -32,14 +32,14 @@ pub fn install(vm: *Vm) Error!void {
         .{ "indexOf", 1, native(indexOf) },
         .{ "isWellFormed", 0, native(isWellFormed) },
         .{ "lastIndexOf", 1, native(lastIndexOf) },
-        .{ "match", 1, string_patterns.stringMatch },
-        .{ "matchAll", 1, string_patterns.stringMatchAll },
+        .{ "match", 1, native(string_patterns.match) },
+        .{ "matchAll", 1, native(string_patterns.matchAll) },
         .{ "padEnd", 1, native(padEnd) },
         .{ "padStart", 1, native(padStart) },
         .{ "repeat", 1, native(repeat) },
-        .{ "replace", 2, string_patterns.stringReplace },
-        .{ "replaceAll", 2, string_patterns.stringReplaceAll },
-        .{ "search", 1, string_patterns.stringSearch },
+        .{ "replace", 2, native(string_patterns.replace) },
+        .{ "replaceAll", 2, native(string_patterns.replaceAll) },
+        .{ "search", 1, native(string_patterns.search) },
         .{ "slice", 2, native(slice) },
         .{ "split", 2, native(split) },
         .{ "startsWith", 1, native(startsWith) },
@@ -93,10 +93,6 @@ fn newString(vm: *Vm, bytes: []const u8) Error!Value {
 pub fn thisString(vm: *Vm, this: Value) Error!*JsString {
     if (this.isNullish()) return vm.throwJsError("TypeError", "String method called on null or undefined");
     return try vm.valueToString(this);
-}
-
-pub fn requireString(vm: *Vm, this: Value) Error![]const u8 {
-    return (try thisString(vm, this)).bytes;
 }
 
 /// Append to a string being built, which cannot outgrow the largest one there can be.
@@ -338,7 +334,6 @@ fn split(vm: *Vm, this: Value, args: []const Value) Error!Value {
         std.math.maxInt(u32)
     else
         @as(u32, @bitCast((Value{ .number = try vm.toNumber(args[1]) }).toInt32()));
-    if (separator == .regexp) return try splitByRegExp(vm, s.bytes, separator.regexp, limit);
     const between = try vm.valueToString(separator);
     const out = try vm.heap.newArray();
     if (limit == 0) return .{ .array = out };
@@ -364,35 +359,10 @@ fn split(vm: *Vm, this: Value, args: []const Value) Error!Value {
     return .{ .array = out };
 }
 
-/// Works on bytes until `RegExp.prototype` has its own `Symbol.split`.
-fn splitByRegExp(vm: *Vm, s: []const u8, re: *value.JsRegExp, limit: usize) Error!Value {
-    const out = try vm.heap.newArray();
-    const alloc = vm.heap.alloc();
-    var from: usize = 0;
-    var last: usize = 0;
-    while (from <= s.len and out.items.items.len < limit) {
-        const m = try vm.execRegExp(re, s, from) orelse break;
-        if (m.start == m.end and m.end == last) {
-            if (from >= s.len) break;
-            from += 1;
-            continue;
-        }
-        try out.items.append(alloc, try newString(vm, s[last..m.start]));
-        for (m.captures[1..@max(m.capture_count, 1)]) |sp| {
-            if (out.items.items.len >= limit) break;
-            try out.items.append(alloc, if (sp.isMatched()) try newString(vm, s[sp.start..sp.end]) else .undefined);
-        }
-        last = m.end;
-        if (m.start == m.end and m.end >= s.len) break;
-        from = m.end + @intFromBool(m.start == m.end);
-    }
-    if (out.items.items.len < limit) try out.items.append(alloc, try newString(vm, s[last..]));
-    return .{ .array = out };
-}
-
 // Searches
 
-fn isRegExp(vm: *Vm, val: Value) Error!bool {
+/// ECMA-262 `IsRegExp`.
+pub fn isRegExp(vm: *Vm, val: Value) Error!bool {
     if (!val.isObjectLike()) return false;
     const matcher = try vm.getProperty(val, .{ .symbol = vm.sym_match });
     return if (matcher != .undefined) matcher.isTruthy() else val == .regexp;

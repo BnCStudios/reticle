@@ -163,7 +163,6 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             state.nodes += 1;
 
             const cloned = try vm.newRegExp(r.source, r.flags_str);
-            cloned.last_index = 0;
             const out_val = Value{ .regexp = cloned };
             try state.seen.put(vm.backing, key, out_val);
             return out_val;

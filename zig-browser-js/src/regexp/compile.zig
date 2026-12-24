@@ -1,615 +1,371 @@
+//! From the tree of a pattern to instructions. The work still to do is on a
+//! list, so that nesting takes no native stack.
+
 const std = @import("std");
-const exec_mod = @import("exec.zig");
+const casing = @import("casing.zig");
+const reader = @import("reader.zig");
 const regexp = @import("../regexp.zig");
+const sets = @import("sets.zig");
+const syntax = @import("syntax.zig");
 
-const CharClass = regexp.CharClass;
-const CompileError = regexp.CompileError;
-const Compiled = regexp.Compiled;
-const Flags = regexp.Flags;
-const MAX_CAPTURES = regexp.MAX_CAPTURES;
-const MAX_CLASSES = regexp.MAX_CLASSES;
-const MAX_OPCODES = regexp.MAX_OPCODES;
-const MAX_PARSE_DEPTH = regexp.MAX_PARSE_DEPTH;
-const MAX_PATTERN_BYTES = regexp.MAX_PATTERN_BYTES;
-const MAX_ZERO_GUARDS = regexp.MAX_ZERO_GUARDS;
-const Op = regexp.Op;
+const Allocator = std.mem.Allocator;
+const Atom = syntax.Atom;
+const none = syntax.none;
 
-fn hexVal(c: u8) ?u8 {
-    if (c >= '0' and c <= '9') return c - '0';
-    if (c >= 'a' and c <= 'f') return 10 + (c - 'a');
-    if (c >= 'A' and c <= 'F') return 10 + (c - 'A');
-    return null;
-}
+pub const Op = union(enum) {
+    match,
+    atom: Atom,
+    /// Reads the character before the position.
+    atom_back: Atom,
+    /// An atom that is repeated: a place in `Compiled.runs`.
+    run: u32,
+    line_start: struct { multiline: bool },
+    line_end: struct { multiline: bool },
+    word_boundary: struct { negated: bool, folded: bool },
+    /// Remember the position in a register.
+    save: u32,
+    jump: u32,
+    /// Go on after this, and later at the target if that fails.
+    split: u32,
+    /// Go on at the target, and later after this if that fails.
+    split_lazy: u32,
+    /// Begin, continue or leave a loop: places in `Compiled.loops`.
+    loop_init: u32,
+    loop: u32,
+    loop_body: u32,
+    loop_next: u32,
+    /// The groups from `start` of `Compiled.groups`, of which one can have matched.
+    backref: struct { start: u32, len: u32, ignore_case: bool, back: bool },
+    /// What a look around ends with needs two registers from this one on.
+    look: u32,
+    look_end: u32,
+    /// `target` is where to go on when nothing matches inside.
+    look_not: struct { reg: u32, target: u32 },
+    look_not_end: u32,
+};
 
-const Compiler = struct {
-    allocator: std.mem.Allocator,
-    pattern: []const u8,
-    pos: usize = 0,
-    depth: usize = 0,
-    flags: Flags,
-    ops: std.ArrayListUnmanaged(Op) = .empty,
-    classes: std.ArrayListUnmanaged(CharClass) = .empty,
-    capture_count: u8 = 1, // group 0 is the full match
-    guard_count: u8 = 0,
+pub const Run = struct { atom: Atom, min: u32, max: u32, lazy: bool, back: bool };
 
-    fn deinit(self: *Compiler) void {
-        self.ops.deinit(self.allocator);
-        self.classes.deinit(self.allocator);
+pub const Loop = struct {
+    min: u32,
+    max: u32,
+    lazy: bool,
+    /// Where to go on after the loop, and where it starts over.
+    exit: u32 = none,
+    head: u32 = none,
+    /// Counts the repetitions; not needed for `*`.
+    counter: u32,
+    /// Where the repetition started; not needed when it cannot be empty.
+    mark: u32,
+    groups_from: u32,
+    groups_to: u32,
+};
+
+pub const Compiled = struct {
+    ops: []const Op = &.{},
+    runs: []const Run = &.{},
+    loops: []const Loop = &.{},
+    classes: []const sets.Class = &.{},
+    ranges: []const sets.Range = &.{},
+    /// Numbers of groups: what names and back references are for.
+    groups: []const u32 = &.{},
+    names: []const syntax.Name = &.{},
+    name_text: []const u8 = &.{},
+    flags: regexp.Flags,
+    /// Counts the whole match as group 0.
+    capture_count: u32 = 1,
+    register_count: u32 = 2,
+    /// ASCII characters that a match can start with; null when it can start with anything.
+    first: ?reader.AsciiSet = null,
+
+    pub fn deinit(self: *Compiled, allocator: Allocator) void {
+        inline for (comptime std.meta.fieldNames(Compiled)) |name| {
+            const field = @field(self, name);
+            if (@typeInfo(@TypeOf(field)) == .pointer) allocator.free(field);
+        }
+        self.* = undefined;
     }
 
-    fn emit(self: *Compiler, op: Op) CompileError!void {
-        if (self.ops.items.len >= MAX_OPCODES) return error.PatternTooComplex;
-        try self.ops.append(self.allocator, op);
+    pub fn groupsOf(self: *const Compiled, name: syntax.Name) []const u32 {
+        return self.groups[name.start..][0..name.len];
     }
 
-    fn addClass(self: *Compiler, cc: CharClass) CompileError!u16 {
-        if (self.classes.items.len >= MAX_CLASSES) return error.PatternTooComplex;
-        const idx: u16 = @intCast(self.classes.items.len);
-        try self.classes.append(self.allocator, cc);
-        return idx;
-    }
-
-    fn allocGuard(self: *Compiler) CompileError!u8 {
-        if (self.guard_count >= MAX_ZERO_GUARDS) return error.PatternTooComplex;
-        const idx = self.guard_count;
-        self.guard_count += 1;
-        return idx;
-    }
-
-    fn parseAlternation(self: *Compiler) CompileError!void {
-        if (self.depth >= MAX_PARSE_DEPTH) return error.MaxDepthExceeded;
-        self.depth += 1;
-        defer self.depth -= 1;
-
-        var branches: std.ArrayListUnmanaged([]Op) = .empty;
-        defer {
-            for (branches.items) |b| self.allocator.free(b);
-            branches.deinit(self.allocator);
-        }
-
-        const start_len = self.ops.items.len;
-        try self.parseConcat();
-        if (self.pos >= self.pattern.len or self.pattern[self.pos] != '|') {
-            return;
-        }
-
-        // Multiple branches: extract first branch and parse remaining branches.
-        const first = try self.allocator.dupe(Op, self.ops.items[start_len..]);
-        self.ops.items.len = start_len;
-        branches.append(self.allocator, first) catch |err| {
-            self.allocator.free(first);
-            return err;
-        };
-
-        while (self.pos < self.pattern.len and self.pattern[self.pos] == '|') {
-            self.pos += 1;
-            const b_start = self.ops.items.len;
-            try self.parseConcat();
-            const branch_ops = try self.allocator.dupe(Op, self.ops.items[b_start..]);
-            self.ops.items.len = b_start;
-            branches.append(self.allocator, branch_ops) catch |err| {
-                self.allocator.free(branch_ops);
-                return err;
-            };
-        }
-
-        var jump_indices: std.ArrayListUnmanaged(usize) = .empty;
-        defer jump_indices.deinit(self.allocator);
-
-        for (branches.items, 0..) |b_ops, idx| {
-            const is_last = idx + 1 == branches.items.len;
-            if (!is_last) {
-                const sec_off: i32 = @intCast(b_ops.len + 2);
-                try self.emit(.{ .split = .{ .primary = 1, .secondary = sec_off } });
-                if (self.ops.items.len + b_ops.len >= MAX_OPCODES) return error.PatternTooComplex;
-                try self.ops.appendSlice(self.allocator, b_ops);
-                try jump_indices.append(self.allocator, self.ops.items.len);
-                try self.emit(.{ .jump = 0 });
-            } else {
-                if (self.ops.items.len + b_ops.len > MAX_OPCODES) return error.PatternTooComplex;
-                try self.ops.appendSlice(self.allocator, b_ops);
-            }
-        }
-
-        const end_pc = self.ops.items.len;
-        for (jump_indices.items) |j_idx| {
-            const delta: i32 = @intCast(@as(isize, @intCast(end_pc)) - @as(isize, @intCast(j_idx)));
-            self.ops.items[j_idx] = .{ .jump = delta };
-        }
-    }
-
-    fn parseConcat(self: *Compiler) CompileError!void {
-        while (self.pos < self.pattern.len) {
-            const ch = self.pattern[self.pos];
-            if (ch == '|' or ch == ')') break;
-            try self.parseQuantifiedAtom();
-        }
-    }
-
-    fn parseQuantifiedAtom(self: *Compiler) CompileError!void {
-        const atom_start = self.ops.items.len;
-        const quantifiable = try self.parseAtom();
-
-        const q = try self.parseQuantifier();
-        if (q == null) return;
-        if (!quantifiable) return error.InvalidPattern;
-
-        const quant = q.?;
-        const atom_len = self.ops.items.len - atom_start;
-        const atom_copy = try self.allocator.dupe(Op, self.ops.items[atom_start..]);
-        defer self.allocator.free(atom_copy);
-        self.ops.items.len = atom_start;
-
-        // Emit `min` required copies.
-        if (quant.min > 0) {
-            if (atom_len > 0 and quant.min > MAX_OPCODES / atom_len) return error.PatternTooComplex;
-            for (0..quant.min) |_| {
-                if (self.ops.items.len + atom_len > MAX_OPCODES) return error.PatternTooComplex;
-                try self.ops.appendSlice(self.allocator, atom_copy);
-            }
-        }
-
-        if (quant.max) |max_val| {
-            const opt_count = max_val - quant.min;
-            if (opt_count > 0) {
-                const per_opt = atom_len + 1;
-                if (opt_count > MAX_OPCODES / per_opt) return error.PatternTooComplex;
-                for (0..opt_count) |_| {
-                    const skip: i32 = @intCast(atom_len + 1);
-                    if (quant.lazy) {
-                        try self.emit(.{ .split = .{ .primary = skip, .secondary = 1 } });
-                    } else {
-                        try self.emit(.{ .split = .{ .primary = 1, .secondary = skip } });
-                    }
-                    if (self.ops.items.len + atom_len > MAX_OPCODES) return error.PatternTooComplex;
-                    try self.ops.appendSlice(self.allocator, atom_copy);
-                }
-            }
-        } else {
-            // Unbounded tail (`*` semantics) with zero-width progress guard.
-            const g = try self.allocGuard();
-            const exit_off: i32 = @intCast(atom_len + 4);
-            if (quant.lazy) {
-                try self.emit(.{ .split = .{ .primary = exit_off, .secondary = 1 } });
-            } else {
-                try self.emit(.{ .split = .{ .primary = 1, .secondary = exit_off } });
-            }
-            try self.emit(.{ .zero_guard_push = g });
-            if (self.ops.items.len + atom_len + 2 > MAX_OPCODES) return error.PatternTooComplex;
-            try self.ops.appendSlice(self.allocator, atom_copy);
-            try self.emit(.{ .zero_guard_check = g });
-            const back_off: i32 = -@as(i32, @intCast(atom_len + 3));
-            try self.emit(.{ .jump = back_off });
-        }
-    }
-
-    const Quantifier = struct {
-        min: usize,
-        max: ?usize,
-        lazy: bool,
-    };
-
-    fn parseQuantifier(self: *Compiler) CompileError!?Quantifier {
-        if (self.pos >= self.pattern.len) return null;
-        const ch = self.pattern[self.pos];
-        var min: usize = 0;
-        var max: ?usize = null;
-
-        switch (ch) {
-            '*' => {
-                self.pos += 1;
-                min = 0;
-                max = null;
-            },
-            '+' => {
-                self.pos += 1;
-                min = 1;
-                max = null;
-            },
-            '?' => {
-                self.pos += 1;
-                min = 0;
-                max = 1;
-            },
-            '{' => {
-                const save_pos = self.pos;
-                self.pos += 1;
-                const parsed_min = self.parseUint() orelse {
-                    self.pos = save_pos;
-                    return null;
-                };
-                min = parsed_min;
-                if (self.pos < self.pattern.len and self.pattern[self.pos] == '}') {
-                    self.pos += 1;
-                    max = min;
-                } else if (self.pos < self.pattern.len and self.pattern[self.pos] == ',') {
-                    self.pos += 1;
-                    if (self.pos < self.pattern.len and self.pattern[self.pos] == '}') {
-                        self.pos += 1;
-                        max = null;
-                    } else {
-                        const parsed_max = self.parseUint() orelse {
-                            self.pos = save_pos;
-                            return null;
-                        };
-                        if (self.pos >= self.pattern.len or self.pattern[self.pos] != '}') {
-                            self.pos = save_pos;
-                            return null;
-                        }
-                        self.pos += 1;
-                        if (parsed_max < min) return error.InvalidPattern;
-                        max = parsed_max;
-                    }
-                } else {
-                    self.pos = save_pos;
-                    return null;
-                }
-            },
-            else => return null,
-        }
-
-        var lazy = false;
-        if (self.pos < self.pattern.len and self.pattern[self.pos] == '?') {
-            self.pos += 1;
-            lazy = true;
-        }
-        return .{ .min = min, .max = max, .lazy = lazy };
-    }
-
-    fn parseUint(self: *Compiler) ?usize {
-        var val: usize = 0;
-        var digits: usize = 0;
-        while (self.pos < self.pattern.len) {
-            const c = self.pattern[self.pos];
-            if (c < '0' or c > '9') break;
-            if (val > 100_000) {
-                // Consume remaining digits so caller gets a clean bound error if valid syntax.
-                self.pos += 1;
-                digits += 1;
-                continue;
-            }
-            val = val * 10 + (c - '0');
-            self.pos += 1;
-            digits += 1;
-        }
-        if (digits == 0) return null;
-        return val;
-    }
-
-    /// Returns true if the parsed atom can be followed by a quantifier.
-    fn parseAtom(self: *Compiler) CompileError!bool {
-        const ch = self.pattern[self.pos];
-        switch (ch) {
-            '^' => {
-                self.pos += 1;
-                try self.emit(.anchor_start);
-                return false;
-            },
-            '$' => {
-                self.pos += 1;
-                try self.emit(.anchor_end);
-                return false;
-            },
-            '.' => {
-                self.pos += 1;
-                try self.emit(.any_char);
-                return true;
-            },
-            '*', '+', '?' => return error.InvalidPattern,
-            '(' => {
-                self.pos += 1;
-                var capturing = true;
-                if (self.pos + 1 < self.pattern.len and self.pattern[self.pos] == '?' and self.pattern[self.pos + 1] == ':') {
-                    self.pos += 2;
-                    capturing = false;
-                } else if (self.pos < self.pattern.len and self.pattern[self.pos] == '?') {
-                    return error.InvalidPattern;
-                }
-
-                var cap_idx: u8 = 0;
-                if (capturing) {
-                    if (self.capture_count >= MAX_CAPTURES) return error.PatternTooComplex;
-                    cap_idx = self.capture_count;
-                    self.capture_count += 1;
-                    try self.emit(.{ .save_start = cap_idx });
-                }
-
-                try self.parseAlternation();
-                if (self.pos >= self.pattern.len or self.pattern[self.pos] != ')') {
-                    return error.InvalidPattern;
-                }
-                self.pos += 1;
-
-                if (capturing) {
-                    try self.emit(.{ .save_end = cap_idx });
-                }
-                return true;
-            },
-            '[' => {
-                const cc = try self.parseCharClass();
-                const idx = try self.addClass(cc);
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            '\\' => {
-                return try self.parseEscapeAtom();
-            },
-            else => {
-                if (self.flags.unicode and ch >= 0x80) {
-                    const step = exec_mod.utf8Step(self.pattern, self.pos);
-                    for (0..step) |k| {
-                        try self.emit(.{ .literal = self.pattern[self.pos + k] });
-                    }
-                    self.pos += step;
-                } else {
-                    self.pos += 1;
-                    try self.emit(.{ .literal = ch });
-                }
-                return true;
-            },
-        }
-    }
-
-    fn parseEscapeAtom(self: *Compiler) CompileError!bool {
-        self.pos += 1; // skip '\'
-        if (self.pos >= self.pattern.len) return error.InvalidPattern;
-        const esc = self.pattern[self.pos];
-        self.pos += 1;
-
-        switch (esc) {
-            'd' => {
-                const idx = try self.addClass(CharClass.digits());
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            'D' => {
-                var cc = CharClass.digits();
-                cc.invert();
-                const idx = try self.addClass(cc);
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            'w' => {
-                const idx = try self.addClass(CharClass.word());
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            'W' => {
-                var cc = CharClass.word();
-                cc.invert();
-                const idx = try self.addClass(cc);
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            's' => {
-                const idx = try self.addClass(CharClass.space());
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            'S' => {
-                var cc = CharClass.space();
-                cc.invert();
-                const idx = try self.addClass(cc);
-                try self.emit(.{ .char_class = idx });
-                return true;
-            },
-            'b' => {
-                try self.emit(.{ .word_boundary = true });
-                return false;
-            },
-            'B' => {
-                try self.emit(.{ .word_boundary = false });
-                return false;
-            },
-            '1'...'9' => {
-                var num: usize = esc - '0';
-                while (self.pos < self.pattern.len) {
-                    const d = self.pattern[self.pos];
-                    if (d < '0' or d > '9') break;
-                    const next = num * 10 + (d - '0');
-                    if (next >= MAX_CAPTURES) break;
-                    num = next;
-                    self.pos += 1;
-                }
-                if (num == 0 or num >= MAX_CAPTURES) return error.InvalidPattern;
-                try self.emit(.{ .backref = @intCast(num) });
-                return true;
-            },
-            'u' => {
-                const cp = try self.decodeUnicodeCodepoint();
-                var ubuf: [4]u8 = undefined;
-                // Half of a surrogate pair matches nothing in a UTF-8 string.
-                const ulen = std.unicode.wtf8Encode(cp, &ubuf) catch return error.InvalidPattern;
-                for (ubuf[0..ulen]) |ub| {
-                    try self.emit(.{ .literal = ub });
-                }
-                return true;
-            },
-            else => {
-                const b = try self.decodeEscapeByte(esc);
-                try self.emit(.{ .literal = b });
-                return true;
-            },
-        }
-    }
-
-    fn decodeUnicodeCodepoint(self: *Compiler) CompileError!u21 {
-        if (self.flags.unicode and self.pos < self.pattern.len and self.pattern[self.pos] == '{') {
-            self.pos += 1;
-            var cp: u32 = 0;
-            var digits: usize = 0;
-            while (self.pos < self.pattern.len and self.pattern[self.pos] != '}') {
-                const hv = hexVal(self.pattern[self.pos]) orelse return error.InvalidPattern;
-                cp = (cp << 4) | hv;
-                if (cp > 0x10FFFF) return error.InvalidPattern;
-                self.pos += 1;
-                digits += 1;
-            }
-            if (digits == 0 or self.pos >= self.pattern.len or self.pattern[self.pos] != '}') {
-                return error.InvalidPattern;
-            }
-            self.pos += 1;
-            return @intCast(cp);
-        }
-        if (self.pos + 4 > self.pattern.len) return error.InvalidPattern;
-        var cp: u21 = 0;
-        for (0..4) |k| {
-            const hv = hexVal(self.pattern[self.pos + k]) orelse return error.InvalidPattern;
-            cp = (cp << 4) | hv;
-        }
-        self.pos += 4;
-        if (cp >> 10 == 0xD800 >> 10 and std.mem.startsWith(u8, self.pattern[self.pos..], "\\u")) {
-            const start = self.pos;
-            self.pos += 2;
-            const low = self.decodeUnicodeCodepoint() catch 0;
-            if (low >> 10 == 0xDC00 >> 10) return 0x10000 + ((cp & 0x3FF) << 10) + (low & 0x3FF);
-            self.pos = start;
-        }
-        return cp;
-    }
-
-    fn decodeEscapeByte(self: *Compiler, esc: u8) CompileError!u8 {
-        return switch (esc) {
-            'n' => '\n',
-            'r' => '\r',
-            't' => '\t',
-            'f' => 0x0c,
-            'v' => 0x0b,
-            '0' => 0,
-            'x' => blk: {
-                if (self.pos + 2 > self.pattern.len) return error.InvalidPattern;
-                const h1 = hexVal(self.pattern[self.pos]) orelse return error.InvalidPattern;
-                const h2 = hexVal(self.pattern[self.pos + 1]) orelse return error.InvalidPattern;
-                self.pos += 2;
-                break :blk (h1 << 4) | h2;
-            },
-            'u' => blk: {
-                if (self.pos + 4 > self.pattern.len) return error.InvalidPattern;
-                var cp: u16 = 0;
-                for (0..4) |k| {
-                    const hv = hexVal(self.pattern[self.pos + k]) orelse return error.InvalidPattern;
-                    cp = (cp << 4) | hv;
-                }
-                self.pos += 4;
-                if (cp > 0xFF) return error.UnsupportedPattern;
-                break :blk @intCast(cp);
-            },
-            else => esc,
-        };
-    }
-
-    const ClassItem = union(enum) {
-        single: u8,
-        shorthand: CharClass,
-    };
-
-    fn parseClassItem(self: *Compiler) CompileError!ClassItem {
-        if (self.pos >= self.pattern.len) return error.InvalidPattern;
-        const c = self.pattern[self.pos];
-        self.pos += 1;
-        if (c != '\\') return .{ .single = c };
-        if (self.pos >= self.pattern.len) return error.InvalidPattern;
-        const esc = self.pattern[self.pos];
-        self.pos += 1;
-        switch (esc) {
-            'd' => return .{ .shorthand = CharClass.digits() },
-            'D' => {
-                var cc = CharClass.digits();
-                cc.invert();
-                return .{ .shorthand = cc };
-            },
-            'w' => return .{ .shorthand = CharClass.word() },
-            'W' => {
-                var cc = CharClass.word();
-                cc.invert();
-                return .{ .shorthand = cc };
-            },
-            's' => return .{ .shorthand = CharClass.space() },
-            'S' => {
-                var cc = CharClass.space();
-                cc.invert();
-                return .{ .shorthand = cc };
-            },
-            'b' => return .{ .single = 0x08 },
-            else => return .{ .single = try self.decodeEscapeByte(esc) },
-        }
-    }
-
-    fn parseCharClass(self: *Compiler) CompileError!CharClass {
-        self.pos += 1; // skip '['
-        var cc: CharClass = .{};
-        var negated = false;
-        if (self.pos < self.pattern.len and self.pattern[self.pos] == '^') {
-            negated = true;
-            self.pos += 1;
-        }
-
-        var closed = false;
-        while (self.pos < self.pattern.len) {
-            if (self.pattern[self.pos] == ']') {
-                self.pos += 1;
-                closed = true;
-                break;
-            }
-            const first = try self.parseClassItem();
-            switch (first) {
-                .shorthand => |sc| cc.unionWith(sc),
-                .single => |lo| {
-                    if (self.pos + 1 < self.pattern.len and self.pattern[self.pos] == '-' and self.pattern[self.pos + 1] != ']') {
-                        self.pos += 1; // skip '-'
-                        const second = try self.parseClassItem();
-                        switch (second) {
-                            .single => |hi| {
-                                if (hi < lo) return error.InvalidPattern;
-                                var b: u16 = lo;
-                                while (b <= hi) : (b += 1) {
-                                    cc.setCaseAware(@intCast(b), self.flags.ignore_case);
-                                }
-                            },
-                            .shorthand => |sc| {
-                                cc.setCaseAware(lo, self.flags.ignore_case);
-                                cc.set('-');
-                                cc.unionWith(sc);
-                            },
-                        }
-                    } else {
-                        cc.setCaseAware(lo, self.flags.ignore_case);
-                    }
-                },
-            }
-        }
-        if (!closed) return error.InvalidPattern;
-        if (negated) cc.invert();
-        return cc;
+    /// How much there is of it, for its price.
+    pub fn size(self: *const Compiled) usize {
+        return self.ops.len + self.ranges.len + self.groups.len;
     }
 };
 
-pub fn compile(allocator: std.mem.Allocator, pattern: []const u8, flags_str: []const u8) CompileError!Compiled {
-    if (pattern.len > MAX_PATTERN_BYTES) return error.PatternTooLarge;
-    const flags = try Flags.parse(flags_str);
+const Task = union(enum) {
+    node: struct { node: u32, back: bool },
+    /// This alternative and those after it. `jumps` is a list, through the
+    /// targets, of the jumps to the end.
+    alternatives: struct { node: u32, back: bool, jumps: u32 },
+    next_alternative: struct { split: u32, node: u32, back: bool, jumps: u32 },
+    emit: Op,
+    /// Lead a jump or a split to what comes next.
+    patch: u32,
+    patch_all: u32,
+    end_loop: u32,
+};
 
-    var comp = Compiler{
-        .allocator = allocator,
-        .pattern = pattern,
+const Compiler = struct {
+    arena: Allocator,
+    pattern: syntax.Pattern,
+    ops: std.ArrayListUnmanaged(Op) = .empty,
+    runs: std.ArrayListUnmanaged(Run) = .empty,
+    loops: std.ArrayListUnmanaged(Loop) = .empty,
+    groups: std.ArrayListUnmanaged(u32) = .empty,
+    tasks: std.ArrayListUnmanaged(Task) = .empty,
+    register_count: u32,
+
+    fn here(self: *const Compiler) u32 {
+        return @intCast(self.ops.items.len);
+    }
+
+    fn emit(self: *Compiler, op: Op) Allocator.Error!void {
+        try self.ops.append(self.arena, op);
+    }
+
+    fn push(self: *Compiler, task: Task) Allocator.Error!void {
+        try self.tasks.append(self.arena, task);
+    }
+
+    fn newRegister(self: *Compiler) u32 {
+        self.register_count += 1;
+        return self.register_count - 1;
+    }
+
+    fn target(self: *Compiler, pc: u32) *u32 {
+        return switch (self.ops.items[pc]) {
+            .jump, .split, .split_lazy => |*to| to,
+            .look_not => |*look| &look.target,
+            else => unreachable,
+        };
+    }
+
+    fn run(self: *Compiler) Allocator.Error!void {
+        while (self.tasks.pop()) |task| switch (task) {
+            .node => |t| try self.compileNode(t.node, t.back),
+            .alternatives => |t| {
+                const next = self.pattern.nodes[t.node].next;
+                if (next == none) {
+                    try self.push(.{ .patch_all = t.jumps });
+                } else {
+                    try self.push(.{ .next_alternative = .{ .split = self.here(), .node = next, .back = t.back, .jumps = t.jumps } });
+                    try self.emit(.{ .split = none });
+                }
+                try self.pushTerms(t.node, t.back);
+            },
+            .next_alternative => |t| {
+                try self.push(.{ .alternatives = .{ .node = t.node, .back = t.back, .jumps = self.here() } });
+                try self.emit(.{ .jump = t.jumps });
+                self.target(t.split).* = self.here();
+            },
+            .emit => |op| try self.emit(op),
+            .patch => |pc| self.target(pc).* = self.here(),
+            .patch_all => |first| {
+                var pc = first;
+                while (pc != none) {
+                    const to = self.target(pc);
+                    pc = to.*;
+                    to.* = self.here();
+                }
+            },
+            .end_loop => |i| {
+                try self.emit(.{ .loop_next = i });
+                self.loops.items[i].exit = self.here();
+            },
+        };
+    }
+
+    /// Terms are matched from the last to the first when going back.
+    fn pushTerms(self: *Compiler, alternative: u32, back: bool) Allocator.Error!void {
+        const start = self.tasks.items.len;
+        var node = self.pattern.nodes[alternative].kind.alternative.first;
+        while (node != none) : (node = self.pattern.nodes[node].next) {
+            try self.push(.{ .node = .{ .node = node, .back = back } });
+        }
+        if (!back) std.mem.reverse(Task, self.tasks.items[start..]);
+    }
+
+    fn compileNode(self: *Compiler, node: u32, back: bool) Allocator.Error!void {
+        switch (self.pattern.nodes[node].kind) {
+            .atom => |atom| try self.emit(if (back) .{ .atom_back = atom } else .{ .atom = atom }),
+            .line_start => |x| try self.emit(.{ .line_start = .{ .multiline = x.multiline } }),
+            .line_end => |x| try self.emit(.{ .line_end = .{ .multiline = x.multiline } }),
+            .word_boundary => |x| try self.emit(.{ .word_boundary = .{ .negated = x.negated, .folded = x.folded } }),
+            .backref => |ref| {
+                const start: u32 = @intCast(self.groups.items.len);
+                try self.groups.append(self.arena, ref.group);
+                try self.emit(.{ .backref = .{ .start = start, .len = 1, .ignore_case = ref.ignore_case, .back = back } });
+            },
+            .named_backref => |ref| {
+                const name = self.pattern.names[ref.name];
+                try self.emit(.{ .backref = .{ .start = name.start, .len = name.len, .ignore_case = ref.ignore_case, .back = back } });
+            },
+            .group => |group| {
+                if (group.capture != 0) {
+                    const reg = 2 * group.capture;
+                    try self.emit(.{ .save = if (back) reg + 1 else reg });
+                    try self.push(.{ .emit = .{ .save = if (back) reg else reg + 1 } });
+                }
+                try self.push(.{ .alternatives = .{ .node = group.first, .back = back, .jumps = none } });
+            },
+            .look => |look| {
+                const reg = self.newRegister();
+                _ = self.newRegister();
+                if (look.negated) {
+                    try self.push(.{ .patch = self.here() });
+                    try self.push(.{ .emit = .{ .look_not_end = reg } });
+                    try self.emit(.{ .look_not = .{ .reg = reg, .target = none } });
+                } else {
+                    try self.push(.{ .emit = .{ .look_end = reg } });
+                    try self.emit(.{ .look = reg });
+                }
+                try self.push(.{ .alternatives = .{ .node = look.first, .back = look.behind, .jumps = none } });
+            },
+            .repeat => |repeat| try self.compileRepeat(repeat, back),
+            .alternative => unreachable,
+        }
+    }
+
+    fn compileRepeat(self: *Compiler, repeat: @FieldType(syntax.Kind, "repeat"), back: bool) Allocator.Error!void {
+        if (repeat.max == 0) return;
+        const term = self.pattern.nodes[repeat.term];
+        const body: Task = .{ .node = .{ .node = repeat.term, .back = back } };
+        if (term.kind == .atom) {
+            const i: u32 = @intCast(self.runs.items.len);
+            try self.runs.append(self.arena, .{ .atom = term.kind.atom, .min = repeat.min, .max = repeat.max, .lazy = repeat.lazy, .back = back });
+            return try self.emit(.{ .run = i });
+        }
+        if (repeat.max == 1 and !term.can_be_empty) {
+            if (repeat.min == 0) {
+                try self.push(.{ .patch = self.here() });
+                try self.emit(if (repeat.lazy) .{ .split_lazy = none } else .{ .split = none });
+            }
+            return try self.push(body);
+        }
+        const i: u32 = @intCast(self.loops.items.len);
+        const is_star = repeat.min == 0 and repeat.max == syntax.unlimited;
+        try self.loops.append(self.arena, .{
+            .min = repeat.min,
+            .max = repeat.max,
+            .lazy = repeat.lazy,
+            .counter = if (is_star) none else self.newRegister(),
+            .mark = if (term.can_be_empty) self.newRegister() else none,
+            .groups_from = repeat.groups_from,
+            .groups_to = repeat.groups_to,
+        });
+        if (!is_star) try self.emit(.{ .loop_init = i });
+        self.loops.items[i].head = self.here();
+        try self.emit(.{ .loop = i });
+        try self.emit(.{ .loop_body = i });
+        try self.push(.{ .end_loop = i });
+        try self.push(body);
+    }
+};
+
+/// Compile a pattern in WTF-8.
+pub fn compile(allocator: Allocator, pattern: []const u8, flags: []const u8) regexp.CompileError!Compiled {
+    return try compileWith(allocator, allocator, pattern, flags);
+}
+
+/// `compile` that takes only what stays from `allocator`.
+pub fn compileWith(allocator: Allocator, scratch: Allocator, text: []const u8, flags_text: []const u8) regexp.CompileError!Compiled {
+    if (text.len > regexp.MAX_PATTERN_BYTES) return error.PatternTooLarge;
+    const flags = try regexp.Flags.parse(flags_text);
+    var arena_state = std.heap.ArenaAllocator.init(scratch);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const pattern = try syntax.Parser.parse(arena, text, flags);
+    var self: Compiler = .{ .arena = arena, .pattern = pattern, .register_count = 2 * pattern.group_count };
+    try self.groups.appendSlice(arena, pattern.name_groups);
+    try self.push(.{ .emit = .match });
+    try self.push(.{ .node = .{ .node = pattern.root, .back = false } });
+    try self.run();
+
+    var name_text: std.ArrayListUnmanaged(u8) = .empty;
+    for (pattern.names) |name| try name_text.appendSlice(arena, name.text);
+
+    var result: Compiled = .{
         .flags = flags,
+        .capture_count = pattern.group_count,
+        .register_count = self.register_count,
     };
-    defer comp.deinit();
+    errdefer result.deinit(allocator);
+    result.ops = try allocator.dupe(Op, self.ops.items);
+    result.runs = try allocator.dupe(Run, self.runs.items);
+    result.loops = try allocator.dupe(Loop, self.loops.items);
+    result.classes = try allocator.dupe(sets.Class, pattern.classes);
+    result.ranges = try allocator.dupe(sets.Range, pattern.ranges);
+    result.groups = try allocator.dupe(u32, self.groups.items);
+    result.name_text = try allocator.dupe(u8, name_text.items);
+    const names = try allocator.dupe(syntax.Name, pattern.names);
+    var start: usize = 0;
+    for (names) |*name| {
+        name.text = result.name_text[start..][0..name.text.len];
+        start += name.text.len;
+    }
+    result.names = names;
+    result.first = firstCharacters(&result);
+    return result;
+}
 
-    try comp.emit(.{ .save_start = 0 });
-    try comp.parseAlternation();
-    if (comp.pos != pattern.len) return error.InvalidPattern;
-    try comp.emit(.{ .save_end = 0 });
-    try comp.emit(.match);
+/// Follow every way from the start to what reads the first character. Null
+/// when there are many ways, or one that reads none.
+fn firstCharacters(code: *const Compiled) ?reader.AsciiSet {
+    var result: reader.AsciiSet = .{};
+    var seen: [32]u32 = undefined;
+    var count: usize = 1;
+    seen[0] = 0;
+    var done: usize = 0;
+    while (done < count) : (done += 1) {
+        var ways: [2]u32 = .{ seen[done] + 1, none };
+        switch (code.ops[seen[done]]) {
+            .atom => |atom| {
+                addFirst(code, atom, &result);
+                continue;
+            },
+            .run => |i| {
+                addFirst(code, code.runs[i].atom, &result);
+                if (code.runs[i].min > 0) continue;
+            },
+            // What looks further does not take anything away here.
+            .line_start, .line_end, .word_boundary, .save, .loop_init, .loop_body => {},
+            .jump => |to| ways[0] = to,
+            .split, .split_lazy => |to| ways[1] = to,
+            .loop => |i| if (code.loops[i].min == 0 or code.loops[i].mark != none) {
+                ways[1] = code.loops[i].exit;
+            },
+            .loop_next => |i| ways[0] = code.loops[i].exit,
+            .look_not => |look| ways[0] = look.target,
+            .match, .atom_back, .backref, .look, .look_end, .look_not_end => return null,
+        }
+        for (ways) |way| {
+            if (way == none or std.mem.indexOfScalar(u32, seen[0..count], way) != null) continue;
+            if (count == seen.len) return null;
+            seen[count] = way;
+            count += 1;
+        }
+    }
+    return result;
+}
 
-    const owned_ops = try comp.ops.toOwnedSlice(allocator);
-    errdefer allocator.free(owned_ops);
-    const owned_classes = try comp.classes.toOwnedSlice(allocator);
+fn addFirst(code: *const Compiled, atom: Atom, result: *reader.AsciiSet) void {
+    for (0..0x80) |c| {
+        if (matches(code, atom, @intCast(c))) result.add(@intCast(c));
+    }
+}
 
-    return .{
-        .ops = owned_ops,
-        .classes = owned_classes,
-        .flags = flags,
-        .capture_count = comp.capture_count,
-        .guard_count = comp.guard_count,
+pub inline fn matches(code: *const Compiled, atom: Atom, c: u21) bool {
+    return switch (atom) {
+        .char => |wanted| c == wanted,
+        .folded_char => |wanted| c == wanted or casing.canonicalize(c, code.flags.unicode) == wanted,
+        .class => |i| code.classes[i].contains(code.ranges, c),
+        .folded_class => |i| code.classes[i].contains(code.ranges, casing.canonicalize(c, code.flags.unicode)),
+        .not_line_end => !sets.isLineEnd(c),
+        .any => true,
     };
 }

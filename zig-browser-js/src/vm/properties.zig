@@ -102,7 +102,7 @@ fn getText(self: *Vm, obj: Value, key: []const u8, receiver: Value) Error!Value 
             const p = try self.find(o, key) orelse return .undefined;
             return try readProp(self, p, receiver);
         },
-        .array, .string, .regexp => {
+        .array, .string => {
             if (try objects.ownProperty(self, obj, key)) |p| return try readProp(self, p, receiver);
         },
         .typed_array => |ta| if (try objects.elementKey(self, key)) |i| return try typed_arrays.get(self, ta, i),
@@ -230,18 +230,6 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
             }
             if (!arr.extensible or arr.sealed) {
                 if (arr.props == null or try self.findOwn(arr.props.?, key) == null) return false;
-            }
-        },
-        .regexp => |r| {
-            if (std.mem.eql(u8, key, "lastIndex")) {
-                if (val == .string) try self.chargeText(val.string.bytes.len);
-                const n = val.toNumber();
-                if (std.math.isNan(n) or n < 0) {
-                    r.last_index = 0;
-                } else {
-                    r.last_index = value.saturatingInt(usize, n);
-                }
-                return true;
             }
         },
         .url => |u| {

@@ -144,6 +144,47 @@ test "String.prototype match, replace, and split with RegExp" {
     try testing.expect(ok == .bool_val and ok.bool_val);
 }
 
+test "RegExp groups with names, indices and the sticky flag" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+
+    const ok = try eng.eval(
+        \\const date = /(?<y>\d+)-(?<m>\d+)(?<d>-\d+)?/;
+        \\const m = date.exec("on 2024-12");
+        \\const plain = /a(b)?/.exec("a");
+        \\const either = /(?<x>a)|(?<x>b)/.exec("b").groups;
+        \\const at = /b(?<c>c)(d)?/d.exec("abc").indices;
+        \\const y = /a/y;
+        \\const first = y.test("ab"), after = y.lastIndex, second = y.test("ab");
+        \\let seen;
+        \\"k=v".replace(/(?<key>\w)=/, (...args) => { seen = args[args.length - 1].key; return ""; });
+        \\
+        \\m.groups.y === "2024" && m.groups.m === "12" && "d" in m.groups && m.groups.d === undefined &&
+        \\Object.keys(m.groups).join() === "y,m,d" && Object.getPrototypeOf(m.groups) === null &&
+        \\Object.keys(m).join() === "0,1,2,3,index,input,groups" &&
+        \\"groups" in plain && plain.groups === undefined && plain.indices === undefined &&
+        \\Object.keys(either).join() === "x" && either.x === "b" &&
+        \\at[0].join() === "1,3" && at[1].join() === "2,3" && at[2] === undefined && at.groups.c === at[1] &&
+        \\first && after === 1 && !second && y.lastIndex === 0 &&
+        \\y.sticky && y.flags === "y" && new RegExp("a", "yusmigd").flags === "dgimsuy" && /a/d.hasIndices &&
+        \\"2024-12".replace(date, "$<m>/$<y>$<d>$<none>") === "12/2024" &&
+        \\"ab".replace(/a/, "$<x>") === "$<x>b" &&
+        \\seen === "k"
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+test "a pattern that needs properties of characters throws when it is reached" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+    const ok = try eng.eval(
+        \\let thrown = 0;
+        \\try { /\p{L}/u; } catch (e) { if (e instanceof SyntaxError) thrown++; }
+        \\thrown === 1 && /\p{2}/.test("pp")
+    );
+    try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
 test "RegExp invalid syntax and adversarial step budget enforcement" {
     // Invalid syntax and flags throw SyntaxError in JS.
     {
@@ -159,7 +200,8 @@ test "RegExp invalid syntax and adversarial step budget enforcement" {
             \\catchesSyntax(() => new RegExp("a{5,2}")) &&
             \\catchesSyntax(() => new RegExp("abc", "z")) &&
             \\catchesSyntax(() => new RegExp("abc", "gg")) &&
-            \\catchesSyntax(() => new RegExp("a{100000}"))
+            \\catchesSyntax(() => new RegExp("(?<a>.)(?<a>.)")) &&
+            \\!new RegExp("a{100000}").test("aaa")
         );
         try testing.expect(ok == .bool_val and ok.bool_val);
     }

@@ -108,7 +108,7 @@ pub fn testRegExpInvalidSyntaxErrors(allocator: std.mem.Allocator) !void {
         \\throwsSyntax(() => new RegExp("(abc")) &&
         \\throwsSyntax(() => new RegExp("*bad")) &&
         \\throwsSyntax(() => new RegExp("a{5,2}")) &&
-        \\throwsSyntax(() => new RegExp("a{100000}")) &&
+        \\throwsSyntax(() => new RegExp("a{2}{3}")) &&
         \\throwsSyntax(() => new RegExp("abc", "z")) &&
         \\throwsSyntax(() => new RegExp("abc", "gg"))
     );

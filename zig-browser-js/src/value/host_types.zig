@@ -6,10 +6,11 @@ const url = @import("../url.zig");
 const JsObject = object_mod.JsObject;
 
 pub const JsRegExp = struct {
+    /// The pattern, escaped where the property `source` is.
     source: []const u8,
     flags_str: []const u8,
     compiled: regexp.Compiled,
-    last_index: usize = 0,
+    /// Always there; its first property is `lastIndex`.
     props: ?*JsObject = null,
 };
 

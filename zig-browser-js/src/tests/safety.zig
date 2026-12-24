@@ -466,9 +466,9 @@ test "a search that starts past the end takes no steps" {
     var compiled = try regexp.compile(gpa, "a", "");
     defer compiled.deinit(gpa);
     var steps: usize = 0;
-    try std.testing.expect(try regexp.execCounted(gpa, &compiled, "bbba", 0, .{}, &steps) != null);
+    (try regexp.execCounted(gpa, &compiled, .{ .ascii = "bbba" }, 0, false, .{}, &steps)).?.deinit(gpa);
     try std.testing.expect(steps > 0);
-    try std.testing.expect(try regexp.execCounted(gpa, &compiled, "bbba", 5, .{}, &steps) == null);
+    try std.testing.expect(try regexp.execCounted(gpa, &compiled, .{ .ascii = "bbba" }, 5, false, .{}, &steps) == null);
     try std.testing.expectEqual(0, steps);
 }
 

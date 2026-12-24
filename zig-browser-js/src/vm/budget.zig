@@ -1,6 +1,7 @@
 const std = @import("std");
 const bigint = @import("../bigint.zig");
 const convert = @import("convert.zig");
+const objects = @import("objects.zig");
 const regexp = @import("../regexp.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -156,22 +157,26 @@ pub fn newRegExp(self: *Vm, pattern: []const u8, flags: []const u8) Error!*value
         error.HeapLimitExceeded => return error.HeapLimitExceeded,
         error.StringLimitExceeded => return error.StringLimitExceeded,
         else => {
-            if (err == error.PatternTooComplex) try self.chargeElements(regexp.MAX_OPCODES);
+            if (err == error.PatternTooComplex) try self.chargeElements(regexp.MAX_RANGES);
             return self.throwJsError("SyntaxError", "Invalid regular expression");
         },
     };
-    try self.chargeElements(re.compiled.ops.len);
+    try self.chargeElements(re.compiled.size());
+    // Being the first property of its own, and there forever, it is always at the start.
+    const props = (try objects.ensureProps(self, .{ .regexp = re })).?;
+    try props.append(self.heap.alloc(), .{ .key = "lastIndex", .val = .{ .number = 0 }, .enumerable = false, .configurable = false });
     return re;
 }
 
-/// `regexp.exec`, charged for the steps it takes.
-pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: []const u8, from: usize) Error!?regexp.Match {
+/// The first match from `from` on, or only one that starts there, charged for the
+/// steps it takes. The caller frees it with `vm.backing`.
+pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
     var steps: usize = 0;
-    var start = from;
-    // A match begins at a character.
-    while (start < input.len and input[start] & 0xC0 == 0x80) start += 1;
-    const match = regexp.execCounted(self.backing, &re.compiled, input, start, self.limits.regexp, &steps);
-    try self.chargeElements(steps);
+    const match = regexp.execCounted(self.backing, &re.compiled, input, from, only_here, self.limits.regexp, &steps);
+    self.chargeElements(steps) catch |err| {
+        if (match catch null) |found| found.deinit(self.backing);
+        return err;
+    };
     return try match;
 }
 
