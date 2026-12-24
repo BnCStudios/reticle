@@ -165,6 +165,7 @@ fn resolveBackgroundAxisLength(
         .auto => null,
         .px => |p| if (std.math.isFinite(p) and p >= 0.0) p else 0.0,
         .pct => |pc| if (std.math.isFinite(pc) and pc >= 0.0) avail * (pc * 0.01) else 0.0,
+        .calc => |c| @max(0, c.eval(c, avail) orelse 0),
         .min_content, .max_content => intrinsic,
         .fit_content => |limit| blk: {
             const eff_avail = if (std.math.isFinite(limit) and limit > 0.0)

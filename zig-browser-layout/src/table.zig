@@ -6,6 +6,8 @@ const text_measure = @import("text_measure.zig");
 const table_rows = @import("table_rows.zig");
 const table_columns = @import("table_columns.zig");
 const sizing = @import("sizing.zig");
+const edges = @import("edges.zig");
+const style = @import("style.zig");
 
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
@@ -20,7 +22,9 @@ const collectRowCells = table_rows.collectRowCells;
 const PlacedCell = table_columns.PlacedCell;
 const ActiveSpan = table_columns.ActiveSpan;
 const computeFixedColumnWidths = table_columns.computeFixedColumnWidths;
-const computeAutoColumnWidths = table_columns.computeAutoColumnWidths;
+
+/// The content box of a table.
+pub const Size = struct { w: f32, h: f32 };
 
 /// Full CSS table layout supporting `table_header_group`, `table_row_group`,
 /// `table_footer_group`, `table_row`, `table_cell`, and `table_caption` (`top`/`bottom`),
@@ -32,15 +36,16 @@ pub fn layoutTable(
     table_id: NodeId,
     content_x: f32,
     content_y: f32,
-    content_w: f32,
+    available_w: f32,
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
-) LayoutError!f32 {
+) LayoutError!Size {
     if (depth > box.max_depth) return error.MaxDepthExceeded;
     if (table_id >= tree.nodes.items.len) return error.InvalidNode;
 
     const ts = tree.nodes.items[table_id].style;
+    var content_w = available_w;
 
     var top_captions: std.ArrayList(NodeId) = .empty;
     defer top_captions.deinit(tree.allocator);
@@ -70,6 +75,11 @@ pub fn layoutTable(
 
         if (cs.display == .none) {
             tree.syncBoxes(cid, .{ .x = content_x, .y = content_y, .w = 0, .h = 0 });
+            continue;
+        }
+
+        if (cs.position == .absolute or cs.position == .fixed) {
+            tree.setStaticPosition(cid, content_x, content_y);
             continue;
         }
 
@@ -153,14 +163,7 @@ pub fn layoutTable(
     rows.appendSliceAssumeCapacity(body_rows.items);
     rows.appendSliceAssumeCapacity(footer_rows.items);
 
-    // 3. Layout top captions.
-    var cursor_y: f32 = 0;
-    for (top_captions.items) |cap_id| {
-        try flow.layoutNode(tree, cap_id, content_x, content_y + cursor_y, content_w, containing_h, measurer, depth + 1);
-        cursor_y += tree.nodes.items[cap_id].geom.margin.h;
-    }
-
-    // 4. Place cells into grid with colspan/rowspan (clamped to row-group boundary).
+    // 3. Place cells into grid with colspan/rowspan (clamped to row-group boundary).
     var placed: std.ArrayList(PlacedCell) = .empty;
     defer placed.deinit(tree.allocator);
     var active_spans: std.ArrayList(ActiveSpan) = .empty;
@@ -222,40 +225,58 @@ pub fn layoutTable(
         }
     }
 
-    if (num_cols > 0 and rows.items.len > 0) {
-        // 5. Compute border-spacing vs border-collapse.
-        var h_space: f32 = 0;
-        var v_space: f32 = 0;
-        var outer_h_space: f32 = 0;
-        var outer_v_space: f32 = 0;
-        if (ts.border_collapse == .separate) {
-            const bsx = sizing.sanitizeNonNeg(ts.border_spacing_x);
-            const bsy = sizing.sanitizeNonNeg(ts.border_spacing_y);
-            if (bsx > 0 or bsy > 0) {
-                h_space = bsx;
-                v_space = bsy;
-                outer_h_space = bsx;
-                outer_v_space = bsy;
-            } else {
-                // Backward-compatible fallback to inner-only column_gap / row_gap.
-                h_space = sizing.sanitizeNonNeg(ts.column_gap);
-                v_space = sizing.sanitizeNonNeg(ts.row_gap);
-            }
-        }
+    for (placed.items) |cell| edges.resolveEdges(tree, cell.node_id, content_w);
 
-        const total_h_space = outer_h_space * 2.0 + (if (num_cols > 1) h_space * @as(f32, @floatFromInt(num_cols - 1)) else 0.0);
-        const avail_cols_w = @max(0.0, content_w - total_h_space);
-
-        const col_widths = try tree.allocator.alloc(f32, num_cols);
-        defer tree.allocator.free(col_widths);
-        @memset(col_widths, 0);
-
-        if (ts.table_layout == .fixed) {
-            computeFixedColumnWidths(tree, placed.items, num_cols, avail_cols_w, h_space, col_widths);
+    // 4. Compute border-spacing vs border-collapse.
+    var h_space: f32 = 0;
+    var v_space: f32 = 0;
+    var outer_h_space: f32 = 0;
+    var outer_v_space: f32 = 0;
+    if (ts.border_collapse == .separate) {
+        const bsx = sizing.sanitizeNonNeg(ts.border_spacing_x);
+        const bsy = sizing.sanitizeNonNeg(ts.border_spacing_y);
+        if (bsx > 0 or bsy > 0) {
+            h_space = bsx;
+            v_space = bsy;
+            outer_h_space = bsx;
+            outer_v_space = bsy;
         } else {
-            try computeAutoColumnWidths(tree, placed.items, num_cols, avail_cols_w, h_space, measurer, depth + 1, col_widths);
+            // Backward-compatible fallback to inner-only column_gap / row_gap.
+            h_space = sizing.sanitizeNonNeg(ts.column_gap);
+            v_space = sizing.sanitizeNonNeg(ts.row_gap);
         }
+    }
 
+    const has_grid = num_cols > 0 and rows.items.len > 0;
+    const total_h_space = if (has_grid) outer_h_space * 2.0 + h_space * @as(f32, @floatFromInt(num_cols - 1)) else 0;
+    const col_widths = try tree.allocator.alloc(f32, num_cols);
+    defer tree.allocator.free(col_widths);
+    @memset(col_widths, 0);
+
+    // 5. Size the columns. An `auto` table is as wide as they are, up to the space there is.
+    if (ts.table_layout == .fixed and ts.width != .auto) {
+        computeFixedColumnWidths(tree, placed.items, num_cols, @max(0.0, content_w - total_h_space), h_space, col_widths);
+    } else {
+        var columns = try table_columns.AutoColumns.init(tree, placed.items, num_cols, @max(0.0, content_w - total_h_space), h_space, measurer, depth + 1);
+        defer columns.deinit(tree.allocator);
+        if (ts.width == .auto) {
+            const extra = ts.padding.horiz() + ts.border.horiz();
+            const max_w = @min(columns.max_sum + total_h_space, content_w);
+            content_w = sizing.clampAxis(max_w, ts.min_width, ts.max_width, available_w, ts.box_sizing, extra);
+        }
+        content_w = @max(content_w, columns.min_sum + total_h_space);
+        columns.distribute(@max(0.0, content_w - total_h_space), col_widths);
+    }
+
+    // 6. Layout top captions.
+    var cursor_y: f32 = 0;
+    for (top_captions.items) |cap_id| {
+        edges.resolveEdges(tree, cap_id, content_w);
+        try flow.layoutNode(tree, cap_id, content_x, content_y + cursor_y, content_w, containing_h, measurer, depth + 1);
+        cursor_y += tree.nodes.items[cap_id].geom.margin.h;
+    }
+
+    if (has_grid) {
         const col_xs = try tree.allocator.alloc(f32, num_cols);
         defer tree.allocator.free(col_xs);
         var cx_acc = content_x + outer_h_space;
@@ -267,7 +288,7 @@ pub fn layoutTable(
         const grid_start_y = cursor_y;
         const first_row_y = content_y + grid_start_y + outer_v_space;
 
-        // 6. Layout each cell at its resolved spanned width to measure natural height.
+        // 7. Layout each cell at its resolved spanned width to measure natural height.
         for (placed.items) |*cell| {
             var span_w: f32 = 0;
             for (cell.col..cell.col + cell.col_span) |c| {
@@ -277,7 +298,7 @@ pub fn layoutTable(
                 span_w += h_space * @as(f32, @floatFromInt(cell.col_span - 1));
             }
             const cell_x = col_xs[cell.col];
-            try flow.layoutNode(tree, cell.node_id, cell_x, first_row_y, span_w, containing_h, measurer, depth + 1);
+            try flow.layoutNode(tree, cell.node_id, cell_x, first_row_y, span_w, style.indefinite, measurer, depth + 1);
             const cs = tree.nodes.items[cell.node_id].style;
             const inner_cw = @max(0.0, span_w - cs.padding.horiz() - cs.border.horiz());
             const cc = tree.nodes.items[cell.node_id].geom.content;
@@ -297,7 +318,7 @@ pub fn layoutTable(
             cell.natural_border_h = tree.nodes.items[cell.node_id].geom.border.h;
         }
 
-        // 7. Compute row heights (single-row cells first, then rowspan deficit distribution).
+        // 8. Compute row heights (single-row cells first, then rowspan deficit distribution).
         const row_heights = try tree.allocator.alloc(f32, rows.items.len);
         defer tree.allocator.free(row_heights);
         @memset(row_heights, 0);
@@ -348,7 +369,7 @@ pub fn layoutTable(
             if (r + 1 < rows.items.len) ry_acc += v_space;
         }
 
-        // 8. Position cells vertically, stretch to spanned row height, and apply vertical-align.
+        // 9. Position cells vertically, stretch to spanned row height, and apply vertical-align.
         for (placed.items) |cell| {
             var target_h: f32 = 0;
             for (cell.row..cell.row + cell.row_span) |r| {
@@ -389,7 +410,7 @@ pub fn layoutTable(
             }
         }
 
-        // 9. Sync row and row-group bounding boxes.
+        // 10. Sync row and row-group bounding boxes.
         const inner_table_w = @max(0.0, content_w - outer_h_space * 2.0);
         for (rows.items, 0..) |row, r| {
             if (row.node_id != box.invalid_node) {
@@ -437,11 +458,12 @@ pub fn layoutTable(
         cursor_y = (ry_acc - content_y) + outer_v_space;
     }
 
-    // 10. Layout bottom captions.
+    // 11. Layout bottom captions.
     for (bottom_captions.items) |cap_id| {
+        edges.resolveEdges(tree, cap_id, content_w);
         try flow.layoutNode(tree, cap_id, content_x, content_y + cursor_y, content_w, containing_h, measurer, depth + 1);
         cursor_y += tree.nodes.items[cap_id].geom.margin.h;
     }
 
-    return @max(0.0, cursor_y);
+    return .{ .w = content_w, .h = @max(0.0, cursor_y) };
 }

@@ -97,9 +97,9 @@ test "exact inverse-matrix hit-testing across translate, rotate, scale, nested t
     var page = try render.buildPage(allocator, html, .{ .viewport_width = 240, .viewport_height = 200 });
     defer page.deinit();
 
-    // Translated button: original (15,15) misses btn-tr (hits body); translated (60,20) hits btn-tr with exact local coords (10,10).
+    // Translated button: original (15,15) misses btn-tr (hits html, as the body has no height); translated (60,20) hits btn-tr with exact local coords (10,10).
     const h_orig = render.hitTestPage(&page, 15.0, 15.0) orelse return error.TestUnexpectedResult;
-    try std.testing.expectEqualStrings("body", h_orig.tag);
+    try std.testing.expectEqualStrings("html", h_orig.tag);
 
     const h_tr = render.hitTestPage(&page, 60.0, 20.0) orelse return error.TestUnexpectedResult;
     try std.testing.expectEqualStrings("btn-tr", h_tr.id.?);
@@ -121,9 +121,9 @@ test "exact inverse-matrix hit-testing across translate, rotate, scale, nested t
     try std.testing.expectEqualStrings("https://example.test/nested", h_nested_in.href.?);
     // Clipped outside outer at (125, 140) must NOT hit inner.
     const h_nested_out = render.hitTestPage(&page, 125.0, 140.0) orelse return error.TestUnexpectedResult;
-    try std.testing.expectEqualStrings("body", h_nested_out.tag);
+    try std.testing.expectEqualStrings("html", h_nested_out.tag);
 
     // Singular scale(0) must never be hit.
     const h_sing = render.hitTestPage(&page, 175.0, 95.0) orelse return error.TestUnexpectedResult;
-    try std.testing.expectEqualStrings("body", h_sing.tag);
+    try std.testing.expectEqualStrings("html", h_sing.tag);
 }

@@ -7,6 +7,7 @@ const sizing = @import("sizing.zig");
 const grid_template = @import("grid_template.zig");
 const style = @import("style.zig");
 const grid_placement = @import("grid_placement.zig");
+const edges = @import("edges.zig");
 const intrinsic_width = @import("intrinsic_width.zig");
 const grid_tracks = @import("grid_tracks.zig");
 const scroll_extents = @import("scroll_extents.zig");
@@ -18,9 +19,6 @@ const LayoutError = box.LayoutError;
 const ExpandedTrackList = grid_template.ExpandedTrackList;
 const expandTrackTemplate = grid_template.expandTrackTemplate;
 const TrackSize = style.TrackSize;
-const ensureGridRows = grid_placement.ensureGridRows;
-const isFree = grid_placement.isFree;
-const markOccupied = grid_placement.markOccupied;
 const resolveColumnTracks = grid_tracks.resolveColumnTracks;
 const rowTrackDef = grid_tracks.rowTrackDef;
 const spanExtent = grid_tracks.spanExtent;
@@ -54,8 +52,7 @@ pub fn layoutGrid(
 ) LayoutError!f32 {
     if (depth > box.max_depth) return error.MaxDepthExceeded;
     const gs = tree.nodes.items[container_id].style;
-    const col_gap = sizing.sanitizeNonNeg(gs.column_gap);
-    const row_gap = sizing.sanitizeNonNeg(gs.row_gap);
+    const col_gap = gs.usedColumnGap(content_w);
 
     var expanded_cols: ExpandedTrackList = .{ .tracks = &.{} };
     defer expanded_cols.deinit(tree.allocator);
@@ -68,6 +65,7 @@ pub fn layoutGrid(
         expanded_cols.tracks;
 
     const spec_h = sizing.contentSizeFromSpecified(gs, null, gs.height.resolve(containing_h)).h;
+    const row_gap = gs.usedRowGap(spec_h orelse style.indefinite);
     var expanded_rows: ExpandedTrackList = .{ .tracks = &.{} };
     defer expanded_rows.deinit(tree.allocator);
     if (gs.grid_template_rows.len == 0 and gs.grid_template_rows_spec.len > 0) {
@@ -78,157 +76,50 @@ pub fn layoutGrid(
     else
         expanded_rows.tracks;
 
-    var col_count: usize = if (col_defs.len > 0) col_defs.len else 1;
-    if (col_count > box.max_grid_tracks) return error.TooManyTracks;
-
-    const child_count = tree.nodes.items[container_id].children.items.len;
-    if (child_count == 0) return 0;
-
-    // Collect in-flow items and compute required column count from explicit placements.
+    // Collect in-flow items.
     var active: std.ArrayList(NodeId) = .empty;
     defer active.deinit(tree.allocator);
-    for (0..child_count) |ci| {
+    for (0..tree.nodes.items[container_id].children.items.len) |ci| {
         const cid = tree.nodes.items[container_id].children.items[ci];
         const s = tree.nodes.items[cid].style;
-        if (s.display == .none) {
+        if (s.position == .absolute or s.position == .fixed) {
+            tree.setStaticPosition(cid, content_x, content_y);
+        } else if (s.display == .none) {
             tree.syncBoxes(cid, .{ .x = content_x, .y = content_y, .w = 0, .h = 0 });
-            continue;
-        }
-        if (s.position == .absolute or s.position == .fixed) continue;
-        try active.append(tree.allocator, cid);
-        const c_span: usize = @max(1, s.grid_column_span);
-        if (s.grid_column_start > 0) {
-            const c_end = @as(usize, s.grid_column_start - 1) + c_span;
-            if (c_end > col_count) col_count = c_end;
-        } else if (c_span > col_count) {
-            col_count = c_span;
+        } else {
+            try active.append(tree.allocator, cid);
         }
     }
 
-    if (col_count > box.max_grid_tracks) return error.TooManyTracks;
-    if (active.items.len == 0) return 0;
+    if (active.items.len == 0 and col_defs.len == 0 and row_defs.len == 0) return 0;
 
-    // Track occupancy grid (row-major).
-    var row_count: usize = @max(1, row_defs.len);
-    var occupied: std.ArrayList(bool) = .empty;
-    defer occupied.deinit(tree.allocator);
-    try ensureGridRows(tree.allocator, &occupied, col_count, row_count);
+    var placement: grid_placement.Placement = try .init(tree.allocator, @max(1, col_defs.len), @max(1, row_defs.len));
+    defer placement.deinit(tree.allocator);
+    const areas = try tree.allocator.alloc(grid_placement.Request, active.items.len);
+    defer tree.allocator.free(areas);
+    for (areas, active.items) |*area, cid| {
+        const s = tree.nodes.items[cid].style;
+        area.* = .{
+            .col = grid_placement.resolveLines(s.grid_column_start, s.grid_column_end, s.grid_column_span, col_defs.len),
+            .row = grid_placement.resolveLines(s.grid_row_start, s.grid_row_end, s.grid_row_span, row_defs.len),
+        };
+    }
+    const cells = try tree.allocator.alloc(grid_placement.Cell, active.items.len);
+    defer tree.allocator.free(cells);
+    try placement.place(tree.allocator, areas, cells);
+    const col_count = placement.cols;
+    const row_count = placement.rows;
 
     var placed: std.ArrayList(PlacedItem) = .empty;
     defer placed.deinit(tree.allocator);
-
-    // 1. Place explicitly positioned items first.
-    for (active.items) |cid| {
-        const s = tree.nodes.items[cid].style;
-        if (s.grid_column_start == 0 and s.grid_row_start == 0) continue;
-
-        const c_span: usize = @max(1, s.grid_column_span);
-        const r_span: usize = @max(1, s.grid_row_span);
-        var col: usize = if (s.grid_column_start > 0) s.grid_column_start - 1 else 0;
-        var row: usize = if (s.grid_row_start > 0) s.grid_row_start - 1 else 0;
-
-        if (s.grid_row_start == 0) {
-            const clamped_c_span = @min(c_span, col_count);
-            while (true) {
-                const need_rows = row + r_span;
-                if (need_rows > row_count) {
-                    if (need_rows * col_count > box.max_grid_cells) return error.TooManyCells;
-                    row_count = need_rows;
-                    try ensureGridRows(tree.allocator, &occupied, col_count, row_count);
-                }
-                if (isFree(occupied.items, col_count, row, col, r_span, clamped_c_span)) break;
-                row += 1;
-            }
-            markOccupied(occupied.items, col_count, row, col, r_span, clamped_c_span);
-            try placed.append(tree.allocator, .{
-                .id = cid,
-                .col = col,
-                .col_span = clamped_c_span,
-                .row = row,
-                .row_span = r_span,
-            });
-        } else if (s.grid_column_start == 0) {
-            const need_rows = row + r_span;
-            if (need_rows > row_count) {
-                if (need_rows * col_count > box.max_grid_cells) return error.TooManyCells;
-                row_count = need_rows;
-                try ensureGridRows(tree.allocator, &occupied, col_count, row_count);
-            }
-            while (true) {
-                if (col + c_span > col_count) {
-                    const new_cols = col + c_span;
-                    if (new_cols > box.max_grid_tracks) return error.TooManyTracks;
-                    if (row_count * new_cols > box.max_grid_cells) return error.TooManyCells;
-                    try expandGridCols(tree.allocator, &occupied, col_count, new_cols, row_count);
-                    col_count = new_cols;
-                }
-                if (isFree(occupied.items, col_count, row, col, r_span, c_span)) break;
-                col += 1;
-            }
-            markOccupied(occupied.items, col_count, row, col, r_span, c_span);
-            try placed.append(tree.allocator, .{
-                .id = cid,
-                .col = col,
-                .col_span = c_span,
-                .row = row,
-                .row_span = r_span,
-            });
-        } else {
-            const clamped_c_span = @min(c_span, col_count);
-            const need_rows = row + r_span;
-            if (need_rows > row_count) {
-                if (need_rows * col_count > box.max_grid_cells) return error.TooManyCells;
-                row_count = need_rows;
-                try ensureGridRows(tree.allocator, &occupied, col_count, row_count);
-            }
-            markOccupied(occupied.items, col_count, row, col, r_span, clamped_c_span);
-            try placed.append(tree.allocator, .{
-                .id = cid,
-                .col = col,
-                .col_span = clamped_c_span,
-                .row = row,
-                .row_span = r_span,
-            });
-        }
-    }
-
-    // 2. Auto-place remaining items in row-major order.
-    var cursor_row: usize = 0;
-    var cursor_col: usize = 0;
-    for (active.items) |cid| {
-        const s = tree.nodes.items[cid].style;
-        if (s.grid_column_start != 0 or s.grid_row_start != 0) continue;
-
-        const c_span: usize = @min(@max(1, s.grid_column_span), col_count);
-        const r_span: usize = @max(1, s.grid_row_span);
-
-        var placed_ok = false;
-        while (!placed_ok) {
-            if (cursor_col + c_span > col_count) {
-                cursor_col = 0;
-                cursor_row += 1;
-            }
-            const need_rows = cursor_row + r_span;
-            if (need_rows > row_count) {
-                if (need_rows * col_count > box.max_grid_cells) return error.TooManyCells;
-                row_count = need_rows;
-                try ensureGridRows(tree.allocator, &occupied, col_count, row_count);
-            }
-            if (isFree(occupied.items, col_count, cursor_row, cursor_col, r_span, c_span)) {
-                markOccupied(occupied.items, col_count, cursor_row, cursor_col, r_span, c_span);
-                try placed.append(tree.allocator, .{
-                    .id = cid,
-                    .col = cursor_col,
-                    .col_span = c_span,
-                    .row = cursor_row,
-                    .row_span = r_span,
-                });
-                cursor_col += c_span;
-                placed_ok = true;
-            } else {
-                cursor_col += 1;
-            }
-        }
+    for (active.items, cells) |cid, cell| {
+        try placed.append(tree.allocator, .{
+            .id = cid,
+            .col = cell.col,
+            .col_span = cell.col_span,
+            .row = cell.row,
+            .row_span = cell.row_span,
+        });
     }
 
     // Compute per-column intrinsic contributions and track occupancy (for `auto-fit` collapse).
@@ -273,6 +164,10 @@ pub fn layoutGrid(
         col_widths[0..col_count],
         col_collapsed[0..col_count],
     );
+
+    for (placed.items) |it| {
+        edges.resolveEdges(tree, it.id, spanExtent(col_widths[0..col_count], col_collapsed[0..col_count], it.col, it.col_span, col_gap));
+    }
 
     // Precompute column X offsets (skipping gaps after collapsed auto-fit tracks).
     var col_x: [box.max_grid_tracks]f32 = @splat(0);
@@ -326,9 +221,16 @@ pub fn layoutGrid(
             break :blk @min(cell_w, stf + extra_h);
         } else cell_w;
 
+        // A row whose size does not depend on its items makes the height of a stretched item definite.
+        const fixed_rows = for (it.row..it.row + it.row_span) |r| {
+            if (rowTrackAcceptsContent(rowTrackDef(row_defs, r), avail_row_h)) break false;
+        } else true;
+        const stretches = s.height == .auto and s.effectiveAspectRatio() == null and s.effectiveAlign(gs.align_items) == .stretch;
+        if (fixed_rows and stretches) tree.nodes.items[it.id].definite_height = stretchedContentHeight(s, cell_avail_h);
+
         it.saved_scroll_x = tree.nodes.items[it.id].scroll_x;
         it.saved_scroll_y = tree.nodes.items[it.id].scroll_y;
-        const measure_h: f32 = if (s.height == .pct) 0.0 else cell_avail_h;
+        const measure_h: f32 = if (fixed_rows) cell_avail_h else style.indefinite;
         try flow.layoutNode(tree, it.id, content_x, content_y, layout_w, measure_h, measurer, depth);
 
         const cg = tree.nodes.items[it.id].geom;
@@ -446,10 +348,11 @@ pub fn layoutGrid(
                     }
                 }
                 if (!froze_any) {
+                    var carry: f32 = 0;
                     for (0..row_count) |r| {
                         const f = rowTrackFlexFactor(rowTrackDef(row_defs, r));
                         if (f > 0 and !frozen_fr[r]) {
-                            row_heights[r] = f * fr_unit;
+                            row_heights[r] = grid_tracks.snapShare(f * fr_unit, &carry);
                         }
                     }
                     break;
@@ -488,8 +391,13 @@ pub fn layoutGrid(
         const j_mode = s.effectiveJustify(gs.justify_items);
         const a_mode = s.effectiveAlign(gs.align_items);
 
-        const needs_pct_relayout = (s.height == .pct) or (s.min_height == .pct) or (s.max_height == .pct);
-        if (needs_pct_relayout) {
+        var needs_relayout = s.height.isRelative() or s.min_height.isRelative() or s.max_height.isRelative();
+        if (a_mode == .stretch and s.height == .auto and tree.relayouts_left > 0 and tree.hasRelativeHeightChild(it.id)) {
+            tree.relayouts_left -= 1;
+            tree.nodes.items[it.id].definite_height = stretchedContentHeight(s, cell_h);
+            needs_relayout = true;
+        }
+        if (needs_relayout) {
             const layout_w: f32 = if (j_mode != .stretch and s.width == .auto) blk: {
                 const iw = intrinsic_width.measureNodeIntrinsicWidths(tree, it.id, measurer, depth);
                 const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
@@ -580,6 +488,8 @@ pub fn layoutGrid(
         }
     }
 
+    try tree.setUsedTracks(container_id, col_widths[0..col_count], row_heights);
+
     var total_h: f32 = 0;
     for (row_heights, 0..) |rh, r| {
         if (r > 0) total_h += row_gap;
@@ -588,24 +498,7 @@ pub fn layoutGrid(
     return total_h;
 }
 
-fn expandGridCols(
-    allocator: std.mem.Allocator,
-    occupied: *std.ArrayList(bool),
-    old_cols: usize,
-    new_cols: usize,
-    rows: usize,
-) LayoutError!void {
-    if (new_cols <= old_cols) return;
-    if (rows * new_cols > box.max_grid_cells) return error.TooManyCells;
-    var next: std.ArrayList(bool) = .empty;
-    errdefer next.deinit(allocator);
-    try next.resize(allocator, rows * new_cols);
-    @memset(next.items, false);
-    for (0..rows) |r| {
-        for (0..old_cols) |c| {
-            next.items[r * new_cols + c] = occupied.items[r * old_cols + c];
-        }
-    }
-    occupied.deinit(allocator);
-    occupied.* = next;
+fn stretchedContentHeight(s: style.LayoutStyle, cell_h: f32) f32 {
+    const extra = s.padding.vert() + s.border.vert();
+    return sizing.clampAxis(cell_h - s.margin.vert() - extra, s.min_height, s.max_height, cell_h, s.box_sizing, extra);
 }

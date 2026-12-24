@@ -213,7 +213,7 @@ test "CSS @container, @scope donut, Color 4, light-dark(), getComputedStyle, mat
     try std.testing.expectEqualStrings("wide:rgb(0, 170, 0)", ring.get(0).?.message);
     try std.testing.expectEqualStrings("narrow:rgb(17, 17, 17)", ring.get(1).?.message);
     try std.testing.expectEqualStrings("scope_in:rgb(204, 0, 204)", ring.get(2).?.message);
-    try std.testing.expectEqualStrings("scope_donut:", ring.get(3).?.message);
+    try std.testing.expectEqualStrings("scope_donut:rgb(0, 0, 0)", ring.get(3).?.message);
     try std.testing.expectEqualStrings("scope_root:rgb(34, 51, 68)", ring.get(4).?.message);
     try std.testing.expectEqualStrings("themed_light:rgb(238, 34, 34)", ring.get(5).?.message);
     try std.testing.expectEqualStrings("mix:rgb(128, 0, 128)", ring.get(6).?.message);

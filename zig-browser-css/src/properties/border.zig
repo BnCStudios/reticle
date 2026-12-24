@@ -6,92 +6,110 @@ const color_mod = @import("../color.zig");
 
 const Property = grammar.Property;
 const PropertyDecl = grammar.PropertyDecl;
-const expandBox4 = grammar.expandBox4;
-const splitValueTokens = grammar.splitValueTokens;
-const parseLength = length_value.parseLength;
-const parseColor = color_mod.parseColor;
+const Error = std.mem.Allocator.Error;
+
+const lineStyle = grammar.keywords(&line_styles);
+const lineWidth = grammar.keywordOr(&line_widths, grammar.lengthValue);
+
+const line_styles = [_][]const u8{
+    "none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset",
+};
+const line_widths = [_][]const u8{ "thin", "medium", "thick" };
+
+const top = [3][]const u8{ "border-top-width", "border-top-style", "border-top-color" };
+const right = [3][]const u8{ "border-right-width", "border-right-style", "border-right-color" };
+const bottom = [3][]const u8{ "border-bottom-width", "border-bottom-style", "border-bottom-color" };
+const left = [3][]const u8{ "border-left-width", "border-left-style", "border-left-color" };
+const all_sides = top ++ right ++ bottom ++ left;
+const widths = [4][]const u8{ top[0], right[0], bottom[0], left[0] };
+const styles = [4][]const u8{ top[1], right[1], bottom[1], left[1] };
+const colors = [4][]const u8{ top[2], right[2], bottom[2], left[2] };
+const outline = [3][]const u8{ "outline-width", "outline-style", "outline-color" };
+const radii = [4][]const u8{ "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius" };
 
 pub const properties = [_]Property{
-    .{ .name = "border", .supports = grammar.anyValue, .expand = expandBorder },
-    .{ .name = "border-top", .supports = grammar.anyValue },
-    .{ .name = "border-right", .supports = grammar.anyValue },
-    .{ .name = "border-bottom", .supports = grammar.anyValue },
-    .{ .name = "border-left", .supports = grammar.anyValue },
-    .{ .name = "border-width", .supports = grammar.lengthsValue },
-    .{ .name = "border-style", .supports = grammar.anyValue },
-    .{ .name = "border-color", .supports = grammar.colorValue },
-    .{ .name = "border-top-color", .supports = grammar.colorValue },
-    .{ .name = "border-right-color", .supports = grammar.colorValue },
-    .{ .name = "border-bottom-color", .supports = grammar.colorValue },
-    .{ .name = "border-left-color", .supports = grammar.colorValue },
-    .{ .name = "border-radius", .supports = grammar.lengthsValue, .expand = expandBorderRadius },
-    .{ .name = "outline", .supports = grammar.anyValue },
-    .{ .name = "outline-color", .supports = grammar.colorValue },
-    .{ .name = "box-shadow", .supports = grammar.anyValue },
+    .{ .name = "border", .supports = grammar.anyValue, .expand = expandLine(&all_sides), .longhands = &all_sides, .join = .border },
+    .{ .name = "border-top", .supports = grammar.anyValue, .expand = expandLine(&top), .longhands = &top, .join = .list },
+    .{ .name = "border-right", .supports = grammar.anyValue, .expand = expandLine(&right), .longhands = &right, .join = .list },
+    .{ .name = "border-bottom", .supports = grammar.anyValue, .expand = expandLine(&bottom), .longhands = &bottom, .join = .list },
+    .{ .name = "border-left", .supports = grammar.anyValue, .expand = expandLine(&left), .longhands = &left, .join = .list },
+    .{ .name = "border-width", .supports = grammar.lengthsValue, .expand = grammar.expandSides(widths), .longhands = &widths, .join = .box },
+    .{ .name = "border-style", .supports = grammar.anyValue, .expand = grammar.expandSides(styles), .longhands = &styles, .join = .box },
+    .{ .name = "border-color", .supports = grammar.colorValue, .expand = grammar.expandSides(colors), .longhands = &colors, .join = .box },
+    .{ .name = "border-top-width", .supports = lineWidth, .kind = .line_width, .initial = "medium" },
+    .{ .name = "border-right-width", .supports = lineWidth, .kind = .line_width, .initial = "medium" },
+    .{ .name = "border-bottom-width", .supports = lineWidth, .kind = .line_width, .initial = "medium" },
+    .{ .name = "border-left-width", .supports = lineWidth, .kind = .line_width, .initial = "medium" },
+    .{ .name = "border-top-style", .supports = lineStyle, .kind = .keyword, .initial = "none" },
+    .{ .name = "border-right-style", .supports = lineStyle, .kind = .keyword, .initial = "none" },
+    .{ .name = "border-bottom-style", .supports = lineStyle, .kind = .keyword, .initial = "none" },
+    .{ .name = "border-left-style", .supports = lineStyle, .kind = .keyword, .initial = "none" },
+    .{ .name = "border-top-color", .supports = grammar.colorValue, .kind = .color, .initial = "currentcolor" },
+    .{ .name = "border-right-color", .supports = grammar.colorValue, .kind = .color, .initial = "currentcolor" },
+    .{ .name = "border-bottom-color", .supports = grammar.colorValue, .kind = .color, .initial = "currentcolor" },
+    .{ .name = "border-left-color", .supports = grammar.colorValue, .kind = .color, .initial = "currentcolor" },
+    .{ .name = "border-radius", .supports = grammar.lengthsValue, .expand = expandBorderRadius, .longhands = &radii, .join = .radii },
+    .{ .name = "border-top-left-radius", .supports = grammar.lengthsValue, .kind = .length_pair, .initial = "0px" },
+    .{ .name = "border-top-right-radius", .supports = grammar.lengthsValue, .kind = .length_pair, .initial = "0px" },
+    .{ .name = "border-bottom-right-radius", .supports = grammar.lengthsValue, .kind = .length_pair, .initial = "0px" },
+    .{ .name = "border-bottom-left-radius", .supports = grammar.lengthsValue, .kind = .length_pair, .initial = "0px" },
+    .{ .name = "outline", .supports = grammar.anyValue, .expand = expandLine(&outline), .longhands = &outline, .join = .outline },
+    .{ .name = "outline-width", .supports = lineWidth, .kind = .line_width, .initial = "medium" },
+    .{ .name = "outline-style", .supports = grammar.keywordOr(&.{"auto"}, lineStyle), .kind = .keyword, .initial = "none" },
+    .{ .name = "outline-color", .supports = grammar.keywordOr(&.{"invert"}, grammar.colorValue), .kind = .color, .initial = "currentcolor" },
+    .{ .name = "outline-offset", .supports = grammar.lengthValue, .kind = .length, .initial = "0px" },
+    .{ .name = "box-shadow", .supports = grammar.anyValue, .kind = .shadow, .initial = "none" },
 };
 
-fn expandBorder(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
-    const toks = try splitValueTokens(allocator, value);
-    defer allocator.free(toks);
-    if (toks.len == 0) return null;
+/// A width, a style and a colour in any order, for each side that `longhands` lists. One value that
+/// is none of them makes the declaration invalid.
+fn expandLine(comptime longhands: []const []const u8) *const fn (std.mem.Allocator, []const u8) Error!?[]PropertyDecl {
+    return &struct {
+        fn expand(allocator: std.mem.Allocator, value: []const u8) Error!?[]PropertyDecl {
+            const toks = try grammar.splitValueTokens(allocator, value);
+            defer allocator.free(toks);
+            if (toks.len == 0 or toks.len > 3) return null;
 
-    var width: []const u8 = "medium";
-    var style: []const u8 = "none";
-    var color: []const u8 = "currentColor";
-
-    if (toks.len == 1 and std.ascii.eqlIgnoreCase(toks[0], "none")) {
-        width = "0";
-        style = "none";
-    } else {
-        for (toks) |t| {
-            if (isBorderStyle(t)) {
-                style = t;
-            } else if (parseLength(t) != null or isBorderWidthKeyword(t)) {
-                width = t;
-            } else if (parseColor(t) != null or std.ascii.startsWithIgnoreCase(t, "var(")) {
-                color = t;
+            var line = [3][]const u8{ "medium", "none", "currentcolor" };
+            for (toks) |t| {
+                if (source_text.matchesAnyIgnoreCase(t, &line_styles) or
+                    (comptime longhands.len == outline.len and longhands[0].ptr == outline[0].ptr) and std.ascii.eqlIgnoreCase(t, "auto"))
+                {
+                    line[1] = t;
+                } else if (length_value.parseLength(t) != null or source_text.matchesAnyIgnoreCase(t, &line_widths)) {
+                    line[0] = t;
+                } else if (color_mod.parseColor(t) != null or std.ascii.eqlIgnoreCase(t, "invert")) {
+                    line[2] = t;
+                } else return null;
             }
+            const out = try allocator.alloc(PropertyDecl, longhands.len);
+            for (out, longhands, 0..) |*o, name, i| o.* = .{ .property = name, .value = line[i % 3] };
+            return out;
+        }
+    }.expand;
+}
+
+/// `h1 h2 ... / v1 v2 ...`: a corner with two different radii gets both.
+fn expandBorderRadius(allocator: std.mem.Allocator, value: []const u8) Error!?[]PropertyDecl {
+    var horizontal = source_text.trimCss(value);
+    var vertical: ?[]const u8 = null;
+    if (std.mem.findScalar(u8, horizontal, '/')) |slash| {
+        const after = source_text.trimCss(horizontal[slash + 1 ..]);
+        if (after.len == 0 or std.mem.findScalar(u8, after, '/') != null) return null;
+        horizontal = source_text.trimCss(horizontal[0..slash]);
+        vertical = after;
+    }
+    const out = (try grammar.expandBox4(allocator, horizontal, radii[0], radii[1], radii[2], radii[3])) orelse return null;
+    errdefer allocator.free(out);
+    if (vertical) |v| {
+        const seconds = (try grammar.expandBox4(allocator, v, radii[0], radii[1], radii[2], radii[3])) orelse {
+            allocator.free(out);
+            return null;
+        };
+        defer allocator.free(seconds);
+        for (out, seconds) |*o, s| {
+            if (!std.mem.eql(u8, o.value, s.value)) o.second = s.value;
         }
     }
-
-    const out = try allocator.alloc(PropertyDecl, 3);
-    out[0] = .{ .property = "border-width", .value = width };
-    out[1] = .{ .property = "border-style", .value = style };
-    out[2] = .{ .property = "border-color", .value = color };
     return out;
-}
-
-fn expandBorderRadius(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
-    // Support CSS `border-radius: h1 h2 ... / v1 v2 ...` by expanding the horizontal radii
-    // while rejecting malformed multi-slash values.
-    var horiz = source_text.trimCss(value);
-    if (std.mem.indexOfScalar(u8, horiz, '/')) |slash| {
-        const after = source_text.trimCss(horiz[slash + 1 ..]);
-        if (after.len == 0 or std.mem.indexOfScalar(u8, after, '/') != null) return null;
-        horiz = source_text.trimCss(horiz[0..slash]);
-    }
-    return try expandBox4(
-        allocator,
-        horiz,
-        "border-top-left-radius",
-        "border-top-right-radius",
-        "border-bottom-right-radius",
-        "border-bottom-left-radius",
-    );
-}
-
-fn isBorderStyle(s: []const u8) bool {
-    const styles = [_][]const u8{
-        "none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset",
-    };
-    for (styles) |st| {
-        if (std.ascii.eqlIgnoreCase(s, st)) return true;
-    }
-    return false;
-}
-
-fn isBorderWidthKeyword(s: []const u8) bool {
-    return std.ascii.eqlIgnoreCase(s, "thin") or
-        std.ascii.eqlIgnoreCase(s, "medium") or
-        std.ascii.eqlIgnoreCase(s, "thick");
 }

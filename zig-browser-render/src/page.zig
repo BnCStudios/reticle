@@ -48,6 +48,8 @@ pub const DecodedImage = struct {
 pub const RenderOptions = struct {
     viewport_width: u32 = 800,
     viewport_height: u32 = 600,
+    /// `ua_stylesheet` when the caller keeps it parsed. Otherwise every page parses it.
+    user_agent_sheet: ?*const css_mod.StyleSheet = null,
     external_stylesheets: []const []const u8 = &.{},
     resources: []const ResourceEntry = &.{},
     /// Must outlive the page. Without it, text has simple built-in letters.
@@ -107,6 +109,8 @@ pub const PageContext = struct {
     text_shadows: std.ArrayList(text_paint_style.TextShadow) = .empty,
     track_slices: std.ArrayList([]layout_mod.TrackSize) = .empty,
     text_arena: std.heap.ArenaAllocator,
+    /// The first box of each element that the caller numbered. The caller fills this in.
+    boxes: std.AutoHashMapUnmanaged(u32, layout_mod.NodeId) = .empty,
     fonts: ?*font_mod.Library = null,
     /// In tree order.
     fields: std.ArrayList(text_field.Field) = .empty,
@@ -120,6 +124,7 @@ pub const PageContext = struct {
         self.images.deinit(self.allocator);
         for (self.track_slices.items) |sl| self.allocator.free(sl);
         self.track_slices.deinit(self.allocator);
+        self.boxes.deinit(self.allocator);
         self.text_shadows.deinit(self.allocator);
         self.shadows.deinit(self.allocator);
         self.gradients.deinit(self.allocator);

@@ -80,7 +80,7 @@ fn emitStackingContext(
     depth: usize,
 ) LayoutError!void {
     if (depth > box.max_depth or root_id >= tree.nodes.items.len) return;
-    const rn = tree.nodes.items[root_id];
+    const rn = &tree.nodes.items[root_id];
     if (rn.style.display == .none) return;
 
     const pushed_opacity = rn.style.opacity < 1.0;
@@ -138,7 +138,7 @@ fn emitStackingContext(
     }
 
     for (normal.items) |cid| {
-        const cn = tree.nodes.items[cid];
+        const cn = &tree.nodes.items[cid];
         const is_fixed = cn.style.position == .fixed;
         const dx = if (is_fixed) 0 else child_dx;
         const dy = if (is_fixed) 0 else child_dy;
@@ -174,7 +174,7 @@ fn collectStackingBuckets(
 ) LayoutError!void {
     if (depth > box.max_depth or parent_id >= tree.nodes.items.len) return;
     for (tree.nodes.items[parent_id].children.items) |cid| {
-        const cn = tree.nodes.items[cid];
+        const cn = &tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
 
         const z = cn.style.z_index;
@@ -209,8 +209,8 @@ fn emitNodeSelf(
     dy: f32,
     list: *DisplayList,
 ) LayoutError!void {
-    const n = tree.nodes.items[id];
-    const s = n.style;
+    const n = &tree.nodes.items[id];
+    const s = &n.style;
     const br: Rect = .{ .x = n.geom.border.x + dx, .y = n.geom.border.y + dy, .w = n.geom.border.w, .h = n.geom.border.h };
 
     if (s.background_color.isVisible() and br.w > 0 and br.h > 0) {
@@ -256,8 +256,8 @@ fn emitNodeSelf(
         }
     }
 
-    for (tree.line_runs.items) |run| {
-        if (run.node_id != id) continue;
+    var runs = tree.runsOf(id);
+    while (runs.next()) |run| {
         try list.push(.{
             .kind = .draw_text,
             .node_id = id,

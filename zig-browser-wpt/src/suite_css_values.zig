@@ -130,9 +130,9 @@ pub fn testShorthandEllipticalBorderRadiusAndFlexInitial(allocator: std.mem.Allo
     var st = try css.cascade.computeElementStyle(allocator, &elems, 0, &sources, null, null, .{}, .{});
     defer st.deinit();
 
-    try expectStr("8px", st.get("border-top-left-radius") orelse return error.MissingRadius);
-    try expectStr("16px", st.get("border-top-right-radius") orelse return error.MissingRadius);
-    try expectStr("8px", st.get("border-bottom-right-radius") orelse return error.MissingRadius);
+    try expectStr("8px 4px", st.get("border-top-left-radius") orelse return error.MissingRadius);
+    try expectStr("16px 12px", st.get("border-top-right-radius") orelse return error.MissingRadius);
+    try expectStr("8px 4px", st.get("border-bottom-right-radius") orelse return error.MissingRadius);
     try expectStr("2px", st.get("border-bottom-left-radius") orelse return error.MissingRadius);
     try expectStr("3", st.get("flex-grow") orelse return error.MissingFlex);
     try expectStr("1", st.get("flex-shrink") orelse return error.MissingFlex);

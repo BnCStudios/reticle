@@ -16,10 +16,13 @@ pub const BackgroundRepeat = enum(u8) {
 
 pub fn parseBackgroundRepeat(raw: []const u8) BackgroundRepeat {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.eqlIgnoreCase(s, "no-repeat")) return .no_repeat;
     if (std.ascii.eqlIgnoreCase(s, "repeat-x")) return .repeat_x;
     if (std.ascii.eqlIgnoreCase(s, "repeat-y")) return .repeat_y;
-    return .repeat;
+    var words = std.mem.tokenizeAny(u8, s, " \t\r\n\x0c");
+    const across = !std.ascii.eqlIgnoreCase(words.next() orelse return .repeat, "no-repeat");
+    const down = if (words.next()) |word| !std.ascii.eqlIgnoreCase(word, "no-repeat") else across;
+    if (across) return if (down) .repeat else .repeat_x;
+    return if (down) .repeat_y else .no_repeat;
 }
 
 pub const BackgroundSize = union(enum) {

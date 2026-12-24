@@ -141,13 +141,13 @@ test "a hash lets one inline script run and turns 'unsafe-inline' off" {
 const green = "<style>#a{color:rgb(0,128,0)}</style>";
 const paragraphs = "<p id=\"a\">a</p><p id=\"b\">b</p><p id=\"c\" style=\"color:rgb(0,0,255)\">c</p>";
 
-/// Checks the colors of `#a` and `#b`, for script and in the laid out page, and the number of violations.
+/// Checks the colors of `#a` and `#b`, black for "none", for script and in the laid out page, and the number of violations.
 fn expectColors(engine: *engine_mod.BrowserEngine, a: []const u8, b: []const u8, violations: usize) !void {
     for ([_][]const u8{ "a", "b" }, [_][]const u8{ a, b }) |id, expected| {
         errdefer std.debug.print("#{s}\n", .{id});
         var buf: [96]u8 = undefined;
-        const color = try engine.evalJs(try std.fmt.bufPrint(&buf, "getComputedStyle(document.getElementById('{s}')).color || 'none'", .{id}));
-        try testing.expectEqualStrings(expected, if (color == .string) color.string.bytes else "none");
+        const color = try engine.evalJs(try std.fmt.bufPrint(&buf, "getComputedStyle(document.getElementById('{s}')).color", .{id}));
+        try testing.expectEqualStrings(if (std.mem.eql(u8, expected, "none")) "rgb(0, 0, 0)" else expected, color.string.bytes);
 
         const page = try engine.ensureLayout();
         const box = engine_mod.devtools.findLayoutNodeForDom(page, engine.dom().getElementById(id).?).?;

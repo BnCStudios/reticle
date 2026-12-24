@@ -299,3 +299,28 @@ test "CSS background-image (url + data: URI, repeat, size, position, rounded cli
     try std.testing.expectEqual(@as(u8, 255), p_tile.r);
     try std.testing.expectEqual(@as(u8, 0), p_tile.g);
 }
+
+test "a background repeats along each axis on its own" {
+    const allocator = std.testing.allocator;
+    const png = try makeChecker2x2Png(allocator);
+    defer allocator.free(png);
+    const encoded = try allocator.alloc(u8, std.base64.standard.Encoder.calcSize(png.len));
+    defer allocator.free(encoded);
+    _ = std.base64.standard.Encoder.encode(encoded, png);
+
+    const cases = [_]struct { repeat: []const u8, right: bool, below: bool }{
+        .{ .repeat = "no-repeat no-repeat", .right = false, .below = false },
+        .{ .repeat = "repeat no-repeat", .right = true, .below = false },
+        .{ .repeat = "no-repeat repeat", .right = false, .below = true },
+        .{ .repeat = "repeat repeat", .right = true, .below = true },
+    };
+    for (cases) |c| {
+        const html = try std.fmt.allocPrint(allocator, "<body style='margin:0;background:#fff'><div style='width:20px;height:20px;background:url(data:image/png;base64,{s}) {s}'></div>", .{ encoded, c.repeat });
+        defer allocator.free(html);
+        var page = try render.renderPage(allocator, html, .{ .viewport_width = 24, .viewport_height = 24 });
+        defer page.deinit();
+        try std.testing.expectEqual(0, page.framebuffer.getPixel(0, 0).g);
+        try std.testing.expectEqual(@as(u8, if (c.right) 0 else 255), page.framebuffer.getPixel(12, 0).g);
+        try std.testing.expectEqual(@as(u8, if (c.below) 0 else 255), page.framebuffer.getPixel(0, 12).g);
+    }
+}

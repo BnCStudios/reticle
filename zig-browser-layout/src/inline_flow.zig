@@ -7,6 +7,7 @@ const float_context = @import("float_context.zig");
 const sizing = @import("sizing.zig");
 const content_width = @import("content_width.zig");
 const flow = @import("flow.zig");
+const edges = @import("edges.zig");
 
 const NodeId = box.NodeId;
 const LayoutTree = tree_mod.LayoutTree;
@@ -66,7 +67,8 @@ pub fn layoutSingleTextBlock(
     measurer: TextMeasurer,
     float_ctx: *const FloatContext,
 ) LayoutError!f32 {
-    const n = tree.nodes.items[id];
+    const n = &tree.nodes.items[id];
+    tree.dropLineRuns(id);
     var items: std.ArrayList(InlineItem) = .empty;
     defer items.deinit(tree.allocator);
     try collectTextWords(
@@ -96,7 +98,9 @@ pub fn collectInlineItem(
     items: *std.ArrayList(InlineItem),
 ) LayoutError!void {
     if (depth > box.max_depth) return error.MaxDepthExceeded;
+    edges.resolveEdges(tree, cid, content_w);
     const cn = tree.nodes.items[cid];
+    if (cn.style.position == .absolute or cn.style.position == .fixed) return;
     if (cn.style.display == .none) {
         tree.syncBoxes(cid, .{});
         return;
@@ -108,6 +112,7 @@ pub fn collectInlineItem(
 
     if (cn.kind == .text) {
         tree.syncBoxes(cid, .{});
+        tree.dropLineRuns(cid);
         try collectTextWords(tree.allocator, cid, cn.text, cn.style, eff_ws, eff_wb, eff_ow, measurer, items);
         return;
     }
@@ -123,14 +128,13 @@ pub fn collectInlineItem(
             break :blk stf_cw + cn.style.margin.horiz() + cn.style.border.horiz() + cn.style.padding.horiz();
         };
 
-        const runs_before = tree.line_runs.items.len;
         try layoutNodeWithFloats(tree, cid, 0, 0, avail_w, containing_h, measurer, depth, null);
         const bm = tree.nodes.items[cid].geom.margin;
         const inner_baseline = tree.nodes.items[cid].geom.baseline;
         const clips = cn.style.overflow_x.clips() or cn.style.overflow_y.clips();
         const ascent: f32 = if (cn.kind == .image or clips)
             bm.h
-        else if (lastLine(tree, cid, runs_before)) |baseline|
+        else if (lastLine(tree, cid, depth)) |baseline|
             std.math.clamp(baseline - bm.y, 0.0, @max(0.0, bm.h))
         else if (inner_baseline <= 0)
             bm.h
@@ -164,21 +168,18 @@ pub fn collectInlineItem(
     }
 }
 
-/// The baseline of the last line in the flow of box `id`, among the runs from
-/// `first` on.
-fn lastLine(tree: *const LayoutTree, id: NodeId, first: usize) ?f32 {
-    var i = tree.line_runs.items.len;
-    next: while (i > first) {
+/// The baseline of the last line in the flow of box `id`.
+fn lastLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
+    if (depth > box.max_depth) return null;
+    const n = &tree.nodes.items[id];
+    if (n.last_run) |run| return tree.line_runs.items[run].baseline;
+    var i = n.children.items.len;
+    while (i > 0) {
         i -= 1;
-        const run = &tree.line_runs.items[i];
-        var node = run.node_id;
-        while (node != id) {
-            if (node >= tree.nodes.items.len) continue :next;
-            const s = &tree.nodes.items[node].style;
-            if (s.position == .absolute or s.position == .fixed or s.float != .none) continue :next;
-            node = tree.nodes.items[node].parent;
-        }
-        return run.baseline;
+        const child = n.children.items[i];
+        const s = &tree.nodes.items[child].style;
+        if (s.position == .absolute or s.position == .fixed or s.float != .none) continue;
+        if (lastLine(tree, child, depth + 1)) |baseline| return baseline;
     }
     return null;
 }

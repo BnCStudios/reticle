@@ -9,6 +9,8 @@ const supports = @import("supports.zig");
 const keyframe_rules = @import("keyframe_rules.zig");
 const nesting = @import("nesting.zig");
 const declarations = @import("declarations.zig");
+const selector = @import("selector.zig");
+const selector_parser = @import("selector_parser.zig");
 
 const Rule = stylesheet.Rule;
 const MediaQuery = media_query.MediaQuery;
@@ -67,8 +69,17 @@ const ParseState = struct {
         const container_copy = try self.aa.dupe(ContainerQuery, self.active_containers.items);
         const scope_copy = try self.aa.dupe(ScopeRule, self.active_scopes.items);
         const layer_copy = try self.aa.dupe([]const u8, self.active_layer.items);
+        var parsed: std.ArrayList(selector.ComplexSelector) = .empty;
+        for (selectors) |text| {
+            try parsed.append(self.aa, selector_parser.parseSelector(self.aa, text, self.limits.max_not_depth) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => continue,
+            });
+        }
         try self.rules.append(self.aa, .{
             .selectors = selectors,
+            .parsed_selectors = parsed.items,
+            .subjects = .ofSubjects(parsed.items),
             .declarations = decls,
             .media_queries = media_copy,
             .container_queries = container_copy,
@@ -95,7 +106,11 @@ pub fn parseStylesheet(allocator: std.mem.Allocator, input: []const u8, limits: 
     var tok = try Tokenizer.init(input, limits);
     try parseBlock(&tok, input, &state, 0);
 
+    const has_layers = state.layer_decls.items.len > 0 or for (state.rules.items) |rule| {
+        if (rule.layer_path.len > 0) break true;
+    } else false;
     return .{
+        .has_layers = has_layers,
         .rules = try state.rules.toOwnedSlice(aa),
         .layer_declarations = try state.layer_decls.toOwnedSlice(aa),
         .keyframes = try state.keyframes.toOwnedSlice(aa),

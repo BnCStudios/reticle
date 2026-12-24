@@ -83,9 +83,9 @@ test "shorthands (inset, border-radius, flex, gap, margin/padding) and calc() un
     try std.testing.expectEqualStrings("44px", st.get("left").?);
 
     // elliptical border-radius + corner longhand override
-    try std.testing.expectEqualStrings("8px", st.get("border-top-left-radius").?);
-    try std.testing.expectEqualStrings("16px", st.get("border-top-right-radius").?);
-    try std.testing.expectEqualStrings("8px", st.get("border-bottom-right-radius").?);
+    try std.testing.expectEqualStrings("8px 4px", st.get("border-top-left-radius").?);
+    try std.testing.expectEqualStrings("16px 12px", st.get("border-top-right-radius").?);
+    try std.testing.expectEqualStrings("8px 4px", st.get("border-bottom-right-radius").?);
     try std.testing.expectEqualStrings("2px", st.get("border-bottom-left-radius").?);
 
     // flex: initial + flex-grow override

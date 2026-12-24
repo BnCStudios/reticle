@@ -11,9 +11,9 @@ const isValidContainerName = container_query.isValidContainerName;
 const parseContainerType = container_query.parseContainerType;
 
 pub const properties = [_]Property{
-    .{ .name = "container", .supports = supportsContainer, .expand = expandContainer },
-    .{ .name = "container-name", .supports = supportsName },
-    .{ .name = "container-type", .supports = supportsType },
+    .{ .name = "container", .supports = supportsContainer, .expand = expandContainer, .longhands = &.{ "container-name", "container-type" } },
+    .{ .name = "container-name", .supports = supportsName, .initial = "none" },
+    .{ .name = "container-type", .supports = supportsType, .kind = .keyword, .initial = "normal" },
 };
 
 fn supportsContainer(val: []const u8) bool {

@@ -80,8 +80,8 @@ pub fn createsStackingContext(
 ) bool {
     if (is_root) return true;
     if (node_id >= tree.nodes.items.len) return false;
-    const n = tree.nodes.items[node_id];
-    const s = n.style;
+    const n = &tree.nodes.items[node_id];
+    const s = &n.style;
 
     if (s.position == .fixed or s.position == .sticky) return true;
     if (s.position != .static and s.z_index != null) return true;
@@ -148,7 +148,7 @@ fn emitStackingContext(
     is_root: bool,
 ) layout_mod.LayoutError!void {
     if (depth > layout_mod.box.max_depth or root_id >= tree.nodes.items.len) return;
-    const rn = tree.nodes.items[root_id];
+    const rn = &tree.nodes.items[root_id];
     if (rn.style.display == .none) return;
 
     const extra: ?*const page.NodePaintExtra = if (root_id < node_extras.len) &node_extras[root_id] else null;
@@ -328,7 +328,7 @@ fn collectPositionedAndStacking(
 ) layout_mod.LayoutError!void {
     if (depth > layout_mod.box.max_depth or parent_id >= tree.nodes.items.len) return;
     for (tree.nodes.items[parent_id].children.items) |cid| {
-        const cn = tree.nodes.items[cid];
+        const cn = &tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
 
         const is_ctx = createsStackingContext(tree, node_extras, cid, false);
@@ -440,7 +440,7 @@ fn emitFlowPhase(
     if (depth > layout_mod.box.max_depth or parent_id >= tree.nodes.items.len) return;
 
     for (tree.nodes.items[parent_id].children.items) |cid| {
-        const cn = tree.nodes.items[cid];
+        const cn = &tree.nodes.items[cid];
         if (cn.style.display == .none) continue;
         if (createsStackingContext(tree, node_extras, cid, false)) continue;
         if (cn.style.position != .static) continue;
@@ -509,7 +509,7 @@ fn emitPseudoStackingSubtree(
     depth: usize,
 ) layout_mod.LayoutError!void {
     if (depth > layout_mod.box.max_depth or node_id >= tree.nodes.items.len) return;
-    const n = tree.nodes.items[node_id];
+    const n = &tree.nodes.items[node_id];
     if (n.style.display == .none) return;
 
     const clip_x = n.style.overflow_x.clips();
@@ -535,7 +535,7 @@ fn emitPseudoStackingSubtree(
 
 /// Whether the box can be hit where its contents are not. An inline box is as large as its text,
 /// and one that wraps would also cover text beside it.
-fn takesHits(n: layout_mod.LayoutNode) bool {
+fn takesHits(n: *const layout_mod.LayoutNode) bool {
     return n.geom.border.w > 0 and n.geom.border.h > 0 and
         n.kind != .text and n.kind != .image and n.style.display != .inline_flow;
 }
@@ -548,8 +548,8 @@ fn emitBoxBackgroundAndBorder(
     dy: f32,
     list: *RenderDisplayList,
 ) layout_mod.LayoutError!void {
-    const n = tree.nodes.items[id];
-    const s = n.style;
+    const n = &tree.nodes.items[id];
+    const s = &n.style;
     const br: Rect = .{ .x = n.geom.border.x + dx, .y = n.geom.border.y + dy, .w = n.geom.border.w, .h = n.geom.border.h };
     const extra: ?*const page.NodePaintExtra = if (id < node_extras.len) &node_extras[id] else null;
 
@@ -617,7 +617,7 @@ fn emitBoxForegroundContent(
     dy: f32,
     list: *RenderDisplayList,
 ) layout_mod.LayoutError!void {
-    const n = tree.nodes.items[id];
+    const n = &tree.nodes.items[id];
 
     if (n.kind == .image) {
         const cr: Rect = .{ .x = n.geom.content.x + dx, .y = n.geom.content.y + dy, .w = n.geom.content.w, .h = n.geom.content.h };
@@ -632,8 +632,8 @@ fn emitBoxForegroundContent(
     }
 
     const ellipsis_max_x = resolveEllipsisBound(tree, node_extras, id, dx);
-    for (tree.line_runs.items) |run| {
-        if (run.node_id != id) continue;
+    var runs = tree.runsOf(id);
+    while (runs.next()) |run| {
         try list.push(.{
             .kind = .draw_text,
             .node_id = id,
@@ -658,7 +658,7 @@ fn resolveEllipsisBound(
     var cur = node_id;
     var steps: usize = 0;
     while (cur != layout_mod.box.invalid_node and cur < tree.nodes.items.len and steps < 8) : (steps += 1) {
-        const cn = tree.nodes.items[cur];
+        const cn = &tree.nodes.items[cur];
         if (cur < node_extras.len and node_extras[cur].text_overflow == .ellipsis) {
             if (cn.style.overflow_x.clips()) {
                 return cn.geom.content.x + cn.geom.content.w + dx;

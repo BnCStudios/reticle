@@ -2,6 +2,7 @@
 //!
 //! Module map
 //! - pipeline: `buildPage`: styles, box tree, layout and render list. ua_stylesheet: browser defaults.
+//! - viewport: the background and overflow that the root element or the body hand to the viewport.
 //! - page: `PageContext`, options and per-node paint data. page_images: images and inline SVG.
 //! - box_tree: layout nodes from DOM nodes and form controls.
 //! - text_field: lines, positions, selection and caret of text fields.
@@ -83,6 +84,7 @@ pub const ResourceEntry = page_mod.ResourceEntry;
 pub const RenderOptions = page_mod.RenderOptions;
 pub const PageContext = page_mod.PageContext;
 pub const buildPage = pipeline_mod.buildPage;
+pub const ua_stylesheet = @import("ua_stylesheet.zig").ua_stylesheet;
 
 pub const Framebuffer = framebuffer.Framebuffer;
 pub const rasterize = raster.rasterize;

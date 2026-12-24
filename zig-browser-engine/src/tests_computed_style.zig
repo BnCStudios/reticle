@@ -1,0 +1,128 @@
+//! `getComputedStyle`. The expected values come from Chrome in a 320 x 240 viewport.
+
+const std = @import("std");
+const engine_mod = @import("engine");
+
+const testing = std.testing;
+const BrowserEngine = engine_mod.BrowserEngine;
+
+fn open(html: []const u8) !BrowserEngine {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240 });
+    errdefer engine.deinit();
+    try engine.navigateHtml("https://site.example/", html);
+    _ = try engine.evalJs(
+        \\function read(id, names) { var s = getComputedStyle(document.getElementById(id)), out = [], list = names.split(" ");
+        \\  for (var i = 0; i < list.length; i++) out.push(s.getPropertyValue(list[i])); return out.join("|"); }
+    );
+    return engine;
+}
+
+fn expect(engine: *BrowserEngine, expression: []const u8, expected: []const u8) !void {
+    const value = try engine.evalJs(expression);
+    try testing.expectEqualStrings(expected, value.string.bytes);
+}
+
+test "sizes, margins and tracks are the used ones while there is a box" {
+    var engine = try open(
+        \\<body style="margin:0"><div id="box" style="width:160px;height:100px">
+        \\<div id="a" style="width:25%;height:50%;margin:0 auto;padding-left:5%"></div>
+        \\<div id="gone" style="display:none;width:25%;margin:10%;padding-left:5%"></div>
+        \\<span id="inline" style="width:25%;margin-left:auto"></span></div>
+        \\<div id="grid" style="display:grid;width:300px;grid-template-columns:1fr 2fr 60px;column-gap:15px"><div style="height:7px"></div></div>
+        \\<div id="border" style="box-sizing:border-box;width:10px;height:5px;padding:10px;border:1px solid"></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('a', 'width height margin-left margin-right padding-left')", "40px|50px|56px|56px|8px");
+    try expect(&engine, "read('gone', 'width height margin-left padding-left')", "25%|auto|10%|5%");
+    try expect(&engine, "read('inline', 'width margin-left display')", "25%|auto|inline");
+    try expect(&engine, "read('grid', 'grid-template-columns grid-template-rows')", "70px 140px 60px|7px");
+    try expect(&engine, "read('border', 'width height')", "22px|22px");
+}
+
+test "insets of positioned boxes are measured from the containing block" {
+    var engine = try open(
+        \\<body style="margin:0"><div style="position:relative;width:200px;height:100px">
+        \\<div id="r" style="position:relative;left:10%;top:5%"></div><div id="a" style="position:absolute;left:10%;width:20px;height:30px"></div>
+        \\<div id="s" style="left:10%"></div></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('r', 'left right top bottom inset')", "20px|-20px|5px|-5px|5px -20px -5px 20px");
+    try expect(&engine, "read('a', 'left right top bottom')", "20px|160px|0px|70px");
+    try expect(&engine, "read('s', 'left right top')", "10%|auto|auto");
+}
+
+test "an inset that gives way to the opposite one keeps its own value" {
+    var engine = try open(
+        \\<body style="margin:0"><div style="position:relative;width:200px;height:100px">
+        \\<div id="r" style="position:relative;left:10px;right:20px"></div><div id="p" style="position:relative;left:10%;right:20%;top:10%;bottom:20%"></div>
+        \\<div id="a" style="position:absolute;left:10px;right:20px;width:50px"></div>
+        \\<div id="q" style="position:absolute;left:10%;right:20%;width:50px;top:10%;bottom:20%;height:5px"></div></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('r', 'left right')", "10px|20px");
+    try expect(&engine, "read('p', 'left right top bottom')", "20px|40px|10px|20px");
+    try expect(&engine, "read('a', 'left right')", "10px|20px");
+    try expect(&engine, "read('q', 'left right top bottom')", "20px|40px|10px|20px");
+}
+
+test "used values do not depend on the case of keywords" {
+    var engine = try open(
+        \\<body><div id="g" style="display:GRID;width:200px;grid-template-columns:1fr 1fr"></div>
+        \\<span id="i" style="display:INLINE;width:10%">x</span><div id="n" style="display:NONE;width:10%"></div>
+        \\<div id="s" style="position:STATIC;left:10%"></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('g', 'grid-template-columns')", "100px 100px");
+    try expect(&engine, "read('i', 'width')", "10%");
+    try expect(&engine, "read('n', 'width')", "10%");
+    try expect(&engine, "read('s', 'left')", "10%");
+}
+
+test "scripts read shorthands whose longhands have no common value" {
+    var engine = try open("<body><a id='y' href='/' style='outline:1px solid red'>x</a>");
+    defer engine.deinit();
+    try expect(&engine, "read('y', 'text-decoration outline border-radius')", "underline|rgb(255, 0, 0) solid 1px|0px");
+    try expect(&engine, "getComputedStyle(document.getElementById('y')).font", "16px \"Times New Roman\"");
+}
+
+test "a computed style is live, read-only and lists its properties" {
+    var engine = try open("<body><div id='d' style='--x: a b ;float:left'>t</div>");
+    defer engine.deinit();
+    try expect(&engine,
+        \\var d = document.getElementById("d"), s = getComputedStyle(d), before = s.width === s.getPropertyValue("width") && s.color;
+        \\d.setAttribute("style", "width: 77px; color: red; float: left"); [before, s.width, s.color, s.cssFloat, s.float, s.display].join("|")
+    , "rgb(0, 0, 0)|77px|rgb(255, 0, 0)|left|left|block");
+    try expect(&engine, "read('d', '--y nonsense COLOR background-color')", "||rgb(255, 0, 0)|rgba(0, 0, 0, 0)");
+    try expect(&engine, "s.backgroundColor + s['background-color'] + s.getPropertyPriority('width') + '[' + s.cssText + ']'", "rgba(0, 0, 0, 0)rgba(0, 0, 0, 0)[]");
+    try expect(&engine,
+        \\var names = []; for (var i = 0; i < s.length; i++) names.push(s[i]);
+        \\[names.length > 100, names.indexOf("border-top-width") > 0, names.indexOf("border"), s.item(1) === s[1], names.slice().sort().join() === names.join(), "width" in s].join("|")
+    , "true|true|-1|true|true|true");
+    try expect(&engine, "var e = ''; try { s.width = '3px'; } catch (x) { e = x.name; } e + s.width", "NoModificationAllowedError77px");
+    try expect(&engine, "e = ''; try { getComputedStyle(null) } catch (x) { e = x.name; } e", "TypeError");
+    try expect(&engine, "var x = document.createElement('div'), n = getComputedStyle(x); n.length + '[' + n.display + ']'", "0[]");
+}
+
+test "scripts see the style sheet of the browser" {
+    var engine = try open("<body><h1 id='h'>x</h1><p id='p'><b id='b'>x</b></p><ul><li id='l'>x</ul><a id='n'>x</a><a id='y' href='/'>x</a><table><tr><td id='t'>x</table>");
+    defer engine.deinit();
+    try expect(&engine, "read('h', 'display font-size font-weight margin-top margin-left')", "block|32px|700|21.44px|0px");
+    try expect(&engine, "read('p', 'margin')", "16px 0px");
+    try expect(&engine, "read('b', 'display font-weight font-size')", "inline|700|16px");
+    try expect(&engine, "read('l', 'display list-style-type')", "list-item|disc");
+    try expect(&engine, "read('n', 'color text-decoration-line cursor')", "rgb(0, 0, 0)|none|auto");
+    try expect(&engine, "read('y', 'color text-decoration-line cursor')", "rgb(0, 0, 238)|underline|pointer");
+    try expect(&engine, "read('t', 'display padding vertical-align border-spacing')", "table-cell|1px|middle|2px");
+    try expect(&engine, "getComputedStyle(document.body).margin", "8px");
+}
+
+fn readStyles(allocator: std.mem.Allocator) !void {
+    var engine = try BrowserEngine.init(allocator, .{ .viewport_width = 320, .viewport_height = 240 });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "<style>div { width: 50%; }</style><body><div id='d'>x</div>");
+    _ = try engine.evalJs("var s = getComputedStyle(document.getElementById('d')); s.width + s.border; document.body.setAttribute('class', 'c'); s.margin");
+}
+
+test "a style that runs out of memory leaves the engine whole" {
+    try testing.checkAllAllocationFailures(testing.allocator, readStyles, .{});
+}

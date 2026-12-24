@@ -105,14 +105,7 @@ pub fn getClientRects(
     errdefer rects.deinit(allocator);
 
     if (n.kind == .text or n.style.display == .inline_flow) {
-        for (tree.line_runs.items) |run| {
-            if (run.node_id == node_id or (n.style.display == .inline_flow and isStrictDescendant(tree, run.node_id, node_id))) {
-                const raw: Rect = .{ .x = run.x, .y = run.y, .w = run.width, .h = run.height };
-                const vp_rect = projectRectToViewport(tree, run.node_id, raw);
-                try rects.append(allocator, vp_rect);
-                if (rects.items.len >= box.max_line_runs) break;
-            }
-        }
+        try addLineRects(tree, node_id, &rects, allocator, 0);
         if (rects.items.len > 0) {
             return try rects.toOwnedSlice(allocator);
         }
@@ -121,6 +114,16 @@ pub fn getClientRects(
     const bcr = projectRectToViewport(tree, node_id, n.geom.border);
     try rects.append(allocator, bcr);
     return try rects.toOwnedSlice(allocator);
+}
+
+/// Adds the lines of every text in `id`, in the order of the document.
+fn addLineRects(tree: *const LayoutTree, id: NodeId, out: *std.ArrayList(Rect), allocator: std.mem.Allocator, depth: usize) LayoutError!void {
+    if (depth > box.max_depth) return error.MaxDepthExceeded;
+    var runs = tree.runsOf(id);
+    while (runs.next()) |run| {
+        try out.append(allocator, projectRectToViewport(tree, id, .{ .x = run.x, .y = run.y, .w = run.width, .h = run.height }));
+    }
+    for (tree.nodes.items[id].children.items) |child| try addLineRects(tree, child, out, allocator, depth + 1);
 }
 
 /// Computes CSSOM View `offsetParent`, `offsetLeft`, `offsetTop`, `offsetWidth`,

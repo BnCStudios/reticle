@@ -4,6 +4,7 @@ comptime {
     _ = @import("media_query_tests.zig");
     _ = @import("value_tests.zig");
     _ = @import("shorthand_tests.zig");
+    _ = @import("computed_tests.zig");
     _ = @import("cascade_tests.zig");
     _ = @import("robustness_tests.zig");
 }

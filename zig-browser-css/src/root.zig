@@ -8,7 +8,8 @@
 //! - selector: selector types and specificity. selector_parser, selector_match: parsing and matching.
 //! - cascade: origins, winning declarations, inheritance and `var()` per element.
 //! - cascade_layers, cascade_scope: layer order and scope proximity.
-//! - computed_style: the result and its typed getters.
+//! - computed_values: what a computed value takes from the parent, the font or another property.
+//! - computed_style: the result and its typed getters. serialize: its values as text for scripts.
 //! - property_table: every property, by family, and the lookups on it.
 //! - properties/: one file per family with names, `@supports` grammar, shorthands, inheritance and
 //!   initial values. A new property goes into its family file; a new family into property_table too.
@@ -31,6 +32,7 @@ const color = @import("color.zig");
 const variables = @import("variables.zig");
 const property_table = @import("property_table.zig");
 const stylesheet = @import("stylesheet.zig");
+const serialize = @import("serialize.zig");
 const container_query = @import("container_query.zig");
 const computed_style = @import("computed_style.zig");
 
@@ -59,6 +61,20 @@ pub const values = struct {
     pub const parseColorWithScheme = color.parseColorWithScheme;
     pub const resolveVars = variables.resolveVars;
     pub const expandShorthand = property_table.expandShorthand;
+    pub const lineWidth = serialize.lineWidth;
+};
+
+/// Computed values as scripts read them.
+pub const properties = struct {
+    pub const Property = property_table.Property;
+    pub const find = property_table.find;
+    /// Every property, shorthands included.
+    pub const names = property_table.names;
+    pub const longhands: []const []const u8 = &property_table.longhands;
+    pub const computedValue = serialize.computedValue;
+    pub const joinShorthand = serialize.joinShorthand;
+    pub const pxText = serialize.pxText;
+    pub const colorText = serialize.colorText;
 };
 
 pub const Limits = stylesheet.Limits;
@@ -80,6 +96,7 @@ pub const ColorValue = color.ColorValue;
 pub const ContainerType = container_query.ContainerType;
 pub const parseColor = color.parseColor;
 pub const parseContainerType = container_query.parseContainerType;
+pub const Length = length_value.Length;
 pub const LengthUnit = length_value.LengthUnit;
 pub const LengthContext = length_value.LengthContext;
 

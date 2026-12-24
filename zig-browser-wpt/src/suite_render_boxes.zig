@@ -14,7 +14,7 @@ pub fn testBoxesAndBorders(allocator: std.mem.Allocator) !void {
         \\    margin-top: 10px; margin-left: 10px;
         \\    width: 80px; height: 60px;
         \\    background-color: #2563eb;
-        \\    border-color: #ef4444;
+        \\    border-color: #ef4444; border-style: solid;
         \\    border-top-width: 4px; border-right-width: 4px;
         \\    border-bottom-width: 4px; border-left-width: 4px;
         \\  }

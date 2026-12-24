@@ -3,10 +3,14 @@ const css_mod = @import("css");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
+const dom_runtime_mod = @import("dom_runtime");
+const style_resolver = @import("../style_resolver.zig");
+const used_values = @import("../used_values.zig");
 const host_fn_mod = @import("host_fn.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
+const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
@@ -37,74 +41,139 @@ pub fn jsWindowMatchMedia(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []
     return .{ .object = mql };
 }
 
-fn jsStyleGetPropertyValue(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    if (args.len == 0) return .{ .string = try vm.heap.newString("") };
-    const prop_s = try vm.valueToString(args[0]);
-    const obj = switch (this_val) {
-        .object => |o| o,
-        else => return .{ .string = try vm.heap.newString("") },
-    };
-    if (obj.getOwn(prop_s.bytes)) |v| return v;
-    var kebab_buf: [128]u8 = undefined;
-    const kebab = computed_style.camelToKebab(&kebab_buf, prop_s.bytes);
-    if (obj.getOwn(kebab)) |v| return v;
-    var camel_buf: [128]u8 = undefined;
-    const camel = computed_style.kebabToCamel(&camel_buf, prop_s.bytes);
-    if (obj.getOwn(camel)) |v| return v;
-    return .{ .string = try vm.heap.newString("") };
-}
+/// Where a computed style keeps its element. Not the key of element wrappers, which it is not.
+const node_key = "__zbe_style_of";
 
 pub fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
+    if (args.len == 0) {
+        return vm.throwJsError("TypeError", "Failed to execute 'getComputedStyle' on 'Window': 1 argument required, but only 0 present.");
+    }
+    const node = extractNodeId(args[0]) orelse dom_runtime_mod.none;
+    if (if (bridge.dom.get(node)) |n| n.kind != .element else true) {
+        return vm.throwJsError("TypeError", "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.");
+    }
+    const style = try vm.heap.newObject(try stylePrototype(vm, bridge));
+    try style.defineHidden(vm.heap.alloc(), node_key, .{ .number = @floatFromInt(node) });
+    return .{ .object = style };
+}
 
+/// Accessors for every property under both of its names. Made when a page first asks for a style.
+fn stylePrototype(vm: *js_mod.vm.Vm, bridge: *Bridge) !*js_mod.value.JsObject {
+    if (bridge.computed_style_proto) |proto| return proto;
+    const proto = try vm.heap.newObject(vm.object_proto);
+    try addHostMethod(vm, proto, "getPropertyValue", bridge, jsGetPropertyValue);
+    try addHostMethod(vm, proto, "getPropertyPriority", bridge, jsGetPropertyPriority);
+    try addHostMethod(vm, proto, "item", bridge, jsItem);
+    try addHostMethod(vm, proto, "setProperty", bridge, jsReadOnlyMethod);
+    try addHostMethod(vm, proto, "removeProperty", bridge, jsReadOnlyMethod);
+    try addHostAccessor(vm, proto, "length", bridge, jsLength, null);
+    try addHostAccessor(vm, proto, "cssText", bridge, jsCssText, jsReadOnly);
+    try addHostAccessor(vm, proto, "cssFloat", bridge, PropertyGetter("float").get, jsReadOnly);
+    @setEvalBranchQuota(20_000);
+    inline for (css_mod.properties.names) |name| {
+        const get = PropertyGetter(name).get;
+        try addHostAccessor(vm, proto, name, bridge, get, jsReadOnly);
+        const camel = comptime camelCase(name);
+        if (comptime !std.mem.eql(u8, &camel, name)) try addHostAccessor(vm, proto, &camel, bridge, get, jsReadOnly);
+    }
     const ha = vm.heap.alloc();
-    const style_obj = try vm.heap.newObject(vm.object_proto);
-    try addHostMethod(vm, style_obj, "getPropertyValue", bridge, jsStyleGetPropertyValue);
+    for (css_mod.properties.longhands, 0..) |name, i| {
+        var buf: [8]u8 = undefined;
+        const key = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
+        try proto.set(ha, key, .{ .string = try vm.heap.newString(name) });
+    }
+    bridge.computed_style_proto = proto;
+    return proto;
+}
 
-    if (args.len == 0) return .{ .object = style_obj };
-    const nid = extractNodeId(args[0]) orelse return .{ .object = style_obj };
+fn camelCase(comptime name: []const u8) [name.len - std.mem.countScalar(u8, name, '-')]u8 {
+    var out: [name.len - std.mem.countScalar(u8, name, '-')]u8 = undefined;
+    _ = computed_style.kebabToCamel(&out, name);
+    return out;
+}
 
-    const mctx = bridgeMediaContext(bridge);
-    const styles = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null;
-    var cs = computed_style.computeElementStyleForDom(
-        bridge.allocator,
-        bridge.dom,
-        nid,
-        styles,
-        bridge.external_stylesheets,
-        mctx,
-        .{},
-    ) catch |err| return bridge.refused(err, .{ .object = style_obj });
-    defer cs.deinit();
-
-    var it = cs.properties.iterator();
-    while (it.next()) |entry| {
-        const prop_name = entry.key_ptr.*;
-        const formatted = try computed_style.formatComputedPropertyAlloc(
-            bridge.allocator,
-            &cs,
-            prop_name,
-            mctx.color_scheme,
-        );
-        defer bridge.allocator.free(formatted);
-
-        const js_val: Value = .{ .string = try vm.heap.newString(formatted) };
-        try style_obj.set(ha, prop_name, js_val);
-        var camel_buf: [128]u8 = undefined;
-        const camel = computed_style.kebabToCamel(&camel_buf, prop_name);
-        if (!std.mem.eql(u8, camel, prop_name)) {
-            try style_obj.set(ha, camel, js_val);
+fn PropertyGetter(comptime name: []const u8) type {
+    return struct {
+        fn get(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+            return propertyValue(vmFromOpaque(vm_p), bridgeFromCtx(ctx), this_val, name);
         }
-    }
+    };
+}
 
-    var custom_it = cs.custom_props.iterator();
-    while (custom_it.next()) |entry| {
-        const js_val: Value = .{ .string = try vm.heap.newString(entry.value_ptr.*) };
-        try style_obj.set(ha, entry.key_ptr.*, js_val);
-    }
+/// The element behind `this`, or null when it is out of the document and so has no style.
+fn styledNode(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value) !?dom_runtime_mod.NodeId {
+    const kept: ?Value = if (this_val == .object) this_val.object.getOwn(node_key) else null;
+    if (kept == null or kept.? != .number) return vm.throwJsError("TypeError", "Illegal invocation");
+    try bridge.syncWrappersToDom();
+    const node: dom_runtime_mod.NodeId = @intFromFloat(kept.?.number);
+    return if (bridge.dom.isConnected(node)) node else null;
+}
 
-    return .{ .object = style_obj };
+fn propertyValue(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value, name: []const u8) anyerror!Value {
+    const empty: Value = .{ .string = try vm.heap.newString("") };
+    const node = try styledNode(vm, bridge, this_val) orelse return empty;
+    var arena = std.heap.ArenaAllocator.init(bridge.allocator);
+    defer arena.deinit();
+    const text = resolvedValue(arena.allocator(), bridge, node, name) catch |err| return bridge.refused(err, empty);
+    return .{ .string = try vm.heap.newString(text) };
+}
+
+fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+    const media = bridgeMediaContext(bridge);
+    const input: style_resolver.Input = .{
+        .dom = bridge.dom,
+        .decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null,
+        .external_stylesheets = bridge.external_stylesheets,
+        .media = media,
+    };
+    const property = css_mod.properties.find(name);
+    if (property) |p| if (p.longhands.len > 0) {
+        const values = try a.alloc([]const u8, p.longhands.len);
+        for (values, p.longhands) |*value, longhand| value.* = try resolvedValue(a, bridge, node, longhand);
+        return css_mod.properties.joinShorthand(a, try bridge.styles.styleOf(node, input), p, values);
+    };
+    const computed = try css_mod.properties.computedValue(a, try bridge.styles.styleOf(node, input), name, media);
+    const longhand = if (property) |p| p.name else return computed;
+    if (!used_values.dependsOnBox(try bridge.styles.styleOf(node, input), longhand, computed)) return computed;
+    const find = bridge.host.element_box orelse return computed;
+    const box = try find(bridge.host.ctx, node) orelse return computed;
+    return try used_values.valueOf(a, try bridge.styles.styleOf(node, input), longhand, box) orelse computed;
+}
+
+fn jsGetPropertyValue(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    if (args.len == 0) return vm.throwJsError("TypeError", "Failed to execute 'getPropertyValue' on 'CSSStyleDeclaration': 1 argument required, but only 0 present.");
+    const name = try vm.valueToString(args[0]);
+    return propertyValue(vm, bridgeFromCtx(ctx), this_val, name.bytes);
+}
+
+fn jsGetPropertyPriority(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return .{ .string = try vmFromOpaque(vm_p).heap.newString("") };
+}
+
+fn jsCssText(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return .{ .string = try vmFromOpaque(vm_p).heap.newString("") };
+}
+
+fn jsLength(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const node = try styledNode(vmFromOpaque(vm_p), bridgeFromCtx(ctx), this_val);
+    return .{ .number = if (node == null) 0 else @floatFromInt(css_mod.properties.longhands.len) };
+}
+
+fn jsItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const names = css_mod.properties.longhands;
+    const index = if (args.len > 0) try vm.toNumber(args[0]) else 0;
+    const known = try styledNode(vm, bridgeFromCtx(ctx), this_val) != null and index >= 0 and index < @as(f64, @floatFromInt(names.len));
+    return .{ .string = try vm.heap.newString(if (known) names[@intFromFloat(index)] else "") };
+}
+
+fn jsReadOnly(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return vmFromOpaque(vm_p).throwJsError("NoModificationAllowedError", "These styles are computed, and therefore the property is read-only.");
+}
+
+fn jsReadOnlyMethod(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return vmFromOpaque(vm_p).throwJsError("NoModificationAllowedError", "These styles are computed, and therefore read-only.");
 }

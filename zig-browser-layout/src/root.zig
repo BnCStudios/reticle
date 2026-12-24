@@ -4,7 +4,9 @@
 //! - box: limits, ids, rectangles, edges and colours. style: `LayoutStyle` and its value types.
 //! - tree: nodes and the layout tree. text_measure: how text is measured.
 //! - positioning: `layoutTree`; relative, absolute, fixed and sticky boxes, and clips.
-//! - flow: block layout and the choice of a formatting context. float_context: floats.
+//! - flow: one box and the choice of its formatting context. block_flow: the children of a block
+//!   container. margin_strut: collapsing margins. float_context: floats.
+//! - edges: margins and paddings that depend on the containing block, `auto` margins.
 //! - inline_flow: words, lines and inline boxes.
 //! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
 //! - flex: flexbox.
@@ -48,6 +50,9 @@ pub const Rect = box_mod.Rect;
 pub const Edges = box_mod.Edges;
 pub const Color = box_mod.Color;
 pub const Length = style.Length;
+pub const Calc = style.Calc;
+pub const RelativeEdges = @import("edges.zig").RelativeEdges;
+pub const UsedTracks = tree.UsedTracks;
 pub const Display = style.Display;
 pub const Position = style.Position;
 pub const Overflow = style.Overflow;

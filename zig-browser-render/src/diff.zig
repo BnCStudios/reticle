@@ -951,5 +951,11 @@ fn hashLayoutLength(h: *u64, len: layout_mod.Length) void {
             hashU8(h, 5);
             hashF32(h, v);
         },
+        .calc => |c| {
+            // Two points fix every value that is linear in the box.
+            hashU8(h, 6);
+            hashF32(h, c.eval(c, 0) orelse 0);
+            hashF32(h, c.eval(c, 1000) orelse 0);
+        },
     }
 }

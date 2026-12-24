@@ -78,13 +78,18 @@ pub const BuildCtx = struct {
         const ei = self.dom_to_elem[dom_id] orelse return;
         const cs_ptr: ?*const css_mod.ComputedStyle = if (self.computed[ei]) |*cs| cs else null;
         const mapped = if (cs_ptr) |cs|
-            try mapComputedStyle(self.page, self.options, cs, parent_style.font_size, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra)
+            try mapComputedStyle(self.page, self.options, cs, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra)
         else
             MappedStyle{};
-        const style = mapped.style;
-        const extra = mapped.extra;
+        var style = mapped.style;
+        var extra = mapped.extra;
 
         if (style.display == .none) return;
+        if (mapped.contents) return self.buildChildren(dom_id, parent_layout, style, extra, depth);
+        if (style.display == .table_cell) {
+            style.colspan = spanAttr(self.page.doc.getAttr(dom_id, "colspan"), 1000);
+            style.rowspan = spanAttr(self.page.doc.getAttr(dom_id, "rowspan"), 65534);
+        }
 
         // Inline <svg>: serialize subtree and rasterize via svg_mod.
         if (std.mem.eql(u8, dn.tag, "svg")) {
@@ -96,6 +101,13 @@ pub const BuildCtx = struct {
         if (std.mem.eql(u8, dn.tag, "img")) {
             try self.buildImgElement(dom_id, parent_layout, style, extra);
             return;
+        }
+
+        if (std.mem.eql(u8, dn.tag, "input")) {
+            const kind = self.page.doc.getAttr(dom_id, "type") orelse "";
+            if (std.ascii.eqlIgnoreCase(kind, "checkbox") or std.ascii.eqlIgnoreCase(kind, "radio")) {
+                drawToggle(&style, &extra);
+            }
         }
 
         const is_interactive = std.mem.eql(u8, dn.tag, "a") or
@@ -141,10 +153,25 @@ pub const BuildCtx = struct {
             return;
         }
 
-        var child = dn.first_child;
-        while (child != html_mod.tree.none) {
-            try self.buildSubtree(child, lid, style, extra, depth + 1);
-            child = self.page.doc.get(child).next_sibling;
+        try self.buildChildren(dom_id, lid, style, extra, depth);
+    }
+
+    fn buildChildren(
+        self: *BuildCtx,
+        dom_id: html_mod.tree.NodeId,
+        layout: layout_mod.NodeId,
+        style: layout_mod.LayoutStyle,
+        extra: NodePaintExtra,
+        depth: usize,
+    ) RenderError!void {
+        const doc = &self.page.doc;
+        // A closed <details> only shows its first <summary>.
+        const closed = std.mem.eql(u8, doc.get(dom_id).tag, "details") and !doc.hasAttr(dom_id, "open");
+        var child = doc.get(dom_id).first_child;
+        while (child != html_mod.tree.none) : (child = self.page.doc.get(child).next_sibling) {
+            if (closed and !std.mem.eql(u8, self.page.doc.get(child).tag, "summary")) continue;
+            try self.buildSubtree(child, layout, style, extra, depth + 1);
+            if (closed) return;
         }
     }
 
@@ -155,7 +182,7 @@ pub const BuildCtx = struct {
         in_style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
     ) RenderError!void {
-        var style = in_style;
+        var style = replacedStyle(in_style);
         const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
         const attr_h = parseAttrFloat(self.page.doc.getAttr(dom_id, "height"));
         if (style.width == .auto) {
@@ -190,7 +217,7 @@ pub const BuildCtx = struct {
         in_style: layout_mod.LayoutStyle,
         extra: NodePaintExtra,
     ) RenderError!void {
-        const style = in_style;
+        const style = replacedStyle(in_style);
         const attr_w = parseAttrFloat(self.page.doc.getAttr(dom_id, "width"));
         const attr_h = parseAttrFloat(self.page.doc.getAttr(dom_id, "height"));
         const opt_w: ?u32 = resolveOptionalU32(style.width, attr_w);
@@ -231,9 +258,38 @@ pub const BuildCtx = struct {
     }
 };
 
+/// The look of a check box or radio button that the page does not style itself. It is not a part
+/// of the computed style, and takes no space from the page.
+fn drawToggle(style: *layout_mod.LayoutStyle, extra: *NodePaintExtra) void {
+    if (style.background_color.isVisible() or !std.meta.eql(style.border, .{})) return;
+    if (style.box_sizing != .border_box) return;
+    const line: layout_mod.Color = .{ .r = 118, .g = 118, .b = 118, .a = 255 };
+    style.background_color = .{ .r = 255, .g = 255, .b = 255, .a = 255 };
+    style.border_color = line;
+    inline for (.{ "top", "right", "bottom", "left" }) |side| {
+        @field(style.border, side) = 1;
+        @field(extra.border_styles, side) = .solid;
+        @field(extra.border_widths, side) = 1;
+        @field(extra.border_colors, side) = line;
+    }
+}
+
+/// Layout places an inline image like an inline block.
+fn replacedStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
+    var out = style;
+    if (out.display == .inline_flow) out.display = .inline_block;
+    return out;
+}
+
 pub fn appendNodeMeta(page: *PageContext, dom_id: html_mod.tree.NodeId, extra: NodePaintExtra) RenderError!void {
     try page.layout_to_dom.append(page.allocator, dom_id);
     try page.node_extras.append(page.allocator, extra);
+}
+
+fn spanAttr(raw: ?[]const u8, max: u16) u16 {
+    const s = css_mod.parser.trimCss(raw orelse return 1);
+    const v = std.fmt.parseInt(u32, s, 10) catch return 1;
+    return @intCast(std.math.clamp(v, 1, max));
 }
 
 fn parseAttrFloat(raw: ?[]const u8) ?f32 {

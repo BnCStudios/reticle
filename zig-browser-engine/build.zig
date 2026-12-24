@@ -7,6 +7,7 @@ pub fn build(b: *std.Build) void {
         .tests = &.{
             "src/tests.zig",
             "src/tests_modern_dom_css.zig",
+            "src/tests_computed_style.zig",
             "src/tests_input.zig",
             "src/tests_dispatch.zig",
             "src/tests_memory.zig",

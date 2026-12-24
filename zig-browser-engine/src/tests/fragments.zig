@@ -25,10 +25,10 @@ const fragment_page =
 
 test "a fragment link scrolls to its target and takes the focus off the link" {
     const cases = [_]struct { href: []const u8, y: f32, focused: ?[]const u8 = null, next: []const u8 }{
-        .{ .href = "#there", .y = 440, .next = "after" },
-        .{ .href = "#old", .y = 480, .next = "link" },
-        .{ .href = "#caf%C3%A9", .y = 500, .next = "link" },
-        .{ .href = "#after", .y = 460, .focused = "after", .next = "link" },
+        .{ .href = "#there", .y = 446, .next = "after" },
+        .{ .href = "#old", .y = 492, .next = "link" },
+        .{ .href = "#caf%C3%A9", .y = 512, .next = "link" },
+        .{ .href = "#after", .y = 466, .focused = "after", .next = "link" },
         // The top of the page, a hidden target, and none at all.
         .{ .href = "#", .y = 0, .focused = "link", .next = "before" },
         .{ .href = "#top", .y = 0, .focused = "link", .next = "before" },
@@ -88,7 +88,7 @@ test "location.hash scrolls like a link, going back returns, and pushState stays
     defer engine.deinit();
     _ = try clickId(&engine, "before");
     _ = try engine.evalJs("take(); location.hash = 'there'");
-    try testing.expectApproxEqAbs(@as(f32, 440), engine.state.scroll_y, 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 446), engine.state.scroll_y, 0.01);
     try expectJs(&engine, "take()", "focusout:before ");
     // Shift+Tab goes on backwards from the target.
     try cdpKey(&engine, "Tab", "", 8);
@@ -96,9 +96,9 @@ test "location.hash scrolls like a link, going back returns, and pushState stays
     try testing.expect(try engine.back());
     try testing.expectApproxEqAbs(@as(f32, 0), engine.state.scroll_y, 0.01);
     try testing.expect(try engine.forward());
-    try testing.expectApproxEqAbs(@as(f32, 440), engine.state.scroll_y, 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 446), engine.state.scroll_y, 0.01);
     _ = try engine.evalJs("history.pushState(null, '', '#old')");
-    try testing.expectApproxEqAbs(@as(f32, 440), engine.state.scroll_y, 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 446), engine.state.scroll_y, 0.01);
 }
 
 test "the page scrolls to content that is only absolutely positioned" {
@@ -204,6 +204,6 @@ test "a link to a place on another page keeps the fragment and scrolls there" {
     try testing.expect(res.navigated);
     try testing.expectEqualStrings(next_url ++ "#after", engine.currentUrl());
     try expectJs(&engine, "early", "#after");
-    try testing.expectApproxEqAbs(@as(f32, 460), engine.state.scroll_y, 0.01);
+    try testing.expectApproxEqAbs(@as(f32, 466), engine.state.scroll_y, 0.01);
     try testing.expectEqual(@as(?NodeId, nodeById(&engine, "after")), engine.dom().activeElement());
 }

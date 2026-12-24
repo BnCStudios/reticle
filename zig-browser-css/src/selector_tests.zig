@@ -387,3 +387,27 @@ test "selectors level 4: complex :not(), forgiving :is()/:where(), depth limits,
     try std.testing.expect(!css.selector.matches(child_sel, &corrupted, 0));
     try std.testing.expect(css.selector.matches(try css.selector.parseSelector(aa, "div:nth-child(1)", 4), &corrupted, 0));
 }
+
+test "rules of every kind of selector reach the element that they match" {
+    const elems = [_]css.Element{
+        .{ .tag = "main", .id = "Top" },
+        .{ .tag = "P", .id = "x", .classes = &.{ "One", "two" }, .parent = 0 },
+    };
+    const cases = [_]struct { []const u8, bool }{
+        .{ "p", true },              .{ "i, b, P", true },   .{ "#x", true },           .{ "#X", false },
+        .{ ".two", true },           .{ ".One.two", true },  .{ ".one", false },        .{ "p#x.two", true },
+        .{ "#Top > p", true },       .{ "#Top", false },     .{ "main .two", true },    .{ "div .two", false },
+        .{ "*", true },              .{ "main *", true },    .{ ":first-child", true }, .{ "i, :not(i)", true },
+        .{ ":is(#x, .none)", true }, .{ "main > b", false },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const text = try std.fmt.allocPrint(testing.allocator, "{s} {{ width: 7px }}", .{case[0]});
+        defer testing.allocator.free(text);
+        var sheet = try css.parser.parseStylesheet(testing.allocator, text, .{});
+        defer sheet.deinit();
+        var style = try css.cascade.computeElementStyle(testing.allocator, &elems, 1, &.{.{ .sheet = &sheet }}, null, null, .{}, .{});
+        defer style.deinit();
+        try testing.expectEqual(case[1], style.get("width") != null);
+    }
+}

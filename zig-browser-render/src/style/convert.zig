@@ -1,6 +1,10 @@
 const std = @import("std");
 const css_mod = @import("css");
 const layout_mod = @import("layout");
+const style_map = @import("../style_map.zig");
+
+const StyleMap = style_map.StyleMap;
+const Allocator = std.mem.Allocator;
 
 pub fn resolveColorValue(cv: css_mod.ColorValue, current: layout_mod.Color) layout_mod.Color {
     return switch (cv) {
@@ -10,30 +14,38 @@ pub fn resolveColorValue(cv: css_mod.ColorValue, current: layout_mod.Color) layo
     };
 }
 
-pub fn getEdgePx(cs: *const css_mod.ComputedStyle, prop: []const u8, ctx: css_mod.LengthContext) f32 {
-    const v = cs.getLengthPx(prop, ctx) orelse return 0.0;
-    return if (std.math.isFinite(v)) v else 0.0;
-}
+/// A length that needs the size of the containing block for more than one factor.
+const Percentages = struct {
+    calc: layout_mod.Calc = .{ .eval = eval },
+    length: css_mod.Length,
+    units: css_mod.LengthContext,
 
-pub fn parseLayoutLength(raw: []const u8, ctx: css_mod.LengthContext) layout_mod.Length {
-    const s = css_mod.parser.trimCss(raw);
-    if (s.len == 0 or std.ascii.eqlIgnoreCase(s, "auto") or std.ascii.eqlIgnoreCase(s, "none")) {
-        return .auto;
+    fn eval(calc: *const layout_mod.Calc, basis: f32) ?f32 {
+        const self: *const Percentages = @alignCast(@fieldParentPtr("calc", calc));
+        var units = self.units;
+        units.percent_base = basis;
+        return self.length.tryToPx(units);
     }
+};
+
+/// The value of a property as layout takes it. A missing or invalid one is `auto`.
+pub fn lengthOf(m: *StyleMap, property: []const u8) Allocator.Error!layout_mod.Length {
+    const s = css_mod.parser.trimCss(m.cs.get(property) orelse return .auto);
+    const units = m.len_ctx;
     if (std.ascii.eqlIgnoreCase(s, "min-content")) return .min_content;
     if (std.ascii.eqlIgnoreCase(s, "max-content")) return .max_content;
     if (std.ascii.eqlIgnoreCase(s, "fit-content")) return .{ .fit_content = 0.0 };
     if (s.len >= 13 and std.ascii.startsWithIgnoreCase(s, "fit-content(") and s[s.len - 1] == ')') {
-        const inner = css_mod.parser.trimCss(s[12 .. s.len - 1]);
-        if (css_mod.values.parseLength(inner)) |lim| {
-            const px = lim.toPx(ctx);
+        if (css_mod.values.parseLength(s[12 .. s.len - 1])) |lim| {
+            const px = lim.toPx(units);
             if (std.math.isFinite(px) and px > 0.0) return .{ .fit_content = px };
         }
         return .{ .fit_content = 0.0 };
     }
     const len = css_mod.values.parseLength(s) orelse return .auto;
-    return switch (len.unit) {
-        .percent => .{ .pct = len.value },
-        else => .{ .px = len.toPx(ctx) },
-    };
+    if (!len.dependsOnPercentage()) return .{ .px = len.toPx(units) };
+    if (len.unit == .percent and !len.is_calc and !len.has_math_expr) return .{ .pct = len.value };
+    const share = try m.page.text_arena.allocator().create(Percentages);
+    share.* = .{ .length = len, .units = units };
+    return .{ .calc = &share.calc };
 }

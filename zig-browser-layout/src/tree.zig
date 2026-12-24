@@ -2,6 +2,7 @@ const std = @import("std");
 const box = @import("box.zig");
 const style_mod = @import("style.zig");
 const sizing = @import("sizing.zig");
+const MarginStrut = @import("margin_strut.zig").MarginStrut;
 
 const Rect = box.Rect;
 const Size = box.Size;
@@ -47,12 +48,16 @@ pub const BoxGeom = struct {
     /// Relative offset applied during positioning pass (kept separate so layout can rerun cleanly).
     rel_dx: f32 = 0,
     rel_dy: f32 = 0,
+    /// The used `right` and `bottom` of a relative box.
+    rel_right: f32 = 0,
+    rel_bottom: f32 = 0,
     /// Sticky offset currently applied to this node's subtree so scroll updates can recompute cleanly.
     sticky_dx: f32 = 0,
     sticky_dy: f32 = 0,
 };
 
 pub const LineRun = struct {
+    /// `invalid_node` when a later layout of the text dropped the run.
     node_id: NodeId,
     text: []const u8,
     x: f32,
@@ -62,6 +67,8 @@ pub const LineRun = struct {
     baseline: f32,
     font: TextFont,
     color: Color,
+    /// The next run of the same text.
+    next: ?u32 = null,
 };
 
 pub const LayoutNode = struct {
@@ -76,18 +83,43 @@ pub const LayoutNode = struct {
     parent: NodeId = invalid_node,
     children: std.ArrayList(NodeId) = .empty,
     geom: BoxGeom = .{},
-    /// Margin collapse metadata produced during normal block flow.
-    collapsed_top: f32 = 0,
-    collapsed_bottom: f32 = 0,
+    first_run: ?u32 = null,
+    last_run: ?u32 = null,
+    /// The margins that adjoin the top and bottom border edges, own and of descendants.
+    margin_top: MarginStrut = .{},
+    margin_bottom: MarginStrut = .{},
+    /// The two sets above adjoin each other, as nothing separates them.
+    collapses_through: bool = false,
+    /// Content height that the parent will give a box with `height: auto`. Percentages of the
+    /// children resolve against it. Used up by the next layout of the node.
+    definite_height: ?f32 = null,
     /// Scroll offset persisted across layouts/scrollBy calls.
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
 };
 
+/// Column and row sizes a grid container ended up with.
+pub const UsedTracks = struct {
+    columns: []f32,
+    rows: []f32,
+
+    fn deinit(self: UsedTracks, allocator: std.mem.Allocator) void {
+        allocator.free(self.columns);
+        allocator.free(self.rows);
+    }
+};
+
 pub const LayoutTree = struct {
     allocator: std.mem.Allocator,
     nodes: std.ArrayList(LayoutNode) = .empty,
+    /// The lines of all texts. `runsOf` goes through those of one.
     line_runs: std.ArrayList(LineRun) = .empty,
+    /// The first dropped run, whose place is free.
+    free_run: ?u32 = null,
+    used_tracks: std.AutoHashMapUnmanaged(NodeId, UsedTracks) = .empty,
+    /// How often layout may still repeat a box because its height became definite late. Nested
+    /// boxes multiply the repeats.
+    relayouts_left: u32 = 0,
     root: NodeId = invalid_node,
     viewport_width: f32 = 800,
     viewport_height: f32 = 600,
@@ -106,7 +138,34 @@ pub const LayoutTree = struct {
         }
         self.nodes.deinit(self.allocator);
         self.line_runs.deinit(self.allocator);
+        self.clearUsedTracks();
+        self.used_tracks.deinit(self.allocator);
         self.* = undefined;
+    }
+
+    pub fn clearUsedTracks(self: *LayoutTree) void {
+        var it = self.used_tracks.valueIterator();
+        while (it.next()) |tracks| tracks.deinit(self.allocator);
+        self.used_tracks.clearRetainingCapacity();
+    }
+
+    pub fn setUsedTracks(self: *LayoutTree, id: NodeId, columns: []const f32, rows: []const f32) LayoutError!void {
+        const c = try self.allocator.dupe(f32, columns);
+        errdefer self.allocator.free(c);
+        const r = try self.allocator.dupe(f32, rows);
+        errdefer self.allocator.free(r);
+        const entry = try self.used_tracks.getOrPut(self.allocator, id);
+        if (entry.found_existing) entry.value_ptr.deinit(self.allocator);
+        entry.value_ptr.* = .{ .columns = c, .rows = r };
+    }
+
+    /// Whether a child's height is a share of the height of `id`.
+    pub fn hasRelativeHeightChild(self: *const LayoutTree, id: NodeId) bool {
+        for (self.nodes.items[id].children.items) |cid| {
+            const s = self.nodes.items[cid].style;
+            if (s.height.isRelative() or s.min_height.isRelative() or s.max_height.isRelative()) return true;
+        }
+        return false;
     }
 
     pub fn addNode(self: *LayoutTree, kind: NodeKind, style: LayoutStyle) LayoutError!NodeId {
@@ -173,8 +232,55 @@ pub const LayoutTree = struct {
     }
 
     pub fn addLineRun(self: *LayoutTree, run: LineRun) LayoutError!void {
-        if (self.line_runs.items.len >= max_line_runs) return error.TooManyCommands;
-        try self.line_runs.append(self.allocator, run);
+        const at: u32 = if (self.free_run) |free| free else blk: {
+            if (self.line_runs.items.len >= max_line_runs) return error.TooManyCommands;
+            try self.line_runs.append(self.allocator, run);
+            break :blk @intCast(self.line_runs.items.len - 1);
+        };
+        const place = &self.line_runs.items[at];
+        if (self.free_run != null) self.free_run = place.next;
+        place.* = run;
+        place.next = null;
+        const n = &self.nodes.items[run.node_id];
+        if (n.last_run) |last| self.line_runs.items[last].next = at else n.first_run = at;
+        n.last_run = at;
+    }
+
+    /// Forgets the lines of a text before it is laid out, perhaps for the second time.
+    pub fn dropLineRuns(self: *LayoutTree, id: NodeId) void {
+        const n = &self.nodes.items[id];
+        const last = n.last_run orelse return;
+        var cur = n.first_run;
+        while (cur) |at| : (cur = self.line_runs.items[at].next) self.line_runs.items[at].node_id = invalid_node;
+        self.line_runs.items[last].next = self.free_run;
+        self.free_run = n.first_run;
+        n.first_run = null;
+        n.last_run = null;
+    }
+
+    pub fn clearLineRuns(self: *LayoutTree) void {
+        self.line_runs.clearRetainingCapacity();
+        self.free_run = null;
+        for (self.nodes.items) |*n| {
+            n.first_run = null;
+            n.last_run = null;
+        }
+    }
+
+    pub const RunIterator = struct {
+        tree: *const LayoutTree,
+        at: ?u32,
+
+        pub fn next(self: *RunIterator) ?*const LineRun {
+            const run = &self.tree.line_runs.items[self.at orelse return null];
+            self.at = run.next;
+            return run;
+        }
+    };
+
+    /// The lines of a text from the first to the last.
+    pub fn runsOf(self: *const LayoutTree, id: NodeId) RunIterator {
+        return .{ .tree = self, .at = self.nodes.items[id].first_run };
     }
 
     pub fn syncBoxes(self: *LayoutTree, id: NodeId, content_rect: Rect) void {
@@ -184,6 +290,16 @@ pub const LayoutTree = struct {
         n.geom.padding = content_rect.expand(s.padding);
         n.geom.border = n.geom.padding.expand(s.border);
         n.geom.margin = n.geom.border.expand(s.margin);
+    }
+
+    /// Remembers where an absolutely positioned box would start if it were in flow.
+    pub fn setStaticPosition(self: *LayoutTree, id: NodeId, x: f32, y: f32) void {
+        const point: Rect = .{ .x = x, .y = y };
+        const g = &self.nodes.items[id].geom;
+        g.content = point;
+        g.padding = point;
+        g.border = point;
+        g.margin = point;
     }
 
     pub fn shiftSubtree(self: *LayoutTree, id: NodeId, dx: f32, dy: f32, depth: usize) void {
@@ -219,12 +335,13 @@ pub const LayoutTree = struct {
             c.x += dx;
             c.y += dy;
         }
-        for (self.line_runs.items) |*run| {
-            if (run.node_id == id) {
-                run.x += dx;
-                run.y += dy;
-                run.baseline += dy;
-            }
+        var cur = n.first_run;
+        while (cur) |at| {
+            const run = &self.line_runs.items[at];
+            run.x += dx;
+            run.y += dy;
+            run.baseline += dy;
+            cur = run.next;
         }
         for (n.children.items) |cid| {
             self.shiftSubtreeImpl(cid, dx, dy, depth + 1, skip_fixed_descendants, false);

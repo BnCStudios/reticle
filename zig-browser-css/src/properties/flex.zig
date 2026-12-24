@@ -4,17 +4,38 @@ const grammar = @import("grammar.zig");
 const Property = grammar.Property;
 const PropertyDecl = grammar.PropertyDecl;
 const splitValueTokens = grammar.splitValueTokens;
+const matchesAnyIgnoreCase = @import("../source_text.zig").matchesAnyIgnoreCase;
+
+const longhands = [_][]const u8{ "flex-grow", "flex-shrink", "flex-basis" };
+const flow = [_][]const u8{ "flex-direction", "flex-wrap" };
+const directions = [_][]const u8{ "row", "row-reverse", "column", "column-reverse" };
+const wraps = [_][]const u8{ "nowrap", "wrap", "wrap-reverse" };
 
 pub const properties = [_]Property{
-    .{ .name = "flex", .supports = grammar.anyValue, .expand = expandFlex },
-    .{ .name = "flex-flow", .supports = grammar.anyValue },
-    .{ .name = "flex-direction", .supports = grammar.keywords(&.{ "row", "row-reverse", "column", "column-reverse" }) },
-    .{ .name = "flex-wrap", .supports = grammar.keywords(&.{ "nowrap", "wrap", "wrap-reverse" }) },
-    .{ .name = "flex-grow", .supports = grammar.numberValue },
-    .{ .name = "flex-shrink", .supports = grammar.numberValue },
-    .{ .name = "flex-basis", .supports = grammar.lengthValue },
-    .{ .name = "order", .supports = grammar.numberValue },
+    .{ .name = "flex", .supports = grammar.anyValue, .expand = expandFlex, .longhands = &longhands, .join = .list },
+    .{ .name = "flex-flow", .supports = grammar.anyValue, .expand = expandFlexFlow, .longhands = &flow, .join = .list },
+    .{ .name = "flex-direction", .supports = grammar.keywords(&directions), .kind = .keyword, .initial = "row" },
+    .{ .name = "flex-wrap", .supports = grammar.keywords(&wraps), .kind = .keyword, .initial = "nowrap" },
+    .{ .name = "flex-grow", .supports = grammar.numberValue, .kind = .number, .initial = "0" },
+    .{ .name = "flex-shrink", .supports = grammar.numberValue, .kind = .number, .initial = "1" },
+    .{ .name = "flex-basis", .supports = grammar.lengthValue, .kind = .length, .initial = "auto" },
+    .{ .name = "order", .supports = grammar.numberValue, .kind = .integer, .initial = "0" },
 };
+
+fn expandFlexFlow(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
+    const toks = try splitValueTokens(allocator, value);
+    defer allocator.free(toks);
+    if (toks.len == 0 or toks.len > 2) return null;
+    var values = [_][]const u8{ "row", "nowrap" };
+    for (toks) |t| {
+        if (matchesAnyIgnoreCase(t, &directions)) {
+            values[0] = t;
+        } else if (matchesAnyIgnoreCase(t, &wraps)) {
+            values[1] = t;
+        } else return null;
+    }
+    return grammar.assign(allocator, &flow, &values);
+}
 
 fn expandFlex(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
     const toks = try splitValueTokens(allocator, value);

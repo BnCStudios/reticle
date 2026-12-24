@@ -1,35 +1,52 @@
 const std = @import("std");
+const css_mod = @import("css");
+const layout_mod = @import("layout");
 const style_map = @import("../style_map.zig");
 const convert = @import("convert.zig");
 
 const StyleMap = style_map.StyleMap;
-const getEdgePx = convert.getEdgePx;
-const parseLayoutLength = convert.parseLayoutLength;
+const Allocator = std.mem.Allocator;
+const lengthOf = convert.lengthOf;
 
-pub fn map(m: *StyleMap) void {
+const sides = [4][]const u8{ "top", "right", "bottom", "left" };
+
+pub fn map(m: *StyleMap) Allocator.Error!void {
     const cs = m.cs;
-    const len_ctx = m.len_ctx;
     const out = &m.out;
 
     if (cs.get("box-sizing")) |bs| {
         if (std.ascii.eqlIgnoreCase(bs, "border-box")) out.box_sizing = .border_box;
     }
-    if (cs.get("width")) |v| out.width = parseLayoutLength(v, len_ctx);
-    if (cs.get("height")) |v| out.height = parseLayoutLength(v, len_ctx);
-    if (cs.get("min-width")) |v| out.min_width = parseLayoutLength(v, len_ctx);
-    if (cs.get("max-width")) |v| out.max_width = parseLayoutLength(v, len_ctx);
-    if (cs.get("min-height")) |v| out.min_height = parseLayoutLength(v, len_ctx);
-    if (cs.get("max-height")) |v| out.max_height = parseLayoutLength(v, len_ctx);
-    out.margin = .{
-        .top = getEdgePx(cs, "margin-top", len_ctx),
-        .right = getEdgePx(cs, "margin-right", len_ctx),
-        .bottom = getEdgePx(cs, "margin-bottom", len_ctx),
-        .left = getEdgePx(cs, "margin-left", len_ctx),
-    };
-    out.padding = .{
-        .top = @max(0.0, getEdgePx(cs, "padding-top", len_ctx)),
-        .right = @max(0.0, getEdgePx(cs, "padding-right", len_ctx)),
-        .bottom = @max(0.0, getEdgePx(cs, "padding-bottom", len_ctx)),
-        .left = @max(0.0, getEdgePx(cs, "padding-left", len_ctx)),
-    };
+    out.width = try lengthOf(m, "width");
+    out.height = try lengthOf(m, "height");
+    out.min_width = try lengthOf(m, "min-width");
+    out.max_width = try lengthOf(m, "max-width");
+    out.min_height = try lengthOf(m, "min-height");
+    out.max_height = try lengthOf(m, "max-height");
+    if (cs.get("aspect-ratio")) |raw| out.aspect_ratio = parseRatio(raw);
+
+    var edges: layout_mod.RelativeEdges = .{};
+    var relative = false;
+    inline for (sides, 0..) |side, i| {
+        if (cs.get("margin-" ++ side) != null) edges.margin[i] = try lengthOf(m, "margin-" ++ side);
+        if (cs.get("padding-" ++ side) != null) edges.padding[i] = try lengthOf(m, "padding-" ++ side);
+        if (edges.margin[i] == .auto or edges.margin[i].isRelative() or edges.padding[i].isRelative()) relative = true;
+    }
+    out.margin = edges.usedMargin(0);
+    out.padding = edges.usedPadding(0);
+    if (relative) {
+        const kept = try m.page.text_arena.allocator().create(layout_mod.RelativeEdges);
+        kept.* = edges;
+        out.relative_edges = kept;
+    }
+}
+
+fn parseRatio(raw: []const u8) ?f32 {
+    var s = css_mod.parser.trimCss(raw);
+    if (std.ascii.startsWithIgnoreCase(s, "auto")) s = css_mod.parser.trimCss(s["auto".len..]);
+    const slash = std.mem.findScalar(u8, s, '/') orelse s.len;
+    const w = std.fmt.parseFloat(f32, css_mod.parser.trimCss(s[0..slash])) catch return null;
+    const h = if (slash == s.len) 1 else std.fmt.parseFloat(f32, css_mod.parser.trimCss(s[slash + 1 ..])) catch return null;
+    const ratio = w / h;
+    return if (std.math.isFinite(ratio) and ratio > 0) ratio else null;
 }

@@ -11,6 +11,8 @@ const RenderError = page_mod.RenderError;
 pub const MappedStyle = struct {
     style: layout_mod.LayoutStyle = .{},
     extra: NodePaintExtra = .{},
+    /// `display: contents`: the children stand in for the box.
+    contents: bool = false,
 };
 
 /// One element's styles while the family files under `style/` fill them in.
@@ -29,7 +31,6 @@ pub fn mapComputedStyle(
     page: *PageContext,
     options: RenderOptions,
     cs: *const css_mod.ComputedStyle,
-    parent_font_size: f32,
     parent_pointer_events: bool,
     vp_w: f32,
     vp_h: f32,
@@ -49,23 +50,10 @@ pub fn mapComputedStyle(
     );
     const scheme = extra.color_scheme;
 
-    // Font size first so `em` resolves accurately.
-    const base_ctx: css_mod.LengthContext = .{
-        .em_px = parent_font_size,
-        .rem_px = 16.0,
-        .viewport_width = vp_w,
-        .viewport_height = vp_h,
-        .percent_base = parent_font_size,
-    };
-    if (cs.getLengthPx("font-size", base_ctx)) |fs| {
-        if (fs > 0 and std.math.isFinite(fs)) out.font_size = fs;
-    } else {
-        out.font_size = parent_font_size;
-    }
-
+    out.font_size = cs.font_size;
     const len_ctx: css_mod.LengthContext = .{
-        .em_px = out.font_size,
-        .rem_px = 16.0,
+        .em_px = cs.font_size,
+        .rem_px = cs.root_font_size,
         .viewport_width = vp_w,
         .viewport_height = vp_h,
         .percent_base = vp_w,
@@ -83,17 +71,22 @@ pub fn mapComputedStyle(
     };
     // `text` sets the colour that the families after it use as `currentColor`,
     // and a box shadow in `border` depends on the background.
-    @import("style/positioning.zig").map(&m);
-    @import("style/sizing.zig").map(&m);
+    try @import("style/positioning.zig").map(&m);
+    try @import("style/sizing.zig").map(&m);
     try @import("style/text.zig").map(&m);
     @import("style/effects.zig").map(&m);
     @import("style/image.zig").map(&m);
     try @import("style/background.zig").map(&m);
     try @import("style/border.zig").map(&m);
-    @import("style/flex.zig").map(&m);
+    try @import("style/flex.zig").map(&m);
     try @import("style/grid.zig").map(&m);
+    @import("style/table.zig").map(&m);
 
-    return .{ .style = m.out, .extra = m.extra };
+    return .{
+        .style = m.out,
+        .extra = m.extra,
+        .contents = std.ascii.eqlIgnoreCase(css_mod.parser.trimCss(cs.getOrInitial("display")), "contents"),
+    };
 }
 
 pub fn resolveEffectiveColorScheme(

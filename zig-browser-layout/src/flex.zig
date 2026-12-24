@@ -6,6 +6,7 @@ const tree_mod = @import("tree.zig");
 const text_measure = @import("text_measure.zig");
 const sizing = @import("sizing.zig");
 const intrinsic_width = @import("intrinsic_width.zig");
+const edges = @import("edges.zig");
 
 const NodeId = box.NodeId;
 const LayoutTree = tree_mod.LayoutTree;
@@ -25,6 +26,8 @@ const FlexItem = struct {
     margin_main_end: f32,
     margin_cross_start: f32,
     margin_cross_end: f32,
+    /// Which of the four margins above are `auto`, in their order.
+    auto_margins: [4]bool,
     align_mode: style.AlignItems,
     baseline: f32,
 };
@@ -49,14 +52,15 @@ pub fn layoutFlex(
     const cs = tree.nodes.items[container_id].style;
     const is_row = cs.flex_direction.isRow();
     const is_reverse = cs.flex_direction.isReverse();
-    const main_gap = sizing.sanitizeNonNeg(if (is_row) cs.column_gap else cs.row_gap);
-    const cross_gap = sizing.sanitizeNonNeg(if (is_row) cs.row_gap else cs.column_gap);
-
     const spec_h_raw = sizing.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
     const spec_h: ?f32 = if (spec_h_raw) |sh|
         sizing.clampAxis(sh, cs.min_height, cs.max_height, containing_h, cs.box_sizing, cs.padding.vert() + cs.border.vert())
     else
         null;
+    const column_gap = cs.usedColumnGap(content_w);
+    const row_gap = cs.usedRowGap(spec_h orelse style.indefinite);
+    const main_gap = if (is_row) column_gap else row_gap;
+    const cross_gap = if (is_row) row_gap else column_gap;
     const min_h_hint: ?f32 = if (cs.min_height.resolve(containing_h)) |mh|
         if (cs.box_sizing == .border_box) @max(0.0, mh - cs.padding.vert() - cs.border.vert()) else mh
     else
@@ -73,11 +77,20 @@ pub fn layoutFlex(
     const child_count = tree.nodes.items[container_id].children.items.len;
     for (0..child_count) |dom_idx| {
         const cid = tree.nodes.items[container_id].children.items[dom_idx];
+        edges.resolveEdges(tree, cid, content_w);
         const s = tree.nodes.items[cid].style;
+        if (s.position == .absolute or s.position == .fixed) tree.setStaticPosition(cid, content_x, content_y);
         if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
 
         // First pass: measure child at natural / basis size.
-        const child_avail_h = spec_h orelse containing_h;
+        const child_avail_h = spec_h orelse style.indefinite;
+        const stretches = s.height == .auto and s.effectiveAspectRatio() == null and
+            s.effectiveAlign(cs.align_items) == .stretch;
+        if (is_row and cs.flex_wrap == .nowrap and stretches) if (spec_h) |h| {
+            const extra = s.padding.vert() + s.border.vert();
+            tree.nodes.items[cid].definite_height =
+                sizing.clampAxis(h - s.margin.vert() - extra, s.min_height, s.max_height, h, s.box_sizing, extra);
+        };
         try flow.layoutNode(tree, cid, content_x, content_y, content_w, child_avail_h, measurer, depth);
         const cg = tree.nodes.items[cid].geom;
 
@@ -91,7 +104,7 @@ pub fn layoutFlex(
         const basis_resolved: ?f32 = switch (s.flex_basis) {
             .auto => null,
             .px => |v| sizing.sanitizeNonNeg(v),
-            .pct => |p| if (container_main_opt) |cm| sizing.sanitizeNonNeg(cm * p * 0.01) else null,
+            .pct, .calc => s.flex_basis.resolve(container_main_opt orelse style.indefinite),
             .min_content, .max_content, .fit_content => blk: {
                 if (is_row) {
                     const iw = intrinsic_width.measureNodeIntrinsicWidths(tree, cid, measurer, depth);
@@ -126,6 +139,7 @@ pub fn layoutFlex(
         const m_cross_s = if (is_row) s.margin.top else s.margin.left;
         const m_cross_e = if (is_row) s.margin.bottom else s.margin.right;
 
+        const auto = edges.autoMargins(s);
         try items.append(tree.allocator, .{
             .id = cid,
             .order = s.order,
@@ -139,6 +153,7 @@ pub fn layoutFlex(
             .margin_main_end = m_main_e,
             .margin_cross_start = m_cross_s,
             .margin_cross_end = m_cross_e,
+            .auto_margins = if (is_row) .{ auto[3], auto[1], auto[0], auto[2] } else .{ auto[0], auto[2], auto[3], auto[1] },
             .align_mode = s.effectiveAlign(cs.align_items),
             .baseline = if (cg.baseline > 0) cg.baseline else cross_sz,
         });
@@ -183,7 +198,7 @@ pub fn layoutFlex(
 
     // Resolve main sizes (grow / shrink) and line cross sizes.
     var total_cross: f32 = 0;
-    const child_avail_h = spec_h orelse containing_h;
+    const child_avail_h = spec_h orelse style.indefinite;
     for (lines.items, 0..) |*line, li| {
         const slice = items.items[line.start..line.end];
         const count = slice.len;
@@ -333,6 +348,11 @@ pub fn layoutFlex(
             );
 
             const inner_main = @max(0.0, it.main_size - pad_border_main);
+            if (!is_row and spec_h != null and s.height == .auto and tree.relayouts_left > 0 and tree.hasRelativeHeightChild(it.id)) {
+                tree.relayouts_left -= 1;
+                tree.nodes.items[it.id].definite_height = inner_main;
+                try flow.layoutNode(tree, it.id, content_x, content_y, content_w, child_avail_h, measurer, depth);
+            }
             if (is_row and s.height == .auto and s.effectiveAspectRatio() != null) {
                 if (sizing.resolveAspectRatioHeight(s, inner_main)) |ratio_h| {
                     const clamped_h = sizing.clampAxis(
@@ -413,7 +433,26 @@ pub fn layoutFlex(
         for (slice) |it| {
             sum_main += it.main_size + it.margin_main_start + it.margin_main_end;
         }
-        const rem = if (container_main > 0) @max(0.0, container_main - sum_main) else 0;
+        var rem = if (container_main > 0) @max(0.0, container_main - sum_main) else 0;
+
+        // `auto` margins take the free space before `justify-content` does.
+        var auto_count: f32 = 0;
+        for (slice) |it| auto_count += @floatFromInt(@as(u2, @intFromBool(it.auto_margins[0])) + @intFromBool(it.auto_margins[1]));
+        if (auto_count > 0) {
+            for (slice) |*it| {
+                if (it.auto_margins[0]) it.margin_main_start = rem / auto_count;
+                if (it.auto_margins[1]) it.margin_main_end = rem / auto_count;
+                const used = &tree.nodes.items[it.id].style.margin;
+                if (is_row) {
+                    used.left = it.margin_main_start;
+                    used.right = it.margin_main_end;
+                } else {
+                    used.top = it.margin_main_start;
+                    used.bottom = it.margin_main_end;
+                }
+            }
+            rem = 0;
+        }
 
         var main_offset: f32 = 0;
         var extra_between: f32 = 0;
@@ -444,12 +483,16 @@ pub fn layoutFlex(
             const actual_idx = if (is_reverse) count - 1 - idx else idx;
             const it = slice[actual_idx];
             const s = tree.nodes.items[it.id].style;
+            const auto_cross = it.auto_margins[2..4];
 
             var item_cross = it.cross_size;
             var cross_pos = cross_cursor + it.margin_cross_start;
             const avail_cross = @max(0.0, line.cross_size - it.margin_cross_start - it.margin_cross_end);
 
-            switch (it.align_mode) {
+            if (auto_cross[0] or auto_cross[1]) {
+                const free = @max(0.0, avail_cross - item_cross);
+                if (auto_cross[0]) cross_pos += if (auto_cross[1]) free * 0.5 else free;
+            } else switch (it.align_mode) {
                 .stretch => {
                     const spec_cross = if (is_row) s.height else s.width;
                     if (spec_cross == .auto and s.effectiveAspectRatio() == null) {

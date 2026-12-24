@@ -24,7 +24,7 @@ pub fn map(m: *StyleMap) RenderError!void {
     if (cs.getColorForScheme("background-color", scheme)) |cv| {
         out.background_color = resolveColorValue(cv, out.color);
     }
-    if (cs.get("background-image") orelse cs.get("background")) |bg_raw| {
+    if (cs.get("background-image")) |bg_raw| {
         if (gradient.parseBackgroundGradientWithScheme(bg_raw, out.color, len_ctx, scheme)) |grad| {
             if (page.gradients.items.len < max_gradients) {
                 const gi: u32 = @intCast(page.gradients.items.len);

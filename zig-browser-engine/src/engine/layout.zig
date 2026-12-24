@@ -9,6 +9,7 @@ const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const render_html_mod = @import("render_html.zig");
+const used_values = @import("../used_values.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
@@ -89,6 +90,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     var page = try render_mod.buildPage(st.allocator, serialized, .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
+        .user_agent_sheet = try st.bridge.styles.userAgentSheet(),
         .external_stylesheets = st.options.external_stylesheets,
         .resources = render_resources,
         .fonts = st.options.fonts,
@@ -122,6 +124,13 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         if (st.scroll_x != 0 or st.scroll_y != 0) {
             _ = try render_mod.scrollPage(&page, 0, st.scroll_x, st.scroll_y);
         }
+    }
+
+    for (page.layout_to_dom.items, 0..) |render_id, i| {
+        if (render_id == html_mod.tree.none) continue;
+        const stamp = page.doc.getAttr(render_id, node_id_attribute) orelse continue;
+        const known = try page.boxes.getOrPut(st.allocator, std.fmt.parseInt(NodeId, stamp, 10) catch continue);
+        if (!known.found_existing) known.value_ptr.* = @intCast(i);
     }
 
     // Perform fallible trace recording before transferring page ownership.
@@ -165,6 +174,12 @@ pub fn isBeingRendered(self: *BrowserEngine, node: NodeId) !bool {
     const page = try self.ensureLayout();
     const id = devtools_mod.findLayoutNodeForDom(page, node) orelse return false;
     return page.tree.nodes.items[id].style.visible;
+}
+
+/// The box of an element in the current layout.
+pub fn elementBox(self: *BrowserEngine, node: NodeId) !?used_values.Box {
+    const page = try self.ensureLayout();
+    return .{ .page = page, .id = page.boxes.get(node) orelse return null };
 }
 
 /// Helper: returns the border rect of an element by `id` in the current layout.

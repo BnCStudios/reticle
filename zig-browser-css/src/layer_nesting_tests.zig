@@ -467,3 +467,17 @@ test "hostile CSS limits and FailingAllocator OOM sweep across layers, nesting a
     }
     try testing.expect(fail_idx < 512);
 }
+
+test "a style sheet that only names layers sets their order for the others" {
+    const elems = [_]css.Element{.{ .tag = "div" }};
+    var order = try css.parser.parseStylesheet(testing.allocator, "@layer late, early;", .{});
+    defer order.deinit();
+    var rules = try css.parser.parseStylesheet(testing.allocator, "@layer early { div { width: 1px } } @layer late { div { width: 2px } }", .{});
+    defer rules.deinit();
+    var ordered = try css.cascade.computeElementStyle(testing.allocator, &elems, 0, &.{ .{ .sheet = &order }, .{ .sheet = &rules } }, null, null, .{}, .{});
+    defer ordered.deinit();
+    try testing.expectEqualStrings("1px", ordered.get("width").?);
+    var alone = try css.cascade.computeElementStyle(testing.allocator, &elems, 0, &.{.{ .sheet = &rules }}, null, null, .{}, .{});
+    defer alone.deinit();
+    try testing.expectEqualStrings("2px", alone.get("width").?);
+}

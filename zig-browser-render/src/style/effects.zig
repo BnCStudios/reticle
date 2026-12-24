@@ -15,8 +15,10 @@ pub fn map(m: *StyleMap) void {
     const extra = &m.extra;
 
     if (cs.get("opacity")) |op| {
-        if (std.fmt.parseFloat(f32, css_mod.parser.trimCss(op))) |f| {
-            if (std.math.isFinite(f)) out.opacity = std.math.clamp(f, 0.0, 1.0);
+        const s = css_mod.parser.trimCss(op);
+        const percent = std.mem.endsWith(u8, s, "%");
+        if (std.fmt.parseFloat(f32, if (percent) s[0 .. s.len - 1] else s)) |f| {
+            if (std.math.isFinite(f)) out.opacity = std.math.clamp(if (percent) f / 100 else f, 0.0, 1.0);
         } else |_| {}
     }
 

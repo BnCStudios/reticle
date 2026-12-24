@@ -151,7 +151,8 @@ pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget
     const hit_node = best_node orelse return null;
     if (hit_node >= page.layout_to_dom.items.len) return null;
 
-    const dom_id = page.layout_to_dom.items[hit_node];
+    // Where the page has no box, the viewport stands for the root element.
+    const dom_id = if (hit_node == page.tree.root) page.doc.html_id else page.layout_to_dom.items[hit_node];
     if (dom_id == html_mod.tree.none or dom_id >= page.doc.nodes.items.len) return null;
 
     const dom_node = page.doc.get(dom_id);

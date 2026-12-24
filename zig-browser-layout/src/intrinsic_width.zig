@@ -19,18 +19,20 @@ pub fn measureNodeIntrinsicWidths(
     depth: usize,
 ) IntrinsicWidths {
     if (depth > box.max_depth or id >= tree.nodes.items.len) return .{};
-    const n = tree.nodes.items[id];
+    const n = &tree.nodes.items[id];
     const s = n.style;
     if (s.display == .none) return .{};
 
     if (n.kind == .image) {
-        const sz = sizing.resolveImageSize(s, n.intrinsic_width, n.intrinsic_height, 0, 0);
-        return .{ .min_w = sz.w, .max_w = sz.w };
+        const sz = sizing.resolveImageSize(s, n.intrinsic_width, n.intrinsic_height, style_mod.indefinite, style_mod.indefinite);
+        return .{ .min_w = if (s.width.isRelative()) 0 else sz.w, .max_w = sz.w };
     }
 
     if (n.kind == .text) {
         return measureTextIntrinsicWidths(n.text, s, measurer);
     }
+
+    if (s.display == .table) return table_columns.measureTable(tree, id, measurer, depth);
 
     var min_w: f32 = 0;
     var max_w: f32 = 0;
@@ -38,18 +40,18 @@ pub fn measureNodeIntrinsicWidths(
     var inline_min: f32 = 0;
 
     for (n.children.items) |cid| {
-        const cn = tree.nodes.items[cid];
+        const cn = &tree.nodes.items[cid];
         const cs = cn.style;
         if (cs.display == .none) continue;
         if (cs.position == .absolute or cs.position == .fixed) continue;
 
         const child_iw = measureNodeIntrinsicWidths(tree, cid, measurer, depth + 1);
         const child_extra = cs.margin.horiz() + cs.border.horiz() + cs.padding.horiz();
-        const c_min = if (cs.width.resolve(0)) |sw|
+        const c_min = if (cs.width.resolve(style_mod.indefinite)) |sw|
             (if (cs.box_sizing == .border_box) sw + cs.margin.horiz() else sw + child_extra)
         else
             child_iw.min_w + child_extra;
-        const c_max = if (cs.width.resolve(0)) |sw|
+        const c_max = if (cs.width.resolve(style_mod.indefinite)) |sw|
             (if (cs.box_sizing == .border_box) sw + cs.margin.horiz() else sw + child_extra)
         else
             child_iw.max_w + child_extra;

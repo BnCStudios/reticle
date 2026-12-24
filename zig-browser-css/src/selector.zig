@@ -170,6 +170,49 @@ pub const ComplexSelector = struct {
     }
 };
 
+/// One bit for each name in a set. Two sets without a bit in common have no name in common.
+pub const Names = struct {
+    bits: u64 = 0,
+
+    pub const any: Names = .{ .bits = std.math.maxInt(u64) };
+
+    fn add(self: *Names, seed: u64, name: []const u8) void {
+        var hash = seed;
+        for (name) |c| hash = (hash ^ std.ascii.toLower(c)) *% 0x100000001b3;
+        self.bits |= @as(u64, 1) << @truncate(hash >> 40);
+    }
+
+    pub fn meets(self: Names, other: Names) bool {
+        return self.bits & other.bits != 0;
+    }
+
+    /// The tag, id and classes of an element.
+    pub fn ofElement(element: Element) Names {
+        var self: Names = .{};
+        self.add(1, element.tag);
+        if (element.id) |id| self.add(2, id);
+        for (element.classes) |class| self.add(3, class);
+        return self;
+    }
+
+    /// Names of which every element that one of the selectors matches has at least one.
+    pub fn ofSubjects(selectors: []const ComplexSelector) Names {
+        var self: Names = .{};
+        for (selectors) |s| {
+            if (s.parts.len == 0) continue;
+            const subject = s.parts[s.parts.len - 1].compound;
+            if (subject.ids.len > 0) {
+                self.add(2, subject.ids[0]);
+            } else if (subject.classes.len > 0) {
+                self.add(3, subject.classes[0]);
+            } else if (subject.tag) |tag| {
+                self.add(1, tag);
+            } else return any;
+        }
+        return self;
+    }
+};
+
 pub const Attribute = struct {
     name: []const u8,
     value: []const u8,

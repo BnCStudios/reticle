@@ -1,5 +1,6 @@
 comptime {
     _ = @import("block_tests.zig");
+    _ = @import("block_flow_tests.zig");
     _ = @import("inline_tests.zig");
     _ = @import("text_tests.zig");
     _ = @import("flex_tests.zig");

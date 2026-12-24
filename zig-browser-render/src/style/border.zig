@@ -19,27 +19,17 @@ pub fn map(m: *StyleMap) RenderError!void {
     const out = &m.out;
     const extra = &m.extra;
 
-    extra.border_styles = extractBorderStyles(cs);
-    const bw_fallback = if (cs.get("border-width")) |bw|
-        border_style.parseBorderWidthShorthand(bw, len_ctx) orelse border_style.BorderWidths{}
-    else
-        border_style.BorderWidths{};
-    const raw_bt = getBorderEdgePx(cs, "border-top-width", bw_fallback.top, len_ctx);
-    const raw_br = getBorderEdgePx(cs, "border-right-width", bw_fallback.right, len_ctx);
-    const raw_bb = getBorderEdgePx(cs, "border-bottom-width", bw_fallback.bottom, len_ctx);
-    const raw_bl = getBorderEdgePx(cs, "border-left-width", bw_fallback.left, len_ctx);
-    out.border = .{
-        .top = if (extra.border_styles.top.isVisible()) raw_bt else 0.0,
-        .right = if (extra.border_styles.right.isVisible()) raw_br else 0.0,
-        .bottom = if (extra.border_styles.bottom.isVisible()) raw_bb else 0.0,
-        .left = if (extra.border_styles.left.isVisible()) raw_bl else 0.0,
-    };
-    extra.border_widths = .{
-        .top = out.border.top,
-        .right = out.border.right,
-        .bottom = out.border.bottom,
-        .left = out.border.left,
-    };
+    out.border_color = out.color;
+    inline for (.{ "top", "right", "bottom", "left" }) |side| {
+        const line = border_style.parseBorderLineStyle(cs.getOrInitial("border-" ++ side ++ "-style")) orelse .none;
+        const width = if (line.isVisible()) css_mod.values.lineWidth(cs.getOrInitial("border-" ++ side ++ "-width"), len_ctx) else 0;
+        @field(extra.border_styles, side) = line;
+        @field(extra.border_widths, side) = width;
+        @field(out.border, side) = width;
+        if (cs.getColorForScheme("border-" ++ side ++ "-color", scheme)) |cv| {
+            @field(extra.border_colors, side) = resolveColorValue(cv, out.color);
+        }
+    }
     extra.corner_radii = extractCornerRadii(cs, len_ctx);
     out.border_radius = extra.corner_radii.maxPxHint();
     if (cs.get("box-shadow")) |bs_raw| {
@@ -55,20 +45,9 @@ pub fn map(m: *StyleMap) RenderError!void {
             }
         }
     }
-    if (cs.getColorForScheme("border-color", scheme) orelse cs.getColorForScheme("border-top-color", scheme)) |cv| {
-        out.border_color = resolveColorValue(cv, out.color);
-    }
-    if (cs.getColorForScheme("border-top-color", scheme)) |cv| extra.border_colors.top = resolveColorValue(cv, out.color);
-    if (cs.getColorForScheme("border-right-color", scheme)) |cv| extra.border_colors.right = resolveColorValue(cv, out.color);
-    if (cs.getColorForScheme("border-bottom-color", scheme)) |cv| extra.border_colors.bottom = resolveColorValue(cv, out.color);
-    if (cs.getColorForScheme("border-left-color", scheme)) |cv| extra.border_colors.left = resolveColorValue(cv, out.color);
+    if (extra.border_colors.top) |c| out.border_color = c;
 
-    // CSS outline shorthand + longhands (non-layout-affecting, painted outside border box).
-    if (cs.get("outline")) |ol_raw| {
-        if (border_style.parseOutlineShorthandWithScheme(ol_raw, out.color, len_ctx, scheme)) |parsed| {
-            extra.outline = parsed;
-        }
-    }
+    // The outline is painted outside the border box and takes no space.
     if (cs.get("outline-style")) |os_raw| {
         const tos = css_mod.parser.trimCss(os_raw);
         if (std.ascii.eqlIgnoreCase(tos, "auto")) {
@@ -78,9 +57,7 @@ pub fn map(m: *StyleMap) RenderError!void {
         }
     }
     if (cs.get("outline-width")) |ow_raw| {
-        if (border_style.parseBorderWidthToken(ow_raw, len_ctx)) |w| {
-            extra.outline.width = std.math.clamp(w, 0.0, border_style.max_outline_width_px);
-        }
+        extra.outline.width = @min(css_mod.values.lineWidth(ow_raw, len_ctx), border_style.max_outline_width_px);
     }
     if (cs.getColorForScheme("outline-color", scheme)) |cv| {
         extra.outline.color = resolveColorValue(cv, out.color);
@@ -98,56 +75,9 @@ pub fn map(m: *StyleMap) RenderError!void {
 
 fn extractCornerRadii(cs: *const css_mod.ComputedStyle, len_ctx: css_mod.LengthContext) corner_radii.CornerRadiiSpec {
     var radii: corner_radii.CornerRadiiSpec = .{};
-    var has_longhand = false;
-    if (cs.get("border-top-left-radius")) |v| {
-        radii.tl = corner_radii.parseCornerRadiusValue(v, len_ctx);
-        has_longhand = true;
-    }
-    if (cs.get("border-top-right-radius")) |v| {
-        radii.tr = corner_radii.parseCornerRadiusValue(v, len_ctx);
-        has_longhand = true;
-    }
-    if (cs.get("border-bottom-right-radius")) |v| {
-        radii.br = corner_radii.parseCornerRadiusValue(v, len_ctx);
-        has_longhand = true;
-    }
-    if (cs.get("border-bottom-left-radius")) |v| {
-        radii.bl = corner_radii.parseCornerRadiusValue(v, len_ctx);
-        has_longhand = true;
-    }
-    if (!has_longhand) {
-        if (cs.get("border-radius")) |sh| {
-            radii = corner_radii.parseBorderRadiusShorthand(sh, len_ctx);
-        }
-    }
+    if (cs.get("border-top-left-radius")) |v| radii.tl = corner_radii.parseCornerRadiusValue(v, len_ctx);
+    if (cs.get("border-top-right-radius")) |v| radii.tr = corner_radii.parseCornerRadiusValue(v, len_ctx);
+    if (cs.get("border-bottom-right-radius")) |v| radii.br = corner_radii.parseCornerRadiusValue(v, len_ctx);
+    if (cs.get("border-bottom-left-radius")) |v| radii.bl = corner_radii.parseCornerRadiusValue(v, len_ctx);
     return radii;
-}
-
-fn extractBorderStyles(cs: *const css_mod.ComputedStyle) border_style.BorderEdgeStyles {
-    var styles: border_style.BorderEdgeStyles = .{};
-    if (cs.get("border-style")) |sh| {
-        if (border_style.parseBorderStyleShorthand(sh)) |parsed| {
-            styles = parsed;
-        }
-    }
-    if (cs.get("border-top-style")) |v| {
-        if (border_style.parseBorderLineStyle(v)) |s| styles.top = s;
-    }
-    if (cs.get("border-right-style")) |v| {
-        if (border_style.parseBorderLineStyle(v)) |s| styles.right = s;
-    }
-    if (cs.get("border-bottom-style")) |v| {
-        if (border_style.parseBorderLineStyle(v)) |s| styles.bottom = s;
-    }
-    if (cs.get("border-left-style")) |v| {
-        if (border_style.parseBorderLineStyle(v)) |s| styles.left = s;
-    }
-    return styles;
-}
-
-fn getBorderEdgePx(cs: *const css_mod.ComputedStyle, prop: []const u8, fallback: f32, ctx: css_mod.LengthContext) f32 {
-    if (cs.get(prop)) |raw| {
-        if (border_style.parseBorderWidthToken(raw, ctx)) |px| return px;
-    }
-    return @max(0.0, fallback);
 }

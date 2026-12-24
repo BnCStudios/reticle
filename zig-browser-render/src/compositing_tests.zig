@@ -62,7 +62,7 @@ test "stacking contexts, 7-phase z-index paint order, isolation trapping, and hi
     const html =
         \\<!doctype html>
         \\<html><head><style>
-        \\  body { margin: 0; background-color: #ffffff; position: relative; }
+        \\  body { margin: 0; background-color: #ffffff; position: relative; display: flow-root; }
         \\  /* Overlap region 1: (10..50, 10..50) - negative z-index behind normal block, positive z-index on top */
         \\  #neg { position: absolute; left: 10px; top: 10px; width: 40px; height: 40px; background-color: #ff0000; z-index: -1; }
         \\  #pos { position: absolute; left: 20px; top: 20px; width: 20px; height: 20px; background-color: #0000ff; z-index: 5; }

@@ -59,6 +59,15 @@ pub fn rowTrackFlexFactor(tr: TrackSize) f32 {
     };
 }
 
+/// A flexible track in whole layout units. What it loses goes to the next one through `carry`.
+pub fn snapShare(share: f32, carry: *f32) f32 {
+    const exact = share + carry.*;
+    // Rounding errors of the shares must not cost a whole unit.
+    const snapped = style.snap(exact + 0.001);
+    carry.* = exact - snapped;
+    return snapped;
+}
+
 fn resolveBreadth(b: TrackBreadth, available: f32, min_c: f32, max_c: f32, is_max: bool) f32 {
     return switch (b) {
         .px => |v| sizing.sanitizeNonNeg(v),
@@ -240,9 +249,10 @@ pub fn resolveColumnTracks(
                 }
             }
             if (!froze_any) {
+                var carry: f32 = 0;
                 for (0..count) |i| {
                     if (collapsed[i] or flex_factor[i] == 0 or frozen[i]) continue;
-                    base[i] = flex_factor[i] * fr_unit;
+                    base[i] = snapShare(flex_factor[i] * fr_unit, &carry);
                 }
                 break;
             }

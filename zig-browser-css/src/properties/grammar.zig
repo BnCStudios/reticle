@@ -11,11 +11,73 @@ const parseLength = length_value.parseLength;
 pub const PropertyDecl = struct {
     property: []const u8,
     value: []const u8,
+    /// A second component, written after a space.
+    second: ?[]const u8 = null,
+
+    /// The whole value, which is a copy unless there is only one component.
+    pub fn text(self: PropertyDecl, allocator: std.mem.Allocator) std.mem.Allocator.Error![]const u8 {
+        const second = self.second orelse return self.value;
+        return std.mem.concat(allocator, u8, &.{ self.value, " ", second });
+    }
+};
+
+/// How the computed value of a longhand is written.
+pub const Kind = enum {
+    /// As authored, with single spaces.
+    text,
+    /// The same in lower case.
+    keyword,
+    number,
+    /// An integer, or a keyword such as `auto`.
+    integer,
+    opacity,
+    length,
+    /// `thin`, `medium`, `thick` or a length in whole pixels.
+    line_width,
+    line_height,
+    /// One or two lengths, the second only when it differs.
+    length_pair,
+    /// Always two lengths.
+    color,
+    alignment,
+    shadow,
+    decoration_line,
+    background_position,
+    background_size,
+    background_repeat,
+    font_family,
+};
+
+/// How a shorthand is written from its longhands.
+pub const Join = enum {
+    /// Not written.
+    none,
+    /// Four sides, without the ones that repeat.
+    box,
+    /// Two values, one when they are equal.
+    pair,
+    list,
+    /// Like `list` with ` / ` in between and without what `auto` implies.
+    lines,
+    /// Every side in turn, when all are the same.
+    border,
+    /// Colour, style and width.
+    outline,
+    /// The horizontal radii as `box`, and after a slash the vertical ones when they differ.
+    radii,
+    /// Only what is not initial.
+    decoration,
+    background,
+    font,
 };
 
 /// What the engine knows about one property.
 pub const Property = struct {
     name: []const u8,
+    kind: Kind = .text,
+    /// The longhands that a shorthand sets.
+    longhands: []const []const u8 = &.{},
+    join: Join = .none,
     /// Whether `@supports (name: value)` holds. Null: `@supports` rejects the property.
     supports: ?*const fn (val: []const u8) bool = null,
     /// Splits a shorthand value into longhands. A null result leaves the declaration as it is.
@@ -33,6 +95,15 @@ pub fn keywords(comptime choices: []const []const u8) *const fn ([]const u8) boo
     return &struct {
         fn supports(val: []const u8) bool {
             return isCssWideKeyword(val) or isVarRef(val) or matchesAnyIgnoreCase(val, choices);
+        }
+    }.supports;
+}
+
+/// Accepts the listed keywords and what `other` accepts.
+pub fn keywordOr(comptime choices: []const []const u8, comptime other: *const fn ([]const u8) bool) *const fn ([]const u8) bool {
+    return &struct {
+        fn supports(val: []const u8) bool {
+            return matchesAnyIgnoreCase(val, choices) or other(val);
         }
     }.supports;
 }
@@ -60,7 +131,7 @@ pub fn numberValue(val: []const u8) bool {
 }
 
 pub fn isCssWideKeyword(val: []const u8) bool {
-    return matchesAnyIgnoreCase(val, &.{ "inherit", "initial", "unset", "revert" });
+    return matchesAnyIgnoreCase(val, &.{ "inherit", "initial", "unset", "revert", "revert-layer" });
 }
 
 pub fn isVarRef(val: []const u8) bool {
@@ -138,6 +209,34 @@ pub fn splitValueTokens(allocator: std.mem.Allocator, raw: []const u8) std.mem.A
         if (i > start) try tokens.append(allocator, raw[start..i]);
     }
     return tokens.toOwnedSlice(allocator);
+}
+
+/// Sets `longhands` to `values`, which has the same length.
+pub fn assign(allocator: std.mem.Allocator, longhands: []const []const u8, values: []const []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
+    const out = try allocator.alloc(PropertyDecl, longhands.len);
+    for (out, longhands, values) |*o, name, value| o.* = .{ .property = name, .value = value };
+    return out;
+}
+
+/// The expansion of a shorthand with one value for each of its two longhands, or one for both.
+pub fn expandPair(comptime longhands: [2][]const u8) *const fn (std.mem.Allocator, []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
+    return &struct {
+        fn expand(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
+            const toks = try splitValueTokens(allocator, value);
+            defer allocator.free(toks);
+            if (toks.len == 0 or toks.len > 2) return null;
+            return assign(allocator, &longhands, &.{ toks[0], toks[toks.len - 1] });
+        }
+    }.expand;
+}
+
+/// The expansion of a shorthand with values for the top, right, bottom and left.
+pub fn expandSides(comptime longhands: [4][]const u8) *const fn (std.mem.Allocator, []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
+    return &struct {
+        fn expand(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
+            return expandBox4(allocator, value, longhands[0], longhands[1], longhands[2], longhands[3]);
+        }
+    }.expand;
 }
 
 pub fn expandBox4(

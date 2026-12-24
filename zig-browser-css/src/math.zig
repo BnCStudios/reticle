@@ -94,6 +94,13 @@ pub const MathExpr = struct {
         return self.evalNode(self.root, ctx, 0);
     }
 
+    pub fn uses(self: *const MathExpr, unit: LengthUnit) bool {
+        for (self.nodes[0..self.len]) |n| {
+            if (n.kind == .length and n.unit == unit) return true;
+        }
+        return false;
+    }
+
     fn evalNode(self: *const MathExpr, idx: u8, ctx: LengthContext, depth: u8) ?f32 {
         if (depth >= max_math_depth or idx >= self.len) return null;
         const node = self.nodes[idx];

@@ -1,0 +1,11 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+#grid { display: grid; width: 300px; height: 200px; padding: 5px; grid-template-columns: 60px 1fr 2fr 40px; grid-template-rows: 25% 40px 1fr; gap: 6px 4%; }
+#a { grid-column: 1 / -1; background-color: rgb(200, 90, 90); }
+#b { grid-column: 2 / span 2; grid-row: 2; background-color: rgb(90, 90, 200); }
+#c { grid-column-end: -1; grid-row: 2 / 4; background-color: rgb(90, 180, 90); }
+#d { width: 50%; height: 50%; margin: 10%; background-color: rgb(180, 150, 40); }
+#e { justify-self: end; align-self: center; width: 20px; height: 20px; background-color: rgb(40, 40, 40); }
+</style></head>
+<body><div id="grid"><div id="a"></div><div id="b"></div><div id="c"></div><div id="d"></div><div id="e"></div></div></body></html>

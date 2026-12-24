@@ -36,24 +36,27 @@ pub fn map(m: *StyleMap) RenderError!void {
     if (cs.get("vertical-align")) |va| {
         if (std.ascii.eqlIgnoreCase(va, "middle")) out.vertical_align = .middle else if (std.ascii.eqlIgnoreCase(va, "top")) out.vertical_align = .top else if (std.ascii.eqlIgnoreCase(va, "bottom")) out.vertical_align = .bottom else out.vertical_align = .baseline;
     }
+    if (cs.get("word-break")) |wb| {
+        if (std.ascii.eqlIgnoreCase(wb, "break-all")) out.word_break = .break_all;
+        if (std.ascii.eqlIgnoreCase(wb, "break-word")) out.overflow_wrap = .break_word;
+    }
+    if (cs.get("overflow-wrap")) |ow| {
+        if (!std.ascii.eqlIgnoreCase(ow, "normal")) out.overflow_wrap = .break_word;
+    }
     if (cs.getColorForScheme("color", scheme)) |cv| {
         out.color = resolveColorValue(cv, layout_mod.Color.black);
     }
 
     // Text polish: text-decoration, text-shadow, text-overflow.
-    if (cs.get("text-decoration")) |td| {
-        extra.text_decoration = text_paint_style.parseTextDecorationWithScheme(td, out.color, len_ctx, extra.text_decoration, scheme);
-    }
-    if (cs.get("text-decoration-line")) |tdl| {
-        extra.text_decoration = text_paint_style.parseTextDecorationWithScheme(tdl, out.color, len_ctx, extra.text_decoration, scheme);
-    }
-    if (cs.getColorForScheme("text-decoration-color", scheme)) |tdc| {
-        extra.text_decoration.color = resolveColorValue(tdc, out.color);
-    }
-    if (cs.getLengthPx("text-decoration-thickness", len_ctx)) |tdt| {
-        if (std.math.isFinite(tdt) and tdt > 0.0) {
-            extra.text_decoration.thickness = std.math.clamp(tdt, 0.5, 32.0);
-        }
+    if (cs.get("text-decoration-line")) |line| {
+        const parts = [_][]const u8{
+            line,
+            cs.getOrInitial("text-decoration-style"),
+            cs.getOrInitial("text-decoration-color"),
+            cs.getOrInitial("text-decoration-thickness"),
+        };
+        const all = try std.mem.join(page.text_arena.allocator(), " ", &parts);
+        extra.text_decoration = text_paint_style.parseTextDecorationWithScheme(all, out.color, len_ctx, extra.text_decoration, scheme);
     }
     if (cs.get("text-shadow")) |ts_raw| {
         const trimmed_ts = css_mod.parser.trimCss(ts_raw);

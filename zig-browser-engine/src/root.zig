@@ -99,7 +99,9 @@
 //! devtools/security.zig               Security
 //!
 //! agent.zig                           what an agent observes and does
-//! computed_style.zig                  cascade for one element, media queries, property text
+//! computed_style.zig                  cascade for one element, media queries, property names
+//! style_resolver.zig                  styles kept until the document changes
+//! used_values.zig                     sizes and positions that a computed style takes from layout
 //! dom_markup.zig                      HTML fragments into the document and out of it
 //! forms.zig                           validation, form entries, encodings
 //! timers.zig                          timer and animation frame queue

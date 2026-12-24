@@ -426,6 +426,7 @@ pub const BrowserEngine = struct {
     pub const focusFirst = input_glue_mod.focusFirst;
     pub const moveScriptFocus = input_glue_mod.moveScriptFocus;
     pub const isBeingRendered = layout_mod.isBeingRendered;
+    pub const elementBox = layout_mod.elementBox;
     pub const dropUnloadedNavigation = navigation_mod.dropUnloadedNavigation;
     pub const noteUnloadedNavigation = navigation_mod.noteUnloadedNavigation;
     pub const queueNavigation = navigation_mod.queueNavigation;

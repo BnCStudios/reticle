@@ -8,6 +8,21 @@ const sanitizeFinite = sizing.sanitizeFinite;
 const Edges = box.Edges;
 const Color = box.Color;
 const sanitizePos = sizing.sanitizePos;
+const RelativeEdges = @import("edges.zig").RelativeEdges;
+
+/// Height of a containing block that depends on its content. Percentages of it have no value.
+pub const indefinite: f32 = std.math.inf(f32);
+
+/// Truncates to 1/64 px, the unit in which Chrome lays out.
+pub fn snap(v: f32) f32 {
+    if (!(@abs(v) < 1 << 17)) return v;
+    return @trunc(v * 64) / 64;
+}
+
+/// A length that is not linear in one unit, such as `calc(100% - 80px)`.
+pub const Calc = struct {
+    eval: *const fn (self: *const Calc, basis: f32) ?f32,
+};
 
 pub const Length = union(enum) {
     auto,
@@ -17,6 +32,23 @@ pub const Length = union(enum) {
     max_content,
     /// `fit-content(<limit-px>)`; a non-positive limit uses available space directly.
     fit_content: f32,
+    /// Depends on the containing block, like `pct`.
+    calc: *const Calc,
+
+    /// Whether the value is a share of the containing block.
+    pub fn isRelative(self: Length) bool {
+        return self == .pct or self == .calc;
+    }
+
+    fn relative(self: Length, basis: f32) ?f32 {
+        if (!std.math.isFinite(basis)) return null;
+        const v = switch (self) {
+            .pct => |p| basis * p * 0.01,
+            .calc => |c| c.eval(c, basis) orelse return null,
+            else => return null,
+        };
+        return snap(sanitizeFinite(v));
+    }
 
     pub fn isIntrinsic(self: Length) bool {
         return switch (self) {
@@ -28,16 +60,15 @@ pub const Length = union(enum) {
     pub fn resolve(self: Length, basis: f32) ?f32 {
         return switch (self) {
             .auto, .min_content, .max_content, .fit_content => null,
-            .px => |v| sanitizeNonNeg(v),
-            .pct => |p| sanitizeNonNeg(basis * p * 0.01),
+            .px => |v| snap(sanitizeNonNeg(v)),
+            .pct, .calc => sanitizeNonNeg(self.relative(basis) orelse return null),
         };
     }
 
     pub fn resolveIntrinsic(self: Length, basis: f32, avail: f32, min_c: f32, max_c: f32) ?f32 {
         return switch (self) {
             .auto => null,
-            .px => |v| sanitizeNonNeg(v),
-            .pct => |p| sanitizeNonNeg(basis * p * 0.01),
+            .px, .pct, .calc => self.resolve(basis),
             .min_content => sanitizeNonNeg(min_c),
             .max_content => sanitizeNonNeg(max_c),
             .fit_content => |limit| blk: {
@@ -59,8 +90,8 @@ pub const Length = union(enum) {
     pub fn resolveSigned(self: Length, basis: f32) ?f32 {
         return switch (self) {
             .auto, .min_content, .max_content, .fit_content => null,
-            .px => |v| sanitizeFinite(v),
-            .pct => |p| sanitizeFinite(basis * p * 0.01),
+            .px => |v| snap(sanitizeFinite(v)),
+            .pct, .calc => self.relative(basis),
         };
     }
 };
@@ -250,6 +281,8 @@ pub const GridAutoRepeatMode = enum {
 
 pub const LayoutStyle = struct {
     display: Display = .block,
+    /// Lays out its content on its own, as `display: flow-root` and the root element do.
+    flow_root: bool = false,
     box_sizing: BoxSizing = .content_box,
     position: Position = .static,
     overflow_x: Overflow = .visible,
@@ -271,6 +304,8 @@ pub const LayoutStyle = struct {
 
     margin: Edges = .{},
     padding: Edges = .{},
+    /// Set when a margin or padding is not a plain length. Layout then derives `margin` and `padding`.
+    relative_edges: ?*const RelativeEdges = null,
     border: Edges = .{},
     border_radius: f32 = 0,
 
@@ -309,6 +344,9 @@ pub const LayoutStyle = struct {
 
     row_gap: f32 = 0.0,
     column_gap: f32 = 0.0,
+    /// Gaps that depend on the content box, instead of `row_gap` and `column_gap`.
+    relative_row_gap: Length = .auto,
+    relative_column_gap: Length = .auto,
 
     table_layout: TableLayout = .auto,
     border_collapse: BorderCollapse = .separate,
@@ -327,9 +365,12 @@ pub const LayoutStyle = struct {
     /// When non-empty and `grid_template_columns` is empty, `layoutGrid` parses and expands it.
     grid_template_columns_spec: []const u8 = "",
     grid_template_rows_spec: []const u8 = "",
-    grid_column_start: u16 = 0, // 0 = auto, 1-based otherwise
+    /// Grid lines count from 1, or from -1 at the end of the explicit grid; 0 is `auto`.
+    grid_column_start: i16 = 0,
+    grid_column_end: i16 = 0,
     grid_column_span: u16 = 1,
-    grid_row_start: u16 = 0, // 0 = auto, 1-based otherwise
+    grid_row_start: i16 = 0,
+    grid_row_end: i16 = 0,
     grid_row_span: u16 = 1,
 
     /// CSS Containment Level 3 container query properties.
@@ -345,6 +386,15 @@ pub const LayoutStyle = struct {
 
     pub fn textFont(self: *const LayoutStyle) text_measure.TextFont {
         return .{ .size = self.font_size, .id = self.font };
+    }
+
+    /// The gap between rows in a content box of this height, which may be `indefinite`.
+    pub fn usedRowGap(self: LayoutStyle, content_h: f32) f32 {
+        return sanitizeNonNeg(self.relative_row_gap.resolve(content_h) orelse self.row_gap);
+    }
+
+    pub fn usedColumnGap(self: LayoutStyle, content_w: f32) f32 {
+        return sanitizeNonNeg(self.relative_column_gap.resolve(content_w) orelse self.column_gap);
     }
 
     pub fn effectiveAspectRatio(self: LayoutStyle) ?f32 {
@@ -366,7 +416,7 @@ pub const LayoutStyle = struct {
     }
 
     pub fn establishesBfc(self: LayoutStyle, is_root: bool) bool {
-        if (is_root) return true;
+        if (is_root or self.flow_root) return true;
         if (self.position == .absolute or self.position == .fixed) return true;
         if (self.float != .none) return true;
         if (self.overflow_x.clips() or self.overflow_y.clips()) return true;

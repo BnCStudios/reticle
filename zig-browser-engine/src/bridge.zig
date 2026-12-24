@@ -22,6 +22,8 @@ const web_storage_mod = @import("bridge/web_storage.zig");
 const window_mod = @import("bridge/window.zig");
 const wrappers_mod = @import("bridge/wrappers.zig");
 const computed_style = @import("computed_style.zig");
+const used_values = @import("used_values.zig");
+const StyleResolver = @import("style_resolver.zig").StyleResolver;
 const console_mod = @import("console.zig");
 const devtools_mod = @import("devtools.zig");
 const fetch_mod = @import("fetch.zig");
@@ -61,6 +63,8 @@ pub const HostCallbacks = struct {
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
     /// Which `<style>` elements the policies of the page allow. Null when all are.
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
+    /// The box of an element after layout, or null when it has none.
+    element_box: ?*const fn (?*anyopaque, NodeId) anyerror!?used_values.Box = null,
 };
 
 pub const Bridge = struct {
@@ -113,6 +117,8 @@ pub const Bridge = struct {
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
     external_stylesheets: []const []const u8 = &.{},
+    styles: StyleResolver,
+    computed_style_proto: ?*JsObject = null,
     syncing: bool = false,
 
     pub fn init(
@@ -156,11 +162,13 @@ pub const Bridge = struct {
             .devtools = devtools,
             .max_wrappers = max_wrappers,
             .listeners = listeners,
+            .styles = .init(allocator),
         };
     }
 
     pub fn deinit(self: *Bridge) void {
         self.clearState();
+        self.styles.deinit();
         self.wrappers.deinit(self.allocator);
         self.interned.deinit(self.allocator);
         self.reached_trees.deinit(self.allocator);
@@ -191,6 +199,8 @@ pub const Bridge = struct {
         self.event_proto = null;
         self.data_transfer_proto = null;
         self.class_list_proto = null;
+        self.computed_style_proto = null;
+        self.styles.forget();
         self.local_storage_obj = null;
         self.session_storage_obj = null;
         self.ready_state = "loading";

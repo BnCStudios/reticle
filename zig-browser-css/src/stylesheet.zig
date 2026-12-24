@@ -2,6 +2,7 @@ const std = @import("std");
 const media_query = @import("media_query.zig");
 const container_query = @import("container_query.zig");
 const animation = @import("animation.zig");
+const selector = @import("selector.zig");
 
 const MediaQuery = media_query.MediaQuery;
 const ContainerQuery = container_query.ContainerQuery;
@@ -40,6 +41,10 @@ pub const ScopeRule = struct {
 
 pub const Rule = struct {
     selectors: []const []const u8,
+    /// The `selectors` that parse, for matching.
+    parsed_selectors: []const selector.ComplexSelector,
+    /// An element without one of these names cannot match.
+    subjects: selector.Names,
     declarations: []const Declaration,
     media_queries: []const MediaQuery,
     container_queries: []const ContainerQuery = &.{},
@@ -65,6 +70,7 @@ pub const Rule = struct {
 pub const StyleSheet = struct {
     rules: []Rule,
     layer_declarations: []const []const []const u8 = &.{},
+    has_layers: bool,
     keyframes: []animation.KeyframeRule = &.{},
     arena: std.heap.ArenaAllocator,
 

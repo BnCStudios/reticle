@@ -34,6 +34,18 @@ pub const Length = struct {
     has_math_expr: bool = false,
     math_expr: MathExpr = .{},
 
+    pub fn dependsOnPercentage(self: Length) bool {
+        if (self.has_math_expr) return self.math_expr.uses(.percent);
+        return if (self.is_calc) self.calc_terms.percent != 0 else self.unit == .percent;
+    }
+
+    /// Whether the value changes with the font size of the element or its parent.
+    pub fn isRelativeToFont(self: Length) bool {
+        if (self.has_math_expr) return self.math_expr.uses(.percent) or self.math_expr.uses(.em);
+        if (self.is_calc) return self.calc_terms.percent != 0 or self.calc_terms.em != 0;
+        return self.unit == .percent or self.unit == .em;
+    }
+
     pub fn tryToPx(self: Length, ctx: LengthContext) ?f32 {
         if (self.has_math_expr) {
             return self.math_expr.evalPx(ctx);

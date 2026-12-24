@@ -381,7 +381,7 @@ test "every error of the bindings is either an engine failure or a known refusal
         }
     }
     @setEvalBranchQuota(50_000_000);
-    inline for (comptime withParts(&.{ "bridge.zig", "computed_style.zig", "dom_markup.zig", "engine.zig", "fetch.zig", "forms.zig", "guard.zig", "security.zig", "storage_bindings.zig", "streaming.zig", "timers.zig" })) |file| {
+    inline for (comptime withParts(&.{ "bridge.zig", "computed_style.zig", "dom_markup.zig", "engine.zig", "fetch.zig", "forms.zig", "guard.zig", "security.zig", "storage_bindings.zig", "streaming.zig", "style_resolver.zig", "timers.zig" })) |file| {
         inline for (comptime errorNames(@embedFile(file))) |name| {
             expectClassified(name, engine_mod.bridge.isEngineFailure(@field(anyerror, name))) catch {
                 unknown += 1;

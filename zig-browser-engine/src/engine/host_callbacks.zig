@@ -3,6 +3,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
+const used_values = @import("../used_values.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
 const state_mod = @import("state.zig");
@@ -17,6 +18,11 @@ const newMetaPolicy = csp_mod.newMetaPolicy;
 fn hostStyleDecisions(ctx: ?*anyopaque) anyerror!?*const computed_style.StyleDecisions {
     var eng = engineFromCtx(ctx);
     return eng.styleDecisions();
+}
+
+fn hostElementBox(ctx: ?*anyopaque, node: NodeId) anyerror!?used_values.Box {
+    var eng = engineFromCtx(ctx);
+    return eng.elementBox(node);
 }
 
 /// Script may have put a `<style>` or a `<meta>` policy into the document. As in Chrome, the policies
@@ -57,6 +63,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .blur_element = hostBlurElement,
         .document_changed = hostDocumentChanged,
         .style_decisions = hostStyleDecisions,
+        .element_box = hostElementBox,
     };
 }
 

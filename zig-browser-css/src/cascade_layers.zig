@@ -25,7 +25,7 @@ pub const LayerTable = struct {
         try tbl.nodes.append(aa, .{ .name = "", .sheet_scope = null });
 
         for (sheets, 0..) |src, sheet_idx| {
-            if (src.origin != origin) continue;
+            if (src.origin != origin or !src.sheet.has_layers) continue;
             for (src.sheet.layer_declarations) |path| {
                 try tbl.registerPath(aa, sheet_idx, path, max_layers);
             }

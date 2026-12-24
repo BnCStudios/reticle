@@ -5,20 +5,21 @@ const style_map = @import("../style_map.zig");
 const convert = @import("convert.zig");
 
 const StyleMap = style_map.StyleMap;
-const parseLayoutLength = convert.parseLayoutLength;
+const lengthOf = convert.lengthOf;
 
-pub fn map(m: *StyleMap) void {
+pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
     const cs = m.cs;
-    const len_ctx = m.len_ctx;
     const out = &m.out;
 
     if (cs.get("flex-direction")) |fd| out.flex_direction = parseFlexDirection(fd);
     if (cs.get("flex-wrap")) |fw| {
-        if (std.ascii.eqlIgnoreCase(fw, "wrap")) out.flex_wrap = .wrap;
+        if (std.ascii.eqlIgnoreCase(fw, "wrap") or std.ascii.eqlIgnoreCase(fw, "wrap-reverse")) out.flex_wrap = .wrap;
     }
     if (cs.get("justify-content")) |jc| out.justify_content = parseJustifyContent(jc);
     if (cs.get("align-items")) |ai| out.align_items = parseAlignItems(ai);
     if (cs.get("align-self")) |as| out.align_self = parseAlignSelf(as);
+    if (cs.get("justify-items")) |ji| out.justify_items = parseAlignItems(ji);
+    if (cs.get("justify-self")) |js| out.justify_self = parseAlignSelf(js);
     if (cs.get("flex-grow")) |fg| {
         if (std.fmt.parseFloat(f32, css_mod.parser.trimCss(fg))) |f| {
             if (std.math.isFinite(f) and f >= 0) out.flex_grow = f;
@@ -29,16 +30,17 @@ pub fn map(m: *StyleMap) void {
             if (std.math.isFinite(f) and f >= 0) out.flex_shrink = f;
         } else |_| {}
     }
-    if (cs.get("flex-basis")) |fb| out.flex_basis = parseLayoutLength(fb, len_ctx);
+    out.flex_basis = try lengthOf(m, "flex-basis");
     if (cs.get("order")) |ord| {
         if (std.fmt.parseInt(i32, css_mod.parser.trimCss(ord), 10)) |o| out.order = o else |_| {}
     }
-    if (cs.getLengthPx("gap", len_ctx)) |g| {
-        out.row_gap = @max(0.0, g);
-        out.column_gap = @max(0.0, g);
+    inline for (.{ "row", "column" }) |axis| {
+        switch (try lengthOf(m, axis ++ "-gap")) {
+            .px => |v| @field(out, axis ++ "_gap") = @max(0.0, v),
+            .pct, .calc => @field(out, "relative_" ++ axis ++ "_gap") = try lengthOf(m, axis ++ "-gap"),
+            else => {},
+        }
     }
-    if (cs.getLengthPx("row-gap", len_ctx)) |rg| out.row_gap = @max(0.0, rg);
-    if (cs.getLengthPx("column-gap", len_ctx)) |cg| out.column_gap = @max(0.0, cg);
 }
 
 fn parseFlexDirection(raw: []const u8) layout_mod.FlexDirection {
@@ -51,29 +53,45 @@ fn parseFlexDirection(raw: []const u8) layout_mod.FlexDirection {
 
 fn parseJustifyContent(raw: []const u8) layout_mod.JustifyContent {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.eqlIgnoreCase(s, "center")) return .center;
-    if (std.ascii.eqlIgnoreCase(s, "flex-end") or std.ascii.eqlIgnoreCase(s, "end")) return .flex_end;
     if (std.ascii.eqlIgnoreCase(s, "space-between")) return .space_between;
     if (std.ascii.eqlIgnoreCase(s, "space-around")) return .space_around;
     if (std.ascii.eqlIgnoreCase(s, "space-evenly")) return .space_evenly;
-    return .flex_start;
+    return switch (edgeOf(s) orelse return .flex_start) {
+        .start => .flex_start,
+        .center => .center,
+        .end => .flex_end,
+    };
 }
 
 fn parseAlignItems(raw: []const u8) layout_mod.AlignItems {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.eqlIgnoreCase(s, "flex-start") or std.ascii.eqlIgnoreCase(s, "start")) return .flex_start;
-    if (std.ascii.eqlIgnoreCase(s, "center")) return .center;
-    if (std.ascii.eqlIgnoreCase(s, "flex-end") or std.ascii.eqlIgnoreCase(s, "end")) return .flex_end;
-    if (std.ascii.eqlIgnoreCase(s, "baseline")) return .baseline;
-    return .stretch;
+    if (std.ascii.endsWithIgnoreCase(s, "baseline")) return .baseline;
+    return switch (edgeOf(s) orelse return .stretch) {
+        .start => .flex_start,
+        .center => .center,
+        .end => .flex_end,
+    };
 }
 
 fn parseAlignSelf(raw: []const u8) layout_mod.AlignSelf {
     const s = css_mod.parser.trimCss(raw);
     if (std.ascii.eqlIgnoreCase(s, "stretch")) return .stretch;
-    if (std.ascii.eqlIgnoreCase(s, "flex-start") or std.ascii.eqlIgnoreCase(s, "start")) return .flex_start;
-    if (std.ascii.eqlIgnoreCase(s, "center")) return .center;
-    if (std.ascii.eqlIgnoreCase(s, "flex-end") or std.ascii.eqlIgnoreCase(s, "end")) return .flex_end;
-    if (std.ascii.eqlIgnoreCase(s, "baseline")) return .baseline;
-    return .auto;
+    if (std.ascii.endsWithIgnoreCase(s, "baseline")) return .baseline;
+    return switch (edgeOf(s) orelse return .auto) {
+        .start => .flex_start,
+        .center => .center,
+        .end => .flex_end,
+    };
+}
+
+const Edge = enum { start, center, end };
+
+/// The edge that an alignment names, without telling apart whose start and end it means.
+fn edgeOf(value: []const u8) ?Edge {
+    var words = std.mem.tokenizeAny(u8, value, " \t\r\n\x0c");
+    const first = words.next() orelse return null;
+    const last = words.next() orelse first;
+    for ([_][]const u8{ "start", "flex-start", "flow-start", "self-start", "left" }) |k| if (std.ascii.eqlIgnoreCase(last, k)) return .start;
+    for ([_][]const u8{ "end", "flex-end", "flow-end", "self-end", "right" }) |k| if (std.ascii.eqlIgnoreCase(last, k)) return .end;
+    return if (std.ascii.eqlIgnoreCase(last, "center")) .center else null;
 }

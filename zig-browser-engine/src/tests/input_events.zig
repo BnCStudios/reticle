@@ -84,11 +84,11 @@ test "scripts see coordinates, buttons, modifiers, key, code, and isTrusted" {
     const x: i64 = @intFromFloat(go[0]);
     const y: i64 = @intFromFloat(go[1]);
     try testing.expectEqual(@as(i64, 100), x);
-    try testing.expectEqual(@as(i64, 45), y);
+    try testing.expectEqual(@as(i64, 51), y);
     try cdpOk(&engine, press, .{ "mousePressed", x, y });
-    try expectJs(&engine, "seen", "mousedown 100 45 100 45 0 1 1 true true false false mouse true");
+    try expectJs(&engine, "seen", "mousedown 100 51 100 51 0 1 1 true true false false mouse true");
     try cdpOk(&engine, press, .{ "mouseReleased", x, y });
-    try expectJs(&engine, "seen", "click 100 45 100 45 0 0 1 true true false false mouse true");
+    try expectJs(&engine, "seen", "click 100 51 100 51 0 0 1 true true false false mouse true");
 
     try cdpOk(&engine, "{{\"id\":2,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{nodeById(&engine, "name")});
     try cdpOk(&engine, "{{\"id\":3,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"A\",\"code\":\"KeyA\",\"text\":\"A\",\"modifiers\":8,\"autoRepeat\":true}}}}", .{});

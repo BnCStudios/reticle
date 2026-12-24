@@ -7,6 +7,7 @@ const page_mod = @import("page.zig");
 const ua_stylesheet_mod = @import("ua_stylesheet.zig");
 const style_map = @import("style_map.zig");
 const box_tree = @import("box_tree.zig");
+const viewport = @import("viewport.zig");
 const text_field = @import("text_field.zig");
 
 const RenderOptions = page_mod.RenderOptions;
@@ -17,7 +18,6 @@ const max_viewport_pixels = page_mod.max_viewport_pixels;
 const ua_stylesheet = ua_stylesheet_mod.ua_stylesheet;
 const NodePaintExtra = page_mod.NodePaintExtra;
 const resolveEffectiveColorScheme = style_map.resolveEffectiveColorScheme;
-const mapComputedStyle = style_map.mapComputedStyle;
 const appendNodeMeta = box_tree.appendNodeMeta;
 const BuildCtx = box_tree.BuildCtx;
 
@@ -63,7 +63,7 @@ pub fn buildPage(
         parsed_sheets.deinit(allocator);
     }
 
-    try appendStylesheet(allocator, &parsed_sheets, ua_stylesheet, .user_agent, css_limits);
+    if (options.user_agent_sheet == null) try appendStylesheet(allocator, &parsed_sheets, ua_stylesheet, .user_agent, css_limits);
 
     for (options.external_stylesheets) |css_text| {
         if (parsed_sheets.items.len >= max_stylesheets) break;
@@ -86,10 +86,12 @@ pub fn buildPage(
         }
     }
 
-    var sources = try allocator.alloc(css_mod.cascade.StyleSheetSource, parsed_sheets.items.len);
+    const kept: usize = @intFromBool(options.user_agent_sheet != null);
+    const sources = try allocator.alloc(css_mod.cascade.StyleSheetSource, kept + parsed_sheets.items.len);
     defer allocator.free(sources);
-    for (parsed_sheets.items, 0..) |*ps, i| {
-        sources[i] = .{ .sheet = &ps.sheet, .origin = ps.origin };
+    if (options.user_agent_sheet) |sheet| sources[0] = .{ .sheet = sheet, .origin = .user_agent };
+    for (parsed_sheets.items, sources[kept..]) |*ps, *source| {
+        source.* = .{ .sheet = &ps.sheet, .origin = ps.origin };
     }
 
     // 2. Build flat css_mod.Element table for selector matching.
@@ -205,48 +207,25 @@ pub fn buildPage(
         };
     }
 
-    // 4. Build layout_mod.LayoutTree from body (or root document).
-    const body_dom: html_mod.tree.NodeId = if (page.doc.body_id != html_mod.tree.none)
-        page.doc.body_id
-    else if (page.doc.html_id != html_mod.tree.none)
-        page.doc.html_id
-    else
-        page.doc.root;
-
-    var root_style: layout_mod.LayoutStyle = .{
+    // 4. Build the layout tree: the viewport, and the root element in it.
+    const html_dom = page.doc.html_id;
+    var root_extra: NodePaintExtra = .{ .color_scheme = options.color_scheme };
+    if (html_dom < dom_count) {
+        if (dom_to_elem[html_dom]) |ei| {
+            if (computed[ei]) |*cs| {
+                root_extra.color_scheme = resolveEffectiveColorScheme(cs.get("color-scheme"), options.color_scheme, options.color_scheme);
+            }
+        }
+    }
+    const root_style: layout_mod.LayoutStyle = .{
         .display = .block,
         .width = .{ .px = vp_w },
         .min_height = .{ .px = vp_h },
-        .background_color = options.background,
     };
-    var root_extra: NodePaintExtra = .{ .color_scheme = options.color_scheme };
-    if (page.doc.html_id != html_mod.tree.none and page.doc.html_id != body_dom and page.doc.html_id < dom_count) {
-        if (dom_to_elem[page.doc.html_id]) |hei| {
-            if (computed[hei]) |*hcs| {
-                root_extra.color_scheme = resolveEffectiveColorScheme(
-                    hcs.get("color-scheme"),
-                    options.color_scheme,
-                    options.color_scheme,
-                );
-            }
-        }
-    }
-    if (body_dom < dom_count) {
-        if (dom_to_elem[body_dom]) |bei| {
-            if (computed[bei]) |*bcs| {
-                const mapped = try mapComputedStyle(&page, options, bcs, 16.0, true, vp_w, vp_h, root_extra);
-                root_style = mapped.style;
-                root_extra = mapped.extra;
-                if (root_style.width == .auto) root_style.width = .{ .px = vp_w };
-                if (root_style.min_height == .auto and root_style.height == .auto) {
-                    root_style.min_height = .{ .px = vp_h };
-                }
-            }
-        }
-    }
-
+    try page.tree.nodes.ensureTotalCapacity(allocator, dom_count + 1);
+    try page.node_extras.ensureTotalCapacity(allocator, dom_count + 1);
     const root_layout_id = try page.tree.addNode(.document, root_style);
-    try appendNodeMeta(&page, body_dom, root_extra);
+    try appendNodeMeta(&page, page.doc.root, root_extra);
 
     var ctx = BuildCtx{
         .page = &page,
@@ -256,12 +235,15 @@ pub fn buildPage(
         .vp_w = vp_w,
         .vp_h = vp_h,
     };
-
-    var child = page.doc.get(body_dom).first_child;
-    while (child != html_mod.tree.none) {
-        try ctx.buildSubtree(child, root_layout_id, root_style, root_extra, 0);
-        child = page.doc.get(child).next_sibling;
+    if (html_dom != html_mod.tree.none) {
+        try ctx.buildSubtree(html_dom, root_layout_id, root_style, root_extra, 0);
+    } else {
+        var child = page.doc.get(page.doc.root).first_child;
+        while (child != html_mod.tree.none) : (child = page.doc.get(child).next_sibling) {
+            try ctx.buildSubtree(child, root_layout_id, root_style, root_extra, 0);
+        }
     }
+    viewport.takeFromRoot(&page);
 
     // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.
     if (options.fonts) |fonts| fonts.out_of_memory = false;
