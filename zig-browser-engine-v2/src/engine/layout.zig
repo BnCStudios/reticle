@@ -1,0 +1,179 @@
+const std = @import("std");
+const render_v2 = @import("render_v2");
+const html_v2 = @import("html_v2");
+const css_v2 = @import("css_v2");
+const layout_v2 = @import("layout_v2");
+const storage_v2 = @import("storage_v2");
+const dom_runtime_v2 = @import("dom_runtime_v2");
+const devtools_mod = @import("../devtools.zig");
+const engine_mod = @import("../engine.zig");
+const security_mod = @import("../security.zig");
+const render_html_mod = @import("render_html.zig");
+
+const NodeId = dom_runtime_v2.NodeId;
+const BrowserEngine = engine_mod.BrowserEngine;
+const node_id_attribute = render_html_mod.node_id_attribute;
+const serializeDomForRenderFiltered = render_html_mod.serializeDomForRenderFiltered;
+
+pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
+    return self.state.layout_rebuilds;
+}
+
+pub fn ensureLayout(self: *BrowserEngine) !*render_v2.PageContext {
+    const st = self.state;
+    try st.bridge.syncWrappersToDom();
+
+    if (!st.layout_dirty and st.cached_page != null and st.rendered_generation == st.dom.generation) {
+        return &st.cached_page.?;
+    }
+
+    // Enforce img-src CSP for newly mutated DOM <img> nodes before building render inputs.
+    if (st.csp != null and st.dom.generation != st.last_csp_audit_generation) {
+        const imgs = try st.dom.getElementsByTagName(st.allocator, "img");
+        defer st.allocator.free(imgs);
+        for (imgs) |iid| {
+            const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
+            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
+            defer st.allocator.free(resolved);
+            _ = try self.checkCsp(.img_src, resolved, null, null);
+        }
+        st.last_csp_audit_generation = st.dom.generation;
+    }
+
+    const csp_ptr: ?*const storage_v2.policy.CspList = if (st.csp) |*c| c else null;
+    const serialized = try serializeDomForRenderFiltered(
+        st.allocator,
+        &st.dom,
+        st.current_url,
+        &st.current_origin,
+        csp_ptr,
+        try self.styleDecisions(),
+    );
+    defer st.allocator.free(serialized);
+
+    var filtered_resources: std.ArrayList(render_v2.ResourceEntry) = .empty;
+    defer filtered_resources.deinit(st.allocator);
+    const render_resources: []const render_v2.ResourceEntry = if (csp_ptr) |csp| blk: {
+        for (st.options.resources) |entry| {
+            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, entry.url);
+            defer st.allocator.free(resolved);
+            if (csp.allows(.img_src, &st.current_origin, resolved, null)) {
+                try filtered_resources.append(st.allocator, entry);
+            }
+        }
+        break :blk filtered_resources.items;
+    } else st.options.resources;
+
+    var focused_buf: [16]u8 = undefined;
+    const focused: ?css_v2.Attribute = if (st.dom.activeElement()) |id| .{
+        .name = node_id_attribute,
+        .value = std.fmt.bufPrint(&focused_buf, "{d}", .{id}) catch unreachable,
+    } else null;
+
+    var page = try render_v2.buildPage(st.allocator, serialized, .{
+        .viewport_width = st.options.viewport_width,
+        .viewport_height = st.options.viewport_height,
+        .external_stylesheets = st.options.external_stylesheets,
+        .resources = render_resources,
+        .font_bytes = st.options.font_bytes,
+        .background = st.options.background,
+        .color_scheme = st.options.color_scheme,
+        .focused = focused,
+    });
+    var committed = false;
+    errdefer if (!committed) page.deinit();
+
+    if (page.tree.nodes.items.len > 0) {
+        const root = &page.tree.nodes.items[0];
+        const vw: f32 = @floatFromInt(st.options.viewport_width);
+        const vh: f32 = @floatFromInt(st.options.viewport_height);
+        var content_right: f32 = 0;
+        var content_bottom: f32 = 0;
+        layout_v2.flow.accumulateScrollExtents(&page.tree, 0, &content_right, &content_bottom, 0);
+        // Content that sticks out of the root box counts unless the page hides it.
+        if (root.style.overflow_x == .hidden) content_right = 0;
+        if (root.style.overflow_y == .hidden) content_bottom = 0;
+        root.style.overflow_x = .auto;
+        root.style.overflow_y = .auto;
+        const laid_out = root.geom.padding;
+        root.geom.padding.w = @min(laid_out.w, vw);
+        root.geom.padding.h = @min(laid_out.h, vh);
+        root.geom.scroll_size = .{
+            .w = @max(root.geom.scroll_size.w, laid_out.w, root.geom.padding.w + content_right - vw),
+            .h = @max(root.geom.scroll_size.h, laid_out.h, root.geom.padding.h + content_bottom - vh),
+        };
+        if (st.scroll_x != 0 or st.scroll_y != 0) {
+            _ = try render_v2.scrollPage(&page, 0, st.scroll_x, st.scroll_y);
+        }
+    }
+
+    // Perform fallible trace recording before transferring page ownership.
+    try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .layout, "rebuild", st.current_url);
+
+    if (st.cached_page) |*old| old.deinit();
+    st.cached_page = page;
+    committed = true;
+    st.rendered_generation = st.dom.generation;
+    st.layout_dirty = false;
+    st.layout_rebuilds += 1;
+    return &st.cached_page.?;
+}
+
+pub fn renderRgba(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
+    const st = self.state;
+    const page = try self.ensureLayout();
+    var fb = try render_v2.Framebuffer.init(allocator, st.options.viewport_width, st.options.viewport_height);
+    errdefer fb.deinit();
+    try render_v2.rasterize(page, &fb, st.options.background);
+    const pixels = fb.pixels;
+    return pixels;
+}
+
+pub fn renderPng(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
+    const st = self.state;
+    const page = try self.ensureLayout();
+    var fb = try render_v2.Framebuffer.init(st.allocator, st.options.viewport_width, st.options.viewport_height);
+    defer fb.deinit();
+    try render_v2.rasterize(page, &fb, st.options.background);
+    return render_v2.encodePng(allocator, fb.width, fb.height, fb.pixels);
+}
+
+/// Topmost live element whose box is at a viewport point.
+pub fn hitTestDom(self: *BrowserEngine, x: f32, y: f32) !?NodeId {
+    return hitTestLaidOut(try self.ensureLayout(), x, y);
+}
+
+/// Whether `node` has a visible box, which may be empty.
+pub fn isBeingRendered(self: *BrowserEngine, node: NodeId) !bool {
+    const page = try self.ensureLayout();
+    const id = devtools_mod.findLayoutNodeForDom(page, node) orelse return false;
+    return page.tree.nodes.items[id].style.visible;
+}
+
+/// Helper: returns the border rect of an element by `id` in the current layout.
+pub fn elementRectById(self: *BrowserEngine, elem_id: []const u8) !?layout_v2.Rect {
+    const page = try self.ensureLayout();
+    const lid = page.findLayoutNodeById(elem_id) orelse return null;
+    return page.tree.nodes.items[lid].geom.border;
+}
+
+/// Topmost live element whose box is at a viewport point of an already laid out page.
+pub fn hitTestLaidOut(page: *const render_v2.PageContext, x: f32, y: f32) ?NodeId {
+    const hit = render_v2.hitTestPage(page, x, y) orelse return null;
+    return resolveRenderHitToDom(page, hit.dom_node);
+}
+
+pub fn resolveRenderHitToDom(page: *const render_v2.PageContext, hit_dom: html_v2.tree.NodeId) ?NodeId {
+    var cur = hit_dom;
+    var depth: usize = 0;
+    while (cur != html_v2.tree.none and cur < page.doc.nodes.items.len and depth < 256) : (depth += 1) {
+        const n = page.doc.get(cur);
+        if (n.kind == .element) {
+            if (page.doc.getAttr(cur, "data-zbe-nid")) |raw| {
+                return std.fmt.parseInt(NodeId, raw, 10) catch null;
+            }
+        }
+        cur = n.parent;
+    }
+    return null;
+}

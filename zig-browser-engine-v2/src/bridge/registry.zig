@@ -1,0 +1,31 @@
+const Bridge = @import("../bridge.zig").Bridge;
+
+/// Every API family that scripts see. Each entry adds its own properties and may add to the objects
+/// that earlier entries made, so the order here is the order in which scripts enumerate them.
+const families = .{
+    @import("console_api.zig"),
+    @import("timers_api.zig"),
+    @import("event_object.zig"),
+    @import("class_list.zig"),
+    @import("nodes.zig"),
+    @import("attributes.zig"),
+    @import("event_target.zig"),
+    @import("query.zig"),
+    @import("markup.zig"),
+    @import("shadow.zig"),
+    @import("focus.zig"),
+    @import("form_api.zig"),
+    @import("content.zig"),
+    @import("controls.zig"),
+    @import("document.zig"),
+    @import("cookies.zig"),
+    @import("web_storage.zig"),
+    @import("location.zig"),
+    @import("history.zig"),
+    @import("window.zig"),
+    @import("hosted_apis.zig"),
+};
+
+pub fn install(self: *Bridge) !void {
+    inline for (families) |family| try family.install(self);
+}

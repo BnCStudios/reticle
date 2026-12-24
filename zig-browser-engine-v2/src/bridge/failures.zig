@@ -1,0 +1,57 @@
+const std = @import("std");
+const js_v2 = @import("js_v2");
+const bridge_mod = @import("../bridge.zig");
+
+const Value = js_v2.Value;
+const Bridge = bridge_mod.Bridge;
+
+/// Whether the engine ran out of something, as opposed to a request of the page that cannot work.
+/// Decided by name, so that a new limit counts without being listed here.
+pub fn isEngineFailure(err: anyerror) bool {
+    const name = @errorName(err);
+    // CSS drops a declaration whose variables grow too much; the server decides about redirects.
+    for ([_][]const u8{ "VarDepthExceeded", "VarOutputTooLarge", "TooManyRedirects" }) |page| {
+        if (std.mem.eql(u8, name, page)) return false;
+    }
+    if (std.mem.endsWith(u8, name, "Exceeded") or std.mem.endsWith(u8, name, "TooLarge") or std.mem.startsWith(u8, name, "TooMany")) return true;
+    return switch (err) {
+        error.OutOfMemory, error.StackOverflow, error.StackUnderflow, error.WrapperSyncFailed => true,
+        else => false,
+    };
+}
+
+/// Logs the uncaught exception behind `error.JsException`. Returns every other error.
+pub fn reportException(self: *Bridge, err: anyerror) !void {
+    if (err != error.JsException) return err;
+    const vm = &self.js.inner;
+    const exception: Value = vm.thrown orelse .undefined;
+    const thrown = try exception.formatAlloc(self.allocator);
+    defer self.allocator.free(thrown);
+    vm.thrown = null;
+    const message = try std.fmt.allocPrint(self.allocator, "script error: {s}", .{thrown});
+    defer self.allocator.free(message);
+    try self.console.push(.err, message);
+}
+
+/// Makes the dispatch in progress fail with `err`, also when script catches the error that a
+/// binding returns for it. The binding that started an inner dispatch does the same to the outer.
+pub fn failDispatch(self: *Bridge, err: anyerror) anyerror {
+    self.markDispatch(err);
+    return err;
+}
+
+pub fn markDispatch(self: *Bridge, err: anyerror) void {
+    const active = self.active_event orelse return;
+    if (active.event.listener_failure == null) active.event.listener_failure = err;
+}
+
+/// Fails the dispatch in progress if `err` is an engine failure. Returns `err`.
+pub fn noteFailure(self: *Bridge, err: anyerror) anyerror {
+    return if (isEngineFailure(err)) self.failDispatch(err) else err;
+}
+
+/// What a binding returns when the document refused a change: `fallback` if the page asked
+/// for something impossible, or the error if the engine failed.
+pub fn refused(self: *Bridge, err: anyerror, fallback: Value) !Value {
+    return if (isEngineFailure(err)) self.failDispatch(err) else fallback;
+}

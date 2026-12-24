@@ -1,0 +1,132 @@
+const std = @import("std");
+const dom_runtime_v2 = @import("dom_runtime_v2");
+const render_v2 = @import("render_v2");
+const js_v2 = @import("js_v2");
+const css_v2 = @import("css_v2");
+const storage_v2 = @import("storage_v2");
+const devtools_v2 = @import("devtools_v2");
+const bridge_mod = @import("../bridge.zig");
+const computed_style = @import("../computed_style.zig");
+const console_mod = @import("../console.zig");
+const devtools_mod = @import("../devtools.zig");
+const fetch_mod = @import("../fetch.zig");
+const streaming_mod = @import("../streaming.zig");
+const timers_mod = @import("../timers.zig");
+const options_mod = @import("options.zig");
+
+const input = devtools_v2.input;
+const Dom = dom_runtime_v2.Dom;
+const EngineOptions = options_mod.EngineOptions;
+const SubmissionRecord = options_mod.SubmissionRecord;
+
+const HistorySnapshot = struct {
+    url: []u8,
+    html: []u8,
+    csp_header: ?[]u8 = null,
+    doc_id: u64 = 0,
+    state_json: ?[]u8 = null,
+    /// Scroll position when this entry was left, to return to.
+    scroll: [2]f32 = .{ 0, 0 },
+
+    pub fn deinit(self: *HistorySnapshot, allocator: std.mem.Allocator) void {
+        allocator.free(self.url);
+        allocator.free(self.html);
+        if (self.csp_header) |c| allocator.free(c);
+        if (self.state_json) |sj| allocator.free(sj);
+    }
+};
+
+pub const RouteEntry = struct {
+    url: []u8,
+    html: []u8,
+    set_cookies: [][]u8 = &.{},
+    csp_header: ?[]u8 = null,
+
+    pub fn deinit(self: *RouteEntry, allocator: std.mem.Allocator) void {
+        allocator.free(self.url);
+        allocator.free(self.html);
+        for (self.set_cookies) |c| allocator.free(c);
+        if (self.set_cookies.len > 0) allocator.free(self.set_cookies);
+        if (self.csp_header) |c| allocator.free(c);
+    }
+};
+
+/// Everything an observer can see that moves or changes controls. Two observations with equal
+/// keys describe the same displayed page.
+pub const RevisionKey = struct {
+    url_hash: [std.crypto.hash.sha2.Sha256.digest_length]u8,
+    generation: u64,
+    scroll_x: f32,
+    scroll_y: f32,
+    viewport_width: u32,
+    viewport_height: u32,
+    color_scheme: css_v2.ColorScheme,
+};
+
+/// A navigation that a script asked for. It runs after the script returns, because loading a
+/// document destroys the VM that is executing the script. A later request replaces it.
+pub const PendingNavigation = union(enum) {
+    location: struct { url: []u8, replace: bool },
+    reload,
+    traverse: i32,
+    submission: struct { url: []u8, method: dom_runtime_v2.forms.FormMethod, body_len: usize },
+
+    pub fn deinit(self: PendingNavigation, allocator: std.mem.Allocator) void {
+        switch (self) {
+            .location => |l| allocator.free(l.url),
+            .submission => |s| allocator.free(s.url),
+            .reload, .traverse => {},
+        }
+    }
+};
+
+/// Heap-allocated inner state so host pointers inside JS closures and DOM
+/// event listeners remain permanently valid even if `BrowserEngine` is moved.
+pub const EngineState = struct {
+    allocator: std.mem.Allocator,
+    options: EngineOptions,
+    dom: Dom,
+    events: dom_runtime_v2.EventDispatcher,
+    console: console_mod.ConsoleRing,
+    timers: timers_mod.TimerQueue,
+    js: js_v2.Engine,
+    profile: storage_v2.ProfileSnapshot,
+    cache_storage: storage_v2.CacheStorage,
+    idb: storage_v2.IdbFactory,
+    shared_storage: ?*storage_v2.StorageManager = null,
+    context_id: u64 = 1,
+    current_origin: storage_v2.Origin,
+    csp: ?storage_v2.policy.CspList = null,
+    /// DOM generation whose `<meta>` policies are in `csp`.
+    csp_generation: ?u64 = null,
+    style_decisions: computed_style.StyleDecisions = .empty,
+    epoch_s: i64,
+    devtools: devtools_mod.DevToolsBridge,
+    fetch: fetch_mod.FetchState,
+    streaming: streaming_mod.StreamingState,
+    bridge: bridge_mod.Bridge,
+    next_doc_id: u64 = 1,
+    current_doc_id: u64 = 0,
+    has_loaded_document: bool = false,
+    cached_page: ?render_v2.PageContext = null,
+    rendered_generation: u64 = 0,
+    last_csp_audit_generation: u64 = 0,
+    layout_dirty: bool = true,
+    scroll_x: f32 = 0,
+    scroll_y: f32 = 0,
+    input_states: input.InputStates = .{},
+    human_gestures: u64 = 0,
+    human_activated: bool = false,
+    revision: u64 = 0,
+    revision_key: ?RevisionKey = null,
+    current_url: []u8,
+    history: std.ArrayList(HistorySnapshot) = .empty,
+    history_index: ?usize = null,
+    routes: std.ArrayList(RouteEntry) = .empty,
+    last_submission: ?SubmissionRecord = null,
+    last_navigated_href: ?[]u8 = null,
+    unloaded: ?SubmissionRecord = null,
+    pending_nav: ?PendingNavigation = null,
+    flushing_nav: bool = false,
+    layout_rebuilds: u64 = 0,
+};

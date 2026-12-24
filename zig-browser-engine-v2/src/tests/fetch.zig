@@ -1,0 +1,495 @@
+const std = @import("std");
+const engine_mod = @import("engine_v2");
+const storage_v2 = @import("storage_v2");
+
+const BrowserEngine = engine_mod.BrowserEngine;
+
+test "header lists that script changes while they are read" {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
+    const res = try eng.evalJs(
+        \\var pair = [{ toString() { pair.length = 0; list.pop(); return "x-a"; } }, "b"];
+        \\var list = [pair, ["x-c", "d"]];
+        \\var h = new Headers(list);
+        \\h.get("x-a") + h.has("x-c") + pair.length;
+    );
+    try std.testing.expectEqualStrings("bfalse0", res.string.bytes);
+}
+
+test "headers and form data that script changes while they are read" {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
+    const cases = [_]struct { script: []const u8, expected: []const u8 }{
+        .{ .expected = "a1,b2,", .script =
+        \\var o = { a: { toString() { for (var i = 0; i < 40; i++) o["x" + i] = "9"; return "1"; } }, b: "2" };
+        \\new Headers(o).forEach(function(v, k) { out += k + v + ","; });
+        },
+        .{ .expected = "a1,", .script =
+        \\var o = { a: { toString() { delete o.b; return "1"; } }, b: "2" };
+        \\new Headers(o).forEach(function(v, k) { out += k + v + ","; });
+        },
+        .{ .expected = "41", .script =
+        \\var h = new Headers({ a: "1" }), n = 0;
+        \\h.forEach(function(v, k) { n++; if (k === "a") for (var i = 0; i < 40; i++) h.append("x" + i, "9"); });
+        \\out += n;
+        },
+        .{ .expected = "41", .script =
+        \\var f = new FormData(), n = 0; f.append("a", "1");
+        \\f.forEach(function(v, k) { n++; if (k === "a") for (var i = 0; i < 40; i++) f.append("x" + i, "9"); });
+        \\out += n;
+        },
+        .{ .expected = "1", .script =
+        \\var f = new FormData(), n = 0; f.append("a", "1"); f.append("b", "2");
+        \\f.forEach(function() { n++; f.delete("a"); f.delete("b"); });
+        \\out += n;
+        },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("script: {s}\n", .{case.script});
+        const script = try std.fmt.allocPrint(std.testing.allocator, "var out = '';\n{s}\nout;", .{case.script});
+        defer std.testing.allocator.free(script);
+        const res = try eng.evalJs(script);
+        try std.testing.expectEqualStrings(case.expected, res.string.bytes);
+    }
+}
+
+test "fetch API: Headers, Request, Response text/json/arrayBuffer/clone and FormData body" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+
+    try eng.addFetchRoute(.{
+        .url = "https://app.example/api/echo",
+        .method = "POST",
+        .status = 201,
+        .status_text = "Created",
+        .body = "{\"ok\":true,\"items\":[1,2,3]}",
+        .headers = &.{
+            .{ .name = "Content-Type", .value = "application/json" },
+            .{ .name = "X-Trace", .value = "t-42" },
+        },
+    });
+    try eng.addFetchRoute(.{
+        .url = "https://app.example/api/bytes",
+        .method = "GET",
+        .status = 200,
+        .status_text = "OK",
+        .body = "ABC",
+        .headers = &.{.{ .name = "Content-Type", .value = "application/octet-stream" }},
+    });
+
+    try eng.navigateHtml("https://app.example/index.html", "<!doctype html><html><body></body></html>");
+
+    _ = try eng.evalJs(
+        \\var h = new Headers({ "X-Custom": "alpha" });
+        \\h.append("x-custom", "beta");
+        \\console.log("hdr:" + h.get("X-CUSTOM") + ":" + h.has("x-custom"));
+        \\h.delete("X-Custom");
+        \\console.log("hdr_del:" + h.has("x-custom"));
+        \\
+        \\var fd = new FormData();
+        \\fd.append("user", "alice");
+        \\fd.append("role", "eng");
+        \\var req = new Request("/api/echo", { method: "post", body: fd, headers: { "X-Req": "1" } });
+        \\fetch(req).then(function(resp) {
+        \\  var cloned = resp.clone();
+        \\  console.log("resp:" + resp.ok + ":" + resp.status + ":" + resp.statusText + ":" + resp.headers.get("x-trace"));
+        \\  resp.json().then(function(data) {
+        \\    console.log("json:" + data.ok + ":" + data.items.length);
+        \\  });
+        \\  cloned.text().then(function(txt) {
+        \\    console.log("clone_len:" + txt.length);
+        \\  });
+        \\  resp.text().catch(function(e) {
+        \\    console.log("double_read:" + e.name);
+        \\  });
+        \\});
+        \\
+        \\fetch("/api/bytes").then(function(r) {
+        \\  return r.arrayBuffer();
+        \\}).then(function(ab) {
+        \\  console.log("ab:" + ab.byteLength + ":" + ab.bytes[0] + "," + ab.bytes[1] + "," + ab.bytes[2]);
+        \\});
+    );
+
+    try std.testing.expectEqual(@as(usize, 7), eng.consoleRing().len());
+    try std.testing.expectEqualStrings("hdr:alpha, beta:true", eng.consoleRing().get(0).?.message);
+    try std.testing.expectEqualStrings("hdr_del:false", eng.consoleRing().get(1).?.message);
+    try std.testing.expectEqualStrings("resp:true:201:Created:t-42", eng.consoleRing().get(2).?.message);
+    try std.testing.expectEqualStrings("json:true:3", eng.consoleRing().get(3).?.message);
+    try std.testing.expectEqualStrings("clone_len:27", eng.consoleRing().get(4).?.message);
+    try std.testing.expectEqualStrings("double_read:TypeError", eng.consoleRing().get(5).?.message);
+    try std.testing.expectEqualStrings("ab:3:65,66,67", eng.consoleRing().get(6).?.message);
+
+    // Verify FormData multipart serialization was sent to /api/echo
+    const logs = eng.fetchLogs();
+    try std.testing.expectEqual(@as(usize, 2), logs.len);
+    try std.testing.expectEqualStrings("POST", logs[0].method);
+    try std.testing.expect(std.mem.indexOf(u8, logs[0].content_type, "multipart/form-data; boundary=") != null);
+    try std.testing.expect(std.mem.indexOf(u8, logs[0].body, "name=\"user\"\r\n\r\nalice") != null);
+    try std.testing.expect(std.mem.indexOf(u8, logs[0].body, "name=\"role\"\r\n\r\neng") != null);
+}
+
+test "fetch security: CSP connect-src enforcement blocks disallowed origins" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+
+    try eng.addFetchRoute(.{
+        .url = "https://app.example/api/ok",
+        .body = "allowed",
+    });
+    try eng.addFetchRoute(.{
+        .url = "https://evil.example/exfil",
+        .body = "secret",
+        .headers = &.{.{ .name = "Access-Control-Allow-Origin", .value = "*" }},
+    });
+
+    const sec_enable = try eng.devtoolsDispatch(alloc, "{\"id\":1,\"method\":\"Security.enable\"}");
+    alloc.free(sec_enable);
+
+    try eng.navigateHtmlWithHeaders(
+        "https://app.example/page",
+        "<!doctype html><html><body></body></html>",
+        .{ .content_security_policy = "default-src 'self'; connect-src 'self'" },
+    );
+
+    _ = try eng.evalJs(
+        \\fetch("/api/ok").then(function(r) { return r.text(); }).then(function(t) { console.log("ok:" + t); });
+        \\fetch("https://evil.example/exfil").then(function() {
+        \\  console.log("unexpected");
+        \\}).catch(function(e) {
+        \\  console.log("csp_err:" + e.name);
+        \\});
+    );
+
+    try std.testing.expectEqual(@as(usize, 2), eng.consoleRing().len());
+    try std.testing.expectEqualStrings("ok:allowed", eng.consoleRing().get(0).?.message);
+    try std.testing.expectEqualStrings("csp_err:TypeError", eng.consoleRing().get(1).?.message);
+    try std.testing.expectEqual(@as(usize, 1), eng.cspViolations().len);
+    try std.testing.expectEqual(storage_v2.policy.Directive.connect_src, eng.cspViolations()[0].directive);
+
+    const logs = eng.fetchLogs();
+    try std.testing.expectEqual(@as(usize, 2), logs.len);
+    try std.testing.expectEqual(engine_mod.FetchOutcome.ok, logs[0].outcome);
+    try std.testing.expectEqual(engine_mod.FetchOutcome.csp_blocked, logs[1].outcome);
+}
+
+test "fetch security: CORS preflight OPTIONS, actual validation, and wildcard+credentials block" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+
+    // 1. Cross-origin route missing ACAO -> blocked
+    try eng.addFetchRoute(.{
+        .url = "https://api.other/no-cors-hdr",
+        .body = "private",
+    });
+
+    // 2. Wildcard ACAO with credentials: "include" -> blocked
+    try eng.addFetchRoute(.{
+        .url = "https://api.other/wildcard",
+        .body = "wild",
+        .headers = &.{.{ .name = "Access-Control-Allow-Origin", .value = "*" }},
+    });
+
+    // 3. Cross-origin PUT with custom header -> triggers OPTIONS preflight
+    try eng.addFetchRoute(.{
+        .url = "https://api.other/secure",
+        .method = "OPTIONS",
+        .status = 204,
+        .status_text = "No Content",
+        .headers = &.{
+            .{ .name = "Access-Control-Allow-Origin", .value = "https://app.example" },
+            .{ .name = "Access-Control-Allow-Credentials", .value = "true" },
+            .{ .name = "Access-Control-Allow-Methods", .value = "PUT, DELETE" },
+            .{ .name = "Access-Control-Allow-Headers", .value = "X-Token" },
+        },
+    });
+    try eng.addFetchRoute(.{
+        .url = "https://api.other/secure",
+        .method = "PUT",
+        .status = 200,
+        .body = "updated",
+        .headers = &.{
+            .{ .name = "Access-Control-Allow-Origin", .value = "https://app.example" },
+            .{ .name = "Access-Control-Allow-Credentials", .value = "true" },
+        },
+        .set_cookies = &.{"api_sid=xyz; Path=/"},
+    });
+
+    try eng.navigateHtml("https://app.example/", "<!doctype html><html><body></body></html>");
+    _ = try eng.setCookieHeader("https://api.other/", "api_auth=tok99; Path=/; SameSite=None; Secure", true);
+
+    _ = try eng.evalJs(
+        \\fetch("https://api.other/no-cors-hdr").catch(function() { console.log("blocked_no_acao"); });
+        \\fetch("https://api.other/wildcard", { credentials: "include" }).catch(function() { console.log("blocked_wildcard_cred"); });
+        \\fetch("https://api.other/secure", {
+        \\  method: "PUT",
+        \\  credentials: "include",
+        \\  headers: { "X-Token": "abc" },
+        \\  body: "payload"
+        \\}).then(function(r) { return r.text(); }).then(function(t) { console.log("cors_ok:" + t); });
+    );
+
+    try std.testing.expectEqual(@as(usize, 3), eng.consoleRing().len());
+    try std.testing.expectEqualStrings("blocked_no_acao", eng.consoleRing().get(0).?.message);
+    try std.testing.expectEqualStrings("blocked_wildcard_cred", eng.consoleRing().get(1).?.message);
+    try std.testing.expectEqualStrings("cors_ok:updated", eng.consoleRing().get(2).?.message);
+
+    // Verify preflight OPTIONS was logged before the actual PUT, and Cookie was attached on PUT
+    const logs = eng.fetchLogs();
+    try std.testing.expectEqual(@as(usize, 4), logs.len);
+    try std.testing.expectEqual(engine_mod.FetchOutcome.cors_blocked, logs[0].outcome);
+    try std.testing.expectEqual(engine_mod.FetchOutcome.cors_blocked, logs[1].outcome);
+    try std.testing.expect(logs[2].is_preflight);
+    try std.testing.expectEqualStrings("OPTIONS", logs[2].method);
+    try std.testing.expectEqual(engine_mod.FetchOutcome.ok, logs[2].outcome);
+    try std.testing.expect(!logs[3].is_preflight);
+    try std.testing.expectEqualStrings("PUT", logs[3].method);
+    try std.testing.expect(std.mem.indexOf(u8, logs[3].cookie_header, "api_auth=tok99") != null);
+}
+
+test "fetch security: SSRF blocks private IPs, metadata endpoints, loopback IPv6, and file://" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{ .ssrf_mode = .public_web });
+    defer eng.deinit();
+
+    try eng.navigateHtml("https://public.example/", "<!doctype html><html><body></body></html>");
+
+    _ = try eng.evalJs(
+        \\var targets = [
+        \\  "http://127.0.0.1/admin",
+        \\  "http://169.254.169.254/latest/meta-data/",
+        \\  "http://10.0.0.1/internal",
+        \\  "http://[::1]/secret",
+        \\  "file:///etc/passwd"
+        \\];
+        \\for (var i = 0; i < targets.length; i++) {
+        \\  fetch(targets[i]).catch(function(e) { console.log("ssrf_blocked:" + e.name); });
+        \\}
+    );
+
+    try std.testing.expectEqual(@as(usize, 5), eng.consoleRing().len());
+    for (0..5) |i| {
+        try std.testing.expectEqualStrings("ssrf_blocked:TypeError", eng.consoleRing().get(i).?.message);
+    }
+    const logs = eng.fetchLogs();
+    try std.testing.expectEqual(@as(usize, 5), logs.len);
+    for (logs) |entry| {
+        try std.testing.expectEqual(engine_mod.FetchOutcome.ssrf_blocked, entry.outcome);
+    }
+}
+
+test "fetch credentials modes: omit vs same-origin vs include with document.cookie" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+
+    try eng.addFetchRoute(.{
+        .url = "https://shop.example/me",
+        .body = "ok",
+        .set_cookies = &.{"fresh=yes; Path=/"},
+    });
+
+    try eng.navigateHtml("https://shop.example/home", "<!doctype html><html><body></body></html>");
+
+    _ = try eng.evalJs(
+        \\document.cookie = "sid=orig123; Path=/";
+        \\fetch("/me", { credentials: "omit" });
+        \\fetch("/me", { credentials: "same-origin" });
+    );
+
+    const logs = eng.fetchLogs();
+    try std.testing.expectEqual(@as(usize, 2), logs.len);
+    try std.testing.expectEqualStrings("", logs[0].cookie_header);
+    try std.testing.expect(std.mem.indexOf(u8, logs[1].cookie_header, "sid=orig123") != null);
+
+    // Set-Cookie from same-origin fetch updated document.cookie
+    const ck = try eng.evalJs("document.cookie");
+    try std.testing.expect(std.mem.indexOf(u8, ck.string.bytes, "fresh=yes") != null);
+}
+
+test "AbortController and AbortSignal.timeout cancel in-flight fetches on virtual clock" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+
+    try eng.addFetchRoute(.{
+        .url = "https://app.example/slow",
+        .body = "slow-data",
+        .delay_ms = 100,
+    });
+    try eng.addFetchRoute(.{
+        .url = "https://app.example/fast",
+        .body = "fast-data",
+        .delay_ms = 20,
+    });
+
+    const net_enable = try eng.devtoolsDispatch(alloc, "{\"id\":1,\"method\":\"Network.enable\"}");
+    alloc.free(net_enable);
+
+    try eng.navigateHtml("https://app.example/", "<!doctype html><html><body></body></html>");
+
+    _ = try eng.evalJs(
+        \\// 1. Pre-aborted signal
+        \\var pre = AbortSignal.abort("already-stopped");
+        \\try { pre.throwIfAborted(); } catch (e) { console.log("threw:" + e); }
+        \\fetch("/fast", { signal: pre }).catch(function(r) { console.log("pre:" + r); });
+        \\
+        \\// 2. Manual AbortController cancelling in-flight fetch + listeners
+        \\var ctrl = new AbortController();
+        \\var removedCalled = false;
+        \\function removable() { removedCalled = true; }
+        \\ctrl.signal.addEventListener("abort", removable);
+        \\ctrl.signal.removeEventListener("abort", removable);
+        \\ctrl.signal.onabort = function() { console.log("onabort:" + ctrl.signal.aborted); };
+        \\ctrl.signal.addEventListener("abort", function(ev) { console.log("listener:" + ev.type + ":" + removedCalled); });
+        \\fetch("/slow", { signal: ctrl.signal }).catch(function(e) { console.log("manual_abort:" + e.name); });
+        \\setTimeout(function() { ctrl.abort(); }, 10);
+        \\
+        \\// 3. AbortSignal.timeout(30) racing a 100ms fetch
+        \\var tsig = AbortSignal.timeout(30);
+        \\fetch("/slow", { signal: tsig }).catch(function(e) { console.log("timeout:" + e.name); });
+        \\
+        \\// 4. Non-aborted 20ms fetch completes normally
+        \\fetch("/fast").then(function(r) { return r.text(); }).then(function(t) { console.log("fast:" + t); });
+    );
+
+    _ = try eng.tickTimers(150);
+
+    try std.testing.expectEqual(@as(usize, 7), eng.consoleRing().len());
+    try std.testing.expectEqualStrings("threw:already-stopped", eng.consoleRing().get(0).?.message);
+    try std.testing.expectEqualStrings("pre:already-stopped", eng.consoleRing().get(1).?.message);
+    try std.testing.expectEqualStrings("onabort:true", eng.consoleRing().get(2).?.message);
+    try std.testing.expectEqualStrings("listener:abort:false", eng.consoleRing().get(3).?.message);
+    try std.testing.expectEqualStrings("manual_abort:AbortError", eng.consoleRing().get(4).?.message);
+    try std.testing.expectEqualStrings("fast:fast-data", eng.consoleRing().get(5).?.message);
+    try std.testing.expectEqualStrings("timeout:TimeoutError", eng.consoleRing().get(6).?.message);
+
+    // Verify CDP Network.loadingFailed with canceled:true was emitted
+    var saw_canceled = false;
+    while (eng.popDevToolsEvent()) |ev_json| {
+        defer alloc.free(ev_json);
+        if (std.mem.indexOf(u8, ev_json, "\"Network.loadingFailed\"") != null and
+            std.mem.indexOf(u8, ev_json, "\"canceled\":true") != null)
+        {
+            saw_canceled = true;
+        }
+    }
+    try std.testing.expect(saw_canceled);
+}
+
+test "FormData and HTML form submission: GET query, POST urlencoded/multipart, validation, preventDefault" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+
+    const html =
+        \\<!doctype html><html><body>
+        \\<form id="f-get" action="/search" method="get">
+        \\  <input id="q" name="q" required minlength="3" pattern="[a-z]+" value="">
+        \\  <input id="age" name="age" type="number" min="18" max="99" value="25">
+        \\  <input name="skip" value="nope" disabled>
+        \\</form>
+        \\<form id="f-multi" action="/upload" method="post" enctype="multipart/form-data">
+        \\  <input name="title" value="hello">
+        \\  <input name="agree" type="checkbox" checked>
+        \\</form>
+        \\<form id="f-cancel" action="/cancel" method="post">
+        \\  <input name="x" value="1">
+        \\</form>
+        \\</body></html>
+    ;
+    try eng.navigateHtml("https://forms.example/start", html);
+
+    // 1. Constraint validation fails on empty required field and fires "invalid" event
+    _ = try eng.evalJs(
+        \\var q = document.getElementById("q");
+        \\q.addEventListener("invalid", function() { console.log("invalid_fired"); });
+        \\console.log("valid_empty:" + document.getElementById("f-get").checkValidity());
+    );
+    try std.testing.expectEqualStrings("invalid_fired", eng.consoleRing().get(0).?.message);
+    try std.testing.expectEqualStrings("valid_empty:false", eng.consoleRing().get(1).?.message);
+    try std.testing.expect(!(try eng.submitForm("#f-get")));
+
+    // 2. Pattern mismatch fails ("1234" does not match [a-z]+)
+    _ = try eng.evalJs("document.getElementById('q').value = '1234';");
+    try std.testing.expect(!(try eng.submitForm("#f-get")));
+
+    // 3. Range underflow fails (age = 10 < min 18)
+    _ = try eng.evalJs("document.getElementById('q').value = 'ziglang'; document.getElementById('age').value = '10';");
+    try std.testing.expect(!(try eng.submitForm("#f-get")));
+
+    // 4. Valid GET submission serializes query string and skips disabled field
+    _ = try eng.evalJs("document.getElementById('age').value = '30';");
+    try std.testing.expect(try eng.submitForm("#f-get"));
+    const sub_get = eng.lastSubmission().?;
+    try std.testing.expectEqual(.GET, sub_get.method);
+    try std.testing.expectEqualStrings("https://forms.example/search?q=ziglang&age=30", sub_get.url);
+
+    // 5. FormData(formElement) reads live DOM controls
+    _ = try eng.evalJs(
+        \\var fd = new FormData(document.getElementById("f-get"));
+        \\console.log("fd:" + fd.get("q") + ":" + fd.get("age") + ":" + fd.has("skip"));
+    );
+    try std.testing.expectEqualStrings("fd:ziglang:30:false", eng.consoleRing().get(eng.consoleRing().len() - 1).?.message);
+
+    // 6. POST multipart/form-data submission
+    try std.testing.expect(try eng.submitForm("#f-multi"));
+    const sub_mp = eng.lastSubmission().?;
+    try std.testing.expectEqual(.POST, sub_mp.method);
+    try std.testing.expectEqualStrings("https://forms.example/upload", sub_mp.url);
+    try std.testing.expect(sub_mp.content_type != null);
+    try std.testing.expect(std.mem.startsWith(u8, sub_mp.content_type.?, "multipart/form-data; boundary="));
+    try std.testing.expect(std.mem.indexOf(u8, sub_mp.body, "name=\"title\"\r\n\r\nhello") != null);
+    try std.testing.expect(std.mem.indexOf(u8, sub_mp.body, "name=\"agree\"\r\n\r\non") != null);
+
+    // 7. submit event preventDefault cancels submission
+    _ = try eng.evalJs(
+        \\document.getElementById("f-cancel").addEventListener("submit", function(e) {
+        \\  e.preventDefault();
+        \\  console.log("prevented:" + e.defaultPrevented);
+        \\});
+    );
+    try std.testing.expect(!(try eng.submitForm("#f-cancel")));
+    try std.testing.expectEqualStrings("prevented:true", eng.consoleRing().get(eng.consoleRing().len() - 1).?.message);
+    // lastSubmission still points to /upload because /cancel was prevented
+    try std.testing.expectEqualStrings("https://forms.example/upload", eng.lastSubmission().?.url);
+}
+
+test "OOM sweep: FailingAllocator across fetch, AbortController, FormData, history, and CDP Network" {
+    const scenario = struct {
+        fn run(alloc: std.mem.Allocator) !void {
+            var eng = try BrowserEngine.init(alloc, .{});
+            defer eng.deinit();
+
+            const n_en = try eng.devtoolsDispatch(alloc, "{\"id\":1,\"method\":\"Network.enable\"}");
+            alloc.free(n_en);
+
+            try eng.addFetchRoute(.{
+                .url = "https://oom.example/api",
+                .body = "{\"v\":1}",
+                .headers = &.{.{ .name = "Content-Type", .value = "application/json" }},
+            });
+
+            try eng.navigateHtml(
+                "https://oom.example/",
+                "<!doctype html><html><body><form id='f' method='post' action='/go'><input name='a' required value='ok'></form></body></html>",
+            );
+
+            _ = try eng.evalJs(
+                \\var ctrl = new AbortController();
+                \\var fd = new FormData(document.getElementById("f"));
+                \\fetch("/api", { method: "POST", body: fd, signal: ctrl.signal });
+                \\history.pushState({ n: 1 }, "", "/step1");
+            );
+            _ = try eng.back();
+            _ = try eng.submitForm("#f");
+        }
+    }.run;
+
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, scenario, .{});
+}

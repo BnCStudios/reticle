@@ -1,0 +1,161 @@
+const std = @import("std");
+const storage_v2 = @import("storage_v2");
+const dom_runtime_v2 = @import("dom_runtime_v2");
+const computed_style = @import("../computed_style.zig");
+const engine_mod = @import("../engine.zig");
+const security_mod = @import("../security.zig");
+
+const Dom = dom_runtime_v2.Dom;
+const NodeId = dom_runtime_v2.NodeId;
+const none = dom_runtime_v2.none;
+const BrowserEngine = engine_mod.BrowserEngine;
+
+pub fn setCspHeader(self: *BrowserEngine, header_value: ?[]const u8) !void {
+    const st = self.state;
+    const csp = try collectCsp(st.allocator, header_value, &st.dom);
+    if (st.csp) |*old| old.deinit();
+    st.csp = csp;
+}
+
+pub fn cspPolicies(self: *const BrowserEngine) ?*const storage_v2.policy.CspList {
+    if (self.state.csp) |*c| return c;
+    return null;
+}
+
+pub fn cspViolations(self: *const BrowserEngine) []const storage_v2.policy.CspViolation {
+    if (self.state.csp) |*c| return c.violations.items;
+    return &.{};
+}
+
+pub fn checkCsp(
+    self: *BrowserEngine,
+    directive: storage_v2.policy.Directive,
+    target_url: ?[]const u8,
+    nonce: ?[]const u8,
+    inline_text: ?[]const u8,
+) !bool {
+    const st = self.state;
+    if (st.csp) |*csp| {
+        const allowed = try csp.enforce(directive, &st.current_origin, target_url, nonce, inline_text);
+        if (!allowed) {
+            try st.devtools.noteCspViolation(
+                st.epoch_s,
+                st.timers.now_ms,
+                directive,
+                target_url orelse "inline",
+            );
+        }
+        return allowed;
+    }
+    return true;
+}
+
+pub fn auditSubresourceCsp(self: *BrowserEngine) !void {
+    const st = self.state;
+    if (st.csp == null) return;
+
+    // Check <img src="..."> against img-src.
+    const imgs = try st.dom.getElementsByTagName(st.allocator, "img");
+    defer st.allocator.free(imgs);
+    for (imgs) |iid| {
+        const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
+        const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
+        defer st.allocator.free(resolved);
+        _ = try self.checkCsp(.img_src, resolved, null, null);
+    }
+
+    // Check <link rel="stylesheet" href="..."> against style-src.
+    const links = try st.dom.getElementsByTagName(st.allocator, "link");
+    defer st.allocator.free(links);
+    for (links) |lid| {
+        const rel = st.dom.getAttribute(lid, "rel") orelse continue;
+        if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, rel, " \t\r\n"), "stylesheet")) continue;
+        const raw_href = st.dom.getAttribute(lid, "href") orelse continue;
+        const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_href);
+        defer st.allocator.free(resolved);
+        const nonce = st.dom.getAttribute(lid, "nonce");
+        st.csp.?.position = lid;
+        defer st.csp.?.position = std.math.maxInt(u32);
+        _ = try self.checkCsp(.style_src_elem, resolved, nonce, null);
+    }
+    try self.decideAllStyles(.by_place);
+}
+
+/// The decisions about `<style>` elements, or null when the page has no policy.
+pub fn styleDecisions(self: *BrowserEngine) !?*const computed_style.StyleDecisions {
+    if (self.state.csp == null) return null;
+    try self.decideStyles();
+    return &self.state.style_decisions;
+}
+
+/// Asks the policies about each `<style>` that was inserted or changed since the last call. As in
+/// Chrome, a later policy or nonce does not change what was decided.
+pub fn decideStyles(self: *BrowserEngine) !void {
+    const dom_ = &self.state.dom;
+    while (dom_.firstChangedStyle()) |id| : (dom_.dropChangedStyle()) {
+        if (self.state.csp != null) try decideStyle(self, id);
+    }
+}
+
+/// Asks the policies about every `<style>`. `.by_place` applies only the policies that come
+/// before the element.
+pub fn decideAllStyles(self: *BrowserEngine, order: enum { by_place, now }) !void {
+    const st = self.state;
+    defer if (st.csp) |*csp| if (order == .by_place) {
+        csp.position = std.math.maxInt(u32);
+    };
+    for (st.dom.nodes.items, 0..) |*n, i| {
+        if (n.kind != .element or !std.mem.eql(u8, n.tag, "style")) continue;
+        if (st.csp) |*csp| if (order == .by_place) {
+            csp.position = @intCast(i);
+        };
+        try decideStyle(self, @intCast(i));
+    }
+}
+
+fn decideStyle(self: *BrowserEngine, id: NodeId) !void {
+    const st = self.state;
+    if (!st.dom.isConnected(id)) return;
+    const text = try st.dom.getChildText(st.allocator, id);
+    defer st.allocator.free(text);
+    if (text.len == 0) return;
+    try st.style_decisions.ensureUnusedCapacity(st.allocator, 1);
+    const allowed = try self.checkCsp(.style_src_elem, null, st.dom.getAttribute(id, "nonce"), text);
+    if (!allowed) st.console.push(.err, "csp blocked inline style") catch {};
+    st.style_decisions.putAssumeCapacity(id, allowed);
+}
+
+/// The policies of the response header and of each `<meta>` in the head, or null without any. The
+/// parser numbers nodes in document order, so an element's id says which `<meta>` came before it.
+pub fn collectCsp(allocator: std.mem.Allocator, header: ?[]const u8, doc: *const Dom) !?storage_v2.policy.CspList {
+    var list = storage_v2.policy.CspList.init(allocator);
+    errdefer list.deinit();
+    if (header) |value| try list.addHeader(value);
+
+    try addMetaPolicies(&list, doc, false);
+    return if (list.entries.items.len > 0) list else null;
+}
+
+/// The next `<meta>` with a policy that `list` does not have, from `start` on among its siblings.
+pub fn newMetaPolicy(list: ?*const storage_v2.policy.CspList, doc: *const Dom, start: NodeId) ?NodeId {
+    var id = start;
+    while (doc.get(id)) |n| : (id = n.next_sibling) {
+        if (n.kind != .element or !std.mem.eql(u8, n.tag, "meta") or !doc.hasAttribute(id, "content")) continue;
+        if (list) |known| if (known.hasMeta(id)) continue;
+        const equiv = doc.getAttribute(id, "http-equiv") orelse continue;
+        if (std.ascii.eqlIgnoreCase(equiv, "content-security-policy")) return id;
+    }
+    return null;
+}
+
+pub fn headStart(doc: *const Dom) NodeId {
+    return if (doc.get(doc.head_id)) |head| head.first_child else none;
+}
+
+/// Adds the policies of the `<meta>` elements in the head that `list` does not have yet.
+pub fn addMetaPolicies(list: *storage_v2.policy.CspList, doc: *const Dom, by_script: bool) !void {
+    var start = headStart(doc);
+    while (newMetaPolicy(list, doc, start)) |id| : (start = doc.get(id).?.next_sibling) {
+        try list.addMeta(doc.getAttribute(id, "content").?, id, by_script);
+    }
+}

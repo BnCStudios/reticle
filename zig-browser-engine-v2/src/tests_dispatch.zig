@@ -380,8 +380,8 @@ test "every error of the bindings is either an engine failure or a known refusal
             };
         }
     }
-    @setEvalBranchQuota(10_000_000);
-    inline for (.{ "bridge.zig", "engine.zig", "fetch.zig", "forms.zig", "guard.zig", "modern_dom_css.zig", "security.zig", "storage_bindings.zig", "streaming.zig", "timers.zig" }) |file| {
+    @setEvalBranchQuota(50_000_000);
+    inline for (comptime withParts(&.{ "bridge.zig", "computed_style.zig", "dom_markup.zig", "engine.zig", "fetch.zig", "forms.zig", "guard.zig", "security.zig", "storage_bindings.zig", "streaming.zig", "timers.zig" })) |file| {
         inline for (comptime errorNames(@embedFile(file))) |name| {
             expectClassified(name, engine_v2.bridge.isEngineFailure(@field(anyerror, name))) catch {
                 unknown += 1;
@@ -389,6 +389,29 @@ test "every error of the bindings is either an engine failure or a known refusal
         }
     }
     try testing.expectEqual(@as(usize, 0), unknown);
+}
+
+/// These files and all that they import from the folders of their parts.
+fn withParts(comptime roots: []const []const u8) []const []const u8 {
+    var files = roots;
+    var next: usize = 0;
+    while (next < files.len) : (next += 1) {
+        const source = @embedFile(files[next]);
+        const folder = files[next][0..(std.mem.lastIndexOfScalar(u8, files[next], '/') orelse 0)];
+        var at: usize = 0;
+        while (std.mem.indexOfPos(u8, source, at, "@import(\"")) |found| {
+            const start = found + "@import(\"".len;
+            at = std.mem.indexOfScalarPos(u8, source, start, '"').?;
+            const name = source[start..at];
+            if (!std.mem.endsWith(u8, name, ".zig") or std.mem.startsWith(u8, name, "../")) continue;
+            if (folder.len == 0 and std.mem.indexOfScalar(u8, name, '/') == null) continue;
+            const path = if (folder.len == 0) name else folder ++ "/" ++ name;
+            for (files) |known| {
+                if (std.mem.eql(u8, known, path)) break;
+            } else files = files ++ .{path};
+        }
+    }
+    return files;
 }
 
 /// Every `error.Name` in Zig source, once.
