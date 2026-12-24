@@ -38,6 +38,7 @@ const hostCallbacks = host_callbacks_mod.hostCallbacks;
 pub const max_viewport_dim = options_mod.max_viewport_dim;
 pub const EngineLimits = options_mod.EngineLimits;
 pub const EngineOptions = options_mod.EngineOptions;
+pub const TimeZone = js_mod.Zone;
 pub const ClickResult = options_mod.ClickResult;
 pub const SubmissionRecord = options_mod.SubmissionRecord;
 pub const DomSummary = options_mod.DomSummary;
@@ -83,7 +84,7 @@ pub const BrowserEngine = struct {
         );
         errdefer if (!moved) timers.deinit();
 
-        var js = try js_mod.Engine.init(allocator, options.limits.js);
+        var js = try js_mod.Engine.init(allocator, options.scriptLimits());
         errdefer if (!moved) js.deinit();
 
         var profile_snap = storage_mod.ProfileSnapshot.init(

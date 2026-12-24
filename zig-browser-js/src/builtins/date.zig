@@ -34,9 +34,10 @@ pub const DateSlot = internal.Slot(State, "Date");
 
 const Clock = enum { local, utc };
 
-pub fn install(vm: *Vm) Error!void {
-    const proto = vm.date_proto;
-    const ctor = try install_fn.constructor(vm, "Date", 7, native(construct), proto);
+pub fn make(vm: *Vm) Error!Value {
+    const proto = try vm.heap.newObject(vm.object_proto);
+    vm.date_proto = proto;
+    const ctor = try install_fn.hiddenConstructor(vm, "Date", 7, native(construct), null, proto);
     const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "now", 0, native(now));
     try install_fn.method(vm, statics, "parse", 1, native(parse));
@@ -80,6 +81,7 @@ pub fn install(vm: *Vm) Error!void {
 
     const to_primitive = try vm.heap.newBuiltin("[Symbol.toPrimitive]", native(toPrimitive), null, 1);
     _ = try proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_to_primitive, .readOnly(.{ .native_fn = to_primitive }));
+    return .{ .native_fn = ctor };
 }
 
 fn clockNow(vm: *const Vm) f64 {

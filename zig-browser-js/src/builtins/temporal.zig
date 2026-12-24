@@ -2,9 +2,8 @@
 
 const std = @import("std");
 const common = @import("common.zig");
-const duration = @import("temporal/duration.zig");
 const install_fn = @import("install.zig");
-const instant = @import("temporal/instant.zig");
+const lazy = @import("lazy.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -12,21 +11,23 @@ const Error = vm_mod.Error;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-pub fn install(vm: *Vm) Error!void {
+pub fn make(vm: *Vm) Error!Value {
     const namespace = try vm.heap.newObject(vm.object_proto);
     try install_fn.toStringTag(vm, namespace, "Temporal");
-    try vm.setGlobal("Temporal", .{ .object = namespace });
-    try duration.install(vm, namespace);
-    try instant.install(vm, namespace);
+    try lazy.property(vm, namespace, "Duration", .temporal_duration);
+    try lazy.property(vm, namespace, "Instant", .temporal_instant);
+    try lazy.property(vm, namespace, "PlainDate", .temporal_plain_date);
+    try lazy.property(vm, namespace, "PlainDateTime", .temporal_plain_date_time);
+    try lazy.property(vm, namespace, "PlainTime", .temporal_plain_time);
+    return .{ .object = namespace };
 }
 
-/// Add a class to the namespace; returns the object that holds its static members.
-pub fn class(vm: *Vm, namespace: *value.JsObject, comptime name: []const u8, length: u8, func: value.NativeFnPtr, proto: *value.JsObject) Error!*value.JsObject {
+/// Make the class `name` of the namespace.
+pub fn class(vm: *Vm, comptime name: []const u8, length: u8, func: value.NativeFnPtr, proto: *value.JsObject) Error!*value.JsNativeFn {
     const ctor = try install_fn.hiddenConstructor(vm, name, length, func, null, proto);
-    try namespace.defineHidden(vm.heap.alloc(), name, .{ .native_fn = ctor });
     try install_fn.toStringTag(vm, proto, "Temporal." ++ name);
     try install_fn.method(vm, proto, "valueOf", 0, common.native(noValueOf));
-    return install_fn.statics(vm, ctor);
+    return ctor;
 }
 
 /// Comparing with `<` or adding with `+` would otherwise compare or join text.

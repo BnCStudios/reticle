@@ -20,6 +20,7 @@ const errors_mod = @import("vm/errors.zig");
 const generators = @import("vm/generators.zig");
 const interpreter = @import("vm/interpreter.zig");
 const iteration = @import("vm/iteration.zig");
+const lazy = @import("builtins/lazy.zig");
 const operators = @import("vm/operators.zig");
 const parser = @import("parser.zig");
 const promises = @import("vm/promises.zig");
@@ -141,9 +142,14 @@ pub const Vm = struct {
     array_buffer_proto: *value.JsObject,
     data_view_proto: *value.JsObject,
     typed_array_proto: *value.JsObject,
-    date_proto: *value.JsObject,
-    temporal_duration_proto: *value.JsObject,
-    temporal_instant_proto: *value.JsObject,
+    /// What `builtins/lazy.zig` made, and the prototypes it sets.
+    lazy_made: lazy.Made = .initFill(null),
+    date_proto: ?*value.JsObject = null,
+    temporal_duration_proto: ?*value.JsObject = null,
+    temporal_instant_proto: ?*value.JsObject = null,
+    temporal_plain_date_proto: ?*value.JsObject = null,
+    temporal_plain_date_time_proto: ?*value.JsObject = null,
+    temporal_plain_time_proto: ?*value.JsObject = null,
     object_ctor: *value.JsNativeFn = undefined,
     array_ctor: *value.JsNativeFn = undefined,
     array_buffer_ctor: *value.JsNativeFn = undefined,
@@ -336,9 +342,6 @@ pub const Vm = struct {
         const array_iterator_proto = try heap.newObject(try heap.newObject(object_proto));
         const text_encoder_proto = try heap.newObject(object_proto);
         const text_decoder_proto = try heap.newObject(object_proto);
-        const date_proto = try heap.newObject(object_proto);
-        const temporal_duration_proto = try heap.newObject(object_proto);
-        const temporal_instant_proto = try heap.newObject(object_proto);
         const error_proto = try heap.newObject(object_proto);
         const type_error_proto = try heap.newObject(error_proto);
         const range_error_proto = try heap.newObject(error_proto);
@@ -397,9 +400,6 @@ pub const Vm = struct {
             .array_iterator_proto = array_iterator_proto,
             .text_encoder_proto = text_encoder_proto,
             .text_decoder_proto = text_decoder_proto,
-            .date_proto = date_proto,
-            .temporal_duration_proto = temporal_duration_proto,
-            .temporal_instant_proto = temporal_instant_proto,
             .error_proto = error_proto,
             .type_error_proto = type_error_proto,
             .range_error_proto = range_error_proto,

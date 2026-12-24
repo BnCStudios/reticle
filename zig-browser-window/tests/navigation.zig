@@ -132,7 +132,7 @@ test "a link cannot add lines to the request" {
     try fixture.expectConsole("navigation stopped: invalid URL\n");
     for ([_][]const u8{ "/z HTTP/1.1\r\nX-Injected: yes\r\nX-Rest:", "/a b", "/a#\x01" }) |target| {
         const url = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}{s}", .{ fixture.server.port, target });
-        try testing.expectError(error.InvalidUrl, session_mod.Session.init(testing.allocator, testing.io, url, 480, 360));
+        try testing.expectError(error.InvalidUrl, session_mod.Session.init(testing.allocator, testing.io, url, 480, 360, .{}));
     }
     try expectRequests(&fixture, &.{"/"});
 }

@@ -215,6 +215,9 @@ pub fn defineFunction(vm: *Vm, env: *Env, name: []const u8, func: Value) Error!v
     try vm.chargeSearch(scope.bindings.items.len, name.len);
     if (scope.findOwn(name)) |b| {
         b.val = func;
+        // It takes the place of a built-in that was not made.
+        b.lazy = null;
+        b.is_uninit = false;
     } else {
         try scope.defineDeletable(vm.heap.alloc(), name, func);
         vm.noteScope(scope, name);

@@ -100,13 +100,19 @@ pub const Session = struct {
     /// Time spent on loading the current document, before it had any timers.
     loading_ms: u64 = 0,
 
-    pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32) !Session {
-        return initWithFonts(gpa, io, url, width, height, null);
-    }
+    pub const Host = struct {
+        time_zone: engine_mod.engine.TimeZone = .{},
+        /// They must outlive the session.
+        fonts: ?*engine_mod.FontLibrary = null,
+    };
 
-    /// The fonts must outlive the session.
-    pub fn initWithFonts(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, fonts: ?*engine_mod.FontLibrary) !Session {
-        var self: Session = .{ .gpa = gpa, .io = io, .engine = try .init(gpa, .{ .viewport_width = width, .viewport_height = height, .fonts = fonts }) };
+    pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, host: Host) !Session {
+        var self: Session = .{ .gpa = gpa, .io = io, .engine = try .init(gpa, .{
+            .viewport_width = width,
+            .viewport_height = height,
+            .fonts = host.fonts,
+            .time_zone = host.time_zone,
+        }) };
         errdefer self.engine.deinit();
         try self.load(url, .GET, "", null);
         try self.settle(0);

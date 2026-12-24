@@ -12,6 +12,20 @@ const Vm = vm_mod.Vm;
 /// Declares `t(f)`, which names what `f` throws.
 const helpers = "function t(f) { try { f(); } catch (e) { return e.name; } return 'none'; }\n";
 
+test "evaluated code and with statements meet built-ins that were not made" {
+    try expectAll(&.{
+        .{ "(0, eval)('function Date() { return 1; }'); Date()", "1" },
+        .{ "(0, eval)('var Date = 2'); Date", "2" },
+        .{ "(0, eval)('var Date'); typeof Date", "function" },
+        .{ "eval('typeof Date + Date.name')", "functionDate" },
+        .{ "with ({}) { typeof Date + Date.name }", "functionDate" },
+        .{ "with ({ Date: 3 }) { Date }", "3" },
+        .{ "with ({}) { Date = 4; } Date", "4" },
+        .{ "with (Temporal) { Instant === Temporal.Instant }", "true" },
+        .{ "Function('return typeof Temporal.PlainDate')()", "function" },
+    });
+}
+
 test "direct eval sees and changes the variables around it" {
     try expectAll(&.{
         .{ "function f(a) { let b = 2; { const c = 3; return eval('a + b + c'); } } f(1)", "6" },

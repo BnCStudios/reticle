@@ -382,9 +382,14 @@ pub fn main(init: std.process.Init) !void {
         const limit = try std.Thread.spawn(.{}, endAfter, .{ init.io, try std.fmt.parseInt(u31, args[2], 10) });
         limit.detach();
     }
+    var zone_name: [desktop.max_zone_name]u8 = undefined;
+    const zone = try desktop.localZone(&zone_name);
     const fonts = try session_mod.InstalledFonts.create(init.gpa, init.io);
     defer fonts.destroy();
-    var session: session_mod.Session = try .initWithFonts(init.gpa, init.io, args[1], start_width, start_height, &fonts.library);
+    var session: session_mod.Session = try .init(init.gpa, init.io, args[1], start_width, start_height, .{
+        .time_zone = .{ .offset_minutes = zone.offset_minutes, .name = zone.name },
+        .fonts = &fonts.library,
+    });
     defer session.deinit();
     var out_buffer: [8192]u8 = undefined;
     var output = std.Io.File.stdout().writerStreaming(init.io, &out_buffer);

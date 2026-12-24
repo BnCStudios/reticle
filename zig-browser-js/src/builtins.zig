@@ -6,13 +6,13 @@ const bigint_builtins = @import("builtins/bigint.zig");
 const code_from_strings = @import("builtins/code_from_strings.zig");
 const collections = @import("builtins/collections.zig");
 const console = @import("builtins/console.zig");
-const date = @import("builtins/date.zig");
 const errors = @import("builtins/errors.zig");
 const function = @import("builtins/function.zig");
 const generators = @import("builtins/generators.zig");
 const globals = @import("builtins/globals.zig");
 const iterators = @import("builtins/iterators.zig");
 const json = @import("builtins/json.zig");
+const lazy = @import("builtins/lazy.zig");
 const number_mod = @import("builtins/number.zig");
 const object = @import("builtins/object.zig");
 const promise = @import("builtins/promise.zig");
@@ -21,7 +21,6 @@ const regexp_builtins = @import("builtins/regexp.zig");
 const string = @import("builtins/string.zig");
 const structured_clone = @import("builtins/structured_clone.zig");
 const symbol = @import("builtins/symbol.zig");
-const temporal = @import("builtins/temporal.zig");
 const text_coding = @import("builtins/text_coding.zig");
 const typed_arrays = @import("builtins/typed_arrays.zig");
 const unscopables = @import("builtins/unscopables.zig");
@@ -44,7 +43,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try promise.install(vm);
     try regexp_builtins.install(vm);
     try url_builtins.install(vm);
-    try date.install(vm);
+    try lazy.global(vm, "Date", .date);
     try errors.install(vm);
     try console.install(vm);
     try symbol.install(vm);
@@ -58,5 +57,5 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try generators.install(vm);
     try bigint_builtins.install(vm);
     try structured_clone.install(vm);
-    try temporal.install(vm);
+    try lazy.global(vm, "Temporal", .temporal);
 }

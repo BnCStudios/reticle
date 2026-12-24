@@ -3,7 +3,6 @@
 const std = @import("std");
 const bigint = @import("../../bigint.zig");
 const bigint_builtins = @import("../bigint.zig");
-const civil = @import("../../dates/civil.zig");
 const common = @import("../common.zig");
 const duration_class = @import("duration.zig");
 const durations = @import("../../dates/duration.zig");
@@ -12,7 +11,10 @@ const instances = @import("../../vm/instances.zig");
 const internal = @import("../../value/internal.zig");
 const iso_text = @import("../../dates/iso_text.zig");
 const opts = @import("options.zig");
+const plain = @import("../../dates/plain.zig");
 const temporal = @import("../temporal.zig");
+const text_mod = @import("text.zig");
+const time_zone = @import("time_zone.zig");
 const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
@@ -25,8 +27,7 @@ const Vm = vm_mod.Vm;
 const arg = common.arg;
 const native = common.native;
 
-/// Nanoseconds from 1970 to the last instant, and back to the first.
-const max: i128 = 100_000_000 * 86_400_000_000_000;
+const max = plain.max_instant;
 const ns_per_ms = 1_000_000;
 
 const State = struct {
@@ -37,9 +38,11 @@ const State = struct {
 
 pub const Slot = internal.Slot(State, "Temporal.Instant");
 
-pub fn install(vm: *Vm, namespace: *value.JsObject) Error!void {
-    const proto = vm.temporal_instant_proto;
-    const statics = try temporal.class(vm, namespace, "Instant", 1, native(construct), proto);
+pub fn make(vm: *Vm) Error!Value {
+    const proto = try vm.heap.newObject(vm.object_proto);
+    vm.temporal_instant_proto = proto;
+    const ctor = try temporal.class(vm, "Instant", 1, native(construct), proto);
+    const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "from", 1, native(from));
     try install_fn.method(vm, statics, "fromEpochMilliseconds", 1, native(fromEpochMilliseconds));
     try install_fn.method(vm, statics, "fromEpochNanoseconds", 1, native(fromEpochNanoseconds));
@@ -52,6 +55,7 @@ pub fn install(vm: *Vm, namespace: *value.JsObject) Error!void {
         .{ "since", 1, difference(.since) }, .{ "round", 1, round },       .{ "equals", 1, equals },
         .{ "toString", 0, toString },        .{ "toJSON", 0, toJson },     .{ "toLocaleString", 0, toJson },
     }) |entry| try install_fn.method(vm, proto, entry[0], entry[1], native(entry[2]));
+    return .{ .native_fn = ctor };
 }
 
 pub fn create(vm: *Vm, ns: i128) Error!Value {
@@ -195,31 +199,6 @@ fn equals(vm: *Vm, this: Value, args: []const Value) Error!Value {
     return .{ .bool_val = ns == try fromValue(vm, arg(args, 0)) };
 }
 
-/// The offset from UTC in minutes of the time zone that `val` names.
-fn zoneOffset(vm: *Vm, val: Value) Error!i16 {
-    if (val != .string) return vm.throwJsError("TypeError", "A time zone must be a string");
-    const text = val.string.bytes;
-    try vm.chargeText(text.len);
-    if (offsetOf(text)) |minutes| return minutes;
-    if (iso_text.parseDateTime(text)) |parsed| {
-        if (parsed.zone_name) |name| {
-            if (offsetOf(name)) |minutes| return minutes;
-        } else switch (parsed.zone) {
-            .none => {},
-            .utc => return 0,
-            .offset => |offset| if (!offset.has_seconds) {
-                return @intCast(@divExact(offset.nanoseconds, Unit.minute.nanoseconds()));
-            },
-        }
-    }
-    return vm.throwJsError("RangeError", "Unknown time zone");
-}
-
-fn offsetOf(name: []const u8) ?i16 {
-    if (std.ascii.eqlIgnoreCase(name, "UTC")) return 0;
-    return iso_text.parseOffsetMinutes(name);
-}
-
 fn toString(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const ns = try need(vm, this);
     const options = try opts.object(vm, arg(args, 0));
@@ -229,7 +208,7 @@ fn toString(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const zone = try opts.get(vm, options, "timeZone");
     const smallest = try opts.plainUnit(vm, smallest_option, "smallestUnit", .time);
     if (smallest == .hour) return opts.invalid(vm, "smallestUnit");
-    const offset = if (zone == .undefined) null else try zoneOffset(vm, zone);
+    const offset = if (zone == .undefined) null else try time_zone.offsetOf(vm, zone);
 
     const precision: opts.Precision = .init(smallest, digits);
     const rounded = units.roundAsIfPositive(ns, precision.increment, mode);
@@ -242,7 +221,7 @@ fn toJson(vm: *Vm, this: Value, _: []const Value) Error!Value {
 }
 
 fn textOf(vm: *Vm, ns: i128, offset: ?i16, precision: opts.Precision) Error!Value {
-    var buf: [64]u8 = undefined;
+    var buf: [text_mod.max]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buf);
     writeText(&writer, ns, offset, precision) catch unreachable;
     return .{ .string = try vm.heap.newString(writer.buffered()) };
@@ -250,18 +229,7 @@ fn textOf(vm: *Vm, ns: i128, offset: ?i16, precision: opts.Precision) Error!Valu
 
 fn writeText(writer: *std.Io.Writer, ns: i128, offset: ?i16, precision: opts.Precision) std.Io.Writer.Error!void {
     const local = ns + @as(i128, offset orelse 0) * Unit.minute.nanoseconds();
-    const day = Unit.day.nanoseconds();
-    const date = civil.fromDays(@intCast(@divFloor(local, day)));
-    const time: u64 = @intCast(@mod(local, day));
-    if (date.year >= 0 and date.year <= 9999) {
-        try writer.print("{d:0>4}", .{@abs(date.year)});
-    } else try writer.print("{c}{d:0>6}", .{ @as(u8, if (date.year < 0) '-' else '+'), @abs(date.year) });
-    const minutes = time / 60_000_000_000;
-    try writer.print("-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}", .{ date.month, date.day, minutes / 60, minutes % 60 });
-    if (!precision.minutes_only) {
-        try writer.print(":{d:0>2}", .{time / 1_000_000_000 % 60});
-        try durations.writeFraction(writer, @intCast(time % 1_000_000_000), precision.digits);
-    }
+    try text_mod.writeDateTime(writer, .fromNanoseconds(local), precision);
     const minutes_off = offset orelse return writer.writeByte('Z');
     const amount = @abs(minutes_off);
     try writer.print("{c}{d:0>2}:{d:0>2}", .{ @as(u8, if (minutes_off < 0) '-' else '+'), amount / 60, amount % 60 });

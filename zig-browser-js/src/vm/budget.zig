@@ -1,6 +1,7 @@
 const std = @import("std");
 const bigint = @import("../bigint.zig");
 const convert = @import("convert.zig");
+const lazy = @import("../builtins/lazy.zig");
 const objects = @import("objects.zig");
 const regexp = @import("../regexp.zig");
 const value = @import("../value.zig");
@@ -86,10 +87,19 @@ pub fn comparedBytes(val: Value) usize {
 
 // Searches of an object that are charged for the keys they look at.
 
+inline fn isUnmade(found: *const ?value.Property) bool {
+    if (found.*) |*p| if (p.lazy != null) {
+        @branchHint(.unlikely);
+        return true;
+    };
+    return false;
+}
+
 pub inline fn find(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
     var compared: usize = 0;
     const found = obj.search(key, &compared);
     try self.chargeSearch(compared, key.len);
+    if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
     return found;
 }
 
@@ -97,6 +107,7 @@ pub inline fn findOwn(self: *Vm, obj: *const value.JsObject, key: []const u8) Er
     var compared: usize = 0;
     const found = obj.searchOwn(key, &compared);
     try self.chargeSearch(compared, key.len);
+    if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
     return found;
 }
 
@@ -105,6 +116,7 @@ pub fn findOwnNear(self: *Vm, obj: *const value.JsObject, index: usize, key: []c
     var compared: usize = 0;
     const found = obj.searchOwnNear(index, key, &compared);
     try self.chargeSearch(compared, key.len);
+    if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
     return found;
 }
 
@@ -124,7 +136,12 @@ pub fn findOwnSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.Js
 
 pub inline fn findVar(self: *Vm, env: *value.Env, name: []const u8) Error!?*value.Binding {
     try self.chargeVarSearch(env, name);
-    return env.find(name);
+    const found = env.find(name) orelse return null;
+    if (found.is_uninit) {
+        @branchHint(.unlikely);
+        if (found.lazy) |id| try lazy.fillBinding(self, found, id);
+    }
+    return found;
 }
 
 /// Charge a search for a variable. Nearly every instruction makes one, so

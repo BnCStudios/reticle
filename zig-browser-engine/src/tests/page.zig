@@ -523,3 +523,13 @@ test "document lifecycle ordering (DOMContentLoaded -> load -> beforeunload) and
     try std.testing.expect(saw_load_fin);
     try std.testing.expect(dcl_idx != null and load_idx != null and dcl_idx.? < load_idx.?);
 }
+
+test "scripts of every document use the time zone of the engine" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{ .time_zone = .{ .offset_minutes = -330, .name = "Test Time" } });
+    defer engine.deinit();
+    const source = "new Date(0).toString() + new Date(1970, 0, 1).getTime()";
+    const expected = "Wed Dec 31 1969 18:30:00 GMT-0530 (Test Time)19800000";
+    try std.testing.expectEqualStrings(expected, (try engine.evalJs(source)).string.bytes);
+    try engine.navigateHtml("https://zone.example/", "<!doctype html><p>x</p>");
+    try std.testing.expectEqualStrings(expected, (try engine.evalJs(source)).string.bytes);
+}

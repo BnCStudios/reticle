@@ -23,7 +23,7 @@ pub fn daysInMonth(year: i64, month: u8) u8 {
 }
 
 /// Days from 1970-01-01 to the first day of a month, which is 1 to 12. The year
-/// is at most a few million away from 0.
+/// is at most some billions away from 0.
 pub fn daysToMonth(year: i64, month: u8) i64 {
     // Years that begin in March end with the leap day.
     const y = if (month <= 2) year - 1 else year;

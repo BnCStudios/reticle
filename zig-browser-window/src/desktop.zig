@@ -23,8 +23,38 @@ extern "user32" fn GetLastInputInfo(*LastInput) callconv(.winapi) c_int;
 extern "user32" fn SendInput(u32, [*]const win32.Input, c_int) callconv(.winapi) u32;
 extern "dwmapi" fn DwmSetWindowAttribute(HWND, u32, *const anyopaque, u32) callconv(.winapi) i32;
 
+const ZoneInfo = extern struct {
+    /// Minutes from local time to UTC.
+    bias: i32,
+    standard_name: [32]u16,
+    standard_date: [8]u16,
+    standard_bias: i32,
+    daylight_name: [32]u16,
+    daylight_date: [8]u16,
+    daylight_bias: i32,
+};
+extern "kernel32" fn GetTimeZoneInformation(*ZoneInfo) callconv(.winapi) u32;
+
 const wm_char = 0x0102;
 const wm_dpi_changed = 0x02e0;
+
+/// Room for the name of a time zone.
+pub const max_zone_name = 32 * 3;
+
+/// The time zone of the system as it is now. Its rules are left out, so in the
+/// other half of the year local times can be an hour off.
+pub fn localZone(name_buffer: *[max_zone_name]u8) !struct { offset_minutes: i16, name: []const u8 } {
+    var info: ZoneInfo = undefined;
+    const kind = GetTimeZoneInformation(&info);
+    if (kind > 2) return error.UnknownTimeZone;
+    const is_daylight = kind == 2;
+    const bias = info.bias + if (is_daylight) info.daylight_bias else info.standard_bias;
+    const wide = std.mem.sliceTo(if (is_daylight) &info.daylight_name else &info.standard_name, 0);
+    return .{
+        .offset_minutes = std.math.cast(i16, -bias) orelse return error.UnknownTimeZone,
+        .name = name_buffer[0..try std.unicode.utf16LeToUtf8(name_buffer, wide)],
+    };
+}
 
 /// The UTF-16 unit that the key press being handled typed, or 0. Windows has
 /// already queued it, ahead of any later input.

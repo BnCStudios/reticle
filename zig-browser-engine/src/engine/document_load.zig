@@ -34,7 +34,7 @@ pub fn loadDocumentFromDom(
     var new_dom = initial_dom;
     errdefer if (!swapped) new_dom.deinit();
 
-    var new_js = try js_mod.Engine.init(alloc, st.options.limits.js);
+    var new_js = try js_mod.Engine.init(alloc, st.options.scriptLimits());
     errdefer if (!swapped) new_js.deinit();
 
     const new_url = try alloc.dupe(u8, url);

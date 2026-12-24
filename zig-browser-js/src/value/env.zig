@@ -1,4 +1,5 @@
 const std = @import("std");
+const lazy = @import("../builtins/lazy.zig");
 const value = @import("../value.zig");
 
 const Value = value.Value;
@@ -11,8 +12,11 @@ pub const Binding = struct {
     is_silent: bool = false,
     /// A property of the global object rather than a declared variable.
     is_deletable: bool = false,
-    /// Declared by `let`, `const` or `class`, but not defined yet.
+    /// Has no value yet: declared by `let`, `const` or `class` but not defined, or
+    /// a built-in that was not made.
     is_uninit: bool = false,
+    /// The built-in to make when this is first read. Set only with `is_uninit`.
+    lazy: ?lazy.Id = null,
     /// Declared by `let`, `const`, `class` or a function in a block. `var` cannot repeat it.
     is_lexical: bool = false,
 };
@@ -78,7 +82,9 @@ pub const Env = struct {
         var cur: ?*const Env = self;
         while (cur) |e| {
             for (e.bindings.items) |b| {
-                if (std.mem.eql(u8, b.name, name)) return b.val;
+                if (!std.mem.eql(u8, b.name, name)) continue;
+                std.debug.assert(b.lazy == null);
+                return b.val;
             }
             cur = e.parent;
         }
@@ -122,7 +128,11 @@ pub const Env = struct {
 
     pub fn set(self: *Env, name: []const u8, val: Value) enum { ok, not_found, is_uninit, is_const_err, is_silent_const } {
         const b = self.find(name) orelse return .not_found;
-        if (b.is_uninit) return .is_uninit;
+        if (b.is_uninit) {
+            if (b.lazy == null) return .is_uninit;
+            b.lazy = null;
+            b.is_uninit = false;
+        }
         if (b.is_const) return if (b.is_silent) .is_silent_const else .is_const_err;
         b.val = val;
         return .ok;

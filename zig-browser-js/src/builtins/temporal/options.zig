@@ -4,12 +4,14 @@
 
 const std = @import("std");
 const durations = @import("../../dates/duration.zig");
+const plain = @import("../../dates/plain.zig");
 const units = @import("../../dates/units.zig");
 const value = @import("../../value.zig");
 const vm_mod = @import("../../vm.zig");
 
 const Digits = durations.Digits;
 const Error = vm_mod.Error;
+const Overflow = plain.Overflow;
 const RoundingMode = units.RoundingMode;
 const Unit = units.Unit;
 const Value = value.Value;
@@ -44,6 +46,16 @@ pub fn choice(vm: *Vm, comptime T: type, options: Value, name: []const u8, defau
 
 pub fn roundingMode(vm: *Vm, options: Value, default: RoundingMode) Error!RoundingMode {
     return choice(vm, RoundingMode, options, "roundingMode", default);
+}
+
+pub fn overflow(vm: *Vm, options: Value) Error!Overflow {
+    return choice(vm, Overflow, options, "overflow", .constrain);
+}
+
+pub const ShowCalendar = enum { auto, always, never, critical };
+
+pub fn showCalendar(vm: *Vm, options: Value) Error!ShowCalendar {
+    return choice(vm, ShowCalendar, options, "calendarName", .auto);
 }
 
 pub fn roundingIncrement(vm: *Vm, options: Value) Error!i64 {
@@ -89,11 +101,18 @@ fn parseUnit(vm: *Vm, given: []const u8, name: []const u8) Error!UnitOption {
 }
 
 pub const UnitGroup = enum {
+    date,
     time,
+    time_or_day,
     date_time,
 
     fn allows(self: UnitGroup, of: Unit) bool {
-        return self == .date_time or !of.isDate();
+        return switch (self) {
+            .date => of.isDate(),
+            .time => !of.isDate(),
+            .time_or_day => !of.isCalendar(),
+            .date_time => true,
+        };
     }
 };
 
@@ -158,6 +177,15 @@ pub const Difference = struct {
     mode: RoundingMode,
 
     pub const Direction = enum { since, until };
+
+    /// Whether anything can change in a difference that is made of `finest`.
+    pub fn isRounding(self: Difference, finest: Unit) bool {
+        return self.smallest != finest or self.increment != 1;
+    }
+
+    pub fn rounding(self: Difference) plain.Rounding {
+        return .{ .largest = self.largest, .smallest = self.smallest, .increment = self.increment, .mode = self.mode };
+    }
 
     /// `GetDifferenceSettings`
     pub fn init(vm: *Vm, argument: Value, direction: Direction, group: UnitGroup, fallback: Unit, default_largest: Unit) Error!Difference {

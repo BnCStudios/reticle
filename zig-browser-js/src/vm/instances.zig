@@ -14,6 +14,7 @@
 //! `new.target` gets its prototype after the constructor has returned.
 
 const std = @import("std");
+const lazy = @import("../builtins/lazy.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -44,7 +45,9 @@ pub fn needNewTarget(vm: *Vm, comptime name: []const u8) Error!Value {
 /// call and for a `new_target` whose `prototype` is not an object. Reading that can
 /// run script.
 pub fn instanceProto(vm: *Vm, new_target: Value, comptime default: Intrinsic) Error!*JsObject {
-    return try ownProto(vm, new_target) orelse @field(vm, @tagName(default));
+    if (try ownProto(vm, new_target)) |own| return own;
+    const field = @field(vm, @tagName(default));
+    return if (@TypeOf(field) == *JsObject) field else try lazy.proto(vm, default);
 }
 
 /// `instanceProto` where `default` has a prototype for each `kind`.

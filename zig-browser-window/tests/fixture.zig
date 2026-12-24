@@ -24,7 +24,7 @@ pub const Fixture = struct {
         errdefer server.stop();
         var buffer: [64]u8 = undefined;
         const url = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}{s}", .{ server.port, path });
-        return .{ .server = server, .session = try .init(testing.allocator, testing.io, url, 480, 360) };
+        return .{ .server = server, .session = try .init(testing.allocator, testing.io, url, 480, 360, .{}) };
     }
 
     pub fn close(self: *Fixture) void {

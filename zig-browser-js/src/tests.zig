@@ -7,6 +7,7 @@ comptime {
     _ = @import("tests/date.zig");
     _ = @import("tests/json.zig");
     _ = @import("tests/language.zig");
+    _ = @import("tests/lazy.zig");
     _ = @import("tests/limits.zig");
     _ = @import("tests/new_target.zig");
     _ = @import("tests/promises.zig");
@@ -17,6 +18,7 @@ comptime {
     _ = @import("tests/regexp_unicode.zig");
     _ = @import("tests/safety.zig");
     _ = @import("tests/temporal.zig");
+    _ = @import("tests/temporal_plain.zig");
     _ = @import("tests/test262.zig");
     _ = @import("tests/text.zig");
     _ = @import("tests/patterns_generators_proxies.zig");

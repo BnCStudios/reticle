@@ -1,5 +1,6 @@
 const std = @import("std");
 const internal_mod = @import("internal.zig");
+const lazy = @import("../builtins/lazy.zig");
 const property = @import("property.zig");
 const value = @import("../value.zig");
 
@@ -44,6 +45,8 @@ pub const JsObject = struct {
     is_arguments: bool = false,
     /// Whether a key that starts with a digit was ever added.
     has_index: bool = false,
+    /// Whether a value of a property was ever left to be made later.
+    has_lazy: bool = false,
     frozen: bool = false,
     sealed: bool = false,
     extensible: bool = true,
@@ -222,12 +225,16 @@ pub const JsObject = struct {
 
     pub fn getOwnProp(self: *const JsObject, key: []const u8) ?Property {
         var compared: usize = 0;
-        return self.searchOwn(key, &compared);
+        const found = self.searchOwn(key, &compared);
+        std.debug.assert(found == null or found.?.lazy == null);
+        return found;
     }
 
     pub fn getProp(self: *const JsObject, key: []const u8) ?Property {
         var compared: usize = 0;
-        return self.search(key, &compared);
+        const found = self.search(key, &compared);
+        std.debug.assert(found == null or found.?.lazy == null);
+        return found;
     }
 
     /// `getOwnProp` that adds the number of keys it looked at to `compared`, if
@@ -246,6 +253,26 @@ pub const JsObject = struct {
         }
         if (isLongSearch(items, key)) compared.* += items.len;
         return null;
+    }
+
+    /// Leave the value of the own property `key` to be made later.
+    pub fn setLazy(self: *JsObject, key: []const u8, id: lazy.Id) void {
+        var compared: usize = 0;
+        @constCast(self.locate(key, &compared).?).lazy = id;
+        self.has_lazy = true;
+    }
+
+    /// Put `val` where the search for `key` finds a value that was not made yet.
+    pub fn fillLazy(self: *const JsObject, key: []const u8, val: Value) Property {
+        var compared: usize = 0;
+        var cur = self;
+        while (true) : (cur = cur.proto.?) {
+            const p = @constCast(cur.locate(key, &compared) orelse continue);
+            std.debug.assert(p.lazy != null);
+            p.val = val;
+            p.lazy = null;
+            return p.*;
+        }
     }
 
     /// `getProp` that counts like `searchOwn`.
@@ -286,6 +313,7 @@ pub const JsObject = struct {
             if (isLongSearch(items, key)) compared.* += place(items, p);
             if (!p.writable or p.isAccessor()) return false;
             p.val = val;
+            p.lazy = null;
             return true;
         }
         compared.* += self.props.items.len;
@@ -298,6 +326,7 @@ pub const JsObject = struct {
             if (std.mem.eql(u8, p.key, key)) {
                 if (!p.writable) return false;
                 p.val = val;
+                p.lazy = null;
                 p.getter = null;
                 p.setter = null;
                 return true;
@@ -319,6 +348,7 @@ pub const JsObject = struct {
             if (std.mem.eql(u8, p.key, key)) {
                 p.getter = getter_fn;
                 p.val = .undefined;
+                p.lazy = null;
                 return;
             }
         }
@@ -332,6 +362,7 @@ pub const JsObject = struct {
             if (std.mem.eql(u8, p.key, key)) {
                 p.setter = setter_fn;
                 p.val = .undefined;
+                p.lazy = null;
                 return;
             }
         }

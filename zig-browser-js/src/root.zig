@@ -89,6 +89,7 @@
 //!   builtins/iterators.zig        `Symbol.iterator` methods, array iterators
 //!   builtins/json.zig             JSON
 //!   builtins/math.zig             Math
+//!   builtins/lazy.zig             built-ins that are made when first needed
 //!   builtins/number.zig           Number, Boolean
 //!   builtins/object.zig           Object
 //!   builtins/promise.zig          Promise
@@ -102,8 +103,15 @@
 //!   builtins/symbol.zig           Symbol
 //!   builtins/temporal.zig         Temporal, what its classes share
 //!   builtins/temporal/duration.zig Temporal.Duration
+//!   builtins/temporal/fields.zig  fields, getters and calendar of Temporal's dates and times
 //!   builtins/temporal/instant.zig Temporal.Instant
 //!   builtins/temporal/options.zig options objects of Temporal
+//!   builtins/temporal/plain_date.zig Temporal.PlainDate
+//!   builtins/temporal/plain_date_time.zig Temporal.PlainDateTime
+//!   builtins/temporal/plain_time.zig Temporal.PlainTime
+//!   builtins/temporal/relative_to.zig where a duration starts
+//!   builtins/temporal/text.zig    text of Temporal's dates and times
+//!   builtins/temporal/time_zone.zig time zones given to Temporal
 //!   builtins/text_coding.zig      TextEncoder, TextDecoder
 //!   builtins/typed_arrays.zig     typed arrays
 //!   builtins/unscopables.zig      what `with` does not take from an Array
@@ -117,6 +125,7 @@
 //!   dates/date_parse.zig          `Date.parse`
 //!   dates/duration.zig            durations of Temporal and their text
 //!   dates/iso_text.zig            dates and times of Temporal from text
+//!   dates/plain.zig               arithmetic with dates and times without a time zone
 //!   dates/time_value.zig          the time of a Date, the local time zone
 //!   dates/units.zig               units of Temporal, rounding
 //!   numbers.zig                   numbers from and to text, remainder, power

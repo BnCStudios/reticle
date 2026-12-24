@@ -1,4 +1,5 @@
 const std = @import("std");
+const lazy = @import("../builtins/lazy.zig");
 const value = @import("../value.zig");
 
 const JsSymbol = value.JsSymbol;
@@ -12,6 +13,8 @@ pub const Property = struct {
     writable: bool = true,
     enumerable: bool = true,
     configurable: bool = true,
+    /// What to make for `val` when it is first read.
+    lazy: ?lazy.Id = null,
 
     pub fn isAccessor(self: Property) bool {
         return self.getter != null or self.setter != null;
@@ -107,6 +110,7 @@ pub fn applyDescriptorToProp(p: *Property, desc: PropDescriptorInput) bool {
             }
         }
     }
+    if (desc.isAccessor() or desc.has_value) p.lazy = null;
     if (desc.isAccessor()) {
         if (!p.isAccessor()) {
             p.val = .undefined;

@@ -78,18 +78,35 @@ const Reader = struct {
         return if (n < min or n > max) error.InvalidText else @intCast(n);
     }
 
+    fn anyYear(self: *Reader) Failure!i32 {
+        if (self.peek() != '+' and self.peek() != '-') return self.digits(4);
+        const negative = self.peek() == '-';
+        self.rest = self.rest[1..];
+        const year = try self.digits(6);
+        if (negative and year == 0) return error.InvalidText;
+        return if (negative) -year else year;
+    }
+
     fn date(self: *Reader) Failure!civil.Date {
-        var year: i32 = undefined;
-        if (self.peek() == '+' or self.peek() == '-') {
-            const negative = self.peek() == '-';
-            self.rest = self.rest[1..];
-            year = try self.digits(6);
-            if (negative and year == 0) return error.InvalidText;
-            if (negative) year = -year;
-        } else year = try self.digits(4);
+        const year = try self.anyYear();
         const extended = self.skip('-');
         const month = try self.pair(1, 12);
         if (extended) try self.need('-');
+        return .{ .year = year, .month = month, .day = try self.pair(1, civil.daysInMonth(year, month)) };
+    }
+
+    fn yearMonth(self: *Reader) Failure!civil.Date {
+        const year = try self.anyYear();
+        _ = self.skip('-');
+        return .{ .year = year, .month = try self.pair(1, 12), .day = 1 };
+    }
+
+    /// In a leap year, so that February can have 29 days.
+    fn monthDay(self: *Reader) Failure!civil.Date {
+        const year = 1972;
+        if (self.skip('-')) try self.need('-');
+        const month = try self.pair(1, 12);
+        _ = self.skip('-');
         return .{ .year = year, .month = month, .day = try self.pair(1, civil.daysInMonth(year, month)) };
     }
 
@@ -187,12 +204,69 @@ fn isZoneText(text: []const u8) bool {
     return true;
 }
 
-/// An offset such as `+01:30` that has no seconds, in minutes.
-pub fn parseOffsetMinutes(text: []const u8) ?i16 {
+pub fn parseOffset(text: []const u8) ?Offset {
     var reader: Reader = .{ .rest = text };
     const offset = reader.offset() catch return null;
-    if (reader.rest.len > 0 or offset.has_seconds) return null;
+    return if (reader.rest.len > 0) null else offset;
+}
+
+/// An offset such as `+01:30` that has no seconds, in minutes.
+pub fn parseOffsetMinutes(text: []const u8) ?i16 {
+    const offset = parseOffset(text) orelse return null;
+    if (offset.has_seconds) return null;
     return @intCast(@divExact(offset.nanoseconds, Unit.minute.nanoseconds()));
+}
+
+/// A time, alone or after a date, or null when `text` is something else. A time in
+/// UTC is not accepted, as it belongs to a time zone.
+pub fn parseTime(text: []const u8) ?Time {
+    if (parseDateTime(text)) |full| return if (full.zone == .utc) null else full.time;
+    return readTime(text) catch null;
+}
+
+fn readTime(text: []const u8) Failure!Time {
+    var reader: Reader = .{ .rest = text };
+    const is_marked = reader.skip('T') or reader.skip('t');
+    var time = (try reader.clock(60)).time;
+    time.second = @min(time.second, 59);
+    if (reader.peek() == '+' or reader.peek() == '-') _ = try reader.offset();
+    // Without the letter, a year and month or a month and day win.
+    const alone = text[0 .. text.len - reader.rest.len];
+    if (!is_marked and isPartialDate(alone)) return error.InvalidText;
+    var ignored: DateTime = .{ .date = undefined };
+    try reader.annotations(&ignored);
+    return time;
+}
+
+fn isPartialDate(text: []const u8) bool {
+    inline for (.{ Reader.yearMonth, Reader.monthDay }) |read| {
+        var reader: Reader = .{ .rest = text };
+        if (read(&reader)) |_| {
+            if (reader.rest.len == 0) return true;
+        } else |_| {}
+    }
+    return false;
+}
+
+/// The calendar that `text` names or that a date or time in it has.
+pub fn parseCalendar(text: []const u8) ?[]const u8 {
+    const default = "iso8601";
+    if (parseDateTime(text)) |full| return full.calendar orelse default;
+    inline for (.{ Reader.yearMonth, Reader.monthDay }) |read| {
+        var reader: Reader = .{ .rest = text };
+        if (read(&reader)) |date| {
+            var result: DateTime = .{ .date = date };
+            if (reader.annotations(&result)) |_| return result.calendar orelse default else |_| {}
+        } else |_| {}
+    }
+    if (parseTime(text) != null) {
+        const start = std.mem.indexOfScalar(u8, text, '[') orelse return default;
+        var reader: Reader = .{ .rest = text[start..] };
+        var result: DateTime = .{ .date = undefined };
+        reader.annotations(&result) catch unreachable;
+        return result.calendar orelse default;
+    }
+    return if (isAnnotationValue(text)) text else null;
 }
 
 /// A date with an optional time, or null when `text` is something else.
@@ -246,4 +320,28 @@ test "dates and times from text" {
     }
     try std.testing.expectEqual(-90, parseOffsetMinutes("-0130"));
     try std.testing.expectEqual(null, parseOffsetMinutes("+01:30:00"));
+}
+
+test "times and calendars from text" {
+    const noon: Time = .{ .hour = 12, .minute = 34 };
+    for ([_][]const u8{ "12:34", "T12:34", "t1234", "2020-01-01T12:34", "12:34+01:00", "12:34[UTC][u-ca=x]", "1234-13" }) |text| {
+        try std.testing.expectEqual(noon, parseTime(text).?);
+    }
+    // These are also a month and day or a year and month.
+    for ([_][]const u8{ "1214", "12-14", "0229", "2021-12", "202112", "202112[UTC]" }) |text| {
+        errdefer std.debug.print("accepted {s}\n", .{text});
+        try std.testing.expectEqual(null, parseTime(text));
+    }
+    for ([_][]const u8{ "T1214", "0230", "1314", "2021-13", "202113", "0631", "0000-00" }) |text| {
+        errdefer std.debug.print("rejected {s}\n", .{text});
+        try std.testing.expect(parseTime(text) != null);
+    }
+    for ([_][]const u8{ "", "T", "12:34Z", "2020-01-01", "2020-01-01T12Z", "24:00", "12:34 ", "12:34[u-ca=a][!u-ca=b]" }) |text| {
+        try std.testing.expectEqual(null, parseTime(text));
+    }
+    for ([_][2][]const u8{
+        .{ "gregory", "gregory" }, .{ "2020-01-01[u-ca=japanese]", "japanese" }, .{ "2020-01", "iso8601" }, .{ "--12-14[u-ca=x]", "x" },
+        .{ "12:34[u-ca=y]", "y" }, .{ "2020-01-01T00Z", "iso8601" },             .{ "1214", "iso8601" },
+    }) |case| try std.testing.expectEqualStrings(case[1], parseCalendar(case[0]).?);
+    for ([_][]const u8{ "", "a_b", "2020-13-01[" }) |text| try std.testing.expectEqual(null, parseCalendar(text));
 }

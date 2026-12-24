@@ -324,6 +324,8 @@ pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDe
     }
     const pr = try ensureProps(vm, val) orelse return false;
     try vm.chargeSearch(pr.props.items.len, key.len);
+    // Whether the change is allowed can depend on the value.
+    if (pr.has_lazy) _ = try vm.findOwn(pr, key);
     return try pr.defineProperty(vm.heap.alloc(), key, desc);
 }
 

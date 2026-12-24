@@ -4,6 +4,7 @@ const common = @import("common.zig");
 const copy_props = @import("../vm/copy_props.zig");
 const date = @import("date.zig");
 const install_fn = @import("install.zig");
+const lazy = @import("lazy.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -74,7 +75,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             }
 
             if (date.DateSlot.of(val)) |state_of_date| {
-                const copy = try date.DateSlot.create(vm, vm.date_proto, state_of_date.*);
+                const copy = try date.DateSlot.create(vm, try lazy.proto(vm, .date_proto), state_of_date.*);
                 try state.seen.put(vm.backing, key, copy);
                 return copy;
             }
