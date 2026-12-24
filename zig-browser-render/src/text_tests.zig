@@ -349,3 +349,17 @@ test "text: a text that starts with a bullet keeps its letters and its ellipsis"
         try testing.expectEqual(expected, page.framebuffer.getPixel(@intCast(x), 3).r);
     }
 }
+
+test "text: letters of a font that the page did not name stand on whole pixels" {
+    const bytes = try font.synthetic.build(testing.allocator, .{ .capitals = true });
+    defer testing.allocator.free(bytes);
+    var library: font.Library = .init(testing.allocator, .{ .families = .{ .whole_pixels = true } });
+    defer library.deinit();
+    try library.addBytes(bytes);
+    var page = try paint(testing.allocator, &library, "<div style='left:10.25px;font-family:Nowhere'>A</div><div style='left:50.6px;font-family:Nowhere'>A</div>");
+    defer page.deinit();
+    for (0..80) |x| {
+        const dark = (x >= 12 and x < 22) or (x >= 53 and x < 63);
+        try testing.expectEqual(@as(u8, if (dark) 0 else 255), page.framebuffer.getPixel(@intCast(x), 10).r);
+    }
+}

@@ -7,6 +7,8 @@
 //! - ttf: TrueType tables and outlines.
 //! - glyph: one glyph to a coverage mask. cache: masks drawn before. contrast: coverage by text colour.
 //! - hint_metrics, hint_outline, hint_segments, hint_edges: the automatic hinter.
+//! - bytecode, bytecode_state, bytecode_points: the interpreter of a font's own instructions.
+//!   bytecode_glyph: glyphs fitted by them.
 //! - synthetic: a small font for tests.
 //! - aa_edge, aa_trapezoid, aa_convex, aa_path: exact coverage of lines and curves.
 

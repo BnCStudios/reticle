@@ -13,7 +13,7 @@ const parseLength = length_value.parseLength;
 
 pub const properties = [_]Property{
     .{ .name = "font", .supports = grammar.anyValue, .expand = expandFont },
-    .{ .name = "font-family", .supports = grammar.anyValue, .inherited = true, .initial = "sans-serif" },
+    .{ .name = "font-family", .supports = grammar.anyValue, .inherited = true, .initial = "\"Times New Roman\"" },
     .{ .name = "font-size", .supports = grammar.lengthValue, .inherited = true, .initial = "16px" },
     .{ .name = "font-style", .supports = grammar.keywords(&.{ "normal", "italic", "oblique" }), .inherited = true, .initial = "normal" },
     .{ .name = "font-weight", .supports = supportsFontWeight, .inherited = true, .initial = "normal" },

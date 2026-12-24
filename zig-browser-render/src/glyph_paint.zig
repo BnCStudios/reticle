@@ -58,12 +58,12 @@ pub const Pen = struct {
         const left = @as(f32, @floatFromInt(self.clip.x0)) - reach;
         const right = @as(f32, @floatFromInt(self.clip.x1)) + reach;
         while (try glyphs.next()) |glyph| {
-            // Glyphs are drawn for four places within a pixel.
-            const at = start.x + glyph.x * scale + 0.125;
+            // Glyphs are drawn for four places within a pixel, or for one.
+            const at = start.x + glyph.x * scale + @as(f32, if (glyph.use.whole) 0.5 else 0.125);
             if (!(at < right)) return;
             if (!self.shows(glyphs, glyph) or !(at + glyph.advance * scale > left)) continue;
             const pixel = @floor(at);
-            const offset: u2 = @intFromFloat(@floor((at - pixel) * 4));
+            const offset: u2 = if (glyph.use.whole) 0 else @intFromFloat(@floor((at - pixel) * 4));
             const mask = try self.fonts.mask(glyph.use, glyph.glyph, reach, offset);
             self.put(mask, @intFromFloat(pixel), @intFromFloat(y));
         }

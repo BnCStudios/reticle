@@ -35,7 +35,7 @@ const Shapes = struct {
 
     /// Glyph 1 is a box from 100 to 600 and from 0 to 700.
     fn box(self: *const Shapes, metrics: ?*const hint_metrics.Metrics, options: glyph_mod.Options) !glyph_mod.Mask {
-        return glyph_mod.rasterize(testing.allocator, self.font, 1, metrics, false, options);
+        return glyph_mod.rasterize(testing.allocator, self.font, 1, if (metrics) |m| .{ .automatic = .{ .metrics = m, .non_base = false } } else .none, options);
     }
 };
 
@@ -127,7 +127,7 @@ test "shapes that overlap are filled once and a hole stays open" {
 }
 
 fn testKey(glyph: u16) cache.Key {
-    return .{ .face = 0, .glyph = glyph, .size = 0, .offset = 0, .oblique = false, .bold = false };
+    return .{ .face = 0, .glyph = glyph, .size = 0, .offset = 0, .oblique = false, .bold = false, .whole = false };
 }
 
 test "the glyphs not used for longest are forgotten first" {

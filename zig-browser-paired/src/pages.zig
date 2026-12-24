@@ -161,6 +161,17 @@ pub const all = [_]Page{
         .{ .id = "clip", .properties = &.{ "overflow-x", "height" } },
         .{ .id = "large", .properties = &.{"font-size"} },
     }),
+    page("text-families", &.{
+        .{ .id = "none", .properties = &.{"font-size"} },
+        .{ .id = "arial", .properties = &.{"font-size"} },
+        .{ .id = "generic", .properties = &.{"font-size"} },
+        .{ .id = "system", .properties = &.{"font-size"} },
+        .{ .id = "ui", .properties = &.{"font-size"} },
+        .{ .id = "times", .properties = &.{"font-size"} },
+        .{ .id = "wrapped", .properties = &.{ "font-size", "line-height" } },
+        .{ .id = "large", .properties = &.{ "font-size", "color" } },
+        .{ .id = "marks", .properties = &.{"font-size"} },
+    }),
     page("text-inline-boxes", &.{
         .{ .id = "line", .properties = &.{"width"} },
         .{ .id = "box", .properties = &.{ "width", "height" } },

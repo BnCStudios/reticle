@@ -39,6 +39,14 @@ pub const Tables = struct {
         return null;
     }
 
+    pub fn startsLigature(self: *const Tables, glyph: u16) bool {
+        for (self.ligatures) |lookup| {
+            if (lookup.len == 0) break;
+            if (eachSubtable(lookup, 4, 7, glyph, ligatureStart) catch null) |_| return true;
+        }
+        return false;
+    }
+
     /// What to add to the advance of `left` before `right`, in font units.
     pub fn kern(self: *const Tables, left: u16, right: u16) i32 {
         if (!self.has_kerning) return self.font.kerning(left, right);
@@ -119,6 +127,10 @@ fn eachSubtable(lookup: []const u8, wanted: u16, extension: u16, glyphs: anytype
 
 fn findLigature(lookup: []const u8, glyphs: []const u16) Error!?Tables.Ligature {
     return eachSubtable(lookup, 4, 7, glyphs, ligatureIn);
+}
+
+fn ligatureStart(sub: []const u8, glyph: u16) Error!?usize {
+    return coverage(try subtable(sub, 2), glyph);
 }
 
 fn ligatureIn(sub: []const u8, glyphs: []const u16) Error!?Tables.Ligature {

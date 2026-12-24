@@ -19,6 +19,18 @@ pub const Options = struct {
     ellipsis: bool = false,
     /// Kerning in a GPOS table, which replaces the kern table: "AC" stands 200 closer.
     pair_table: bool = false,
+    instructions: ?Instructions = null,
+};
+
+/// Programs that fit the glyphs to the pixels.
+pub const Instructions = struct {
+    font: []const u8 = &.{},
+    control_values: []const u8 = &.{},
+    values: []const i16 = &.{},
+    /// Those of the box and, as a part of it, of C.
+    box: []const u8 = &.{},
+    /// A size at which the font itself says how wide each of its glyphs is.
+    widths: ?struct { size: u8, width: u8 } = null,
 };
 
 fn writeU16(list: *std.ArrayList(u8), allocator: std.mem.Allocator, v: u16) !void {
@@ -61,6 +73,7 @@ fn writeLayout(list: *std.ArrayList(u8), allocator: std.mem.Allocator, feature: 
 fn encodeSimpleGlyph(
     allocator: std.mem.Allocator,
     pts: []const struct { x: i16, y: i16, on: bool },
+    code: []const u8,
 ) ![]u8 {
     var g: std.ArrayList(u8) = .empty;
     errdefer g.deinit(allocator);
@@ -82,7 +95,8 @@ fn encodeSimpleGlyph(
     try writeI16(&g, allocator, max_x);
     try writeI16(&g, allocator, max_y);
     try writeU16(&g, allocator, @intCast(pts.len - 1)); // endPtsOfContours[0]
-    try writeU16(&g, allocator, 0); // instructionLength
+    try writeU16(&g, allocator, @intCast(code.len));
+    try g.appendSlice(allocator, code);
 
     for (pts) |p| {
         const flag: u8 = if (p.on) 0x01 else 0x00;
@@ -162,8 +176,10 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
     // 2. maxp
     var maxp: std.ArrayList(u8) = .empty;
     defer maxp.deinit(allocator);
-    try writeU32(&maxp, allocator, 0x00005000); // version 0.5
+    try writeU32(&maxp, allocator, if (opts.instructions != null) 0x00010000 else 0x00005000);
     try writeU16(&maxp, allocator, num_glyphs);
+    // Two zones, 4 points outside a glyph, 4 stored numbers, 4 functions, 4 instructions, a stack of 16.
+    if (opts.instructions != null) try writeWords(&maxp, allocator, &.{ 8, 1, 8, 1, 2, 4, 4, 4, 4, 16, 64, 1, 1 });
 
     // 3. hhea
     var hhea: std.ArrayList(u8) = .empty;
@@ -192,7 +208,7 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
         .{ .x = 100, .y = 700, .on = true },
         .{ .x = 600, .y = 700, .on = true },
         .{ .x = 600, .y = 0, .on = true },
-    });
+    }, if (opts.instructions) |i| i.box else &.{});
     defer allocator.free(g1);
 
     // Curved contour with consecutive off-curve points to exercise midpoint synthesis.
@@ -202,7 +218,7 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
         .{ .x = 350, .y = 780, .on = false },
         .{ .x = 650, .y = 500, .on = false },
         .{ .x = 600, .y = 0, .on = true },
-    });
+    }, &.{});
     defer allocator.free(g2);
 
     const g3 = if (opts.composite_cycle)
@@ -215,7 +231,7 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
         .{ .x = 100, .y = 0, .on = true },
         .{ .x = 400, .y = 700, .on = true },
         .{ .x = 700, .y = 0, .on = true },
-    });
+    }, &.{});
     defer allocator.free(g4);
 
     var glyf: std.ArrayList(u8) = .empty;
@@ -349,6 +365,19 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
     // A before C.
     try writeWords(&gpos, allocator, &.{ 1, 18, 4, 0, 1, 12, 1, 3, @bitCast(@as(i16, -200)), 1, 1, 1 });
 
+    var cvt: std.ArrayList(u8) = .empty;
+    defer cvt.deinit(allocator);
+    var hdmx: std.ArrayList(u8) = .empty;
+    defer hdmx.deinit(allocator);
+    if (opts.instructions) |instructions| {
+        for (instructions.values) |v| try writeI16(&cvt, allocator, v);
+        if (instructions.widths) |w| {
+            try writeWords(&hdmx, allocator, &.{ 0, 1, 0, num_glyphs + 3 });
+            try hdmx.appendSlice(allocator, &.{ w.size, w.width });
+            try hdmx.appendNTimes(allocator, w.width, num_glyphs + 1);
+        }
+    }
+
     const TableDef = struct { tag: [4]u8, bytes: []const u8 };
     var defs: std.ArrayList(TableDef) = .empty;
     defer defs.deinit(allocator);
@@ -356,7 +385,12 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
     if (opts.ligature) try defs.append(allocator, .{ .tag = "GSUB".*, .bytes = gsub.items });
     try defs.append(allocator, .{ .tag = "OS/2".*, .bytes = os2.items });
     try defs.append(allocator, .{ .tag = "cmap".*, .bytes = cmap.items });
+    if (opts.instructions) |i| {
+        try defs.append(allocator, .{ .tag = "cvt ".*, .bytes = cvt.items });
+        try defs.append(allocator, .{ .tag = "fpgm".*, .bytes = i.font });
+    }
     try defs.append(allocator, .{ .tag = "glyf".*, .bytes = glyf.items });
+    if (hdmx.items.len > 0) try defs.append(allocator, .{ .tag = "hdmx".*, .bytes = hdmx.items });
     try defs.append(allocator, .{ .tag = "head".*, .bytes = head.items });
     try defs.append(allocator, .{ .tag = "hhea".*, .bytes = hhea.items });
     try defs.append(allocator, .{ .tag = "hmtx".*, .bytes = hmtx.items });
@@ -366,6 +400,7 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
     try defs.append(allocator, .{ .tag = "loca".*, .bytes = loca.items });
     try defs.append(allocator, .{ .tag = "maxp".*, .bytes = maxp.items });
     try defs.append(allocator, .{ .tag = "name".*, .bytes = name.items });
+    if (opts.instructions) |i| try defs.append(allocator, .{ .tag = "prep".*, .bytes = i.control_values });
 
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);

@@ -7,6 +7,7 @@ const aa_edge = @import("aa_edge.zig");
 const hint_outline = @import("hint_outline.zig");
 const hint_edges = @import("hint_edges.zig");
 const hint_metrics = @import("hint_metrics.zig");
+const bytecode_glyph = @import("bytecode_glyph.zig");
 
 /// Coverage around the glyph's origin; `y` grows downwards.
 pub const Mask = struct {
@@ -35,37 +36,24 @@ pub const Options = struct {
     bold: bool = false,
 };
 
-/// Null `metrics` means that the glyph belongs to no script that can be hinted.
+pub const Hinting = union(enum) {
+    none,
+    automatic: struct { metrics: *const hint_metrics.Metrics, non_base: bool },
+    program: *bytecode_glyph.Program,
+};
+
 pub fn rasterize(
     allocator: std.mem.Allocator,
     font: ttf.Font,
     glyph: u16,
-    metrics: ?*const hint_metrics.Metrics,
-    non_base: bool,
+    hinting: Hinting,
     options: Options,
 ) error{OutOfMemory}!Mask {
     if (!(options.size > 0) or options.size > max_size) return .{};
     var arena_state: std.heap.ArenaAllocator = .init(allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const source = font.decodeGlyph(arena, glyph) catch |err| switch (err) {
-        error.OutOfMemory => |e| return e,
-        // A broken glyph draws nothing.
-        else => return .{},
-    };
-    if (source.isEmpty()) return .{};
-    const units = font.head.units_per_em;
-    var outline: hint_outline.Outline = try .init(arena, source, units);
-    if (metrics != null and !options.oblique and options.size <= max_hinted_size) {
-        outline.analyze();
-        try hint_edges.hint(arena, &outline, metrics.?, .init(metrics.?, options.size, units), non_base);
-    } else {
-        const scale: hint_metrics.Scale = .plain(options.size, units);
-        for (outline.points) |*p| {
-            p.ox = hint_outline.multiply(p.fx, scale.x);
-            p.y = hint_outline.multiply(p.fy, scale.y);
-        }
-    }
+    var outline = try fitted(arena, font, glyph, hinting, options) orelse return .{};
     if (options.bold) try thicken(arena, &outline, options.size);
 
     var path = try trace(arena, outline);
@@ -78,6 +66,35 @@ pub fn rasterize(
     errdefer allocator.free(pixels);
     try aa_path.fill(allocator, path, area, pixels);
     return .{ .x = area.x0, .y = area.y0, .width = area.width(), .height = area.height(), .pixels = pixels };
+}
+
+/// The points in 1/64 pixels. Null for a glyph that draws nothing, or is broken.
+fn fitted(arena: std.mem.Allocator, font: ttf.Font, glyph: u16, hinting: Hinting, options: Options) error{OutOfMemory}!?hint_outline.Outline {
+    const units = font.head.units_per_em;
+    // A slanted glyph is no longer upright, so it does not fit the pixels.
+    const hinted = !options.oblique and options.size <= max_hinted_size;
+    if (hinted and hinting == .program and !hinting.program.off) {
+        const drawn = try hinting.program.draw(arena, glyph) orelse return null;
+        return if (drawn.outline.points.len == 0) null else drawn.outline;
+    }
+    const source = font.decodeGlyph(arena, glyph) catch |err| switch (err) {
+        error.OutOfMemory => |e| return e,
+        else => return null,
+    };
+    if (source.isEmpty()) return null;
+    var outline: hint_outline.Outline = try .init(arena, source, units);
+    if (hinted and hinting == .automatic) {
+        const metrics = hinting.automatic.metrics;
+        outline.analyze();
+        try hint_edges.hint(arena, &outline, metrics, .init(metrics, options.size, units), hinting.automatic.non_base);
+    } else {
+        const scale: hint_metrics.Scale = .plain(options.size, units);
+        for (outline.points) |*p| {
+            p.ox = hint_outline.multiply(p.fx, scale.x);
+            p.y = hint_outline.multiply(p.fy, scale.y);
+        }
+    }
+    return outline;
 }
 
 /// The outline as lines and curves, in pixels.

@@ -251,6 +251,70 @@ test "a damaged font draws something or nothing" {
     }
 }
 
+test "a family that is not installed is replaced as its name asks" {
+    var fonts: Fonts = try .init(.{ .families = .{
+        .sans_serif = &.{ "Wide", "Plain" },
+        .standard = &.{"Paper"},
+        .fallback = &.{ "Missing", "Plain" },
+        .stand_ins = &.{ .{ "Wide", &.{ "Missing", "Broad" } }, .{ "Paper", &.{"Sheet"} } },
+        .whole_pixels = true,
+    } }, &.{ .{ .family = "Broad" }, .{ .family = "Plain" } });
+    defer fonts.deinit();
+    const asked = [_]struct { []const u8, library.Use }{
+        .{ "wide", .{ .face = 0 } },
+        .{ "Nowhere, Wide, Plain", .{ .face = 0 } },
+        .{ "sans-serif", .{ .face = 0 } },
+        .{ "Plain", .{ .face = 1 } },
+        .{ "Nowhere, 'Paper'", .{ .face = 1, .whole = true } },
+        .{ "", .{ .face = 1, .whole = true } },
+    };
+    for (asked) |c| try testing.expectEqual(c[1], try fonts.faceOf(c[0], 400, false));
+
+    var standard: Fonts = try .init(.{ .families = .{
+        .standard = &.{"Paper"},
+        .fallback = &.{"Plain"},
+        .stand_ins = &.{.{ "Paper", &.{"Sheet"} }},
+        .whole_pixels = true,
+    } }, &.{ .{ .family = "Plain" }, .{ .family = "Sheet" } });
+    defer standard.deinit();
+    try testing.expectEqual(library.Use{ .face = 1 }, try standard.faceOf("Nowhere", 400, false));
+}
+
+test "letters of a font that was not asked for stand on whole pixels" {
+    // At 13 pixels A is 9.1 wide, B 8.45, and B follows A 1.04 closer.
+    for ([_]?synthetic.Instructions{ null, .{ .font = &.{0x18} } }) |instructions| {
+        var fonts: Fonts = try .init(.{ .families = .{ .whole_pixels = true } }, &.{.{ .instructions = instructions }});
+        defer fonts.deinit();
+        const cases = [_]struct { []const u8, [3]f32 }{ .{ "Nowhere", .{ 9, 8, 16 } }, .{ "Shapes", .{ 9.1, 8.06, 16.51 } } };
+        for (cases) |c| {
+            var glyphs = fonts.library.shaper(try fonts.library.select(c[0], 400, false), 13, "AB");
+            const a = (try glyphs.next()).?;
+            const b = (try glyphs.next()).?;
+            for (c[1], [_]f32{ a.advance, b.x, b.x + b.advance }) |want, got| try testing.expectApproxEqAbs(want, got, 0.001);
+        }
+    }
+}
+
+test "a font's instructions shape its letters, but not slanted ones" {
+    var fonts: Fonts = try .init(.{ .families = .{ .fallback = &.{"Shapes"}, .whole_pixels = true } }, &.{.{
+        .instructions = .{
+            .font = &.{0x18},
+            // Rounds the upper corners.
+            .box = &.{ 0x00, 0xB0, 1, 0x2F, 0xB0, 0, 0x2F, 0x30 },
+        },
+    }});
+    defer fonts.deinit();
+    const upright = try fonts.faceOf("Nowhere", 400, false);
+    const slanted = try fonts.faceOf("Nowhere", 400, true);
+    try testing.expect(slanted.oblique);
+    // 8.4 pixels high; the instructions make that 8.
+    try testing.expectEqual(8, (try fonts.library.mask(upright, 1, 12, 0)).height);
+    try testing.expectEqual(9, (try fonts.library.mask(slanted, 1, 12, 0)).height);
+    // More sizes than are kept.
+    for (0..80) |i| _ = try fonts.library.mask(upright, 1, 8 + @as(f32, @floatFromInt(i)) / 4, 0);
+    try testing.expectEqual(8, (try fonts.library.mask(upright, 1, 12, 0)).height);
+}
+
 test "weights are tried in the order of CSS" {
     const cases = [_]struct { [2]u16, u16, u16 }{
         .{ .{ 300, 500 }, 400, 1 },
@@ -276,4 +340,19 @@ test "every library has a number of its own" {
     first = .init(testing.allocator, .{});
     defer first.deinit();
     try testing.expect(first.serial != serial);
+}
+
+test "what is remembered of one glyph is not taken for another's" {
+    var fonts: Fonts = try .init(.{}, &.{.{ .ligature = true }});
+    defer fonts.deinit();
+    const loaded = (try fonts.library.loadedFace(0)).?;
+    // These share a place.
+    for (0..2) |_| {
+        try testing.expectEqual(-80, loaded.kern(1, 2));
+        try testing.expectEqual(0, loaded.kern(1, 1026));
+        try testing.expectEqual(-80, loaded.kern(1, 2));
+        try testing.expectEqual(0, loaded.kern(1025, 2));
+        try testing.expect(loaded.startsLigature(1));
+        try testing.expect(!loaded.startsLigature(257));
+    }
 }

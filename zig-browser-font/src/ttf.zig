@@ -108,7 +108,7 @@ const CmapSelection = struct {
     slice: []const u8,
 };
 
-const Transform2D = struct {
+pub const Transform2D = struct {
     a: f32 = 1.0,
     b: f32 = 0.0,
     c: f32 = 0.0,
@@ -518,7 +518,7 @@ pub const Font = struct {
     }
 };
 
-fn decodeSimpleGlyph(
+pub fn decodeSimpleGlyph(
     allocator: std.mem.Allocator,
     g: []const u8,
     contour_count: usize,

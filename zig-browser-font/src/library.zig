@@ -10,6 +10,7 @@ const cache = @import("cache.zig");
 const contrast = @import("contrast.zig");
 const describe = @import("describe.zig");
 const hint_metrics = @import("hint_metrics.zig");
+const Program = @import("bytecode_glyph.zig").Program;
 const Shaper = @import("shaper.zig").Shaper;
 
 pub const max_faces = 8192;
@@ -23,6 +24,8 @@ const max_loaded_bytes = 512 << 20;
 /// How many faces are searched for a character that the chosen ones lack.
 const max_fallback_loads = 32;
 const max_fallback_entries = 8192;
+/// How many sizes of a face keep what its instructions prepared.
+const max_programs = 32;
 
 /// Which families stand for the generic names, best first.
 pub const Families = struct {
@@ -36,6 +39,12 @@ pub const Families = struct {
     fallback: []const []const u8 = &.{},
     /// Whether names like `ui-serif` are generic, which they only are on Apple systems.
     apple_names: bool = false,
+    /// For a list of which no font is installed.
+    standard: []const []const u8 = &.{},
+    /// Which families, best first, to use for one that is not installed.
+    stand_ins: []const struct { []const u8, []const []const u8 } = &.{},
+    /// Whether fonts that were not asked for by name use `Use.whole`.
+    whole_pixels: bool = false,
 
     fn generic(self: *const Families, name: []const u8) ?[]const []const u8 {
         inline for (.{
@@ -83,15 +92,45 @@ pub const Loaded = struct {
     /// Glyphs of the first characters, which are most of all text.
     ascii: [128]u16,
     styles: ?[]hint_metrics.Style = null,
+    programs: std.AutoHashMapUnmanaged(u32, ?*Program) = .empty,
+    /// Pairs looked up before, each at a place that follows from its glyphs.
+    kerning: [kerning_places]KernedPair = @splat(.{}),
+    ligature_starts: [256]struct { glyph: u16 = 0, starts: bool = false } = @splat(.{}),
     metrics: [@typeInfo(hint_metrics.Script).@"enum".field_names.len]?*hint_metrics.Metrics = @splat(null),
 
     pub fn glyphFor(self: *const Loaded, c: u21) u16 {
         return if (c < self.ascii.len) self.ascii[c] else self.font.glyphIndex(c);
     }
 
+    const kerning_places = 1024;
+    const KernedPair = struct { left: u16 = 0, right: u16 = 0, units: i32 = 0 };
+
+    /// Units by which `right` stands further away after `left`.
+    pub fn kern(self: *Loaded, left: u16, right: u16) i32 {
+        const pair = &self.kerning[(@as(usize, left) *% 37 +% right) % kerning_places];
+        if (pair.left != left or pair.right != right) {
+            pair.* = .{ .left = left, .right = right, .units = self.tables.kern(left, right) };
+        }
+        return pair.units;
+    }
+
+    pub fn startsLigature(self: *Loaded, glyph: u16) bool {
+        const known = &self.ligature_starts[glyph % 256];
+        if (known.glyph != glyph) known.* = .{ .glyph = glyph, .starts = self.tables.startsLigature(glyph) };
+        return known.starts;
+    }
+
+    fn forgetPrograms(self: *Loaded, allocator: std.mem.Allocator) void {
+        var it = self.programs.valueIterator();
+        while (it.next()) |p| if (p.*) |program| program.destroy(allocator);
+        self.programs.clearRetainingCapacity();
+    }
+
     fn deinit(self: *Loaded, allocator: std.mem.Allocator) void {
         for (self.metrics) |m| if (m) |p| allocator.destroy(p);
         if (self.styles) |s| allocator.free(s);
+        self.forgetPrograms(allocator);
+        self.programs.deinit(allocator);
         if (self.owned) |b| allocator.free(b);
         allocator.destroy(self);
     }
@@ -102,6 +141,9 @@ pub const Use = struct {
     face: u16,
     bold: bool = false,
     oblique: bool = false,
+    /// Placed on whole pixels and fitted by the font's own instructions, not
+    /// the automatic hinter.
+    whole: bool = false,
 };
 
 const Choice = struct {
@@ -247,16 +289,20 @@ pub const Library = struct {
             const quoted = std.mem.findAny(u8, raw, "\"'") != null;
             const generic = if (quoted) null else self.families.generic(name);
             for (generic orelse &.{name}) |family| {
-                c.add(self.pick(family, weight, italic) orelse continue);
+                c.add(self.match(family, weight, italic) orelse continue);
                 break;
             }
             if (c.count == c.uses.len) break;
         }
-        for (self.families.sans_serif) |family| {
+        for (self.families.standard) |family| {
             if (c.count > 0) break;
-            if (self.pick(family, weight, italic)) |use| c.add(use);
+            c.add(self.match(family, weight, italic) orelse continue);
         }
-        if (c.count == 0 and self.faces.items.len > 0) c.add(.{ .face = 0 });
+        for ([_][]const []const u8{ self.families.fallback, self.families.sans_serif }) |names_of| for (names_of) |family| {
+            if (c.count > 0) break;
+            c.add(self.unasked(self.match(family, weight, italic) orelse continue));
+        };
+        if (c.count == 0 and self.faces.items.len > 0) c.add(self.unasked(.{ .face = 0 }));
         for (self.choices.items, 0..) |known, i| {
             if (known.weight == weight and known.italic == italic and known.count == c.count and std.meta.eql(known.uses, c.uses)) return @intCast(i);
         }
@@ -266,6 +312,22 @@ pub const Library = struct {
         };
         try self.choices.append(self.allocator, c);
         return @intCast(self.choices.items.len - 1);
+    }
+
+    /// The family, or one that can stand for it.
+    fn match(self: *const Library, family: []const u8, weight: u16, italic: bool) ?Use {
+        if (self.pick(family, weight, italic)) |use| return use;
+        for (self.families.stand_ins) |entry| {
+            if (!std.ascii.eqlIgnoreCase(entry[0], family)) continue;
+            for (entry[1]) |other| if (self.pick(other, weight, italic)) |use| return use;
+        }
+        return null;
+    }
+
+    fn unasked(self: *const Library, use: Use) Use {
+        var changed = use;
+        changed.whole = self.families.whole_pixels;
+        return changed;
     }
 
     const other_way = 1 << 16;
@@ -371,11 +433,11 @@ pub const Library = struct {
         var loads: u32 = 0;
         const found: ?Found = blk: {
             for (self.families.fallback) |family| {
-                const use = self.pick(family, c.weight, c.italic) orelse continue;
-                if (try self.glyphIn(use, character, &loads)) |found| break :blk found;
+                const use = self.match(family, c.weight, c.italic) orelse continue;
+                if (try self.glyphIn(self.unasked(use), character, &loads)) |found| break :blk found;
             }
             for (0..self.faces.items.len) |i| {
-                if (try self.glyphIn(.{ .face = @intCast(i) }, character, &loads)) |found| break :blk found;
+                if (try self.glyphIn(self.unasked(.{ .face = @intCast(i) }), character, &loads)) |found| break :blk found;
                 if (loads >= max_fallback_loads) break;
             }
             break :blk null;
@@ -420,7 +482,7 @@ pub const Library = struct {
 
     /// Valid until the next call. `offset` is in quarters of a pixel.
     pub fn mask(self: *Library, use: Use, glyph: u16, size: f32, offset: u2) error{OutOfMemory}!*const glyph_mod.Mask {
-        const key: cache.Key = .{ .face = use.face, .glyph = glyph, .size = @bitCast(size), .offset = offset, .oblique = use.oblique, .bold = use.bold };
+        const key: cache.Key = .{ .face = use.face, .glyph = glyph, .size = @bitCast(size), .offset = offset, .oblique = use.oblique, .bold = use.bold, .whole = use.whole };
         if (self.glyphs.get(key)) |known| return known;
         const loaded = try self.loadedFace(use.face) orelse return &empty;
         const style = try self.styleOf(loaded, glyph);
@@ -428,7 +490,8 @@ pub const Library = struct {
             .none => null,
             else => |s| try self.metricsOf(loaded, @fromBackingInt(@intCast(@backingInt(s)))),
         };
-        var drawn = try glyph_mod.rasterize(self.allocator, loaded.font, glyph, metrics, style.non_base, .{
+        const program = if (use.whole) try self.programOf(loaded, size) else null;
+        var drawn = try glyph_mod.rasterize(self.allocator, loaded.font, glyph, if (program) |p| .{ .program = p } else if (metrics) |m| .{ .automatic = .{ .metrics = m, .non_base = style.non_base } } else .none, .{
             .size = size,
             .offset = offset,
             .oblique = use.oblique,
@@ -442,6 +505,31 @@ pub const Library = struct {
     }
 
     const empty: glyph_mod.Mask = .{};
+
+    /// How far text goes on after the glyph.
+    pub fn advance(self: *Library, use: Use, glyph: u16, size: f32) error{OutOfMemory}!f32 {
+        const loaded = try self.loadedFace(use.face) orelse return 0;
+        const units: f32 = if (loaded.font.horizontalMetrics(glyph)) |m| @floatFromInt(m.advance_width) else |_| 0;
+        // Glyphs are sized in whole 1/64 pixels, and their advances with them.
+        const designed = units * (@floor(size * 64.0) / 64.0 / @as(f32, @floatFromInt(loaded.font.head.units_per_em)));
+        if (!use.whole) return designed;
+        if (!use.oblique) if (try self.programOf(loaded, size)) |program| {
+            const fitted = try program.advance(self.allocator, glyph) orelse 0;
+            if (fitted != 0) return fitted;
+        };
+        return @round(designed);
+    }
+
+    /// Null when the face has no instructions that work.
+    fn programOf(self: *Library, loaded: *Loaded, size: f32) error{OutOfMemory}!?*Program {
+        const key: u32 = @bitCast(size);
+        if (loaded.programs.get(key)) |known| return known;
+        if (loaded.programs.count() >= max_programs) loaded.forgetPrograms(self.allocator);
+        try loaded.programs.ensureUnusedCapacity(self.allocator, 1);
+        const program = try Program.create(self.allocator, loaded.font, size);
+        loaded.programs.putAssumeCapacity(key, program);
+        return program;
+    }
 
     fn styleOf(self: *Library, loaded: *Loaded, glyph: u16) error{OutOfMemory}!hint_metrics.Style {
         const styles = loaded.styles orelse blk: {

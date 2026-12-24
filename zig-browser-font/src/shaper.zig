@@ -49,7 +49,7 @@ pub const Shaper = struct {
         var item = self.ahead[0];
         var taken: usize = 1;
         const loaded = try self.library.loadedFace(item.found.use.face) orelse return null;
-        if (item.kind == .letter and loaded.tables.ligatures[0].len > 0) {
+        if (item.kind == .letter and loaded.startsLigature(item.found.glyph)) {
             _ = try self.fill(self.ahead.len);
             var glyphs: [shape.max_components]u16 = undefined;
             var count: usize = 0;
@@ -70,15 +70,13 @@ pub const Shaper = struct {
         const units_per_em: f32 = @floatFromInt(loaded.font.head.units_per_em);
         if (item.kind == .letter) {
             if (self.previous) |before| if (before.kind == .letter and std.meta.eql(before.found.use, item.found.use)) {
-                self.x += @as(f32, @floatFromInt(loaded.tables.kern(before.found.glyph, item.found.glyph))) * self.size / units_per_em;
+                const closer = @as(f32, @floatFromInt(loaded.kern(before.found.glyph, item.found.glyph))) * self.size / units_per_em;
+                self.x += if (item.found.use.whole) @round(closer) else closer;
             };
         }
-        // Glyphs are sized in whole 1/64 pixels, and their advances with them.
-        const scale = @floor(self.size * 64.0) / 64.0 / units_per_em;
-        const units: f32 = if (loaded.font.horizontalMetrics(item.found.glyph)) |m| @floatFromInt(m.advance_width) else |_| 0;
         const advance = switch (item.kind) {
-            .letter => units * scale,
-            .tab => units * scale * tab_spaces,
+            .letter => try self.library.advance(item.found.use, item.found.glyph, self.size),
+            .tab => try self.library.advance(item.found.use, item.found.glyph, self.size) * tab_spaces,
             .mark, .invisible => 0,
         };
         const glyph: Glyph = .{

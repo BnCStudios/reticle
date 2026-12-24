@@ -21,6 +21,7 @@ const folders: []const []const u8 = switch (builtin.os.tag) {
 const families: library.Families = switch (builtin.os.tag) {
     .windows => .{
         .serif = &.{"Times New Roman"},
+        .standard = &.{"Times New Roman"},
         .sans_serif = &.{"Arial"},
         .monospace = &.{ "Consolas", "Courier New" },
         .cursive = &.{"Comic Sans MS"},
@@ -30,6 +31,8 @@ const families: library.Families = switch (builtin.os.tag) {
     },
     .macos => .{
         .serif = &.{ "Times", "Times New Roman" },
+        .standard = &.{"Times"},
+        .stand_ins = &.{ .{ "Arial", &.{"Helvetica"} }, .{ "Helvetica", &.{"Arial"} }, .{ "Times New Roman", &.{"Times"} }, .{ "Times", &.{"Times New Roman"} }, .{ "Courier New", &.{"Courier"} }, .{ "Courier", &.{"Courier New"} } },
         .sans_serif = &.{ "Helvetica", "Arial" },
         .monospace = &.{ "Menlo", "Courier", "Courier New" },
         .cursive = &.{ "Apple Chancery", "Comic Sans MS" },
@@ -39,17 +42,40 @@ const families: library.Families = switch (builtin.os.tag) {
         .apple_names = true,
     },
     else => .{
-        .serif = &.{ "DejaVu Serif", "Liberation Serif", "Noto Serif", "FreeSerif" },
-        .sans_serif = &sans,
-        .monospace = &.{ "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "FreeMono" },
-        .cursive = &sans,
-        .fantasy = &sans,
+        .serif = &.{ "Times New Roman", "Noto Serif", "DejaVu Serif", "Thorndale AMT", "Luxi Serif", "Nimbus Roman No9 L", "Nimbus Roman", "Times", "FreeSerif" },
+        .sans_serif = &([_][]const u8{"Arial"} ++ sans),
+        .monospace = &.{ "Courier New", "DejaVu Sans Mono", "Noto Mono", "Noto Sans Mono", "Inconsolata", "Andale Mono", "Cumberland AMT", "Luxi Mono", "Nimbus Mono L", "Nimbus Mono", "Nimbus Mono PS", "Courier", "FreeMono" },
+        .cursive = &([_][]const u8{"Times New Roman"} ++ sans),
+        .fantasy = &([_][]const u8{ "Impact", "Times New Roman" } ++ sans),
         .system_ui = &sans,
         .fallback = &sans,
+        .standard = &.{"Times New Roman"},
+        .stand_ins = &.{
+            .{ "Arial", &.{ "Arimo", "Liberation Sans", "Helvetica" } },
+            .{ "Arimo", &.{ "Arial", "Liberation Sans" } },
+            .{ "Liberation Sans", &.{ "Arial", "Arimo" } },
+            .{ "Helvetica", &.{ "Arial", "Arimo", "Liberation Sans" } },
+            .{ "Times New Roman", &.{ "Tinos", "Liberation Serif", "Times" } },
+            .{ "Tinos", &.{ "Times New Roman", "Liberation Serif" } },
+            .{ "Liberation Serif", &.{ "Times New Roman", "Tinos" } },
+            .{ "Times", &.{ "Times New Roman", "Tinos", "Liberation Serif" } },
+            .{ "Courier New", &.{ "Cousine", "Liberation Mono", "Courier" } },
+            .{ "Cousine", &.{ "Courier New", "Liberation Mono" } },
+            .{ "Liberation Mono", &.{ "Courier New", "Cousine" } },
+            .{ "Courier", &.{ "Courier New", "Cousine", "Liberation Mono" } },
+            .{ "Calibri", &.{"Carlito"} },
+            .{ "Carlito", &.{"Calibri"} },
+            .{ "Cambria", &.{"Caladea"} },
+            .{ "Caladea", &.{"Cambria"} },
+            .{ "Math", &.{"Latin Modern Math"} },
+            .{ "Sans", &sans },
+        },
+        .whole_pixels = true,
     },
 };
 
-const sans = [_][]const u8{ "DejaVu Sans", "Liberation Sans", "Noto Sans", "FreeSans" };
+/// The order in which fontconfig prefers them.
+const sans = [_][]const u8{ "Noto Sans", "DejaVu Sans", "Verdana", "Arial", "Albany AMT", "Luxi Sans", "Nimbus Sans L", "Nimbus Sans", "Helvetica", "Lucida Sans Unicode", "Tahoma", "FreeSans" };
 
 /// Every installed font. Their files are only read when text needs them.
 pub const InstalledFonts = struct {

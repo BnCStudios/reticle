@@ -12,6 +12,7 @@ pub const Key = struct {
     offset: u2,
     oblique: bool,
     bold: bool,
+    whole: bool,
 };
 
 const none = std.math.maxInt(u32);

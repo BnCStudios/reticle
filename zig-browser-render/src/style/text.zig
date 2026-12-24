@@ -84,7 +84,7 @@ fn selectFont(fonts: *font_mod.Library, cs: *const css_mod.ComputedStyle) error{
     else |_|
         400;
     const upright = slant.len == 0 or std.ascii.eqlIgnoreCase(slant, "normal");
-    return fonts.select(cs.get("font-family") orelse "sans-serif", number, !upright);
+    return fonts.select(cs.get("font-family") orelse "", number, !upright);
 }
 
 fn parseWhiteSpace(raw: []const u8) layout_mod.box.WhiteSpace {
