@@ -1,0 +1,216 @@
+const std = @import("std");
+const bigint = @import("../bigint.zig");
+const convert = @import("convert.zig");
+const regexp = @import("../regexp.zig");
+const value = @import("../value.zig");
+const vm_mod = @import("../vm.zig");
+
+const Error = vm_mod.Error;
+const Value = value.Value;
+const Vm = vm_mod.Vm;
+
+const elements_per_instruction = 128;
+/// How much of the fastest loops costs as much as an element.
+const bytes_per_element = 128;
+const scanned_per_element = 16;
+/// How many keys, or pieces of a long key, are compared for the price of an element.
+const compared_per_element = 4;
+const key_piece = 64;
+/// A search that looks at less than this costs no more than an instruction does.
+const free_comparisons = 64;
+/// What turning an element into text costs, in elements.
+pub const text_cost = 32;
+/// What listing or copying a property costs, in elements.
+pub const property_cost = 16;
+/// What calling a native function costs, in elements.
+pub const native_call_cost = 16;
+
+/// Charge size-dependent BigInt work against the instruction budget. Call
+/// before doing the work, so an over-budget operation never runs.
+pub fn chargeBigInt(self: *Vm, units: usize) Error!void {
+    if (units > self.limits.max_instructions -| self.instruction_count) {
+        self.instruction_count = @max(self.instruction_count, self.limits.max_instructions);
+        return error.InstructionLimitExceeded;
+    }
+    self.instruction_count += units;
+}
+
+/// Count what a native loop did against the instruction budget. An element
+/// costs far less than an instruction. A loop that calls no script and is
+/// bounded by itself can leave the check to what runs next.
+pub fn noteElements(self: *Vm, count: usize) void {
+    const total = self.element_debt +| count;
+    self.instruction_count +|= total / elements_per_instruction;
+    self.element_debt = total % elements_per_instruction;
+}
+
+/// Charge a plain copy or fill of memory, which runs no script on the way.
+pub fn chargeBytes(self: *Vm, count: usize) Error!void {
+    try self.chargeElements(count / bytes_per_element);
+}
+
+/// Charge a search or another tight loop over `count` elements.
+pub fn chargeScan(self: *Vm, count: usize) Error!void {
+    try self.chargeElements(count / scanned_per_element);
+}
+
+/// Charge the conversion of `count` bytes of text to a number, or work like it.
+pub fn chargeText(self: *Vm, count: usize) Error!void {
+    try self.chargeElements(count / 4);
+}
+
+/// Charge the comparison of a key of `key_len` bytes with `count` others.
+pub inline fn chargeSearch(self: *Vm, count: usize, key_len: usize) Error!void {
+    const compared = count *| (1 + key_len / key_piece);
+    if (compared >= free_comparisons) try self.chargeElements(compared / compared_per_element);
+}
+
+/// Charge the comparison of `val` with `count` other values.
+pub fn chargeValueSearch(self: *Vm, count: usize, val: Value) Error!void {
+    try self.chargeSearch(count, comparedBytes(val));
+}
+
+/// How many bytes comparing `val` with another value can take.
+pub fn comparedBytes(val: Value) usize {
+    return switch (val) {
+        .string => |s| s.bytes.len,
+        .bigint => |b| b.limbs.len * @sizeOf(u64),
+        else => 0,
+    };
+}
+
+// Searches of an object that are charged for the keys they look at.
+
+pub inline fn find(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
+    var compared: usize = 0;
+    const found = obj.search(key, &compared);
+    try self.chargeSearch(compared, key.len);
+    return found;
+}
+
+pub inline fn findOwn(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
+    var compared: usize = 0;
+    const found = obj.searchOwn(key, &compared);
+    try self.chargeSearch(compared, key.len);
+    return found;
+}
+
+/// `findOwn` for a key that was at `index` when it was listed.
+pub fn findOwnNear(self: *Vm, obj: *const value.JsObject, index: usize, key: []const u8) Error!?value.Property {
+    var compared: usize = 0;
+    const found = obj.searchOwnNear(index, key, &compared);
+    try self.chargeSearch(compared, key.len);
+    return found;
+}
+
+pub fn findSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.JsSymbol) Error!?value.SymbolProperty {
+    var compared: usize = 0;
+    const found = obj.searchSymbol(sym, &compared);
+    try self.chargeSearch(compared, 0);
+    return found;
+}
+
+pub fn findOwnSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.JsSymbol) Error!?value.SymbolProperty {
+    var compared: usize = 0;
+    const found = obj.searchOwnSymbol(sym, &compared);
+    try self.chargeSearch(compared, 0);
+    return found;
+}
+
+pub inline fn findVar(self: *Vm, env: *value.Env, name: []const u8) Error!?*value.Binding {
+    try self.chargeVarSearch(env, name);
+    return env.find(name);
+}
+
+/// Charge a search for a variable. Nearly every instruction makes one, so
+/// they are only counted once a scope or a name is long.
+pub inline fn chargeVarSearch(self: *Vm, env: *const value.Env, name: []const u8) Error!void {
+    if (self.has_long_scope) {
+        @branchHint(.unlikely);
+        try chargeLongScope(self, env, name);
+    }
+}
+
+noinline fn chargeLongScope(self: *Vm, env: *const value.Env, name: []const u8) Error!void {
+    try self.chargeSearch(env.searchLength(name), name.len);
+}
+
+/// To be called when `env` has got the new name `name`.
+pub fn noteScope(self: *Vm, env: *const value.Env, name: []const u8) void {
+    const long: usize = if (env == self.global_env) 512 else 32;
+    if (env.bindings.items.len > long or name.len > key_piece) self.has_long_scope = true;
+}
+
+/// Set a property of an object that native code fills.
+pub fn storeProp(self: *Vm, obj: *value.JsObject, key: []const u8, val: Value) Error!void {
+    try self.chargeElements(property_cost);
+    try self.chargeSearch(obj.props.items.len, key.len);
+    try obj.set(self.heap.alloc(), key, val);
+}
+
+/// `Heap.newRegExp`, charged for the size of the pattern and of its code.
+pub fn newRegExp(self: *Vm, pattern: []const u8, flags: []const u8) Error!*value.JsRegExp {
+    try self.chargeElements(4 * @as(usize, @min(pattern.len, regexp.MAX_PATTERN_BYTES)));
+    const re = self.heap.newRegExp(pattern, flags) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.HeapLimitExceeded => return error.HeapLimitExceeded,
+        error.StringLimitExceeded => return error.StringLimitExceeded,
+        else => {
+            if (err == error.PatternTooComplex) try self.chargeElements(regexp.MAX_OPCODES);
+            return self.throwJsError("SyntaxError", "Invalid regular expression");
+        },
+    };
+    try self.chargeElements(re.compiled.ops.len);
+    return re;
+}
+
+/// `regexp.exec`, charged for the steps it takes.
+pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: []const u8, from: usize) Error!?regexp.Match {
+    var steps: usize = 0;
+    const match = regexp.execCounted(self.backing, &re.compiled, input, from, self.limits.regexp, &steps);
+    try self.chargeElements(steps);
+    return try match;
+}
+
+pub fn chargeElements(self: *Vm, count: usize) Error!void {
+    if (count == 0) return;
+    self.noteElements(count);
+    if (self.instruction_count > self.limits.max_instructions) return error.InstructionLimitExceeded;
+}
+
+/// Begin native work whose steps together move the elements of an object. None
+/// may be lost when the budget runs out, as script can go on using the object
+/// once it is renewed. So the budget is raised by `cost` until `finish`; the
+/// instruction after that stops. Accessors and traps that the work calls do not
+/// get what it is raised by: when they use up the budget, the work stops
+/// halfway, as when they throw.
+pub fn begin(self: *Vm, cost: usize) Error!void {
+    std.debug.assert(self.raised_by == 0);
+    const budget = self.limits.max_instructions;
+    if (self.instruction_count > budget) return error.InstructionLimitExceeded;
+    self.limits.max_instructions +|= cost;
+    self.raised_by = self.limits.max_instructions - budget;
+}
+
+pub fn finish(self: *Vm) void {
+    self.limits.max_instructions -= self.raised_by;
+    self.raised_by = 0;
+}
+
+/// `callValue` from work that has begun.
+pub noinline fn callWithin(self: *Vm, callee: Value, this_val: Value, args: []const Value) Error!Value {
+    const raised_by = self.raised_by;
+    self.finish();
+    defer {
+        // A host function can have changed the budget.
+        const budget = self.limits.max_instructions;
+        self.limits.max_instructions +|= raised_by;
+        self.raised_by = self.limits.max_instructions - budget;
+    }
+    return try self.callValue(callee, this_val, args);
+}
+
+pub fn chargeBigIntFormat(self: *Vm, val: Value) Error!void {
+    const bi = convert.bigIntData(val) orelse return;
+    try self.chargeBigInt(bigint.toStringCost(bi, 10));
+}

@@ -3,18 +3,114 @@
 //! Provides a standalone lexer, arena-backed AST parser, bytecode compiler,
 //! budgeted stack VM with lexical closures and prototype chains, microtask
 //! queue, standard library builtins, and host binding API.
+//!
+//! Module map, `src/`:
+//! Entry points
+//!   root.zig                      `Engine`, the interface for other packages
+//!   freestanding.zig              root of the freestanding check
+//!   tests.zig                     list of the test files in tests/
+//!
+//! Source to bytecode
+//!   lexer.zig                     tokens
+//!   ast.zig                       syntax tree
+//!   parser.zig                    `parse`, parser state, token helpers
+//!   parser/scopes.zig             declared names, binding names, private names
+//!   parser/statements.zig         statements, declarations, directives, loop heads
+//!   parser/patterns.zig           destructuring patterns, assignment targets
+//!   parser/functions.zig          parameters, function bodies, arrows
+//!   parser/classes.zig            classes, member heads, property keys
+//!   parser/expressions.zig        operators, calls, member access
+//!   parser/literals.zig           primary expressions, templates, array and object literals
+//!   bytecode.zig                  opcodes, constants, chunks
+//!   compiler.zig                  `compile`, compiler state, emitting code
+//!   compiler/names.zig            declaring variables and lexical names
+//!   compiler/statements.zig       statements
+//!   compiler/control.zig          scopes, loops, jumps, `finally`
+//!   compiler/functions.zig        closures, function bodies
+//!   compiler/patterns.zig         destructuring, iterator handling
+//!   compiler/classes.zig          classes, fields, private names
+//!   compiler/expressions.zig      expressions, assignment
+//!   compiler/optional_chain.zig   `?.`
+//!
+//! Values and heap
+//!   heap.zig                      `Heap`: every allocation of a heap object, heap limits
+//!   value.zig                     `Value`, strings, symbols, proxies, errors; names of all value types
+//!   value/property.zig            properties, attributes, descriptors
+//!   value/object.zig              `JsObject`, property search
+//!   value/array.zig               `JsArray`, holes
+//!   value/function.zig            script and native functions
+//!   value/collections.zig         Map, Set, WeakMap, WeakSet data
+//!   value/suspended.zig           generators, async frames, promises, reactions
+//!   value/buffers.zig             ArrayBuffer, DataView, typed array data
+//!   value/host_types.zig          RegExp, URL and text coding data
+//!   value/env.zig                 variables of a scope
+//!
+//! Running
+//!   vm.zig                        `Vm`: fields, start and end, prototypes, host calls
+//!   vm/interpreter.zig            the instruction loop, operand stack, handlers
+//!   vm/budget.zig                 instruction budget, charged searches
+//!   vm/calls.zig                  calls, construction, `arguments`
+//!   vm/classes.zig                class members, `super`, private names
+//!   vm/properties.zig             get, set, has, delete
+//!   vm/objects.zig                own properties and prototypes of every kind of value
+//!   vm/copy_props.zig             spread, rest, defining data properties
+//!   vm/proxy.zig                  proxy traps
+//!   vm/iteration.zig              the iterator protocol
+//!   vm/convert.zig                conversions between types
+//!   vm/operators.zig              arithmetic, comparison, `instanceof`
+//!   vm/errors.zig                 throwing errors of the engine
+//!   vm/promises.zig               settling promises, microtasks
+//!   vm/generators.zig             generators
+//!   vm/async_functions.zig        async functions
+//!   vm/async_generators.zig       async generators
+//!
+//! Built-ins, one file per family
+//!   builtins.zig                  order of installation
+//!   builtins/install.zig          defining methods, getters, constructors
+//!   builtins/common.zig           helpers for native functions
+//!   builtins/array_buffers.zig    ArrayBuffer, DataView
+//!   builtins/array_changes.zig    Array methods that change an array or return a changed copy
+//!   builtins/arrays.zig           Array and its other methods
+//!   builtins/bigint.zig           BigInt
+//!   builtins/collections.zig      Map, Set
+//!   builtins/console.zig          console
+//!   builtins/date.zig             Date
+//!   builtins/errors.zig           Error and its subclasses
+//!   builtins/function.zig         Function
+//!   builtins/generators.zig       generator and async generator methods
+//!   builtins/globals.zig          global constants, parseInt, parseFloat, isNaN, isFinite
+//!   builtins/iterators.zig        `Symbol.iterator` methods, array iterators
+//!   builtins/json.zig             JSON
+//!   builtins/math.zig             Math
+//!   builtins/number.zig           Number, Boolean
+//!   builtins/object.zig           Object
+//!   builtins/promise.zig          Promise
+//!   builtins/reflection.zig       Proxy, Reflect
+//!   builtins/regexp.zig           RegExp
+//!   builtins/string.zig           String
+//!   builtins/string_patterns.zig  match, matchAll, replace, replaceAll, search
+//!   builtins/structured_clone.zig structuredClone
+//!   builtins/symbol.zig           Symbol
+//!   builtins/text_coding.zig      TextEncoder, TextDecoder
+//!   builtins/typed_arrays.zig     typed arrays
+//!   builtins/url.zig              URL, URLSearchParams
+//!   builtins/weak_collections.zig WeakMap, WeakSet
+//!
+//! Libraries without a `Vm`
+//!   bigint.zig                    BigInt arithmetic
+//!   numbers.zig                   numbers from and to text, remainder, power
+//!   regexp.zig                    limits, flags, compiled form
+//!   regexp/compile.zig            pattern to code
+//!   regexp/exec.zig               matching
+//!   url.zig                       URL and query parsing
 
 const std = @import("std");
 
-pub const lexer = @import("lexer.zig");
 pub const parser = @import("parser.zig");
 pub const compiler = @import("compiler.zig");
 pub const value = @import("value.zig");
 pub const vm = @import("vm.zig");
-pub const builtins = @import("builtins.zig");
 pub const regexp = @import("regexp.zig");
-pub const url = @import("url.zig");
-pub const binary = @import("binary.zig");
 pub const bigint = @import("bigint.zig");
 
 pub const Value = value.Value;
@@ -101,12 +197,6 @@ pub const Engine = struct {
 };
 
 test {
-    _ = @import("tests_track_ay.zig");
     _ = @import("tests.zig");
-    _ = @import("tests_track_au.zig");
-    _ = @import("tests_bigint.zig");
-    _ = @import("tests_reentrancy.zig");
-    _ = @import("tests_test262.zig");
-    _ = @import("tests_safety.zig");
     _ = @import("url.zig");
 }

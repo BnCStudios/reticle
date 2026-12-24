@@ -1,0 +1,226 @@
+const std = @import("std");
+
+/// Internal variables. Their names start with a character that no identifier
+/// contains, so script can neither read nor replace them.
+pub const args_name = "%args";
+pub const this_name = "%this";
+pub const new_target_name = "%new_target";
+
+pub const OpCode = enum(u8) {
+    // Stack & constants
+    push_const,
+    push_undef,
+    push_null,
+    push_true,
+    push_false,
+    push_this,
+    get_this, // the `this` of a derived constructor, which `super()` sets
+    pop,
+    dup,
+    swap,
+    tuck3, // stack: [a, b, c] -> [c, a, b, c]
+
+    // Environments & variables
+    push_env,
+    pop_env,
+    clone_env, // continue in a copy of the innermost environment
+    declare_var, // operand = const idx (name); undefined unless already bound here
+    define_fname, // the name of a function expression, seen only by itself
+    define_let,
+    define_const,
+    define_var,
+    declare_lets, // operand: names const; they cannot be used before they are defined
+    get_var,
+    set_var,
+    set_var_strict, // does not create a global
+
+    // Objects & arrays
+    make_array,
+    array_push,
+    array_hole, // stack: [arr] -> [arr], one missing element longer
+    array_spread,
+    array_slice_from,
+    make_object,
+    make_regex,
+    object_set, // operand = ObjectSetFlags; stack: [obj, key, val] -> [obj]
+    object_accessor, // operand = 0 getter, 1 setter; stack: [obj, key, fn] -> [obj]
+    object_proto, // stack: [obj, val] -> [obj]
+    object_spread,
+    object_rest, // stack: [src_obj, excluded_keys_array] -> [rest_obj]
+    require_object, // stack: [val] -> [val] (throws TypeError if null/undefined)
+    get_prop,
+    set_prop, // operand = 1 when failure throws
+    delete_prop, // operand = 1 when failure throws
+    to_prop_key, // stack: [val] -> [string or symbol]
+
+    // Functions & classes
+    /// Push the argument with this index.
+    get_arg,
+    make_closure,
+    make_class, // operand = has_super (0 or 1); stack: [super?, ctor_fn] -> [ctor_fn]
+    set_method, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_static_method, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_getter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_setter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_static_getter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_static_setter, // operand = const idx (name); stack: [ctor, fn] -> [ctor]
+    set_computed_method, // stack: [ctor, key, fn] -> [ctor]
+    set_computed_static_method, // stack: [ctor, key, fn] -> [ctor]
+    set_computed_getter, // stack: [ctor, key, fn] -> [ctor]
+    set_computed_setter, // stack: [ctor, key, fn] -> [ctor]
+    set_computed_static_getter, // stack: [ctor, key, fn] -> [ctor]
+    set_computed_static_setter, // stack: [ctor, key, fn] -> [ctor]
+    set_home, // operand = is_static; stack: [ctor, fn] -> [ctor, fn]
+    set_fields_init, // stack: [ctor, fn] -> [ctor]
+    run_static_init, // stack: [ctor, fn] -> [ctor]
+    make_private, // operand = const idx (name); defines a private name here
+    define_field, // operand = FieldFlags; stack: [obj, key, val] -> []
+    add_private, // operand = PrivateKind; stack: [obj, private name, val] -> []
+    get_template, // operand = const idx; stack: [] -> [strings array]
+    await_op, // stack: [val] -> [resolved_val] (suspends AsyncFrame)
+    yield_op, // stack: [val] -> [sent_val] (suspends JsGenerator)
+    yield_star_op, // stack: [iterable] -> [final_val] (delegates JsGenerator)
+    call, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
+    call_method, // operand = arg count; stack: [this_val, callee, arg0..argN-1] -> [res]
+    call_new, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
+    call_spread, // stack: [this_val, callee, args_array] -> [res] (operand: 0=normal, 1=new)
+    call_super, // operand = arg count; stack: [arg0..argN-1] -> [res]
+    call_super_spread, // stack: [args_array] -> [res]
+    get_super_prop, // operand = const idx (name); stack: [] -> [val]
+    get_super_prop_dyn, // stack: [key] -> [val]
+    ret,
+    ret_derived, // like `ret`, for a constructor whose `this` comes from `super()`
+
+    // Operators
+    add,
+    sub,
+    mul,
+    div,
+    mod,
+    pow,
+    neg,
+    pos,
+    to_numeric, // stack: [a] -> [ToNumeric(a)]
+    inc,
+    dec,
+    bit_not,
+    log_not,
+    typeof_op,
+    eq,
+    neq,
+    strict_eq,
+    strict_neq,
+    lt,
+    lte,
+    gt,
+    gte,
+    bit_and,
+    bit_or,
+    bit_xor,
+    shl,
+    shr,
+    ushr,
+    in_op,
+    instanceof_op,
+    to_string,
+
+    // Control flow
+    jump,
+    jump_if_false,
+    jump_if_true,
+    jump_if_nullish,
+    jump_if_not_nullish,
+    jump_if_not_undef,
+
+    // Iteration
+    // An iterator takes two slots: the array and the next index, or the iterator
+    // object and its `next` function. The second is undefined once it is finished.
+    iter_open, // stack: [iterable] -> [iter, next]
+    iter_step, // stack: [iter, next] -> [iter, next, val or undefined]
+    iter_rest, // stack: [iter, next] -> [iter, undefined, array_of_values]
+    iter_close, // stack: [iter, next] -> []
+    iter_close_at, // operand = slots above; closes and marks it finished in place
+    iter_abort, // stack: [iter, next, exception] -> [exception]
+    iter_keys, // stack: [object] -> [array_of_keys, idx=0]
+    iter_next, // operand = jump target on done; stack: [arr, idx] -> [arr, idx+1, val]
+    iter_async_init, // stack: [iterable] -> [async_iter]
+    iter_async_next, // stack: [async_iter] -> [async_iter, next_promise_or_result]
+    iter_async_check, // operand = jump target on done; stack: [async_iter, step_obj] -> [async_iter, val] (or jumps on done)
+    dup2, // stack: [a, b] -> [a, b, a, b]
+    nip2, // stack: [a, b, c] -> [c]
+
+    // Exceptions
+    push_try, // operand = catch_ip
+    push_finally, // like `push_try`, also taken when a generator is made to return
+    pop_try,
+    throw_op,
+    delete_var, // operand: name const; pushes whether it is gone
+    import_call, // stack: [specifier, options] -> [promise]
+    get_caught, // pushes current caught exception value
+};
+
+/// Operand of `object_set` and `define_field`.
+pub const SetFlags = packed struct(u32) {
+    /// The value is an anonymous function, to be named after the key.
+    names: bool = false,
+    is_method: bool = false,
+    _: u30 = 0,
+};
+
+pub const PrivateKind = enum(u32) { field, method, getter, setter };
+
+pub const Instruction = struct {
+    op: OpCode,
+    operand: u32 = 0,
+};
+
+pub const FuncProto = struct {
+    name: []const u8,
+    chunk_index: u32,
+    /// The parameters before the first with a default value: `length`.
+    param_count: u16,
+    is_arrow: bool = false,
+    is_async: bool = false,
+    is_generator: bool = false,
+    is_method: bool = false,
+    is_class: bool = false,
+    is_derived: bool = false,
+    is_strict: bool = false,
+    uses_arguments: bool = false,
+    uses_new_target: bool = false,
+    uses_this: bool = false,
+};
+
+pub const ConstVal = union(enum) {
+    number: f64,
+    bigint: []const u8,
+    string: []const u8,
+    regex: struct {
+        pattern: []const u8,
+        flags: []const u8,
+    },
+    func_proto: FuncProto,
+    names: []const []const u8,
+    template: struct { cooked: []?[]const u8, raw: [][]const u8 },
+};
+
+pub const Chunk = struct {
+    code: []Instruction,
+    consts: []ConstVal,
+    /// Where the body of a function starts, after its parameters are bound.
+    body_ip: usize = 0,
+    /// Whether no function is made in it, which would keep the variables.
+    is_leaf: bool = false,
+    /// The text of a function, for `Function.prototype.toString`.
+    source: []const u8 = "",
+};
+
+pub const CompiledUnit = struct {
+    arena: std.heap.ArenaAllocator,
+    chunks: []Chunk,
+
+    pub fn deinit(self: *CompiledUnit) void {
+        self.arena.deinit();
+        self.* = undefined;
+    }
+};

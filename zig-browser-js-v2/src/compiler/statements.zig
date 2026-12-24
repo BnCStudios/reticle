@@ -1,0 +1,374 @@
+const std = @import("std");
+const ast = @import("../ast.zig");
+const bytecode = @import("../bytecode.zig");
+const compiler = @import("../compiler.zig");
+const names_mod = @import("names.zig");
+const patterns = @import("patterns.zig");
+
+const Compiler = compiler.Compiler;
+const Error = compiler.Error;
+const Names = names_mod.Names;
+const OpCode = bytecode.OpCode;
+
+pub fn defineOp(kind: ast.VarKind) OpCode {
+    return switch (kind) {
+        .let_kind => .define_let,
+        .const_kind => .define_const,
+        .var_kind => .define_var,
+    };
+}
+
+pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt, keep_last_val: bool) Error!void {
+    var names: Names = .empty;
+    for (stmts) |st| try self.addLexicalNames(&names, st);
+    try self.declareLets(cidx, names);
+
+    // Hoist function declarations first.
+    for (stmts) |st| {
+        if (st.* == .func_decl) {
+            try self.compileFuncDecl(cidx, st.func_decl);
+        }
+    }
+
+    if (keep_last_val) {
+        try self.emit(cidx, .push_undef, 0);
+    }
+
+    for (stmts) |st| {
+        if (st.* == .func_decl) continue;
+        if (keep_last_val and st.* == .expr_stmt) {
+            try self.emit(cidx, .pop, 0);
+            try self.compileExpr(cidx, st.expr_stmt);
+        } else {
+            try compileStmt(self, cidx, st);
+        }
+    }
+}
+
+fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
+    const labels = try self.takeLabels();
+    switch (stmt.*) {
+        .empty => {},
+        .expr_stmt => |e| {
+            try self.compileExpr(cidx, e);
+            try self.emit(cidx, .pop, 0);
+        },
+        .labeled => |ls| {
+            for (labels) |l| if (std.mem.eql(u8, l, ls.label)) return error.CompileError;
+            for (self.chunks.items[cidx].loops.items) |ctx| {
+                for (ctx.labels) |l| if (std.mem.eql(u8, l, ls.label)) return error.CompileError;
+            }
+            try self.pending_labels.appendSlice(self.alloc, labels);
+            try self.pending_labels.append(self.alloc, ls.label);
+            switch (ls.body.*) {
+                .labeled, .while_stmt, .do_while_stmt, .for_stmt, .for_of_stmt => try compileStmt(self, cidx, ls.body),
+                else => {
+                    try self.pushLoop(cidx, .block, try self.takeLabels());
+                    try compileStmt(self, cidx, ls.body);
+                    const end = self.currentIp(cidx);
+                    self.popLoop(cidx, end, end);
+                },
+            }
+        },
+        .block => |stmts| {
+            const declares = for (stmts) |st| switch (st.*) {
+                .func_decl, .class_decl, .labeled => break true,
+                .var_decl => |vd| if (vd.kind != .var_kind) break true,
+                else => {},
+            } else false;
+            if (declares) try self.emitPushEnv(cidx);
+            try self.compileStmts(cidx, stmts, false);
+            if (declares) try self.emitPopEnv(cidx);
+        },
+        .var_decl => |vd| {
+            for (vd.decls) |d| {
+                if (d.init) |ie| {
+                    try self.compileNamed(cidx, ie, patterns.patternName(d.pattern));
+                } else if (vd.kind == .var_kind) {
+                    continue;
+                } else {
+                    try self.emit(cidx, .push_undef, 0);
+                }
+                try self.compilePatternBind(cidx, d.pattern, vd.kind);
+            }
+        },
+        .if_stmt => |is| {
+            try self.compileExpr(cidx, is.cond);
+            const else_jmp = try self.emitJump(cidx, .jump_if_false);
+            try compileStmt(self, cidx, is.then_branch);
+            if (is.else_branch) |eb| {
+                const end_jmp = try self.emitJump(cidx, .jump);
+                self.patchJump(cidx, else_jmp);
+                try compileStmt(self, cidx, eb);
+                self.patchJump(cidx, end_jmp);
+            } else {
+                self.patchJump(cidx, else_jmp);
+            }
+        },
+        .while_stmt => |ws| {
+            try self.pushLoop(cidx, .loop, labels);
+            const loop_start = self.currentIp(cidx);
+            try self.compileExpr(cidx, ws.cond);
+            const exit_jmp = try self.emitJump(cidx, .jump_if_false);
+            try compileStmt(self, cidx, ws.body);
+            try self.emit(cidx, .jump, loop_start);
+            self.patchJump(cidx, exit_jmp);
+            const loop_end = self.currentIp(cidx);
+            self.popLoop(cidx, loop_end, loop_start);
+        },
+        .do_while_stmt => |dw| {
+            try self.pushLoop(cidx, .loop, labels);
+            const loop_start = self.currentIp(cidx);
+            try compileStmt(self, cidx, dw.body);
+            const cond_ip = self.currentIp(cidx);
+            try self.compileExpr(cidx, dw.cond);
+            try self.emit(cidx, .jump_if_true, loop_start);
+            const loop_end = self.currentIp(cidx);
+            self.popLoop(cidx, loop_end, cond_ip);
+        },
+        .for_stmt => |fs| {
+            try self.emitPushEnv(cidx);
+            if (fs.init) |init_st| {
+                var names: Names = .empty;
+                try self.addLexicalNames(&names, init_st);
+                try self.declareLets(cidx, names);
+                try compileStmt(self, cidx, init_st);
+            }
+            try self.pushLoop(cidx, .loop, labels);
+            const cond_ip = self.currentIp(cidx);
+            var exit_jmp: ?usize = null;
+            if (fs.cond) |cond_e| {
+                try self.compileExpr(cidx, cond_e);
+                exit_jmp = try self.emitJump(cidx, .jump_if_false);
+            }
+            try compileStmt(self, cidx, fs.body);
+            const update_ip = self.currentIp(cidx);
+            if (fs.has_closures) try self.emit(cidx, .clone_env, 0);
+            if (fs.update) |upd_e| {
+                try self.compileExpr(cidx, upd_e);
+                try self.emit(cidx, .pop, 0);
+            }
+            try self.emit(cidx, .jump, cond_ip);
+            if (exit_jmp) |ej| self.patchJump(cidx, ej);
+            const loop_end = self.currentIp(cidx);
+            self.popLoop(cidx, loop_end, update_ip);
+            try self.emitPopEnv(cidx);
+        },
+        .for_of_stmt => |fo| {
+            if (fo.is_await) {
+                try self.emitPushEnv(cidx);
+                try declareLoopNames(self, cidx, fo.pattern, fo.kind);
+                try self.compileExpr(cidx, fo.iter);
+                try self.emit(cidx, .iter_async_init, 0);
+                self.chunks.items[cidx].depths.slots += 1;
+                try self.pushLoop(cidx, .loop, labels);
+                const loop_start = self.currentIp(cidx);
+                try self.emit(cidx, .iter_async_next, 0);
+                try self.emit(cidx, .await_op, 0);
+                const done_jmp = try self.emitJump(cidx, .iter_async_check);
+                try self.emit(cidx, .await_op, 0);
+                try self.emitPushEnv(cidx);
+                try compileLoopTarget(self, cidx, fo.pattern, fo.kind, fo.target);
+                try compileStmt(self, cidx, fo.body);
+                try self.emitPopEnv(cidx);
+                try self.emit(cidx, .jump, loop_start);
+                self.patchJump(cidx, done_jmp);
+                const loop_end = self.currentIp(cidx);
+                self.popLoop(cidx, loop_end, loop_start);
+                try self.emit(cidx, .pop, 0); // pop async iterator
+                self.chunks.items[cidx].depths.slots -= 1;
+                try self.emitPopEnv(cidx);
+            } else {
+                try self.emitPushEnv(cidx);
+                try declareLoopNames(self, cidx, fo.pattern, fo.kind);
+                try self.compileExpr(cidx, fo.iter);
+                var handler: usize = undefined;
+                if (fo.is_in) try self.emit(cidx, .iter_keys, 0);
+                const outside = self.chunks.items[cidx].depths;
+                if (!fo.is_in) handler = try self.beginIterator(cidx);
+                {
+                    const cb = &self.chunks.items[cidx];
+                    cb.depths.slots += 2;
+                    // A `return` or a jump further out also closes the iterator.
+                    if (!fo.is_in) try cb.finally_stack.append(self.alloc, .{
+                        .stmts = null,
+                        .depths = .{ .env = outside.env, .handlers = outside.handlers, .slots = cb.depths.slots },
+                        .loop_count = cb.loops.items.len,
+                    });
+                }
+                try self.pushLoop(cidx, .loop, labels);
+                const loop_start = self.currentIp(cidx);
+                const done_jmp = try self.emitJump(cidx, .iter_next);
+                try self.emitPushEnv(cidx);
+                try compileLoopTarget(self, cidx, fo.pattern, fo.kind, fo.target);
+                try compileStmt(self, cidx, fo.body);
+                try self.emitPopEnv(cidx);
+                try self.emit(cidx, .jump, loop_start);
+                self.patchJump(cidx, done_jmp);
+                const loop_end = self.currentIp(cidx);
+                self.popLoop(cidx, loop_end, loop_start);
+                if (fo.is_in) {
+                    try self.emit(cidx, .pop, 0);
+                    try self.emit(cidx, .pop, 0);
+                } else {
+                    _ = self.chunks.items[cidx].finally_stack.pop();
+                    try self.endIterator(cidx, handler);
+                }
+                self.chunks.items[cidx].depths.slots -= 2;
+                try self.emitPopEnv(cidx);
+            }
+        },
+        .switch_stmt => |sw| {
+            try self.compileExpr(cidx, sw.discriminant);
+            self.chunks.items[cidx].depths.slots += 1;
+            try self.pushLoop(cidx, .switch_stmt, labels);
+            // The cases share one block.
+            try self.emitPushEnv(cidx);
+
+            var names: Names = .empty;
+            for (sw.cases) |c| for (c.body) |bs| try self.addLexicalNames(&names, bs);
+            try self.declareLets(cidx, names);
+            for (sw.cases) |c| for (c.body) |bs| {
+                if (bs.* == .func_decl) try self.compileFuncDecl(cidx, bs.func_decl);
+            };
+            var case_jmps = try self.alloc.alloc(usize, sw.cases.len);
+            var default_idx: ?usize = null;
+
+            for (sw.cases, 0..) |c, i| {
+                if (c.test_expr) |te| {
+                    try self.emit(cidx, .dup, 0);
+                    try self.compileExpr(cidx, te);
+                    try self.emit(cidx, .strict_eq, 0);
+                    case_jmps[i] = try self.emitJump(cidx, .jump_if_true);
+                } else {
+                    default_idx = i;
+                    case_jmps[i] = 0;
+                }
+            }
+            const no_match_jmp = try self.emitJump(cidx, .jump);
+
+            for (sw.cases, 0..) |c, i| {
+                if (c.test_expr != null) {
+                    self.patchJump(cidx, case_jmps[i]);
+                } else {
+                    self.patchJump(cidx, no_match_jmp);
+                }
+                for (c.body) |bs| {
+                    if (bs.* != .func_decl) try compileStmt(self, cidx, bs);
+                }
+            }
+            if (default_idx == null) {
+                self.patchJump(cidx, no_match_jmp);
+            }
+
+            try self.emitPopEnv(cidx);
+            const end_ip = self.currentIp(cidx);
+            self.popLoop(cidx, end_ip, end_ip);
+            try self.emit(cidx, .pop, 0); // pop discriminant
+            self.chunks.items[cidx].depths.slots -= 1;
+        },
+        .break_stmt => |label| {
+            const i = try self.findJumpTarget(cidx, label, false);
+            const pos = try self.emitLoopJump(cidx, i);
+            try self.chunks.items[cidx].loops.items[i].breaks.append(self.alloc, pos);
+        },
+        .continue_stmt => |label| {
+            const i = try self.findJumpTarget(cidx, label, true);
+            const pos = try self.emitLoopJump(cidx, i);
+            try self.chunks.items[cidx].loops.items[i].continues.append(self.alloc, pos);
+        },
+        .return_stmt => |val_opt| {
+            if (val_opt) |ve| {
+                try self.compileExpr(cidx, ve);
+            } else {
+                try self.emit(cidx, .push_undef, 0);
+            }
+            const saved = self.chunks.items[cidx].depths;
+            self.chunks.items[cidx].depths.slots += 1;
+            try self.emitFinallyBlocks(cidx, 0);
+            self.chunks.items[cidx].depths = saved;
+            try self.emit(cidx, if (self.chunks.items[cidx].is_derived_ctor) .ret_derived else .ret, 0);
+        },
+        .throw_stmt => |te| {
+            try self.compileExpr(cidx, te);
+            try self.emit(cidx, .throw_op, 0);
+        },
+        .try_stmt => |ts| {
+            const finally_block = ts.finally_block orelse {
+                try compileTryCatch(self, cidx, ts.block, ts.catch_param, ts.catch_block.?);
+                return;
+            };
+            // An outer handler runs the block when anything inside throws. Every
+            // `return`, `break` and `continue` that leaves carries its own copy.
+            const cb = &self.chunks.items[cidx];
+            try cb.finally_stack.append(self.alloc, .{
+                .stmts = finally_block,
+                .depths = cb.depths,
+                .loop_count = cb.loops.items.len,
+            });
+            self.chunks.items[cidx].depths.handlers += 1;
+            const outer_catch = try self.emitJump(cidx, .push_finally);
+            if (ts.catch_block) |catch_stmts| {
+                try compileTryCatch(self, cidx, ts.block, ts.catch_param, catch_stmts);
+            } else {
+                try self.emitPushEnv(cidx);
+                try self.compileStmts(cidx, ts.block, false);
+                try self.emitPopEnv(cidx);
+            }
+            _ = self.chunks.items[cidx].finally_stack.pop();
+            try self.emitPopTry(cidx);
+            try self.compileFinallyBlock(cidx, finally_block);
+            const done_fin = try self.emitJump(cidx, .jump);
+
+            self.patchJump(cidx, outer_catch);
+            try self.emit(cidx, .get_caught, 0);
+            self.chunks.items[cidx].depths.slots += 1;
+            try self.compileFinallyBlock(cidx, finally_block);
+            try self.emit(cidx, .throw_op, 0);
+            self.chunks.items[cidx].depths.slots -= 1;
+
+            self.patchJump(cidx, done_fin);
+        },
+        .func_decl => |func| try self.compileFuncDecl(cidx, func),
+        .class_decl => |class| {
+            try self.compileClassDef(cidx, class, class.name.?);
+            try self.emit(cidx, .define_let, try self.addStringConst(cidx, class.name.?));
+        },
+    }
+}
+
+/// The iterated expression sees the variables of the loop, but cannot use them.
+fn declareLoopNames(self: *Compiler, cidx: u32, pattern: *const ast.Pattern, kind: ?ast.VarKind) Error!void {
+    const k = kind orelse return;
+    if (k == .var_kind) return;
+    var names: Names = .empty;
+    try self.addPatternNames(&names, pattern);
+    try self.declareLets(cidx, names);
+}
+
+/// Give the value on top of the stack to the variables of a `for` round.
+fn compileLoopTarget(self: *Compiler, cidx: u32, pattern: *const ast.Pattern, kind: ?ast.VarKind, target: ?*const ast.Expr) Error!void {
+    if (target) |expr| return try self.compileExprDestructureAssign(cidx, expr);
+    try self.compilePatternBind(cidx, pattern, kind);
+}
+
+fn compileTryCatch(self: *Compiler, cidx: u32, block: []*ast.Stmt, param: ?*const ast.Pattern, catch_stmts: []*ast.Stmt) Error!void {
+    const catch_jmp = try self.emitPushTry(cidx);
+    try self.emitPushEnv(cidx);
+    try self.compileStmts(cidx, block, false);
+    try self.emitPopEnv(cidx);
+    try self.emitPopTry(cidx);
+    const skip_catch = try self.emitJump(cidx, .jump);
+
+    self.patchJump(cidx, catch_jmp);
+    try self.emitPushEnv(cidx);
+    if (param) |pat| {
+        try self.emit(cidx, .get_caught, 0);
+        try self.compilePatternBind(cidx, pat, .let_kind);
+        try self.emitPushEnv(cidx);
+    }
+    try self.compileStmts(cidx, catch_stmts, false);
+    if (param != null) try self.emitPopEnv(cidx);
+    try self.emitPopEnv(cidx);
+    self.patchJump(cidx, skip_catch);
+}

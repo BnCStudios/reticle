@@ -1,0 +1,441 @@
+const std = @import("std");
+const property = @import("property.zig");
+const value = @import("../value.zig");
+
+const JsSymbol = value.JsSymbol;
+const PropDescriptorInput = property.PropDescriptorInput;
+const Property = property.Property;
+const SymbolProperty = property.SymbolProperty;
+const Value = value.Value;
+
+/// The state of an Array Iterator.
+pub const ArrayIterState = struct {
+    pub const What = enum { keys, values, entries };
+
+    /// An object with a length.
+    source: Value,
+    what: What,
+    index: usize = 0,
+    done: bool = false,
+};
+
+/// How many objects a search along prototypes looks at.
+const max_proto_depth = 64;
+
+/// Searches of a few short keys are not counted. How many of them a chain makes
+/// is bounded by `max_proto_depth`.
+fn isLongSearch(items: []const Property, key: []const u8) bool {
+    return items.len > 16 or key.len > 64;
+}
+
+/// How many of `items` a search looked at that ended at `item`.
+fn place(items: []const Property, item: *const Property) usize {
+    return (@intFromPtr(item) - @intFromPtr(items.ptr)) / @sizeOf(Property) + 1;
+}
+
+pub const JsObject = struct {
+    props: std.ArrayListUnmanaged(Property) = .empty,
+    symbol_props: std.ArrayListUnmanaged(SymbolProperty) = .empty,
+    proto: ?*JsObject = null,
+    /// What few objects need. Kept apart, as every plain object pays for its size.
+    rare: ?*Rare = null,
+    /// An `arguments` object.
+    is_arguments: bool = false,
+    /// Whether a key that starts with a digit was ever added.
+    has_index: bool = false,
+    frozen: bool = false,
+    sealed: bool = false,
+    extensible: bool = true,
+
+    pub const Rare = struct {
+        /// Private fields, methods and accessors, keyed by private name.
+        privates: std.ArrayListUnmanaged(SymbolProperty) = .empty,
+        /// The primitive held by a wrapper object such as `Object(1n)`.
+        primitive: ?Value = null,
+        /// Set when this holds the own properties of another kind of value: that value.
+        owner: ?Value = null,
+        /// Set in Array Iterators.
+        array_iter: ?*ArrayIterState = null,
+    };
+
+    /// The part to change; made when the object has none yet.
+    pub fn ensureRare(self: *JsObject, alloc: std.mem.Allocator) !*Rare {
+        if (self.rare == null) {
+            self.rare = try alloc.create(Rare);
+            self.rare.?.* = .{};
+        }
+        return self.rare.?;
+    }
+
+    pub fn primitive(self: *const JsObject) ?Value {
+        return if (self.rare) |x| x.primitive else null;
+    }
+
+    pub fn arrayIter(self: *const JsObject) ?*ArrayIterState {
+        return if (self.rare) |x| x.array_iter else null;
+    }
+
+    /// Add a property that is not there yet. The object keeps the key.
+    pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: Property) !void {
+        if (prop.key.len > 0 and prop.key[0] >= '0' and prop.key[0] <= '9') self.has_index = true;
+        try self.props.append(alloc, prop);
+    }
+
+    /// The property an array inherits for the index `key`, without a search when
+    /// there cannot be one.
+    pub fn getIndexProp(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
+        var cur: ?*const JsObject = self;
+        for (0..max_proto_depth) |_| {
+            const o = cur orelse break;
+            if (o.has_index) return self.search(key, compared);
+            cur = o.proto;
+        }
+        return null;
+    }
+
+    /// Whether this or an object it inherits from has the index `i`, and how many
+    /// objects and keys it took to tell.
+    pub fn findIndex(self: *const JsObject, i: usize) struct { exists: bool, searched: usize, compared: usize = 0 } {
+        var cur: ?*const JsObject = self;
+        for (0..max_proto_depth) |searched| {
+            const o = cur orelse return .{ .exists = false, .searched = searched };
+            if (o.has_index) {
+                var buf: [20]u8 = undefined;
+                const key = std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable;
+                var compared: usize = 0;
+                return .{ .exists = self.search(key, &compared) != null, .searched = max_proto_depth, .compared = compared };
+            }
+            cur = o.proto;
+        }
+        return .{ .exists = false, .searched = max_proto_depth };
+    }
+
+    pub fn asValue(self: *JsObject) Value {
+        if (self.rare) |x| if (x.owner) |owner| return owner;
+        return .{ .object = self };
+    }
+
+    pub fn freeze(self: *JsObject) void {
+        self.frozen = true;
+        self.sealed = true;
+        self.extensible = false;
+        for (self.props.items) |*p| {
+            p.configurable = false;
+            if (!p.isAccessor()) p.writable = false;
+        }
+        for (self.symbol_props.items) |*p| {
+            p.configurable = false;
+            if (!p.isAccessor()) p.writable = false;
+        }
+    }
+
+    pub fn seal(self: *JsObject) void {
+        self.sealed = true;
+        self.extensible = false;
+        for (self.props.items) |*p| {
+            p.configurable = false;
+        }
+        for (self.symbol_props.items) |*p| {
+            p.configurable = false;
+        }
+    }
+
+    pub fn isSealed(self: *const JsObject) bool {
+        if (self.sealed or self.frozen) return true;
+        if (self.extensible) return false;
+        for (self.props.items) |p| {
+            if (p.configurable) return false;
+        }
+        for (self.symbol_props.items) |p| {
+            if (p.configurable) return false;
+        }
+        return true;
+    }
+
+    pub fn isFrozen(self: *const JsObject) bool {
+        if (self.frozen) return true;
+        if (self.extensible) return false;
+        for (self.props.items) |p| {
+            if (p.configurable) return false;
+            if (!p.isAccessor() and p.writable) return false;
+        }
+        for (self.symbol_props.items) |p| {
+            if (p.configurable) return false;
+            if (!p.isAccessor() and p.writable) return false;
+        }
+        return true;
+    }
+
+    pub fn defineProperty(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, desc: PropDescriptorInput) !bool {
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                return property.applyDescriptorToProp(p, desc);
+            }
+        }
+        if (!self.extensible or self.frozen or self.sealed) return false;
+        const k = try alloc.dupe(u8, key);
+        var prop = Property{
+            .key = k,
+            .val = if (desc.isAccessor()) .undefined else if (desc.has_value) desc.val else .undefined,
+            .getter = if (desc.has_get) desc.getter else null,
+            .setter = if (desc.has_set) desc.setter else null,
+            .writable = if (desc.isAccessor()) false else if (desc.has_writable) desc.writable else false,
+            .enumerable = if (desc.has_enumerable) desc.enumerable else false,
+            .configurable = if (desc.has_configurable) desc.configurable else false,
+        };
+        if (self.frozen) {
+            prop.configurable = false;
+            prop.writable = false;
+        }
+        try self.append(alloc, prop);
+        return true;
+    }
+
+    /// Define a property as built-in objects have them: writable and configurable
+    /// but not enumerable.
+    pub fn defineHidden(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !void {
+        _ = try self.defineProperty(alloc, key, .hidden(val));
+    }
+
+    pub fn defineSymbolProperty(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, desc: PropDescriptorInput) !bool {
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                return property.applyDescriptorToSymbolProp(p, desc);
+            }
+        }
+        if (!self.extensible or self.frozen or self.sealed) return false;
+        const prop = SymbolProperty{
+            .sym = sym,
+            .val = if (desc.isAccessor()) .undefined else if (desc.has_value) desc.val else .undefined,
+            .getter = if (desc.has_get) desc.getter else null,
+            .setter = if (desc.has_set) desc.setter else null,
+            .writable = if (desc.isAccessor()) false else if (desc.has_writable) desc.writable else false,
+            .enumerable = if (desc.has_enumerable) desc.enumerable else false,
+            .configurable = if (desc.has_configurable) desc.configurable else false,
+        };
+        try self.symbol_props.append(alloc, prop);
+        return true;
+    }
+
+    pub fn getOwnProp(self: *const JsObject, key: []const u8) ?Property {
+        var compared: usize = 0;
+        return self.searchOwn(key, &compared);
+    }
+
+    pub fn getProp(self: *const JsObject, key: []const u8) ?Property {
+        var compared: usize = 0;
+        return self.search(key, &compared);
+    }
+
+    /// `getOwnProp` that adds the number of keys it looked at to `compared`, if
+    /// that was a long search.
+    pub fn searchOwn(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
+        return if (self.locate(key, compared)) |p| p.* else null;
+    }
+
+    inline fn locate(self: *const JsObject, key: []const u8, compared: *usize) ?*const Property {
+        const items = self.props.items;
+        for (items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                if (isLongSearch(items, key)) compared.* += place(items, p);
+                return p;
+            }
+        }
+        if (isLongSearch(items, key)) compared.* += items.len;
+        return null;
+    }
+
+    /// `getProp` that counts like `searchOwn`.
+    pub fn search(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
+        var cur: ?*const JsObject = self;
+        var depth: usize = 0;
+        while (cur) |obj| : (depth += 1) {
+            if (depth >= max_proto_depth) break;
+            if (obj.locate(key, compared)) |p| return p.*;
+            cur = obj.proto;
+        }
+        return null;
+    }
+
+    /// The own property `key`, which was at `index` when its key was listed.
+    pub fn searchOwnNear(self: *const JsObject, index: usize, key: []const u8, compared: *usize) ?Property {
+        if (index < self.props.items.len and self.props.items[index].key.ptr == key.ptr) return self.props.items[index];
+        return self.searchOwn(key, compared);
+    }
+
+    pub fn getOwn(self: *const JsObject, key: []const u8) ?Value {
+        if (self.getOwnProp(key)) |p| return p.val;
+        return null;
+    }
+
+    pub fn get(self: *const JsObject, key: []const u8) ?Value {
+        if (self.getProp(key)) |p| return p.val;
+        return null;
+    }
+
+    /// Change an own property that holds a value and can be written. Returns false
+    /// for any other, which needs a closer look. Counts like `searchOwn`.
+    pub fn replaceOwn(self: *JsObject, key: []const u8, val: Value, compared: *usize) bool {
+        if (self.frozen) return false;
+        const items = self.props.items;
+        for (items) |*p| {
+            if (!std.mem.eql(u8, p.key, key)) continue;
+            if (isLongSearch(items, key)) compared.* += place(items, p);
+            if (!p.writable or p.isAccessor()) return false;
+            p.val = val;
+            return true;
+        }
+        compared.* += self.props.items.len;
+        return false;
+    }
+
+    pub fn setChecked(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !bool {
+        if (self.frozen) return false;
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                if (!p.writable) return false;
+                p.val = val;
+                p.getter = null;
+                p.setter = null;
+                return true;
+            }
+        }
+        if (!self.extensible or self.sealed) return false;
+        const k = try alloc.dupe(u8, key);
+        try self.append(alloc, .{ .key = k, .val = val });
+        return true;
+    }
+
+    pub fn set(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !void {
+        _ = try self.setChecked(alloc, key, val);
+    }
+
+    pub fn setGetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, getter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                p.getter = getter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        const k = try alloc.dupe(u8, key);
+        try self.append(alloc, .{ .key = k, .val = .undefined, .getter = getter_fn });
+    }
+
+    pub fn setSetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, setter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.props.items) |*p| {
+            if (std.mem.eql(u8, p.key, key)) {
+                p.setter = setter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        const k = try alloc.dupe(u8, key);
+        try self.append(alloc, .{ .key = k, .val = .undefined, .setter = setter_fn });
+    }
+
+    pub fn delete(self: *JsObject, key: []const u8) bool {
+        for (self.props.items, 0..) |p, i| {
+            if (std.mem.eql(u8, p.key, key)) {
+                if (!p.configurable or self.frozen or self.sealed) return false;
+                _ = self.props.orderedRemove(i);
+                return true;
+            }
+        }
+        return true;
+    }
+
+    pub fn getOwnSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
+        var compared: usize = 0;
+        return self.searchOwnSymbol(sym, &compared);
+    }
+
+    pub fn getSymbolProp(self: *const JsObject, sym: *const JsSymbol) ?SymbolProperty {
+        var compared: usize = 0;
+        return self.searchSymbol(sym, &compared);
+    }
+
+    pub fn searchOwnSymbol(self: *const JsObject, sym: *const JsSymbol, compared: *usize) ?SymbolProperty {
+        for (self.symbol_props.items, 1..) |p, n| {
+            if (p.sym.id == sym.id) {
+                compared.* += n;
+                return p;
+            }
+        }
+        compared.* += self.symbol_props.items.len;
+        return null;
+    }
+
+    pub fn searchSymbol(self: *const JsObject, sym: *const JsSymbol, compared: *usize) ?SymbolProperty {
+        var cur: ?*const JsObject = self;
+        var depth: usize = 0;
+        while (cur) |obj| : (depth += 1) {
+            if (depth >= max_proto_depth) break;
+            if (obj.searchOwnSymbol(sym, compared)) |p| return p;
+            cur = obj.proto;
+        }
+        return null;
+    }
+
+    pub fn getSymbol(self: *const JsObject, sym: *const JsSymbol) ?Value {
+        if (self.getSymbolProp(sym)) |p| return p.val;
+        return null;
+    }
+
+    pub fn setSymbolChecked(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, val: Value) !bool {
+        if (self.frozen) return false;
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                if (!p.writable) return false;
+                p.val = val;
+                p.getter = null;
+                p.setter = null;
+                return true;
+            }
+        }
+        if (!self.extensible or self.sealed) return false;
+        try self.symbol_props.append(alloc, .{ .sym = sym, .val = val });
+        return true;
+    }
+
+    pub fn setSymbol(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, val: Value) !void {
+        _ = try self.setSymbolChecked(alloc, sym, val);
+    }
+
+    pub fn setSymbolGetter(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, getter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                p.getter = getter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        try self.symbol_props.append(alloc, .{ .sym = sym, .val = .undefined, .getter = getter_fn });
+    }
+
+    pub fn setSymbolSetter(self: *JsObject, alloc: std.mem.Allocator, sym: *JsSymbol, setter_fn: Value) !void {
+        if (self.frozen) return;
+        for (self.symbol_props.items) |*p| {
+            if (p.sym.id == sym.id) {
+                p.setter = setter_fn;
+                p.val = .undefined;
+                return;
+            }
+        }
+        try self.symbol_props.append(alloc, .{ .sym = sym, .val = .undefined, .setter = setter_fn });
+    }
+
+    pub fn deleteSymbol(self: *JsObject, sym: *const JsSymbol) bool {
+        for (self.symbol_props.items, 0..) |p, i| {
+            if (p.sym.id == sym.id) {
+                if (!p.configurable or self.frozen or self.sealed) return false;
+                _ = self.symbol_props.orderedRemove(i);
+                return true;
+            }
+        }
+        return true;
+    }
+};
