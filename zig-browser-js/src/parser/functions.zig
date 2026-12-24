@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
+const lexer = @import("../lexer.zig");
 const parser = @import("../parser.zig");
 const scopes = @import("scopes.zig");
 
@@ -27,8 +28,17 @@ fn parseParamList(self: *Parser) Error![]Param {
 
 fn parseParams(self: *Parser) Error![]Param {
     _ = try self.expect(.l_paren);
+    return try parseParamsUntil(self, .r_paren);
+}
+
+/// Reject text that is not a list of parameters by itself.
+pub fn checkParams(self: *Parser) Error!void {
+    _ = try parseParamsUntil(self, .eof);
+}
+
+fn parseParamsUntil(self: *Parser, end: lexer.TokenKind) Error![]Param {
     var params: std.ArrayListUnmanaged(Param) = .empty;
-    while (self.peek().kind != .r_paren and self.peek().kind != .eof) {
+    while (self.peek().kind != end and self.peek().kind != .eof) {
         const is_rest = self.match(.ellipsis);
         const pat = try self.parsePattern();
         var def: ?*Expr = null;
@@ -38,7 +48,7 @@ fn parseParams(self: *Parser) Error![]Param {
         try params.append(self.alloc, .{ .pattern = pat, .default_val = def, .is_rest = is_rest });
         if (is_rest or !self.match(.comma)) break;
     }
-    _ = try self.expect(.r_paren);
+    _ = try self.expect(end);
     return try params.toOwnedSlice(self.alloc);
 }
 
@@ -54,7 +64,8 @@ fn isSimple(params: []const Param) bool {
 
 /// `single_param` is the name before `=>` of an arrow function without parentheses.
 fn parseFuncFrom(self: *Parser, func: Func, ctx_in: FuncCtx, single_param: ?[]const u8) Error!*Func {
-    self.func_count += 1;
+    self.closure_count += 1;
+    const outer_counts = .{ self.closure_count, self.eval_count };
     var ctx = ctx_in;
     ctx.parent = self.ctx;
     ctx.is_function = true;
@@ -84,6 +95,8 @@ fn parseFuncFrom(self: *Parser, func: Func, ctx_in: FuncCtx, single_param: ?[]co
         out.params = try parseParamList(self);
     }
     if (self.suspend_count != outer_suspends) return error.InvalidSyntax;
+    out.params_have_closures = self.closure_count != outer_counts[0];
+    out.params_have_eval = self.eval_count != outer_counts[1];
     self.in_async = func.is_async;
     self.in_generator = func.is_generator;
     const simple = isSimple(out.params);
@@ -115,6 +128,7 @@ fn parseFuncFrom(self: *Parser, func: Func, ctx_in: FuncCtx, single_param: ?[]co
     out.uses_arguments = ctx.uses_arguments;
     out.uses_new_target = ctx.uses_new_target;
     out.uses_this = ctx.uses_this;
+    out.has_eval = ctx.has_eval;
     out.var_names = scope.vars.keys();
     const ptr = try self.alloc.create(Func);
     ptr.* = out;

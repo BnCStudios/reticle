@@ -67,7 +67,7 @@ const Meter = struct {
 
     const Allocator = std.mem.Allocator;
 
-    fn allocator(self: *Meter) Allocator {
+    pub fn allocator(self: *Meter) Allocator {
         return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
     }
 

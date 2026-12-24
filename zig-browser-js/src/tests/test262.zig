@@ -70,7 +70,7 @@ test "constructor properties" {
 
 test "Function constructor, prototype and bind" {
     try expectAll(&.{
-        .{ helpers ++ "[t(() => Function('return 1')), t(() => new Function('a', 'return a')), typeof eval, Function.length].join()", "EvalError,EvalError,undefined,1" },
+        .{ helpers ++ "[t(() => Function('return 1')), t(() => new Function('a', 'return a')), t(() => eval('1')), t(() => (0, eval)('1')), eval(5), Function.length].join()", "EvalError,EvalError,EvalError,EvalError,5,1" },
         .{ "[Function.prototype === Object.getPrototypeOf(function () {}), Function instanceof Function, Object instanceof Function].join()", "true,true,true" },
         .{ "function f(a, b, c) { return [this.k, a, b, c].join('-'); } const g = f.bind({ k: 'K' }, 1); g(2, 3) + g.name + g.length", "K-1-2-3bound f2" },
         .{ "function P(x, y) { this.s = x + y; } const Q = P.bind(null, 1); const q = new Q(2); q.s + ',' + (q instanceof P) + ',' + Q.hasOwnProperty('prototype')", "3,true,false" },

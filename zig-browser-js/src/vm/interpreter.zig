@@ -4,9 +4,11 @@ const bigint_builtins = @import("../builtins/bigint.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
 const copy_props = @import("copy_props.zig");
+const eval = @import("eval.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
+const with_scope = @import("with_scope.zig");
 
 const Error = vm_mod.Error;
 const OwnProps = copy_props.OwnProps;
@@ -67,20 +69,21 @@ pub fn runChunk(
     this_val: Value,
     current_fn: ?*value.JsFunction,
 ) Error!Value {
-    return try self.runCode(chunk_idx, self.chunks.items[chunk_idx].code.len, start_env, this_val, current_fn);
+    var env = start_env;
+    return try self.runCode(chunk_idx, self.chunks.items[chunk_idx].code.len, &env, this_val, current_fn);
 }
 
-/// Run a chunk from its start until it returns or reaches `end`.
+/// Run a chunk from its start until it returns or reaches `end`. `env` is left
+/// as it is there.
 pub fn runCode(
     self: *Vm,
     chunk_idx: u32,
     end: usize,
-    start_env: *value.Env,
+    env: **value.Env,
     this_val: Value,
     current_fn: ?*value.JsFunction,
 ) Error!Value {
     const chunk = self.chunks.items[chunk_idx];
-    var env = start_env;
     var ip: usize = 0;
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
@@ -100,7 +103,7 @@ pub fn runCode(
             chunk,
             inst,
             &ip,
-            &env,
+            env,
             this_val,
             current_fn,
             &try_stack,
@@ -113,7 +116,7 @@ pub fn runCode(
         } else |err| {
             if (self.handlerFor(err, &try_stack)) |handler| {
                 self.stack.items.len = handler.stack_height;
-                env = handler.env;
+                env.* = handler.env;
                 ip = handler.catch_ip;
                 continue;
             }
@@ -201,6 +204,30 @@ pub fn execInstruction(
         .declare_lets => {
             try self.declareLets(env.*, chunk.consts[inst.operand].names);
         },
+        .push_params_env => {
+            const inner = try self.heap.newEnv(env.*);
+            inner.is_params = true;
+            if (env.*.findOwn("arguments")) |b| {
+                try inner.defineKept(self.heap.alloc(), b.name, b.val, false);
+                env.*.remove(b.name);
+            }
+            env.* = inner;
+        },
+        .push_vars_env => {
+            const names = chunk.consts[inst.operand].names;
+            const params = env.*;
+            const inner = try self.heap.newEnv(params);
+            inner.is_var_scope = true;
+            try self.chargeSearch(names.len *| (params.bindings.items.len + names.len / 2), 0);
+            for (names) |name| {
+                try inner.defineKept(self.heap.alloc(), name, if (params.findOwn(name)) |b| b.val else .undefined, false);
+                self.noteScope(inner, name);
+            }
+            env.* = inner;
+        },
+        .define_eval_func => {
+            try eval.defineFunction(self, env.*, chunk.consts[inst.operand].string, try self.pop());
+        },
         .clone_env => {
             try self.chargeBytes(env.*.bindings.items.len * @sizeOf(value.Binding));
             const copy = try self.heap.newEnv(env.*.parent);
@@ -224,7 +251,11 @@ pub fn execInstruction(
             try self.chargeSearch(env.*.bindings.items.len, name.len);
             // `var undefined` leaves the property of the global object alone.
             if (inst.op == .define_var) if (env.*.findOwn(name)) |b| if (b.is_const and b.is_silent) return null;
-            try env.*.defineKept(self.heap.alloc(), name, val, inst.op == .define_const);
+            if (inst.op == .define_var) {
+                try env.*.defineKept(self.heap.alloc(), name, val, false);
+            } else {
+                try env.*.defineLexical(self.heap.alloc(), name, val, inst.op == .define_const);
+            }
             self.noteScope(env.*, name);
         },
         .get_var => {
@@ -235,13 +266,15 @@ pub fn execInstruction(
         },
         .delete_var => {
             const name = chunk.consts[inst.operand].string;
-            // Only what is on the global object can be deleted.
-            const local = try self.findVar(env.*, name);
-            try self.chargeSearch(self.global_env.bindings.items.len, name.len);
-            const global = self.global_env.findOwn(name);
-            const deletable = local == null or (local == global and local.?.is_deletable);
-            if (deletable and global != null) self.global_env.remove(name);
-            try self.push(.{ .bool_val = deletable });
+            try self.chargeVarSearch(env.*, name);
+            var scope: ?*value.Env = env.*;
+            const is_gone = while (scope) |s| : (scope = s.parent) {
+                const b = s.findOwn(name) orelse continue;
+                const deletable = b.is_deletable;
+                if (deletable) s.remove(name);
+                break deletable;
+            } else true;
+            try self.push(.{ .bool_val = is_gone });
         },
         .import_call => {
             _ = try self.pop();
@@ -272,6 +305,46 @@ pub fn execInstruction(
                 else
                     try self.setGlobal(name, val),
             }
+        },
+        .push_with_env => {
+            const object = try self.pop();
+            if (object.isNullish()) return self.throwJsError("TypeError", "Cannot use null or undefined in 'with'");
+            const scope = try self.heap.newEnv(env.*);
+            scope.with_object = try self.toObject(object);
+            env.* = scope;
+        },
+        .with_find => try self.push(try with_scope.find(self, env.*, chunk.consts[inst.operand].string) orelse .undefined),
+        .with_get, .with_get_strict => {
+            const name = chunk.consts[inst.operand].string;
+            const object = try self.pop();
+            try self.push(try with_scope.get(self, env.*, object, name, inst.op == .with_get_strict));
+        },
+        .with_set, .with_set_strict => {
+            const val = try self.pop();
+            const object = try self.pop();
+            if (object == .undefined) {
+                try self.push(val);
+                const op: bytecode.OpCode = if (inst.op == .with_set) .set_var else .set_var_strict;
+                return try self.execInstruction(chunk, .{ .op = op, .operand = inst.operand }, ip, env, this_val, current_fn, try_stack);
+            }
+            try with_scope.set(self, object, chunk.consts[inst.operand].string, val, inst.op == .with_set_strict);
+            try self.push(val);
+        },
+        .with_typeof, .with_typeof_strict => {
+            const object = try self.pop();
+            if (object == .undefined) {
+                return try self.execInstruction(chunk, .{ .op = .typeof_op, .operand = inst.operand + 1 }, ip, env, this_val, current_fn, try_stack);
+            }
+            const val = try with_scope.get(self, env.*, object, chunk.consts[inst.operand].string, inst.op == .with_typeof_strict);
+            try self.push(.{ .string = try self.heap.newString(val.typeOf()) });
+        },
+        .with_delete => {
+            const object = try self.pop();
+            if (object == .undefined) {
+                return try self.execInstruction(chunk, .{ .op = .delete_var, .operand = inst.operand }, ip, env, this_val, current_fn, try_stack);
+            }
+            const key = Value{ .string = try self.heap.newString(chunk.consts[inst.operand].string) };
+            try self.push(.{ .bool_val = try self.deleteProperty(object, key) });
         },
         .make_array => {
             const arr = try self.heap.newArray();
@@ -536,7 +609,7 @@ pub fn execInstruction(
             return self.throwJsError("SyntaxError", "yield is only valid in generator functions");
         },
         .get_arg => {
-            const args = env.*.findOwn(bytecode.args_name).?.val.array.items.items;
+            const args = env.*.find(bytecode.args_name).?.val.array.items.items;
             try self.push(if (inst.operand < args.len) args[inst.operand] else .undefined);
         },
         .call, .call_new => {
@@ -551,6 +624,24 @@ pub fn execInstruction(
                 try self.constructValue(callee, args)
             else
                 try self.callValue(callee, .undefined, args);
+            try self.push(res);
+        },
+        .call_eval => {
+            const site: bytecode.EvalSite = @bitCast(inst.operand);
+            const argc: usize = if (site.has_spread) 1 else site.arg_count;
+            if (self.stack.items.len < argc + 1 + @intFromBool(site.in_with)) return error.StackUnderflow;
+            const args_start = self.stack.items.len - argc;
+            const slice = if (site.has_spread) self.stack.items[args_start].array.items.items else self.stack.items[args_start..];
+            try self.chargeBytes(slice.len * @sizeOf(Value));
+            const args = try self.backing.dupe(Value, slice);
+            defer self.backing.free(args);
+            self.stack.items.len = args_start;
+            const callee = try self.pop();
+            const receiver: Value = if (site.in_with) try self.pop() else .undefined;
+            const res = if (eval.isEval(self, callee))
+                try eval.direct(self, if (args.len > 0) args[0] else .undefined, site, env.*, this_val, current_fn)
+            else
+                try self.callValue(callee, receiver, args);
             try self.push(res);
         },
         .call_method => {
@@ -733,6 +824,9 @@ pub fn execInstruction(
             const v = try self.pop();
             try self.push(.{ .string = try self.valueToString(v) });
         },
+        .set_completion => self.completion = try self.pop(),
+        .clear_completion => self.completion = .undefined,
+        .get_completion => try self.push(self.completion),
         .jump => {
             ip.* = inst.operand;
         },
@@ -758,10 +852,10 @@ pub fn execInstruction(
         },
         .iter_open => try self.openIterator(),
         .iter_step => {
-            try self.push(try self.stepIterator(self.stack.items.len - 1) orelse .undefined);
+            try self.push(try self.stepIterator(self.stack.items.len - 1 - inst.operand) orelse .undefined);
         },
         .iter_rest => {
-            const slot = self.stack.items.len - 1;
+            const slot = self.stack.items.len - 1 - inst.operand;
             const out = try self.heap.newArray();
             while (try self.stepIterator(slot)) |val| {
                 if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;

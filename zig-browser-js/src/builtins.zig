@@ -3,6 +3,7 @@
 const array_buffers = @import("builtins/array_buffers.zig");
 const arrays = @import("builtins/arrays.zig");
 const bigint_builtins = @import("builtins/bigint.zig");
+const code_from_strings = @import("builtins/code_from_strings.zig");
 const collections = @import("builtins/collections.zig");
 const console = @import("builtins/console.zig");
 const date = @import("builtins/date.zig");
@@ -23,6 +24,7 @@ const symbol = @import("builtins/symbol.zig");
 const temporal = @import("builtins/temporal.zig");
 const text_coding = @import("builtins/text_coding.zig");
 const typed_arrays = @import("builtins/typed_arrays.zig");
+const unscopables = @import("builtins/unscopables.zig");
 const url_builtins = @import("builtins/url.zig");
 const vm_mod = @import("vm.zig");
 const weak_collections = @import("builtins/weak_collections.zig");
@@ -31,6 +33,7 @@ const Vm = vm_mod.Vm;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     try globals.install(vm);
+    try code_from_strings.install(vm);
     try function.install(vm);
     try object.install(vm);
     try arrays.install(vm);
@@ -45,6 +48,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try errors.install(vm);
     try console.install(vm);
     try symbol.install(vm);
+    try unscopables.install(vm);
     try iterators.install(vm);
     try text_coding.install(vm);
     try array_buffers.install(vm);

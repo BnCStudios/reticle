@@ -59,6 +59,8 @@
 //!   vm/copy_props.zig             spread, rest, defining data properties
 //!   vm/proxy.zig                  proxy traps
 //!   vm/iteration.zig              the iterator protocol
+//!   vm/eval.zig                   `eval`, functions from text, loading compiled code
+//!   vm/with_scope.zig             variables that are properties in a `with` statement
 //!   vm/convert.zig                conversions between types
 //!   vm/operators.zig              arithmetic, comparison, `instanceof`
 //!   vm/text.zig                   charged work on strings
@@ -76,11 +78,12 @@
 //!   builtins/array_changes.zig    Array methods that change an array or return a changed copy
 //!   builtins/arrays.zig           Array and its other methods
 //!   builtins/bigint.zig           BigInt
+//!   builtins/code_from_strings.zig `eval`, constructors of functions
 //!   builtins/collections.zig      Map, Set
 //!   builtins/console.zig          console
 //!   builtins/date.zig             Date
 //!   builtins/errors.zig           Error and its subclasses
-//!   builtins/function.zig         Function
+//!   builtins/function.zig         Function.prototype
 //!   builtins/generators.zig       generator and async generator methods
 //!   builtins/globals.zig          global constants, parseInt, parseFloat, isNaN, isFinite
 //!   builtins/iterators.zig        `Symbol.iterator` methods, array iterators
@@ -103,6 +106,7 @@
 //!   builtins/temporal/options.zig options objects of Temporal
 //!   builtins/text_coding.zig      TextEncoder, TextDecoder
 //!   builtins/typed_arrays.zig     typed arrays
+//!   builtins/unscopables.zig      what `with` does not take from an Array
 //!   builtins/url.zig              URL, URLSearchParams
 //!   builtins/weak_collections.zig WeakMap, WeakSet
 //!
@@ -133,6 +137,7 @@ pub const Limits = vm.Limits;
 pub const Zone = @import("dates/time_value.zig").Zone;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;
+pub const CodePolicy = vm.CodePolicy;
 
 pub const Engine = struct {
     inner: vm.Vm,
@@ -148,6 +153,11 @@ pub const Engine = struct {
 
     pub fn eval(self: *Engine, source: []const u8) Error!Value {
         return try self.inner.eval(source);
+    }
+
+    /// Decide whether `eval` and `Function` may turn text into code. They throw until this is called.
+    pub fn setCodePolicy(self: *Engine, policy: ?CodePolicy) void {
+        self.inner.code_policy = policy;
     }
 
     pub fn drainMicrotasks(self: *Engine) Error!void {

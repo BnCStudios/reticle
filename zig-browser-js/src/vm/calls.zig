@@ -72,6 +72,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
     const call_env = call.env;
     const args_arr = call.args;
     call_env.parent = f.env;
+    call_env.is_var_scope = true;
     try self.chargeBytes(args.len * @sizeOf(Value));
     try args_arr.items.appendSlice(self.heap.alloc(), args);
     try call_env.defineKept(self.heap.alloc(), bytecode.args_name, .{ .array = args_arr }, true);
@@ -81,9 +82,11 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
     if (f.uses_new_target or f.is_derived) try call_env.defineKept(self.heap.alloc(), bytecode.new_target_name, new_target, true);
     if (f.uses_arguments) try call_env.defineKept(self.heap.alloc(), "arguments", try makeArguments(self, f, args), false);
     const body_ip = self.chunks.items[f.chunk_index].body_ip;
+    // Where the body of a generator starts, which can be inside the variables of the call.
+    var body_env = call_env;
     if (f.is_generator) {
         // The parameters are bound at once; the body waits for `next`.
-        _ = try self.runCode(f.chunk_index, body_ip, call_env, bound_this, f);
+        _ = try self.runCode(f.chunk_index, body_ip, &body_env, bound_this, f);
     }
     const own_proto = if (f.is_generator) try instances.ownProto(self, .{ .function = f }) else null;
     const gen_proto = own_proto orelse if (f.is_async) self.async_generator_proto else self.generator_proto;
@@ -93,7 +96,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
             .proto = gen_proto,
             .chunk_index = f.chunk_index,
             .ip = body_ip,
-            .env = call_env,
+            .env = body_env,
             .this_val = bound_this,
             .current_fn = f,
         });
@@ -105,7 +108,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
             .proto = gen_proto,
             .chunk_index = f.chunk_index,
             .ip = body_ip,
-            .env = call_env,
+            .env = body_env,
             .this_val = bound_this,
             .current_fn = f,
         });

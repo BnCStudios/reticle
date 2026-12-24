@@ -4,6 +4,8 @@ pub const VarKind = enum {
     let_kind,
     const_kind,
     var_kind,
+    /// A parameter of a function, or one of `catch` that is a plain name: `var` can repeat it.
+    param_kind,
 };
 
 pub const Pattern = union(enum) {
@@ -68,6 +70,11 @@ pub const Func = struct {
     uses_new_target: bool = false,
     /// It mentions `this` or `super` itself.
     uses_this: bool = false,
+    /// Its parameters contain functions or `eval`, which must not see the variables of the body.
+    params_have_closures: bool = false,
+    params_have_eval: bool = false,
+    /// It calls `eval` itself, which can declare variables in it.
+    has_eval: bool = false,
     /// Names declared with `var` anywhere inside.
     var_names: []const []const u8 = &.{},
     /// Where it is in the source.
@@ -152,6 +159,10 @@ pub const Stmt = union(enum) {
     },
     return_stmt: ?*Expr,
     throw_stmt: *Expr,
+    with_stmt: struct {
+        object: *Expr,
+        body: *Stmt,
+    },
     try_stmt: struct {
         block: []*Stmt,
         catch_param: ?*Pattern,
@@ -245,6 +256,22 @@ pub const ObjectProp = union(enum) {
     spread: *Expr,
 };
 
+/// What the code around a direct `eval` lets the evaluated code use, and how it is called.
+pub const EvalSite = packed struct(u32) {
+    arg_count: u24 = 0,
+    /// The arguments are in one array.
+    has_spread: bool = false,
+    is_strict: bool = false,
+    new_target: bool = false,
+    super_property: bool = false,
+    super_call: bool = false,
+    no_arguments: bool = false,
+    /// `this` is not known before `super()` returns.
+    is_derived: bool = false,
+    /// Names can stand for properties of the object of a `with` statement.
+    in_with: bool = false,
+};
+
 pub const Expr = union(enum) {
     number: f64,
     bigint: []const u8,
@@ -301,6 +328,8 @@ pub const Expr = union(enum) {
         args: []ArrayElem,
         optional: bool,
         is_new: bool,
+        /// Set for `eval(...)`.
+        eval_site: ?EvalSite = null,
     },
     func_expr: *Func,
     /// `#name`, as the key of a member or on the left of `in`.
@@ -327,6 +356,8 @@ pub const Program = struct {
     stmts: []*Stmt,
     is_strict: bool = false,
     var_names: []const []const u8 = &.{},
+    /// Private names that the code around an `eval` has to declare.
+    private_uses: []const []const u8 = &.{},
     /// Belongs to the caller of `parse`.
     source: []const u8,
 

@@ -18,3 +18,28 @@ pub fn evalStr(alloc: std.mem.Allocator, src: []const u8, expected: []const u8) 
     try testing.expect(res == .string);
     try testing.expectEqualStrings(expected, res.string.bytes);
 }
+
+/// What `source` evaluates to as text, or what it throws.
+pub fn scriptText(vm: *js.vm.Vm, source: []const u8) ![]const u8 {
+    const result = vm.eval(source) catch |err| {
+        const thrown = vm.thrown orelse return @errorName(err);
+        return (try vm.valueToString(thrown)).bytes;
+    };
+    return (try vm.valueToString(result)).bytes;
+}
+
+/// Evaluate each source by itself, with code from strings allowed, and compare the result as text.
+pub fn expectScripts(cases: []const struct { []const u8, []const u8 }) !void {
+    var failed = false;
+    for (cases) |case| {
+        const source, const expected = case;
+        var vm = try js.vm.Vm.init(testing.allocator, .{});
+        defer vm.deinit();
+        vm.code_policy = .always;
+        const actual = try scriptText(&vm, source);
+        if (std.mem.eql(u8, expected, actual)) continue;
+        std.debug.print("{s}\n  expected {s}\n  got      {s}\n", .{ source, expected, actual });
+        failed = true;
+    }
+    try testing.expect(!failed);
+}

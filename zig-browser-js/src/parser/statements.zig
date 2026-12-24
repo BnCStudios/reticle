@@ -144,7 +144,7 @@ fn parseStmt(self: *Parser) Error!*Stmt {
         .kw_try => try parseTryStmt(self),
         .kw_function => try self.parseFuncDecl(false),
         .kw_class => try self.parseClassDecl(),
-        else => if (self.atWord("debugger")) blk: {
+        else => if (self.atWord("with")) try parseWithStmt(self) else if (self.atWord("debugger")) blk: {
             _ = self.advance();
             try self.consumeSemicolon();
             break :blk try self.newStmt(.empty);
@@ -254,6 +254,16 @@ fn parseWhileStmt(self: *Parser) Error!*Stmt {
     return try self.newStmt(.{ .while_stmt = .{ .cond = cond, .body = body } });
 }
 
+fn parseWithStmt(self: *Parser) Error!*Stmt {
+    if (self.strict) return error.InvalidSyntax;
+    _ = self.advance(); // with
+    _ = try self.expect(.l_paren);
+    const object = try self.parseExpr();
+    _ = try self.expect(.r_paren);
+    const body = try parseBody(self, false);
+    return try self.newStmt(.{ .with_stmt = .{ .object = object, .body = body } });
+}
+
 fn parseDoWhileStmt(self: *Parser) Error!*Stmt {
     _ = self.advance(); // do
     const body = try parseBody(self, false);
@@ -278,7 +288,7 @@ fn parseForStmt(self: *Parser) Error!*Stmt {
     var scope = Scope{ .parent = self.scope };
     self.scope = &scope;
     defer self.scope = scope.parent.?;
-    const funcs_before = self.func_count;
+    const closures_before = self.closure_count;
 
     const decl_kind: ?VarKind = switch (self.peek().kind) {
         .kw_let => if (startsLetDecl(self) and !(self.peekAt(1).kind == .kw_of and self.peekAt(2).kind != .kw_of and self.peekAt(2).kind != .eq and self.peekAt(2).kind != .semicolon and self.peekAt(2).kind != .kw_in)) .let_kind else null,
@@ -329,7 +339,7 @@ fn parseForStmt(self: *Parser) Error!*Stmt {
     _ = try self.expect(.r_paren);
     const body = try parseBody(self, false);
     return try self.newStmt(.{
-        .for_stmt = .{ .init = init_stmt, .cond = cond, .update = update, .body = body, .has_closures = self.func_count != funcs_before },
+        .for_stmt = .{ .init = init_stmt, .cond = cond, .update = update, .body = body, .has_closures = self.closure_count != closures_before },
     });
 }
 

@@ -13,11 +13,19 @@ pub const Binding = struct {
     is_deletable: bool = false,
     /// Declared by `let`, `const` or `class`, but not defined yet.
     is_uninit: bool = false,
+    /// Declared by `let`, `const`, `class` or a function in a block. `var` cannot repeat it.
+    is_lexical: bool = false,
 };
 
 pub const Env = struct {
     parent: ?*Env = null,
     bindings: std.ArrayListUnmanaged(Binding) = .empty,
+    /// Whether `var` in evaluated code declares its names here, as in a function.
+    is_var_scope: bool = false,
+    /// Holds the parameters of a function apart from what `eval` in them declares.
+    is_params: bool = false,
+    /// The object of a `with` statement, whose properties are variables here.
+    with_object: ?Value = null,
 
     pub fn define(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value, is_const: bool) !void {
         const owned = if (self.findOwn(name)) |b| b.name else try alloc.dupe(u8, name);
@@ -26,16 +34,21 @@ pub const Env = struct {
 
     /// `define` for a name that lives as long as this, as those in compiled code do.
     pub fn defineKept(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value, is_const: bool) !void {
-        for (self.bindings.items) |*b| {
-            if (std.mem.eql(u8, b.name, name)) {
-                b.val = val;
-                b.is_const = is_const;
-                b.is_deletable = false;
-                b.is_uninit = false;
-                return;
-            }
+        if (self.findOwn(name)) |b| {
+            b.* = .{ .name = b.name, .val = val, .is_const = is_const };
+        } else {
+            try self.bindings.append(alloc, .{ .name = name, .val = val, .is_const = is_const });
         }
-        try self.bindings.append(alloc, .{ .name = name, .val = val, .is_const = is_const });
+    }
+
+    /// `defineKept` for `let`, `const` and what else `var` cannot repeat.
+    pub fn defineLexical(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value, is_const: bool) !void {
+        const new = Binding{ .name = name, .val = val, .is_const = is_const, .is_lexical = true };
+        if (self.findOwn(name)) |b| {
+            b.* = new;
+        } else {
+            try self.bindings.append(alloc, new);
+        }
     }
 
     /// Define what script sees as a property of the global object.
@@ -47,9 +60,9 @@ pub const Env = struct {
     /// Declare a variable that cannot be used until it is defined.
     pub fn declareUninit(self: *Env, alloc: std.mem.Allocator, name: []const u8) !void {
         if (self.findOwn(name)) |b| {
-            b.* = .{ .name = b.name, .val = .undefined, .is_uninit = true };
+            b.* = .{ .name = b.name, .val = .undefined, .is_uninit = true, .is_lexical = true };
         } else {
-            try self.bindings.append(alloc, .{ .name = name, .val = .undefined, .is_uninit = true });
+            try self.bindings.append(alloc, .{ .name = name, .val = .undefined, .is_uninit = true, .is_lexical = true });
         }
     }
 
@@ -78,6 +91,13 @@ pub const Env = struct {
             if (e.findOwn(name)) |b| return b;
         }
         return null;
+    }
+
+    /// Where `var` in code evaluated in this scope declares its names.
+    pub fn varScope(self: *Env) *Env {
+        var cur = self;
+        while (!cur.is_var_scope) cur = cur.parent orelse break;
+        return cur;
     }
 
     /// How many names `find` looks at.

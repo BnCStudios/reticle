@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
+const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
 
 const Compiler = compiler.Compiler;
@@ -10,6 +11,13 @@ pub const rest_keys_name = "%rest_keys";
 
 pub fn declareVars(self: *Compiler, cidx: u32, names: []const []const u8) Error!void {
     for (names) |name| try self.emit(cidx, .declare_var, try self.addStringConst(cidx, name));
+}
+
+/// Create the variables of a function body apart from its parameters.
+pub fn pushVars(self: *Compiler, cidx: u32, names: []const []const u8) Error!void {
+    const owned = try self.alloc.alloc([]const u8, names.len);
+    for (owned, names) |*to, name| to.* = try self.alloc.dupe(u8, name);
+    try self.emit(cidx, .push_vars_env, try self.addConst(cidx, .{ .names = owned }));
 }
 
 pub const Names = std.ArrayListUnmanaged([]const u8);
@@ -46,6 +54,70 @@ pub fn addLexicalNames(self: *Compiler, names: *Names, st: *const ast.Stmt) Erro
         .class_decl => |class| try names.append(self.alloc, class.name.?),
         else => {},
     }
+}
+
+// Inside `with`, a name is looked up in two steps: which object has it, if any,
+// and then the access. The first result stays on the stack in between, as
+// evaluating the right side of an assignment can change what the object has.
+
+fn withGetOp(self: *const Compiler, cidx: u32) bytecode.OpCode {
+    return if (self.chunks.items[cidx].is_strict) .with_get_strict else .with_get;
+}
+
+/// Push the value of the variable `name`. No object has the internal ones.
+pub fn loadName(self: *Compiler, cidx: u32, name: []const u8) Error!void {
+    const ni = try self.addStringConst(cidx, name);
+    if (self.chunks.items[cidx].in_with and name[0] != '%') {
+        try self.emit(cidx, .with_find, ni);
+        try self.emit(cidx, withGetOp(self, cidx), ni);
+    } else {
+        try self.emit(cidx, .get_var, ni);
+    }
+}
+
+/// Push the `this` that a call of `name` passes, and its value.
+pub fn loadReceiver(self: *Compiler, cidx: u32, name: []const u8) Error!void {
+    const ni = try self.addStringConst(cidx, name);
+    try self.emit(cidx, .with_find, ni);
+    try self.emit(cidx, .dup, 0);
+    try self.emit(cidx, withGetOp(self, cidx), ni);
+}
+
+/// Find the variable that `endStore` will change. With `reads`, also push its value.
+pub fn beginStore(self: *Compiler, cidx: u32, name: []const u8, reads: bool) Error!u32 {
+    const ni = try self.addStringConst(cidx, name);
+    if (self.chunks.items[cidx].in_with) {
+        try self.emit(cidx, .with_find, ni);
+        if (reads) {
+            try self.emit(cidx, .dup, 0);
+            try self.emit(cidx, withGetOp(self, cidx), ni);
+        }
+    } else if (reads) {
+        try self.emit(cidx, .get_var, ni);
+    }
+    return ni;
+}
+
+/// Store the value on top of the stack, and leave it there.
+pub fn endStore(self: *Compiler, cidx: u32, ni: u32) Error!void {
+    const cb = &self.chunks.items[cidx];
+    const op: bytecode.OpCode = if (cb.in_with)
+        (if (cb.is_strict) .with_set_strict else .with_set)
+    else if (cb.is_strict) .set_var_strict else .set_var;
+    try self.emit(cidx, op, ni);
+}
+
+/// Pop a value into the variable `name`.
+pub fn storeTop(self: *Compiler, cidx: u32, name: []const u8) Error!void {
+    const ni = try self.beginStore(cidx, name, false);
+    if (self.chunks.items[cidx].in_with) try self.emit(cidx, .swap, 0);
+    try storeFound(self, cidx, ni);
+}
+
+/// Pop a value into the variable that `beginStore` found.
+pub fn storeFound(self: *Compiler, cidx: u32, ni: u32) Error!void {
+    try self.endStore(cidx, ni);
+    try self.emit(cidx, .pop, 0);
 }
 
 /// An internal variable that no other code uses.

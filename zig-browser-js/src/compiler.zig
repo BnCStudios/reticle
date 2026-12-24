@@ -38,11 +38,29 @@ const ChunkBuilder = struct {
     /// `this` is not known before `super()` returns.
     is_derived: bool = false,
     is_derived_ctor: bool = false,
+    /// Inside a `with` statement, also one around the function.
+    in_with: bool = false,
+    /// A script, or evaluated code, whose value is wanted.
+    keeps_value: bool = false,
+    /// Evaluated code whose `var` and functions belong to the code around it.
+    declares_in_caller: bool = false,
     body_ip: usize = 0,
     source: []const u8 = "",
 };
 
+pub const Kind = union(enum) {
+    script,
+    /// Code for `eval`, which the VM declares the variables of unless it is strict.
+    eval: struct { is_derived: bool = false, in_with: bool = false },
+    /// The result of `parseFunction`. Running it returns the function.
+    function: struct { name: []const u8 },
+};
+
 pub fn compile(allocator: std.mem.Allocator, prog: *const ast.Program) Error!CompiledUnit {
+    return try compileAs(allocator, prog, .script);
+}
+
+pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: Kind) Error!CompiledUnit {
     var arena = std.heap.ArenaAllocator.init(allocator);
     errdefer arena.deinit();
 
@@ -52,14 +70,24 @@ pub fn compile(allocator: std.mem.Allocator, prog: *const ast.Program) Error!Com
     };
     const root_idx = try comp.newChunk();
     comp.chunks.items[root_idx].is_strict = prog.is_strict;
-    try comp.declareVars(root_idx, prog.var_names);
-    try comp.compileStmts(root_idx, prog.stmts, true);
+    if (kind == .function) {
+        try comp.compileClosure(root_idx, prog.stmts[0].func_decl, kind.function.name);
+    } else {
+        const root = &comp.chunks.items[root_idx];
+        root.keeps_value = true;
+        root.declares_in_caller = kind == .eval and !prog.is_strict;
+        root.is_derived = kind == .eval and kind.eval.is_derived;
+        root.in_with = kind == .eval and kind.eval.in_with;
+        if (!root.declares_in_caller) try comp.declareVars(root_idx, prog.var_names);
+        try comp.compileStmts(root_idx, prog.stmts);
+        try comp.emit(root_idx, .get_completion, 0);
+    }
     try comp.emit(root_idx, .ret, 0);
 
     const out_chunks = try comp.alloc.alloc(Chunk, comp.chunks.items.len);
     for (comp.chunks.items, 0..) |*cb, i| {
         const is_leaf = for (cb.code.items) |inst| {
-            if (inst.op == .make_closure) break false;
+            if (inst.op == .make_closure or inst.op == .call_eval) break false;
         } else true;
         out_chunks[i] = .{
             .code = try cb.code.toOwnedSlice(comp.alloc),
@@ -93,6 +121,11 @@ pub const Compiler = struct {
     pub const addPatternNames = names_mod.addPatternNames;
     pub const addLexicalNames = names_mod.addLexicalNames;
     pub const tempName = names_mod.tempName;
+    pub const loadName = names_mod.loadName;
+    pub const loadReceiver = names_mod.loadReceiver;
+    pub const beginStore = names_mod.beginStore;
+    pub const endStore = names_mod.endStore;
+    pub const storeTop = names_mod.storeTop;
 
     pub const emitPushEnv = control.emitPushEnv;
     pub const emitPopEnv = control.emitPopEnv;
@@ -101,6 +134,7 @@ pub const Compiler = struct {
     pub const emitLoopJump = control.emitLoopJump;
     pub const emitFinallyBlocks = control.emitFinallyBlocks;
     pub const compileFinallyBlock = control.compileFinallyBlock;
+    pub const clearCompletion = control.clearCompletion;
     pub const pushLoop = control.pushLoop;
     pub const popLoop = control.popLoop;
     pub const takeLabels = control.takeLabels;
@@ -122,16 +156,11 @@ pub const Compiler = struct {
     pub const privateConst = classes.privateConst;
 
     pub const compileExpr = expressions.compileExpr;
-    pub const compileElementAssign = expressions.compileElementAssign;
 
     pub const compileOptionalChainRoot = optional_chain.compileOptionalChainRoot;
 
     pub fn strictFlag(self: *const Compiler, cidx: u32) u32 {
         return @intFromBool(self.chunks.items[cidx].is_strict);
-    }
-
-    pub fn setVarOp(self: *const Compiler, cidx: u32) OpCode {
-        return if (self.chunks.items[cidx].is_strict) .set_var_strict else .set_var;
     }
 
     pub fn newChunk(self: *Compiler) Error!u32 {

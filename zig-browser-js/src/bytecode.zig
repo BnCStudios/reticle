@@ -1,4 +1,7 @@
 const std = @import("std");
+const ast = @import("ast.zig");
+
+pub const EvalSite = ast.EvalSite;
 
 /// Internal variables. Their names start with a character that no identifier
 /// contains, so script can neither read nor replace them.
@@ -29,10 +32,24 @@ pub const OpCode = enum(u8) {
     define_let,
     define_const,
     define_var,
+    push_params_env, // parameters in which `eval` is called get an environment of their own
+    push_vars_env, // operand: names const; the variables of a body, which start as the parameters of that name
+    define_eval_func, // operand = const idx (name); a function that evaluated code declares where it is called
     declare_lets, // operand: names const; they cannot be used before they are defined
     get_var,
     set_var,
     set_var_strict, // does not create a global
+
+    // Variables inside a `with` statement. The operand is the const idx of the name.
+    push_with_env, // stack: [object] -> []
+    with_find, // stack: [] -> [the object that has the name, or undefined if it is a variable]
+    with_get, // stack: [object or undefined] -> [val]
+    with_get_strict, // likewise, in strict code
+    with_set, // stack: [object or undefined, val] -> [val]
+    with_set_strict, // likewise, in strict code
+    with_typeof, // stack: [object or undefined] -> [string]
+    with_typeof_strict, // likewise, in strict code
+    with_delete, // stack: [object or undefined] -> [bool]
 
     // Objects & arrays
     make_array,
@@ -81,6 +98,7 @@ pub const OpCode = enum(u8) {
     yield_op, // stack: [val] -> [sent_val] (suspends JsGenerator)
     yield_star_op, // stack: [iterable] -> [final_val] (delegates JsGenerator)
     call, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
+    call_eval, // operand = EvalSite; stack: [callee, arg0..argN-1] or [callee, args_array] -> [res], with [this_val] below if `in_with`
     call_method, // operand = arg count; stack: [this_val, callee, arg0..argN-1] -> [res]
     call_new, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
     call_spread, // stack: [this_val, callee, args_array] -> [res] (operand: 0=normal, 1=new)
@@ -124,6 +142,11 @@ pub const OpCode = enum(u8) {
     instanceof_op,
     to_string,
 
+    // The value of a script: that of the last statement that has one
+    set_completion, // stack: [val] -> []
+    clear_completion,
+    get_completion, // stack: [] -> [val]
+
     // Control flow
     jump,
     jump_if_false,
@@ -136,8 +159,8 @@ pub const OpCode = enum(u8) {
     // An iterator takes two slots: the array and the next index, or the iterator
     // object and its `next` function. The second is undefined once it is finished.
     iter_open, // stack: [iterable] -> [iter, next]
-    iter_step, // stack: [iter, next] -> [iter, next, val or undefined]
-    iter_rest, // stack: [iter, next] -> [iter, undefined, array_of_values]
+    iter_step, // operand = slots above; stack: [iter, next, ...] -> [iter, next, ..., val or undefined]
+    iter_rest, // operand = slots above; stack: [iter, next, ...] -> [iter, undefined, ..., array_of_values]
     iter_close, // stack: [iter, next] -> []
     iter_close_at, // operand = slots above; closes and marks it finished in place
     iter_abort, // stack: [iter, next, exception] -> [exception]

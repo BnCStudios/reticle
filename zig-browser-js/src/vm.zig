@@ -15,6 +15,7 @@ const calls = @import("vm/calls.zig");
 const compiler = @import("compiler.zig");
 const convert = @import("vm/convert.zig");
 const copy_props = @import("vm/copy_props.zig");
+const eval_mod = @import("vm/eval.zig");
 const errors_mod = @import("vm/errors.zig");
 const generators = @import("vm/generators.zig");
 const interpreter = @import("vm/interpreter.zig");
@@ -33,6 +34,7 @@ const ArrayStringFrame = convert.ArrayStringFrame;
 const CallFrame = calls.CallFrame;
 const Microtask = promises.Microtask;
 
+pub const CodePolicy = eval_mod.Policy;
 pub const Value = value.Value;
 
 pub const Limits = struct {
@@ -96,6 +98,12 @@ pub const Vm = struct {
     virtual_now_ms: i64 = 0,
     thrown: ?Value = null,
     in_construct_call: bool = false,
+    /// Whether script can turn text into code. Not unless the embedder says so.
+    code_policy: ?CodePolicy = null,
+    /// The value so far of the script that runs.
+    completion: Value = .undefined,
+    /// `%eval%`
+    eval_fn: ?*value.JsNativeFn = null,
     /// What `new` was used on while a native constructor starts; `instances.zig`.
     new_target: Value = .undefined,
     /// `thrown` holds this while a generator leaves because of `return()`: its
@@ -123,6 +131,9 @@ pub const Vm = struct {
     url_search_params_proto: *value.JsObject,
     object_proto: *value.JsObject,
     function_proto: *value.JsObject,
+    async_function_proto: *value.JsObject,
+    generator_function_proto: *value.JsObject,
+    async_generator_function_proto: *value.JsObject,
     symbol_proto: *value.JsObject,
     boolean_proto: *value.JsObject,
     number_proto: *value.JsObject,
@@ -296,6 +307,9 @@ pub const Vm = struct {
         const global_env = try heap.newEnv(null);
         const object_proto = try heap.newObject(null);
         const function_proto = try heap.newObject(object_proto);
+        const async_function_proto = try heap.newObject(function_proto);
+        const generator_function_proto = try heap.newObject(function_proto);
+        const async_generator_function_proto = try heap.newObject(function_proto);
         const array_proto = try heap.newObject(object_proto);
         const string_proto = try heap.newObject(object_proto);
         const map_proto = try heap.newObject(object_proto);
@@ -368,6 +382,9 @@ pub const Vm = struct {
             .url_search_params_proto = url_search_params_proto,
             .object_proto = object_proto,
             .function_proto = function_proto,
+            .async_function_proto = async_function_proto,
+            .generator_function_proto = generator_function_proto,
+            .async_generator_function_proto = async_generator_function_proto,
             .symbol_proto = symbol_proto,
             .boolean_proto = boolean_proto,
             .number_proto = number_proto,
@@ -487,20 +504,14 @@ pub const Vm = struct {
         var unit_owned = false;
         errdefer if (!unit_owned) unit.deinit();
 
-        const base_chunk: u32 = @intCast(self.chunks.items.len);
-        // Relocate chunk indices inside FuncProto constants.
-        for (unit.chunks) |*ch| {
-            for (ch.consts) |*c| {
-                if (c.* == .func_proto) {
-                    c.func_proto.chunk_index += base_chunk;
-                }
-            }
-            try self.chunks.append(self.backing, ch.*);
-        }
-        try self.units.append(self.backing, unit);
+        const base_chunk = try eval_mod.load(self, &unit);
         unit_owned = true;
 
         self.thrown = null;
+        // A host function can run a script while another one waits.
+        const outer_completion = self.completion;
+        self.completion = .undefined;
+        defer self.completion = outer_completion;
         return try self.runChunk(base_chunk, self.global_env, .undefined, null);
     }
 };

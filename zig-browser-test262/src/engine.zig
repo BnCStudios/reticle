@@ -105,6 +105,7 @@ fn checkSyntax(arena: std.mem.Allocator, text: []const u8) !void {
 pub fn run(arena: std.mem.Allocator, request: wire.Request) !wire.Response {
     const host = try arena.create(Host);
     host.* = .{ .arena = arena, .engine = try .init(arena, limits) };
+    host.engine.setCodePolicy(.always);
     try host.engine.defineHostFn("print", host, Host.print);
     const object = try host.engine.makeObject();
     const eval_script = try host.engine.inner.heap.newNativeFn("evalScript", Host.evalScript, host);

@@ -12,7 +12,9 @@ const args_name = bytecode.args_name;
 
 pub fn compileFuncDecl(self: *Compiler, cidx: u32, func: *const ast.Func) Error!void {
     try self.compileClosure(cidx, func, func.name);
-    try self.emit(cidx, .define_var, try self.addStringConst(cidx, func.name));
+    const cb = &self.chunks.items[cidx];
+    const op: bytecode.OpCode = if (cb.depths.env > 0) .define_let else if (cb.declares_in_caller) .define_eval_func else .define_var;
+    try self.emit(cidx, op, try self.addStringConst(cidx, func.name));
 }
 
 /// Push a new function object.
@@ -29,6 +31,7 @@ fn compileFunctionBody(self: *Compiler, outer: u32, func: *const ast.Func, name:
     {
         const cb = &self.chunks.items[fn_chunk];
         cb.is_strict = func.is_strict;
+        cb.in_with = self.chunks.items[outer].in_with;
         cb.source = self.source[func.source_start..func.source_end];
         cb.is_derived_ctor = func.is_derived;
         cb.is_derived = func.is_derived or (func.is_arrow and self.chunks.items[outer].is_derived);
@@ -42,6 +45,7 @@ fn compileFunctionBody(self: *Compiler, outer: u32, func: *const ast.Func, name:
     const simple = for (func.params) |param| {
         if (param.is_rest or param.default_val != null or param.pattern.* != .ident) break false;
     } else true;
+    if (func.params_have_eval and !func.is_strict) try self.emit(fn_chunk, .push_params_env, 0);
     if (!simple) {
         var names: Names = .empty;
         for (func.params) |param| try self.addPatternNames(&names, param.pattern);
@@ -51,19 +55,26 @@ fn compileFunctionBody(self: *Compiler, outer: u32, func: *const ast.Func, name:
         if (param.is_rest) {
             try self.emit(fn_chunk, .get_var, args_sym);
             try self.emit(fn_chunk, .array_slice_from, @intCast(idx));
-            try self.compilePatternBind(fn_chunk, param.pattern, .let_kind);
+            try self.compilePatternBind(fn_chunk, param.pattern, .param_kind);
             break;
         }
         counting = counting and param.default_val == null;
         if (counting) length += 1;
         try self.emit(fn_chunk, .get_arg, @intCast(idx));
         try self.compileDefault(fn_chunk, param.default_val, patterns.patternName(param.pattern));
-        try self.compilePatternBind(fn_chunk, param.pattern, .let_kind);
+        try self.compilePatternBind(fn_chunk, param.pattern, .param_kind);
     }
 
-    try self.declareVars(fn_chunk, func.var_names);
+    // Parameters with expressions are in an environment around that of the body.
+    // Only a closure in them or `eval` in the body can tell.
+    const has_body_env = func.params_have_closures or
+        (func.has_eval and !func.is_strict and for (func.params) |param| {
+            if (param.default_val != null or patterns.hasExpression(param.pattern)) break true;
+        } else false);
+    if (!has_body_env) try self.declareVars(fn_chunk, func.var_names);
     self.chunks.items[fn_chunk].body_ip = self.currentIp(fn_chunk);
-    try self.compileStmts(fn_chunk, func.body, false);
+    if (has_body_env) try names_mod.pushVars(self, fn_chunk, func.var_names);
+    try self.compileStmts(fn_chunk, func.body);
     try self.emit(fn_chunk, .push_undef, 0);
     try self.emit(fn_chunk, if (func.is_derived) .ret_derived else .ret, 0);
 

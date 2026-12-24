@@ -58,8 +58,11 @@ fn compileOptionalChainStep(
             const has_spread = for (c.args) |arg| {
                 if (arg.is_spread) break true;
             } else false;
-            const has_receiver = c.callee.* == .member;
-            if (has_receiver) {
+            const in_with = c.callee.* == .ident and self.chunks.items[cidx].in_with;
+            const has_receiver = c.callee.* == .member or in_with;
+            if (in_with) {
+                try self.loadReceiver(cidx, c.callee.ident);
+            } else if (has_receiver) {
                 const m = c.callee.member;
                 try compileOptionalChainStep(self, cidx, m.object, exits, below);
                 if (m.optional) try emitChainExit(self, cidx, exits, below + 1);

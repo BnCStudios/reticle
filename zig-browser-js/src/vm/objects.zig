@@ -29,7 +29,8 @@ fn intrinsicProto(vm: *const Vm, val: Value) ?*JsObject {
         .symbol => vm.symbol_proto,
         .object => |o| o.proto,
         .array => vm.array_proto,
-        .function, .native_fn => vm.function_proto,
+        .function => |f| functionProto(vm, f),
+        .native_fn => vm.function_proto,
         .map => vm.map_proto,
         .set => vm.set_proto,
         .promise => vm.promise_proto,
@@ -46,6 +47,11 @@ fn intrinsicProto(vm: *const Vm, val: Value) ?*JsObject {
         inline .generator, .async_generator => |g| g.proto,
         .err => |e| vm.errorProtoForName(e.name),
     };
+}
+
+fn functionProto(vm: *const Vm, f: *const value.JsFunction) *JsObject {
+    if (f.is_generator) return if (f.is_async) vm.async_generator_function_proto else vm.generator_function_proto;
+    return if (f.is_async) vm.async_function_proto else vm.function_proto;
 }
 
 /// The object holding the ordinary own properties of `val`, if there is one yet.
@@ -132,8 +138,8 @@ pub fn functionProps(vm: *Vm, val: Value) Error!*JsObject {
         .native_fn => |nf| &nf.props,
         else => unreachable,
     };
-    if (slot.* == null) slot.* = try vm.heap.newObject(vm.function_proto);
-    if (slot.*.?.proto == vm.object_proto and !isOwned(slot.*.?)) slot.*.?.proto = vm.function_proto;
+    if (slot.* == null) slot.* = try vm.heap.newObject(intrinsicProto(vm, val));
+    if (slot.*.?.proto == vm.object_proto and !isOwned(slot.*.?)) slot.*.?.proto = intrinsicProto(vm, val);
     (try slot.*.?.ensureRare(vm.heap.alloc())).owner = val;
     return slot.*.?;
 }

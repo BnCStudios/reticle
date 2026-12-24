@@ -39,10 +39,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
         .new_target => try self.emit(cidx, .get_var, try self.addStringConst(cidx, new_target_name)),
         .tagged => |t| try compileTagged(self, cidx, t.tag, t.cooked, t.raw, t.exprs),
         .super_expr => try self.emit(cidx, thisOp(self, cidx), 0),
-        .ident => |name| {
-            const ni = try self.addStringConst(cidx, name);
-            try self.emit(cidx, .get_var, ni);
-        },
+        .ident => |name| try self.loadName(cidx, name),
         .template => |tpl| {
             const c0 = try self.addStringConst(cidx, tpl.quasis[0]);
             try self.emit(cidx, .push_const, c0);
@@ -113,11 +110,18 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             if (u.op == .typeof_op and u.operand.* == .ident) {
                 // `typeof undeclaredVar` returns "undefined" without throwing.
                 const ni = try self.addStringConst(cidx, u.operand.ident);
-                try self.emit(cidx, .typeof_op, ni + 1); // operand > 0 signals safe ident typeof
+                if (self.chunks.items[cidx].in_with) {
+                    try self.emit(cidx, .with_find, ni);
+                    try self.emit(cidx, if (self.chunks.items[cidx].is_strict) .with_typeof_strict else .with_typeof, ni);
+                } else {
+                    try self.emit(cidx, .typeof_op, ni + 1); // operand > 0 signals safe ident typeof
+                }
                 return;
             }
             if (u.op == .delete_op and u.operand.* == .ident) {
-                try self.emit(cidx, .delete_var, try self.addStringConst(cidx, u.operand.ident));
+                const ni = try self.addStringConst(cidx, u.operand.ident);
+                if (self.chunks.items[cidx].in_with) try self.emit(cidx, .with_find, ni);
+                try self.emit(cidx, if (self.chunks.items[cidx].in_with) .with_delete else .delete_var, ni);
                 return;
             }
             try self.compileExpr(cidx, u.operand);
@@ -142,15 +146,21 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             const op: OpCode = if (upd.is_inc) .inc else .dec;
             switch (upd.target.*) {
                 .ident => |name| {
-                    const ni = try self.addStringConst(cidx, name);
-                    try self.emit(cidx, .get_var, ni);
+                    const ni = try self.beginStore(cidx, name, true);
                     if (!upd.is_prefix) {
                         // The expression yields the old value after conversion.
                         try self.emit(cidx, .to_numeric, 0);
-                        try self.emit(cidx, .dup, 0);
+                        if (self.chunks.items[cidx].in_with) {
+                            // stack: [object, val] -> [val, object, val]
+                            try self.emit(cidx, .swap, 0);
+                            try self.emit(cidx, .dup2, 0);
+                            try self.emit(cidx, .pop, 0);
+                        } else {
+                            try self.emit(cidx, .dup, 0);
+                        }
                     }
                     try self.emit(cidx, op, 0);
-                    try self.emit(cidx, self.setVarOp(cidx), ni);
+                    try self.endStore(cidx, ni);
                     if (!upd.is_prefix) try self.emit(cidx, .pop, 0);
                 },
                 .member => |m| {
@@ -302,6 +312,23 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                 return;
             }
 
+            if (c.eval_site) |allowed| {
+                if (self.chunks.items[cidx].in_with) try self.loadReceiver(cidx, c.callee.ident) else try self.compileExpr(cidx, c.callee);
+                if (has_spread) try self.emit(cidx, .make_array, 0);
+                for (c.args) |arg| {
+                    try self.compileExpr(cidx, arg.expr);
+                    if (has_spread) try self.emit(cidx, if (arg.is_spread) .array_spread else .array_push, 0);
+                }
+                var site = allowed;
+                site.arg_count = std.math.cast(u24, c.args.len) orelse return error.TooManyInstructions;
+                site.has_spread = has_spread;
+                site.is_strict = self.chunks.items[cidx].is_strict;
+                site.is_derived = self.chunks.items[cidx].is_derived;
+                site.in_with = self.chunks.items[cidx].in_with;
+                try self.emit(cidx, .call_eval, @bitCast(site));
+                return;
+            }
+
             if (has_spread) {
                 if (!c.is_new and c.callee.* == .member) {
                     const m = c.callee.member;
@@ -321,8 +348,12 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                         try self.emit(cidx, .get_prop, 0);
                     }
                 } else {
-                    try self.emit(cidx, .push_undef, 0);
-                    try self.compileExpr(cidx, c.callee);
+                    if (!c.is_new and c.callee.* == .ident and self.chunks.items[cidx].in_with) {
+                        try self.loadReceiver(cidx, c.callee.ident);
+                    } else {
+                        try self.emit(cidx, .push_undef, 0);
+                        try self.compileExpr(cidx, c.callee);
+                    }
                 }
                 try self.emit(cidx, .make_array, 0);
                 for (c.args) |arg| {
@@ -355,9 +386,10 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                 return;
             }
 
-            try self.compileExpr(cidx, c.callee);
+            const has_receiver = !c.is_new and c.callee.* == .ident and self.chunks.items[cidx].in_with;
+            if (has_receiver) try self.loadReceiver(cidx, c.callee.ident) else try self.compileExpr(cidx, c.callee);
             for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
-            try self.emit(cidx, if (c.is_new) .call_new else .call, @intCast(c.args.len));
+            try self.emit(cidx, if (c.is_new) .call_new else if (has_receiver) .call_method else .call, @intCast(c.args.len));
         },
         .func_expr => |func| {
             if (func.name.len == 0) return try self.compileClosure(cidx, func, "");
@@ -404,8 +436,11 @@ fn compileTagged(
     raw: []const []const u8,
     exprs: []const *ast.Expr,
 ) Error!void {
-    const has_receiver = tag.* == .member and tag.member.object.* != .super_expr;
-    if (has_receiver) {
+    const in_with = tag.* == .ident and self.chunks.items[cidx].in_with;
+    const has_receiver = in_with or (tag.* == .member and tag.member.object.* != .super_expr);
+    if (in_with) {
+        try self.loadReceiver(cidx, tag.ident);
+    } else if (has_receiver) {
         try self.compileExpr(cidx, tag.member.object);
         try self.emit(cidx, .dup, 0);
         try self.compileExpr(cidx, tag.member.property);
@@ -449,12 +484,11 @@ fn compileAssign(
 ) Error!void {
     switch (left.*) {
         .ident => |name| {
-            const ni = try self.addStringConst(cidx, name);
+            const ni = try self.beginStore(cidx, name, op != .assign);
             if (op == .assign) {
                 try self.compileNamed(cidx, right, name);
-                try self.emit(cidx, self.setVarOp(cidx), ni);
+                try self.endStore(cidx, ni);
             } else if (op == .nullish_assign or op == .and_assign or op == .or_assign) {
-                try self.emit(cidx, .get_var, ni);
                 try self.emit(cidx, .dup, 0);
                 const skip = try self.emitJump(cidx, switch (op) {
                     .nullish_assign => .jump_if_not_nullish,
@@ -464,13 +498,20 @@ fn compileAssign(
                 });
                 try self.emit(cidx, .pop, 0);
                 try self.compileNamed(cidx, right, name);
-                try self.emit(cidx, self.setVarOp(cidx), ni);
-                self.patchJump(cidx, skip);
+                try self.endStore(cidx, ni);
+                if (self.chunks.items[cidx].in_with) {
+                    const done = try self.emitJump(cidx, .jump);
+                    self.patchJump(cidx, skip);
+                    try self.emit(cidx, .swap, 0);
+                    try self.emit(cidx, .pop, 0);
+                    self.patchJump(cidx, done);
+                } else {
+                    self.patchJump(cidx, skip);
+                }
             } else if (compoundBinaryOp(op)) |bop| {
-                try self.emit(cidx, .get_var, ni);
-                try self.compileNamed(cidx, right, name);
+                try self.compileExpr(cidx, right);
                 try self.emit(cidx, bop, 0);
-                try self.emit(cidx, self.setVarOp(cidx), ni);
+                try self.endStore(cidx, ni);
             }
         },
         .member => |m| {
@@ -520,13 +561,4 @@ fn compileAssign(
         },
         else => return error.CompileError,
     }
-}
-
-/// Like `compileExprDestructureAssign`, for a target that can have a default value.
-pub fn compileElementAssign(self: *Compiler, cidx: u32, target: *const ast.Expr) Error!void {
-    if (target.* != .assign) return try self.compileExprDestructureAssign(cidx, target);
-    if (target.assign.op != .assign) return error.CompileError;
-    const left = target.assign.left;
-    try self.compileDefault(cidx, target.assign.right, if (left.* == .ident) left.ident else null);
-    try self.compileExprDestructureAssign(cidx, left);
 }

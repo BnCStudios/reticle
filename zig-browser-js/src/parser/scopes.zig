@@ -21,6 +21,7 @@ pub const FuncCtx = struct {
     uses_this: bool = false,
     uses_arguments: bool = false,
     uses_new_target: bool = false,
+    has_eval: bool = false,
 };
 
 /// The names declared in a block or function body.
@@ -96,6 +97,27 @@ pub fn noteReference(self: *Parser, name: []const u8) Error!void {
         if (!ctx.is_arrow) return;
         ctx = ctx.parent orelse return;
     }
+}
+
+/// Called at `eval(`. The evaluated code can use whatever this function can.
+pub fn noteDirectEval(self: *Parser) ast.EvalSite {
+    self.closure_count += 1;
+    self.eval_count += 1;
+    self.ctx.has_eval = true;
+    var ctx = self.ctx;
+    while (true) {
+        ctx.uses_this = true;
+        ctx.uses_arguments = true;
+        ctx.uses_new_target = true;
+        if (!ctx.is_arrow) break;
+        ctx = ctx.parent orelse break;
+    }
+    return .{
+        .new_target = ctx.new_target,
+        .super_property = self.ctx.super_property,
+        .super_call = self.ctx.super_call,
+        .no_arguments = ctx.no_arguments,
+    };
 }
 
 /// The function `this` belongs to: arrow functions share that of their parent.

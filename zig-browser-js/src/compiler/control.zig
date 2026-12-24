@@ -101,9 +101,25 @@ pub fn emitFinallyBlocks(self: *Compiler, cidx: u32, keep: usize) Error!void {
 }
 
 pub fn compileFinallyBlock(self: *Compiler, cidx: u32, stmts: []*ast.Stmt) Error!void {
+    const keeps_value = self.chunks.items[cidx].keeps_value;
+    if (keeps_value) {
+        // Its own value only counts when it jumps away.
+        try self.emit(cidx, .get_completion, 0);
+        self.chunks.items[cidx].depths.slots += 1;
+        try self.clearCompletion(cidx);
+    }
     try self.emitPushEnv(cidx);
-    try self.compileStmts(cidx, stmts, false);
+    try self.compileStmts(cidx, stmts);
     try self.emitPopEnv(cidx);
+    if (keeps_value) {
+        try self.emit(cidx, .set_completion, 0);
+        self.chunks.items[cidx].depths.slots -= 1;
+    }
+}
+
+/// Begin a statement whose value is undefined unless one in it has a value.
+pub fn clearCompletion(self: *Compiler, cidx: u32) Error!void {
+    if (self.chunks.items[cidx].keeps_value) try self.emit(cidx, .clear_completion, 0);
 }
 
 pub fn pushLoop(self: *Compiler, cidx: u32, kind: @FieldType(LoopCtx, "kind"), labels: []const []const u8) Error!void {

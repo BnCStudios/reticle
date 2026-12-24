@@ -191,7 +191,7 @@ fn parseClassElem(self: *Parser, class: *Class, privates: *PrivateScope) Error!C
 }
 
 fn parseStaticBlock(self: *Parser) Error!*Func {
-    self.func_count += 1;
+    self.closure_count += 1;
     var ctx = FuncCtx{ .parent = self.ctx, .is_function = true, .super_property = true, .new_target = true, .no_arguments = true };
     var scope = Scope{ .parent = self.scope, .is_function = true };
     const saved = .{ self.in_async, self.in_generator };
@@ -216,6 +216,7 @@ pub fn parseClass(self: *Parser, needs_name: bool) Error!*Class {
     const outer_strict = self.strict;
     self.strict = true;
     defer self.strict = outer_strict;
+    self.closure_count += 1;
     const class = try self.alloc.create(Class);
     class.* = .{ .name = null, .super_expr = null, .elems = &.{}, .source_start = self.startBefore(1) };
     if (needs_name or (self.peek().kind != .l_brace and self.peek().kind != .kw_extends)) {

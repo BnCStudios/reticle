@@ -9,8 +9,6 @@ const Vm = vm_mod.Vm;
 const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
-    // Function constructor and prototype
-    _ = try install_fn.constructor(vm, "Function", 1, functionCtor, vm.function_proto);
     try install_fn.method(vm, vm.function_proto, "bind", 1, functionBind);
     try install_fn.method(vm, vm.function_proto, "toString", 0, functionToString);
     _ = try vm.function_proto.defineProperty(vm.heap.alloc(), "name", .readOnly(.{ .string = try vm.heap.newString("") }));
@@ -35,12 +33,6 @@ pub fn listFromArrayLike(vm: *Vm, val: Value) vm_mod.Error!*value.JsArray {
         try out.items.append(vm.heap.alloc(), try vm.getProperty(val, .{ .number = @floatFromInt(i) }));
     }
     return out;
-}
-
-/// `Function("...")` compiles text into code. Pages have no other way to do that
-/// here: there is no `eval`, and no policy setting that could allow it.
-fn functionCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return vmFromOpaque(vm_ptr).throwJsError("EvalError", "Code generation from strings is not allowed");
 }
 
 fn functionToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

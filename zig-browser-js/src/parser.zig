@@ -30,25 +30,95 @@ pub const Error = lexer.Error || error{
     MaxDepthExceeded,
 };
 
+/// What a script can use because of where it is evaluated.
+pub const Context = struct {
+    is_strict: bool = false,
+    new_target: bool = false,
+    super_property: bool = false,
+    super_call: bool = false,
+    /// In the initializer of a field.
+    no_arguments: bool = false,
+    /// Undeclared private names are listed in the result, not rejected.
+    lists_private_names: bool = false,
+};
+
 pub fn parse(allocator: std.mem.Allocator, src: []const u8, limits: Limits) Error!Program {
+    return try parseIn(allocator, src, limits, .{});
+}
+
+/// Parse a script that is evaluated in the given context.
+pub fn parseIn(allocator: std.mem.Allocator, src: []const u8, limits: Limits, context: Context) Error!Program {
     var arena = std.heap.ArenaAllocator.init(allocator);
     errdefer arena.deinit();
     const a = arena.allocator();
 
-    var lex = try lexer.Lexer.init(a, src, limits.lexer);
-    const tokens = try lex.tokenizeAll();
-
-    var p = Parser{
-        .alloc = a,
-        .tokens = tokens,
-        .limits = limits,
+    var p = try startParser(a, src, limits);
+    p.strict = context.is_strict;
+    var ctx = FuncCtx{
+        .new_target = context.new_target,
+        .super_property = context.super_property,
+        .super_call = context.super_call,
+        .no_arguments = context.no_arguments,
     };
+    p.ctx = &ctx;
+    var privates = PrivateScope{ .parent = null };
+    if (context.lists_private_names) p.private_scope = &privates;
+    var scope = Scope{ .is_function = true };
+    p.scope = &scope;
+    const stmts = try p.parseProgram();
+    return .{
+        .arena = arena,
+        .stmts = stmts,
+        .is_strict = p.strict,
+        .var_names = scope.vars.keys(),
+        .private_uses = privates.uses.keys(),
+        .source = src,
+    };
+}
+
+fn startParser(a: std.mem.Allocator, src: []const u8, limits: Limits) Error!Parser {
+    var lex = try lexer.Lexer.init(a, src, limits.lexer);
+    return .{ .alloc = a, .tokens = try lex.tokenizeAll(), .limits = limits };
+}
+
+/// The text of a function made by `Function` or one of its relatives.
+pub const FunctionText = struct {
+    params: []const u8,
+    body: []const u8,
+    /// Both of them in a function expression.
+    whole: []const u8,
+    is_async: bool,
+    is_generator: bool,
+};
+
+/// Parse a function given as text. The result has it as its only statement.
+pub fn parseFunction(allocator: std.mem.Allocator, text: FunctionText, limits: Limits) Error!Program {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    errdefer arena.deinit();
+    const a = arena.allocator();
+    // Each part has to be complete by itself: neither can close what surrounds it.
+    for ([_][]const u8{ text.params, text.body }, 0..) |part, i| {
+        var p = try startParser(a, part, limits);
+        p.in_async = text.is_async;
+        p.in_generator = text.is_generator;
+        var root = FuncCtx{};
+        var ctx = FuncCtx{ .parent = &root, .is_function = true, .new_target = true };
+        p.ctx = &ctx;
+        var scope = Scope{ .is_function = true };
+        p.scope = &scope;
+        if (i == 0) try p.checkParams() else _ = try p.parseProgram();
+    }
+    var p = try startParser(a, text.whole, limits);
     var ctx = FuncCtx{};
     p.ctx = &ctx;
     var scope = Scope{ .is_function = true };
     p.scope = &scope;
-    const stmts = try p.parseProgram();
-    return .{ .arena = arena, .stmts = stmts, .is_strict = p.strict, .var_names = scope.vars.keys(), .source = src };
+    if (text.is_async) _ = p.advance();
+    const func = try p.parseFuncExpr(text.is_async);
+    _ = try p.expect(.eof);
+    const stmts = try a.alloc(*Stmt, 1);
+    stmts[0] = try p.newStmt(.{ .func_decl = func.func_expr });
+    return .{ .arena = arena, .stmts = stmts, .source = text.whole };
 }
 
 pub const Parser = struct {
@@ -72,13 +142,16 @@ pub const Parser = struct {
     last_paren: ?*const Expr = null,
     /// What came after a `...` and had a comma after it.
     rest_commas: std.AutoHashMapUnmanaged(*const Expr, void) = .empty,
-    func_count: usize = 0,
+    /// Functions and calls of `eval` so far: what can hold on to variables.
+    closure_count: usize = 0,
+    eval_count: usize = 0,
 
     pub const isBindingName = scopes.isBindingName;
     pub const inStaticBlock = scopes.inStaticBlock;
     pub const expectBindingName = scopes.expectBindingName;
     pub const noteReference = scopes.noteReference;
     pub const thisCtx = scopes.thisCtx;
+    pub const noteDirectEval = scopes.noteDirectEval;
     pub const declareLexical = scopes.declareLexical;
     pub const declareVar = scopes.declareVar;
     pub const declarePattern = scopes.declarePattern;
@@ -94,6 +167,7 @@ pub const Parser = struct {
     pub const atAsyncFunction = statements.atAsyncFunction;
     pub const parseBraced = statements.parseBraced;
 
+    pub const checkParams = functions.checkParams;
     pub const parseFuncRest = functions.parseFuncRest;
     pub const startBefore = functions.startBefore;
     pub const parseFuncDecl = functions.parseFuncDecl;

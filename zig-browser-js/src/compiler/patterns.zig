@@ -42,26 +42,94 @@ pub fn endIterator(self: *Compiler, cidx: u32, handler: usize) Error!void {
     self.patchJump(cidx, done);
 }
 
+/// Whether binding `pat` evaluates an expression.
+pub fn hasExpression(pat: *const ast.Pattern) bool {
+    switch (pat.*) {
+        .ident => return false,
+        .array => |a| for (a.elems) |elem| {
+            if (elem.default_val != null) return true;
+            if (elem.pattern) |p| if (hasExpression(p)) return true;
+        },
+        .object => |o| for (o.props) |prop| {
+            if (prop.default_val != null or prop.key_expr != null or hasExpression(prop.pattern)) return true;
+        },
+    }
+    return false;
+}
+
+// Inside `with`, the target of a value is found before the value is: getting
+// it can change what the object has. The found object is then below the value.
+
+/// Find the variable that a value will go to. Null if that needs no search.
+fn findTarget(self: *Compiler, cidx: u32, name: ?[]const u8) Error!?u32 {
+    if (name == null or !self.chunks.items[cidx].in_with) return null;
+    return try self.beginStore(cidx, name.?, false);
+}
+
+/// Likewise, with the object and the key of the value on the stack.
+fn findKeyedTarget(self: *Compiler, cidx: u32, name: ?[]const u8, is_computed: bool) Error!?u32 {
+    if (name == null or !self.chunks.items[cidx].in_with) return null;
+    if (is_computed) try self.emit(cidx, .to_prop_key, 0);
+    const found = try self.beginStore(cidx, name.?, false);
+    // stack: [object, key, found] -> [found, object, key]
+    try self.emit(cidx, .tuck3, 0);
+    try self.emit(cidx, .pop, 0);
+    return found;
+}
+
+/// Likewise, for the rest of the object on top of the stack.
+fn findRestTarget(self: *Compiler, cidx: u32, name: ?[]const u8) Error!?u32 {
+    const found = try findTarget(self, cidx, name) orelse return null;
+    try self.emit(cidx, .swap, 0);
+    return found;
+}
+
+fn bindPattern(self: *Compiler, cidx: u32, pat: *const ast.Pattern, kind: ?ast.VarKind, found: ?u32) Error!void {
+    if (found) |ni| try names_mod.storeFound(self, cidx, ni) else try self.compilePatternBind(cidx, pat, kind);
+}
+
+fn assignTarget(self: *Compiler, cidx: u32, target: *const ast.Expr, found: ?u32) Error!void {
+    if (found) |ni| try names_mod.storeFound(self, cidx, ni) else try self.compileExprDestructureAssign(cidx, target);
+}
+
+/// Assign to a target that can have a default value.
+fn assignElement(self: *Compiler, cidx: u32, target: *const ast.Expr, found: ?u32) Error!void {
+    if (target.* != .assign) return try assignTarget(self, cidx, target, found);
+    if (target.assign.op != .assign) return error.CompileError;
+    try self.compileDefault(cidx, target.assign.right, targetName(target));
+    try assignTarget(self, cidx, target.assign.left, found);
+}
+
+/// The variable that is assigned to, if it is one.
+fn targetName(target: *const ast.Expr) ?[]const u8 {
+    return switch (target.*) {
+        .ident => |name| name,
+        .assign => |a| if (a.left.* == .ident) a.left.ident else null,
+        else => null,
+    };
+}
+
 /// Consumes top-of-stack value and binds (if `kind != null`) or assigns (if `kind == null`) to `pat`.
 pub fn compilePatternBind(self: *Compiler, cidx: u32, pat: *const ast.Pattern, kind: ?ast.VarKind) Error!void {
+    const finds = kind == null or kind == .var_kind;
     switch (pat.*) {
         .ident => |name| {
-            const ni = try self.addStringConst(cidx, name);
-            if (kind != null and kind != .var_kind) {
-                try self.emit(cidx, statements.defineOp(kind.?), ni);
+            if (!finds) {
+                try self.emit(cidx, statements.defineOp(kind.?), try self.addStringConst(cidx, name));
             } else {
                 // The function declared it when it started.
-                try self.emit(cidx, self.setVarOp(cidx), ni);
-                try self.emit(cidx, .pop, 0);
+                try self.storeTop(cidx, name);
             }
         },
         .array => |arr_pat| {
             const handler = try self.beginIterator(cidx);
             for (arr_pat.elems) |elem| {
-                try self.emit(cidx, if (elem.is_rest) .iter_rest else .iter_step, 0);
+                const name = if (finds and elem.pattern != null) patternName(elem.pattern.?) else null;
+                const found = try findTarget(self, cidx, name);
+                try self.emit(cidx, if (elem.is_rest) .iter_rest else .iter_step, @intFromBool(found != null));
                 if (elem.pattern) |p| {
                     try self.compileDefault(cidx, elem.default_val, patternName(p));
-                    try self.compilePatternBind(cidx, p, kind);
+                    try bindPattern(self, cidx, p, kind, found);
                 } else {
                     try self.emit(cidx, .pop, 0);
                 }
@@ -86,10 +154,12 @@ pub fn compilePatternBind(self: *Compiler, cidx: u32, pat: *const ast.Pattern, k
             }
             for (obj_pat.props) |prop| {
                 try self.emit(cidx, .dup, 0);
+                const name = if (finds) patternName(prop.pattern) else null;
                 if (prop.is_rest) {
+                    const found = try findRestTarget(self, cidx, name);
                     try self.emit(cidx, .get_var, rest_keys_sym);
                     try self.emit(cidx, .object_rest, 0);
-                    try self.compilePatternBind(cidx, prop.pattern, kind);
+                    try bindPattern(self, cidx, prop.pattern, kind, found);
                     break;
                 }
                 if (prop.key_expr) |ke| {
@@ -107,9 +177,10 @@ pub fn compilePatternBind(self: *Compiler, cidx: u32, pat: *const ast.Pattern, k
                     try self.emit(cidx, .array_push, 0);
                     try self.emit(cidx, .pop, 0);
                 }
+                const found = try findKeyedTarget(self, cidx, name, prop.key_expr != null and !has_rest);
                 try self.emit(cidx, .get_prop, 0);
                 try self.compileDefault(cidx, prop.default_val, patternName(prop.pattern));
-                try self.compilePatternBind(cidx, prop.pattern, kind);
+                try bindPattern(self, cidx, prop.pattern, kind, found);
             }
             try self.emit(cidx, .pop, 0);
         },
@@ -119,11 +190,7 @@ pub fn compilePatternBind(self: *Compiler, cidx: u32, pat: *const ast.Pattern, k
 /// Consumes top-of-stack value and assigns it into a destructuring assignment target expression.
 pub fn compileExprDestructureAssign(self: *Compiler, cidx: u32, target: *const ast.Expr) Error!void {
     switch (target.*) {
-        .ident => |name| {
-            const ni = try self.addStringConst(cidx, name);
-            try self.emit(cidx, self.setVarOp(cidx), ni);
-            try self.emit(cidx, .pop, 0);
-        },
+        .ident => |name| try self.storeTop(cidx, name),
         .member => |m| {
             try self.emitPushEnv(cidx);
             const tmp_sym = try self.addStringConst(cidx, destructure_name);
@@ -138,11 +205,12 @@ pub fn compileExprDestructureAssign(self: *Compiler, cidx: u32, target: *const a
         .array_lit => |elems| {
             const handler = try self.beginIterator(cidx);
             for (elems) |el| {
-                try self.emit(cidx, if (el.is_spread) .iter_rest else .iter_step, 0);
+                const found = try findTarget(self, cidx, targetName(el.expr));
+                try self.emit(cidx, if (el.is_spread) .iter_rest else .iter_step, @intFromBool(found != null));
                 if (el.expr.* == .elision) {
                     try self.emit(cidx, .pop, 0);
                 } else {
-                    try self.compileElementAssign(cidx, el.expr);
+                    try assignElement(self, cidx, el.expr, found);
                 }
             }
             try self.endIterator(cidx, handler);
@@ -176,10 +244,10 @@ pub fn compileExprDestructureAssign(self: *Compiler, cidx: u32, target: *const a
                             try self.emit(cidx, .array_push, 0);
                             try self.emit(cidx, .pop, 0);
                         }
+                        const found = try findKeyedTarget(self, cidx, sd.name, false);
                         try self.emit(cidx, .get_prop, 0);
                         try self.compileDefault(cidx, sd.default_val, sd.name);
-                        try self.emit(cidx, self.setVarOp(cidx), kc);
-                        try self.emit(cidx, .pop, 0);
+                        if (found) |ni| try names_mod.storeFound(self, cidx, ni) else try self.storeTop(cidx, sd.name);
                     },
                     .method => return error.CompileError,
                     .proto, .proto_again => |val| {
@@ -192,8 +260,9 @@ pub fn compileExprDestructureAssign(self: *Compiler, cidx: u32, target: *const a
                             try self.emit(cidx, .array_push, 0);
                             try self.emit(cidx, .pop, 0);
                         }
+                        const found = try findKeyedTarget(self, cidx, targetName(val), false);
                         try self.emit(cidx, .get_prop, 0);
-                        try self.compileElementAssign(cidx, val);
+                        try assignElement(self, cidx, val, found);
                     },
                     .key_val => |kv| {
                         try self.emit(cidx, .dup, 0);
@@ -206,14 +275,16 @@ pub fn compileExprDestructureAssign(self: *Compiler, cidx: u32, target: *const a
                             try self.emit(cidx, .array_push, 0);
                             try self.emit(cidx, .pop, 0);
                         }
+                        const found = try findKeyedTarget(self, cidx, targetName(kv.val), kv.key_expr.* != .string and !has_rest);
                         try self.emit(cidx, .get_prop, 0);
-                        try self.compileElementAssign(cidx, kv.val);
+                        try assignElement(self, cidx, kv.val, found);
                     },
                     .spread => |se| {
                         try self.emit(cidx, .dup, 0);
+                        const found = try findRestTarget(self, cidx, targetName(se));
                         try self.emit(cidx, .get_var, rest_keys_sym);
                         try self.emit(cidx, .object_rest, 0);
-                        try self.compileExprDestructureAssign(cidx, se);
+                        try assignTarget(self, cidx, se, found);
                         break;
                     },
                 }

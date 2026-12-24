@@ -370,9 +370,11 @@ fn parsePostfixChain(self: *Parser, start_expr: *Expr) Error!*Expr {
                 .member = .{ .object = expr, .property = prop, .computed = true, .optional = false },
             });
         } else if (self.peek().kind == .l_paren) {
+            const is_eval = expr.* == .ident and std.mem.eql(u8, expr.ident, "eval");
+            const eval_site = if (is_eval) self.noteDirectEval() else null;
             const args = try parseArgs(self);
             expr = try self.newExpr(.{
-                .call = .{ .callee = expr, .args = args, .optional = false, .is_new = false },
+                .call = .{ .callee = expr, .args = args, .optional = false, .is_new = false, .eval_site = eval_site },
             });
         } else if (atTemplate(self)) {
             expr = try parseTagged(self, expr);

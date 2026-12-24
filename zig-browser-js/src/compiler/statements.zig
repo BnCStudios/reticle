@@ -14,11 +14,11 @@ pub fn defineOp(kind: ast.VarKind) OpCode {
     return switch (kind) {
         .let_kind => .define_let,
         .const_kind => .define_const,
-        .var_kind => .define_var,
+        .var_kind, .param_kind => .define_var,
     };
 }
 
-pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt, keep_last_val: bool) Error!void {
+pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt) Error!void {
     var names: Names = .empty;
     for (stmts) |st| try self.addLexicalNames(&names, st);
     try self.declareLets(cidx, names);
@@ -30,18 +30,8 @@ pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt, keep_last_va
         }
     }
 
-    if (keep_last_val) {
-        try self.emit(cidx, .push_undef, 0);
-    }
-
     for (stmts) |st| {
-        if (st.* == .func_decl) continue;
-        if (keep_last_val and st.* == .expr_stmt) {
-            try self.emit(cidx, .pop, 0);
-            try self.compileExpr(cidx, st.expr_stmt);
-        } else {
-            try compileStmt(self, cidx, st);
-        }
+        if (st.* != .func_decl) try compileStmt(self, cidx, st);
     }
 }
 
@@ -51,7 +41,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
         .empty => {},
         .expr_stmt => |e| {
             try self.compileExpr(cidx, e);
-            try self.emit(cidx, .pop, 0);
+            try self.emit(cidx, if (self.chunks.items[cidx].keeps_value) .set_completion else .pop, 0);
         },
         .labeled => |ls| {
             for (labels) |l| if (std.mem.eql(u8, l, ls.label)) return error.CompileError;
@@ -77,11 +67,18 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
                 else => {},
             } else false;
             if (declares) try self.emitPushEnv(cidx);
-            try self.compileStmts(cidx, stmts, false);
+            try self.compileStmts(cidx, stmts);
             if (declares) try self.emitPopEnv(cidx);
         },
         .var_decl => |vd| {
             for (vd.decls) |d| {
+                if (d.init != null and vd.kind == .var_kind and d.pattern.* == .ident) {
+                    const ni = try self.beginStore(cidx, d.pattern.ident, false);
+                    try self.compileNamed(cidx, d.init.?, d.pattern.ident);
+                    try self.endStore(cidx, ni);
+                    try self.emit(cidx, .pop, 0);
+                    continue;
+                }
                 if (d.init) |ie| {
                     try self.compileNamed(cidx, ie, patterns.patternName(d.pattern));
                 } else if (vd.kind == .var_kind) {
@@ -93,6 +90,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             }
         },
         .if_stmt => |is| {
+            try self.clearCompletion(cidx);
             try self.compileExpr(cidx, is.cond);
             const else_jmp = try self.emitJump(cidx, .jump_if_false);
             try compileStmt(self, cidx, is.then_branch);
@@ -106,6 +104,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             }
         },
         .while_stmt => |ws| {
+            try self.clearCompletion(cidx);
             try self.pushLoop(cidx, .loop, labels);
             const loop_start = self.currentIp(cidx);
             try self.compileExpr(cidx, ws.cond);
@@ -117,6 +116,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             self.popLoop(cidx, loop_end, loop_start);
         },
         .do_while_stmt => |dw| {
+            try self.clearCompletion(cidx);
             try self.pushLoop(cidx, .loop, labels);
             const loop_start = self.currentIp(cidx);
             try compileStmt(self, cidx, dw.body);
@@ -134,6 +134,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
                 try self.declareLets(cidx, names);
                 try compileStmt(self, cidx, init_st);
             }
+            try self.clearCompletion(cidx);
             try self.pushLoop(cidx, .loop, labels);
             const cond_ip = self.currentIp(cidx);
             var exit_jmp: ?usize = null;
@@ -155,6 +156,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             try self.emitPopEnv(cidx);
         },
         .for_of_stmt => |fo| {
+            try self.clearCompletion(cidx);
             if (fo.is_await) {
                 try self.emitPushEnv(cidx);
                 try declareLoopNames(self, cidx, fo.pattern, fo.kind);
@@ -219,6 +221,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             }
         },
         .switch_stmt => |sw| {
+            try self.clearCompletion(cidx);
             try self.compileExpr(cidx, sw.discriminant);
             self.chunks.items[cidx].depths.slots += 1;
             try self.pushLoop(cidx, .switch_stmt, labels);
@@ -293,7 +296,19 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             try self.compileExpr(cidx, te);
             try self.emit(cidx, .throw_op, 0);
         },
+        .with_stmt => |ws| {
+            try self.clearCompletion(cidx);
+            try self.compileExpr(cidx, ws.object);
+            const was_in_with = self.chunks.items[cidx].in_with;
+            self.chunks.items[cidx].in_with = true;
+            self.chunks.items[cidx].depths.env += 1;
+            try self.emit(cidx, .push_with_env, 0);
+            try compileStmt(self, cidx, ws.body);
+            try self.emitPopEnv(cidx);
+            self.chunks.items[cidx].in_with = was_in_with;
+        },
         .try_stmt => |ts| {
+            try self.clearCompletion(cidx);
             const finally_block = ts.finally_block orelse {
                 try compileTryCatch(self, cidx, ts.block, ts.catch_param, ts.catch_block.?);
                 return;
@@ -312,7 +327,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
                 try compileTryCatch(self, cidx, ts.block, ts.catch_param, catch_stmts);
             } else {
                 try self.emitPushEnv(cidx);
-                try self.compileStmts(cidx, ts.block, false);
+                try self.compileStmts(cidx, ts.block);
                 try self.emitPopEnv(cidx);
             }
             _ = self.chunks.items[cidx].finally_stack.pop();
@@ -355,19 +370,20 @@ fn compileLoopTarget(self: *Compiler, cidx: u32, pattern: *const ast.Pattern, ki
 fn compileTryCatch(self: *Compiler, cidx: u32, block: []*ast.Stmt, param: ?*const ast.Pattern, catch_stmts: []*ast.Stmt) Error!void {
     const catch_jmp = try self.emitPushTry(cidx);
     try self.emitPushEnv(cidx);
-    try self.compileStmts(cidx, block, false);
+    try self.compileStmts(cidx, block);
     try self.emitPopEnv(cidx);
     try self.emitPopTry(cidx);
     const skip_catch = try self.emitJump(cidx, .jump);
 
     self.patchJump(cidx, catch_jmp);
+    try self.clearCompletion(cidx);
     try self.emitPushEnv(cidx);
     if (param) |pat| {
         try self.emit(cidx, .get_caught, 0);
-        try self.compilePatternBind(cidx, pat, .let_kind);
+        try self.compilePatternBind(cidx, pat, if (pat.* == .ident) .param_kind else .let_kind);
         try self.emitPushEnv(cidx);
     }
-    try self.compileStmts(cidx, catch_stmts, false);
+    try self.compileStmts(cidx, catch_stmts);
     if (param != null) try self.emitPopEnv(cidx);
     try self.emitPopEnv(cidx);
     self.patchJump(cidx, skip_catch);
