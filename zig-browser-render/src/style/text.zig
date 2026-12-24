@@ -1,5 +1,6 @@
 const std = @import("std");
 const css_mod = @import("css");
+const font_mod = @import("font");
 const layout_mod = @import("layout");
 const page_mod = @import("../page.zig");
 const text_paint_style = @import("../text_paint_style.zig");
@@ -18,6 +19,7 @@ pub fn map(m: *StyleMap) RenderError!void {
     const out = &m.out;
     const extra = &m.extra;
 
+    if (page.fonts) |fonts| out.font = try selectFont(fonts, cs);
     if (cs.get("white-space")) |ws| {
         out.white_space = parseWhiteSpace(ws);
     }
@@ -70,6 +72,19 @@ pub fn map(m: *StyleMap) RenderError!void {
     if (cs.get("text-overflow")) |tov| {
         extra.text_overflow = text_paint_style.parseTextOverflow(tov);
     }
+}
+
+fn selectFont(fonts: *font_mod.Library, cs: *const css_mod.ComputedStyle) error{OutOfMemory}!u32 {
+    const weight = css_mod.parser.trimCss(cs.get("font-weight") orelse "normal");
+    const slant = css_mod.parser.trimCss(cs.get("font-style") orelse "normal");
+    const number: u16 = if (std.ascii.eqlIgnoreCase(weight, "bold") or std.ascii.eqlIgnoreCase(weight, "bolder"))
+        700
+    else if (std.fmt.parseFloat(f32, weight)) |v|
+        @intFromFloat(if (std.math.isFinite(v)) std.math.clamp(v, 1, 1000) else 400)
+    else |_|
+        400;
+    const upright = slant.len == 0 or std.ascii.eqlIgnoreCase(slant, "normal");
+    return fonts.select(cs.get("font-family") orelse "sans-serif", number, !upright);
 }
 
 fn parseWhiteSpace(raw: []const u8) layout_mod.box.WhiteSpace {

@@ -1,6 +1,7 @@
 const std = @import("std");
 const sizing = @import("sizing.zig");
 const box = @import("box.zig");
+const text_measure = @import("text_measure.zig");
 
 const sanitizeNonNeg = sizing.sanitizeNonNeg;
 const sanitizeFinite = sizing.sanitizeFinite;
@@ -279,7 +280,9 @@ pub const LayoutStyle = struct {
     left: Length = .auto,
 
     font_size: f32 = 16.0,
-    line_height: f32 = 0.0, // 0 means auto (1.25 * font_size)
+    /// The text measurer's number for the font.
+    font: u32 = 0,
+    line_height: f32 = 0.0, // 0 means what the font wants
     text_align: TextAlign = .left,
     vertical_align: VerticalAlign = .baseline,
 
@@ -340,11 +343,8 @@ pub const LayoutStyle = struct {
     transform_scale_x: f32 = 1.0,
     transform_scale_y: f32 = 1.0,
 
-    pub fn effectiveLineHeight(self: LayoutStyle) f32 {
-        if (self.line_height > 0 and std.math.isFinite(self.line_height)) {
-            return self.line_height;
-        }
-        return @max(1.0, sanitizePos(self.font_size, 16.0) * 1.25);
+    pub fn textFont(self: *const LayoutStyle) text_measure.TextFont {
+        return .{ .size = self.font_size, .id = self.font };
     }
 
     pub fn effectiveAspectRatio(self: LayoutStyle) ?f32 {

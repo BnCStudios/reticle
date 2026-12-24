@@ -1,5 +1,5 @@
-//! Authored pages. None of them renders text, so fonts cannot influence the
-//! geometry or pixel comparison.
+//! Authored pages. Only those named `text-...` render text. They ask for the
+//! generic families, which both browsers take from the fonts of the host.
 
 const std = @import("std");
 
@@ -137,6 +137,35 @@ pub const all = [_]Page{
     page("initial-values", &.{
         .{ .id = "a", .properties = &.{ "display", "position", "width", "margin-left", "padding-top", "opacity" } },
         .{ .id = "b", .properties = &.{ "float", "z-index", "visibility", "box-sizing", "overflow-x", "color" } },
+    }),
+    page("text-wrap", &.{
+        .{ .id = "a", .properties = &.{ "font-size", "width" } },
+        .{ .id = "bold", .properties = &.{"color"} },
+        .{ .id = "italic", .properties = &.{"color"} },
+        .{ .id = "b", .properties = &.{ "font-size", "color" } },
+        .{ .id = "c", .properties = &.{"font-size"} },
+    }),
+    page("text-lines", &.{
+        .{ .id = "a", .properties = &.{"font-size"} },
+        .{ .id = "b", .properties = &.{ "line-height", "text-align" } },
+        .{ .id = "c", .properties = &.{ "line-height", "text-align" } },
+        .{ .id = "d", .properties = &.{"font-size"} },
+        .{ .id = "big", .properties = &.{"font-size"} },
+        .{ .id = "small", .properties = &.{"font-size"} },
+        .{ .id = "e", .properties = &.{"font-size"} },
+    }),
+    page("text-paint", &.{
+        .{ .id = "a", .properties = &.{"color"} },
+        .{ .id = "c", .properties = &.{ "color", "opacity" } },
+        .{ .id = "group", .properties = &.{ "color", "opacity" } },
+        .{ .id = "clip", .properties = &.{ "overflow-x", "height" } },
+        .{ .id = "large", .properties = &.{"font-size"} },
+    }),
+    page("text-inline-boxes", &.{
+        .{ .id = "line", .properties = &.{"width"} },
+        .{ .id = "box", .properties = &.{ "width", "height" } },
+        .{ .id = "label", .properties = &.{ "font-size", "padding-left" } },
+        .{ .id = "two", .properties = &.{ "width", "font-size" } },
     }),
 };
 

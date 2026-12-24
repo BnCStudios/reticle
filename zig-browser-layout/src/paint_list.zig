@@ -7,6 +7,7 @@ const Rect = box.Rect;
 const Color = box.Color;
 const LayoutError = box.LayoutError;
 const LayoutTree = tree_mod.LayoutTree;
+const TextFont = @import("text_measure.zig").TextFont;
 
 pub const CommandKind = enum {
     fill_rect,
@@ -29,7 +30,7 @@ pub const DisplayCommand = struct {
     stroke_width: f32 = 0,
     opacity: f32 = 1.0,
     text: []const u8 = "",
-    font_size: f32 = 0,
+    font: TextFont = .{},
     baseline: f32 = 0,
     image_id: u32 = 0,
 };
@@ -263,7 +264,7 @@ fn emitNodeSelf(
             .rect = .{ .x = run.x + dx, .y = run.y + dy, .w = run.width, .h = run.height },
             .color = run.color,
             .text = run.text,
-            .font_size = run.font_size,
+            .font = run.font,
             .baseline = run.baseline + dy,
         });
     }

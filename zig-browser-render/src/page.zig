@@ -3,6 +3,7 @@ const html_mod = @import("html");
 const layout_mod = @import("layout");
 const css_mod = @import("css");
 const font_mod = @import("font");
+const text_measurer = @import("text_measurer.zig");
 const corner_radii_mod = @import("corner_radii.zig");
 const box_shadow = @import("box_shadow.zig");
 const border_style = @import("border_style.zig");
@@ -48,7 +49,8 @@ pub const RenderOptions = struct {
     viewport_height: u32 = 600,
     external_stylesheets: []const []const u8 = &.{},
     resources: []const ResourceEntry = &.{},
-    font_bytes: ?[]const u8 = null,
+    /// Must outlive the page. Without it, text has simple built-in letters.
+    fonts: ?*font_mod.Library = null,
     background: layout_mod.Color = layout_mod.Color.white,
     color_scheme: css_mod.ColorScheme = .light,
     max_images: usize = max_images,
@@ -104,7 +106,9 @@ pub const PageContext = struct {
     text_shadows: std.ArrayList(text_paint_style.TextShadow) = .empty,
     track_slices: std.ArrayList([]layout_mod.TrackSize) = .empty,
     text_arena: std.heap.ArenaAllocator,
-    font: ?font_mod.Font = null,
+    fonts: ?*font_mod.Library = null,
+    /// The library's serial, kept to notice that another one took its place.
+    font_serial: u32 = 0,
 
     pub fn deinit(self: *PageContext) void {
         for (self.images.items) |*img| img.deinit(self.allocator);
@@ -122,6 +126,11 @@ pub const PageContext = struct {
         self.doc.deinit();
         self.text_arena.deinit();
         self.* = undefined;
+    }
+
+    /// Measures text the way that this page paints it.
+    pub fn textMeasurer(self: *const PageContext) layout_mod.TextMeasurer {
+        return text_measurer.of(self.fonts);
     }
 
     pub fn findImage(self: *const PageContext, image_id: u32) ?*const DecodedImage {

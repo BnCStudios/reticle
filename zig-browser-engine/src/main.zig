@@ -61,9 +61,12 @@ pub fn main(init: std.process.Init) !void {
 
     const page_url = url_arg orelse (file_path orelse "about:blank");
 
+    const fonts = try engine_mod.InstalledFonts.create(gpa, io);
+    defer fonts.destroy();
     var browser = try engine_mod.BrowserEngine.init(gpa, .{
         .viewport_width = width,
         .viewport_height = height,
+        .fonts = &fonts.library,
     });
     defer browser.deinit();
 

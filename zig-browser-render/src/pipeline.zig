@@ -1,7 +1,6 @@
 const std = @import("std");
 const html_mod = @import("html");
 const css_mod = @import("css");
-const font_mod = @import("font");
 const layout_mod = @import("layout");
 const stacking = @import("stacking.zig");
 const page_mod = @import("page.zig");
@@ -46,16 +45,14 @@ pub fn buildPage(
         .display_list = layout_mod.DisplayList.init(allocator),
         .render_list = stacking.RenderDisplayList.init(allocator),
         .text_arena = std.heap.ArenaAllocator.init(allocator),
+        .fonts = options.fonts,
+        .font_serial = if (options.fonts) |fonts| fonts.serial else 0,
     };
     errdefer page.deinit();
 
     var css_arena = std.heap.ArenaAllocator.init(allocator);
     defer css_arena.deinit();
     const ca = css_arena.allocator();
-
-    if (options.font_bytes) |fb| {
-        page.font = font_mod.Font.parse(fb) catch null;
-    }
 
     // 1. Parse UA, external, and inline <style> stylesheets.
     const css_limits: css_mod.Limits = .{};
@@ -266,13 +263,9 @@ pub fn buildPage(
     }
 
     // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.
-    const fb_measurer: layout_mod.FallbackMeasurer = .{ .advance_ratio = 0.6 };
-    const measurer: layout_mod.TextMeasurer = if (page.font) |*f|
-        layout_mod.fontV1Measurer(font_mod.Font, font_mod.measureText, f)
-    else
-        fb_measurer.measurer();
-
-    try layout_mod.layoutTree(&page.tree, measurer);
+    if (options.fonts) |fonts| fonts.out_of_memory = false;
+    try layout_mod.layoutTree(&page.tree, page.textMeasurer());
+    if (options.fonts) |fonts| try fonts.checkMemory();
     try layout_mod.buildDisplayList(&page.tree, &page.display_list);
     try page.rebuildRenderList();
 

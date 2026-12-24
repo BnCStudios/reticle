@@ -1,6 +1,7 @@
 //! Repainting only what changed gives the pixels of a full repaint.
 
 const std = @import("std");
+const font = @import("font");
 const render = @import("render");
 const testing = std.testing;
 
@@ -108,6 +109,11 @@ const properties = [_]Property{
     .{ .name = "filter", .values = &.{ "none", "blur(3px)", "brightness(.6)", "drop-shadow(3px 2px 2px #000)" } },
     .{ .name = "transform", .values = &.{ "none", "scaleX(6)", "translate(5px,3px)", "translate(2.5px,1.25px)", "rotate(20deg)", "scale(.4)" } },
     .{ .name = "transform-origin", .values = &.{ "50% 50%", "0 0" } },
+    .{ .name = "font-size", .values = &.{ "16px", "9.5px", "31px" } },
+    .{ .name = "font-family", .values = &.{ "Shapes", "Joined" } },
+    .{ .name = "text-shadow", .values = &.{ "none", "3px 2px 4px #c00" } },
+    .{ .name = "text-decoration", .values = &.{ "none", "underline" } },
+    .{ .name = "color", .values = &.{ "#000", "rgba(200,31,77,.6)" } },
     .{ .name = "z-index", .values = &.{ "auto", "0", "2", "-1" } },
 };
 
@@ -170,7 +176,7 @@ const Scene = struct {
                 if (choice != 0 or property.name[0] == 'l' or property.name[0] == 't' or property.name[0] == 'w' or property.name[0] == 'h')
                     try out.print("{s}:{s};", .{ property.name, property.values[choice] });
             }
-            try out.writeAll(if (box.text) "\">Words here" else "\">");
+            try out.writeAll(if (box.text) "\">ABBA fi AB" else "\">");
             depth += 1;
         }
         for (0..depth) |_| try out.writeAll("</div>");
@@ -181,19 +187,29 @@ const Scene = struct {
 test "repaint: random small changes" {
     var html: [2][16 * 1024]u8 = undefined;
     var sources: [2][]const u8 = undefined;
+    const shapes = try font.synthetic.build(testing.allocator, .{ .family = "Shapes", .capitals = true });
+    defer testing.allocator.free(shapes);
+    const joined = try font.synthetic.build(testing.allocator, .{ .family = "Joined", .weight = 700, .ligature = true, .pair_table = true });
+    defer testing.allocator.free(joined);
+    var fonts: font.Library = .init(testing.allocator, .{});
+    defer fonts.deinit();
+    try fonts.addBytes(shapes);
+    try fonts.addBytes(joined);
+    var with_fonts = options;
+    with_fonts.fonts = &fonts;
     for (0..40) |seed| {
         var prng: std.Random.DefaultPrng = .init(seed);
         const rand = prng.random();
         var scene: Scene = .{ .len = 5 };
         for (scene.boxes[0..scene.len]) |*box| box.* = .random(rand);
         sources[0] = try scene.write(&html[0]);
-        var before = try render.renderPage(testing.allocator, sources[0], options);
+        var before = try render.renderPage(testing.allocator, sources[0], with_fonts);
         defer before.deinit();
         for (1..13) |step| {
             scene.change(rand);
             const now = step % 2;
             sources[now] = try scene.write(&html[now]);
-            var after = try render.renderPage(testing.allocator, sources[now], options);
+            var after = try render.renderPage(testing.allocator, sources[now], with_fonts);
             defer after.deinit();
             if (!try updated(&before, &after)) {
                 std.debug.print("seed {d}, step {d}, from\n{s}\nto\n{s}\n", .{ seed, step, sources[1 - now], sources[now] });

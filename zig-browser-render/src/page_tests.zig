@@ -305,7 +305,7 @@ test "a password shows one bullet for each character and a placeholder stays rea
     const cell = run.width / 5;
     for (0..5) |i| {
         const x: usize = @intFromFloat(run.x + cell * (@as(f32, @floatFromInt(i)) + 0.5));
-        const y: usize = @intFromFloat(run.baseline - run.font_size * 0.36);
+        const y: usize = @intFromFloat(run.baseline - run.font.size * 0.36);
         const edge: usize = @intFromFloat(run.x + cell * @as(f32, @floatFromInt(i)));
         try std.testing.expect(page.framebuffer.pixels[(y * 200 + x) * 4] < 64);
         try std.testing.expect(page.framebuffer.pixels[(y * 200 + edge) * 4] > 192);

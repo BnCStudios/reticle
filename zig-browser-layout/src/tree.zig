@@ -8,6 +8,7 @@ const Size = box.Size;
 const NodeId = box.NodeId;
 const Color = box.Color;
 const LayoutStyle = style_mod.LayoutStyle;
+const TextFont = @import("text_measure.zig").TextFont;
 const invalid_node = box.invalid_node;
 const sanitizeNonNeg = sizing.sanitizeNonNeg;
 const LayoutError = box.LayoutError;
@@ -59,7 +60,7 @@ pub const LineRun = struct {
     width: f32,
     height: f32,
     baseline: f32,
-    font_size: f32,
+    font: TextFont,
     color: Color,
 };
 

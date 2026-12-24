@@ -79,79 +79,29 @@ pub fn measureTextIntrinsicWidths(
     style: style_mod.LayoutStyle,
     measurer: TextMeasurer,
 ) IntrinsicWidths {
-    if (text.len == 0) return .{};
-
-    if (style.white_space == .nowrap) {
-        // Collapses whitespace runs into single space, never wraps.
-        var total: f32 = 0;
-        var i: usize = 0;
-        while (i < text.len) {
-            if (isAsciiSpace(text[i])) {
-                while (i < text.len and isAsciiSpace(text[i])) : (i += 1) {}
-                total += measurer.measure(" ", style.font_size).width;
-            } else {
-                const start = i;
-                while (i < text.len and !isAsciiSpace(text[i])) : (i += 1) {}
-                total += measurer.measure(text[start..i], style.font_size).width;
-            }
-        }
-        return .{ .min_w = total, .max_w = total };
-    }
-
-    if (style.white_space == .pre) {
-        var max_line: f32 = 0;
-        var start: usize = 0;
-        var i: usize = 0;
-        while (i <= text.len) : (i += 1) {
-            if (i == text.len or text[i] == '\n') {
-                const w = measurer.measure(text[start..i], style.font_size).width;
-                max_line = @max(max_line, w);
-                start = i + 1;
-            }
-        }
-        return .{ .min_w = max_line, .max_w = max_line };
-    }
-
-    // normal / pre_wrap: max_w is longest unbroken line, min_w is widest word (or char if break_all).
-    var max_word: f32 = 0;
-    var max_line: f32 = 0;
-    var cur_line: f32 = 0;
-    var i: usize = 0;
-    while (i < text.len) {
-        if (style.white_space == .pre_wrap and text[i] == '\n') {
-            max_line = @max(max_line, cur_line);
-            cur_line = 0;
-            i += 1;
+    const font = style.textFont();
+    const wraps = style.white_space == .normal or style.white_space == .pre_wrap;
+    var widest_word: f32 = 0;
+    var widest_line: f32 = 0;
+    var line: text_measure.Extent = .{ .measurer = measurer, .font = font };
+    var pieces: text_measure.Pieces = .{
+        .text = text,
+        .preserve = style.white_space == .pre or style.white_space == .pre_wrap,
+    };
+    while (pieces.next()) |piece| {
+        if (piece.kind == .newline) {
+            widest_line = @max(widest_line, line.width());
+            line = .{ .measurer = measurer, .font = font };
             continue;
         }
-        if (isAsciiSpace(text[i])) {
-            if (style.white_space == .pre_wrap) {
-                const w = measurer.measure(" ", style.font_size).width;
-                cur_line += w;
-                i += 1;
-            } else {
-                while (i < text.len and isAsciiSpace(text[i])) : (i += 1) {}
-                cur_line += measurer.measure(" ", style.font_size).width;
-            }
-        } else {
-            const start = i;
-            while (i < text.len and !isAsciiSpace(text[i])) : (i += 1) {}
-            const word = text[start..i];
-            const w = measurer.measure(word, style.font_size).width;
-            cur_line += w;
-            if (style.word_break == .break_all) {
-                // Min width is single codepoint width.
-                const cw = measurer.measure("M", style.font_size).width;
-                max_word = @max(max_word, cw);
-            } else {
-                max_word = @max(max_word, w);
-            }
-        }
+        line.add(piece.text);
+        if (!wraps or piece.kind != .word) continue;
+        // Close to the widest character, without measuring each.
+        const word = if (style.word_break == .break_all) "M" else piece.text;
+        widest_word = @max(widest_word, measurer.measure(word, font).width);
     }
-    max_line = @max(max_line, cur_line);
-    return .{ .min_w = max_word, .max_w = @max(max_word, max_line) };
-}
-
-fn isAsciiSpace(c: u8) bool {
-    return c == ' ' or c == '\t' or c == '\n' or c == '\r';
+    widest_line = text_measure.ceilUnit(@max(widest_line, line.width()));
+    if (!wraps) return .{ .min_w = widest_line, .max_w = widest_line };
+    widest_word = text_measure.ceilUnit(widest_word);
+    return .{ .min_w = widest_word, .max_w = @max(widest_word, widest_line) };
 }

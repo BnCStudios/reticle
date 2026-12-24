@@ -79,6 +79,21 @@ pub inline fn overGroup(src: Rgba, dst: Rgba, alpha: u8) Rgba {
     return @truncate(sum >> @splat(8));
 }
 
+/// `src` over `dst` for the pixel of a glyph.
+pub inline fn overText(src: Rgba, dst: Rgba, coverage: u8) Rgba {
+    const left: Rgba = if (isBlack(src)) .{ 0, 0, 0, coverage } else scaleRoughly(src, coverage);
+    // An opaque colour leaves room by the coverage, which rounding may have
+    // made one more than the colour's alpha.
+    const alpha = if (src[3] == 255) coverage else left[3];
+    return left +% scaleRoughly(dst, 255 - alpha);
+}
+
+/// `v * by / 255`, at most one too small.
+inline fn scaleRoughly(v: Rgba, by: u8) Rgba {
+    const wide: Wide = v;
+    return @truncate((wide * @as(Wide, @splat(by)) + wide) >> @splat(8));
+}
+
 /// Composites with a separable blend mode (Compositing 1, section 10.1).
 pub fn blend(mode: blend_mode.MixBlendMode, src: Rgba, dst: Rgba, alpha: u8) Rgba {
     const s: Wide32 = if (alpha == 255) src else ceilDiv255(@as(Wide32, src) * @as(Wide32, @splat(alpha)));

@@ -1,14 +1,29 @@
 //! Fonts.
 //!
 //! Module map
-//! - ttf: TrueType tables and outlines. raster: outlines to coverage bitmaps.
-//! - cache: the glyph cache, text width and glyph blending.
+//! - library: chooses and loads fonts; the entry point for text. describe: what a font file calls
+//!   itself. host: the fonts installed on this machine.
+//! - shaper: text to placed glyphs, for measuring and painting. shape: ligatures and kerning tables.
+//! - ttf: TrueType tables and outlines.
+//! - glyph: one glyph to a coverage mask. cache: masks drawn before. contrast: coverage by text colour.
+//! - hint_metrics, hint_outline, hint_segments, hint_edges: the automatic hinter.
+//! - synthetic: a small font for tests.
+//! - aa_edge, aa_trapezoid, aa_convex, aa_path: exact coverage of lines and curves.
 
+pub const library = @import("library.zig");
+pub const describe = @import("describe.zig");
+pub const shaper = @import("shaper.zig");
 pub const ttf = @import("ttf.zig");
-pub const raster = @import("raster.zig");
+pub const glyph = @import("glyph.zig");
 pub const cache = @import("cache.zig");
+pub const contrast = @import("contrast.zig");
+pub const synthetic = @import("synthetic.zig");
+pub const aa_edge = @import("aa_edge.zig");
+pub const aa_convex = @import("aa_convex.zig");
+pub const aa_path = @import("aa_path.zig");
 
-pub const Font = ttf.Font;
-pub const Bitmap = raster.Bitmap;
-pub const GlyphCache = cache.GlyphCache;
-pub const measureText = cache.measureText;
+pub const Library = library.Library;
+/// Only where there is a file system.
+pub const InstalledFonts = if (@import("builtin").os.tag == .freestanding) opaque {} else @import("host.zig").InstalledFonts;
+pub const Glyph = shaper.Glyph;
+pub const Mask = glyph.Mask;

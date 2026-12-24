@@ -516,7 +516,9 @@ fn buildFingerprints(
                 hashColor(&h, cmd.color);
                 hashF32(&h, cmd.radius);
                 hashF32(&h, cmd.stroke_width);
-                hashF32(&h, cmd.font_size);
+                hashF32(&h, cmd.font.size);
+                hashU32(&h, cmd.font.id);
+                hashU32(&h, page.font_serial);
                 hashF32(&h, cmd.baseline);
                 hashBytes(&h, cmd.text);
                 if (cmd.ellipsis_max_x) |ex| {
@@ -595,8 +597,8 @@ fn computeCommandBounds(
         },
         .draw_text => {
             // Text ascenders/descenders and text-shadows can extend slightly beyond line box.
-            var pad_x: f32 = @max(2.0, cmd.font_size * 0.25);
-            var pad_y: f32 = @max(2.0, cmd.font_size * 0.35);
+            var pad_x: f32 = @max(2.0, cmd.font.size * 0.5);
+            var pad_y: f32 = @max(2.0, cmd.font.size * 0.5);
             if (extra) |ex| {
                 const tshadows = page.getTextShadows(ex.text_shadows);
                 for (tshadows) |ts| {

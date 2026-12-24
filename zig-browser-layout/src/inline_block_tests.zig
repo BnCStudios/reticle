@@ -67,7 +67,7 @@ test "ifc: white-space normal, nowrap, pre, and pre_wrap" {
     {
         var tree = LayoutTree.init(allocator, 50, 200);
         defer tree.deinit();
-        const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .white_space = .nowrap });
+        const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .font_size = 10, .line_height = 20, .white_space = .nowrap });
         const txt = try tree.addText("one two three four five", .{ .font_size = 10, .line_height = 20 });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
@@ -82,16 +82,16 @@ test "ifc: white-space normal, nowrap, pre, and pre_wrap" {
     {
         var tree = LayoutTree.init(allocator, 50, 200);
         defer tree.deinit();
-        const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .white_space = .pre });
+        const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .font_size = 10, .line_height = 20, .white_space = .pre });
         const txt = try tree.addText("  a  b\n\nc d e f g", .{ .font_size = 10, .line_height = 20 });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
 
         // 3 explicit lines => height = 60.
         try expectApprox(tree.getNode(root).?.geom.content.h, 60, 0.01);
-        // First run is a preserved leading space at x=0, y=0.
+        // The leading and the double spaces are kept.
         try std.testing.expect(tree.line_runs.items.len > 0);
-        try std.testing.expectEqualStrings(" ", tree.line_runs.items[0].text);
+        try std.testing.expectEqualStrings("  a  b", tree.line_runs.items[0].text);
         try expectApprox(tree.line_runs.items[0].x, 0, 0.01);
     }
 
@@ -99,7 +99,7 @@ test "ifc: white-space normal, nowrap, pre, and pre_wrap" {
     {
         var tree = LayoutTree.init(allocator, 50, 200);
         defer tree.deinit();
-        const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .white_space = .pre_wrap });
+        const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .font_size = 10, .line_height = 20, .white_space = .pre_wrap });
         const txt = try tree.addText("ab cd ef gh\nij", .{ .font_size = 10, .line_height = 20 });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
@@ -117,7 +117,7 @@ test "ifc: word-break break_all and overflow-wrap break_word with UTF-8" {
     {
         var tree = LayoutTree.init(allocator, 30, 200);
         defer tree.deinit();
-        const root = try tree.addNode(.document, .{ .width = .{ .px = 30 }, .word_break = .break_all });
+        const root = try tree.addNode(.document, .{ .width = .{ .px = 30 }, .font_size = 10, .line_height = 20, .word_break = .break_all });
         // 10 chars * 6px = 60px => 2 lines of 5 chars (30px each).
         const txt = try tree.addText("abcdefghij", .{ .font_size = 10, .line_height = 20 });
         try tree.appendChild(root, txt);
@@ -130,7 +130,7 @@ test "ifc: word-break break_all and overflow-wrap break_word with UTF-8" {
     {
         var tree = LayoutTree.init(allocator, 24, 200);
         defer tree.deinit();
-        const root = try tree.addNode(.document, .{ .width = .{ .px = 24 }, .overflow_wrap = .break_word });
+        const root = try tree.addNode(.document, .{ .width = .{ .px = 24 }, .font_size = 10, .line_height = 20, .overflow_wrap = .break_word });
         // 8 UTF-8 codepoints (each 6px at font_size 10 => 48px) in 24px => 2 lines of 4 codepoints.
         const txt = try tree.addText("αβγδεζηθ", .{ .font_size = 10, .line_height = 20 });
         try tree.appendChild(root, txt);
@@ -148,7 +148,7 @@ test "ifc: multi-line inline_flow wrapper bounding box and clean re-layout" {
     var tree = LayoutTree.init(allocator, 80, 200);
     defer tree.deinit();
 
-    const root = try tree.addNode(.document, .{ .width = .{ .px = 80 } });
+    const root = try tree.addNode(.document, .{ .width = .{ .px = 80 }, .font_size = 10, .line_height = 20 });
     const span = try tree.addNode(.element, .{ .display = .inline_flow });
     const t = try tree.addText("alpha beta gamma delta", .{ .font_size = 10, .line_height = 20 });
     try tree.appendChild(span, t);
@@ -159,11 +159,11 @@ test "ifc: multi-line inline_flow wrapper bounding box and clean re-layout" {
 
     const g1 = tree.getNode(span).?.geom.content;
     try std.testing.expect(g1.w > 0 and g1.w <= 80.01);
-    try std.testing.expect(g1.h >= 40.0);
+    try std.testing.expect(g1.h >= 30.0);
 
-    // Re-layout at wider width must reset stale bounds cleanly to single-line height.
+    // Re-layout at wider width must reset stale bounds cleanly to one line of 10px text.
     tree.getNodeMut(root).?.style.width = .{ .px = 400 };
     try layout.layoutTree(&tree, fm.measurer());
     const g2 = tree.getNode(span).?.geom.content;
-    try expectApprox(g2.h, 20, 0.01);
+    try expectApprox(g2.h, 10, 0.01);
 }

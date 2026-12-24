@@ -41,7 +41,7 @@ pub const RenderCommand = struct {
     isolate: bool = false,
     matrix: transform.Affine2D = transform.Affine2D.identity,
     text: []const u8 = "",
-    font_size: f32 = 0,
+    font: layout_mod.TextFont = .{},
     baseline: f32 = 0,
     image_id: u32 = 0,
     ellipsis_max_x: ?f32 = null,
@@ -640,7 +640,7 @@ fn emitBoxForegroundContent(
             .rect = .{ .x = run.x + dx, .y = run.y + dy, .w = run.width, .h = run.height },
             .color = run.color,
             .text = run.text,
-            .font_size = run.font_size,
+            .font = run.font,
             .baseline = run.baseline + dy,
             .ellipsis_max_x = ellipsis_max_x,
         });

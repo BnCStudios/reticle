@@ -4,7 +4,7 @@ const layout = @import("root.zig");
 
 const makeFallback = block_tests.makeFallback;
 
-test "inline word wrapping, text-align center/right, and fontV1Measurer adapter" {
+test "inline word wrapping, text-align center/right" {
     const allocator = std.testing.allocator;
     const fb = makeFallback();
     var tree = layout.LayoutTree.init(allocator, 200, 400);
@@ -58,25 +58,6 @@ test "inline word wrapping, text-align center/right, and fontV1Measurer adapter"
     }
     try std.testing.expect(found_hi);
     try std.testing.expect(found_abcd);
-
-    // Verify comptime fontV1Measurer adapter compiles and returns positive width.
-    const FakeFont = struct { scale: f32 = 0.5 };
-    const fake_fn = struct {
-        fn measure(f: FakeFont, text: []const u8, qp: u16) struct { width: f32, ascent: f32, descent: f32, line_height: f32 } {
-            const px = @as(f32, @floatFromInt(qp)) * 0.25;
-            return .{
-                .width = @as(f32, @floatFromInt(text.len)) * px * f.scale,
-                .ascent = px * 0.8,
-                .descent = -px * 0.2,
-                .line_height = px * 1.2,
-            };
-        }
-    }.measure;
-    const ff: FakeFont = .{};
-    const m_adapter = layout.fontV1Measurer(FakeFont, fake_fn, &ff);
-    const metrics = m_adapter.measure("test", 16.0);
-    try std.testing.expectApproxEqAbs(@as(f32, 32.0), metrics.width, 0.01);
-    try std.testing.expectApproxEqAbs(@as(f32, 3.2), metrics.descent, 0.01);
 }
 
 test "text keeps its baseline when its box is moved" {

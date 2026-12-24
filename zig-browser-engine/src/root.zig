@@ -125,6 +125,10 @@ pub const EngineLimits = engine.EngineLimits;
 pub const SubmissionRecord = engine.SubmissionRecord;
 pub const serializeDomForRender = engine.serializeDomForRender;
 
+/// Fonts for `EngineOptions.fonts`.
+pub const FontLibrary = @import("render").FontLibrary;
+pub const InstalledFonts = @import("render").InstalledFonts;
+
 pub const ConsoleLevel = @import("console.zig").ConsoleLevel;
 pub const FetchHeader = @import("fetch.zig").FetchHeader;
 pub const FetchOutcome = @import("fetch.zig").FetchOutcome;

@@ -436,7 +436,7 @@ test "PNG decoding covers every filter, both color types and damage" {
     try testing.expectError(error.NotPng, paired.png.decode(arena.allocator(), "GIF89a"));
 }
 
-test "authored pages are text-free and name real targets" {
+test "authored pages name real targets and only text pages have text" {
     try testing.expect(paired.pages.all.len >= 12);
     for (paired.pages.all, 0..) |page, i| {
         errdefer std.debug.print("page {s}\n", .{page.id});
@@ -451,6 +451,7 @@ test "authored pages are text-free and name real targets" {
             const attribute = try std.fmt.bufPrint(&buf, " id=\"{s}\"", .{target.id});
             try testing.expectEqual(1, std.mem.count(u8, page.html[body..], attribute));
         }
+        if (std.mem.startsWith(u8, page.id, "text-")) continue;
         var in_tag = false;
         for (page.html[body..]) |byte| switch (byte) {
             '<' => in_tag = true,

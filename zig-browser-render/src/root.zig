@@ -8,15 +8,17 @@
 //! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
 //! - raster: the command loop with its clip, transform and layer stacks.
 //! - framebuffer, layers, clip_state, box_sdf: pixels, group compositing, clips and rounded boxes.
-//! - pixel_ops: colour arithmetic. aa_fill with aa_edge: coverage of rounded boxes. shape_mask: stored
+//! - pixel_ops: colour arithmetic. aa_fill: coverage of rounded boxes. shape_mask: stored
 //!   coverage for clips and borders. gradient_shader: gradient colours with dither.
 //! - paint_fill, paint_gradient, paint_image, paint_border, paint_shadow, paint_text: one kind of paint each.
+//! - text_measurer: text widths for layout and painting. glyph_paint: glyph masks to pixels.
 //! - bitmap_font: glyphs for pages without a font. png_encode: PNG output.
 //! - Value types and their parsers: corner_radii, border_style, box_shadow, background_image,
 //!   image_fit, text_paint_style, transform, blend_mode, filters; gradient with linear_gradient,
 //!   radial_gradient and gradient_stops. value_tokens: splitting values.
 
 const std = @import("std");
+const font_mod = @import("font");
 const pipeline_mod = @import("pipeline.zig");
 const diff_mod = @import("diff.zig");
 const gradient_stops = @import("gradient_stops.zig");
@@ -71,6 +73,9 @@ pub const BoxShadow = box_shadow.BoxShadow;
 pub const Affine2D = transform.Affine2D;
 
 pub const RenderCommand = stacking.RenderCommand;
+
+pub const FontLibrary = font_mod.Library;
+pub const InstalledFonts = font_mod.InstalledFonts;
 
 pub const ResourceEntry = page_mod.ResourceEntry;
 pub const RenderOptions = page_mod.RenderOptions;

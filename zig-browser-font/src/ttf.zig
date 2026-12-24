@@ -2,6 +2,7 @@ const std = @import("std");
 
 pub const max_font_bytes: usize = 32 * 1024 * 1024;
 pub const max_tables: u16 = 64;
+pub const max_members: u32 = 64;
 pub const max_glyphs: u32 = 65535;
 pub const max_contours: usize = 512;
 pub const max_points: usize = 4096;
@@ -67,10 +68,9 @@ pub const HMetric = struct {
 };
 
 pub const LineMetrics = struct {
-    ascent: f32,
-    descent: f32,
-    line_gap: f32,
-    line_height: f32,
+    ascent: i32,
+    descent: i32,
+    line_gap: i32,
 };
 
 pub const Point = struct {
@@ -147,20 +147,28 @@ pub const Font = struct {
     glyf: []const u8,
     kern: ?[]const u8,
     num_tables: u16,
+    /// Where this font's table directory starts in a collection.
+    directory: usize,
 
     pub fn parse(data: []const u8) Error!Font {
+        return parseMember(data, 0);
+    }
+
+    /// Font `index` of a collection; a plain font file has only index 0.
+    pub fn parseMember(data: []const u8, index: u32) Error!Font {
         if (data.len > max_font_bytes) return error.FontTooLarge;
         if (data.len < 12) return error.Truncated;
 
-        const sfnt_version = try readU32(data, 0);
+        const directory = try memberOffset(data, index);
+        const sfnt_version = try readU32(data, directory);
         if (sfnt_version != 0x00010000 and sfnt_version != 0x74727565) {
             return error.InvalidMagic;
         }
 
-        const num_tables = try readU16(data, 4);
+        const num_tables = try readU16(data, directory + 4);
         if (num_tables == 0 or num_tables > max_tables) return error.TooManyTables;
 
-        const dir_end = std.math.add(usize, 12, @as(usize, num_tables) * 16) catch return error.InvalidTableBounds;
+        const dir_end = std.math.add(usize, directory + 12, @as(usize, num_tables) * 16) catch return error.InvalidTableBounds;
         if (dir_end > data.len) return error.Truncated;
 
         var head_slice: ?[]const u8 = null;
@@ -174,7 +182,7 @@ pub const Font = struct {
 
         var i: u16 = 0;
         while (i < num_tables) : (i += 1) {
-            const base: usize = 12 + @as(usize, i) * 16;
+            const base: usize = directory + 12 + @as(usize, i) * 16;
             const tag: Tag = data[base..][0..4].*;
             const offset = try readU32(data, base + 8);
             const length = try readU32(data, base + 12);
@@ -225,13 +233,14 @@ pub const Font = struct {
             .glyf = glyf_data,
             .kern = kern_slice,
             .num_tables = num_tables,
+            .directory = directory,
         };
     }
 
     pub fn lookupTable(self: Font, tag: Tag) ?[]const u8 {
         var i: u16 = 0;
         while (i < self.num_tables) : (i += 1) {
-            const base: usize = 12 + @as(usize, i) * 16;
+            const base: usize = self.directory + 12 + @as(usize, i) * 16;
             const t: Tag = self.data[base..][0..4].*;
             if (std.mem.eql(u8, &t, &tag)) {
                 const offset = readU32(self.data, base + 8) catch return null;
@@ -267,18 +276,18 @@ pub const Font = struct {
         };
     }
 
-    pub fn lineMetrics(self: Font, px_size_quarter_pt: u16) LineMetrics {
-        const px_size: f32 = @as(f32, @floatFromInt(px_size_quarter_pt)) * 0.25;
-        const scale: f32 = px_size / @as(f32, @floatFromInt(self.head.units_per_em));
-        const ascent = @as(f32, @floatFromInt(self.hhea.ascent)) * scale;
-        const descent = @as(f32, @floatFromInt(self.hhea.descent)) * scale;
-        const line_gap = @as(f32, @floatFromInt(self.hhea.line_gap)) * scale;
-        return .{
-            .ascent = ascent,
-            .descent = descent,
-            .line_gap = line_gap,
-            .line_height = ascent - descent + line_gap,
+    /// Font units; the descent is positive.
+    pub fn lineMetrics(self: Font) LineMetrics {
+        const h = self.hhea;
+        if (self.lookupTable("OS/2".*)) |os2| if (os2.len >= 78) {
+            const use_typographic = (readU16(os2, 62) catch 0) & 0x80 != 0;
+            if (use_typographic or (h.ascent == 0 and h.descent == 0)) return .{
+                .ascent = readI16(os2, 68) catch 0,
+                .descent = -@as(i32, readI16(os2, 70) catch 0),
+                .line_gap = readI16(os2, 72) catch 0,
+            };
         };
+        return .{ .ascent = h.ascent, .descent = -@as(i32, h.descent), .line_gap = h.line_gap };
     }
 
     pub fn kerning(self: Font, left_glyph: u16, right_glyph: u16) i16 {
@@ -847,6 +856,20 @@ fn lookupKernFormat0(sub: []const u8, left_glyph: u16, right_glyph: u16) i16 {
         }
     }
     return 0;
+}
+
+/// How many fonts the file holds.
+pub fn memberCount(data: []const u8) u32 {
+    if (data.len < 12 or !std.mem.eql(u8, data[0..4], "ttcf")) return 1;
+    return @min(readU32(data, 8) catch 0, max_members);
+}
+
+fn memberOffset(data: []const u8, index: u32) Error!usize {
+    if (index >= memberCount(data)) return error.InvalidMagic;
+    if (!std.mem.eql(u8, data[0..4], "ttcf")) return 0;
+    const offset = try readU32(data, 12 + @as(usize, index) * 4);
+    if (offset > data.len) return error.InvalidTableBounds;
+    return offset;
 }
 
 fn f2dot14(raw: i16) f32 {

@@ -15,6 +15,7 @@ const FloatContext = float_context.FloatContext;
 const LayoutError = box.LayoutError;
 const resolveShrinkToFitWidth = content_width.resolveShrinkToFitWidth;
 const layoutNodeWithFloats = flow.layoutNodeWithFloats;
+const TextFont = text_measure.TextFont;
 
 pub const InlineItem = struct {
     node_id: NodeId,
@@ -25,12 +26,35 @@ pub const InlineItem = struct {
     break_word: bool = false,
     text: []const u8 = "",
     width: f32,
-    height: f32,
+    /// The part of the line that it takes, above and below the baseline.
+    above: f32,
+    below: f32,
+    /// The painted box, which for text does not depend on the line height.
     ascent: f32,
     descent: f32,
-    font_size: f32,
+    font: TextFont,
     color: box.Color,
     vertical_align: style_mod.VerticalAlign,
+
+    fn height(self: *const InlineItem) f32 {
+        return self.above + self.below;
+    }
+};
+
+/// Text metrics together with the CSS line height.
+const LineBox = struct {
+    metrics: text_measure.TextMetrics,
+    above: f32,
+    below: f32,
+
+    fn init(style: *const style_mod.LayoutStyle, measurer: TextMeasurer) LineBox {
+        const m = measurer.measure("", style.textFont());
+        const height = if (style.line_height > 0 and std.math.isFinite(style.line_height)) style.line_height else m.line_height;
+        // Lines keep whole-pixel distances from the baseline. The small term
+        // keeps a whole number whole that rounding made slightly less.
+        const above = m.ascent + @floor((height - m.ascent - m.descent) * 0.5 + 0.001);
+        return .{ .metrics = m, .above = above, .below = height - above };
+    }
 };
 
 pub fn layoutSingleTextBlock(
@@ -99,11 +123,16 @@ pub fn collectInlineItem(
             break :blk stf_cw + cn.style.margin.horiz() + cn.style.border.horiz() + cn.style.padding.horiz();
         };
 
+        const runs_before = tree.line_runs.items.len;
         try layoutNodeWithFloats(tree, cid, 0, 0, avail_w, containing_h, measurer, depth, null);
         const bm = tree.nodes.items[cid].geom.margin;
         const inner_baseline = tree.nodes.items[cid].geom.baseline;
         const clips = cn.style.overflow_x.clips() or cn.style.overflow_y.clips();
-        const ascent: f32 = if (cn.kind == .image or clips or inner_baseline <= 0)
+        const ascent: f32 = if (cn.kind == .image or clips)
+            bm.h
+        else if (lastLine(tree, cid, runs_before)) |baseline|
+            std.math.clamp(baseline - bm.y, 0.0, @max(0.0, bm.h))
+        else if (inner_baseline <= 0)
             bm.h
         else
             @min(bm.h, cn.style.margin.top + cn.style.border.top + cn.style.padding.top + inner_baseline);
@@ -115,10 +144,11 @@ pub fn collectInlineItem(
             .is_text = false,
             .can_wrap = (eff_ws == .normal or eff_ws == .pre_wrap),
             .width = bm.w,
-            .height = bm.h,
+            .above = ascent,
+            .below = descent,
             .ascent = ascent,
             .descent = descent,
-            .font_size = cn.style.font_size,
+            .font = cn.style.textFont(),
             .color = cn.style.color,
             .vertical_align = cn.style.vertical_align,
         });
@@ -134,6 +164,25 @@ pub fn collectInlineItem(
     }
 }
 
+/// The baseline of the last line in the flow of box `id`, among the runs from
+/// `first` on.
+fn lastLine(tree: *const LayoutTree, id: NodeId, first: usize) ?f32 {
+    var i = tree.line_runs.items.len;
+    next: while (i > first) {
+        i -= 1;
+        const run = &tree.line_runs.items[i];
+        var node = run.node_id;
+        while (node != id) {
+            if (node >= tree.nodes.items.len) continue :next;
+            const s = &tree.nodes.items[node].style;
+            if (s.position == .absolute or s.position == .fixed or s.float != .none) continue :next;
+            node = tree.nodes.items[node].parent;
+        }
+        return run.baseline;
+    }
+    return null;
+}
+
 fn collectTextWords(
     allocator: std.mem.Allocator,
     node_id: NodeId,
@@ -146,129 +195,44 @@ fn collectTextWords(
     items: *std.ArrayList(InlineItem),
 ) LayoutError!void {
     if (text.len == 0) return;
-    const lh = style.effectiveLineHeight();
+    const line = LineBox.init(&style, measurer);
     const can_wrap = (ws == .normal or ws == .pre_wrap);
     const preserve_ws = (ws == .pre or ws == .pre_wrap);
-    const break_word = can_wrap and (ow == .break_word);
+    const common: InlineItem = .{
+        .node_id = node_id,
+        .is_text = true,
+        .can_wrap = can_wrap,
+        .width = 0,
+        .above = line.above,
+        .below = line.below,
+        .ascent = line.metrics.ascent,
+        .descent = line.metrics.descent,
+        .font = style.textFont(),
+        .color = style.color,
+        .vertical_align = style.vertical_align,
+    };
 
-    var i: usize = 0;
-    while (i < text.len) {
-        if (items.items.len >= box.max_inline_items) return error.TooManyCommands;
-
-        if (preserve_ws and (text[i] == '\n' or text[i] == '\r')) {
-            if (text[i] == '\r' and i + 1 < text.len and text[i + 1] == '\n') {
-                i += 2;
-            } else {
-                i += 1;
+    var pieces: text_measure.Pieces = .{ .text = text, .preserve = preserve_ws };
+    while (pieces.next()) |piece| {
+        var rest = piece.text;
+        while (rest.len > 0) {
+            if (items.items.len >= box.max_inline_items) return error.TooManyCommands;
+            const by_letter = piece.kind == .word and can_wrap and wb == .break_all;
+            const len = if (by_letter) utf8Step(rest, 0) else rest.len;
+            var item = common;
+            switch (piece.kind) {
+                .newline => item.is_hard_break = true,
+                .space => item.collapsible_ws = !preserve_ws,
+                .word => item.break_word = can_wrap and ow == .break_word and !by_letter,
             }
-            const m = measurer.measure("", style.font_size);
-            try items.append(allocator, .{
-                .node_id = node_id,
-                .is_text = true,
-                .is_hard_break = true,
-                .can_wrap = can_wrap,
-                .width = 0,
-                .height = @max(lh, m.line_height),
-                .ascent = m.ascent,
-                .descent = m.descent,
-                .font_size = style.font_size,
-                .color = style.color,
-                .vertical_align = style.vertical_align,
-            });
-            continue;
-        }
-
-        if (preserve_ws and (text[i] == ' ' or text[i] == '\t')) {
-            const start = i;
-            i += 1;
-            const slice = if (text[start] == '\t') "    " else text[start..i];
-            const m = measurer.measure(slice, style.font_size);
-            try items.append(allocator, .{
-                .node_id = node_id,
-                .is_text = true,
-                .collapsible_ws = false,
-                .can_wrap = can_wrap,
-                .text = slice,
-                .width = m.width,
-                .height = @max(lh, m.line_height),
-                .ascent = m.ascent,
-                .descent = m.descent,
-                .font_size = style.font_size,
-                .color = style.color,
-                .vertical_align = style.vertical_align,
-            });
-            continue;
-        }
-
-        if (!preserve_ws and isAsciiSpace(text[i])) {
-            while (i < text.len and isAsciiSpace(text[i])) : (i += 1) {}
-            const m = measurer.measure(" ", style.font_size);
-            try items.append(allocator, .{
-                .node_id = node_id,
-                .is_text = true,
-                .collapsible_ws = true,
-                .can_wrap = can_wrap,
-                .text = " ",
-                .width = m.width,
-                .height = @max(lh, m.line_height),
-                .ascent = m.ascent,
-                .descent = m.descent,
-                .font_size = style.font_size,
-                .color = style.color,
-                .vertical_align = style.vertical_align,
-            });
-            continue;
-        }
-
-        const start = i;
-        while (i < text.len and !isAsciiSpace(text[i])) : (i += 1) {}
-        const word = text[start..i];
-
-        if (can_wrap and wb == .break_all) {
-            var wi: usize = 0;
-            while (wi < word.len) {
-                if (items.items.len >= box.max_inline_items) return error.TooManyCommands;
-                const seq_len = utf8Step(word, wi);
-                const ch_slice = word[wi .. wi + seq_len];
-                const m = measurer.measure(ch_slice, style.font_size);
-                try items.append(allocator, .{
-                    .node_id = node_id,
-                    .is_text = true,
-                    .can_wrap = true,
-                    .break_word = false,
-                    .text = ch_slice,
-                    .width = m.width,
-                    .height = @max(lh, m.line_height),
-                    .ascent = m.ascent,
-                    .descent = m.descent,
-                    .font_size = style.font_size,
-                    .color = style.color,
-                    .vertical_align = style.vertical_align,
-                });
-                wi += seq_len;
+            if (!item.is_hard_break) {
+                item.text = rest[0..len];
+                item.width = measurer.measure(item.text, item.font).width;
             }
-        } else {
-            const m = measurer.measure(word, style.font_size);
-            try items.append(allocator, .{
-                .node_id = node_id,
-                .is_text = true,
-                .can_wrap = can_wrap,
-                .break_word = break_word,
-                .text = word,
-                .width = m.width,
-                .height = @max(lh, m.line_height),
-                .ascent = m.ascent,
-                .descent = m.descent,
-                .font_size = style.font_size,
-                .color = style.color,
-                .vertical_align = style.vertical_align,
-            });
+            try items.append(allocator, item);
+            rest = rest[len..];
         }
     }
-}
-
-fn isAsciiSpace(c: u8) bool {
-    return c == ' ' or c == '\t' or c == '\n' or c == '\r';
 }
 
 fn utf8Step(s: []const u8, pos: usize) usize {
@@ -277,22 +241,88 @@ fn utf8Step(s: []const u8, pos: usize) usize {
     return if (pos + seq_len <= s.len) seq_len else s.len - pos;
 }
 
-/// Finds the largest UTF-8 codepoint prefix of `text` that fits within `max_w`
-/// (always returning at least one codepoint when `text.len > 0`).
-fn splitWordPrefix(text: []const u8, font_size: f32, max_w: f32, measurer: TextMeasurer) usize {
-    if (text.len == 0) return 0;
-    const first_step = utf8Step(text, 0);
-    var best = first_step;
-    var pos = first_step;
-    while (pos < text.len) {
-        const step = utf8Step(text, pos);
-        const next_pos = pos + step;
-        const m = measurer.measure(text[0..next_pos], font_size);
-        if (m.width > max_w + 0.001) break;
-        best = next_pos;
-        pos = next_pos;
+/// As much of `text` as fits, but at least one cluster.
+fn splitWordPrefix(text: []const u8, font: TextFont, max_w: f32, measurer: TextMeasurer) usize {
+    const fits = measurer.clusterBefore(text, max_w + 0.001, font);
+    if (fits > 0) return fits;
+    var end = utf8Step(text, 0);
+    // Nothing advances within a cluster.
+    while (end < text.len and measurer.clusterX(text, end, font) <= 0) end += utf8Step(text, end);
+    return end;
+}
+
+/// The width of a line while it is filled.
+const LineWidth = struct {
+    measurer: TextMeasurer,
+    done: f32 = 0,
+    open: ?InlineItem = null,
+    /// The widths of the words alone, which differ a little from that of the
+    /// text as a whole.
+    rough: f32 = 0,
+
+    fn add(self: *LineWidth, it: *const InlineItem) void {
+        self.rough += it.width;
+        if (self.open) |*open| {
+            if (joinable(open, it)) |text| {
+                open.text = text;
+                return;
+            }
+            self.done += self.widthOf(open);
+        }
+        self.open = it.*;
     }
-    return best;
+
+    fn hasRoom(self: *const LineWidth, it: *const InlineItem, available: f32) bool {
+        if (self.rough + it.width <= available) return true;
+        if (!it.is_text) return false;
+        var longer = self.*;
+        longer.add(it);
+        return longer.done + longer.widthOf(&longer.open.?) <= available;
+    }
+
+    /// Whether the line, with its texts joined, does not fit.
+    fn exceeds(measurer: TextMeasurer, line: []const InlineItem, available: f32) bool {
+        var rounded: f32 = 0;
+        for (line) |it| rounded += it.width;
+        if (rounded <= available) return false;
+        var exact: f32 = 0;
+        for (line) |it| exact += if (it.is_text) measurer.measure(it.text, it.font).width else it.width;
+        return exact > available;
+    }
+
+    fn widthOf(self: *const LineWidth, it: *const InlineItem) f32 {
+        return if (it.is_text) self.measurer.measure(it.text, it.font).width else it.width;
+    }
+};
+
+fn trimEnd(line: *std.ArrayList(InlineItem)) void {
+    while (line.items.len > 0 and line.items[line.items.len - 1].collapsible_ws) _ = line.pop();
+}
+
+fn joinable(a: *const InlineItem, b: *const InlineItem) ?[]const u8 {
+    if (!a.is_text or !b.is_text or a.node_id != b.node_id) return null;
+    return text_measure.joined(a.text, b.text);
+}
+
+/// Makes one item of neighbouring words, so that they are painted as they were
+/// measured, and gives every text its final width.
+fn joinText(line: *std.ArrayList(InlineItem), measurer: TextMeasurer) void {
+    var kept: usize = 0;
+    for (line.items) |it| {
+        if (kept > 0) if (joinable(&line.items[kept - 1], &it)) |text| {
+            line.items[kept - 1].text = text;
+            continue;
+        };
+        line.items[kept] = it;
+        kept += 1;
+    }
+    line.shrinkRetainingCapacity(kept);
+    for (line.items, 0..) |*it, i| {
+        if (!it.is_text) continue;
+        it.width = measurer.measure(it.text, it.font).width;
+        const last = i + 1 == kept or line.items[i + 1].node_id != it.node_id;
+        if (last) it.width = text_measure.ceilUnit(it.width);
+    }
 }
 
 fn expandNodeBounds(tree: *LayoutTree, id: NodeId, x: f32, y: f32, w: f32, h: f32) void {
@@ -334,7 +364,8 @@ pub fn flushInlineLine(
 
     var cur_y: f32 = start_y;
     var idx: usize = 0;
-    const min_lh = parent_style.effectiveLineHeight();
+    const strut = LineBox.init(&parent_style, measurer);
+    const min_lh = @max(0.0, strut.above + strut.below);
     var first_line_baseline: ?f32 = null;
 
     var line_items: std.ArrayList(InlineItem) = .empty;
@@ -348,12 +379,10 @@ pub fn flushInlineLine(
 
         // Handle explicit hard newline (`\n` in `pre` / `pre_wrap`).
         if (items.items[idx].is_hard_break) {
-            const hb_h = @max(min_lh, items.items[idx].height);
-            if (first_line_baseline == null) {
-                const hl = @max(0.0, (hb_h - (items.items[idx].ascent + items.items[idx].descent)) * 0.5);
-                first_line_baseline = cur_y + hl + items.items[idx].ascent;
-            }
-            cur_y += hb_h;
+            const it = items.items[idx];
+            const above = @max(strut.above, it.above);
+            if (first_line_baseline == null) first_line_baseline = cur_y + above;
+            cur_y += @max(0.0, above + @max(strut.below, it.below));
             idx += 1;
             continue;
         }
@@ -378,7 +407,8 @@ pub fn flushInlineLine(
         }
 
         line_items.clearRetainingCapacity();
-        var line_w: f32 = 0;
+        const first = idx;
+        var measured: LineWidth = .{ .measurer = measurer };
         var hit_hard_break = false;
 
         while (idx < items.items.len) {
@@ -389,91 +419,98 @@ pub fn flushInlineLine(
                 break;
             }
 
-            if (it.can_wrap and line_avail_w > 0 and line_items.items.len > 0 and line_w + it.width > line_avail_w + 0.001) {
+            if (it.can_wrap and line_avail_w > 0 and line_items.items.len > 0 and !measured.hasRoom(&it, line_avail_w + 0.001)) {
                 break;
             }
 
             // Overflow-wrap: break_word on an oversized single word at start of line.
             if (line_items.items.len == 0 and it.is_text and it.break_word and line_avail_w > 0 and it.width > line_avail_w + 0.001 and it.text.len > 0) {
-                const split_at = splitWordPrefix(it.text, it.font_size, line_avail_w, measurer);
-                if (split_at > 0 and split_at < it.text.len) {
-                    const head_text = it.text[0..split_at];
-                    const tail_text = it.text[split_at..];
-                    const hm = measurer.measure(head_text, it.font_size);
-                    const tm = measurer.measure(tail_text, it.font_size);
-
+                const split_at = splitWordPrefix(it.text, it.font, line_avail_w, measurer);
+                if (split_at < it.text.len) {
                     var head_item = it;
-                    head_item.text = head_text;
-                    head_item.width = hm.width;
+                    head_item.text = it.text[0..split_at];
+                    head_item.width = measurer.clusterX(it.text, split_at, it.font);
                     try line_items.append(tree.allocator, head_item);
-                    line_w += head_item.width;
 
-                    items.items[idx].text = tail_text;
-                    items.items[idx].width = tm.width;
+                    items.items[idx].text = it.text[split_at..];
+                    items.items[idx].width = @max(0.0, it.width - head_item.width);
                     break;
                 }
             }
 
             try line_items.append(tree.allocator, it);
-            line_w += it.width;
+            measured.add(&it);
             idx += 1;
         }
 
-        // Trim trailing collapsible whitespace from line width.
-        while (line_items.items.len > 0 and line_items.items[line_items.items.len - 1].collapsible_ws) {
-            const removed = line_items.pop().?;
-            line_w -= removed.width;
-        }
-
+        trimEnd(&line_items);
         if (line_items.items.len == 0 and !hit_hard_break) continue;
 
-        var max_ascent: f32 = 0;
-        var max_descent: f32 = 0;
-        var line_h: f32 = min_lh;
-        for (line_items.items) |it| {
-            if (it.vertical_align == .baseline) {
-                max_ascent = @max(max_ascent, it.ascent);
-                max_descent = @max(max_descent, it.descent);
-            }
-            line_h = @max(line_h, it.height);
+        var taken = line_items.items.len;
+        joinText(&line_items, measurer);
+        // Words can be wider together than one by one.
+        while (line_avail_w > 0 and taken > 1 and items.items[first + taken - 1].can_wrap and
+            LineWidth.exceeds(measurer, line_items.items, line_avail_w + 0.001))
+        {
+            line_items.clearRetainingCapacity();
+            try line_items.appendSlice(tree.allocator, items.items[first..][0 .. taken - 1]);
+            hit_hard_break = false;
+            idx = first + taken - 1;
+            trimEnd(&line_items);
+            taken = line_items.items.len;
+            joinText(&line_items, measurer);
         }
-        line_h = @max(line_h, max_ascent + max_descent);
 
-        const half_leading = @max(0.0, (line_h - (max_ascent + max_descent)) * 0.5);
-        const baseline_y = cur_y + half_leading + max_ascent;
+        var above = strut.above;
+        var below = strut.below;
+        var line_w: f32 = 0;
+        var line_h: f32 = 0;
+        for (line_items.items) |*it| {
+            line_w += it.width;
+            if (it.vertical_align == .baseline) {
+                above = @max(above, it.above);
+                below = @max(below, it.below);
+            } else {
+                line_h = @max(line_h, it.height());
+            }
+        }
+        line_h = @max(line_h, above + below);
+        const baseline_y = cur_y + above;
         if (first_line_baseline == null) {
             first_line_baseline = baseline_y;
         }
 
         const align_dx: f32 = switch (parent_style.text_align) {
             .left => 0,
-            .center => @max(0.0, (line_avail_w - line_w) * 0.5),
+            .center => @floor(@max(0.0, (line_avail_w - line_w) * 0.5) * 64.0) / 64.0,
             .right => @max(0.0, line_avail_w - line_w),
         };
 
         var cur_x = line_x + align_dx;
         for (line_items.items) |it| {
-            const item_y: f32 = switch (it.vertical_align) {
-                .baseline => baseline_y - it.ascent,
-                .top => cur_y,
-                .bottom => cur_y + line_h - it.height,
-                .middle => cur_y + (line_h - it.height) * 0.5,
+            const item_baseline: f32 = switch (it.vertical_align) {
+                .baseline => baseline_y,
+                .top => cur_y + it.above,
+                .bottom => cur_y + line_h - it.below,
+                .middle => cur_y + (line_h - it.height()) * 0.5 + it.above,
             };
+            const item_y = item_baseline - it.ascent;
 
             if (it.is_text) {
+                const height = it.ascent + it.descent;
                 try tree.addLineRun(.{
                     .node_id = it.node_id,
                     .text = it.text,
                     .x = cur_x,
                     .y = item_y,
                     .width = it.width,
-                    .height = it.height,
-                    .baseline = item_y + it.ascent,
-                    .font_size = it.font_size,
+                    .height = height,
+                    .baseline = item_baseline,
+                    .font = it.font,
                     .color = it.color,
                 });
-                expandNodeBounds(tree, it.node_id, cur_x, item_y, it.width, it.height);
-                propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, it.height);
+                expandNodeBounds(tree, it.node_id, cur_x, item_y, it.width, height);
+                propagateInlineAncestorBounds(tree, parent_id, it.node_id, cur_x, item_y, it.width, height);
             } else {
                 const cur_m = tree.nodes.items[it.node_id].geom.margin;
                 tree.shiftSubtree(it.node_id, cur_x - cur_m.x, item_y - cur_m.y, 0);

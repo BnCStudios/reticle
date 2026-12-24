@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const paired = @import("paired");
+const engine_mod = @import("engine");
 const serve = @import("serve.zig");
 
 pub fn main(init: std.process.Init) !void {
@@ -9,8 +10,11 @@ pub fn main(init: std.process.Init) !void {
     const input: std.Io.File = .{ .handle = 3, .flags = .{ .nonblocking = false } };
     const output: std.Io.File = .{ .handle = 4, .flags = .{ .nonblocking = false } };
 
+    const fonts = try engine_mod.InstalledFonts.create(init.gpa, io);
+    defer fonts.destroy();
     var server: serve.Server = try .init(init.gpa, paired.pages.viewport);
     defer server.deinit();
+    server.engine.state.options.fonts = &fonts.library;
     var splitter: paired.frame.Splitter = .{ .gpa = init.gpa };
     defer splitter.deinit();
 

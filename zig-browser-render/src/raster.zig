@@ -1,5 +1,4 @@
 const std = @import("std");
-const font_mod = @import("font");
 const layout_mod = @import("layout");
 const page_mod = @import("page.zig");
 const framebuffer = @import("framebuffer.zig");
@@ -98,12 +97,6 @@ pub fn rasterizeClipped(
         while (idx < layer_len) : (idx += 1) {
             if (layer_stack[idx].layer) |*l| l.deinit(fb.allocator);
         }
-    }
-
-    var glyph_cache: ?font_mod.GlyphCache = null;
-    defer if (glyph_cache) |*gc| gc.deinit();
-    if (page.font != null) {
-        glyph_cache = font_mod.GlyphCache.init(fb.allocator, 512, 4 * 1024 * 1024) catch null;
     }
 
     const commands = page.render_list.commands.items;
@@ -383,7 +376,7 @@ pub fn rasterizeClipped(
             .draw_text => {
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.text.len > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
-                    try drawTextEnhanced(fb.allocator, target, page, if (glyph_cache) |*gc| gc else null, cmd, extra, cur_opacity, clip_state, cur_xf);
+                    try drawTextEnhanced(fb.allocator, target, page, cmd, extra, cur_opacity, clip_state, cur_xf);
                 }
             },
             .draw_image => {

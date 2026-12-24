@@ -42,7 +42,8 @@ pub const EngineOptions = struct {
     viewport_height: u32 = 600,
     background: layout_mod.Color = layout_mod.Color.white,
     color_scheme: css_mod.ColorScheme = .light,
-    font_bytes: ?[]const u8 = null,
+    /// Must outlive the engine. Engines on one thread can share it.
+    fonts: ?*render_mod.FontLibrary = null,
     resources: []const render_mod.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
     ssrf_mode: security_mod.SsrfMode = .disabled,

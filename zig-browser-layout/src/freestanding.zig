@@ -17,17 +17,6 @@ fn reference(comptime Container: type) void {
     }
 }
 
-/// Generic functions are analysed only when instantiated.
-fn instantiate(font: *const u8) layout.TextMeasurer {
-    const Font = struct {
-        fn measure(_: u8, _: []const u8, _: u16) layout.TextMetrics {
-            return .{ .width = 0, .ascent = 0, .descent = 0, .line_height = 0 };
-        }
-    };
-    return layout.fontV1Measurer(u8, Font.measure, font);
-}
-
 export fn zig_browser_layout_freestanding() void {
     reference(layout);
-    _ = &instantiate;
 }

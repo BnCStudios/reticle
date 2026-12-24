@@ -75,7 +75,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         .viewport_height = st.options.viewport_height,
         .external_stylesheets = st.options.external_stylesheets,
         .resources = render_resources,
-        .font_bytes = st.options.font_bytes,
+        .fonts = st.options.fonts,
         .background = st.options.background,
         .color_scheme = st.options.color_scheme,
         .focused = focused,

@@ -9,6 +9,7 @@ const net = @import("net");
 pub const gate = @import("gate.zig");
 pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
+pub const InstalledFonts = engine_mod.InstalledFonts;
 
 const Stamp = gate.Stamp;
 const Sha256 = std.crypto.hash.sha2.Sha256;
@@ -99,7 +100,12 @@ pub const Session = struct {
     loading_ms: u64 = 0,
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32) !Session {
-        var self: Session = .{ .gpa = gpa, .io = io, .engine = try .init(gpa, .{ .viewport_width = width, .viewport_height = height }) };
+        return initWithFonts(gpa, io, url, width, height, null);
+    }
+
+    /// The fonts must outlive the session.
+    pub fn initWithFonts(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, fonts: ?*engine_mod.FontLibrary) !Session {
+        var self: Session = .{ .gpa = gpa, .io = io, .engine = try .init(gpa, .{ .viewport_width = width, .viewport_height = height, .fonts = fonts }) };
         errdefer self.engine.deinit();
         try self.load(url, .GET, "", null);
         try self.settle(0);

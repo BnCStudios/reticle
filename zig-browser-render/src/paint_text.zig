@@ -23,6 +23,7 @@ const PremulLayer = layers.PremulLayer;
 const ClipEntry = clip_state_mod.ClipEntry;
 const drawRoundedRect = paint_fill.drawRoundedRect;
 const drawRoundedRectTransformed = paint_fill.drawRoundedRectTransformed;
+const Pen = @import("glyph_paint.zig").Pen;
 const bitmap5x7 = bitmap_font.bitmap5x7;
 
 const EllipsisPlan = struct {
@@ -31,109 +32,95 @@ const EllipsisPlan = struct {
     rendered_width: f32,
 };
 
-fn computeTextAdvance(
-    font_opt: ?font_mod.Font,
-    cache_opt: ?*font_mod.GlyphCache,
+/// What a run of text needs to be painted.
+const Run = struct {
+    /// Null for the simple built-in letters.
+    fonts: ?*font_mod.Library,
+    font: layout_mod.TextFont,
     text: []const u8,
-    fs: f32,
-) f32 {
-    if (font_opt) |font| {
-        if (cache_opt) |cache| {
-            const qp_f = std.math.clamp(@round(fs * 4.0), 4.0, 1024.0);
-            const qp: u16 = @intFromFloat(qp_f);
-            const scale = (@as(f32, @floatFromInt(qp)) * 0.25) / @as(f32, @floatFromInt(font.head.units_per_em));
-            var pen_x: f32 = 0.0;
-            var prev_gid: ?u16 = null;
-            var i: usize = 0;
-            while (i < text.len) {
-                const cp = nextUtf8Codepoint(text, &i);
-                const gid = font.glyphIndex(cp);
-                if (prev_gid) |pg| {
-                    pen_x += @as(f32, @floatFromInt(font.kerning(pg, gid))) * scale;
-                }
-                if (cache.getOrRasterize(font, .{ .codepoint = cp, .px_size_quarter_pt = qp })) |bmp| {
-                    pen_x += bmp.advance_x;
-                } else |_| {
-                    pen_x += fs * 0.6;
-                }
-                prev_gid = gid;
-            }
-            return pen_x;
-        }
+    /// Where the ellipsis starts, measured from the start of the text.
+    ellipsis_x: ?f32,
+    x: f32,
+    baseline: f32,
+
+    fn ellipsis(self: *const Run) []const u8 {
+        return ellipsisFor(self.fonts);
     }
-    const cell_w = fs * 0.6;
-    var count: usize = 0;
-    var i: usize = 0;
-    while (i < text.len) {
-        _ = nextUtf8Codepoint(text, &i);
-        count += 1;
+
+    fn moved(self: *const Run, dx: f32, dy: f32) Run {
+        var to = self.*;
+        to.x += dx;
+        to.baseline += dy;
+        return to;
     }
-    return @as(f32, @floatFromInt(count)) * cell_w;
+};
+
+fn ellipsisFor(fonts: ?*font_mod.Library) []const u8 {
+    return if (fonts == null) "..." else "\u{2026}";
 }
 
 fn planEllipsis(
-    font_opt: ?font_mod.Font,
-    cache_opt: ?*font_mod.GlyphCache,
+    measurer: layout_mod.TextMeasurer,
+    ellipsis: []const u8,
     text: []const u8,
     start_x: f32,
-    fs: f32,
+    font: layout_mod.TextFont,
+    full_w: f32,
     max_x_opt: ?f32,
 ) EllipsisPlan {
-    const full_w = computeTextAdvance(font_opt, cache_opt, text, fs);
-    const max_x = max_x_opt orelse return .{
-        .prefix_len = text.len,
-        .append_ellipsis = false,
-        .rendered_width = full_w,
-    };
+    const full: EllipsisPlan = .{ .prefix_len = text.len, .append_ellipsis = false, .rendered_width = full_w };
+    const max_x = max_x_opt orelse return full;
     const avail = max_x - start_x;
     if (avail <= 0.0) {
         return .{ .prefix_len = 0, .append_ellipsis = false, .rendered_width = 0.0 };
     }
-    if (full_w <= avail + 0.5) {
-        return .{ .prefix_len = text.len, .append_ellipsis = false, .rendered_width = full_w };
-    }
-
-    const ellipsis_w = computeTextAdvance(font_opt, cache_opt, "...", fs);
-    const budget = @max(0.0, avail - ellipsis_w);
-    var best_end: usize = 0;
-    var best_w: f32 = 0.0;
-    var i: usize = 0;
-    while (i < text.len) {
-        const next_i = blk: {
-            var tmp = i;
-            _ = nextUtf8Codepoint(text, &tmp);
-            break :blk tmp;
-        };
-        const w = computeTextAdvance(font_opt, cache_opt, text[0..next_i], fs);
-        if (w <= budget + 0.25) {
-            best_end = next_i;
-            best_w = w;
-            i = next_i;
-        } else {
-            break;
-        }
-    }
+    if (full_w <= avail + 0.5) return full;
+    const ellipsis_w = measurer.measure(ellipsis, font).width;
+    const end = measurer.clusterBefore(text, @max(0.0, avail - ellipsis_w) + 0.25, font);
     return .{
-        .prefix_len = best_end,
+        .prefix_len = end,
         .append_ellipsis = true,
-        .rendered_width = best_w + ellipsis_w,
+        .rendered_width = measurer.clusterX(text, end, font) + ellipsis_w,
     };
+}
+
+/// Whether letters of the line in `rect` may touch the clip, however far they
+/// stand out of it.
+fn mayReach(rect: layout_mod.Rect, size: f32, xf: TransformEntry, clip: IntClip) bool {
+    const reach = 2 * size + 2;
+    const grown: layout_mod.Rect = .{ .x = rect.x - reach, .y = rect.y - reach, .w = rect.w + 2 * reach, .h = rect.h + 2 * reach };
+    return !IntClip.fromRect(xf.mat.transformRectBounds(grown)).intersect(clip).isEmpty();
 }
 
 pub fn drawTextEnhanced(
     allocator: std.mem.Allocator,
     target: RenderTarget,
     page: *const page_mod.PageContext,
-    cache_opt: ?*font_mod.GlyphCache,
     cmd: stacking.RenderCommand,
     extra: ?*const page_mod.NodePaintExtra,
     opacity: f32,
     clip_state: ClipState,
     xf: TransformEntry,
 ) RasterError!void {
-    const fs = if (cmd.font_size > 0 and std.math.isFinite(cmd.font_size)) cmd.font_size else 16.0;
-    const plan = planEllipsis(page.font, cache_opt, cmd.text, cmd.rect.x, fs, cmd.ellipsis_max_x);
+    if (extra == null or (extra.?.text_shadows.len == 0 and !extra.?.text_decoration.any())) {
+        if (!mayReach(cmd.rect, cmd.font.size, xf, clip_state.bounds())) return;
+    }
+    const fonts: ?*font_mod.Library = if (page.fonts) |f| (if (try f.lineMetrics(cmd.font.id, cmd.font.size) != null) f else null) else null;
+    const fs = if (cmd.font.size > 0 and std.math.isFinite(cmd.font.size)) cmd.font.size else 16.0;
+    const measurer = page.textMeasurer();
+    if (fonts) |f| f.out_of_memory = false;
+    const plan = planEllipsis(measurer, ellipsisFor(fonts), cmd.text, cmd.rect.x, cmd.font, cmd.rect.w, cmd.ellipsis_max_x);
     if (plan.prefix_len == 0 and !plan.append_ellipsis) return;
+    const run: Run = .{
+        .fonts = fonts,
+        .font = .{ .size = fs, .id = cmd.font.id },
+        .text = cmd.text[0..plan.prefix_len],
+        .ellipsis_x = if (plan.append_ellipsis) measurer.clusterX(cmd.text, plan.prefix_len, cmd.font) else null,
+        .x = cmd.rect.x,
+        .baseline = cmd.baseline,
+    };
+
+    if (fonts) |f| try f.checkMemory();
 
     // 1. Paint text-shadows in reverse declaration order beneath the text.
     if (extra) |ex| {
@@ -145,56 +132,16 @@ pub fn drawTextEnhanced(
                 const sh = tshadows[si];
                 if (sh.color.a == 0) continue;
                 if (sh.blur_radius <= 0.0 or !xf.is_identity) {
-                    drawTextRun(
-                        target,
-                        page.font,
-                        cache_opt,
-                        cmd.text[0..plan.prefix_len],
-                        plan.append_ellipsis,
-                        cmd.rect.x + sh.offset_x,
-                        cmd.baseline + sh.offset_y,
-                        fs,
-                        sh.color,
-                        opacity,
-                        clip_state,
-                        xf,
-                    );
+                    try drawTextRun(target, run.moved(sh.offset_x, sh.offset_y), sh.color, opacity, clip_state, xf);
                 } else {
-                    try drawBlurredTextShadow(
-                        allocator,
-                        target,
-                        page.font,
-                        cache_opt,
-                        cmd.text[0..plan.prefix_len],
-                        plan.append_ellipsis,
-                        cmd.rect.x,
-                        cmd.baseline,
-                        plan.rendered_width,
-                        fs,
-                        sh,
-                        opacity,
-                        clip_state,
-                    );
+                    try drawBlurredTextShadow(allocator, target, run, plan.rendered_width, sh, opacity, clip_state);
                 }
             }
         }
     }
 
     // 2. Paint primary text glyphs.
-    drawTextRun(
-        target,
-        page.font,
-        cache_opt,
-        cmd.text[0..plan.prefix_len],
-        plan.append_ellipsis,
-        cmd.rect.x,
-        cmd.baseline,
-        fs,
-        cmd.color,
-        opacity,
-        clip_state,
-        xf,
-    );
+    try drawTextRun(target, run, cmd.color, opacity, clip_state, xf);
 
     // 3. Paint text-decoration lines (underline, line-through, overline).
     if (extra) |ex| {
@@ -223,22 +170,17 @@ pub fn drawTextEnhanced(
 fn drawBlurredTextShadow(
     allocator: std.mem.Allocator,
     target: RenderTarget,
-    font_opt: ?font_mod.Font,
-    cache_opt: ?*font_mod.GlyphCache,
-    prefix: []const u8,
-    append_ellipsis: bool,
-    start_x: f32,
-    baseline: f32,
+    run: Run,
     rendered_w: f32,
-    fs: f32,
     sh: text_paint_style.TextShadow,
     opacity: f32,
     clip_state: ClipState,
 ) RasterError!void {
     const pad: i32 = @as(i32, @intFromFloat(@ceil(sh.blur_radius * 1.5))) + 2;
+    const fs = run.font.size;
     const text_box: layout_mod.Rect = .{
-        .x = start_x + sh.offset_x,
-        .y = baseline - fs + sh.offset_y,
+        .x = run.x + sh.offset_x,
+        .y = run.baseline - fs + sh.offset_y,
         .w = @max(1.0, rendered_w) + fs * 0.25,
         .h = fs * 1.4,
     };
@@ -272,20 +214,7 @@ fn drawBlurredTextShadow(
 
     var local_clip_arr = [1]ClipEntry{.{ .bounds = buf_bounds, .rounded = null, .local_clip = null }};
     const local_clip_state: ClipState = .{ .stack = local_clip_arr[0..1], .has_complex = false };
-    drawTextRun(
-        .{ .layer = &mask_layer },
-        font_opt,
-        cache_opt,
-        prefix,
-        append_ellipsis,
-        start_x + sh.offset_x,
-        baseline + sh.offset_y,
-        fs,
-        layout_mod.Color.white,
-        1.0,
-        local_clip_state,
-        .{},
-    );
+    try drawTextRun(.{ .layer = &mask_layer }, run.moved(sh.offset_x, sh.offset_y), layout_mod.Color.white, 1.0, local_clip_state, .{});
 
     var i: usize = 0;
     while (i < total_px) : (i += 1) {
@@ -312,6 +241,8 @@ fn drawBlurredTextShadow(
     }
 }
 
+const bullet_text = &std.unicode.utf8EncodeComptime(box_tree.password_bullet);
+
 /// A bullet for fonts without that glyph, in the middle of the advance `w`.
 fn drawBullet(
     target: RenderTarget,
@@ -336,66 +267,40 @@ fn drawBullet(
 
 fn drawTextRun(
     target: RenderTarget,
-    font_opt: ?font_mod.Font,
-    cache_opt: ?*font_mod.GlyphCache,
-    prefix: []const u8,
-    append_ellipsis: bool,
-    start_x: f32,
-    baseline: f32,
-    fs: f32,
+    run: Run,
     color: layout_mod.Color,
     opacity: f32,
     clip_state: ClipState,
     xf: TransformEntry,
-) void {
-    const segments = [2][]const u8{ prefix, if (append_ellipsis) "..." else "" };
-
-    if (font_opt) |font| {
-        if (cache_opt) |cache| {
-            const qp_f = std.math.clamp(@round(fs * 4.0), 4.0, 1024.0);
-            const qp: u16 = @intFromFloat(qp_f);
-            const scale = (@as(f32, @floatFromInt(qp)) * 0.25) / @as(f32, @floatFromInt(font.head.units_per_em));
-
-            var pen_x = start_x;
-            var prev_gid: ?u16 = null;
-            for (segments) |seg| {
-                var i: usize = 0;
-                while (i < seg.len) {
-                    const cp = nextUtf8Codepoint(seg, &i);
-                    const gid = font.glyphIndex(cp);
-                    if (prev_gid) |pg| {
-                        pen_x += @as(f32, @floatFromInt(font.kerning(pg, gid))) * scale;
-                    }
-                    if (cache.getOrRasterize(font, .{ .codepoint = cp, .px_size_quarter_pt = qp })) |bmp| {
-                        if (cp == box_tree.password_bullet and gid == 0) {
-                            drawBullet(target, pen_x, baseline, bmp.advance_x, fs, color, opacity, clip_state, xf);
-                        } else if (!bmp.isEmpty()) {
-                            const gx0: i32 = @intFromFloat(@round(pen_x + @as(f32, @floatFromInt(bmp.bearing_x))));
-                            const gy0: i32 = @intFromFloat(@round(baseline - @as(f32, @floatFromInt(bmp.bearing_y))));
-                            if (xf.is_identity) {
-                                blitClippedGlyph(target, bmp.*, gx0, gy0, color, opacity, clip_state);
-                            } else {
-                                blitTransformedGlyph(target, bmp.*, @floatFromInt(gx0), @floatFromInt(gy0), color, opacity, clip_state, xf);
-                            }
-                        }
-                        pen_x += bmp.advance_x;
-                    } else |_| {
-                        pen_x += fs * 0.6;
-                    }
-                    prev_gid = gid;
-                }
-            }
-            return;
+) RasterError!void {
+    const fs = run.font.size;
+    if (run.fonts) |fonts| {
+        if (std.mem.find(u8, run.text, bullet_text) != null) {
+            var letters = fonts.shaper(run.font.id, fs, run.text);
+            while (try letters.next()) |g| if (g.glyph == 0 and std.mem.eql(u8, run.text[g.start..g.end], bullet_text)) {
+                drawBullet(target, run.x + g.x, run.baseline, g.advance, fs, color, opacity, clip_state, xf);
+            };
         }
+        var pen: Pen = .init(fonts, target, &clip_state, &xf, color, opacity);
+        pen.optional = bullet_text;
+        var glyphs = fonts.shaper(run.font.id, fs, run.text);
+        try pen.draw(&glyphs, run.x, run.baseline, fs);
+        if (run.ellipsis_x) |x| {
+            glyphs = fonts.shaper(run.font.id, fs, run.ellipsis());
+            try pen.draw(&glyphs, run.x + x, run.baseline, fs);
+        }
+        return;
     }
 
+    const baseline = run.baseline;
+    const segments = [2][]const u8{ run.text, if (run.ellipsis_x != null) run.ellipsis() else "" };
     const cell_h = @max(7.0, fs * 0.72);
     const scale_y = cell_h / 7.0;
     const cell_w = fs * 0.6;
     const scale_x = (cell_w * 0.82) / 5.0;
     const top_y = baseline - cell_h;
 
-    var pen_x = start_x;
+    var pen_x = run.x;
     for (segments) |seg| {
         var i: usize = 0;
         while (i < seg.len) {
@@ -405,7 +310,10 @@ fn drawTextRun(
                 pen_x += cell_w;
                 continue;
             }
-            const rows = bitmap5x7(cp);
+            const clip = clip_state.bounds();
+            const outside = xf.is_identity and
+                (pen_x + cell_w + 2 < @as(f32, @floatFromInt(clip.x0)) or pen_x > @as(f32, @floatFromInt(clip.x1)));
+            const rows = if (outside) @as([7]u8, @splat(0)) else bitmap5x7(cp);
             var ry: usize = 0;
             while (ry < 7) : (ry += 1) {
                 const bits = rows[ry];
@@ -424,83 +332,6 @@ fn drawTextRun(
                 }
             }
             pen_x += cell_w;
-        }
-    }
-}
-
-fn blitClippedGlyph(
-    target: RenderTarget,
-    glyph: font_mod.Bitmap,
-    dst_x: i32,
-    dst_y: i32,
-    color: layout_mod.Color,
-    opacity: f32,
-    clip_state: ClipState,
-) void {
-    const clip = clip_state.bounds();
-    const gw: usize = glyph.width;
-    var gy: u32 = 0;
-    while (gy < glyph.height) : (gy += 1) {
-        const py: i32 = dst_y + @as(i32, @intCast(gy));
-        if (py < clip.y0 or py >= clip.y1) continue;
-        const py_f = @as(f32, @floatFromInt(py)) + 0.5;
-        var gx: u32 = 0;
-        while (gx < glyph.width) : (gx += 1) {
-            const cov = glyph.pixels[@as(usize, gy) * gw + @as(usize, gx)];
-            if (cov == 0) continue;
-            const px: i32 = dst_x + @as(i32, @intCast(gx));
-            if (px < clip.x0 or px >= clip.x1) continue;
-            var final_cov = (@as(f32, @floatFromInt(cov)) / 255.0) * opacity;
-            if (clip_state.has_complex) {
-                final_cov *= clip_state.coverageAt(@as(f32, @floatFromInt(px)) + 0.5, py_f);
-                if (final_cov <= 0.0) continue;
-            }
-            target.blendPixel(@intCast(px), @intCast(py), color, final_cov);
-        }
-    }
-}
-
-fn blitTransformedGlyph(
-    target: RenderTarget,
-    glyph: font_mod.Bitmap,
-    dst_x: f32,
-    dst_y: f32,
-    color: layout_mod.Color,
-    opacity: f32,
-    clip_state: ClipState,
-    xf: TransformEntry,
-) void {
-    const inv = xf.inv orelse return;
-    const g_rect: layout_mod.Rect = .{
-        .x = dst_x,
-        .y = dst_y,
-        .w = @floatFromInt(glyph.width),
-        .h = @floatFromInt(glyph.height),
-    };
-    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(g_rect)).expand(1).intersect(clip_state.bounds());
-    if (bounds.isEmpty()) return;
-
-    const gw: usize = glyph.width;
-    var y = bounds.y0;
-    while (y < bounds.y1) : (y += 1) {
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        var x = bounds.x0;
-        while (x < bounds.x1) : (x += 1) {
-            const px = @as(f32, @floatFromInt(x)) + 0.5;
-            const pt = inv.apply(px, py);
-            const lx = pt.x - dst_x;
-            const ly = pt.y - dst_y;
-            if (lx < 0.0 or ly < 0.0 or lx >= g_rect.w or ly >= g_rect.h) continue;
-            const gx: u32 = @min(@as(u32, @intFromFloat(@floor(lx))), glyph.width - 1);
-            const gy: u32 = @min(@as(u32, @intFromFloat(@floor(ly))), glyph.height - 1);
-            const cov = glyph.pixels[@as(usize, gy) * gw + @as(usize, gx)];
-            if (cov == 0) continue;
-            var final_cov = (@as(f32, @floatFromInt(cov)) / 255.0) * opacity;
-            if (clip_state.has_complex) {
-                final_cov *= clip_state.coverageAt(px, py);
-                if (final_cov <= 0.0) continue;
-            }
-            target.blendPixel(@intCast(x), @intCast(y), color, final_cov);
         }
     }
 }
