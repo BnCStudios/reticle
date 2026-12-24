@@ -48,6 +48,19 @@ const InputHost = struct {
         return ln.style.visible;
     }
 
+    pub fn inputFieldView(self: InputHost, id: dom_rt.NodeId) !?render_mod.FieldView {
+        const page = try ensureLayout(self.sess);
+        return render_mod.FieldView.of(page, findLayoutNodeForDom(self.sess, page, id) orelse return null);
+    }
+
+    pub fn inputClipboardRead(self: InputHost, allocator: std.mem.Allocator, origin: input.Origin) !?[]u8 {
+        return self.sess.clipboard.read(allocator, origin);
+    }
+
+    pub fn inputClipboardWrite(self: InputHost, text: []const u8, origin: input.Origin) anyerror!void {
+        try self.sess.clipboard.write(self.sess.allocator, text, origin);
+    }
+
     pub fn inputScrollOffset(_: InputHost) [2]f64 {
         return .{ 0, 0 };
     }
@@ -87,7 +100,8 @@ fn inputHost(self: *DevToolsSession) InputHost {
 }
 
 fn inputResponse(self: *DevToolsSession, req_id: ?i64, result: anyerror!input.Outcome) ![]u8 {
-    _ = result catch |err| {
+    const fired: anyerror!void = if (result) |_| input.fireTextEvents(InputHost{ .sess = self }) else |err| err;
+    fired catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
     };
@@ -112,7 +126,7 @@ pub fn handleInputInsertText(self: *DevToolsSession, req_id: ?i64, params: ?std.
     const text = json_rpc.getStringParam(params, "text") orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing text");
     };
-    return inputResponse(self, req_id, input.insertText(inputHost(self), &self.input_states, text, .human));
+    return inputResponse(self, req_id, input.insertText(inputHost(self), text, .human));
 }
 
 pub fn handleDomFocus(self: *DevToolsSession, req_id: ?i64, params: ?std.json.ObjectMap) ![]u8 {

@@ -10,9 +10,7 @@ pub fn isTag(doc: *const Dom, id: NodeId, tag: []const u8) bool {
     return n.kind == .element and std.ascii.eqlIgnoreCase(n.tag, tag);
 }
 
-pub fn inputType(doc: *const Dom, id: NodeId) []const u8 {
-    return std.mem.trim(u8, doc.getAttribute(id, "type") orelse "text", " \t\r\n");
-}
+pub const inputType = dom_rt.text_edit.inputType;
 
 fn inputTypeIs(doc: *const Dom, id: NodeId, comptime names: []const []const u8) bool {
     if (!isTag(doc, id, "input")) return false;
@@ -32,16 +30,8 @@ pub fn isDisabledControl(doc: *const Dom, id: NodeId) bool {
     return isFormControl(doc, id) and doc.isElementDisabled(id);
 }
 
-pub fn isTextInput(doc: *const Dom, id: NodeId) bool {
-    return isTag(doc, id, "input") and !inputTypeIs(doc, id, &.{
-        "checkbox", "radio", "submit", "button", "reset", "image", "file", "hidden", "range", "color",
-    });
-}
-
-/// Whether the whole text of `id` can be selected, which read-only fields allow too.
-pub fn isTextField(doc: *const Dom, id: NodeId) bool {
-    return isTag(doc, id, "textarea") or isTextInput(doc, id);
-}
+pub const isTextInput = dom_rt.text_edit.isTextInput;
+pub const isTextField = dom_rt.text_edit.isTextField;
 
 /// True when text typed at `id` changes its value.
 pub fn isTextEditable(doc: *const Dom, id: NodeId) bool {

@@ -250,13 +250,13 @@ fn testCdpInputA11yAndScreenshot(allocator: std.mem.Allocator) !void {
 
     try expect(dom_rt.forms.isChecked(&sess.doc, @intCast(chk_id)));
 
-    // Type into focused text input
+    // Type into focused text input, whose caret is at the start
     sess.focused_node = @intCast(txt_id);
     const key_resp = try sess.handleMessage("{\"id\":8,\"method\":\"Input.dispatchKeyEvent\",\"params\":{\"type\":\"keyDown\",\"key\":\"c\",\"text\":\"c\"}}");
     defer allocator.free(key_resp);
     const typed = try dom_rt.forms.getValue(&sess.doc, allocator, @intCast(txt_id));
     defer allocator.free(typed);
-    try expectStr("abc", typed);
+    try expectStr("cab", typed);
 
     // Accessibility tree check
     const ax_resp = try sess.handleMessage("{\"id\":9,\"method\":\"Accessibility.getFullAXTree\"}");

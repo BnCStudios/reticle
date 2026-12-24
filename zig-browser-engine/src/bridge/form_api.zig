@@ -20,6 +20,7 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, proto, "reportValidity", self, jsElemReportValidity);
     try addHostMethod(vm, proto, "submit", self, jsFormSubmit);
     try addHostMethod(vm, proto, "requestSubmit", self, jsFormRequestSubmit);
+    try addHostMethod(vm, proto, "reset", self, jsFormReset);
 }
 
 fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -63,6 +64,25 @@ fn jsFormSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Val
     if (bridge.host.submit_form) |f| {
         _ = f(bridge.host.ctx, nid, null, true) catch |err| return bridge.refused(err, .undefined);
     }
+    return .undefined;
+}
+
+fn jsFormReset(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const form = extractNodeId(this_val) orelse return .undefined;
+    const n = bridge.dom.get(form) orelse return .undefined;
+    if (n.kind != .element or !std.mem.eql(u8, n.tag, "form")) return .undefined;
+    // A form that is telling of its reset is being reset already.
+    var active = bridge.active_event;
+    while (active) |outer| : (active = outer.outer) {
+        if (outer.event.target == form and std.mem.eql(u8, outer.event.type_name, "reset")) return .undefined;
+    }
+    try bridge.syncWrappersToDom();
+    var ev = DomEvent{ .type_name = "reset", .is_trusted = true };
+    const proceeds = bridge.events.dispatch(bridge.dom, form, &ev) catch |err| return bridge.failDispatch(err);
+    if (!proceeds) return .undefined;
+    dom_runtime_mod.forms.resetForm(bridge.dom, form);
+    try bridge.refreshAllWrappers();
     return .undefined;
 }
 

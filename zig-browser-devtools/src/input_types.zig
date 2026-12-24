@@ -66,9 +66,22 @@ pub const KeyInput = struct {
     only_target: NodeId = none,
 };
 
-const ButtonPress = struct {
+pub const ButtonPress = struct {
     target: NodeId = none,
     epoch: u64 = 0,
+};
+
+/// A selection that the held button extends.
+pub const Drag = struct {
+    pub const Unit = enum { character, word, paragraph };
+
+    field: NodeId = none,
+    epoch: u64 = 0,
+    unit: Unit = .character,
+    /// What the press selected, which stays selected.
+    anchor: [2]u32 = .{ 0, 0 },
+    /// The press was on selected text. That stays selected until the release puts the caret there.
+    on_selection: bool = false,
 };
 
 /// Input state that must survive between separate press/release or keydown/keyup messages.
@@ -79,6 +92,7 @@ pub const InputState = struct {
     /// and, with mousedown, the focus change that is mousedown's default action.
     suppress_compat_mouse: bool = false,
     space_target: NodeId = none,
+    drag: Drag = .{},
     suppress_char: bool = false,
 
     pub fn reset(self: *InputState) void {
@@ -86,40 +100,27 @@ pub const InputState = struct {
     }
 };
 
-/// All text of one field. Without it the caret is at the end of the focused field; no other
-/// selection exists yet.
-pub const TextSelection = struct {
+/// Where the caret would like to be sideways while it moves up and down. Any other change of the
+/// selection ends that.
+const Goal = struct {
     field: NodeId = none,
-    epoch: u64 = 0,
-    /// A script that changes the value moves the caret to its end, even if it then puts the old
-    /// value back.
-    value_revision: u64 = 0,
-    /// Notices a new default value, which has no revision.
-    value_hash: u64 = 0,
-
-    pub fn of(host: anytype, field: NodeId, value: []const u8) TextSelection {
-        return .{
-            .field = field,
-            .epoch = host.inputEpoch(),
-            .value_revision = host.inputDom().get(field).?.form_state.value_revision,
-            .value_hash = std.hash.Wyhash.hash(0, value),
-        };
-    }
-
-    pub fn covers(self: TextSelection, host: anytype, field: NodeId, value: []const u8) bool {
-        return self.field == field and std.meta.eql(self, of(host, field, value));
-    }
+    selection: dom_rt.text_edit.Selection = .{},
+    column: f32 = 0,
 };
 
 /// Input state kept per origin, so an agent action between a person's press and release (or the
 /// other way round) cannot disturb the gesture in progress. They share the selection as they
-/// share the focus.
+/// share the focus, and with it how it moves on.
 pub const InputStates = struct {
     states: std.EnumArray(Origin, InputState) = .initFill(.{}),
-    selection: TextSelection = .{},
+    goal: Goal = .{},
 
     pub fn of(self: *InputStates, origin: Origin) *InputState {
         return self.states.getPtr(origin);
+    }
+
+    pub fn columnFor(self: *const InputStates, field: NodeId, selection: dom_rt.text_edit.Selection) ?f32 {
+        return if (self.goal.field == field and std.meta.eql(self.goal.selection, selection)) self.goal.column else null;
     }
 
     pub fn reset(self: *InputStates) void {

@@ -12,6 +12,8 @@ const render_html_mod = @import("render_html.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
+const field_state = @import("devtools").field_state;
+const EngineState = @import("state.zig").EngineState;
 const node_id_attribute = render_html_mod.node_id_attribute;
 const serializeDomForRenderFiltered = render_html_mod.serializeDomForRenderFiltered;
 
@@ -19,11 +21,25 @@ pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
     return self.state.layout_rebuilds;
 }
 
+const LiveNodes = struct {
+    page: *const render_mod.PageContext,
+
+    pub fn of(self: LiveNodes, id: html_mod.tree.NodeId) ?NodeId {
+        return resolveRenderHitToDom(self.page, id);
+    }
+};
+
+fn showFieldState(st: *EngineState, page: *render_mod.PageContext) !void {
+    try field_state.apply(&st.dom, page, LiveNodes{ .page = page });
+    st.shown_text_state = st.dom.text_state_generation;
+}
+
 pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     const st = self.state;
     try st.bridge.syncWrappersToDom();
 
     if (!st.layout_dirty and st.cached_page != null and st.rendered_generation == st.dom.generation) {
+        if (st.shown_text_state != st.dom.text_state_generation) try showFieldState(st, &st.cached_page.?);
         return &st.cached_page.?;
     }
 
@@ -83,6 +99,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     var committed = false;
     errdefer if (!committed) page.deinit();
 
+    try showFieldState(st, &page);
     if (page.tree.nodes.items.len > 0) {
         const root = &page.tree.nodes.items[0];
         const vw: f32 = @floatFromInt(st.options.viewport_width);

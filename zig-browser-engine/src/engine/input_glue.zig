@@ -1,5 +1,6 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
+const render_mod = @import("render");
 const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const options_mod = @import("options.zig");
@@ -96,7 +97,7 @@ pub fn insertText(self: *BrowserEngine, text: []const u8) !input.Outcome {
     try st.bridge.syncWrappersToDom();
     try traceInput(self, "insertText", "", .human);
     const doc_id = st.current_doc_id;
-    return settleInput(self, doc_id, input.insertText(InputHost{ .engine = self }, &st.input_states, text, .human));
+    return settleInput(self, doc_id, input.insertText(InputHost{ .engine = self }, text, .human));
 }
 
 /// Focuses an element with focus events. Returns false when it cannot take focus.
@@ -135,6 +136,15 @@ pub fn humanGestureCount(self: *const BrowserEngine) u64 {
 /// Whether a human has interacted with the current document.
 pub fn hasHumanActivation(self: *const BrowserEngine) bool {
     return self.state.human_activated;
+}
+
+/// Fires the events about selections that changed since the last frame.
+pub fn fireTextEvents(self: *BrowserEngine) !void {
+    if (self.state.dom.text_events.items.len == 0) return;
+    input.fireTextEvents(InputHost{ .engine = self }) catch |err| switch (err) {
+        error.InputDocumentReplaced => {},
+        else => return err,
+    };
 }
 
 /// Focuses the first of `nodes` that can take focus, with focus events.
@@ -181,6 +191,28 @@ pub const InputHost = struct {
 
     pub fn inputIsVisible(self: InputHost, id: NodeId) anyerror!bool {
         return self.engine.isBeingRendered(id);
+    }
+
+    pub fn inputFieldView(self: InputHost, id: NodeId) anyerror!?render_mod.FieldView {
+        const page = try self.engine.ensureLayout();
+        return render_mod.FieldView.of(page, devtools_mod.findLayoutNodeForDom(page, id) orelse return null);
+    }
+
+    pub fn inputClipboardRead(self: InputHost, allocator: std.mem.Allocator, origin: input.Origin) anyerror!?[]u8 {
+        const st = self.engine.state;
+        const text = if (st.options.clipboard) |clipboard|
+            try clipboard.read(clipboard.ctx, allocator, origin) orelse return null
+        else
+            return st.own_clipboard.read(allocator, origin);
+        if (std.unicode.utf8ValidateSlice(text)) return text;
+        allocator.free(text);
+        return null;
+    }
+
+    pub fn inputClipboardWrite(self: InputHost, text: []const u8, origin: input.Origin) anyerror!void {
+        const st = self.engine.state;
+        if (st.options.clipboard) |clipboard| return clipboard.write(clipboard.ctx, text, origin);
+        try st.own_clipboard.write(st.allocator, text, origin);
     }
 
     pub fn inputScrollOffset(self: InputHost) [2]f64 {

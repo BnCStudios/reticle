@@ -1,5 +1,6 @@
 const std = @import("std");
 const dom_rt = @import("dom_runtime");
+const input_commands = @import("input_commands.zig");
 const input_types = @import("input_types.zig");
 const input_keys = @import("input_keys.zig");
 const input_targets = @import("input_targets.zig");
@@ -7,11 +8,15 @@ const text_units = @import("text_units.zig");
 const input_fire = @import("input_fire.zig");
 const input_keyboard = @import("input_keyboard.zig");
 
+const FieldPosition = @import("render").FieldPosition;
+const text_edit = dom_rt.text_edit;
 const Dom = dom_rt.Dom;
 const NodeId = dom_rt.NodeId;
 const none = dom_rt.none;
 const Event = dom_rt.Event;
 const Origin = dom_rt.EventOrigin;
+const Selection = text_edit.Selection;
+const Deletion = input_commands.Deletion;
 const InputStates = input_types.InputStates;
 const Outcome = input_types.Outcome;
 const keyDownFor = input_keys.keyDownFor;
@@ -23,46 +28,49 @@ const lengthLimit = input_targets.lengthLimit;
 const keyTarget = input_targets.keyTarget;
 const utf16Length = text_units.utf16Length;
 const withinUnits = text_units.withinUnits;
-const backspaceEnd = text_units.backspaceEnd;
 const fire = input_fire.fire;
 const fireValueEvent = input_fire.fireValueEvent;
 const moveFocus = input_fire.moveFocus;
 const finish = input_fire.finish;
 const dispatchKey = input_keyboard.dispatchKey;
-const DeleteKey = input_keyboard.DeleteKey;
 const lostTarget = input_keyboard.lostTarget;
 
-/// Tab selects the text of a single-line field that it reaches.
-pub fn tabTo(host: anytype, states: *InputStates, target: NodeId, origin: Origin) anyerror!void {
+/// Tab selects the text of a single-line field that it reaches. `select` tells of it later.
+pub fn tabTo(host: anytype, target: NodeId, origin: Origin) anyerror!void {
     _ = try moveFocus(host, target);
-    if (isTextInput(host.inputDom(), target)) try selectAll(host, states, target, origin);
+    const doc = host.inputDom();
+    if (doc.activeElement() != target or !isTextInput(doc, target)) return;
+    const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    defer doc.allocator.free(value);
+    const everything: Selection = .{ .end = input_commands.unitsAt(value, value.len) };
+    if (try text_edit.select(doc, target, value, everything, origin)) try text_edit.announce(doc, target, .input_select, origin);
 }
 
-pub fn selectAll(host: anytype, states: *InputStates, field: NodeId, origin: Origin) anyerror!void {
+pub fn selectAll(host: anytype, field: NodeId, origin: Origin) anyerror!void {
     const doc = host.inputDom();
     if (doc.activeElement() != field or !isTextField(doc, field)) return;
     const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
     defer doc.allocator.free(value);
-    if (value.len == 0 or states.selection.covers(host, field, value)) return;
-    states.selection = .of(host, field, value);
-    // The next key now does something else, so an agent has to look at the page again.
-    doc.markDirty();
+    if (!try text_edit.select(doc, field, value, .{ .end = input_commands.unitsAt(value, value.len) }, origin)) return;
     try fireValueEvent(host, field, "select", origin);
 }
 
-pub fn deselect(doc: *Dom, states: *InputStates) void {
-    if (states.selection.field == none) return;
-    states.selection = .{};
-    doc.markDirty();
+/// Moves the selection for the user and brings its moving end into view.
+pub fn changeSelection(host: anytype, field: NodeId, value: []const u8, wanted: Selection, origin: Origin) anyerror!void {
+    const doc = host.inputDom();
+    const changed = try text_edit.select(doc, field, value, wanted, origin);
+    text_edit.reveal(doc, field);
+    if (changed and !wanted.isEmpty()) try fireValueEvent(host, field, "select", origin);
 }
 
 /// Inserts text at the focused editable element without key events (CDP `Input.insertText`).
-pub fn insertText(host: anytype, states: *InputStates, text: []const u8, origin: Origin) anyerror!Outcome {
+pub fn insertText(host: anytype, text: []const u8, origin: Origin) anyerror!Outcome {
     var out = Outcome{};
     const epoch = host.inputEpoch();
     const active = host.inputDom().activeElement() orelse return out;
     out.target = active;
-    try finish(host, epoch, &out, insertInto(host, states, active, text, "insertText", origin, &out));
+    input_fire.begin(host);
+    try finish(host, epoch, &out, insertInto(host, active, text, "insertText", .single, origin, &out));
     return out;
 }
 
@@ -79,10 +87,10 @@ pub fn fireBeforeInput(host: anytype, target: NodeId, data: ?[]const u8, input_t
 
 pub fn insertInto(
     host: anytype,
-    states: *InputStates,
     target: NodeId,
     raw: []const u8,
     input_type: []const u8,
+    kind: text_edit.EditKind,
     origin: Origin,
     out: *Outcome,
 ) anyerror!void {
@@ -91,19 +99,9 @@ pub fn insertInto(
     // As in Chrome, text for a read-only field is announced as well, and then changes nothing.
     if (!isTextField(doc, target) or (line_break and !isTextEditable(doc, target))) return;
 
-    var filtered: std.ArrayList(u8) = .empty;
-    defer filtered.deinit(doc.allocator);
-    const multiline = isTag(doc, target, "textarea");
-    for (raw, 0..) |c, i| {
-        if (c == '\r' or c == '\n') {
-            // Single-line fields never hold line breaks.
-            if (!multiline or (c == '\n' and i > 0 and raw[i - 1] == '\r')) continue;
-            try filtered.append(doc.allocator, '\n');
-        } else try filtered.append(doc.allocator, c);
-    }
-    const text = filtered.items;
+    const text = try dom_rt.forms.normalizeLineBreaks(doc.allocator, raw, true);
+    defer doc.allocator.free(text);
     if (text.len == 0) return;
-
     if (!try fireBeforeInput(host, target, if (line_break) null else text, input_type, origin)) {
         out.default_prevented = true;
         return;
@@ -111,55 +109,76 @@ pub fn insertInto(
     // A listener may have removed, locked, or left the field.
     if (doc.activeElement() != target or !isTextEditable(doc, target)) return;
 
-    const current = try dom_rt.forms.getValue(doc, doc.allocator, target);
-    defer doc.allocator.free(current);
-    const kept = if (states.selection.covers(host, target, current)) "" else current;
-    const inserted = if (lengthLimit(doc, target, "maxlength")) |limit| withinUnits(text, limit -| utf16Length(kept)) else text;
-    if (inserted.len == 0 and kept.len == current.len) return;
-    const next = try std.mem.concat(doc.allocator, u8, &.{ kept, inserted });
-    defer doc.allocator.free(next);
+    const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    defer doc.allocator.free(value);
+    const selection = text_edit.selectionIn(doc, target, value).whole(value);
+    // A field of one line holds a space for each line break.
+    if (!isTag(doc, target, "textarea")) std.mem.replaceScalar(u8, text, '\n', ' ');
+    const kept = utf16Length(value) - (selection.end - selection.start);
+    const inserted = if (lengthLimit(doc, target, "maxlength")) |limit| withinUnits(text, limit -| kept) else text;
+    if (inserted.len == 0 and selection.isEmpty()) return;
     out.text_inserted = inserted.len > 0;
-    try applyEdit(host, states, target, next, if (line_break) null else inserted, input_type, origin);
+    try text_edit.replace(doc, target, value, selection, inserted, kind, origin);
+    try reportEdit(host, target, if (line_break) null else inserted, input_type, origin);
 }
 
-/// Deletes the selected text, or one character before the caret. Nothing follows the caret.
-pub fn deleteText(
-    host: anytype,
-    states: *InputStates,
-    target: NodeId,
-    key: DeleteKey,
-    origin: Origin,
-    out: *Outcome,
-) anyerror!void {
+/// Deletes the selected text, or else what is next to the caret.
+pub fn deleteText(host: anytype, target: NodeId, deletion: Deletion, origin: Origin, out: *Outcome) anyerror!void {
     const doc = host.inputDom();
     if (!isTextEditable(doc, target)) return;
-    if (!try fireBeforeInput(host, target, null, key.inputType(), origin)) {
+    // What is selected goes as it is, whatever the key would take otherwise.
+    const selected = blk: {
+        const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+        defer doc.allocator.free(value);
+        break :blk text_edit.selectionIn(doc, target, value).slice(value).len > 0;
+    };
+    const reach = if (selected) .character else deletion.reach;
+    const input_type = switch (reach) {
+        .character => if (deletion.backward) "deleteContentBackward" else "deleteContentForward",
+        .word => if (deletion.backward) "deleteWordBackward" else "deleteWordForward",
+        .line => if (deletion.backward) "deleteSoftLineBackward" else "deleteSoftLineForward",
+    };
+    if (!try fireBeforeInput(host, target, null, input_type, origin)) {
         out.default_prevented = true;
         return;
     }
     if (doc.activeElement() != target or !isTextEditable(doc, target)) return;
 
-    const current = try dom_rt.forms.getValue(doc, doc.allocator, target);
-    defer doc.allocator.free(current);
-    const end = if (states.selection.covers(host, target, current)) 0 else switch (key) {
-        .backward => backspaceEnd(current),
-        .forward => current.len,
-    };
-    if (end == current.len) return;
-    try applyEdit(host, states, target, current[0..end], null, key.inputType(), origin);
+    const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    defer doc.allocator.free(value);
+    var range = text_edit.selectionIn(doc, target, value).whole(value);
+    if (range.isEmpty()) {
+        const caret = range.start;
+        const to = switch (reach) {
+            .character => if (deletion.backward)
+                input_commands.unitsAt(value, text_units.backspaceEnd(value[0..text_units.byteOffset(value, caret)]))
+            else
+                input_commands.neighbour(value, caret, false, false, false),
+            .word => input_commands.neighbour(value, caret, deletion.backward, true, input_commands.isMasked(doc, target)),
+            .line => blk: {
+                const end = input_commands.unitsAt(value, value.len);
+                const view = try host.inputFieldView(target) orelse break :blk if (deletion.backward) 0 else end;
+                const position: FieldPosition = .{ .offset = caret, .upstream = range.upstream };
+                break :blk @min(end, (if (deletion.backward) view.lineStart(position) else view.lineEnd(position)).offset);
+            },
+        };
+        range = .between(caret, to);
+    }
+    if (range.isEmpty()) return;
+    const kind: text_edit.EditKind = if (reach != .character) .single else if (deletion.backward) .delete_backward else .delete_forward;
+    try text_edit.replace(doc, target, value, range, "", kind, origin);
+    try reportEdit(host, target, null, input_type, origin);
 }
 
-fn applyEdit(
-    host: anytype,
-    states: *InputStates,
-    target: NodeId,
-    value: []const u8,
-    data: ?[]const u8,
-    input_type: []const u8,
-    origin: Origin,
-) anyerror!void {
-    try dom_rt.forms.editValue(host.inputDom(), target, value);
-    states.selection = .{};
+pub fn currentSelection(doc: *const Dom, field: NodeId) !Selection {
+    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    defer doc.allocator.free(value);
+    return text_edit.selectionIn(doc, field, value);
+}
+
+/// Tells the page of an edit that is in the value already.
+pub fn reportEdit(host: anytype, target: NodeId, data: ?[]const u8, input_type: []const u8, origin: Origin) anyerror!void {
+    text_edit.reveal(host.inputDom(), target);
     try host.inputMutated();
     var ev = Event{
         .type_name = "input",
@@ -197,7 +216,7 @@ pub fn typeText(
         }
 
         var down = keyDownFor(unit) orelse {
-            if (try typePart(host, epoch, &out, try insertText(host, states, unit, origin))) return out;
+            if (try typePart(host, epoch, &out, try insertText(host, unit, origin))) return out;
             continue;
         };
         down.only_target = only_target orelse none;

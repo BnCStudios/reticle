@@ -61,6 +61,7 @@ const Shared = struct {
     fault: ?anyerror = null,
     // UI thread only.
     press: keys.KeyPress = .{},
+    clicks: keys.Clicks = .{},
     typed: [256]keys.Character = @splat(.{}),
     // Written by the actor before it closes the window.
     failure: ?anyerror = null,
@@ -101,7 +102,7 @@ fn onInput(s: *Shared, id: u32, kind: u8, detail: u8, _: f32, _: f32, _: f32, no
     });
     if (kind == keys.kind.key_down and key < s.typed.len) s.typed[key] = .fromUtf16(desktop.typedUnit(s.hwnd));
     const corner = win32.clientOrigin(s.hwnd) catch |err| return s.fail(err);
-    const event = keys.translate(.{
+    var event = keys.translate(.{
         .kind = kind,
         .button_or_mods = detail,
         .held = desktop.heldModifiers(),
@@ -111,6 +112,14 @@ fn onInput(s: *Shared, id: u32, kind: u8, detail: u8, _: f32, _: f32, _: f32, no
         .character = if (key < s.typed.len) s.typed[key] else .{},
         .text = if (text) |bytes| bytes[0..text_len] else "",
     }) orelse return;
+    switch (event) {
+        .pointer_down => |*press| {
+            const reach = desktop.clickReach();
+            press.clicks = s.clicks.down(press.*, origin.made_ms, reach.within_ms, reach.x, reach.y);
+        },
+        .pointer_up => |*press| press.clicks = s.clicks.up(press.button),
+        else => {},
+    }
 
     s.lock.lockUncancelable(s.io);
     defer s.lock.unlock(s.io);
@@ -130,6 +139,27 @@ fn readAgent(s: *Shared) void {
     };
     s.commands.putOneUncancelable(s.io, .{ .closed = ended }) catch return;
 }
+
+/// A person copies to and from Windows. An agent has a clipboard of its own.
+const Clipboard = struct {
+    window: win32.HWND,
+    gpa: std.mem.Allocator,
+    agent: []u8 = &.{},
+
+    fn read(ctx: *anyopaque, allocator: std.mem.Allocator, origin: session_mod.InputOrigin) anyerror!?[]u8 {
+        const self: *Clipboard = @ptrCast(@alignCast(ctx));
+        if (origin == .human) return desktop.clipboard.read(self.window, allocator);
+        return if (self.agent.len > 0) try allocator.dupe(u8, self.agent) else null;
+    }
+
+    fn write(ctx: *anyopaque, text: []const u8, origin: session_mod.InputOrigin) anyerror!void {
+        const self: *Clipboard = @ptrCast(@alignCast(ctx));
+        if (origin == .human) return desktop.clipboard.write(self.window, self.gpa, text);
+        const copy = try self.gpa.dupe(u8, text);
+        self.gpa.free(self.agent);
+        self.agent = copy;
+    }
+};
 
 /// JSON the engine wrote.
 const Raw = struct {
@@ -372,6 +402,8 @@ pub fn main(init: std.process.Init) !void {
     desktop.squareCorners(shared.hwnd);
     try desktop.setClientSize(shared.hwnd, start_width, start_height);
 
+    var clipboard: Clipboard = .{ .window = shared.hwnd, .gpa = init.gpa };
+    session.engine.state.options.clipboard = .{ .ctx = &clipboard, .read = Clipboard.read, .write = Clipboard.write };
     var actor: Actor = .{ .s = shared, .gpa = init.gpa, .session = &session, .out = &output.interface };
     try actor.write(.{
         .kind = "window",

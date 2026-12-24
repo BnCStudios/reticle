@@ -2,7 +2,7 @@ const dom_rt = @import("dom_runtime");
 const input_types = @import("input_types.zig");
 const input_targets = @import("input_targets.zig");
 const input_fire = @import("input_fire.zig");
-const input_edit = @import("input_edit.zig");
+const input_select = @import("input_select.zig");
 
 const NodeId = dom_rt.NodeId;
 const none = dom_rt.none;
@@ -17,17 +17,16 @@ const findActivation = input_targets.findActivation;
 const hasDisabledControlAncestor = input_targets.hasDisabledControlAncestor;
 const nearestFocusable = input_targets.nearestFocusable;
 const commonAncestor = input_targets.commonAncestor;
-const fallbackTarget = input_targets.fallbackTarget;
 const fire = input_fire.fire;
 const firePointer = input_fire.firePointer;
 const fireValueEvent = input_fire.fireValueEvent;
 const moveFocus = input_fire.moveFocus;
 const finish = input_fire.finish;
-const deselect = input_edit.deselect;
 
 pub fn dispatchMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin) anyerror!Outcome {
     var out = Outcome{};
     const epoch = host.inputEpoch();
+    input_fire.begin(host);
     try finish(host, epoch, &out, runMouse(host, states, in, origin, &out));
     return out;
 }
@@ -38,7 +37,7 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
 
     const hit = try host.inputHitTest(@floatCast(in.x), @floatCast(in.y));
     const doc = host.inputDom();
-    const target = hit orelse fallbackTarget(doc);
+    const target = hit orelse input_targets.fallbackTarget(doc);
     if (target == none or doc.get(target) == null) return;
     out.hit = hit != null;
     out.target = target;
@@ -58,10 +57,12 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             data.button = -1;
             data.buttons = state.buttons;
             _ = try firePointer(host, target, "pointermove", data, origin);
+            if (state.buttons & input_types.MouseButton.left.mask() == 0) state.drag = .{};
             if (state.suppress_compat_mouse) return;
             // A disabled control gets mousemove, unlike mousedown, mouseup and click.
             data.button = 0;
             out.default_prevented = !try firePointer(host, target, "mousemove", data, origin);
+            try input_select.drag(host, state, in, origin);
         },
         .wheel => {
             data.buttons = in.buttons orelse state.buttons;
@@ -95,15 +96,18 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             }
             const focusable = try nearestFocusable(host, target);
             _ = try moveFocus(host, focusable);
-            // A press in the field puts the caret there.
-            if (focusable == states.selection.field) deselect(doc, states);
-            if (focusable == null) doc.focus_start = target;
+            if (focusable) |field| {
+                if (in.button == .left and input_targets.isTextField(doc, field)) try input_select.press(host, state, field, in, origin);
+            } else doc.focus_start = target;
+            if (!input_select.isInControl(doc, target)) try dom_rt.text_edit.left(doc, origin);
         },
         .released => {
             state.buttons = in.buttons orelse (state.buttons & ~in.button.mask());
             const last_button = state.buttons == 0;
             const press = state.presses.get(in.button);
             state.presses.set(in.button, .{});
+            const drag = state.drag;
+            if (in.button == .left) state.drag = .{};
             const suppress = state.suppress_compat_mouse;
             if (last_button) state.suppress_compat_mouse = false;
             data.button = in.button.domButton();
@@ -114,20 +118,37 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             if (!suppress and !hasDisabledControlAncestor(doc, target)) {
                 _ = try firePointer(host, target, "mouseup", data, origin);
             }
-            if (press.target == none or press.epoch != host.inputEpoch() or in.click_count == 0) return;
-            // An element that left the document since the press gets no click.
-            if (!doc.isConnected(press.target) or !doc.isConnected(target)) return;
-            const click_target = commonAncestor(doc, press.target, target) orelse return;
-            if (hasDisabledControlAncestor(doc, click_target)) return;
-            if (in.button != .left) {
-                _ = try firePointer(host, click_target, "auxclick", data, origin);
-                return;
-            }
-            try clickNode(host, click_target, data, origin, out);
-            if (in.click_count == 2 and doc.isConnected(click_target)) {
-                _ = try firePointer(host, click_target, "dblclick", data, origin);
-            }
+            if (in.button != .left) return releaseClick(host, press, target, data, in, origin, out);
+            try input_select.release(host, drag, in, origin);
+            try releaseClick(host, press, target, data, in, origin, out);
+            try input_select.finish(host, drag, origin);
         },
+    }
+}
+
+/// The click that a release makes together with its press.
+fn releaseClick(
+    host: anytype,
+    press: input_types.ButtonPress,
+    target: NodeId,
+    data: dom_rt.PointerData,
+    in: MouseInput,
+    origin: Origin,
+    out: *Outcome,
+) anyerror!void {
+    const doc = host.inputDom();
+    if (press.target == none or press.epoch != host.inputEpoch() or in.click_count == 0) return;
+    // An element that left the document since the press gets no click.
+    if (!doc.isConnected(press.target) or !doc.isConnected(target)) return;
+    const click_target = commonAncestor(doc, press.target, target) orelse return;
+    if (hasDisabledControlAncestor(doc, click_target)) return;
+    if (in.button != .left) {
+        _ = try firePointer(host, click_target, "auxclick", data, origin);
+        return;
+    }
+    try clickNode(host, click_target, data, origin, out);
+    if (in.click_count == 2 and doc.isConnected(click_target)) {
+        _ = try firePointer(host, click_target, "dblclick", data, origin);
     }
 }
 

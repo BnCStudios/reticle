@@ -96,7 +96,7 @@ pub fn find(id: []const u8) ?*const Interaction {
 
 // Input ----------------------------------------------------------------------
 
-const Point = [2]f64;
+pub const Point = [2]f64;
 
 fn mouse(comptime kind: []const u8, comptime at: Point, comptime down: bool) Step {
     const moved = std.mem.eql(u8, kind, "mouseMoved");
@@ -110,7 +110,7 @@ fn mouse(comptime kind: []const u8, comptime at: Point, comptime down: bool) Ste
     } } };
 }
 
-fn click(comptime at: Point) [3]Step {
+pub fn click(comptime at: Point) [3]Step {
     return .{ mouse("mouseMoved", at, false), mouse("mousePressed", at, true), mouse("mouseReleased", at, false) };
 }
 
@@ -118,7 +118,7 @@ fn wheel(comptime at: Point, comptime delta_y: f64) [1]Step {
     return .{.{ .input = .{ .mouse = .{ .type = "mouseWheel", .x = at[0], .y = at[1], .deltaX = 0, .deltaY = delta_y } } }};
 }
 
-fn key(comptime name: []const u8, comptime shift: bool) [2]Step {
+pub fn key(comptime name: []const u8, comptime shift: bool) [2]Step {
     // The pages are built in one evaluation, which counts every key.
     @setEvalBranchQuota(20_000);
     const Named = struct { []const u8, []const u8, ?[]const u8, u8 };
@@ -190,14 +190,14 @@ fn leaving(comptime steps: anytype, comptime index: usize) [steps.len]Step {
 // Pages ----------------------------------------------------------------------
 
 /// Centers of the elements in the three rows.
-const row1: Point = .{ 60, 35 };
-const row2: Point = .{ 60, 75 };
+pub const row1: Point = .{ 60, 35 };
+pub const row2: Point = .{ 60, 75 };
 const row3: Point = .{ 60, 115 };
 /// In the first row right of any text, so that the caret goes to its end
 /// whatever the font.
-const row1_end: Point = .{ 95, 35 };
+pub const row1_end: Point = .{ 95, 35 };
 
-const style1 = "left: 20px; top: 20px; width: 80px; height: 30px";
+pub const style1 = "left: 20px; top: 20px; width: 80px; height: 30px";
 const style2 = "left: 20px; top: 60px; width: 80px; height: 30px";
 const style3 = "left: 20px; top: 100px; width: 80px; height: 30px";
 
@@ -246,7 +246,7 @@ const tail =
     \\</script></body></html>
 ;
 
-fn page(comptime body: []const u8, comptime script: []const u8) []const u8 {
+pub fn page(comptime body: []const u8, comptime script: []const u8) []const u8 {
     return head ++ "\n" ++ body ++ "\n" ++ recorder ++ "\n" ++ script ++ tail;
 }
 
@@ -261,7 +261,7 @@ const show_focus = "<style>:focus { background-color: rgb(230, 140, 40); }</styl
 const unpainted = "<style>button, input, textarea, a, label, div { background-color: transparent; }</style>";
 
 const start = "<button id=\"start\" type=\"button\" style=\"" ++ style1 ++ "\"></button>";
-const go = "<button id=\"go\" type=\"button\" style=\"" ++ style2 ++ "\"></button>";
+pub const go = "<button id=\"go\" type=\"button\" style=\"" ++ style2 ++ "\"></button>";
 const box = "<input id=\"box\" type=\"checkbox\" value=\"1\" style=\"" ++ style2 ++ "\">";
 const mark_go = "el(\"go\").addEventListener(\"click\", function () { el(\"go\").classList.add(\"done\"); });";
 const radios = "<input id=\"one\" type=\"radio\" name=\"r\" value=\"1\" checked style=\"" ++ style1 ++ "\">" ++
@@ -280,7 +280,7 @@ fn sent(comptime attributes: []const u8) []const u8 {
         "<button id=\"send\" name=\"send\" value=\"1\" style=\"" ++ style2 ++ "\"></button></form>";
 }
 
-fn field(comptime attributes: []const u8) []const u8 {
+pub fn field(comptime attributes: []const u8) []const u8 {
     return "<input id=\"name\"" ++ attributes ++ " style=\"" ++ style1 ++ "\">";
 }
 
@@ -300,11 +300,11 @@ fn afterSelectAll(comptime action: []const u8) []const u8 {
     return watch_edits ++ "el(\"name\").addEventListener(\"keyup\", function (e) { if (e.ctrlKey) { " ++ action ++ " } });";
 }
 
-fn press(comptime id: []const u8, comptime name: []const u8) Act {
+pub fn press(comptime id: []const u8, comptime name: []const u8) Act {
     return .{ .id = id, .action = .{ .press = name } };
 }
 
-fn typing(comptime id: []const u8, comptime text: []const u8) Act {
+pub fn typing(comptime id: []const u8, comptime text: []const u8) Act {
     return .{ .id = id, .action = .{ .type = text } };
 }
 
@@ -660,7 +660,7 @@ pub const all = [_]Interaction{
         .form = true,
         .agent = &.{ .{ .id = "start", .action = .click }, press("start", "Tab"), typing("name", "x") },
     },
-    // The only pages with visible text, so their pixels also compare glyphs.
+    // These have visible text, so their pixels also compare glyphs.
     .{
         .id = "input-password-visible",
         .html = page(white_text ++ field(" type=\"password\""), watch_edits),
@@ -683,4 +683,4 @@ pub const all = [_]Interaction{
         .form = true,
         .no_agent = "an agent does not send a character twice",
     },
-};
+} ++ @import("text_interactions.zig").all;

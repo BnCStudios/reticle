@@ -22,6 +22,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "session", .module = sessionModule(b, target, optimize) }},
     });
+    checks.addAnonymousImport("clipboard_text", .{ .root_source_file = b.path("src/clipboard_text.zig") });
     for (pages) |name| checks.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/pages/{s}", .{name})) });
     const test_step = b.step("test", "Check input translation, frame confirmation, refusals and loopback navigation, and compile the Windows programs; needs no desktop");
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .name = "window-checks", .root_module = checks })).step);

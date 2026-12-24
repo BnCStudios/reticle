@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom = @import("dom.zig");
 const net_mod = @import("net");
+const text_edit = @import("text_edit.zig");
 
 pub const FormMethod = net_mod.forms.FormMethod;
 
@@ -86,19 +87,50 @@ pub fn getValue(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeI
     return allocator.dupe(u8, doc.getAttribute(id, "value") orelse "");
 }
 
+/// Sets the value as a script's `value = ...` does.
 pub fn setValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
-    const n = doc.getMut(id) orelse return error.InvalidNode;
+    const n = doc.get(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
     if (isCheckable(doc, id)) return doc.setAttribute(id, "value", value);
+    const line = std.mem.eql(u8, n.tag, "textarea");
+    if ((line or text_edit.isTextInput(doc, id)) and std.mem.indexOfAny(u8, value, "\r\n") != null) {
+        const clean = try normalizeLineBreaks(doc.allocator, value, line);
+        defer doc.allocator.free(clean);
+        return storeScriptValue(doc, id, clean);
+    }
+    return storeScriptValue(doc, id, value);
+}
+
+/// Line breaks as fields hold them: line feeds, or none in a field of a single line.
+pub fn normalizeLineBreaks(allocator: std.mem.Allocator, text: []const u8, multiline: bool) std.mem.Allocator.Error![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    for (text, 0..) |c, i| {
+        if (c != '\r' and c != '\n') {
+            try out.append(allocator, c);
+        } else if (multiline and !(c == '\n' and i > 0 and text[i - 1] == '\r')) {
+            try out.append(allocator, '\n');
+        }
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+fn storeScriptValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
+    if (try storeValue(doc, id, value)) try text_edit.valueSet(doc, id, value);
+}
+
+/// Sets the value and leaves the selection to the caller. Returns whether it is another one now.
+pub fn storeValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !bool {
+    const n = doc.getMut(id) orelse return error.InvalidNode;
     const before = try getValue(doc, doc.allocator, id);
     defer doc.allocator.free(before);
     const dup = try doc.allocator.dupe(u8, value);
     if (n.form_state.value) |old| doc.allocator.free(old);
     n.form_state.value = dup;
-    // Setting the same value again leaves the selection in place.
-    if (!std.mem.eql(u8, before, value)) n.form_state.value_revision += 1;
+    const changed = !std.mem.eql(u8, before, value);
     n.form_state.user_edited = false;
     doc.markDirty();
+    return changed;
 }
 
 /// Sets the value on behalf of the user and remembers the value from before the first edit,
@@ -109,7 +141,7 @@ pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
         const before = try getValue(doc, doc.allocator, id);
         doc.getMut(id).?.form_state.value_before_edit = before;
     }
-    try setValue(doc, id, value);
+    _ = try storeValue(doc, id, value);
     doc.getMut(id).?.form_state.user_edited = true;
 }
 
@@ -132,15 +164,20 @@ fn resetControls(doc: *dom.Dom, cur: dom.NodeId, depth: usize) void {
     if (depth > doc.limits.max_depth) return;
     const n = doc.getMut(cur) orelse return;
     const changed = if (n.form_state.value) |value| !isDefaultValue(doc, cur, value) else false;
+    const selection = n.form_state.text.selection;
     n.form_state.deinit(doc.allocator);
-    n.form_state = .{
-        .disabled = n.form_state.disabled,
-        .value_revision = n.form_state.value_revision + @intFromBool(changed),
-    };
+    n.form_state = .{ .disabled = n.form_state.disabled, .text = .{ .selection = selection } };
+    if (changed) resetSelection(doc, cur);
     var child = n.first_child;
     while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
         resetControls(doc, child, depth + 1);
     }
+}
+
+fn resetSelection(doc: *dom.Dom, field: dom.NodeId) void {
+    const value = getValue(doc, doc.allocator, field) catch return;
+    defer doc.allocator.free(value);
+    text_edit.valueSet(doc, field, value) catch {};
 }
 
 fn isLabelable(doc: *const dom.Dom, id: dom.NodeId) bool {

@@ -30,6 +30,8 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
 - A page event reports the Shift, Ctrl, Alt and Windows keys held at a pointer or key event. A letter
   or digit pressed with Ctrl or Alt is named by its key when it types no character. Punctuation, or a
   digit with Shift, is then `Unidentified`.
+- Ctrl+C, Ctrl+X and Ctrl+V in a page use the Windows clipboard, for text only. An agent has a
+  clipboard of its own and cannot read what a person copied.
 - The server's `Content-Security-Policy` applies as far as the engine supports its directives.
   `Set-Cookie` is ignored.
 - While a page loads, up to 256 inputs wait. Further ones are dropped with a `dropped` line.

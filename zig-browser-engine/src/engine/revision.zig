@@ -20,6 +20,7 @@ pub fn documentRevision(self: *BrowserEngine) !u64 {
     const key = RevisionKey{
         .url_hash = url_hash,
         .generation = st.dom.generation,
+        .text_state = st.dom.text_state_generation,
         .scroll_x = st.scroll_x,
         .scroll_y = st.scroll_y,
         .viewport_width = st.options.viewport_width,

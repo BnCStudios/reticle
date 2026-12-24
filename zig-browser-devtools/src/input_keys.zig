@@ -2,6 +2,12 @@ const std = @import("std");
 const input_types = @import("input_types.zig");
 
 const KeyInput = input_types.KeyInput;
+const Modifiers = @import("dom_runtime").Modifiers;
+
+const named_keys = [_][]const u8{
+    "Enter", "Tab",    "Escape",   "Backspace", "Delete",    "Insert",    "Home",
+    "End",   "PageUp", "PageDown", "ArrowUp",   "ArrowDown", "ArrowLeft", "ArrowRight",
+};
 
 /// Name of the pressed key for logs. Anything that could be typed text becomes "character",
 /// because it may be part of a password.
@@ -34,7 +40,7 @@ const digit_codes: [10][6]u8 = blk: {
 
 /// Physical key `code` for a key value on a US layout; empty when there is no such key.
 pub fn codeForKey(key: []const u8) []const u8 {
-    for ([_][]const u8{ "Tab", "Enter", "Escape", "Backspace", "Delete" }) |name| {
+    for (named_keys) |name| {
         if (std.mem.eql(u8, key, name)) return name;
     }
     if (key.len != 1) return "";
@@ -73,26 +79,45 @@ fn needsShift(key: []const u8) bool {
     return std.ascii.isUpper(key[0]) or std.mem.indexOfScalar(u8, "~!@#$%^&*()_+{}|:\"<>?", key[0]) != null;
 }
 
-/// Builds the keydown for one named key ("Enter", "Tab", "Space", "Backspace", "Delete"), one
-/// printable character, or the select-all chord "Control+A" or "Meta+A".
-pub fn keyDownFor(key: []const u8) ?KeyInput {
-    if (std.mem.eql(u8, key, "Backspace")) return .{ .kind = .key_down, .key = "Backspace", .code = "Backspace" };
-    if (std.mem.eql(u8, key, "Delete")) return .{ .kind = .key_down, .key = "Delete", .code = "Delete" };
-    if (std.ascii.eqlIgnoreCase(key, "Control+A")) return .{ .kind = .key_down, .key = "a", .code = "KeyA", .modifiers = .{ .ctrl = true } };
-    if (std.ascii.eqlIgnoreCase(key, "Meta+A")) return .{ .kind = .key_down, .key = "a", .code = "KeyA", .modifiers = .{ .meta = true } };
-    if (std.mem.eql(u8, key, "Tab")) return .{ .kind = .key_down, .key = "Tab", .code = "Tab" };
-    if (std.mem.eql(u8, key, "Escape")) return .{ .kind = .key_down, .key = "Escape", .code = "Escape" };
-    if (std.mem.eql(u8, key, "Enter")) return .{ .kind = .key_down, .key = "Enter", .code = "Enter", .text = "\r" };
-    if (std.mem.eql(u8, key, "Space")) return .{ .kind = .key_down, .key = " ", .code = "Space", .text = " " };
+/// Builds the keydown for one key: a name from `named_keys`, "Space" or one printable character.
+/// Modifiers go before it, as in "Control+Shift+ArrowLeft".
+pub fn keyDownFor(chord: []const u8) ?KeyInput {
+    var modifiers: Modifiers = .{};
+    var key = chord;
+    while (std.mem.indexOfScalar(u8, key, '+')) |end| {
+        if (end == 0 or end + 1 == key.len) break;
+        const Name = enum { alt, control, meta, shift };
+        var buf: [8]u8 = undefined;
+        if (end > buf.len) return null;
+        switch (std.meta.stringToEnum(Name, std.ascii.lowerString(&buf, key[0..end])) orelse return null) {
+            .alt => modifiers.alt = true,
+            .control => modifiers.ctrl = true,
+            .meta => modifiers.meta = true,
+            .shift => modifiers.shift = true,
+        }
+        key = key[end + 1 ..];
+    }
+    const types = !modifiers.alt and !modifiers.ctrl and !modifiers.meta;
+    for (named_keys) |name| {
+        if (!std.mem.eql(u8, key, name)) continue;
+        const text = if (std.mem.eql(u8, name, "Enter")) "\r" else "";
+        return .{ .kind = .key_down, .key = name, .code = name, .text = text, .modifiers = modifiers };
+    }
+    if (std.mem.eql(u8, key, "Space")) key = " ";
     if (key.len == 0) return null;
     const len = std.unicode.utf8ByteSequenceLength(key[0]) catch return null;
     if (len != key.len or !std.unicode.utf8ValidateSlice(key)) return null;
     if (key.len == 1 and std.ascii.isControl(key[0])) return null;
-    return .{
-        .kind = .key_down,
-        .key = key,
-        .code = codeForKey(key),
-        .text = key,
-        .modifiers = .{ .shift = needsShift(key) },
-    };
+    const code = codeForKey(key);
+    if (key.len == 1 and std.ascii.isAlphabetic(key[0])) {
+        // A chord names its letter in either case; the key has the one that Shift makes.
+        if (!types or modifiers.shift) key = letterKey(key[0], modifiers.shift);
+    }
+    modifiers.shift = modifiers.shift or needsShift(key);
+    return .{ .kind = .key_down, .key = key, .code = code, .text = if (types) key else "", .modifiers = modifiers };
+}
+
+fn letterKey(letter: u8, upper: bool) []const u8 {
+    const at = std.ascii.toLower(letter) - 'a';
+    return (if (upper) "ABCDEFGHIJKLMNOPQRSTUVWXYZ" else "abcdefghijklmnopqrstuvwxyz")[at..][0..1];
 }

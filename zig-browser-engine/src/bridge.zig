@@ -86,6 +86,7 @@ pub const Bridge = struct {
     history_obj: ?*JsObject = null,
     element_proto: ?*JsObject = null,
     event_proto: ?*JsObject = null,
+    data_transfer_proto: ?*JsObject = null,
     active_event: ?*const ActiveEvent = null,
     /// Short strings that events repeat, such as type names and keys.
     interned: std.StringHashMapUnmanaged(*JsString) = .empty,
@@ -181,6 +182,7 @@ pub const Bridge = struct {
         self.history_obj = null;
         self.element_proto = null;
         self.event_proto = null;
+        self.data_transfer_proto = null;
         self.class_list_proto = null;
         self.local_storage_obj = null;
         self.session_storage_obj = null;

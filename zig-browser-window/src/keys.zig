@@ -45,7 +45,39 @@ pub const Point = struct {
 };
 
 pub const Move = struct { at: Point, modifiers: Modifiers = .{} };
-pub const Press = struct { at: Point, button: Button, modifiers: Modifiers = .{} };
+pub const Press = struct {
+    at: Point,
+    button: Button,
+    modifiers: Modifiers = .{},
+    /// 2 for the second click of a double click, and so on.
+    clicks: u32 = 1,
+};
+
+/// Counts clicks that follow each other at the same place.
+pub const Clicks = struct {
+    last: ?Press = null,
+    made_ms: u32 = 0,
+
+    /// Which click `press` begins. `within_ms`, `x` and `y` are how soon and how close it must be.
+    pub fn down(self: *Clicks, press: Press, made_ms: u32, within_ms: u32, x: i32, y: i32) u32 {
+        const again = if (self.last) |last|
+            last.button == press.button and made_ms -% self.made_ms <= within_ms and
+                @abs(press.at.x - last.at.x) <= x and @abs(press.at.y - last.at.y) <= y
+        else
+            false;
+        const clicks = if (again) self.last.?.clicks +| 1 else 1;
+        self.last = press;
+        self.last.?.clicks = clicks;
+        self.made_ms = made_ms;
+        return clicks;
+    }
+
+    /// Which click the release of `button` ends.
+    pub fn up(self: *const Clicks, button: Button) u32 {
+        const last = self.last orelse return 1;
+        return if (last.button == button) last.clicks else 1;
+    }
+};
 
 pub const Key = struct {
     vk: u8,

@@ -19,6 +19,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     const target_ms = st.timers.now_ms +| ms;
     const doc_id = st.current_doc_id;
     var fired: usize = 0;
+    try self.fireTextEvents();
 
     while (fired < st.timers.max_fires_per_tick) {
         // A callback may have asked to leave. The new document starts its own timeline.
@@ -87,6 +88,8 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     }
 
     try self.flushPendingNavigation();
+    if (st.current_doc_id != doc_id) return fired;
+    try self.fireTextEvents();
     if (st.current_doc_id != doc_id) return fired;
     st.timers.now_ms = target_ms;
     st.timers.compact();

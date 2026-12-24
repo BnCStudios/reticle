@@ -4,6 +4,7 @@ const Property = grammar.Property;
 
 pub const properties = [_]Property{
     .{ .name = "color", .supports = grammar.colorValue, .inherited = true, .initial = "black" },
+    .{ .name = "caret-color", .supports = grammar.colorValue, .inherited = true },
     .{ .name = "text-align", .supports = grammar.keywords(&.{ "left", "right", "center", "justify", "start", "end" }), .inherited = true, .initial = "start" },
     .{ .name = "text-indent", .supports = grammar.lengthValue },
     .{ .name = "letter-spacing", .supports = grammar.lengthValue },

@@ -143,7 +143,7 @@ test "a checkbox or radio button's value is its attribute or on" {
     try std.testing.expectEqualStrings("https://example.com/s?c=yes&r=on&t=", request.url);
 }
 
-test "a value knows how often it changed and whether the user changed it last" {
+test "a new value moves the caret, and the value knows whether the user changed it last" {
     var doc = try rt.Dom.loadHtml(std.testing.allocator,
         \\<html><body><form id="f"><input id="i" value="one"><textarea id="a">one</textarea></form></body></html>
     , .{});
@@ -153,25 +153,28 @@ test "a value knows how often it changed and whether the user changed it last" {
         errdefer std.debug.print("field: {s}\n", .{id});
         const field = doc.getElementById(id).?;
         const state = &doc.getMut(field).?.form_state;
-        const Step = struct { act: enum { script, user, reset }, value: []const u8 = "", changes: u64, edited: bool };
+        const Step = struct { act: enum { script, user, reset }, value: []const u8 = "", caret: ?u32, edited: bool };
         for ([_]Step{
-            .{ .act = .reset, .changes = 0, .edited = false },
-            .{ .act = .script, .value = "one", .changes = 0, .edited = false },
-            .{ .act = .reset, .changes = 0, .edited = false },
-            .{ .act = .script, .value = "two", .changes = 1, .edited = false },
-            .{ .act = .script, .value = "one", .changes = 2, .edited = false },
-            .{ .act = .user, .value = "on", .changes = 3, .edited = true },
-            .{ .act = .script, .value = "on", .changes = 3, .edited = false },
-            .{ .act = .user, .value = "o", .changes = 4, .edited = true },
-            .{ .act = .reset, .changes = 5, .edited = false },
+            .{ .act = .reset, .caret = null, .edited = false },
+            .{ .act = .script, .value = "one", .caret = null, .edited = false },
+            .{ .act = .reset, .caret = null, .edited = false },
+            .{ .act = .script, .value = "two", .caret = 3, .edited = false },
+            .{ .act = .script, .value = "one", .caret = 3, .edited = false },
+            .{ .act = .user, .value = "on", .caret = null, .edited = true },
+            .{ .act = .script, .value = "on", .caret = null, .edited = false },
+            .{ .act = .user, .value = "o", .caret = null, .edited = true },
+            .{ .act = .reset, .caret = 3, .edited = false },
         }, 0..) |step, i| {
             errdefer std.debug.print("step {d}\n", .{i});
+            const selected: rt.text_edit.Selection = .{ .start = 0, .end = 1 };
+            state.text.selection = selected;
             switch (step.act) {
                 .script => try rt.forms.setValue(&doc, field, step.value),
                 .user => try rt.forms.editValue(&doc, field, step.value),
                 .reset => rt.forms.resetForm(&doc, form),
             }
-            try std.testing.expectEqual(step.changes, state.value_revision);
+            const expected: rt.text_edit.Selection = if (step.caret) |at| .caret(at) else selected;
+            try std.testing.expectEqual(expected, state.text.selection);
             try std.testing.expectEqual(step.edited, state.user_edited);
         }
     }

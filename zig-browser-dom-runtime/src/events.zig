@@ -69,12 +69,39 @@ pub const TextInputData = struct {
     input_type: []const u8 = "insertText",
 };
 
+/// The text of a `copy`, `cut` or `paste` event.
+pub const ClipboardData = struct {
+    allocator: std.mem.Allocator,
+    text: std.ArrayList(u8) = .empty,
+    /// A text of no characters is there too.
+    has_text: bool = false,
+    /// Listeners of `copy` and `cut` may put a text of their own here.
+    writable: bool,
+
+    pub fn set(self: *ClipboardData, text: []const u8) std.mem.Allocator.Error!void {
+        try self.text.ensureTotalCapacity(self.allocator, text.len);
+        self.text.clearRetainingCapacity();
+        self.text.appendSliceAssumeCapacity(text);
+        self.has_text = true;
+    }
+
+    pub fn clear(self: *ClipboardData) void {
+        self.text.clearRetainingCapacity();
+        self.has_text = false;
+    }
+
+    pub fn deinit(self: *ClipboardData) void {
+        self.text.deinit(self.allocator);
+    }
+};
+
 /// Typed data for user-interface events. Slices are borrowed for the duration of the dispatch.
 pub const EventPayload = union(enum) {
     none,
     pointer: PointerData,
     key: KeyData,
     text_input: TextInputData,
+    clipboard: *ClipboardData,
 };
 
 pub const CustomEventOptions = struct {

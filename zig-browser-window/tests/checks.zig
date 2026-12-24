@@ -14,6 +14,7 @@ test {
     _ = @import("holds.zig");
     _ = @import("navigation.zig");
     _ = @import("inbox.zig");
+    _ = @import("clipboard.zig");
 }
 
 test "a frame is confirmed only by its exact bytes after it was painted" {
@@ -86,6 +87,23 @@ test "a character is injected only right after its own injected key press" {
     _ = key.origin(keys.kind.key_down, injected);
     _ = key.origin(keys.kind.key_up, injected);
     try testing.expectEqualDeep(posted, key.origin(keys.kind.text, posted));
+}
+
+test "clicks count up while they are close together" {
+    const at: keys.Point = .{ .x = 10, .y = 10 };
+    const left: keys.Press = .{ .at = at, .button = .left };
+    var clicks: keys.Clicks = .{};
+    try testing.expectEqual(1, clicks.up(.left));
+    // Windows' clock starts again at zero after 49 days.
+    const start: u32 = std.math.maxInt(u32) - 100;
+    try testing.expectEqual(1, clicks.down(left, start, 500, 2, 2));
+    try testing.expectEqual(2, clicks.down(.{ .at = .{ .x = 12, .y = 8 }, .button = .left }, start +% 400, 500, 2, 2));
+    try testing.expectEqual(2, clicks.up(.left));
+    try testing.expectEqual(1, clicks.up(.right));
+    try testing.expectEqual(3, clicks.down(left, start +% 900, 500, 2, 2));
+    try testing.expectEqual(1, clicks.down(left, start +% 1401, 500, 2, 2));
+    try testing.expectEqual(1, clicks.down(.{ .at = .{ .x = 13, .y = 10 }, .button = .left }, start +% 1500, 500, 2, 2));
+    try testing.expectEqual(1, clicks.down(.{ .at = .{ .x = 13, .y = 10 }, .button = .right }, start +% 1600, 500, 2, 2));
 }
 
 test "window messages become engine input" {

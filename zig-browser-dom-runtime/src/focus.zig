@@ -3,6 +3,7 @@ const events = @import("events.zig");
 const traversal = @import("traversal.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const text_edit = @import("text_edit.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -226,6 +227,7 @@ pub fn focusVisibleWithEvents(
     self.getMut(node_id).?.focus = true;
     self.active_element = node_id;
     self.markDirty();
+    try text_edit.focused(self, node_id);
     {
         var focus_ev = events.Event{
             .type_name = "focus",

@@ -4,6 +4,7 @@
 //! - pipeline: `buildPage`: styles, box tree, layout and render list. ua_stylesheet: browser defaults.
 //! - page: `PageContext`, options and per-node paint data. page_images: images and inline SVG.
 //! - box_tree: layout nodes from DOM nodes and form controls.
+//! - text_field: lines, positions, selection and caret of text fields.
 //! - style_map: computed style to layout style and paint data; style/: one file per property family.
 //! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
 //! - raster: the command loop with its clip, transform and layer stacks.
@@ -35,6 +36,7 @@ const framebuffer = @import("framebuffer.zig");
 const raster = @import("raster.zig");
 const hit = @import("hit.zig");
 const png_encode = @import("png_encode.zig");
+const text_field = @import("text_field.zig");
 
 pub const gradient = struct {
     pub const max_stops = gradient_stops.max_stops;
@@ -87,6 +89,10 @@ pub const rasterize = raster.rasterize;
 
 pub const hitTestPage = hit.hitTestPage;
 pub const scrollPage = hit.scrollPage;
+
+pub const FieldEdit = text_field.Edit;
+pub const FieldPosition = text_field.Position;
+pub const FieldView = text_field.View;
 
 pub const DirtyRect = diff_mod.DirtyRect;
 pub const DirtyRegion = diff_mod.DirtyRegion;

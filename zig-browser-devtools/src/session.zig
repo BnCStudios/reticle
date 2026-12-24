@@ -8,6 +8,7 @@ const js_mod = @import("js");
 const json_rpc = @import("json_rpc.zig");
 const a11y = @import("a11y.zig");
 const input = @import("input.zig");
+const OwnClipboard = @import("own_clipboard.zig").OwnClipboard;
 const page_domain = @import("page_domain.zig");
 const css_domain = @import("css_domain.zig");
 const session_layout = @import("session_layout.zig");
@@ -79,9 +80,11 @@ pub const DevToolsSession = struct {
 
     focused_node: ?dom_rt.NodeId = null,
     input_states: input.InputStates = .{},
+    clipboard: OwnClipboard = .{},
     console_cursor: usize = 0,
 
     cached_page: ?render_mod.PageContext = null,
+    cached_text_state: u64 = 0,
     cached_generation: u64 = 0,
     cached_vp_w: u32 = 0,
     cached_vp_h: u32 = 0,
@@ -112,6 +115,7 @@ pub const DevToolsSession = struct {
         self.cached_page = null;
         for (self.routes.items) |*r| r.deinit(self.allocator);
         self.routes.deinit(self.allocator);
+        self.clipboard.deinit(self.allocator);
         self.events.deinit();
         self.js.deinit();
         self.dispatcher.deinit();

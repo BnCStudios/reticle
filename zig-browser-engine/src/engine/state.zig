@@ -12,6 +12,7 @@ const fetch_mod = @import("../fetch.zig");
 const streaming_mod = @import("../streaming.zig");
 const timers_mod = @import("../timers.zig");
 const options_mod = @import("options.zig");
+const clipboard_mod = @import("clipboard.zig");
 
 const input = @import("devtools").input;
 const Dom = dom_runtime_mod.Dom;
@@ -55,6 +56,7 @@ pub const RouteEntry = struct {
 pub const RevisionKey = struct {
     url_hash: [std.crypto.hash.sha2.Sha256.digest_length]u8,
     generation: u64,
+    text_state: u64,
     scroll_x: f32,
     scroll_y: f32,
     viewport_width: u32,
@@ -109,11 +111,13 @@ pub const EngineState = struct {
     has_loaded_document: bool = false,
     cached_page: ?render_mod.PageContext = null,
     rendered_generation: u64 = 0,
+    shown_text_state: u64 = 0,
     last_csp_audit_generation: u64 = 0,
     layout_dirty: bool = true,
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
     input_states: input.InputStates = .{},
+    own_clipboard: clipboard_mod.OwnClipboard = .{},
     human_gestures: u64 = 0,
     human_activated: bool = false,
     revision: u64 = 0,

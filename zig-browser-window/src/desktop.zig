@@ -2,12 +2,14 @@
 //! of the declarations and screen capture in `win32.zig`.
 const std = @import("std");
 pub const win32 = @import("win32");
+pub const clipboard = @import("clipboard.zig");
 
 pub const HWND = win32.HWND;
 const Message = extern struct { window: ?HWND, id: u32, wide: usize, long: isize, time: u32, at: win32.Point, private: u32 };
 const LastInput = extern struct { size: u32 = @sizeOf(LastInput), tick: u32 = 0 };
 
 extern "user32" fn PeekMessageW(*Message, ?HWND, u32, u32, u32) callconv(.winapi) c_int;
+extern "user32" fn GetDoubleClickTime() callconv(.winapi) u32;
 extern "user32" fn GetKeyState(c_int) callconv(.winapi) i16;
 extern "user32" fn GetMessagePos() callconv(.winapi) u32;
 extern "user32" fn GetWindowRect(HWND, *win32.Rect) callconv(.winapi) c_int;
@@ -41,6 +43,11 @@ pub fn heldModifiers() u8 {
             bits |= key[1];
         };
     return bits;
+}
+
+/// How soon and how close a click must follow another one to count with it.
+pub fn clickReach() struct { within_ms: u32, x: i32, y: i32 } {
+    return .{ .within_ms = GetDoubleClickTime(), .x = @divTrunc(win32.GetSystemMetrics(36), 2), .y = @divTrunc(win32.GetSystemMetrics(37), 2) };
 }
 
 /// Where the pointer was for the message being handled, in screen pixels.

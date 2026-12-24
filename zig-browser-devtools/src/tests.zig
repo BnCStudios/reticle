@@ -4,6 +4,7 @@ const dom_rt = @import("dom_runtime");
 
 comptime {
     _ = @import("json_rpc_tests.zig");
+    _ = @import("text_tests.zig");
 }
 
 fn parseJson(allocator: std.mem.Allocator, raw: []const u8) !std.json.Parsed(std.json.Value) {
@@ -249,13 +250,13 @@ test "full multi-command CDP session: Page, DOM, CSS, Runtime, Input, Accessibil
         try std.testing.expect(clicked);
         try std.testing.expect(dom_rt.forms.isChecked(&sess.doc, @intCast(chk_node_id)));
 
-        // Focus text input and type "!"
+        // Focus alone leaves the caret at the start.
         sess.focused_node = @intCast(txt_node_id);
         const key_resp = try sess.handleMessage("{\"id\":18,\"method\":\"Input.dispatchKeyEvent\",\"params\":{\"type\":\"keyDown\",\"key\":\"!\",\"text\":\"!\"}}");
         defer allocator.free(key_resp);
         const typed_val = try dom_rt.forms.getValue(&sess.doc, allocator, @intCast(txt_node_id));
         defer allocator.free(typed_val);
-        try std.testing.expectEqualStrings("hi!", typed_val);
+        try std.testing.expectEqualStrings("!hi", typed_val);
     }
 
     // 9. Accessibility.getFullAXTree
@@ -430,6 +431,12 @@ test "session input uses the shared translator: order, DOM.focus, insertText, an
     try sendOk(&sess, "{{\"id\":7,\"method\":\"Input.insertText\",\"params\":{{\"text\":\"bc\"}}}}", .{});
     try std.testing.expectEqualStrings("beforeinput input", log.take());
     try expectFieldValue(&sess, field, "abc");
+
+    for ([_][]const u8{ "a", "x", "v" }, [_][]const u8{ "abc", "", "abc" }) |key, value| {
+        try sendOk(&sess, "{{\"id\":10,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"rawKeyDown\",\"key\":\"{s}\",\"modifiers\":2}}}}", .{key});
+        try expectFieldValue(&sess, field, value);
+    }
+    _ = log.take();
 
     log.cancel = "keydown";
     try sendOk(&sess, "{{\"id\":8,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"d\",\"text\":\"d\"}}}}", .{});

@@ -231,6 +231,7 @@ pub const BrowserEngine = struct {
         st.cache_storage.deinit();
         st.profile.deinit();
         st.js.deinit();
+        st.own_clipboard.deinit(alloc);
         st.timers.deinit();
         st.console.deinit();
         st.events.deinit();
@@ -355,6 +356,7 @@ pub const BrowserEngine = struct {
     pub const dispatchMouseInput = input_glue_mod.dispatchMouseInput;
     pub const dispatchKeyInput = input_glue_mod.dispatchKeyInput;
     pub const insertText = input_glue_mod.insertText;
+    pub const fireTextEvents = input_glue_mod.fireTextEvents;
     pub const focusNode = input_glue_mod.focusNode;
     pub const humanGestureCount = input_glue_mod.humanGestureCount;
     pub const hasHumanActivation = input_glue_mod.hasHumanActivation;

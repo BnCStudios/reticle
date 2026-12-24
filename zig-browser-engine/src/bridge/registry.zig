@@ -17,6 +17,7 @@ const families = .{
     @import("form_api.zig"),
     @import("content.zig"),
     @import("controls.zig"),
+    @import("text_selection.zig"),
     @import("document.zig"),
     @import("cookies.zig"),
     @import("web_storage.zig"),

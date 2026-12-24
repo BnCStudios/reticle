@@ -71,8 +71,10 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
 /// Runs a script, then any navigation it asked for. The result is `undefined` when that
 /// replaced the document, because the value's heap went with it.
 pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_mod.Value {
+    try self.fireTextEvents();
     const doc_id = self.state.current_doc_id;
     const result = runScript(self, source);
+    if (result) |_| try self.fireTextEvents() else |_| {}
     try self.flushPendingNavigation();
     const val = try result;
     return if (self.state.current_doc_id == doc_id) val else .undefined;

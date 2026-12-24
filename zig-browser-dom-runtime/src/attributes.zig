@@ -4,6 +4,7 @@ const node_mod = @import("node.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
+const text_edit = @import("text_edit.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -25,6 +26,13 @@ pub fn hasAttribute(self: *const Dom, id: NodeId, name: []const u8) bool {
     return self.getAttribute(id, name) != null;
 }
 
+fn noteDefaultValue(self: *Dom, id: NodeId, name: []const u8) void {
+    const n = self.get(id) orelse return;
+    // A field that got a value of its own does not show the attribute.
+    if (n.form_state.value != null or !std.mem.eql(u8, name, "value")) return;
+    if (text_edit.isTextInput(self, id)) text_edit.defaultValueSet(self, id);
+}
+
 pub fn setAttribute(self: *Dom, id: NodeId, name: []const u8, value: []const u8) DomError!void {
     const n = self.getMut(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
@@ -41,6 +49,7 @@ pub fn setAttribute(self: *Dom, id: NodeId, name: []const u8, value: []const u8)
             }
             self.markDirty();
             if (std.mem.eql(u8, attr_name, "type")) noteStyleChange(self, id);
+            if (!std.mem.eql(u8, old_val, value)) noteDefaultValue(self, id, attr_name);
             try notifyAttribute(self, id, attr_name, old_val);
             return;
         }
@@ -61,6 +70,7 @@ pub fn setAttribute(self: *Dom, id: NodeId, name: []const u8, value: []const u8)
     }
     self.markDirty();
     if (std.mem.eql(u8, attr_name, "type")) noteStyleChange(self, id);
+    if (value.len > 0) noteDefaultValue(self, id, attr_name);
     try notifyAttribute(self, id, attr_name, null);
 }
 
@@ -79,6 +89,7 @@ pub fn removeAttribute(self: *Dom, id: NodeId, name: []const u8) bool {
             revalidateFocus(self);
             self.markDirty();
             if (std.mem.eql(u8, old_name, "type")) noteStyleChange(self, id);
+            if (old_val.len > 0) noteDefaultValue(self, id, old_name);
             notifyAttribute(self, id, old_name, old_val) catch {};
             return true;
         }

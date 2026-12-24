@@ -6,6 +6,7 @@ const input_targets = @import("input_targets.zig");
 const input_fire = @import("input_fire.zig");
 const input_mouse = @import("input_mouse.zig");
 const input_edit = @import("input_edit.zig");
+const input_commands = @import("input_commands.zig");
 
 const Dom = dom_rt.Dom;
 const NodeId = dom_rt.NodeId;
@@ -16,7 +17,6 @@ const isEnter = input.isEnter;
 const isSpace = input.isSpace;
 const isShortcut = input.isShortcut;
 const makesCharacter = input.makesCharacter;
-const isSelectAll = input.isSelectAll;
 const KeyInput = input_types.KeyInput;
 const InputStates = input_types.InputStates;
 const Outcome = input_types.Outcome;
@@ -34,14 +34,13 @@ const fire = input_fire.fire;
 const finish = input_fire.finish;
 const clickNode = input_mouse.clickNode;
 const tabTo = input_edit.tabTo;
-const selectAll = input_edit.selectAll;
 const fireBeforeInput = input_edit.fireBeforeInput;
 const insertInto = input_edit.insertInto;
-const deleteText = input_edit.deleteText;
 
 pub fn dispatchKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin) anyerror!Outcome {
     var out = Outcome{};
     const epoch = host.inputEpoch();
+    input_fire.begin(host);
     try finish(host, epoch, &out, runKey(host, states, in, origin, &out));
     return out;
 }
@@ -65,25 +64,6 @@ fn fireKey(host: anytype, type_name: []const u8, in: KeyInput, origin: Origin) a
     return fire(host, target, &ev);
 }
 
-pub const DeleteKey = enum {
-    backward,
-    forward,
-
-    /// Chords that delete a word or cut are not supported.
-    pub fn of(in: KeyInput) ?DeleteKey {
-        if (in.modifiers.ctrl or in.modifiers.alt or in.modifiers.meta) return null;
-        if (std.mem.eql(u8, in.key, "Backspace")) return .backward;
-        return if (std.mem.eql(u8, in.key, "Delete") and !in.modifiers.shift) .forward else null;
-    }
-
-    pub fn inputType(self: DeleteKey) []const u8 {
-        return switch (self) {
-            .backward => "deleteContentBackward",
-            .forward => "deleteContentForward",
-        };
-    }
-};
-
 fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
     const state = states.of(origin);
     const doc = host.inputDom();
@@ -102,7 +82,7 @@ fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out
             if (lostTarget(doc, in)) return;
             if (std.mem.eql(u8, in.key, "Tab")) {
                 if (!in.modifiers.ctrl and !in.modifiers.alt and !in.modifiers.meta) {
-                    try moveSequentialFocus(host, states, in.modifiers.shift, origin);
+                    try moveSequentialFocus(host, in.modifiers.shift, origin);
                 }
                 return;
             }
@@ -111,13 +91,8 @@ fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out
                 state.suppress_char = true;
                 return clickNode(host, out.target, keyboardClickData(in), origin, out);
             }
-            if (isSelectAll(in)) {
-                if (doc.activeElement()) |active| try selectAll(host, states, active, origin);
-                return;
-            }
-            if (DeleteKey.of(in)) |key| {
-                if (doc.activeElement()) |active| try deleteText(host, states, active, key, origin, out);
-                return;
+            if (input_commands.Command.of(in)) |command| {
+                if (try input_commands.run(host, states, command, origin, out)) return;
             }
             if (isSpace(in)) {
                 if (doc.activeElement()) |active| {
@@ -126,12 +101,12 @@ fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out
                 }
             }
             if (in.kind == .raw_key_down) return;
-            if (makesCharacter(in) and !isShortcut(in) and !try fireKey(host, "keypress", in, origin)) {
+            if (makesCharacter(in) and (isEnter(in) or !isShortcut(in)) and !try fireKey(host, "keypress", in, origin)) {
                 out.default_prevented = true;
                 return;
             }
             if (lostTarget(doc, in)) return;
-            try applyKeyText(host, states, in, origin, out);
+            try applyKeyText(host, in, origin, out);
         },
         .char => {
             if (in.text.len > 0 and !makesCharacter(in)) return;
@@ -144,7 +119,7 @@ fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out
                 out.default_prevented = true;
                 return;
             }
-            try applyKeyText(host, states, in, origin, out);
+            try applyKeyText(host, in, origin, out);
         },
         .key_up => {
             const armed = state.space_target;
@@ -169,18 +144,21 @@ fn keyboardClickData(in: KeyInput) dom_rt.PointerData {
     return .{ .pointer_id = -1, .pointer_type = "", .modifiers = in.modifiers };
 }
 
-fn applyKeyText(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
+fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
     const doc = host.inputDom();
     const active = doc.activeElement() orelse return;
     if (isEnter(in)) {
+        // A chord submits a form, but it is no line break.
+        const breaks_line = !in.modifiers.ctrl and !in.modifiers.alt and !in.modifiers.meta;
         if (isTag(doc, active, "textarea")) {
             defer out.line_break_rejected = !out.text_inserted;
-            return insertInto(host, states, active, "\n", "insertLineBreak", origin, out);
+            if (!breaks_line) return;
+            return insertInto(host, active, "\n", "insertLineBreak", .typing, origin, out);
         }
         if (activatesOnEnter(doc, active)) return clickNode(host, active, keyboardClickData(in), origin, out);
         if (isTag(doc, active, "input")) {
             // The line break is announced although a single-line field never inserts it.
-            if (isTextEditable(doc, active) and !try fireBeforeInput(host, active, null, "insertLineBreak", origin)) {
+            if (breaks_line and isTextEditable(doc, active) and !try fireBeforeInput(host, active, null, "insertLineBreak", origin)) {
                 out.default_prevented = true;
                 return;
             }
@@ -194,7 +172,7 @@ fn applyKeyText(host: anytype, states: *InputStates, in: KeyInput, origin: Origi
         return;
     }
     if (!makesCharacter(in) or isShortcut(in)) return;
-    try insertInto(host, states, active, in.text, "insertText", origin, out);
+    try insertInto(host, active, in.text, "insertText", .typing, origin, out);
 }
 
 fn implicitSubmit(host: anytype, field: NodeId, in: KeyInput, origin: Origin, out: *Outcome) anyerror!void {
@@ -210,7 +188,7 @@ fn implicitSubmit(host: anytype, field: NodeId, in: KeyInput, origin: Origin, ou
     if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
 }
 
-fn moveSequentialFocus(host: anytype, states: *InputStates, backwards: bool, input_origin: Origin) anyerror!void {
+fn moveSequentialFocus(host: anytype, backwards: bool, input_origin: Origin) anyerror!void {
     const doc = host.inputDom();
     const order = try doc.focusableOrder(doc.allocator);
     defer doc.allocator.free(order);
@@ -229,13 +207,13 @@ fn moveSequentialFocus(host: anytype, states: *InputStates, backwards: bool, inp
         while (left > 0) : (left -= 1) {
             const candidate = around.ids[if (backwards) left - 1 else around.ids.len - left];
             if (!try host.inputIsRendered(candidate)) continue;
-            return tabTo(host, states, candidate, input_origin);
+            return tabTo(host, candidate, input_origin);
         }
     }
     var step: usize = 1;
     while (step <= order.len) : (step += 1) {
         const idx = if (backwards) (start + order.len - step) % order.len else (start + step) % order.len;
         if (!try host.inputIsRendered(order[idx])) continue;
-        return tabTo(host, states, order[idx], input_origin);
+        return tabTo(host, order[idx], input_origin);
     }
 }

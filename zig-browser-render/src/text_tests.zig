@@ -172,9 +172,11 @@ test "text: a password field without a bullet glyph still shows dots" {
     var page: Page = undefined;
     try page.init("<input type=password value='abc' style='position:absolute;left:0;top:0;font-family:Shapes;color:#000;background:#fff;border-width:0'>");
     defer page.deinit();
-    const run = page.rendered.page.tree.line_runs.items[0];
+    const run = for (page.rendered.page.render_list.commands.items) |cmd| {
+        if (cmd.kind == .draw_text) break cmd;
+    } else return error.NothingDrawn;
     var dark: usize = 0;
-    var x: u32 = @intFromFloat(run.x);
+    var x: u32 = @intFromFloat(run.rect.x);
     const y: u32 = @intFromFloat(run.baseline - run.font.size * 0.36);
     while (x < 60) : (x += 1) dark += @intFromBool(page.at(x, y)[0] == 0 and page.at(x - 1, y)[0] != 0);
     try testing.expectEqual(3, dark);

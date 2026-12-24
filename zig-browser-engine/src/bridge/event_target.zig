@@ -83,7 +83,7 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     else
         try newEventObject(bridge, event.payload);
     event.script_object = ev_obj;
-    const cur_val = try bridge.wrapNode(event.current_target);
+    const cur_val = try event_object_mod.targetValue(bridge, event.current_target);
     try setEventFields(bridge, ev_obj, event, cur_val);
 
     const active = ActiveEvent{ .obj = ev_obj, .event = event, .outer = bridge.active_event };

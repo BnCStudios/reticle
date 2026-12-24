@@ -16,13 +16,21 @@
 //! - input_fire.zig: firing events and moving the focus
 //! - input_mouse.zig: mouse input, clicks and default actions
 //! - input_keyboard.zig: key input, Tab and implicit submission
-//! - input_edit.zig: selection, inserting and deleting text
-//! - text_units.zig: UTF-16 length and what Backspace removes
+//! - input_edit.zig: inserting and deleting text
+//! - input_commands.zig: caret movement and the other editing keys
+//! - input_clipboard.zig: copy, cut and paste
+//! - own_clipboard.zig: a clipboard where the program around has none
+//! - input_select.zig: selecting text with the mouse
+//! - field_state.zig: selection, caret and scrolling of fields on the page
+//! - text_units.zig: code points, UTF-16 length and what Backspace removes
+//! - text_boundaries.zig: characters and words; combining_marks.zig: the marks among them
 
 pub const json_rpc = @import("json_rpc.zig");
 pub const a11y = @import("a11y.zig");
 pub const input = @import("input.zig");
 pub const session = @import("session.zig");
+pub const field_state = @import("field_state.zig");
+pub const OwnClipboard = @import("own_clipboard.zig").OwnClipboard;
 
 pub const ErrorCode = json_rpc.ErrorCode;
 pub const JsonWriter = json_rpc.JsonWriter;

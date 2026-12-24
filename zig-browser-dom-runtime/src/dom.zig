@@ -19,6 +19,7 @@ const text_content = @import("text_content.zig");
 const query = @import("query.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
+const text_edit = @import("text_edit.zig");
 
 pub const NodeId = node_mod.NodeId;
 pub const none = node_mod.none;
@@ -53,6 +54,14 @@ pub const Dom = struct {
     mutation_microtask_pending: bool = false,
     first_changed_style: NodeId = none,
     last_changed_style: NodeId = none,
+    /// The text field that the selection of the document is in, also after it lost the focus.
+    selection_field: NodeId = none,
+    /// Counts changes of selections and scrolling in text fields, which need no new layout.
+    text_state_generation: u64 = 0,
+    /// `select` and `selectionchange` events that are still to be fired.
+    text_events: std.ArrayList(text_edit.PendingEvent) = .empty,
+    /// While listeners and default actions of a mouse or key event run.
+    handling_input: bool = false,
 
     pub fn initEmpty(allocator: std.mem.Allocator, limits: Limits) DomError!Dom {
         var self = Dom{
@@ -131,6 +140,7 @@ pub const Dom = struct {
             obs.doc = null;
         }
         self.observers.deinit(self.allocator);
+        self.text_events.deinit(self.allocator);
         for (self.nodes.items) |*n| {
             n.deinit(self.allocator);
         }

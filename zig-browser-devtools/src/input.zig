@@ -12,6 +12,9 @@
 //!   inputIsVisible(id: NodeId) !bool      the same, but the box may be empty
 //!   inputScrollOffset() [2]f64            current document scroll offset
 //!   inputScroll(dx: f64, dy: f64) !void
+//!   inputFieldView(id: NodeId) !?FieldView the text of a field as it is laid out, until the next change
+//!   inputClipboardRead(allocator, origin) !?[]u8
+//!   inputClipboardWrite(text: []const u8, origin) !void
 //!   inputSettle() !void                   called after each event so script mutations land
 //!   inputMutated() !void                  called after the translator mutates the DOM itself
 //!   inputHumanGesture() void              called only for human-origin activation input
@@ -27,6 +30,7 @@ const input_parse = @import("input_parse.zig");
 const input_keys = @import("input_keys.zig");
 const input_targets = @import("input_targets.zig");
 const text_units = @import("text_units.zig");
+pub const text_boundaries = @import("text_boundaries.zig");
 const input_fire = @import("input_fire.zig");
 const input_mouse = @import("input_mouse.zig");
 const input_keyboard = @import("input_keyboard.zig");
@@ -56,6 +60,7 @@ pub const lengthLimit = input_targets.lengthLimit;
 pub const utf16Length = text_units.utf16Length;
 pub const backspaceEnd = text_units.backspaceEnd;
 pub const moveFocus = input_fire.moveFocus;
+pub const fireTextEvents = input_fire.fireTextEvents;
 pub const dispatchMouse = input_mouse.dispatchMouse;
 pub const dispatchKey = input_keyboard.dispatchKey;
 pub const insertText = input_edit.insertText;
@@ -77,11 +82,4 @@ pub fn isShortcut(in: KeyInput) bool {
 /// Control characters other than a line break are never typed.
 pub fn makesCharacter(in: KeyInput) bool {
     return in.text.len > 0 and (isEnter(in) or !std.ascii.isControl(in.text[0]));
-}
-
-/// Ctrl+A, or Meta+A as on macOS. A layout without Latin letters has it on the same physical key.
-pub fn isSelectAll(in: KeyInput) bool {
-    if (in.modifiers.ctrl == in.modifiers.meta or in.modifiers.alt or in.modifiers.shift) return false;
-    return std.ascii.eqlIgnoreCase(in.key, "a") or
-        (std.mem.eql(u8, in.code, "KeyA") and in.key.len > 0 and !std.ascii.isAscii(in.key[0]));
 }

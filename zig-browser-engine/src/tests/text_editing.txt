@@ -1,0 +1,623 @@
+## defaults|<input id=f value="abc">
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+z|"zabc"|1,1,f|kd kp bi:insertText:"z" in:insertText:"z"! ku sc!
+js:f.value="hello"|"hello"|5,5,f|sc!
+js:f.setAttribute("value","q")||5,5,f|
+y|"helloy"|6,6,f|kd kp bi:insertText:"y" in:insertText:"y"! ku sc!
+js:f.value="hello"|"hello"|5,5,f|sc!
+js:f.value="new"|"new"|3,3,f|sc!
+js:f.setSelectionRange(1,2)||1,2,f|sc! select!
+js:f.value="new"||1,2,f|
+js:f.value="newer"|"newer"|5,5,f|sc!
+## default change|<input id=f value="abc">
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+a||0,3,f|kd select! ku sc!
+js:f.setAttribute("value","def")|"def"|0,0,f|
+z|"zdef"|1,1,f|kd kp bi:insertText:"z" in:insertText:"z"! ku sc!
+## textarea defaults|<textarea id=f style="width:200px;height:100px">abc&#10;def</textarea>
+start|"abc\ndef"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+z|"zabc\ndef"|1,1,f|kd kp bi:insertText:"z" in:insertText:"z"! ku sc!
+js:f.textContent="q"||1,1,f|
+js:f.value="hel\r\nlo"|"hel\nlo"|6,6,f|sc!
+## arrows|<input id=f value="hello world">
+start|"hello world"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||11,11,f|kd ku sc!
+ArrowLeft||10,10,f|kd ku sc!
+Shift+ArrowLeft||9,10,b|kd select! ku sc!
+Shift+ArrowLeft||8,10,b|kd select! ku sc!
+ArrowLeft||8,8,f|kd ku sc!
+Shift+ArrowRight||8,9,f|kd select! ku sc!
+ArrowRight||9,9,f|kd ku sc!
+ArrowUp||0,0,f|kd ku sc!
+ArrowDown||11,11,f|kd ku sc!
+Shift+Home||0,11,b|kd select! ku sc!
+Shift+End||11,11,f|kd ku sc!
+Home||0,0,f|kd ku sc!
+Shift+End||0,11,f|kd select! ku sc!
+ArrowLeft||0,0,f|kd ku sc!
+Control+ArrowRight||5,5,f|kd ku sc!
+Control+ArrowRight||11,11,f|kd ku sc!
+Control+ArrowLeft||6,6,f|kd ku sc!
+Shift+Control+ArrowLeft||0,6,b|kd select! ku sc!
+PageUp||0,6,b|kd ku
+PageDown||0,6,b|kd ku
+Control+Home||0,0,f|kd ku sc!
+Control+End||11,11,f|kd ku sc!
+Control+Shift+Home||0,11,b|kd select! ku sc!
+Alt+ArrowLeft||0,11,b|kd ku
+Meta+ArrowLeft||0,11,b|kd ku
+## word delete|<input id=f value="one two, three  four">
+start|"one two, three  four"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+Delete|" two, three  four"|0,0,f|kd bi:deleteWordForward:null in:deleteWordForward:null! ku
+Control+Delete|", three  four"|0,0,f|kd bi:deleteWordForward:null in:deleteWordForward:null! ku
+End||13,13,f|kd ku sc!
+Control+Backspace|", three  "|9,9,f|kd bi:deleteWordBackward:null in:deleteWordBackward:null! ku sc!
+Control+Backspace|", "|2,2,f|kd bi:deleteWordBackward:null in:deleteWordBackward:null! ku sc!
+Control+z|", three  "|9,9,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|", three  four"|13,13,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+Shift+z|", three  "|9,9,f|kd bi:historyRedo:null in:historyRedo:null! ku sc!
+Control+y|", "|2,2,f|kd bi:historyRedo:null in:historyRedo:null! ku sc!
+## undo|<input id=f value="">
+start|""|0,0,f away|
+js:f.focus()||0,0,f|sc!
+a|"a"|1,1,f|kd kp bi:insertText:"a" in:insertText:"a"! ku sc!
+b|"ab"|2,2,f|kd kp bi:insertText:"b" in:insertText:"b"! ku sc!
+c|"abc"|3,3,f|kd kp bi:insertText:"c" in:insertText:"c"! ku sc!
+Control+z|""|0,0,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z||0,0,f|kd ku
+Control+Shift+z|"abc"|3,3,f|kd bi:historyRedo:null in:historyRedo:null! ku sc!
+ArrowLeft||2,2,f|kd ku sc!
+x|"abxc"|3,3,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+Backspace|"abc"|2,2,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Backspace|"ac"|1,1,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Control+z|"abxc"|3,3,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|"abc"|2,2,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|""|0,0,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z||0,0,f|kd ku
+a|"a"|1,1,f|kd kp bi:insertText:"a" in:insertText:"a"! ku sc!
+b|"ab"|2,2,f|kd kp bi:insertText:"b" in:insertText:"b"! ku sc!
+Control+a||0,2,f|kd select! ku sc!
+q|"q"|1,1,f|kd kp bi:insertText:"q" in:insertText:"q"! ku sc!
+r|"qr"|2,2,f|kd kp bi:insertText:"r" in:insertText:"r"! ku sc!
+Control+z|"ab"|0,2,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|""|0,0,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+js:f.value="script"|"script"|6,6,f|sc!
+Control+z||6,6,f|kd ku
+## clip|<input id=f value="hello world">
+start|"hello world"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+c||0,0,f|kd copy ku
+Shift+Control+ArrowRight||0,5,f|kd select! ku sc!
+Control+c||0,5,f|kd copy ku
+End||11,11,f|kd ku sc!
+Control+v|"hello worldhello"|16,16,f|kd paste bi:insertFromPaste:"hello" in:insertFromPaste:"hello"! ku sc!
+Control+a||0,16,f|kd select! ku sc!
+Control+x|""|0,0,f|kd cut bi:deleteByCut:null in:deleteByCut:null! ku sc!
+Control+x||0,0,f|kd cut ku
+Control+v|"hello worldhello"|16,16,f|kd paste bi:insertFromPaste:"hello worldhello" in:insertFromPaste:"hello worldhello"! ku sc!
+Shift+Home||0,16,b|kd select! ku sc!
+Control+Insert||0,16,b|kd copy ku
+Shift+Delete|""|0,0,f|kd cut bi:deleteByCut:null in:deleteByCut:null! ku sc!
+## pw|<input id=f type=password value="ab cd ef">
+start|"ab cd ef"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+ArrowRight||8,8,f|kd ku sc!
+Control+a||0,8,f|kd select! ku sc!
+Control+c||0,8,f|kd ku
+Control+x||0,8,f|kd ku
+ArrowRight||8,8,f|kd ku sc!
+Control+ArrowLeft||0,0,f|kd ku sc!
+dbl@30,28||0,8,f|select! sc!
+Control+Backspace|""|0,0,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+## readonly|<input id=f readonly value="ab cd ef">
+start|"ab cd ef"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+ArrowRight||1,1,f|kd ku sc!
+Shift+ArrowRight||1,2,f|kd select! ku sc!
+Control+x||1,2,f|kd cut ku
+Control+v||1,2,f|kd paste ku
+Control+Backspace||1,2,f|kd ku
+Control+z||1,2,f|kd ku
+Enter||1,2,f|kd kp ku
+## number|<input id=f type=number value="123">
+start|"123"|null,null,- away|
+js:f.focus()||null,null,-|sc!
+4|"4123"|null,null,-|kd kp bi:insertText:"4" in:insertText:"4"! ku sc!
+js:f.setSelectionRange(0,1)||null,null,-|!InvalidStateError
+js:f.selectionStart=1||null,null,-|!InvalidStateError
+js:f.select()||null,null,-|sc! select!
+ArrowLeft||null,null,-|kd ku sc!
+Backspace||null,null,-|kd bi:deleteContentBackward:null ku
+## api|<input id=f value="hello">
+start|"hello"|0,0,f away|
+js:f.setSelectionRange(1,3)||1,3,f away|sc! select!
+js:f.setSelectionRange(1,3)||1,3,f away|
+js:f.setSelectionRange(3,1)||1,1,f away|sc! select!
+js:f.setSelectionRange(9,20,"backward")||5,5,b away|sc! select!
+js:f.setSelectionRange(1,4,"backward")||1,4,b away|sc! select!
+js:f.selectionStart=2||2,4,b away|sc! select!
+js:f.selectionStart=9||5,5,b away|sc! select!
+js:f.selectionEnd=1||1,1,b away|sc! select!
+js:f.select()||0,5,f|sc! select!
+js:f.selectionDirection="backward"||0,5,b|sc! select!
+js:f.focus()||0,5,b|
+js:f.setRangeText("XY")|"XY"|0,2,f|sc! select!
+js:f.setSelectionRange(1,2)||1,2,f|sc! select!
+js:f.setRangeText("abc",0,1)|"abcY"|0,4,f|sc! select!
+js:f.setRangeText("Q",2,5,"select")|"abQ"|2,3,f|sc! select!
+js:f.setRangeText("RR",0,1,"end")|"RRbQ"|2,2,f|sc! select!
+js:f.setRangeText("RR",0,1,"start")|"RRRbQ"|0,0,f|sc! select!
+js:f.setRangeText("a",3,1)||0,0,f|!IndexSizeError
+js:f.setSelectionRange(-1,3)||3,3,f|sc! select!
+js:f.setSelectionRange()||3,3,f|!TypeError
+js:f.selectionStart=null||0,3,f|sc! select!
+## ta moves|<textarea id=f  style="width:200px;height:60px;line-height:20px">first line&#10;ab&#10;third line of text that wraps around here&#10;&#10;last</textarea>
+start|"first line\nab\nthird line of text that wraps around here\n\nlast"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||10,10,f|kd ku sc!
+ArrowRight||11,11,f|kd ku sc!
+ArrowLeft||10,10,f|kd ku sc!
+ArrowDown||13,13,f|kd ku sc!
+ArrowDown||24,24,f|kd ku sc!
+ArrowDown||43,43,f|kd ku sc!
+End||51,51,f|kd ku sc!
+End||51,51,f|kd ku
+ArrowRight||52,52,f|kd ku sc!
+Home||51,51,f|kd ku sc!
+ArrowDown||56,56,f|kd ku sc!
+ArrowDown||57,57,f|kd ku sc!
+ArrowDown||61,61,f|kd ku sc!
+ArrowDown||61,61,f|kd ku
+Control+Home||0,0,f|kd ku sc!
+End||10,10,f|kd ku sc!
+Shift+ArrowDown||10,13,f|kd select! ku sc!
+Shift+ArrowDown||10,24,f|kd select! ku sc!
+ArrowDown||43,43,f|kd ku sc!
+ArrowUp||24,24,f|kd ku sc!
+ArrowUp||13,13,f|kd ku sc!
+Shift+End||13,13,f|kd ku
+ArrowUp||10,10,f|kd ku sc!
+Control+End||61,61,f|kd ku sc!
+Control+ArrowUp||56,56,f|kd ku sc!
+Control+ArrowUp||55,55,f|kd ku sc!
+Control+ArrowUp||13,13,f|kd ku sc!
+Control+ArrowDown||18,18,f|kd ku sc!
+Control+ArrowDown||56,56,f|kd ku sc!
+## ta words|<textarea id=f  style="width:200px;height:60px;line-height:20px">ab cd&#10;&#10;ef  gh&#10;ij</textarea>
+start|"ab cd\n\nef  gh\nij"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+ArrowRight||2,2,f|kd ku sc!
+Control+ArrowRight||5,5,f|kd ku sc!
+Control+ArrowRight||6,6,f|kd ku sc!
+Control+ArrowRight||7,7,f|kd ku sc!
+Control+ArrowRight||9,9,f|kd ku sc!
+Control+ArrowRight||13,13,f|kd ku sc!
+Control+ArrowRight||14,14,f|kd ku sc!
+## ta edit|<textarea id=f  style="width:200px;height:60px;line-height:20px">ab&#10;cd</textarea>
+start|"ab\ncd"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||2,2,f|kd ku sc!
+Delete|"abcd"|2,2,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+Enter|"ab\ncd"|3,3,f|kd kp bi:insertLineBreak:null in:insertLineBreak:null! ku sc!
+Backspace|"abcd"|2,2,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Enter|"ab\ncd"|3,3,f|kd kp bi:insertLineBreak:null in:insertLineBreak:null! ku sc!
+x|"ab\nxcd"|4,4,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+Shift+ArrowLeft||3,4,b|kd select! ku sc!
+Enter|"ab\n\ncd"|4,4,f|kd kp bi:insertLineBreak:null in:insertLineBreak:null! ku sc!
+Control+z|"ab\nxcd"|3,4,b|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|"ab\ncd"|3,3,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z||2,2,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z||2,2,f|kd ku
+Control+a||0,5,f|kd select! ku sc!
+Control+x|""|0,0,f|kd cut bi:deleteByCut:null in:deleteByCut:null! ku sc!
+Control+v|"ab\ncd"|5,5,f|kd paste bi:insertFromPaste:"ab\ncd" in:insertFromPaste:"ab\ncd"! ku sc!
+## ta page|<textarea id=f  style="width:200px;height:60px;line-height:20px">line0&#10;line1&#10;line2&#10;line3&#10;line4&#10;line5&#10;line6&#10;line7&#10;line8&#10;line9&#10;line10&#10;line11</textarea>
+start|"line0\nline1\nline2\nline3\nline4\nline5\nline6\nline7\nline8\nline9\nline10\nline11"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+PageDown||12,12,f|kd ku sc!
+PageDown||24,24,f|kd ku sc!
+PageUp||12,12,f|kd ku sc!
+Shift+PageDown||12,24,f|kd select! ku sc!
+Control+End||73,73,f|kd ku sc!
+ArrowUp||66,66,f|kd ku sc!
+ArrowUp||59,59,f|kd ku sc!
+ArrowUp||53,53,f|kd ku sc!
+ArrowUp||47,47,f|kd ku sc!
+PageUp||35,35,f|kd ku sc!
+PageUp||23,23,f|kd ku sc!
+PageUp||11,11,f|kd ku sc!
+## mouse|<input id=f value="hello big world">
+start|"hello big world"|0,0,f away|
+click@55,28||4,4,f|sc!
+js:f.value||4,4,f|
+ArrowRight||5,5,f|kd ku sc!
+dbl@75,28||6,9,f|select! sc!
+Shift+ArrowRight||6,10,f|kd select! ku sc!
+ArrowRight||10,10,f|kd ku sc!
+tri@75,28||0,15,f|select! select! sc!
+click@44,28||2,2,f|sc!
+click@100,28,8||2,8,f|select! sc!
+click@30,28,8||1,2,b|select! sc!
+down@40,28||1,2,b|
+move@80,28||1,2,b|
+move@30,28||1,2,b|
+up@30,28||1,2,b|
+## dbl|<input id=f value="foo  bar, baz.">
+start|"foo  bar, baz."|0,0,f away|
+dbl@54,28||3,5,f|select! sc!
+dbl@50,28||3,5,f|select! sc!
+dbl@95,28||8,9,f|select! sc!
+dbl@103,28||9,10,f|select! sc!
+dbl@170,28||13,14,f|select! sc!
+tri@24,28||0,14,f|select! select! sc!
+## dbl drag|<input id=f value="foo bar baz qux">
+start|"foo bar baz qux"|0,0,f away|
+js:0||0,0,f away|
+click@64,28||5,5,f|sc!
+down@64,28||5,5,f|
+## ta mouse|<textarea id=f  style="width:200px;height:60px;line-height:20px">foo bar&#10;&#10;baz qux&#10;last line</textarea>
+start|"foo bar\n\nbaz qux\nlast line"|0,0,f away|
+click@200,30||7,7,f|sc!
+click@25,50||8,8,f|sc!
+dbl@30,70||9,12,f|select! sc!
+tri@30,70||9,17,f|select! select! sc!
+tri@30,30||0,8,f|select! select! sc!
+down@30,30||0,8,f|
+move@50,90||0,8,f|
+up@50,90||0,8,f|
+click@30,200||0,8,f away|sc@doc!
+click@30,78||10,10,f|sc!
+dbl@180,70||16,17,f|select! sc!
+dbl@25,50||8,9,f|select! sc!
+tri@25,50||8,9,f|select! select! sc!
+## maxlength|<input id=f maxlength=5 value="abc">
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||3,3,f|kd ku sc!
+d|"abcd"|4,4,f|kd kp bi:insertText:"d" in:insertText:"d"! ku sc!
+e|"abcde"|5,5,f|kd kp bi:insertText:"e" in:insertText:"e"! ku sc!
+g||5,5,f|kd kp bi:insertText:"g" ku
+Shift+ArrowLeft||4,5,b|kd select! ku sc!
+h|"abcdh"|5,5,f|kd kp bi:insertText:"h" in:insertText:"h"! ku sc!
+text:xyz||5,5,f|bi:insertText:"xyz"
+Control+a||0,5,f|kd select! ku sc!
+text:123456789|"12345"|5,5,f|bi:insertText:"123456789" in:insertText:"12345"! sc!
+js:f.value="123456789"|"123456789"|9,9,f|sc!
+Backspace|"12345678"|8,8,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Home||0,0,f|kd ku sc!
+Shift+Control+ArrowRight||0,8,f|kd select! ku sc!
+text:q|"q"|1,1,f|bi:insertText:"q" in:insertText:"q"! sc!
+## emoji|<input id=f value="a👨‍👩‍👧b🇫🇷🇩🇪éo&#x301;x">
+start|"a👨‍👩‍👧b🇫🇷🇩🇪éóx"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+ArrowRight||1,1,f|kd ku sc!
+ArrowRight||9,9,f|kd ku sc!
+ArrowRight||10,10,f|kd ku sc!
+ArrowRight||14,14,f|kd ku sc!
+ArrowRight||18,18,f|kd ku sc!
+ArrowRight||19,19,f|kd ku sc!
+ArrowRight||21,21,f|kd ku sc!
+ArrowRight||22,22,f|kd ku sc!
+ArrowLeft||21,21,f|kd ku sc!
+ArrowLeft||19,19,f|kd ku sc!
+ArrowLeft||18,18,f|kd ku sc!
+Backspace|"a👨‍👩‍👧b🇫🇷éóx"|14,14,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+End||18,18,f|kd ku sc!
+ArrowLeft||17,17,f|kd ku sc!
+Backspace|"a👨‍👩‍👧b🇫🇷éox"|16,16,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Backspace|"a👨‍👩‍👧b🇫🇷éx"|15,15,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Home||0,0,f|kd ku sc!
+ArrowRight||1,1,f|kd ku sc!
+Delete|"ab🇫🇷éx"|1,1,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+Delete|"a🇫🇷éx"|1,1,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+Delete|"aéx"|1,1,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+Delete|"ax"|1,1,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+js:f.setSelectionRange(1,1)||1,1,f|
+## surrogate|<input id=f value="a👍b">
+start|"a👍b"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+js:f.setSelectionRange(2,2)||2,2,f|sc! select!
+x|"a👍xb"|4,4,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+js:f.value||4,4,f|
+js:f.setSelectionRange(2,2)||2,2,f|sc! select!
+ArrowRight||4,4,f|kd ku sc!
+## tab|<input id=e value=one><input id=f value="two"><textarea id=g>three</textarea><input id=h>
+start|"two"|0,0,f away|
+js:e.focus()||0,0,f away|sc@#e!
+js:f.setSelectionRange(1,2)||1,2,f away|sc! select!
+Tab||0,3,f|kd@#e ku select! sc!
+Tab||0,3,f away|kd ku@#g sc@#g!
+js:[g.selectionStart,g.selectionEnd]||0,3,f away|
+Tab||0,3,f away|kd@#g ku@#h sc@#h!
+js:[f.selectionStart,f.selectionEnd]||0,3,f away|
+Shift+Tab||0,3,f away|kd@#h ku@#g sc@#g!
+Shift+Tab||0,3,f|kd@#g ku sc!
+js:e.select()||0,3,f away|sc@#e! select@#e!
+x||0,3,f away|kd@#e kp@#e bi:insertText:"x"@#e in:insertText:"x"@#e! ku@#e sc@#e!
+js:f.focus()||0,3,f|change@#e! sc!
+## scroll|<input id=f style="width:60px" value="hello big world">
+start|"hello big world"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||15,15,f|kd ku sc!
+Home||0,0,f|kd ku sc!
+ArrowRight||1,1,f|kd ku sc!
+ArrowRight||2,2,f|kd ku sc!
+ArrowRight||3,3,f|kd ku sc!
+ArrowRight||4,4,f|kd ku sc!
+ArrowRight||5,5,f|kd ku sc!
+ArrowRight||6,6,f|kd ku sc!
+ArrowRight||7,7,f|kd ku sc!
+ArrowRight||8,8,f|kd ku sc!
+ArrowLeft||7,7,f|kd ku sc!
+ArrowLeft||6,6,f|kd ku sc!
+ArrowLeft||5,5,f|kd ku sc!
+ArrowLeft||4,4,f|kd ku sc!
+ArrowLeft||3,3,f|kd ku sc!
+ArrowLeft||2,2,f|kd ku sc!
+ArrowLeft||1,1,f|kd ku sc!
+ArrowLeft||0,0,f|kd ku sc!
+End||15,15,f|kd ku sc!
+x|"hello big worldx"|16,16,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+y|"hello big worldxy"|17,17,f|kd kp bi:insertText:"y" in:insertText:"y"! ku sc!
+Backspace|"hello big worldx"|16,16,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+js:f.value="abcdefghijklmnop"|"abcdefghijklmnop"|16,16,f|sc!
+js:f.setSelectionRange(0,0)||0,0,f|sc! select!
+js:f.blur()||0,0,f away|change!
+js:f.focus()||0,0,f|
+## prevent|<input id=f value="abc"><script>var f=document.getElementById("f");f.addEventListener("beforeinput",function(e){e.preventDefault();});f.addEventListener("paste",function(e){e.preventDefault();});</script>
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+x||0,0,f|kd kp bi:insertText:"x" ku
+Delete||0,0,f|kd bi:deleteContentForward:null ku
+Control+a||0,3,f|kd select! ku sc!
+Control+c||0,3,f|kd copy ku
+Control+v||0,3,f|kd paste ku
+Control+x||0,3,f|kd cut bi:deleteByCut:null ku
+Control+z||0,3,f|kd ku
+## cut prevented|<input id=f value="abc"><script>var f=document.getElementById("f");f.addEventListener("cut",function(e){e.clipboardData.setData("text/plain","CUST");e.preventDefault();});f.addEventListener("paste",function(e){document.title=JSON.stringify([e.clipboardData.getData("text"),e.clipboardData.types]);});</script>
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+a||0,3,f|kd select! ku sc!
+Control+x||0,3,f|kd cut ku
+Control+v|"CUST"|4,4,f|kd paste bi:insertFromPaste:"CUST" in:insertFromPaste:"CUST"! ku sc!
+js:document.title||4,4,f|
+## undo groups|<input id=f value="">
+start|""|0,0,f away|
+js:f.focus()||0,0,f|sc!
+a|"a"|1,1,f|kd kp bi:insertText:"a" in:insertText:"a"! ku sc!
+b|"ab"|2,2,f|kd kp bi:insertText:"b" in:insertText:"b"! ku sc!
+Backspace|"a"|1,1,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+c|"ac"|2,2,f|kd kp bi:insertText:"c" in:insertText:"c"! ku sc!
+d|"acd"|3,3,f|kd kp bi:insertText:"d" in:insertText:"d"! ku sc!
+Control+z|"ab"|2,2,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|""|0,0,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z||0,0,f|kd ku
+Control+z||0,0,f|kd ku
+a|"a"|1,1,f|kd kp bi:insertText:"a" in:insertText:"a"! ku sc!
+b|"ab"|2,2,f|kd kp bi:insertText:"b" in:insertText:"b"! ku sc!
+c|"abc"|3,3,f|kd kp bi:insertText:"c" in:insertText:"c"! ku sc!
+ArrowLeft||2,2,f|kd ku sc!
+ArrowRight||3,3,f|kd ku sc!
+d|"abcd"|4,4,f|kd kp bi:insertText:"d" in:insertText:"d"! ku sc!
+Control+z|"abc"|3,3,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z|""|0,0,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+text:hello|"hello"|5,5,f|bi:insertText:"hello" in:insertText:"hello"! sc!
+text:wor|"hellowor"|8,8,f|bi:insertText:"wor" in:insertText:"wor"! sc!
+Control+z|"hello"|5,5,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+a|"helloa"|6,6,f|kd kp bi:insertText:"a" in:insertText:"a"! ku sc!
+Delete||6,6,f|kd bi:deleteContentForward:null ku
+Home||0,0,f|kd ku sc!
+Delete|"elloa"|0,0,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+Delete|"lloa"|0,0,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku
+Control+z|"helloa"|0,0,f|kd bi:historyUndo:null in:historyUndo:null! ku
+Control+z|"hello"|5,5,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+## handlers|<input id=f value="abc"><script>var f=document.getElementById("f");f.addEventListener("input",function(e){L.push("sel"+f.selectionStart);});f.addEventListener("select",function(e){L.push("S"+f.selectionStart+"-"+f.selectionEnd);});f.addEventListener("beforeinput",function(e){L.push("bsel"+f.selectionStart+","+f.selectionEnd+f.value);if(f.value=="abcx")f.setSelectionRange(0,1);});</script>
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||3,3,f|kd ku sc!
+x|"abcx"|4,4,f|kd kp bi:insertText:"x" bsel3,3abc in:insertText:"x"! sel4 ku sc!
+## newline paste|<input id=f><textarea id=g>a&#10;b</textarea>
+start|""|0,0,f away|
+js:g.focus()||0,0,f away|sc@#g!
+Control+a||0,0,f away|kd@#g select@#g! ku@#g sc@#g!
+Control+c||0,0,f away|kd@#g copy@#g ku@#g
+js:f.focus()||0,0,f|sc!
+Control+v|"a b"|3,3,f|kd paste bi:insertFromPaste:"a\nb" in:insertFromPaste:"a b"! ku sc!
+## punct right|<input id=f size=60 style="width:300px" value="ab... c!? --d 😀😀x ##_a 1,234.5 a:b a’b $5% x-y.">
+start|"ab... c!? --d 😀😀x ##_a 1,234.5 a:b a’b $5% x-y."|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+ArrowRight||2,2,f|kd ku sc!
+Control+ArrowRight||5,5,f|kd ku sc!
+Control+ArrowRight||7,7,f|kd ku sc!
+Control+ArrowRight||9,9,f|kd ku sc!
+Control+ArrowRight||12,12,f|kd ku sc!
+Control+ArrowRight||13,13,f|kd ku sc!
+Control+ArrowRight||18,18,f|kd ku sc!
+Control+ArrowRight||19,19,f|kd ku sc!
+Control+ArrowRight||24,24,f|kd ku sc!
+Control+ArrowRight||32,32,f|kd ku sc!
+Control+ArrowRight||34,34,f|kd ku sc!
+Control+ArrowRight||35,35,f|kd ku sc!
+Control+ArrowRight||36,36,f|kd ku sc!
+Control+ArrowRight||40,40,f|kd ku sc!
+Control+ArrowRight||42,42,f|kd ku sc!
+Control+ArrowRight||43,43,f|kd ku sc!
+Control+ArrowRight||44,44,f|kd ku sc!
+Control+ArrowRight||46,46,f|kd ku sc!
+Control+ArrowRight||47,47,f|kd ku sc!
+Control+ArrowRight||48,48,f|kd ku sc!
+Control+ArrowRight||49,49,f|kd ku sc!
+Control+ArrowRight||49,49,f|kd ku
+Control+ArrowRight||49,49,f|kd ku
+Control+ArrowRight||49,49,f|kd ku
+Control+ArrowRight||49,49,f|kd ku
+Control+ArrowRight||49,49,f|kd ku
+## punct left|<input id=f size=60 style="width:300px" value="ab... c!? --d 😀😀x ##_a 1,234.5 a:b a’b $5% x-y.">
+start|"ab... c!? --d 😀😀x ##_a 1,234.5 a:b a’b $5% x-y."|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||49,49,f|kd ku sc!
+Control+ArrowLeft||48,48,f|kd ku sc!
+Control+ArrowLeft||47,47,f|kd ku sc!
+Control+ArrowLeft||46,46,f|kd ku sc!
+Control+ArrowLeft||45,45,f|kd ku sc!
+Control+ArrowLeft||43,43,f|kd ku sc!
+Control+ArrowLeft||42,42,f|kd ku sc!
+Control+ArrowLeft||41,41,f|kd ku sc!
+Control+ArrowLeft||37,37,f|kd ku sc!
+Control+ArrowLeft||35,35,f|kd ku sc!
+Control+ArrowLeft||34,34,f|kd ku sc!
+Control+ArrowLeft||33,33,f|kd ku sc!
+Control+ArrowLeft||25,25,f|kd ku sc!
+Control+ArrowLeft||20,20,f|kd ku sc!
+Control+ArrowLeft||18,18,f|kd ku sc!
+Control+ArrowLeft||14,14,f|kd ku sc!
+Control+ArrowLeft||12,12,f|kd ku sc!
+Control+ArrowLeft||10,10,f|kd ku sc!
+Control+ArrowLeft||7,7,f|kd ku sc!
+Control+ArrowLeft||6,6,f|kd ku sc!
+Control+ArrowLeft||2,2,f|kd ku sc!
+Control+ArrowLeft||0,0,f|kd ku sc!
+Control+ArrowLeft||0,0,f|kd ku
+Control+ArrowLeft||0,0,f|kd ku
+Control+ArrowLeft||0,0,f|kd ku
+Control+ArrowLeft||0,0,f|kd ku
+Control+ArrowLeft||0,0,f|kd ku
+## punct dbl|<input id=f size=60 style="width:300px" value="ab... c!? d">
+start|"ab... c!? d"|0,0,f away|
+dbl@42,28||2,3,f|select! sc!
+dbl@60,28||4,5,f|select! sc!
+dbl@86,28||7,8,f|select! sc!
+dbl@92,28||7,8,f|select! sc!
+## mid word|<input id=f size=60 style="width:300px" value="hello  world">
+start|"hello  world"|0,0,f away|
+js:f.setSelectionRange(2,2)||2,2,f away|sc! select!
+Control+ArrowRight||2,2,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(9,9)||9,9,f away|sc! select!
+Control+ArrowLeft||9,9,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(6,6)||6,6,f away|sc! select!
+Control+ArrowLeft||6,6,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(6,6)||6,6,f away|
+Control+ArrowRight||6,6,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(3,9)||3,9,f away|sc! select!
+Control+ArrowRight||3,9,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(3,9)||3,9,f away|
+Control+ArrowLeft||3,9,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(3,9,"backward")||3,9,b away|sc! select!
+Control+ArrowLeft||3,9,b away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(3,9,"backward")||3,9,b away|
+Control+ArrowRight||3,9,b away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(3,9)||3,9,f away|sc! select!
+Control+Backspace||3,9,f away|kd@#BODY ku@#BODY
+js:f.setSelectionRange(3,9)||3,9,f away|
+Home||3,9,f away|kd@#BODY ku@#BODY
+js:f.focus()||3,9,f|sc!
+js:f.setSelectionRange(3,5)||3,5,f|sc! select!
+Control+Delete|"hel  world"|3,3,f|kd bi:deleteContentForward:null in:deleteContentForward:null! ku sc!
+js:f.value="  "|"  "|2,2,f|sc!
+Home||0,0,f|kd ku sc!
+Control+Delete|""|0,0,f|kd bi:deleteWordForward:null in:deleteWordForward:null! ku
+js:f.value="ab  "|"ab  "|4,4,f|sc!
+Control+Backspace|""|0,0,f|kd bi:deleteWordBackward:null in:deleteWordBackward:null! ku sc!
+## unfocused|<input id=f size=60 style="width:300px" value="abc">
+start|"abc"|0,0,f away|
+js:f.value="xyz"|"xyz"|3,3,f away|sc!
+js:f.value="xyz"||3,3,f away|
+js:f.setAttribute("value","n")||3,3,f away|
+js:f.selectionStart=0||0,3,f away|sc! select!
+js:f.setRangeText("Q")|"Q"|0,1,f away|sc! select!
+js:f.focus()||0,1,f|sc!
+## reset|<form id=g><input id=f value=abc></form>
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||3,3,f|kd ku sc!
+x|"abcx"|4,4,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+js:g.reset()|"abc"|3,3,f|sc!
+x|"abcx"|4,4,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+js:g.reset()|"abc"|3,3,f|sc!
+## multi select|<input id=f value=abc><input id=h value=def>
+start|"abc"|0,0,f away|
+js:f.select();h.select()||0,3,f away|sc! sc@#h! select! select@#h!
+js:f.focus()||0,3,f|sc!
+x|"x"|1,1,f|kd kp bi:insertText:"x" in:insertText:"x"! ku sc!
+js:h.focus()||1,1,f away|change! sc@#h!
+js:[h.selectionStart,h.selectionEnd]||1,1,f away|
+## range text events|<input id=f size=60 style="width:300px" value="hello">
+start|"hello"|0,0,f away|
+js:f.setRangeText("hello")|"hellohello"|0,0,f away|
+js:f.setSelectionRange(1,4)||1,4,f away|sc! select!
+js:f.setRangeText("XX",0,1)|"XXellohello"|0,5,f away|sc! select!
+js:f.setRangeText("",2,3)|"XXllohello"|0,4,f away|sc! select!
+js:f.setRangeText("abc",5,5)|"XXlloabchello"|0,4,f away|
+js:f.setRangeText("A",0,99)|"A"|0,1,f away|sc! select!
+Control+z||0,1,f away|kd@#BODY ku@#BODY
+## keys|<input id=f size=60 style="width:300px" value="hello world">
+start|"hello world"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+Shift+a||0,0,f|kd ku
+End||11,11,f|kd ku sc!
+Control+Shift+ArrowLeft||6,11,b|kd select! ku sc!
+Alt+Backspace||6,11,b|kd ku
+Shift+Backspace|"hello "|6,6,f|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Control+Shift+Backspace|""|0,0,f|kd bi:deleteSoftLineBackward:null in:deleteSoftLineBackward:null! ku sc!
+Control+Shift+Delete||0,0,f|kd ku
+Alt+Control+a||0,0,f|kd ku
+Control+Alt+ArrowLeft||0,0,f|kd ku
+Alt+Home||0,0,f|kd ku
+Control+d||0,0,f|kd ku
+Escape||0,0,f|kd ku
+Insert||0,0,f|kd ku
+## clip shift|<input id=f value="hello">
+start|"hello"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Shift+End||0,5,f|kd select! ku sc!
+Control+Insert||0,5,f|kd copy ku
+End||5,5,f|kd ku sc!
+Shift+Insert|"hellohello"|10,10,f|kd paste bi:insertFromPaste:"hello" in:insertFromPaste:"hello"! ku sc!
+Shift+Home||0,10,b|kd select! ku sc!
+Shift+Delete|""|0,0,f|kd cut bi:deleteByCut:null in:deleteByCut:null! ku sc!
+Shift+Insert|"hellohello"|10,10,f|kd paste bi:insertFromPaste:"hellohello" in:insertFromPaste:"hellohello"! ku sc!
+## ctrl enter|<input id=f size=60 style="width:300px" value="abc">
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+Control+a||0,3,f|kd select! ku sc!
+Control+Enter||0,3,f|kd kp ku
+Control+d||0,3,f|kd ku
+Alt+Enter||0,3,f|kd kp ku
+## space keys|<input id=f size=60 style="width:300px" value="up it">
+start|"up it"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+ArrowUp||0,0,f|kd ku
+ArrowDown||5,5,f|kd ku sc!
+ArrowDown||5,5,f|kd ku
+ArrowRight||5,5,f|kd ku
+ArrowUp||0,0,f|kd ku sc!
+Shift+ArrowDown||0,5,f|kd select! ku sc!
+Shift+ArrowUp||0,0,f|kd ku sc!
+ArrowUp||0,0,f|kd ku
+## ta enter|<textarea id=f>abc</textarea>
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||3,3,f|kd ku sc!
+Enter|"abc\n"|4,4,f|kd kp bi:insertLineBreak:null in:insertLineBreak:null! ku sc!
+Shift+Enter|"abc\n\n"|5,5,f|kd kp bi:insertLineBreak:null in:insertLineBreak:null! ku sc!
+Control+Enter||5,5,f|kd kp ku
+Alt+Enter||5,5,f|kd kp ku
+Control+Shift+Enter||5,5,f|kd kp ku
+Meta+Enter||5,5,f|kd kp ku
+Control+z|"abc"|3,3,f|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+## input enter|<input id=f value="abc">
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+End||3,3,f|kd ku sc!
+Enter||3,3,f|kd kp bi:insertLineBreak:null ku
+Shift+Enter||3,3,f|kd kp bi:insertLineBreak:null ku
+Control+Enter||3,3,f|kd kp ku
+Alt+Enter||3,3,f|kd kp ku
+Control+Shift+Enter||3,3,f|kd kp ku
+Meta+Enter||3,3,f|kd kp ku
+Control+z||3,3,f|kd ku

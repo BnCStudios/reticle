@@ -298,24 +298,34 @@ test "a password shows one bullet for each character and a placeholder stays rea
     const opts: render.RenderOptions = .{ .viewport_width = 200, .viewport_height = 40 };
     var page = try render.renderPage(allocator, style ++ "<input type=\"PassWord\" value=\"a\u{e9}\u{1f600} b\">", opts);
     defer page.deinit();
-    try std.testing.expectEqual(@as(usize, 1), page.page.tree.line_runs.items.len);
-    try std.testing.expectEqualStrings("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}", page.page.tree.line_runs.items[0].text);
+    try std.testing.expectEqual(@as(usize, 1), countText(&page.page));
+    const run = firstText(&page.page);
+    try std.testing.expectEqualStrings("\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}", run.text);
     // The built-in glyphs have no bullet, so dots are drawn: ink in the middle of the line only.
-    const run = page.page.tree.line_runs.items[0];
-    const cell = run.width / 5;
+    const cell = run.rect.w / 5;
     for (0..5) |i| {
-        const x: usize = @intFromFloat(run.x + cell * (@as(f32, @floatFromInt(i)) + 0.5));
+        const x: usize = @intFromFloat(run.rect.x + cell * (@as(f32, @floatFromInt(i)) + 0.5));
         const y: usize = @intFromFloat(run.baseline - run.font.size * 0.36);
-        const edge: usize = @intFromFloat(run.x + cell * @as(f32, @floatFromInt(i)));
+        const edge: usize = @intFromFloat(run.rect.x + cell * @as(f32, @floatFromInt(i)));
         try std.testing.expect(page.framebuffer.pixels[(y * 200 + x) * 4] < 64);
         try std.testing.expect(page.framebuffer.pixels[(y * 200 + edge) * 4] > 192);
         try std.testing.expect(page.framebuffer.pixels[((y + 5) * 200 + x) * 4] > 192);
     }
 
-    var hint = try render.buildPage(allocator, style ++ "<input type=\"password\" placeholder=\"Secret\"><input type=\"text\" value=\"plain\">", opts);
+    var hint = try render.buildPage(allocator, style ++ "<input type=\"password\" placeholder=\"Secret\">", opts);
     defer hint.deinit();
-    try std.testing.expectEqualStrings("Secret", hint.tree.line_runs.items[0].text);
-    try std.testing.expectEqualStrings("plain", hint.tree.line_runs.items[1].text);
+    try std.testing.expectEqualStrings("Secret", firstText(&hint).text);
+}
+
+fn countText(page: *const render.PageContext) usize {
+    var count: usize = 0;
+    for (page.render_list.commands.items) |cmd| count += @intFromBool(cmd.kind == .draw_text);
+    return count;
+}
+
+fn firstText(page: *const render.PageContext) @TypeOf(page.render_list.commands.items[0]) {
+    for (page.render_list.commands.items) |cmd| if (cmd.kind == .draw_text) return cmd;
+    unreachable;
 }
 
 test "a box without paint can be hit but changes no pixel" {

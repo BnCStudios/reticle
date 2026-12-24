@@ -1,26 +1,27 @@
 const std = @import("std");
+const units = @import("dom_runtime").text_units;
 
-/// Length of `text` in UTF-16 units, the way scripts and length limits count it.
-pub fn utf16Length(text: []const u8) usize {
-    var units: usize = 0;
-    for (text) |c| units += if (c >= 0xf0) 2 else @intFromBool(c & 0xc0 != 0x80);
-    return units;
-}
+pub const utf16Length = units.utf16Length;
+pub const byteOffset = units.byteOffset;
+pub const caretOffset = units.caretOffset;
 
 /// The longest start of `text` within `limit` UTF-16 units that splits no character.
 pub fn withinUnits(text: []const u8, limit: usize) []const u8 {
-    var units: usize = 0;
-    for (text, 0..) |c, i| {
-        units += if (c >= 0xf0) 2 else @intFromBool(c & 0xc0 != 0x80);
-        if (units > limit) return text[0..i];
-    }
-    return text;
+    return text[0..byteOffset(text, limit)];
+}
+
+/// The code point at `at`, which is inside the text.
+pub fn codePointAt(text: []const u8, at: usize) struct { len: usize, value: u21 } {
+    const len = std.unicode.utf8ByteSequenceLength(text[at]) catch 0;
+    if (len == 0 or at + len > text.len) return .{ .len = 1, .value = std.unicode.replacement_character };
+    const value = std.unicode.utf8Decode(text[at..][0..len]) catch return .{ .len = 1, .value = std.unicode.replacement_character };
+    return .{ .len = len, .value = value };
 }
 
 const CodePoint = struct { start: usize, value: u21 };
 
 /// The code point that ends at `end`, or 0 at the start of the text.
-fn codePointBefore(text: []const u8, end: usize) CodePoint {
+pub fn codePointBefore(text: []const u8, end: usize) CodePoint {
     if (end == 0) return .{ .start = 0, .value = 0 };
     var start = end - 1;
     while (start > 0 and end - start < 4 and text[start] & 0xc0 == 0x80) start -= 1;
@@ -34,12 +35,12 @@ fn isVariationSelector(cp: u21) bool {
     return cp == 0xfe0e or cp == 0xfe0f;
 }
 
-fn isRegionalIndicator(cp: u21) bool {
+pub fn isRegionalIndicator(cp: u21) bool {
     return cp >= 0x1f1e6 and cp <= 0x1f1ff;
 }
 
 /// Code points that emoji are made of, by block rather than by exact property.
-fn isEmoji(cp: u21) bool {
+pub fn isEmoji(cp: u21) bool {
     return switch (cp) {
         0xa9, 0xae, 0x203c, 0x2049, 0x2122, 0x2139, 0x2190...0x2bff, 0x3030, 0x303d, 0x3297, 0x3299, 0x1f000...0x1faff => true,
         else => false,

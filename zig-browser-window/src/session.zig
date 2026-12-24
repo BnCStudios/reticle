@@ -9,6 +9,7 @@ const net = @import("net");
 pub const gate = @import("gate.zig");
 pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
+pub const InputOrigin = engine_mod.input.Origin;
 pub const InstalledFonts = engine_mod.InstalledFonts;
 
 const Stamp = gate.Stamp;
@@ -398,6 +399,7 @@ pub const Session = struct {
                 .x = @floatFromInt(press.at.x),
                 .y = @floatFromInt(press.at.y),
                 .button = press.button,
+                .click_count = press.clicks,
                 .modifiers = press.modifiers,
             }, .human),
             .key_down => |key| {

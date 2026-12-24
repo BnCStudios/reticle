@@ -5,6 +5,7 @@ const render_mod = @import("render");
 const a11y = @import("a11y.zig");
 const session = @import("session.zig");
 const page_domain = @import("page_domain.zig");
+const field_state = @import("field_state.zig");
 
 const DevToolsSession = session.DevToolsSession;
 const serializeDocumentHtml = page_domain.serializeDocumentHtml;
@@ -29,13 +30,29 @@ fn findDomByElemOrd(
     return null;
 }
 
-pub fn ensureLayout(self: *DevToolsSession) !*const render_mod.PageContext {
+const LiveNodes = struct {
+    sess: *const DevToolsSession,
+    page: *const render_mod.PageContext,
+
+    pub fn of(self: LiveNodes, id: html_mod.tree.NodeId) ?dom_rt.NodeId {
+        return mapRenderDomToLiveDom(self.sess, self.page, id);
+    }
+};
+
+fn showFieldState(self: *DevToolsSession, page: *render_mod.PageContext) !void {
+    try field_state.apply(&self.doc, page, LiveNodes{ .sess = self, .page = page });
+    self.cached_text_state = self.doc.text_state_generation;
+}
+
+pub fn ensureLayout(self: *DevToolsSession) !*render_mod.PageContext {
     if (self.cached_page != null and
         self.cached_generation == self.doc.generation and
         self.cached_vp_w == self.viewport_width and
         self.cached_vp_h == self.viewport_height)
     {
-        return &self.cached_page.?;
+        const page = &self.cached_page.?;
+        if (self.cached_text_state != self.doc.text_state_generation) try showFieldState(self, page);
+        return page;
     }
 
     const html = try serializeDocumentHtml(self);
@@ -46,6 +63,7 @@ pub fn ensureLayout(self: *DevToolsSession) !*const render_mod.PageContext {
         .viewport_height = self.viewport_height,
     });
     errdefer page.deinit();
+    try showFieldState(self, &page);
 
     if (self.cached_page) |*old| old.deinit();
     self.cached_page = page;

@@ -121,8 +121,8 @@ test "the selection ends with a press in the field, survives leaving it, and Tab
     // Text without key events replaces the selection too, and a chord for something else keeps it.
     try engine.typeText("xyz");
     try pressAs(&engine, .human, "f", "Control+A");
-    try cdpKey(&engine, "Backspace", "", 2);
-    try cdpKey(&engine, "Delete", "", 8);
+    try cdpKey(&engine, "d", "", 2);
+    try cdpKey(&engine, "Enter", "", 2);
     try expectJs(&engine, "el('f').value", "xyz");
     _ = try engine.insertText("ok");
     try expectJs(&engine, "el('f').value", "ok");
@@ -138,7 +138,7 @@ test "any change of the value ends the selection, even when the old value comes 
     const cases = [_]struct { steps: []const []const u8, value: []const u8 }{
         .{ .steps = &.{ "el('f').value = 'xyz'", "el('f').value = 'abc'" }, .value = "abcd" },
         .{ .steps = &.{"el('f').value = 'xyz'"}, .value = "xyzd" },
-        .{ .steps = &.{"el('f').setAttribute('value', 'def')"}, .value = "defd" },
+        .{ .steps = &.{"el('f').setAttribute('value', 'def')"}, .value = "ddef" },
         // As in Chrome, these change nothing.
         .{ .steps = &.{"el('f').value = 'abc'"}, .value = "d" },
         .{ .steps = &.{}, .value = "d" },
@@ -283,8 +283,11 @@ test "length limits apply only to a value that the user changed last" {
                     var script: [96]u8 = undefined;
                     _ = try engine.evalJs(try std.fmt.bufPrint(&script, "document.getElementById('f').value = '{s}'", .{value}));
                 },
-                .press => |key| try pressAs(&engine, .human, "f", key),
-                .type => |text| try engine.typeText(text),
+                .press => |key| for ([_][]const u8{ "End", key }) |name| try pressAs(&engine, .human, "f", name),
+                .type => |text| {
+                    try pressAs(&engine, .human, "f", "End");
+                    try engine.typeText(text);
+                },
                 .reset => _ = try clickId(&engine, "reset"),
             }
         }

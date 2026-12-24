@@ -7,6 +7,7 @@ const page_mod = @import("page.zig");
 const ua_stylesheet_mod = @import("ua_stylesheet.zig");
 const style_map = @import("style_map.zig");
 const box_tree = @import("box_tree.zig");
+const text_field = @import("text_field.zig");
 
 const RenderOptions = page_mod.RenderOptions;
 const RenderError = page_mod.RenderError;
@@ -265,6 +266,7 @@ pub fn buildPage(
     // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.
     if (options.fonts) |fonts| fonts.out_of_memory = false;
     try layout_mod.layoutTree(&page.tree, page.textMeasurer());
+    try text_field.layoutFields(&page);
     if (options.fonts) |fonts| try fonts.checkMemory();
     try layout_mod.buildDisplayList(&page.tree, &page.display_list);
     try page.rebuildRenderList();

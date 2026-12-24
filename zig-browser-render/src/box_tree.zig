@@ -6,6 +6,7 @@ const svg_mod = @import("svg");
 const page_mod = @import("page.zig");
 const style_map = @import("style_map.zig");
 const page_images = @import("page_images.zig");
+const text_field = @import("text_field.zig");
 
 const PageContext = page_mod.PageContext;
 const RenderOptions = page_mod.RenderOptions;
@@ -18,14 +19,6 @@ const serializeDomToXml = page_images.serializeDomToXml;
 
 /// What a password field shows for each character.
 pub const password_bullet: u21 = 0x2022;
-
-fn bullets(arena: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error![]const u8 {
-    var count: usize = 0;
-    for (value) |c| count += @intFromBool(c & 0xc0 != 0x80);
-    const out = try arena.alloc([3]u8, count);
-    @memset(out, std.unicode.utf8EncodeComptime(password_bullet));
-    return std.mem.sliceAsBytes(out);
-}
 
 pub const BuildCtx = struct {
     page: *PageContext,
@@ -118,14 +111,11 @@ pub const BuildCtx = struct {
         self.page.tree.nodes.items[lid].interactive = is_interactive;
         try self.page.tree.appendChild(parent_layout, lid);
 
-        // Form controls (<input>) carry display text in value/placeholder attributes.
+        if (text_field.isTextField(&self.page.doc, dom_id)) return text_field.build(self.page, dom_id, lid, style, extra, cs_ptr);
+
+        // The buttons among the inputs carry their label in the value attribute.
         if (std.mem.eql(u8, dn.tag, "input")) {
-            const value = self.page.doc.getAttr(dom_id, "value");
-            const is_password = std.ascii.eqlIgnoreCase(self.page.doc.getAttr(dom_id, "type") orelse "", "password");
-            const label = if (value != null and is_password)
-                try bullets(self.page.text_arena.allocator(), value.?)
-            else
-                value orelse self.page.doc.getAttr(dom_id, "placeholder") orelse "";
+            const label = self.page.doc.getAttr(dom_id, "value") orelse "";
             if (label.len > 0) {
                 var ts = style;
                 ts.display = .inline_flow;

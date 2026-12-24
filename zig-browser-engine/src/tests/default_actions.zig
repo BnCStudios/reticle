@@ -99,7 +99,7 @@ test "a label activates its control exactly once and a reset button resets its f
     _ = try clickId(&engine, "blue");
     _ = try engine.evalJs("take(); veto = 'reset'");
     _ = try clickId(&engine, "reset");
-    try expectJs(&engine, "take() + document.getElementById('name').value + checked()", "blur:blue reset:f olderagree+blue");
+    try expectJs(&engine, "take() + document.getElementById('name').value + checked()", "blur:blue reset:f eroldagree+blue");
     _ = try engine.evalJs("veto = ''");
     _ = try clickId(&engine, "reset");
     try expectJs(&engine, "take() + document.getElementById('name').value + checked()", "reset:f oldred");

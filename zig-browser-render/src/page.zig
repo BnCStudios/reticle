@@ -15,6 +15,7 @@ const background_image = @import("background_image.zig");
 const text_paint_style = @import("text_paint_style.zig");
 const stacking = @import("stacking.zig");
 const gradient = @import("gradient.zig");
+const text_field = @import("text_field.zig");
 
 pub const max_viewport_dim: u32 = 4096;
 pub const max_viewport_pixels: u64 = 4096 * 4096;
@@ -107,6 +108,10 @@ pub const PageContext = struct {
     track_slices: std.ArrayList([]layout_mod.TrackSize) = .empty,
     text_arena: std.heap.ArenaAllocator,
     fonts: ?*font_mod.Library = null,
+    /// In tree order.
+    fields: std.ArrayList(text_field.Field) = .empty,
+    /// The field that shows a selection or caret. The render list shows them once it is built again.
+    edit: ?text_field.Edit = null,
     /// The library's serial, kept to notice that another one took its place.
     font_serial: u32 = 0,
 
@@ -120,6 +125,7 @@ pub const PageContext = struct {
         self.gradients.deinit(self.allocator);
         self.node_extras.deinit(self.allocator);
         self.layout_to_dom.deinit(self.allocator);
+        self.fields.deinit(self.allocator);
         self.render_list.deinit();
         self.display_list.deinit();
         self.tree.deinit();
@@ -168,6 +174,7 @@ pub const PageContext = struct {
 
     pub fn rebuildRenderList(self: *PageContext) layout_mod.LayoutError!void {
         try stacking.buildRenderDisplayList(&self.tree, self.node_extras.items, &self.render_list);
+        try text_field.paint(self);
     }
 
     /// Finds the first layout node whose originating HTML element has the given `id` attribute.

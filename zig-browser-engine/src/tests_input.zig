@@ -8,4 +8,6 @@ comptime {
     _ = @import("tests/fragments.zig");
     _ = @import("tests/default_actions.zig");
     _ = @import("tests/editing.zig");
+    _ = @import("tests/text_editing.zig");
+    _ = @import("tests/text_fields.zig");
 }

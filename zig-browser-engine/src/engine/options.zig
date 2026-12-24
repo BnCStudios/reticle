@@ -8,6 +8,7 @@ const storage_mod = @import("storage");
 const devtools_mod = @import("devtools");
 const security_mod = @import("../security.zig");
 const timers_mod = @import("../timers.zig");
+const clipboard_mod = @import("clipboard.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
@@ -46,6 +47,7 @@ pub const EngineOptions = struct {
     fonts: ?*render_mod.FontLibrary = null,
     resources: []const render_mod.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
+    clipboard: ?clipboard_mod.Clipboard = null,
     ssrf_mode: security_mod.SsrfMode = .disabled,
     initial_epoch_s: i64 = 1_700_000_000,
     context_id: u64 = 1,

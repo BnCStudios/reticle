@@ -120,7 +120,8 @@ fn serializeNodeRec(
                 try out.append(allocator, '"');
             }
 
-            if (n.form_state.value) |v| {
+            const is_textarea = std.mem.eql(u8, n.tag, "textarea");
+            if (if (is_textarea) null else n.form_state.value) |v| {
                 try out.appendSlice(allocator, " value=\"");
                 try appendEscapedAttr(allocator, out, v);
                 try out.append(allocator, '"');
@@ -142,7 +143,9 @@ fn serializeNodeRec(
                         child = cn.next_sibling;
                     }
                 } else {
-                    var child = n.first_child;
+                    const live_text = if (is_textarea) n.form_state.value else null;
+                    if (live_text) |text| try appendEscapedText(allocator, out, text);
+                    var child = if (live_text == null) n.first_child else none;
                     while (child != none) {
                         try serializeNodeRec(allocator, doc, child, out, depth + 1, csp_filter);
                         child = doc.nodes.items[child].next_sibling;

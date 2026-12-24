@@ -19,12 +19,15 @@
 //! - traversal.zig: `TreeWalker` and `NodeIterator`
 //! - events.zig: events and their dispatch
 //! - forms.zig: form state and submission
+//! - text_edit.zig: selection, edits and undo of text fields; text_units.zig: UTF-16 offsets
 //! - session.zig: navigation, history, timers and subresources of a page
 //! - *_tests.zig: tests of the concern in the name; tests.zig lists them
 
 pub const dom = @import("dom.zig");
 pub const events = @import("events.zig");
 pub const forms = @import("forms.zig");
+pub const text_edit = @import("text_edit.zig");
+pub const text_units = @import("text_units.zig");
 const observer = @import("observer.zig");
 pub const session = @import("session.zig");
 pub const shadow = @import("shadow.zig");
@@ -52,6 +55,7 @@ pub const EventOrigin = events.EventOrigin;
 pub const EventPayload = events.EventPayload;
 pub const Modifiers = events.Modifiers;
 pub const PointerData = events.PointerData;
+pub const ClipboardData = events.ClipboardData;
 pub const CustomEvent = events.CustomEvent;
 pub const AbortSignal = events.AbortSignal;
 pub const AbortController = events.AbortController;
