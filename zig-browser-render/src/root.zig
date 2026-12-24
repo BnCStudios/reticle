@@ -8,6 +8,8 @@
 //! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
 //! - raster: the command loop with its clip, transform and layer stacks.
 //! - framebuffer, layers, clip_state, box_sdf: pixels, group compositing, clips and rounded boxes.
+//! - pixel_ops: colour arithmetic. aa_fill with aa_edge: coverage of rounded boxes. shape_mask: stored
+//!   coverage for clips and borders. gradient_shader: gradient colours with dither.
 //! - paint_fill, paint_gradient, paint_image, paint_border, paint_shadow, paint_text: one kind of paint each.
 //! - bitmap_font: glyphs for pages without a font. png_encode: PNG output.
 //! - Value types and their parsers: corner_radii, border_style, box_shadow, background_image,

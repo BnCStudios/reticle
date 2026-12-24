@@ -6,9 +6,14 @@ const corner_radii = @import("corner_radii.zig");
 const clip_state_mod = @import("clip_state.zig");
 const box_sdf = @import("box_sdf.zig");
 const paint_fill = @import("paint_fill.zig");
+const framebuffer = @import("framebuffer.zig");
+const aa_fill = @import("aa_fill.zig");
+const pixel_ops = @import("pixel_ops.zig");
+const ShapeMask = @import("shape_mask.zig").ShapeMask;
 
 const RenderTarget = layers.RenderTarget;
 const ClipState = clip_state_mod.ClipState;
+const RasterError = framebuffer.RasterError;
 const IntClip = clip_state_mod.IntClip;
 const roundedRectSdf = box_sdf.roundedRectSdf;
 const TransformEntry = clip_state_mod.TransformEntry;
@@ -17,7 +22,39 @@ const drawFillRect = paint_fill.drawFillRect;
 
 pub const max_border_segments: usize = 4096;
 
+/// A box outline whose coverage can be asked for pixel by pixel.
+const Outline = struct {
+    rect: layout_mod.Rect,
+    radii: corner_radii.ResolvedCornerRadii,
+    mask: ?ShapeMask,
+
+    fn init(allocator: std.mem.Allocator, rect: layout_mod.Rect, radii: corner_radii.ResolvedCornerRadii, bounds: IntClip) RasterError!Outline {
+        return .{
+            .rect = rect,
+            .radii = radii,
+            .mask = if (aa_fill.supports(rect)) try .init(allocator, rect, radii, bounds.y0, bounds.y1) else null,
+        };
+    }
+
+    fn deinit(self: *Outline, allocator: std.mem.Allocator) void {
+        if (self.mask) |*m| m.deinit(allocator);
+    }
+
+    fn row(self: *const Outline, y: i32) ?aa_fill.Row {
+        return if (self.mask) |*m| m.row(y) else null;
+    }
+
+    fn at(self: *const Outline, r: ?aa_fill.Row, x: i32, y: i32) u8 {
+        if (r) |known| return known.at(x);
+        if (self.rect.w <= 0 or self.rect.h <= 0) return 0;
+        const px = @as(f32, @floatFromInt(x)) + 0.5;
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        return pixel_ops.unitToByte(0.5 - roundedRectSdf(px, py, self.rect, self.radii));
+    }
+};
+
 pub fn drawStrokeRect(
+    allocator: std.mem.Allocator,
     target: RenderTarget,
     rect: layout_mod.Rect,
     widths: border_style.BorderWidths,
@@ -27,7 +64,7 @@ pub fn drawStrokeRect(
     radii: corner_radii.ResolvedCornerRadii,
     opacity: f32,
     clip_state: ClipState,
-) void {
+) RasterError!void {
     if (!styles.anyVisible() or rect.w <= 0.0 or rect.h <= 0.0) return;
 
     const c_top = colors.forEdge(.top, fallback_color);
@@ -76,29 +113,31 @@ pub fn drawStrokeRect(
     };
     const inner_radii = radii.insetEdges(widths.top, widths.right, widths.bottom, widths.left, inner.w, inner.h);
 
+    var outer_shape: Outline = try .init(allocator, rect, radii, bounds);
+    defer outer_shape.deinit(allocator);
+    var inner_shape: Outline = try .init(allocator, inner, inner_radii, bounds);
+    defer inner_shape.deinit(allocator);
+
     const uniform_color = colorEql(c_top, c_right) and colorEql(c_top, c_bottom) and colorEql(c_top, c_left);
     if (styles.isAllSolid() and uniform_color) {
-        if (c_top.a == 0) return;
+        const src = pixel_ops.premultiplyScaled(c_top, opacity);
+        if (src[3] == 0) return;
         var y = bounds.y0;
         while (y < bounds.y1) : (y += 1) {
-            const py = @as(f32, @floatFromInt(y)) + 0.5;
-            var x = bounds.x0;
-            while (x < bounds.x1) : (x += 1) {
-                const px = @as(f32, @floatFromInt(x)) + 0.5;
-                const d_out = roundedRectSdf(px, py, rect, radii);
-                const cov_out = std.math.clamp(0.5 - d_out, 0.0, 1.0);
-                if (cov_out <= 0.0) continue;
-                const cov_in = if (inner.w > 0 and inner.h > 0)
-                    std.math.clamp(0.5 - roundedRectSdf(px, py, inner, inner_radii), 0.0, 1.0)
-                else
-                    0.0;
-                var cov = @max(0.0, cov_out - cov_in);
-                if (cov <= 0.0) continue;
-                if (clip_state.has_complex) {
-                    cov *= clip_state.coverageAt(px, py);
-                    if (cov <= 0.0) continue;
-                }
-                target.blendPixel(@intCast(x), @intCast(y), c_top, cov * opacity);
+            const span = target.span(y, bounds.x0, bounds.x1) orelse continue;
+            const out_row = outer_shape.row(y);
+            const in_row = inner_shape.row(y);
+            var i: usize = 0;
+            while (i < span.len()) : (i += 1) {
+                const x = span.x0 + @as(i32, @intCast(i));
+                if (in_row) |r| if (x >= r.fullStart() and x < r.full_end) {
+                    i += @intCast(r.full_end - x - 1);
+                    continue;
+                };
+                var cov = outer_shape.at(out_row, x, y) -| inner_shape.at(in_row, x, y);
+                if (cov == 0) continue;
+                if (clip_state.has_complex) clip_state.applyRow(y, x, (&cov)[0..1]);
+                if (cov != 0) span.store(i, pixel_ops.overCovered(src, span.load(i), cov));
             }
         }
         return;
@@ -128,18 +167,14 @@ pub fn drawStrokeRect(
     var y = bounds.y0;
     while (y < bounds.y1) : (y += 1) {
         const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const out_row = outer_shape.row(y);
+        const in_row = inner_shape.row(y);
         var x = bounds.x0;
         while (x < bounds.x1) : (x += 1) {
             const px = @as(f32, @floatFromInt(x)) + 0.5;
-            const d_out = roundedRectSdf(px, py, rect, radii);
-            const cov_out = std.math.clamp(0.5 - d_out, 0.0, 1.0);
-            if (cov_out <= 0.0) continue;
-            const cov_in = if (inner.w > 0 and inner.h > 0)
-                std.math.clamp(0.5 - roundedRectSdf(px, py, inner, inner_radii), 0.0, 1.0)
-            else
-                0.0;
-            var cov = @max(0.0, cov_out - cov_in);
-            if (cov <= 0.0) continue;
+            const ring = outer_shape.at(out_row, x, y) -| inner_shape.at(in_row, x, y);
+            if (ring == 0) continue;
+            var cov = @as(f32, @floatFromInt(ring)) / 255.0;
 
             const edge = classifyBorderEdge(px, py, rect);
             const style = switch (edge) {

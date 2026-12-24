@@ -122,6 +122,18 @@ pub const all = [_]Page{
     page("linear-gradient", &.{
         .{ .id = "a", .properties = &.{ "background-image", "width", "height" } },
     }),
+    page("rounded-shapes", &.{
+        .{ .id = "circle", .properties = &.{ "border-top-left-radius", "width", "height" } },
+        .{ .id = "clip", .properties = &.{ "overflow-x", "width", "height" } },
+    }),
+    page("fractional-boxes", &.{
+        .{ .id = "a", .properties = &.{ "left", "top", "width", "height" } },
+        .{ .id = "bar", .properties = &.{ "left", "width" } },
+    }),
+    page("group-opacity", &.{
+        .{ .id = "a", .properties = &.{"opacity"} },
+        .{ .id = "multiply", .properties = &.{"mix-blend-mode"} },
+    }),
     page("initial-values", &.{
         .{ .id = "a", .properties = &.{ "display", "position", "width", "margin-left", "padding-top", "opacity" } },
         .{ .id = "b", .properties = &.{ "float", "z-index", "visibility", "box-sizing", "overflow-x", "color" } },

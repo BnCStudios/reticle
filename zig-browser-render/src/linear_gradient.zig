@@ -6,7 +6,6 @@ const gradient_stops = @import("gradient_stops.zig");
 const max_stops = gradient_stops.max_stops;
 const ColorStop = gradient_stops.ColorStop;
 const ResolvedStop = gradient_stops.ResolvedStop;
-const lerpPremulColor = gradient_stops.lerpPremulColor;
 const max_gradient_input_bytes = gradient_stops.max_gradient_input_bytes;
 const GradientCall = gradient_stops.GradientCall;
 const isIdentChar = gradient_stops.isIdentChar;
@@ -145,41 +144,6 @@ pub const LinearGradient = struct {
         }
 
         return n;
-    }
-
-    /// Evaluates the resolved gradient color at normalized position `t`.
-    pub fn sampleResolved(repeating: bool, stops: []const ResolvedStop, raw_t: f32) layout_mod.Color {
-        if (stops.len == 0) return layout_mod.Color.transparent;
-        if (stops.len == 1) return stops[0].color;
-
-        var t = raw_t;
-        if (!std.math.isFinite(t)) t = 0.0;
-
-        const first_t = stops[0].t;
-        const last_t = stops[stops.len - 1].t;
-
-        if (repeating) {
-            const period = last_t - first_t;
-            if (period <= 1e-6) return stops[stops.len - 1].color;
-            const rel = t - first_t;
-            t = first_t + (rel - @floor(rel / period) * period);
-        }
-
-        if (t <= first_t) return stops[0].color;
-        if (t >= last_t) return stops[stops.len - 1].color;
-
-        var i: usize = 0;
-        while (i + 1 < stops.len) : (i += 1) {
-            const s0 = stops[i];
-            const s1 = stops[i + 1];
-            if (t <= s1.t or i + 2 == stops.len) {
-                const seg = s1.t - s0.t;
-                if (seg <= 1e-6) return s1.color;
-                const f = std.math.clamp((t - s0.t) / seg, 0.0, 1.0);
-                return lerpPremulColor(s0.color, s1.color, f);
-            }
-        }
-        return stops[stops.len - 1].color;
     }
 };
 

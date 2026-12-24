@@ -75,7 +75,7 @@ pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget
                     var radii: ?corner_radii.ResolvedCornerRadii = null;
                     if (page.nodeExtra(cmd.node_id)) |extra| {
                         if (!extra.corner_radii.isZero()) {
-                            const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
+                            const r = extra.paddingRadii(cmd.rect);
                             if (!r.isZero()) radii = r;
                         }
                     }

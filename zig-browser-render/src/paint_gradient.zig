@@ -1,246 +1,118 @@
+//! Background gradients.
+
 const std = @import("std");
 const layout_mod = @import("layout");
 const layers = @import("layers.zig");
 const corner_radii = @import("corner_radii.zig");
-const linear_gradient = @import("linear_gradient.zig");
-const clip_state_mod = @import("clip_state.zig");
+const gradient = @import("gradient.zig");
 const gradient_stops = @import("gradient_stops.zig");
+const gradient_shader = @import("gradient_shader.zig");
+const clip_state_mod = @import("clip_state.zig");
 const box_sdf = @import("box_sdf.zig");
-const radial_gradient = @import("radial_gradient.zig");
 const paint_fill = @import("paint_fill.zig");
+const pixel_ops = @import("pixel_ops.zig");
 
 const RenderTarget = layers.RenderTarget;
 const ClipState = clip_state_mod.ClipState;
 const IntClip = clip_state_mod.IntClip;
-const roundedRectSdf = box_sdf.roundedRectSdf;
 const TransformEntry = clip_state_mod.TransformEntry;
-const rectSdf = box_sdf.rectSdf;
-const drawRoundedRect = paint_fill.drawRoundedRect;
-const drawRoundedRectTransformed = paint_fill.drawRoundedRectTransformed;
+const Shader = gradient_shader.Shader;
 
-pub fn drawLinearGradient(
+/// What to fill the box with; null when nothing is visible.
+const Paint = union(enum) {
+    shader: Shader,
+    /// A radial gradient without a radius shows its last colour (CSS Images 3, section 3.3.3).
+    color: layout_mod.Color,
+
+    fn init(grad: *const gradient.BackgroundGradient, rect: layout_mod.Rect, opacity: f32) ?Paint {
+        if (rect.w <= 0.0 or rect.h <= 0.0) return null;
+        var resolved: [gradient_stops.max_stops]gradient_stops.ResolvedStop = undefined;
+        switch (grad.*) {
+            .linear => |*g| {
+                const axis = g.direction.resolveAxis(rect.w, rect.h);
+                if (g.stop_count < 2 or axis.length <= 1e-6) return null;
+                const n = g.resolveStops(axis.length, &resolved);
+                if (n < 2) return null;
+                const cx = rect.x + rect.w * 0.5;
+                const cy = rect.y + rect.h * 0.5;
+                const ax = axis.dx / axis.length;
+                const ay = axis.dy / axis.length;
+                return .{ .shader = .init(.{
+                    .ax = ax,
+                    .ay = ay,
+                    .base = .{ 0.5 - (cx * ax + cy * ay), 0 },
+                    .radial = false,
+                }, g.repeating, resolved[0..n], opacity) };
+            },
+            .radial => |*g| {
+                const geom = g.resolveGeometry(rect.w, rect.h);
+                if (g.stop_count < 2) return null;
+                const n = g.resolveStops(@max(geom.rx, geom.ry), &resolved);
+                if (n < 2) return null;
+                if (geom.rx <= 1e-6 or geom.ry <= 1e-6) return .{ .color = resolved[n - 1].color };
+                const ax = 1.0 / geom.rx;
+                const ay = 1.0 / geom.ry;
+                return .{ .shader = .init(.{
+                    .ax = ax,
+                    .ay = ay,
+                    .base = .{ -(rect.x + geom.cx) * ax, -(rect.y + geom.cy) * ay },
+                    .radial = true,
+                }, g.repeating, resolved[0..n], opacity) };
+            },
+        }
+    }
+};
+
+pub fn drawGradient(
     target: RenderTarget,
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
-    grad: *const linear_gradient.LinearGradient,
+    grad: *const gradient.BackgroundGradient,
     opacity: f32,
     clip_state: ClipState,
 ) void {
-    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
-    const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
-    if (bounds.isEmpty()) return;
-
-    const axis = grad.direction.resolveAxis(rect.w, rect.h);
-    if (axis.length <= 1e-6) return;
-
-    var resolved_buf: [gradient_stops.max_stops]gradient_stops.ResolvedStop = undefined;
-    const stop_len = grad.resolveStops(axis.length, &resolved_buf);
-    if (stop_len < 2) return;
-    const stops = resolved_buf[0..stop_len];
-
-    const cx = rect.x + rect.w * 0.5;
-    const cy = rect.y + rect.h * 0.5;
-    const inv_len = 1.0 / axis.length;
-    const half_len = axis.length * 0.5;
-    const has_radii = !radii.isZero();
-
-    var y = bounds.y0;
-    while (y < bounds.y1) : (y += 1) {
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        const dy_term = (py - cy) * axis.dy + half_len;
-        var x = bounds.x0;
-        while (x < bounds.x1) : (x += 1) {
-            const px = @as(f32, @floatFromInt(x)) + 0.5;
-            var cov: f32 = 1.0;
-            if (has_radii) {
-                const d = roundedRectSdf(px, py, rect, radii);
-                cov = std.math.clamp(0.5 - d, 0.0, 1.0);
-                if (cov <= 0.0) continue;
-            }
-            if (clip_state.has_complex) {
-                cov *= clip_state.coverageAt(px, py);
-                if (cov <= 0.0) continue;
-            }
-            const t = ((px - cx) * axis.dx + dy_term) * inv_len;
-            const col = linear_gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
-            if (col.a > 0) {
-                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
-            }
-        }
-    }
+    if (IntClip.fromRect(rect).intersect(clip_state.bounds()).isEmpty()) return;
+    const paint = Paint.init(grad, rect, opacity) orelse return;
+    paint_fill.fillShape(target, rect, radii, switch (paint) {
+        .shader => |*s| .{ .gradient = s },
+        .color => |c| .{ .solid = pixel_ops.premultiplyScaled(c, opacity) },
+    }, clip_state);
 }
 
-pub fn drawLinearGradientTransformed(
+pub fn drawGradientTransformed(
     target: RenderTarget,
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
-    grad: *const linear_gradient.LinearGradient,
+    grad: *const gradient.BackgroundGradient,
     opacity: f32,
     clip_state: ClipState,
     xf: TransformEntry,
 ) void {
     const inv = xf.inv orelse return;
-    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
     const bounds = IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
-
-    const axis = grad.direction.resolveAxis(rect.w, rect.h);
-    if (axis.length <= 1e-6) return;
-
-    var resolved_buf: [gradient_stops.max_stops]gradient_stops.ResolvedStop = undefined;
-    const stop_len = grad.resolveStops(axis.length, &resolved_buf);
-    if (stop_len < 2) return;
-    const stops = resolved_buf[0..stop_len];
-
-    const cx = rect.x + rect.w * 0.5;
-    const cy = rect.y + rect.h * 0.5;
-    const inv_len = 1.0 / axis.length;
-    const half_len = axis.length * 0.5;
+    const paint = Paint.init(grad, rect, opacity) orelse return;
+    const shader = switch (paint) {
+        .shader => |*s| s,
+        .color => |c| return paint_fill.drawRoundedRectTransformed(target, rect, radii, c, opacity, clip_state, xf),
+    };
     const has_radii = !radii.isZero();
 
     var y = bounds.y0;
     while (y < bounds.y1) : (y += 1) {
+        const span = target.span(y, bounds.x0, bounds.x1) orelse continue;
         const py = @as(f32, @floatFromInt(y)) + 0.5;
-        var x = bounds.x0;
-        while (x < bounds.x1) : (x += 1) {
+        for (0..span.len()) |i| {
+            const x = span.x0 + @as(i32, @intCast(i));
             const px = @as(f32, @floatFromInt(x)) + 0.5;
             const pt = inv.apply(px, py);
-            const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
+            const d = if (has_radii) box_sdf.roundedRectSdf(pt.x, pt.y, rect, radii) else box_sdf.rectSdf(pt.x, pt.y, rect);
             var cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
             if (cov <= 0.0) continue;
-            if (clip_state.has_complex) {
-                cov *= clip_state.coverageAt(px, py);
-                if (cov <= 0.0) continue;
-            }
-            const t = ((pt.x - cx) * axis.dx + (pt.y - cy) * axis.dy + half_len) * inv_len;
-            const col = linear_gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
-            if (col.a > 0) {
-                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
-            }
-        }
-    }
-}
-
-pub fn drawRadialGradient(
-    target: RenderTarget,
-    rect: layout_mod.Rect,
-    radii: corner_radii.ResolvedCornerRadii,
-    grad: *const radial_gradient.RadialGradient,
-    opacity: f32,
-    clip_state: ClipState,
-) void {
-    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
-    const bounds = IntClip.fromRect(rect).intersect(clip_state.bounds());
-    if (bounds.isEmpty()) return;
-
-    const geom = grad.resolveGeometry(rect.w, rect.h);
-    const ray_len = @max(geom.rx, geom.ry);
-
-    var resolved_buf: [gradient_stops.max_stops]gradient_stops.ResolvedStop = undefined;
-    const stop_len = grad.resolveStops(ray_len, &resolved_buf);
-    if (stop_len < 2) return;
-    const stops = resolved_buf[0..stop_len];
-
-    // Degenerate zero-radius radial gradient renders as last stop color per CSS Images 3 §3.3.3.
-    if (geom.rx <= 1e-6 or geom.ry <= 1e-6) {
-        const last_col = stops[stop_len - 1].color;
-        if (last_col.a > 0) {
-            drawRoundedRect(target, rect, radii, last_col, opacity, clip_state);
-        }
-        return;
-    }
-
-    const cx = rect.x + geom.cx;
-    const cy = rect.y + geom.cy;
-    const inv_rx = 1.0 / geom.rx;
-    const inv_ry = 1.0 / geom.ry;
-    const has_radii = !radii.isZero();
-
-    var y = bounds.y0;
-    while (y < bounds.y1) : (y += 1) {
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        const ny = (py - cy) * inv_ry;
-        const ny2 = ny * ny;
-        var x = bounds.x0;
-        while (x < bounds.x1) : (x += 1) {
-            const px = @as(f32, @floatFromInt(x)) + 0.5;
-            var cov: f32 = 1.0;
-            if (has_radii) {
-                const d = roundedRectSdf(px, py, rect, radii);
-                cov = std.math.clamp(0.5 - d, 0.0, 1.0);
-                if (cov <= 0.0) continue;
-            }
-            if (clip_state.has_complex) {
-                cov *= clip_state.coverageAt(px, py);
-                if (cov <= 0.0) continue;
-            }
-            const nx = (px - cx) * inv_rx;
-            const t = @sqrt(nx * nx + ny2);
-            const col = linear_gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
-            if (col.a > 0) {
-                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
-            }
-        }
-    }
-}
-
-pub fn drawRadialGradientTransformed(
-    target: RenderTarget,
-    rect: layout_mod.Rect,
-    radii: corner_radii.ResolvedCornerRadii,
-    grad: *const radial_gradient.RadialGradient,
-    opacity: f32,
-    clip_state: ClipState,
-    xf: TransformEntry,
-) void {
-    const inv = xf.inv orelse return;
-    if (rect.w <= 0.0 or rect.h <= 0.0 or grad.stop_count < 2) return;
-    const bounds = IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
-    if (bounds.isEmpty()) return;
-
-    const geom = grad.resolveGeometry(rect.w, rect.h);
-    const ray_len = @max(geom.rx, geom.ry);
-
-    var resolved_buf: [gradient_stops.max_stops]gradient_stops.ResolvedStop = undefined;
-    const stop_len = grad.resolveStops(ray_len, &resolved_buf);
-    if (stop_len < 2) return;
-    const stops = resolved_buf[0..stop_len];
-
-    if (geom.rx <= 1e-6 or geom.ry <= 1e-6) {
-        const last_col = stops[stop_len - 1].color;
-        if (last_col.a > 0) {
-            drawRoundedRectTransformed(target, rect, radii, last_col, opacity, clip_state, xf);
-        }
-        return;
-    }
-
-    const cx = rect.x + geom.cx;
-    const cy = rect.y + geom.cy;
-    const inv_rx = 1.0 / geom.rx;
-    const inv_ry = 1.0 / geom.ry;
-    const has_radii = !radii.isZero();
-
-    var y = bounds.y0;
-    while (y < bounds.y1) : (y += 1) {
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        var x = bounds.x0;
-        while (x < bounds.x1) : (x += 1) {
-            const px = @as(f32, @floatFromInt(x)) + 0.5;
-            const pt = inv.apply(px, py);
-            const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
-            var cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
-            if (cov <= 0.0) continue;
-            if (clip_state.has_complex) {
-                cov *= clip_state.coverageAt(px, py);
-                if (cov <= 0.0) continue;
-            }
-            const nx = (pt.x - cx) * inv_rx;
-            const ny = (pt.y - cy) * inv_ry;
-            const t = @sqrt(nx * nx + ny * ny);
-            const col = linear_gradient.LinearGradient.sampleResolved(grad.repeating, stops, t);
-            if (col.a > 0) {
-                target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
-            }
+            if (clip_state.has_complex) cov *= clip_state.coverageAt(px, py);
+            const c = pixel_ops.unitToByte(cov);
+            if (c == 0 or shader.clearPoint(pt.x, pt.y)) continue;
+            span.store(i, shader.overPoint(span.load(i), x, y, pt.x, pt.y, c));
         }
     }
 }

@@ -5,12 +5,13 @@ const filters_mod = @import("filters.zig");
 const clip_state_mod = @import("clip_state.zig");
 const framebuffer = @import("framebuffer.zig");
 const page = @import("page.zig");
+const pixel_ops = @import("pixel_ops.zig");
 
 const IntClip = clip_state_mod.IntClip;
 const RasterError = framebuffer.RasterError;
-const clampByte = framebuffer.clampByte;
 const Framebuffer = framebuffer.Framebuffer;
 const ClipState = clip_state_mod.ClipState;
+const Rgba = pixel_ops.Rgba;
 
 /// Offscreen premultiplied-RGBA8888 surface used for CSS `opacity < 1.0`,
 /// `mix-blend-mode`, `isolation: isolate`, and `filter` group compositing.
@@ -62,63 +63,32 @@ pub const PremulLayer = struct {
         const ly: u32 = @intCast(ly_i);
         if (lx >= self.width or ly >= self.height or coverage <= 0.0) return;
 
-        const sa = (@as(f32, @floatFromInt(color.a)) / 255.0) * std.math.clamp(coverage, 0.0, 1.0);
-        if (sa <= 0.0) return;
+        const alpha = pixel_ops.unitToByte(coverage);
         const off = (@as(usize, ly) * @as(usize, self.width) + @as(usize, lx)) * 4;
-        if (sa >= 0.999) {
-            self.pixels[off] = color.r;
-            self.pixels[off + 1] = color.g;
-            self.pixels[off + 2] = color.b;
-            self.pixels[off + 3] = 255;
-            return;
-        }
-        const sr_p = @as(f32, @floatFromInt(color.r)) * sa;
-        const sg_p = @as(f32, @floatFromInt(color.g)) * sa;
-        const sb_p = @as(f32, @floatFromInt(color.b)) * sa;
-        self.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
+        const px = self.pixels[off..][0..4];
+        px.* = pixel_ops.overCovered(pixel_ops.premultiply(color, color.a), px.*, alpha);
+    }
+};
+
+/// Neighbouring pixels of one row.
+pub const Span = struct {
+    x0: i32,
+    bytes: []u8,
+    /// The framebuffer has straight alpha, layers have premultiplied alpha.
+    straight: bool,
+
+    pub fn len(self: Span) usize {
+        return self.bytes.len / 4;
     }
 
-    pub fn blendPremulAt(self: *PremulLayer, off: usize, sr_p: f32, sg_p: f32, sb_p: f32, sa: f32) void {
-        const inv = 1.0 - sa;
-        const dr_p: f32 = @floatFromInt(self.pixels[off]);
-        const dg_p: f32 = @floatFromInt(self.pixels[off + 1]);
-        const db_p: f32 = @floatFromInt(self.pixels[off + 2]);
-        const da: f32 = @as(f32, @floatFromInt(self.pixels[off + 3])) / 255.0;
-        const out_a = sa + da * inv;
-        self.pixels[off] = clampByte(sr_p + dr_p * inv);
-        self.pixels[off + 1] = clampByte(sg_p + dg_p * inv);
-        self.pixels[off + 2] = clampByte(sb_p + db_p * inv);
-        self.pixels[off + 3] = clampByte(out_a * 255.0);
+    pub inline fn load(self: Span, i: usize) Rgba {
+        const px = self.bytes[i * 4 ..][0..4];
+        return if (self.straight) framebuffer.loadStraight(px) else px.*;
     }
 
-    fn blendModePremulAt(
-        self: *PremulLayer,
-        off: usize,
-        mode: blend_mode_mod.MixBlendMode,
-        sr_p: f32,
-        sg_p: f32,
-        sb_p: f32,
-        sa: f32,
-    ) void {
-        const dr_p: f32 = @as(f32, @floatFromInt(self.pixels[off])) / 255.0;
-        const dg_p: f32 = @as(f32, @floatFromInt(self.pixels[off + 1])) / 255.0;
-        const db_p: f32 = @as(f32, @floatFromInt(self.pixels[off + 2])) / 255.0;
-        const da: f32 = @as(f32, @floatFromInt(self.pixels[off + 3])) / 255.0;
-        const res = blend_mode_mod.compositeBlendPremul(
-            mode,
-            sr_p / 255.0,
-            sg_p / 255.0,
-            sb_p / 255.0,
-            sa,
-            dr_p,
-            dg_p,
-            db_p,
-            da,
-        );
-        self.pixels[off] = clampByte(res.r_p * 255.0);
-        self.pixels[off + 1] = clampByte(res.g_p * 255.0);
-        self.pixels[off + 2] = clampByte(res.b_p * 255.0);
-        self.pixels[off + 3] = clampByte(res.a * 255.0);
+    pub inline fn store(self: Span, i: usize, value: Rgba) void {
+        const px = self.bytes[i * 4 ..][0..4];
+        if (self.straight) framebuffer.storeStraight(px, value) else px.* = value;
     }
 };
 
@@ -133,75 +103,64 @@ pub const RenderTarget = union(enum) {
         }
     }
 
-    fn blendPremulPixel(
-        self: RenderTarget,
-        x: u32,
-        y: u32,
-        mode: blend_mode_mod.MixBlendMode,
-        sr_p: f32,
-        sg_p: f32,
-        sb_p: f32,
-        sa: f32,
-    ) void {
-        if (sa <= 0.0) return;
-        switch (self) {
-            .fb => |fb| {
-                if (x >= fb.width or y >= fb.height) return;
-                const off = (@as(usize, y) * @as(usize, fb.width) + @as(usize, x)) * 4;
-                if (mode == .normal) {
-                    fb.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
-                } else {
-                    fb.blendModePremulAt(off, mode, sr_p, sg_p, sb_p, sa);
-                }
-            },
-            .layer => |layer| {
-                const lx_i: i32 = @as(i32, @intCast(x)) - layer.origin_x;
-                const ly_i: i32 = @as(i32, @intCast(y)) - layer.origin_y;
-                if (lx_i < 0 or ly_i < 0) return;
-                const lx: u32 = @intCast(lx_i);
-                const ly: u32 = @intCast(ly_i);
-                if (lx >= layer.width or ly >= layer.height) return;
-                const off = (@as(usize, ly) * @as(usize, layer.width) + @as(usize, lx)) * 4;
-                if (mode == .normal) {
-                    layer.blendPremulAt(off, sr_p, sg_p, sb_p, sa);
-                } else {
-                    layer.blendModePremulAt(off, mode, sr_p, sg_p, sb_p, sa);
-                }
-            },
-        }
+    /// The part of the row from `x0` up to `x1` that the target has.
+    pub fn span(self: RenderTarget, y: i32, x0: i32, x1: i32) ?Span {
+        const area: IntClip, const pixels: []u8 = switch (self) {
+            .fb => |fb| .{ IntClip.full(fb.width, fb.height), fb.pixels },
+            .layer => |l| .{ .{
+                .x0 = l.origin_x,
+                .y0 = l.origin_y,
+                .x1 = l.origin_x + @as(i32, @intCast(l.width)),
+                .y1 = l.origin_y + @as(i32, @intCast(l.height)),
+            }, l.pixels },
+        };
+        const a = @max(x0, area.x0);
+        const b = @min(x1, area.x1);
+        if (y < area.y0 or y >= area.y1 or b <= a) return null;
+        const width: usize = @intCast(area.x1 - area.x0);
+        const start = (@as(usize, @intCast(y - area.y0)) * width + @as(usize, @intCast(a - area.x0))) * 4;
+        return .{
+            .x0 = a,
+            .bytes = pixels[start..][0 .. @as(usize, @intCast(b - a)) * 4],
+            .straight = self == .fb,
+        };
     }
 };
 
 pub fn compositePremulLayer(dst: RenderTarget, src: *const PremulLayer, clip_state: ClipState) void {
-    const g = std.math.clamp(src.group_opacity, 0.0, 1.0);
-    if (g <= 0.0) return;
-    const clip = clip_state.bounds();
-    if (clip.isEmpty()) return;
+    const alpha = pixel_ops.unitToByte(src.group_opacity);
+    if (alpha == 0) return;
+    const bounds = clip_state.bounds().intersect(.{
+        .x0 = src.origin_x,
+        .y0 = src.origin_y,
+        .x1 = src.origin_x + @as(i32, @intCast(src.width)),
+        .y1 = src.origin_y + @as(i32, @intCast(src.height)),
+    });
+    if (bounds.isEmpty()) return;
 
-    var ly: u32 = 0;
-    while (ly < src.height) : (ly += 1) {
-        const dy_i = src.origin_y + @as(i32, @intCast(ly));
-        if (dy_i < clip.y0 or dy_i >= clip.y1) continue;
-        const dy: u32 = @intCast(dy_i);
-        const py = @as(f32, @floatFromInt(dy_i)) + 0.5;
-        var lx: u32 = 0;
-        while (lx < src.width) : (lx += 1) {
-            const dx_i = src.origin_x + @as(i32, @intCast(lx));
-            if (dx_i < clip.x0 or dx_i >= clip.x1) continue;
-            const off = (@as(usize, ly) * @as(usize, src.width) + @as(usize, lx)) * 4;
-            const src_a_u8 = src.pixels[off + 3];
-            if (src_a_u8 == 0) continue;
-
-            var scale = g;
-            if (clip_state.has_complex) {
-                scale *= clip_state.coverageAt(@as(f32, @floatFromInt(dx_i)) + 0.5, py);
-                if (scale <= 0.0) continue;
-            }
-            const sa = (@as(f32, @floatFromInt(src_a_u8)) / 255.0) * scale;
-            const sr_p = @as(f32, @floatFromInt(src.pixels[off])) * scale;
-            const sg_p = @as(f32, @floatFromInt(src.pixels[off + 1])) * scale;
-            const sb_p = @as(f32, @floatFromInt(src.pixels[off + 2])) * scale;
-            dst.blendPremulPixel(@intCast(dx_i), dy, src.blend_mode, sr_p, sg_p, sb_p, sa);
+    var coverage: [page.max_viewport_dim]u8 = undefined;
+    var y = bounds.y0;
+    while (y < bounds.y1) : (y += 1) {
+        const to = dst.span(y, bounds.x0, bounds.x1) orelse continue;
+        const row = @as(usize, @intCast(y - src.origin_y)) * src.width + @as(usize, @intCast(to.x0 - src.origin_x));
+        const from = src.pixels[row * 4 ..][0..to.bytes.len];
+        const covered = coverage[0..to.len()];
+        if (clip_state.has_complex) {
+            @memset(covered, 255);
+            clip_state.applyRow(y, to.x0, covered);
+        }
+        for (0..to.len()) |i| {
+            const s: Rgba = from[i * 4 ..][0..4].*;
+            if (s[3] == 0) continue;
+            const visible = if (clip_state.has_complex) pixel_ops.mulDiv255(alpha, covered[i]) else alpha;
+            if (visible == 0) continue;
+            const d = to.load(i);
+            to.store(i, if (src.blend_mode != .normal)
+                pixel_ops.blend(src.blend_mode, s, d, visible)
+            else if (visible == 255)
+                pixel_ops.over(s, d)
+            else
+                pixel_ops.overGroup(s, d, visible));
         }
     }
 }

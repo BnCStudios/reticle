@@ -243,10 +243,6 @@ pub fn buildPage(
                 if (root_style.min_height == .auto and root_style.height == .auto) {
                     root_style.min_height = .{ .px = vp_h };
                 }
-                if (!root_style.background_color.isVisible()) {
-                    root_style.background_color = options.background;
-                    root_extra.has_solid_bg = true;
-                }
             }
         }
     }

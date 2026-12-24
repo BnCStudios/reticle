@@ -15,6 +15,8 @@ const border_style = @import("border_style.zig");
 const paint_border = @import("paint_border.zig");
 const paint_text = @import("paint_text.zig");
 const image_fit = @import("image_fit.zig");
+const aa_fill = @import("aa_fill.zig");
+const stacking = @import("stacking.zig");
 
 const Framebuffer = framebuffer.Framebuffer;
 const RasterError = framebuffer.RasterError;
@@ -25,17 +27,15 @@ const LayerEntry = layers.LayerEntry;
 const ClipState = clip_state_mod.ClipState;
 const activeTarget = layers.activeTarget;
 const computeAaScale = clip_state_mod.computeAaScale;
-const RoundedClip = clip_state_mod.RoundedClip;
+const RenderCommand = stacking.RenderCommand;
 const PremulLayer = layers.PremulLayer;
 const compositePremulLayer = layers.compositePremulLayer;
 const drawOuterBoxShadow = paint_shadow.drawOuterBoxShadow;
 const drawOuterBoxShadowTransformed = paint_shadow.drawOuterBoxShadowTransformed;
 const drawRoundedRect = paint_fill.drawRoundedRect;
 const drawRoundedRectTransformed = paint_fill.drawRoundedRectTransformed;
-const drawLinearGradient = paint_gradient.drawLinearGradient;
-const drawLinearGradientTransformed = paint_gradient.drawLinearGradientTransformed;
-const drawRadialGradient = paint_gradient.drawRadialGradient;
-const drawRadialGradientTransformed = paint_gradient.drawRadialGradientTransformed;
+const drawGradient = paint_gradient.drawGradient;
+const drawGradientTransformed = paint_gradient.drawGradientTransformed;
 const drawBackgroundImage = paint_image.drawBackgroundImage;
 const drawInsetBoxShadow = paint_shadow.drawInsetBoxShadow;
 const drawStrokeRect = paint_border.drawStrokeRect;
@@ -47,6 +47,9 @@ pub const max_clip_depth: usize = 128;
 pub const max_opacity_depth: usize = 128;
 pub const max_transform_depth: usize = 64;
 pub const max_offscreen_layers: usize = 16;
+
+/// A group from this opacity on is opaque.
+const opaque_from: f32 = 0.999;
 
 /// Software-rasterizes `page.render_list` into `fb`.
 pub fn rasterize(
@@ -89,6 +92,7 @@ pub fn rasterizeClipped(
     var layer_len: usize = 1;
     layer_stack[0] = .{ .layer = null, .scalar_opacity = 1.0, .skip_subtree = false };
     var active_layers: usize = 0;
+    defer for (clip_stack[0..clip_len]) |*entry| entry.deinit(fb.allocator);
     defer {
         var idx: usize = 0;
         while (idx < layer_len) : (idx += 1) {
@@ -102,7 +106,11 @@ pub fn rasterizeClipped(
         glyph_cache = font_mod.GlyphCache.init(fb.allocator, 512, 4 * 1024 * 1024) catch null;
     }
 
-    for (page.render_list.commands.items) |cmd| {
+    const commands = page.render_list.commands.items;
+    if (blendsAtRoot(page)) {
+        layer_stack[0].layer = try .init(fb.allocator, root_clip, 1.0, .normal, .{});
+    }
+    for (commands, 0..) |cmd, cmd_index| {
         const clip_state: ClipState = .{
             .stack = clip_stack[0..clip_len],
             .has_complex = complex_clip_count > 0,
@@ -113,6 +121,16 @@ pub fn rasterizeClipped(
         const cur_opacity = cur_entry.scalar_opacity;
         const skip = cur_entry.skip_subtree;
         const target = activeTarget(fb, layer_stack[0..layer_len]);
+        // Boxes are painted on whole pixels; a transform that keeps them there needs no resampling.
+        const box_xf: TransformEntry = if (cur_xf.wholePixels() != null) .{} else cur_xf;
+        const box = blk: {
+            var r = paint_fill.snapToPixels(cmd.rect);
+            if (cur_xf.wholePixels()) |by| {
+                r.x += by[0];
+                r.y += by[1];
+            }
+            break :blk r;
+        };
 
         switch (cmd.kind) {
             .push_transform => {
@@ -132,57 +150,45 @@ pub fn rasterizeClipped(
                 if (xform_len > 1) xform_len -= 1;
             },
             .push_clip => {
-                var radii_opt: ?corner_radii.ResolvedCornerRadii = null;
+                var radii: corner_radii.ResolvedCornerRadii = .{};
                 if (page.nodeExtra(cmd.node_id)) |extra| {
-                    if (!extra.corner_radii.isZero()) {
-                        const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
-                        if (!r.isZero()) radii_opt = r;
-                    }
+                    if (!extra.corner_radii.isZero()) radii = extra.paddingRadii(cmd.rect);
                 }
                 if (clip_len < max_clip_depth) {
-                    if (cur_xf.is_identity) {
-                        const next = clip.intersect(IntClip.fromRect(cmd.rect));
-                        const rounded: ?RoundedClip = if (radii_opt) |r| .{ .rect = cmd.rect, .radii = r } else null;
-                        clip_stack[clip_len] = .{ .bounds = next, .rounded = rounded, .local_clip = null };
-                        clip_len += 1;
-                        if (rounded != null) complex_clip_count += 1;
-                    } else if (cur_xf.inv) |inv| {
-                        const aabb = cur_xf.mat.transformRectBounds(cmd.rect);
-                        const next = clip.intersect(IntClip.fromRect(aabb));
-                        clip_stack[clip_len] = .{
-                            .bounds = next,
-                            .rounded = null,
-                            .local_clip = .{
-                                .rect = cmd.rect,
-                                .inv = inv,
-                                .aa_scale = cur_xf.aa_scale,
-                                .radii = radii_opt,
-                            },
+                    var entry: ClipEntry = .{ .bounds = .{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 } };
+                    if (box_xf.is_identity) {
+                        radii.clampToBox(box.w, box.h);
+                        entry.bounds = clip.intersect(IntClip.fromRect(box));
+                        if (!radii.isZero() and !entry.bounds.isEmpty()) {
+                            entry.rounded = .{ .rect = box, .radii = radii };
+                            if (aa_fill.supports(box)) {
+                                entry.rounded.?.mask = try .init(fb.allocator, box, radii, entry.bounds.y0, entry.bounds.y1);
+                            }
+                        }
+                    } else if (if (cmd.rect.w > 0 and cmd.rect.h > 0) cur_xf.inv else null) |inv| {
+                        entry.bounds = clip.intersect(IntClip.fromRect(cur_xf.mat.transformRectBounds(cmd.rect)));
+                        entry.local_clip = .{
+                            .rect = cmd.rect,
+                            .inv = inv,
+                            .aa_scale = cur_xf.aa_scale,
+                            .radii = if (radii.isZero()) null else radii,
                         };
-                        clip_len += 1;
-                        complex_clip_count += 1;
-                    } else {
-                        // Singular transform: collapse clip to empty.
-                        clip_stack[clip_len] = .{
-                            .bounds = .{ .x0 = 0, .y0 = 0, .x1 = 0, .y1 = 0 },
-                            .rounded = null,
-                            .local_clip = null,
-                        };
-                        clip_len += 1;
                     }
+                    clip_stack[clip_len] = entry;
+                    clip_len += 1;
+                    if (entry.isComplex()) complex_clip_count += 1;
                 }
             },
             .pop_clip => {
                 if (clip_len > 1) {
                     clip_len -= 1;
-                    if ((clip_stack[clip_len].rounded != null or clip_stack[clip_len].local_clip != null) and complex_clip_count > 0) {
-                        complex_clip_count -= 1;
-                    }
+                    const entry = &clip_stack[clip_len];
+                    if (entry.isComplex()) complex_clip_count -= 1;
+                    entry.deinit(fb.allocator);
                 }
             },
             .push_layer => {
                 const op = std.math.clamp(cmd.opacity, 0.0, 1.0);
-                const needs_offscreen = (op < 0.999) or (cmd.blend_mode != .normal) or (!cmd.filters.isEmpty()) or cmd.isolate;
                 if (layer_len < max_opacity_depth) {
                     if (skip or op <= 0.0 or clip.isEmpty()) {
                         layer_stack[layer_len] = .{
@@ -191,10 +197,10 @@ pub fn rasterizeClipped(
                             .skip_subtree = true,
                         };
                         layer_len += 1;
-                    } else if (!needs_offscreen) {
+                    } else if (!needsSurface(page, commands[cmd_index..])) {
                         layer_stack[layer_len] = .{
                             .layer = null,
-                            .scalar_opacity = cur_opacity,
+                            .scalar_opacity = if (op < opaque_from) cur_opacity * op else cur_opacity,
                             .skip_subtree = false,
                         };
                         layer_len += 1;
@@ -248,7 +254,7 @@ pub fn rasterizeClipped(
             .fill_rect, .rounded_rect => {
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
-                    const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
+                    const radii = resolveCmdRadii(extra, cmd, box);
 
                     // 1. Outer CSS box-shadows (painted in reverse declaration order beneath background).
                     if (extra) |ex| {
@@ -259,10 +265,10 @@ pub fn rasterizeClipped(
                                 si -= 1;
                                 const sh = shadows[si];
                                 if (!sh.inset) {
-                                    if (cur_xf.is_identity) {
-                                        try drawOuterBoxShadow(fb.allocator, target, cmd.rect, radii, sh, cur_opacity, clip_state);
+                                    if (box_xf.is_identity) {
+                                        try drawOuterBoxShadow(fb.allocator, target, box, radii, sh, cur_opacity, clip_state);
                                     } else {
-                                        drawOuterBoxShadowTransformed(target, cmd.rect, radii, sh, cur_opacity, clip_state, cur_xf);
+                                        drawOuterBoxShadowTransformed(target, box, radii, sh, cur_opacity, clip_state, box_xf);
                                     }
                                 }
                             }
@@ -272,10 +278,10 @@ pub fn rasterizeClipped(
                     // 2. Solid background fill.
                     const draw_solid = if (extra) |ex| ex.has_solid_bg else true;
                     if (draw_solid and cmd.color.a > 0) {
-                        if (cur_xf.is_identity) {
-                            drawRoundedRect(target, cmd.rect, radii, cmd.color, cur_opacity, clip_state);
+                        if (box_xf.is_identity) {
+                            drawRoundedRect(target, box, radii, cmd.color, cur_opacity, clip_state);
                         } else {
-                            drawRoundedRectTransformed(target, cmd.rect, radii, cmd.color, cur_opacity, clip_state, cur_xf);
+                            drawRoundedRectTransformed(target, box, radii, cmd.color, cur_opacity, clip_state, box_xf);
                         }
                     }
 
@@ -283,21 +289,10 @@ pub fn rasterizeClipped(
                     if (extra) |ex| {
                         if (ex.gradient_index) |gi| {
                             if (page.getGradient(gi)) |grad| {
-                                switch (grad.*) {
-                                    .linear => |*lg| {
-                                        if (cur_xf.is_identity) {
-                                            drawLinearGradient(target, cmd.rect, radii, lg, cur_opacity, clip_state);
-                                        } else {
-                                            drawLinearGradientTransformed(target, cmd.rect, radii, lg, cur_opacity, clip_state, cur_xf);
-                                        }
-                                    },
-                                    .radial => |*rg| {
-                                        if (cur_xf.is_identity) {
-                                            drawRadialGradient(target, cmd.rect, radii, rg, cur_opacity, clip_state);
-                                        } else {
-                                            drawRadialGradientTransformed(target, cmd.rect, radii, rg, cur_opacity, clip_state, cur_xf);
-                                        }
-                                    },
+                                if (box_xf.is_identity) {
+                                    drawGradient(target, box, radii, grad, cur_opacity, clip_state);
+                                } else {
+                                    drawGradientTransformed(target, box, radii, grad, cur_opacity, clip_state, box_xf);
                                 }
                             }
                         }
@@ -307,7 +302,7 @@ pub fn rasterizeClipped(
                     if (extra) |ex| {
                         if (ex.bg_image.image_id > 0) {
                             if (page.findImage(ex.bg_image.image_id)) |img| {
-                                drawBackgroundImage(target, img, cmd.rect, radii, ex.bg_image, ex.image_rendering, cur_opacity, clip_state, cur_xf);
+                                drawBackgroundImage(target, img, box, radii, ex.bg_image, ex.image_rendering, cur_opacity, clip_state, box_xf);
                             }
                         }
                     }
@@ -321,8 +316,8 @@ pub fn rasterizeClipped(
                                 si -= 1;
                                 const sh = shadows[si];
                                 if (sh.inset) {
-                                    if (cur_xf.is_identity) {
-                                        try drawInsetBoxShadow(fb.allocator, target, cmd.rect, radii, ex.border_widths, sh, cur_opacity, clip_state);
+                                    if (box_xf.is_identity) {
+                                        try drawInsetBoxShadow(fb.allocator, target, box, radii, ex.border_widths, sh, cur_opacity, clip_state);
                                     }
                                 }
                             }
@@ -333,14 +328,14 @@ pub fn rasterizeClipped(
             .stroke_rect => {
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cur_xf.inv != null) {
                     const extra = page.nodeExtra(cmd.node_id);
-                    const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
+                    const radii = resolveCmdRadii(extra, cmd, box);
                     const styles = if (extra) |ex| ex.border_styles else border_style.BorderEdgeStyles{};
                     const widths = resolveBorderWidths(extra, cmd.stroke_width);
                     const colors = if (extra) |ex| ex.border_colors else border_style.BorderColors{};
-                    if (cur_xf.is_identity) {
-                        drawStrokeRect(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state);
+                    if (box_xf.is_identity) {
+                        try drawStrokeRect(fb.allocator, target, box, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state);
                     } else {
-                        drawStrokeRectTransformed(target, cmd.rect, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state, cur_xf);
+                        drawStrokeRectTransformed(target, box, widths, styles, colors, cmd.color, radii, cur_opacity, clip_state, box_xf);
                     }
                 }
             },
@@ -356,16 +351,16 @@ pub fn rasterizeClipped(
                     if (ol.isVisible()) {
                         const w = ol.width;
                         const expand = ol.offset + w;
-                        const outer_w = cmd.rect.w + 2.0 * expand;
-                        const outer_h = cmd.rect.h + 2.0 * expand;
+                        const outer_w = box.w + 2.0 * expand;
+                        const outer_h = box.h + 2.0 * expand;
                         if (outer_w > 0.0 and outer_h > 0.0) {
                             const outer_rect: layout_mod.Rect = .{
-                                .x = cmd.rect.x - expand,
-                                .y = cmd.rect.y - expand,
+                                .x = box.x - expand,
+                                .y = box.y - expand,
                                 .w = outer_w,
                                 .h = outer_h,
                             };
-                            const base_radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
+                            const base_radii = resolveCmdRadii(extra, cmd, box);
                             const outer_radii = base_radii.adjustForSpread(expand, outer_w, outer_h);
                             const widths: border_style.BorderWidths = .{ .top = w, .right = w, .bottom = w, .left = w };
                             const styles: border_style.BorderEdgeStyles = .{
@@ -375,10 +370,10 @@ pub fn rasterizeClipped(
                                 .left = ol.style,
                             };
                             const colors: border_style.BorderColors = .{};
-                            if (cur_xf.is_identity) {
-                                drawStrokeRect(target, outer_rect, widths, styles, colors, cmd.color, outer_radii, cur_opacity, clip_state);
+                            if (box_xf.is_identity) {
+                                try drawStrokeRect(fb.allocator, target, outer_rect, widths, styles, colors, cmd.color, outer_radii, cur_opacity, clip_state);
                             } else {
-                                drawStrokeRectTransformed(target, outer_rect, widths, styles, colors, cmd.color, outer_radii, cur_opacity, clip_state, cur_xf);
+                                drawStrokeRectTransformed(target, outer_rect, widths, styles, colors, cmd.color, outer_radii, cur_opacity, clip_state, box_xf);
                             }
                         }
                     }
@@ -395,29 +390,90 @@ pub fn rasterizeClipped(
                 if (!skip and !clip.isEmpty() and cur_opacity > 0 and cmd.image_id > 0 and cur_xf.inv != null) {
                     if (page.findImage(cmd.image_id)) |img| {
                         const extra = page.nodeExtra(cmd.node_id);
-                        const radii = resolveCmdRadii(extra, cmd.rect, cmd.radius);
+                        const radii = resolveCmdRadii(extra, cmd, box);
                         const rendering = if (extra) |ex| ex.image_rendering else image_fit.ImageRendering.auto;
                         const fit = if (extra) |ex| ex.object_fit else image_fit.ObjectFit.fill;
                         const pos = if (extra) |ex| ex.object_position else image_fit.Position2D.center;
-                        drawImageEnhanced(target, img, cmd.rect, radii, rendering, fit, pos, cur_opacity, clip_state, cur_xf);
+                        drawImageEnhanced(target, img, box, radii, rendering, fit, pos, cur_opacity, clip_state, box_xf);
                     }
                 }
             },
         }
     }
+    if (layer_stack[0].layer) |*root| {
+        compositePremulLayer(.{ .fb = fb }, root, .{ .stack = clip_stack[0..1], .has_complex = false });
+    }
 }
 
+/// Whether something blends with the root group. That group is isolated: it
+/// does not contain the canvas colour below the page (Compositing 1, section 3).
+pub fn blendsAtRoot(page: *const page_mod.PageContext) bool {
+    const commands = page.render_list.commands.items;
+    var surfaces: [max_opacity_depth]bool = undefined;
+    var len: usize = 1;
+    var open: usize = 0;
+    for (commands, 0..) |cmd, i| switch (cmd.kind) {
+        .push_layer => {
+            if (open == 0 and cmd.blend_mode != .normal) return true;
+            if (len == surfaces.len) continue;
+            surfaces[len] = needsSurface(page, commands[i..]);
+            open += @intFromBool(surfaces[len]);
+            len += 1;
+        },
+        .pop_layer => if (len > 1) {
+            len -= 1;
+            open -= @intFromBool(surfaces[len]);
+        },
+        else => {},
+    };
+    return false;
+}
+
+/// Whether the group that starts with `commands[0]` is painted by itself and
+/// then put on what lies below it, instead of directly on it.
+pub fn needsSurface(page: *const page_mod.PageContext, commands: []const RenderCommand) bool {
+    const push = commands[0];
+    if (push.blend_mode != .normal or !push.filters.isEmpty() or push.isolate) return true;
+    return push.opacity < opaque_from and !paintsOnce(page, commands[1..]);
+}
+
+/// The radii belong to the box that layout made; they must fit the painted one.
 fn resolveCmdRadii(
     extra: ?*const page_mod.NodePaintExtra,
-    rect: layout_mod.Rect,
-    cmd_radius: f32,
+    cmd: RenderCommand,
+    box: layout_mod.Rect,
 ) corner_radii.ResolvedCornerRadii {
+    var radii: corner_radii.ResolvedCornerRadii = .uniform(cmd.radius, cmd.rect.w, cmd.rect.h);
     if (extra) |ex| {
-        if (!ex.corner_radii.isZero()) {
-            return ex.corner_radii.resolve(rect.w, rect.h);
-        }
+        if (!ex.corner_radii.isZero()) radii = ex.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
     }
-    return corner_radii.ResolvedCornerRadii.uniform(cmd_radius, rect.w, rect.h);
+    radii.clampToBox(box.w, box.h);
+    return radii;
+}
+
+/// Whether a group (`commands` starts after its `push_layer`) paints a single
+/// thing. Then its opacity belongs to that thing and no layer is needed.
+fn paintsOnce(page: *const page_mod.PageContext, commands: []const RenderCommand) bool {
+    var count: usize = 0;
+    for (commands) |cmd| {
+        switch (cmd.kind) {
+            .pop_layer => return count <= 1,
+            .hit_box => {},
+            .fill_rect, .rounded_rect => {
+                const extra = page.nodeExtra(cmd.node_id) orelse {
+                    count += 1;
+                    continue;
+                };
+                count += extra.shadows.len;
+                count += @intFromBool(extra.has_solid_bg and cmd.color.a > 0);
+                count += @intFromBool(extra.gradient_index != null);
+                count += @intFromBool(extra.bg_image.image_id > 0);
+            },
+            else => return false,
+        }
+        if (count > 1) return false;
+    }
+    return false;
 }
 
 fn resolveBorderWidths(extra: ?*const page_mod.NodePaintExtra, cmd_sw: f32) border_style.BorderWidths {

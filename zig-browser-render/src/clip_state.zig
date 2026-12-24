@@ -3,6 +3,8 @@ const layout_mod = @import("layout");
 const transform = @import("transform.zig");
 const corner_radii = @import("corner_radii.zig");
 const box_sdf = @import("box_sdf.zig");
+const pixel_ops = @import("pixel_ops.zig");
+const ShapeMask = @import("shape_mask.zig").ShapeMask;
 
 const roundedRectSdf = box_sdf.roundedRectSdf;
 const rectSdf = box_sdf.rectSdf;
@@ -12,6 +14,14 @@ pub const TransformEntry = struct {
     inv: ?transform.Affine2D = transform.Affine2D.identity,
     is_identity: bool = true,
     aa_scale: f32 = 1.0,
+
+    /// The distance, if the transform only moves by whole pixels.
+    pub fn wholePixels(self: TransformEntry) ?[2]f32 {
+        const m = self.mat;
+        if (m.a != 1 or m.b != 0 or m.c != 0 or m.d != 1) return null;
+        if (m.e != @floor(m.e) or m.f != @floor(m.f)) return null;
+        return .{ m.e, m.f };
+    }
 };
 
 pub const IntClip = struct {
@@ -58,6 +68,13 @@ pub const IntClip = struct {
 pub const RoundedClip = struct {
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
+    /// Null for a shape that `aa_fill` cannot represent.
+    mask: ?ShapeMask = null,
+
+    fn coverageAt(self: *const RoundedClip, px: f32, py: f32) f32 {
+        if (self.mask) |*m| return @as(f32, @floatFromInt(m.row(@intFromFloat(@floor(py))).at(@intFromFloat(@floor(px))))) / 255.0;
+        return std.math.clamp(0.5 - roundedRectSdf(px, py, self.rect, self.radii), 0.0, 1.0);
+    }
 };
 
 const LocalClip = struct {
@@ -71,6 +88,15 @@ pub const ClipEntry = struct {
     bounds: IntClip,
     rounded: ?RoundedClip = null,
     local_clip: ?LocalClip = null,
+
+    pub fn isComplex(self: *const ClipEntry) bool {
+        return self.rounded != null or self.local_clip != null;
+    }
+
+    pub fn deinit(self: *ClipEntry, allocator: std.mem.Allocator) void {
+        if (self.rounded) |*r| if (r.mask) |*m| m.deinit(allocator);
+        self.* = undefined;
+    }
 };
 
 pub const ClipState = struct {
@@ -84,7 +110,7 @@ pub const ClipState = struct {
     pub fn coverageAt(self: ClipState, px: f32, py: f32) f32 {
         if (!self.has_complex) return 1.0;
         var cov: f32 = 1.0;
-        for (self.stack) |entry| {
+        for (self.stack) |*entry| {
             if (entry.local_clip) |lc| {
                 const pt = lc.inv.apply(px, py);
                 const d = if (lc.radii) |r|
@@ -93,13 +119,31 @@ pub const ClipState = struct {
                     rectSdf(pt.x, pt.y, lc.rect);
                 cov = @min(cov, std.math.clamp(0.5 - d * lc.aa_scale, 0.0, 1.0));
                 if (cov <= 0.0) return 0.0;
-            } else if (entry.rounded) |rc| {
-                const d = roundedRectSdf(px, py, rc.rect, rc.radii);
-                cov = @min(cov, std.math.clamp(0.5 - d, 0.0, 1.0));
+            } else if (entry.rounded) |*rc| {
+                cov *= rc.coverageAt(px, py);
                 if (cov <= 0.0) return 0.0;
             }
         }
         return cov;
+    }
+
+    /// Multiplies the coverage of the pixels from `x0` on in row `y` by the clips'.
+    pub fn applyRow(self: ClipState, y: i32, x0: i32, coverage: []u8) void {
+        if (!self.has_complex) return;
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        for (self.stack, 0..) |*entry, depth| {
+            if (entry.rounded) |*rc| if (rc.mask) |*m| {
+                m.apply(y, x0, coverage);
+                continue;
+            };
+            if (entry.rounded == null and entry.local_clip == null) continue;
+            const alone: ClipState = .{ .stack = self.stack[depth..][0..1], .has_complex = true };
+            for (coverage, 0..) |*c, i| {
+                if (c.* == 0) continue;
+                const px = @as(f32, @floatFromInt(x0 + @as(i32, @intCast(i)))) + 0.5;
+                c.* = pixel_ops.mulDiv255(c.*, pixel_ops.unitToByte(alone.coverageAt(px, py)));
+            }
+        }
     }
 };
 

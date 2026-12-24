@@ -21,37 +21,6 @@ pub const ResolvedStop = struct {
     t: f32,
 };
 
-pub fn lerpPremulColor(c0: layout_mod.Color, c1: layout_mod.Color, f: f32) layout_mod.Color {
-    if (c0.a == 255 and c1.a == 255) {
-        const inv = 1.0 - f;
-        return .{
-            .r = clampByte(@as(f32, @floatFromInt(c0.r)) * inv + @as(f32, @floatFromInt(c1.r)) * f),
-            .g = clampByte(@as(f32, @floatFromInt(c0.g)) * inv + @as(f32, @floatFromInt(c1.g)) * f),
-            .b = clampByte(@as(f32, @floatFromInt(c0.b)) * inv + @as(f32, @floatFromInt(c1.b)) * f),
-            .a = 255,
-        };
-    }
-    const inv = 1.0 - f;
-    const a0 = @as(f32, @floatFromInt(c0.a)) / 255.0;
-    const a1 = @as(f32, @floatFromInt(c1.a)) / 255.0;
-    const a = a0 * inv + a1 * f;
-    if (a <= 1e-6) return layout_mod.Color.transparent;
-    const r = (@as(f32, @floatFromInt(c0.r)) * a0 * inv + @as(f32, @floatFromInt(c1.r)) * a1 * f) / a;
-    const g = (@as(f32, @floatFromInt(c0.g)) * a0 * inv + @as(f32, @floatFromInt(c1.g)) * a1 * f) / a;
-    const b = (@as(f32, @floatFromInt(c0.b)) * a0 * inv + @as(f32, @floatFromInt(c1.b)) * a1 * f) / a;
-    return .{
-        .r = clampByte(r),
-        .g = clampByte(g),
-        .b = clampByte(b),
-        .a = clampByte(a * 255.0),
-    };
-}
-
-fn clampByte(v: f32) u8 {
-    if (!std.math.isFinite(v)) return 0;
-    return @intFromFloat(@round(std.math.clamp(v, 0.0, 255.0)));
-}
-
 pub const GradientCall = struct {
     repeating: bool,
     inner: []const u8,

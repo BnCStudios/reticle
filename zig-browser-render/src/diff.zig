@@ -10,6 +10,7 @@ const framebuffer = @import("framebuffer.zig");
 const gradient_stops = @import("gradient_stops.zig");
 const corner_radii = @import("corner_radii.zig");
 const filters = @import("filters.zig");
+const paint_fill = @import("paint_fill.zig");
 const background_image = @import("background_image.zig");
 
 pub const max_dirty_rects: usize = 16;
@@ -214,14 +215,25 @@ pub const DisplayListDiff = struct {
 const PaintFingerprint = struct {
     hash: u64,
     bounds: DirtyRect,
+    /// The end of a group with a surface of its own. It paints nothing new, but
+    /// where it stands says which commands are composited together.
+    group_end: bool = false,
+
+    fn same(a: PaintFingerprint, b: PaintFingerprint) bool {
+        return a.hash == b.hash and a.group_end == b.group_end and (a.group_end or a.bounds.eql(b.bounds));
+    }
 };
 
 const DiffLayerEntry = struct {
     opacity: f32 = 1.0,
-    blend_mode: blend_mode_mod.MixBlendMode = .normal,
-    filter_hash: u64 = 0,
+    /// Of every property of this group and of those around it.
+    hash: u64 = fnv_offset,
+    surface: bool = false,
     filter_pad: i32 = 0,
-    isolate: bool = false,
+    /// Whether this group or one around it paints beyond its content.
+    spreads: bool = false,
+    clip: DirtyRect,
+    painted: DirtyRect = .empty,
 };
 
 const DiffClipEntry = struct {
@@ -241,6 +253,8 @@ pub fn diffDisplayLists(
     const viewport = DirtyRect.full(viewport_w, viewport_h);
     var result: DisplayListDiff = .{};
     if (viewport.isEmpty()) return result;
+    // Colours round differently on the root group's own surface, on the whole page.
+    result.dirty.full_repaint = raster.blendsAtRoot(prev) != raster.blendsAtRoot(next);
 
     var prev_fps = try buildFingerprints(allocator, prev, viewport);
     defer prev_fps.deinit(allocator);
@@ -253,8 +267,7 @@ pub fn diffDisplayLists(
     // 1. Strip matching prefix.
     var prefix: usize = 0;
     while (prefix < a.len and prefix < b.len and
-        a[prefix].hash == b[prefix].hash and
-        a[prefix].bounds.eql(b[prefix].bounds))
+        a[prefix].same(b[prefix]))
     {
         prefix += 1;
     }
@@ -264,7 +277,7 @@ pub fn diffDisplayLists(
     while (suffix < (a.len - prefix) and suffix < (b.len - prefix)) {
         const ai = a.len - 1 - suffix;
         const bi = b.len - 1 - suffix;
-        if (a[ai].hash == b[bi].hash and a[ai].bounds.eql(b[bi].bounds)) {
+        if (a[ai].same(b[bi])) {
             suffix += 1;
         } else {
             break;
@@ -284,7 +297,7 @@ pub fn diffDisplayLists(
     //    unchanged commands between two in-place mutated nodes stay clean.
     if (a_mid.len == b_mid.len) {
         for (a_mid, b_mid) |pa, pb| {
-            if (pa.hash == pb.hash and pa.bounds.eql(pb.bounds)) {
+            if (pa.same(pb)) {
                 result.unchanged_commands += 1;
             } else {
                 result.changed_commands += 1;
@@ -329,10 +342,67 @@ pub fn rasterizeDirty(
     if (dirty.full_repaint) {
         return raster.rasterize(page, fb, clear_color);
     }
+    const reach = filterReach(page);
     for (dirty.slice()) |r| {
         if (r.isEmpty()) continue;
-        try raster.rasterizeClipped(page, fb, clear_color, r.toIntClip());
+        const source = r.expand(reach).intersect(.full(fb.width, fb.height));
+        if (source.eql(r)) {
+            try raster.rasterizeClipped(page, fb, clear_color, r.toIntClip());
+        } else {
+            try rasterizeWithin(page, fb, clear_color, r, source);
+        }
     }
+}
+
+/// Repaints `r` from the content of the larger `source`, which a filter needs.
+fn rasterizeWithin(
+    page: *const page_mod.PageContext,
+    fb: *framebuffer.Framebuffer,
+    clear_color: layout_mod.Color,
+    r: DirtyRect,
+    source: DirtyRect,
+) framebuffer.RasterError!void {
+    const stride = @as(usize, fb.width) * 4;
+    const start = @as(usize, @intCast(source.x0)) * 4;
+    const row_len = @as(usize, source.width()) * 4;
+    const top: usize = @intCast(source.y0);
+    const saved = try fb.allocator.alloc(u8, row_len * source.height());
+    defer fb.allocator.free(saved);
+    for (0..source.height()) |i| @memcpy(saved[i * row_len ..][0..row_len], fb.pixels[(top + i) * stride + start ..][0..row_len]);
+    defer for (0..source.height()) |i| {
+        const row = fb.pixels[(top + i) * stride + start ..][0..row_len];
+        const old = saved[i * row_len ..][0..row_len];
+        const y = source.y0 + @as(i32, @intCast(i));
+        if (y < r.y0 or y >= r.y1) {
+            @memcpy(row, old);
+            continue;
+        }
+        const left = @as(usize, @intCast(r.x0 - source.x0)) * 4;
+        const right = @as(usize, @intCast(r.x1 - source.x0)) * 4;
+        @memcpy(row[0..left], old[0..left]);
+        @memcpy(row[right..], old[right..]);
+    };
+    try raster.rasterizeClipped(page, fb, clear_color, source.toIntClip());
+}
+
+/// How far filters move content at most.
+fn filterReach(page: *const page_mod.PageContext) i32 {
+    var pads: [raster.max_opacity_depth]i32 = undefined;
+    var len: usize = 1;
+    pads[0] = 0;
+    var most: i32 = 0;
+    for (page.render_list.commands.items) |cmd| switch (cmd.kind) {
+        .push_layer => if (len < pads.len) {
+            pads[len] = pads[len - 1] +| cmd.filters.extraPadPx();
+            most = @max(most, pads[len]);
+            len += 1;
+        },
+        .pop_layer => if (len > 1) {
+            len -= 1;
+        },
+        else => {},
+    };
+    return most;
 }
 
 fn buildFingerprints(
@@ -353,9 +423,10 @@ fn buildFingerprints(
 
     var layer_stack: [raster.max_opacity_depth]DiffLayerEntry = undefined;
     var layer_len: usize = 1;
-    layer_stack[0] = .{};
+    layer_stack[0] = .{ .clip = viewport };
 
-    for (page.render_list.commands.items) |cmd| {
+    const commands = page.render_list.commands.items;
+    for (commands, 0..) |cmd, index| {
         const cur_xf = xform_stack[xform_len - 1];
         const cur_clip = clip_stack[clip_len - 1];
         const cur_layer = layer_stack[layer_len - 1];
@@ -372,16 +443,13 @@ fn buildFingerprints(
             },
             .push_clip => {
                 if (clip_len < clip_stack.len) {
-                    const aabb = if (cur_xf.isIdentity())
-                        cmd.rect
-                    else
-                        cur_xf.transformRectBounds(cmd.rect);
+                    const aabb = cur_xf.transformRectBounds(if (keepsPixels(cur_xf)) paint_fill.snapToPixels(cmd.rect) else cmd.rect);
                     const next_bounds = cur_clip.bounds.intersect(DirtyRect.fromRect(aabb));
                     var h = cur_clip.hash;
                     hashRect(&h, cmd.rect);
                     hashAffine(&h, cur_xf);
                     if (page.nodeExtra(cmd.node_id)) |ex| {
-                        hashCornerRadii(&h, ex.corner_radii);
+                        if (!ex.corner_radii.isZero()) hashResolvedRadii(&h, ex.paddingRadii(cmd.rect));
                     }
                     clip_stack[clip_len] = .{ .bounds = next_bounds, .hash = h };
                     clip_len += 1;
@@ -392,20 +460,35 @@ fn buildFingerprints(
             },
             .push_layer => {
                 if (layer_len < layer_stack.len) {
-                    var fh = cur_layer.filter_hash;
-                    hashFilters(&fh, cmd.filters);
+                    const surface = raster.needsSurface(page, commands[index..]);
+                    const pad = cmd.filters.extraPadPx();
+                    var h = cur_layer.hash;
+                    hashF32(&h, cmd.opacity);
+                    hashU8(&h, @backingInt(cmd.blend_mode));
+                    hashFilters(&h, cmd.filters);
+                    hashU8(&h, @intFromBool(cmd.isolate));
+                    hashU8(&h, @intFromBool(surface));
                     layer_stack[layer_len] = .{
                         .opacity = cur_layer.opacity * std.math.clamp(cmd.opacity, 0.0, 1.0),
-                        .blend_mode = cmd.blend_mode,
-                        .filter_hash = fh,
-                        .filter_pad = cur_layer.filter_pad +| cmd.filters.extraPadPx(),
-                        .isolate = cur_layer.isolate or cmd.isolate,
+                        .hash = h,
+                        .surface = surface,
+                        .filter_pad = pad,
+                        .spreads = cur_layer.spreads or pad > 0,
+                        .clip = cur_clip.bounds,
                     };
                     layer_len += 1;
                 }
             },
             .pop_layer => {
-                if (layer_len > 1) layer_len -= 1;
+                if (layer_len > 1) {
+                    layer_len -= 1;
+                    layer_stack[layer_len - 1].painted = layer_stack[layer_len - 1].painted.unite(cur_layer.painted);
+                    if (cur_layer.surface and !cur_layer.painted.isEmpty()) {
+                        var h = cur_layer.hash;
+                        hashU64(&h, cur_clip.hash);
+                        try out.append(allocator, .{ .hash = h, .bounds = cur_layer.painted, .group_end = true });
+                    }
+                }
             },
             .hit_box => {},
             .fill_rect, .rounded_rect, .stroke_rect, .stroke_outline, .draw_text, .draw_image => {
@@ -413,9 +496,19 @@ fn buildFingerprints(
 
                 const extra = page.nodeExtra(cmd.node_id);
                 var bounds = computeCommandBounds(page, cmd, extra, cur_xf);
-                // Expand conservatively by 2px for AA fringe + any active layer filter pad.
-                bounds = bounds.expand(2 +| cur_layer.filter_pad).intersect(cur_clip.bounds);
+                // Expand conservatively by 2px for the antialiased fringe.
+                bounds = bounds.expand(2).intersect(cur_clip.bounds);
+                if (cur_layer.spreads) {
+                    var i = layer_len;
+                    while (i > 1) {
+                        i -= 1;
+                        const layer = layer_stack[i];
+                        if (layer.filter_pad > 0) bounds = bounds.expand(layer.filter_pad).intersect(layer.clip);
+                    }
+                }
                 if (bounds.isEmpty()) continue;
+                const painted = &layer_stack[layer_len - 1].painted;
+                painted.* = painted.unite(bounds);
 
                 var h: u64 = fnv_offset;
                 hashU8(&h, @backingInt(cmd.kind));
@@ -434,10 +527,7 @@ fn buildFingerprints(
                 }
                 hashAffine(&h, cur_xf);
                 hashU64(&h, cur_clip.hash);
-                hashF32(&h, cur_layer.opacity);
-                hashU8(&h, @backingInt(cur_layer.blend_mode));
-                hashU64(&h, cur_layer.filter_hash);
-                hashU8(&h, if (cur_layer.isolate) 1 else 0);
+                hashU64(&h, cur_layer.hash);
 
                 if (cmd.kind == .draw_image and cmd.image_id > 0) {
                     if (page.findImage(cmd.image_id)) |img| {
@@ -456,13 +546,20 @@ fn buildFingerprints(
     return out;
 }
 
+/// The same decision as `TransformEntry.wholePixels`.
+fn keepsPixels(xf: transform.Affine2D) bool {
+    return (clip_state.TransformEntry{ .mat = xf }).wholePixels() != null;
+}
+
 fn computeCommandBounds(
     page: *const page_mod.PageContext,
     cmd: stacking.RenderCommand,
     extra: ?*const page_mod.NodePaintExtra,
     xf: transform.Affine2D,
 ) DirtyRect {
-    var local = cmd.rect;
+    // Everything but text is painted on whole pixels of its own coordinates.
+    const box = if (cmd.kind == .draw_text) cmd.rect else paint_fill.snapToPixels(cmd.rect);
+    var local = box;
 
     switch (cmd.kind) {
         .fill_rect, .rounded_rect => {
@@ -473,10 +570,10 @@ fn computeCommandBounds(
                     const blur_pad: f32 = if (sh.blur_radius > 0.0) @ceil(sh.blur_radius * 1.5) + 2.0 else 1.0;
                     const expand = @max(0.0, sh.spread_radius) + blur_pad;
                     const sr: layout_mod.Rect = .{
-                        .x = cmd.rect.x + sh.offset_x - expand,
-                        .y = cmd.rect.y + sh.offset_y - expand,
-                        .w = cmd.rect.w + 2.0 * expand,
-                        .h = cmd.rect.h + 2.0 * expand,
+                        .x = box.x + sh.offset_x - expand,
+                        .y = box.y + sh.offset_y - expand,
+                        .w = box.w + 2.0 * expand,
+                        .h = box.h + 2.0 * expand,
                     };
                     local = unionRectF(local, sr);
                 }
@@ -489,10 +586,10 @@ fn computeCommandBounds(
                 @max(0.0, cmd.stroke_width);
             if (extent > 0.0) {
                 local = .{
-                    .x = cmd.rect.x - extent,
-                    .y = cmd.rect.y - extent,
-                    .w = cmd.rect.w + 2.0 * extent,
-                    .h = cmd.rect.h + 2.0 * extent,
+                    .x = box.x - extent,
+                    .y = box.y - extent,
+                    .w = box.w + 2.0 * extent,
+                    .h = box.h + 2.0 * extent,
                 };
             }
         },
@@ -509,10 +606,10 @@ fn computeCommandBounds(
                 }
             }
             local = .{
-                .x = cmd.rect.x - pad_x,
-                .y = cmd.rect.y - pad_y,
-                .w = cmd.rect.w + 2.0 * pad_x,
-                .h = cmd.rect.h + 2.0 * pad_y,
+                .x = box.x - pad_x,
+                .y = box.y - pad_y,
+                .w = box.w + 2.0 * pad_x,
+                .h = box.h + 2.0 * pad_y,
             };
         },
         else => {},
@@ -620,6 +717,10 @@ fn hashCornerRadii(h: *u64, cr: corner_radii.CornerRadiiSpec) void {
         hashU8(h, if (c.x.is_percent) 1 else 0);
         hashU8(h, if (c.y.is_percent) 1 else 0);
     }
+}
+
+fn hashResolvedRadii(h: *u64, radii: corner_radii.ResolvedCornerRadii) void {
+    for ([_]f32{ radii.tl_x, radii.tl_y, radii.tr_x, radii.tr_y, radii.br_x, radii.br_y, radii.bl_x, radii.bl_y }) |r| hashF32(h, r);
 }
 
 fn hashFilters(h: *u64, fl: filters.FilterList) void {

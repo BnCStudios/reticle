@@ -81,6 +81,13 @@ pub const NodePaintExtra = struct {
     text_shadows: text_paint_style.TextShadowSlice = .{},
     text_overflow: text_paint_style.TextOverflow = .clip,
     color_scheme: css_mod.ColorScheme = .light,
+
+    /// The radii of the inner side of the border, around the padding box `padding`.
+    pub fn paddingRadii(self: *const NodePaintExtra, padding: layout_mod.Rect) corner_radii_mod.ResolvedCornerRadii {
+        const b = self.border_widths;
+        const outer = self.corner_radii.resolve(padding.w + b.left + b.right, padding.h + b.top + b.bottom);
+        return outer.insetEdges(b.top, b.right, b.bottom, b.left, padding.w, padding.h);
+    }
 };
 
 pub const PageContext = struct {
