@@ -12,6 +12,7 @@ const budget_mod = @import("vm/budget.zig");
 const builtins = @import("builtins.zig");
 const bytecode = @import("bytecode.zig");
 const calls = @import("vm/calls.zig");
+const collect_mod = @import("vm/collect.zig");
 const compiler = @import("compiler.zig");
 const convert = @import("vm/convert.zig");
 const copy_props = @import("vm/copy_props.zig");
@@ -29,6 +30,7 @@ const proxy = @import("vm/proxy.zig");
 const regexp = @import("regexp.zig");
 const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
+const units_mod = @import("vm/units.zig");
 const value = @import("value.zig");
 
 const ArrayStringFrame = convert.ArrayStringFrame;
@@ -81,8 +83,17 @@ pub const Vm = struct {
     /// How much `limits.max_instructions` is raised for a change that has begun.
     raised_by: usize = 0,
     chunks: std.ArrayListUnmanaged(bytecode.Chunk) = .empty,
-    /// Keeps compiled unit arenas alive for the lifetime of the VM so closures stay valid.
-    units: std.ArrayListUnmanaged(bytecode.CompiledUnit) = .empty,
+    /// Which chunks belong together, and are freed together.
+    units: units_mod.Units,
+    /// What keeps objects alive while script runs, from the innermost outwards.
+    frames: ?*const collect_mod.Frame = null,
+    holds: ?*const collect_mod.Hold = null,
+    /// How many running native functions may have values that nobody else knows of.
+    blind: u32 = 1,
+    /// What the last script returned, until the next one runs.
+    last_result: Value = .undefined,
+    kept_during_job: std.ArrayListUnmanaged(Value) = .empty,
+    host: ?collect_mod.Host = null,
     stack: std.ArrayListUnmanaged(Value) = .empty,
     microtasks: std.ArrayListUnmanaged(Microtask) = .empty,
     symbol_registry: std.ArrayListUnmanaged(SymbolRegistryEntry) = .empty,
@@ -291,7 +302,15 @@ pub const Vm = struct {
     pub const isUnlistedErrorName = errors_mod.isUnlistedErrorName;
     pub const mapNativeError = errors_mod.mapNativeError;
 
+    pub const hold = collect_mod.hold;
+    pub const callHolding = collect_mod.callHolding;
+    pub const keepDuringJob = collect_mod.keepDuringJob;
+    pub const safePoint = collect_mod.safePoint;
+    pub const collect = collect_mod.collect;
+
     pub const callValue = calls.callValue;
+    pub const callVisible = calls.callVisible;
+    pub const constructVisible = calls.constructVisible;
     pub const constructValue = calls.constructValue;
     pub const constructValueWithNewTarget = calls.constructValueWithNewTarget;
 
@@ -372,6 +391,7 @@ pub const Vm = struct {
             .backing = backing,
             .limits = limits,
             .heap = heap,
+            .units = .{ .allocator = backing },
             .global_env = global_env,
             .virtual_now_ms = limits.initial_now_ms,
             .array_proto = array_proto,
@@ -430,6 +450,7 @@ pub const Vm = struct {
         errdefer vm.deinit();
 
         try builtins.install(&vm);
+        vm.blind = 0;
         return vm;
     }
 
@@ -443,8 +464,8 @@ pub const Vm = struct {
         self.stack.deinit(self.backing);
         self.spare_frames.deinit(self.backing);
         self.chunks.deinit(self.backing);
-        for (self.units.items) |*u| u.deinit();
-        self.units.deinit(self.backing);
+        self.units.deinit();
+        self.kept_during_job.deinit(self.backing);
         self.heap.deinit();
         self.* = undefined;
     }
@@ -496,26 +517,26 @@ pub const Vm = struct {
         try self.setGlobal(name, .{ .native_fn = nf });
     }
 
+    /// Run a script. An object it returns stays until the next one runs; to use it
+    /// longer than that takes `hold`.
     pub fn eval(self: *Vm, source: []const u8) Error!Value {
+        self.last_result = .undefined;
+        self.safePoint();
         const shape = value.string.shapeOf(source);
         const fixed: ?[]u8 = if (shape.changed) try self.backing.alloc(u8, shape.len) else null;
         defer if (fixed) |bytes| self.backing.free(bytes);
         if (fixed) |bytes| value.string.writeText(bytes, source);
-        var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
-        defer prog.deinit();
-
-        var unit = try compiler.compile(self.backing, &prog);
-        var unit_owned = false;
-        errdefer if (!unit_owned) unit.deinit();
-
-        const base_chunk = try eval_mod.load(self, &unit);
-        unit_owned = true;
-
+        const chunk = chunk: {
+            var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
+            defer prog.deinit();
+            break :chunk (try self.units.add(&self.chunks, self.heap.cells, &prog, .script)).base;
+        };
         self.thrown = null;
         // A host function can run a script while another one waits.
-        const outer_completion = self.completion;
+        try self.push(self.completion);
         self.completion = .undefined;
-        defer self.completion = outer_completion;
-        return try self.runChunk(base_chunk, self.global_env, .undefined, null);
+        defer self.completion = self.stack.pop().?;
+        self.last_result = try self.runChunk(chunk, self.global_env, .undefined, null);
+        return self.last_result;
     }
 };

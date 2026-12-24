@@ -2,6 +2,7 @@ const std = @import("std");
 const array_mod = @import("value/array.zig");
 const bigint = @import("bigint.zig");
 const buffers = @import("value/buffers.zig");
+const cells_mod = @import("heap/cells.zig");
 const collections = @import("value/collections.zig");
 const env_mod = @import("value/env.zig");
 const function_mod = @import("value/function.zig");
@@ -10,10 +11,12 @@ const object_mod = @import("value/object.zig");
 const regexp = @import("regexp.zig");
 const suspended = @import("value/suspended.zig");
 const string = @import("value/string.zig");
+const trace = @import("heap/trace.zig");
 const url = @import("url.zig");
 const value = @import("value.zig");
 
 const AsyncFrame = suspended.AsyncFrame;
+const Cells = cells_mod.Cells;
 const Env = env_mod.Env;
 const JsArray = array_mod.JsArray;
 const JsArrayBuffer = buffers.JsArrayBuffer;
@@ -39,11 +42,14 @@ const JsUrlSearchParams = host_types.JsUrlSearchParams;
 const JsWeakMap = collections.JsWeakMap;
 const JsWeakSet = collections.JsWeakSet;
 const NativeFnPtr = function_mod.NativeFnPtr;
+const Tracer = trace.Tracer;
 const TypedArrayKind = buffers.TypedArrayKind;
 const Value = value.Value;
 
+/// These bound what is alive, together with what was not yet collected.
 pub const HeapLimits = struct {
-    max_heap_objects: usize = 50_000,
+    /// Also the longest array.
+    max_heap_objects: usize = 8_000_000,
     /// All memory of the heap, which includes the elements of arrays. Checked when
     /// an object is made, so one large allocation can pass it.
     max_heap_bytes: usize = 1024 * 1024 * 1024,
@@ -51,6 +57,9 @@ pub const HeapLimits = struct {
     max_array_buffer_bytes: usize = 16 * 1024 * 1024,
     max_single_array_buffer_bytes: usize = 4 * 1024 * 1024,
     max_bigint_limbs: usize = bigint.default_max_limbs,
+    /// For tests: collect whenever that is possible and something was made, and
+    /// overwrite what is freed. After many collections only now and then.
+    stress: bool = stress_everywhere,
 };
 
 pub const HeapError = error{
@@ -60,80 +69,129 @@ pub const HeapError = error{
     ArrayBufferLimitExceeded,
 };
 
-/// Passes allocations on and counts their size.
-const Meter = struct {
-    child: std.mem.Allocator,
-    used: usize = 0,
+/// Whether every test and program collects as `HeapLimits.stress` says. To run a
+/// whole suite that way, change it for that run.
+const stress_everywhere = false;
 
-    const Allocator = std.mem.Allocator;
-
-    pub fn allocator(self: *Meter) Allocator {
-        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
-    }
-
-    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
-        const self: *Meter = @ptrCast(@alignCast(ctx));
-        const ptr = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
-        self.used += len;
-        return ptr;
-    }
-
-    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, len: usize, ret_addr: usize) bool {
-        const self: *Meter = @ptrCast(@alignCast(ctx));
-        if (!self.child.rawResize(memory, alignment, len, ret_addr)) return false;
-        self.used = self.used - memory.len + len;
-        return true;
-    }
-
-    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, len: usize, ret_addr: usize) ?[*]u8 {
-        const self: *Meter = @ptrCast(@alignCast(ctx));
-        const ptr = self.child.rawRemap(memory, alignment, len, ret_addr) orelse return null;
-        self.used = self.used - memory.len + len;
-        return ptr;
-    }
-
-    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
-        const self: *Meter = @ptrCast(@alignCast(ctx));
-        self.child.rawFree(memory, alignment, ret_addr);
-        self.used -= memory.len;
-    }
-};
+/// How much may be made before the first collection.
+const first_bytes = 8 * 1024 * 1024;
+const first_objects = 100_000;
 
 pub const Heap = struct {
     /// Kept apart, as the heap itself is moved after it is made.
-    meter: *Meter,
-    arena: std.heap.ArenaAllocator,
+    cells: *Cells,
     limits: HeapLimits,
+    /// Objects, text and buffers that are alive or not yet collected.
     object_count: usize = 0,
     string_bytes: usize = 0,
     array_buffer_bytes: usize = 0,
+    /// What these and the memory in use must reach for the next collection.
+    due_at: Usage,
+    collections: usize = 0,
+    /// `Cells.made` at the last collection.
+    made_before: u64 = 0,
+    /// Entries made in weak collections since the last collection.
+    weak_entries: usize = 0,
     next_symbol_id: u64 = 1,
     /// The empty string and those of one ASCII character, made once.
     empty: ?*JsString = null,
     chars: [128]?*JsString = @splat(null),
 
+    const Usage = struct { memory: usize, objects: usize, text: usize, buffers: usize };
+
     pub fn init(backing: std.mem.Allocator, limits: HeapLimits) std.mem.Allocator.Error!Heap {
-        const meter = try backing.create(Meter);
-        meter.* = .{ .child = backing };
-        return .{
-            .meter = meter,
-            .arena = std.heap.ArenaAllocator.init(meter.allocator()),
-            .limits = limits,
-        };
+        const cells = try backing.create(Cells);
+        cells.* = .{ .child = backing };
+        return .{ .cells = cells, .limits = limits, .due_at = dueAfter(limits, .{ .memory = 0, .objects = 0, .text = 0, .buffers = 0 }) };
     }
 
     pub fn deinit(self: *Heap) void {
-        self.arena.deinit();
-        self.meter.child.destroy(self.meter);
+        const backing = self.cells.child;
+        self.cells.deinit();
+        backing.destroy(self.cells);
         self.* = undefined;
     }
 
+    /// Memory that is there until nothing leads to it any more. Freeing it does nothing.
     pub fn alloc(self: *Heap) std.mem.Allocator {
-        return self.arena.allocator();
+        return self.cells.allocator();
+    }
+
+    /// Whether enough was made since the last collection for another.
+    pub fn isDue(self: *const Heap) bool {
+        if (self.limits.stress) {
+            @branchHint(.unlikely);
+            return self.isDueUnderStress();
+        }
+        return self.cells.used_bytes >= self.due_at.memory or self.object_count >= self.due_at.objects or
+            self.string_bytes >= self.due_at.text or self.array_buffer_bytes >= self.due_at.buffers;
+    }
+
+    /// To be called for every entry of a weak collection. Those with a dead key are
+    /// in the way of others, but hardly show in the memory in use.
+    pub fn noteWeak(self: *Heap) void {
+        self.weak_entries += 1;
+        if (self.weak_entries >= @max(4096, self.object_count / 16)) self.hurry();
+    }
+
+    /// Collect at the next chance, as something outside the heap runs out that only
+    /// a collection brings back.
+    pub fn hurry(self: *Heap) void {
+        self.due_at.memory = 0;
+    }
+
+    fn isDueUnderStress(self: *const Heap) bool {
+        const made = self.cells.made - self.made_before;
+        // Long scripts would take forever.
+        return made > (if (self.collections < 1000) 0 else self.collections / 4);
+    }
+
+    /// Tells how much was found alive.
+    pub fn noteCollected(self: *Heap, objects: usize, string_bytes: usize, buffer_bytes: usize) void {
+        self.object_count = objects;
+        self.string_bytes = string_bytes;
+        self.array_buffer_bytes = buffer_bytes;
+        self.collections += 1;
+        self.made_before = self.cells.made;
+        self.weak_entries = 0;
+        self.due_at = dueAfter(self.limits, self.usage());
+    }
+
+    /// Put off a collection that could not be done.
+    pub fn notePutOff(self: *Heap) void {
+        self.made_before = self.cells.made;
+        self.weak_entries = 0;
+        self.due_at = dueAfter(self.limits, self.usage());
+    }
+
+    fn usage(self: *const Heap) Usage {
+        return .{ .memory = self.cells.used_bytes, .objects = self.object_count, .text = self.string_bytes, .buffers = self.array_buffer_bytes };
+    }
+
+    /// When as much was made as is alive, or half of what a limit leaves. Never
+    /// before a 32nd of the limit, as a nearly full heap would collect all the time.
+    fn dueAfter(limits: HeapLimits, live: Usage) Usage {
+        const next = struct {
+            fn next(used: usize, first: usize, limit: usize) usize {
+                return used +| @min(@max(used, first), @max((limit -| used) / 2, limit / 32));
+            }
+        }.next;
+        return .{
+            .memory = next(live.memory, first_bytes, limits.max_heap_bytes),
+            .objects = next(live.objects, first_objects, limits.max_heap_objects),
+            .text = next(live.text, first_bytes, limits.max_string_bytes),
+            .buffers = next(live.buffers, first_bytes, limits.max_array_buffer_bytes),
+        };
+    }
+
+    /// The error for something that has no room, which collecting may make.
+    fn full(self: *Heap, err: HeapError) HeapError {
+        self.hurry();
+        return err;
     }
 
     pub fn countObj(self: *Heap) HeapError!void {
-        if (self.object_count >= self.limits.max_heap_objects or self.meter.used > self.limits.max_heap_bytes) return error.HeapLimitExceeded;
+        if (self.object_count >= self.limits.max_heap_objects or self.cells.held_bytes > self.limits.max_heap_bytes) return self.full(error.HeapLimitExceeded);
         self.object_count += 1;
     }
 
@@ -157,7 +215,7 @@ pub const Heap = struct {
 
     /// Room for the bytes of a new string, counted as one.
     pub fn newText(self: *Heap, len: usize) HeapError![]u8 {
-        if (len > self.limits.max_string_bytes -| self.string_bytes) return error.StringLimitExceeded;
+        if (len > self.limits.max_string_bytes -| self.string_bytes) return self.full(error.StringLimitExceeded);
         try self.countObj();
         const text = try self.alloc().alloc(u8, len);
         self.string_bytes += len;
@@ -167,7 +225,7 @@ pub const Heap = struct {
     pub fn newSymbol(self: *Heap, description: ?[]const u8) HeapError!*JsSymbol {
         if (description) |d| {
             if (self.string_bytes + d.len > self.limits.max_string_bytes) {
-                return error.StringLimitExceeded;
+                return self.full(error.StringLimitExceeded);
             }
         }
         try self.countObj();
@@ -205,6 +263,8 @@ pub const Heap = struct {
     }
 
     pub fn newNativeFn(self: *Heap, name: []const u8, func: NativeFnPtr, ctx: ?*anyopaque) HeapError!*JsNativeFn {
+        // Without its type such a context would be collected: that takes `newClosure`.
+        if (std.debug.runtime_safety) if (ctx) |ptr| std.debug.assert(self.cells.find(@intFromPtr(ptr)) == null);
         try self.countObj();
         const f = try self.alloc().create(JsNativeFn);
         f.* = .{ .name = try self.alloc().dupe(u8, name), .func = func, .ctx = ctx };
@@ -216,6 +276,18 @@ pub const Heap = struct {
         const f = try self.newNativeFn(name, func, ctx);
         f.length = length;
         f.is_constructor = false;
+        return f;
+    }
+
+    /// A built-in function whose `ctx` is an object of the heap, which it keeps alive.
+    pub fn newClosure(self: *Heap, name: []const u8, func: NativeFnPtr, ctx: anytype, length: u8) HeapError!*JsNativeFn {
+        const f = try self.newBuiltin(name, func, null, length);
+        f.ctx = @ptrCast(ctx);
+        f.trace_ctx = struct {
+            fn call(held: *anyopaque, tracer: *Tracer) void {
+                tracer.visit(@as(@TypeOf(ctx), @ptrCast(@alignCast(held))));
+            }
+        }.call;
         return f;
     }
 
@@ -294,7 +366,7 @@ pub const Heap = struct {
             return error.ArrayBufferLimitExceeded;
         }
         if (self.array_buffer_bytes + capacity > self.limits.max_array_buffer_bytes) {
-            return error.ArrayBufferLimitExceeded;
+            return self.full(error.ArrayBufferLimitExceeded);
         }
         try self.countObj();
         const buf = try self.alloc().alloc(u8, capacity);
@@ -344,7 +416,7 @@ pub const Heap = struct {
     pub fn newRegExp(self: *Heap, pattern: []const u8, flags_str: []const u8) (HeapError || regexp.CompileError)!*JsRegExp {
         try self.countObj();
         const compiled = try self.alloc().create(regexp.Compiled);
-        compiled.* = try regexp.compileWith(self.alloc(), self.meter.child, pattern, flags_str);
+        compiled.* = try regexp.compileWith(self.alloc(), self.cells.child, pattern, flags_str);
         var fbuf: regexp.Flags.Buffer = undefined;
         const canon = compiled.flags.formatCanonical(&fbuf);
         const owned_src = try regexp.sourceText(self.alloc(), pattern);

@@ -7,6 +7,7 @@ const host_fn_mod = @import("host_fn.zig");
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const DomEvent = dom_runtime_mod.Event;
+const ListenerEntry = @typeInfo(@FieldType(dom_runtime_mod.EventDispatcher, "listeners").Slice).pointer.child;
 const Value = js_mod.Value;
 const JsObject = js_mod.value.JsObject;
 const ActiveEvent = event_object_mod.ActiveEvent;
@@ -23,18 +24,31 @@ pub const JsListener = struct {
     node_id: NodeId,
     callback: Value,
     in_use: bool = false,
+    /// The root of the tree of the node and whether this stays, as the current collection found.
+    tree: NodeId = dom_runtime_mod.none,
+    kept: bool = false,
 };
+
+/// The script listener behind an entry of the dispatcher, if it is one.
+pub fn listenerOf(entry: *const ListenerEntry) ?*JsListener {
+    return if (entry.callback == &domEventTrampoline and !entry.removed) @ptrCast(@alignCast(entry.ctx.?)) else null;
+}
 
 /// Runs a listener and the microtasks it queued. An exception of the page goes to the console,
 /// after which the page carries on; any other error is returned.
 pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *JsObject) !void {
     const vm = &self.js.inner;
     vm.resetInstructionCount();
-    _ = vm.callValue(callback, this_val, &.{.{ .object = ev_obj }}) catch |err| try self.reportException(err);
+    const held = .{ callback, this_val, ev_obj };
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
+    _ = vm.callVisible(callback, this_val, &.{.{ .object = ev_obj }}) catch |err| try self.reportException(err);
     vm.drainMicrotasks() catch |err| try self.reportException(err);
 }
 
 fn registerJsListener(self: *Bridge, node_id: NodeId, type_name: []const u8, callback: Value, options: dom_runtime_mod.ListenerOptions) !void {
+    self.hurryWhenFull(self.listener_count, self.listeners_due);
     var slot: ?*JsListener = null;
     for (self.listeners) |*l| {
         if (!l.in_use) {

@@ -238,13 +238,19 @@ pub fn handleRuntimeCallFunctionOn(
     const wrapped_src = try std.fmt.allocPrint(allocator, "({s})", .{fn_decl});
     defer allocator.free(wrapped_src);
 
+    var held: struct { js_mod.Value, []const js_mod.Value, js_mod.Value } = .{ this_val, js_args.items, .undefined };
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
+
     try st.bridge.syncWrappersToDom();
     st.js.resetInstructionCount();
     const fn_val = st.js.eval(wrapped_src) catch |err| return evaluationFailed(allocator, req_id, err);
 
     st.js.resetInstructionCount();
-    var called: anyerror!js_mod.Value = vm.callValue(fn_val, this_val, js_args.items);
-    if (called) |_| {
+    var called: anyerror!js_mod.Value = vm.callVisible(fn_val, this_val, js_args.items);
+    if (called) |res| {
+        held[2] = res;
         st.js.drainMicrotasks() catch |err| {
             called = err;
         };

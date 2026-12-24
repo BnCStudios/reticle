@@ -12,6 +12,9 @@
 //! An instance that takes a prototype when it is made, as `Slot.create` does, needs
 //! no `setInstanceProto`. The instance of a constructor that does not take
 //! `new.target` gets its prototype after the constructor has returned.
+//!
+//! No collection sees what was taken or the prototype. A constructor that calls
+//! script with `callHolding` while it needs one of them names it there.
 
 const std = @import("std");
 const lazy = @import("../builtins/lazy.zig");

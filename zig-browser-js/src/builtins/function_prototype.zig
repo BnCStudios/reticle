@@ -67,15 +67,15 @@ fn listOf(vm: *Vm, val: Value, only_keys: bool) Error!*value.JsArray {
 }
 
 fn call(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
-    return try vm.callValue(this_val, arg(args, 0), args[@min(args.len, 1)..]);
+    return try vm.callHolding(.{}, this_val, arg(args, 0), args[@min(args.len, 1)..]);
 }
 
 fn apply(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     if (!this_val.isCallable()) return vm.throwJsError("TypeError", "Function.prototype.apply requires a function");
-    if (arg(args, 1).isNullish()) return try vm.callValue(this_val, arg(args, 0), &.{});
+    if (arg(args, 1).isNullish()) return try vm.callHolding(.{}, this_val, arg(args, 0), &.{});
     // The callee can change an array while it still reads its arguments.
     const list = try listFromArrayLike(vm, args[1]);
-    return try vm.callValue(this_val, args[0], list.items.items);
+    return try vm.callHolding(.{}, this_val, args[0], list.items.items);
 }
 
 /// The source text of a function written in script, or a text that is not valid
@@ -122,7 +122,7 @@ fn bind(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     try vm.chargeText(name.len);
 
     const bound = try alloc.create(BoundFunction);
-    const nf = try vm.heap.newBuiltin(name, callBound, @ptrCast(bound), value.saturatingInt(u8, length));
+    const nf = try vm.heap.newClosure(name, callBound, bound, value.saturatingInt(u8, length));
     bound.* = .{ .itself = nf, .target = this_val, .this_val = arg(args, 0), .args = try alloc.dupe(Value, bound_args) };
     nf.is_constructor = this_val.isConstructor();
     const res = Value{ .native_fn = nf };
@@ -140,7 +140,7 @@ fn callBound(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value
     const all_args = try std.mem.concat(vm.backing, Value, &.{ bound.args, args });
     defer vm.backing.free(all_args);
     try vm.chargeElements(all_args.len);
-    if (new_target == .undefined) return try vm.callValue(bound.target, bound.this_val, all_args);
+    if (new_target == .undefined) return try vm.callHolding(.{}, bound.target, bound.this_val, all_args);
     const same = new_target == .native_fn and new_target.native_fn == bound.itself;
     return try vm.constructValueWithNewTarget(bound.target, all_args, if (same) bound.target else new_target);
 }

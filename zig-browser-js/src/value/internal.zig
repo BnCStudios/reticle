@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const object = @import("object.zig");
+const trace_mod = @import("../heap/trace.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -18,26 +19,38 @@ pub const Internal = struct {
 pub const Kind = struct {
     /// What messages call such an object, for example `Date`.
     name: []const u8,
-    /// Shows `visitor` every value that the state holds.
+    /// Shows `visitor` the state and with it everything that it leads to.
     trace: *const fn (data: *anyopaque, visitor: *Visitor) void,
+    /// Called after a collection, while no script runs.
+    collected: ?*const fn (data: *anyopaque, vm: *Vm) void = null,
 };
 
-pub const Visitor = struct {
-    visitFn: *const fn (visitor: *Visitor, held: Value) void,
+pub const Visitor = trace_mod.Tracer;
 
-    pub fn visit(self: *Visitor, held: Value) void {
-        self.visitFn(self, held);
-    }
+/// A value in the state of a built-in that does not keep the value alive. It is
+/// null once the value is gone. A built-in that lets script get at the value must
+/// call `Vm.keepDuringJob` with it.
+pub const Weak = struct {
+    target: ?Value,
 };
 
-/// Objects called `name` that each hold a `T`. `T` has a function
-/// `trace(*T, *Visitor) void` that visits every value in it.
+/// Objects called `name` that each hold a `T`. Values, lists, strings and other
+/// memory of the heap that a `T` holds are found by their types. `T` can have
+/// - `trace(*T, *Visitor) void`, to visit what is not to be seen from its type;
+/// - `collected(*T, *Vm) void`, called after a collection in which a `Weak` can
+///   have become null. It must not run script.
 pub fn Slot(comptime T: type, comptime name: []const u8) type {
     return struct {
-        const kind: Kind = .{ .name = name, .trace = trace };
+        const kind: Kind = .{ .name = name, .trace = trace, .collected = if (@hasDecl(T, "collected")) collected else null };
 
         fn trace(data: *anyopaque, visitor: *Visitor) void {
-            T.trace(@ptrCast(@alignCast(data)), visitor);
+            const state: *T = @ptrCast(@alignCast(data));
+            visitor.visit(state);
+            if (@hasDecl(T, "trace")) T.trace(state, visitor);
+        }
+
+        fn collected(data: *anyopaque, vm: *Vm) void {
+            T.collected(@ptrCast(@alignCast(data)), vm);
         }
 
         pub fn create(vm: *Vm, proto: *JsObject, state: T) vm_mod.Error!Value {
@@ -67,9 +80,6 @@ test "a slot recognizes only its own objects" {
     defer vm.deinit();
     const State = struct {
         held: Value,
-        pub fn trace(self: *@This(), visitor: *Visitor) void {
-            visitor.visit(self.held);
-        }
     };
     const One = Slot(State, "One");
     const Two = Slot(State, "Two");
@@ -79,17 +89,4 @@ test "a slot recognizes only its own objects" {
     try std.testing.expectEqual(null, One.of(.{ .object = vm.object_proto }));
     try std.testing.expectEqual(null, One.of(.undefined));
     try std.testing.expectError(error.JsException, Two.need(&vm, one));
-
-    const Sum = struct {
-        visitor: Visitor = .{ .visitFn = add },
-        total: f64 = 0,
-        fn add(visitor: *Visitor, held: Value) void {
-            const self: *@This() = @fieldParentPtr("visitor", visitor);
-            self.total += held.number;
-        }
-    };
-    var sum: Sum = .{};
-    const internal = one.object.rare.?.internal.?;
-    internal.kind.trace(internal.data, &sum.visitor);
-    try std.testing.expectEqual(4, sum.total);
 }

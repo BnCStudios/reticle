@@ -92,6 +92,7 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
         self.draining_microtasks = prev_draining;
         self.current_microtask_depth = prev_depth;
         self.microtasks.items.len = 0;
+        if (!prev_draining) self.kept_during_job.clearRetainingCapacity();
     }
 
     var idx: usize = 0;
@@ -102,6 +103,8 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
         const task = self.microtasks.items[idx];
         if (task.depth > self.limits.max_microtask_depth) return error.MicrotaskLimitExceeded;
         self.current_microtask_depth = task.depth;
+        // Its values stay on the list until all are done.
+        self.safePoint();
 
         const next_p = task.reaction.next_promise;
         switch (task.reaction.kind) {
@@ -124,7 +127,7 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
             .finally => {
                 const cb = task.reaction.on_fulfilled;
                 if (cb == .function or cb == .native_fn) {
-                    const res = self.callValue(cb, .undefined, &.{}) catch |err| {
+                    const res = self.callVisible(cb, .undefined, &.{}) catch |err| {
                         if (err == error.JsException) {
                             const exc = self.thrown orelse .undefined;
                             self.thrown = null;
@@ -168,7 +171,7 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
             .then => {
                 const handler = if (task.fulfilled) task.reaction.on_fulfilled else task.reaction.on_rejected;
                 if (handler == .function or handler == .native_fn) {
-                    const res = self.callValue(handler, .undefined, &.{task.arg}) catch |err| {
+                    const res = self.callVisible(handler, .undefined, &.{task.arg}) catch |err| {
                         if (err == error.JsException) {
                             const exc = self.thrown orelse .undefined;
                             self.thrown = null;

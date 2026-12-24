@@ -63,12 +63,15 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             const budget = st.timers.max_fires_per_tick - fired;
             const batch = try st.timers.takeRafBatchAlloc(st.allocator, frame_ms, budget);
             defer st.allocator.free(batch);
+            const record = st.js.inner.hold(&batch);
+            st.js.inner.holds = &record;
+            defer st.js.inner.holds = record.outer;
             for (batch) |raf| {
                 if (fired >= st.timers.max_fires_per_tick) break;
                 try st.bridge.syncWrappersToDom();
                 st.js.resetInstructionCount();
                 const ts_val: js_mod.Value = .{ .number = @floatFromInt(frame_ms) };
-                _ = st.js.inner.callValue(raf.callback, .undefined, &.{ts_val}) catch |err| try self.noteScriptFailure("rAF", err);
+                _ = st.js.inner.callVisible(raf.callback, .undefined, &.{ts_val}) catch |err| try self.noteScriptFailure("rAF", err);
                 st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
                 try st.bridge.syncWrappersToDom();
                 fired += 1;
@@ -81,7 +84,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
 
         try st.bridge.syncWrappersToDom();
         st.js.resetInstructionCount();
-        _ = st.js.inner.callValue(next.callback, .undefined, &.{}) catch |err| try self.noteScriptFailure("timer", err);
+        _ = st.js.inner.callVisible(next.callback, .undefined, &.{}) catch |err| try self.noteScriptFailure("timer", err);
         st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
         try st.bridge.syncWrappersToDom();
         fired += 1;

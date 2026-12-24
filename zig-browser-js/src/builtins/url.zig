@@ -286,7 +286,7 @@ fn uspForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     var i: usize = 0;
     while (i < p.entries.items.len) : (i += 1) {
         const e = p.entries.items[i];
-        _ = try vm.callValue(args[0], .undefined, &.{
+        _ = try vm.callHolding(.{}, args[0], .undefined, &.{
             .{ .string = try vm.heap.newString(e.val) },
             .{ .string = try vm.heap.newString(e.key) },
             this_val,

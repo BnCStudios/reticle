@@ -10,6 +10,7 @@ comptime {
     _ = @import("tests/language.zig");
     _ = @import("tests/lazy.zig");
     _ = @import("tests/limits.zig");
+    _ = @import("tests/memory.zig");
     _ = @import("tests/new_target.zig");
     _ = @import("tests/object_model.zig");
     _ = @import("tests/promises.zig");

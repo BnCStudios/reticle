@@ -190,20 +190,19 @@ test "code from strings is charged and does not pile up" {
     vm.resetInstructionCount();
     try testing.expectError(error.InstructionLimitExceeded, vm.eval("for (let i = 0; i < 5; i++) eval(s)"));
 
-    vm.resetInstructionCount();
-    _ = try vm.eval("0");
-    const units = vm.units.items.len;
-    const chunks = vm.chunks.items.len;
+    vm.collect();
+    const units = vm.units.list.items.len;
     vm.resetInstructionCount();
     try testing.expectEqual(100, (try vm.eval("for (let i = 0; i < 100; i++) f(); n")).number);
-    // Only the loop itself is new, and what the code declared is still there.
-    try testing.expectEqual(units + 1, vm.units.items.len);
-    try testing.expectEqual(chunks + 1, vm.chunks.items.len);
+    vm.collect();
+    // What the code declared is still there, but not the code.
+    try testing.expectEqual(units, vm.units.list.items.len);
     try testing.expectEqual(1, (try vm.eval("(0, eval)('var later = 1'); later")).number);
-    // Code with functions stays, on the account of the heap.
-    const used = vm.heap.meter.used;
-    try testing.expectEqual(3, (try vm.eval("const g = eval('(function () { return 3; })'); eval('1'); g()")).number);
-    try testing.expect(vm.heap.meter.used > used + 1000);
+    // Code with functions stays while they do.
+    try testing.expectEqual(3, (try vm.eval("var g = eval('(function () { return 3; })'); eval('1'); g()")).number);
+    vm.collect();
+    try testing.expectEqual(units + 1, vm.units.list.items.len);
+    try testing.expectEqual(3, (try vm.eval("g()")).number);
 }
 
 test "nested and oversized code from strings" {

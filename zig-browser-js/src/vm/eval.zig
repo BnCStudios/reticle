@@ -61,50 +61,13 @@ fn throwTooLarge(vm: *Vm) Error {
     return vm.throwJsError("RangeError", "The code is too large or too deeply nested");
 }
 
-/// Add compiled code to what the VM can run. Returns its first chunk. The VM owns `unit` unless this fails.
-pub fn load(vm: *Vm, unit: *bytecode.CompiledUnit) Error!u32 {
-    const base: u32 = @intCast(vm.chunks.items.len);
-    try vm.chunks.ensureUnusedCapacity(vm.backing, unit.chunks.len);
-    try vm.units.append(vm.backing, unit.*);
-    for (unit.chunks) |*chunk| {
-        for (chunk.consts) |*c| if (c.* == .func_proto) {
-            c.func_proto.chunk_index += base;
-        };
-        vm.chunks.appendAssumeCapacity(chunk.*);
-    }
-    return base;
-}
-
-/// Compiles on the heap's account, as the code can stay as long as the page.
-fn compileCharged(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind) Error!bytecode.CompiledUnit {
-    var unit = compiler.compileAs(vm.heap.meter.allocator(), prog, kind) catch |err| return throwRejected(vm, err);
-    errdefer unit.deinit();
+/// Compile into what the VM can run; returns the number of the first chunk.
+fn load(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind) Error!u32 {
+    const added = vm.units.add(&vm.chunks, vm.heap.cells, prog, kind) catch |err| return throwRejected(vm, err);
     var size: usize = 0;
-    for (unit.chunks) |chunk| size += chunk.code.len;
+    for (vm.chunks.items[added.base..][0..added.len]) |chunk| size += chunk.code.len;
     try chargeInstructions(vm, size / compiled_per_instruction);
-    for (unit.chunks) |_| try vm.heap.countObj();
-    return unit;
-}
-
-/// Whether nothing can refer to `chunks` after they have run: a function would,
-/// and so do the cached strings of a template and the text of a pattern.
-fn isTemporary(chunks: []const bytecode.Chunk) bool {
-    if (chunks.len != 1) return false;
-    return for (chunks[0].code) |inst| switch (inst.op) {
-        .make_closure, .call_eval, .get_template, .make_regex => break false,
-        else => {},
-    } else true;
-}
-
-/// Free the code of `unit_index`, the newest that is still running.
-fn unload(vm: *Vm, unit_index: usize, base: u32) void {
-    if (base + 1 == vm.chunks.items.len) {
-        vm.chunks.items.len = base;
-    } else {
-        vm.chunks.items[base] = .{ .code = &.{}, .consts = &.{} };
-    }
-    var unit = vm.units.swapRemove(unit_index);
-    unit.deinit();
+    return added.base;
 }
 
 const Caller = struct {
@@ -129,24 +92,16 @@ fn evaluate(vm: *Vm, code: Value, context: parser.Context, caller: Caller) Error
         const variable = try std.mem.concat(prog.arena.allocator(), u8, &.{ "#", name });
         if (try vm.findVar(caller.env, variable) == null) return vm.throwJsError("SyntaxError", "The private name is not declared here");
     }
-    var unit = try compileCharged(vm, &prog, .{ .eval = .{ .is_derived = caller.is_derived, .in_with = caller.in_with } });
-    var unit_owned = false;
-    errdefer if (!unit_owned) unit.deinit();
+    const chunk = try load(vm, &prog, .{ .eval = .{ .is_derived = caller.is_derived, .in_with = caller.in_with } });
     if (!prog.is_strict) try declareVars(vm, &prog, caller.env);
     const env = try vm.heap.newEnv(caller.env);
     env.is_var_scope = prog.is_strict;
-
-    const is_temporary = isTemporary(unit.chunks);
-    const unit_index = vm.units.items.len;
-    const base = try load(vm, &unit);
-    unit_owned = true;
-    defer if (is_temporary) unload(vm, unit_index, base);
 
     // The value of the script around this one waits on the stack.
     try vm.push(vm.completion);
     vm.completion = .undefined;
     defer vm.completion = vm.stack.pop().?;
-    return try vm.runChunk(base, env, caller.this_val, caller.current_fn);
+    return try vm.runChunk(chunk, env, caller.this_val, caller.current_fn);
 }
 
 /// `eval(code)` where it is called by that name.
@@ -264,12 +219,8 @@ pub fn makeFunction(
     }, vm.limits.parser) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
     const func_proto = try instances.instanceProto(vm, new_target, proto);
-    var unit = try compileCharged(vm, &prog, .{ .function = .{ .name = name } });
-    const base = load(vm, &unit) catch |err| {
-        unit.deinit();
-        return err;
-    };
-    const func = try vm.runChunk(base, vm.global_env, .undefined, null);
+    const chunk = try load(vm, &prog, .{ .function = .{ .name = name } });
+    const func = try vm.runChunk(chunk, vm.global_env, .undefined, null);
     try instances.setInstanceProto(vm, func, func_proto);
     return func;
 }

@@ -1,9 +1,11 @@
 const std = @import("std");
+const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Error = vm_mod.Error;
+const Frame = collect.Frame;
 const TryHandler = interpreter.TryHandler;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -59,6 +61,11 @@ pub fn stepAsyncFrame(
             }
         },
     }
+
+    const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = frame.this_val, .function = frame.current_fn, .chunk_index = frame.chunk_index, .owner = .{ .async_function = frame } };
+    self.frames = &running;
+    defer self.frames = running.outer;
+    self.safePoint();
 
     while (ip < chunk.code.len) {
         if (self.instruction_count >= self.limits.max_instructions) {

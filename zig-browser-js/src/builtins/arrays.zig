@@ -294,7 +294,7 @@ fn from(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
         var i: usize = 0;
         while (try it.next()) |item| : (i += 1) {
             if (i >= vm.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
-            addMapped(vm, out, i, item, map_fn, arg(args, 2)) catch |err| return it.fail(err);
+            addMapped(vm, out, i, item, map_fn, arg(args, 2), items) catch |err| return it.fail(err);
         }
         try setLength(vm, out, i);
         return out;
@@ -302,13 +302,13 @@ fn from(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const source = try vm.toObject(items);
     const len = try lengthOf(vm, source);
     const out = try createWith(vm, this_val, &.{number(len)});
-    for (0..len) |i| try addMapped(vm, out, i, try get(vm, source, i), map_fn, arg(args, 2));
+    for (0..len) |i| try addMapped(vm, out, i, try get(vm, source, i), map_fn, arg(args, 2), source);
     try setLength(vm, out, len);
     return out;
 }
 
-fn addMapped(vm: *Vm, out: Value, i: usize, item: Value, map_fn: Value, this_arg: Value) Error!void {
-    const val = if (map_fn == .undefined) item else try vm.callValue(map_fn, this_arg, &.{ item, number(i) });
+fn addMapped(vm: *Vm, out: Value, i: usize, item: Value, map_fn: Value, this_arg: Value, source: Value) Error!void {
+    const val = if (map_fn == .undefined) item else try vm.callHolding(.{ out, source }, map_fn, this_arg, &.{ item, number(i) });
     try define(vm, out, i, val);
 }
 
@@ -529,7 +529,7 @@ fn search(comptime what: Search) Method {
             for (0..len) |n| {
                 const i = if (backwards) len - 1 - n else n;
                 const item = if (finds) try get(vm, obj, i) else try getIfPresent(vm, obj, i) orelse continue;
-                const res = (try vm.callValue(callback, arg(args, 1), &.{ item, number(i), obj })).isTruthy();
+                const res = (try vm.callHolding(.{ obj, item }, callback, arg(args, 1), &.{ item, number(i), obj })).isTruthy();
                 switch (what) {
                     .every => if (!res) return .{ .bool_val = false },
                     .some => if (res) return .{ .bool_val = true },
@@ -557,7 +557,7 @@ fn map(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     if (obj == .array and species == null) try reserve(vm, out, len);
     for (0..len) |i| {
         const item = try getIfPresent(vm, obj, i) orelse continue;
-        try define(vm, out, i, try vm.callValue(callback, arg(args, 1), &.{ item, number(i), obj }));
+        try define(vm, out, i, try vm.callHolding(.{ obj, out }, callback, arg(args, 1), &.{ item, number(i), obj }));
     }
     // Missing elements at the end; a species chooses its own length.
     if (species == null and out.array.items.items.len < len) try setLength(vm, out, len);
@@ -572,7 +572,7 @@ fn filter(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     var kept: usize = 0;
     for (0..len) |i| {
         const item = try getIfPresent(vm, obj, i) orelse continue;
-        const res = try vm.callValue(callback, arg(args, 1), &.{ item, number(i), obj });
+        const res = try vm.callHolding(.{ obj, out, item }, callback, arg(args, 1), &.{ item, number(i), obj });
         if (!res.isTruthy()) continue;
         try define(vm, out, kept, item);
         kept += 1;
@@ -590,7 +590,7 @@ fn reduce(comptime backwards: bool) Method {
             for (0..len) |n| {
                 const i = if (backwards) len - 1 - n else n;
                 const item = try getIfPresent(vm, obj, i) orelse continue;
-                acc = if (acc) |a| try vm.callValue(callback, .undefined, &.{ a, item, number(i), obj }) else item;
+                acc = if (acc) |a| try vm.callHolding(.{obj}, callback, .undefined, &.{ a, item, number(i), obj }) else item;
             }
             return acc orelse return vm.throwJsError("TypeError", "Reduce of empty array with no initial value");
         }
@@ -635,7 +635,7 @@ fn flatMap(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     var n: usize = 0;
     for (0..len) |i| {
         const item = try getIfPresent(vm, obj, i) orelse continue;
-        const mapped = try vm.callValue(callback, arg(args, 1), &.{ item, number(i), obj });
+        const mapped = try vm.callHolding(.{ obj, out }, callback, arg(args, 1), &.{ item, number(i), obj });
         n = try flattenItem(vm, out, n, mapped, 1, 0);
     }
     return out;

@@ -4,6 +4,7 @@ const js_mod = @import("js");
 const storage_mod = @import("storage");
 const css_mod = @import("css");
 const content_mod = @import("bridge/content.zig");
+const collection_mod = @import("bridge/collection.zig");
 const cookie_source_mod = @import("bridge/cookie_source.zig");
 const cookies_mod = @import("bridge/cookies.zig");
 const document_mod = @import("bridge/document.zig");
@@ -80,6 +81,11 @@ pub const Bridge = struct {
     wrappers: std.ArrayList(WrapperEntry) = .empty,
     listeners: []JsListener,
     listener_count: usize = 0,
+    /// How many of each there may be before a collection has to make room.
+    wrappers_due: usize = 0,
+    listeners_due: usize = 0,
+    /// The trees of nodes that a collection found in use, by their root.
+    reached_trees: std.AutoHashMapUnmanaged(NodeId, void) = .empty,
     doc_obj: ?*JsObject = null,
     window_obj: ?*JsObject = null,
     location_obj: ?*JsObject = null,
@@ -157,6 +163,7 @@ pub const Bridge = struct {
         self.clearState();
         self.wrappers.deinit(self.allocator);
         self.interned.deinit(self.allocator);
+        self.reached_trees.deinit(self.allocator);
         self.allocator.free(self.listeners);
         self.* = undefined;
     }
@@ -214,6 +221,7 @@ pub const Bridge = struct {
     // For this package only.
     pub const applyShadowedContent = content_mod.applyShadowedContent;
     pub const writeDomTitle = document_mod.writeDomTitle;
+    pub const hurryWhenFull = collection_mod.hurryWhenFull;
     pub const callListener = event_target_mod.callListener;
     pub const reportException = failures_mod.reportException;
     pub const failDispatch = failures_mod.failDispatch;

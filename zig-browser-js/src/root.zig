@@ -34,6 +34,8 @@
 //!
 //! Values and heap
 //!   heap.zig                      `Heap`: every allocation of a heap object, heap limits
+//!   heap/cells.zig                the memory of the heap: cells to mark and sweep
+//!   heap/trace.zig                `Tracer`: what a value leads to
 //!   value.zig                     `Value`, symbols, proxies, errors; names of all value types
 //!   value/string.zig              `JsString`, its UTF-16 units
 //!   value/property.zig            properties, attributes, descriptors
@@ -51,6 +53,8 @@
 //!   vm.zig                        `Vm`: fields, start and end, prototypes, host calls
 //!   vm/interpreter.zig            the instruction loop, operand stack, handlers
 //!   vm/budget.zig                 instruction budget, charged searches
+//!   vm/collect.zig                freeing what is not used: safe points, roots, `Vm.callHolding`
+//!   vm/units.zig                  the code of each script, freed with its last function
 //!   vm/calls.zig                  calls, construction, `arguments`
 //!   vm/instances.zig              `new.target` for constructors written in Zig
 //!   vm/classes.zig                class members, `super`, private names
@@ -146,6 +150,8 @@ pub const regexp = @import("regexp.zig");
 pub const bigint = @import("bigint.zig");
 
 pub const Value = value.Value;
+/// Visits what an embedder keeps; `vm.Host`.
+pub const Tracer = @import("heap/trace.zig").Tracer;
 pub const Limits = vm.Limits;
 pub const Zone = @import("dates/time_value.zig").Zone;
 pub const Error = vm.Error;

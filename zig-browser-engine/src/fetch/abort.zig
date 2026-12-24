@@ -41,6 +41,7 @@ pub fn install(host: *FetchHost) !void {
 
 fn createAbortSignal(vm: *Vm, host: *FetchHost, pre_aborted: bool, reason: Value, timeout_due_ms: ?u64) !*JsObject {
     const fs = host.fetch_state;
+    if (fs.signals.items.len >= fs.signals_due) vm.heap.hurry();
     if (fs.signals.items.len >= max_abort_signals) {
         return error.HeapLimitExceeded;
     }

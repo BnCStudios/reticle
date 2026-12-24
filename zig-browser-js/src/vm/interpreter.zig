@@ -3,6 +3,7 @@ const bigint = @import("../bigint.zig");
 const bigint_builtins = @import("../builtins/bigint.zig");
 const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
+const collect = @import("collect.zig");
 const copy_props = @import("copy_props.zig");
 const eval = @import("eval.zig");
 const objects = @import("objects.zig");
@@ -11,6 +12,7 @@ const vm_mod = @import("../vm.zig");
 const with_scope = @import("with_scope.zig");
 
 const Error = vm_mod.Error;
+const Frame = collect.Frame;
 const OwnProps = copy_props.OwnProps;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -88,6 +90,10 @@ pub fn runCode(
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
     const base_stack = self.stack.items.len;
+    const frame: Frame = .{ .outer = self.frames, .env = env, .handlers = &try_stack, .this_val = this_val, .function = current_fn, .chunk_index = chunk_idx };
+    self.frames = &frame;
+    defer self.frames = frame.outer;
+    self.safePoint();
 
     while (ip < end) {
         if (self.instruction_count >= self.limits.max_instructions) {
@@ -127,6 +133,13 @@ pub fn runCode(
 
     self.stack.items.len = base_stack;
     return .undefined;
+}
+
+/// Every loop goes back somewhere, and gets a safe point there.
+inline fn jump(self: *Vm, ip: *usize, target: u32) void {
+    const is_back = target < ip.*;
+    ip.* = target;
+    if (is_back) self.safePoint();
 }
 
 pub fn execInstruction(
@@ -539,7 +552,7 @@ pub fn execInstruction(
             const init_fn = try self.pop();
             const ctor = try self.peek();
             init_fn.function.home = try classes.homeOf(self, ctor, true);
-            _ = try self.callValue(init_fn, ctor, &.{});
+            _ = try self.callVisible(init_fn, ctor, &.{});
         },
         .make_private => {
             const name = chunk.consts[inst.operand].string;
@@ -622,9 +635,9 @@ pub fn execInstruction(
             self.stack.items.len = args_start;
             const callee = try self.pop();
             const res = if (inst.op == .call_new)
-                try self.constructValue(callee, args)
+                try self.constructVisible(callee, args, callee)
             else
-                try self.callValue(callee, .undefined, args);
+                try self.callVisible(callee, .undefined, args);
             try self.push(res);
         },
         .call_eval => {
@@ -642,7 +655,7 @@ pub fn execInstruction(
             const res = if (eval.isEval(self, callee))
                 try eval.direct(self, if (args.len > 0) args[0] else .undefined, site, env.*, this_val, current_fn)
             else
-                try self.callValue(callee, receiver, args);
+                try self.callVisible(callee, receiver, args);
             try self.push(res);
         },
         .call_method => {
@@ -654,7 +667,7 @@ pub fn execInstruction(
             self.stack.items.len = args_start;
             const callee = try self.pop();
             const receiver = try self.pop();
-            const res = try self.callValue(callee, receiver, args);
+            const res = try self.callVisible(callee, receiver, args);
             try self.push(res);
         },
         .call_spread => {
@@ -666,9 +679,9 @@ pub fn execInstruction(
             const args = try self.backing.dupe(Value, slice);
             defer self.backing.free(args);
             const res = if (inst.operand == 1)
-                try self.constructValue(callee, args)
+                try self.constructVisible(callee, args, callee)
             else
-                try self.callValue(callee, receiver, args);
+                try self.callVisible(callee, receiver, args);
             try self.push(res);
         },
         .call_super => {
@@ -829,15 +842,15 @@ pub fn execInstruction(
         .clear_completion => self.completion = .undefined,
         .get_completion => try self.push(self.completion),
         .jump => {
-            ip.* = inst.operand;
+            jump(self, ip, inst.operand);
         },
         .jump_if_false => {
             const v = try self.pop();
-            if (!v.isTruthy()) ip.* = inst.operand;
+            if (!v.isTruthy()) jump(self, ip, inst.operand);
         },
         .jump_if_true => {
             const v = try self.pop();
-            if (v.isTruthy()) ip.* = inst.operand;
+            if (v.isTruthy()) jump(self, ip, inst.operand);
         },
         .jump_if_nullish => {
             const v = try self.pop();
@@ -858,13 +871,13 @@ pub fn execInstruction(
         .iter_rest => {
             const slot = self.stack.items.len - 1 - inst.operand;
             const out = try self.heap.newArray();
+            try self.push(.{ .array = out });
             while (try self.stepIterator(slot)) |val| {
                 if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
                 self.instruction_count += 1;
                 if (out.items.items.len >= self.limits.max_collection_entries) return error.HeapLimitExceeded;
                 try out.items.append(self.heap.alloc(), val);
             }
-            try self.push(.{ .array = out });
         },
         .iter_close => {
             try self.closeIterator(self.stack.items.len - 1);
@@ -907,7 +920,7 @@ pub fn execInstruction(
             if (!next_fn.isCallable()) {
                 return self.throwJsError("TypeError", "Async iterator next is not a function");
             }
-            const step_res = try self.callValue(next_fn, iter_obj, &.{});
+            const step_res = try self.callVisible(next_fn, iter_obj, &.{});
             try self.push(step_res);
         },
         .iter_async_check => {

@@ -65,7 +65,7 @@ fn revocable(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const pr = try newProxy(vm, args);
     const out = try vm.heap.newObject(vm.object_proto);
     try out.append(vm.heap.alloc(), .{ .key = "proxy", .val = .{ .proxy = pr } });
-    try out.append(vm.heap.alloc(), .{ .key = "revoke", .val = .{ .native_fn = try vm.heap.newBuiltin("", revoke, @ptrCast(pr), 0) } });
+    try out.append(vm.heap.alloc(), .{ .key = "revoke", .val = .{ .native_fn = try vm.heap.newClosure("", revoke, pr, 0) } });
     return .{ .object = out };
 }
 
@@ -105,7 +105,7 @@ fn listArg(vm: *Vm, val: Value) Error!*value.JsArray {
 fn apply(vm: *Vm, _: Value, args: []const Value) Error!Value {
     if (!arg(args, 0).isCallable()) return vm.throwJsError("TypeError", "Reflect.apply target is not callable");
     const call_args = try listArg(vm, arg(args, 2));
-    return try vm.callValue(args[0], arg(args, 1), call_args.items.items);
+    return try vm.callHolding(.{}, args[0], arg(args, 1), call_args.items.items);
 }
 
 fn constructWith(vm: *Vm, _: Value, args: []const Value) Error!Value {

@@ -87,6 +87,10 @@ fn dispatchWindowEventInner(
             count += 1;
         }
     }
+    const held: struct { []const Value, *js_mod.value.JsObject } = .{ cbs[0..count], ev_obj };
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
     for (cbs[0..count]) |cb| try self.callListener(cb, .{ .object = win_obj }, ev_obj);
     try self.syncWrappersToDom();
 }

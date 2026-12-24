@@ -161,7 +161,7 @@ fn mapForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     var i: usize = 0;
     while (i < this_val.map.entries.items.len) : (i += 1) {
         const e = this_val.map.entries.items[i];
-        _ = try vm.callValue(args[0], this_arg, &.{ e.val, e.key, this_val });
+        _ = try vm.callHolding(.{}, args[0], this_arg, &.{ e.val, e.key, this_val });
     }
     return .undefined;
 }
@@ -282,7 +282,7 @@ fn setForEach(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     var i: usize = 0;
     while (i < this_val.set.items.items.len) : (i += 1) {
         const it = this_val.set.items.items[i];
-        _ = try vm.callValue(args[0], this_arg, &.{ it, it, this_val });
+        _ = try vm.callHolding(.{}, args[0], this_arg, &.{ it, it, this_val });
     }
     return .undefined;
 }

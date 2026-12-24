@@ -9,10 +9,11 @@ pub fn addEventSourceRoute(self: *BrowserEngine, spec: streaming_mod.EventSource
 
 pub fn pushEventSourceChunk(self: *BrowserEngine, url: []const u8, chunk: []const u8) !usize {
     const st = self.state;
-    const slot = st.streaming.findEventSourceByUrl(url) orelse return 0;
+    const id = (st.streaming.findEventSourceByUrl(url) orelse return 0).id;
     if (st.bridge.streaming_host) |*sth| {
         try finishScript(self);
-        const n = try streaming_mod.pushEventSourceChunk(sth, slot, chunk);
+        // The scripts may have closed and dropped it, and another may have its slot.
+        const n = if (st.streaming.findEventSourceById(id)) |slot| try streaming_mod.pushEventSourceChunk(sth, slot, chunk) else 0;
         st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
         try st.bridge.syncWrappersToDom();
         try self.flushPendingNavigation();
@@ -36,10 +37,10 @@ pub fn addWebSocketRoute(self: *BrowserEngine, spec: streaming_mod.WebSocketRout
 
 pub fn deliverWebSocketFrame(self: *BrowserEngine, url: []const u8, wire: []const u8) !void {
     const st = self.state;
-    const slot = st.streaming.findWebSocketByUrl(url) orelse return;
+    const id = (st.streaming.findWebSocketByUrl(url) orelse return).id;
     if (st.bridge.streaming_host) |*sth| {
         try finishScript(self);
-        try streaming_mod.deliverWebSocketWireFrame(sth, slot, wire);
+        if (st.streaming.findWebSocketById(id)) |slot| try streaming_mod.deliverWebSocketWireFrame(sth, slot, wire);
         st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
         try st.bridge.syncWrappersToDom();
         try self.flushPendingNavigation();

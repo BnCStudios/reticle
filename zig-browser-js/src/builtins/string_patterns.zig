@@ -73,7 +73,7 @@ fn replaceText(vm: *Vm, this: Value, args: []const Value, all: bool) Error!Value
     try requireValue(vm, this);
     if (all) try requireGlobal(vm, arg(args, 0));
     if (try methodOf(vm, arg(args, 0), vm.sym_replace)) |method| {
-        return try vm.callValue(method, args[0], &.{ this, arg(args, 1) });
+        return try vm.callHolding(.{}, method, args[0], &.{ this, arg(args, 1) });
     }
     const s = try vm.valueToString(this);
     const needle = try vm.valueToString(arg(args, 0));
@@ -96,7 +96,7 @@ fn replaceText(vm: *Vm, this: Value, args: []const Value, all: bool) Error!Value
             const none: replacement.Values = .{};
             try replacement.expand(&out, try vm.unitsOf(by.string), text, at, try vm.unitsOf(needle), none);
         } else {
-            const result = try vm.callValue(by, .undefined, &.{ .{ .string = needle }, common.number(at), .{ .string = s } });
+            const result = try vm.callHolding(.{ s, needle }, by, .undefined, &.{ .{ .string = needle }, common.number(at), .{ .string = s } });
             try out.appendString(try vm.valueToString(result));
         }
         done = at + needle.len;

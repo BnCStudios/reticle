@@ -7,8 +7,8 @@ const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
 
-/// One DOM text mirrored into a script object property. The JS heap never frees, so a new string
-/// is made only when the text changed, and text that grows at its end shares one buffer.
+/// One DOM text mirrored into a script object property. So that little garbage is made, a new
+/// string is made only when the text changed, and text that grows at its end shares one buffer.
 pub const MirroredText = struct {
     /// String last written to the property. Any other value there was assigned by the page.
     js: ?*JsString = null,

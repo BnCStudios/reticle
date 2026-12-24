@@ -28,5 +28,6 @@ const families = .{
 };
 
 pub fn install(self: *Bridge) !void {
+    try @import("collection.zig").install(self);
     inline for (families) |family| try family.install(self);
 }

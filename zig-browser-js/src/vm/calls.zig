@@ -16,7 +16,16 @@ const property_cost = budget_mod.property_cost;
 /// The variables of a call and the arguments it got.
 pub const CallFrame = struct { env: *value.Env, args: *value.JsArray };
 
+/// Call `callee` from native code. See `collect.zig` for the alternatives.
 pub fn callValue(self: *Vm, callee: Value, this_val: Value, args: []const Value) Error!Value {
+    self.blind += 1;
+    defer self.blind -= 1;
+    return try self.callVisible(callee, this_val, args);
+}
+
+/// Call `callee` when all values are where a collection finds them, but for the
+/// arguments here.
+pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Value) Error!Value {
     if (self.raised_by != 0) {
         @branchHint(.unlikely);
         return try self.callWithin(callee, this_val, args);
@@ -37,7 +46,13 @@ pub fn callValue(self: *Vm, callee: Value, this_val: Value, args: []const Value)
             const prev_target = self.new_target;
             self.in_construct_call = false;
             self.new_target = .undefined;
+            const held = .{ nf, this_val, args, prev_target };
+            const record = self.hold(&held);
+            self.holds = &record;
+            self.blind += 1;
             defer {
+                self.blind -= 1;
+                self.holds = record.outer;
                 self.in_construct_call = prev_construct;
                 self.new_target = prev_target;
             }
@@ -56,7 +71,7 @@ pub fn callValue(self: *Vm, callee: Value, this_val: Value, args: []const Value)
                 try args_arr.items.appendSlice(self.heap.alloc(), args);
                 return try self.callValue(t, op.handler, &.{ op.target, this_val, .{ .array = args_arr } });
             }
-            return try self.callValue(op.target, this_val, args);
+            return try self.callVisible(op.target, this_val, args);
         },
         else => return self.throwJsError("TypeError", "Value is not a function"),
     }
@@ -163,6 +178,13 @@ pub fn constructValue(self: *Vm, callee: Value, args: []const Value) Error!Value
 }
 
 pub fn constructValueWithNewTarget(self: *Vm, callee: Value, args: []const Value, new_target: Value) Error!Value {
+    self.blind += 1;
+    defer self.blind -= 1;
+    return try self.constructVisible(callee, args, new_target);
+}
+
+/// What `callVisible` is to `callValue`.
+pub fn constructVisible(self: *Vm, callee: Value, args: []const Value, new_target: Value) Error!Value {
     if (self.call_depth >= self.limits.max_call_depth) return error.CallDepthExceeded;
     self.call_depth += 1;
     defer self.call_depth -= 1;
@@ -187,7 +209,13 @@ pub fn constructValueWithNewTarget(self: *Vm, callee: Value, args: []const Value
             const prev_target = self.new_target;
             self.in_construct_call = true;
             self.new_target = new_target;
+            const held = .{ nf, args, new_target, prev_target };
+            const record = self.hold(&held);
+            self.holds = &record;
+            self.blind += 1;
             defer {
+                self.blind -= 1;
+                self.holds = record.outer;
                 self.in_construct_call = prev_construct;
                 self.new_target = prev_target;
             }
@@ -217,7 +245,7 @@ pub fn constructValueWithNewTarget(self: *Vm, callee: Value, args: []const Value
                 return res;
             }
             const same = new_target == .proxy and new_target.proxy == pr;
-            return try self.constructValueWithNewTarget(op.target, args, if (same) op.target else new_target);
+            return try self.constructVisible(op.target, args, if (same) op.target else new_target);
         },
         else => return self.throwJsError("TypeError", "Value is not a constructor"),
     }

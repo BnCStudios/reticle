@@ -376,7 +376,7 @@ test "resizable buffers and sorting stay within the limits" {
     var vm = try Vm.init(std.testing.allocator, limits);
     defer vm.deinit();
     try std.testing.expectError(error.ArrayBufferLimitExceeded, vm.eval("new ArrayBuffer(0, { maxByteLength: 1025 })"));
-    _ = try vm.eval("new ArrayBuffer(0, { maxByteLength: 1024 }); new ArrayBuffer(0, { maxByteLength: 1000 })");
+    _ = try vm.eval("var a = new ArrayBuffer(0, { maxByteLength: 1024 }), b = new ArrayBuffer(0, { maxByteLength: 1000 })");
     try std.testing.expectError(error.ArrayBufferLimitExceeded, vm.eval("new ArrayBuffer(100)"));
 
     var small = try Vm.init(std.testing.allocator, .{ .max_instructions = 50 });

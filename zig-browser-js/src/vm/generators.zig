@@ -1,9 +1,11 @@
 const std = @import("std");
+const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Error = vm_mod.Error;
+const Frame = collect.Frame;
 const TryHandler = interpreter.TryHandler;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -226,6 +228,10 @@ fn resumeGenerator(
         }
     }
 
+    const frame: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .owner = .{ .generator = gen } };
+    self.frames = &frame;
+    defer self.frames = frame.outer;
+
     while (ip < chunk.code.len) {
         if (self.instruction_count >= self.limits.max_instructions) {
             self.stack.items.len = base_stack;
@@ -317,15 +323,20 @@ fn resumeGenerator(
             }
         }
 
-        const step_res = self.execInstruction(
-            chunk,
-            inst,
-            &ip,
-            &env,
-            gen.this_val,
-            gen.current_fn,
-            &try_stack,
-        );
+        const step_res = step: {
+            // The caller is the native function that resumes `gen`, and needs nothing else.
+            self.blind -= 1;
+            defer self.blind += 1;
+            break :step self.execInstruction(
+                chunk,
+                inst,
+                &ip,
+                &env,
+                gen.this_val,
+                gen.current_fn,
+                &try_stack,
+            );
+        };
         if (step_res) |maybe_ret| {
             if (maybe_ret) |ret_val| {
                 self.stack.items.len = base_stack;

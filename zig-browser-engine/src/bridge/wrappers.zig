@@ -25,6 +25,9 @@ pub const WrapperEntry = struct {
     class_name: MirroredText = .{},
     id: MirroredText = .{},
     value: MirroredText = .{},
+    /// The root of its tree and whether it stays, as the current collection found.
+    tree: NodeId = dom_runtime_mod.none,
+    kept: bool = false,
 };
 
 /// Commits any JS property assignments (`textContent`, `innerHTML`, `className`,
@@ -181,6 +184,7 @@ pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
             return .{ .object = self.wrappers.items[idx].obj };
         }
     }
+    self.hurryWhenFull(self.wrappers.items.len, self.wrappers_due);
     if (self.wrappers.items.len >= self.max_wrappers) {
         return error.HeapLimitExceeded;
     }

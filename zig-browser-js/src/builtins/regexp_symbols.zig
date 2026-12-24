@@ -171,12 +171,12 @@ fn replace(vm: *Vm, this: Value, args: []const Value) Error!Value {
             const matched = try vm.valueToString(try vm.getNamed(result, "0"));
             try skipEmpty(vm, this, s, matched, isUnicode(flags));
         }
-        for (results.items) |result| {
+        for (results.items, 1..) |result, next| {
             const found = try readResult(vm, arena, result, s);
-            try replaceOne(vm, &out, s, by, found);
+            try replaceOne(vm, &out, s, by, found, results.items[next..]);
         }
     }
-    for (list.items) |found| try replaceOne(vm, &out, s, by, found);
+    for (list.items, 1..) |found, next| try replaceOne(vm, &out, s, by, found, list.items[next..]);
     return try finishReplace(&out, s);
 }
 
@@ -227,7 +227,8 @@ fn readResult(vm: *Vm, arena: std.mem.Allocator, result: Value, s: *JsString) Er
     };
 }
 
-fn replaceOne(vm: *Vm, out: *replacement.Builder, s: *JsString, by: Value, found: Found) Error!void {
+/// `rest` is what the caller still has to replace.
+fn replaceOne(vm: *Vm, out: *replacement.Builder, s: *JsString, by: Value, found: Found, rest: anytype) Error!void {
     const text = try vm.unitsOf(s);
     var single: replacement.Builder = .{ .vm = vm };
     defer single.deinit();
@@ -242,7 +243,7 @@ fn replaceOne(vm: *Vm, out: *replacement.Builder, s: *JsString, by: Value, found
         try call_args.appendSlice(vm.backing, found.groups.captures);
         try call_args.appendSlice(vm.backing, &.{ common.number(found.position), .{ .string = s } });
         if (found.groups.named != .undefined) try call_args.append(vm.backing, found.groups.named);
-        try single.appendString(try vm.valueToString(try vm.callValue(by, .undefined, call_args.items)));
+        try single.appendString(try vm.valueToString(try vm.callHolding(.{ s, found, rest }, by, .undefined, call_args.items)));
     }
     // A made-up result can go back; its replacement is then left out.
     if (found.position < out.done) return;

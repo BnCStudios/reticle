@@ -93,7 +93,8 @@ test "deterministic PRNG fuzzing never panics or leaks" {
 }
 
 fn oomWorkload(allocator: std.mem.Allocator) anyerror!void {
-    var eng = try js.Engine.init(allocator, .{});
+    // A collection does without memory that it cannot get.
+    var eng = try js.Engine.init(allocator, .{ .heap = .{ .stress = false } });
     defer eng.deinit();
     const res = try eng.eval(
         \\const xs = [1, 2, 3].map(x => x + 1);
@@ -107,7 +108,8 @@ test "FailingAllocator OOM sweep has zero leaks" {
 }
 
 fn stdlibCollectionsOomWorkload(allocator: std.mem.Allocator) anyerror!void {
-    var eng = try js.Engine.init(allocator, .{});
+    // A collection does without memory that it cannot get.
+    var eng = try js.Engine.init(allocator, .{ .heap = .{ .stress = false } });
     defer eng.deinit();
     const res = try eng.eval(
         \\const o = Object.freeze(Object.fromEntries([["k", [1, [2]].flat().flatMap(x => [x, x]).at(-1)]]));
@@ -122,7 +124,8 @@ test "Object/Array/String stdlib FailingAllocator OOM sweep has zero leaks" {
 }
 
 fn collectionsAndPromisesOomWorkload(allocator: std.mem.Allocator) anyerror!void {
-    var eng = try js.Engine.init(allocator, .{});
+    // A collection does without memory that it cannot get.
+    var eng = try js.Engine.init(allocator, .{ .heap = .{ .stress = false } });
     defer eng.deinit();
     _ = try eng.eval(
         \\const m = new Map([["a", 1], ["b", 2]]);
@@ -143,7 +146,8 @@ test "Map, Set, Promise, and findLast FailingAllocator OOM sweep has zero leaks"
 }
 
 fn trackAmOomWorkload(allocator: std.mem.Allocator) anyerror!void {
-    var eng = try js.Engine.init(allocator, .{});
+    // A collection does without memory that it cannot get.
+    var eng = try js.Engine.init(allocator, .{ .heap = .{ .stress = false } });
     defer eng.deinit();
     _ = try eng.eval(
         \\class Base {
@@ -179,7 +183,8 @@ test "classes, Promise.any, JSON, and for..of FailingAllocator OOM sweep has zer
 }
 
 fn trackAoOomWorkload(allocator: std.mem.Allocator) anyerror!void {
-    var eng = try js.Engine.init(allocator, .{});
+    // A collection does without memory that it cannot get.
+    var eng = try js.Engine.init(allocator, .{ .heap = .{ .stress = false } });
     defer eng.deinit();
     _ = try eng.eval(
         \\const sym = Symbol("k");

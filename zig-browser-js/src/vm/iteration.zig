@@ -153,7 +153,13 @@ pub fn stepIterator(self: *Vm, slot: usize) Error!?Value {
         },
         else => {},
     }
-    const step = try self.callValue(next, iter, &.{});
+    const step = step: {
+        // Its slot does not have it now.
+        const record = self.hold(&next);
+        self.holds = &record;
+        defer self.holds = record.outer;
+        break :step try self.callVisible(next, iter, &.{});
+    };
     if (!step.isObjectLike()) return self.throwJsError("TypeError", "Iterator result is not an object");
     if ((try self.getNamed(step, "done")).isTruthy()) return null;
     const val = try self.getNamed(step, "value");

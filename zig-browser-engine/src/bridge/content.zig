@@ -22,8 +22,7 @@ const isInputElement = controls_mod.isInputElement;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 /// Element properties computed from the subtree. They are accessors on the element prototype, so
-/// a page only pays for the ones its scripts read. The JS heap never frees strings: a script that
-/// reads one of them after every key still uses up a copy of that text each time.
+/// a page only pays for the ones its scripts read.
 pub const ContentProperty = enum { textContent, innerHTML, outerHTML };
 
 pub const ContentText = struct {

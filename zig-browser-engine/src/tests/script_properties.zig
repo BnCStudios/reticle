@@ -52,7 +52,7 @@ fn typingObjectsPerKey(others: usize, chars: usize) !f64 {
         };
         left -= n;
     }
-    const used: f64 = @floatFromInt(heap.object_count - before);
+    const used: f64 = @floatFromInt(heap.object_count -| before);
     const value = try dom_runtime_mod.forms.getValue(engine.dom(), testing.allocator, nodeById(&engine, "field"));
     defer testing.allocator.free(value);
     try testing.expectEqual(chars, value.len);
@@ -105,8 +105,8 @@ test "a character counter on a 100 KB page takes 2500 keys and copies no page te
             return err;
         };
     }
-    const objects_per_key = @as(f64, @floatFromInt(heap.object_count - objects)) / keys;
-    const bytes_per_key = @as(f64, @floatFromInt(heap.string_bytes - bytes)) / keys;
+    const objects_per_key = @as(f64, @floatFromInt(heap.object_count -| objects)) / keys;
+    const bytes_per_key = @as(f64, @floatFromInt(heap.string_bytes -| bytes)) / keys;
     if (objects_per_key > 16 or bytes_per_key > 64) {
         std.debug.print("{d:.2} objects and {d:.1} string bytes per key\n", .{ objects_per_key, bytes_per_key });
         return error.TypingCostsTooMuchHeap;

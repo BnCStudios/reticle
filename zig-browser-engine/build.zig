@@ -9,6 +9,7 @@ pub fn build(b: *std.Build) void {
             "src/tests_modern_dom_css.zig",
             "src/tests_input.zig",
             "src/tests_dispatch.zig",
+            "src/tests_memory.zig",
             "src/tests_csp.zig",
             "src/tests_focus.zig",
         },

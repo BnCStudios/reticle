@@ -301,7 +301,7 @@ fn from(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     try charge(vm, items.len);
     for (0..items.len) |i| {
         const item = try items.get(vm, i);
-        const val = if (map_fn == .undefined) item else try vm.callValue(map_fn, arg(args, 2), &.{ item, number(i) });
+        const val = if (map_fn == .undefined) item else try vm.callHolding(.{ out, items }, map_fn, arg(args, 2), &.{ item, number(i) });
         out.put(i, try toBits(vm, out.kind, val));
     }
     return .{ .typed_array = out };
@@ -608,7 +608,7 @@ fn search(comptime what: Search) Method {
             for (0..len) |n| {
                 const i = if (backwards) len - 1 - n else n;
                 const element = try get(vm, ta, i);
-                const res = (try vm.callValue(callback, arg(args, 1), &.{ element, number(i), this_val })).isTruthy();
+                const res = (try vm.callHolding(.{element}, callback, arg(args, 1), &.{ element, number(i), this_val })).isTruthy();
                 switch (what) {
                     .every => if (!res) return .{ .bool_val = false },
                     .some => if (res) return .{ .bool_val = true },
@@ -633,7 +633,7 @@ fn map(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const callback = try callbackArg(vm, args);
     const out = try createLike(vm, ta, &.{number(len)}, len);
     for (0..len) |i| {
-        const res = try vm.callValue(callback, arg(args, 1), &.{ try get(vm, ta, i), number(i), this_val });
+        const res = try vm.callHolding(.{out}, callback, arg(args, 1), &.{ try get(vm, ta, i), number(i), this_val });
         out.put(i, try toBits(vm, out.kind, res));
     }
     return .{ .typed_array = out };
@@ -646,7 +646,7 @@ fn filter(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     defer kept.deinit(vm.backing);
     for (0..ta.len()) |i| {
         const element = try get(vm, ta, i);
-        const res = try vm.callValue(callback, arg(args, 1), &.{ element, number(i), this_val });
+        const res = try vm.callHolding(.{ kept, element }, callback, arg(args, 1), &.{ element, number(i), this_val });
         if (res.isTruthy()) try kept.append(vm.backing, element);
     }
     const out = try createLike(vm, ta, &.{number(kept.items.len)}, kept.items.len);
@@ -666,7 +666,7 @@ fn reduce(comptime backwards: bool) Method {
             var acc = if (args.len > 1) args[1] else try get(vm, ta, if (backwards) len - 1 else 0);
             for (@intFromBool(args.len < 2)..len) |n| {
                 const i = if (backwards) len - 1 - n else n;
-                acc = try vm.callValue(callback, .undefined, &.{ acc, try get(vm, ta, i), number(i), this_val });
+                acc = try vm.callHolding(.{}, callback, .undefined, &.{ acc, try get(vm, ta, i), number(i), this_val });
             }
             return acc;
         }
@@ -734,18 +734,20 @@ const Sorting = struct {
     vm: *Vm,
     kind: Kind,
     compare: ?Value,
+    /// What the caller puts the result in.
+    out: *JsTypedArray,
 
     pub fn outOfOrder(self: Sorting, a: u64, b: u64) Error!bool {
         const compare = self.compare orelse return lessThan(self.kind, b, a);
         const vm = self.vm;
-        const res = try vm.callValue(compare, .undefined, &.{ try fromBits(vm, self.kind, a), try fromBits(vm, self.kind, b) });
+        const res = try vm.callHolding(.{self.out}, compare, .undefined, &.{ try fromBits(vm, self.kind, a), try fromBits(vm, self.kind, b) });
         return try vm.toNumber(res) > 0;
     }
 };
 
 /// The elements in order, for the caller to free. It sorts a copy, since the
 /// comparison can change the array.
-fn sorted(vm: *Vm, ta: *const JsTypedArray, compare: ?Value) Error![]u64 {
+fn sorted(vm: *Vm, ta: *const JsTypedArray, compare: ?Value, out: *JsTypedArray) Error![]u64 {
     const len = ta.len();
     try charge(vm, len *| (@as(usize, std.math.log2_int(usize, len + 1)) + 1));
     const items = try vm.backing.alloc(u64, len);
@@ -753,14 +755,14 @@ fn sorted(vm: *Vm, ta: *const JsTypedArray, compare: ?Value) Error![]u64 {
     for (items, 0..) |*item, i| item.* = ta.at(i).?;
     const scratch = try vm.backing.alloc(u64, len);
     defer vm.backing.free(scratch);
-    try common.mergeSort(u64, items, scratch, Sorting{ .vm = vm, .kind = ta.kind, .compare = compare });
+    try common.mergeSort(u64, items, scratch, Sorting{ .vm = vm, .kind = ta.kind, .compare = compare, .out = out });
     return items;
 }
 
 fn sort(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const compare = try common.comparator(vm, args);
     const ta = try validate(vm, this_val);
-    const items = try sorted(vm, ta, compare);
+    const items = try sorted(vm, ta, compare, ta);
     defer vm.backing.free(items);
     for (items, 0..) |bits, i| ta.put(i, bits);
     return this_val;
@@ -770,7 +772,7 @@ fn toSorted(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const compare = try common.comparator(vm, args);
     const ta = try validate(vm, this_val);
     const out = try allocate(vm, ta.kind, ta.len());
-    const items = try sorted(vm, ta, compare);
+    const items = try sorted(vm, ta, compare, out);
     defer vm.backing.free(items);
     for (items, 0..) |bits, i| out.put(i, bits);
     return .{ .typed_array = out };

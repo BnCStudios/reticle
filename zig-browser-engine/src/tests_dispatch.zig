@@ -57,7 +57,7 @@ fn expectClickFails(limits: engine_mod.EngineLimits, comptime script: []const u8
 
 test "a full script heap stops input with an error instead of submitting a form the page cancels" {
     var engine = try openPage(testing.allocator, .{ .js = .{ .heap = .{ .max_heap_objects = 3000 } } },
-        \\var moves = 0; on(document, 'mousemove', function() { moves++; });
+        \\var moves = []; on(document, 'mousemove', function(ev) { moves.push(ev); });
         \\on(f, 'submit', function(ev) { ev.preventDefault(); });
     );
     defer engine.deinit();
@@ -164,7 +164,7 @@ test "a cancellation before the exception counts" {
 test "limits reached in a listener stop the submission and name themselves" {
     try expectClickFails(.{}, "on(f, 'submit', function(ev) { while (true) {} });", error.InstructionLimitExceeded);
     try expectClickFails(.{}, "function deep() { return deep() + 1; } on(f, 'submit', deep);", error.CallDepthExceeded);
-    try expectClickFails(.{}, "on(f, 'submit', function(ev) { var a = []; while (true) a.push({}); });", error.HeapLimitExceeded);
+    try expectClickFails(.{ .js = .{ .heap = .{ .max_heap_objects = 9000 } } }, "on(f, 'submit', function(ev) { var a = []; while (true) a.push({}); });", error.HeapLimitExceeded);
     try expectClickFails(.{}, "function again() { queueMicrotask(again); } on(f, 'submit', again);", error.MicrotaskLimitExceeded);
     try expectClickFails(.{}, "on(f, 'submit', function() { go.className = { toString: function() { throw new Error('no text'); } }; });", error.WrapperSyncFailed);
 }

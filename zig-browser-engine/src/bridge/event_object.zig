@@ -231,8 +231,8 @@ pub fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent
     try ev_obj.set(ha, "currentTarget", current_target);
 }
 
-/// Reserves room for the fields that `setEventFields` writes: the JS heap keeps every array that
-/// grew, so adding them one by one costs several times their size.
+/// Reserves room for the fields that `setEventFields` writes: an array that grows leaves garbage,
+/// so adding them one by one costs several times their size.
 pub fn newEventObject(bridge: *Bridge, payload: dom_runtime_mod.EventPayload) !*JsObject {
     const heap = &bridge.js.inner.heap;
     const ev_obj = try heap.newObject(bridge.event_proto);

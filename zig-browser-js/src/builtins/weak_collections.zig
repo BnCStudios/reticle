@@ -37,6 +37,7 @@ fn weakMapCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
                 return vm.throwJsError("TypeError", "Invalid value used as weak map key");
             }
             try vm.chargeSearch(wm.entries.items.len, 0);
+            vm.heap.noteWeak();
             wm.setBounded(vm.heap.alloc(), k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakMap size limit exceeded"),
@@ -71,6 +72,7 @@ fn weakMapSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
         return vm.throwJsError("TypeError", "Invalid value used as weak map key");
     }
     try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
+    vm.heap.noteWeak();
     this_val.weak_map.setBounded(vm.heap.alloc(), k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakMap size limit exceeded"),
@@ -97,6 +99,7 @@ fn weakSetCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
                 return vm.throwJsError("TypeError", "Invalid value used in weak set");
             }
             try vm.chargeSearch(ws.items.items.len, 0);
+            vm.heap.noteWeak();
             ws.addBounded(vm.heap.alloc(), it, vm.limits.max_collection_entries) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakSet size limit exceeded"),
@@ -114,6 +117,7 @@ fn weakSetAdd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
         return vm.throwJsError("TypeError", "Invalid value used in weak set");
     }
     try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
+    vm.heap.noteWeak();
     this_val.weak_set.addBounded(vm.heap.alloc(), v, vm.limits.max_collection_entries) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakSet size limit exceeded"),

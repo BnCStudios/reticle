@@ -135,6 +135,8 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
     const obj = slot.js_obj orelse return .undefined;
     const ha = vm.heap.alloc();
     if (slot.blocked) {
+        // Once the page has been told, only script keeps the socket.
+        defer slot.blocked = false;
         // As in Chrome, a socket that the policy blocked gets no `close`.
         const err_evt = try vm.heap.newObject(vm.object_proto);
         try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });

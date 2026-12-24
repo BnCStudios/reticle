@@ -1,10 +1,12 @@
 const std = @import("std");
 const env_mod = @import("env.zig");
 const object_mod = @import("object.zig");
+const trace = @import("../heap/trace.zig");
 const value = @import("../value.zig");
 
 const Env = env_mod.Env;
 const JsObject = object_mod.JsObject;
+const Tracer = trace.Tracer;
 const Value = value.Value;
 
 pub const JsFunction = struct {
@@ -60,6 +62,8 @@ pub const JsNativeFn = struct {
     name: []const u8,
     func: NativeFnPtr,
     ctx: ?*anyopaque = null,
+    /// Set when `ctx` is an object of the heap, see `Heap.newClosure`.
+    trace_ctx: ?*const fn (ctx: *anyopaque, tracer: *Tracer) void = null,
     props: ?*JsObject = null,
     /// The `length` property.
     length: u8 = 0,

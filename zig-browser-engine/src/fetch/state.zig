@@ -6,6 +6,7 @@ const abort_mod = @import("abort.zig");
 const Value = js_mod.Value;
 const JsObject = js_mod.value.JsObject;
 const JsPromise = js_mod.value.JsPromise;
+const max_abort_signals = abort_mod.max_abort_signals;
 const max_abort_listeners_per_signal = abort_mod.max_abort_listeners_per_signal;
 
 pub const max_fetch_routes: usize = 128;
@@ -161,6 +162,8 @@ pub const AbortSignalEntry = struct {
     listener_count: usize = 0,
     timeout_due_ms: ?u64 = null,
     active: bool = true,
+    /// Whether the current collection found it in use.
+    kept: bool = false,
 };
 
 pub const InFlightFetch = struct {
@@ -193,6 +196,8 @@ pub const FetchState = struct {
     routes: std.ArrayList(FetchRoute) = .empty,
     logs: std.ArrayList(FetchLogEntry) = .empty,
     signals: std.ArrayList(AbortSignalEntry) = .empty,
+    /// How many there may be before a collection has to make room.
+    signals_due: usize = max_abort_signals / 2,
     in_flight: std.ArrayList(InFlightFetch) = .empty,
     next_signal_id: u32 = 1,
     next_flight_id: u32 = 1,

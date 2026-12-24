@@ -45,9 +45,9 @@ fn promiseCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
         return vm.throwJsError("TypeError", "Promise resolver must be a function");
     }
     const p = try vm.heap.newPromise();
-    const resolve_fn = try vm.heap.newBuiltin("", promiseResolveCb, @ptrCast(p), 1);
-    const reject_fn = try vm.heap.newBuiltin("", promiseRejectCb, @ptrCast(p), 1);
-    _ = vm.callValue(args[0], .undefined, &.{
+    const resolve_fn = try vm.heap.newClosure("", promiseResolveCb, p, 1);
+    const reject_fn = try vm.heap.newClosure("", promiseRejectCb, p, 1);
+    _ = vm.callHolding(.{p}, args[0], .undefined, &.{
         .{ .native_fn = resolve_fn },
         .{ .native_fn = reject_fn },
     }) catch |err| {
@@ -151,12 +151,12 @@ fn promiseAll(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
         .remaining = items.len,
         .settled = false,
     };
-    const on_rej = try vm.heap.newBuiltin("", promiseAllRejectCb, @ptrCast(st), 1);
+    const on_rej = try vm.heap.newClosure("", promiseAllRejectCb, st, 1);
 
     for (items, 0..) |it, idx| {
         const slot = try vm.heap.alloc().create(PromiseAllSlot);
         slot.* = .{ .state = st, .index = idx };
-        const on_ful = try vm.heap.newBuiltin("", promiseAllFulfillCb, @ptrCast(slot), 1);
+        const on_ful = try vm.heap.newClosure("", promiseAllFulfillCb, slot, 1);
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
             try vm.settlePromise(wrapped, true, it);
@@ -222,12 +222,12 @@ fn promiseAny(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value)
         .remaining = items.len,
         .settled = false,
     };
-    const on_ful = try vm.heap.newBuiltin("", promiseAnyFulfillCb, @ptrCast(st), 1);
+    const on_ful = try vm.heap.newClosure("", promiseAnyFulfillCb, st, 1);
 
     for (items, 0..) |it, idx| {
         const slot = try vm.heap.alloc().create(PromiseAllSlot);
         slot.* = .{ .state = st, .index = idx };
-        const on_rej = try vm.heap.newBuiltin("", promiseAnyRejectCb, @ptrCast(slot), 1);
+        const on_rej = try vm.heap.newClosure("", promiseAnyRejectCb, slot, 1);
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
             try vm.settlePromise(wrapped, true, it);
@@ -296,8 +296,8 @@ fn promiseAllSettled(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const
     for (items, 0..) |it, idx| {
         const slot = try vm.heap.alloc().create(PromiseAllSlot);
         slot.* = .{ .state = st, .index = idx };
-        const on_ful = try vm.heap.newBuiltin("", promiseAllSettledFulfillCb, @ptrCast(slot), 1);
-        const on_rej = try vm.heap.newBuiltin("", promiseAllSettledRejectCb, @ptrCast(slot), 1);
+        const on_ful = try vm.heap.newClosure("", promiseAllSettledFulfillCb, slot, 1);
+        const on_rej = try vm.heap.newClosure("", promiseAllSettledRejectCb, slot, 1);
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();
             try vm.settlePromise(wrapped, true, it);
@@ -320,8 +320,8 @@ fn promiseRace(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value
     const items = collected.items.items;
     if (items.len == 0) return .{ .promise = out_p };
 
-    const on_ful = try vm.heap.newBuiltin("", promiseResolveCb, @ptrCast(out_p), 1);
-    const on_rej = try vm.heap.newBuiltin("", promiseRejectCb, @ptrCast(out_p), 1);
+    const on_ful = try vm.heap.newClosure("", promiseResolveCb, out_p, 1);
+    const on_rej = try vm.heap.newClosure("", promiseRejectCb, out_p, 1);
     for (items) |it| {
         const p = if (it == .promise) it.promise else blk: {
             const wrapped = try vm.heap.newPromise();

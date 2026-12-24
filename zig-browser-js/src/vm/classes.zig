@@ -102,7 +102,7 @@ pub fn callSuper(vm: *Vm, current_fn: ?*value.JsFunction, env: *value.Env, args:
     const parent = if (class_fn.class) |c| c.super_ctor else .undefined;
     if (!parent.isConstructor()) return vm.throwJsError("TypeError", "Super constructor is not a constructor");
     const new_target = env.get(bytecode.new_target_name) orelse .undefined;
-    const instance = try vm.constructValueWithNewTarget(parent, args, new_target);
+    const instance = try vm.constructVisible(parent, args, new_target);
     const binding = env.find(bytecode.this_name).?;
     if (binding.val != .undefined) return vm.throwJsError("ReferenceError", "Super constructor may only be called once");
     binding.val = instance;

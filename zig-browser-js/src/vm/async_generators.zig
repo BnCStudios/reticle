@@ -1,11 +1,13 @@
 const std = @import("std");
 const async_functions = @import("async_functions.zig");
+const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const AsyncResumeMode = async_functions.AsyncResumeMode;
 const Error = vm_mod.Error;
+const Frame = collect.Frame;
 const TryHandler = interpreter.TryHandler;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
@@ -363,6 +365,11 @@ fn stepAsyncGenerator(
             }
         },
     }
+
+    const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .owner = .{ .async_generator = gen } };
+    self.frames = &running;
+    defer self.frames = running.outer;
+    self.safePoint();
 
     while (ip < chunk.code.len) {
         if (self.instruction_count >= self.limits.max_instructions) {

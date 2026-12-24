@@ -168,7 +168,7 @@ test "native work is charged in proportion to its size" {
         .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push([i, i]);", "new Map(a)" },
         .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i); a = new Set(a);", "structuredClone(a)" },
         .{ 5_000, "var s = new Set(); for (var i = 0; i < 9000; i++) s.add(i);", "for (var i = 0; i < 200; i++) s.has(-1)" },
-        .{ 5_000, "var s = new WeakMap(), k = {}; for (var i = 0; i < 9000; i++) s.set({}, i);", "for (var i = 0; i < 200; i++) s.get(k)" },
+        .{ 5_000, "var s = new WeakMap(), k = {}, all = []; for (var i = 0; i < 9000; i++) s.set(all[i] = {}, i);", "for (var i = 0; i < 200; i++) s.get(k)" },
         .{ 5_000, "for (var i = 0; i < 9000; i++) Symbol.for('k' + i);", "for (var i = 0; i < 200; i++) Symbol.for('k8999')" },
         .{ 7_000, long_keys ++ "var m = new Map(); for (var s of a) m.set(s, 1);", "for (var i = 0; i < 100; i++) m.get(k)" },
         .{ 7_000, long_keys, "for (var i = 0; i < 100; i++) a.includes(k)" },
@@ -344,7 +344,9 @@ test "a change that runs out of budget does not stop halfway" {
         defer vm.deinit();
         errdefer std.debug.print("{s}\n", .{c.change});
         const make = try vm.eval(c.make);
+        try vm.setGlobal("make", make);
         const change = try vm.eval(c.change);
+        try vm.setGlobal("change", change);
         const view = try vm.eval(c.view);
 
         const untouched = try vm.callValue(make, .undefined, &.{});
@@ -535,9 +537,9 @@ test "string objects do not use objects for their characters" {
 
 test "array storage counts towards the heap" {
     const limits = vm_mod.Limits{ .heap = .{ .max_heap_bytes = 32 * 1024 * 1024 } };
-    try expectLimit(limits, error.HeapLimitExceeded, "var a = new Array(49999).fill(0); for (var i = 0; i < 1000; i++) a.slice();");
-    try expectLimit(limits, error.HeapLimitExceeded, "for (var i = 0; i < 1000; i++) new Array(49999);");
-    try expectLimit(limits, error.HeapLimitExceeded, "var a = new Array(49999).fill(0); function f() {} for (var i = 0; i < 1000; i++) f.apply(null, a);");
+    try expectLimit(limits, error.HeapLimitExceeded, "var a = new Array(49999).fill(0), all = []; for (var i = 0; i < 1000; i++) all.push(a.slice());");
+    try expectLimit(limits, error.HeapLimitExceeded, "var all = []; for (var i = 0; i < 1000; i++) all.push(new Array(49999));");
+    try expectLimit(limits, error.HeapLimitExceeded, "var a = new Array(49999).fill(0); function f() { return arguments; } for (var i = 0, all = []; i < 1000; i++) all.push(f.apply(null, a));");
 }
 
 test "missing elements cost no objects to read" {
