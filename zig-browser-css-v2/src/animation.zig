@@ -1,18 +1,22 @@
 const std = @import("std");
-const parser = @import("parser.zig");
-const values = @import("values.zig");
+const stylesheet = @import("stylesheet.zig");
+const media_query = @import("media_query.zig");
+const color_mod = @import("color.zig");
+const source_text = @import("source_text.zig");
+const length_value = @import("length_value.zig");
+const tokenizer = @import("tokenizer.zig");
 
 pub const KeyframeStop = struct {
     offset: f32,
-    declarations: []const parser.Declaration,
+    declarations: []const stylesheet.Declaration,
 };
 
 pub const KeyframeRule = struct {
     name: []const u8,
     stops: []const KeyframeStop,
-    media_queries: []const parser.MediaQuery = &.{},
+    media_queries: []const media_query.MediaQuery = &.{},
 
-    pub fn matchesMedia(self: KeyframeRule, ctx: parser.MediaContext) bool {
+    pub fn matchesMedia(self: KeyframeRule, ctx: media_query.MediaContext) bool {
         for (self.media_queries) |mq| {
             if (!mq.matches(ctx)) return false;
         }
@@ -172,19 +176,19 @@ pub const TransitionDescriptor = struct {
 pub const InterpolatedValue = union(enum) {
     number: f32,
     length_px: f32,
-    color: values.Color,
+    color: color_mod.Color,
     discrete: []const u8,
 };
 
 pub fn parseTimeMs(raw: []const u8) ?f32 {
-    const s = parser.trimCss(raw);
+    const s = source_text.trimCss(raw);
     if (s.len == 0) return null;
     if (std.ascii.endsWithIgnoreCase(s, "ms")) {
-        const v = std.fmt.parseFloat(f32, parser.trimCss(s[0 .. s.len - 2])) catch return null;
+        const v = std.fmt.parseFloat(f32, source_text.trimCss(s[0 .. s.len - 2])) catch return null;
         return if (std.math.isFinite(v)) v else null;
     }
     if (std.ascii.endsWithIgnoreCase(s, "s")) {
-        const v = std.fmt.parseFloat(f32, parser.trimCss(s[0 .. s.len - 1])) catch return null;
+        const v = std.fmt.parseFloat(f32, source_text.trimCss(s[0 .. s.len - 1])) catch return null;
         const ms = v * 1000.0;
         return if (std.math.isFinite(ms)) ms else null;
     }
@@ -194,7 +198,7 @@ pub fn parseTimeMs(raw: []const u8) ?f32 {
 }
 
 pub fn parseTimingFunction(raw: []const u8) ?TimingFunction {
-    const s = parser.trimCss(raw);
+    const s = source_text.trimCss(raw);
     if (s.len == 0) return null;
     if (std.ascii.eqlIgnoreCase(s, "linear")) return .linear;
     if (std.ascii.eqlIgnoreCase(s, "ease")) return .ease;
@@ -205,13 +209,13 @@ pub fn parseTimingFunction(raw: []const u8) ?TimingFunction {
     if (std.ascii.eqlIgnoreCase(s, "step-end")) return .{ .steps = .{ .count = 1, .position = .jump_end } };
 
     if (std.ascii.startsWithIgnoreCase(s, "cubic-bezier(") and s[s.len - 1] == ')') {
-        const inner = parser.trimCss(s["cubic-bezier(".len .. s.len - 1]);
+        const inner = source_text.trimCss(s["cubic-bezier(".len .. s.len - 1]);
         var nums: [4]f32 = undefined;
         var count: usize = 0;
         var it = std.mem.splitScalar(u8, inner, ',');
         while (it.next()) |part| {
             if (count >= 4) return null;
-            const v = std.fmt.parseFloat(f32, parser.trimCss(part)) catch return null;
+            const v = std.fmt.parseFloat(f32, source_text.trimCss(part)) catch return null;
             if (!std.math.isFinite(v)) return null;
             nums[count] = v;
             count += 1;
@@ -227,15 +231,15 @@ pub fn parseTimingFunction(raw: []const u8) ?TimingFunction {
     }
 
     if (std.ascii.startsWithIgnoreCase(s, "steps(") and s[s.len - 1] == ')') {
-        const inner = parser.trimCss(s["steps(".len .. s.len - 1]);
+        const inner = source_text.trimCss(s["steps(".len .. s.len - 1]);
         var it = std.mem.splitScalar(u8, inner, ',');
-        const first = parser.trimCss(it.next() orelse return null);
+        const first = source_text.trimCss(it.next() orelse return null);
         const count = std.fmt.parseInt(u32, first, 10) catch return null;
         if (count == 0) return null;
         var pos: StepPosition = .end;
         if (it.next()) |second_raw| {
             if (it.next() != null) return null;
-            const second = parser.trimCss(second_raw);
+            const second = source_text.trimCss(second_raw);
             if (std.ascii.eqlIgnoreCase(second, "jump-start")) {
                 pos = .jump_start;
             } else if (std.ascii.eqlIgnoreCase(second, "jump-end")) {
@@ -260,7 +264,7 @@ pub fn parseTimingFunction(raw: []const u8) ?TimingFunction {
 }
 
 pub fn parseIterationCount(raw: []const u8) ?IterationCount {
-    const s = parser.trimCss(raw);
+    const s = source_text.trimCss(raw);
     if (s.len == 0) return null;
     if (std.ascii.eqlIgnoreCase(s, "infinite")) return .infinite;
     const v = std.fmt.parseFloat(f32, s) catch return null;
@@ -269,7 +273,7 @@ pub fn parseIterationCount(raw: []const u8) ?IterationCount {
 }
 
 pub fn parseDirection(raw: []const u8) ?AnimationDirection {
-    const s = parser.trimCss(raw);
+    const s = source_text.trimCss(raw);
     if (std.ascii.eqlIgnoreCase(s, "normal")) return .normal;
     if (std.ascii.eqlIgnoreCase(s, "reverse")) return .reverse;
     if (std.ascii.eqlIgnoreCase(s, "alternate")) return .alternate;
@@ -278,7 +282,7 @@ pub fn parseDirection(raw: []const u8) ?AnimationDirection {
 }
 
 pub fn parseFillMode(raw: []const u8) ?AnimationFillMode {
-    const s = parser.trimCss(raw);
+    const s = source_text.trimCss(raw);
     if (std.ascii.eqlIgnoreCase(s, "none")) return .none;
     if (std.ascii.eqlIgnoreCase(s, "forwards")) return .forwards;
     if (std.ascii.eqlIgnoreCase(s, "backwards")) return .backwards;
@@ -287,7 +291,7 @@ pub fn parseFillMode(raw: []const u8) ?AnimationFillMode {
 }
 
 pub fn parsePlayState(raw: []const u8) ?AnimationPlayState {
-    const s = parser.trimCss(raw);
+    const s = source_text.trimCss(raw);
     if (std.ascii.eqlIgnoreCase(s, "running")) return .running;
     if (std.ascii.eqlIgnoreCase(s, "paused")) return .paused;
     return null;
@@ -637,7 +641,7 @@ pub fn sampleKeyframeProperty(
     desc: AnimationDescriptor,
     property: []const u8,
     elapsed_ms: f32,
-    length_ctx: values.LengthContext,
+    length_ctx: length_value.LengthContext,
 ) ?InterpolatedValue {
     const progress = computeAnimationProgress(desc, elapsed_ms) orelse return null;
 
@@ -676,7 +680,7 @@ pub fn sampleTransitionValue(
     to_val: []const u8,
     desc: TransitionDescriptor,
     elapsed_ms: f32,
-    length_ctx: values.LengthContext,
+    length_ctx: length_value.LengthContext,
 ) ?InterpolatedValue {
     if (!std.math.isFinite(elapsed_ms) or !std.math.isFinite(desc.duration_ms) or !std.math.isFinite(desc.delay_ms)) {
         return null;
@@ -697,15 +701,15 @@ pub fn interpolateValues(
     from_raw: []const u8,
     to_raw: []const u8,
     t_in: f32,
-    length_ctx: values.LengthContext,
+    length_ctx: length_value.LengthContext,
 ) InterpolatedValue {
     const t = if (std.math.isFinite(t_in)) std.math.clamp(t_in, 0.0, 1.0) else 0.0;
-    const from_s = parser.trimCss(from_raw);
-    const to_s = parser.trimCss(to_raw);
+    const from_s = source_text.trimCss(from_raw);
+    const to_s = source_text.trimCss(to_raw);
 
     // 1. Color interpolation
-    if (values.parseColor(from_s)) |c1_v| {
-        if (values.parseColor(to_s)) |c2_v| {
+    if (color_mod.parseColor(from_s)) |c1_v| {
+        if (color_mod.parseColor(to_s)) |c2_v| {
             if (c1_v == .rgba and c2_v == .rgba) {
                 const c1 = c1_v.rgba;
                 const c2 = c2_v.rgba;
@@ -729,8 +733,8 @@ pub fn interpolateValues(
     } else |_| {}
 
     // 3. Length interpolation
-    if (values.parseLength(from_s)) |l1| {
-        if (values.parseLength(to_s)) |l2| {
+    if (length_value.parseLength(from_s)) |l1| {
+        if (length_value.parseLength(to_s)) |l2| {
             if (l1.tryToPx(length_ctx)) |px1| {
                 if (l2.tryToPx(length_ctx)) |px2| {
                     return .{ .length_px = px1 + (px2 - px1) * t };
@@ -750,7 +754,7 @@ fn lerpU8(a: u8, b: u8, t: f32) u8 {
     return @intFromFloat(std.math.clamp(v, 0.0, 255.0));
 }
 
-fn findDeclValue(decls: []const parser.Declaration, property: []const u8) ?[]const u8 {
+fn findDeclValue(decls: []const stylesheet.Declaration, property: []const u8) ?[]const u8 {
     var found: ?[]const u8 = null;
     for (decls) |d| {
         if (std.ascii.eqlIgnoreCase(d.property, property)) {
@@ -802,7 +806,7 @@ fn splitCommaTopLevel(allocator: std.mem.Allocator, raw: []const u8) ![][]const 
             }
             if (c != ',' or pdepth > 0) continue;
         }
-        const part = parser.trimCss(raw[start..i]);
+        const part = source_text.trimCss(raw[start..i]);
         start = i + 1;
         if (part.len > 0) {
             try list.append(allocator, part);
@@ -817,7 +821,7 @@ fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, raw: []const u8) ![][]c
 
     var i: usize = 0;
     while (i < raw.len) {
-        while (i < raw.len and parser.isWhitespace(raw[i])) : (i += 1) {}
+        while (i < raw.len and tokenizer.isWhitespace(raw[i])) : (i += 1) {}
         if (i >= raw.len) break;
         const start = i;
         var pdepth: usize = 0;
@@ -840,7 +844,7 @@ fn splitWhitespaceTopLevel(allocator: std.mem.Allocator, raw: []const u8) ![][]c
                 pdepth += 1;
             } else if (c == ')' and pdepth > 0) {
                 pdepth -= 1;
-            } else if (parser.isWhitespace(c) and pdepth == 0) {
+            } else if (tokenizer.isWhitespace(c) and pdepth == 0) {
                 break;
             }
         }

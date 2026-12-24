@@ -1,81 +1,91 @@
-pub const parser = @import("parser.zig");
-pub const selector = @import("selector.zig");
-pub const values = @import("values.zig");
-pub const color = @import("color.zig");
+//! CSS: parsing, selectors, the cascade and computed values.
+//!
+//! Module map
+//! - tokenizer: tokens and character classes. source_text: brackets, comments and lists in raw text.
+//! - parser: rules, at-rules, layers and `@scope`. nesting: `&` and nested selectors.
+//! - declarations: declaration blocks. keyframe_rules: `@keyframes`. stylesheet: the parsed types.
+//! - media_query, container_query, supports: the conditions of `@media`, `@container` and `@supports`.
+//! - selector: selector types and specificity. selector_parser, selector_match: parsing and matching.
+//! - cascade: origins, winning declarations, inheritance and `var()` per element.
+//! - cascade_layers, cascade_scope: layer order and scope proximity.
+//! - computed_style: the result and its typed getters.
+//! - property_table: every property, by family, and the lookups on it.
+//! - properties/: one file per family with names, `@supports` grammar, shorthands, inheritance and
+//!   initial values. A new property goes into its family file; a new family into property_table too.
+//!   grammar holds what families share.
+//! - length_value: lengths. math: `calc()`, `min()`, `max()`, `clamp()`. variables: `var()`.
+//! - color: colour syntax. named_colors: the keywords. color_space: conversion and mixing.
+//! - animation: timing functions, animations and transitions.
+
+const selector_mod = @import("selector.zig");
+const parser_mod = @import("parser.zig");
+const declarations = @import("declarations.zig");
+const media_query = @import("media_query.zig");
+const supports = @import("supports.zig");
+const source_text = @import("source_text.zig");
+const tokenizer = @import("tokenizer.zig");
+const selector_parser = @import("selector_parser.zig");
+const selector_match = @import("selector_match.zig");
+const length_value = @import("length_value.zig");
+const color = @import("color.zig");
+const variables = @import("variables.zig");
+const property_table = @import("property_table.zig");
+const stylesheet = @import("stylesheet.zig");
+const container_query = @import("container_query.zig");
+const computed_style = @import("computed_style.zig");
+
 pub const cascade = @import("cascade.zig");
 pub const animation = @import("animation.zig");
 
-pub const Limits = parser.Limits;
-pub const ColorScheme = parser.ColorScheme;
-pub const ReducedMotion = parser.ReducedMotion;
-pub const Orientation = parser.Orientation;
-pub const MediaAxis = parser.MediaAxis;
-pub const MediaRangeOp = parser.MediaRangeOp;
-pub const MediaRange = parser.MediaRange;
-pub const MediaTri = parser.MediaTri;
-pub const MediaContext = parser.MediaContext;
-pub const MediaQuery = parser.MediaQuery;
-pub const ContainerContext = parser.ContainerContext;
-pub const ContainerAxis = parser.ContainerAxis;
-pub const ContainerRange = parser.ContainerRange;
-pub const ContainerFeature = parser.ContainerFeature;
-pub const ContainerCondition = parser.ContainerCondition;
-pub const ContainerQuery = parser.ContainerQuery;
-pub const ScopeRule = parser.ScopeRule;
-pub const StyleSheet = parser.StyleSheet;
-pub const Rule = parser.Rule;
-pub const Declaration = parser.Declaration;
-pub const Token = parser.Token;
-pub const TokenKind = parser.TokenKind;
-pub const Tokenizer = parser.Tokenizer;
-pub const evalSupportsCondition = parser.evalSupportsCondition;
-pub const parseContainerQuery = parser.parseContainerQuery;
+pub const parser = struct {
+    pub const parseStylesheet = parser_mod.parseStylesheet;
+    pub const parseInlineDeclarations = declarations.parseInlineDeclarations;
+    pub const parseMediaQuery = media_query.parseMediaQuery;
+    pub const evalSupportsCondition = supports.evalSupportsCondition;
+    pub const trimCss = source_text.trimCss;
+    pub const unescapeString = tokenizer.unescapeString;
+};
 
-pub const Combinator = selector.Combinator;
-pub const AttrOp = selector.AttrOp;
-pub const AttrMatcher = selector.AttrMatcher;
-pub const NthExpr = selector.NthExpr;
-pub const NthOfSelector = selector.NthOfSelector;
-pub const RelativeSelector = selector.RelativeSelector;
-pub const PseudoClass = selector.PseudoClass;
-pub const CompoundSelector = selector.CompoundSelector;
-pub const ComplexSelector = selector.ComplexSelector;
-pub const Specificity = selector.Specificity;
-pub const Attribute = selector.Attribute;
-pub const ElementState = selector.ElementState;
-pub const Element = selector.Element;
+pub const selector = struct {
+    pub const parseSelector = selector_parser.parseSelector;
+    pub const parseNthExpr = selector_parser.parseNthExpr;
+    pub const matches = selector_match.matches;
+    pub const matchesWithBudget = selector_match.matchesWithBudget;
+};
 
-pub const Color = values.Color;
-pub const ColorValue = values.ColorValue;
-pub const ColorSpace = color.ColorSpace;
-pub const HueMethod = color.HueMethod;
-pub const ContainerType = values.ContainerType;
-pub const parseColor = values.parseColor;
-pub const parseColorWithScheme = values.parseColorWithScheme;
-pub const parseContainerType = values.parseContainerType;
-pub const LengthUnit = values.LengthUnit;
-pub const CalcTerms = values.CalcTerms;
-pub const MathNodeKind = values.MathNodeKind;
-pub const MathNode = values.MathNode;
-pub const MathExpr = values.MathExpr;
-pub const Length = values.Length;
-pub const LengthContext = values.LengthContext;
-pub const PropertyDecl = values.PropertyDecl;
+pub const values = struct {
+    pub const parseLength = length_value.parseLength;
+    pub const parseColor = color.parseColor;
+    pub const parseColorWithScheme = color.parseColorWithScheme;
+    pub const resolveVars = variables.resolveVars;
+    pub const expandShorthand = property_table.expandShorthand;
+};
+
+pub const Limits = stylesheet.Limits;
+pub const ColorScheme = media_query.ColorScheme;
+pub const MediaContext = media_query.MediaContext;
+pub const ContainerContext = container_query.ContainerContext;
+pub const StyleSheet = stylesheet.StyleSheet;
+pub const Tokenizer = tokenizer.Tokenizer;
+pub const evalSupportsCondition = supports.evalSupportsCondition;
+
+pub const NthExpr = selector_mod.NthExpr;
+pub const ComplexSelector = selector_mod.ComplexSelector;
+pub const Attribute = selector_mod.Attribute;
+pub const ElementState = selector_mod.ElementState;
+pub const Element = selector_mod.Element;
+
+pub const Color = color.Color;
+pub const ColorValue = color.ColorValue;
+pub const ContainerType = container_query.ContainerType;
+pub const parseColor = color.parseColor;
+pub const parseContainerType = container_query.parseContainerType;
+pub const LengthUnit = length_value.LengthUnit;
+pub const LengthContext = length_value.LengthContext;
 
 pub const Origin = cascade.Origin;
-pub const CascadeLevel = cascade.CascadeLevel;
-pub const ComputedStyle = cascade.ComputedStyle;
+pub const ComputedStyle = computed_style.ComputedStyle;
 
-pub const KeyframeStop = animation.KeyframeStop;
-pub const KeyframeRule = animation.KeyframeRule;
-pub const StepPosition = animation.StepPosition;
-pub const Steps = animation.Steps;
-pub const CubicBezier = animation.CubicBezier;
-pub const TimingFunction = animation.TimingFunction;
 pub const IterationCount = animation.IterationCount;
 pub const AnimationDirection = animation.AnimationDirection;
 pub const AnimationFillMode = animation.AnimationFillMode;
-pub const AnimationPlayState = animation.AnimationPlayState;
-pub const AnimationDescriptor = animation.AnimationDescriptor;
-pub const TransitionDescriptor = animation.TransitionDescriptor;
-pub const InterpolatedValue = animation.InterpolatedValue;

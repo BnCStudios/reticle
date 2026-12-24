@@ -1,0 +1,91 @@
+const std = @import("std");
+const media_query = @import("media_query.zig");
+const container_query = @import("container_query.zig");
+const animation = @import("animation.zig");
+
+const MediaQuery = media_query.MediaQuery;
+const ContainerQuery = container_query.ContainerQuery;
+const MediaContext = media_query.MediaContext;
+const ContainerContext = container_query.ContainerContext;
+
+pub const Limits = struct {
+    max_input_bytes: usize = 256 * 1024,
+    max_tokens: usize = 32_768,
+    max_rules: usize = 4_096,
+    max_selectors_per_rule: usize = 64,
+    max_declarations_per_rule: usize = 256,
+    max_media_depth: u8 = 4,
+    max_container_depth: u8 = 4,
+    max_scope_depth: u8 = 4,
+    max_nesting_depth: u8 = 8,
+    max_layers: usize = 256,
+    max_layer_depth: u8 = 8,
+    max_keyframes: usize = 256,
+    max_keyframe_stops: usize = 128,
+    max_not_depth: u8 = 4,
+    max_var_depth: u8 = 16,
+    max_var_bytes: usize = 4_096,
+};
+
+pub const Declaration = struct {
+    property: []const u8,
+    value: []const u8,
+    important: bool = false,
+};
+
+pub const ScopeRule = struct {
+    root_selectors: []const []const u8 = &.{},
+    limit_selectors: []const []const u8 = &.{},
+};
+
+pub const Rule = struct {
+    selectors: []const []const u8,
+    declarations: []const Declaration,
+    media_queries: []const MediaQuery,
+    container_queries: []const ContainerQuery = &.{},
+    scopes: []const ScopeRule = &.{},
+    layer_path: []const []const u8 = &.{},
+    order: u32,
+
+    pub fn matchesMedia(self: Rule, ctx: MediaContext) bool {
+        for (self.media_queries) |mq| {
+            if (!mq.matches(ctx)) return false;
+        }
+        return true;
+    }
+
+    pub fn matchesContainers(self: Rule, containers: []const ContainerContext) bool {
+        for (self.container_queries) |cq| {
+            if (!cq.matchesNearest(containers)) return false;
+        }
+        return true;
+    }
+};
+
+pub const StyleSheet = struct {
+    rules: []Rule,
+    layer_declarations: []const []const []const u8 = &.{},
+    keyframes: []animation.KeyframeRule = &.{},
+    arena: std.heap.ArenaAllocator,
+
+    pub fn deinit(self: *StyleSheet) void {
+        self.arena.deinit();
+    }
+
+    pub fn findKeyframes(self: *const StyleSheet, name: []const u8, media_ctx: MediaContext) ?animation.KeyframeRule {
+        var found: ?animation.KeyframeRule = null;
+        for (self.keyframes) |kf| {
+            if (std.mem.eql(u8, kf.name, name) and kf.matchesMedia(media_ctx)) {
+                found = kf;
+            }
+        }
+        return found;
+    }
+};
+
+pub const ParseError = error{
+    InputTooLarge,
+    TokenLimitExceeded,
+    RuleLimitExceeded,
+    OutOfMemory,
+};

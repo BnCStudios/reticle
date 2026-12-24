@@ -1,9 +1,12 @@
 const std = @import("std");
 const box = @import("box.zig");
 const paint_list = @import("paint_list.zig");
+const tree_mod = @import("tree.zig");
+const sizing = @import("sizing.zig");
+const positioning = @import("positioning.zig");
 
 const NodeId = box.NodeId;
-const LayoutTree = box.LayoutTree;
+const LayoutTree = tree_mod.LayoutTree;
 const DisplayList = paint_list.DisplayList;
 
 pub const HitResult = struct {
@@ -93,13 +96,13 @@ pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
 
     if (n.style.overflow_x.scrolls()) {
         const max_sx = @max(0.0, n.geom.scroll_size.w - pad.w);
-        n.scroll_x = std.math.clamp(n.scroll_x + box.sanitizeFinite(dx), 0.0, max_sx);
+        n.scroll_x = std.math.clamp(n.scroll_x + sizing.sanitizeFinite(dx), 0.0, max_sx);
     } else {
         n.scroll_x = 0.0;
     }
     if (n.style.overflow_y.scrolls()) {
         const max_sy = @max(0.0, n.geom.scroll_size.h - pad.h);
-        n.scroll_y = std.math.clamp(n.scroll_y + box.sanitizeFinite(dy), 0.0, max_sy);
+        n.scroll_y = std.math.clamp(n.scroll_y + sizing.sanitizeFinite(dy), 0.0, max_sy);
     } else {
         n.scroll_y = 0.0;
     }
@@ -107,8 +110,8 @@ pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
     n.geom.scroll_offset = .{ .w = n.scroll_x, .h = n.scroll_y };
     const changed = (n.scroll_x != old_x) or (n.scroll_y != old_y);
     if (changed) {
-        paint_list.updateStickyPositions(tree);
-        paint_list.applyClips(tree, tree.root, null, 0);
+        positioning.updateStickyPositions(tree);
+        positioning.applyClips(tree, tree.root, null, 0);
     }
     return changed;
 }

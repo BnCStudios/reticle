@@ -1,12 +1,16 @@
 const std = @import("std");
 const layout_v2 = @import("layout_v2");
-const gradient = @import("gradient.zig");
-const effects = @import("effects.zig");
 const transform = @import("transform.zig");
-const compositing = @import("compositing.zig");
 const stacking = @import("stacking.zig");
-const pipeline = @import("pipeline.zig");
 const raster = @import("raster.zig");
+const clip_state = @import("clip_state.zig");
+const blend_mode_mod = @import("blend_mode.zig");
+const page_mod = @import("page.zig");
+const framebuffer = @import("framebuffer.zig");
+const gradient_stops = @import("gradient_stops.zig");
+const corner_radii = @import("corner_radii.zig");
+const filters = @import("filters.zig");
+const background_image = @import("background_image.zig");
 
 pub const max_dirty_rects: usize = 16;
 
@@ -102,7 +106,7 @@ pub const DirtyRect = struct {
         return a.x0 <= b.x1 and b.x0 <= a.x1 and a.y0 <= b.y1 and b.y0 <= a.y1;
     }
 
-    pub fn toIntClip(self: DirtyRect) raster.IntClip {
+    pub fn toIntClip(self: DirtyRect) clip_state.IntClip {
         return .{ .x0 = self.x0, .y0 = self.y0, .x1 = self.x1, .y1 = self.y1 };
     }
 };
@@ -214,7 +218,7 @@ const PaintFingerprint = struct {
 
 const DiffLayerEntry = struct {
     opacity: f32 = 1.0,
-    blend_mode: compositing.MixBlendMode = .normal,
+    blend_mode: blend_mode_mod.MixBlendMode = .normal,
     filter_hash: u64 = 0,
     filter_pad: i32 = 0,
     isolate: bool = false,
@@ -229,8 +233,8 @@ const DiffClipEntry = struct {
 /// between `prev` and `next` for a viewport of `(viewport_w, viewport_h)`.
 pub fn diffDisplayLists(
     allocator: std.mem.Allocator,
-    prev: *const pipeline.PageContext,
-    next: *const pipeline.PageContext,
+    prev: *const page_mod.PageContext,
+    next: *const page_mod.PageContext,
     viewport_w: u32,
     viewport_h: u32,
 ) std.mem.Allocator.Error!DisplayListDiff {
@@ -316,11 +320,11 @@ pub fn diffDisplayLists(
 /// Incrementally repaints only the invalidated rectangles in `dirty` into `fb`.
 /// Guarantees bit-exact pixel parity with a full `raster.rasterize` pass.
 pub fn rasterizeDirty(
-    page: *const pipeline.PageContext,
-    fb: *raster.Framebuffer,
+    page: *const page_mod.PageContext,
+    fb: *framebuffer.Framebuffer,
     clear_color: layout_v2.Color,
     dirty: *const DirtyRegion,
-) raster.RasterError!void {
+) framebuffer.RasterError!void {
     if (dirty.isEmpty()) return;
     if (dirty.full_repaint) {
         return raster.rasterize(page, fb, clear_color);
@@ -333,7 +337,7 @@ pub fn rasterizeDirty(
 
 fn buildFingerprints(
     allocator: std.mem.Allocator,
-    page: *const pipeline.PageContext,
+    page: *const page_mod.PageContext,
     viewport: DirtyRect,
 ) std.mem.Allocator.Error!std.ArrayList(PaintFingerprint) {
     var out: std.ArrayList(PaintFingerprint) = .empty;
@@ -453,9 +457,9 @@ fn buildFingerprints(
 }
 
 fn computeCommandBounds(
-    page: *const pipeline.PageContext,
+    page: *const page_mod.PageContext,
     cmd: stacking.RenderCommand,
-    extra: ?*const pipeline.NodePaintExtra,
+    extra: ?*const page_mod.NodePaintExtra,
     xf: transform.Affine2D,
 ) DirtyRect {
     var local = cmd.rect;
@@ -594,7 +598,7 @@ fn hashAffine(h: *u64, m: transform.Affine2D) void {
     hashF32(h, m.f);
 }
 
-fn hashStopPos(h: *u64, sp: gradient.StopPosition) void {
+fn hashStopPos(h: *u64, sp: gradient_stops.StopPosition) void {
     switch (sp) {
         .auto => hashU8(h, 0),
         .percent => |v| {
@@ -608,8 +612,8 @@ fn hashStopPos(h: *u64, sp: gradient.StopPosition) void {
     }
 }
 
-fn hashCornerRadii(h: *u64, cr: gradient.CornerRadiiSpec) void {
-    const corners = [4]gradient.CornerSpec{ cr.tl, cr.tr, cr.br, cr.bl };
+fn hashCornerRadii(h: *u64, cr: corner_radii.CornerRadiiSpec) void {
+    const corners = [4]corner_radii.CornerSpec{ cr.tl, cr.tr, cr.br, cr.bl };
     for (corners) |c| {
         hashF32(h, c.x.value);
         hashF32(h, c.y.value);
@@ -618,7 +622,7 @@ fn hashCornerRadii(h: *u64, cr: gradient.CornerRadiiSpec) void {
     }
 }
 
-fn hashFilters(h: *u64, fl: compositing.FilterList) void {
+fn hashFilters(h: *u64, fl: filters.FilterList) void {
     hashU8(h, fl.len);
     for (fl.ops[0..fl.len]) |op| {
         hashU8(h, @backingInt(op));
@@ -638,7 +642,7 @@ fn hashFilters(h: *u64, fl: compositing.FilterList) void {
     }
 }
 
-fn hashImage(h: *u64, img: *const pipeline.DecodedImage) void {
+fn hashImage(h: *u64, img: *const page_mod.DecodedImage) void {
     hashU32(h, img.width);
     hashU32(h, img.height);
     // Bounded stride sample for large images, full hash for small images.
@@ -656,9 +660,9 @@ fn hashImage(h: *u64, img: *const pipeline.DecodedImage) void {
 
 fn hashNodeExtra(
     h: *u64,
-    page: *const pipeline.PageContext,
+    page: *const page_mod.PageContext,
     kind: stacking.RenderCommandKind,
-    ex: *const pipeline.NodePaintExtra,
+    ex: *const page_mod.NodePaintExtra,
 ) void {
     hashCornerRadii(h, ex.corner_radii);
     switch (kind) {
@@ -814,7 +818,7 @@ fn hashNodeExtra(
     }
 }
 
-fn hashBackgroundSize(h: *u64, sz: compositing.BackgroundSize) void {
+fn hashBackgroundSize(h: *u64, sz: background_image.BackgroundSize) void {
     switch (sz) {
         .auto => hashU8(h, 0),
         .cover => hashU8(h, 1),

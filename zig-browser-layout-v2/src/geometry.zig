@@ -1,13 +1,16 @@
 const std = @import("std");
 const box = @import("box.zig");
-const flow = @import("flow.zig");
+const tree_mod = @import("tree.zig");
+const sizing = @import("sizing.zig");
+const scroll_extents = @import("scroll_extents.zig");
+const style_mod = @import("style.zig");
 
 const NodeId = box.NodeId;
-const Rect = box.Rect;
 const Edges = box.Edges;
-const LayoutTree = box.LayoutTree;
+const Rect = box.Rect;
+const LayoutTree = tree_mod.LayoutTree;
+const ScrollBoxMetrics = tree_mod.ScrollBoxMetrics;
 const LayoutError = box.LayoutError;
-const ScrollBoxMetrics = box.ScrollBoxMetrics;
 
 pub const OffsetMetrics = struct {
     offset_parent: NodeId = box.invalid_node,
@@ -44,17 +47,17 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
     if (n.style.display == .none) return .{};
 
     const pad = n.geom.padding;
-    const client_w = box.sanitizeNonNeg(pad.w);
-    const client_h = box.sanitizeNonNeg(pad.h);
+    const client_w = sizing.sanitizeNonNeg(pad.w);
+    const client_h = sizing.sanitizeNonNeg(pad.h);
 
-    var scroll_w = @max(client_w, box.sanitizeNonNeg(n.geom.scroll_size.w));
-    var scroll_h = @max(client_h, box.sanitizeNonNeg(n.geom.scroll_size.h));
+    var scroll_w = @max(client_w, sizing.sanitizeNonNeg(n.geom.scroll_size.w));
+    var scroll_h = @max(client_h, sizing.sanitizeNonNeg(n.geom.scroll_size.h));
 
     // For non-clipping containers, compute the extent from the content.
     if (!n.style.overflow_x.clips() and !n.style.overflow_y.clips()) {
         var max_r: f32 = pad.x + pad.w;
         var max_b: f32 = pad.y + pad.h;
-        flow.accumulateScrollExtents(tree, node_id, &max_r, &max_b, 0);
+        scroll_extents.accumulateScrollExtents(tree, node_id, &max_r, &max_b, 0);
         scroll_w = @max(scroll_w, max_r - pad.x);
         scroll_h = @max(scroll_h, max_b - pad.y);
     }
@@ -67,8 +70,8 @@ pub fn getScrollBoxMetrics(tree: *const LayoutTree, node_id: NodeId) ?ScrollBoxM
         .client_height = client_h,
         .scroll_width = scroll_w,
         .scroll_height = scroll_h,
-        .scroll_left = box.sanitizeNonNeg(n.scroll_x),
-        .scroll_top = box.sanitizeNonNeg(n.scroll_y),
+        .scroll_left = sizing.sanitizeNonNeg(n.scroll_x),
+        .scroll_top = sizing.sanitizeNonNeg(n.scroll_y),
         .max_scroll_x = max_sx,
         .max_scroll_y = max_sy,
     };
@@ -274,7 +277,7 @@ pub fn computeIntersection(
     var crossed: ?f32 = null;
     if (is_intersecting) {
         for (options.thresholds) |raw_th| {
-            const th = std.math.clamp(box.sanitizeNonNeg(raw_th), 0.0, 1.0);
+            const th = std.math.clamp(sizing.sanitizeNonNeg(raw_th), 0.0, 1.0);
             const passes = if (th == 0.0) is_intersecting else (ratio + 1.0e-5 >= th);
             if (passes) {
                 crossed = if (crossed) |prev| @max(prev, th) else th;
@@ -303,7 +306,7 @@ pub fn hasCrossedThreshold(
 ) bool {
     if (prev_intersecting != next.is_intersecting) return true;
     for (thresholds) |raw_th| {
-        const th = std.math.clamp(box.sanitizeNonNeg(raw_th), 0.0, 1.0);
+        const th = std.math.clamp(sizing.sanitizeNonNeg(raw_th), 0.0, 1.0);
         const was_above = if (th == 0.0) prev_intersecting else (prev_ratio + 1.0e-5 >= th);
         const now_above = if (th == 0.0) next.is_intersecting else (next.intersection_ratio + 1.0e-5 >= th);
         if (was_above != now_above) return true;
@@ -312,10 +315,10 @@ pub fn hasCrossedThreshold(
 }
 
 fn applyRootMargin(r: Rect, m: Edges) Rect {
-    const ml = box.sanitizeFinite(m.left);
-    const mr = box.sanitizeFinite(m.right);
-    const mt = box.sanitizeFinite(m.top);
-    const mb = box.sanitizeFinite(m.bottom);
+    const ml = sizing.sanitizeFinite(m.left);
+    const mr = sizing.sanitizeFinite(m.right);
+    const mt = sizing.sanitizeFinite(m.top);
+    const mb = sizing.sanitizeFinite(m.bottom);
     return .{
         .x = r.x - ml,
         .y = r.y - mt,
@@ -377,11 +380,11 @@ fn projectRectToViewport(tree: *const LayoutTree, node_id: NodeId, local_rect: R
     return r;
 }
 
-fn applyNodeTransform(r: Rect, origin_box: Rect, style: box.LayoutStyle) Rect {
-    const sx = @abs(box.sanitizePos(style.transform_scale_x, 1.0));
-    const sy = @abs(box.sanitizePos(style.transform_scale_y, 1.0));
-    const dx = box.sanitizeFinite(style.transform_dx);
-    const dy = box.sanitizeFinite(style.transform_dy);
+fn applyNodeTransform(r: Rect, origin_box: Rect, style: style_mod.LayoutStyle) Rect {
+    const sx = @abs(sizing.sanitizePos(style.transform_scale_x, 1.0));
+    const sy = @abs(sizing.sanitizePos(style.transform_scale_y, 1.0));
+    const dx = sizing.sanitizeFinite(style.transform_dx);
+    const dy = sizing.sanitizeFinite(style.transform_dy);
 
     const cx = origin_box.x + origin_box.w * 0.5;
     const cy = origin_box.y + origin_box.h * 0.5;

@@ -1,0 +1,410 @@
+const std = @import("std");
+const sizing = @import("sizing.zig");
+const box = @import("box.zig");
+
+const sanitizeNonNeg = sizing.sanitizeNonNeg;
+const sanitizeFinite = sizing.sanitizeFinite;
+const Edges = box.Edges;
+const Color = box.Color;
+const sanitizePos = sizing.sanitizePos;
+
+pub const Length = union(enum) {
+    auto,
+    px: f32,
+    pct: f32,
+    min_content,
+    max_content,
+    /// `fit-content(<limit-px>)`; a non-positive limit uses available space directly.
+    fit_content: f32,
+
+    pub fn isIntrinsic(self: Length) bool {
+        return switch (self) {
+            .min_content, .max_content, .fit_content => true,
+            else => false,
+        };
+    }
+
+    pub fn resolve(self: Length, basis: f32) ?f32 {
+        return switch (self) {
+            .auto, .min_content, .max_content, .fit_content => null,
+            .px => |v| sanitizeNonNeg(v),
+            .pct => |p| sanitizeNonNeg(basis * p * 0.01),
+        };
+    }
+
+    pub fn resolveIntrinsic(self: Length, basis: f32, avail: f32, min_c: f32, max_c: f32) ?f32 {
+        return switch (self) {
+            .auto => null,
+            .px => |v| sanitizeNonNeg(v),
+            .pct => |p| sanitizeNonNeg(basis * p * 0.01),
+            .min_content => sanitizeNonNeg(min_c),
+            .max_content => sanitizeNonNeg(max_c),
+            .fit_content => |limit| blk: {
+                const eff_avail = if (std.math.isFinite(limit) and limit > 0.0)
+                    @min(sanitizeNonNeg(avail), limit)
+                else
+                    sanitizeNonNeg(avail);
+                const lo = sanitizeNonNeg(min_c);
+                const hi = @max(lo, sanitizeNonNeg(max_c));
+                break :blk @min(hi, @max(lo, eff_avail));
+            },
+        };
+    }
+
+    pub fn resolveOr(self: Length, basis: f32, fallback: f32) f32 {
+        return self.resolve(basis) orelse fallback;
+    }
+
+    pub fn resolveSigned(self: Length, basis: f32) ?f32 {
+        return switch (self) {
+            .auto, .min_content, .max_content, .fit_content => null,
+            .px => |v| sanitizeFinite(v),
+            .pct => |p| sanitizeFinite(basis * p * 0.01),
+        };
+    }
+};
+
+pub const Display = enum {
+    none,
+    block,
+    inline_flow,
+    inline_block,
+    flex,
+    grid,
+    table,
+    table_row_group,
+    table_header_group,
+    table_footer_group,
+    table_row,
+    table_cell,
+    table_caption,
+};
+
+pub const TableLayout = enum {
+    auto,
+    fixed,
+};
+
+pub const BorderCollapse = enum {
+    separate,
+    collapse,
+};
+
+pub const CaptionSide = enum {
+    top,
+    bottom,
+};
+
+pub const Float = enum {
+    none,
+    left,
+    right,
+};
+
+pub const Clear = enum {
+    none,
+    left,
+    right,
+    both,
+};
+
+pub const WhiteSpace = enum {
+    normal,
+    nowrap,
+    pre,
+    pre_wrap,
+};
+
+pub const WordBreak = enum {
+    normal,
+    break_all,
+};
+
+pub const OverflowWrap = enum {
+    normal,
+    break_word,
+};
+
+pub const BoxSizing = enum {
+    content_box,
+    border_box,
+};
+
+pub const Position = enum {
+    static,
+    relative,
+    absolute,
+    fixed,
+    sticky,
+};
+
+pub const Overflow = enum {
+    visible,
+    hidden,
+    scroll,
+    auto,
+
+    pub fn clips(self: Overflow) bool {
+        return self != .visible;
+    }
+
+    pub fn scrolls(self: Overflow) bool {
+        return self == .scroll or self == .auto;
+    }
+};
+
+pub const TextAlign = enum {
+    left,
+    center,
+    right,
+};
+
+pub const VerticalAlign = enum {
+    baseline,
+    middle,
+    top,
+    bottom,
+};
+
+pub const FlexDirection = enum {
+    row,
+    column,
+    row_reverse,
+    column_reverse,
+
+    pub fn isRow(self: FlexDirection) bool {
+        return self == .row or self == .row_reverse;
+    }
+
+    pub fn isReverse(self: FlexDirection) bool {
+        return self == .row_reverse or self == .column_reverse;
+    }
+};
+
+pub const FlexWrap = enum {
+    nowrap,
+    wrap,
+};
+
+pub const JustifyContent = enum {
+    flex_start,
+    center,
+    flex_end,
+    space_between,
+    space_around,
+    space_evenly,
+};
+
+pub const AlignItems = enum {
+    stretch,
+    flex_start,
+    center,
+    flex_end,
+    baseline,
+};
+
+pub const AlignSelf = enum {
+    auto,
+    stretch,
+    flex_start,
+    center,
+    flex_end,
+    baseline,
+};
+
+pub const ContainerType = enum {
+    normal,
+    inline_size,
+    size,
+};
+
+pub const TrackBreadth = union(enum) {
+    auto,
+    px: f32,
+    pct: f32,
+    fr: f32,
+    min_content,
+    max_content,
+};
+
+pub const TrackSize = union(enum) {
+    auto,
+    px: f32,
+    pct: f32,
+    fr: f32,
+    min_content,
+    max_content,
+    fit_content: f32,
+    minmax: struct {
+        min: TrackBreadth,
+        max: TrackBreadth,
+    },
+};
+
+pub const GridAutoRepeatMode = enum {
+    none,
+    auto_fill,
+    auto_fit,
+};
+
+pub const LayoutStyle = struct {
+    display: Display = .block,
+    box_sizing: BoxSizing = .content_box,
+    position: Position = .static,
+    overflow_x: Overflow = .visible,
+    overflow_y: Overflow = .visible,
+    z_index: ?i32 = null,
+    opacity: f32 = 1.0,
+    visible: bool = true,
+    pointer_events: bool = true,
+
+    width: Length = .auto,
+    height: Length = .auto,
+    min_width: Length = .auto,
+    max_width: Length = .auto,
+    min_height: Length = .auto,
+    max_height: Length = .auto,
+    /// Optional preferred aspect ratio (`width / height`, e.g. `16.0 / 9.0`).
+    /// `null`, non-positive, or non-finite values are treated as `auto`.
+    aspect_ratio: ?f32 = null,
+
+    margin: Edges = .{},
+    padding: Edges = .{},
+    border: Edges = .{},
+    border_radius: f32 = 0,
+
+    top: Length = .auto,
+    right: Length = .auto,
+    bottom: Length = .auto,
+    left: Length = .auto,
+
+    font_size: f32 = 16.0,
+    line_height: f32 = 0.0, // 0 means auto (1.25 * font_size)
+    text_align: TextAlign = .left,
+    vertical_align: VerticalAlign = .baseline,
+
+    white_space: WhiteSpace = .normal,
+    word_break: WordBreak = .normal,
+    overflow_wrap: OverflowWrap = .normal,
+
+    float: Float = .none,
+    clear: Clear = .none,
+
+    background_color: Color = Color.transparent,
+    border_color: Color = Color.transparent,
+    color: Color = Color.black,
+
+    flex_direction: FlexDirection = .row,
+    flex_wrap: FlexWrap = .nowrap,
+    justify_content: JustifyContent = .flex_start,
+    align_items: AlignItems = .stretch,
+    align_self: AlignSelf = .auto,
+    flex_grow: f32 = 0.0,
+    flex_shrink: f32 = 1.0,
+    flex_basis: Length = .auto,
+    order: i32 = 0,
+
+    row_gap: f32 = 0.0,
+    column_gap: f32 = 0.0,
+
+    table_layout: TableLayout = .auto,
+    border_collapse: BorderCollapse = .separate,
+    border_spacing_x: f32 = 0.0,
+    border_spacing_y: f32 = 0.0,
+    caption_side: CaptionSide = .top,
+    colspan: u16 = 1,
+    rowspan: u16 = 1,
+
+    justify_items: AlignItems = .stretch,
+    justify_self: AlignSelf = .auto,
+
+    grid_template_columns: []const TrackSize = &.{},
+    grid_template_rows: []const TrackSize = &.{},
+    /// Optional CSS track template string (e.g. `"repeat(auto-fill, minmax(120px, 1fr))"`).
+    /// When non-empty and `grid_template_columns` is empty, `layoutGrid` parses and expands it.
+    grid_template_columns_spec: []const u8 = "",
+    grid_template_rows_spec: []const u8 = "",
+    grid_column_start: u16 = 0, // 0 = auto, 1-based otherwise
+    grid_column_span: u16 = 1,
+    grid_row_start: u16 = 0, // 0 = auto, 1-based otherwise
+    grid_row_span: u16 = 1,
+
+    /// CSS Containment Level 3 container query properties.
+    container_type: ContainerType = .normal,
+    container_name: []const u8 = "",
+
+    /// CSS Transform properties establishing a containing block for `absolute` and `fixed` descendants.
+    has_transform: bool = false,
+    transform_dx: f32 = 0.0,
+    transform_dy: f32 = 0.0,
+    transform_scale_x: f32 = 1.0,
+    transform_scale_y: f32 = 1.0,
+
+    pub fn effectiveLineHeight(self: LayoutStyle) f32 {
+        if (self.line_height > 0 and std.math.isFinite(self.line_height)) {
+            return self.line_height;
+        }
+        return @max(1.0, sanitizePos(self.font_size, 16.0) * 1.25);
+    }
+
+    pub fn effectiveAspectRatio(self: LayoutStyle) ?f32 {
+        const r = self.aspect_ratio orelse return null;
+        if (!std.math.isFinite(r) or r <= 0.0) return null;
+        return r;
+    }
+
+    pub fn isQueryContainer(self: LayoutStyle) bool {
+        return self.container_type != .normal;
+    }
+
+    pub fn establishesFixedContainingBlock(self: LayoutStyle) bool {
+        return self.has_transform;
+    }
+
+    pub fn establishesAbsoluteContainingBlock(self: LayoutStyle, is_root: bool) bool {
+        return is_root or self.position != .static or self.has_transform;
+    }
+
+    pub fn establishesBfc(self: LayoutStyle, is_root: bool) bool {
+        if (is_root) return true;
+        if (self.position == .absolute or self.position == .fixed) return true;
+        if (self.float != .none) return true;
+        if (self.overflow_x.clips() or self.overflow_y.clips()) return true;
+        if (self.container_type != .normal) return true;
+        return switch (self.display) {
+            .inline_block, .flex, .grid, .table, .table_cell, .table_caption => true,
+            else => false,
+        };
+    }
+
+    pub fn createsStackingContext(self: LayoutStyle, is_root: bool) bool {
+        if (is_root) return true;
+        if (self.position == .sticky) return true;
+        if (self.position != .static and self.z_index != null) return true;
+        if (self.opacity < 1.0) return true;
+        if (self.has_transform) return true;
+        return false;
+    }
+
+    pub fn effectiveAlign(self: LayoutStyle, parent_align: AlignItems) AlignItems {
+        return switch (self.align_self) {
+            .auto => parent_align,
+            .stretch => .stretch,
+            .flex_start => .flex_start,
+            .center => .center,
+            .flex_end => .flex_end,
+            .baseline => .baseline,
+        };
+    }
+
+    pub fn effectiveJustify(self: LayoutStyle, parent_justify: AlignItems) AlignItems {
+        return switch (self.justify_self) {
+            .auto => parent_justify,
+            .stretch => .stretch,
+            .flex_start => .flex_start,
+            .center => .center,
+            .flex_end => .flex_end,
+            .baseline => .baseline,
+        };
+    }
+};

@@ -1,10 +1,11 @@
 const std = @import("std");
 const html_v2 = @import("html_v2");
 const layout_v2 = @import("layout_v2");
-const gradient = @import("gradient.zig");
 const transform = @import("transform.zig");
-const pipeline = @import("pipeline.zig");
 const raster = @import("raster.zig");
+const corner_radii = @import("corner_radii.zig");
+const page_mod = @import("page.zig");
+const box_sdf = @import("box_sdf.zig");
 
 pub const HitTarget = struct {
     layout_node: layout_v2.NodeId,
@@ -22,7 +23,7 @@ pub const HitTarget = struct {
 const HitClipEntry = struct {
     rect: layout_v2.Rect,
     inv_mat: ?transform.Affine2D,
-    radii: ?gradient.ResolvedCornerRadii = null,
+    radii: ?corner_radii.ResolvedCornerRadii = null,
 };
 
 const HitTransformEntry = struct {
@@ -34,7 +35,7 @@ const HitTransformEntry = struct {
 /// using exact inverse 2D affine transforms and per-clip local-space checks, returning
 /// the topmost box, painted or not, with originating DOM node, enclosing `<a href>`, and
 /// form control metadata.
-pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget {
+pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget {
     if (!std.math.isFinite(x) or !std.math.isFinite(y)) return null;
 
     var clip_stack: [raster.max_clip_depth]HitClipEntry = undefined;
@@ -71,7 +72,7 @@ pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget
             },
             .push_clip => {
                 if (clip_len < clip_stack.len) {
-                    var radii: ?gradient.ResolvedCornerRadii = null;
+                    var radii: ?corner_radii.ResolvedCornerRadii = null;
                     if (page.nodeExtra(cmd.node_id)) |extra| {
                         if (!extra.corner_radii.isZero()) {
                             const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
@@ -112,7 +113,7 @@ pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget
                         break;
                     }
                     if (ce.radii) |r| {
-                        if (raster.roundedRectSdf(cpt.x, cpt.y, ce.rect, r) > 0.0) {
+                        if (box_sdf.roundedRectSdf(cpt.x, cpt.y, ce.rect, r) > 0.0) {
                             inside_clips = false;
                             break;
                         }
@@ -127,13 +128,13 @@ pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget
                     if (page.nodeExtra(cmd.node_id)) |extra| {
                         if (!extra.corner_radii.isZero()) {
                             const r = extra.corner_radii.resolve(cmd.rect.w, cmd.rect.h);
-                            if (!r.isZero() and raster.roundedRectSdf(pt.x, pt.y, cmd.rect, r) > 0.0) {
+                            if (!r.isZero() and box_sdf.roundedRectSdf(pt.x, pt.y, cmd.rect, r) > 0.0) {
                                 continue;
                             }
                         }
                     } else if (cmd.radius > 0.0) {
-                        const r = gradient.ResolvedCornerRadii.uniform(cmd.radius, cmd.rect.w, cmd.rect.h);
-                        if (!r.isZero() and raster.roundedRectSdf(pt.x, pt.y, cmd.rect, r) > 0.0) {
+                        const r = corner_radii.ResolvedCornerRadii.uniform(cmd.radius, cmd.rect.w, cmd.rect.h);
+                        if (!r.isZero() and box_sdf.roundedRectSdf(pt.x, pt.y, cmd.rect, r) > 0.0) {
                             continue;
                         }
                     }
@@ -209,7 +210,7 @@ pub fn hitTestPage(page: *const pipeline.PageContext, x: f32, y: f32) ?HitTarget
 /// `DisplayList` and the stacking-ordered `RenderDisplayList` so subsequent
 /// `rasterize` and `hitTestPage` calls reflect the new scroll offset.
 pub fn scrollPage(
-    page: *pipeline.PageContext,
+    page: *page_mod.PageContext,
     layout_node: layout_v2.NodeId,
     dx: f32,
     dy: f32,

@@ -1,12 +1,16 @@
 const std = @import("std");
 const box = @import("box.zig");
-const paint_list = @import("paint_list.zig");
+const style_mod = @import("style.zig");
+const tree_mod = @import("tree.zig");
+const sizing = @import("sizing.zig");
+const text_measure = @import("text_measure.zig");
+const positioning = @import("positioning.zig");
 
 const NodeId = box.NodeId;
-const LayoutTree = box.LayoutTree;
+const ContainerType = style_mod.ContainerType;
+const LayoutTree = tree_mod.LayoutTree;
+const TextMeasurer = text_measure.TextMeasurer;
 const LayoutError = box.LayoutError;
-const TextMeasurer = box.TextMeasurer;
-const ContainerType = box.ContainerType;
 
 pub const max_container_query_len: usize = 512;
 pub const max_query_nesting_depth: usize = 16;
@@ -29,21 +33,21 @@ pub const ContainerInfo = struct {
 };
 
 pub const StylePatch = struct {
-    display: ?box.Display = null,
-    width: ?box.Length = null,
-    height: ?box.Length = null,
-    flex_direction: ?box.FlexDirection = null,
-    justify_content: ?box.JustifyContent = null,
-    align_items: ?box.AlignItems = null,
-    justify_items: ?box.AlignItems = null,
+    display: ?style_mod.Display = null,
+    width: ?style_mod.Length = null,
+    height: ?style_mod.Length = null,
+    flex_direction: ?style_mod.FlexDirection = null,
+    justify_content: ?style_mod.JustifyContent = null,
+    align_items: ?style_mod.AlignItems = null,
+    justify_items: ?style_mod.AlignItems = null,
     row_gap: ?f32 = null,
     column_gap: ?f32 = null,
     padding: ?box.Edges = null,
     margin: ?box.Edges = null,
-    grid_template_columns: ?[]const box.TrackSize = null,
+    grid_template_columns: ?[]const style_mod.TrackSize = null,
     grid_template_columns_spec: ?[]const u8 = null,
 
-    pub fn applyTo(self: StylePatch, style: *box.LayoutStyle) void {
+    pub fn applyTo(self: StylePatch, style: *style_mod.LayoutStyle) void {
         if (self.display) |v| style.display = v;
         if (self.width) |v| style.width = v;
         if (self.height) |v| style.height = v;
@@ -109,8 +113,8 @@ pub fn findQueryContainer(
                     .node_id = cur,
                     .container_type = n.style.container_type,
                     .name = n.style.container_name,
-                    .width = box.sanitizeNonNeg(n.geom.content.w),
-                    .height = box.sanitizeNonNeg(n.geom.content.h),
+                    .width = sizing.sanitizeNonNeg(n.geom.content.w),
+                    .height = sizing.sanitizeNonNeg(n.geom.content.h),
                 };
             }
         }
@@ -181,13 +185,13 @@ pub fn layoutTreeWithContainerQueries(
     if (rules.len > max_container_rules) return error.TooManyRules;
 
     // Initial baseline layout pass.
-    try paint_list.layoutTree(tree, measurer);
+    try positioning.layoutTree(tree, measurer);
     if (rules.len == 0) {
         return .{ .passes = 1, .matched_rules = 0, .converged = true, .cycle_prevented = false };
     }
 
     // Snapshot original styles for targeted nodes so rule transitions never accumulate stale patches.
-    const base_styles = try tree.allocator.alloc(box.LayoutStyle, rules.len);
+    const base_styles = try tree.allocator.alloc(style_mod.LayoutStyle, rules.len);
     defer tree.allocator.free(base_styles);
     for (rules, 0..) |r, idx| {
         if (r.target_node >= tree.nodes.items.len) return error.InvalidNode;
@@ -239,7 +243,7 @@ pub fn layoutTreeWithContainerQueries(
             }
         }
 
-        try paint_list.layoutTree(tree, measurer);
+        try positioning.layoutTree(tree, measurer);
         report.passes += 1;
 
         // Cycle check: if any query container changed size after a descendant rule flipped,

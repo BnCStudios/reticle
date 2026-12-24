@@ -1,12 +1,16 @@
 const std = @import("std");
 const box = @import("box.zig");
 const flow = @import("flow.zig");
-const table = @import("table.zig");
+const style = @import("style.zig");
+const tree_mod = @import("tree.zig");
+const text_measure = @import("text_measure.zig");
+const sizing = @import("sizing.zig");
+const intrinsic_width = @import("intrinsic_width.zig");
 
 const NodeId = box.NodeId;
-const LayoutTree = box.LayoutTree;
+const LayoutTree = tree_mod.LayoutTree;
+const TextMeasurer = text_measure.TextMeasurer;
 const LayoutError = box.LayoutError;
-const TextMeasurer = box.TextMeasurer;
 
 const FlexItem = struct {
     id: NodeId,
@@ -21,7 +25,7 @@ const FlexItem = struct {
     margin_main_end: f32,
     margin_cross_start: f32,
     margin_cross_end: f32,
-    align_mode: box.AlignItems,
+    align_mode: style.AlignItems,
     baseline: f32,
 };
 
@@ -45,12 +49,12 @@ pub fn layoutFlex(
     const cs = tree.nodes.items[container_id].style;
     const is_row = cs.flex_direction.isRow();
     const is_reverse = cs.flex_direction.isReverse();
-    const main_gap = box.sanitizeNonNeg(if (is_row) cs.column_gap else cs.row_gap);
-    const cross_gap = box.sanitizeNonNeg(if (is_row) cs.row_gap else cs.column_gap);
+    const main_gap = sizing.sanitizeNonNeg(if (is_row) cs.column_gap else cs.row_gap);
+    const cross_gap = sizing.sanitizeNonNeg(if (is_row) cs.row_gap else cs.column_gap);
 
-    const spec_h_raw = box.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
+    const spec_h_raw = sizing.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
     const spec_h: ?f32 = if (spec_h_raw) |sh|
-        box.clampAxis(sh, cs.min_height, cs.max_height, containing_h, cs.box_sizing, cs.padding.vert() + cs.border.vert())
+        sizing.clampAxis(sh, cs.min_height, cs.max_height, containing_h, cs.box_sizing, cs.padding.vert() + cs.border.vert())
     else
         null;
     const min_h_hint: ?f32 = if (cs.min_height.resolve(containing_h)) |mh|
@@ -86,11 +90,11 @@ pub fn layoutFlex(
         // if indefinite (e.g. column container with `height: auto`), treat as `auto`.
         const basis_resolved: ?f32 = switch (s.flex_basis) {
             .auto => null,
-            .px => |v| box.sanitizeNonNeg(v),
-            .pct => |p| if (container_main_opt) |cm| box.sanitizeNonNeg(cm * p * 0.01) else null,
+            .px => |v| sizing.sanitizeNonNeg(v),
+            .pct => |p| if (container_main_opt) |cm| sizing.sanitizeNonNeg(cm * p * 0.01) else null,
             .min_content, .max_content, .fit_content => blk: {
                 if (is_row) {
-                    const iw = table.measureNodeIntrinsicWidths(tree, cid, measurer, depth);
+                    const iw = intrinsic_width.measureNodeIntrinsicWidths(tree, cid, measurer, depth);
                     const avail_inner = @max(0.0, content_w - s.margin.horiz() - s.border.horiz() - s.padding.horiz());
                     break :blk s.flex_basis.resolveIntrinsic(content_w, avail_inner, iw.min_w, iw.max_w);
                 } else {
@@ -129,8 +133,8 @@ pub fn layoutFlex(
             .base_main = @max(0.0, base_main),
             .main_size = @max(0.0, base_main),
             .cross_size = @max(0.0, cross_sz),
-            .grow = box.sanitizeNonNeg(s.flex_grow),
-            .shrink = box.sanitizeNonNeg(s.flex_shrink),
+            .grow = sizing.sanitizeNonNeg(s.flex_grow),
+            .shrink = sizing.sanitizeNonNeg(s.flex_shrink),
             .margin_main_start = m_main_s,
             .margin_main_end = m_main_e,
             .margin_cross_start = m_cross_s,
@@ -330,8 +334,8 @@ pub fn layoutFlex(
 
             const inner_main = @max(0.0, it.main_size - pad_border_main);
             if (is_row and s.height == .auto and s.effectiveAspectRatio() != null) {
-                if (box.resolveAspectRatioHeight(s, inner_main)) |ratio_h| {
-                    const clamped_h = box.clampAxis(
+                if (sizing.resolveAspectRatioHeight(s, inner_main)) |ratio_h| {
+                    const clamped_h = sizing.clampAxis(
                         ratio_h,
                         s.min_height,
                         s.max_height,
@@ -342,8 +346,8 @@ pub fn layoutFlex(
                     it.cross_size = clamped_h + s.padding.vert() + s.border.vert();
                 }
             } else if (!is_row and s.width == .auto and s.effectiveAspectRatio() != null) {
-                if (box.resolveAspectRatioWidth(s, inner_main)) |ratio_w| {
-                    const clamped_w = box.clampAxis(
+                if (sizing.resolveAspectRatioWidth(s, inner_main)) |ratio_w| {
+                    const clamped_w = sizing.clampAxis(
                         ratio_w,
                         s.min_width,
                         s.max_width,
@@ -510,13 +514,13 @@ pub fn layoutFlex(
 
 fn clampFlexAxisBorder(
     border_val: f32,
-    min_len: box.Length,
-    max_len: box.Length,
+    min_len: style.Length,
+    max_len: style.Length,
     basis: f32,
-    box_sizing: box.BoxSizing,
+    box_sizing: style.BoxSizing,
     pad_border: f32,
 ) f32 {
     const content_val = @max(0.0, border_val - pad_border);
-    const clamped_content = box.clampAxis(content_val, min_len, max_len, basis, box_sizing, pad_border);
+    const clamped_content = sizing.clampAxis(content_val, min_len, max_len, basis, box_sizing, pad_border);
     return clamped_content + pad_border;
 }

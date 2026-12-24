@@ -1,87 +1,85 @@
-pub const box = @import("box.zig");
-pub const flow = @import("flow.zig");
-pub const flex = @import("flex.zig");
-pub const grid = @import("grid.zig");
-pub const table = @import("table.zig");
-pub const paint_list = @import("paint_list.zig");
-pub const hit = @import("hit.zig");
+//! Layout: boxes, their geometry and the display list.
+//!
+//! Module map
+//! - box: limits, ids, rectangles, edges and colours. style: `LayoutStyle` and its value types.
+//! - tree: nodes and the layout tree. text_measure: how text is measured.
+//! - positioning: `layoutTree`; relative, absolute, fixed and sticky boxes, and clips.
+//! - flow: block layout and the choice of a formatting context. float_context: floats.
+//! - inline_flow: words, lines and inline boxes.
+//! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
+//! - flex: flexbox.
+//! - grid: grid layout. grid_template: track lists. grid_tracks: track sizes. grid_placement: cells.
+//! - table: table layout. table_rows: row groups. table_columns: column widths.
+//! - scroll_extents: scrollable size. container: container queries.
+//! - geometry: DOM rectangles and intersection. hit: hit tests and scrolling.
+//! - paint_list: the display list in paint order.
+
+const box_mod = @import("box.zig");
+const style = @import("style.zig");
+const scroll_extents = @import("scroll_extents.zig");
+const tree = @import("tree.zig");
+const text_measure = @import("text_measure.zig");
+const sizing = @import("sizing.zig");
+const grid_template = @import("grid_template.zig");
+const paint_list = @import("paint_list.zig");
+const positioning = @import("positioning.zig");
+const hit = @import("hit.zig");
+const geometry = @import("geometry.zig");
+
 pub const container = @import("container.zig");
-pub const geometry = @import("geometry.zig");
 
-pub const NodeId = box.NodeId;
-pub const invalid_node = box.invalid_node;
-pub const Rect = box.Rect;
-pub const Edges = box.Edges;
-pub const Size = box.Size;
-pub const Color = box.Color;
-pub const Length = box.Length;
-pub const Display = box.Display;
-pub const TableLayout = box.TableLayout;
-pub const BorderCollapse = box.BorderCollapse;
-pub const CaptionSide = box.CaptionSide;
-pub const Float = box.Float;
-pub const Clear = box.Clear;
-pub const WhiteSpace = box.WhiteSpace;
-pub const WordBreak = box.WordBreak;
-pub const OverflowWrap = box.OverflowWrap;
-pub const BoxSizing = box.BoxSizing;
-pub const Position = box.Position;
-pub const Overflow = box.Overflow;
-pub const TextAlign = box.TextAlign;
-pub const VerticalAlign = box.VerticalAlign;
-pub const FlexDirection = box.FlexDirection;
-pub const FlexWrap = box.FlexWrap;
-pub const JustifyContent = box.JustifyContent;
-pub const AlignItems = box.AlignItems;
-pub const AlignSelf = box.AlignSelf;
-pub const ContainerType = box.ContainerType;
-pub const TrackBreadth = box.TrackBreadth;
-pub const TrackSize = box.TrackSize;
-pub const GridAutoRepeatMode = box.GridAutoRepeatMode;
-pub const ScrollBoxMetrics = box.ScrollBoxMetrics;
-pub const NodeKind = box.NodeKind;
-pub const LayoutStyle = box.LayoutStyle;
-pub const BoxGeom = box.BoxGeom;
-pub const LineRun = box.LineRun;
-pub const LayoutNode = box.LayoutNode;
-pub const LayoutTree = box.LayoutTree;
-pub const LayoutError = box.LayoutError;
-pub const TextMeasurer = box.TextMeasurer;
-pub const TextMetrics = box.TextMetrics;
-pub const FallbackMeasurer = box.FallbackMeasurer;
-pub const fontV1Measurer = box.fontV1Measurer;
-pub const collapseVerticalMargins = box.collapseVerticalMargins;
-pub const resolveImageSize = box.resolveImageSize;
-pub const resolveAspectRatioHeight = box.resolveAspectRatioHeight;
-pub const resolveAspectRatioWidth = box.resolveAspectRatioWidth;
-pub const buildAxisClipRect = box.buildAxisClipRect;
-pub const parseTrackList = grid.parseTrackList;
-pub const expandTrackTemplate = grid.expandTrackTemplate;
-pub const ExpandedTrackList = grid.ExpandedTrackList;
+pub const box = struct {
+    pub const max_depth = box_mod.max_depth;
+    pub const max_display_commands = box_mod.max_display_commands;
+    pub const invalid_node = box_mod.invalid_node;
+    pub const Float = style.Float;
+    pub const Clear = style.Clear;
+    pub const WhiteSpace = style.WhiteSpace;
+    pub const buildAxisClipRect = box_mod.buildAxisClipRect;
+};
 
-pub const CommandKind = paint_list.CommandKind;
-pub const DisplayCommand = paint_list.DisplayCommand;
+pub const flow = struct {
+    pub const accumulateScrollExtents = scroll_extents.accumulateScrollExtents;
+};
+
+pub const NodeId = box_mod.NodeId;
+pub const invalid_node = box_mod.invalid_node;
+pub const Rect = box_mod.Rect;
+pub const Edges = box_mod.Edges;
+pub const Color = box_mod.Color;
+pub const Length = style.Length;
+pub const Display = style.Display;
+pub const Position = style.Position;
+pub const Overflow = style.Overflow;
+pub const FlexDirection = style.FlexDirection;
+pub const JustifyContent = style.JustifyContent;
+pub const AlignItems = style.AlignItems;
+pub const AlignSelf = style.AlignSelf;
+pub const TrackSize = style.TrackSize;
+pub const LayoutStyle = style.LayoutStyle;
+pub const LayoutNode = tree.LayoutNode;
+pub const LayoutTree = tree.LayoutTree;
+pub const LayoutError = box_mod.LayoutError;
+pub const TextMeasurer = text_measure.TextMeasurer;
+pub const TextMetrics = text_measure.TextMetrics;
+pub const FallbackMeasurer = text_measure.FallbackMeasurer;
+pub const fontV1Measurer = text_measure.fontV1Measurer;
+pub const collapseVerticalMargins = sizing.collapseVerticalMargins;
+pub const resolveImageSize = sizing.resolveImageSize;
+pub const parseTrackList = grid_template.parseTrackList;
+
 pub const DisplayList = paint_list.DisplayList;
-pub const layoutTree = paint_list.layoutTree;
-pub const updateStickyPositions = paint_list.updateStickyPositions;
+pub const layoutTree = positioning.layoutTree;
 pub const buildDisplayList = paint_list.buildDisplayList;
 
-pub const HitResult = hit.HitResult;
 pub const hitTest = hit.hitTest;
 pub const scrollBy = hit.scrollBy;
 
-pub const ContainerError = container.ContainerError;
-pub const ContainerInfo = container.ContainerInfo;
-pub const StylePatch = container.StylePatch;
 pub const ContainerRule = container.ContainerRule;
-pub const ContainerLayoutReport = container.ContainerLayoutReport;
 pub const findQueryContainer = container.findQueryContainer;
 pub const evaluateContainerQuery = container.evaluateContainerQuery;
 pub const layoutTreeWithContainerQueries = container.layoutTreeWithContainerQueries;
 
-pub const OffsetMetrics = geometry.OffsetMetrics;
-pub const IntersectionOptions = geometry.IntersectionOptions;
-pub const IntersectionEntry = geometry.IntersectionEntry;
 pub const getScrollBoxMetrics = geometry.getScrollBoxMetrics;
 pub const getBoundingClientRect = geometry.getBoundingClientRect;
 pub const getClientRects = geometry.getClientRects;

@@ -1,5 +1,12 @@
 //! Pure-Zig 0.17.1 hand-written WPT-style and Test262-style cases, scorecard,
 //! regression-diff gate, visual-regression, and micro-benchmark harness.
+//!
+//! Module map
+//! - suite_css, suite_layout, suite_render, suite_js: the case tables, in report order. The cases
+//!   are in the files with the same prefix, one per concern.
+//! - suite_html, suite_dom, suite_storage, suite_devtools, suite_engine, fixtures: cases and their table.
+//! - runner: case types and the run loop. scorecard: report formats, baseline and gate.
+//! - refs, verify_refs: pinned upstream files. bench: micro-benchmarks. main: the command line.
 
 const std = @import("std");
 

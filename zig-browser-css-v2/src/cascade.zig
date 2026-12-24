@@ -1,8 +1,22 @@
 const std = @import("std");
-const parser = @import("parser.zig");
 const selector = @import("selector.zig");
-const values = @import("values.zig");
-const animation = @import("animation.zig");
+const stylesheet = @import("stylesheet.zig");
+const computed_style = @import("computed_style.zig");
+const media_query = @import("media_query.zig");
+const container_query = @import("container_query.zig");
+const cascade_layers = @import("cascade_layers.zig");
+const cascade_scope = @import("cascade_scope.zig");
+const selector_parser = @import("selector_parser.zig");
+const selector_match = @import("selector_match.zig");
+const declarations = @import("declarations.zig");
+const variables = @import("variables.zig");
+const property_table = @import("property_table.zig");
+
+const ComputedStyle = computed_style.ComputedStyle;
+const LayerTable = cascade_layers.LayerTable;
+const matchRuleScopes = cascade_scope.matchRuleScopes;
+const isInheritable = property_table.isInheritable;
+const initialValue = property_table.initialValue;
 
 pub const Origin = enum(u8) {
     user_agent = 0,
@@ -63,95 +77,8 @@ const WinningDecl = struct {
     key: CascadeKey,
 };
 
-pub const ComputedStyle = struct {
-    properties: std.StringHashMapUnmanaged([]const u8),
-    custom_props: std.StringHashMapUnmanaged([]const u8),
-    color_scheme: parser.ColorScheme = .light,
-    arena: std.heap.ArenaAllocator,
-
-    pub fn init(allocator: std.mem.Allocator) ComputedStyle {
-        return .{
-            .properties = .empty,
-            .custom_props = .empty,
-            .arena = std.heap.ArenaAllocator.init(allocator),
-        };
-    }
-
-    pub fn deinit(self: *ComputedStyle) void {
-        self.arena.deinit();
-    }
-
-    pub fn get(self: *const ComputedStyle, name: []const u8) ?[]const u8 {
-        if (std.mem.startsWith(u8, name, "--")) return self.custom_props.get(name);
-        return self.properties.get(name);
-    }
-
-    pub fn getCustomProp(self: *const ComputedStyle, name: []const u8) ?[]const u8 {
-        return self.custom_props.get(name);
-    }
-
-    pub fn getColor(self: *const ComputedStyle, name: []const u8) ?values.ColorValue {
-        const val = self.get(name) orelse return null;
-        return values.parseColorWithScheme(val, self.color_scheme);
-    }
-
-    pub fn getColorForScheme(self: *const ComputedStyle, name: []const u8, scheme: parser.ColorScheme) ?values.ColorValue {
-        const val = self.get(name) orelse return null;
-        return values.parseColorWithScheme(val, scheme);
-    }
-
-    pub fn getLengthPx(self: *const ComputedStyle, name: []const u8, ctx: values.LengthContext) ?f32 {
-        const val = self.get(name) orelse return null;
-        const len = values.parseLength(val) orelse return null;
-        return len.toPx(ctx);
-    }
-
-    pub fn getAnimations(self: *const ComputedStyle, allocator: std.mem.Allocator) ![]animation.AnimationDescriptor {
-        return animation.resolveAnimations(allocator, getStylePropThunk, self);
-    }
-
-    pub fn getTransitions(self: *const ComputedStyle, allocator: std.mem.Allocator) ![]animation.TransitionDescriptor {
-        return animation.resolveTransitions(allocator, getStylePropThunk, self);
-    }
-
-    fn getStylePropThunk(ctx: *const anyopaque, name: []const u8) ?[]const u8 {
-        const self: *const ComputedStyle = @ptrCast(@alignCast(ctx));
-        return self.get(name);
-    }
-};
-
-pub fn isInheritable(property: []const u8) bool {
-    if (std.mem.startsWith(u8, property, "--")) return true;
-    const list = [_][]const u8{
-        "color",
-        "font-size",
-        "line-height",
-        "text-align",
-        "visibility",
-        "font-family",
-        "font-weight",
-        "font-style",
-    };
-    for (list) |p| {
-        if (std.ascii.eqlIgnoreCase(property, p)) return true;
-    }
-    return false;
-}
-
-pub fn initialValue(property: []const u8) ?[]const u8 {
-    if (std.ascii.eqlIgnoreCase(property, "color")) return "black";
-    if (std.ascii.eqlIgnoreCase(property, "font-size")) return "16px";
-    if (std.ascii.eqlIgnoreCase(property, "line-height")) return "normal";
-    if (std.ascii.eqlIgnoreCase(property, "text-align")) return "start";
-    if (std.ascii.eqlIgnoreCase(property, "visibility")) return "visible";
-    if (std.ascii.eqlIgnoreCase(property, "font-family")) return "sans-serif";
-    if (std.ascii.eqlIgnoreCase(property, "font-weight")) return "normal";
-    if (std.ascii.eqlIgnoreCase(property, "font-style")) return "normal";
-    return null;
-}
-
 pub const StyleSheetSource = struct {
-    sheet: *const parser.StyleSheet,
+    sheet: *const stylesheet.StyleSheet,
     origin: Origin = .author,
 };
 
@@ -162,8 +89,8 @@ pub fn computeElementStyle(
     sheets: []const StyleSheetSource,
     inline_style: ?[]const u8,
     parent_style: ?*const ComputedStyle,
-    media_ctx: parser.MediaContext,
-    limits: parser.Limits,
+    media_ctx: media_query.MediaContext,
+    limits: stylesheet.Limits,
 ) !ComputedStyle {
     return computeElementStyleWithContainers(
         allocator,
@@ -185,9 +112,9 @@ pub fn computeElementStyleWithContainers(
     sheets: []const StyleSheetSource,
     inline_style: ?[]const u8,
     parent_style: ?*const ComputedStyle,
-    media_ctx: parser.MediaContext,
-    containers: []const parser.ContainerContext,
-    limits: parser.Limits,
+    media_ctx: media_query.MediaContext,
+    containers: []const container_query.ContainerContext,
+    limits: stylesheet.Limits,
 ) !ComputedStyle {
     var result = ComputedStyle.init(allocator);
     errdefer result.deinit();
@@ -219,11 +146,11 @@ pub fn computeElementStyleWithContainers(
 
             var matched_spec: ?selector.Specificity = null;
             for (rule.selectors) |sel_str| {
-                const parsed = selector.parseSelector(aa, sel_str, limits.max_not_depth) catch |err| switch (err) {
+                const parsed = selector_parser.parseSelector(aa, sel_str, limits.max_not_depth) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => continue,
                 };
-                if (selector.matchesWithScope(parsed, elements, index, scope_root, selector.default_max_match_work)) {
+                if (selector_match.matchesWithScope(parsed, elements, index, scope_root, selector_match.default_max_match_work)) {
                     const sp = parsed.specificity();
                     if (matched_spec == null or sp.order(matched_spec.?) == .gt) {
                         matched_spec = sp;
@@ -253,7 +180,7 @@ pub fn computeElementStyleWithContainers(
     }
 
     if (inline_style) |raw_inline| {
-        const decls = try parser.parseInlineDeclarations(aa, raw_inline, limits);
+        const decls = try declarations.parseInlineDeclarations(aa, raw_inline, limits);
         for (decls) |decl| {
             const level: CascadeLevel = if (decl.important) .inline_important else .inline_normal;
             const key = CascadeKey{ .level = level, .specificity = .{}, .order = order_counter };
@@ -312,7 +239,7 @@ pub fn computeElementStyleWithContainers(
         {
             continue;
         }
-        const resolved_cp = values.resolveCustomProp(aa, prop, val, &raw_custom, limits) catch |err| switch (err) {
+        const resolved_cp = variables.resolveCustomProp(aa, prop, val, &raw_custom, limits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 _ = result.custom_props.remove(prop);
@@ -375,7 +302,7 @@ pub fn computeElementStyleWithContainers(
             continue;
         }
 
-        const resolved = values.resolveVars(aa, raw_val, &cp_view, limits) catch |err| switch (err) {
+        const resolved = variables.resolveVars(aa, raw_val, &cp_view, limits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 // Invalid at computed-value time: acts as `unset`.
@@ -394,7 +321,7 @@ pub fn computeElementStyleWithContainers(
         };
 
         if (containsVarCall(raw_val)) {
-            if (try values.expandShorthand(aa, prop, resolved)) |expanded| {
+            if (try property_table.expandShorthand(aa, prop, resolved)) |expanded| {
                 for (expanded) |sub| {
                     const sub_name = try std.ascii.allocLowerString(aa, sub.property);
                     if (winners.get(sub_name)) |existing_sub| {
@@ -425,7 +352,7 @@ fn applyDecl(
 
     const lower_prop = try std.ascii.allocLowerString(aa, property);
     if (!containsVarCall(value)) {
-        if (try values.expandShorthand(aa, lower_prop, value)) |expanded| {
+        if (try property_table.expandShorthand(aa, lower_prop, value)) |expanded| {
             for (expanded) |sub| {
                 const sub_name = try std.ascii.allocLowerString(aa, sub.property);
                 try setWinner(aa, winners, sub_name, sub.value, key);
@@ -471,8 +398,8 @@ pub fn computeStylesForTree(
     elements: []const selector.Element,
     sheets: []const StyleSheetSource,
     inline_styles: []const ?[]const u8,
-    media_ctx: parser.MediaContext,
-    limits: parser.Limits,
+    media_ctx: media_query.MediaContext,
+    limits: stylesheet.Limits,
 ) ![]ComputedStyle {
     const styles = try allocator.alloc(ComputedStyle, elements.len);
     const computed = allocator.alloc(bool, elements.len) catch |err| {
@@ -522,194 +449,4 @@ pub fn computeStylesForTree(
     }
 
     return styles;
-}
-
-const LayerNode = struct {
-    name: []const u8,
-    sheet_scope: ?usize,
-    children: std.ArrayList(u32) = .empty,
-    rank: u32 = 0,
-};
-
-const LayerTable = struct {
-    nodes: std.ArrayList(LayerNode) = .empty,
-
-    fn build(
-        aa: std.mem.Allocator,
-        sheets: []const StyleSheetSource,
-        origin: Origin,
-        max_layers: usize,
-    ) !LayerTable {
-        var tbl = LayerTable{};
-        // Node 0 is the virtual root.
-        try tbl.nodes.append(aa, .{ .name = "", .sheet_scope = null });
-
-        for (sheets, 0..) |src, sheet_idx| {
-            if (src.origin != origin) continue;
-            for (src.sheet.layer_declarations) |path| {
-                try tbl.registerPath(aa, sheet_idx, path, max_layers);
-            }
-            for (src.sheet.rules) |rule| {
-                if (rule.layer_path.len > 0) {
-                    try tbl.registerPath(aa, sheet_idx, rule.layer_path, max_layers);
-                }
-            }
-        }
-
-        // Assign post-order DFS ranks: sublayers rank BEFORE their parent layer,
-        // and earlier sibling layers rank BEFORE later sibling layers.
-        var next_rank: u32 = 0;
-        tbl.assignPostOrder(0, &next_rank, 0);
-        return tbl;
-    }
-
-    fn registerPath(
-        self: *LayerTable,
-        aa: std.mem.Allocator,
-        sheet_idx: usize,
-        path: []const []const u8,
-        max_layers: usize,
-    ) !void {
-        var cur: u32 = 0;
-        for (path) |seg| {
-            const scope: ?usize = if (std.mem.startsWith(u8, seg, "__anon_")) sheet_idx else null;
-            if (self.findChild(cur, seg, scope)) |child_idx| {
-                cur = child_idx;
-            } else {
-                if (self.nodes.items.len > max_layers) return;
-                const new_idx: u32 = @intCast(self.nodes.items.len);
-                try self.nodes.append(aa, .{ .name = seg, .sheet_scope = scope });
-                try self.nodes.items[cur].children.append(aa, new_idx);
-                cur = new_idx;
-            }
-        }
-    }
-
-    fn findChild(self: *const LayerTable, parent_idx: u32, name: []const u8, scope: ?usize) ?u32 {
-        for (self.nodes.items[parent_idx].children.items) |child_idx| {
-            const node = self.nodes.items[child_idx];
-            if (node.sheet_scope == scope and std.mem.eql(u8, node.name, name)) {
-                return child_idx;
-            }
-        }
-        return null;
-    }
-
-    fn assignPostOrder(self: *LayerTable, node_idx: u32, next_rank: *u32, depth: u8) void {
-        if (depth >= 32) return;
-        for (self.nodes.items[node_idx].children.items) |child_idx| {
-            self.assignPostOrder(child_idx, next_rank, depth + 1);
-        }
-        if (node_idx != 0) {
-            self.nodes.items[node_idx].rank = next_rank.*;
-            next_rank.* += 1;
-        }
-    }
-
-    fn rankOf(self: *const LayerTable, sheet_idx: usize, path: []const []const u8) ?u32 {
-        if (path.len == 0) return null;
-        var cur: u32 = 0;
-        for (path) |seg| {
-            const scope: ?usize = if (std.mem.startsWith(u8, seg, "__anon_")) sheet_idx else null;
-            cur = self.findChild(cur, seg, scope) orelse return null;
-        }
-        return self.nodes.items[cur].rank;
-    }
-};
-
-const ScopeMatch = struct {
-    root_idx: ?usize,
-    proximity: u32,
-};
-
-fn matchRuleScopes(
-    aa: std.mem.Allocator,
-    scopes: []const parser.ScopeRule,
-    elements: []const selector.Element,
-    index: usize,
-    max_not_depth: u8,
-) std.mem.Allocator.Error!?ScopeMatch {
-    if (index >= elements.len) return null;
-    var active_root: ?usize = null;
-    var active_prox: u32 = 0;
-
-    for (scopes) |scope| {
-        const matched = (try matchSingleScope(aa, scope, elements, index, active_root, max_not_depth)) orelse return null;
-        active_root = matched.root_idx;
-        active_prox = matched.proximity;
-    }
-    return .{ .root_idx = active_root, .proximity = active_prox };
-}
-
-fn matchSingleScope(
-    aa: std.mem.Allocator,
-    scope: parser.ScopeRule,
-    elements: []const selector.Element,
-    index: usize,
-    outer_scope_root: ?usize,
-    max_not_depth: u8,
-) std.mem.Allocator.Error!?ScopeMatch {
-    var cur_opt: ?usize = index;
-    var hops: u32 = 0;
-    var steps: usize = 0;
-    while (cur_opt) |cur| : (steps += 1) {
-        if (steps >= elements.len or cur >= elements.len) return null;
-
-        const is_root = if (scope.root_selectors.len == 0)
-            elements[cur].parent == null
-        else
-            try matchesAnySelectorStr(aa, scope.root_selectors, elements, cur, outer_scope_root, max_not_depth);
-
-        if (is_root) {
-            if (!try isExcludedByScopeLimit(aa, scope.limit_selectors, elements, index, cur, max_not_depth)) {
-                return .{ .root_idx = cur, .proximity = hops };
-            }
-        }
-
-        cur_opt = elements[cur].parent;
-        hops += 1;
-    }
-    return null;
-}
-
-fn isExcludedByScopeLimit(
-    aa: std.mem.Allocator,
-    limit_selectors: []const []const u8,
-    elements: []const selector.Element,
-    index: usize,
-    root_idx: usize,
-    max_not_depth: u8,
-) std.mem.Allocator.Error!bool {
-    if (limit_selectors.len == 0) return false;
-    var cur_opt: ?usize = index;
-    var steps: usize = 0;
-    while (cur_opt) |cur| : (steps += 1) {
-        if (cur == root_idx) return false;
-        if (steps >= elements.len or cur >= elements.len) return false;
-        if (try matchesAnySelectorStr(aa, limit_selectors, elements, cur, root_idx, max_not_depth)) {
-            return true;
-        }
-        cur_opt = elements[cur].parent;
-    }
-    return false;
-}
-
-fn matchesAnySelectorStr(
-    aa: std.mem.Allocator,
-    sels: []const []const u8,
-    elements: []const selector.Element,
-    elem_idx: usize,
-    scope_root: ?usize,
-    max_not_depth: u8,
-) std.mem.Allocator.Error!bool {
-    for (sels) |sel_str| {
-        const parsed = selector.parseSelector(aa, sel_str, max_not_depth) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => continue,
-        };
-        if (selector.matchesWithScope(parsed, elements, elem_idx, scope_root, selector.default_max_match_work)) {
-            return true;
-        }
-    }
-    return false;
 }

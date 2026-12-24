@@ -1,8 +1,9 @@
 const std = @import("std");
 const layout_v2 = @import("layout_v2");
 const transform = @import("transform.zig");
-const compositing = @import("compositing.zig");
-const pipeline = @import("pipeline.zig");
+const blend_mode_mod = @import("blend_mode.zig");
+const filters_mod = @import("filters.zig");
+const page = @import("page.zig");
 
 const NodeId = layout_v2.NodeId;
 const Rect = layout_v2.Rect;
@@ -35,8 +36,8 @@ pub const RenderCommand = struct {
     radius: f32 = 0,
     stroke_width: f32 = 0,
     opacity: f32 = 1.0,
-    blend_mode: compositing.MixBlendMode = .normal,
-    filters: compositing.FilterList = .{},
+    blend_mode: blend_mode_mod.MixBlendMode = .normal,
+    filters: filters_mod.FilterList = .{},
     isolate: bool = false,
     matrix: transform.Affine2D = transform.Affine2D.identity,
     text: []const u8 = "",
@@ -73,7 +74,7 @@ pub const RenderDisplayList = struct {
 /// CSS Compositing 1 + CSS Transforms 1 + CSS Filter Effects 1 + CSS Flexbox/Grid).
 pub fn createsStackingContext(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     node_id: NodeId,
     is_root: bool,
 ) bool {
@@ -107,7 +108,7 @@ pub fn createsStackingContext(
 /// `text-overflow: ellipsis` bounds.
 pub fn buildRenderDisplayList(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     list: *RenderDisplayList,
 ) layout_v2.LayoutError!void {
     list.clear();
@@ -138,7 +139,7 @@ const FlowEntry = struct {
 
 fn emitStackingContext(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     root_id: NodeId,
     scroll_dx: f32,
     scroll_dy: f32,
@@ -150,7 +151,7 @@ fn emitStackingContext(
     const rn = tree.nodes.items[root_id];
     if (rn.style.display == .none) return;
 
-    const extra: ?*const pipeline.NodePaintExtra = if (root_id < node_extras.len) &node_extras[root_id] else null;
+    const extra: ?*const page.NodePaintExtra = if (root_id < node_extras.len) &node_extras[root_id] else null;
 
     // Resolve CSS 2D transform around border-box transform-origin.
     var pushed_transform = false;
@@ -174,8 +175,8 @@ fn emitStackingContext(
 
     // Push offscreen compositing layer if opacity < 1, blend mode != normal, filters non-empty, or isolation: isolate.
     const op = std.math.clamp(rn.style.opacity, 0.0, 1.0);
-    const blend: compositing.MixBlendMode = if (extra) |ex| ex.mix_blend_mode else .normal;
-    const filters: compositing.FilterList = if (extra) |ex| ex.filters else .{};
+    const blend: blend_mode_mod.MixBlendMode = if (extra) |ex| ex.mix_blend_mode else .normal;
+    const filters: filters_mod.FilterList = if (extra) |ex| ex.filters else .{};
     const isolate: bool = if (extra) |ex| ex.isolation_isolate else false;
     const needs_layer = op < 1.0 or blend != .normal or !filters.isEmpty() or isolate;
     if (needs_layer) {
@@ -314,7 +315,7 @@ fn emitStackingContext(
 
 fn collectPositionedAndStacking(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     parent_id: NodeId,
     scroll_dx: f32,
     scroll_dy: f32,
@@ -428,7 +429,7 @@ const FlowPhase = enum {
 
 fn emitFlowPhase(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     parent_id: NodeId,
     scroll_dx: f32,
     scroll_dy: f32,
@@ -500,7 +501,7 @@ fn emitFlowPhase(
 /// skipping child stacking contexts which are hoisted to the enclosing stacking context).
 fn emitPseudoStackingSubtree(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     node_id: NodeId,
     scroll_dx: f32,
     scroll_dy: f32,
@@ -541,7 +542,7 @@ fn takesHits(n: layout_v2.LayoutNode) bool {
 
 fn emitBoxBackgroundAndBorder(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     id: NodeId,
     dx: f32,
     dy: f32,
@@ -550,7 +551,7 @@ fn emitBoxBackgroundAndBorder(
     const n = tree.nodes.items[id];
     const s = n.style;
     const br: Rect = .{ .x = n.geom.border.x + dx, .y = n.geom.border.y + dy, .w = n.geom.border.w, .h = n.geom.border.h };
-    const extra: ?*const pipeline.NodePaintExtra = if (id < node_extras.len) &node_extras[id] else null;
+    const extra: ?*const page.NodePaintExtra = if (id < node_extras.len) &node_extras[id] else null;
 
     const has_bg_paint = s.background_color.isVisible() or
         (if (extra) |ex| (ex.gradient_index != null or ex.shadows.len > 0 or ex.bg_image.image_id > 0) else false);
@@ -610,7 +611,7 @@ fn emitBoxBackgroundAndBorder(
 
 fn emitBoxForegroundContent(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     id: NodeId,
     dx: f32,
     dy: f32,
@@ -650,7 +651,7 @@ fn emitBoxForegroundContent(
 /// with horizontal clipping (`overflow-x: hidden/clip/scroll/auto`), returning its right content edge.
 fn resolveEllipsisBound(
     tree: *const layout_v2.LayoutTree,
-    node_extras: []const pipeline.NodePaintExtra,
+    node_extras: []const page.NodePaintExtra,
     node_id: NodeId,
     dx: f32,
 ) ?f32 {

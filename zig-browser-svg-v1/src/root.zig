@@ -1,21 +1,18 @@
+//! SVG images.
+//!
+//! Module map
+//! - xml: the XML reader. svg: the document, presentation attributes, colours and gradients.
+//! - path: path data. transform: matrices.
+//! - raster: shapes, fills and clips. stroke: stroke outlines. gradient_paint: gradient colours.
+
 pub const xml = @import("xml.zig");
 pub const transform = @import("transform.zig");
 pub const path = @import("path.zig");
 pub const svg = @import("svg.zig");
 pub const raster = @import("raster.zig");
 
-pub const Limits = svg.Limits;
-pub const Color = svg.Color;
-pub const Paint = svg.Paint;
-pub const LineCap = svg.LineCap;
-pub const LineJoin = svg.LineJoin;
-pub const FillRule = svg.FillRule;
-pub const Presentation = svg.Presentation;
-pub const Document = svg.Document;
-pub const Matrix = transform.Matrix;
-pub const Point = path.Point;
-pub const Subpath = path.Subpath;
-pub const Image = raster.Image;
+const Limits = svg.Limits;
+const Image = raster.Image;
 
 pub fn renderSvg(
     allocator: @import("std").mem.Allocator,
