@@ -1,0 +1,123 @@
+const std = @import("std");
+const dom = @import("dom.zig");
+const node_mod = @import("node.zig");
+const insertion = @import("insertion.zig");
+const changed_styles = @import("changed_styles.zig");
+const mutation_notify = @import("mutation_notify.zig");
+const focus_mod = @import("focus.zig");
+
+const Dom = dom.Dom;
+const NodeId = node_mod.NodeId;
+const none = node_mod.none;
+const DomError = node_mod.DomError;
+const detach = insertion.detach;
+const noteStyleChange = changed_styles.noteStyleChange;
+const notifyChildList = mutation_notify.notifyChildList;
+const notifyCharacterData = mutation_notify.notifyCharacterData;
+const revalidateFocus = focus_mod.revalidateFocus;
+
+pub fn getTextContent(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    try collectText(self, id, allocator, &out, 0);
+    return out.toOwnedSlice(allocator);
+}
+
+/// The text directly in an element, which is what a `<style>` holds.
+pub fn getChildText(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(allocator);
+    var child = if (self.get(id)) |n| n.first_child else none;
+    while (self.get(child)) |c| : (child = c.next_sibling) {
+        if (c.kind == .text) try out.appendSlice(allocator, c.text);
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+fn collectText(
+    self: *const Dom,
+    id: NodeId,
+    allocator: std.mem.Allocator,
+    out: *std.ArrayList(u8),
+    depth: usize,
+) !void {
+    if (depth > self.limits.max_depth) return;
+    const n = self.get(id) orelse return;
+    if (n.kind == .text) {
+        try out.appendSlice(allocator, n.text);
+        return;
+    }
+    var child = n.first_child;
+    while (child != none) {
+        try collectText(self, child, allocator, out, depth + 1);
+        child = self.nodes.items[child].next_sibling;
+    }
+}
+
+pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
+    const n = self.get(id) orelse return error.InvalidNode;
+    if (n.kind == .text or n.kind == .comment) {
+        const dup: []u8 = if (text.len > 0) try self.allocator.dupe(u8, text) else &.{};
+        const nm = self.getMut(id).?;
+        const old_text = nm.text;
+        nm.text = dup;
+        defer if (old_text.len > 0) self.allocator.free(old_text);
+        self.markDirty();
+        noteStyleChange(self, nm.parent);
+        try notifyCharacterData(self, id, old_text);
+        return;
+    }
+
+    // As in Chrome, giving an element the text that it has changes nothing while nobody observes.
+    if (self.observers.items.len == 0) if (self.get(n.first_child)) |only| {
+        if (only.kind == .text and only.next_sibling == none and text.len > 0 and std.mem.eql(u8, only.text, text)) return;
+    };
+
+    var removed_list: std.ArrayList(NodeId) = .empty;
+    defer removed_list.deinit(self.allocator);
+    if (self.observers.items.len > 0) {
+        try collectDirectChildren(self, id, &removed_list);
+    }
+
+    removeAllChildren(self, id);
+    revalidateFocus(self);
+    if (text.len > 0) {
+        const tid = try self.createTextNode(text);
+        // Link directly so we emit one consolidated childList record (removed + added).
+        const parent = self.getMut(id).?;
+        parent.first_child = tid;
+        parent.last_child = tid;
+        const tnode = self.getMut(tid).?;
+        tnode.parent = id;
+        tnode.prev_sibling = none;
+        tnode.next_sibling = none;
+        self.markDirty();
+        noteStyleChange(self, id);
+        const added_arr = [_]NodeId{tid};
+        try notifyChildList(self, id, &added_arr, removed_list.items, none, none);
+    } else {
+        self.markDirty();
+        if (removed_list.items.len > 0) {
+            try notifyChildList(self, id, &.{}, removed_list.items, none, none);
+        }
+    }
+}
+
+pub fn collectDirectChildren(self: *const Dom, parent_id: NodeId, out: *std.ArrayList(NodeId)) DomError!void {
+    const p = self.get(parent_id) orelse return;
+    var child = p.first_child;
+    while (child != none) {
+        try out.append(self.allocator, child);
+        child = self.nodes.items[child].next_sibling;
+    }
+}
+
+pub fn removeAllChildren(self: *Dom, parent_id: NodeId) void {
+    const p = self.get(parent_id) orelse return;
+    var child = p.first_child;
+    while (child != none) {
+        const next = self.nodes.items[child].next_sibling;
+        detach(self, child);
+        child = next;
+    }
+}

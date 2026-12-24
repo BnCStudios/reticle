@@ -31,5 +31,8 @@ fn instantiate(handle: storage.CacheHandle, factory: *storage.IdbFactory, origin
 
 export fn zig_browser_storage_v2_freestanding() void {
     reference(storage);
+    reference(@import("snapshot.zig"));
+    reference(@import("idb_types.zig"));
+    reference(@import("idb_key.zig"));
     _ = &instantiate;
 }

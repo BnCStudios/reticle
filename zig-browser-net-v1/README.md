@@ -4,6 +4,8 @@ Bounded, TigerStyle HTTP/1.1 + HTTPS/TLS 1.3 network layer in Zig 0.17.1 with fa
 
 ## Modules
 
+The top of `src/root.zig` says what belongs in each file. The main ones:
+
 1. **`src/policy.zig`** — Network policy gate: fail-closed `Policy.loopback_only` by default; explicit opt-in `Policy.public_web` blocks loopback, RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), link-local/metadata (`169.254/16`), CGNAT (`100.64/10`), multicast/reserved IPv4, and IPv6 `::`, `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8`, plus IPv4-mapped `::ffff:0:0/96` private ranges.
 2. **`src/decode.zig`** — Strict RFC 9112 bounded `Transfer-Encoding: chunked` decoder (with incremental completion detection), bounded `Content-Encoding: gzip` / `deflate` decompression with anti-zip-bomb `error.DecompressionOverflow` enforcement, and `Content-Type` MIME + charset parser.
 3. **`src/cookies.zig`** — Fixed-capacity (64-entry, zero-heap) per-origin cookie jar parsing `Set-Cookie` (`Domain`, `Path`, `Max-Age`, `Secure`, `HttpOnly`, `SameSite=Strict|Lax|None`) with saturating `Max-Age`, domain isolation, expired-entry reclamation, and LRU eviction.

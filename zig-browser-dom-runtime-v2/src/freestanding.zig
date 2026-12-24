@@ -18,4 +18,10 @@ fn reference(comptime Container: type) void {
 
 export fn zig_browser_dom_runtime_v2_freestanding() void {
     reference(@import("root.zig"));
+    reference(@import("node.zig"));
+    reference(@import("class_list.zig"));
+    reference(@import("observer.zig"));
+    reference(@import("dataset.zig"));
+    reference(@import("range.zig"));
+    reference(@import("traversal.zig"));
 }

@@ -2,28 +2,47 @@
 //! builder, fragment parser, Declarative Shadow DOM, streaming parser,
 //! HTML5 serializer, foreign content tables, and resource/form/accessibility
 //! extractor.
+//!
+//! Module map:
+//! - tokenizer.zig: text to tokens, and the raw text and attribute states
+//! - entities.zig: decoding of character references
+//! - entity_tables.zig: the named entity tables
+//! - document.zig: nodes, the document and its limits
+//! - elements.zig: which tags belong to which class (void, formatting, special ...)
+//! - foreign.zig: SVG and MathML names, and integration points
+//! - tree.zig: entry points: document, fragment and streaming parse
+//! - tree_builder.zig: builder state, mode reset and the choice of the insertion mode
+//! - tree_stack.zig: stack of open elements, scopes and implied end tags
+//! - tree_insert.zig: where and how nodes are inserted, foster parenting, templates and shadow roots
+//! - tree_formatting.zig: active formatting elements and the adoption agency
+//! - tree_foreign.zig: tokens inside SVG and MathML
+//! - mode_head.zig: modes from the start to after the head, and raw text
+//! - mode_body.zig: the in-body mode
+//! - mode_table.zig: table, caption, column, row and cell modes
+//! - mode_select.zig: select and template modes
+//! - mode_after_body.zig: after-body and frameset modes
+//! - serialize.zig: document to HTML
+//! - extract.zig: resources, forms and accessibility facts of a page
 
 const std = @import("std");
+const extract = @import("extract.zig");
+const foreign = @import("foreign.zig");
 
 pub const entities = @import("entities.zig");
-pub const foreign = @import("foreign.zig");
 pub const tokenizer = @import("tokenizer.zig");
 pub const tree = @import("tree.zig");
 pub const serialize = @import("serialize.zig");
-pub const extract = @import("extract.zig");
 
 pub const Limits = tree.Limits;
 pub const Document = tree.Document;
 pub const Namespace = foreign.Namespace;
-pub const FragmentContext = tree.FragmentContext;
 pub const ShadowRootMode = tree.ShadowRootMode;
 pub const StreamParser = tree.StreamParser;
 pub const SerializeOptions = serialize.SerializeOptions;
-pub const PageInfo = extract.PageInfo;
 
 pub const ParseResult = struct {
     doc: Document,
-    page: PageInfo,
+    page: extract.PageInfo,
 
     pub fn deinit(self: *ParseResult) void {
         self.page.deinit();
@@ -38,7 +57,7 @@ pub fn parse(allocator: std.mem.Allocator, html: []const u8, limits: Limits) tre
 pub fn parseFragment(
     allocator: std.mem.Allocator,
     html: []const u8,
-    context: FragmentContext,
+    context: tree.FragmentContext,
     limits: Limits,
 ) tree.Error!Document {
     return tree.parseFragment(allocator, html, context, limits);

@@ -18,4 +18,7 @@ fn reference(comptime Container: type) void {
 
 export fn zig_browser_devtools_v2_freestanding() void {
     reference(@import("root.zig"));
+    reference(@import("input_types.zig"));
+    reference(@import("input_keys.zig"));
+    reference(@import("input_targets.zig"));
 }

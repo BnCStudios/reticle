@@ -1,0 +1,178 @@
+const std = @import("std");
+const rt = @import("dom_runtime_v2");
+
+test "form state, checkbox/radio toggling, and GET/POST submissions" {
+    const html =
+        \\<html><body>
+        \\  <form id="f1" method="get" action="/search">
+        \\    <input id="q" name="q" value="init"/>
+        \\    <input id="cb" type="checkbox" name="opt" value="yes"/>
+        \\    <input id="r1" type="radio" name="mode" value="a" checked/>
+        \\    <input id="r2" type="radio" name="mode" value="b"/>
+        \\    <input id="dis" name="ignored" value="x" disabled/>
+        \\    <select id="sel" name="lang">
+        \\      <option value="en">English</option>
+        \\      <option value="zig">Zig</option>
+        \\    </select>
+        \\  </form>
+        \\  <form id="f2" method="post" action="submit">
+        \\    <textarea id="ta" name="msg">hello world</textarea>
+        \\  </form>
+        \\</body></html>
+    ;
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, html, .{});
+    defer doc.deinit();
+
+    const q = doc.getElementById("q").?;
+    const cb = doc.getElementById("cb").?;
+    const r1 = doc.getElementById("r1").?;
+    const r2 = doc.getElementById("r2").?;
+    const sel = doc.getElementById("sel").?;
+
+    try rt.forms.setValue(&doc, q, "zig browser");
+    try std.testing.expect(rt.forms.toggleControl(&doc, cb));
+    try std.testing.expect(rt.forms.toggleControl(&doc, r2));
+    try std.testing.expect(!rt.forms.isChecked(&doc, r1));
+    try std.testing.expect(rt.forms.isChecked(&doc, r2));
+    try std.testing.expect(rt.forms.setSelectedIndex(&doc, sel, 1));
+
+    var get_req = try rt.forms.buildSubmission(
+        std.testing.allocator,
+        &doc,
+        doc.getElementById("f1").?,
+        null,
+        "https://example.com/dir/page.html",
+        null,
+    );
+    defer get_req.deinit(std.testing.allocator);
+    try std.testing.expectEqual(rt.forms.FormMethod.GET, get_req.method);
+    try std.testing.expectEqualStrings("https://example.com/search?q=zig+browser&opt=yes&mode=b&lang=zig", get_req.url);
+
+    var post_req = try rt.forms.buildSubmission(
+        std.testing.allocator,
+        &doc,
+        doc.getElementById("f2").?,
+        null,
+        "https://example.com/dir/page.html",
+        null,
+    );
+    defer post_req.deinit(std.testing.allocator);
+    try std.testing.expectEqual(rt.forms.FormMethod.POST, post_req.method);
+    try std.testing.expectEqualStrings("https://example.com/dir/submit", post_req.url);
+    try std.testing.expectEqualStrings("msg=hello+world", post_req.body);
+    try std.testing.expectEqualStrings("application/x-www-form-urlencoded", post_req.content_type.?);
+}
+
+test "an edited field fires change before blur only when its value differs, and reset restores defaults" {
+    const allocator = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(allocator,
+        \\<body><form id="f"><input id="t" value="one"><input id="c" type="checkbox" checked>
+        \\<input id="r1" type="radio" name="g" checked><input id="r2" type="radio" name="g"></form>
+        \\<input id="r3" type="radio" name="g" checked></body>
+    , .{});
+    defer doc.deinit();
+    var dispatcher = rt.EventDispatcher.init(allocator, 16);
+    defer dispatcher.deinit();
+    const Log = struct {
+        buf: [64]u8 = undefined,
+        len: usize = 0,
+        fn on(ctx: ?*anyopaque, ev: *rt.Event, _: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            const part = std.fmt.bufPrint(self.buf[self.len..], "{s} ", .{ev.type_name}) catch return;
+            self.len += part.len;
+        }
+    };
+    var log = Log{};
+    const t = doc.getElementById("t").?;
+    for ([_][]const u8{ "change", "blur" }) |name| _ = try dispatcher.addEventListener(t, name, Log.on, &log, .{});
+
+    try std.testing.expect(doc.focus(t));
+    try rt.forms.editValue(&doc, t, "two");
+    try rt.forms.editValue(&doc, t, "three");
+    _ = try doc.blurWithEvents(&dispatcher);
+    try std.testing.expectEqualStrings("change blur ", log.buf[0..log.len]);
+
+    log.len = 0;
+    try std.testing.expect(doc.focus(t));
+    try rt.forms.editValue(&doc, t, "four");
+    try rt.forms.editValue(&doc, t, "three");
+    _ = try doc.blurWithEvents(&dispatcher);
+    try std.testing.expectEqualStrings("blur ", log.buf[0..log.len]);
+
+    const c = doc.getElementById("c").?;
+    const r1 = doc.getElementById("r1").?;
+    const r2 = doc.getElementById("r2").?;
+    const r3 = doc.getElementById("r3").?;
+    const taken_back = rt.forms.Toggle.apply(&doc, r2);
+    try std.testing.expect(rt.forms.isChecked(&doc, r2) and !rt.forms.isChecked(&doc, r1));
+    taken_back.revert(&doc);
+    try std.testing.expect(!rt.forms.isChecked(&doc, r2) and rt.forms.isChecked(&doc, r1));
+
+    _ = rt.forms.Toggle.apply(&doc, r2);
+    _ = rt.forms.Toggle.apply(&doc, c);
+    _ = rt.forms.toggleControl(&doc, r3);
+    try std.testing.expect(rt.forms.isChecked(&doc, r2));
+    try rt.forms.editValue(&doc, t, "five");
+    rt.forms.resetForm(&doc, doc.getElementById("f").?);
+    const value = try rt.forms.getValue(&doc, allocator, t);
+    defer allocator.free(value);
+    try std.testing.expectEqualStrings("one", value);
+    try std.testing.expect(rt.forms.isChecked(&doc, c) and rt.forms.isChecked(&doc, r1));
+    try std.testing.expect(!rt.forms.isChecked(&doc, r2) and rt.forms.isChecked(&doc, r3));
+}
+
+test "a checkbox or radio button's value is its attribute or on" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<html><body><form id="f" action="/s"><input id="c" type="checkbox" name="c" checked><input id="r" type="RADIO" name="r">
+        \\<input id="r2" type="radio" name="r" checked><input id="t" name="t"></form></body></html>
+    , .{});
+    defer doc.deinit();
+    const Case = struct { id: []const u8, value: []const u8 };
+    for ([_]Case{ .{ .id = "c", .value = "on" }, .{ .id = "r", .value = "on" }, .{ .id = "t", .value = "" } }) |case| {
+        const value = try rt.forms.getValue(&doc, std.testing.allocator, doc.getElementById(case.id).?);
+        defer std.testing.allocator.free(value);
+        try std.testing.expectEqualStrings(case.value, value);
+    }
+    try rt.forms.setValue(&doc, doc.getElementById("c").?, "yes");
+    try std.testing.expectEqualStrings("yes", doc.getAttribute(doc.getElementById("c").?, "value").?);
+    rt.forms.assignChecked(&doc, doc.getElementById("r").?, true);
+    try std.testing.expect(!rt.forms.isChecked(&doc, doc.getElementById("r2").?));
+
+    var request = try rt.forms.buildSubmission(std.testing.allocator, &doc, doc.getElementById("f").?, null, "https://example.com/", null);
+    defer request.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings("https://example.com/s?c=yes&r=on&t=", request.url);
+}
+
+test "a value knows how often it changed and whether the user changed it last" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<html><body><form id="f"><input id="i" value="one"><textarea id="a">one</textarea></form></body></html>
+    , .{});
+    defer doc.deinit();
+    const form = doc.getElementById("f").?;
+    for ([_][]const u8{ "i", "a" }) |id| {
+        errdefer std.debug.print("field: {s}\n", .{id});
+        const field = doc.getElementById(id).?;
+        const state = &doc.getMut(field).?.form_state;
+        const Step = struct { act: enum { script, user, reset }, value: []const u8 = "", changes: u64, edited: bool };
+        for ([_]Step{
+            .{ .act = .reset, .changes = 0, .edited = false },
+            .{ .act = .script, .value = "one", .changes = 0, .edited = false },
+            .{ .act = .reset, .changes = 0, .edited = false },
+            .{ .act = .script, .value = "two", .changes = 1, .edited = false },
+            .{ .act = .script, .value = "one", .changes = 2, .edited = false },
+            .{ .act = .user, .value = "on", .changes = 3, .edited = true },
+            .{ .act = .script, .value = "on", .changes = 3, .edited = false },
+            .{ .act = .user, .value = "o", .changes = 4, .edited = true },
+            .{ .act = .reset, .changes = 5, .edited = false },
+        }, 0..) |step, i| {
+            errdefer std.debug.print("step {d}\n", .{i});
+            switch (step.act) {
+                .script => try rt.forms.setValue(&doc, field, step.value),
+                .user => try rt.forms.editValue(&doc, field, step.value),
+                .reset => rt.forms.resetForm(&doc, form),
+            }
+            try std.testing.expectEqual(step.changes, state.value_revision);
+            try std.testing.expectEqual(step.edited, state.user_edited);
+        }
+    }
+}

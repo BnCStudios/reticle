@@ -1,0 +1,241 @@
+const std = @import("std");
+const foreign = @import("foreign.zig");
+const tokenizer = @import("tokenizer.zig");
+
+const Namespace = foreign.Namespace;
+
+pub const NodeId = u32;
+pub const none: NodeId = std.math.maxInt(NodeId);
+
+pub const Limits = struct {
+    max_nodes: usize = 100_000,
+    max_depth: usize = 256,
+    max_active_formatting: usize = 64,
+    max_shadow_depth: usize = 32,
+    tokenizer: tokenizer.Limits = .{},
+};
+
+pub const Error = tokenizer.Error || error{
+    TooManyNodes,
+    MaxDepthExceeded,
+    MaxShadowDepthExceeded,
+};
+
+pub const ShadowRootMode = enum {
+    open,
+    closed,
+};
+
+pub const NodeKind = enum {
+    document,
+    document_fragment,
+    shadow_root,
+    doctype,
+    element,
+    text,
+    comment,
+};
+
+pub const Node = struct {
+    kind: NodeKind,
+    parent: NodeId = none,
+    first_child: NodeId = none,
+    last_child: NodeId = none,
+    prev_sibling: NodeId = none,
+    next_sibling: NodeId = none,
+    /// Element namespace (`.html`, `.svg`, or `.mathml` for `.element`).
+    namespace: Namespace = .html,
+    /// Element tag name (lowercased for HTML; case-adjusted for SVG/MathML).
+    tag: []const u8 = "",
+    /// Owned attributes slice (for `.element`).
+    attrs: []tokenizer.Attribute = &.{},
+    /// Decoded text / comment / doctype payload.
+    text: []const u8 = "",
+    self_closing: bool = false,
+    /// Inert `.document_fragment` node owned by an HTML `<template>` element.
+    template_content: NodeId = none,
+    /// Attached declarative `.shadow_root` node owned by a shadow host element.
+    shadow_root: NodeId = none,
+    /// Host element owning this `.shadow_root` node.
+    shadow_host: NodeId = none,
+    /// Shadow root mode (`open` or `closed`) when `kind == .shadow_root`.
+    shadow_mode: ?ShadowRootMode = null,
+    /// Declarative Shadow DOM `shadowrootdelegatesfocus` flag.
+    shadow_delegates_focus: bool = false,
+    /// Declarative Shadow DOM `shadowrootclonable` flag.
+    shadow_clonable: bool = false,
+    /// Declarative Shadow DOM `shadowrootserializable` flag.
+    shadow_serializable: bool = false,
+    /// Internal parser marker for `<template shadowrootmode="...">` while open.
+    is_declarative_shadow: bool = false,
+};
+
+pub const Document = struct {
+    arena: std.heap.ArenaAllocator,
+    nodes: std.ArrayListUnmanaged(Node) = .empty,
+    root: NodeId = 0,
+    html_id: NodeId = none,
+    head_id: NodeId = none,
+    body_id: NodeId = none,
+
+    pub fn deinit(self: *Document) void {
+        self.arena.deinit();
+        self.* = undefined;
+    }
+
+    pub fn get(self: *const Document, id: NodeId) *const Node {
+        std.debug.assert(id < self.nodes.items.len);
+        return &self.nodes.items[id];
+    }
+
+    pub fn getMut(self: *Document, id: NodeId) *Node {
+        std.debug.assert(id < self.nodes.items.len);
+        return &self.nodes.items[id];
+    }
+
+    pub fn isElement(self: *const Document, id: NodeId, tag: []const u8) bool {
+        if (id == none or id >= self.nodes.items.len) return false;
+        const n = &self.nodes.items[id];
+        return n.kind == .element and std.mem.eql(u8, n.tag, tag);
+    }
+
+    pub fn isElementInNs(self: *const Document, id: NodeId, ns: Namespace, tag: []const u8) bool {
+        if (id == none or id >= self.nodes.items.len) return false;
+        const n = &self.nodes.items[id];
+        return n.kind == .element and n.namespace == ns and std.mem.eql(u8, n.tag, tag);
+    }
+
+    pub fn templateContent(self: *const Document, id: NodeId) ?NodeId {
+        if (id == none or id >= self.nodes.items.len) return null;
+        const tc = self.nodes.items[id].template_content;
+        return if (tc == none) null else tc;
+    }
+
+    pub fn shadowRoot(self: *const Document, id: NodeId) ?NodeId {
+        if (id == none or id >= self.nodes.items.len) return null;
+        const sr = self.nodes.items[id].shadow_root;
+        return if (sr == none) null else sr;
+    }
+
+    pub fn getAttr(self: *const Document, id: NodeId, name: []const u8) ?[]const u8 {
+        if (id == none or id >= self.nodes.items.len) return null;
+        const n = &self.nodes.items[id];
+        if (n.kind != .element) return null;
+        for (n.attrs) |attr| {
+            if (std.mem.eql(u8, attr.name, name)) return attr.value;
+        }
+        return null;
+    }
+
+    pub fn hasAttr(self: *const Document, id: NodeId, name: []const u8) bool {
+        return self.getAttr(id, name) != null;
+    }
+
+    pub fn findFirst(self: *const Document, tag: []const u8) ?NodeId {
+        for (self.nodes.items, 0..) |n, i| {
+            if (n.kind == .element and std.mem.eql(u8, n.tag, tag)) {
+                return @intCast(i);
+            }
+        }
+        return null;
+    }
+
+    pub fn textContent(self: *const Document, id: NodeId, allocator: std.mem.Allocator) ![]u8 {
+        var out: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer out.deinit(allocator);
+        try self.collectText(id, allocator, &out);
+        return try out.toOwnedSlice(allocator);
+    }
+
+    fn collectText(
+        self: *const Document,
+        id: NodeId,
+        allocator: std.mem.Allocator,
+        out: *std.ArrayListUnmanaged(u8),
+    ) !void {
+        if (id == none or id >= self.nodes.items.len) return;
+        const n = &self.nodes.items[id];
+        if (n.kind == .text) {
+            try out.appendSlice(allocator, n.text);
+            return;
+        }
+        if (n.kind == .element and n.namespace == .html and
+            (std.mem.eql(u8, n.tag, "script") or std.mem.eql(u8, n.tag, "style")))
+        {
+            return;
+        }
+        var child = n.first_child;
+        while (child != none) {
+            try self.collectText(child, allocator, out);
+            child = self.nodes.items[child].next_sibling;
+        }
+    }
+
+    pub fn detachNode(self: *Document, child_id: NodeId) void {
+        if (child_id == none or child_id >= self.nodes.items.len) return;
+        const child = self.getMut(child_id);
+        const parent_id = child.parent;
+        if (parent_id == none) return;
+        const prev = child.prev_sibling;
+        const next = child.next_sibling;
+        if (prev != none) {
+            self.getMut(prev).next_sibling = next;
+        } else {
+            self.getMut(parent_id).first_child = next;
+        }
+        if (next != none) {
+            self.getMut(next).prev_sibling = prev;
+        } else {
+            self.getMut(parent_id).last_child = prev;
+        }
+        const c = self.getMut(child_id);
+        c.parent = none;
+        c.prev_sibling = none;
+        c.next_sibling = none;
+    }
+
+    pub fn appendChild(self: *Document, parent_id: NodeId, child_id: NodeId) void {
+        if (parent_id == child_id or parent_id == none or child_id == none) return;
+        if (self.nodes.items[child_id].parent != none) {
+            self.detachNode(child_id);
+        }
+        const prev_last = self.nodes.items[parent_id].last_child;
+        {
+            const child = self.getMut(child_id);
+            child.parent = parent_id;
+            child.prev_sibling = prev_last;
+            child.next_sibling = none;
+        }
+        if (prev_last != none) {
+            self.getMut(prev_last).next_sibling = child_id;
+        } else {
+            self.getMut(parent_id).first_child = child_id;
+        }
+        self.getMut(parent_id).last_child = child_id;
+    }
+
+    pub fn insertBefore(self: *Document, parent_id: NodeId, new_child_id: NodeId, ref_child_id: NodeId) void {
+        if (parent_id == new_child_id or parent_id == none or new_child_id == none) return;
+        if (ref_child_id == none or self.nodes.items[ref_child_id].parent != parent_id) {
+            self.appendChild(parent_id, new_child_id);
+            return;
+        }
+        if (new_child_id == ref_child_id) return;
+        if (self.nodes.items[new_child_id].parent != none) {
+            self.detachNode(new_child_id);
+        }
+        const prev = self.nodes.items[ref_child_id].prev_sibling;
+        {
+            const child = self.getMut(new_child_id);
+            child.parent = parent_id;
+            child.prev_sibling = prev;
+            child.next_sibling = ref_child_id;
+        }
+        if (prev != none) {
+            self.getMut(prev).next_sibling = new_child_id;
+        } else {
+            self.getMut(parent_id).first_child = new_child_id;
+        }
+        self.getMut(ref_child_id).prev_sibling = new_child_id;
+    }
+};

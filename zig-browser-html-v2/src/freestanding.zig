@@ -18,4 +18,7 @@ fn reference(comptime Container: type) void {
 
 export fn zig_browser_html_v2_freestanding() void {
     reference(@import("root.zig"));
+    reference(@import("foreign.zig"));
+    reference(@import("elements.zig"));
+    reference(@import("extract.zig"));
 }
