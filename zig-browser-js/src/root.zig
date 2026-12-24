@@ -93,6 +93,10 @@
 //!   builtins/string_patterns.zig  match, matchAll, replace, replaceAll, search
 //!   builtins/structured_clone.zig structuredClone
 //!   builtins/symbol.zig           Symbol
+//!   builtins/temporal.zig         Temporal, what its classes share
+//!   builtins/temporal/duration.zig Temporal.Duration
+//!   builtins/temporal/instant.zig Temporal.Instant
+//!   builtins/temporal/options.zig options objects of Temporal
 //!   builtins/text_coding.zig      TextEncoder, TextDecoder
 //!   builtins/typed_arrays.zig     typed arrays
 //!   builtins/url.zig              URL, URLSearchParams
@@ -100,6 +104,13 @@
 //!
 //! Libraries without a `Vm`
 //!   bigint.zig                    BigInt arithmetic
+//!   dates/civil.zig               days and dates of the Gregorian calendar
+//!   dates/date_format.zig         text of a Date
+//!   dates/date_parse.zig          `Date.parse`
+//!   dates/duration.zig            durations of Temporal and their text
+//!   dates/iso_text.zig            dates and times of Temporal from text
+//!   dates/time_value.zig          the time of a Date, the local time zone
+//!   dates/units.zig               units of Temporal, rounding
 //!   numbers.zig                   numbers from and to text, remainder, power
 //!   regexp.zig                    limits, flags, compiled form
 //!   regexp/compile.zig            pattern to code
@@ -117,6 +128,7 @@ pub const bigint = @import("bigint.zig");
 
 pub const Value = value.Value;
 pub const Limits = vm.Limits;
+pub const Zone = @import("dates/time_value.zig").Zone;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;
 

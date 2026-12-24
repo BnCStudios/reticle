@@ -119,6 +119,11 @@ pub fn toPrimitive(self: *Vm, val: Value, hint: PrimitiveHint) Error!Value {
         if (!res.isObjectLike()) return res;
         return self.throwJsError("TypeError", "Cannot convert object to primitive value");
     }
+    return ordinaryToPrimitive(self, val, hint);
+}
+
+/// ECMA-262 `OrdinaryToPrimitive`.
+pub fn ordinaryToPrimitive(self: *Vm, val: Value, hint: PrimitiveHint) Error!Value {
     const order: [2][]const u8 = if (hint == .string)
         .{ "toString", "valueOf" }
     else

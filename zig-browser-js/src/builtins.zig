@@ -20,6 +20,7 @@ const regexp_builtins = @import("builtins/regexp.zig");
 const string = @import("builtins/string.zig");
 const structured_clone = @import("builtins/structured_clone.zig");
 const symbol = @import("builtins/symbol.zig");
+const temporal = @import("builtins/temporal.zig");
 const text_coding = @import("builtins/text_coding.zig");
 const typed_arrays = @import("builtins/typed_arrays.zig");
 const url_builtins = @import("builtins/url.zig");
@@ -53,4 +54,5 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try generators.install(vm);
     try bigint_builtins.install(vm);
     try structured_clone.install(vm);
+    try temporal.install(vm);
 }

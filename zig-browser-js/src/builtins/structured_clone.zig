@@ -2,6 +2,7 @@ const std = @import("std");
 const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const copy_props = @import("../vm/copy_props.zig");
+const date = @import("date.zig");
 const install_fn = @import("install.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -71,6 +72,13 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
                 try state.seen.put(vm.backing, key, wrapper);
                 return wrapper;
             }
+
+            if (date.DateSlot.of(val)) |state_of_date| {
+                const copy = try date.DateSlot.create(vm, vm.date_proto, state_of_date.*);
+                try state.seen.put(vm.backing, key, copy);
+                return copy;
+            }
+            if (obj.rare) |rare| if (rare.internal != null) return vm.throwJsError("DataCloneError", "Value cannot be cloned");
 
             const cloned = try vm.heap.newObject(vm.object_proto);
             const out_val = Value{ .object = cloned };

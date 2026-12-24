@@ -1,5 +1,6 @@
 const std = @import("std");
 const common = @import("common.zig");
+const date = @import("date.zig");
 const copy_props = @import("../vm/copy_props.zig");
 const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
@@ -173,7 +174,7 @@ pub fn objectToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []
             .number => "Number",
             .string => "String",
             else => "Object",
-        } else if (o.is_arguments) "Arguments" else "Object",
+        } else if (o.is_arguments) "Arguments" else if (date.DateSlot.of(this_val) != null) "Date" else "Object",
     };
     const formatted = try std.fmt.allocPrint(vm.backing, "[object {s}]", .{default_tag});
     defer vm.backing.free(formatted);

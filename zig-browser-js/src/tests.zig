@@ -3,6 +3,7 @@
 comptime {
     _ = @import("tests/bigint.zig");
     _ = @import("tests/builtins.zig");
+    _ = @import("tests/date.zig");
     _ = @import("tests/json.zig");
     _ = @import("tests/language.zig");
     _ = @import("tests/limits.zig");
@@ -11,6 +12,7 @@ comptime {
     _ = @import("tests/reentrancy.zig");
     _ = @import("tests/regexp.zig");
     _ = @import("tests/safety.zig");
+    _ = @import("tests/temporal.zig");
     _ = @import("tests/test262.zig");
     _ = @import("tests/patterns_generators_proxies.zig");
     _ = @import("tests/bigint_async_clone.zig");
