@@ -359,6 +359,8 @@ pub const BrowserEngine = struct {
             .location_assign = hostLocationAssign,
             .location_reload = hostLocationReload,
             .submit_form = hostSubmitForm,
+            .focus_first = hostFocusFirst,
+            .blur_element = hostBlurElement,
             .document_changed = hostDocumentChanged,
             .style_decisions = hostStyleDecisions,
         };
@@ -402,6 +404,7 @@ pub const BrowserEngine = struct {
             &st.epoch_s,
             &st.timers,
             &st.devtools,
+            &st.csp,
         );
 
         try st.bridge.install();
@@ -624,8 +627,7 @@ pub const BrowserEngine = struct {
         const st = self.state;
         const slot = st.streaming.findEventSourceByUrl(url) orelse return 0;
         if (st.bridge.streaming_host) |*sth| {
-            try st.bridge.syncWrappersToDom();
-            st.js.resetInstructionCount();
+            try self.finishScript();
             const n = try streaming_mod.pushEventSourceChunk(sth, slot, chunk);
             st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             try st.bridge.syncWrappersToDom();
@@ -633,6 +635,15 @@ pub const BrowserEngine = struct {
             return n;
         }
         return 0;
+    }
+
+    /// Runs the microtasks that a script left behind when it threw, before the network brings more.
+    fn finishScript(self: *BrowserEngine) !void {
+        const st = self.state;
+        try st.bridge.syncWrappersToDom();
+        st.js.resetInstructionCount();
+        st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
+        st.js.resetInstructionCount();
     }
 
     pub fn addWebSocketRoute(self: *BrowserEngine, spec: streaming_mod.WebSocketRouteSpec) !void {
@@ -643,8 +654,7 @@ pub const BrowserEngine = struct {
         const st = self.state;
         const slot = st.streaming.findWebSocketByUrl(url) orelse return;
         if (st.bridge.streaming_host) |*sth| {
-            try st.bridge.syncWrappersToDom();
-            st.js.resetInstructionCount();
+            try self.finishScript();
             try streaming_mod.deliverWebSocketWireFrame(sth, slot, wire);
             st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             try st.bridge.syncWrappersToDom();
@@ -1898,9 +1908,14 @@ pub const BrowserEngine = struct {
         if (!st.dom.isConnected(form_id)) return null;
         if (!bypass_validation_and_event) {
             if (!forms_mod.shouldSkipValidation(&st.dom, form_id, submitter_id)) {
-                const vres = try forms_mod.validateForm(st.allocator, &st.dom, &st.events, form_id, true);
+                var unhandled: std.ArrayList(NodeId) = .empty;
+                defer unhandled.deinit(st.allocator);
+                const vres = try forms_mod.validateFormReporting(st.allocator, &st.dom, &st.events, form_id, true, &unhandled);
                 try st.bridge.syncWrappersToDom();
-                if (!vres.valid) return null;
+                if (!vres.valid) {
+                    try self.focusFirst(unhandled.items);
+                    return null;
+                }
             }
 
             var ev = dom_runtime_v2.Event{
@@ -2083,6 +2098,21 @@ pub const BrowserEngine = struct {
         st.dom.focus_start = target;
     }
 
+    /// Focuses the first of `nodes` that can take focus, with focus events.
+    fn focusFirst(self: *BrowserEngine, nodes: []const NodeId) !void {
+        for (nodes) |node| {
+            if (!self.state.dom.isFocusable(node) or !try self.isBeingRendered(node)) continue;
+            return self.moveScriptFocus(node);
+        }
+    }
+
+    fn moveScriptFocus(self: *BrowserEngine, target: ?NodeId) !void {
+        _ = input.moveFocus(InputHost{ .engine = self }, target) catch |err| switch (err) {
+            error.InputDocumentReplaced => {},
+            else => return err,
+        };
+    }
+
     /// Whether `node` has a visible box, which may be empty.
     fn isBeingRendered(self: *BrowserEngine, node: NodeId) !bool {
         const page = try self.ensureLayout();
@@ -2166,6 +2196,10 @@ const InputHost = struct {
         const li = devtools_mod.findLayoutNodeForDom(page, id) orelse return false;
         const ln = page.tree.getNode(li) orelse return false;
         return ln.style.visible and ln.geom.border.w > 0 and ln.geom.border.h > 0;
+    }
+
+    pub fn inputIsVisible(self: InputHost, id: NodeId) anyerror!bool {
+        return self.engine.isBeingRendered(id);
     }
 
     pub fn inputScrollOffset(self: InputHost) [2]f64 {
@@ -2690,4 +2724,14 @@ fn hostSubmitForm(ctx: ?*anyopaque, form_id: NodeId, submitter_id: ?NodeId, bypa
     const nav = try eng.prepareFormSubmission(form_id, submitter_id, bypass) orelse return false;
     eng.queueNavigation(nav);
     return true;
+}
+
+fn hostFocusFirst(ctx: ?*anyopaque, nodes: []const NodeId) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    try eng.focusFirst(nodes);
+}
+
+fn hostBlurElement(ctx: ?*anyopaque, node: NodeId) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    if (eng.state.dom.activeElement() == node) try eng.moveScriptFocus(null);
 }

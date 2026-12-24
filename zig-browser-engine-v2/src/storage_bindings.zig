@@ -1015,19 +1015,10 @@ fn jsIdbOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) 
     const done: Value = .{ .string = try vm.heap.newString("done") };
     const aborted: Value = .{ .err = try vm.heap.newError("DOMException", "AbortError") };
     const name_dup = try host.allocator.dupe(u8, name_s);
+    errdefer host.allocator.free(name_dup);
     const open_id = host.next_open_id;
     host.next_open_id +%= 1;
     if (host.next_open_id == 0) host.next_open_id = 1;
-    slot.* = .{
-        .in_use = true,
-        .id = open_id,
-        .is_delete = false,
-        .db_name = name_dup,
-        .version = version,
-        .req_obj = req,
-        .done = done,
-        .aborted = aborted,
-    };
 
     const p = try vm.heap.newPromise();
     const runner = try vm.heap.newNativeFn("__zbe_idb_open_run", jsIdbRunPendingOpen, host);
@@ -1042,6 +1033,17 @@ fn jsIdbOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) 
         .arg = .{ .number = @floatFromInt(open_id) },
     });
 
+    // Last, so that no failure leaves a slot behind that nothing will run.
+    slot.* = .{
+        .in_use = true,
+        .id = open_id,
+        .is_delete = false,
+        .db_name = name_dup,
+        .version = version,
+        .req_obj = req,
+        .done = done,
+        .aborted = aborted,
+    };
     return .{ .object = req };
 }
 
@@ -1063,19 +1065,10 @@ fn jsIdbDeleteDatabase(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
     const done: Value = .{ .string = try vm.heap.newString("done") };
     const aborted: Value = .{ .err = try vm.heap.newError("DOMException", "AbortError") };
     const name_dup = try host.allocator.dupe(u8, name_s);
+    errdefer host.allocator.free(name_dup);
     const open_id = host.next_open_id;
     host.next_open_id +%= 1;
     if (host.next_open_id == 0) host.next_open_id = 1;
-    slot.* = .{
-        .in_use = true,
-        .id = open_id,
-        .is_delete = true,
-        .db_name = name_dup,
-        .version = 0,
-        .req_obj = req,
-        .done = done,
-        .aborted = aborted,
-    };
 
     const p = try vm.heap.newPromise();
     const runner = try vm.heap.newNativeFn("__zbe_idb_open_run", jsIdbRunPendingOpen, host);
@@ -1089,6 +1082,18 @@ fn jsIdbDeleteDatabase(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
         .fulfilled = true,
         .arg = .{ .number = @floatFromInt(open_id) },
     });
+
+    // Last, so that no failure leaves a slot behind that nothing will run.
+    slot.* = .{
+        .in_use = true,
+        .id = open_id,
+        .is_delete = true,
+        .db_name = name_dup,
+        .version = 0,
+        .req_obj = req,
+        .done = done,
+        .aborted = aborted,
+    };
     return .{ .object = req };
 }
 
@@ -1282,6 +1287,7 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
         return vm.throwJsError("QuotaExceededError", "Too many open IndexedDB transactions");
     };
     tx_moved = true;
+    errdefer host.releaseOpenTx(tx_id);
 
     try tx_obj.set(ha, "__zbe_tx_id", .{ .number = @floatFromInt(tx_id) });
     try tx_obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode_str) });

@@ -942,6 +942,38 @@ test "CSP lists: all policies have to allow a request, and each that does not re
     try std.testing.checkAllAllocationFailures(allocator, Build.run, .{});
 }
 
+test "CSP 'self' covers WebSockets of the same host, and a scheme covers its secure version" {
+    const allocator = std.testing.allocator;
+    const cases = [_]struct { []const u8, []const u8, []const u8, bool }{
+        .{ "'self'", "https://app.test/", "wss://app.test/ws", true },
+        .{ "'self'", "https://app.test/", "ws://app.test/ws", false },
+        .{ "'self'", "https://app.test/", "http://app.test/x", false },
+        .{ "'self'", "https://app.test/", "wss://app.test:8443/ws", false },
+        .{ "'self'", "https://app.test/", "wss://sub.app.test/ws", false },
+        .{ "'self'", "http://app.test/", "ws://app.test/ws", true },
+        .{ "'self'", "http://app.test/", "wss://app.test/ws", true },
+        .{ "'self'", "http://app.test:8931/", "ws://app.test:8931/ws", true },
+        .{ "'self'", "http://app.test:8931/", "wss://app.test:8931/ws", true },
+        .{ "'self'", "http://app.test:8931/", "ws://app.test:9/ws", false },
+        .{ "app.test:8931", "http://app.test:8931/", "ws://app.test:8931/ws", false },
+        .{ "http://app.test:8931", "http://app.test:8931/", "ws://app.test:8931/ws", false },
+        .{ "ws://app.test:8931", "http://app.test:8931/", "wss://app.test:8931/ws", true },
+        .{ "ws:", "http://app.test/", "wss://other.test/ws", true },
+        .{ "ws:", "http://app.test/", "http://app.test/x", false },
+        .{ "wss:", "http://app.test/", "ws://app.test/ws", false },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("{s} on {s}: {s}\n", .{ case[0], case[1], case[2] });
+        var origin = try s.Origin.fromUrl(allocator, case[1]);
+        defer origin.deinit(allocator);
+        const text = try std.mem.concat(allocator, u8, &.{ "connect-src ", case[0] });
+        defer allocator.free(text);
+        var csp = try s.CspPolicy.parse(allocator, text);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[3], csp.allows(.connect_src, &origin, case[2], null));
+    }
+}
+
 test "CSP directives fall back to the more general one, except form-action" {
     const allocator = std.testing.allocator;
     var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
@@ -1018,4 +1050,56 @@ fn manyHosts() []const u8 {
     var text: []const u8 = "";
     for (0..128) |_| text = text ++ " a.test";
     return text;
+}
+
+test "CSP does not take missing memory for a forbidden URL" {
+    const allocator = std.testing.allocator;
+    var failing = std.testing.FailingAllocator.init(allocator, .{});
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var csp = try s.CspPolicy.parse(failing.allocator(), "connect-src 'self'");
+    defer csp.deinit();
+    var list = s.policy.CspList.init(failing.allocator());
+    defer list.deinit();
+    try list.addHeader("connect-src 'self', connect-src https:");
+
+    failing.fail_index = failing.alloc_index;
+    const own = "https://app.example.com/stream";
+    try std.testing.expect(csp.allows(.connect_src, &origin, own, null));
+    try std.testing.expect(try csp.enforce(.connect_src, &origin, own, null));
+    try std.testing.expect(list.allows(.connect_src, &origin, own, null));
+    try std.testing.expect(try list.enforce(.connect_src, &origin, own, null, null));
+    // What cannot be recorded is an error, and still not allowed.
+    const other = "https://other.example.com/stream";
+    try std.testing.expect(!csp.allows(.connect_src, &origin, other, null));
+    try std.testing.expectError(error.OutOfMemory, csp.enforce(.connect_src, &origin, other, null));
+    try std.testing.expectError(error.OutOfMemory, list.enforce(.connect_src, &origin, other, null, null));
+    try std.testing.expectEqual(@as(usize, 0), csp.violations.items.len + list.violations.items.len);
+}
+
+test "CSP reads the longest URL there can be" {
+    const allocator = std.testing.allocator;
+    const host: [s.origin.max_host_bytes]u8 = @splat('h');
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var csp = try s.CspPolicy.parse(allocator, "connect-src 'self' https://" ++ host);
+    defer csp.deinit();
+    var url: [s.origin.max_url_bytes + 1]u8 = @splat('p');
+    const start = "https://" ++ host ++ "/";
+    @memcpy(url[0..start.len], start);
+    try std.testing.expect(csp.allows(.connect_src, &origin, url[0..s.origin.max_url_bytes], null));
+    try std.testing.expect(!csp.allows(.connect_src, &origin, &url, null));
+    // The longest scheme, without a host.
+    url[s.origin.max_scheme_bytes] = ':';
+    try std.testing.expect(!csp.allows(.connect_src, &origin, url[0..s.origin.max_url_bytes], null));
+}
+
+test "CSP drops a source that it cannot read and frees it" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var csp = try s.CspPolicy.parse(allocator, "img-src https://cdn.test:port https://:443 https:// HTTPS://CDN.test:8443/a");
+    defer csp.deinit();
+    try std.testing.expect(csp.allows(.img_src, &origin, "https://cdn.test:8443/a", null));
+    try std.testing.expect(!csp.allows(.img_src, &origin, "https://cdn.test/a", null));
 }

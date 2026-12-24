@@ -538,3 +538,26 @@ test "Backspace and select-all work in a session, and the accessibility tree hid
     try sendOk(&sess, "{{\"id\":7,\"method\":\"Input.dispatchKeyEvent\",\"params\":{{\"type\":\"keyDown\",\"key\":\"d\",\"text\":\"d\"}}}}", .{});
     try expectFieldValue(&sess, field, "d");
 }
+
+test "a session does not focus an element that is hidden, also when a listener hides it" {
+    var sess = try devtools.DevToolsSession.init(std.testing.allocator, .{});
+    defer sess.deinit();
+    try sendOk(&sess, "{{\"id\":1,\"method\":\"Page.setDocumentContent\",\"params\":{{\"html\":\"<body><input id='a'><input id='b'><input id='c' style='visibility: hidden'></body>\"}}}}", .{});
+    const a = sess.doc.getElementById("a").?;
+    const Hide = struct {
+        fn on(_: ?*anyopaque, _: *dom_rt.Event, doc: *dom_rt.Dom) void {
+            doc.setAttribute(doc.getElementById("b").?, "style", "display: none") catch unreachable;
+        }
+    };
+    const focus = "{{\"id\":2,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}";
+    try sendOk(&sess, focus, .{a});
+    var buf: [128]u8 = undefined;
+    const refused = try sess.handleMessage(try std.fmt.bufPrint(&buf, focus, .{sess.doc.getElementById("c").?}));
+    defer std.testing.allocator.free(refused);
+    try std.testing.expect(std.mem.indexOf(u8, refused, "not focusable") != null);
+    try std.testing.expectEqual(@as(?dom_rt.NodeId, a), sess.doc.activeElement());
+
+    _ = try sess.dispatcher.addEventListener(a, "blur", Hide.on, null, .{});
+    try sendOk(&sess, focus, .{sess.doc.getElementById("b").?});
+    try std.testing.expectEqual(@as(?dom_rt.NodeId, null), sess.doc.activeElement());
+}

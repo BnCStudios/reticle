@@ -245,6 +245,18 @@ pub fn validateForm(
     form_id: NodeId,
     dispatch_invalid: bool,
 ) !ValidationResult {
+    return validateFormReporting(allocator, doc, events, form_id, dispatch_invalid, null);
+}
+
+/// `validateForm` that also collects the invalid controls whose event no listener canceled.
+pub fn validateFormReporting(
+    allocator: std.mem.Allocator,
+    doc: *Dom,
+    events: ?*EventDispatcher,
+    form_id: NodeId,
+    dispatch_invalid: bool,
+    unhandled: ?*std.ArrayList(NodeId),
+) !ValidationResult {
     var controls: std.ArrayList(NodeId) = .empty;
     defer controls.deinit(allocator);
     try collectSubtreeControls(allocator, doc, form_id, 0, &controls);
@@ -262,7 +274,9 @@ pub fn validateForm(
                         .cancelable = true,
                         .is_trusted = true,
                     };
-                    _ = try ev_disp.dispatch(doc, cid, &ev);
+                    if (try ev_disp.dispatch(doc, cid, &ev)) {
+                        if (unhandled) |list| try list.append(allocator, cid);
+                    }
                 }
             }
         }

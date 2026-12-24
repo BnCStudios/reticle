@@ -251,12 +251,25 @@ pub fn build(b: *std.Build) void {
     const run_csp_tests = b.addRunArtifact(b.addTest(.{ .root_module = csp_test_mod }));
     b.step("test-csp", "Run Content-Security-Policy tests only").dependOn(&run_csp_tests.step);
 
+    const focus_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests_focus.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "engine_v2", .module = engine_mod },
+            .{ .name = "devtools_v2", .module = sib.devtools_v2 },
+        },
+    });
+    const run_focus_tests = b.addRunArtifact(b.addTest(.{ .root_module = focus_test_mod }));
+    b.step("test-focus", "Run script focus and validation focus tests only").dependOn(&run_focus_tests.step);
+
     const test_step = b.step("test", "Run zig-browser-engine-v2 tests");
     test_step.dependOn(&run_tests.step);
     test_step.dependOn(&run_modern_tests.step);
     test_step.dependOn(&run_input_tests.step);
     test_step.dependOn(&run_dispatch_tests.step);
     test_step.dependOn(&run_csp_tests.step);
+    test_step.dependOn(&run_focus_tests.step);
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("build.zig"), b.path("src") },

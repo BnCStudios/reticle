@@ -2310,6 +2310,13 @@ test "deleting respects readonly, disabled, and a cancelled keydown or beforeinp
     for ([_][]const u8{ "Backspace", "Control+A", "Backspace", "Delete" }) |key| try pressAs(&engine, .human, "ro", key);
     try expectJs(&engine, "take()", "keydown keyup keydown select keyup keydown keyup keydown keyup ");
     try expectJs(&engine, "el('ro').value", "keep");
+    // A character is, even though it changes nothing. A line break is not.
+    for ([_][]const u8{ "z", "Backspace" }) |key| try pressAs(&engine, .human, "ro", key);
+    try expectJs(&engine, "take()", "keydown keypress beforeinput:insertText:z keyup keydown keyup ");
+    _ = try engine.evalJs("el('t').setAttribute('readonly', ''); el('t').focus(); take()");
+    _ = try engine.typeTextAs("1\n", .human);
+    try expectJs(&engine, "take()", "keydown keypress beforeinput:insertText:1 keyup keydown keypress keyup ");
+    try expectJs(&engine, "el('t').value + el('ro').value", "keep");
 
     _ = try engine.evalJs(
         \\el("f").value = "abc"; var stop = "";

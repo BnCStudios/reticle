@@ -2322,3 +2322,45 @@ test "an equal text keeps the text node while nobody observes" {
         try std.testing.expectEqual(dom.get(d).?.first_child, dom.get(d).?.last_child);
     };
 }
+
+test "an element that is not visible does not get the focus, also when a listener hides it" {
+    const allocator = std.testing.allocator;
+    var doc = try rt.Dom.loadHtml(allocator, "<body><input id=\"a\"><input id=\"b\"></body>", .{});
+    defer doc.deinit();
+    var dispatcher = rt.EventDispatcher.init(allocator, 16);
+    defer dispatcher.deinit();
+    const Page = struct {
+        visible: bool = true,
+        asked: usize = 0,
+        got: usize = 0,
+
+        fn ask(ctx: *const anyopaque, _: rt.NodeId) anyerror!bool {
+            const self: *@This() = @ptrCast(@alignCast(@constCast(ctx)));
+            self.asked += 1;
+            return self.visible;
+        }
+        fn hide(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            @as(*@This(), @ptrCast(@alignCast(ctx.?))).visible = false;
+        }
+        fn count(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            @as(*@This(), @ptrCast(@alignCast(ctx.?))).got += 1;
+        }
+    };
+    var page = Page{};
+    const visibility = rt.Dom.Visibility{ .ctx = &page, .ask = Page.ask };
+    const a = doc.getElementById("a").?;
+    const b = doc.getElementById("b").?;
+    for ([_][]const u8{ "focus", "focusin" }) |name| _ = try dispatcher.addEventListener(b, name, Page.count, &page, .{});
+
+    try std.testing.expect(try doc.focusVisibleWithEvents(a, &dispatcher, visibility));
+    try std.testing.expectEqual(@as(usize, 1), page.asked);
+    page.visible = false;
+    try std.testing.expect(!try doc.focusVisibleWithEvents(b, &dispatcher, visibility));
+    try std.testing.expectEqual(@as(?rt.NodeId, a), doc.activeElement());
+
+    page.visible = true;
+    _ = try dispatcher.addEventListener(a, "focusout", Page.hide, &page, .{});
+    _ = try doc.focusVisibleWithEvents(b, &dispatcher, visibility);
+    try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
+    try std.testing.expectEqual(@as(usize, 0), page.got);
+}

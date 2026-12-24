@@ -9,6 +9,7 @@
 //!   inputEpoch() u64                      changes whenever the document is replaced
 //!   inputHitTest(x: f32, y: f32) !?NodeId topmost element whose box is at a viewport point
 //!   inputIsRendered(id: NodeId) !bool     whether the element has a visible box
+//!   inputIsVisible(id: NodeId) !bool      the same, but the box may be empty
 //!   inputScrollOffset() [2]f64            current document scroll offset
 //!   inputScroll(dx: f64, dy: f64) !void
 //!   inputSettle() !void                   called after each event so script mutations land
@@ -494,12 +495,13 @@ fn hasDisabledControlAncestor(doc: *const Dom, id: NodeId) bool {
     return false;
 }
 
-fn nearestFocusable(doc: *const Dom, id: NodeId) ?NodeId {
+fn nearestFocusable(host: anytype, id: NodeId) !?NodeId {
+    const doc = host.inputDom();
     var cur = id;
     var steps: usize = 0;
     while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
         const n = doc.get(cur) orelse return null;
-        if (doc.isFocusable(cur)) return cur;
+        if (doc.isFocusable(cur) and try host.inputIsVisible(cur)) return cur;
         cur = n.parent;
     }
     return null;
@@ -705,12 +707,22 @@ fn fireValueEvent(host: anytype, target: NodeId, type_name: []const u8, origin: 
     _ = try fire(host, target, &ev);
 }
 
-/// Moves focus to `target`, or clears it when `target` is null, firing the focus events.
+/// Moves focus to `target`, or clears it when `target` is null, firing the focus events. An element
+/// without a visible box cannot take the focus, also when a listener hides it on the way.
 pub fn moveFocus(host: anytype, target: ?NodeId) anyerror!bool {
     const doc = host.inputDom();
     const epoch = host.inputEpoch();
+    const Host = @TypeOf(host);
+    const visibility = Dom.Visibility{
+        .ctx = &host,
+        .ask = struct {
+            fn ask(ctx: *const anyopaque, id: NodeId) anyerror!bool {
+                return @as(*const Host, @ptrCast(@alignCast(ctx))).inputIsVisible(id);
+            }
+        }.ask,
+    };
     const moved = if (target) |id|
-        try doc.focusWithEvents(id, host.inputDispatcher())
+        try doc.focusVisibleWithEvents(id, host.inputDispatcher(), visibility)
     else
         try doc.blurWithEvents(host.inputDispatcher());
     try host.inputSettle();
@@ -794,7 +806,7 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
                 out.default_prevented = true;
                 return;
             }
-            const focusable = nearestFocusable(doc, target);
+            const focusable = try nearestFocusable(host, target);
             _ = try moveFocus(host, focusable);
             // A press in the field puts the caret there.
             if (focusable == states.selection.field) deselect(doc, states);
@@ -1189,7 +1201,9 @@ fn insertInto(
     out: *Outcome,
 ) anyerror!void {
     const doc = host.inputDom();
-    if (!isTextEditable(doc, target)) return;
+    const line_break = std.mem.eql(u8, input_type, "insertLineBreak");
+    // As in Chrome, text for a read-only field is announced as well, and then changes nothing.
+    if (!isTextField(doc, target) or (line_break and !isTextEditable(doc, target))) return;
 
     var filtered: std.ArrayList(u8) = .empty;
     defer filtered.deinit(doc.allocator);
@@ -1204,7 +1218,6 @@ fn insertInto(
     const text = filtered.items;
     if (text.len == 0) return;
 
-    const line_break = std.mem.eql(u8, input_type, "insertLineBreak");
     if (!try fireBeforeInput(host, target, if (line_break) null else text, input_type, origin)) {
         out.default_prevented = true;
         return;

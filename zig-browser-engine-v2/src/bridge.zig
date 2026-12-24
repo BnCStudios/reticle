@@ -173,6 +173,9 @@ pub const HostCallbacks = struct {
     location_assign: ?*const fn (?*anyopaque, []const u8, bool) anyerror!void = null,
     location_reload: ?*const fn (?*anyopaque) anyerror!void = null,
     submit_form: ?*const fn (?*anyopaque, NodeId, ?NodeId, bool) anyerror!bool = null,
+    /// Focuses the first of these elements that can take focus.
+    focus_first: ?*const fn (?*anyopaque, []const NodeId) anyerror!void = null,
+    blur_element: ?*const fn (?*anyopaque, NodeId) anyerror!void = null,
     /// Called after script had a chance to change the document and before that has effects.
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
     /// Which `<style>` elements the policies of the page allow. Null when all are.
@@ -355,6 +358,8 @@ pub const Bridge = struct {
         try addHostMethod(vm, elem_proto, "insertAdjacentHTML", self, jsElemInsertAdjacentHtml);
         try addHostMethod(vm, elem_proto, "getHTML", self, jsElemGetHtml);
         try addHostMethod(vm, elem_proto, "attachShadow", self, jsElemAttachShadow);
+        try addHostMethod(vm, elem_proto, "focus", self, jsElemFocus);
+        try addHostMethod(vm, elem_proto, "blur", self, jsElemBlur);
         try addHostMethod(vm, elem_proto, "checkValidity", self, jsElemCheckValidity);
         try addHostMethod(vm, elem_proto, "reportValidity", self, jsElemReportValidity);
         try addHostMethod(vm, elem_proto, "submit", self, jsFormSubmit);
@@ -664,6 +669,11 @@ pub const Bridge = struct {
     /// for something impossible, or the error if the engine failed.
     fn refused(self: *Bridge, err: anyerror, fallback: Value) !Value {
         return if (isEngineFailure(err)) self.failDispatch(err) else fallback;
+    }
+
+    fn focusFirst(self: *Bridge, nodes: []const NodeId) !void {
+        const f = self.host.focus_first orelse return;
+        f(self.host.ctx, nodes) catch |err| return self.failDispatch(err);
     }
 
     pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !void {
@@ -2486,26 +2496,56 @@ fn jsHistoryGo(_: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     return .undefined;
 }
 
-fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsElemFocus(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    try bridge.focusFirst(&.{nid});
+    return .undefined;
+}
+
+fn jsElemBlur(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    try bridge.syncWrappersToDom();
+    const nid = extractNodeId(this_val) orelse return .undefined;
+    if (bridge.host.blur_element) |f| {
+        f(bridge.host.ctx, nid) catch |err| return bridge.failDispatch(err);
+    }
+    return .undefined;
+}
+
+fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    return checkValidity(bridgeFromCtx(ctx), this_val, null);
+}
+
+fn jsElemReportValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    var unhandled: std.ArrayList(NodeId) = .empty;
+    defer unhandled.deinit(bridge.allocator);
+    const valid = try checkValidity(bridge, this_val, &unhandled);
+    try bridge.focusFirst(unhandled.items);
+    return valid;
+}
+
+/// Collects in `unhandled` the invalid controls whose `invalid` event no listener canceled.
+fn checkValidity(bridge: *Bridge, this_val: Value, unhandled: ?*std.ArrayList(NodeId)) !Value {
     try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = true };
     const n = bridge.dom.get(nid) orelse return .{ .bool_val = true };
     if (n.kind == .element and std.mem.eql(u8, n.tag, "form")) {
-        const res = forms_mod.validateForm(bridge.allocator, bridge.dom, bridge.events, nid, true) catch |err| return bridge.failDispatch(err);
+        const res = forms_mod.validateFormReporting(bridge.allocator, bridge.dom, bridge.events, nid, true, unhandled) catch |err| return bridge.failDispatch(err);
         return .{ .bool_val = res.valid };
     }
     const form_id = dom_runtime_v2.forms.findAncestorForm(bridge.dom, nid);
     const res = try forms_mod.validateControl(bridge.allocator, bridge.dom, nid, form_id);
     if (!res.valid) {
         var ev = DomEvent{ .type_name = "invalid", .bubbles = false, .cancelable = true, .is_trusted = true };
-        _ = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| return bridge.failDispatch(err);
+        const not_prevented = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| return bridge.failDispatch(err);
+        if (not_prevented) {
+            if (unhandled) |list| try list.append(bridge.allocator, nid);
+        }
     }
     return .{ .bool_val = res.valid };
-}
-
-fn jsElemReportValidity(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    return jsElemCheckValidity(vm_p, ctx, this_val, args);
 }
 
 fn jsFormSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

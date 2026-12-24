@@ -259,3 +259,159 @@ test "a style is decided when it is inserted" {
     try expectStyleScript(nonce, "var s; document.addEventListener('ping', function () { s = add('style', green); }); document.dispatchEvent(new Event('ping'));" ++ later, "none", 1);
     try expectStyleScript(nonce, "var h = document.createElement('div'); document.body.appendChild(h); h.attachShadow({mode: 'open'}).innerHTML = '<style>' + green + '</style>';", "none", 1);
 }
+
+/// Opens an EventSource at `/events` and a WebSocket at `/ws`, then gets a message on both.
+fn expectStreams(header: ?[]const u8, url: []const u8, expected: []const u8, violations: usize) !void {
+    var engine = try engine_v2.BrowserEngine.init(testing.allocator, .{ .viewport_width = 200, .viewport_height = 100 });
+    defer engine.deinit();
+    try engine.addEventSourceRoute(.{ .url = "/events", .initial_chunk = "data: one\n\n" });
+    try engine.addWebSocketRoute(.{ .url = url });
+    try engine.navigateHtmlWithHeaders(page_url, "<!doctype html><html><body></body></html>", .{ .content_security_policy = header });
+    var buf: [1024]u8 = undefined;
+    _ = try engine.evalJs(try std.fmt.bufPrint(&buf,
+        \\var log = ''; function note(name) {{ return function(e) {{ log += name + e.type + (e.data || '') + this.readyState + ' '; }}; }}
+        \\var es = new EventSource('/events'); var ws = new WebSocket('{s}'); log += es.readyState + '' + ws.readyState + ' ';
+        \\['open', 'message', 'error', 'close'].forEach(function(type) {{ es.addEventListener(type, note('es-')); ws.addEventListener(type, note('ws-')); }});
+    , .{url}));
+    _ = try engine.pushEventSourceChunk("/events", "data: two\n\n");
+    try engine.deliverWebSocketText(url, "two");
+    try testing.expectEqualStrings(expected, (try engine.evalJs("log")).string.bytes);
+    try testing.expectEqual(violations, engine.cspViolations().len);
+}
+
+test "EventSource and WebSocket obey connect-src" {
+    const url = "wss://site.example/ws";
+    const both = "00 es-open1 es-messageone1 ws-open1 es-messagetwo1 ws-messagetwo1 ";
+    // As in Chrome, a blocked socket is closed at once and gets `error` but no `close`.
+    const neither = "03 es-error2 ws-error3 ";
+    const only_es = "03 es-open1 es-messageone1 ws-error3 es-messagetwo1 ";
+    const only_ws = "00 es-error2 ws-open1 ws-messagetwo1 ";
+    try expectStreams(null, url, both, 0);
+    try expectStreams("connect-src 'none'", url, neither, 2);
+    try expectStreams("default-src 'none'", url, neither, 2);
+    try expectStreams("connect-src 'self'", url, both, 0);
+    try expectStreams("connect-src 'self', connect-src https:", url, only_es, 1);
+    try expectStreams("connect-src https://site.example", url, only_es, 1);
+    try expectStreams("connect-src wss://site.example", url, only_ws, 1);
+    try expectStreams("connect-src 'self'", "wss://other.example/ws", only_es, 1);
+}
+
+/// Opens both streams in a script that then throws, and lets the network speak before anything else runs.
+fn expectStreamsAfterThrow(header: ?[]const u8, first: enum { event_source, web_socket }, expected: []const u8) !void {
+    const url = "wss://site.example/ws";
+    var engine = try engine_v2.BrowserEngine.init(testing.allocator, .{ .viewport_width = 200, .viewport_height = 100 });
+    defer engine.deinit();
+    try engine.addEventSourceRoute(.{ .url = "/events", .initial_chunk = "data: one\n\n" });
+    try engine.addWebSocketRoute(.{ .url = url });
+    try engine.navigateHtmlWithHeaders(page_url, "<!doctype html><html><body></body></html>", .{ .content_security_policy = header });
+    _ = try engine.evalJs("var log = ''; function note(name) { return function(e) { log += name + e.type + (e.data || '') + this.readyState + ' '; }; }");
+    const thrown = engine.evalJs(
+        \\var es = new EventSource('/events'); var ws = new WebSocket('wss://site.example/ws');
+        \\['open', 'message', 'error', 'close'].forEach(function(type) { es.addEventListener(type, note('es-')); ws.addEventListener(type, note('ws-')); });
+        \\throw new Error('page');
+    );
+    try testing.expect(std.meta.isError(thrown));
+    if (first == .web_socket) try engine.deliverWebSocketText(url, "two");
+    _ = try engine.pushEventSourceChunk("/events", "data: two\n\n");
+    if (first == .event_source) try engine.deliverWebSocketText(url, "two");
+    try testing.expectEqualStrings(expected, (try engine.evalJs("log")).string.bytes);
+}
+
+test "a script that throws does not let a blocked stream open" {
+    try expectStreamsAfterThrow("connect-src 'none'", .event_source, "es-error2 ws-error3 ");
+    try expectStreamsAfterThrow("connect-src 'none'", .web_socket, "es-error2 ws-error3 ");
+    try expectStreamsAfterThrow(null, .event_source, "es-open1 es-messageone1 ws-open1 es-messagetwo1 ws-messagetwo1 ");
+    try expectStreamsAfterThrow(null, .web_socket, "es-open1 es-messageone1 ws-open1 ws-messagetwo1 es-messagetwo1 ");
+}
+
+test "a blocked or unopened stream takes no data by itself" {
+    const streaming = engine_v2.streaming;
+    var engine = try openPage("connect-src 'none'", "<!doctype html><html><body></body></html>");
+    defer engine.deinit();
+    const wire = try streaming.encodeWsFrameAlloc(testing.allocator, .text, true, "two", null, streaming.default_max_ws_frame_bytes);
+    defer testing.allocator.free(wire);
+    const host = &engine.state.bridge.streaming_host.?;
+    for ([_]bool{ true, false }) |blocked| {
+        if (!blocked) try engine.setCspHeader(null);
+        try testing.expect(std.meta.isError(engine.evalJs(
+            \\var log = ''; var es = new EventSource('/events'); var ws = new WebSocket('wss://site.example/ws');
+            \\es.onopen = es.onmessage = ws.onopen = ws.onmessage = function(e) { log += e.type; }; throw new Error('page');
+        )));
+        const streams = host.state;
+        const es = for (&streams.es_slots) |*slot| {
+            if (slot.in_use and slot.ready_state != 2) break slot;
+        } else unreachable;
+        // The microtask that opens or fails them has not run.
+        if (blocked) try testing.expectEqual(@as(usize, 0), try streaming.pushEventSourceChunk(host, es, "data: two\n\n"));
+        for (&streams.ws_slots) |*slot| try streaming.deliverWebSocketWireFrame(host, slot, wire);
+        try testing.expectEqualStrings("", (try engine.evalJs("log")).string.bytes);
+    }
+}
+
+const opening = [_][]const u8{
+    "made = new EventSource('/events')",
+    "made = new WebSocket('wss://site.example/ws')",
+    "made = indexedDB.open('db')",
+    "made = indexedDB.deleteDatabase('db')",
+    "made = db.transaction('store')",
+};
+
+/// A page with an open database, whose policy allows the streams of `opening`.
+fn openOpeningPage(allocator: std.mem.Allocator) !engine_v2.BrowserEngine {
+    var engine = try engine_v2.BrowserEngine.init(allocator, .{ .viewport_width = 160, .viewport_height = 80 });
+    errdefer engine.deinit();
+    try engine.navigateHtmlWithHeaders(page_url, "<!doctype html><html><body></body></html>", .{ .content_security_policy = "connect-src 'self'" });
+    _ = try engine.evalJs("var made = null; var db; var req = indexedDB.open('base'); req.onupgradeneeded = function() { req.result.createObjectStore('store'); }; req.onsuccess = function() { db = req.result; };");
+    return engine;
+}
+
+fn expectSlots(engine: *engine_v2.BrowserEngine, streams: usize) !void {
+    var found: usize = 0;
+    for (engine.state.streaming.es_slots) |slot| found += @intFromBool(slot.in_use);
+    for (engine.state.streaming.ws_slots) |slot| found += @intFromBool(slot.in_use);
+    try testing.expectEqual(streams, found);
+    const storage = &engine.state.bridge.storage_host.?;
+    for (storage.pending_opens) |slot| try testing.expect(!slot.in_use);
+    for (storage.open_txs) |slot| try testing.expect(!slot.in_use);
+    try testing.expectEqual(@as(usize, 0), engine.cspViolations().len);
+}
+
+test "a constructor whose microtask cannot be queued keeps no slot" {
+    for (opening) |code| {
+        errdefer std.debug.print("{s}\n", .{code});
+        var engine = try openOpeningPage(testing.allocator);
+        defer engine.deinit();
+        const limit = &engine.state.js.inner.limits.max_microtasks;
+        const before = limit.*;
+        limit.* = 0;
+        try testing.expectError(error.MicrotaskLimitExceeded, engine.evalJs(code));
+        limit.* = before;
+        _ = try engine.evalJs("0");
+        try expectSlots(&engine, 0);
+        _ = try engine.evalJs(code);
+        try testing.expect((try engine.evalJs("made !== null")).bool_val);
+    }
+}
+
+test "a constructor that runs out of memory keeps no slot and reports no violation" {
+    for (opening) |code| {
+        var fail_at: usize = 0;
+        while (true) : (fail_at += 1) {
+            errdefer std.debug.print("{s}, allocation {d}\n", .{ code, fail_at });
+            var failing = testing.FailingAllocator.init(testing.allocator, .{});
+            {
+                var engine = try openOpeningPage(failing.allocator());
+                defer engine.deinit();
+                failing.fail_index = failing.alloc_index + fail_at;
+                const result = engine.evalJs(code);
+                failing.fail_index = std.math.maxInt(usize);
+                if (result) |_| {} else |err| try testing.expectEqual(error.OutOfMemory, err);
+                const made: usize = @intFromBool((try engine.evalJs("made !== null")).bool_val);
+                try expectSlots(&engine, if (std.mem.indexOf(u8, code, "new") != null) made else 0);
+            }
+            try testing.expectEqual(failing.allocated_bytes, failing.freed_bytes);
+            if (!failing.has_induced_failure) break;
+        }
+        try testing.expect(fail_at > 5);
+    }
+}

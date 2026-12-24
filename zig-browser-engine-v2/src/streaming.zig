@@ -4,6 +4,7 @@ const storage_v2 = @import("storage_v2");
 const timers_mod = @import("timers.zig");
 const devtools_mod = @import("devtools.zig");
 const guard = @import("guard.zig");
+const security_mod = @import("security.zig");
 
 const Value = js_v2.Value;
 const Vm = js_v2.vm.Vm;
@@ -447,6 +448,7 @@ const EventSourceSlot = struct {
     url: []u8 = &.{},
     ready_state: u8 = 0, // 0=CONNECTING, 1=OPEN, 2=CLOSED
     with_credentials: bool = false,
+    blocked: bool = false,
     parser: SseParser = undefined,
     js_obj: ?*JsObject = null,
     listeners: [max_stream_listeners]StreamListener = @splat(.{}),
@@ -482,6 +484,7 @@ const WebSocketSlot = struct {
     protocol: []u8 = &.{},
     client_key: [24]u8 = @splat('A'),
     ready_state: WsReadyState = .connecting,
+    blocked: bool = false,
     js_obj: ?*JsObject = null,
     listeners: [max_stream_listeners]StreamListener = @splat(.{}),
 
@@ -623,6 +626,7 @@ pub const StreamingHost = struct {
     epoch_s: *i64,
     timers: *timers_mod.TimerQueue,
     devtools: *devtools_mod.DevToolsBridge,
+    csp: *?storage_v2.policy.CspList,
     report_exception_ctx: ?*anyopaque = null,
     report_exception_fn: ?*const fn (?*anyopaque, anyerror) anyerror!void = null,
     failures: guard.FailureSink = .{},
@@ -636,6 +640,7 @@ pub const StreamingHost = struct {
         epoch_s: *i64,
         timers: *timers_mod.TimerQueue,
         devtools: *devtools_mod.DevToolsBridge,
+        csp: *?storage_v2.policy.CspList,
     ) StreamingHost {
         return .{
             .allocator = allocator,
@@ -646,7 +651,18 @@ pub const StreamingHost = struct {
             .epoch_s = epoch_s,
             .timers = timers,
             .devtools = devtools,
+            .csp = csp,
         };
+    }
+
+    /// Whether `connect-src` lets the page connect to `raw_url`.
+    fn mayConnect(self: *StreamingHost, raw_url: []const u8) !bool {
+        const csp = if (self.csp.*) |*c| c else return true;
+        const url = try security_mod.resolveUrlAlloc(self.allocator, self.current_url.*, raw_url);
+        defer self.allocator.free(url);
+        if (try csp.enforce(.connect_src, self.current_origin, url, null, null)) return true;
+        try self.devtools.noteCspViolation(self.epoch_s.*, self.timers.now_ms, .connect_src, url);
+        return false;
     }
 
     /// Logs an uncaught exception of the page. Returns every other error.
@@ -728,7 +744,7 @@ fn fireListenersAndProp(
 }
 
 pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSlot, chunk: []const u8) !usize {
-    if (!url_or_id_slot.in_use or url_or_id_slot.ready_state == 2) return 0;
+    if (!url_or_id_slot.in_use or url_or_id_slot.blocked or url_or_id_slot.ready_state == 2) return 0;
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
 
@@ -783,10 +799,10 @@ fn jsEsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
         }
     }
     const slot = slot_opt orelse return vm.throwJsError("QuotaExceededError", "EventSource limit exceeded");
+    const allowed = try host.mayConnect(raw_url);
 
     const url_dup = try host.allocator.dupe(u8, raw_url);
-    var url_committed = false;
-    errdefer if (!url_committed) host.allocator.free(url_dup);
+    errdefer host.allocator.free(url_dup);
 
     const id = host.state.next_es_id;
     host.state.next_es_id +%= 1;
@@ -802,18 +818,9 @@ fn jsEsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     try obj.set(ha, "onmessage", .null_val);
     try obj.set(ha, "onerror", .null_val);
 
-    slot.* = .{
-        .in_use = true,
-        .id = id,
-        .url = url_dup,
-        .ready_state = 0,
-        .with_credentials = with_creds,
-        .parser = SseParser.init(host.allocator, .{}),
-        .js_obj = obj,
-    };
-    url_committed = true;
-
-    try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .network, "EventSource.open", raw_url);
+    if (allowed) {
+        try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .network, "EventSource.open", raw_url);
+    }
 
     // Schedule microtask to open matched route (so caller can attach onopen/onmessage first).
     const p = try vm.heap.newPromise();
@@ -829,6 +836,17 @@ fn jsEsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
         .arg = .{ .number = @floatFromInt(id) },
     });
 
+    // Last, so that no failure leaves a slot behind that nothing will open or fail.
+    slot.* = .{
+        .in_use = true,
+        .id = id,
+        .url = url_dup,
+        .ready_state = 0,
+        .with_credentials = with_creds,
+        .blocked = !allowed,
+        .parser = SseParser.init(host.allocator, .{}),
+        .js_obj = obj,
+    };
     return .{ .object = obj };
 }
 
@@ -842,14 +860,14 @@ fn jsEsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
     const obj = slot.js_obj orelse return .undefined;
     const ha = vm.heap.alloc();
 
+    if (slot.blocked) {
+        try failEventSource(host, slot, obj);
+        return .undefined;
+    }
     for (host.state.es_routes.items) |r| {
         if (std.mem.eql(u8, r.url, slot.url)) {
             if (r.status != 200) {
-                slot.ready_state = 2;
-                try obj.set(ha, "readyState", .{ .number = 2 });
-                const err_evt = try vm.heap.newObject(vm.object_proto);
-                try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
-                try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
+                try failEventSource(host, slot, obj);
                 return .undefined;
             }
             slot.ready_state = 1;
@@ -864,6 +882,16 @@ fn jsEsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
         }
     }
     return .undefined;
+}
+
+fn failEventSource(host: *StreamingHost, slot: *EventSourceSlot, obj: *JsObject) !void {
+    const vm = &host.js.inner;
+    const ha = vm.heap.alloc();
+    slot.ready_state = 2;
+    try obj.set(ha, "readyState", .{ .number = 2 });
+    const err_evt = try vm.heap.newObject(vm.object_proto);
+    try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
+    try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
 }
 
 fn jsEsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -963,12 +991,12 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
         }
     }
     const slot = slot_opt orelse return vm.throwJsError("QuotaExceededError", "WebSocket limit exceeded");
+    const allowed = try host.mayConnect(raw_url);
 
     const url_dup = try host.allocator.dupe(u8, raw_url);
-    var slot_committed = false;
-    errdefer if (!slot_committed) host.allocator.free(url_dup);
+    errdefer host.allocator.free(url_dup);
     const proto_dup = try host.allocator.dupe(u8, "");
-    errdefer if (!slot_committed) host.allocator.free(proto_dup);
+    errdefer host.allocator.free(proto_dup);
 
     const id = host.state.next_ws_id;
     host.state.next_ws_id +%= 1;
@@ -987,25 +1015,16 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     try obj.set(ha, "__zbe_ws_id", .{ .number = @floatFromInt(id) });
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(raw_url) });
     try obj.set(ha, "protocol", .{ .string = try vm.heap.newString("") });
-    try obj.set(ha, "readyState", .{ .number = 0 });
+    try obj.set(ha, "readyState", .{ .number = if (allowed) 0 else 3 });
     try obj.set(ha, "bufferedAmount", .{ .number = 0 });
     try obj.set(ha, "onopen", .null_val);
     try obj.set(ha, "onmessage", .null_val);
     try obj.set(ha, "onerror", .null_val);
     try obj.set(ha, "onclose", .null_val);
 
-    slot.* = .{
-        .in_use = true,
-        .id = id,
-        .url = url_dup,
-        .protocol = proto_dup,
-        .client_key = key_buf,
-        .ready_state = .connecting,
-        .js_obj = obj,
-    };
-    slot_committed = true;
-
-    try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .network, "WebSocket.connect", raw_url);
+    if (allowed) {
+        try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .network, "WebSocket.connect", raw_url);
+    }
 
     // Schedule microtask to run mock route handshake (so caller can attach handlers first).
     const p = try vm.heap.newPromise();
@@ -1021,6 +1040,17 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
         .arg = .{ .number = @floatFromInt(id) },
     });
 
+    // Last, as for an EventSource.
+    slot.* = .{
+        .in_use = true,
+        .id = id,
+        .url = url_dup,
+        .protocol = proto_dup,
+        .client_key = key_buf,
+        .ready_state = if (allowed) .connecting else .closed,
+        .blocked = !allowed,
+        .js_obj = obj,
+    };
     return .{ .object = obj };
 }
 
@@ -1030,9 +1060,16 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
     if (args.len == 0 or args[0] != .number) return .undefined;
     const id: u32 = @intFromFloat(args[0].number);
     const slot = host.state.findWebSocketById(id) orelse return .undefined;
-    if (slot.ready_state != .connecting) return .undefined;
     const obj = slot.js_obj orelse return .undefined;
     const ha = vm.heap.alloc();
+    if (slot.blocked) {
+        // As in Chrome, a socket that the policy blocked gets no `close`.
+        const err_evt = try vm.heap.newObject(vm.object_proto);
+        try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
+        try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
+        return .undefined;
+    }
+    if (slot.ready_state != .connecting) return .undefined;
 
     for (host.state.ws_routes.items) |r| {
         if (std.mem.eql(u8, r.url, slot.url)) {
@@ -1175,10 +1212,10 @@ fn jsWsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, 
     return .undefined;
 }
 
-/// Delivers an encoded RFC 6455 server frame into an open WebSocket slot.
+/// Delivers an encoded RFC 6455 server frame into an open WebSocket slot. Any other slot ignores it.
 /// Automatically answers `ping` with a masked `pong` frame and handles `close` frames.
 pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wire: []const u8) !void {
-    if (!slot.in_use or slot.ready_state == .closed) return;
+    if (!slot.in_use or slot.ready_state != .open) return;
     var decoded = try decodeWsFrameAlloc(host.allocator, wire, default_max_ws_frame_bytes);
     defer decoded.frame.deinit(host.allocator);
 

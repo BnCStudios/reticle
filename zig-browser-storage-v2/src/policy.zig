@@ -8,6 +8,9 @@ pub const max_sources_per_directive: usize = 128;
 pub const max_violations: usize = 256;
 pub const max_preflight_cache_seconds: u32 = 86_400;
 
+/// What a parsed URL and its origin take together: the path, and the scheme and host twice.
+const max_parsed_bytes: usize = origin_mod.max_url_bytes + 2 * (origin_mod.max_scheme_bytes + origin_mod.max_host_bytes);
+
 pub const HeaderPair = struct {
     name: []const u8,
     value: []const u8,
@@ -423,10 +426,14 @@ pub const CspPolicy = struct {
         // Every script element comes from the parser here, so with this only a nonce lets one load.
         if (directive.isForScript() and entry.has(.strict_dynamic)) return false;
 
-        var parsed = origin_mod.ParsedUrl.parse(self.allocator, url_str) catch return false;
-        defer parsed.deinit(self.allocator);
-        var target_origin = origin_mod.Origin.fromParsedUrl(self.allocator, &parsed) catch return false;
-        defer target_origin.deinit(self.allocator);
+        // The answer must not depend on memory being left, so the parts of the URL go on the stack.
+        var buf: [max_parsed_bytes]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&buf);
+        const parsed = origin_mod.ParsedUrl.parse(fixed.allocator(), url_str) catch |err| switch (err) {
+            error.OutOfMemory => unreachable,
+            else => return false,
+        };
+        const target_origin = origin_mod.Origin.fromParsedUrl(fixed.allocator(), &parsed) catch unreachable;
 
         for (entry.sources.items) |s| {
             switch (s) {
@@ -442,10 +449,10 @@ pub const CspPolicy = struct {
                     }
                 },
                 .self => {
-                    if (document_origin.isSameOrigin(&target_origin)) return true;
+                    if (matchesSelf(document_origin, &target_origin)) return true;
                 },
                 .scheme => |allowed_scheme| {
-                    if (std.mem.eql(u8, parsed.scheme, allowed_scheme)) return true;
+                    if (schemeMatches(allowed_scheme, parsed.scheme)) return true;
                 },
                 .host => |hs| {
                     if (matchesHostSource(hs, document_origin, &parsed)) return true;
@@ -601,20 +608,32 @@ pub const CspList = struct {
     }
 };
 
+/// A scheme also allows its secure version.
+fn schemeMatches(allowed: []const u8, scheme: []const u8) bool {
+    if (std.mem.eql(u8, scheme, allowed)) return true;
+    return (std.mem.eql(u8, allowed, "http") and std.mem.eql(u8, scheme, "https")) or
+        (std.mem.eql(u8, allowed, "ws") and std.mem.eql(u8, scheme, "wss"));
+}
+
+/// `'self'` also covers the WebSockets of the same host and port.
+fn matchesSelf(self: *const origin_mod.Origin, target: *const origin_mod.Origin) bool {
+    if (self.isSameOrigin(target)) return true;
+    if (self.is_opaque or target.is_opaque or !std.mem.eql(u8, self.host, target.host)) return false;
+    const secure = std.mem.eql(u8, target.scheme, "https") or std.mem.eql(u8, target.scheme, "wss");
+    if (!secure and !(std.mem.eql(u8, self.scheme, "http") and std.mem.eql(u8, target.scheme, "ws"))) return false;
+    return self.port == target.port or
+        (self.port == origin_mod.defaultPort(self.scheme) and target.port == origin_mod.defaultPort(target.scheme));
+}
+
 fn matchesHostSource(
     hs: SourceExpr.HostSource,
     doc_origin: *const origin_mod.Origin,
     target: *const origin_mod.ParsedUrl,
 ) bool {
     if (hs.scheme) |sc| {
-        if (!std.mem.eql(u8, target.scheme, sc)) return false;
+        if (!schemeMatches(sc, target.scheme)) return false;
     } else if (!doc_origin.is_opaque) {
-        // Inherit scheme (allowing http -> https upgrade per CSP3).
-        if (!std.mem.eql(u8, target.scheme, doc_origin.scheme)) {
-            if (!(std.mem.eql(u8, doc_origin.scheme, "http") and std.mem.eql(u8, target.scheme, "https"))) {
-                return false;
-            }
-        }
+        if (!schemeMatches(doc_origin.scheme, target.scheme)) return false;
     }
 
     // Host matching (exact or wildcard subdomain *.example.com)
@@ -693,16 +712,8 @@ fn parseSourceExpr(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr {
     if (tok[0] == '\'' and tok[tok.len - 1] == '\'') return null;
 
     // Host source: [scheme://]host[:port][path]
-    var rest = tok;
-    var scheme_opt: ?[]u8 = null;
-    errdefer if (scheme_opt) |s| allocator.free(s);
-
-    if (std.mem.indexOf(u8, rest, "://")) |idx| {
-        const sc = try allocator.alloc(u8, idx);
-        for (rest[0..idx], 0..) |c, i| sc[i] = std.ascii.toLower(c);
-        scheme_opt = sc;
-        rest = rest[idx + 3 ..];
-    }
+    const scheme_end = std.mem.indexOf(u8, tok, "://");
+    const rest = if (scheme_end) |idx| tok[idx + 3 ..] else tok;
 
     const slash = std.mem.indexOfScalar(u8, rest, '/');
     const hostport = if (slash) |si| rest[0..si] else rest;
@@ -722,15 +733,16 @@ fn parseSourceExpr(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr {
     }
     if (host_raw.len == 0) return null;
 
-    const host_lower = try allocator.alloc(u8, host_raw.len);
+    const scheme_lower = if (scheme_end) |idx| try std.ascii.allocLowerString(allocator, tok[0..idx]) else null;
+    errdefer if (scheme_lower) |s| allocator.free(s);
+    const host_lower = try std.ascii.allocLowerString(allocator, host_raw);
     errdefer allocator.free(host_lower);
-    for (host_raw, 0..) |c, i| host_lower[i] = std.ascii.toLower(c);
 
     const path_dup: ?[]u8 = if (path_raw) |p| try allocator.dupe(u8, p) else null;
 
     return .{
         .host = .{
-            .scheme = scheme_opt,
+            .scheme = scheme_lower,
             .host = host_lower,
             .port = port_opt,
             .wildcard_port = wildcard_port,

@@ -742,22 +742,35 @@ pub const Dom = struct {
         _ = try dispatcher.dispatch(self, id, &ev);
     }
 
-    /// Stops after the current event when a listener replaces the document.
-    pub fn focusWithEvents(
+    /// Says whether an element is rendered and visible, which the document alone cannot tell.
+    pub const Visibility = struct {
+        ctx: *const anyopaque,
+        ask: *const fn (*const anyopaque, NodeId) anyerror!bool,
+    };
+
+    pub fn focusWithEvents(self: *Dom, node_id: NodeId, dispatcher: *events.EventDispatcher) anyerror!bool {
+        return self.focusVisibleWithEvents(node_id, dispatcher, null);
+    }
+
+    /// Nothing has the focus while the old element is told. As in Chrome, a listener that moves the
+    /// focus itself ends the move. So does one that hides `node_id`. Stops after the current event
+    /// when a listener replaces the document.
+    pub fn focusVisibleWithEvents(
         self: *Dom,
         node_id: NodeId,
         dispatcher: *events.EventDispatcher,
+        visibility: ?Visibility,
     ) anyerror!bool {
         if (!self.isFocusable(node_id)) return false;
         if (self.active_element == node_id) return true;
+        if (visibility) |v| if (!try v.ask(v.ctx, node_id)) return false;
         if (self.focus_dispatch_depth >= self.limits.max_focus_dispatch_depth) return false;
 
         const prev = self.active_element;
         if (prev != none) {
             if (self.getMut(prev)) |old| old.focus = false;
         }
-        self.getMut(node_id).?.focus = true;
-        self.active_element = node_id;
+        self.active_element = none;
         self.focus_start = node_id;
         self.markDirty();
 
@@ -789,10 +802,15 @@ pub const Dom = struct {
                 .related_target = node_id,
             };
             _ = try dispatcher.dispatch(self, prev, &focusout_ev);
-            if (dispatcher.epoch != epoch) return true;
+            if (dispatcher.epoch != epoch or self.active_element != none) return true;
+            if (visibility) |v| if (!try v.ask(v.ctx, node_id)) return true;
         }
 
-        if (self.get(node_id) != null) {
+        if (self.active_element != none or !self.isFocusable(node_id)) return true;
+        self.getMut(node_id).?.focus = true;
+        self.active_element = node_id;
+        self.markDirty();
+        {
             var focus_ev = events.Event{
                 .type_name = "focus",
                 .bubbles = false,
@@ -801,7 +819,7 @@ pub const Dom = struct {
                 .related_target = prev,
             };
             _ = try dispatcher.dispatch(self, node_id, &focus_ev);
-            if (dispatcher.epoch != epoch) return true;
+            if (dispatcher.epoch != epoch or self.active_element != node_id) return true;
 
             var focusin_ev = events.Event{
                 .type_name = "focusin",

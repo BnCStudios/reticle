@@ -1163,6 +1163,13 @@ pub const DevToolsSession = struct {
             return ln.style.visible and ln.geom.border.w > 0 and ln.geom.border.h > 0;
         }
 
+        pub fn inputIsVisible(self: InputHost, id: dom_rt.NodeId) !bool {
+            const page = try self.sess.ensureLayout();
+            const li = self.sess.findLayoutNodeForDom(page, id) orelse return false;
+            const ln = page.tree.getNode(li) orelse return false;
+            return ln.style.visible;
+        }
+
         pub fn inputScrollOffset(_: InputHost) [2]f64 {
             return .{ 0, 0 };
         }
