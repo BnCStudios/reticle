@@ -3,6 +3,7 @@ const origin_mod = @import("origin.zig");
 
 pub const max_policy_bytes: usize = 32 * 1024;
 pub const max_directives: usize = 64;
+pub const max_policies: usize = 64;
 pub const max_sources_per_directive: usize = 128;
 pub const max_violations: usize = 256;
 pub const max_preflight_cache_seconds: u32 = 86_400;
@@ -200,18 +201,24 @@ fn commaListContains(list: []const u8, needle: []const u8, case_insensitive: boo
 pub const Directive = enum {
     default_src,
     script_src,
+    script_src_elem,
     style_src,
+    style_src_elem,
     img_src,
     connect_src,
+    form_action,
     frame_ancestors,
 
     pub fn name(self: Directive) []const u8 {
         return switch (self) {
             .default_src => "default-src",
             .script_src => "script-src",
+            .script_src_elem => "script-src-elem",
             .style_src => "style-src",
+            .style_src_elem => "style-src-elem",
             .img_src => "img-src",
             .connect_src => "connect-src",
+            .form_action => "form-action",
             .frame_ancestors => "frame-ancestors",
         };
     }
@@ -219,15 +226,28 @@ pub const Directive = enum {
     pub fn parse(raw: []const u8) ?Directive {
         if (std.ascii.eqlIgnoreCase(raw, "default-src")) return .default_src;
         if (std.ascii.eqlIgnoreCase(raw, "script-src")) return .script_src;
+        if (std.ascii.eqlIgnoreCase(raw, "script-src-elem")) return .script_src_elem;
         if (std.ascii.eqlIgnoreCase(raw, "style-src")) return .style_src;
+        if (std.ascii.eqlIgnoreCase(raw, "style-src-elem")) return .style_src_elem;
         if (std.ascii.eqlIgnoreCase(raw, "img-src")) return .img_src;
         if (std.ascii.eqlIgnoreCase(raw, "connect-src")) return .connect_src;
+        if (std.ascii.eqlIgnoreCase(raw, "form-action")) return .form_action;
         if (std.ascii.eqlIgnoreCase(raw, "frame-ancestors")) return .frame_ancestors;
         return null;
     }
 
-    pub fn fallsBackToDefault(self: Directive) bool {
-        return self != .frame_ancestors and self != .default_src;
+    fn isForScript(self: Directive) bool {
+        return self == .script_src or self == .script_src_elem;
+    }
+
+    /// The directive that applies when a policy does not have this one.
+    pub fn fallback(self: Directive) ?Directive {
+        return switch (self) {
+            .script_src_elem => .script_src,
+            .style_src_elem => .style_src,
+            .script_src, .style_src, .img_src, .connect_src => .default_src,
+            .default_src, .form_action, .frame_ancestors => null,
+        };
     }
 };
 
@@ -235,10 +255,34 @@ pub const SourceExpr = union(enum) {
     none,
     self,
     unsafe_inline,
+    strict_dynamic,
     wildcard,
     nonce: []u8,
+    hash: Hash,
     scheme: []u8, // e.g. "https" (without trailing ':')
     host: HostSource,
+
+    pub const Hash = struct {
+        algorithm: enum { sha256, sha384, sha512 },
+        /// Standard base64 with padding, as the policy gives it.
+        digest: []u8,
+
+        fn matches(self: *const Hash, text: []const u8) bool {
+            return switch (self.algorithm) {
+                .sha256 => self.is(std.crypto.hash.sha2.Sha256, text),
+                .sha384 => self.is(std.crypto.hash.sha2.Sha384, text),
+                .sha512 => self.is(std.crypto.hash.sha2.Sha512, text),
+            };
+        }
+
+        fn is(self: *const Hash, comptime Sha2: type, text: []const u8) bool {
+            const base64 = std.base64.standard.Encoder;
+            var digest: [Sha2.digest_length]u8 = undefined;
+            Sha2.hash(text, &digest, .{});
+            var encoded: [base64.calcSize(Sha2.digest_length)]u8 = undefined;
+            return std.mem.eql(u8, base64.encode(&encoded, &digest), self.digest);
+        }
+    };
 
     pub const HostSource = struct {
         scheme: ?[]u8 = null,
@@ -251,6 +295,7 @@ pub const SourceExpr = union(enum) {
     pub fn deinit(self: *SourceExpr, allocator: std.mem.Allocator) void {
         switch (self.*) {
             .nonce => |s| allocator.free(s),
+            .hash => |h| allocator.free(h.digest),
             .scheme => |s| allocator.free(s),
             .host => |*h| {
                 if (h.scheme) |sc| allocator.free(sc);
@@ -274,6 +319,11 @@ pub const CspViolation = struct {
 pub const DirectiveEntry = struct {
     directive: Directive,
     sources: std.ArrayList(SourceExpr) = .empty,
+
+    fn has(self: *const DirectiveEntry, kind: std.meta.Tag(SourceExpr)) bool {
+        for (self.sources.items) |s| if (s == kind) return true;
+        return false;
+    }
 
     pub fn deinit(self: *DirectiveEntry, allocator: std.mem.Allocator) void {
         for (self.sources.items) |*s| s.deinit(allocator);
@@ -309,7 +359,7 @@ pub const CspPolicy = struct {
             errdefer entry.deinit(allocator);
 
             while (tok_it.next()) |tok| {
-                if (entry.sources.items.len >= max_sources_per_directive) break;
+                if (entry.sources.items.len >= max_sources_per_directive) return error.PolicyTooLarge;
                 if (try parseSourceExpr(allocator, tok)) |expr_val| {
                     var expr = expr_val;
                     errdefer expr.deinit(allocator);
@@ -337,9 +387,9 @@ pub const CspPolicy = struct {
     }
 
     fn effectiveDirective(self: *const CspPolicy, d: Directive) ?*const DirectiveEntry {
-        if (self.findDirective(d)) |e| return e;
-        if (d.fallsBackToDefault()) {
-            return self.findDirective(.default_src);
+        var wanted: ?Directive = d;
+        while (wanted) |w| : (wanted = w.fallback()) {
+            if (self.findDirective(w)) |e| return e;
         }
         return null;
     }
@@ -354,45 +404,9 @@ pub const CspPolicy = struct {
         target_url: ?[]const u8,
         nonce: ?[]const u8,
     ) bool {
+        const url_str = target_url orelse return self.allowsInline(directive, nonce, null);
         const entry = self.effectiveDirective(directive) orelse return true;
-        if (entry.sources.items.len == 0) return false;
 
-        // If 'none' is present as the sole source (or anywhere alongside no overriding match), deny.
-        var has_none = false;
-        var has_nonce_in_list = false;
-        for (entry.sources.items) |s| {
-            switch (s) {
-                .none => has_none = true,
-                .nonce => has_nonce_in_list = true,
-                else => {},
-            }
-        }
-        if (has_none and entry.sources.items.len == 1) return false;
-
-        // Inline resource check (e.g. inline <script> or <style>)
-        if (target_url == null) {
-            if (nonce) |req_nonce| {
-                if (req_nonce.len > 0) {
-                    for (entry.sources.items) |s| {
-                        switch (s) {
-                            .nonce => |allowed_nonce| {
-                                if (std.mem.eql(u8, allowed_nonce, req_nonce)) return true;
-                            },
-                            else => {},
-                        }
-                    }
-                }
-            }
-            // Per CSP3, 'unsafe-inline' is ignored if a nonce source is present in the directive.
-            if (!has_nonce_in_list) {
-                for (entry.sources.items) |s| {
-                    if (s == .unsafe_inline) return true;
-                }
-            }
-            return false;
-        }
-
-        const url_str = target_url.?;
         // Check nonce first for external scripts/styles with nonce attribute.
         if (nonce) |req_nonce| {
             if (req_nonce.len > 0) {
@@ -406,6 +420,8 @@ pub const CspPolicy = struct {
                 }
             }
         }
+        // Every script element comes from the parser here, so with this only a nonce lets one load.
+        if (directive.isForScript() and entry.has(.strict_dynamic)) return false;
 
         var parsed = origin_mod.ParsedUrl.parse(self.allocator, url_str) catch return false;
         defer parsed.deinit(self.allocator);
@@ -414,7 +430,7 @@ pub const CspPolicy = struct {
 
         for (entry.sources.items) |s| {
             switch (s) {
-                .none, .unsafe_inline, .nonce => {},
+                .none, .unsafe_inline, .strict_dynamic, .nonce, .hash => {},
                 .wildcard => {
                     // Per CSP3, '*' matches network schemes (http, https, ws, wss), not data:/blob:/javascript:.
                     if (std.mem.eql(u8, parsed.scheme, "http") or
@@ -440,6 +456,24 @@ pub const CspPolicy = struct {
         return false;
     }
 
+    /// Whether inline script or style may be used. `text` is what a hash source has to match.
+    pub fn allowsInline(self: *const CspPolicy, directive: Directive, nonce: ?[]const u8, text: ?[]const u8) bool {
+        const entry = self.effectiveDirective(directive) orelse return true;
+        for (entry.sources.items) |*s| switch (s.*) {
+            .nonce => |allowed| if (nonce) |given| {
+                if (std.mem.eql(u8, allowed, given)) return true;
+            },
+            .hash => |*hash| if (text) |t| {
+                if (hash.matches(t)) return true;
+            },
+            else => {},
+        };
+        // A policy that names what may run gives 'unsafe-inline' only for browsers that cannot read that.
+        if (entry.has(.nonce) or entry.has(.hash)) return false;
+        if (directive.isForScript() and entry.has(.strict_dynamic)) return false;
+        return entry.has(.unsafe_inline);
+    }
+
     /// Evaluates `allows(...)` and records a bounded `CspViolation` when blocked.
     pub fn enforce(
         self: *CspPolicy,
@@ -458,6 +492,112 @@ pub const CspPolicy = struct {
             });
         }
         return false;
+    }
+};
+
+/// All policies of one document. Each of them has to allow a request.
+pub const CspList = struct {
+    allocator: std.mem.Allocator,
+    entries: std.ArrayList(Entry) = .empty,
+    violations: std.ArrayList(CspViolation) = .empty,
+    /// The element the document is parsed up to, where ids follow document order.
+    position: u32 = std.math.maxInt(u32),
+
+    pub const Entry = struct {
+        policy: CspPolicy,
+        /// The `<meta>` element that holds the policy, or null for a policy of the response.
+        node: ?u32 = null,
+        /// Whether the policy covers what comes before its element, because script inserted it.
+        everywhere: bool = false,
+    };
+
+    pub fn init(allocator: std.mem.Allocator) CspList {
+        return .{ .allocator = allocator };
+    }
+
+    pub fn deinit(self: *CspList) void {
+        for (self.entries.items) |*e| e.policy.deinit();
+        self.entries.deinit(self.allocator);
+        for (self.violations.items) |*v| v.deinit(self.allocator);
+        self.violations.deinit(self.allocator);
+    }
+
+    /// Adds the policies of a `Content-Security-Policy` header, which commas separate. Several
+    /// headers count as one whose values are joined with commas.
+    pub fn addHeader(self: *CspList, value: []const u8) !void {
+        if (value.len > max_policy_bytes) return error.PolicyTooLarge;
+        var it = std.mem.splitScalar(u8, value, ',');
+        while (it.next()) |serialized| try self.add(.{ .policy = try CspPolicy.parse(self.allocator, serialized) });
+    }
+
+    /// Adds the policy of the `<meta>` element `node`. Its content is a single policy, so a comma
+    /// separates nothing, and it cannot say who may frame the document.
+    pub fn addMeta(self: *CspList, content: []const u8, node: u32, by_script: bool) !void {
+        var policy = try CspPolicy.parse(self.allocator, content);
+        for (policy.directives.items, 0..) |*d, i| {
+            if (d.directive != .frame_ancestors) continue;
+            d.deinit(self.allocator);
+            _ = policy.directives.orderedRemove(i);
+            break;
+        }
+        try self.add(.{ .policy = policy, .node = node, .everywhere = by_script });
+    }
+
+    pub fn hasMeta(self: *const CspList, node: u32) bool {
+        for (self.entries.items) |e| if (e.node == node) return true;
+        return false;
+    }
+
+    fn add(self: *CspList, entry: Entry) !void {
+        var owned = entry;
+        errdefer owned.policy.deinit();
+        if (owned.policy.directives.items.len == 0) return owned.policy.deinit();
+        if (self.entries.items.len >= max_policies) return error.TooManyPolicies;
+        try self.entries.append(self.allocator, owned);
+    }
+
+    fn inForce(self: *const CspList, entry: *const Entry) bool {
+        return if (entry.node) |node| entry.everywhere or node < self.position else true;
+    }
+
+    pub fn allows(
+        self: *const CspList,
+        directive: Directive,
+        document_origin: *const origin_mod.Origin,
+        target_url: ?[]const u8,
+        nonce: ?[]const u8,
+    ) bool {
+        for (self.entries.items) |*e| {
+            if (self.inForce(e) and !e.policy.allows(directive, document_origin, target_url, nonce)) return false;
+        }
+        return true;
+    }
+
+    /// Evaluates `allows(...)` and records a bounded `CspViolation` for each policy that blocks.
+    /// `inline_text` is the script or style itself when there is no `target_url`.
+    pub fn enforce(
+        self: *CspList,
+        directive: Directive,
+        document_origin: *const origin_mod.Origin,
+        target_url: ?[]const u8,
+        nonce: ?[]const u8,
+        inline_text: ?[]const u8,
+    ) !bool {
+        var allowed = true;
+        for (self.entries.items) |*e| {
+            if (!self.inForce(e)) continue;
+            const ok = if (target_url) |url|
+                e.policy.allows(directive, document_origin, url, nonce)
+            else
+                e.policy.allowsInline(directive, nonce, inline_text);
+            if (ok) continue;
+            allowed = false;
+            if (self.violations.items.len >= max_violations) continue;
+            const uri = try self.allocator.dupe(u8, target_url orelse "inline");
+            errdefer self.allocator.free(uri);
+            try self.violations.append(self.allocator, .{ .directive = directive, .blocked_uri = uri });
+        }
+        return allowed;
     }
 };
 
@@ -507,11 +647,31 @@ fn matchesHostSource(
     return true;
 }
 
+/// `'sha256-...'`, `'sha384-...'` or `'sha512-...'`. A digest of the wrong length is still a hash source,
+/// which matches nothing.
+fn parseHash(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr.Hash {
+    if (tok.len < 10 or tok[0] != '\'' or tok[7] != '-' or tok[tok.len - 1] != '\'') return null;
+    var name: [6]u8 = undefined;
+    const algorithm = std.meta.stringToEnum(@FieldType(SourceExpr.Hash, "algorithm"), std.ascii.lowerString(&name, tok[1..7])) orelse return null;
+    const value = tok[8 .. tok.len - 1];
+    const digits = std.mem.trimEnd(u8, value, "=");
+    if (digits.len == 0 or value.len - digits.len > 2) return null;
+    for (digits) |c| switch (c) {
+        'a'...'z', 'A'...'Z', '0'...'9', '+', '/', '-', '_' => {},
+        else => return null,
+    };
+    const digest = try allocator.dupe(u8, value);
+    std.mem.replaceScalar(u8, digest, '-', '+');
+    std.mem.replaceScalar(u8, digest, '_', '/');
+    return .{ .algorithm = algorithm, .digest = digest };
+}
+
 fn parseSourceExpr(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr {
     if (tok.len == 0) return null;
     if (std.ascii.eqlIgnoreCase(tok, "'none'")) return .none;
     if (std.ascii.eqlIgnoreCase(tok, "'self'")) return .self;
     if (std.ascii.eqlIgnoreCase(tok, "'unsafe-inline'")) return .unsafe_inline;
+    if (std.ascii.eqlIgnoreCase(tok, "'strict-dynamic'")) return .strict_dynamic;
     if (std.mem.eql(u8, tok, "*")) return .wildcard;
 
     if (tok.len > 8 and std.ascii.startsWithIgnoreCase(tok, "'nonce-") and tok[tok.len - 1] == '\'') {
@@ -519,6 +679,8 @@ fn parseSourceExpr(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr {
         if (val.len == 0) return null;
         return .{ .nonce = try allocator.dupe(u8, val) };
     }
+
+    if (try parseHash(allocator, tok)) |hash| return .{ .hash = hash };
 
     // Scheme source: e.g. "https:", "data:", "blob:"
     if (tok[tok.len - 1] == ':' and tok.len >= 2 and std.mem.indexOfScalar(u8, tok[0 .. tok.len - 1], '/') == null) {

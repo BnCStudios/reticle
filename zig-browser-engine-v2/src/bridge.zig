@@ -131,6 +131,21 @@ const ActiveEvent = struct {
     outer: ?*const ActiveEvent,
 };
 
+/// Whether the engine ran out of something, as opposed to a request of the page that cannot work.
+/// Decided by name, so that a new limit counts without being listed here.
+pub fn isEngineFailure(err: anyerror) bool {
+    const name = @errorName(err);
+    // CSS drops a declaration whose variables grow too much; the server decides about redirects.
+    for ([_][]const u8{ "VarDepthExceeded", "VarOutputTooLarge", "TooManyRedirects" }) |page| {
+        if (std.mem.eql(u8, name, page)) return false;
+    }
+    if (std.mem.endsWith(u8, name, "Exceeded") or std.mem.endsWith(u8, name, "TooLarge") or std.mem.startsWith(u8, name, "TooMany")) return true;
+    return switch (err) {
+        error.OutOfMemory, error.StackOverflow, error.StackUnderflow, error.WrapperSyncFailed => true,
+        else => false,
+    };
+}
+
 const max_interned_strings: usize = 512;
 const max_interned_bytes: usize = 32;
 
@@ -158,6 +173,10 @@ pub const HostCallbacks = struct {
     location_assign: ?*const fn (?*anyopaque, []const u8, bool) anyerror!void = null,
     location_reload: ?*const fn (?*anyopaque) anyerror!void = null,
     submit_form: ?*const fn (?*anyopaque, NodeId, ?NodeId, bool) anyerror!bool = null,
+    /// Called after script had a chance to change the document and before that has effects.
+    document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
+    /// Which `<style>` elements the policies of the page allow. Null when all are.
+    style_decisions: ?*const fn (?*anyopaque) anyerror!?*const modern_dom_css.StyleDecisions = null,
 };
 
 pub const Bridge = struct {
@@ -302,17 +321,17 @@ pub const Bridge = struct {
         try vm.setGlobal("console", .{ .object = console_obj });
 
         // 2. Timers, microtasks, and animation frames -> TimerQueue & VM microtask queue
-        try vm.defineHostFn("setTimeout", self, jsSetTimeout);
-        try vm.defineHostFn("clearTimeout", self, jsClearTimeout);
-        try vm.defineHostFn("setInterval", self, jsSetInterval);
-        try vm.defineHostFn("clearInterval", self, jsClearInterval);
-        try vm.defineHostFn("queueMicrotask", self, jsQueueMicrotask);
-        try vm.defineHostFn("requestAnimationFrame", self, jsRequestAnimationFrame);
-        try vm.defineHostFn("cancelAnimationFrame", self, jsCancelAnimationFrame);
+        try defineHostFn(vm, "setTimeout", self, jsSetTimeout);
+        try defineHostFn(vm, "clearTimeout", self, jsClearTimeout);
+        try defineHostFn(vm, "setInterval", self, jsSetInterval);
+        try defineHostFn(vm, "clearInterval", self, jsClearInterval);
+        try defineHostFn(vm, "queueMicrotask", self, jsQueueMicrotask);
+        try defineHostFn(vm, "requestAnimationFrame", self, jsRequestAnimationFrame);
+        try defineHostFn(vm, "cancelAnimationFrame", self, jsCancelAnimationFrame);
 
         // 3. Event & StorageEvent constructors
-        try vm.defineHostFn("Event", self, jsEventCtor);
-        try vm.defineHostFn("StorageEvent", self, jsStorageEventCtor);
+        try defineHostFn(vm, "Event", self, jsEventCtor);
+        try defineHostFn(vm, "StorageEvent", self, jsStorageEventCtor);
 
         // 4. Shared prototypes for Element and classList
         const class_list_proto = try vm.heap.newObject(vm.object_proto);
@@ -385,8 +404,8 @@ pub const Bridge = struct {
         self.doc_obj = doc_obj;
         try self.refreshDocumentCookie();
         try vm.setGlobal("document", .{ .object = doc_obj });
-        try vm.defineHostFn("__zbe_getCookie", self, jsDocumentCookieGet);
-        try vm.defineHostFn("__zbe_setCookie", self, jsDocumentCookieSet);
+        try defineHostFn(vm, "__zbe_getCookie", self, jsDocumentCookieGet);
+        try defineHostFn(vm, "__zbe_setCookie", self, jsDocumentCookieSet);
 
         // 6. localStorage and sessionStorage
         const storage_proto = try vm.heap.newObject(vm.object_proto);
@@ -460,27 +479,33 @@ pub const Bridge = struct {
         self.window_obj = win_obj;
         try vm.setGlobal("window", .{ .object = win_obj });
         try vm.setGlobal("self", .{ .object = win_obj });
-        try vm.defineHostFn("addEventListener", self, jsWindowAddEventListener);
-        try vm.defineHostFn("removeEventListener", self, jsWindowRemoveEventListener);
-        try vm.defineHostFn("getComputedStyle", self, jsWindowGetComputedStyle);
-        try vm.defineHostFn("matchMedia", self, jsWindowMatchMedia);
+        try defineHostFn(vm, "addEventListener", self, jsWindowAddEventListener);
+        try defineHostFn(vm, "removeEventListener", self, jsWindowRemoveEventListener);
+        try defineHostFn(vm, "getComputedStyle", self, jsWindowGetComputedStyle);
+        try defineHostFn(vm, "matchMedia", self, jsWindowMatchMedia);
 
         // 10. Fetch, Headers, Request, Response, AbortController, AbortSignal, FormData
         if (self.fetch_host) |*fh| {
             fh.refresh_cookie_ctx = self;
             fh.refresh_cookie_fn = bridgeRefreshCookieCb;
             fh.sync_dom_fn = bridgeSyncDomCb;
+            fh.report_exception_fn = bridgeReportExceptionCb;
+            fh.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
             try fetch_mod.installApis(fh);
             if (vm.global_env.get("fetch")) |fv| try win_obj.set(ha, "fetch", fv);
         }
 
         // 11. CacheStorage (`caches`) & IndexedDB-lite (`indexedDB`, `IDBKeyRange`)
         if (self.storage_host) |*sh| {
+            sh.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
             try storage_bindings_mod.installApis(sh, win_obj);
         }
 
         // 12. Streaming (`EventSource`, `WebSocket`)
         if (self.streaming_host) |*sth| {
+            sth.report_exception_ctx = self;
+            sth.report_exception_fn = bridgeReportExceptionCb;
+            sth.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
             try streaming_mod.installApis(sth, win_obj);
         }
     }
@@ -570,8 +595,8 @@ pub const Bridge = struct {
                 if (json_obj.object.get("parse")) |parse_fn| {
                     const s = try vm.heap.newString(raw);
                     return vm.callValue(parse_fn, json_obj, &.{.{ .string = s }}) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => .null_val,
+                        error.JsException => .null_val,
+                        else => return err,
                     };
                 }
             }
@@ -586,14 +611,59 @@ pub const Bridge = struct {
             if (json_obj == .object) {
                 if (json_obj.object.get("stringify")) |str_fn| {
                     const res = vm.callValue(str_fn, json_obj, &.{val}) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => return self.allocator.dupe(u8, "null"),
+                        error.JsException => return self.allocator.dupe(u8, "null"),
+                        else => return err,
                     };
                     if (res == .string) return self.allocator.dupe(u8, res.string.bytes);
                 }
             }
         }
         return self.allocator.dupe(u8, "null");
+    }
+
+    /// Runs a listener and the microtasks it queued. An exception of the page goes to the console,
+    /// after which the page carries on; any other error is returned.
+    fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *JsObject) !void {
+        const vm = &self.js.inner;
+        vm.resetInstructionCount();
+        _ = vm.callValue(callback, this_val, &.{.{ .object = ev_obj }}) catch |err| try self.reportException(err);
+        vm.drainMicrotasks() catch |err| try self.reportException(err);
+    }
+
+    /// Logs the uncaught exception behind `error.JsException`. Returns every other error.
+    fn reportException(self: *Bridge, err: anyerror) !void {
+        if (err != error.JsException) return err;
+        const vm = &self.js.inner;
+        const exception: Value = vm.thrown orelse .undefined;
+        const thrown = try exception.formatAlloc(self.allocator);
+        defer self.allocator.free(thrown);
+        vm.thrown = null;
+        const message = try std.fmt.allocPrint(self.allocator, "script error: {s}", .{thrown});
+        defer self.allocator.free(message);
+        try self.console.push(.err, message);
+    }
+
+    /// Makes the dispatch in progress fail with `err`, also when script catches the error that a
+    /// binding returns for it. The binding that started an inner dispatch does the same to the outer.
+    fn failDispatch(self: *Bridge, err: anyerror) anyerror {
+        self.markDispatch(err);
+        return err;
+    }
+
+    fn markDispatch(self: *Bridge, err: anyerror) void {
+        const active = self.active_event orelse return;
+        if (active.event.listener_failure == null) active.event.listener_failure = err;
+    }
+
+    /// Fails the dispatch in progress if `err` is an engine failure. Returns `err`.
+    fn noteFailure(self: *Bridge, err: anyerror) anyerror {
+        return if (isEngineFailure(err)) self.failDispatch(err) else err;
+    }
+
+    /// What a binding returns when the document refused a change: `fallback` if the page asked
+    /// for something impossible, or the error if the engine failed.
+    fn refused(self: *Bridge, err: anyerror, fallback: Value) !Value {
+        return if (isEngineFailure(err)) self.failDispatch(err) else fallback;
     }
 
     pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !void {
@@ -604,10 +674,7 @@ pub const Bridge = struct {
             .cancelable = false,
             .is_trusted = true,
         };
-        _ = self.events.dispatch(self.dom, self.dom.root, &ev) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {},
-        };
+        _ = try self.events.dispatch(self.dom, self.dom.root, &ev);
         try self.dispatchWindowEvent(event_type, null);
     }
 
@@ -663,15 +730,7 @@ pub const Bridge = struct {
         if (prop_name) |pn| {
             if (win_obj.getOwn(pn)) |cb| {
                 if (cb == .function or cb == .native_fn) {
-                    vm.resetInstructionCount();
-                    _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
-                    vm.drainMicrotasks() catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
+                    try self.callListener(cb, .{ .object = win_obj }, ev_obj);
                 }
             }
         }
@@ -685,17 +744,7 @@ pub const Bridge = struct {
                 count += 1;
             }
         }
-        for (cbs[0..count]) |cb| {
-            vm.resetInstructionCount();
-            _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
-            vm.drainMicrotasks() catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
-        }
+        for (cbs[0..count]) |cb| try self.callListener(cb, .{ .object = win_obj }, ev_obj);
         try self.syncWrappersToDom();
     }
 
@@ -736,15 +785,7 @@ pub const Bridge = struct {
 
         if (win_obj.getOwn("onstorage")) |cb| {
             if (cb == .function or cb == .native_fn) {
-                vm.resetInstructionCount();
-                _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => {},
-                };
-                vm.drainMicrotasks() catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => {},
-                };
+                try self.callListener(cb, .{ .object = win_obj }, ev_obj);
             }
         }
 
@@ -756,17 +797,7 @@ pub const Bridge = struct {
                 count += 1;
             }
         }
-        for (cbs[0..count]) |cb| {
-            vm.resetInstructionCount();
-            _ = vm.callValue(cb, .{ .object = win_obj }, &.{.{ .object = ev_obj }}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
-            vm.drainMicrotasks() catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
-        }
+        for (cbs[0..count]) |cb| try self.callListener(cb, .{ .object = win_obj }, ev_obj);
         try self.syncWrappersToDom();
     }
 
@@ -851,30 +882,32 @@ pub const Bridge = struct {
             try self.applyShadowedContent(entry.obj, entry.node_id);
             // A page's own toString() may have wrapped more nodes and moved the entries.
             const w = &self.wrappers.items[w_idx];
+            // Reported only after the refresh below, or the assignment would fail every later sync.
+            var failure: ?anyerror = null;
 
             if (try w.class_name.pageAssigned(vm, w.obj, "className")) |text| {
-                self.dom.setAttribute(w.node_id, "class", text.bytes) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => {},
+                self.dom.setAttribute(w.node_id, "class", text.bytes) catch |err| {
+                    if (isEngineFailure(err)) failure = err;
                 };
             }
 
             if (try w.id.pageAssigned(vm, w.obj, "id")) |text| {
-                self.dom.setAttribute(w.node_id, "id", text.bytes) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => {},
+                self.dom.setAttribute(w.node_id, "id", text.bytes) catch |err| {
+                    if (isEngineFailure(err)) failure = err;
                 };
             }
 
             if (try w.value.pageAssigned(vm, w.obj, "value")) |text| {
-                dom_runtime_v2.forms.setValue(self.dom, w.node_id, text.bytes) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => {},
+                dom_runtime_v2.forms.setValue(self.dom, w.node_id, text.bytes) catch |err| {
+                    if (isEngineFailure(err)) failure = err;
                 };
             }
 
             try self.refreshWrapperEntryByIndex(w_idx);
+            if (failure) |err| return self.failDispatch(err);
         }
+
+        if (self.host.document_changed) |f| f(self.host.ctx) catch |err| return self.noteFailure(err);
 
         // 3. Detect `location.href = "..."` and `location.hash = "..."` assignments
         if (self.location_obj) |loc_obj| {
@@ -886,9 +919,8 @@ pub const Bridge = struct {
                 const target = try std.fmt.allocPrint(self.allocator, "{s}#{s}", .{ base, name });
                 defer self.allocator.free(target);
                 if (self.host.location_assign) |assign_fn| {
-                    assign_fn(self.host.ctx, target, false) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
+                    assign_fn(self.host.ctx, target, false) catch |err| {
+                        if (isEngineFailure(err)) return err;
                     };
                 }
             }
@@ -897,13 +929,18 @@ pub const Bridge = struct {
                 // assignment asks for exactly one navigation.
                 try self.location_href.write(vm, loc_obj, "href", self.current_url.*);
                 if (self.host.location_assign) |assign_fn| {
-                    assign_fn(self.host.ctx, target.bytes, false) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
+                    assign_fn(self.host.ctx, target.bytes, false) catch |err| {
+                        if (isEngineFailure(err)) return err;
                     };
                 }
             }
         }
+    }
+
+    /// A conversion of the page that throws here leaves the document behind the page's state, so
+    /// for a dispatch it is a failure and not an exception of the listener.
+    fn syncAroundListener(self: *Bridge) !void {
+        self.syncWrappersToDom() catch |err| return if (err == error.JsException) error.WrapperSyncFailed else err;
     }
 
     fn wrapperIsUntouched(w: *const WrapperEntry) bool {
@@ -945,9 +982,8 @@ pub const Bridge = struct {
             .innerHTML => modern_dom_css.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text),
             .outerHTML => modern_dom_css.setOuterHtmlWithFragment(self.allocator, self.dom, node_id, text),
         };
-        result catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {},
+        result catch |err| {
+            if (isEngineFailure(err)) return self.failDispatch(err);
         };
     }
 
@@ -963,10 +999,7 @@ pub const Bridge = struct {
             .textContent => self.dom.getTextContent(self.allocator, node_id),
             .innerHTML => modern_dom_css.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, .{}, &.{}),
             .outerHTML => modern_dom_css.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, .{}),
-        } catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => try self.allocator.dupe(u8, ""),
-        };
+        } catch |err| if (isEngineFailure(err)) return self.failDispatch(err) else try self.allocator.dupe(u8, "");
         defer self.allocator.free(text);
         const js = try cached.text.string(&self.js.inner.heap, text);
         cached.generation = self.dom.generation;
@@ -997,6 +1030,7 @@ pub const Bridge = struct {
             try self.refreshDocumentCookie();
         }
         try self.refreshStorageLengths();
+        if (self.host.document_changed) |f| f(self.host.ctx) catch |err| return self.noteFailure(err);
     }
 
     fn findWrapperObj(self: *const Bridge, node_id: NodeId) ?*JsObject {
@@ -1149,14 +1183,28 @@ pub const Bridge = struct {
     }
 };
 
+/// `func`, but an engine failure that it returns also fails the dispatch in progress, because the VM
+/// lets script catch most errors of the host.
+fn guarded(comptime func: js_v2.NativeFnPtr) js_v2.NativeFnPtr {
+    return struct {
+        fn call(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            return func(vm_p, ctx, this_val, args) catch |err| return bridgeFromCtx(ctx).noteFailure(err);
+        }
+    }.call;
+}
+
+fn defineHostFn(vm: *Vm, name: []const u8, bridge: *Bridge, comptime func: js_v2.NativeFnPtr) !void {
+    try vm.defineHostFn(name, bridge, guarded(func));
+}
+
 fn addHostMethod(
     vm: *Vm,
     obj: *JsObject,
     name: []const u8,
     bridge: *Bridge,
-    func: js_v2.NativeFnPtr,
+    comptime func: js_v2.NativeFnPtr,
 ) !void {
-    const nf = try vm.heap.newNativeFn(name, func, bridge);
+    const nf = try vm.heap.newNativeFn(name, guarded(func), bridge);
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
 }
 
@@ -1165,14 +1213,14 @@ fn addHostAccessor(
     obj: *JsObject,
     name: []const u8,
     bridge: *Bridge,
-    get: js_v2.NativeFnPtr,
-    set: ?js_v2.NativeFnPtr,
+    comptime get: js_v2.NativeFnPtr,
+    comptime set: ?js_v2.NativeFnPtr,
 ) !void {
     _ = try obj.defineProperty(vm.heap.alloc(), name, .{
         .has_get = true,
-        .getter = .{ .native_fn = try vm.heap.newNativeFn(name, get, bridge) },
+        .getter = .{ .native_fn = try vm.heap.newNativeFn(name, guarded(get), bridge) },
         .has_set = set != null,
-        .setter = if (set) |f| .{ .native_fn = try vm.heap.newNativeFn(name, f, bridge) } else .undefined,
+        .setter = if (set) |f| .{ .native_fn = try vm.heap.newNativeFn(name, guarded(f), bridge) } else .undefined,
         .has_enumerable = true,
         .enumerable = true,
         .has_configurable = true,
@@ -1471,35 +1519,53 @@ fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent, cu
     try ev_obj.set(ha, "defaultPrevented", .{ .bool_val = event.default_prevented });
     try ev_obj.set(ha, "isTrusted", .{ .bool_val = event.is_trusted });
     try setEventPayload(bridge, ev_obj, event.payload);
-    try ev_obj.set(ha, "target", bridge.wrapNode(event.target) catch .null_val);
+    try ev_obj.set(ha, "target", try bridge.wrapNode(event.target));
     try ev_obj.set(ha, "currentTarget", current_target);
 }
 
 fn domEventTrampoline(ctx: ?*anyopaque, event: *DomEvent, _: *Dom) void {
     const listener: *JsListener = @ptrCast(@alignCast(ctx.?));
     if (!listener.in_use) return;
-    const bridge = listener.bridge;
-    const vm = &bridge.js.inner;
+    runDomListener(listener, event) catch |err| {
+        if (event.listener_failure == null) event.listener_failure = err;
+    };
+}
 
-    bridge.syncWrappersToDom() catch {};
+/// Reserves room for the fields that `setEventFields` writes: the JS heap keeps every array that
+/// grew, so adding them one by one costs several times their size.
+fn newEventObject(bridge: *Bridge, payload: dom_runtime_v2.EventPayload) !*JsObject {
+    const heap = &bridge.js.inner.heap;
+    const ev_obj = try heap.newObject(bridge.event_proto);
+    const field_count: usize = switch (payload) {
+        .none => 7,
+        .pointer => 26,
+        .key => 15,
+        .text_input => 9,
+    };
+    try ev_obj.props.ensureTotalCapacityPrecise(heap.alloc(), field_count);
+    return ev_obj;
+}
+
+fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
+    const bridge = listener.bridge;
+
+    try bridge.syncAroundListener();
 
     // Every listener of one dispatch gets the same object, with its fields set again each time.
     const ev_obj: *JsObject = if (event.script_object) |existing|
         @ptrCast(@alignCast(existing))
     else
-        vm.heap.newObject(bridge.event_proto) catch return;
+        try newEventObject(bridge, event.payload);
     event.script_object = ev_obj;
-    const cur_val = bridge.wrapNode(event.current_target) catch .null_val;
-    setEventFields(bridge, ev_obj, event, cur_val) catch return;
+    const cur_val = try bridge.wrapNode(event.current_target);
+    try setEventFields(bridge, ev_obj, event, cur_val);
 
     const active = ActiveEvent{ .obj = ev_obj, .event = event, .outer = bridge.active_event };
     bridge.active_event = &active;
     defer bridge.active_event = active.outer;
 
-    vm.resetInstructionCount();
-    _ = vm.callValue(listener.callback, cur_val, &.{.{ .object = ev_obj }}) catch {};
-    vm.drainMicrotasks() catch {};
-    bridge.syncWrappersToDom() catch {};
+    try bridge.callListener(listener.callback, cur_val, ev_obj);
+    try bridge.syncAroundListener();
 }
 
 // ---------------------------------------------------------------------------
@@ -1580,7 +1646,7 @@ fn jsDocCreateElement(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []cons
     try bridge.syncWrappersToDom();
     if (args.len == 0) return .null_val;
     const tag_s = try vm.valueToString(args[0]);
-    const nid = bridge.dom.createElement(tag_s.bytes) catch return .null_val;
+    const nid = bridge.dom.createElement(tag_s.bytes) catch |err| return bridge.refused(err, .null_val);
     return try bridge.wrapNode(nid);
 }
 
@@ -1594,7 +1660,7 @@ fn jsElemAppendChild(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []c
     const parent_id = extractNodeId(this_val) orelse return .null_val;
     if (args.len == 0) return .null_val;
     const child_id = extractNodeId(args[0]) orelse return .null_val;
-    bridge.dom.appendChild(parent_id, child_id) catch return .null_val;
+    bridge.dom.appendChild(parent_id, child_id) catch |err| return bridge.refused(err, .null_val);
     try bridge.refreshAllWrappers();
     return args[0];
 }
@@ -1605,7 +1671,7 @@ fn jsElemRemoveChild(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []c
     const parent_id = extractNodeId(this_val) orelse return .null_val;
     if (args.len == 0) return .null_val;
     const child_id = extractNodeId(args[0]) orelse return .null_val;
-    _ = bridge.dom.removeChild(parent_id, child_id) catch return .null_val;
+    _ = bridge.dom.removeChild(parent_id, child_id) catch |err| return bridge.refused(err, .null_val);
     try bridge.refreshAllWrappers();
     return args[0];
 }
@@ -1629,7 +1695,7 @@ fn jsElemSetAttribute(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     if (args.len < 2) return .undefined;
     const name_s = try vm.valueToString(args[0]);
     const val_s = try vm.valueToString(args[1]);
-    bridge.dom.setAttribute(nid, name_s.bytes, val_s.bytes) catch return .undefined;
+    bridge.dom.setAttribute(nid, name_s.bytes, val_s.bytes) catch |err| return bridge.refused(err, .undefined);
     try bridge.refreshAllWrappers();
     return .undefined;
 }
@@ -1719,7 +1785,10 @@ fn jsElemDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
         .bubbles = bubbles,
         .cancelable = cancelable,
     };
-    const not_prevented = bridge.events.dispatch(bridge.dom, nid, &ev) catch return .{ .bool_val = false };
+    const not_prevented = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| switch (err) {
+        error.InvalidTarget => return .{ .bool_val = false },
+        else => return bridge.failDispatch(err),
+    };
     try bridge.syncWrappersToDom();
     return .{ .bool_val = not_prevented };
 }
@@ -1735,7 +1804,7 @@ fn jsClassListAdd(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []c
     const nid = extractNodeId(this_val) orelse return .undefined;
     for (args) |a| {
         const s = try vm.valueToString(a);
-        _ = bridge.dom.classListAdd(nid, s.bytes) catch {};
+        if (bridge.dom.classListAdd(nid, s.bytes)) |_| {} else |err| _ = try bridge.refused(err, .undefined);
     }
     try bridge.refreshAllWrappers();
     return .undefined;
@@ -1748,7 +1817,7 @@ fn jsClassListRemove(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: 
     const nid = extractNodeId(this_val) orelse return .undefined;
     for (args) |a| {
         const s = try vm.valueToString(a);
-        _ = bridge.dom.classListRemove(nid, s.bytes) catch {};
+        if (bridge.dom.classListRemove(nid, s.bytes)) |_| {} else |err| _ = try bridge.refused(err, .undefined);
     }
     try bridge.refreshAllWrappers();
     return .undefined;
@@ -1761,7 +1830,7 @@ fn jsClassListToggle(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: 
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = false };
     if (args.len == 0) return .{ .bool_val = false };
     const s = try vm.valueToString(args[0]);
-    const added = bridge.dom.classListToggle(nid, s.bytes) catch return .{ .bool_val = false };
+    const added = bridge.dom.classListToggle(nid, s.bytes) catch |err| return bridge.refused(err, .{ .bool_val = false });
     try bridge.refreshAllWrappers();
     return .{ .bool_val = added };
 }
@@ -2240,6 +2309,14 @@ fn bridgeSyncDomCb(ctx: ?*anyopaque) anyerror!void {
     try bridge.syncWrappersToDom();
 }
 
+fn bridgeReportExceptionCb(ctx: ?*anyopaque, err: anyerror) anyerror!void {
+    return bridgeFromCtx(ctx).reportException(err);
+}
+
+fn bridgeNoteFailureCb(ctx: ?*anyopaque, err: anyerror) void {
+    if (isEngineFailure(err)) bridgeFromCtx(ctx).markDispatch(err);
+}
+
 fn jsWindowAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
@@ -2254,7 +2331,7 @@ fn jsWindowAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: 
             return .undefined;
         }
     }
-    return .undefined;
+    return error.ListenerLimitExceeded;
 }
 
 fn jsWindowRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -2415,17 +2492,14 @@ fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []co
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = true };
     const n = bridge.dom.get(nid) orelse return .{ .bool_val = true };
     if (n.kind == .element and std.mem.eql(u8, n.tag, "form")) {
-        const res = try forms_mod.validateForm(bridge.allocator, bridge.dom, bridge.events, nid, true);
+        const res = forms_mod.validateForm(bridge.allocator, bridge.dom, bridge.events, nid, true) catch |err| return bridge.failDispatch(err);
         return .{ .bool_val = res.valid };
     }
     const form_id = dom_runtime_v2.forms.findAncestorForm(bridge.dom, nid);
     const res = try forms_mod.validateControl(bridge.allocator, bridge.dom, nid, form_id);
     if (!res.valid) {
         var ev = DomEvent{ .type_name = "invalid", .bubbles = false, .cancelable = true, .is_trusted = true };
-        _ = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => {},
-        };
+        _ = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| return bridge.failDispatch(err);
     }
     return .{ .bool_val = res.valid };
 }
@@ -2439,10 +2513,7 @@ fn jsFormSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Val
     try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     if (bridge.host.submit_form) |f| {
-        _ = f(bridge.host.ctx, nid, null, true) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => false,
-        };
+        _ = f(bridge.host.ctx, nid, null, true) catch |err| return bridge.refused(err, .undefined);
     }
     return .undefined;
 }
@@ -2453,10 +2524,7 @@ fn jsFormRequestSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const nid = extractNodeId(this_val) orelse return .undefined;
     const submitter: ?NodeId = if (args.len > 0) extractNodeId(args[0]) else null;
     if (bridge.host.submit_form) |f| {
-        _ = f(bridge.host.ctx, nid, submitter, false) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => false,
-        };
+        _ = f(bridge.host.ctx, nid, submitter, false) catch |err| return bridge.refused(err, .undefined);
     }
     return .undefined;
 }
@@ -2473,13 +2541,13 @@ fn jsElemInsertAdjacentHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value,
     if (args.len < 2) return .undefined;
     const pos_s = try vm.valueToString(args[0]);
     const html_s = try vm.valueToString(args[1]);
-    try modern_dom_css.insertAdjacentHtmlWithFragment(
+    modern_dom_css.insertAdjacentHtmlWithFragment(
         bridge.allocator,
         bridge.dom,
         nid,
         pos_s.bytes,
         html_s.bytes,
-    );
+    ) catch |err| return bridge.noteFailure(err);
     try bridge.refreshAllWrappers();
     return .undefined;
 }
@@ -2527,10 +2595,7 @@ fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []co
         nid,
         opts,
         extra_roots.items,
-    ) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return .{ .string = try vm.heap.newString("") },
-    };
+    ) catch |err| return bridge.refused(err, .{ .string = try vm.heap.newString("") });
     defer bridge.allocator.free(html);
     return .{ .string = try vm.heap.newString(html) };
 }
@@ -2565,7 +2630,7 @@ fn jsElemAttachShadow(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
         }
     }
 
-    const sr_id = try bridge.dom.attachShadow(nid, mode);
+    const sr_id = bridge.dom.attachShadow(nid, mode) catch |err| return bridge.noteFailure(err);
     if (bridge.dom.getMut(sr_id)) |sr_mut| {
         sr_mut.shadow_serializable = serializable;
         sr_mut.shadow_clonable = clonable;
@@ -2631,17 +2696,16 @@ fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: 
     const nid = extractNodeId(args[0]) orelse return .{ .object = style_obj };
 
     const mctx = bridgeMediaContext(bridge);
+    const styles = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null;
     var cs = modern_dom_css.computeElementStyleForDom(
         bridge.allocator,
         bridge.dom,
         nid,
+        styles,
         bridge.external_stylesheets,
         mctx,
         .{},
-    ) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return .{ .object = style_obj },
-    };
+    ) catch |err| return bridge.refused(err, .{ .object = style_obj });
     defer cs.deinit();
 
     var it = cs.properties.iterator();

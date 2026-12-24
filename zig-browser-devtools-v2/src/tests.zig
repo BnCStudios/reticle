@@ -197,6 +197,21 @@ test "full multi-command CDP session: Page, DOM, CSS, Runtime, Input, Accessibil
         defer allocator.free(r_err);
         try std.testing.expect(std.mem.indexOf(u8, r_err, "\"exceptionDetails\"") != null);
         try std.testing.expect(std.mem.indexOf(u8, r_err, "boom") != null);
+
+        // Every other failure is named, also in a microtask and after an exception.
+        for ([_][2][]const u8{
+            .{ "1 +", "exceptionDetails" },
+            .{ "while (true) {}", "InstructionLimitExceeded" },
+            .{ "Promise.resolve().then(function() { while (true) {} }); 1", "InstructionLimitExceeded" },
+        }) |case| {
+            const request = try std.fmt.allocPrint(allocator, "{{\"id\":16,\"method\":\"Runtime.evaluate\",\"params\":{{\"expression\":\"{s}\"}}}}", .{case[0]});
+            defer allocator.free(request);
+            const failed = try sess.handleMessage(request);
+            defer allocator.free(failed);
+            try std.testing.expect(std.mem.indexOf(u8, failed, "\"exceptionDetails\"") != null);
+            try std.testing.expect(std.mem.indexOf(u8, failed, case[1]) != null);
+            try std.testing.expectEqual(null, std.mem.indexOf(u8, failed, "boom"));
+        }
     }
 
     // 8. Input.dispatchMouseEvent (hit-test + DOM listener + checkbox toggle) & Input.dispatchKeyEvent

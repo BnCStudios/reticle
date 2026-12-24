@@ -501,24 +501,35 @@ pub fn evalMatchMedia(
     return mq.matches(media_ctx);
 }
 
+/// Whether the policies of the page allowed each `<style>` that has text.
+pub const StyleDecisions = std.AutoHashMapUnmanaged(NodeId, bool);
+
+/// Whether the CSS of a `<style>` applies. Without decisions there is no policy.
+pub fn styleApplies(decisions: ?*const StyleDecisions, id: NodeId) bool {
+    const known = decisions orelse return true;
+    return known.get(id) orelse false;
+}
+
 fn collectStyleTextsFromSubtree(
     allocator: std.mem.Allocator,
     dom: *const Dom,
     root_id: NodeId,
+    decisions: ?*const StyleDecisions,
     out: *std.ArrayList([]u8),
     depth: usize,
 ) !void {
     if (depth > dom.limits.max_depth or out.items.len >= max_style_sheets) return;
     const n = dom.get(root_id) orelse return;
     if (n.kind == .element and std.ascii.eqlIgnoreCase(n.tag, "style")) {
-        const txt = try dom.getTextContent(allocator, root_id);
+        if (!styleApplies(decisions, root_id)) return;
+        const txt = try dom.getChildText(allocator, root_id);
         errdefer allocator.free(txt);
         try out.append(allocator, txt);
         return;
     }
     var child = n.first_child;
     while (child != dom_none) {
-        try collectStyleTextsFromSubtree(allocator, dom, child, out, depth + 1);
+        try collectStyleTextsFromSubtree(allocator, dom, child, decisions, out, depth + 1);
         const cn = dom.get(child) orelse break;
         child = cn.next_sibling;
     }
@@ -543,6 +554,7 @@ pub fn computeElementStyleForDom(
     allocator: std.mem.Allocator,
     dom: *const Dom,
     target_id: NodeId,
+    decisions: ?*const StyleDecisions,
     external_stylesheets: []const []const u8,
     media_ctx: css_v2.MediaContext,
     limits: css_v2.Limits,
@@ -558,9 +570,9 @@ pub fn computeElementStyleForDom(
     }
 
     if (enclosingShadowRoot(dom, target_id)) |sr_id| {
-        try collectStyleTextsFromSubtree(allocator, dom, sr_id, &style_texts, 0);
+        try collectStyleTextsFromSubtree(allocator, dom, sr_id, decisions, &style_texts, 0);
     } else if (dom.root != dom_none) {
-        try collectStyleTextsFromSubtree(allocator, dom, dom.root, &style_texts, 0);
+        try collectStyleTextsFromSubtree(allocator, dom, dom.root, decisions, &style_texts, 0);
     }
 
     var parsed_sheets: std.ArrayList(css_v2.StyleSheet) = .empty;

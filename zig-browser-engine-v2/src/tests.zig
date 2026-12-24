@@ -619,7 +619,7 @@ test "live CDP inspection and tracing via devtoolsDispatch across navigations" {
     ;
     try engine.addRouteWithHeaders("https://cdp.test/home", page_html, .{
         .set_cookies = &.{"session=xyz; Path=/; HttpOnly"},
-        .content_security_policy = "default-src 'self'; script-src 'nonce-ok1'",
+        .content_security_policy = "default-src 'self'; script-src 'nonce-ok1'; style-src 'unsafe-inline'",
     });
 
     // Enable Page, Runtime, Security, and Tracing domains.
@@ -743,7 +743,7 @@ fn oomWorkflowScenario(alloc: std.mem.Allocator) !void {
 
     try engine.navigateHtmlWithHeaders(
         "https://oom.test/p",
-        "<!doctype html><html><body><p id=\"t\">ok</p><script nonce=\"n1\">localStorage.setItem('k','v');document.cookie='c=1; Path=/';</script><script>1+1</script></body></html>",
+        "<!doctype html><html><style>p{color:red}</style><body><p id=\"t\">ok</p><script nonce=\"n1\">localStorage.setItem('k','v');document.cookie='c=1; Path=/';</script><script>1+1</script></body></html>",
         .{
             .set_cookies = &.{"h=1; Path=/; HttpOnly"},
             .content_security_policy = "default-src 'self'; script-src 'nonce-n1'",

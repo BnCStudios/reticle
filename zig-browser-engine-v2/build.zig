@@ -227,10 +227,36 @@ pub fn build(b: *std.Build) void {
     const input_test_step = b.step("test-input", "Run input and agent tests only");
     input_test_step.dependOn(&run_input_tests.step);
 
+    const dispatch_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests_dispatch.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "engine_v2", .module = engine_mod },
+            .{ .name = "dom_runtime_v2", .module = sib.dom_runtime_v2 },
+            .{ .name = "js_v2", .module = sib.js_v2 },
+        },
+    });
+    const run_dispatch_tests = b.addRunArtifact(b.addTest(.{ .root_module = dispatch_test_mod }));
+    b.step("test-dispatch", "Run event dispatch failure tests only").dependOn(&run_dispatch_tests.step);
+
+    const csp_test_mod = b.createModule(.{
+        .root_source_file = b.path("src/tests_csp.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "engine_v2", .module = engine_mod },
+        },
+    });
+    const run_csp_tests = b.addRunArtifact(b.addTest(.{ .root_module = csp_test_mod }));
+    b.step("test-csp", "Run Content-Security-Policy tests only").dependOn(&run_csp_tests.step);
+
     const test_step = b.step("test", "Run zig-browser-engine-v2 tests");
     test_step.dependOn(&run_tests.step);
     test_step.dependOn(&run_modern_tests.step);
     test_step.dependOn(&run_input_tests.step);
+    test_step.dependOn(&run_dispatch_tests.step);
+    test_step.dependOn(&run_csp_tests.step);
 
     const fmt_check = b.addFmt(.{
         .paths = &.{ b.path("build.zig"), b.path("src") },
@@ -245,7 +271,7 @@ pub fn build(b: *std.Build) void {
     });
     const fs_sib = createSiblingModules(b, fs_target, .ReleaseSafe);
     const fs_mod = b.createModule(.{
-        .root_source_file = b.path("src/root.zig"),
+        .root_source_file = b.path("src/freestanding.zig"),
         .target = fs_target,
         .optimize = .ReleaseSafe,
         .imports = &.{

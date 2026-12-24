@@ -735,7 +735,7 @@ fn handlePageNavigate(
         error.OutOfMemory => return error.OutOfMemory,
         error.SsrfBlocked => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Navigation blocked by SSRF policy"),
         error.InvalidUrl => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid URL"),
-        else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Navigation failed"),
+        else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err)),
     };
     if (!navigated) {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "URL not registered in routes");
@@ -1337,6 +1337,16 @@ fn handleAgentAct(
     }
 }
 
+fn evaluationFailed(allocator: std.mem.Allocator, req_id: ?i64, err: anyerror) ![]u8 {
+    if (err == error.OutOfMemory) return error.OutOfMemory;
+    var w = json_rpc.JsonWriter.init(allocator);
+    defer w.deinit();
+    try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
+    try w.string(@errorName(err));
+    try w.raw("}}");
+    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
+}
+
 fn handleRuntimeEvaluate(
     engine: anytype,
     allocator: std.mem.Allocator,
@@ -1349,15 +1359,7 @@ fn handleRuntimeEvaluate(
     };
     const return_by_value = json_rpc.getBoolParam(params, "returnByValue") orelse false;
 
-    const val = engine.evalJs(expr) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        var w = json_rpc.JsonWriter.init(allocator);
-        defer w.deinit();
-        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
-        try w.string(@errorName(err));
-        try w.raw("}}");
-        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-    };
+    const val = engine.evalJs(expr) catch |err| return evaluationFailed(allocator, req_id, err);
 
     var w = json_rpc.JsonWriter.init(allocator);
     defer w.deinit();
@@ -1437,31 +1439,21 @@ fn handleRuntimeCallFunctionOn(
 
     try st.bridge.syncWrappersToDom();
     st.js.resetInstructionCount();
-    const fn_val = st.js.eval(wrapped_src) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        var w = json_rpc.JsonWriter.init(allocator);
-        defer w.deinit();
-        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
-        try w.string(@errorName(err));
-        try w.raw("}}");
-        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-    };
+    const fn_val = st.js.eval(wrapped_src) catch |err| return evaluationFailed(allocator, req_id, err);
 
     st.js.resetInstructionCount();
-    const res_val = vm.callValue(fn_val, this_val, js_args.items) catch |err| {
+    var called: anyerror!js_v2.Value = vm.callValue(fn_val, this_val, js_args.items);
+    if (called) |_| {
+        st.js.drainMicrotasks() catch |err| {
+            called = err;
+        };
+    } else |_| {}
+    const res_val = called catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         engine.flushPendingNavigation() catch |nav_err| {
             if (nav_err == error.OutOfMemory) return error.OutOfMemory;
         };
-        var w = json_rpc.JsonWriter.init(allocator);
-        defer w.deinit();
-        try w.raw("{\"result\":{\"type\":\"object\",\"subtype\":\"error\"},\"exceptionDetails\":{\"text\":");
-        try w.string(@errorName(err));
-        try w.raw("}}");
-        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-    };
-    st.js.drainMicrotasks() catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+        return evaluationFailed(allocator, req_id, err);
     };
     try st.bridge.syncWrappersToDom();
 

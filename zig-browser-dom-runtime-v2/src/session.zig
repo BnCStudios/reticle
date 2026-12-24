@@ -672,11 +672,11 @@ pub const PageSession = struct {
         });
     }
 
-    pub fn focus(self: *PageSession, node_id: dom.NodeId) events.EventError!bool {
+    pub fn focus(self: *PageSession, node_id: dom.NodeId) anyerror!bool {
         return self.doc.focusWithEvents(node_id, &self.events);
     }
 
-    pub fn blur(self: *PageSession) events.EventError!bool {
+    pub fn blur(self: *PageSession) anyerror!bool {
         return self.doc.blurWithEvents(&self.events);
     }
 

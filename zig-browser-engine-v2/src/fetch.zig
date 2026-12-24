@@ -6,6 +6,7 @@ const security_mod = @import("security.zig");
 const timers_mod = @import("timers.zig");
 const devtools_mod = @import("devtools.zig");
 const forms_mod = @import("forms.zig");
+const guard = @import("guard.zig");
 
 const Value = js_v2.Value;
 const Vm = js_v2.vm.Vm;
@@ -411,10 +412,12 @@ pub const FetchHost = struct {
     devtools: *devtools_mod.DevToolsBridge,
     fetch_state: *FetchState,
     ssrf_mode: *security_mod.SsrfMode,
-    csp: *?storage_v2.CspPolicy,
+    csp: *?storage_v2.policy.CspList,
     refresh_cookie_ctx: ?*anyopaque = null,
     refresh_cookie_fn: ?*const fn (?*anyopaque) anyerror!void = null,
     sync_dom_fn: ?*const fn (?*anyopaque) anyerror!void = null,
+    report_exception_fn: ?*const fn (?*anyopaque, anyerror) anyerror!void = null,
+    failures: guard.FailureSink = .{},
 
     headers_proto: ?*JsObject = null,
     request_proto: ?*JsObject = null,
@@ -438,6 +441,12 @@ pub const FetchHost = struct {
         }
     }
 
+    /// Logs an uncaught exception of the page. Returns every other error.
+    fn reportException(self: *FetchHost, err: anyerror) !void {
+        const f = self.report_exception_fn orelse return err;
+        try f(self.refresh_cookie_ctx, err);
+    }
+
     pub fn syncDom(self: *FetchHost) !void {
         if (self.sync_dom_fn) |f| {
             try f(self.refresh_cookie_ctx);
@@ -453,17 +462,17 @@ fn hostFromCtx(ctx: ?*anyopaque) *FetchHost {
     return @ptrCast(@alignCast(ctx.?));
 }
 
-fn addMethod(vm: *Vm, obj: *JsObject, name: []const u8, host: *FetchHost, func: js_v2.NativeFnPtr) !void {
-    const nf = try vm.heap.newNativeFn(name, func, host);
+fn addMethod(vm: *Vm, obj: *JsObject, name: []const u8, host: *FetchHost, comptime func: js_v2.NativeFnPtr) !void {
+    const nf = try vm.heap.newNativeFn(name, guard.guarded(FetchHost, func), host);
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = nf });
 }
 
-fn setStaticMethod(vm: *Vm, ctor: *js_v2.value.JsNativeFn, name: []const u8, host: *FetchHost, func: js_v2.NativeFnPtr) !void {
+fn setStaticMethod(vm: *Vm, ctor: *js_v2.value.JsNativeFn, name: []const u8, host: *FetchHost, comptime func: js_v2.NativeFnPtr) !void {
     const ha = vm.heap.alloc();
     if (ctor.props == null) {
         ctor.props = try vm.heap.newObject(vm.object_proto);
     }
-    const nf = try vm.heap.newNativeFn(name, func, host);
+    const nf = try vm.heap.newNativeFn(name, guard.guarded(FetchHost, func), host);
     try ctor.props.?.set(ha, name, .{ .native_fn = nf });
 }
 
@@ -493,7 +502,7 @@ pub fn installApis(host: *FetchHost) !void {
     try addMethod(vm, headers_proto, "values", host, jsHeadersValues);
     host.headers_proto = headers_proto;
 
-    const headers_ctor = try vm.heap.newNativeFn("Headers", jsHeadersCtor, host);
+    const headers_ctor = try vm.heap.newNativeFn("Headers", guard.guarded(FetchHost, jsHeadersCtor), host);
     try setCtorProto(vm, headers_ctor, headers_proto);
     try vm.setGlobal("Headers", .{ .native_fn = headers_ctor });
 
@@ -504,7 +513,7 @@ pub fn installApis(host: *FetchHost) !void {
     try addMethod(vm, signal_proto, "throwIfAborted", host, jsSignalThrowIfAborted);
     host.abort_signal_proto = signal_proto;
 
-    const signal_ctor = try vm.heap.newNativeFn("AbortSignal", jsAbortSignalCtor, host);
+    const signal_ctor = try vm.heap.newNativeFn("AbortSignal", guard.guarded(FetchHost, jsAbortSignalCtor), host);
     try setCtorProto(vm, signal_ctor, signal_proto);
     try setStaticMethod(vm, signal_ctor, "abort", host, jsAbortSignalStaticAbort);
     try setStaticMethod(vm, signal_ctor, "timeout", host, jsAbortSignalStaticTimeout);
@@ -514,7 +523,7 @@ pub fn installApis(host: *FetchHost) !void {
     try addMethod(vm, ctrl_proto, "abort", host, jsAbortControllerAbort);
     host.abort_controller_proto = ctrl_proto;
 
-    const ctrl_ctor = try vm.heap.newNativeFn("AbortController", jsAbortControllerCtor, host);
+    const ctrl_ctor = try vm.heap.newNativeFn("AbortController", guard.guarded(FetchHost, jsAbortControllerCtor), host);
     try setCtorProto(vm, ctrl_ctor, ctrl_proto);
     try vm.setGlobal("AbortController", .{ .native_fn = ctrl_ctor });
 
@@ -532,7 +541,7 @@ pub fn installApis(host: *FetchHost) !void {
     try addMethod(vm, fd_proto, "values", host, jsFormDataValues);
     host.form_data_proto = fd_proto;
 
-    const fd_ctor = try vm.heap.newNativeFn("FormData", jsFormDataCtor, host);
+    const fd_ctor = try vm.heap.newNativeFn("FormData", guard.guarded(FetchHost, jsFormDataCtor), host);
     try setCtorProto(vm, fd_ctor, fd_proto);
     try vm.setGlobal("FormData", .{ .native_fn = fd_ctor });
 
@@ -544,7 +553,7 @@ pub fn installApis(host: *FetchHost) !void {
     try addMethod(vm, req_proto, "clone", host, jsRequestClone);
     host.request_proto = req_proto;
 
-    const req_ctor = try vm.heap.newNativeFn("Request", jsRequestCtor, host);
+    const req_ctor = try vm.heap.newNativeFn("Request", guard.guarded(FetchHost, jsRequestCtor), host);
     try setCtorProto(vm, req_ctor, req_proto);
     try vm.setGlobal("Request", .{ .native_fn = req_ctor });
 
@@ -556,14 +565,14 @@ pub fn installApis(host: *FetchHost) !void {
     try addMethod(vm, resp_proto, "clone", host, jsResponseClone);
     host.response_proto = resp_proto;
 
-    const resp_ctor = try vm.heap.newNativeFn("Response", jsResponseCtor, host);
+    const resp_ctor = try vm.heap.newNativeFn("Response", guard.guarded(FetchHost, jsResponseCtor), host);
     try setCtorProto(vm, resp_ctor, resp_proto);
     try setStaticMethod(vm, resp_ctor, "json", host, jsResponseStaticJson);
     try setStaticMethod(vm, resp_ctor, "error", host, jsResponseStaticError);
     try vm.setGlobal("Response", .{ .native_fn = resp_ctor });
 
     // 6. fetch()
-    try vm.defineHostFn("fetch", host, jsFetch);
+    try vm.defineHostFn("fetch", host, guard.guarded(FetchHost, jsFetch));
 }
 
 // ---------------------------------------------------------------------------
@@ -880,10 +889,7 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
     // Invoke onabort handler if set.
     if (sig.js_obj.getOwn("onabort")) |onabort| {
         if (onabort == .function or onabort == .native_fn) {
-            _ = vm.callValue(onabort, .{ .object = sig.js_obj }, &.{.{ .object = ev }}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
+            _ = vm.callValue(onabort, .{ .object = sig.js_obj }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
         }
     }
 
@@ -894,10 +900,7 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
 
     for (snap[0..count]) |cb| {
         if (cb == .function or cb == .native_fn) {
-            _ = vm.callValue(cb, .{ .object = sig.js_obj }, &.{.{ .object = ev }}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
+            _ = vm.callValue(cb, .{ .object = sig.js_obj }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
         }
     }
 }
@@ -1298,8 +1301,8 @@ fn jsBodyJson(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Valu
         if (json_val == .object) {
             if (json_val.object.get("parse")) |parse_fn| {
                 const parsed = vm.callValue(parse_fn, json_val, &.{.{ .string = body_s }}) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => {
+                    else => return err,
+                    error.JsException => {
                         const rej = vm.thrown orelse try makeDomException(vm, "SyntaxError", "Invalid JSON");
                         vm.thrown = null;
                         try vm.settlePromise(p, false, rej);
@@ -1696,7 +1699,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
 
     // 3. CSP connect-src enforcement
     if (host.csp.*) |*csp| {
-        const allowed = try csp.enforce(.connect_src, host.current_origin, url_str, null);
+        const allowed = try csp.enforce(.connect_src, host.current_origin, url_str, null, null);
         if (!allowed) {
             try host.devtools.noteCspViolation(host.epoch_s.*, host.timers.now_ms, .connect_src, url_str);
             return rejectFetchWithError(vm, host, promise, request_id, url_str, method_str, body_str, "", req_content_type, creds, "TypeError", "Failed to fetch: blocked by Content Security Policy (connect-src)", "net::ERR_BLOCKED_BY_CSP", false, .csp_blocked);

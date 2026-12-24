@@ -196,7 +196,10 @@ pub const EngineState = struct {
     shared_storage: ?*storage_v2.StorageManager = null,
     context_id: u64 = 1,
     current_origin: storage_v2.Origin,
-    csp: ?storage_v2.CspPolicy = null,
+    csp: ?storage_v2.policy.CspList = null,
+    /// DOM generation whose `<meta>` policies are in `csp`.
+    csp_generation: ?u64 = null,
+    style_decisions: modern_dom_css.StyleDecisions = .empty,
     epoch_s: i64,
     devtools: devtools_mod.DevToolsBridge,
     fetch: fetch_mod.FetchState,
@@ -356,6 +359,8 @@ pub const BrowserEngine = struct {
             .location_assign = hostLocationAssign,
             .location_reload = hostLocationReload,
             .submit_form = hostSubmitForm,
+            .document_changed = hostDocumentChanged,
+            .style_decisions = hostStyleDecisions,
         };
         st.bridge.storage_manager = options.shared_storage orelse &st.profile.storage;
         st.bridge.context_id = options.context_id;
@@ -414,6 +419,7 @@ pub const BrowserEngine = struct {
         st.fetch.deinit();
         st.devtools.deinit();
         if (st.csp) |*c| c.deinit();
+        st.style_decisions.deinit(alloc);
         st.current_origin.deinit(alloc);
         st.idb.deinit();
         st.cache_storage.deinit();
@@ -496,6 +502,7 @@ pub const BrowserEngine = struct {
             allocator,
             &st.dom,
             node_id,
+            try self.styleDecisions(),
             st.options.external_stylesheets,
             .{
                 .viewport_width = @floatFromInt(st.options.viewport_width),
@@ -620,9 +627,7 @@ pub const BrowserEngine = struct {
             try st.bridge.syncWrappersToDom();
             st.js.resetInstructionCount();
             const n = try streaming_mod.pushEventSourceChunk(sth, slot, chunk);
-            st.js.drainMicrotasks() catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-            };
+            st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             try st.bridge.syncWrappersToDom();
             try self.flushPendingNavigation();
             return n;
@@ -641,9 +646,7 @@ pub const BrowserEngine = struct {
             try st.bridge.syncWrappersToDom();
             st.js.resetInstructionCount();
             try streaming_mod.deliverWebSocketWireFrame(sth, slot, wire);
-            st.js.drainMicrotasks() catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-            };
+            st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             try st.bridge.syncWrappersToDom();
             try self.flushPendingNavigation();
         }
@@ -703,18 +706,12 @@ pub const BrowserEngine = struct {
 
     pub fn setCspHeader(self: *BrowserEngine, header_value: ?[]const u8) !void {
         const st = self.state;
-        if (header_value) |hdr| {
-            var parsed = try storage_v2.CspPolicy.parse(st.allocator, hdr);
-            errdefer parsed.deinit();
-            if (st.csp) |*old| old.deinit();
-            st.csp = parsed;
-        } else {
-            if (st.csp) |*old| old.deinit();
-            st.csp = null;
-        }
+        const csp = try collectCsp(st.allocator, header_value, &st.dom);
+        if (st.csp) |*old| old.deinit();
+        st.csp = csp;
     }
 
-    pub fn cspPolicy(self: *const BrowserEngine) ?*const storage_v2.CspPolicy {
+    pub fn cspPolicies(self: *const BrowserEngine) ?*const storage_v2.policy.CspList {
         if (self.state.csp) |*c| return c;
         return null;
     }
@@ -729,10 +726,11 @@ pub const BrowserEngine = struct {
         directive: storage_v2.policy.Directive,
         target_url: ?[]const u8,
         nonce: ?[]const u8,
+        inline_text: ?[]const u8,
     ) !bool {
         const st = self.state;
         if (st.csp) |*csp| {
-            const allowed = try csp.enforce(directive, &st.current_origin, target_url, nonce);
+            const allowed = try csp.enforce(directive, &st.current_origin, target_url, nonce, inline_text);
             if (!allowed) {
                 try st.devtools.noteCspViolation(
                     st.epoch_s,
@@ -1162,29 +1160,14 @@ pub const BrowserEngine = struct {
         var new_origin = try storage_v2.Origin.fromUrl(alloc, url);
         errdefer if (!swapped) new_origin.deinit(alloc);
 
-        // Parse CSP from HTTP header, or fall back to <meta http-equiv="Content-Security-Policy">.
-        var new_csp: ?storage_v2.CspPolicy = null;
+        var new_csp = try collectCsp(alloc, csp_header, &new_dom);
         errdefer if (!swapped) {
             if (new_csp) |*c| c.deinit();
         };
-        if (csp_header) |hdr| {
-            new_csp = storage_v2.CspPolicy.parse(alloc, hdr) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => null,
-            };
-        } else if (findMetaCsp(&new_dom)) |meta_csp| {
-            new_csp = storage_v2.CspPolicy.parse(alloc, meta_csp) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => null,
-            };
-        }
 
         // Fire beforeunload on the outgoing document before tearing down its JS context.
         if (st.has_loaded_document) {
-            st.bridge.dispatchWindowEvent("beforeunload", null) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => {},
-            };
+            st.bridge.dispatchWindowEvent("beforeunload", null) catch |err| try self.noteScriptFailure("beforeunload", err);
         }
 
         // Whatever the outgoing document still asked for no longer applies.
@@ -1218,6 +1201,8 @@ pub const BrowserEngine = struct {
 
         if (st.csp) |*old_csp| old_csp.deinit();
         st.csp = new_csp;
+        st.csp_generation = null;
+        st.style_decisions.clearRetainingCapacity();
         // Everything that identifies or tracks the document changes with it, before any step
         // that can still fail.
         st.current_doc_id = st.next_doc_id;
@@ -1255,11 +1240,11 @@ pub const BrowserEngine = struct {
 
         // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
         try st.bridge.setReadyState("interactive");
-        try st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded");
+        st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
         try st.devtools.noteDomContentLoaded(st.timers.now_ms, st.current_url);
 
         try st.bridge.setReadyState("complete");
-        try st.bridge.dispatchDocumentLifecycleEvent("load");
+        st.bridge.dispatchDocumentLifecycleEvent("load") catch |err| try self.noteScriptFailure("load", err);
         try st.devtools.noteLoadCompleted(st.current_url);
     }
 
@@ -1274,7 +1259,7 @@ pub const BrowserEngine = struct {
             const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
             const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
             defer st.allocator.free(resolved);
-            _ = try self.checkCsp(.img_src, resolved, null);
+            _ = try self.checkCsp(.img_src, resolved, null, null);
         }
 
         // Check <link rel="stylesheet" href="..."> against style-src.
@@ -1287,8 +1272,55 @@ pub const BrowserEngine = struct {
             const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_href);
             defer st.allocator.free(resolved);
             const nonce = st.dom.getAttribute(lid, "nonce");
-            _ = try self.checkCsp(.style_src, resolved, nonce);
+            st.csp.?.position = lid;
+            defer st.csp.?.position = std.math.maxInt(u32);
+            _ = try self.checkCsp(.style_src_elem, resolved, nonce, null);
         }
+        try self.decideAllStyles(.by_place);
+    }
+
+    /// The decisions about `<style>` elements, or null when the page has no policy.
+    fn styleDecisions(self: *BrowserEngine) !?*const modern_dom_css.StyleDecisions {
+        if (self.state.csp == null) return null;
+        try self.decideStyles();
+        return &self.state.style_decisions;
+    }
+
+    /// Asks the policies about each `<style>` that was inserted or changed since the last call. As in
+    /// Chrome, a later policy or nonce does not change what was decided.
+    fn decideStyles(self: *BrowserEngine) !void {
+        const dom_ = &self.state.dom;
+        while (dom_.firstChangedStyle()) |id| : (dom_.dropChangedStyle()) {
+            if (self.state.csp != null) try self.decideStyle(id);
+        }
+    }
+
+    /// Asks the policies about every `<style>`. `.by_place` applies only the policies that come
+    /// before the element.
+    fn decideAllStyles(self: *BrowserEngine, order: enum { by_place, now }) !void {
+        const st = self.state;
+        defer if (st.csp) |*csp| if (order == .by_place) {
+            csp.position = std.math.maxInt(u32);
+        };
+        for (st.dom.nodes.items, 0..) |*n, i| {
+            if (n.kind != .element or !std.mem.eql(u8, n.tag, "style")) continue;
+            if (st.csp) |*csp| if (order == .by_place) {
+                csp.position = @intCast(i);
+            };
+            try self.decideStyle(@intCast(i));
+        }
+    }
+
+    fn decideStyle(self: *BrowserEngine, id: NodeId) !void {
+        const st = self.state;
+        if (!st.dom.isConnected(id)) return;
+        const text = try st.dom.getChildText(st.allocator, id);
+        defer st.allocator.free(text);
+        if (text.len == 0) return;
+        try st.style_decisions.ensureUnusedCapacity(st.allocator, 1);
+        const allowed = try self.checkCsp(.style_src_elem, null, st.dom.getAttribute(id, "nonce"), text);
+        if (!allowed) st.console.push(.err, "csp blocked inline style") catch {};
+        st.style_decisions.putAssumeCapacity(id, allowed);
     }
 
     fn executeInlineScripts(self: *BrowserEngine) !void {
@@ -1296,8 +1328,12 @@ pub const BrowserEngine = struct {
         const scripts = try st.dom.getElementsByTagName(st.allocator, "script");
         defer st.allocator.free(scripts);
 
+        defer if (st.csp) |*csp| {
+            csp.position = std.math.maxInt(u32);
+        };
         var executed: usize = 0;
         for (scripts) |sid| {
+            if (st.csp) |*csp| csp.position = sid;
             if (executed >= max_scripts_per_page) break;
             if (st.dom.getAttribute(sid, "type")) |t| {
                 const trimmed = std.mem.trim(u8, t, " \t\r\n");
@@ -1313,7 +1349,7 @@ pub const BrowserEngine = struct {
             if (st.dom.getAttribute(sid, "src")) |raw_src| {
                 const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
                 defer st.allocator.free(resolved);
-                if (!(try self.checkCsp(.script_src, resolved, nonce))) {
+                if (!(try self.checkCsp(.script_src_elem, resolved, nonce, null))) {
                     st.console.push(.err, "csp blocked external script") catch {};
                     continue;
                 }
@@ -1326,21 +1362,25 @@ pub const BrowserEngine = struct {
             defer st.allocator.free(code);
             if (std.mem.trim(u8, code, " \t\r\n").len == 0) continue;
 
-            if (!(try self.checkCsp(.script_src, null, nonce))) {
+            if (!(try self.checkCsp(.script_src_elem, null, nonce, code))) {
                 st.console.push(.err, "csp blocked inline script") catch {};
                 continue;
             }
 
-            _ = self.runScript(code) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-                const msg = std.fmt.allocPrint(st.allocator, "script error: {s}", .{@errorName(err)}) catch null;
-                if (msg) |m| {
-                    defer st.allocator.free(m);
-                    st.console.push(.err, m) catch {};
-                }
-            };
+            _ = self.runScript(code) catch |err| try self.noteScriptFailure("script", err);
             executed += 1;
+            // While the policies after this script are not in force yet.
+            try self.decideStyles();
         }
+    }
+
+    /// Logs why page code that has no caller to report to stopped. Running out of memory is returned.
+    fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        const st = self.state;
+        const message = try std.fmt.allocPrint(st.allocator, "{s} error: {s}", .{ source, @errorName(err) });
+        defer st.allocator.free(message);
+        try st.console.push(.err, message);
     }
 
     /// Runs a script, then any navigation it asked for. The result is `undefined` when that
@@ -1467,9 +1507,7 @@ pub const BrowserEngine = struct {
                     const n = try fetch_mod.processAsyncAt(fh, due_ms);
                     fired += if (n > 0) n else 1;
                 }
-                st.js.drainMicrotasks() catch |err| {
-                    if (err == error.OutOfMemory) return error.OutOfMemory;
-                };
+                st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
                 try st.bridge.syncWrappersToDom();
                 continue;
             }
@@ -1487,17 +1525,8 @@ pub const BrowserEngine = struct {
                     try st.bridge.syncWrappersToDom();
                     st.js.resetInstructionCount();
                     const ts_val: js_v2.Value = .{ .number = @floatFromInt(frame_ms) };
-                    _ = st.js.inner.callValue(raf.callback, .undefined, &.{ts_val}) catch |err| {
-                        if (err == error.OutOfMemory) return error.OutOfMemory;
-                        const msg = std.fmt.allocPrint(st.allocator, "rAF error: {s}", .{@errorName(err)}) catch null;
-                        if (msg) |m| {
-                            defer st.allocator.free(m);
-                            st.console.push(.err, m) catch {};
-                        }
-                    };
-                    st.js.drainMicrotasks() catch |err| {
-                        if (err == error.OutOfMemory) return error.OutOfMemory;
-                    };
+                    _ = st.js.inner.callValue(raf.callback, .undefined, &.{ts_val}) catch |err| try self.noteScriptFailure("rAF", err);
+                    st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
                     try st.bridge.syncWrappersToDom();
                     fired += 1;
                 }
@@ -1509,17 +1538,8 @@ pub const BrowserEngine = struct {
 
             try st.bridge.syncWrappersToDom();
             st.js.resetInstructionCount();
-            _ = st.js.inner.callValue(next.callback, .undefined, &.{}) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-                const msg = std.fmt.allocPrint(st.allocator, "timer error: {s}", .{@errorName(err)}) catch null;
-                if (msg) |m| {
-                    defer st.allocator.free(m);
-                    st.console.push(.err, m) catch {};
-                }
-            };
-            st.js.drainMicrotasks() catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-            };
+            _ = st.js.inner.callValue(next.callback, .undefined, &.{}) catch |err| try self.noteScriptFailure("timer", err);
+            st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             try st.bridge.syncWrappersToDom();
             fired += 1;
         }
@@ -1547,18 +1567,19 @@ pub const BrowserEngine = struct {
                 const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
                 const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
                 defer st.allocator.free(resolved);
-                _ = try self.checkCsp(.img_src, resolved, null);
+                _ = try self.checkCsp(.img_src, resolved, null, null);
             }
             st.last_csp_audit_generation = st.dom.generation;
         }
 
-        const csp_ptr: ?*const storage_v2.CspPolicy = if (st.csp) |*c| c else null;
+        const csp_ptr: ?*const storage_v2.policy.CspList = if (st.csp) |*c| c else null;
         const serialized = try serializeDomForRenderFiltered(
             st.allocator,
             &st.dom,
             st.current_url,
             &st.current_origin,
             csp_ptr,
+            try self.styleDecisions(),
         );
         defer st.allocator.free(serialized);
 
@@ -1908,6 +1929,10 @@ pub const BrowserEngine = struct {
         defer req.deinit(st.allocator);
 
         try self.checkUrlAllowed(req.url);
+        if (!try self.checkCsp(.form_action, req.url, null, null)) {
+            st.console.push(.err, "csp blocked form submission") catch {};
+            return null;
+        }
 
         const nav_url = try st.allocator.dupe(u8, req.url);
         errdefer st.allocator.free(nav_url);
@@ -2255,18 +2280,68 @@ pub const DocumentStream = struct {
     }
 };
 
-fn findMetaCsp(doc: *const Dom) ?[]const u8 {
-    for (doc.nodes.items, 0..) |n, idx| {
-        if (n.kind != .element or !std.mem.eql(u8, n.tag, "meta")) continue;
-        const nid: NodeId = @intCast(idx);
-        const equiv = doc.getAttribute(nid, "http-equiv") orelse continue;
-        if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, equiv, " \t\r\n"), "content-security-policy")) {
-            if (doc.getAttribute(nid, "content")) |content| {
-                if (content.len > 0) return content;
-            }
-        }
+/// The policies of the response header and of each `<meta>` in the head, or null without any. The
+/// parser numbers nodes in document order, so an element's id says which `<meta>` came before it.
+fn collectCsp(allocator: std.mem.Allocator, header: ?[]const u8, doc: *const Dom) !?storage_v2.policy.CspList {
+    var list = storage_v2.policy.CspList.init(allocator);
+    errdefer list.deinit();
+    if (header) |value| try list.addHeader(value);
+
+    try addMetaPolicies(&list, doc, false);
+    return if (list.entries.items.len > 0) list else null;
+}
+
+/// The next `<meta>` with a policy that `list` does not have, from `start` on among its siblings.
+fn newMetaPolicy(list: ?*const storage_v2.policy.CspList, doc: *const Dom, start: NodeId) ?NodeId {
+    var id = start;
+    while (doc.get(id)) |n| : (id = n.next_sibling) {
+        if (n.kind != .element or !std.mem.eql(u8, n.tag, "meta") or !doc.hasAttribute(id, "content")) continue;
+        if (list) |known| if (known.hasMeta(id)) continue;
+        const equiv = doc.getAttribute(id, "http-equiv") orelse continue;
+        if (std.ascii.eqlIgnoreCase(equiv, "content-security-policy")) return id;
     }
     return null;
+}
+
+fn headStart(doc: *const Dom) NodeId {
+    return if (doc.get(doc.head_id)) |head| head.first_child else none;
+}
+
+/// Adds the policies of the `<meta>` elements in the head that `list` does not have yet.
+fn addMetaPolicies(list: *storage_v2.policy.CspList, doc: *const Dom, by_script: bool) !void {
+    var start = headStart(doc);
+    while (newMetaPolicy(list, doc, start)) |id| : (start = doc.get(id).?.next_sibling) {
+        try list.addMeta(doc.getAttribute(id, "content").?, id, by_script);
+    }
+}
+
+fn hostStyleDecisions(ctx: ?*anyopaque) anyerror!?*const modern_dom_css.StyleDecisions {
+    var eng = engineFromCtx(ctx);
+    return eng.styleDecisions();
+}
+
+/// Script may have put a `<style>` or a `<meta>` policy into the document. As in Chrome, the policies
+/// that one call inserts do not apply to the styles that it inserts.
+fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    var eng = engineFromCtx(ctx);
+    try eng.decideStyles();
+    if (st.csp_generation == st.dom.generation) return;
+    if (newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
+        st.csp_generation = st.dom.generation;
+        return;
+    }
+    if (st.csp) |*list| {
+        try addMetaPolicies(list, &st.dom, true);
+    } else {
+        // What is in the document already was allowed without a policy.
+        try eng.decideAllStyles(.now);
+        var list = storage_v2.policy.CspList.init(st.allocator);
+        errdefer list.deinit();
+        try addMetaPolicies(&list, &st.dom, true);
+        if (list.entries.items.len > 0) st.csp = list;
+    }
+    st.csp_generation = st.dom.generation;
 }
 
 /// Whether going from `current` to `target` only moves to a fragment of the same document.
@@ -2326,7 +2401,8 @@ const node_id_attribute = "data-zbe-nid";
 const RenderCspFilter = struct {
     current_url: []const u8,
     current_origin: *const storage_v2.Origin,
-    csp: *const storage_v2.CspPolicy,
+    csp: *const storage_v2.policy.CspList,
+    styles: *const modern_dom_css.StyleDecisions,
 };
 
 pub fn serializeDomForRender(allocator: std.mem.Allocator, doc: *const Dom) ![]u8 {
@@ -2343,7 +2419,8 @@ fn serializeDomForRenderFiltered(
     doc: *const Dom,
     current_url: []const u8,
     current_origin: *const storage_v2.Origin,
-    csp: ?*const storage_v2.CspPolicy,
+    csp: ?*const storage_v2.policy.CspList,
+    styles: ?*const modern_dom_css.StyleDecisions,
 ) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
@@ -2351,6 +2428,7 @@ fn serializeDomForRenderFiltered(
         .current_url = current_url,
         .current_origin = current_origin,
         .csp = c,
+        .styles = styles.?,
     } else null;
     if (doc.root != none) {
         try serializeNodeRec(allocator, doc, doc.root, &out, 0, filter);
@@ -2437,7 +2515,8 @@ fn serializeNodeRec(
             if (!html_v2.tree.isVoidElement(n.tag)) {
                 if (std.mem.eql(u8, n.tag, "style")) {
                     // Emit raw CSS text inside <style> without HTML entity escaping.
-                    var child = n.first_child;
+                    const applies = modern_dom_css.styleApplies(if (csp_filter) |f| f.styles else null, id);
+                    var child = if (applies) n.first_child else none;
                     while (child != none) {
                         const cn = doc.get(child) orelse break;
                         if (cn.kind == .text) try out.appendSlice(allocator, cn.text);

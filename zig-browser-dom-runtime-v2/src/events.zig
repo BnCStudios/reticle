@@ -4,7 +4,8 @@ const shadow = @import("shadow.zig");
 
 pub const max_detail_bytes: usize = 64 * 1024;
 pub const max_dispatch_depth: u8 = 32;
-pub const max_event_path: usize = 256;
+/// More than `Limits.max_depth`, because a slotted node adds the path through the shadow tree.
+pub const max_event_path: usize = 1024;
 pub const max_abort_callbacks: usize = 16;
 
 pub const Phase = enum {
@@ -158,6 +159,9 @@ pub const Event = struct {
     origin: EventOrigin = .none,
     /// The host's script object for this event, shared by every listener of one dispatch.
     script_object: ?*anyopaque = null,
+    /// Set by a host listener that could not run for a reason other than an exception of the page.
+    /// The dispatch stops there and returns it, so that no default action follows.
+    listener_failure: ?anyerror = null,
     composed_path_buf: [max_event_path]dom.NodeId = @splat(dom.none),
     composed_path_len: usize = 0,
 
@@ -274,6 +278,7 @@ pub const EventError = error{
     InvalidTarget,
     DetailTooLarge,
     DispatchDepthExceeded,
+    EventPathLimitExceeded,
     OutOfMemory,
 };
 
@@ -423,7 +428,7 @@ pub const EventDispatcher = struct {
         doc: *dom.Dom,
         target_id: dom.NodeId,
         custom_event: *CustomEvent,
-    ) EventError!bool {
+    ) anyerror!bool {
         return self.dispatch(doc, target_id, custom_event.asEvent());
     }
 
@@ -431,12 +436,13 @@ pub const EventDispatcher = struct {
     /// including Shadow DOM `<slot>` projection, `composed` boundary rules, target/relatedTarget
     /// retargeting, and closed-shadow `composedPath()` encapsulation.
     /// Returns `true` if `preventDefault()` was NOT called (matches DOM `dispatchEvent`).
+    /// Besides `EventError`, returns whatever `Event.listener_failure` a listener set.
     pub fn dispatch(
         self: *EventDispatcher,
         doc: *dom.Dom,
         target_id: dom.NodeId,
         event: *Event,
-    ) EventError!bool {
+    ) anyerror!bool {
         if (doc.get(target_id) == null) return error.InvalidTarget;
         if (self.dispatch_depth >= max_dispatch_depth) return error.DispatchDepthExceeded;
 
@@ -450,14 +456,15 @@ pub const EventDispatcher = struct {
         const orig_related = event.related_target;
         const target_root = doc.rootOfTree(target_id);
 
-        // Build full propagation path from target upwards (bounded by max_event_path).
+        // Build full propagation path from target upwards.
         var path: std.ArrayList(PathEntry) = .empty;
         defer path.deinit(self.allocator);
 
         var cur = target_id;
         var steps: usize = 0;
-        const limit = @min(max_event_path, doc.limits.max_depth * 2 + 16);
-        while (cur != dom.none and steps < limit) : (steps += 1) {
+        while (cur != dom.none) : (steps += 1) {
+            // A shorter path would leave out listeners without a sign.
+            if (steps >= max_event_path) return error.EventPathLimitExceeded;
             const retargeted_target = shadow.retarget(doc, target_id, cur);
             const retargeted_related = if (orig_related != dom.none)
                 shadow.retarget(doc, orig_related, cur)
@@ -506,6 +513,7 @@ pub const EventDispatcher = struct {
         event.propagation_stopped = false;
         event.immediate_stopped = false;
         event.in_passive_listener = false;
+        event.listener_failure = null;
         event.composed_path_len = 0;
 
         // 1. Capture phase: outermost ancestor -> parent of target
@@ -558,10 +566,15 @@ pub const EventDispatcher = struct {
         path: []const PathEntry,
         entry: PathEntry,
     ) void {
-        _ = self;
         event.current_target = entry.node;
         event.target = entry.target;
         event.related_target = entry.related_target;
+
+        // Only a listener can ask for composedPath(), and it takes long for a long path.
+        event.composed_path_len = 0;
+        for (self.listeners.items) |l| {
+            if (l.node_id == entry.node) break;
+        } else return;
 
         // Populate composedPath() filtering out nodes inside any closed shadow root
         // that is NOT a shadow-including inclusive ancestor of `entry.node`.
@@ -615,6 +628,7 @@ pub const EventDispatcher = struct {
                 event.in_passive_listener = is_passive;
                 defer event.in_passive_listener = prev_passive;
                 f(ctx, event, doc);
+                if (event.listener_failure) |err| return err;
             }
         }
     }

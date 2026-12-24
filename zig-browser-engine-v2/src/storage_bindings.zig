@@ -1,6 +1,7 @@
 const std = @import("std");
 const js_v2 = @import("js_v2");
 const storage_v2 = @import("storage_v2");
+const guard = @import("guard.zig");
 const timers_mod = @import("timers.zig");
 const devtools_mod = @import("devtools.zig");
 const security_mod = @import("security.zig");
@@ -26,6 +27,17 @@ const PendingOpenSlot = struct {
     db_name: []u8 = &.{},
     version: u64 = 1,
     req_obj: *JsObject = undefined,
+    /// Made beforehand, for when there is no room for them after an engine failure.
+    done: Value = .undefined,
+    aborted: Value = .undefined,
+
+    /// Ends the request without a result and without running script.
+    fn abandon(self: *const PendingOpenSlot, ha: std.mem.Allocator) void {
+        // `makeIdbRequestObj` created these, so nothing is allocated.
+        self.req_obj.set(ha, "result", .undefined) catch {};
+        self.req_obj.set(ha, "error", self.aborted) catch {};
+        self.req_obj.set(ha, "readyState", self.done) catch {};
+    }
 };
 
 pub const StorageBindingsHost = struct {
@@ -38,6 +50,7 @@ pub const StorageBindingsHost = struct {
     epoch_s: *i64,
     timers: *timers_mod.TimerQueue,
     devtools: *devtools_mod.DevToolsBridge,
+    failures: guard.FailureSink = .{},
 
     // Shared JS prototypes (reset on navigation)
     cache_proto: ?*JsObject = null,
@@ -157,9 +170,9 @@ fn addHostMethod(
     obj: *JsObject,
     name: []const u8,
     host: *StorageBindingsHost,
-    func: js_v2.NativeFnPtr,
+    comptime func: js_v2.NativeFnPtr,
 ) !void {
-    const fn_obj = try vm.heap.newNativeFn(name, func, host);
+    const fn_obj = try vm.heap.newNativeFn(name, guard.guarded(StorageBindingsHost, func), host);
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = fn_obj });
 }
 
@@ -398,7 +411,7 @@ fn jsCacheRespJson(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const
     else
         "";
     const parsed = jsonParseValue(vm, body_bytes) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
+        if (err != error.JsException) return err;
         const err_obj = try vm.heap.newError("SyntaxError", "Invalid JSON in cached response");
         try vm.settlePromise(p, false, .{ .err = err_obj });
         return .{ .promise = p };
@@ -939,29 +952,35 @@ const UpgradeBridgeCtx = struct {
     host: *StorageBindingsHost,
     req_obj: *JsObject,
     db_name: []const u8,
+    /// Why the engine could not run the callback. `IdbError` has no room for it.
+    failure: ?anyerror = null,
 };
 
 fn idbUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_v2.IdbTransaction, old_ver: u64, new_ver: u64) storage_v2.indexeddb.IdbError!void {
+    runUpgradeCallback(ctx, tx, old_ver, new_ver) catch |err| {
+        if (err != error.JsException) ctx.failure = err;
+        tx.abort();
+        return error.AbortError;
+    };
+}
+
+fn runUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_v2.IdbTransaction, old_ver: u64, new_ver: u64) !void {
     const prev = ctx.host.active_upgrade_tx;
     ctx.host.active_upgrade_tx = tx;
     defer ctx.host.active_upgrade_tx = prev;
 
     const ha = ctx.vm.heap.alloc();
-    const db_obj = makeIdbDatabaseObj(ctx.vm, ctx.host, ctx.db_name, new_ver, true) catch return error.OutOfMemory;
-    ctx.req_obj.set(ha, "result", .{ .object = db_obj }) catch return error.OutOfMemory;
+    const db_obj = try makeIdbDatabaseObj(ctx.vm, ctx.host, ctx.db_name, new_ver, true);
+    try ctx.req_obj.set(ha, "result", .{ .object = db_obj });
 
     if (ctx.req_obj.getOwn("onupgradeneeded")) |cb| {
         if (cb == .function or cb == .native_fn) {
-            const evt = ctx.vm.heap.newObject(ctx.vm.object_proto) catch return error.OutOfMemory;
-            evt.set(ha, "type", .{ .string = ctx.vm.heap.newString("upgradeneeded") catch return error.OutOfMemory }) catch return error.OutOfMemory;
-            evt.set(ha, "target", .{ .object = ctx.req_obj }) catch return error.OutOfMemory;
-            evt.set(ha, "oldVersion", .{ .number = @floatFromInt(old_ver) }) catch return error.OutOfMemory;
-            evt.set(ha, "newVersion", .{ .number = @floatFromInt(new_ver) }) catch return error.OutOfMemory;
-            _ = ctx.vm.callValue(cb, .{ .object = ctx.req_obj }, &.{.{ .object = evt }}) catch |err| {
-                if (err == error.OutOfMemory) return error.OutOfMemory;
-                tx.abort();
-                return error.AbortError;
-            };
+            const evt = try ctx.vm.heap.newObject(ctx.vm.object_proto);
+            try evt.set(ha, "type", .{ .string = try ctx.vm.heap.newString("upgradeneeded") });
+            try evt.set(ha, "target", .{ .object = ctx.req_obj });
+            try evt.set(ha, "oldVersion", .{ .number = @floatFromInt(old_ver) });
+            try evt.set(ha, "newVersion", .{ .number = @floatFromInt(new_ver) });
+            _ = try ctx.vm.callValue(cb, .{ .object = ctx.req_obj }, &.{.{ .object = evt }});
         }
     }
 }
@@ -993,6 +1012,8 @@ fn jsIdbOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) 
         }
     }
     const slot = slot_opt orelse return vm.throwJsError("QuotaExceededError", "Too many pending indexedDB.open requests");
+    const done: Value = .{ .string = try vm.heap.newString("done") };
+    const aborted: Value = .{ .err = try vm.heap.newError("DOMException", "AbortError") };
     const name_dup = try host.allocator.dupe(u8, name_s);
     const open_id = host.next_open_id;
     host.next_open_id +%= 1;
@@ -1004,6 +1025,8 @@ fn jsIdbOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) 
         .db_name = name_dup,
         .version = version,
         .req_obj = req,
+        .done = done,
+        .aborted = aborted,
     };
 
     const p = try vm.heap.newPromise();
@@ -1037,6 +1060,8 @@ fn jsIdbDeleteDatabase(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
         }
     }
     const slot = slot_opt orelse return vm.throwJsError("QuotaExceededError", "Too many pending indexedDB requests");
+    const done: Value = .{ .string = try vm.heap.newString("done") };
+    const aborted: Value = .{ .err = try vm.heap.newError("DOMException", "AbortError") };
     const name_dup = try host.allocator.dupe(u8, name_s);
     const open_id = host.next_open_id;
     host.next_open_id +%= 1;
@@ -1048,6 +1073,8 @@ fn jsIdbDeleteDatabase(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
         .db_name = name_dup,
         .version = 0,
         .req_obj = req,
+        .done = done,
+        .aborted = aborted,
     };
 
     const p = try vm.heap.newPromise();
@@ -1083,21 +1110,26 @@ fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
     const version = slot.version;
     const is_delete = slot.is_delete;
     const req = slot.req_obj;
+    const pending = slot.*;
     slot.* = .{};
     defer host.allocator.free(db_name);
 
     const ha = vm.heap.alloc();
+    var finished = false;
+    errdefer if (!finished) pending.abandon(ha);
     if (is_delete) {
         const deleted = host.idb.deleteDatabase(host.current_origin, db_name) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             const err_obj = try vm.heap.newError("DOMException", @errorName(err));
             try req.set(ha, "error", .{ .err = err_obj });
-            try req.set(ha, "readyState", .{ .string = try vm.heap.newString("done") });
+            try req.set(ha, "readyState", pending.done);
+            finished = true;
             _ = try jsIdbRunReqError(vm_p, ctx, .undefined, &.{.{ .object = req }});
             return .undefined;
         };
         try req.set(ha, "result", .{ .bool_val = deleted });
-        try req.set(ha, "readyState", .{ .string = try vm.heap.newString("done") });
+        try req.set(ha, "readyState", pending.done);
+        finished = true;
         _ = try jsIdbRunReqSuccess(vm_p, ctx, .undefined, &.{.{ .object = req }});
         return .undefined;
     }
@@ -1109,10 +1141,13 @@ fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
         .db_name = db_name,
     };
     const final_ver = host.idb.open(host.current_origin, db_name, version, &up_ctx, idbUpgradeCallback) catch |err| {
+        if (up_ctx.failure) |failure| return failure;
         if (err == error.OutOfMemory) return error.OutOfMemory;
         const err_obj = try vm.heap.newError("DOMException", @errorName(err));
+        try req.set(ha, "result", .undefined);
         try req.set(ha, "error", .{ .err = err_obj });
-        try req.set(ha, "readyState", .{ .string = try vm.heap.newString("done") });
+        try req.set(ha, "readyState", pending.done);
+        finished = true;
         _ = try jsIdbRunReqError(vm_p, ctx, .undefined, &.{.{ .object = req }});
         return .undefined;
     };
@@ -1120,7 +1155,8 @@ fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
     try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .storage, "indexedDB.open", db_name);
     const db_obj = try makeIdbDatabaseObj(vm, host, db_name, final_ver, false);
     try req.set(ha, "result", .{ .object = db_obj });
-    try req.set(ha, "readyState", .{ .string = try vm.heap.newString("done") });
+    try req.set(ha, "readyState", pending.done);
+    finished = true;
     _ = try jsIdbRunReqSuccess(vm_p, ctx, .undefined, &.{.{ .object = req }});
     return .undefined;
 }

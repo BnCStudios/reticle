@@ -219,35 +219,39 @@ test "a script that the policy blocks does not run in the trial load either" {
     try fixture.expectText("o", "fine");
 }
 
-test "a page with more policies than the engine can apply is not opened" {
-    const meta = "<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'\">";
+test "every security policy of a page applies" {
+    const numbered = "<p id=\"o\"></p><a id=\"a\" href=\"/\">go</a>" ++ comptime numberedScripts(3);
     var fixture: Fixture = try .serve(&.{
         .{ .target = "/", .bytes = link("/list") },
-        .{ .target = "/list", .bytes = ran, .policies = &.{"img-src 'self', script-src 'none'"} },
-        .{ .target = "/twice", .bytes = ran, .policies = &.{ "img-src 'self'", "script-src 'none'" } },
-        .{ .target = "/meta", .bytes = meta ++ ran, .policies = &.{"img-src 'self'"} },
-        .{ .target = "/no-content", .bytes = "<meta http-equiv=\"Content-Security-Policy\"><meta http-equiv=\"Content-Security-Policy\" content=\"\">" ++ ran, .policies = &.{"script-src 'none'"} },
-        .{ .target = "/only-meta", .bytes = meta ++ ran },
+        .{ .target = "/list", .bytes = style ++ ran, .policies = &.{"img-src 'self', script-src 'none'"} },
+        .{ .target = "/twice", .bytes = style ++ ran, .policies = &.{ "img-src 'self'", "script-src 'none'" } },
+        .{ .target = "/meta", .bytes = comptime policyMeta("script-src 'none'") ++ style ++ ran, .policies = &.{"img-src 'self'"} },
+        // The header allows scripts 1 and 2, the page itself 2 and 3.
+        .{ .target = "/both", .bytes = comptime policyMeta("script-src 'nonce-2' 'nonce-3'") ++ style ++ numbered, .policies = &.{"script-src 'nonce-1' 'nonce-2'"} },
     }, "/");
     defer fixture.close();
-    const doc = fixture.session.engine.dom();
-    const document = fixture.session.engine.documentId();
-    for ([_][]const u8{ "/list", "/twice", "/meta" }) |href| {
-        errdefer std.debug.print("href: {s}\n", .{href});
-        try doc.setAttribute(doc.getElementById("a").?, "href", href);
+    for ([_][2][]const u8{ .{ "/list", "no" }, .{ "/twice", "no" }, .{ "/meta", "no" }, .{ "/both", "2" } }) |case| {
+        errdefer std.debug.print("href: {s}\n", .{case[0]});
+        const doc = fixture.session.engine.dom();
+        try doc.setAttribute(doc.getElementById("a").?, "href", case[0]);
         try fixture.click("a");
-        try testing.expectEqual(error.SeveralSecurityPolicies, fixture.session.navigation_error orelse error.None);
-        try testing.expectEqual(document, fixture.session.engine.documentId());
+        try testing.expectEqual(null, fixture.session.navigation_error);
+        try fixture.expectPath(case[0]);
+        try fixture.expectText("o", case[1]);
     }
-    try doc.setAttribute(doc.getElementById("a").?, "href", "/no-content");
-    try fixture.click("a");
-    try testing.expectEqual(null, fixture.session.navigation_error);
-    try fixture.expectText("o", "no");
-    const next = fixture.session.engine.dom();
-    try next.setAttribute(next.getElementById("a").?, "href", "/only-meta");
-    try fixture.click("a");
-    try fixture.expectPath("/only-meta");
-    try fixture.expectText("o", "no");
+}
+
+fn policyMeta(comptime policy: []const u8) []const u8 {
+    return "<meta http-equiv=\"Content-Security-Policy\" content=\"" ++ policy ++ "\">";
+}
+
+fn numberedScripts(comptime count: usize) []const u8 {
+    var text: []const u8 = "";
+    for (1..count + 1) |number| {
+        const digit = [_]u8{'0' + number};
+        text = text ++ "<script nonce=\"" ++ digit ++ "\">document.getElementById('o').textContent += '" ++ digit ++ "';</script>";
+    }
+    return text;
 }
 
 test "the last navigation that a listener asks for is the one that happens" {

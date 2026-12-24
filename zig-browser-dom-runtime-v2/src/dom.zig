@@ -133,6 +133,9 @@ pub const Node = struct {
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,
+    /// Set while the element is in the list that `Dom.firstChangedStyle` starts.
+    style_changed: bool = false,
+    next_changed_style: NodeId = none,
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;
@@ -252,6 +255,8 @@ pub const Dom = struct {
     focus_dispatch_depth: u8 = 0,
     observers: std.ArrayList(*observer.MutationObserver) = .empty,
     mutation_microtask_pending: bool = false,
+    first_changed_style: NodeId = none,
+    last_changed_style: NodeId = none,
 
     pub fn initEmpty(allocator: std.mem.Allocator, limits: Limits) DomError!Dom {
         var self = Dom{
@@ -392,6 +397,7 @@ pub const Dom = struct {
         if (host.kind != .element) return error.NotSupportedError;
         if (host.shadow_root != none) return error.NotSupportedError;
         if (!shadow.isValidShadowHostTag(host.tag)) return error.NotSupportedError;
+        if (self.nodeDepth(host_id) >= self.limits.max_depth) return error.NestingLimitExceeded;
 
         const sr_id = try self.allocNode(.{
             .kind = .document,
@@ -720,7 +726,7 @@ pub const Dom = struct {
         id: NodeId,
         dispatcher: *events.EventDispatcher,
         origin: events.EventOrigin,
-    ) events.EventError!void {
+    ) anyerror!void {
         const n = self.getMut(id) orelse return;
         const before = n.form_state.value_before_edit orelse return;
         n.form_state.value_before_edit = null;
@@ -741,7 +747,7 @@ pub const Dom = struct {
         self: *Dom,
         node_id: NodeId,
         dispatcher: *events.EventDispatcher,
-    ) events.EventError!bool {
+    ) anyerror!bool {
         if (!self.isFocusable(node_id)) return false;
         if (self.active_element == node_id) return true;
         if (self.focus_dispatch_depth >= self.limits.max_focus_dispatch_depth) return false;
@@ -812,7 +818,7 @@ pub const Dom = struct {
     pub fn blurWithEvents(
         self: *Dom,
         dispatcher: *events.EventDispatcher,
-    ) events.EventError!bool {
+    ) anyerror!bool {
         if (self.active_element == none) return false;
         if (self.focus_dispatch_depth >= self.limits.max_focus_dispatch_depth) return false;
 
@@ -1025,21 +1031,33 @@ pub const Dom = struct {
         return false;
     }
 
+    /// Whether `maybe_anc` is `node_id`, or an ancestor of it, where the ancestors of a shadow root
+    /// are its host and those of the host. Such a node may not be put into `node_id`.
+    fn isHostIncludingAncestor(self: *const Dom, maybe_anc: NodeId, node_id: NodeId) bool {
+        return shadow.isShadowIncludingInclusiveAncestor(self, maybe_anc, node_id);
+    }
+
+    /// How far a node is below the top of its tree. A shadow root counts as a child of its host, so
+    /// `Limits.max_depth` bounds every walk, also one that goes through shadow trees.
     fn nodeDepth(self: *const Dom, id: NodeId) usize {
         var depth: usize = 0;
         var cur = id;
-        while (cur != none and depth <= self.limits.max_depth) {
+        while (depth <= self.limits.max_depth) : (depth += 1) {
             const n = self.get(cur) orelse break;
-            if (n.parent == none) break;
-            depth += 1;
-            cur = n.parent;
+            cur = if (n.parent != none) n.parent else n.shadow_host;
+            if (cur == none) break;
         }
         return depth;
     }
 
+    /// Height of a subtree, counted like `nodeDepth`.
     fn subtreeHeight(self: *const Dom, id: NodeId, max_remaining: usize) DomError!usize {
         const n = self.get(id) orelse return 0;
         var max_child_h: usize = 0;
+        if (n.shadow_root != none) {
+            if (max_remaining == 0) return error.NestingLimitExceeded;
+            max_child_h = 1 + try self.subtreeHeight(n.shadow_root, max_remaining - 1);
+        }
         var child = n.first_child;
         while (child != none) {
             if (max_remaining == 0) return error.NestingLimitExceeded;
@@ -1055,6 +1073,50 @@ pub const Dom = struct {
         if (p_depth >= self.limits.max_depth) return error.NestingLimitExceeded;
         const remaining = self.limits.max_depth - p_depth - 1;
         _ = try self.subtreeHeight(child_id, remaining);
+    }
+
+    /// The first `<style>` element, in the order of the changes, that was put into a tree or whose
+    /// children or `type` changed. It may be in no document. `dropChangedStyle` goes to the next.
+    pub fn firstChangedStyle(self: *const Dom) ?NodeId {
+        return if (self.first_changed_style == none) null else self.first_changed_style;
+    }
+
+    pub fn dropChangedStyle(self: *Dom) void {
+        const n = self.getMut(self.first_changed_style) orelse return;
+        self.first_changed_style = n.next_changed_style;
+        if (self.first_changed_style == none) self.last_changed_style = none;
+        n.style_changed = false;
+        n.next_changed_style = none;
+    }
+
+    /// Puts `id` at the end of the changed styles if it is a `<style>`. It cannot fail: the list
+    /// runs through the nodes.
+    fn noteStyleChange(self: *Dom, id: NodeId) void {
+        const n = self.getMut(id) orelse return;
+        if (n.kind != .element or n.style_changed or !std.mem.eql(u8, n.tag, "style")) return;
+        n.style_changed = true;
+        if (self.getMut(self.last_changed_style)) |last| {
+            last.next_changed_style = id;
+        } else {
+            self.first_changed_style = id;
+        }
+        self.last_changed_style = id;
+    }
+
+    /// Notes every `<style>` in a subtree that was inserted, shadow trees included.
+    fn noteInsertedStyles(self: *Dom, id: NodeId) void {
+        // An insertion is refused when the result is deeper than this. The parser and
+        // `setTextContent` can put a text one level below.
+        self.noteInsertedStylesTo(id, self.limits.max_depth + 1);
+    }
+
+    fn noteInsertedStylesTo(self: *Dom, id: NodeId, levels: usize) void {
+        const n = self.get(id) orelse return;
+        self.noteStyleChange(id);
+        if (levels == 0) return;
+        if (n.shadow_root != none) self.noteInsertedStylesTo(n.shadow_root, levels - 1);
+        var child = n.first_child;
+        while (child != none) : (child = self.nodes.items[child].next_sibling) self.noteInsertedStylesTo(child, levels - 1);
     }
 
     fn detach(self: *Dom, child_id: NodeId) void {
@@ -1078,17 +1140,18 @@ pub const Dom = struct {
         c.parent = none;
         c.prev_sibling = none;
         c.next_sibling = none;
+        self.noteStyleChange(old_parent_id);
     }
 
     fn validateFragmentTransfer(self: *const Dom, parent_id: NodeId, frag_id: NodeId) DomError!void {
         if (parent_id == frag_id) return error.HierarchyRequestError;
-        if (self.isAncestor(frag_id, parent_id)) return error.HierarchyRequestError;
+        if (self.isHostIncludingAncestor(frag_id, parent_id)) return error.HierarchyRequestError;
         const frag = self.get(frag_id) orelse return error.InvalidNode;
         var child = frag.first_child;
         while (child != none) {
             const cn = self.get(child) orelse return error.InvalidNode;
             if (cn.kind == .document and !cn.is_document_fragment) return error.HierarchyRequestError;
-            if (self.isAncestor(child, parent_id)) return error.HierarchyRequestError;
+            if (self.isHostIncludingAncestor(child, parent_id)) return error.HierarchyRequestError;
             try self.validateInsertChildDepth(parent_id, child);
             child = cn.next_sibling;
         }
@@ -1142,6 +1205,8 @@ pub const Dom = struct {
 
         self.revalidateFocus();
         self.markDirty();
+        self.noteStyleChange(parent_id);
+        for (moved.items) |id| self.noteInsertedStyles(id);
 
         try self.notifyChildList(frag_id, &.{}, moved.items, none, none);
         try self.notifyChildList(parent_id, moved.items, &.{}, prev_sib, ref_child);
@@ -1156,7 +1221,7 @@ pub const Dom = struct {
             return self.transferFragmentChildrenBefore(parent_id, child_id, none);
         }
         if (c_prev_state.kind == .document) return error.HierarchyRequestError;
-        if (self.isAncestor(child_id, parent_id)) return error.HierarchyRequestError;
+        if (self.isHostIncludingAncestor(child_id, parent_id)) return error.HierarchyRequestError;
         try self.validateInsertChildDepth(parent_id, child_id);
 
         const old_parent = c_prev_state.parent;
@@ -1185,6 +1250,9 @@ pub const Dom = struct {
         self.revalidateFocus();
         self.markDirty();
 
+        self.noteStyleChange(parent_id);
+        self.noteInsertedStyles(child_id);
+
         const added_arr = [_]NodeId{child_id};
         try self.notifyChildList(parent_id, &added_arr, &.{}, last, none);
     }
@@ -1201,7 +1269,7 @@ pub const Dom = struct {
             return self.transferFragmentChildrenBefore(parent_id, new_child, ref_child);
         }
         if (c_prev_state.kind == .document) return error.HierarchyRequestError;
-        if (self.isAncestor(new_child, parent_id)) return error.HierarchyRequestError;
+        if (self.isHostIncludingAncestor(new_child, parent_id)) return error.HierarchyRequestError;
         if (new_child == ref_child) return;
         try self.validateInsertChildDepth(parent_id, new_child);
 
@@ -1231,6 +1299,9 @@ pub const Dom = struct {
         }
         self.revalidateFocus();
         self.markDirty();
+
+        self.noteStyleChange(parent_id);
+        self.noteInsertedStyles(new_child);
 
         const added_arr = [_]NodeId{new_child};
         try self.notifyChildList(parent_id, &added_arr, &.{}, prev, ref_child);
@@ -1284,6 +1355,7 @@ pub const Dom = struct {
 
             self.revalidateFocus();
             self.markDirty();
+            for (moved.items) |id| self.noteInsertedStyles(id);
 
             if (moved.items.len > 0) {
                 try self.notifyChildList(new_child, &.{}, moved.items, none, none);
@@ -1294,7 +1366,7 @@ pub const Dom = struct {
         }
 
         if (nc.kind == .document) return error.HierarchyRequestError;
-        if (self.isAncestor(new_child, parent_id)) return error.HierarchyRequestError;
+        if (self.isHostIncludingAncestor(new_child, parent_id)) return error.HierarchyRequestError;
         try self.validateInsertChildDepth(parent_id, new_child);
 
         const old_nc_parent = nc.parent;
@@ -1331,6 +1403,8 @@ pub const Dom = struct {
 
         self.revalidateFocus();
         self.markDirty();
+
+        self.noteInsertedStyles(new_child);
 
         const added_arr = [_]NodeId{new_child};
         const removed_arr = [_]NodeId{old_child};
@@ -1540,19 +1614,8 @@ pub const Dom = struct {
         defer parsed.deinit();
 
         const src_container = if (parsed.body_id != html_v2.tree.none) parsed.body_id else parsed.root;
-        const saved_len = self.nodes.items.len;
-        errdefer self.rollbackNodes(saved_len);
-
-        var imported: std.ArrayList(NodeId) = .empty;
+        var imported = try self.importChildren(&parsed, src_container, dest_parent);
         defer imported.deinit(self.allocator);
-
-        var child = parsed.get(src_container).first_child;
-        while (child != html_v2.tree.none) {
-            const c_new = try self.importSubtreeDetached(&parsed, child, 0);
-            try self.validateInsertChildDepth(dest_parent, c_new);
-            try imported.append(self.allocator, c_new);
-            child = parsed.get(child).next_sibling;
-        }
         if (imported.items.len == 0) return;
 
         // Splice imported nodes atomically before ref_child in dest_parent.
@@ -1584,6 +1647,8 @@ pub const Dom = struct {
 
         self.revalidateFocus();
         self.markDirty();
+        self.noteStyleChange(dest_parent);
+        for (imported.items) |nid| self.noteInsertedStyles(nid);
         try self.notifyChildList(dest_parent, imported.items, &.{}, prev_sib, ref_child);
     }
 
@@ -1615,6 +1680,7 @@ pub const Dom = struct {
                     self.revalidateFocus();
                 }
                 self.markDirty();
+                if (std.mem.eql(u8, attr_name, "type")) self.noteStyleChange(id);
                 try self.notifyAttribute(id, attr_name, old_val);
                 return;
             }
@@ -1634,6 +1700,7 @@ pub const Dom = struct {
             self.revalidateFocus();
         }
         self.markDirty();
+        if (std.mem.eql(u8, attr_name, "type")) self.noteStyleChange(id);
         try self.notifyAttribute(id, attr_name, null);
     }
 
@@ -1651,6 +1718,7 @@ pub const Dom = struct {
                 }
                 self.revalidateFocus();
                 self.markDirty();
+                if (std.mem.eql(u8, old_name, "type")) self.noteStyleChange(id);
                 self.notifyAttribute(id, old_name, old_val) catch {};
                 return true;
             }
@@ -1829,6 +1897,17 @@ pub const Dom = struct {
         return out.toOwnedSlice(allocator);
     }
 
+    /// The text directly in an element, which is what a `<style>` holds.
+    pub fn getChildText(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
+        var out: std.ArrayList(u8) = .empty;
+        errdefer out.deinit(allocator);
+        var child = if (self.get(id)) |n| n.first_child else none;
+        while (self.get(child)) |c| : (child = c.next_sibling) {
+            if (c.kind == .text) try out.appendSlice(allocator, c.text);
+        }
+        return out.toOwnedSlice(allocator);
+    }
+
     fn collectText(
         self: *const Dom,
         id: NodeId,
@@ -1858,9 +1937,15 @@ pub const Dom = struct {
             nm.text = dup;
             defer if (old_text.len > 0) self.allocator.free(old_text);
             self.markDirty();
+            self.noteStyleChange(nm.parent);
             try self.notifyCharacterData(id, old_text);
             return;
         }
+
+        // As in Chrome, giving an element the text that it has changes nothing while nobody observes.
+        if (self.observers.items.len == 0) if (self.get(n.first_child)) |only| {
+            if (only.kind == .text and only.next_sibling == none and text.len > 0 and std.mem.eql(u8, only.text, text)) return;
+        };
 
         var removed_list: std.ArrayList(NodeId) = .empty;
         defer removed_list.deinit(self.allocator);
@@ -1881,6 +1966,7 @@ pub const Dom = struct {
             tnode.prev_sibling = none;
             tnode.next_sibling = none;
             self.markDirty();
+            self.noteStyleChange(id);
             const added_arr = [_]NodeId{tid};
             try self.notifyChildList(id, &added_arr, removed_list.items, none, none);
         } else {
@@ -1975,41 +2061,48 @@ pub const Dom = struct {
 
         var removed_list: std.ArrayList(NodeId) = .empty;
         defer removed_list.deinit(self.allocator);
-        var added_list: std.ArrayList(NodeId) = .empty;
-        defer added_list.deinit(self.allocator);
         if (self.observers.items.len > 0) {
             try self.collectDirectChildren(id, &removed_list);
         }
+        var added_list = try self.importChildren(&parsed, src_container, id);
+        defer added_list.deinit(self.allocator);
 
         self.removeAllChildren(id);
-        self.revalidateFocus();
-
-        var child = parsed.get(src_container).first_child;
-        while (child != html_v2.tree.none) {
-            const cloned = try self.importSubtree(&parsed, child, 0);
-            // Link directly so we emit a single childList mutation record for the fragment replacement.
-            const parent = self.getMut(id).?;
-            const last = parent.last_child;
-            if (last != none) {
-                self.getMut(last).?.next_sibling = cloned;
-            } else {
-                parent.first_child = cloned;
-            }
-            parent.last_child = cloned;
-            const cnode = self.getMut(cloned).?;
-            cnode.parent = id;
-            cnode.prev_sibling = last;
-            cnode.next_sibling = none;
-
-            if (self.observers.items.len > 0) {
-                try added_list.append(self.allocator, cloned);
-            }
-            child = parsed.get(child).next_sibling;
+        for (added_list.items, 0..) |added, i| {
+            const node = self.getMut(added).?;
+            node.parent = id;
+            node.prev_sibling = if (i == 0) none else added_list.items[i - 1];
+            node.next_sibling = if (i + 1 < added_list.items.len) added_list.items[i + 1] else none;
         }
+        if (added_list.items.len > 0) {
+            const parent = self.getMut(id).?;
+            parent.first_child = added_list.items[0];
+            parent.last_child = added_list.items[added_list.items.len - 1];
+        }
+        self.revalidateFocus();
         self.markDirty();
+        self.noteStyleChange(id);
+        for (added_list.items) |added| self.noteInsertedStyles(added);
+        // One record for the whole replacement.
         if (removed_list.items.len > 0 or added_list.items.len > 0) {
             try self.notifyChildList(id, added_list.items, removed_list.items, none, none);
         }
+    }
+
+    /// Copies the children of `src_parent` into nodes without a parent that fit under `dest_parent`.
+    /// The document keeps none of them if that fails.
+    fn importChildren(self: *Dom, parsed: *const html_v2.Document, src_parent: html_v2.tree.NodeId, dest_parent: NodeId) !std.ArrayList(NodeId) {
+        const saved_len = self.nodes.items.len;
+        errdefer self.rollbackNodes(saved_len);
+        var imported: std.ArrayList(NodeId) = .empty;
+        errdefer imported.deinit(self.allocator);
+        var child = parsed.get(src_parent).first_child;
+        while (child != html_v2.tree.none) : (child = parsed.get(child).next_sibling) {
+            const id = try self.importSubtreeDetached(parsed, child, 0);
+            try self.validateInsertChildDepth(dest_parent, id);
+            try imported.append(self.allocator, id);
+        }
+        return imported;
     }
 
     fn importSubtreeDetached(self: *Dom, parsed: *const html_v2.Document, src_id: html_v2.tree.NodeId, depth: usize) !NodeId {
@@ -2070,57 +2163,6 @@ pub const Dom = struct {
             c_mut.prev_sibling = last;
             c_mut.next_sibling = none;
 
-            child = parsed.get(child).next_sibling;
-        }
-        return new_id;
-    }
-
-    fn importSubtree(self: *Dom, parsed: *const html_v2.Document, src_id: html_v2.tree.NodeId, depth: usize) !NodeId {
-        if (depth > self.limits.max_depth) return error.HierarchyRequestError;
-        const src = parsed.get(src_id);
-
-        var n = Node{
-            .kind = switch (src.kind) {
-                .document, .document_fragment, .shadow_root => .document,
-                .doctype => .doctype,
-                .element => .element,
-                .text => .text,
-                .comment => .comment,
-            },
-            .is_document_fragment = src.kind == .document_fragment,
-            .is_shadow_root = src.kind == .shadow_root,
-            .shadow_mode = mapHtmlShadowMode(src.shadow_mode),
-            .shadow_delegates_focus = src.shadow_delegates_focus,
-            .shadow_clonable = src.shadow_clonable,
-            .shadow_serializable = src.shadow_serializable,
-        };
-        var transferred = false;
-        errdefer if (!transferred) n.deinit(self.allocator);
-
-        if (src.tag.len > 0) n.tag = try self.allocator.dupe(u8, src.tag);
-        if (src.text.len > 0) n.text = try self.allocator.dupe(u8, src.text);
-        if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
-        for (src.attrs) |sa| {
-            const an = try self.allocator.dupe(u8, sa.name);
-            errdefer self.allocator.free(an);
-            const av = try self.allocator.dupe(u8, sa.value);
-            errdefer self.allocator.free(av);
-            try n.attrs.append(self.allocator, .{ .name = an, .value = av });
-        }
-
-        const new_id = try self.allocNode(n);
-        transferred = true;
-
-        if (src.kind == .element and src.shadow_root != html_v2.tree.none) {
-            const sr_new = try self.importSubtree(parsed, src.shadow_root, depth + 1);
-            self.getMut(new_id).?.shadow_root = sr_new;
-            self.getMut(sr_new).?.shadow_host = new_id;
-        }
-
-        var child = src.first_child;
-        while (child != html_v2.tree.none) {
-            const c_new = try self.importSubtree(parsed, child, depth + 1);
-            try self.appendChild(new_id, c_new);
             child = parsed.get(child).next_sibling;
         }
         return new_id;

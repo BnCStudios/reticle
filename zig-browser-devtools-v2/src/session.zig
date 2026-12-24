@@ -1006,8 +1006,10 @@ pub const DevToolsSession = struct {
         };
 
         self.js.resetInstructionCount();
-        const eval_res = self.js.eval(expr);
-        self.js.drainMicrotasks() catch {};
+        var eval_res: anyerror!js_v2.Value = self.js.eval(expr);
+        self.js.drainMicrotasks() catch |err| {
+            if (eval_res) |_| eval_res = err else |_| {}
+        };
 
         // Emit any newly appended console output as Console.messageAdded events.
         const full_console = self.js.consoleOutput();
@@ -1033,7 +1035,8 @@ pub const DevToolsSession = struct {
             try w.byte('}');
         } else |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
-            const err_text: []u8 = if (self.js.lastException()) |exc|
+            const exception = if (err == error.JsException) self.js.lastException() else null;
+            const err_text: []u8 = if (exception) |exc|
                 try exc.formatAlloc(self.allocator)
             else
                 try self.allocator.dupe(u8, @errorName(err));
@@ -1245,7 +1248,7 @@ pub const DevToolsSession = struct {
     }
 
     fn handleAccessibilityGetFullAXTree(self: *DevToolsSession, req_id: ?i64) ![]u8 {
-        const page: ?*const render_v2.PageContext = self.ensureLayout() catch null;
+        const page: ?*const render_v2.PageContext = self.ensureLayout() catch |err| if (err == error.OutOfMemory) return err else null;
         const ax_json = try a11y.buildFullAXTreeJson(self.allocator, &self.doc, page, self.focused_node);
         defer self.allocator.free(ax_json);
         return json_rpc.formatResponse(self.allocator, req_id, ax_json);

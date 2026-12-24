@@ -262,10 +262,7 @@ pub fn validateForm(
                         .cancelable = true,
                         .is_trusted = true,
                     };
-                    _ = ev_disp.dispatch(doc, cid, &ev) catch |err| switch (err) {
-                        error.OutOfMemory => return error.OutOfMemory,
-                        else => {},
-                    };
+                    _ = try ev_disp.dispatch(doc, cid, &ev);
                 }
             }
         }

@@ -557,29 +557,9 @@ pub const Session = struct {
         if (response.status != 200) return error.UnexpectedStatus;
         if (!std.mem.eql(u8, response.content_type.mime(), "text/html")) return error.UnexpectedContentType;
         const headers: engine_v2.ResponseHeaders = .{ .content_security_policy = response.content_security_policy };
-        if (headers.content_security_policy) |policy| try self.checkPolicy(policy, response.body);
         try self.rehearse(url, response.body, headers);
         try self.engine.navigateHtmlWithHeaders(url, response.body, headers);
         self.loading_ms += @intCast(@max(0, began.untilNow(self.io, .awake).toMilliseconds()));
-    }
-
-    /// A page must satisfy every policy it comes with, but the engine applies
-    /// one: it reads the text after a comma as part of the policy before it, and
-    /// ignores policies in the page when there is a header. Applying less than
-    /// the server asked for is worse than not opening the page.
-    fn checkPolicy(self: *Session, policy: []const u8, html: []const u8) !void {
-        if (std.mem.indexOfScalar(u8, policy, ',') != null) return error.SeveralSecurityPolicies;
-        const Dom = @TypeOf(self.engine.dom().*);
-        var doc: Dom = try .loadHtml(self.gpa, html, self.engine.state.options.limits.dom);
-        defer doc.deinit();
-        const metas = try doc.getElementsByTagName(self.gpa, "meta");
-        defer self.gpa.free(metas);
-        for (metas) |meta| {
-            const name = doc.getAttribute(meta, "http-equiv") orelse continue;
-            const content = doc.getAttribute(meta, "content") orelse continue;
-            if (content.len == 0) continue;
-            if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, name, " \t\r\n"), "content-security-policy")) return error.SeveralSecurityPolicies;
-        }
     }
 
     /// Loads and paints the page in an engine of its own first. Loading it

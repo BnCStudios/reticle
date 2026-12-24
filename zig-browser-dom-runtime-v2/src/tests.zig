@@ -1970,3 +1970,355 @@ test "a value knows how often it changed and whether the user changed it last" {
         }
     }
 }
+
+/// Checks which styles changed, by their `id`, and forgets them.
+fn expectChangedStyles(dom: *rt.Dom, expected: []const u8) !void {
+    var seen: std.ArrayList(u8) = .empty;
+    defer seen.deinit(std.testing.allocator);
+    while (dom.firstChangedStyle()) |id| : (dom.dropChangedStyle()) {
+        try seen.appendSlice(std.testing.allocator, dom.getAttribute(id, "id") orelse "?");
+    }
+    try std.testing.expectEqualStrings(expected, seen.items);
+}
+
+test "every way to insert a style or to change its content is noted once" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<head><style id=\"p\">x</style></head><body><i></i></body>", .{});
+    defer dom.deinit();
+    const body = dom.body_id;
+    const p = dom.getElementById("p").?;
+    try expectChangedStyles(&dom, "");
+
+    const a = try dom.createElement("style");
+    try dom.setAttribute(a, "id", "a");
+    const b = try dom.createElement("style");
+    try dom.setAttribute(b, "id", "b");
+    try expectChangedStyles(&dom, "");
+    try dom.appendChild(body, a);
+    try dom.appendChild(body, try dom.createElement("div"));
+    try expectChangedStyles(&dom, "a");
+    try dom.appendChild(body, a);
+    try expectChangedStyles(&dom, "a");
+    try dom.insertBefore(body, b, a);
+    try expectChangedStyles(&dom, "b");
+    _ = try dom.replaceChild(body, a, b);
+    try expectChangedStyles(&dom, "a");
+
+    // In a subtree, a fragment and a shadow tree.
+    const box = try dom.createElement("div");
+    try dom.appendChild(box, a);
+    try dom.appendChild(box, b);
+    try expectChangedStyles(&dom, "ab");
+    try dom.appendChild(body, box);
+    try expectChangedStyles(&dom, "ab");
+    const fragment = try dom.createDocumentFragment();
+    try dom.appendChild(fragment, b);
+    try dom.appendChild(fragment, a);
+    try expectChangedStyles(&dom, "ba");
+    try dom.insertBefore(body, fragment, box);
+    try expectChangedStyles(&dom, "ba");
+    try dom.appendChild(fragment, a);
+    try expectChangedStyles(&dom, "a");
+    _ = try dom.replaceChild(body, fragment, box);
+    try expectChangedStyles(&dom, "a");
+    const host = try dom.createElement("div");
+    try dom.appendChild(try dom.attachShadow(host, .open), b);
+    try expectChangedStyles(&dom, "b");
+    try dom.appendChild(body, host);
+    try expectChangedStyles(&dom, "b");
+
+    // Its content.
+    try dom.setTextContent(p, "x");
+    try expectChangedStyles(&dom, "");
+    {
+        // The same text is a change only for an observer.
+        var observer = rt.MutationObserver.init(std.testing.allocator, struct {
+            fn run(_: ?*anyopaque, _: []const rt.MutationRecord, _: *rt.MutationObserver) void {}
+        }.run, null);
+        defer observer.deinit();
+        try observer.observe(&dom, p, .{ .child_list = true });
+        try dom.setTextContent(p, "x");
+        try expectChangedStyles(&dom, "p");
+        try std.testing.expectEqual(@as(usize, 1), observer.pendingCount());
+    }
+    try dom.setTextContent(p, "y");
+    try expectChangedStyles(&dom, "p");
+    try dom.setTextContent(dom.get(p).?.first_child, "z");
+    try expectChangedStyles(&dom, "p");
+    try dom.appendChild(p, try dom.createTextNode("w"));
+    try expectChangedStyles(&dom, "p");
+    _ = try dom.removeChild(p, dom.get(p).?.first_child);
+    try expectChangedStyles(&dom, "p");
+    try dom.setTextContent(p, "");
+    try expectChangedStyles(&dom, "p");
+    try dom.setTextContent(p, "v");
+    try expectChangedStyles(&dom, "p");
+    try dom.setInnerHTML(p, "u");
+    try expectChangedStyles(&dom, "p");
+    for (0..2) |_| {
+        try dom.setAttribute(p, "type", "text/css");
+        try expectChangedStyles(&dom, "p");
+    }
+    _ = dom.removeAttribute(p, "type");
+    try expectChangedStyles(&dom, "p");
+    try dom.setAttribute(p, "nonce", "n");
+    try expectChangedStyles(&dom, "");
+
+    // Markup, and moving or removing other nodes.
+    try dom.setInnerHTML(body, "<b></b><style id=\"c\"></style><div><style id=\"d\">x</style></div><style id=\"f\">x</style>");
+    try expectChangedStyles(&dom, "cdf");
+    try dom.insertAdjacentHTML(body, .beforeend, "<p><style id=\"e\">x</style></p>");
+    try expectChangedStyles(&dom, "e");
+    try dom.appendChild(body, dom.get(body).?.last_child);
+    try expectChangedStyles(&dom, "e");
+    _ = try dom.removeChild(body, dom.get(body).?.last_child);
+    try expectChangedStyles(&dom, "");
+}
+
+test "text directly in an element leaves out that of its child elements" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body><p id=\"p\">a<b>b</b>c<!--d--></p></body>", .{});
+    defer dom.deinit();
+    const text = try dom.getChildText(std.testing.allocator, dom.getElementById("p").?);
+    defer std.testing.allocator.free(text);
+    try std.testing.expectEqualStrings("ac", text);
+}
+
+/// The links between all nodes and the generation, to compare a document before and after.
+fn treeState(dom: *const rt.Dom) !u64 {
+    var hash = std.hash.Wyhash.init(dom.generation);
+    for (dom.nodes.items) |*n| {
+        const links = [_]rt.NodeId{ n.parent, n.first_child, n.last_child, n.prev_sibling, n.next_sibling, n.shadow_host, n.shadow_root };
+        hash.update(std.mem.asBytes(&links));
+    }
+    return hash.final();
+}
+
+test "a host and its ancestors cannot go into its shadow tree" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body><div id=\"w\"><div id=\"d\"><b id=\"b\"></b></div></div></body>", .{});
+    defer dom.deinit();
+    const w = dom.getElementById("w").?;
+    const d = dom.getElementById("d").?;
+    const outer = try dom.attachShadow(d, .open);
+    const in_outer = try dom.createElement("div");
+    try dom.appendChild(outer, in_outer);
+    const inner = try dom.attachShadow(in_outer, .closed);
+    const in_inner = try dom.createElement("p");
+    try dom.appendChild(inner, in_inner);
+
+    // Into the shadow root itself, through a second one, and below an element of it.
+    for ([_][2]rt.NodeId{ .{ outer, in_outer }, .{ inner, in_inner }, .{ in_outer, rt.none }, .{ in_inner, rt.none } }) |place| {
+        const parent, const child = place;
+        for ([_]rt.NodeId{ d, w }) |node| {
+            const before = try treeState(&dom);
+            try std.testing.expectError(error.HierarchyRequestError, dom.appendChild(parent, node));
+            if (child != rt.none) {
+                try std.testing.expectError(error.HierarchyRequestError, dom.insertBefore(parent, node, child));
+                try std.testing.expectError(error.HierarchyRequestError, dom.replaceChild(parent, node, child));
+            }
+            if (dom.get(parent).?.kind == .element) {
+                try std.testing.expectError(error.HierarchyRequestError, dom.insertAdjacentElement(parent, .afterbegin, node));
+            }
+            try std.testing.expectEqual(before, try treeState(&dom));
+        }
+    }
+
+    // In a fragment, which then keeps its nodes.
+    _ = try dom.removeChild(w, d);
+    const fragment = try dom.createDocumentFragment();
+    try dom.appendChild(fragment, try dom.createElement("i"));
+    try dom.appendChild(fragment, d);
+    const before = try treeState(&dom);
+    for ([_][2]rt.NodeId{ .{ outer, in_outer }, .{ inner, in_inner } }) |place| {
+        const parent, const child = place;
+        try std.testing.expectError(error.HierarchyRequestError, dom.appendChild(parent, fragment));
+        try std.testing.expectError(error.HierarchyRequestError, dom.insertBefore(parent, fragment, child));
+        try std.testing.expectError(error.HierarchyRequestError, dom.replaceChild(parent, fragment, child));
+    }
+    try std.testing.expectEqual(before, try treeState(&dom));
+
+    // What is not above the host may go in.
+    try dom.appendChild(inner, dom.get(d).?.first_child);
+    try dom.appendChild(outer, w);
+    try std.testing.expectEqual(fragment, dom.getRootNode(w, .{ .composed = true }));
+}
+
+fn countEvent(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+    const count: *usize = @ptrCast(@alignCast(ctx.?));
+    count.* += 1;
+}
+
+test "shadow trees count toward the nesting limit, and every walk reaches the deepest node" {
+    const allocator = std.testing.allocator;
+    var dom = try rt.Dom.loadHtml(allocator, "<body></body>", .{});
+    defer dom.deinit();
+    const max = dom.limits.max_depth;
+
+    // The body is 2 below the document. Each step adds a host and its shadow root.
+    var parent = dom.body_id;
+    var depth: usize = 2;
+    while (depth + 2 <= max) : (depth += 2) {
+        const host = try dom.createElement("div");
+        try dom.appendChild(parent, host);
+        parent = try dom.attachShadow(host, .open);
+        dom.getMut(parent).?.shadow_clonable = true;
+    }
+    try std.testing.expectEqual(max, depth);
+    const style = try dom.createElement("style");
+    const before = try treeState(&dom);
+    try std.testing.expectError(error.NestingLimitExceeded, dom.appendChild(parent, style));
+    try std.testing.expectEqual(before, try treeState(&dom));
+
+    // A style takes the place of the deepest shadow root, and a host there cannot have one.
+    const last_host = dom.get(parent).?.shadow_host;
+    const above = dom.get(last_host).?.parent;
+    _ = try dom.removeChild(above, last_host);
+    const host = try dom.createElement("div");
+    try dom.appendChild(above, host);
+    const bottom = try dom.createElement("div");
+    try dom.appendChild(host, bottom);
+    try std.testing.expectError(error.NestingLimitExceeded, dom.attachShadow(bottom, .open));
+    _ = try dom.removeChild(host, bottom);
+    try dom.appendChild(host, style);
+    try dom.setAttribute(style, "id", "s");
+    try std.testing.expect(dom.isConnected(style));
+
+    // The whole chain moves: its styles are noted, an event gets to the document, it can be copied.
+    try expectChangedStyles(&dom, "s");
+    const first_host = dom.get(dom.body_id).?.first_child;
+    try dom.appendChild(dom.body_id, first_host);
+    try expectChangedStyles(&dom, "s");
+    var events = rt.EventDispatcher.init(allocator, 8);
+    defer events.deinit();
+    var count: usize = 0;
+    _ = try events.addEventListener(dom.root, "ping", countEvent, &count, .{});
+    var event = rt.Event{ .type_name = "ping", .bubbles = true, .composed = true };
+    _ = try events.dispatch(&dom, style, &event);
+    try std.testing.expectEqual(@as(usize, 1), count);
+    _ = try dom.cloneNode(first_host, true);
+}
+
+test "shadow trees nested from the inside out are refused at the limit" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body></body>", .{});
+    defer dom.deinit();
+    var inner = try dom.createElement("div");
+    for (0..20_000) |_| {
+        const host = try dom.createElement("div");
+        const root = try dom.attachShadow(host, .open);
+        const before = try treeState(&dom);
+        dom.appendChild(root, inner) catch |err| {
+            try std.testing.expectEqual(error.NestingLimitExceeded, err);
+            try std.testing.expectEqual(before, try treeState(&dom));
+            break;
+        };
+        inner = host;
+    } else return error.TestUnexpectedResult;
+}
+
+test "markup that is too deep for its place changes nothing" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body><p id=\"p\">old</p></body>", .{ .max_depth = 20 });
+    defer dom.deinit();
+    const p = dom.getElementById("p").?;
+    const nodes = dom.nodes.items.len;
+    const before = try treeState(&dom);
+    const deep = "<i><i><i><i><i><i><i><i><i><i><i><i><i><i><i><i><i>x";
+    try std.testing.expectError(error.NestingLimitExceeded, dom.setInnerHTML(p, deep));
+    try std.testing.expectError(error.NestingLimitExceeded, dom.insertAdjacentHTML(p, .beforeend, "<b></b>" ++ deep));
+    try std.testing.expectEqual(nodes, dom.nodes.items.len);
+    try std.testing.expectEqual(before, try treeState(&dom));
+    try dom.setInnerHTML(p, "<b>a</b>c");
+    const html = try dom.getInnerHTML(std.testing.allocator, p);
+    defer std.testing.allocator.free(html);
+    try std.testing.expectEqualStrings("<b>a</b>c", html);
+}
+
+test "an event path that is too long is an error and not a shorter path" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body></body>", .{});
+    defer dom.deinit();
+    var events = rt.EventDispatcher.init(std.testing.allocator, 8);
+    defer events.deinit();
+    var count: usize = 0;
+    _ = try events.addEventListener(dom.root, "ping", countEvent, &count, .{});
+
+    // Every host has a deep slot, through which an event of its child passes.
+    var parent = dom.body_id;
+    for (1..7) |hosts| {
+        const host = try dom.createElement("div");
+        try dom.appendChild(parent, host);
+        var at = try dom.attachShadow(host, .open);
+        for (0..199) |_| {
+            const next = try dom.createElement("b");
+            try dom.appendChild(at, next);
+            at = next;
+        }
+        try dom.appendChild(at, try dom.createElement("slot"));
+        parent = try dom.createElement("div");
+        try dom.appendChild(host, parent);
+        var event = rt.Event{ .type_name = "ping", .bubbles = true };
+        // For each host: its child, the slot, 199 elements, the shadow root. The next host is one more.
+        const path = 4 + hosts * 203 - 1;
+        count = 0;
+        if (path > rt.max_event_path) {
+            try std.testing.expectError(error.EventPathLimitExceeded, events.dispatch(&dom, parent, &event));
+        } else {
+            _ = try events.dispatch(&dom, parent, &event);
+        }
+        try std.testing.expectEqual(@as(usize, @intFromBool(path <= rt.max_event_path)), count);
+    }
+}
+
+test "nested slots are flattened to the last one" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body><div id=\"h\"></div></body>", .{});
+    defer dom.deinit();
+    const first = try dom.createElement("slot");
+    try dom.appendChild(try dom.attachShadow(dom.getElementById("h").?, .open), first);
+    var slot = first;
+    for (0..100) |_| {
+        const next = try dom.createElement("slot");
+        try dom.appendChild(slot, next);
+        slot = next;
+    }
+    const text = try dom.createTextNode("x");
+    try dom.appendChild(slot, text);
+    const nodes = try dom.assignedNodes(std.testing.allocator, first, .{ .flatten = true });
+    defer std.testing.allocator.free(nodes);
+    try std.testing.expectEqualSlices(rt.NodeId, &.{text}, nodes);
+}
+
+test "an equal text keeps the text node while nobody observes" {
+    // Each of these is what Chrome 158 does, for a style too.
+    for ([_][]const u8{ "div", "style" }) |tag| for ([_]bool{ false, true }) |observed| {
+        errdefer std.debug.print("{s}, observed: {}\n", .{ tag, observed });
+        var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body></body>", .{});
+        defer dom.deinit();
+        const d = try dom.createElement(tag);
+        try dom.appendChild(dom.body_id, d);
+        try dom.setTextContent(d, "same");
+        var observer = rt.MutationObserver.init(std.testing.allocator, struct {
+            fn run(_: ?*anyopaque, _: []const rt.MutationRecord, _: *rt.MutationObserver) void {}
+        }.run, null);
+        defer observer.deinit();
+        // An observer of another element is enough.
+        if (observed) try observer.observe(&dom, dom.head_id, .{ .child_list = true });
+
+        const t = dom.get(d).?.first_child;
+        try dom.setTextContent(d, "same");
+        try std.testing.expectEqual(!observed, t == dom.get(d).?.first_child);
+        try dom.setTextContent(t, "x");
+        const text = try dom.getTextContent(std.testing.allocator, d);
+        defer std.testing.allocator.free(text);
+        try std.testing.expectEqualStrings(if (observed) "same" else "x", text);
+
+        try dom.setTextContent(d, "");
+        try dom.setTextContent(d, "");
+        try std.testing.expectEqual(rt.none, dom.get(d).?.first_child);
+        // Not the only text node, or an empty one.
+        try dom.appendChild(d, try dom.createTextNode(""));
+        try dom.setTextContent(d, "");
+        try std.testing.expectEqual(rt.none, dom.get(d).?.first_child);
+        const a = try dom.createTextNode("a");
+        try dom.appendChild(d, a);
+        try dom.appendChild(d, try dom.createTextNode("b"));
+        try dom.setTextContent(d, "a");
+        try std.testing.expect(dom.get(d).?.first_child != a);
+        try std.testing.expectEqual(dom.get(d).?.first_child, dom.get(d).?.last_child);
+    };
+}

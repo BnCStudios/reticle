@@ -3,6 +3,7 @@ const js_v2 = @import("js_v2");
 const storage_v2 = @import("storage_v2");
 const timers_mod = @import("timers.zig");
 const devtools_mod = @import("devtools.zig");
+const guard = @import("guard.zig");
 
 const Value = js_v2.Value;
 const Vm = js_v2.vm.Vm;
@@ -622,6 +623,9 @@ pub const StreamingHost = struct {
     epoch_s: *i64,
     timers: *timers_mod.TimerQueue,
     devtools: *devtools_mod.DevToolsBridge,
+    report_exception_ctx: ?*anyopaque = null,
+    report_exception_fn: ?*const fn (?*anyopaque, anyerror) anyerror!void = null,
+    failures: guard.FailureSink = .{},
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -644,6 +648,12 @@ pub const StreamingHost = struct {
             .devtools = devtools,
         };
     }
+
+    /// Logs an uncaught exception of the page. Returns every other error.
+    fn reportException(self: *StreamingHost, err: anyerror) !void {
+        const f = self.report_exception_fn orelse return err;
+        try f(self.report_exception_ctx, err);
+    }
 };
 
 fn vmFromOpaque(p: *anyopaque) *Vm {
@@ -654,8 +664,8 @@ fn hostFromCtx(ctx: ?*anyopaque) *StreamingHost {
     return @ptrCast(@alignCast(ctx.?));
 }
 
-fn addHostMethod(vm: *Vm, obj: *JsObject, name: []const u8, host: *StreamingHost, func: js_v2.NativeFnPtr) !void {
-    const fn_obj = try vm.heap.newNativeFn(name, func, host);
+fn addHostMethod(vm: *Vm, obj: *JsObject, name: []const u8, host: *StreamingHost, comptime func: js_v2.NativeFnPtr) !void {
+    const fn_obj = try vm.heap.newNativeFn(name, guard.guarded(StreamingHost, func), host);
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = fn_obj });
 }
 
@@ -673,7 +683,7 @@ pub fn installApis(host: *StreamingHost, win_obj: *JsObject) !void {
     try es_proto.set(ha, "CLOSED", .{ .number = 2 });
     host.state.es_proto = es_proto;
 
-    const es_ctor = try vm.heap.newNativeFn("EventSource", jsEsCtor, host);
+    const es_ctor = try vm.heap.newNativeFn("EventSource", guard.guarded(StreamingHost, jsEsCtor), host);
     try vm.setGlobal("EventSource", .{ .native_fn = es_ctor });
     try win_obj.set(ha, "EventSource", .{ .native_fn = es_ctor });
 
@@ -689,29 +699,30 @@ pub fn installApis(host: *StreamingHost, win_obj: *JsObject) !void {
     try ws_proto.set(ha, "CLOSED", .{ .number = 3 });
     host.state.ws_proto = ws_proto;
 
-    const ws_ctor = try vm.heap.newNativeFn("WebSocket", jsWsCtor, host);
+    const ws_ctor = try vm.heap.newNativeFn("WebSocket", guard.guarded(StreamingHost, jsWsCtor), host);
     try vm.setGlobal("WebSocket", .{ .native_fn = ws_ctor });
     try win_obj.set(ha, "WebSocket", .{ .native_fn = ws_ctor });
 }
 
 fn fireListenersAndProp(
-    vm: *Vm,
+    host: *StreamingHost,
     target_obj: *JsObject,
     listeners: *[max_stream_listeners]StreamListener,
     event_type: []const u8,
     on_prop: ?[]const u8,
     evt_obj: *JsObject,
 ) !void {
+    const vm = &host.js.inner;
     if (on_prop) |prop| {
         if (target_obj.getOwn(prop)) |cb| {
             if (cb == .function or cb == .native_fn) {
-                _ = try vm.callValue(cb, .{ .object = target_obj }, &.{.{ .object = evt_obj }});
+                _ = vm.callValue(cb, .{ .object = target_obj }, &.{.{ .object = evt_obj }}) catch |err| try host.reportException(err);
             }
         }
     }
     for (listeners) |l| {
         if (l.in_use and std.mem.eql(u8, l.event_type, event_type)) {
-            _ = try vm.callValue(l.callback, .{ .object = target_obj }, &.{.{ .object = evt_obj }});
+            _ = vm.callValue(l.callback, .{ .object = target_obj }, &.{.{ .object = evt_obj }}) catch |err| try host.reportException(err);
         }
     }
 }
@@ -734,7 +745,7 @@ pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSl
         try obj.set(ha, "readyState", .{ .number = 1 });
         const open_evt = try vm.heap.newObject(vm.object_proto);
         try open_evt.set(ha, "type", .{ .string = try vm.heap.newString("open") });
-        try fireListenersAndProp(vm, obj, &url_or_id_slot.listeners, "open", "onopen", open_evt);
+        try fireListenersAndProp(host, obj, &url_or_id_slot.listeners, "open", "onopen", open_evt);
     }
 
     const origin_str = try host.current_origin.serialize(host.allocator);
@@ -748,7 +759,7 @@ pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSl
         try msg_evt.set(ha, "lastEventId", .{ .string = try vm.heap.newString(ev.last_event_id) });
         try msg_evt.set(ha, "origin", .{ .string = try vm.heap.newString(origin_str) });
         const prop: ?[]const u8 = if (std.mem.eql(u8, ev.event_type, "message")) "onmessage" else null;
-        try fireListenersAndProp(vm, obj, &url_or_id_slot.listeners, ev.event_type, prop, msg_evt);
+        try fireListenersAndProp(host, obj, &url_or_id_slot.listeners, ev.event_type, prop, msg_evt);
     }
     return events.items.len;
 }
@@ -838,14 +849,14 @@ fn jsEsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
                 try obj.set(ha, "readyState", .{ .number = 2 });
                 const err_evt = try vm.heap.newObject(vm.object_proto);
                 try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
-                try fireListenersAndProp(vm, obj, &slot.listeners, "error", "onerror", err_evt);
+                try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
                 return .undefined;
             }
             slot.ready_state = 1;
             try obj.set(ha, "readyState", .{ .number = 1 });
             const open_evt = try vm.heap.newObject(vm.object_proto);
             try open_evt.set(ha, "type", .{ .string = try vm.heap.newString("open") });
-            try fireListenersAndProp(vm, obj, &slot.listeners, "open", "onopen", open_evt);
+            try fireListenersAndProp(host, obj, &slot.listeners, "open", "onopen", open_evt);
             if (r.initial_chunk.len > 0) {
                 _ = try pushEventSourceChunk(host, slot, r.initial_chunk);
             }
@@ -1030,13 +1041,13 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
                 try obj.set(ha, "readyState", .{ .number = 3 });
                 const err_evt = try vm.heap.newObject(vm.object_proto);
                 try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
-                try fireListenersAndProp(vm, obj, &slot.listeners, "error", "onerror", err_evt);
+                try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
                 const close_evt = try vm.heap.newObject(vm.object_proto);
                 try close_evt.set(ha, "type", .{ .string = try vm.heap.newString("close") });
                 try close_evt.set(ha, "code", .{ .number = 1006 });
                 try close_evt.set(ha, "reason", .{ .string = try vm.heap.newString("Handshake rejected") });
                 try close_evt.set(ha, "wasClean", .{ .bool_val = false });
-                try fireListenersAndProp(vm, obj, &slot.listeners, "close", "onclose", close_evt);
+                try fireListenersAndProp(host, obj, &slot.listeners, "close", "onclose", close_evt);
                 return .undefined;
             }
             if (r.auto_open) {
@@ -1051,7 +1062,7 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
                 try obj.set(ha, "readyState", .{ .number = 1 });
                 const open_evt = try vm.heap.newObject(vm.object_proto);
                 try open_evt.set(ha, "type", .{ .string = try vm.heap.newString("open") });
-                try fireListenersAndProp(vm, obj, &slot.listeners, "open", "onopen", open_evt);
+                try fireListenersAndProp(host, obj, &slot.listeners, "open", "onopen", open_evt);
             }
             return .undefined;
         }
@@ -1135,7 +1146,7 @@ fn jsWsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const 
     try close_evt.set(ha, "code", .{ .number = @floatFromInt(code) });
     try close_evt.set(ha, "reason", .{ .string = try vm.heap.newString(reason) });
     try close_evt.set(ha, "wasClean", .{ .bool_val = true });
-    try fireListenersAndProp(vm, this_val.object, &slot.listeners, "close", "onclose", close_evt);
+    try fireListenersAndProp(host, this_val.object, &slot.listeners, "close", "onclose", close_evt);
     return .undefined;
 }
 
@@ -1180,7 +1191,7 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
             const msg_evt = try vm.heap.newObject(vm.object_proto);
             try msg_evt.set(ha, "type", .{ .string = try vm.heap.newString("message") });
             try msg_evt.set(ha, "data", .{ .string = try vm.heap.newString(decoded.frame.payload) });
-            try fireListenersAndProp(vm, obj, &slot.listeners, "message", "onmessage", msg_evt);
+            try fireListenersAndProp(host, obj, &slot.listeners, "message", "onmessage", msg_evt);
         },
         .ping => {
             try recordOutboundFrame(host, slot.id, .pong, decoded.frame.payload);
@@ -1200,7 +1211,7 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
             try close_evt.set(ha, "code", .{ .number = @floatFromInt(code) });
             try close_evt.set(ha, "reason", .{ .string = try vm.heap.newString(reason) });
             try close_evt.set(ha, "wasClean", .{ .bool_val = true });
-            try fireListenersAndProp(vm, obj, &slot.listeners, "close", "onclose", close_evt);
+            try fireListenersAndProp(host, obj, &slot.listeners, "close", "onclose", close_evt);
         },
     }
 }

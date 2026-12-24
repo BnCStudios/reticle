@@ -1,8 +1,6 @@
 const std = @import("std");
 const dom = @import("dom.zig");
 
-pub const max_flatten_depth: usize = 32;
-
 pub const ShadowMode = enum {
     open,
     closed,
@@ -169,7 +167,7 @@ fn collectAssignedNodes(
     depth: usize,
     out: *std.ArrayList(dom.NodeId),
 ) !void {
-    if (depth > max_flatten_depth) return;
+    if (depth > doc.limits.max_depth) return error.NestingLimitExceeded;
     const slot_node = doc.get(slot_id) orelse return;
     if (slot_node.kind != .element or !std.mem.eql(u8, slot_node.tag, "slot")) return;
 

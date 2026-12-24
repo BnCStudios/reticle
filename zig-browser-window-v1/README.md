@@ -30,10 +30,8 @@ zig-browser-window http://127.0.0.1:PORT/PATH [MAX_SECONDS]
 - A page event reports the Shift, Ctrl, Alt and Windows keys held at a pointer or key event. A letter
   or digit pressed with Ctrl or Alt is named by its key when it types no character. Punctuation, or a
   digit with Shift, is then `Unidentified`.
-- The server's `Content-Security-Policy` applies as far as the engine supports its directives. The
-  engine applies one policy per page, so a page is not opened when its headers hold several, or when it
-  has a header and a `<meta>` policy: `navigation_error` is `SeveralSecurityPolicies`. `Set-Cookie` is
-  ignored.
+- The server's `Content-Security-Policy` applies as far as the engine supports its directives.
+  `Set-Cookie` is ignored.
 - While a page loads, up to 256 inputs wait. Further ones are dropped with a `dropped` line.
 - Only `http://127.0.0.1` pages load. Images, external styles and external scripts are not fetched.
 - Going back, forward and `location.reload()` show the stored copy of a page and do not ask the server.

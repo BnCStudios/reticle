@@ -365,3 +365,22 @@ fn oomModernScenario(alloc: std.mem.Allocator) !void {
 test "OOM sweep: FailingAllocator across StreamParser, Declarative Shadow DOM, fragment innerHTML/getHTML, @container, light-dark, matchMedia" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, oomModernScenario, .{});
 }
+
+test "a page cannot put a host into its own shadow tree, and the deepest shadow trees still work" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{ .viewport_width = 200, .viewport_height = 100 });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/", "<!doctype html><html><body><div id=\"d\">a</div></body></html>");
+    _ = try engine.evalJs(
+        \\var d = document.getElementById('d'), s = d.attachShadow({mode: 'open'}), refused = s.appendChild(d) === null;
+        \\s.innerHTML = '<div id="e"></div>';
+        \\var inner = document.createElement('div'); inner.attachShadow({mode: 'open'}).appendChild(d);
+        \\// Down to the limit of 256 levels.
+        \\var p = document.body, levels = 0, stopped = '';
+        \\try { for (;;) { var h = document.createElement('div'); p.appendChild(h); p = h.attachShadow({mode: 'open', serializable: true}); levels++; } } catch (e) { stopped = String(e); }
+        \\var top = document.body, html = top.getHTML({serializableShadowRoots: true}), count = html.split('<template').length - 1;
+        \\var color = getComputedStyle(h).display, plain = top.innerHTML;
+    );
+    const values = try engine.evalJs("[refused, levels, stopped.indexOf('NestingLimitExceeded') >= 0, count, plain].join('|')");
+    try std.testing.expectEqualStrings("true|127|true|127|<div></div>", values.string.bytes);
+    _ = try engine.ensureLayout();
+}
