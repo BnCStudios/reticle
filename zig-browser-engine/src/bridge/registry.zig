@@ -8,6 +8,7 @@ const families = .{
     @import("event_object.zig"),
     @import("class_list.zig"),
     @import("nodes.zig"),
+    @import("wrappers.zig"),
     @import("attributes.zig"),
     @import("event_target.zig"),
     @import("query.zig"),

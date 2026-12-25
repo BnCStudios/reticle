@@ -17,7 +17,6 @@ pub fn lastSubmission(self: *const BrowserEngine) ?*const SubmissionRecord {
 
 pub fn submitForm(self: *BrowserEngine, selector: []const u8) !bool {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     const form_id = (try st.dom.querySelector(st.allocator, selector)) orelse return error.FormNotFound;
     const submitted = try self.submitFormNode(form_id, null);
     try self.flushPendingNavigation();
@@ -48,7 +47,6 @@ pub fn prepareFormSubmission(
             var unhandled: std.ArrayList(NodeId) = .empty;
             defer unhandled.deinit(st.allocator);
             const vres = try forms_mod.validateFormReporting(st.allocator, &st.dom, &st.events, form_id, true, &unhandled);
-            try st.bridge.syncWrappersToDom();
             if (!vres.valid) {
                 try self.reportInvalid(unhandled.items);
                 return null;
@@ -62,7 +60,6 @@ pub fn prepareFormSubmission(
             .is_trusted = true,
         };
         const not_prevented = try st.events.dispatch(&st.dom, form_id, &ev);
-        try st.bridge.syncWrappersToDom();
         if (!not_prevented or !st.dom.isConnected(form_id)) return null;
     }
 

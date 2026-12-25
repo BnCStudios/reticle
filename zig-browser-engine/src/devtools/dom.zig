@@ -20,7 +20,6 @@ pub fn handleDomGetDocument(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    try st.bridge.syncWrappersToDom();
     const depth_param = json_rpc.getIntParam(params, "depth") orelse -1;
     const max_depth: usize = if (depth_param < 0)
         st.dom.limits.max_depth
@@ -124,7 +123,6 @@ pub fn handleDomQuerySelector(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    try st.bridge.syncWrappersToDom();
     const scope = resolveSubtreeNodeId(&st.dom, params) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
@@ -161,7 +159,6 @@ pub fn handleDomQuerySelectorAll(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    try st.bridge.syncWrappersToDom();
     const scope = resolveSubtreeNodeId(&st.dom, params) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
@@ -197,7 +194,6 @@ pub fn handleDomGetOuterHTML(
     params: ?std.json.ObjectMap,
 ) ![]u8 {
     const st = engine.state;
-    try st.bridge.syncWrappersToDom();
     const nid = resolveSubtreeNodeId(&st.dom, params) orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     };
@@ -265,7 +261,7 @@ pub fn handleDomSetAttributeValue(
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Failed to set attribute");
     };
     st.layout_dirty = true;
-    try st.bridge.refreshAllWrappers();
+    try st.bridge.documentChanged();
     try st.devtools.events.push("DOM.documentUpdated", "{}");
     return json_rpc.formatResponse(allocator, req_id, "{}");
 }

@@ -6,12 +6,14 @@ const engine_mod = @import("../engine.zig");
 const used_values = @import("../used_values.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
+const fragment_mod = @import("fragment.zig");
 const state_mod = @import("state.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
 const EngineState = state_mod.EngineState;
 const addMetaPolicies = csp_mod.addMetaPolicies;
+const isFragmentChange = fragment_mod.isFragmentChange;
 const headStart = csp_mod.headStart;
 const newMetaPolicy = csp_mod.newMetaPolicy;
 
@@ -31,9 +33,9 @@ fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
     const st: *EngineState = @ptrCast(@alignCast(ctx.?));
     var eng = engineFromCtx(ctx);
     try eng.decideStyles();
-    if (st.csp_generation == st.dom.generation) return;
+    if (!st.dom.meta_changed) return;
     if (newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
-        st.csp_generation = st.dom.generation;
+        st.dom.meta_changed = false;
         return;
     }
     if (st.csp) |*list| {
@@ -46,7 +48,7 @@ fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
         try addMetaPolicies(&list, &st.dom, true);
         if (list.entries.items.len > 0) st.csp = list;
     }
-    st.csp_generation = st.dom.generation;
+    st.dom.meta_changed = false;
 }
 
 pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
@@ -57,6 +59,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .history_length = hostHistoryLength,
         .history_state_json = hostHistoryStateJson,
         .location_assign = hostLocationAssign,
+        .shown_url = hostShownUrl,
         .location_reload = hostLocationReload,
         .submit_form = hostSubmitForm,
         .focus_first = hostFocusFirst,
@@ -183,6 +186,13 @@ fn hostLocationAssign(ctx: ?*anyopaque, raw_url: []const u8, is_replace: bool) a
     try eng.checkUrlAllowed(resolved);
 
     eng.queueNavigation(.{ .location = .{ .url = resolved, .replace = is_replace } });
+}
+
+fn hostShownUrl(ctx: ?*anyopaque) []const u8 {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    const nav = st.pending_nav orelse return st.current_url;
+    if (nav != .location or !isFragmentChange(st.current_url, nav.location.url)) return st.current_url;
+    return nav.location.url;
 }
 
 fn hostLocationReload(ctx: ?*anyopaque) anyerror!void {

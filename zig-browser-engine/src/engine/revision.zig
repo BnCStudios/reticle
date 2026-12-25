@@ -14,7 +14,6 @@ pub fn documentId(self: *const BrowserEngine) u64 {
 /// DOM, form state, focus, scroll position, viewport, or color scheme changed since the last call.
 pub fn documentRevision(self: *BrowserEngine) !u64 {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     var url_hash: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(st.current_url, &url_hash, .{});
     const key = RevisionKey{

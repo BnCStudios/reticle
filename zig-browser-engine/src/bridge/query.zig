@@ -20,7 +20,6 @@ pub fn install(self: *Bridge) !void {
 pub fn jsDocGetElementById(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     if (args.len == 0) return .null_val;
     const id_s = try vm.valueToString(args[0]);
     const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
@@ -34,7 +33,6 @@ pub fn jsDocGetElementById(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, 
 pub fn jsDocQuerySelector(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     if (args.len == 0) return .null_val;
     const sel_s = try vm.valueToString(args[0]);
     const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
@@ -51,7 +49,6 @@ pub fn jsDocQuerySelector(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, a
 pub fn jsDocQuerySelectorAll(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const arr = try vm.heap.newArray();
     if (args.len == 0) return .{ .array = arr };
     const sel_s = try vm.valueToString(args[0]);

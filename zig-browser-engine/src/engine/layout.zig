@@ -63,7 +63,6 @@ fn showFieldState(st: *EngineState, page: *render_mod.PageContext) !void {
 
 pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
 
     if (!st.layout_dirty and st.cached_page != null and st.rendered_generation == st.dom.generation) {
         if (st.shown_text_state != st.dom.text_state_generation) try showFieldState(st, &st.cached_page.?);

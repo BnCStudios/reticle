@@ -57,7 +57,7 @@ test "elements that come and go do not add up" {
     const state = engine.state;
     for (0..100) |_| {
         _ = try engine.tickTimers(10);
-        try testing.expect(state.bridge.wrappers.items.len <= 128);
+        try testing.expect(state.bridge.wrappers.count() <= 128);
         try testing.expect(state.events.listeners.items.len <= 128);
     }
     try expectJs(&engine, "made + ' ' + clicked", "2000 2000");
@@ -89,10 +89,10 @@ test "a tree outside the document stays while script has any part of it" {
     );
     _ = try engine.evalJs("churn()");
     try expectJs(&engine, "churn(); leaf.dispatchEvent(new Event('ping', { bubbles: true })); log.join()", "top1,true");
-    const before = engine.state.bridge.wrappers.items.len;
+    const before = engine.state.bridge.wrappers.count();
     _ = try engine.evalJs("leaf = null; log = [];");
     _ = try engine.evalJs("churn()");
-    try testing.expectEqual(before - 3, engine.state.bridge.wrappers.items.len);
+    try testing.expectEqual(before - 3, engine.state.bridge.wrappers.count());
     try testing.expectEqual(0, engine.state.bridge.listener_count);
 }
 
@@ -214,4 +214,41 @@ test "devtools keeps the objects it has handed out" {
     defer called.deinit();
     const result = called.value.object.get("result").?.object.get("result").?.object.get("value").?;
     try testing.expectEqualStrings("v1w1text", result.object.get("all").?.string);
+}
+
+test "a class list that script holds keeps its element" {
+    var engine = try openStressed();
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\var list = (() => { const p = document.createElement('p'), b = document.createElement('b'); p.note = 'kept'; p.appendChild(b); return p.classList; })();
+    );
+    const before = engine.state.bridge.wrappers.count();
+    _ = try engine.evalJs("churn(); list.add('x')");
+    try expectJs(&engine, "churn(); el('box').appendChild(document.createElement('i')); list.contains('x')", "true");
+    try testing.expectEqual(before + 2, engine.state.bridge.wrappers.count());
+    _ = try engine.evalJs("list = null");
+    _ = try engine.evalJs("churn()");
+    try testing.expect(engine.state.bridge.wrappers.count() < before + 1);
+}
+
+test "the place of a listener that ran once or was removed can be used again during the dispatch" {
+    var engine = try openStressed();
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\var log = [], one = el('one');
+        \\var add = (name) => one.addEventListener('ping', () => { churn(); log.push(name + { v: 1 }.v); });
+        \\var gone = () => log.push('gone');
+        \\one.addEventListener('ping', () => {
+        \\  churn();
+        \\  one.removeEventListener('ping', gone);
+        \\  add('new'); add('newer');
+        \\  churn();
+        \\  log.push('once');
+        \\}, { once: true });
+        \\one.addEventListener('ping', gone);
+        \\add('old');
+    );
+    _ = try engine.evalJs("one.dispatchEvent(new Event('ping')); churn(); log.push('|'); one.dispatchEvent(new Event('ping'))");
+    try expectJs(&engine, "churn(); log.join()", "once,old1,|,old1,new1,newer1");
+    try testing.expectEqual(3, engine.state.bridge.listener_count);
 }

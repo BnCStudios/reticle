@@ -17,7 +17,6 @@ pub fn refreshLocationObject(self: *Bridge) !void {
     const ha = vm.heap.alloc();
     const raw = self.current_url.*;
 
-    try self.location_href.write(vm, loc_obj, "href", raw);
     const origin_str = try self.current_origin.serialize(self.allocator);
     defer self.allocator.free(origin_str);
     try loc_obj.set(ha, "origin", .{ .string = try vm.heap.newString(origin_str) });
@@ -47,15 +46,6 @@ pub fn refreshLocationObject(self: *Bridge) !void {
         } else {
             try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString("") });
         }
-        // An empty fragment is left out, although the URL keeps its "#".
-        const frag = u.fragment() orelse "";
-        if (frag.len > 0) {
-            const hash_s = try std.fmt.allocPrint(self.allocator, "#{s}", .{frag});
-            defer self.allocator.free(hash_s);
-            try self.location_hash.write(vm, loc_obj, "hash", hash_s);
-        } else {
-            try self.location_hash.write(vm, loc_obj, "hash", "");
-        }
     } else |_| {
         try loc_obj.set(ha, "protocol", .{ .string = try vm.heap.newString("about:") });
         try loc_obj.set(ha, "host", .{ .string = try vm.heap.newString("") });
@@ -63,7 +53,6 @@ pub fn refreshLocationObject(self: *Bridge) !void {
         try loc_obj.set(ha, "port", .{ .string = try vm.heap.newString("") });
         try loc_obj.set(ha, "pathname", .{ .string = try vm.heap.newString(if (std.mem.startsWith(u8, raw, "about:")) raw[6..] else raw) });
         try loc_obj.set(ha, "search", .{ .string = try vm.heap.newString("") });
-        try self.location_hash.write(vm, loc_obj, "hash", "");
     }
 }
 
@@ -74,6 +63,8 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, loc_obj, "replace", self, jsLocationReplace);
     try addHostMethod(vm, loc_obj, "reload", self, jsLocationReload);
     try addHostMethod(vm, loc_obj, "toString", self, jsLocationToString);
+    try addHostAccessor(vm, loc_obj, "href", self, jsLocationToString, jsLocationSetHref);
+    try addHostAccessor(vm, loc_obj, "hash", self, jsLocationHash, jsLocationSetHash);
     self.location_obj = loc_obj;
     try self.refreshLocationObject();
     try addHostAccessor(vm, vm.global_object, "location", self, jsWindowLocation, jsLocationAssign);
@@ -130,5 +121,44 @@ fn jsLocationReload(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value)
 fn jsLocationToString(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    return .{ .string = try vm.heap.newString(bridge.current_url.*) };
+    return .{ .string = try vm.heap.newString(shownUrl(bridge)) };
+}
+
+fn shownUrl(bridge: *Bridge) []const u8 {
+    const f = bridge.host.shown_url orelse return bridge.current_url.*;
+    return f(bridge.host.ctx);
+}
+
+/// The fragment with its "#". An empty one is left out, although the URL keeps its "#".
+fn hashOf(url: []const u8) []const u8 {
+    const start = std.mem.indexOfScalar(u8, url, '#') orelse return "";
+    return if (start + 1 == url.len) "" else url[start..];
+}
+
+fn jsLocationHash(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return .{ .string = try vmFromOpaque(vm_p).heap.newString(hashOf(shownUrl(bridgeFromCtx(ctx)))) };
+}
+
+/// A place that the page may not go to is ignored.
+fn assign(bridge: *Bridge, url: []const u8) !Value {
+    const f = bridge.host.location_assign orelse return .undefined;
+    f(bridge.host.ctx, url, false) catch |err| return bridge.refused(err, .undefined);
+    return .undefined;
+}
+
+fn jsLocationSetHref(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return assign(bridgeFromCtx(ctx), (try vmFromOpaque(vm_p).toUsvString(host_fn_mod.assigned(args))).bytes);
+}
+
+fn jsLocationSetHash(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const text = (try vmFromOpaque(vm_p).toUsvString(host_fn_mod.assigned(args))).bytes;
+    const name = if (std.mem.startsWith(u8, text, "#")) text[1..] else text;
+    const url = shownUrl(bridge);
+    const old = hashOf(url);
+    if (std.mem.eql(u8, name, if (old.len > 0) old[1..] else "")) return .undefined;
+    const base = url[0 .. std.mem.indexOfScalar(u8, url, '#') orelse url.len];
+    const target = try std.fmt.allocPrint(bridge.allocator, "{s}#{s}", .{ base, name });
+    defer bridge.allocator.free(target);
+    return assign(bridge, target);
 }

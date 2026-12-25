@@ -308,7 +308,6 @@ pub const BrowserEngine = struct {
     }
 
     pub fn titleAlloc(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
-        try self.state.bridge.syncWrappersToDom();
         const t = try self.state.bridge.readDomTitleAlloc();
         if (allocator.ptr == self.state.allocator.ptr) return t;
         defer self.state.allocator.free(t);

@@ -24,7 +24,6 @@ pub fn install(self: *Bridge) !void {
 fn jsElemInsertAdjacentHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     if (args.len < 2) return .undefined;
     const pos_s = try vm.valueToString(args[0]);
@@ -36,14 +35,12 @@ fn jsElemInsertAdjacentHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value,
         pos_s.bytes,
         html_s.bytes,
     ) catch |err| return bridge.noteFailure(err);
-    try bridge.refreshAllWrappers();
     return .undefined;
 }
 
 fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .{ .string = try vm.heap.newString("") };
 
     var opts: html_mod.SerializeOptions = .{};

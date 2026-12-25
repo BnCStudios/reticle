@@ -99,7 +99,6 @@ pub const EngineState = struct {
     current_origin: storage_mod.Origin,
     csp: ?storage_mod.policy.CspList = null,
     /// DOM generation whose `<meta>` policies are in `csp`.
-    csp_generation: ?u64 = null,
     style_decisions: computed_style.StyleDecisions = .empty,
     epoch_s: i64,
     devtools: devtools_mod.DevToolsBridge,

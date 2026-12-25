@@ -15,7 +15,7 @@ pub fn isEngineFailure(err: anyerror) bool {
     }
     if (std.mem.endsWith(u8, name, "Exceeded") or std.mem.endsWith(u8, name, "TooLarge") or std.mem.startsWith(u8, name, "TooMany")) return true;
     return switch (err) {
-        error.OutOfMemory, error.StackOverflow, error.StackUnderflow, error.WrapperSyncFailed => true,
+        error.OutOfMemory, error.StackOverflow, error.StackUnderflow => true,
         else => false,
     };
 }

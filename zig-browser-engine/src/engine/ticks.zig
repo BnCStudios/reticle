@@ -23,9 +23,7 @@ pub fn setEpochMs(self: *BrowserEngine, epoch_ms: i64) !void {
     const epoch_s = @divFloor(epoch_ms, std.time.ms_per_s);
     if (epoch_s == st.epoch_s) return;
     st.epoch_s = epoch_s;
-    const cookies = st.profile.cookies.count();
     st.profile.cookies.purgeExpired(epoch_s);
-    if (st.profile.cookies.count() != cookies) try st.bridge.refreshDocumentCookie();
 }
 
 /// Timers and the wall clock move together, so that a page sees one time. They stay
@@ -73,14 +71,12 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         if (run_fetch) {
             const due_ms = next_fetch_due.?;
             try moveTimeline(self, due_ms);
-            try st.bridge.syncWrappersToDom();
             st.js.resetInstructionCount();
             if (st.bridge.fetch_host) |*fh| {
                 const n = try fetch_mod.processAsyncAt(fh, due_ms);
                 fired += if (n > 0) n else 1;
             }
             st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
-            try st.bridge.syncWrappersToDom();
             continue;
         }
 
@@ -97,12 +93,10 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             defer st.js.inner.holds = record.outer;
             for (batch) |raf| {
                 if (fired >= st.timers.max_fires_per_tick) break;
-                try st.bridge.syncWrappersToDom();
                 st.js.resetInstructionCount();
                 const ts_val: js_mod.Value = .{ .number = @floatFromInt(frame_ms) };
                 _ = st.js.inner.callVisible(raf.callback, .undefined, &.{ts_val}) catch |err| try self.noteScriptFailure("rAF", err);
                 st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
-                try st.bridge.syncWrappersToDom();
                 fired += 1;
             }
             continue;
@@ -111,11 +105,9 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         const next = st.timers.popNextDue(target_ms) orelse break;
         try moveTimeline(self, next.due_ms);
 
-        try st.bridge.syncWrappersToDom();
         st.js.resetInstructionCount();
         _ = st.js.inner.callVisible(next.callback, .undefined, &.{}) catch |err| try self.noteScriptFailure("timer", err);
         st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
-        try st.bridge.syncWrappersToDom();
         fired += 1;
     }
 

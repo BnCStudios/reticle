@@ -46,7 +46,6 @@ pub fn navigateFragment(self: *BrowserEngine, url: []const u8, is_replace: bool)
 /// that has it when the target cannot take focus. A name that matches nothing changes nothing.
 pub fn scrollToFragment(self: *BrowserEngine) !void {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     const hash = std.mem.indexOfScalar(u8, st.current_url, '#') orelse return;
     const fragment = try st.allocator.dupe(u8, st.current_url[hash + 1 ..]);
     defer st.allocator.free(fragment);

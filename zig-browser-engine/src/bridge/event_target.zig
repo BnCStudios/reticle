@@ -121,8 +121,6 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     // The dispatcher has dropped it already, and the page may use its place again.
     if (listener.once) release(bridge, listener);
 
-    try bridge.syncAroundListener();
-
     // Every listener of one dispatch gets the same object, with its fields set again each time.
     const ev_obj: *JsObject = if (event.script_object) |existing|
         @ptrCast(@alignCast(existing))
@@ -137,7 +135,6 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     defer bridge.active_event = active.outer;
 
     try bridge.callListener(callback, cur_val, ev_obj);
-    try bridge.syncAroundListener();
 }
 
 const ListenerArguments = struct {
@@ -195,7 +192,6 @@ pub fn jsElemDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, 
     while (active) |outer| : (active = outer.outer) {
         if (outer.obj == obj) return vm.throwJsError("InvalidStateError", failed ++ "The event is already being dispatched.");
     }
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = false };
 
     var ev = DomEvent{
@@ -212,6 +208,5 @@ pub fn jsElemDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, 
         error.InvalidTarget => return .{ .bool_val = false },
         else => return bridge.failDispatch(err),
     };
-    try bridge.syncWrappersToDom();
     return .{ .bool_val = not_prevented };
 }

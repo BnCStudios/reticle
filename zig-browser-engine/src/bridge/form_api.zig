@@ -42,7 +42,6 @@ fn jsElemReportValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []c
 fn jsElemValidationMessage(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
     const vm = host_fn_mod.vmFromOpaque(vm_p);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     const n = bridge.dom.get(nid) orelse return .undefined;
     if (n.kind != .element) return .undefined;
@@ -57,7 +56,6 @@ fn jsElemValidationMessage(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, 
 
 /// Collects in `unhandled` the invalid controls whose `invalid` event no listener canceled.
 fn checkValidity(bridge: *Bridge, this_val: Value, unhandled: ?*std.ArrayList(NodeId)) !Value {
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = true };
     const n = bridge.dom.get(nid) orelse return .{ .bool_val = true };
     if (n.kind == .element and std.mem.eql(u8, n.tag, "form")) {
@@ -78,7 +76,6 @@ fn checkValidity(bridge: *Bridge, this_val: Value, unhandled: ?*std.ArrayList(No
 
 fn jsFormSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     if (bridge.host.submit_form) |f| {
         _ = f(bridge.host.ctx, nid, null, true) catch |err| return bridge.refused(err, .undefined);
@@ -96,18 +93,15 @@ fn jsFormReset(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Valu
     while (active) |outer| : (active = outer.outer) {
         if (outer.event.target == form and std.mem.eql(u8, outer.event.type_name, "reset")) return .undefined;
     }
-    try bridge.syncWrappersToDom();
     var ev = DomEvent{ .type_name = "reset", .is_trusted = true };
     const proceeds = bridge.events.dispatch(bridge.dom, form, &ev) catch |err| return bridge.failDispatch(err);
     if (!proceeds) return .undefined;
     dom_runtime_mod.forms.resetForm(bridge.dom, form);
-    try bridge.refreshAllWrappers();
     return .undefined;
 }
 
 fn jsFormRequestSubmit(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     const submitter: ?NodeId = if (args.len > 0) extractNodeId(args[0]) else null;
     if (bridge.host.submit_form) |f| {

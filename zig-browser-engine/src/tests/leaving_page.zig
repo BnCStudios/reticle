@@ -373,3 +373,28 @@ test "an address with a control character is not followed as it is" {
     _ = try clickId(&engine, "link");
     try testing.expectEqualStrings("https://form.example/a%20b", engine.lastNavigatedHref().?);
 }
+
+test "assigning the fragment that the address has already asks for nothing" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.addRoute(next_url, next_page);
+    try engine.navigateHtml(page_url ++ "#here", "<!doctype html><html><body></body></html>");
+    _ = try engine.evalJs("location.href = '/next'; location.hash = 'here'");
+    try testing.expectEqualStrings(next_url, engine.currentUrl());
+}
+
+test "setting the hash to nothing leaves an address without a fragment alone" {
+    // The URL standard would add a "#"; Chrome 158 does what is here.
+    for ([_][3][]const u8{
+        .{ "", "#", "" },   .{ "", "", "" },     .{ "", "##", "##" }, .{ "#", "", "#" },
+        .{ "#", "#", "#" }, .{ "#a", "#", "#" }, .{ "#a", "", "#" },  .{ "#a", "a", "#a" },
+    }) |case| {
+        errdefer std.debug.print("'{s}' set to '{s}'\n", .{ case[0], case[1] });
+        var engine = try initEngine();
+        defer engine.deinit();
+        var buf: [256]u8 = undefined;
+        try engine.navigateHtml(try std.fmt.bufPrint(&buf, page_url ++ "{s}", .{case[0]}), "<!doctype html><html><body></body></html>");
+        _ = try engine.evalJs(try std.fmt.bufPrint(&buf, "location.hash = '{s}'", .{case[1]}));
+        try testing.expectEqualStrings(try std.fmt.bufPrint(&buf, page_url ++ "{s}", .{case[2]}), engine.currentUrl());
+    }
+}

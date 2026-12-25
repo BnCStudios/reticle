@@ -27,9 +27,7 @@ pub const FetchHost = struct {
     fetch_state: *FetchState,
     ssrf_mode: *security_mod.SsrfMode,
     csp: *?storage_mod.policy.CspList,
-    refresh_cookie_ctx: ?*anyopaque = null,
-    refresh_cookie_fn: ?*const fn (?*anyopaque) anyerror!void = null,
-    sync_dom_fn: ?*const fn (?*anyopaque) anyerror!void = null,
+    report_exception_ctx: ?*anyopaque = null,
     report_exception_fn: ?*const fn (?*anyopaque, anyerror) anyerror!void = null,
     failures: guard.FailureSink = .{},
 
@@ -49,22 +47,10 @@ pub const FetchHost = struct {
         self.form_data_proto = null;
     }
 
-    pub fn refreshCookies(self: *FetchHost) !void {
-        if (self.refresh_cookie_fn) |f| {
-            try f(self.refresh_cookie_ctx);
-        }
-    }
-
     /// Logs an uncaught exception of the page. Returns every other error.
     pub fn reportException(self: *FetchHost, err: anyerror) !void {
         const f = self.report_exception_fn orelse return err;
-        try f(self.refresh_cookie_ctx, err);
-    }
-
-    pub fn syncDom(self: *FetchHost) !void {
-        if (self.sync_dom_fn) |f| {
-            try f(self.refresh_cookie_ctx);
-        }
+        try f(self.report_exception_ctx, err);
     }
 };
 

@@ -1,262 +1,161 @@
+//! The script object of each node. It holds nothing of the document itself: what script reads and
+//! sets are accessors on the prototype that all nodes share.
+
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const content_mod = @import("content.zig");
-const controls_mod = @import("controls.zig");
-const failures_mod = @import("failures.zig");
+const host_fn_mod = @import("host_fn.zig");
 const strings_mod = @import("strings.zig");
 
+const Node = dom_runtime_mod.Node;
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
 const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
-const ContentProperty = content_mod.ContentProperty;
-const ContentText = content_mod.ContentText;
-const MirroredText = strings_mod.MirroredText;
-const isEngineFailure = failures_mod.isEngineFailure;
+const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
+const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 pub const WrapperEntry = struct {
-    node_id: NodeId,
     obj: *JsObject,
-    /// DOM generation the properties were last written for.
-    generation: ?u64 = null,
-    /// Last text handed out for each content property, indexed by `ContentProperty`.
-    content: std.EnumArray(ContentProperty, ContentText) = .initFill(.{}),
-    class_name: MirroredText = .{},
-    id: MirroredText = .{},
+    class_list: ?*JsObject = null,
+    content: std.EnumArray(content_mod.ContentProperty, content_mod.ContentText) = .initFill(.{}),
     /// The string that the last read of `value` gave.
-    value: MirroredText = .{},
+    value: strings_mod.SharedText = .{},
     /// The root of its tree and whether it stays, as the current collection found.
     tree: NodeId = dom_runtime_mod.none,
     kept: bool = false,
 };
 
-/// Commits any JS property assignments (`textContent`, `innerHTML`, `className`,
-/// `id`, `document.title`) back into `dom_runtime_mod.Dom`.
-pub fn syncWrappersToDom(self: *Bridge) !void {
-    if (self.syncing) return;
-    self.syncing = true;
-    defer self.syncing = false;
-
-    const vm = &self.js.inner;
-
-    // 1. Sync document.title and document.cookie
-    if (self.doc_obj) |doc_obj| {
-        if (try self.title.pageAssigned(vm, doc_obj, "title")) |assigned| {
-            try self.writeDomTitle(assigned.bytes);
-            try self.title.write(vm, doc_obj, "title", assigned.bytes);
-        }
-        if (try self.cookie.pageAssigned(vm, doc_obj, "cookie")) |assigned| {
-            _ = try self.profile.cookies.setCookie(
-                self.current_url.*,
-                assigned.bytes,
-                self.epoch_s.*,
-                false,
-            );
-            self.devtools.trace.record(
-                self.epoch_s.*,
-                self.timers.now_ms,
-                .cookie,
-                "document.cookie.set",
-                self.current_url.*,
-            ) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-            };
-            try self.refreshDocumentCookie();
-        }
-    }
-
-    // 2. Sync each wrapped element (index loop to avoid slice invalidation)
-    var w_idx: usize = 0;
-    while (w_idx < self.wrappers.items.len) : (w_idx += 1) {
-        const entry = self.wrappers.items[w_idx];
-        if (self.dom.get(entry.node_id) == null) continue;
-
-        if (wrapperIsUntouched(self, &entry)) {
-            if (entry.generation != self.dom.generation) try refreshWrapperEntryByIndex(self, w_idx);
-            continue;
-        }
-
-        try self.applyShadowedContent(entry.obj, entry.node_id);
-        // A page's own toString() may have wrapped more nodes and moved the entries.
-        const w = &self.wrappers.items[w_idx];
-        // Reported only after the refresh below, or the assignment would fail every later sync.
-        var failure: ?anyerror = null;
-
-        if (try w.class_name.pageAssigned(vm, w.obj, "className")) |text| {
-            self.dom.setAttribute(w.node_id, "class", text.bytes) catch |err| {
-                if (isEngineFailure(err)) failure = err;
-            };
-        }
-
-        if (try w.id.pageAssigned(vm, w.obj, "id")) |text| {
-            self.dom.setAttribute(w.node_id, "id", text.bytes) catch |err| {
-                if (isEngineFailure(err)) failure = err;
-            };
-        }
-
-        try refreshWrapperEntryByIndex(self, w_idx);
-        if (failure) |err| return self.failDispatch(err);
-    }
-
+pub fn documentChanged(self: *Bridge) !void {
     if (self.host.document_changed) |f| f(self.host.ctx) catch |err| return self.noteFailure(err);
-
-    // 3. Detect `location.href = "..."` and `location.hash = "..."` assignments
-    if (self.location_obj) |loc_obj| {
-        if (try self.location_hash.pageAssigned(vm, loc_obj, "hash")) |assigned| {
-            try self.location_hash.write(vm, loc_obj, "hash", if (self.location_hash.js) |js| js.bytes else "");
-            const name = if (std.mem.startsWith(u8, assigned.bytes, "#")) assigned.bytes[1..] else assigned.bytes;
-            const url = self.current_url.*;
-            const base = url[0 .. std.mem.indexOfScalar(u8, url, '#') orelse url.len];
-            const target = try std.fmt.allocPrint(self.allocator, "{s}#{s}", .{ base, name });
-            defer self.allocator.free(target);
-            if (self.host.location_assign) |assign_fn| {
-                assign_fn(self.host.ctx, target, false) catch |err| {
-                    if (isEngineFailure(err)) return err;
-                };
-            }
-        }
-        if (try self.location_href.pageAssigned(vm, loc_obj, "href")) |target| {
-            // `href` keeps naming the current document until the navigation happens, so one
-            // assignment asks for exactly one navigation.
-            try self.location_href.write(vm, loc_obj, "href", self.current_url.*);
-            if (self.host.location_assign) |assign_fn| {
-                assign_fn(self.host.ctx, target.bytes, false) catch |err| {
-                    if (isEngineFailure(err)) return err;
-                };
-            }
-        }
-    }
-}
-
-/// A conversion of the page that throws here leaves the document behind the page's state, so
-/// for a dispatch it is a failure and not an exception of the listener.
-pub fn syncAroundListener(self: *Bridge) !void {
-    self.syncWrappersToDom() catch |err| return if (err == error.JsException) error.WrapperSyncFailed else err;
-}
-
-fn wrapperIsUntouched(self: *const Bridge, w: *const WrapperEntry) bool {
-    for (std.enums.values(ContentProperty)) |property| {
-        if (w.obj.getOwnProp(@tagName(property)) != null) return false;
-    }
-    if (controls_mod.isShadowed(self.dom, w.obj, w.node_id)) return false;
-    return w.class_name.isUntouched(w.obj, "className") and w.id.isUntouched(w.obj, "id");
 }
 
 /// The value of a control for scripts, which share one string of it until it changes.
 pub fn valueString(self: *Bridge, node_id: NodeId, text: []const u8) !*JsString {
-    for (self.wrappers.items) |*w| {
-        if (w.node_id == node_id) return w.value.string(&self.js.inner.heap, text);
-    }
+    if (self.wrappers.getPtr(node_id)) |w| return w.value.string(&self.js.inner.heap, text);
     return self.internString(text);
 }
 
-pub fn refreshAllWrappers(self: *Bridge) !void {
-    var idx: usize = 0;
-    while (idx < self.wrappers.items.len) : (idx += 1) {
-        if (self.wrappers.items[idx].generation == self.dom.generation) continue;
-        try refreshWrapperEntryByIndex(self, idx);
-    }
-    if (self.doc_obj) |doc_obj| {
-        const vm = &self.js.inner;
-        const cur_title = try self.readDomTitleAlloc();
-        defer self.allocator.free(cur_title);
-        try self.title.write(vm, doc_obj, "title", cur_title);
-        try self.refreshDocumentCookie();
-    }
-    try self.refreshStorageLengths();
-    if (self.host.document_changed) |f| f(self.host.ctx) catch |err| return self.noteFailure(err);
-}
-
-fn findWrapperObj(self: *const Bridge, node_id: NodeId) ?*JsObject {
-    for (self.wrappers.items) |w| {
-        if (w.node_id == node_id) return w.obj;
-    }
-    return null;
-}
-
 pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
-    if (node_id == dom_runtime_mod.none or self.dom.get(node_id) == null) {
-        return .null_val;
-    }
-    for (self.wrappers.items, 0..) |w, idx| {
-        if (w.node_id == node_id) {
-            if (w.generation != self.dom.generation) try refreshWrapperEntryByIndex(self, idx);
-            return .{ .object = self.wrappers.items[idx].obj };
-        }
-    }
-    self.hurryWhenFull(self.wrappers.items.len, self.wrappers_due);
-    if (self.wrappers.items.len >= self.max_wrappers) {
-        return error.HeapLimitExceeded;
-    }
+    if (self.dom.get(node_id) == null) return .null_val;
+    if (self.wrappers.getPtr(node_id)) |w| return .{ .object = w.obj };
+    self.hurryWhenFull(self.wrappers.count(), self.wrappers_due);
+    if (self.wrappers.count() >= self.max_wrappers) return error.HeapLimitExceeded;
 
-    const vm = &self.js.inner;
-    const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(self.element_proto);
-    try obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(node_id) });
-
-    const n = self.dom.get(node_id).?;
-    var upper_buf: [64]u8 = undefined;
-    const tag_len = @min(n.tag.len, upper_buf.len);
-    for (n.tag[0..tag_len], 0..) |c, i| upper_buf[i] = std.ascii.toUpper(c);
-    try obj.set(ha, "tagName", .{ .string = try vm.heap.newString(upper_buf[0..tag_len]) });
-
-    const cl_obj = try vm.heap.newObject(self.class_list_proto);
-    try cl_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(node_id) });
-    try obj.set(ha, "classList", .{ .object = cl_obj });
-    if (findWrapperObj(self, n.shadow_root)) |sr_obj| try sr_obj.set(ha, "host", .{ .object = obj });
-
-    try self.wrappers.append(self.allocator, .{ .node_id = node_id, .obj = obj });
-    const new_idx = self.wrappers.items.len - 1;
-    errdefer _ = self.wrappers.pop();
-
-    try refreshWrapperEntryByIndex(self, new_idx);
+    try self.wrappers.ensureUnusedCapacity(self.allocator, 1);
+    const obj = try objectOf(self, self.element_proto.?, node_id);
+    self.wrappers.putAssumeCapacityNoClobber(node_id, .{ .obj = obj });
     return .{ .object = obj };
 }
 
-fn refreshWrapperEntryByIndex(self: *Bridge, idx: usize) !void {
-    const vm = &self.js.inner;
-    const ha = vm.heap.alloc();
-    const entry = &self.wrappers.items[idx];
-    const node_id = entry.node_id;
-    const obj = entry.obj;
-    const generation = self.dom.generation;
+fn objectOf(self: *Bridge, proto: *JsObject, node_id: NodeId) !*JsObject {
+    const heap = &self.js.inner.heap;
+    const obj = try heap.newObject(proto);
+    try obj.set(heap.alloc(), "__zbe_nid", .{ .number = @floatFromInt(node_id) });
+    return obj;
+}
 
-    try entry.class_name.write(vm, obj, "className", self.dom.getAttribute(node_id, "class") orelse "");
-    try entry.id.write(vm, obj, "id", self.dom.getAttribute(node_id, "id") orelse "");
-
-    if (self.dom.get(node_id)) |node| {
-        if (node.isShadowRoot()) {
-            const mode_str: []const u8 = switch (node.shadow_mode) {
-                .open => "open",
-                .closed => "closed",
-            };
-            try obj.set(ha, "mode", .{ .string = try self.internString(mode_str) });
-            try obj.set(ha, "delegatesFocus", .{ .bool_val = node.shadow_delegates_focus });
-            try obj.set(ha, "clonable", .{ .bool_val = node.shadow_clonable });
-            try obj.set(ha, "serializable", .{ .bool_val = node.shadow_serializable });
-            if (findWrapperObj(self, node.shadow_host)) |host_obj| {
-                try obj.set(ha, "host", .{ .object = host_obj });
-            } else {
-                try obj.set(ha, "host", .null_val);
-            }
-        } else if (self.dom.shadowRoot(node_id)) |sr_id| {
-            // WHATWG DOM: element.shadowRoot returns the ShadowRoot only when mode == "open".
-            if (self.dom.shadowMode(sr_id) == .open) {
-                const sr_val: Value = if (findWrapperObj(self, sr_id)) |existing|
-                    .{ .object = existing }
-                else
-                    try self.wrapNode(sr_id);
-                try obj.set(ha, "shadowRoot", sr_val);
-            } else {
-                try obj.set(ha, "shadowRoot", .null_val);
-            }
-        } else {
-            try obj.set(ha, "shadowRoot", .null_val);
-        }
+pub fn install(self: *Bridge) !void {
+    inline for (.{
+        .{ "tagName", elements, tagName, null },
+        .{ "classList", elements, classList, setClassList },
+        .{ "shadowRoot", elements, shadowRoot, null },
+        .{ "host", shadowRoots, shadowHost, keep },
+        .{ "mode", shadowRoots, shadowMode, keep },
+        .{ "delegatesFocus", shadowRoots, delegatesFocus, keep },
+        .{ "clonable", shadowRoots, clonable, keep },
+        .{ "serializable", shadowRoots, serializable, keep },
+    }) |property| {
+        const name, const on, const read, const write = property;
+        const Accessor = NodeAccessor(name, on, read, write);
+        try host_fn_mod.addHostAccessor(&self.js.inner, self.element_proto.?, name, self, Accessor.get, if (Accessor.writes) Accessor.set else null);
     }
-    // Wrapping a shadow root above may have moved the entry.
-    self.wrappers.items[idx].generation = generation;
+}
+
+/// All nodes share one prototype, so a property says which of them have it. On the others it is one
+/// that the page can add.
+fn NodeAccessor(
+    comptime name: []const u8,
+    comptime has: fn (*const Node) bool,
+    comptime read: fn (*Bridge, NodeId, *const Node) anyerror!Value,
+    comptime write: anytype,
+) type {
+    return struct {
+        const writes = @TypeOf(write) != @TypeOf(null);
+
+        fn get(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+            const bridge = bridgeFromCtx(ctx);
+            const id = host_fn_mod.extractNodeId(this_val) orelse return .undefined;
+            const node = bridge.dom.get(id) orelse return .undefined;
+            return if (has(node)) read(bridge, id, node) else .undefined;
+        }
+
+        fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            const bridge = bridgeFromCtx(ctx);
+            if (this_val != .object) return .undefined;
+            if (host_fn_mod.extractNodeId(this_val)) |id| if (bridge.dom.get(id)) |node| if (has(node)) {
+                try write(bridge, id, host_fn_mod.assigned(args));
+                return .undefined;
+            };
+            try this_val.object.set(vmFromOpaque(vm_p).heap.alloc(), name, host_fn_mod.assigned(args));
+            return .undefined;
+        }
+    };
+}
+
+fn elements(node: *const Node) bool {
+    return node.kind == .element;
+}
+
+fn shadowRoots(node: *const Node) bool {
+    return node.isShadowRoot();
+}
+
+fn keep(_: *Bridge, _: NodeId, _: Value) !void {}
+
+fn tagName(self: *Bridge, _: NodeId, node: *const Node) !Value {
+    const upper = try std.ascii.allocUpperString(self.allocator, node.tag);
+    defer self.allocator.free(upper);
+    return .{ .string = try self.internString(upper) };
+}
+
+fn classList(self: *Bridge, id: NodeId, _: *const Node) !Value {
+    const entry = self.wrappers.getPtr(id) orelse return .undefined;
+    if (entry.class_list == null) entry.class_list = try objectOf(self, self.class_list_proto.?, id);
+    return .{ .object = entry.class_list.? };
+}
+
+fn setClassList(self: *Bridge, id: NodeId, val: Value) !void {
+    const text = try self.js.inner.valueToString(val);
+    self.dom.setAttribute(id, "class", text.bytes) catch |err| {
+        _ = try self.refused(err, .undefined);
+    };
+}
+
+/// Null for a closed one, which the document does not give out.
+fn shadowRoot(self: *Bridge, id: NodeId, _: *const Node) !Value {
+    return self.wrapNode(self.dom.shadowRoot(id) orelse return .null_val);
+}
+
+fn shadowHost(self: *Bridge, _: NodeId, node: *const Node) !Value {
+    return self.wrapNode(node.shadow_host);
+}
+
+fn shadowMode(self: *Bridge, _: NodeId, node: *const Node) !Value {
+    return .{ .string = try self.internString(@tagName(node.shadow_mode)) };
+}
+
+fn delegatesFocus(_: *Bridge, _: NodeId, node: *const Node) !Value {
+    return .{ .bool_val = node.shadow_delegates_focus };
+}
+
+fn clonable(_: *Bridge, _: NodeId, node: *const Node) !Value {
+    return .{ .bool_val = node.shadow_clonable };
+}
+
+fn serializable(_: *Bridge, _: NodeId, node: *const Node) !Value {
+    return .{ .bool_val = node.shadow_serializable };
 }

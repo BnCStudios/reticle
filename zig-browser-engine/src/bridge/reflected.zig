@@ -34,6 +34,8 @@ const Reflected = struct {
 };
 
 const properties = [_]Reflected{
+    .{ .property = "id", .attribute = "id" },
+    .{ .property = "className", .attribute = "class" },
     .{ .property = "type", .attribute = "type", .kind = .type, .tags = &.{ "input", "button", "select", "textarea" } },
     .{ .property = "disabled", .attribute = "disabled", .kind = .flag, .tags = &.{ "input", "button", "select", "textarea", "option", "fieldset" } },
     .{ .property = "hidden", .attribute = "hidden", .kind = .flag },
@@ -69,12 +71,11 @@ fn ReflectedAccessor(comptime property: Reflected) type {
             const vm = vmFromOpaque(vm_p);
             const bridge = bridgeFromCtx(ctx);
             const id = elementOf(bridge, this_val) orelse return .undefined;
-            try bridge.syncWrappersToDom();
             const attribute = bridge.dom.getAttribute(id, property.attribute);
             const text = switch (property.kind) {
                 .flag => return .{ .bool_val = attribute != null },
                 .text => attribute orelse "",
-                .type => typeName(bridge, id),
+                .type => return .{ .string = try bridge.internString(typeName(bridge, id)) },
                 .default_value => blk: {
                     if (!std.mem.eql(u8, bridge.dom.get(id).?.tag, "textarea")) break :blk attribute orelse "";
                     const content = try bridge.dom.getTextContent(bridge.allocator, id);
@@ -82,7 +83,7 @@ fn ReflectedAccessor(comptime property: Reflected) type {
                     return .{ .string = try vm.heap.newString(content) };
                 },
             };
-            return .{ .string = try bridge.internString(text) };
+            return .{ .string = try vm.heap.newString(text) };
         }
 
         fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -94,7 +95,6 @@ fn ReflectedAccessor(comptime property: Reflected) type {
                 return .undefined;
             };
             const text = if (property.kind == .flag) "" else (try vm.valueToString(val)).bytes;
-            try bridge.syncWrappersToDom();
             if (property.kind == .type and InputType.of(bridge.dom, id) == null and !std.mem.eql(u8, bridge.dom.get(id).?.tag, "button")) return .undefined;
             if (property.kind == .flag and !val.isTruthy()) {
                 _ = bridge.dom.removeAttribute(id, property.attribute);
@@ -104,7 +104,6 @@ fn ReflectedAccessor(comptime property: Reflected) type {
                 bridge.dom.setAttribute(id, property.attribute, text) catch |err| return bridge.refused(err, .undefined);
             }
             try bridge.leaveHidden();
-            try bridge.refreshAllWrappers();
             return .undefined;
         }
     };

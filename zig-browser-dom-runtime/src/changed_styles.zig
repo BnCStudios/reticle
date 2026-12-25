@@ -34,7 +34,12 @@ pub fn noteStyleChange(self: *Dom, id: NodeId) void {
     self.last_changed_style = id;
 }
 
-/// Notes every `<style>` in a subtree that was inserted, shadow trees included.
+pub fn noteMetaChange(self: *Dom, id: NodeId) void {
+    const n = self.get(id) orelse return;
+    if (n.kind == .element and std.mem.eql(u8, n.tag, "meta")) self.meta_changed = true;
+}
+
+/// Notes every `<style>` and `<meta>` in a subtree that was inserted, shadow trees included.
 pub fn noteInsertedStyles(self: *Dom, id: NodeId) void {
     // An insertion is refused when the result is deeper than this. The parser and
     // `setTextContent` can put a text one level below.
@@ -44,6 +49,7 @@ pub fn noteInsertedStyles(self: *Dom, id: NodeId) void {
 fn noteInsertedStylesTo(self: *Dom, id: NodeId, levels: usize) void {
     const n = self.get(id) orelse return;
     noteStyleChange(self, id);
+    noteMetaChange(self, id);
     if (levels == 0) return;
     if (n.shadow_root != none) noteInsertedStylesTo(self, n.shadow_root, levels - 1);
     var child = n.first_child;

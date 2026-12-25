@@ -15,7 +15,6 @@ pub fn pushEventSourceChunk(self: *BrowserEngine, url: []const u8, chunk: []cons
         // The scripts may have closed and dropped it, and another may have its slot.
         const n = if (st.streaming.findEventSourceById(id)) |slot| try streaming_mod.pushEventSourceChunk(sth, slot, chunk) else 0;
         st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
-        try st.bridge.syncWrappersToDom();
         try self.flushPendingNavigation();
         return n;
     }
@@ -25,7 +24,6 @@ pub fn pushEventSourceChunk(self: *BrowserEngine, url: []const u8, chunk: []cons
 /// Runs the microtasks that a script left behind when it threw, before the network brings more.
 fn finishScript(self: *BrowserEngine) !void {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     st.js.resetInstructionCount();
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
     st.js.resetInstructionCount();
@@ -42,7 +40,6 @@ pub fn deliverWebSocketFrame(self: *BrowserEngine, url: []const u8, wire: []cons
         try finishScript(self);
         if (st.streaming.findWebSocketById(id)) |slot| try streaming_mod.deliverWebSocketWireFrame(sth, slot, wire);
         st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
-        try st.bridge.syncWrappersToDom();
         try self.flushPendingNavigation();
     }
 }

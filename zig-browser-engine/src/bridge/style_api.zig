@@ -106,7 +106,6 @@ fn PropertyGetter(comptime name: []const u8) type {
 fn styledNode(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value) !?dom_runtime_mod.NodeId {
     const kept: ?Value = if (this_val == .object) this_val.object.getOwn(node_key) else null;
     if (kept == null or kept.? != .number) return vm.throwJsError("TypeError", "Illegal invocation");
-    try bridge.syncWrappersToDom();
     const node: dom_runtime_mod.NodeId = @intFromFloat(kept.?.number);
     return if (bridge.dom.isConnected(node)) node else null;
 }

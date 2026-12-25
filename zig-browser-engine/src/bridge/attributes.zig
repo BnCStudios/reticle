@@ -20,7 +20,6 @@ pub fn install(self: *Bridge) !void {
 fn jsElemGetAttribute(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .null_val;
     if (args.len == 0) return .null_val;
     const name_s = try vm.valueToString(args[0]);
@@ -31,25 +30,21 @@ fn jsElemGetAttribute(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
 fn jsElemSetAttribute(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     if (args.len < 2) return .undefined;
     const name_s = try vm.valueToString(args[0]);
     const val_s = try vm.valueToString(args[1]);
     bridge.dom.setAttribute(nid, name_s.bytes, val_s.bytes) catch |err| return bridge.refused(err, .undefined);
     try bridge.leaveHidden();
-    try bridge.refreshAllWrappers();
     return .undefined;
 }
 
 fn jsElemRemoveAttribute(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     if (args.len == 0) return .undefined;
     const name_s = try vm.valueToString(args[0]);
     _ = bridge.dom.removeAttribute(nid, name_s.bytes);
-    try bridge.refreshAllWrappers();
     return .undefined;
 }

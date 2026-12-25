@@ -9,6 +9,7 @@ const input_value = @import("input_value.zig");
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
 const DomError = node_mod.DomError;
+const noteMetaChange = changed_styles.noteMetaChange;
 const noteStyleChange = changed_styles.noteStyleChange;
 const notifyAttribute = mutation_notify.notifyAttribute;
 
@@ -64,6 +65,7 @@ pub fn setAttribute(self: *Dom, id: NodeId, name: []const u8, value: []const u8)
             defer self.allocator.free(old_val);
             self.markDirty();
             if (std.mem.eql(u8, attr_name, "type")) noteStyleChange(self, id);
+            noteMetaChange(self, id);
             try afterRuleChange(self, id, typed);
             noteDefaultValue(self, id, attr_name, !std.mem.eql(u8, old_val, value));
             try notifyAttribute(self, id, attr_name, old_val);
@@ -83,6 +85,7 @@ pub fn setAttribute(self: *Dom, id: NodeId, name: []const u8, value: []const u8)
     };
     self.markDirty();
     if (std.mem.eql(u8, attr_name, "type")) noteStyleChange(self, id);
+    noteMetaChange(self, id);
     try afterRuleChange(self, id, typed);
     noteDefaultValue(self, id, attr_name, value.len > 0);
     try notifyAttribute(self, id, attr_name, null);

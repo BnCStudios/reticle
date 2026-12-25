@@ -285,7 +285,6 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         for (route.set_cookies) |sc| {
             _ = try host.profile.cookies.setCookie(url_str, sc, host.epoch_s.*, true);
         }
-        try host.refreshCookies();
     }
 
     const net_hdrs = try alloc.alloc(devtools_mod.NetworkHeader, resp_hdrs.len);
@@ -340,7 +339,6 @@ pub fn processAsyncAt(host: *FetchHost, due_ms: u64) !usize {
             for (flight.set_cookies) |sc| {
                 _ = try host.profile.cookies.setCookie(flight.url, sc, host.epoch_s.*, true);
             }
-            try host.refreshCookies();
         }
 
         try host.devtools.noteNetworkResponseReceived(

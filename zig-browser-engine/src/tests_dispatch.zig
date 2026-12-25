@@ -166,7 +166,6 @@ test "limits reached in a listener stop the submission and name themselves" {
     try expectClickFails(.{}, "function deep() { return deep() + 1; } on(f, 'submit', deep);", error.CallDepthExceeded);
     try expectClickFails(.{ .js = .{ .heap = .{ .max_heap_objects = 9000 } } }, "on(f, 'submit', function(ev) { var a = []; while (true) a.push({}); });", error.HeapLimitExceeded);
     try expectClickFails(.{}, "function again() { queueMicrotask(again); } on(f, 'submit', again);", error.MicrotaskLimitExceeded);
-    try expectClickFails(.{}, "on(f, 'submit', function() { go.className = { toString: function() { throw new Error('no text'); } }; });", error.WrapperSyncFailed);
 }
 
 test "later listeners do not run after an engine failure" {
@@ -188,9 +187,6 @@ test "a page cannot catch or ignore an engine failure of a nested dispatch or do
     // Listeners that call each other without end.
     try expectClickFails(.{}, "on(f, 'again', function() { try { f.dispatchEvent(new Event('again')); } catch (e) {} });" ++
         cancel ++ "try { f.dispatchEvent(new Event('again')); } catch (e) {} });", error.DispatchDepthExceeded);
-    // A conversion that throws while a nested dispatch reads the page's assignments.
-    try expectClickFails(.{}, "on(f, 'inner', function() { go.className = { toString: function() { throw 1; } }; });" ++
-        cancel ++ "try { f.dispatchEvent(new Event('inner')); } catch (e) {} go.className = 'ok'; });", error.WrapperSyncFailed);
     // The same through a submission that script starts.
     try expectClickFails(.{}, "go.setAttribute('type', 'button'); on(go, 'click', function() { try { f.requestSubmit(); } catch (e) {} });" ++
         cancel ++ "while (true) {} });", error.InstructionLimitExceeded);

@@ -30,7 +30,7 @@
 //! bridge/failures.zig                 engine failure or page error, and where each goes
 //! bridge/strings.zig                  DOM text mirrored into script strings, shared short strings
 //! bridge/json.zig                     JSON to and from script values
-//! bridge/wrappers.zig                 element objects and syncing them with the document
+//! bridge/wrappers.zig                 element objects and the properties that say which node they stand for
 //! bridge/nodes.zig                    tree changes: appendChild, removeChild
 //! bridge/attributes.zig               attribute methods
 //! bridge/class_list.zig               classList
@@ -44,7 +44,6 @@
 //! bridge/window.zig                   the window object, its listeners and events
 //! bridge/document.zig                 the document object, title, ready state
 //! bridge/cookies.zig                  document.cookie
-//! bridge/cookie_source.zig            rewriting document.cookie in script source
 //! bridge/focus.zig                    focus, blur
 //! bridge/controls.zig                 state of form controls: checked
 //! bridge/form_api.zig                 validity and submission methods

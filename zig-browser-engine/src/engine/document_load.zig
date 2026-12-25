@@ -85,7 +85,6 @@ pub fn loadDocumentFromDom(
 
     if (st.csp) |*old_csp| old_csp.deinit();
     st.csp = new_csp;
-    st.csp_generation = null;
     st.style_decisions.clearRetainingCapacity();
     // Everything that identifies or tracks the document changes with it, before any step
     // that can still fail.

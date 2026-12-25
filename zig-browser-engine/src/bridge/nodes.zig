@@ -18,24 +18,20 @@ pub fn install(self: *Bridge) !void {
 
 fn jsElemAppendChild(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const parent_id = extractNodeId(this_val) orelse return .null_val;
     if (args.len == 0) return .null_val;
     const child_id = extractNodeId(args[0]) orelse return .null_val;
     try bridge.leaveFocus(child_id, .itself);
     bridge.dom.appendChild(parent_id, child_id) catch |err| return bridge.refused(err, .null_val);
-    try bridge.refreshAllWrappers();
     return args[0];
 }
 
 fn jsElemRemoveChild(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const parent_id = extractNodeId(this_val) orelse return .null_val;
     if (args.len == 0) return .null_val;
     const child_id = extractNodeId(args[0]) orelse return .null_val;
     if (bridge.dom.get(child_id)) |child| if (child.parent == parent_id) try bridge.leaveFocus(child_id, .itself);
     _ = bridge.dom.removeChild(parent_id, child_id) catch |err| return bridge.refused(err, .null_val);
-    try bridge.refreshAllWrappers();
     return args[0];
 }

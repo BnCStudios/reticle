@@ -3,17 +3,15 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const dom_markup = @import("../dom_markup.zig");
-const controls_mod = @import("controls.zig");
 const failures_mod = @import("failures.zig");
 const host_fn_mod = @import("host_fn.zig");
 const strings_mod = @import("strings.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
-const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
-const MirroredText = strings_mod.MirroredText;
+const SharedText = strings_mod.SharedText;
 const addHostAccessor = host_fn_mod.addHostAccessor;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
@@ -25,24 +23,10 @@ const vmFromOpaque = host_fn_mod.vmFromOpaque;
 pub const ContentProperty = enum { textContent, innerHTML, outerHTML };
 
 pub const ContentText = struct {
-    text: MirroredText = .{},
+    text: SharedText = .{},
     /// DOM generation `text` was computed for.
     generation: ?u64 = null,
 };
-
-/// `Object.assign` and similar built-ins store plain values on the element without calling the
-/// prototype's setters. Applies such values to the document and uncovers the accessors again.
-pub fn applyShadowedContent(self: *Bridge, obj: *JsObject, node_id: NodeId) !void {
-    try controls_mod.applyShadowed(self, obj, node_id);
-    var assigned: ?struct { ContentProperty, Value } = null;
-    for ([_]ContentProperty{ .textContent, .outerHTML, .innerHTML }) |property| {
-        const own = obj.getOwnProp(@tagName(property)) orelse continue;
-        if (own.isAccessor() or !obj.delete(@tagName(property))) continue;
-        assigned = .{ property, own.val };
-    }
-    const property, const val = assigned orelse return;
-    try setContent(self, node_id, property, try contentText(self, val));
-}
 
 fn contentText(self: *Bridge, val: Value) ![]const u8 {
     if (val == .null_val) return "";
@@ -61,11 +45,8 @@ fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: [
     };
 }
 
-/// Current value of a content property. Must be called with page assignments already synced.
 fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsString {
-    const entry = for (self.wrappers.items) |*w| {
-        if (w.node_id == node_id) break w;
-    } else return self.internString("");
+    const entry = self.wrappers.getPtr(node_id) orelse return self.internString("");
     const cached = entry.content.getPtr(property);
     if (cached.generation == self.dom.generation) return cached.text.js.?;
 
@@ -95,7 +76,6 @@ fn ContentAccessor(comptime property: ContentProperty) type {
             const bridge = bridgeFromCtx(ctx);
             const node_id = extractNodeId(this_val) orelse
                 return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
-            try bridge.syncWrappersToDom();
             return .{ .string = try readContent(bridge, node_id, property) };
         }
 
@@ -104,10 +84,7 @@ fn ContentAccessor(comptime property: ContentProperty) type {
             const node_id = extractNodeId(this_val) orelse
                 return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
             const text = try contentText(bridge, if (args.len > 0) args[0] else .undefined);
-            // Earlier assignments to other properties take effect first.
-            try bridge.syncWrappersToDom();
             try setContent(bridge, node_id, property, text);
-            try bridge.refreshAllWrappers();
             return .undefined;
         }
     };

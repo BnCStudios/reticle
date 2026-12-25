@@ -80,11 +80,9 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, doc_obj, "removeEventListener", self, event_target_mod.jsElemRemoveEventListener);
     try addHostMethod(vm, doc_obj, "dispatchEvent", self, jsElemDispatchEvent);
     try addHostAccessor(vm, doc_obj, "activeElement", self, jsDocActiveElement, null);
+    try addHostAccessor(vm, doc_obj, "title", self, jsDocTitle, jsDocSetTitle);
     try doc_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(self.dom.root) });
 
-    const cur_title = try self.readDomTitleAlloc();
-    defer self.allocator.free(cur_title);
-    try self.title.write(vm, doc_obj, "title", cur_title);
     try doc_obj.set(ha, "readyState", .{ .string = try vm.heap.newString(self.ready_state) });
 
     if (self.dom.body_id != dom_runtime_mod.none) {
@@ -101,12 +99,24 @@ pub fn install(self: *Bridge) !void {
     }
 
     self.doc_obj = doc_obj;
-    try self.refreshDocumentCookie();
+}
+
+fn jsDocTitle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const title = try bridge.readDomTitleAlloc();
+    defer bridge.allocator.free(title);
+    return .{ .string = try vmFromOpaque(vm_p).heap.newString(title) };
+}
+
+fn jsDocSetTitle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const title = try vmFromOpaque(vm_p).valueToString(host_fn_mod.assigned(args));
+    const bridge = bridgeFromCtx(ctx);
+    bridge.writeDomTitle(title.bytes) catch |err| return bridge.refused(err, .undefined);
+    return .undefined;
 }
 
 fn jsDocActiveElement(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const doc = bridge.dom;
     // An element that was disabled keeps the focus until the next frame.
     const id = doc.active_element;
@@ -123,7 +133,6 @@ fn jsDocActiveElement(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Valu
 fn jsDocCreateElement(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     if (args.len == 0) return .null_val;
     const tag_s = try vm.valueToString(args[0]);
     const nid = bridge.dom.createElement(tag_s.bytes) catch |err| return bridge.refused(err, .null_val);

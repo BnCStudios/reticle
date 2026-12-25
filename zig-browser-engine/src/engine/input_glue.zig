@@ -53,7 +53,6 @@ pub fn typeTextAs(self: *BrowserEngine, text: []const u8, origin: input.Origin) 
 /// Types into the focused element. With `target`, typing stops once that element loses focus.
 pub fn typeTextInto(self: *BrowserEngine, target: ?NodeId, text: []const u8, origin: input.Origin) !input.Outcome {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     var buf: [48]u8 = undefined;
     // The text itself stays out of the trace because it may be a password.
     const detail = std.fmt.bufPrint(&buf, "bytes={d}", .{text.len}) catch unreachable;
@@ -64,7 +63,6 @@ pub fn typeTextInto(self: *BrowserEngine, target: ?NodeId, text: []const u8, ori
 
 pub fn dispatchMouseInput(self: *BrowserEngine, event: input.MouseInput, origin: input.Origin) !input.Outcome {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     var buf: [1400]u8 = undefined;
     const detail = std.fmt.bufPrint(&buf, "x={d:.2} y={d:.2} button={s}", .{ event.x, event.y, @tagName(event.button) }) catch "";
     try traceInput(self, switch (event.kind) {
@@ -79,7 +77,6 @@ pub fn dispatchMouseInput(self: *BrowserEngine, event: input.MouseInput, origin:
 
 pub fn dispatchKeyInput(self: *BrowserEngine, event: input.KeyInput, origin: input.Origin) !input.Outcome {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
 
     try traceInput(self, switch (event.kind) {
         .key_down => "keyDown",
@@ -94,7 +91,6 @@ pub fn dispatchKeyInput(self: *BrowserEngine, event: input.KeyInput, origin: inp
 /// Inserts text at the focused field without key events (CDP `Input.insertText`).
 pub fn insertText(self: *BrowserEngine, text: []const u8) !input.Outcome {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     try traceInput(self, "insertText", "", .human);
     const doc_id = st.current_doc_id;
     return settleInput(self, doc_id, input.insertText(InputHost{ .engine = self }, text, .human));
@@ -102,7 +98,6 @@ pub fn insertText(self: *BrowserEngine, text: []const u8) !input.Outcome {
 
 /// Focuses an element with focus events. Returns false when it cannot take focus.
 pub fn focusNode(self: *BrowserEngine, node: NodeId) !bool {
-    try self.state.bridge.syncWrappersToDom();
     const moved = input.moveFocus(InputHost{ .engine = self }, node) catch |err| switch (err) {
         error.InputDocumentReplaced => return true,
         else => return err,
@@ -260,11 +255,11 @@ pub const InputHost = struct {
     }
 
     pub fn inputSettle(self: InputHost) anyerror!void {
-        try self.engine.state.bridge.syncWrappersToDom();
+        try self.engine.state.bridge.documentChanged();
     }
 
     pub fn inputMutated(self: InputHost) anyerror!void {
-        try self.engine.state.bridge.refreshAllWrappers();
+        try self.engine.state.bridge.documentChanged();
     }
 
     pub fn inputHumanGesture(self: InputHost) void {

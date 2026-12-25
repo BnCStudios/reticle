@@ -24,7 +24,6 @@ pub fn computeElementStyle(
     node_id: NodeId,
 ) !css_mod.ComputedStyle {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     return computed_style.computeElementStyleForDom(
         allocator,
         &st.dom,

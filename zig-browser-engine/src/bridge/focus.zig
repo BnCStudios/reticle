@@ -47,7 +47,6 @@ pub fn install(self: *Bridge) !void {
 
 fn jsElemFocus(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     try bridge.focusFirst(&.{nid});
     return .undefined;
@@ -55,7 +54,6 @@ fn jsElemFocus(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Valu
 
 fn jsElemBlur(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     try blurElement(bridge, nid);
     return .undefined;

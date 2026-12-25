@@ -12,7 +12,6 @@ pub fn setCookieHeader(
 ) !storage_mod.cookie.CookieSetResult {
     const st = self.state;
     const res = try st.profile.cookies.setCookie(url, set_cookie, st.epoch_s, is_http_api);
-    try st.bridge.refreshDocumentCookie();
     return res;
 }
 
@@ -56,7 +55,6 @@ pub fn setStorageItem(
     const st = self.state;
     const sm = st.shared_storage orelse &st.profile.storage;
     try sm.setItemInContext(area, &st.current_origin, key, value, st.context_id, st.current_url);
-    try st.bridge.refreshStorageLengths();
 }
 
 /// Delivers all pending cross-context `storage` events queued for this
@@ -72,7 +70,6 @@ pub fn deliverStorageEvents(self: *BrowserEngine) !usize {
         delivered += 1;
     }
     if (delivered > 0) {
-        try st.bridge.refreshStorageLengths();
         try self.flushPendingNavigation();
     }
     return delivered;
@@ -84,27 +81,12 @@ pub fn exportProfileSnapshot(self: *const BrowserEngine, allocator: std.mem.Allo
 
 pub fn importProfileSnapshot(self: *BrowserEngine, bytes: []const u8) !void {
     const st = self.state;
-    var restored = try storage_mod.ProfileSnapshot.deserialize(
+    const restored = try storage_mod.ProfileSnapshot.deserialize(
         st.allocator,
         bytes,
         st.options.limits.cookies,
         st.options.limits.storage,
     );
-    var committed = false;
-    errdefer if (!committed) restored.deinit();
-
-    const previous = st.profile;
+    st.profile.deinit();
     st.profile = restored;
-    errdefer if (!committed) {
-        st.profile = previous;
-        st.bridge.refreshDocumentCookie() catch {};
-        st.bridge.refreshStorageLengths() catch {};
-    };
-
-    try st.bridge.refreshDocumentCookie();
-    try st.bridge.refreshStorageLengths();
-
-    committed = true;
-    var old_profile = previous;
-    old_profile.deinit();
 }

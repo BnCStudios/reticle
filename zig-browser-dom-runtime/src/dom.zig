@@ -54,6 +54,8 @@ pub const Dom = struct {
     mutation_microtask_pending: bool = false,
     first_changed_style: NodeId = none,
     last_changed_style: NodeId = none,
+    /// Whether a `<meta>` was inserted or got an attribute since the host last cleared this.
+    meta_changed: bool = true,
     /// The text field that the selection of the document is in, also after it lost the focus.
     selection_field: NodeId = none,
     /// The number or search field that the pointer is over, which shows its buttons.

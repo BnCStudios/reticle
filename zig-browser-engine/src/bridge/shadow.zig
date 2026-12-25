@@ -20,7 +20,6 @@ pub fn install(self: *Bridge) !void {
 fn jsElemAttachShadow(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .null_val;
 
     var mode: dom_runtime_mod.shadow.ShadowMode = .open;
@@ -53,6 +52,5 @@ fn jsElemAttachShadow(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
         sr_mut.shadow_clonable = clonable;
         sr_mut.shadow_delegates_focus = delegates_focus;
     }
-    try bridge.refreshAllWrappers();
     return try bridge.wrapNode(sr_id);
 }

@@ -9,12 +9,16 @@ const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 const Bridge = bridge_mod.Bridge;
 
-/// `func`, but an engine failure that it returns also fails the dispatch in progress, because the VM
-/// lets script catch most errors of the host.
+/// `func`, but the host hears of what it changed in the document, and an engine failure that it
+/// returns also fails the dispatch in progress, because the VM lets script catch most errors of the
+/// host.
 fn guarded(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
     return struct {
         fn call(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-            return func(vm_p, ctx, this_val, args) catch |err| return bridgeFromCtx(ctx).noteFailure(err);
+            const bridge = bridgeFromCtx(ctx);
+            const result = func(vm_p, ctx, this_val, args);
+            try bridge.documentChanged();
+            return result catch |err| bridge.noteFailure(err);
         }
     }.call;
 }
@@ -52,6 +56,11 @@ pub fn addHostAccessor(
         .has_configurable = true,
         .configurable = true,
     });
+}
+
+/// What a setter gets, which script can also call without anything.
+pub fn assigned(args: []const Value) Value {
+    return if (args.len > 0) args[0] else .undefined;
 }
 
 pub fn vmFromOpaque(ptr: *anyopaque) *Vm {

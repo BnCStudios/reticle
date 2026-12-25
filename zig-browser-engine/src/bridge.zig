@@ -3,10 +3,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const storage_mod = @import("storage");
 const css_mod = @import("css");
-const content_mod = @import("bridge/content.zig");
 const collection_mod = @import("bridge/collection.zig");
-const cookie_source_mod = @import("bridge/cookie_source.zig");
-const cookies_mod = @import("bridge/cookies.zig");
 const document_mod = @import("bridge/document.zig");
 const event_object_mod = @import("bridge/event_object.zig");
 const event_target_mod = @import("bridge/event_target.zig");
@@ -38,14 +35,12 @@ const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
 const ActiveEvent = event_object_mod.ActiveEvent;
 const JsListener = event_target_mod.JsListener;
-const MirroredText = strings_mod.MirroredText;
 const WindowListener = window_mod.WindowListener;
 const WrapperEntry = wrappers_mod.WrapperEntry;
 const max_window_listeners = window_mod.max_window_listeners;
 
 pub const isEngineFailure = failures_mod.isEngineFailure;
 pub const extractNodeId = host_fn_mod.extractNodeId;
-pub const rewriteDocumentCookieSourceAlloc = cookie_source_mod.rewriteDocumentCookieSourceAlloc;
 
 pub const HostCallbacks = struct {
     ctx: ?*anyopaque = null,
@@ -54,6 +49,8 @@ pub const HostCallbacks = struct {
     history_length: ?*const fn (?*anyopaque) usize = null,
     history_state_json: ?*const fn (?*anyopaque) ?[]const u8 = null,
     location_assign: ?*const fn (?*anyopaque, []const u8, bool) anyerror!void = null,
+    /// The address that scripts see, which a change of the fragment that still waits has already.
+    shown_url: ?*const fn (?*anyopaque) []const u8 = null,
     location_reload: ?*const fn (?*anyopaque) anyerror!void = null,
     submit_form: ?*const fn (?*anyopaque, NodeId, ?NodeId, bool) anyerror!bool = null,
     /// Focuses the first of these elements that can take focus.
@@ -63,7 +60,7 @@ pub const HostCallbacks = struct {
     blur_element: ?*const fn (?*anyopaque, NodeId) anyerror!void = null,
     /// How far the text of a field is scrolled, after scrolling it to where a number is given.
     scroll_field: ?*const fn (?*anyopaque, NodeId, [2]?f32) anyerror![2]f32 = null,
-    /// Called after script had a chance to change the document and before that has effects.
+    /// Called after each call by which script can have changed the document.
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
     /// Which `<style>` elements the policies of the page allow. Null when all are.
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
@@ -86,7 +83,8 @@ pub const Bridge = struct {
     epoch_s: *i64,
     devtools: *devtools_mod.DevToolsBridge,
     max_wrappers: usize,
-    wrappers: std.ArrayList(WrapperEntry) = .empty,
+    /// The object of each node that script has seen.
+    wrappers: std.array_hash_map.Auto(NodeId, WrapperEntry) = .empty,
     listeners: []JsListener,
     listener_count: usize = 0,
     /// How many of each there may be before a collection has to make room.
@@ -107,10 +105,6 @@ pub const Bridge = struct {
     class_list_proto: ?*JsObject = null,
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
-    title: MirroredText = .{},
-    cookie: MirroredText = .{},
-    location_href: MirroredText = .{},
-    location_hash: MirroredText = .{},
     ready_state: []const u8 = "loading",
     window_listeners: [max_window_listeners]WindowListener = @splat(.{}),
     host: HostCallbacks = .{},
@@ -123,7 +117,6 @@ pub const Bridge = struct {
     external_stylesheets: []const []const u8 = &.{},
     styles: StyleResolver,
     computed_style_proto: ?*JsObject = null,
-    syncing: bool = false,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -184,10 +177,6 @@ pub const Bridge = struct {
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*l| l.in_use = false;
         self.listener_count = 0;
-        self.title = .{};
-        self.cookie = .{};
-        self.location_href = .{};
-        self.location_hash = .{};
         for (&self.window_listeners) |*wl| {
             if (wl.in_use and wl.event_type.len > 0) {
                 self.allocator.free(wl.event_type);
@@ -210,12 +199,10 @@ pub const Bridge = struct {
         if (self.fetch_host) |*fh| fh.clearProtos();
         if (self.storage_host) |*sh| sh.clearRuntime();
         if (self.streaming_host) |*sth| sth.state.clearRuntime();
-        self.syncing = false;
     }
 
     pub const install = registry_mod.install;
 
-    pub const refreshDocumentCookie = cookies_mod.refreshDocumentCookie;
     pub const setReadyState = document_mod.setReadyState;
     pub const dispatchDocumentLifecycleEvent = document_mod.dispatchDocumentLifecycleEvent;
     pub const readDomTitleAlloc = document_mod.readDomTitleAlloc;
@@ -224,15 +211,12 @@ pub const Bridge = struct {
     pub const stringifyJsValueAlloc = json_mod.stringifyJsValueAlloc;
     pub const refreshLocationObject = location_mod.refreshLocationObject;
     pub const dispatchStorageEvent = web_storage_mod.dispatchStorageEvent;
-    pub const refreshStorageLengths = web_storage_mod.refreshStorageLengths;
     pub const dispatchWindowEvent = window_mod.dispatchWindowEvent;
     pub const dispatchHashChange = window_mod.dispatchHashChange;
-    pub const syncWrappersToDom = wrappers_mod.syncWrappersToDom;
-    pub const refreshAllWrappers = wrappers_mod.refreshAllWrappers;
+    pub const documentChanged = wrappers_mod.documentChanged;
     pub const wrapNode = wrappers_mod.wrapNode;
 
     // For this package only.
-    pub const applyShadowedContent = content_mod.applyShadowedContent;
     pub const writeDomTitle = document_mod.writeDomTitle;
     pub const hurryWhenFull = collection_mod.hurryWhenFull;
     pub const callListener = event_target_mod.callListener;
@@ -246,5 +230,4 @@ pub const Bridge = struct {
     pub const leaveHidden = focus_mod.leaveHidden;
     pub const valueString = wrappers_mod.valueString;
     pub const internString = strings_mod.internString;
-    pub const syncAroundListener = wrappers_mod.syncAroundListener;
 };

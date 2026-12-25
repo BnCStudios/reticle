@@ -1,6 +1,5 @@
 const std = @import("std");
 const js_mod = @import("js");
-const bridge_mod = @import("../bridge.zig");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 
@@ -82,14 +81,9 @@ pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_mod.Value {
 
 fn runScript(self: *BrowserEngine, source: []const u8) !js_mod.Value {
     const st = self.state;
-    try st.bridge.syncWrappersToDom();
     try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
-    const rewritten = try bridge_mod.rewriteDocumentCookieSourceAlloc(st.allocator, source);
-    defer if (rewritten) |buf| st.allocator.free(buf);
-    const exec_source = rewritten orelse source;
     st.js.resetInstructionCount();
-    const val = try st.js.eval(exec_source);
+    const val = try st.js.eval(source);
     try st.js.drainMicrotasks();
-    try st.bridge.syncWrappersToDom();
     return val;
 }

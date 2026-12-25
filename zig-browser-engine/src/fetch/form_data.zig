@@ -55,7 +55,6 @@ fn jsFormDataCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Va
     const obj = try Slot.create(vm, host.form_data_proto.?, .{ .entries = arr });
 
     if (args.len > 0) if (bridge_mod.extractNodeId(args[0])) |form_id| {
-        try host.syncDom();
         const entries = try forms_mod.collectFormEntries(host.allocator, host.dom, form_id, null);
         defer forms_mod.freeEntries(host.allocator, entries);
         for (entries) |e| {

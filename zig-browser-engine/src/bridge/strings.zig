@@ -2,15 +2,12 @@ const std = @import("std");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 
-const Vm = js_mod.vm.Vm;
-const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
 
-/// One DOM text mirrored into a script object property. So that little garbage is made, a new
+/// The string that script gets for one text of the document. So that little garbage is made, a new
 /// string is made only when the text changed, and text that grows at its end shares one buffer.
-pub const MirroredText = struct {
-    /// String last written to the property. Any other value there was assigned by the page.
+pub const SharedText = struct {
     js: ?*JsString = null,
     /// JS-heap buffer behind `js` once the text has grown; `tail_len` bytes of it are in use.
     tail: []u8 = &.{},
@@ -18,40 +15,8 @@ pub const MirroredText = struct {
 
     const min_tail_bytes: usize = 64;
 
-    pub fn isUntouched(self: *const MirroredText, obj: *const JsObject, name: []const u8) bool {
-        const current = obj.getOwn(name) orelse return false;
-        return current == .string and current.string == self.js;
-    }
-
-    /// Text the page assigned to the property since the last `write`, or null.
-    pub fn pageAssigned(self: *const MirroredText, vm: *Vm, obj: *const JsObject, name: []const u8) !?*JsString {
-        const current = obj.getOwn(name) orelse return null;
-        if (current == .string and current.string == self.js) return null;
-        const text = try vm.valueToString(current);
-        if (self.js) |js| {
-            if (std.mem.eql(u8, js.bytes, text.bytes)) return null;
-        }
-        return text;
-    }
-
-    pub fn write(self: *MirroredText, vm: *Vm, obj: *JsObject, name: []const u8, text: []const u8) !void {
-        if (obj.getOwn(name)) |current| {
-            // Also keeps a string the page itself assigned.
-            if (current == .string and std.mem.eql(u8, current.string.bytes, text)) {
-                self.js = current.string;
-                return;
-            }
-        }
-        if (self.js) |js| {
-            if (std.mem.eql(u8, js.bytes, text)) return obj.set(vm.heap.alloc(), name, .{ .string = js });
-        }
-        const fresh = try self.makeString(&vm.heap, text);
-        self.js = fresh;
-        try obj.set(vm.heap.alloc(), name, .{ .string = fresh });
-    }
-
     /// Shared string for `text`, reusing the previous one when nothing changed.
-    pub fn string(self: *MirroredText, heap: *js_mod.value.Heap, text: []const u8) !*JsString {
+    pub fn string(self: *SharedText, heap: *js_mod.value.Heap, text: []const u8) !*JsString {
         if (self.js) |js| {
             if (std.mem.eql(u8, js.bytes, text)) return js;
         }
@@ -60,7 +25,7 @@ pub const MirroredText = struct {
         return fresh;
     }
 
-    fn makeString(self: *MirroredText, heap: *js_mod.value.Heap, text: []const u8) !*JsString {
+    fn makeString(self: *SharedText, heap: *js_mod.value.Heap, text: []const u8) !*JsString {
         const old = self.js orelse return heap.newString(text);
         const grew_a_little = text.len >= min_tail_bytes and text.len <= old.bytes.len * 2;
         if (!grew_a_little or !std.mem.startsWith(u8, text, old.bytes)) return heap.newString(text);

@@ -38,7 +38,7 @@ fn bridgeOf(ctx: *anyopaque) *Bridge {
 fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const self = bridgeOf(ctx);
     visitObjects(self, tracer);
-    tracer.visit(.{ self.title, self.cookie, self.location_href, self.location_hash, self.window_listeners, self.interned });
+    tracer.visit(.{ self.window_listeners, self.interned });
     for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
     for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
     for (self.devtools.remote_objects) |entry| if (entry.in_use) tracer.visit(entry.val);
@@ -105,10 +105,10 @@ fn isOver(slot: anytype) bool {
 /// Note the tree of every wrapper and listener, and which of the trees stay whatever script has.
 fn findTrees(self: *Bridge) !void {
     self.reached_trees.clearRetainingCapacity();
-    try self.reached_trees.ensureTotalCapacity(self.allocator, @intCast(1 + self.wrappers.items.len + self.listener_count));
+    try self.reached_trees.ensureTotalCapacity(self.allocator, @intCast(1 + self.wrappers.count() + self.listener_count));
     self.reached_trees.putAssumeCapacity(treeOf(self, self.dom.root), {});
-    for (self.wrappers.items) |*wrapper| {
-        wrapper.tree = treeOf(self, wrapper.node_id);
+    for (self.wrappers.keys(), self.wrappers.values()) |node, *wrapper| {
+        wrapper.tree = treeOf(self, node);
         wrapper.kept = false;
     }
     for (self.listeners) |*listener| {
@@ -127,7 +127,7 @@ fn treeOf(self: *const Bridge, node: NodeId) NodeId {
 /// Returns whether anything was new.
 fn visitTrees(self: *Bridge, tracer: *Tracer) bool {
     var found = false;
-    for (self.wrappers.items) |*wrapper| {
+    for (self.wrappers.values()) |*wrapper| {
         if (wrapper.kept or !self.reached_trees.contains(wrapper.tree)) continue;
         wrapper.kept = true;
         tracer.visit(wrapper.*);
@@ -144,8 +144,10 @@ fn visitTrees(self: *Bridge, tracer: *Tracer) bool {
 
 fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
     const self = bridgeOf(ctx);
-    for (self.wrappers.items) |*wrapper| {
-        if (!wrapper.kept and tracer.isLive(wrapper.obj)) self.reached_trees.putAssumeCapacity(wrapper.tree, {});
+    for (self.wrappers.values()) |*wrapper| {
+        if (wrapper.kept) continue;
+        const reached = tracer.isLive(wrapper.obj) or if (wrapper.class_list) |list| tracer.isLive(list) else false;
+        if (reached) self.reached_trees.putAssumeCapacity(wrapper.tree, {});
     }
     var found = visitTrees(self, tracer);
     if (self.fetch_host) |*fetch| for (fetch.fetch_state.signals.items) |*signal| {
@@ -159,13 +161,11 @@ fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
 
 fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
     const self = bridgeOf(ctx);
-    var kept: usize = 0;
-    for (self.wrappers.items) |wrapper| {
-        if (!wrapper.kept) continue;
-        self.wrappers.items[kept] = wrapper;
-        kept += 1;
+    var left = self.wrappers.count();
+    while (left > 0) {
+        left -= 1;
+        if (!self.wrappers.values()[left].kept) self.wrappers.swapRemoveAt(left);
     }
-    self.wrappers.items.len = kept;
 
     for (self.events.listeners.items) |*entry| {
         if (event_target_mod.listenerOf(entry)) |listener| if (!listener.kept) {
@@ -180,7 +180,7 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
 
     if (self.fetch_host) |*fetch| {
         const signals = &fetch.fetch_state.signals;
-        kept = 0;
+        var kept: usize = 0;
         for (signals.items) |*signal| {
             if (!signal.kept) continue;
             signal.kept = false;
@@ -207,6 +207,6 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
         for (&state.es_slots) |*slot| if (slot.in_use and isOver(slot) and !tracer.isLive(slot.js_obj.?)) slot.deinit(state.allocator);
         for (&state.ws_slots) |*slot| if (slot.in_use and isOver(slot) and !tracer.isLive(slot.js_obj.?)) slot.deinit(state.allocator);
     }
-    self.wrappers_due = nextDue(self.wrappers.items.len, self.max_wrappers);
+    self.wrappers_due = nextDue(self.wrappers.count(), self.max_wrappers);
     self.listeners_due = nextDue(self.listener_count, self.listeners.len);
 }

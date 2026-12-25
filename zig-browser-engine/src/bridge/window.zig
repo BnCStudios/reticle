@@ -40,8 +40,6 @@ fn dispatchWindowEventInner(
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();
 
-    try self.syncWrappersToDom();
-
     const ev_obj = try vm.heap.newObject(vm.object_proto);
     try ev_obj.set(ha, "type", .{ .string = try vm.heap.newString(event_type) });
     try ev_obj.set(ha, "target", .{ .object = win_obj });
@@ -95,7 +93,6 @@ fn dispatchWindowEventInner(
     vm.holds = &record;
     defer vm.holds = record.outer;
     for (cbs[0..count]) |cb| try self.callListener(cb, .{ .object = win_obj }, ev_obj);
-    try self.syncWrappersToDom();
 }
 
 pub fn install(self: *Bridge) !void {

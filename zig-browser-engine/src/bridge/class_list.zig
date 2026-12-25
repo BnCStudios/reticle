@@ -22,45 +22,38 @@ pub fn install(self: *Bridge) !void {
 fn jsClassListAdd(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     for (args) |a| {
         const s = try vm.valueToString(a);
         if (bridge.dom.classListAdd(nid, s.bytes)) |_| {} else |err| _ = try bridge.refused(err, .undefined);
     }
-    try bridge.refreshAllWrappers();
     return .undefined;
 }
 
 fn jsClassListRemove(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .undefined;
     for (args) |a| {
         const s = try vm.valueToString(a);
         if (bridge.dom.classListRemove(nid, s.bytes)) |_| {} else |err| _ = try bridge.refused(err, .undefined);
     }
-    try bridge.refreshAllWrappers();
     return .undefined;
 }
 
 fn jsClassListToggle(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = false };
     if (args.len == 0) return .{ .bool_val = false };
     const s = try vm.valueToString(args[0]);
     const added = bridge.dom.classListToggle(nid, s.bytes) catch |err| return bridge.refused(err, .{ .bool_val = false });
-    try bridge.refreshAllWrappers();
     return .{ .bool_val = added };
 }
 
 fn jsClassListContains(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    try bridge.syncWrappersToDom();
     const nid = extractNodeId(this_val) orelse return .{ .bool_val = false };
     if (args.len == 0) return .{ .bool_val = false };
     const s = try vm.valueToString(args[0]);

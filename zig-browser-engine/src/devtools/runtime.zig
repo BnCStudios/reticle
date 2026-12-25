@@ -243,7 +243,6 @@ pub fn handleRuntimeCallFunctionOn(
     vm.holds = &record;
     defer vm.holds = record.outer;
 
-    try st.bridge.syncWrappersToDom();
     st.js.resetInstructionCount();
     const fn_val = st.js.eval(wrapped_src) catch |err| return evaluationFailed(allocator, req_id, err);
 
@@ -262,7 +261,6 @@ pub fn handleRuntimeCallFunctionOn(
         };
         return evaluationFailed(allocator, req_id, err);
     };
-    try st.bridge.syncWrappersToDom();
 
     var w = json_rpc.JsonWriter.init(allocator);
     defer w.deinit();

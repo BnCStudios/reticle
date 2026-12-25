@@ -49,7 +49,6 @@ const Field = struct {
         const id = extractNodeId(this_val) orelse return null;
         const n = bridge.dom.get(id) orelse return null;
         if (n.kind != .element or !(std.mem.eql(u8, n.tag, "input") or std.mem.eql(u8, n.tag, "textarea"))) return null;
-        try bridge.syncWrappersToDom();
         const value = try dom_runtime_mod.forms.getText(bridge.dom, bridge.allocator, id);
         errdefer bridge.allocator.free(value);
         try vm.chargeText(value.len);
@@ -250,7 +249,6 @@ fn jsSetRangeText(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []c
     _ = try dom_runtime_mod.forms.storeValue(bridge.dom, field.id, next);
     text_edit.forgetEdits(bridge.dom, field.id);
     try text_edit.selectFromScript(bridge.dom, field.id, next, selection);
-    try bridge.refreshAllWrappers();
     return .undefined;
 }
 

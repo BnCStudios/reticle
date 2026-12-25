@@ -247,3 +247,52 @@ test "addEventListener takes capture as a flag or an option" {
     _ = try clickId(&engine, "go");
     try expectJs(&engine, "order", "CDTtb");
 }
+
+test "what an element shows of the document is on the prototype and always current" {
+    var engine = try loadLogged("<p id=\"p\" class=\"one\">x</p><div id=\"open\"></div><div id=\"closed\"></div>");
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\var p = document.getElementById("p"), open = document.getElementById("open"), closed = document.getElementById("closed");
+        \\var root = open.attachShadow({ mode: "open", clonable: true }), secret = closed.attachShadow({ mode: "closed" });
+        \\var own = function(o) { return Object.keys(o).filter(function(k) { return k.indexOf("__") !== 0; }).join(); };
+    );
+    const steps = [_][2][]const u8{
+        .{ "[own(p), own(open), own(root), p.hasOwnProperty('className'), 'className' in p, 'id' in p].join('|')", "|||false|true|true" },
+        .{ "p.setAttribute('class', 'two'); p.id + p.className + p.tagName", "ptwoP" },
+        .{ "p.classList === p.classList && p.classList !== open.classList", "true" },
+        .{ "p.classList.add('three'); p.className", "two three" },
+        .{ "p.classList = 'a b'; p.className + p.classList.contains('b')", "a btrue" },
+        .{ "Object.assign(p, { className: 'c', id: 'q' }); p.getAttribute('class') + (document.getElementById('q') === p)", "ctrue" },
+        .{ "p.className = 7; typeof p.className + p.getAttribute('class')", "string7" },
+        .{ "document.createElement('x'.repeat(70)).tagName === 'X'.repeat(70)", "true" },
+        .{ "var thrown; try { p.className = { toString: function() { throw 'no text'; } }; } catch (e) { thrown = e; } thrown + p.className", "no text7" },
+        .{ "[open.shadowRoot === root, closed.shadowRoot, p.shadowRoot, root.host === open, secret.host === closed].join()", "true,,,true,true" },
+        .{ "[root.mode, secret.mode, root.clonable, secret.clonable, root.delegatesFocus, root.serializable].join()", "open,closed,true,false,false,false" },
+        .{ "root.mode = 'closed'; root.host = null; root.mode + (root.host === open)", "opentrue" },
+        .{ "p.host = 1; p.mode = 2; root.className = 'r'; [p.host, p.mode, open.host, root.className, root.tagName].join()", "1,2,,r," },
+    };
+    for (steps) |step| {
+        errdefer std.debug.print("step: {s}\n", .{step[0]});
+        try expectJs(&engine, step[0], step[1]);
+    }
+}
+
+test "properties of the document, the location and storage are read when script asks" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, "<!doctype html><html><head><title>t</title></head><body></body></html>");
+    const steps = [_][2][]const u8{
+        .{ "document.querySelector('title').textContent = 'new'; document.title", "new" },
+        .{ "document.title += '!'; document.querySelector('title').textContent", "new!" },
+        .{ "var d = document, key = 'cookie'; d[key] = 'a=1'; d.cookie = 'b=2'; d['coo' + 'kie']", "a=1; b=2" },
+        .{ "(function() { return document.cookie; }).toString()", "function() { return document.cookie; }" },
+        .{ "localStorage.setItem('k', 1); sessionStorage.length + ' ' + localStorage.length", "0 1" },
+        .{ "Object.keys(localStorage).indexOf('length')", "-1" },
+        .{ "var steps = history.length; location.hash = 'a'; location.hash = '#b'; location.hash + location.href.slice(-2)", "#b#b" },
+        .{ "location.hash = 'b'; location.hash + (history.length - steps)", "#b1" },
+    };
+    for (steps) |step| {
+        errdefer std.debug.print("step: {s}\n", .{step[0]});
+        try expectJs(&engine, step[0], step[1]);
+    }
+}

@@ -349,10 +349,6 @@ pub fn handleStorageClearDataForOrigin(
                 idx += 1;
             }
         }
-        try st.bridge.refreshDocumentCookie();
-    }
-    if (clear_local or clear_session) {
-        try st.bridge.refreshStorageLengths();
     }
     return json_rpc.formatResponse(allocator, req_id, "{}");
 }

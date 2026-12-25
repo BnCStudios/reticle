@@ -7,6 +7,7 @@ const window_mod = @import("window.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
+const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const max_window_listeners = window_mod.max_window_listeners;
@@ -66,26 +67,6 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
     vm.holds = &record;
     defer vm.holds = record.outer;
     for (cbs[0..count]) |cb| try self.callListener(cb, .{ .object = win_obj }, ev_obj);
-    try self.syncWrappersToDom();
-}
-
-pub fn refreshStorageLengths(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const ha = vm.heap.alloc();
-    if (self.local_storage_obj) |obj| {
-        const n = self.storage_manager.length(.local, self.current_origin) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => 0,
-        };
-        try obj.set(ha, "length", .{ .number = @floatFromInt(n) });
-    }
-    if (self.session_storage_obj) |obj| {
-        const n = self.storage_manager.length(.session, self.current_origin) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => 0,
-        };
-        try obj.set(ha, "length", .{ .number = @floatFromInt(n) });
-    }
 }
 
 pub fn install(self: *Bridge) !void {
@@ -97,6 +78,7 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, storage_proto, "removeItem", self, jsStorageRemoveItem);
     try addHostMethod(vm, storage_proto, "clear", self, jsStorageClear);
     try addHostMethod(vm, storage_proto, "key", self, jsStorageKey);
+    try addHostAccessor(vm, storage_proto, "length", self, jsStorageLength, null);
 
     const local_obj = try vm.heap.newObject(storage_proto);
     try local_obj.set(ha, "__zbe_storage_area", .{ .number = 0 });
@@ -107,8 +89,6 @@ pub fn install(self: *Bridge) !void {
     try session_obj.set(ha, "__zbe_storage_area", .{ .number = 1 });
     self.session_storage_obj = session_obj;
     try vm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
-
-    try self.refreshStorageLengths();
 }
 
 fn extractStorageArea(this_val: Value) storage_mod.StorageArea {
@@ -118,6 +98,15 @@ fn extractStorageArea(this_val: Value) storage_mod.StorageArea {
         }
     }
     return .local;
+}
+
+fn jsStorageLength(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const bridge = bridgeFromCtx(ctx);
+    const n = bridge.storage_manager.length(extractStorageArea(this_val), bridge.current_origin) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => 0,
+    };
+    return .{ .number = @floatFromInt(n) };
 }
 
 fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -141,7 +130,6 @@ fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const key_str = try vm.valueToString(args[0]);
     const val_str = try vm.valueToString(args[1]);
     try bridge.storage_manager.setItemInContext(area, bridge.current_origin, key_str.bytes, val_str.bytes, bridge.context_id, bridge.current_url.*);
-    try bridge.refreshStorageLengths();
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
@@ -159,7 +147,6 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     if (args.len == 0) return .undefined;
     const key_str = try vm.valueToString(args[0]);
     try bridge.storage_manager.removeItemInContext(area, bridge.current_origin, key_str.bytes, bridge.context_id, bridge.current_url.*);
-    try bridge.refreshStorageLengths();
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
@@ -174,7 +161,6 @@ fn jsStorageClear(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const V
     const bridge = bridgeFromCtx(ctx);
     const area = extractStorageArea(this_val);
     try bridge.storage_manager.clearInContext(area, bridge.current_origin, bridge.context_id, bridge.current_url.*);
-    try bridge.refreshStorageLengths();
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
         bridge.timers.now_ms,
