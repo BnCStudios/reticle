@@ -474,7 +474,7 @@ test "invalid source is rejected" {
         "({ \\u0064ebugger })",           "var \\u200Ca;",                                 "a\\u2E2F;",                                   "a\\u0020b;",
         "if (1) a: function f() {}",      "while (0) let\n[a] = 1",                        "[...a,] = []",                                "({ ...a, } = {})",
         "import()",                       "import('a', 'b', 'c')",                         "import(...a)",                                "new import('a')",
-        "typeof import",                  "import.foo('a')",                               "class A extends B { #x; f() { super.#x; } }", "class A { static { () => await; } }",
+        "typeof import",                  "import.foo('a')",                               "class A extends B { #x; f() { super.#x; } }", "class A { static { (await) => 1; } }",
         "async () => (a = await 1) => a", "function* g() { (a = yield) => a; }",           "async () => { (a = await/r/g) => {} };",      "async(x = (await) => {}) => {}",
     };
     for (invalid) |source| {

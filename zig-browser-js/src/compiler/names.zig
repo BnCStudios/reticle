@@ -7,7 +7,6 @@ const entries = @import("../modules/entries.zig");
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
 
-pub const destructure_name = "%destructure";
 pub const rest_keys_name = "%rest_keys";
 
 pub fn declareVars(self: *Compiler, cidx: u32, names: []const []const u8) Error!void {
@@ -107,11 +106,17 @@ pub fn loadReceiver(self: *Compiler, cidx: u32, name: []const u8) Error!void {
     try self.emit(cidx, withGetOp(self, cidx), ni);
 }
 
+/// Whether evaluating a value can change which variable `name` means.
+pub fn findsFirst(self: *const Compiler, cidx: u32) bool {
+    const cb = &self.chunks.items[cidx];
+    return cb.in_with or cb.has_eval;
+}
+
 /// Find the variable that `endStore` will change. With `reads`, also push its value.
 pub fn beginStore(self: *Compiler, cidx: u32, name: []const u8, reads: bool) Error!u32 {
     const ni = try self.addStringConst(cidx, name);
-    if (self.chunks.items[cidx].in_with) {
-        try self.emit(cidx, .with_find, ni);
+    if (self.findsFirst(cidx)) {
+        try self.emit(cidx, .ref_find, ni);
         if (reads) {
             try self.emit(cidx, .dup, 0);
             try self.emit(cidx, withGetOp(self, cidx), ni);
@@ -125,8 +130,8 @@ pub fn beginStore(self: *Compiler, cidx: u32, name: []const u8, reads: bool) Err
 /// Store the value on top of the stack, and leave it there.
 pub fn endStore(self: *Compiler, cidx: u32, ni: u32) Error!void {
     const cb = &self.chunks.items[cidx];
-    const op: bytecode.OpCode = if (cb.in_with)
-        (if (cb.is_strict) .with_set_strict else .with_set)
+    const op: bytecode.OpCode = if (self.findsFirst(cidx))
+        (if (cb.is_strict) .ref_set_strict else .ref_set)
     else if (cb.is_strict) .set_var_strict else .set_var;
     try self.emit(cidx, op, ni);
 }
@@ -134,7 +139,7 @@ pub fn endStore(self: *Compiler, cidx: u32, ni: u32) Error!void {
 /// Pop a value into the variable `name`.
 pub fn storeTop(self: *Compiler, cidx: u32, name: []const u8) Error!void {
     const ni = try self.beginStore(cidx, name, false);
-    if (self.chunks.items[cidx].in_with) try self.emit(cidx, .swap, 0);
+    if (self.findsFirst(cidx)) try self.emit(cidx, .swap, 0);
     try storeFound(self, cidx, ni);
 }
 

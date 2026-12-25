@@ -315,6 +315,8 @@ pub const Expr = union(enum) {
         op: AssignOp,
         left: *Expr,
         right: *Expr,
+        /// The variable is in parentheses, so a function does not get its name.
+        in_parens: bool = false,
     },
     ternary: struct {
         cond: *Expr,

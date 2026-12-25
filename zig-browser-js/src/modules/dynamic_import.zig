@@ -42,11 +42,17 @@ fn readType(vm: *Vm, options: Value) Error!?[]const u8 {
     try objects.enumerableKeys(vm, attributes, keys);
     var found: ?[]const u8 = null;
     var is_known = true;
+    var all_strings = true;
+    // Every getter runs before the values are checked.
     for (keys.items.items) |key| {
         const val = try vm.getProperty(attributes, key);
-        if (val != .string) return vm.throwJsError("TypeError", "The value of an import attribute must be a string");
-        if (std.mem.eql(u8, key.string.bytes, "type")) found = val.string.bytes else is_known = false;
+        if (val != .string) {
+            all_strings = false;
+        } else if (std.mem.eql(u8, key.string.bytes, "type")) {
+            found = val.string.bytes;
+        } else is_known = false;
     }
+    if (!all_strings) return vm.throwJsError("TypeError", "The value of an import attribute must be a string");
     if (!is_known) return vm.throwJsError("TypeError", "Unsupported import attribute");
     return found;
 }

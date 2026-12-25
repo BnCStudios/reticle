@@ -31,6 +31,7 @@ test "variables of scripts are properties of window" {
         .{ "(function (root) { root.lib = { v: 4 }; })(this); out = lib.v", "4" },
         .{ "out = [typeof window.Math, window.Array === Array, 'Promise' in window, window.undefined, typeof window.fetch, window.setTimeout === setTimeout].join()", "object,true,true,,function,true" },
         .{ "window.onload = function () { out = this === window; }", "true" },
+        .{ "document.addEventListener('DOMContentLoaded', function (e) { out = [this === document, e.target === document, e.currentTarget === document].join(); })", "true,true,true" },
         .{ "onload = () => { out = 'loaded'; }", "loaded" },
         .{ "addEventListener('load', function () { out = 'heard'; })", "heard" },
         .{ "setTimeout(function () { window.out = this === window; }, 1)", "true" },

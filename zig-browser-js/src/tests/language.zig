@@ -403,6 +403,80 @@ test "destructuring declarations, assignments, nested, computed keys, rest, para
     try testing.expect(ok == .bool_val and ok.bool_val);
 }
 
+test "null and undefined equal only each other" {
+    try support.expectScripts(&.{
+        .{ "[null == false, false == null, undefined == 0, null == 0, null == '', undefined == false, null == undefined, null != undefined, null != false].join()", "false,false,false,false,false,false,true,false,true" },
+    });
+}
+
+test "functions repeated in a block" {
+    const helper = "const t = (code) => { try { return typeof Function(code); } catch (e) { return e.name; } }; ";
+    try support.expectScripts(&.{
+        .{ helper ++ "t('{ function f() {} function f() {} }')", "function" },
+        .{ helper ++ "[t('{ async function f() {} function f() {} }'), t('{ function f() {} function* f() {} }'), t('switch (0) { case 1: function f() {} default: async function* f() {} }'), t('\"use strict\"; { function f() {} function f() {} }')].join()", "SyntaxError,SyntaxError,SyntaxError,SyntaxError" },
+        .{ helper ++ "t('function* f() {} async function f() {} function f() {}')", "function" },
+    });
+}
+
+test "await as a name around static blocks" {
+    const helper = "const t = (code) => { try { return typeof Function(code); } catch (e) { return e.name; } }; ";
+    try support.expectScripts(&.{
+        .{ helper ++ "['(() => { var await; })', '(() => { function await() {} })', '(() => ({ await }))', '(function await(await) {})'].map(c => t('class C { static { ' + c + '; } }')).join()", "function,function,function,function" },
+        .{ helper ++ "['var await', '((await) => 1)', '((x = await) => 1)', '(() => { class D { static { await; } } })'].map(c => t('class C { static { ' + c + '; } }')).join()", "SyntaxError,SyntaxError,SyntaxError,SyntaxError" },
+    });
+}
+
+test "closures in the head of a loop" {
+    try support.expectScripts(&.{
+        .{ "let a, b, c, d, run = true; for (let x = 'out', _ = a = () => x; run && (x = 'in', b = () => x); c = () => x) { d = () => x; run = false; } [a(), b(), c(), d()].join()", "out,in,in,in" },
+        .{ "const fs = []; for (let i = 0; i < 3; i++) fs.push(() => i); fs.map(f => f()).join()", "0,1,2" },
+    });
+}
+
+test "a slash after a function expression and after the name of" {
+    try support.expectScripts(&.{
+        .{ "[function () { return 1; } / function () {}, function f(a, b = (1)) {} / {}, {} / {}].join()", "NaN,NaN,NaN" },
+        .{ "var of = 6, g = 2, n = 60; let r = ''; for (const m of /b/[Symbol.match]('abc')) r += m; for (const [x] of /c/.exec('abc')) r += x; n/of/g + r", "5bc" },
+        .{ "function f() {} /a/.test('a') + String({ function: 1 }.function) + (() => { if (true) /re/.test('x'); return 2; })()", "true12" },
+    });
+}
+
+test "what cannot be iterated" {
+    try support.expectScripts(&.{
+        .{ "const t = (f) => { try { f(); } catch (e) { return e.name; } return 'none'; }; const a = [1]; a[Symbol.iterator] = undefined; [t(() => { const [x] = a; }), t(() => [...a]), t(() => { for (const x of a) ; }), t(() => Math.max(...a)), t(() => { const [x] = 5; }), t(() => { const [x] = {}; })].join()", "TypeError,TypeError,TypeError,TypeError,TypeError,TypeError" },
+        .{ "[[...'ab'], [...new Set([1])], [...new Map([[2, 3]])], [...new Uint8Array(2)], (function () { return [...arguments]; })(4), [...[5].values()]].join()", "a,b,1,2,3,0,0,4,5" },
+    });
+}
+
+test "a derived constructor cannot catch its own wrong result" {
+    try support.expectScripts(&.{
+        .{ "const t = (f) => { try { f(); } catch (e) { return e.name; } return 'none'; }; class A {} class B extends A { constructor(r) { super(); try { return r; } catch (e) { return {}; } } } class C extends A { constructor() { try { return; } catch (e) { return {}; } } } [t(() => new B(0)), t(() => new B()), t(() => new C())].join()", "TypeError,none,ReferenceError" },
+    });
+}
+
+test "a loop over keys leaves out those deleted meanwhile" {
+    try support.expectScripts(&.{
+        .{ "const o = { a: 1, b: 2, c: 3, 1: 0 }; const got = []; for (const k in o) { got.push(k); delete o.b; o.d = 4; } got.join()", "1,a,c" },
+        .{ "const p = { x: 1, y: 2 }, o = { __proto__: p, a: 1, x: 5 }; const got = []; for (const k in o) { got.push(k); delete o.x; delete p.y; } got.join()", "a,x" },
+        .{ "const a = [1, 2, 3, 4]; const got = []; for (const i in a) { got.push(i); a.length = 2; } for (const i in 'ab') got.push(i); for (const i in null) got.push(i); got.join()", "0,1,0,1" },
+        .{ "const log = []; const p = new Proxy({ a: 1, b: 2 }, { ownKeys: (t) => (log.push('keys'), Reflect.ownKeys(t)), getOwnPropertyDescriptor: (t, k) => (log.push(k), Reflect.getOwnPropertyDescriptor(t, k)), has: () => log.push('has') }); for (const k in p) log.push('in ' + k); log.join()", "keys,a,b,in a,in b" },
+    });
+}
+
+test "super calls the prototype of the class" {
+    try support.expectScripts(&.{
+        .{ "class A { constructor() { this.v = 'a'; } } class B { constructor() { this.v = 'b'; } } class C extends A { constructor() { super(); } } class D extends A {} const got = [new C().v]; Object.setPrototypeOf(C, B); Object.setPrototypeOf(D, B); got.push(new C().v, new D().v); Object.setPrototypeOf(C, null); try { new C(); } catch (e) { got.push(e.name); } got.join()", "a,b,b,TypeError" },
+        .{ "class N extends null { constructor() { super(); } } try { new N(); } catch (e) { e.name; }", "TypeError" },
+    });
+}
+
+test "spaces outside of ASCII end the flags of a regular expression" {
+    try support.expectScripts(&.{
+        .{ "eval('/a/g\\u00a0.flags') + eval('/a/\\u2028.source') + eval('/a/i\\ufeff.flags')", "gai" },
+        .{ "const t = (s) => { try { return String(eval(s)); } catch (e) { return e.name; } }; [t('var a\\u2e2f'), t('var a\\u180eb'), t('var \\\\u0061\\u180e'), t('var \\\\u180e'), t('var \\\\u0061\\u00a0= 1; a'), t('var \\u00e9 = 2; \\u00e9')].join()", "SyntaxError,SyntaxError,SyntaxError,SyntaxError,1,2" },
+    });
+}
+
 test "errors name what is missing, after the arguments ran" {
     const cases = [_]struct { []const u8, []const u8 }{
         .{ "nothing", "ReferenceError: nothing is not defined" },

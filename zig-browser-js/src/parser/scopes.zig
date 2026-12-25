@@ -21,6 +21,7 @@ pub const FuncCtx = struct {
     uses_this: bool = false,
     uses_arguments: bool = false,
     uses_new_target: bool = false,
+    in_params: bool = false,
     has_eval: bool = false,
 };
 
@@ -70,9 +71,10 @@ pub fn inStaticBlock(self: *const Parser) bool {
     return self.ctx.no_arguments and !self.ctx.is_arrow and self.ctx.is_function;
 }
 
-/// Whether `await` is reserved by a static block, also one around arrow functions.
+/// Whether `await` is reserved by a static block, also in parameters of arrow functions.
 fn staticBlockReservesAwait(self: *Parser) bool {
-    const ctx = self.thisCtx();
+    var ctx = self.ctx;
+    while (ctx.is_arrow and ctx.in_params) ctx = ctx.parent orelse break;
     return ctx.no_arguments and ctx.is_function;
 }
 
@@ -137,6 +139,7 @@ pub fn thisCtx(self: *Parser) *FuncCtx {
     return ctx;
 }
 
+/// `is_function`: of a kind that code which is not strict can repeat in a block.
 pub fn declareLexical(self: *Parser, name: []const u8, is_function: bool) Error!void {
     const scope = self.scope;
     if (scope.vars.contains(name) or scope.params.contains(name)) return error.InvalidSyntax;

@@ -52,7 +52,7 @@ fn compileOptionalChainStep(
             try compileOptionalChainStep(self, cidx, m.object, exits, below);
             if (m.optional) try emitChainExit(self, cidx, exits, below + 1);
             try self.compileExpr(cidx, m.property);
-            try self.emit(cidx, .get_prop, 0);
+            try self.emitGetMember(cidx, m.object);
         },
         .call => |c| {
             const has_spread = for (c.args) |arg| {
@@ -62,6 +62,8 @@ fn compileOptionalChainStep(
             const has_receiver = c.callee.* == .member or in_with;
             if (in_with) {
                 try self.loadReceiver(cidx, c.callee.ident);
+            } else if (has_receiver and c.callee.member.object.* == .super_expr) {
+                try self.loadMethod(cidx, c.callee.member.object, c.callee.member.property);
             } else if (has_receiver) {
                 const m = c.callee.member;
                 try compileOptionalChainStep(self, cidx, m.object, exits, below);

@@ -92,7 +92,9 @@ fn parseFuncFrom(self: *Parser, func: Func, ctx_in: FuncCtx, single_param: ?[]co
         out.params[0] = .{ .pattern = try self.newPattern(.{ .ident = name }) };
     } else {
         self.no_in = false;
+        ctx.in_params = true;
         out.params = try parseParamList(self);
+        ctx.in_params = false;
     }
     if (self.suspend_count != outer_suspends) return error.InvalidSyntax;
     out.params_have_closures = self.closure_count != outer_counts[0];
@@ -147,7 +149,7 @@ pub fn parseFuncDecl(self: *Parser, is_async: bool) Error!*Stmt {
     const name = try self.expectBindingName();
     // At the top of a module they are like `let`.
     const is_var = self.scope.is_function and (self.module == null or self.scope.parent != null);
-    if (is_var) try self.declareVar(name) else try self.declareLexical(name, true);
+    if (is_var) try self.declareVar(name) else try self.declareLexical(name, !is_async and !is_generator);
     const func = try self.parseFuncRest(.{ .name = name, .is_async = is_async, .is_generator = is_generator, .source_start = start }, .{});
     return try self.newStmt(.{ .func_decl = func });
 }
@@ -159,8 +161,10 @@ pub fn parseFuncExpr(self: *Parser, is_async: bool) Error!*Expr {
     var name: []const u8 = "";
     if (self.peek().kind != .l_paren) {
         // The name belongs to the function itself.
-        const saved = .{ self.in_async, self.in_generator };
-        defer self.in_async, self.in_generator = saved;
+        const saved = .{ self.in_async, self.in_generator, self.ctx };
+        defer self.in_async, self.in_generator, self.ctx = saved;
+        var own = FuncCtx{ .parent = self.ctx };
+        self.ctx = &own;
         self.in_async = is_async;
         self.in_generator = is_generator;
         name = try self.expectBindingName();

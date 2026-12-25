@@ -551,6 +551,18 @@ pub fn inheritedKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
     }
 }
 
+/// Whether an object or a prototype has the property, which was at `index` of the
+/// object. A proxy is not asked again.
+pub fn stillHas(vm: *Vm, val: Value, key: []const u8, index: usize) Error!bool {
+    var cur = val;
+    while (true) {
+        if (cur == .proxy) return true;
+        const own = if (cur == .object) try vm.findOwnNear(cur.object, index, key) else try ownProperty(vm, cur, key);
+        if (own != null) return true;
+        cur = (protoOf(vm, cur) orelse return false).asValue();
+    }
+}
+
 /// State that script reads as a property but that lives outside `props`. These
 /// belong to accessors on the prototypes, which this engine does not have yet.
 pub fn slotValue(vm: *Vm, val: Value, key: []const u8) Error!?Value {

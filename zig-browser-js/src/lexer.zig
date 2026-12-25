@@ -220,6 +220,10 @@ fn keywordKind(ident: []const u8) TokenKind {
     return map.get(ident) orelse .ident;
 }
 
+fn isKeyword(kind: TokenKind) bool {
+    return @backingInt(kind) >= @backingInt(TokenKind.kw_let) and @backingInt(kind) <= @backingInt(TokenKind.kw_static);
+}
+
 pub const Lexer = struct {
     allocator: std.mem.Allocator,
     src: []const u8,
@@ -231,18 +235,31 @@ pub const Lexer = struct {
     /// Tracks nested `{` depth inside `${...}` template expressions.
     template_brace_stack: [32]u32 = @splat(0),
     template_depth: usize = 0,
+    /// The kind of the previous token, where a keyword that names a property is an `ident`.
     prev_kind: ?TokenKind = null,
+    /// The kind before that.
+    before_prev: ?TokenKind = null,
+    /// Between `function` and its parameters: whether it is an expression.
+    function_is_value: ?bool = null,
     /// What each open bracket began, to tell a regular expression from a division
     /// after it closes.
     brackets: std.ArrayListUnmanaged(Bracket) = .empty,
     /// The bracket closed by the previous token.
     closed: Bracket = .group,
+    after_with: bool = false,
     saw_octal: bool = false,
     /// In a module `await` is never a name.
     is_module: bool = false,
     after_await: bool = false,
 
-    const Bracket = enum { group, condition, block, expression };
+    const Bracket = enum {
+        group,
+        condition,
+        block,
+        expression,
+        /// The parameters of a function expression.
+        value_params,
+    };
 
     pub fn init(allocator: std.mem.Allocator, src: []const u8, limits: Limits) Error!Lexer {
         if (src.len > limits.max_input_bytes) return error.InputTooLarge;
@@ -356,21 +373,60 @@ pub const Lexer = struct {
             => false,
             .r_paren => self.closed == .condition,
             .r_brace => self.closed == .block,
+            // Before the iterated value it follows what is assigned.
+            .kw_of => self.innermost() == .condition and endsOperand(self.before_prev),
             else => true,
         };
     }
 
-    fn openBracket(self: *Lexer, kind: TokenKind) Error!void {
+    /// What the innermost open bracket began.
+    fn innermost(self: *const Lexer) ?Bracket {
+        return self.brackets.getLastOrNull();
+    }
+
+    fn endsOperand(kind: ?TokenKind) bool {
+        return switch (kind orelse return false) {
+            .ident, .private_name, .escaped_keyword, .r_bracket, .r_brace, .r_paren, .kw_of, .kw_let, .kw_static => true,
+            else => false,
+        };
+    }
+
+    /// Whether a statement begins after a colon: it ends a label or a `case`, unless
+    /// in an object literal or a group.
+    fn colonBeforeStatement(self: *const Lexer) bool {
+        return (self.innermost() orelse .block) == .block;
+    }
+
+    /// Whether `function` begins an expression, whose end a division can follow.
+    fn isFunctionValue(self: *const Lexer, had_newline: bool) bool {
+        const prev = self.prev_kind orelse return false;
+        return switch (prev) {
+            .l_paren, .l_bracket, .comma, .ellipsis, .question, .template_head, .template_middle => true,
+            .kw_typeof, .kw_void, .kw_delete, .kw_new, .kw_in, .kw_instanceof, .kw_throw, .kw_case, .kw_extends => true,
+            .kw_return => !had_newline,
+            .colon => !self.colonBeforeStatement(),
+            .plus_plus, .minus_minus => false,
+            else => @backingInt(prev) >= @backingInt(TokenKind.plus),
+        };
+    }
+
+    fn openBracket(self: *Lexer, kind: TokenKind, had_newline: bool) Error!void {
         const prev = self.prev_kind orelse .semicolon;
         const bracket: Bracket = switch (kind) {
-            .l_paren => switch (prev) {
+            .l_paren => if (self.function_is_value) |is_value| params: {
+                self.function_is_value = null;
+                break :params if (is_value) .value_params else .group;
+            } else switch (prev) {
                 .kw_if, .kw_while, .kw_for => .condition,
+                // `for await (`, and `with (`, which is no name.
+                .ident => if (self.before_prev == .kw_for or self.after_with) .condition else .group,
                 else => .group,
             },
             .l_brace => switch (prev) {
-                .semicolon, .l_brace, .r_brace, .r_paren, .arrow, .kw_else, .kw_do, .kw_try, .kw_finally, .kw_catch, .kw_static, .ident => .block,
-                // After a label or a `case`, unless in an object literal or a group.
-                .colon => if (self.brackets.items.len == 0 or self.brackets.items[self.brackets.items.len - 1] == .block) .block else .expression,
+                .r_paren => if (self.closed == .value_params) .expression else .block,
+                .semicolon, .l_brace, .r_brace, .arrow, .kw_else, .kw_do, .kw_try, .kw_finally, .kw_catch, .kw_static, .ident => .block,
+                .colon => if (self.colonBeforeStatement()) .block else .expression,
+                .kw_return, .kw_break, .kw_continue => if (had_newline) .block else .expression,
                 else => .expression,
             },
             else => .group,
@@ -380,17 +436,28 @@ pub const Lexer = struct {
 
     pub fn nextToken(self: *Lexer) Error!Token {
         self.saw_octal = false;
+        const is_name = self.prev_kind == .dot or self.prev_kind == .question_dot;
         var tok = try self.nextTokenInner();
         tok.legacy_octal = self.saw_octal;
         tok.start = @intCast(self.token_start);
         tok.end = @intCast(self.pos);
         switch (tok.kind) {
-            .l_paren, .l_brace, .l_bracket => try self.openBracket(tok.kind),
+            .l_paren, .l_brace, .l_bracket => try self.openBracket(tok.kind, tok.had_newline_before),
             .r_paren, .r_brace, .r_bracket => self.closed = self.brackets.pop() orelse .block,
+            .kw_function => self.function_is_value = if (is_name) null else self.isFunctionValue(tok.had_newline_before),
             else => {},
         }
+        // It was a property name, unless the parameters or the name of a function follow.
+        switch (tok.kind) {
+            .star, .ident, .escaped_keyword => {},
+            else => if (!isKeyword(tok.kind)) {
+                self.function_is_value = null;
+            },
+        }
         self.after_await = self.is_module and tok.kind == .ident and self.prev_kind != .dot and self.prev_kind != .question_dot and std.mem.eql(u8, tok.lexeme, "await");
-        self.prev_kind = tok.kind;
+        self.before_prev = self.prev_kind;
+        self.after_with = tok.kind == .ident and !is_name and std.mem.eql(u8, tok.lexeme, "with");
+        self.prev_kind = if (is_name and isKeyword(tok.kind)) .ident else tok.kind;
         return tok;
     }
 

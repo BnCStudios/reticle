@@ -347,7 +347,10 @@ pub const JsObject = struct {
 
     /// The own property `key`, which was at `index` when its key was listed.
     pub fn searchOwnNear(self: *const JsObject, index: usize, key: []const u8, compared: *usize) ?Property {
-        if (index < self.props.items.len and self.props.items[index].key.ptr == key.ptr) return self.props.items[index];
+        if (index < self.props.items.len) {
+            const p = self.props.items[index];
+            if (p.key.ptr == key.ptr or std.mem.eql(u8, p.key, key)) return p;
+        }
         return self.searchOwn(key, compared);
     }
 

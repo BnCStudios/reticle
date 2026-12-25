@@ -240,7 +240,7 @@ pub const Value = union(enum) {
 
     pub fn looseEquals(a: Value, b: Value) bool {
         if (std.meta.activeTag(a) == std.meta.activeTag(b)) return strictEquals(a, b);
-        if (a.isNullish() and b.isNullish()) return true;
+        if (a.isNullish() or b.isNullish()) return a.isNullish() and b.isNullish();
         if (a == .symbol or b == .symbol) return false;
         if ((a == .number and b == .string) or (a == .string and b == .number)) {
             return a.toNumber() == b.toNumber();

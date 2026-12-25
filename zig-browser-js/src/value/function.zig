@@ -37,7 +37,6 @@ pub const JsFunction = struct {
     fields_in_props: bool = false,
 
     pub const ClassPart = struct {
-        super_ctor: Value = .undefined,
         /// Adds the fields and private methods to an instance.
         fields_init: ?*JsFunction = null,
     };

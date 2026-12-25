@@ -133,6 +133,8 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 try self.addLexicalNames(&names, init_st);
                 try self.declareLets(cidx, names);
                 try compileStmt(self, cidx, init_st);
+                // Closures in it keep the variables from before the first round.
+                if (fs.has_closures and names.items.len > 0) try self.emit(cidx, .clone_env, 0);
             }
             try self.clearCompletion(cidx);
             try self.pushLoop(cidx, .loop, labels);
@@ -212,7 +214,7 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 }
                 try self.pushLoop(cidx, .loop, labels);
                 const loop_start = self.currentIp(cidx);
-                const done_jmp = try self.emitJump(cidx, .iter_next);
+                const done_jmp = try self.emitJump(cidx, if (fo.is_in) .keys_next else .iter_next);
                 try self.emitPushEnv(cidx);
                 try compileLoopTarget(self, cidx, fo.pattern, fo.kind, fo.target);
                 try compileStmt(self, cidx, fo.body);

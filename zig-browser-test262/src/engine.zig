@@ -143,11 +143,10 @@ const Host = struct {
 
     fn find(self: *Host, request: *const js.modules.Load) js.Error!*js.modules.Module {
         const vm = &self.engine.inner;
-        const kind = request.type orelse "";
         // INTERPRETING.md: every specifier names a file next to the test.
         if (!std.mem.startsWith(u8, request.specifier, "./")) return vm.throwJsError("TypeError", "Unknown module");
         const path = try std.mem.concat(self.arena, u8, &.{ self.dir, request.specifier[2..] });
-        const key = if (kind.len == 0) path else try std.mem.concat(self.arena, u8, &.{ path, "\x00", kind });
+        const key = if (request.type) |kind| try std.mem.concat(self.arena, u8, &.{ path, "\x00", kind }) else path;
         if (self.modules.get(key)) |known| return known;
         const text = self.files.read(self.files.ctx, path) catch |err| {
             if (err != error.FileNotFound and self.unreadable == null) {
@@ -156,7 +155,8 @@ const Host = struct {
             if (request.waiting == .graph) self.missing = path;
             return vm.throwJsError("TypeError", "Cannot load module");
         };
-        const made = if (kind.len == 0)
+        const kind = request.type orelse "javascript";
+        const made = if (request.type == null)
             try self.engine.makeModule(text, 0)
         else if (std.mem.eql(u8, kind, "json"))
             try self.engine.makeJsonModule(text, 0)

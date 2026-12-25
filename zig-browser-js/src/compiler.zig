@@ -43,6 +43,8 @@ const ChunkBuilder = struct {
     awaits_returned: bool = false,
     /// Inside a `with` statement, also one around the function.
     in_with: bool = false,
+    /// Calls `eval`, which can declare variables here.
+    has_eval: bool = false,
     /// A script, or evaluated code, whose value is wanted.
     keeps_value: bool = false,
     /// Evaluated code whose `var` and functions belong to the code around it.
@@ -56,7 +58,7 @@ const ChunkBuilder = struct {
 pub const Kind = union(enum) {
     script,
     /// Code for `eval`, which the VM declares the variables of unless it is strict.
-    eval: struct { is_derived: bool = false, in_with: bool = false },
+    eval: struct { is_direct: bool = false, is_derived: bool = false, in_with: bool = false },
     /// The result of `parseFunction`. Running it returns the function.
     function: struct { name: []const u8 },
 };
@@ -86,6 +88,7 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
         root.declares_in_caller = kind == .eval and !prog.is_strict;
         root.is_derived = kind == .eval and kind.eval.is_derived;
         root.in_with = kind == .eval and kind.eval.in_with;
+        root.has_eval = kind == .eval and kind.eval.is_direct;
         if (kind == .script) {
             try names_mod.declareScript(&comp, root_idx, prog);
         } else if (prog.is_strict) {
@@ -135,6 +138,7 @@ pub const Compiler = struct {
     pub const tempName = names_mod.tempName;
     pub const loadName = names_mod.loadName;
     pub const loadReceiver = names_mod.loadReceiver;
+    pub const findsFirst = names_mod.findsFirst;
     pub const beginStore = names_mod.beginStore;
     pub const endStore = names_mod.endStore;
     pub const storeTop = names_mod.storeTop;
@@ -170,6 +174,11 @@ pub const Compiler = struct {
     pub const privateConst = classes.privateConst;
 
     pub const compileExpr = expressions.compileExpr;
+    pub const pushMember = expressions.pushMember;
+    pub const beginUpdate = expressions.beginUpdate;
+    pub const emitGetMember = expressions.emitGetMember;
+    pub const emitSetMember = expressions.emitSetMember;
+    pub const loadMethod = expressions.loadMethod;
 
     pub const compileOptionalChainRoot = optional_chain.compileOptionalChainRoot;
 

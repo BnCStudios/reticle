@@ -104,7 +104,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                 const m = u.operand.member;
                 try self.compileExpr(cidx, m.object);
                 try self.compileExpr(cidx, m.property);
-                try self.emit(cidx, .delete_prop, self.strictFlag(cidx));
+                try self.emit(cidx, if (m.object.* == .super_expr) .delete_super else .delete_prop, self.strictFlag(cidx));
                 return;
             }
             if (u.op == .typeof_op and u.operand.* == .ident) {
@@ -150,7 +150,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                     if (!upd.is_prefix) {
                         // The expression yields the old value after conversion.
                         try self.emit(cidx, .to_numeric, 0);
-                        if (self.chunks.items[cidx].in_with) {
+                        if (self.findsFirst(cidx)) {
                             // stack: [object, val] -> [val, object, val]
                             try self.emit(cidx, .swap, 0);
                             try self.emit(cidx, .dup2, 0);
@@ -164,18 +164,14 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                     if (!upd.is_prefix) try self.emit(cidx, .pop, 0);
                 },
                 .member => |m| {
-                    try self.compileExpr(cidx, m.object);
-                    try self.compileExpr(cidx, m.property);
-                    if (m.computed) try self.emit(cidx, .to_prop_key, 0);
-                    try self.emit(cidx, .dup2, 0);
-                    try self.emit(cidx, .get_prop, 0);
+                    try self.beginUpdate(cidx, m.object, m.property, m.computed);
                     if (!upd.is_prefix) {
                         // The expression yields the old value after conversion.
                         try self.emit(cidx, .to_numeric, 0);
                         try self.emit(cidx, .tuck3, 0);
                     }
                     try self.emit(cidx, op, 0);
-                    try self.emit(cidx, .set_prop, self.strictFlag(cidx));
+                    try self.emitSetMember(cidx, m.object);
                     if (!upd.is_prefix) try self.emit(cidx, .pop, 0);
                 },
                 else => return error.CompileError,
@@ -239,7 +235,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             try self.emit(cidx, op, 0);
         },
         .assign => |a| {
-            try compileAssign(self, cidx, a.op, a.left, a.right);
+            try compileAssign(self, cidx, a.op, a.left, a.right, a.in_parens);
         },
         .ternary => |t| {
             try self.compileExpr(cidx, t.cond);
@@ -261,19 +257,9 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                 try self.compileOptionalChainRoot(cidx, expr);
                 return;
             }
-            if (m.object.* == .super_expr) {
-                if (!m.computed and m.property.* == .string) {
-                    const ni = try self.addStringConst(cidx, m.property.string);
-                    try self.emit(cidx, .get_super_prop, ni);
-                } else {
-                    try self.compileExpr(cidx, m.property);
-                    try self.emit(cidx, .get_super_prop_dyn, 0);
-                }
-                return;
-            }
             try self.compileExpr(cidx, m.object);
             try self.compileExpr(cidx, m.property);
-            try self.emit(cidx, .get_prop, 0);
+            try self.emitGetMember(cidx, m.object);
         },
         .call => |c| {
             if (!c.is_new and optional_chain.hasOptionalInChain(expr)) {
@@ -287,6 +273,9 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                     break;
                 }
             }
+
+            // Script in the arguments can change which class it is.
+            if (c.callee.* == .super_expr) try self.emit(cidx, .super_ctor, 0);
 
             // A class without a constructor passes on its arguments as they are.
             if (c.callee.* == .super_expr and c.args.len == 1 and c.args[0].is_spread and
@@ -332,22 +321,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
 
             if (has_spread) {
                 if (!c.is_new and c.callee.* == .member) {
-                    const m = c.callee.member;
-                    if (m.object.* == .super_expr) {
-                        try self.emit(cidx, thisOp(self, cidx), 0);
-                        if (!m.computed and m.property.* == .string) {
-                            const ni = try self.addStringConst(cidx, m.property.string);
-                            try self.emit(cidx, .get_super_prop, ni);
-                        } else {
-                            try self.compileExpr(cidx, m.property);
-                            try self.emit(cidx, .get_super_prop_dyn, 0);
-                        }
-                    } else {
-                        try self.compileExpr(cidx, m.object);
-                        try self.emit(cidx, .dup, 0);
-                        try self.compileExpr(cidx, m.property);
-                        try self.emit(cidx, .get_prop, 0);
-                    }
+                    try self.loadMethod(cidx, c.callee.member.object, c.callee.member.property);
                 } else {
                     if (!c.is_new and c.callee.* == .ident and self.chunks.items[cidx].in_with) {
                         try self.loadReceiver(cidx, c.callee.ident);
@@ -366,22 +340,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             }
 
             if (!c.is_new and c.callee.* == .member) {
-                const m = c.callee.member;
-                if (m.object.* == .super_expr) {
-                    try self.emit(cidx, thisOp(self, cidx), 0);
-                    if (!m.computed and m.property.* == .string) {
-                        const ni = try self.addStringConst(cidx, m.property.string);
-                        try self.emit(cidx, .get_super_prop, ni);
-                    } else {
-                        try self.compileExpr(cidx, m.property);
-                        try self.emit(cidx, .get_super_prop_dyn, 0);
-                    }
-                } else {
-                    try self.compileExpr(cidx, m.object);
-                    try self.emit(cidx, .dup, 0);
-                    try self.compileExpr(cidx, m.property);
-                    try self.emit(cidx, .get_prop, bytecode.for_call);
-                }
+                try self.loadMethod(cidx, c.callee.member.object, c.callee.member.property);
                 for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
                 try self.emit(cidx, .call_method, @intCast(c.args.len));
                 return;
@@ -425,6 +384,45 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
     }
 }
 
+/// Push what `emitSetMember` changes. For `super`, the prototype of the home object
+/// takes the place of `this`, as it can be another one by then.
+pub fn pushMember(self: *Compiler, cidx: u32, object: *const ast.Expr, key: *const ast.Expr) Error!void {
+    try self.compileExpr(cidx, object);
+    try self.compileExpr(cidx, key);
+    if (object.* == .super_expr) try self.emit(cidx, .super_base, 0);
+}
+
+/// `pushMember` with a key that is converted, and the value there.
+pub fn beginUpdate(self: *Compiler, cidx: u32, object: *const ast.Expr, key: *const ast.Expr, is_computed: bool) Error!void {
+    try self.pushMember(cidx, object, key);
+    if (is_computed) try self.emit(cidx, .ref_key, 0);
+    try self.emit(cidx, .dup2, 0);
+    if (object.* != .super_expr) return try self.emit(cidx, .get_prop, 0);
+    try self.emit(cidx, thisOp(self, cidx), 0);
+    try self.emit(cidx, .get_super_ref, 0);
+}
+
+/// stack: [object, key] -> [val]
+pub fn emitGetMember(self: *Compiler, cidx: u32, object: *const ast.Expr) Error!void {
+    try self.emit(cidx, if (object.* == .super_expr) .get_super_prop else .get_prop, 0);
+}
+
+/// Push the `this` that a call of the method passes, and the method.
+pub fn loadMethod(self: *Compiler, cidx: u32, object: *const ast.Expr, key: *const ast.Expr) Error!void {
+    try self.compileExpr(cidx, object);
+    try self.emit(cidx, .dup, 0);
+    try self.compileExpr(cidx, key);
+    if (object.* == .super_expr) return try self.emitGetMember(cidx, object);
+    try self.emit(cidx, .get_prop, bytecode.for_call);
+}
+
+/// stack: [what `pushMember` pushed, val] -> [val]
+pub fn emitSetMember(self: *Compiler, cidx: u32, object: *const ast.Expr) Error!void {
+    const is_super = object.* == .super_expr;
+    if (is_super) try self.emit(cidx, thisOp(self, cidx), 0);
+    try self.emit(cidx, if (is_super) .set_super_ref else .set_prop, self.strictFlag(cidx));
+}
+
 fn thisOp(self: *const Compiler, cidx: u32) OpCode {
     return if (self.chunks.items[cidx].is_derived) .get_this else .push_this;
 }
@@ -438,14 +436,11 @@ fn compileTagged(
     exprs: []const *ast.Expr,
 ) Error!void {
     const in_with = tag.* == .ident and self.chunks.items[cidx].in_with;
-    const has_receiver = in_with or (tag.* == .member and tag.member.object.* != .super_expr);
+    const has_receiver = in_with or tag.* == .member;
     if (in_with) {
         try self.loadReceiver(cidx, tag.ident);
     } else if (has_receiver) {
-        try self.compileExpr(cidx, tag.member.object);
-        try self.emit(cidx, .dup, 0);
-        try self.compileExpr(cidx, tag.member.property);
-        try self.emit(cidx, .get_prop, 0);
+        try self.loadMethod(cidx, tag.member.object, tag.member.property);
     } else {
         try self.compileExpr(cidx, tag);
     }
@@ -482,12 +477,14 @@ fn compileAssign(
     op: ast.AssignOp,
     left: *const ast.Expr,
     right: *const ast.Expr,
+    in_parens: bool,
 ) Error!void {
     switch (left.*) {
         .ident => |name| {
+            const given: ?[]const u8 = if (in_parens) null else name;
             const ni = try self.beginStore(cidx, name, op != .assign);
             if (op == .assign) {
-                try self.compileNamed(cidx, right, name);
+                try self.compileNamed(cidx, right, given);
                 try self.endStore(cidx, ni);
             } else if (op == .nullish_assign or op == .and_assign or op == .or_assign) {
                 try self.emit(cidx, .dup, 0);
@@ -498,9 +495,9 @@ fn compileAssign(
                     else => unreachable,
                 });
                 try self.emit(cidx, .pop, 0);
-                try self.compileNamed(cidx, right, name);
+                try self.compileNamed(cidx, right, given);
                 try self.endStore(cidx, ni);
-                if (self.chunks.items[cidx].in_with) {
+                if (self.findsFirst(cidx)) {
                     const done = try self.emitJump(cidx, .jump);
                     self.patchJump(cidx, skip);
                     try self.emit(cidx, .swap, 0);
@@ -517,16 +514,11 @@ fn compileAssign(
         },
         .member => |m| {
             if (op == .assign) {
-                try self.compileExpr(cidx, m.object);
-                try self.compileExpr(cidx, m.property);
+                try self.pushMember(cidx, m.object, m.property);
                 try self.compileExpr(cidx, right);
-                try self.emit(cidx, .set_prop, self.strictFlag(cidx));
+                try self.emitSetMember(cidx, m.object);
             } else if (op == .nullish_assign or op == .and_assign or op == .or_assign) {
-                try self.compileExpr(cidx, m.object);
-                try self.compileExpr(cidx, m.property);
-                if (m.computed) try self.emit(cidx, .to_prop_key, 0);
-                try self.emit(cidx, .dup2, 0);
-                try self.emit(cidx, .get_prop, 0);
+                try self.beginUpdate(cidx, m.object, m.property, m.computed);
                 try self.emit(cidx, .dup, 0);
                 const skip = try self.emitJump(cidx, switch (op) {
                     .nullish_assign => .jump_if_not_nullish,
@@ -536,20 +528,16 @@ fn compileAssign(
                 });
                 try self.emit(cidx, .pop, 0);
                 try self.compileExpr(cidx, right);
-                try self.emit(cidx, .set_prop, self.strictFlag(cidx));
+                try self.emitSetMember(cidx, m.object);
                 const done = try self.emitJump(cidx, .jump);
                 self.patchJump(cidx, skip);
                 try self.emit(cidx, .nip2, 0);
                 self.patchJump(cidx, done);
             } else if (compoundBinaryOp(op)) |bop| {
-                try self.compileExpr(cidx, m.object);
-                try self.compileExpr(cidx, m.property);
-                if (m.computed) try self.emit(cidx, .to_prop_key, 0);
-                try self.emit(cidx, .dup2, 0);
-                try self.emit(cidx, .get_prop, 0);
+                try self.beginUpdate(cidx, m.object, m.property, m.computed);
                 try self.compileExpr(cidx, right);
                 try self.emit(cidx, bop, 0);
-                try self.emit(cidx, .set_prop, self.strictFlag(cidx));
+                try self.emitSetMember(cidx, m.object);
             } else {
                 return error.CompileError;
             }

@@ -181,6 +181,17 @@ test "module files import the files next to them" {
     try expectEqualStrings("2,2,2,13,5,", response.prints[0]);
 }
 
+test "an empty module type is not a missing one" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const response = try runModule(arena.allocator(),
+        \\import './value_FIXTURE.js';
+        \\print(await import('./value_FIXTURE.js', { with: { type: '' } }).catch((e) => e.name));
+    );
+    try expect(response.result == .completed);
+    try expectEqualStrings("TypeError", response.prints[0]);
+}
+
 test "scripts import modules" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

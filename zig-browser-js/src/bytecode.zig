@@ -23,6 +23,7 @@ pub const OpCode = enum(u8) {
     pop,
     dup,
     swap,
+    pick, // operand = slots above; pushes a copy
     tuck3, // stack: [a, b, c] -> [c, a, b, c]
 
     // Environments & variables
@@ -43,13 +44,14 @@ pub const OpCode = enum(u8) {
     set_var,
     set_var_strict, // does not create a global
 
-    // Variables inside a `with` statement. The operand is the const idx of the name.
+    // Variables inside a `with` statement, or beside a call of `eval`. The operand is the const idx of the name.
     push_with_env, // stack: [object] -> []
     with_find, // stack: [] -> [the object that has the name, or undefined if it is a variable]
-    with_get, // stack: [object or undefined] -> [val]
+    with_get, // stack: [object, undefined or reference] -> [val]
     with_get_strict, // likewise, in strict code
-    with_set, // stack: [object or undefined, val] -> [val]
-    with_set_strict, // likewise, in strict code
+    ref_find, // stack: [] -> [reference], what the name means now
+    ref_set, // stack: [reference, val] -> [val]
+    ref_set_strict, // likewise, in strict code
     with_typeof, // stack: [object or undefined] -> [string]
     with_typeof_strict, // likewise, in strict code
     with_delete, // stack: [object or undefined] -> [bool]
@@ -70,8 +72,14 @@ pub const OpCode = enum(u8) {
     require_object, // stack: [val] -> [val] (throws TypeError if null/undefined)
     get_prop,
     set_prop, // operand = 1 when failure throws
+    delete_super, // always throws
     delete_prop, // operand = 1 when failure throws
     to_prop_key, // stack: [val] -> [string or symbol]
+    ref_key, // stack: [obj, val] -> [obj, key], a key that converts to itself; throws if obj has no properties
+    get_super_prop, // stack: [this, key] -> [val]
+    super_base, // stack: [this, key] -> [prototype of the home object, key]
+    get_super_ref, // stack: [prototype, key, this] -> [val]
+    set_super_ref, // operand = 1 when failure throws; stack: [prototype, key, val, this] -> [val]
 
     // Functions & classes
     /// Push the argument with this index.
@@ -105,10 +113,9 @@ pub const OpCode = enum(u8) {
     call_method, // operand = arg count; stack: [this_val, callee, arg0..argN-1] -> [res]
     call_new, // operand = arg count; stack: [callee, arg0..argN-1] -> [res]
     call_spread, // stack: [this_val, callee, args_array] -> [res] (operand: 0=normal, 1=new)
-    call_super, // operand = arg count; stack: [arg0..argN-1] -> [res]
-    call_super_spread, // stack: [args_array] -> [res]
-    get_super_prop, // operand = const idx (name); stack: [] -> [val]
-    get_super_prop_dyn, // stack: [key] -> [val]
+    super_ctor, // stack: [] -> [the class that the current one extends]
+    call_super, // operand = arg count; stack: [super_ctor, arg0..argN-1] -> [res]
+    call_super_spread, // stack: [super_ctor, args_array] -> [res]
     ret,
     ret_derived, // like `ret`, for a constructor whose `this` comes from `super()`
 
@@ -167,8 +174,9 @@ pub const OpCode = enum(u8) {
     iter_close, // stack: [iter, next] -> []
     iter_close_at, // operand = slots above; closes and marks it finished in place
     iter_abort, // stack: [iter, next, exception] -> [exception]
-    iter_keys, // stack: [object] -> [array_of_keys, idx=0]
-    iter_next, // operand = jump target on done; stack: [arr, idx] -> [arr, idx+1, val]
+    iter_keys, // stack: [object] -> [array of the object and its keys, idx=1]
+    keys_next, // operand = jump target on done; stack: [arr, idx] -> [arr, next idx, key]
+    iter_next, // operand = jump target on done; stack: [iter, next] -> [iter, next, val]
     iter_async_init, // stack: [iterable] -> [iter, next]
     iter_async_next, // stack: [iter, next] -> [iter, undefined, next, step or its promise]
     iter_async_check, // operand = jump target on done; stack: [iter, undefined, next, step] -> [iter, next, val], or [iter, undefined] when done

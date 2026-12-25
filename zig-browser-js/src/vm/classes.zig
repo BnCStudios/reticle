@@ -69,7 +69,6 @@ pub fn defineClassMember(vm: *Vm, ctor: Value, key_val: Value, fn_val: Value, ki
 /// Link a new class to the class it extends.
 pub fn setSuperclass(vm: *Vm, ctor: Value, super_val: Value) Error!void {
     const f = ctor.function;
-    (try f.ensureClass(vm.heap.alloc())).super_ctor = super_val;
     if (super_val == .null_val) {
         f.prototype.?.proto = null;
         return;
@@ -87,19 +86,34 @@ pub fn setSuperclass(vm: *Vm, ctor: Value, super_val: Value) Error!void {
     (try f.props.?.ensureRare(vm.heap.alloc())).owner = ctor;
 }
 
+/// Where `super.x` in the function `current_fn` is looked up, or null.
+pub fn superBase(current_fn: ?*value.JsFunction) Value {
+    const cf = current_fn orelse return .null_val;
+    const home = cf.home orelse return .null_val;
+    return if (home.proto) |proto| proto.asValue() else .null_val;
+}
+
 /// `super[key]` in the function `current_fn`.
 pub fn superProperty(vm: *Vm, current_fn: ?*value.JsFunction, this_val: Value, key: Value) Error!Value {
-    const cf = current_fn orelse return .undefined;
-    const home = cf.home orelse return .undefined;
-    const proto = home.proto orelse return vm.throwJsError("TypeError", "Cannot read properties of null");
-    return try vm.getPropertyWithReceiver(proto.asValue(), key, this_val);
+    const base = superBase(current_fn);
+    if (base == .null_val) return vm.throwJsError("TypeError", "Cannot read properties of null");
+    return try vm.getPropertyWithReceiver(base, key, this_val);
+}
+
+fn classOf(vm: *Vm, current_fn: ?*value.JsFunction) Error!*value.JsFunction {
+    if (current_fn) |f| if (if (f.is_class) f else f.class_fn) |class_fn| return class_fn;
+    return vm.throwJsError("SyntaxError", "'super' keyword unexpected here");
+}
+
+/// What `super()` calls, which can be anything: script can change the prototype of a class.
+pub fn superConstructor(vm: *Vm, current_fn: ?*value.JsFunction) Error!Value {
+    const class_fn = try classOf(vm, current_fn);
+    return if (objects.protoOf(vm, .{ .function = class_fn })) |p| p.asValue() else .null_val;
 }
 
 /// `super(...args)`: make the instance and give it to `this` of the constructor.
-pub fn callSuper(vm: *Vm, current_fn: ?*value.JsFunction, env: *value.Env, args: []const Value) Error!Value {
-    const f = current_fn orelse return vm.throwJsError("SyntaxError", "'super' keyword unexpected here");
-    const class_fn = if (f.is_class) f else f.class_fn orelse return vm.throwJsError("SyntaxError", "'super' keyword unexpected here");
-    const parent = if (class_fn.class) |c| c.super_ctor else .undefined;
+pub fn callSuper(vm: *Vm, current_fn: ?*value.JsFunction, env: *value.Env, parent: Value, args: []const Value) Error!Value {
+    const class_fn = try classOf(vm, current_fn);
     if (!parent.isConstructor()) return vm.throwJsError("TypeError", "Super constructor is not a constructor");
     const new_target = env.get(bytecode.new_target_name) orelse .undefined;
     const instance = try vm.constructVisible(parent, args, new_target);

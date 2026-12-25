@@ -36,10 +36,12 @@ fn readProp(self: *Vm, prop: anytype, receiver: Value) Error!Value {
     return if (saysNothing(self, getter, receiver)) .undefined else try self.callValue(getter, receiver, &.{});
 }
 
-/// Whether `accessor` is that of `caller` or `arguments`, used on a function that is
-/// not strict. Pages read those, which do not say who called the function.
+/// Whether `accessor` is that of `caller` or `arguments`, used on a plain function that
+/// is not strict. Pages read those, which do not say who called the function.
 fn saysNothing(self: *Vm, accessor: Value, receiver: Value) bool {
-    return receiver == .function and !receiver.function.is_strict and accessor == .native_fn and accessor.native_fn == self.throw_type_error;
+    if (accessor != .native_fn or accessor.native_fn != self.throw_type_error or receiver != .function) return false;
+    const f = receiver.function;
+    return !(f.is_strict or f.is_arrow or f.is_method or f.is_async or f.is_generator);
 }
 
 pub fn getSymbolProperty(self: *Vm, obj: Value, sym: *value.JsSymbol) Error!Value {

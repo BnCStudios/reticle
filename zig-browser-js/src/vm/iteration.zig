@@ -1,6 +1,7 @@
 const std = @import("std");
 const async_from_sync = @import("async_from_sync.zig");
 const iterators = @import("../builtins/iterators.zig");
+const objects = @import("objects.zig");
 const typed_arrays = @import("../builtins/typed_arrays.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -122,6 +123,7 @@ const own_iterator = Value{ .number = 0 };
 const shared_iterator = Value{ .number = 1 };
 
 fn pushIterator(self: *Vm, iterable: Value, method: Value) Error!void {
+    if (!method.isCallable()) return self.throwJsError("TypeError", "Value is not iterable");
     if (isUserIterator(iterable, method)) {
         const iter = try self.callValue(method, iterable, &.{});
         if (!iter.isObjectLike()) return self.throwJsError("TypeError", "Iterator is not an object");
@@ -129,8 +131,8 @@ fn pushIterator(self: *Vm, iterable: Value, method: Value) Error!void {
         if (try iterators.isUnseen(self, method, iter)) return try self.push(own_iterator);
         const next_fn = try self.getNamed(iter, "next");
         if (iterators.isNative(iter, next_fn)) return try self.push(shared_iterator);
-        if (!next_fn.isCallable()) return self.throwJsError("TypeError", "Iterator next is not a function");
-        return try self.push(next_fn);
+        // Calling it is the error, not having it.
+        return try self.push(if (next_fn.isCallable()) next_fn else .null_val);
     }
     if (iterable == .typed_array) _ = try typed_arrays.validate(self, iterable);
     // Arrays are read in place, so that the loop sees changes.
@@ -167,6 +169,7 @@ pub fn stepIterator(self: *Vm, slot: usize) Error!?Value {
         },
         else => {},
     }
+    if (next == .null_val) return self.throwJsError("TypeError", "Iterator next is not a function");
     const step = step: {
         // Its slot does not have it now.
         const record = self.hold(&next);
@@ -179,6 +182,20 @@ pub fn stepIterator(self: *Vm, slot: usize) Error!?Value {
     const val = try self.getNamed(step, "value");
     self.stack.items[slot] = next;
     return val;
+}
+
+/// The next key of `for (key in object)`, without those deleted since the loop began.
+pub fn nextKey(self: *Vm, slot: usize) Error!?Value {
+    const keys = self.stack.items[slot - 1].array.items.items;
+    var idx: usize = @intFromFloat(self.stack.items[slot].number);
+    while (idx < keys.len) {
+        const key = keys[idx];
+        idx += 1;
+        if (!try objects.stillHas(self, keys[0], key.string.bytes, idx - 2)) continue;
+        self.stack.items[slot] = .{ .number = @floatFromInt(idx) };
+        return key;
+    }
+    return null;
 }
 
 /// ECMA-262 `IteratorClose`, unless the iterator is finished.
@@ -213,6 +230,7 @@ pub fn appendTo(self: *Vm, out: *value.JsArray, val: Value) Error!void {
 
 /// `collectIterable` with the `@@iterator` method the caller read from it.
 pub fn collectWith(self: *Vm, iterable: Value, method: Value) Error!*value.JsArray {
+    if (!method.isCallable()) return self.throwJsError("TypeError", "Value is not iterable");
     if (isUserIterator(iterable, method)) {
         const iter_obj = try self.callValue(method, iterable, &.{});
         if (iter_obj.isNullish()) {
@@ -224,7 +242,7 @@ pub fn collectWith(self: *Vm, iterable: Value, method: Value) Error!*value.JsArr
             while (try iterators.step(self, iter_obj)) |val| try self.appendTo(out, val);
             return out;
         }
-        if (next_fn != .function and next_fn != .native_fn) {
+        if (!next_fn.isCallable()) {
             return self.throwJsError("TypeError", "Iterator next is not a function");
         }
         while (true) {

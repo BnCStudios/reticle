@@ -360,6 +360,19 @@ test "import attributes choose JSON and text modules" {
     try expectError("SyntaxError", &.{ .{ "main", "import text from 'bad' with { type: 'json' };" }, .{ "bad", "{" } });
 }
 
+test "all import attributes are read before one is refused" {
+    try expectOutput("true 2", &.{.{
+        "main",
+        \\const marker = {};
+        \\let reads = 0;
+        \\const failing = (attributes) => import("main", { with: attributes }).catch((e) => e);
+        \\const thrown = await failing({ type: 1, get later() { throw marker; } });
+        \\await failing({ get type() { reads++; }, get other() { reads++; return ""; } });
+        \\console.log(thrown === marker, reads);
+        ,
+    }});
+}
+
 test "import.meta is one object for each module" {
     try expectOutput("true true null\nfalse", &.{
         .{ "main", "import 'a'; const get = () => import.meta; console.log(get() === import.meta, import.meta.isMain, Object.getPrototypeOf(import.meta));" ++ " import { meta } from 'a'; console.log(meta.isMain);" },

@@ -64,8 +64,9 @@ test "caller and arguments of a function" {
         \\function sloppy() {}
         \\function strict() { "use strict"; }
         \\const name = (f) => { try { return String(f()); } catch (e) { return e.name; } };
-        \\[() => sloppy.caller, () => sloppy.arguments, () => strict.caller, () => sloppy.bind().caller, () => (class {}).arguments].map(name).join()
-    , "undefined,undefined,TypeError,TypeError,TypeError");
+        \\[() => sloppy.caller, () => sloppy.arguments, () => strict.caller, () => sloppy.bind().caller, () => (class {}).arguments,
+        \\  ...[() => 1, { m() {} }.m, function* () {}, async function () {}].map((f) => () => f.caller)].map(name).join()
+    , "undefined,undefined,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError,TypeError");
 }
 
 test "the stack of an error is a string that can be replaced" {

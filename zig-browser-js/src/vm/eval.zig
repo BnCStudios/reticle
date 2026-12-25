@@ -75,6 +75,7 @@ const Caller = struct {
     env: *Env,
     this_val: Value = .undefined,
     current_fn: ?*value.JsFunction = null,
+    is_direct: bool = false,
     is_derived: bool = false,
     in_with: bool = false,
 };
@@ -93,7 +94,7 @@ fn evaluate(vm: *Vm, code: Value, context: parser.Context, caller: Caller) Error
         const variable = try std.mem.concat(prog.arena.allocator(), u8, &.{ "#", name });
         if (try vm.findVar(caller.env, variable) == null) return vm.throwJsError("SyntaxError", "The private name is not declared here");
     }
-    const chunk = try load(vm, &prog, .{ .eval = .{ .is_derived = caller.is_derived, .in_with = caller.in_with } });
+    const chunk = try load(vm, &prog, .{ .eval = .{ .is_direct = caller.is_direct, .is_derived = caller.is_derived, .in_with = caller.in_with } });
     if (!prog.is_strict) try declareVars(vm, &prog, caller.env);
     const env = try vm.heap.newEnv(caller.env);
     env.is_var_scope = prog.is_strict;
@@ -121,7 +122,7 @@ pub fn direct(
         .super_call = site.super_call,
         .no_arguments = site.no_arguments,
         .lists_private_names = true,
-    }, .{ .env = env, .this_val = this_val, .current_fn = current_fn, .is_derived = site.is_derived, .in_with = site.in_with });
+    }, .{ .env = env, .this_val = this_val, .current_fn = current_fn, .is_direct = true, .is_derived = site.is_derived, .in_with = site.in_with });
 }
 
 /// The function `eval`, called in any other way: the code is a script of its own.

@@ -24,6 +24,7 @@ comptime {
     _ = @import("tests/promise_protocol.zig");
     _ = @import("tests/proxies.zig");
     _ = @import("tests/reentrancy.zig");
+    _ = @import("tests/references.zig");
     _ = @import("tests/regexp.zig");
     _ = @import("tests/regexp_matching.zig");
     _ = @import("tests/regexp_memory.zig");
@@ -32,6 +33,7 @@ comptime {
     _ = @import("tests/regexp_unicode.zig");
     _ = @import("tests/safety.zig");
     _ = @import("tests/set_operations.zig");
+    _ = @import("tests/slashes.zig");
     _ = @import("tests/temporal.zig");
     _ = @import("tests/temporal_plain.zig");
     _ = @import("tests/test262.zig");

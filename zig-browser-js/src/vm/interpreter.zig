@@ -8,6 +8,7 @@ const copy_props = @import("copy_props.zig");
 const dynamic_import = @import("../modules/dynamic_import.zig");
 const eval = @import("eval.zig");
 const globals = @import("globals.zig");
+const iteration = @import("iteration.zig");
 const modules = @import("../modules.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
@@ -183,6 +184,7 @@ pub fn execInstruction(
             try self.push(this);
         },
         .pop => _ = try self.pop(),
+        .pick => try self.push(self.stack.items[self.stack.items.len - 1 - inst.operand]),
         .tuck3 => {
             const c = try self.pop();
             const b = try self.pop();
@@ -310,13 +312,7 @@ pub fn execInstruction(
             const name = chunk.consts[inst.operand].string;
             const val = try self.peek();
             try self.chargeVarSearch(env.*, name);
-            switch (env.*.set(name, val)) {
-                .ok => {},
-                .is_uninit => return self.throwUninit(),
-                .is_const_err => return self.throwJsError("TypeError", "Assignment to constant variable"),
-                .is_silent_const => if (inst.op == .set_var_strict) return self.throwJsError("TypeError", "Assignment to constant variable"),
-                .not_found => try globals.set(self, name, val, inst.op == .set_var_strict),
-            }
+            try with_scope.setVar(self, env.*, name, val, inst.op == .set_var_strict);
         },
         .push_with_env => {
             const object = try self.pop();
@@ -331,15 +327,11 @@ pub fn execInstruction(
             const object = try self.pop();
             try self.push(try with_scope.get(self, env.*, object, name, inst.op == .with_get_strict));
         },
-        .with_set, .with_set_strict => {
+        .ref_find => try self.push(try with_scope.reference(self, env.*, chunk.consts[inst.operand].string)),
+        .ref_set, .ref_set_strict => {
             const val = try self.pop();
-            const object = try self.pop();
-            if (object == .undefined) {
-                try self.push(val);
-                const op: bytecode.OpCode = if (inst.op == .with_set) .set_var else .set_var_strict;
-                return try self.execInstruction(chunk, .{ .op = op, .operand = inst.operand }, ip, env, this_val, current_fn, try_stack);
-            }
-            try with_scope.set(self, object, chunk.consts[inst.operand].string, val, inst.op == .with_set_strict);
+            const ref = try self.pop();
+            try with_scope.set(self, env.*, ref, chunk.consts[inst.operand].string, val, inst.op == .ref_set_strict);
             try self.push(val);
         },
         .with_typeof, .with_typeof_strict => {
@@ -485,6 +477,38 @@ pub fn execInstruction(
             if (inst.operand == bytecode.for_call and !found.isCallable()) self.missing.note(self.stack.items.len, key);
             try self.push(found);
         },
+        .ref_key => {
+            const key = try self.peek();
+            const obj = self.stack.items[self.stack.items.len - 2];
+            if (obj.isNullish()) return self.throwJsError("TypeError", "Cannot read properties of null or undefined");
+            const converted = try self.propertyKey(key);
+            _ = try self.pop();
+            try self.push(converted);
+        },
+        .get_super_prop => {
+            const key = try self.pop();
+            const this = try self.pop();
+            try self.push(try classes.superProperty(self, current_fn, this, key));
+        },
+        .super_base => self.stack.items[self.stack.items.len - 2] = classes.superBase(current_fn),
+        .get_super_ref => {
+            const this = try self.pop();
+            const key = try self.pop();
+            const base = try self.pop();
+            if (base == .null_val) return self.throwJsError("TypeError", "Cannot read properties of null");
+            try self.push(try self.getPropertyWithReceiver(base, key, this));
+        },
+        .set_super_ref => {
+            const this = try self.pop();
+            const val = try self.pop();
+            const key = try self.pop();
+            const base = try self.pop();
+            if (base == .null_val) return self.throwJsError("TypeError", "Cannot set properties of null");
+            if (!try self.setPropertyChecked(base, key, val, this) and inst.operand == 1) {
+                return self.throwJsError("TypeError", "Cannot assign to a read-only property");
+            }
+            try self.push(val);
+        },
         .set_prop => {
             const val = try self.pop();
             const key = try self.pop();
@@ -494,6 +518,7 @@ pub fn execInstruction(
             }
             try self.push(val);
         },
+        .delete_super => return self.throwJsError("ReferenceError", "Cannot delete a property of 'super'"),
         .delete_prop => {
             const key_val = try self.pop();
             const obj = try self.pop();
@@ -688,14 +713,15 @@ pub fn execInstruction(
                 try self.callVisible(callee, receiver, args);
             try self.push(res);
         },
+        .super_ctor => try self.push(try classes.superConstructor(self, current_fn)),
         .call_super => {
             const argc: usize = inst.operand;
-            if (self.stack.items.len < argc) return error.StackUnderflow;
+            if (self.stack.items.len < argc + 1) return error.StackUnderflow;
             const args_start = self.stack.items.len - argc;
             const args = try self.backing.dupe(Value, self.stack.items[args_start..]);
             defer self.backing.free(args);
             self.stack.items.len = args_start;
-            const res = try classes.callSuper(self, current_fn, env.*, args);
+            const res = try classes.callSuper(self, current_fn, env.*, try self.pop(), args);
             try self.push(res);
         },
         .call_super_spread => {
@@ -704,18 +730,8 @@ pub fn execInstruction(
             try self.chargeBytes(slice.len * @sizeOf(Value));
             const args = try self.backing.dupe(Value, slice);
             defer self.backing.free(args);
-            const res = try classes.callSuper(self, current_fn, env.*, args);
+            const res = try classes.callSuper(self, current_fn, env.*, try self.pop(), args);
             try self.push(res);
-        },
-        .get_super_prop => {
-            const key = Value{ .string = try self.heap.newString(chunk.consts[inst.operand].string) };
-            const val = try classes.superProperty(self, current_fn, env.*.get(bytecode.this_name) orelse this_val, key);
-            try self.push(val);
-        },
-        .get_super_prop_dyn => {
-            const key_val = try self.pop();
-            const val = try classes.superProperty(self, current_fn, env.*.get(bytecode.this_name) orelse this_val, key_val);
-            try self.push(val);
         },
         .ret => {
             return try self.pop();
@@ -723,6 +739,8 @@ pub fn execInstruction(
         .ret_derived => {
             const res = try self.pop();
             if (res.isObjectLike()) return res;
+            // The function is over, so its own `catch` does not see these.
+            try_stack.clearRetainingCapacity();
             if (res != .undefined) return self.throwJsError("TypeError", "Derived constructors may only return an object or undefined");
             const this = if (try self.findVar(env.*, bytecode.this_name)) |b| b.val else .undefined;
             if (this == .undefined) return self.throwJsError("ReferenceError", "Must call super constructor before returning");
@@ -901,13 +919,21 @@ pub fn execInstruction(
         .iter_keys => {
             const obj = try self.pop();
             const arr = try self.heap.newArray();
+            try arr.items.append(self.heap.alloc(), obj);
             try objects.inheritedKeys(self, obj, arr);
             try self.push(.{ .array = arr });
-            try self.push(.{ .number = 0 });
+            try self.push(.{ .number = 1 });
         },
         .iter_next => {
             if (try self.stepIterator(self.stack.items.len - 1)) |val| {
                 try self.push(val);
+            } else {
+                ip.* = inst.operand;
+            }
+        },
+        .keys_next => {
+            if (try iteration.nextKey(self, self.stack.items.len - 1)) |key| {
+                try self.push(key);
             } else {
                 ip.* = inst.operand;
             }

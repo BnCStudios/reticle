@@ -85,6 +85,7 @@ pub fn parseAssignExpr(self: *Parser) Error!*Expr {
     if (self.peek().kind == .l_paren and self.isArrowAt(self.pos)) return try self.parseArrow(false, null);
 
     const left = try parseTernary(self);
+    const in_parens = self.last_paren == left;
     if (assignOpFromToken(self.peek().kind)) |aop| {
         if (aop == .assign) {
             try self.checkTarget(left);
@@ -94,7 +95,7 @@ pub fn parseAssignExpr(self: *Parser) Error!*Expr {
         }
         _ = self.advance();
         const right = try self.parseAssignExpr();
-        return try self.newExpr(.{ .assign = .{ .op = aop, .left = left, .right = right } });
+        return try self.newExpr(.{ .assign = .{ .op = aop, .left = left, .right = right, .in_parens = in_parens } });
     }
     return left;
 }
