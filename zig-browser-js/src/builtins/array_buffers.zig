@@ -1,5 +1,6 @@
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const typed_arrays = @import("typed_arrays.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -41,7 +42,7 @@ pub fn install(vm: *Vm) Error!void {
 }
 
 fn bufferCtor(vm: *Vm, _: Value, args: []const Value) Error!Value {
-    if (!vm.in_construct_call) return vm.throwJsError("TypeError", "Constructor ArrayBuffer requires 'new'");
+    const new_target = try instances.needNewTarget(vm, "ArrayBuffer");
     const len = try typed_arrays.toIndex(vm, arg(args, 0), "Invalid ArrayBuffer length");
     var max_len: ?usize = null;
     if (arg(args, 1).isObjectLike()) {
@@ -51,7 +52,10 @@ fn bufferCtor(vm: *Vm, _: Value, args: []const Value) Error!Value {
             if (len > max_len.?) return vm.throwJsError("RangeError", "ArrayBuffer length exceeds its maximum");
         }
     }
-    return .{ .array_buffer = try vm.heap.allocArrayBuffer(len, max_len) };
+    const proto = try instances.instanceProto(vm, new_target, .array_buffer_proto);
+    const made = Value{ .array_buffer = try vm.heap.allocArrayBuffer(len, max_len) };
+    try instances.setInstanceProto(vm, made, proto);
+    return made;
 }
 
 fn bufferIsView(_: *Vm, _: Value, args: []const Value) Error!Value {
@@ -137,7 +141,7 @@ fn bufferTransfer(comptime keep_resizable: bool) Method {
 }
 
 fn viewCtor(vm: *Vm, _: Value, args: []const Value) Error!Value {
-    if (!vm.in_construct_call) return vm.throwJsError("TypeError", "Constructor DataView requires 'new'");
+    const new_target = try instances.needNewTarget(vm, "DataView");
     if (arg(args, 0) != .array_buffer) {
         return vm.throwJsError("TypeError", "First argument to DataView constructor must be an ArrayBuffer");
     }
@@ -145,13 +149,18 @@ fn viewCtor(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const offset = try typed_arrays.toIndex(vm, arg(args, 1), "Invalid DataView byteOffset");
     try requireAttached(vm, ab);
     if (offset > ab.bytes.len) return vm.throwJsError("RangeError", "Start offset is outside the bounds of the buffer");
-    const len: ?usize = if (arg(args, 2) != .undefined) len: {
-        const n = try typed_arrays.toIndex(vm, args[2], "Invalid DataView byteLength");
-        try requireAttached(vm, ab);
-        if (offset > ab.bytes.len or n > ab.bytes.len - offset) return vm.throwJsError("RangeError", "Invalid DataView length");
-        break :len n;
-    } else if (ab.max_len != null) null else ab.bytes.len - offset;
-    return .{ .data_view = try vm.heap.newDataView(ab, offset, len) };
+    const rest = ab.bytes.len - offset;
+    const len: ?usize = if (arg(args, 2) != .undefined)
+        try typed_arrays.toIndex(vm, args[2], "Invalid DataView byteLength")
+    else if (ab.max_len != null) null else rest;
+    if (len) |n| if (n > rest) return vm.throwJsError("RangeError", "Invalid DataView length");
+    const proto = try instances.instanceProto(vm, new_target, .data_view_proto);
+    // Script that ran since can have detached or resized the buffer.
+    try requireAttached(vm, ab);
+    if (offset > ab.bytes.len or (len orelse 0) > ab.bytes.len - offset) return vm.throwJsError("RangeError", "Invalid DataView length");
+    const made = Value{ .data_view = try vm.heap.newDataView(ab, offset, len) };
+    try instances.setInstanceProto(vm, made, proto);
+    return made;
 }
 
 fn requireView(vm: *Vm, this_val: Value) Error!*value.JsDataView {

@@ -232,9 +232,9 @@ test "Map and Set SameValueZero, iterables, keys/values/entries, and bounded cap
         \\const emptyNull = new Map(null);
         \\const orderOk =
         \\  spreadPairs === "b:20,c:3,a:10" &&
-        \\  order.keys().join(",") === "b,c,a" &&
-        \\  order.values().join(",") === "20,3,10" &&
-        \\  order.entries().map(e => e[0]).join(",") === "b,c,a" &&
+        \\  [...order.keys()].join(",") === "b,c,a" &&
+        \\  [...order.values()].join(",") === "20,3,10" &&
+        \\  [...order.entries()].map(e => e[0]).join(",") === "b,c,a" &&
         \\  feAcc.join("|") === "M:b=20|M:c=3|M:a=10" &&
         \\  cloneMap.size === 3 &&
         \\  cloneMap.get("b") === 20 &&
@@ -252,9 +252,9 @@ test "Map and Set SameValueZero, iterables, keys/values/entries, and bounded cap
         \\  s.has(NaN) === true &&
         \\  s.has(0) === true &&
         \\  fromStr.size === 3 &&
-        \\  fromStr.keys().join("") === "abc" &&
-        \\  fromStr.values().join("") === "abc" &&
-        \\  fromStr.entries().map(e => e[0] + ":" + e[1]).join(",") === "a:a,b:b,c:c" &&
+        \\  [...fromStr.keys()].join("") === "abc" &&
+        \\  [...fromStr.values()].join("") === "abc" &&
+        \\  [...fromStr.entries()].map(e => e[0] + ":" + e[1]).join(",") === "a:a,b:b,c:c" &&
         \\  [...cloneSet].join("") === "abc" &&
         \\  setFe.join(",") === "!aa,!bb,!cc";
         \\

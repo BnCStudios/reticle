@@ -100,6 +100,8 @@
 //!   builtins/arrays.zig           Array and its other methods
 //!   builtins/bigint.zig           BigInt
 //!   builtins/code_from_strings.zig `eval`, constructors of functions
+//!   builtins/collection_constructors.zig  constructors of Map, Set, WeakMap, WeakSet
+//!   builtins/collection_iterators.zig  iterators over Map and Set, `size`
 //!   builtins/collections.zig      Map, Set
 //!   builtins/console.zig          console
 //!   builtins/date.zig             Date
@@ -107,6 +109,9 @@
 //!   builtins/function_prototype.zig  Function.prototype
 //!   builtins/generators.zig       generator and async generator methods
 //!   builtins/globals.zig          global constants, parseInt, parseFloat, isNaN, isFinite
+//!   builtins/iterator_helpers.zig Iterator, its methods and Iterator Helpers
+//!   builtins/iterator_joins.zig   `Iterator.concat`, `zip`, `zipKeyed`
+//!   builtins/iterator_records.zig stepping and closing iterators as the standard does
 //!   builtins/iterators.zig        `Symbol.iterator` methods, array iterators
 //!   builtins/json.zig             JSON
 //!   builtins/locales.zig          language tags given to built-ins
@@ -121,6 +126,7 @@
 //!   builtins/regexp_statics.zig   what the last match leaves on RegExp, such as `RegExp.$1`
 //!   builtins/regexp_symbols.zig   RegExp.prototype[Symbol.match] and the like, `matchAll` iterators
 //!   builtins/replacement.zig      `$1` and the like in replacements
+//!   builtins/set_operations.zig   `union` and the other Set methods that take a set
 //!   builtins/string.zig           String
 //!   builtins/string_patterns.zig  match, matchAll, replace, replaceAll, search
 //!   builtins/structured_clone.zig structuredClone

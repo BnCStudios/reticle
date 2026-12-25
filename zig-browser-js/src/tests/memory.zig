@@ -139,8 +139,8 @@ test "a collection keeps what running code uses" {
 test "a collection keeps the new.target and the instance of a native constructor" {
     const churn = "function churn() { for (let i = 0; i < 5; i++) ({ i }); } ";
     try expectUnderStress(&.{
-        // Only `new` holds the target; its prototype is made anew on each read.
-        .{ churn ++ "const fresh = () => new Proxy(function () {}, { get(t, k) { churn(); return k === 'prototype' ? { tag: 'p' + 1 } : t[k]; } });" ++
+        // Only `new` holds the target; its prototype is made anew on each read. The Map asks it for `set`.
+        .{ churn ++ "const fresh = () => new Proxy(function () {}, { get(t, k) { churn(); return k === 'prototype' ? { tag: 'p' + 1, set: Map.prototype.set } : t[k]; } });" ++
             "const text = { toString() { churn(); return 'm' + 1; } };" ++
             "const e = Reflect.construct(Error, [text], fresh()); churn(); e.tag + e.message", "p1m1" },
         .{ "const ae = Reflect.construct(AggregateError, [{ *[Symbol.iterator]() { churn(); yield { v: 'x' + 1 }; churn(); } }, text], fresh()); churn(); ae.tag + ae.errors[0].v + ae.message", "p1x1m1" },

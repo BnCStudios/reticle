@@ -72,7 +72,7 @@ fn isBigIntPath(path: []const u8) bool {
 /// Members of `$262` that a target implements with the specified behavior.
 pub fn hostMembers(target: Target) []const []const u8 {
     return switch (target) {
-        .zig => &.{"evalScript"},
+        .zig => &.{ "evalScript", "detachArrayBuffer" },
         .chrome => &.{ "evalScript", "createRealm", "detachArrayBuffer", "global", "IsHTMLDDA" },
     };
 }

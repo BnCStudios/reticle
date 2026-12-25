@@ -531,8 +531,6 @@ pub fn inheritedKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
 pub fn slotValue(vm: *Vm, val: Value, key: []const u8) Error!?Value {
     const eql = std.mem.eql;
     switch (val) {
-        .map => |m| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(m.entries.items.len) },
-        .set => |s| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(s.items.items.len) },
         .url_search_params => |p| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(p.entries.items.len) },
         .symbol => |sym| if (eql(u8, key, "description")) {
             return if (sym.description) |d| .{ .string = try vm.heap.newString(d) } else .undefined;

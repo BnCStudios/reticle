@@ -49,7 +49,8 @@ pub const Limits = struct {
     max_stack_size: usize = 4096,
     max_microtasks: usize = 1024,
     max_microtask_depth: usize = 64,
-    max_collection_entries: usize = 16_384,
+    /// Of a Map or Set, as in Chrome. The limits of the heap come first for most.
+    max_collection_entries: usize = 1 << 24,
     max_unhandled_rejections: usize = 256,
     max_console_bytes: usize = 256 * 1024,
     max_json_depth: usize = 64,
@@ -174,6 +175,13 @@ pub const Vm = struct {
     typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject),
     typed_array_ctors: std.EnumArray(value.TypedArrayKind, *value.JsNativeFn) = undefined,
     array_iterator_proto: *value.JsObject,
+    /// `%Iterator.prototype%`
+    iterator_proto: *value.JsObject = undefined,
+    iterator_ctor: *value.JsNativeFn = undefined,
+    iterator_helper_proto: *value.JsObject = undefined,
+    wrapped_iterator_proto: *value.JsObject = undefined,
+    map_iterator_proto: *value.JsObject = undefined,
+    set_iterator_proto: *value.JsObject = undefined,
     text_encoder_proto: *value.JsObject,
     text_decoder_proto: *value.JsObject,
     error_proto: *value.JsObject,
@@ -303,6 +311,7 @@ pub const Vm = struct {
     pub const closeIterator = iteration.closeIterator;
     pub const collectIterable = iteration.collectIterable;
     pub const collectWith = iteration.collectWith;
+    pub const appendTo = iteration.appendTo;
 
     pub const throwJsError = errors_mod.throwJsError;
     pub const throwUninit = errors_mod.throwUninit;

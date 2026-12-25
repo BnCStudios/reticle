@@ -110,6 +110,20 @@ test "$262.evalScript runs global code and throws SyntaxError" {
     try expect(response.result == .completed);
 }
 
+test "$262.detachArrayBuffer takes the contents away from every view" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const response = try engine.run(arena.allocator(), request(
+        \\const buffer = new ArrayBuffer(8), bytes = new Uint8Array(buffer, 2), view = new DataView(buffer);
+        \\assert($262.detachArrayBuffer(buffer) === null, "result");
+        \\assert(buffer.detached && buffer.byteLength === 0 && bytes.length === 0 && bytes[0] === undefined, "contents");
+        \\let caught = false;
+        \\try { view.getInt8(0); } catch (e) { caught = e instanceof TypeError; }
+        \\assert(caught, "view");
+    ), no_files);
+    try expect(response.result == .completed);
+}
+
 test "only the strict variant is strict" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();

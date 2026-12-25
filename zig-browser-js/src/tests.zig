@@ -3,6 +3,9 @@
 comptime {
     _ = @import("tests/bigint.zig");
     _ = @import("tests/builtins.zig");
+    _ = @import("tests/collection_constructors.zig");
+    _ = @import("tests/collection_iterators.zig");
+    _ = @import("tests/iterator_helpers.zig");
     _ = @import("tests/date.zig");
     _ = @import("tests/eval.zig");
     _ = @import("tests/globals.zig");
@@ -25,6 +28,7 @@ comptime {
     _ = @import("tests/regexp_statics.zig");
     _ = @import("tests/regexp_unicode.zig");
     _ = @import("tests/safety.zig");
+    _ = @import("tests/set_operations.zig");
     _ = @import("tests/temporal.zig");
     _ = @import("tests/temporal_plain.zig");
     _ = @import("tests/test262.zig");

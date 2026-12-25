@@ -874,8 +874,7 @@ pub fn execInstruction(
             while (try self.stepIterator(slot)) |val| {
                 if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
                 self.instruction_count += 1;
-                if (out.items.items.len >= self.limits.max_collection_entries) return error.HeapLimitExceeded;
-                try out.items.append(self.heap.alloc(), val);
+                try self.appendTo(out, val);
             }
         },
         .iter_close => {

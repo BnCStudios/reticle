@@ -1,5 +1,6 @@
 const std = @import("std");
 const js = @import("../root.zig");
+const support = @import("support.zig");
 
 const testing = std.testing;
 
@@ -240,4 +241,83 @@ test "spreading and converting a list is not limited to the size of a collection
         \\[[...[1, 2, 3]].length, Math.max(...[1, 2, 3]), new Uint8Array([1, 2, 3]).length, count].join()
     );
     try testing.expectEqualStrings("3,3,3,4", res.string.bytes);
+}
+
+test "every list from an iterator ends at the limit for arrays" {
+    const sources = [_][]const u8{
+        "Array.prototype.values.call({ length: 3 })",
+        "[1, 2, 3].values()",
+        "({ [Symbol.iterator]: () => [1, 2, 3].values() })",
+        "new Set([1, 2, 3]).values()",
+        "(function* () { yield 1; yield 2; yield 3; })()",
+        "({ [Symbol.iterator]: () => { let n = 0; return { next: () => ({ done: n++ > 2 }) }; } })",
+    };
+    const uses = [_][]const u8{ "new Uint8Array(made())", "[...made()]", "((...a) => a)(...made())", "{ const [...rest] = made(); }", "Array.from(made())", "Iterator.from(made()).toArray()" };
+    for (sources) |source| for (uses) |use| {
+        var vm = try js.vm.Vm.init(testing.allocator, .{});
+        defer vm.deinit();
+        const text = try std.fmt.allocPrint(testing.allocator, "const made = () => {s}; {s}", .{ source, use });
+        defer testing.allocator.free(text);
+        vm.limits.heap.max_heap_objects = 2;
+        testing.expectError(error.HeapLimitExceeded, vm.eval(text)) catch |err| {
+            std.debug.print("  for {s}\n", .{text});
+            return err;
+        };
+        vm.limits.heap.max_heap_objects = 3;
+        _ = try vm.eval(use);
+    };
+}
+
+test "lists and collections are longer than a small count" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 10_000_000 });
+    defer vm.deinit();
+    const text = try support.scriptText(&vm,
+        \\const keys = () => Array(20000).keys(), pairs = function* () { for (const k of keys()) yield [k, -k]; };
+        \\const [first, ...rest] = keys(), s = new Set(keys()), m = new Map(pairs());
+        \\[[...keys()].length, [...pairs()].length, rest.length, new Uint8Array(keys()).length, Math.max(...keys()), Math.max.apply(null, { length: 20000, 19999: 5 }),
+        \\ s.size, [...s][19999], m.size, m.get(19999), structuredClone(m).size].join()
+    );
+    try testing.expectEqualStrings("20000,20000,19999,20000,19999,NaN,20000,19999,20000,-19999,20000", text);
+}
+
+test "a list without an end is stopped by the engine" {
+    const endless = [_][]const u8{
+        "[...(function* () { for (;;) yield 1; })()]",
+        "[...Array.prototype.values.call({ length: 2 ** 40 })]",
+        "{ const [...rest] = (function* () { for (;;) yield 1; })(); }",
+        "Math.max.apply(null, { length: 2 ** 22 })",
+        "{ const s = new Set(); for (let i = 0;; i++) s.add(i); }",
+        "{ const m = new Map(); for (let i = 0;; i++) m.set(i); }",
+    };
+    for (endless) |source| {
+        var vm = try js.vm.Vm.init(testing.allocator, .{ .heap = .{ .stress = false } });
+        defer vm.deinit();
+        testing.expectError(error.InstructionLimitExceeded, vm.eval(source)) catch |err| {
+            std.debug.print("  for {s}\n", .{source});
+            return err;
+        };
+        // With time left it is the memory that ends it.
+        vm.limits.max_instructions = 100_000_000;
+        vm.collect();
+        const room = vm.heap.cells.held_bytes + 1024 * 1024;
+        vm.heap.limits.max_heap_bytes = room;
+        testing.expectError(error.HeapLimitExceeded, vm.eval(source)) catch |err| {
+            std.debug.print("  for {s}\n", .{source});
+            return err;
+        };
+        try testing.expect(vm.heap.cells.held_bytes <= room + 64 * 1024);
+        vm.heap.limits.max_heap_bytes = 1 << 30;
+        try testing.expectEqual(3, (try vm.eval("[...new Set([1, 2, 3])].length")).number);
+    }
+}
+
+test "a full collection throws a RangeError" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_collection_entries = 2 });
+    defer vm.deinit();
+    const text = try support.scriptText(&vm,
+        \\const full = (made, method) => { const keys = [{}, {}, {}], add = (k) => made[method](k, 1); add(keys[0]); add(keys[1]); add(keys[0]);
+        \\  try { add(keys[2]); } catch (e) { return e.name + ' ' + e.message + ' ' + [keys.map((k) => made.has(k))]; } };
+        \\[full(new Map(), 'set'), full(new Set(), 'add'), full(new WeakMap(), 'set').slice(0, 10), full(new WeakSet(), 'add').slice(0, 10)].join()
+    );
+    try testing.expectEqualStrings("RangeError Map maximum size exceeded true,true,false,RangeError Set maximum size exceeded true,true,false,RangeError,RangeError", text);
 }

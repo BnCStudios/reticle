@@ -195,6 +195,15 @@ pub const Heap = struct {
         self.object_count += 1;
     }
 
+    /// To be called before one more element goes into `list`, a list of the heap: when
+    /// nothing else is made meanwhile, `countObj` does not notice how much it takes.
+    pub fn checkGrowth(self: *Heap, list: anytype) HeapError!void {
+        const len = list.items.len;
+        if (len < list.capacity) return;
+        const grown = (len +| len / 2) *| @sizeOf(@TypeOf(list.items[0]));
+        if (self.cells.held_bytes +| grown > self.limits.max_heap_bytes) return self.full(error.HeapLimitExceeded);
+    }
+
     /// A string of the characters in `bytes`, which are UTF-8 or WTF-8. What is not
     /// text in them becomes U+FFFD.
     pub fn newString(self: *Heap, bytes: []const u8) HeapError!*JsString {

@@ -133,7 +133,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
                 const ck = try cloneValue(state, e.key, depth + 1);
                 const cv = try cloneValue(state, e.val, depth + 1);
                 try vm.chargeValueSearch(cloned.entries.items.len, ck);
-                try cloned.set(vm.heap.alloc(), ck, cv);
+                try cloned.set(&vm.heap, ck, cv);
             }
             return out_val;
         },
@@ -152,7 +152,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             for (items) |v| {
                 const cv = try cloneValue(state, v, depth + 1);
                 try vm.chargeValueSearch(cloned.items.items.len, cv);
-                try cloned.add(vm.heap.alloc(), cv);
+                try cloned.add(&vm.heap, cv);
             }
             return out_val;
         },

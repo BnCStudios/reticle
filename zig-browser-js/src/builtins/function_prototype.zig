@@ -55,13 +55,13 @@ fn listOf(vm: *Vm, val: Value, only_keys: bool) Error!*value.JsArray {
         return out;
     }
     const n = try vm.toIntegerOrInfinity(try vm.getNamed(val, "length"));
-    if (n > @as(f64, @floatFromInt(vm.limits.max_collection_entries))) return error.HeapLimitExceeded;
+    if (n > @as(f64, @floatFromInt(vm.limits.heap.max_heap_objects))) return error.HeapLimitExceeded;
     for (0..value.saturatingInt(usize, n)) |i| {
         if (vm.instruction_count >= vm.limits.max_instructions) return error.InstructionLimitExceeded;
         vm.instruction_count += 1;
         const item = try vm.getProperty(val, common.number(i));
         if (only_keys and item != .string and item != .symbol) return vm.throwJsError("TypeError", "A key is neither a string nor a symbol");
-        try out.items.append(vm.heap.alloc(), item);
+        try vm.appendTo(out, item);
     }
     return out;
 }

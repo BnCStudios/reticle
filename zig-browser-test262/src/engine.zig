@@ -51,6 +51,13 @@ const Host = struct {
         };
     }
 
+    fn detachArrayBuffer(_: *anyopaque, ctx: ?*anyopaque, _: js.Value, args: []const js.Value) anyerror!js.Value {
+        const self: *Host = @ptrCast(@alignCast(ctx.?));
+        if (args.len == 0 or args[0] != .array_buffer) return self.engine.inner.throwJsError("TypeError", "Not an ArrayBuffer");
+        args[0].array_buffer.detach();
+        return .null_val;
+    }
+
     /// The name of the thrown value's constructor, as INTERPRETING.md asks.
     fn thrown(self: *Host, stage: wire.Stage, file: []const u8) !wire.Thrown {
         const vm = &self.engine.inner;
@@ -191,9 +198,12 @@ pub fn run(arena: std.mem.Allocator, request: wire.Request, files: Files) !wire.
     host.engine.setCodePolicy(.always);
     try host.engine.defineHostFn("print", host, Host.print);
     const object = try host.engine.makeObject();
-    const eval_script = try host.engine.inner.heap.newNativeFn("evalScript", Host.evalScript, host);
-    try object.object.set(host.engine.inner.heap.alloc(), "evalScript", .{ .native_fn = eval_script });
-    try object.object.set(host.engine.inner.heap.alloc(), "global", .{ .object = host.engine.inner.global_object });
+    const heap = &host.engine.inner.heap;
+    const eval_script = try heap.newNativeFn("evalScript", Host.evalScript, host);
+    try object.object.set(heap.alloc(), "evalScript", .{ .native_fn = eval_script });
+    try object.object.set(heap.alloc(), "global", .{ .object = host.engine.inner.global_object });
+    const detach = try heap.newNativeFn("detachArrayBuffer", Host.detachArrayBuffer, host);
+    try object.object.set(heap.alloc(), "detachArrayBuffer", .{ .native_fn = detach });
     try host.engine.setGlobal("$262", object);
 
     for (request.harness) |file| {

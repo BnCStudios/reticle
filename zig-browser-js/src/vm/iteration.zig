@@ -1,4 +1,5 @@
 const std = @import("std");
+const iterators = @import("../builtins/iterators.zig");
 const typed_arrays = @import("../builtins/typed_arrays.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -30,7 +31,7 @@ pub fn makeIndexIterator(self: *Vm, source: Value, what: value.ArrayIterState.Wh
 /// steps through the built-in collections by itself.
 fn isUserIterator(val: Value, method: Value) bool {
     return switch (val) {
-        .object, .generator, .proxy => method.isCallable(),
+        .object, .generator, .proxy, .map, .set => method.isCallable(),
         else => method == .function,
     };
 }
@@ -114,13 +115,20 @@ pub fn openIterator(self: *Vm) Error!void {
     try pushIterator(self, iterable, try self.getProperty(iterable, .{ .symbol = self.sym_iterator }));
 }
 
+// What the second slot of an iterator holds that native code steps. That of an array
+// or a list counts the elements. No script has seen an iterator that is `own`.
+const own_iterator = Value{ .number = 0 };
+const shared_iterator = Value{ .number = 1 };
+
 fn pushIterator(self: *Vm, iterable: Value, method: Value) Error!void {
     if (isUserIterator(iterable, method)) {
         const iter = try self.callValue(method, iterable, &.{});
         if (!iter.isObjectLike()) return self.throwJsError("TypeError", "Iterator is not an object");
-        const next_fn = try self.getNamed(iter, "next");
-        if (!next_fn.isCallable()) return self.throwJsError("TypeError", "Iterator next is not a function");
         try self.push(iter);
+        if (try iterators.isUnseen(self, method, iter)) return try self.push(own_iterator);
+        const next_fn = try self.getNamed(iter, "next");
+        if (iterators.isNative(iter, next_fn)) return try self.push(shared_iterator);
+        if (!next_fn.isCallable()) return self.throwJsError("TypeError", "Iterator next is not a function");
         return try self.push(next_fn);
     }
     if (iterable == .typed_array) _ = try typed_arrays.validate(self, iterable);
@@ -139,6 +147,11 @@ pub fn stepIterator(self: *Vm, slot: usize) Error!?Value {
     switch (next) {
         .undefined => return null,
         .number => |n| {
+            if (iter == .object) {
+                const val = try iterators.step(self, iter) orelse return null;
+                self.stack.items[slot] = next;
+                return val;
+            }
             const idx: usize = @intFromFloat(n);
             const elem = if (iter == .typed_array) elem: {
                 const ta = try typed_arrays.validate(self, iter);
@@ -172,7 +185,11 @@ pub fn closeIterator(self: *Vm, slot: usize) Error!void {
     const iter = self.stack.items[slot - 1];
     const next = self.stack.items[slot];
     self.stack.items[slot] = .undefined;
-    if (next == .undefined or next == .number) return;
+    if (next == .undefined) return;
+    if (next == .number) {
+        if (iter != .object) return;
+        if (next.number == own_iterator.number and !try iterators.canSeeReturn(self, iter)) return iterators.release(self, iter);
+    }
     const ret = try self.getNamed(iter, "return");
     if (ret.isNullish()) return;
     const res = try self.callValue(ret, iter, &.{});
@@ -186,6 +203,13 @@ pub fn collectIterable(self: *Vm, iterable: Value) Error!*value.JsArray {
     return try self.collectWith(iterable, try self.getProperty(iterable, .{ .symbol = self.sym_iterator }));
 }
 
+/// Add an element to an array that grows without an end in sight.
+pub fn appendTo(self: *Vm, out: *value.JsArray, val: Value) Error!void {
+    if (out.items.items.len >= self.limits.heap.max_heap_objects) return error.HeapLimitExceeded;
+    try self.heap.checkGrowth(&out.items);
+    try out.items.append(self.heap.alloc(), val);
+}
+
 /// `collectIterable` with the `@@iterator` method the caller read from it.
 pub fn collectWith(self: *Vm, iterable: Value, method: Value) Error!*value.JsArray {
     if (isUserIterator(iterable, method)) {
@@ -194,24 +218,24 @@ pub fn collectWith(self: *Vm, iterable: Value, method: Value) Error!*value.JsArr
             return self.throwJsError("TypeError", "Iterator result is not an object");
         }
         const next_fn = try self.getNamed(iter_obj, "next");
+        const out = try self.heap.newArray();
+        if (iterators.isNative(iter_obj, next_fn)) {
+            while (try iterators.step(self, iter_obj)) |val| try self.appendTo(out, val);
+            return out;
+        }
         if (next_fn != .function and next_fn != .native_fn) {
             return self.throwJsError("TypeError", "Iterator next is not a function");
         }
-        const out = try self.heap.newArray();
         while (true) {
             if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
             self.instruction_count += 1;
-            if (out.items.items.len >= self.limits.max_collection_entries) {
-                return error.HeapLimitExceeded;
-            }
             const step = try self.callValue(next_fn, iter_obj, &.{});
             if (!step.isObjectLike()) {
                 return self.throwJsError("TypeError", "Iterator result is not an object");
             }
             const done_v = try self.getNamed(step, "done");
             if (done_v.isTruthy()) break;
-            const elem_v = try self.getNamed(step, "value");
-            try out.items.append(self.heap.alloc(), elem_v);
+            try self.appendTo(out, try self.getNamed(step, "value"));
         }
         return out;
     }
@@ -231,23 +255,6 @@ pub fn collectWith(self: *Vm, iterable: Value, method: Value) Error!*value.JsArr
                 if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
                 self.instruction_count += 1;
                 try arr.items.append(self.heap.alloc(), try typed_arrays.get(self, ta, i));
-            }
-        },
-        .set => |s| {
-            for (s.items.items) |it| {
-                if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                self.instruction_count += 1;
-                try arr.items.append(self.heap.alloc(), it);
-            }
-        },
-        .map => |m| {
-            for (m.entries.items) |e| {
-                if (self.instruction_count >= self.limits.max_instructions) return error.InstructionLimitExceeded;
-                self.instruction_count += 1;
-                const pair = try self.heap.newArray();
-                try pair.items.append(self.heap.alloc(), e.key);
-                try pair.items.append(self.heap.alloc(), e.val);
-                try arr.items.append(self.heap.alloc(), .{ .array = pair });
             }
         },
         .url_search_params => |p| {

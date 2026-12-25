@@ -150,6 +150,7 @@ test "only missing host facilities make a file unsupported" {
     const plain = withFlags(&.{});
     const eval_source = "/*---\ninfo: $262.agent\n---*/\n// $262.agent\n$262.evalScript('1');";
     try expectEqual(null, try plan.unsupported(a, .zig, path, &plain, &.{eval_source}));
+    try expectEqual(null, try plan.unsupported(a, .zig, path, &plain, &.{ "x", "$262.detachArrayBuffer(b)" }));
     try expectEqualStrings("the host cannot provide $262.createRealm", (try plan.unsupported(a, .zig, path, &plain, &.{ "x", "f($262.createRealm())" })).?);
     try expectEqual(null, try plan.unsupported(a, .chrome, path, &plain, &.{ "x", "f($262.createRealm())" }));
     try expectEqualStrings("the host cannot provide $262.agent", (try plan.unsupported(a, .chrome, path, &plain, &.{ "x", "$262.agent.start('')" })).?);

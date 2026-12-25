@@ -1,4 +1,6 @@
 const arrays = @import("arrays.zig");
+const budget = @import("../vm/budget.zig");
+const collection_iterators = @import("collection_iterators.zig");
 const common = @import("common.zig");
 const function_prototype = @import("function_prototype.zig");
 const install_fn = @import("install.zig");
@@ -14,14 +16,13 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     // Default [Symbol.iterator] methods on built-in iterables
     const iter_nf = try vm.heap.newBuiltin("[Symbol.iterator]", defaultSymbolIterator, null, 0);
     _ = try vm.string_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
-    _ = try vm.map_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
-    _ = try vm.set_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
     _ = try vm.url_search_params_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
 
     const proto = vm.array_iterator_proto;
     try install_fn.method(vm, proto, "next", 0, arrayIterNext);
     try install_fn.toStringTag(vm, proto, "Array Iterator");
-    try install_fn.symbolMethod(vm, proto.proto.?, vm.sym_iterator, "[Symbol.iterator]", common.returnThis);
+    vm.iterator_proto = proto.proto.?;
+    try install_fn.symbolMethod(vm, vm.iterator_proto, vm.sym_iterator, "[Symbol.iterator]", common.returnThis);
 }
 
 fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -33,8 +34,40 @@ fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _:
 
 fn arrayIterNext(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm: *Vm = @ptrCast(@alignCast(vm_opaque));
-    const st = (if (this_val == .object) this_val.object.arrayIter() else null) orelse
-        return vm.throwJsError("TypeError", "Receiver is not an Array Iterator");
+    const st = arrayState(this_val) orelse return vm.throwJsError("TypeError", "Receiver is not an Array Iterator");
+    const found = try stepArray(vm, st);
+    return try vm.makeIterResult(found orelse .undefined, found == null);
+}
+
+fn arrayState(iter: Value) ?*value.ArrayIterState {
+    return if (iter == .object) iter.object.arrayIter() else null;
+}
+
+/// Whether `iter` is an iterator over an array, Map or Set and `next_fn` its own
+/// `next`, so that native code can use `step`.
+pub fn isNative(iter: Value, next_fn: Value) bool {
+    if (next_fn != .native_fn) return false;
+    if (arrayState(iter) != null) return next_fn.native_fn.func == &arrayIterNext;
+    return collection_iterators.isNative(iter, next_fn);
+}
+
+/// The next value of an iterator that `isNative`, or null at its end: what its `next`
+/// gives, without an object for each result.
+pub fn step(vm: *Vm, iter: Value) vm_mod.Error!?Value {
+    if (arrayState(iter)) |st| return try stepArray(vm, st);
+    return try collection_iterators.step(vm, iter);
+}
+
+pub const isUnseen = collection_iterators.isUnseen;
+pub const canSeeReturn = collection_iterators.canSeeReturn;
+
+/// To be called when no one can use `iter` any more.
+pub fn release(vm: *Vm, iter: Value) void {
+    collection_iterators.release(vm, iter);
+}
+
+fn stepArray(vm: *Vm, st: *value.ArrayIterState) vm_mod.Error!?Value {
+    try vm.chargeElements(budget.native_call_cost);
     const len = switch (st.source) {
         .array => |a| a.items.items.len,
         .typed_array => |ta| if (st.done) 0 else (try typed_arrays.validate(vm, .{ .typed_array = ta })).len(),
@@ -42,7 +75,7 @@ fn arrayIterNext(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, _: []co
     };
     if (st.done or st.index >= len) {
         st.done = true;
-        return try vm.makeIterResult(.undefined, true);
+        return null;
     }
     const key = Value{ .number = @floatFromInt(st.index) };
     st.index += 1;
@@ -50,9 +83,9 @@ fn arrayIterNext(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value, _: []co
         .array => |a| try vm.elementAt(a, st.index - 1),
         else => try vm.getProperty(st.source, key),
     };
-    return try vm.makeIterResult(switch (st.what) {
+    return switch (st.what) {
         .keys => key,
         .values => elem,
         .entries => try vm.makePair(key, elem),
-    }, false);
+    };
 }

@@ -1,7 +1,9 @@
 const std = @import("std");
+const heap_mod = @import("../heap.zig");
 const object_mod = @import("object.zig");
 const value = @import("../value.zig");
 
+const Heap = heap_mod.Heap;
 const JsObject = object_mod.JsObject;
 const Value = value.Value;
 
@@ -10,8 +12,7 @@ pub const MapEntry = struct {
     val: Value,
 };
 
-pub const CollectionError = error{
-    OutOfMemory,
+pub const CollectionError = heap_mod.HeapError || error{
     CollectionLimitExceeded,
 };
 
@@ -20,8 +21,110 @@ fn normalizeZero(v: Value) Value {
     return v;
 }
 
+/// The places of what was taken out of a collection, kept while cursors go through it.
+///
+/// Script can drop an iterator before its end. So those in iterators only count until
+/// the next collection of memory, where each that is still alive calls `renew`. It
+/// has seen all removals then, and they can be forgotten.
+pub const Removals = struct {
+    /// Stands for the removal of everything.
+    const all = std.math.maxInt(usize);
+
+    places: std.ArrayListUnmanaged(usize) = .empty,
+    /// How many there were before `places`.
+    forgotten: usize = 0,
+    /// Cursors that native code has and closes.
+    native: usize = 0,
+    /// Cursors in iterators, counted since collection number `counted_at`.
+    iterators: usize = 0,
+    counted_at: usize = 0,
+    /// The number of the last collection when `places` was last looked at.
+    noted_at: usize = 0,
+
+    pub const Reader = enum { native, iterator };
+
+    fn total(self: *const Removals) usize {
+        return self.forgotten + self.places.items.len;
+    }
+
+    fn forget(self: *Removals) void {
+        self.forgotten = self.total();
+        self.places.clearRetainingCapacity();
+    }
+
+    fn iteratorsAt(self: *Removals, now: usize) *usize {
+        if (self.counted_at != now) self.iterators = 0;
+        self.counted_at = now;
+        return &self.iterators;
+    }
+
+    fn note(self: *Removals, heap: *Heap, place: usize) error{OutOfMemory}!void {
+        const iterators = self.iteratorsAt(heap.collections).*;
+        // The first since a collection: only native cursors may not have seen the others.
+        if (self.noted_at != heap.collections and self.native == 0) self.forget();
+        self.noted_at = heap.collections;
+        if (self.native + iterators > 0) try self.places.append(heap.alloc(), place);
+    }
+
+    /// A cursor at the start. `close` must be called for one of native code.
+    pub fn open(self: *Removals, heap: *const Heap, reader: Reader) Cursor {
+        switch (reader) {
+            .native => self.native += 1,
+            .iterator => self.iteratorsAt(heap.collections).* += 1,
+        }
+        return .{ .seen = self.total() };
+    }
+
+    pub fn close(self: *Removals, heap: *const Heap, reader: Reader) void {
+        const iterators = self.iteratorsAt(heap.collections);
+        switch (reader) {
+            .native => self.native -= 1,
+            .iterator => iterators.* -= 1,
+        }
+        if (self.native + iterators.* == 0) self.forget();
+    }
+
+    /// To be called right after a collection for every iterator that is alive.
+    pub fn renew(self: *Removals, heap: *const Heap, cursor: *Cursor) void {
+        self.follow(cursor);
+        self.iteratorsAt(heap.collections).* += 1;
+    }
+
+    /// How many removals `next` goes through.
+    pub fn behind(self: *const Removals, cursor: *const Cursor) usize {
+        return self.total() - cursor.seen;
+    }
+
+    fn follow(self: *const Removals, cursor: *Cursor) void {
+        for (self.places.items[cursor.seen - self.forgotten ..]) |place| {
+            if (place == all) {
+                cursor.index = 0;
+            } else if (place < cursor.index) {
+                cursor.index -= 1;
+            }
+        }
+        cursor.seen = self.total();
+    }
+
+    /// The index of the next element of a collection that has `len` now.
+    pub fn next(self: *const Removals, cursor: *Cursor, len: usize) ?usize {
+        self.follow(cursor);
+        if (cursor.index >= len) return null;
+        cursor.index += 1;
+        return cursor.index - 1;
+    }
+};
+
+/// A place in a Map or Set that moves along when script removes what is before it.
+pub const Cursor = struct {
+    index: usize = 0,
+    /// How many of the removals `index` takes into account.
+    seen: usize,
+};
+
 pub const JsMap = struct {
     entries: std.ArrayListUnmanaged(MapEntry) = .empty,
+    removals: Removals = .{},
     props: ?*JsObject = null,
 
     pub fn get(self: *const JsMap, key: Value) ?Value {
@@ -31,16 +134,16 @@ pub const JsMap = struct {
         return null;
     }
 
-    pub fn set(self: *JsMap, alloc: std.mem.Allocator, key: Value, val: Value) !void {
-        self.setBounded(alloc, key, val, std.math.maxInt(usize)) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+    pub fn set(self: *JsMap, heap: *Heap, key: Value, val: Value) heap_mod.HeapError!void {
+        self.setBounded(heap, key, val, std.math.maxInt(usize)) catch |err| switch (err) {
             error.CollectionLimitExceeded => unreachable,
+            else => |e| return e,
         };
     }
 
     pub fn setBounded(
         self: *JsMap,
-        alloc: std.mem.Allocator,
+        heap: *Heap,
         key: Value,
         val: Value,
         max_entries: usize,
@@ -53,12 +156,19 @@ pub const JsMap = struct {
             }
         }
         if (self.entries.items.len >= max_entries) return error.CollectionLimitExceeded;
-        try self.entries.append(alloc, .{ .key = norm_key, .val = val });
+        try heap.checkGrowth(&self.entries);
+        try self.entries.append(heap.alloc(), .{ .key = norm_key, .val = val });
     }
 
-    pub fn delete(self: *JsMap, key: Value) bool {
+    pub fn clear(self: *JsMap, heap: *Heap) !void {
+        try self.removals.note(heap, Removals.all);
+        self.entries.items.len = 0;
+    }
+
+    pub fn delete(self: *JsMap, heap: *Heap, key: Value) !bool {
         for (self.entries.items, 0..) |e, i| {
             if (e.key.sameValueZero(key)) {
+                try self.removals.note(heap, i);
                 _ = self.entries.orderedRemove(i);
                 return true;
             }
@@ -69,6 +179,7 @@ pub const JsMap = struct {
 
 pub const JsSet = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
+    removals: Removals = .{},
     props: ?*JsObject = null,
 
     pub fn has(self: *const JsSet, val: Value) bool {
@@ -78,28 +189,35 @@ pub const JsSet = struct {
         return false;
     }
 
-    pub fn add(self: *JsSet, alloc: std.mem.Allocator, val: Value) !void {
-        self.addBounded(alloc, val, std.math.maxInt(usize)) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
+    pub fn add(self: *JsSet, heap: *Heap, val: Value) heap_mod.HeapError!void {
+        self.addBounded(heap, val, std.math.maxInt(usize)) catch |err| switch (err) {
             error.CollectionLimitExceeded => unreachable,
+            else => |e| return e,
         };
     }
 
     pub fn addBounded(
         self: *JsSet,
-        alloc: std.mem.Allocator,
+        heap: *Heap,
         val: Value,
         max_entries: usize,
     ) CollectionError!void {
         const norm_val = normalizeZero(val);
         if (self.has(norm_val)) return;
         if (self.items.items.len >= max_entries) return error.CollectionLimitExceeded;
-        try self.items.append(alloc, norm_val);
+        try heap.checkGrowth(&self.items);
+        try self.items.append(heap.alloc(), norm_val);
     }
 
-    pub fn delete(self: *JsSet, val: Value) bool {
+    pub fn clear(self: *JsSet, heap: *Heap) !void {
+        try self.removals.note(heap, Removals.all);
+        self.items.items.len = 0;
+    }
+
+    pub fn delete(self: *JsSet, heap: *Heap, val: Value) !bool {
         for (self.items.items, 0..) |v, i| {
             if (v.sameValueZero(val)) {
+                try self.removals.note(heap, i);
                 _ = self.items.orderedRemove(i);
                 return true;
             }
@@ -126,7 +244,7 @@ pub const JsWeakMap = struct {
 
     pub fn setBounded(
         self: *JsWeakMap,
-        alloc: std.mem.Allocator,
+        heap: *Heap,
         key: Value,
         val: Value,
         max_entries: usize,
@@ -138,7 +256,8 @@ pub const JsWeakMap = struct {
             }
         }
         if (self.entries.items.len >= max_entries) return error.CollectionLimitExceeded;
-        try self.entries.append(alloc, .{ .key = key, .val = val });
+        try heap.checkGrowth(&self.entries);
+        try self.entries.append(heap.alloc(), .{ .key = key, .val = val });
     }
 
     pub fn delete(self: *JsWeakMap, key: Value) bool {
@@ -167,13 +286,14 @@ pub const JsWeakSet = struct {
 
     pub fn addBounded(
         self: *JsWeakSet,
-        alloc: std.mem.Allocator,
+        heap: *Heap,
         val: Value,
         max_entries: usize,
     ) CollectionError!void {
         if (self.has(val)) return;
         if (self.items.items.len >= max_entries) return error.CollectionLimitExceeded;
-        try self.items.append(alloc, val);
+        try heap.checkGrowth(&self.items);
+        try self.items.append(heap.alloc(), val);
     }
 
     pub fn delete(self: *JsWeakSet, val: Value) bool {

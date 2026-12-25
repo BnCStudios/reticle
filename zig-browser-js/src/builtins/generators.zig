@@ -17,11 +17,8 @@ fn installGenerators(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, vm.generator_proto, "next", 1, generatorNext);
     try install_fn.method(vm, vm.generator_proto, "return", 1, generatorReturn);
     try install_fn.method(vm, vm.generator_proto, "throw", 1, generatorThrow);
-    try install_fn.symbolMethod(vm, vm.generator_proto, vm.sym_iterator, "[Symbol.iterator]", generatorReturnThis);
-}
-
-fn generatorReturnThis(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    return this_val;
+    try install_fn.toStringTag(vm, vm.generator_proto, "Generator");
+    vm.generator_proto.proto = vm.iterator_proto;
 }
 
 fn generatorNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -50,7 +47,11 @@ fn installAsyncGenerators(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, vm.async_generator_proto, "next", 1, asyncGenNext);
     try install_fn.method(vm, vm.async_generator_proto, "return", 1, asyncGenReturn);
     try install_fn.method(vm, vm.async_generator_proto, "throw", 1, asyncGenThrow);
-    try install_fn.symbolMethod(vm, vm.async_generator_proto, vm.sym_async_iterator, "[Symbol.asyncIterator]", asyncGenSelfIterator);
+    try install_fn.toStringTag(vm, vm.async_generator_proto, "AsyncGenerator");
+    // %AsyncIteratorPrototype%
+    const iterator_proto = try vm.heap.newObject(vm.object_proto);
+    try install_fn.symbolMethod(vm, iterator_proto, vm.sym_async_iterator, "[Symbol.asyncIterator]", common.returnThis);
+    vm.async_generator_proto.proto = iterator_proto;
 }
 
 fn asyncGenNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -78,8 +79,4 @@ fn asyncGenThrow(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     }
     const arg = if (args.len > 0) args[0] else .undefined;
     return try vm.enqueueAsyncGenRequest(this_val.async_generator, .throw_err, arg);
-}
-
-fn asyncGenSelfIterator(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    return this_val;
 }

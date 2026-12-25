@@ -13,6 +13,7 @@ const bigint_builtins = @import("bigint.zig");
 const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const objects = @import("../vm/objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -196,11 +197,17 @@ fn abstractCtor(vm: *Vm, _: Value, _: []const Value) Error!Value {
 }
 
 fn construct(vm: *Vm, kind: Kind, _: Value, args: []const Value) Error!Value {
-    if (!vm.in_construct_call) return vm.throwJsError("TypeError", "Constructor of a typed array requires 'new'");
+    const new_target = instances.takeNewTarget(vm);
+    if (new_target == .undefined) return vm.throwJsError("TypeError", "Constructor of a typed array requires 'new'");
     const source = arg(args, 0);
-    if (!source.isObjectLike()) {
-        return .{ .typed_array = try allocate(vm, kind, try toIndex(vm, source, "Invalid typed array length")) };
-    }
+    const len = if (source.isObjectLike()) null else try toIndex(vm, source, "Invalid typed array length");
+    const proto = try instances.instanceProtoOfKind(vm, new_target, .typed_array_protos, kind);
+    const made: Value = if (len) |n| .{ .typed_array = try allocate(vm, kind, n) } else try constructFrom(vm, kind, source, args);
+    try instances.setInstanceProto(vm, made, proto);
+    return made;
+}
+
+fn constructFrom(vm: *Vm, kind: Kind, source: Value, args: []const Value) Error!Value {
     switch (source) {
         .array_buffer => |ab| return try constructOnBuffer(vm, kind, ab, arg(args, 1), arg(args, 2)),
         .typed_array => |src| {
