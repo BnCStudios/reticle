@@ -25,7 +25,7 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 
 Evidence: `zig-browser-wpt` (authored cases, not upstream WPT), `zig-browser-test262` (original Test262 files, ours and Chrome), `zig-browser-web-tests` (original web platform tests, ours and Chrome), `zig-browser-paired` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).
 
-Each package names the packages it builds on in its own `build.zig.zon`. [`zig-browser-build`](zig-browser-build/build.zig) turns that list, a name and a list of test files into the module and the steps `test`, `fmt-check` and `freestanding`, which also work inside the package.
+Each package names the packages it builds on in its own `build.zig.zon`. [`zig-browser-build`](zig-browser-build/build.zig) turns that list, a name and a list of test files into the module and the steps `test`, `check`, `fmt-check` and `freestanding`, which also work inside the package. `zig build check` finds compile errors in the package and its tests without building or running them.
 
 An older engine line and its receipts were removed after commit `e4b87dbb`; git history keeps them.
 

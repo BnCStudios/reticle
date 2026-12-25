@@ -30,7 +30,7 @@ pub const Library = struct {
     test_step: *std.Build.Step,
 };
 
-/// Adds the module `src/root.zig` and the steps `test`, `fmt-check` and `freestanding`.
+/// Adds the module `src/root.zig` and the steps `test`, `check`, `fmt-check` and `freestanding`.
 pub fn library(b: *std.Build, options: Options) Library {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -44,8 +44,9 @@ pub fn library(b: *std.Build, options: Options) Library {
     const imports = std.mem.concat(b.allocator, Import, &.{ used, &.{.{ .name = options.name, .module = module }} }) catch @panic("OOM");
 
     const test_step = b.step("test", "Run every test of this package");
+    const check_step = b.step("check", "Find compile errors in the package and its tests, without machine code");
     for (options.tests) |file| {
-        const run = b.addRunArtifact(b.addTest(.{
+        const tests: std.Build.TestOptions = .{
             .name = b.fmt("{s}-{s}", .{ options.name, std.fs.path.stem(file) }),
             .root_module = b.createModule(.{
                 .root_source_file = b.path(file),
@@ -53,7 +54,10 @@ pub fn library(b: *std.Build, options: Options) Library {
                 .optimize = optimize,
                 .imports = imports,
             }),
-        }));
+        };
+        // Nothing uses the output of this one, so the compiler stops before it makes any.
+        check_step.dependOn(&b.addTest(tests).step);
+        const run = b.addRunArtifact(b.addTest(tests));
         test_step.dependOn(&run.step);
         if (concern(file)) |name| b.step(b.fmt("test-{s}", .{name}), b.fmt("Run the tests of {s} only", .{file})).dependOn(&run.step);
     }
