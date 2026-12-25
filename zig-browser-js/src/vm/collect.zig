@@ -128,7 +128,7 @@ pub noinline fn collect(self: *Vm) void {
 }
 
 /// Fields of `Vm` that are visited in a way of their own or lead to no value.
-const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "code_policy" };
+const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "module_loader", "code_policy" };
 
 fn visitRoots(self: *Vm, tracer: *Tracer) void {
     @setEvalBranchQuota(100_000);

@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../ast.zig");
 const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
+const entries = @import("../modules/entries.zig");
 
 const Compiler = compiler.Compiler;
 const Error = compiler.Error;
@@ -73,6 +74,7 @@ pub fn addLexicalNames(self: *Compiler, names: *Names, st: *const ast.Stmt) Erro
         .var_decl => |vd| if (vd.kind != .var_kind) {
             for (vd.decls) |d| try self.addPatternNames(names, d.pattern);
         },
+        .export_default => try names.append(self.alloc, entries.default_name),
         .class_decl => |class| try names.append(self.alloc, class.name.?),
         else => {},
     }

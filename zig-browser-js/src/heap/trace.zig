@@ -11,6 +11,7 @@ const collections = @import("../value/collections.zig");
 const function = @import("../value/function.zig");
 const host_types = @import("../value/host_types.zig");
 const internal = @import("../value/internal.zig");
+const Module = @import("../modules.zig").Module;
 const suspended = @import("../value/suspended.zig");
 const units_mod = @import("../vm/units.zig");
 const value = @import("../value.zig");
@@ -236,6 +237,7 @@ pub const Tracer = struct {
                 if (comptime T == buffers.JsArrayBuffer) if (!ptr.detached) self.buffer(ptr.bytes.ptr);
                 if (comptime T == function.JsNativeFn) if (ptr.trace_ctx) |trace| trace(ptr.ctx.?, self);
                 if (comptime hasCode(T)) self.useCode(ptr.chunk_index);
+                if (comptime T == Module) if (ptr.waitingCode()) |chunk| self.useCode(chunk);
                 inline for (s.field_names, s.field_types, 0..) |name, F, i| {
                     if (comptime fieldHolds(T, i)) self.scan(F, &@field(ptr, name));
                 }

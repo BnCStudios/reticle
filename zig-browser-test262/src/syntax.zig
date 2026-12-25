@@ -212,7 +212,8 @@ pub fn parsed(observation: judge.Observation) bool {
         .response => |response| switch (response.result) {
             .completed => true,
             .thrown => |thrown| thrown.stage == .runtime or thrown.stage == .resolution,
-            .refused => false,
+            // Resolution begins when the file has been parsed.
+            .refused => |refused| refused.stage == .resolution,
         },
         .unsupported, .timeout, .crash => false,
     };

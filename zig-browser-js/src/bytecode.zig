@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("ast.zig");
 const JsRegExp = @import("value/host_types.zig").JsRegExp;
+const Module = @import("modules.zig").Module;
 
 pub const EvalSite = ast.EvalSite;
 
@@ -180,7 +181,8 @@ pub const OpCode = enum(u8) {
     pop_try,
     throw_op,
     delete_var, // operand: name const; pushes whether it is gone
-    import_call, // stack: [specifier, options] -> [promise]
+    import_call, // operand = 1 with a phase; stack: [specifier, options] -> [promise]
+    import_meta,
     get_caught, // pushes current caught exception value
 };
 
@@ -240,6 +242,8 @@ pub const Chunk = struct {
     is_leaf: bool = false,
     /// The text of a function, for `Function.prototype.toString`.
     source: []const u8 = "",
+    /// The module that the code is part of.
+    module: ?*Module = null,
 };
 
 pub const CompiledUnit = struct {

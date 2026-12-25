@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
 const lexer = @import("../lexer.zig");
+const modules = @import("modules.zig");
 const parser = @import("../parser.zig");
 const patterns = @import("patterns.zig");
 
@@ -218,7 +219,7 @@ fn parseUnary(self: *Parser) Error!*Expr {
             });
         },
         .ident => {
-            if (self.in_async and std.mem.eql(u8, self.peek().lexeme, "await")) {
+            if (self.in_async and self.atWord("await")) {
                 _ = self.advance();
                 self.suspend_count += 1;
                 return try self.newExpr(.{ .await_expr = try parseUnary(self) });
@@ -286,7 +287,7 @@ fn parseNew(self: *Parser) Error!*Expr {
         self.noteNewTarget();
         return try self.newExpr(.new_target);
     }
-    if (self.atWord("import")) return error.InvalidSyntax;
+    if (self.atWord("import") and !modules.atImportMeta(self)) return error.InvalidSyntax;
     var callee = if (self.peek().kind == .kw_new) try parseNew(self) else try self.parsePrimary();
     while (true) {
         if (self.match(.dot)) {
@@ -309,14 +310,16 @@ fn parseNew(self: *Parser) Error!*Expr {
 /// `import(specifier, options)`, also as `import.source` and `import.defer`.
 pub fn parseImportCall(self: *Parser) Error!*Expr {
     _ = self.advance(); // import
+    var has_phase = false;
     if (self.match(.dot)) {
         if (!self.atWord("source") and !self.atWord("defer")) return error.InvalidSyntax;
         _ = self.advance();
+        has_phase = true;
     }
     const args = try parseArgs(self);
     if (args.len == 0 or args.len > 2) return error.InvalidSyntax;
     for (args) |arg| if (arg.is_spread) return error.InvalidSyntax;
-    return try self.newExpr(.{ .import_call = args });
+    return try self.newExpr(.{ .import_call = .{ .args = args, .has_phase = has_phase } });
 }
 
 pub fn noteNewTarget(self: *Parser) void {

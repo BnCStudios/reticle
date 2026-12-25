@@ -8,6 +8,7 @@
 const std = @import("std");
 const arrays = @import("../builtins/arrays.zig");
 const budget = @import("budget.zig");
+const namespaces = @import("../modules/namespaces.zig");
 const properties = @import("properties.zig");
 const proxy = @import("proxy.zig");
 const typed_arrays = @import("../builtins/typed_arrays.zig");
@@ -279,7 +280,7 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
         },
         else => {},
     }
-    if (props(val)) |pr| if (try vm.findOwn(pr, key)) |p| return p;
+    if (props(val)) |pr| if (try vm.findOwn(pr, key)) |p| return if (namespaces.is(val)) try namespaces.dataProperty(vm, p) else p;
     // What becomes an ordinary property when script changes something.
     const field: ?Value = switch (val) {
         .function => |f| if (f.fields_in_props) null else try functionField(vm, key, f.name, f.param_count),
@@ -354,6 +355,7 @@ pub fn defineOwnProperty(vm: *Vm, val: Value, key_val: Value, desc: value.PropDe
 
 /// `defineOwnProperty` of anything but a proxy.
 pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptorInput) Error!bool {
+    if (any_key == .text and namespaces.is(val)) return try namespaces.define(vm, val, any_key.text, desc);
     // A read-only property compares the value with its own.
     if (desc.has_value) try vm.chargeBytes(Vm.comparedBytes(desc.val));
     const key = switch (any_key) {
@@ -398,6 +400,7 @@ pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptor
 
 /// `[[Delete]]` of a string key, for any value but a proxy.
 pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
+    if (namespaces.is(val)) return try vm.findOwn(val.object, key) == null;
     const own = try ownProperty(vm, val, key) orelse return true;
     if (!own.configurable) return false;
     if (val == .array) if (arrayIndex(key)) |i| {
@@ -476,7 +479,7 @@ pub fn ownKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
 
 /// Append the enumerable own string keys of `val`.
 pub fn enumerableKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
-    if (val == .object) {
+    if (val == .object and !namespaces.is(val)) {
         const keys = try orderedKeys(vm, val.object);
         defer vm.backing.free(keys);
         for (keys, 0..) |key, i| {
@@ -500,7 +503,7 @@ pub fn inheritedKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
     var cur: ?Value = val;
     while (cur) |obj| {
         const proto = try getProto(vm, obj);
-        if (obj == .object) {
+        if (obj == .object and !namespaces.is(obj)) {
             const keys = try orderedKeys(vm, obj.object);
             defer vm.backing.free(keys);
             for (keys, 0..) |key, i| {

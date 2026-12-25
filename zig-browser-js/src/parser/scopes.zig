@@ -57,7 +57,7 @@ pub fn isBindingName(self: *Parser, tok: lexer.Token) bool {
     for ([_][]const u8{ "debugger", "enum", "export", "import", "with" }) |word| {
         if (eql(u8, name, word)) return false;
     }
-    if (eql(u8, name, "await")) return !self.in_async and !staticBlockReservesAwait(self);
+    if (eql(u8, name, "await")) return !self.in_async and self.module == null and !staticBlockReservesAwait(self);
     if (eql(u8, name, "yield")) return !self.in_generator and !self.strict;
     if (!self.strict) return true;
     for ([_][]const u8{ "implements", "interface", "let", "package", "private", "protected", "public", "static" }) |word| {

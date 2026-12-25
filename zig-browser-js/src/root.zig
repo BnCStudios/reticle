@@ -20,6 +20,7 @@
 //!   parser/functions.zig          parameters, function bodies, arrows
 //!   parser/classes.zig            classes, member heads, property keys
 //!   parser/expressions.zig        operators, calls, member access
+//!   parser/modules.zig            `parseModule`: import and export declarations
 //!   parser/literals.zig           primary expressions, templates, array and object literals
 //!   bytecode.zig                  opcodes, constants, chunks
 //!   compiler.zig                  `compile`, compiler state, emitting code
@@ -30,6 +31,7 @@
 //!   compiler/patterns.zig         destructuring, iterator handling
 //!   compiler/classes.zig          classes, fields, private names
 //!   compiler/expressions.zig      expressions, assignment
+//!   compiler/modules.zig          the code of a module
 //!   compiler/optional_chain.zig   `?.`
 //!
 //! Values and heap
@@ -77,6 +79,17 @@
 //!   vm/generators.zig             generators
 //!   vm/async_functions.zig        async functions
 //!   vm/async_generators.zig       async generators
+//!
+//! Modules
+//!   modules.zig                   `Module`, what an embedder makes and gets, `import.meta`
+//!   modules/entries.zig           requests, imports and exports, as declared
+//!   modules/loading.zig           getting the modules that a module needs from the embedder
+//!   modules/dynamic_import.zig    `import()`
+//!   modules/resolving.zig         finding exports
+//!   modules/linking.zig           connecting modules
+//!   modules/evaluating.zig        running modules in order, top-level `await`
+//!   modules/references.zig        variables of other modules
+//!   modules/namespaces.zig        namespace objects
 //!
 //! Built-ins, one file per family
 //!   builtins.zig                  order of installation
@@ -152,6 +165,7 @@ pub const parser = @import("parser.zig");
 pub const compiler = @import("compiler.zig");
 pub const value = @import("value.zig");
 pub const vm = @import("vm.zig");
+pub const modules = @import("modules.zig");
 pub const regexp = @import("regexp.zig");
 pub const bigint = @import("bigint.zig");
 pub const json = @import("builtins/json.zig");
@@ -180,6 +194,46 @@ pub const Engine = struct {
 
     pub fn eval(self: *Engine, source: []const u8) Error!Value {
         return try self.inner.eval(source);
+    }
+
+    /// How modules are found. Without a loader there is no `import`.
+    pub fn setModuleLoader(self: *Engine, loader: modules.Loader) void {
+        self.inner.module_loader = loader;
+    }
+
+    /// `modules.fromSource`; a syntax error is thrown. `host` is a number for the embedder's own use.
+    pub fn makeModule(self: *Engine, source: []const u8, host: usize) Error!*modules.Module {
+        return try modules.fromSource(&self.inner, source, host);
+    }
+
+    /// A module whose default export is the parsed `text`. An error in it is thrown.
+    pub fn makeJsonModule(self: *Engine, text: []const u8, host: usize) Error!*modules.Module {
+        return try modules.fromJson(&self.inner, text, host);
+    }
+
+    /// A module whose default export is `text`.
+    pub fn makeTextModule(self: *Engine, text: []const u8, host: usize) Error!*modules.Module {
+        return try modules.fromValue(&self.inner, try self.makeString(text), host);
+    }
+
+    /// Get everything that `module` imports. The promise is settled when it is there.
+    pub fn loadRequested(self: *Engine, module: *modules.Module) Error!*value.JsPromise {
+        return try modules.loadRequested(&self.inner, module);
+    }
+
+    /// The answer to a request of the loader.
+    pub fn finishLoad(self: *Engine, load: *modules.Load, result: modules.Loaded) Error!void {
+        try modules.finishLoad(&self.inner, load, result);
+    }
+
+    /// Connect `module` with the modules that it imports, which must be loaded.
+    pub fn linkModule(self: *Engine, module: *modules.Module) Error!void {
+        try modules.link(&self.inner, module);
+    }
+
+    /// Run a linked module, once. The promise is settled when it has finished.
+    pub fn evaluateModule(self: *Engine, module: *modules.Module) Error!*value.JsPromise {
+        return try modules.evaluate(&self.inner, module);
     }
 
     /// Decide whether `eval` and `Function` may turn text into code. They throw until this is called.

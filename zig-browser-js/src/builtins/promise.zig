@@ -360,7 +360,7 @@ fn attachReactionKind(
     return .{ .promise = next_p };
 }
 
-fn attachReaction(vm: *Vm, p: *value.JsPromise, on_ful: Value, on_rej: Value) vm_mod.Error!Value {
+pub fn attachReaction(vm: *Vm, p: *value.JsPromise, on_ful: Value, on_rej: Value) vm_mod.Error!Value {
     return try attachReactionKind(vm, p, .then, on_ful, on_rej);
 }
 

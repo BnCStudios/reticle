@@ -7,6 +7,7 @@ const classes = @import("compiler/classes.zig");
 const control = @import("compiler/control.zig");
 const expressions = @import("compiler/expressions.zig");
 const functions = @import("compiler/functions.zig");
+const modules = @import("compiler/modules.zig");
 const names_mod = @import("compiler/names.zig");
 const optional_chain = @import("compiler/optional_chain.zig");
 const patterns = @import("compiler/patterns.zig");
@@ -72,7 +73,9 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
     };
     const root_idx = try comp.newChunk();
     comp.chunks.items[root_idx].is_strict = prog.is_strict;
-    if (kind == .function) {
+    if (prog.module != null) {
+        try modules.compileBody(&comp, root_idx, prog);
+    } else if (kind == .function) {
         try comp.compileClosure(root_idx, prog.stmts[0].func_decl, kind.function.name);
     } else {
         const root = &comp.chunks.items[root_idx];

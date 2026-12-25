@@ -1,4 +1,5 @@
 const async_functions = @import("async_functions.zig");
+const evaluating = @import("../modules/evaluating.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -96,11 +97,19 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
     }
 
     var idx: usize = 0;
+    runMicrotasks(self, &idx) catch |err| {
+        // Ending modules can add more, which will not run either.
+        while (idx < self.microtasks.items.len) : (idx += 1) evaluating.dropped(self, self.microtasks.items[idx], err);
+        return err;
+    };
+}
+
+fn runMicrotasks(self: *Vm, idx: *usize) Error!void {
     var executed: usize = 0;
-    while (idx < self.microtasks.items.len) : (idx += 1) {
+    while (idx.* < self.microtasks.items.len) : (idx.* += 1) {
         if (executed >= self.limits.max_microtasks) return error.MicrotaskLimitExceeded;
         executed += 1;
-        const task = self.microtasks.items[idx];
+        const task = self.microtasks.items[idx.*];
         if (task.depth > self.limits.max_microtask_depth) return error.MicrotaskLimitExceeded;
         self.current_microtask_depth = task.depth;
         // Its values stay on the list until all are done.
@@ -111,7 +120,10 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
             .async_resume => {
                 const frame = task.reaction.async_frame.?;
                 const mode: AsyncResumeMode = if (task.fulfilled) .resume_ok else .resume_err;
-                try self.stepAsyncFrame(frame, mode, task.arg);
+                self.stepAsyncFrame(frame, mode, task.arg) catch |err| {
+                    if (evaluating.codeOf(self, frame)) |module| evaluating.stopped(self, module, err);
+                    return err;
+                };
             },
             .async_gen_resume => {
                 const ag = task.reaction.async_gen.?;

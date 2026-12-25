@@ -1,4 +1,5 @@
 const std = @import("std");
+const entries = @import("modules/entries.zig");
 
 pub const VarKind = enum {
     let_kind,
@@ -171,6 +172,8 @@ pub const Stmt = union(enum) {
     },
     func_decl: *Func,
     class_decl: *Class,
+    /// The value of `export default`, unless that is a declaration.
+    export_default: *Expr,
 };
 
 pub const UnaryOp = enum {
@@ -276,8 +279,9 @@ pub const Expr = union(enum) {
     number: f64,
     bigint: []const u8,
     string: []const u8,
-    /// One or two arguments.
-    import_call: []ArrayElem,
+    /// One or two arguments, and whether it is `import.source` or `import.defer`.
+    import_call: struct { args: []ArrayElem, has_phase: bool },
+    import_meta,
     regex_lit: struct {
         pattern: []const u8,
         flags: []const u8,
@@ -360,6 +364,8 @@ pub const Program = struct {
     private_uses: []const []const u8 = &.{},
     /// Belongs to the caller of `parse`.
     source: []const u8,
+    /// Set for a module.
+    module: ?*const entries.Entries = null,
 
     pub fn deinit(self: *Program) void {
         self.arena.deinit();

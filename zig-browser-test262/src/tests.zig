@@ -154,7 +154,7 @@ test "only missing host facilities make a file unsupported" {
     try expectEqual(null, try plan.unsupported(a, .chrome, path, &plain, &.{ "x", "f($262.createRealm())" }));
     try expectEqualStrings("the host cannot provide $262.agent", (try plan.unsupported(a, .chrome, path, &plain, &.{ "x", "$262.agent.start('')" })).?);
     const module = withFlags(&.{.module});
-    try expect(try plan.unsupported(a, .zig, path, &module, &.{}) != null);
+    try expect(try plan.unsupported(a, .zig, path, &module, &.{}) == null);
     try expect(try plan.unsupported(a, .chrome, path, &module, &.{}) == null);
     const blocks = withFlags(&.{.CanBlockIsTrue});
     try expect(try plan.unsupported(a, .chrome, path, &blocks, &.{}) != null);
@@ -235,6 +235,8 @@ test "syntax: a probe counts as parsed only when the target accepted it" {
     try expect(syntax.parsed(.{ .response = threw(.resolution, "SyntaxError") }));
     try expect(!syntax.parsed(.{ .response = threw(.parse, "SyntaxError") }));
     try expect(!syntax.parsed(.{ .response = .{ .result = .{ .refused = refused } } }));
+    const unresolved: wire.Refused = .{ .stage = .resolution, .reason = "cannot load x.js" };
+    try expect(syntax.parsed(.{ .response = .{ .result = .{ .refused = unresolved } } }));
     try expect(!syntax.parsed(.{ .crash = "c" }));
     try expect(!syntax.parsed(.{ .timeout = "t" }));
     try expect(!syntax.parsed(.{ .unsupported = "u" }));

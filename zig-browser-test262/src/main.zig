@@ -233,17 +233,14 @@ fn probe(shared: *Shared) !void {
     for (syntax.families, 0..) |family, i| for (family.probes) |text| for (shared.targets()) |target| {
         _ = arena_state.reset(.retain_capacity);
         shared.failed_path = family.name;
-        const observation: test262.judge.Observation = if (family.module and target != .chrome)
-            .{ .unsupported = plan.no_modules }
-        else
-            try runText(shared, arena, target, request_path, &browser, .{
-                .path = chrome.probe_path,
-                .text = text,
-                .harness = &.{},
-                .strict = false,
-                .is_module = family.module,
-                .is_async = false,
-            });
+        const observation = try runText(shared, arena, target, request_path, &browser, .{
+            .path = chrome.probe_path,
+            .text = text,
+            .harness = &.{},
+            .strict = false,
+            .is_module = family.module,
+            .is_async = false,
+        });
         // Too slow is not the same as unable; a guess would change results.
         if (observation == .timeout) return error.ProbeTimeout;
         if (!syntax.parsed(observation)) shared.absent.getPtr(target).set(i);
@@ -356,6 +353,8 @@ fn runText(shared: *Shared, arena: std.mem.Allocator, target: plan.Target, reque
             .harness = program.harness,
             .test_file = .{ .name = program.path, .text = program.text },
             .strict = program.strict,
+            .is_module = program.is_module,
+            .root = shared.options.test262,
         }),
     };
 }

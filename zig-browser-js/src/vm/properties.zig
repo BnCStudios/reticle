@@ -1,6 +1,7 @@
 const std = @import("std");
 const classes = @import("classes.zig");
 const lazy = @import("../builtins/lazy.zig");
+const namespaces = @import("../modules/namespaces.zig");
 const objects = @import("objects.zig");
 const typed_arrays = @import("../builtins/typed_arrays.zig");
 const url = @import("../url.zig");
@@ -219,6 +220,7 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
     var is_own = true;
     const found: ?value.Property = while (true) {
         if (holder == .proxy) return try self.proxySet(holder.proxy, try keyValue(self, key), val, receiver);
+        if (namespaces.is(holder)) return false;
         if (holder == .typed_array and key == .text) if (try objects.elementKey(self, key.text)) |i| {
             if (holder.strictEquals(receiver)) {
                 // The conversion can run script that shortens the array.

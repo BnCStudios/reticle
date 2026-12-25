@@ -7,6 +7,7 @@ const expressions = @import("parser/expressions.zig");
 const functions = @import("parser/functions.zig");
 const lexer = @import("lexer.zig");
 const literals = @import("parser/literals.zig");
+const modules = @import("parser/modules.zig");
 const patterns = @import("parser/patterns.zig");
 const scopes = @import("parser/scopes.zig");
 const statements = @import("parser/statements.zig");
@@ -29,6 +30,8 @@ pub const Error = lexer.Error || error{
     TooManyAstNodes,
     MaxDepthExceeded,
 };
+
+pub const parseModule = modules.parse;
 
 /// What a script can use because of where it is evaluated.
 pub const Context = struct {
@@ -145,6 +148,8 @@ pub const Parser = struct {
     /// Functions and calls of `eval` so far: what can hold on to variables.
     closure_count: usize = 0,
     eval_count: usize = 0,
+    /// Set for the code of a module.
+    module: ?*modules.Collector = null,
 
     pub const isBindingName = scopes.isBindingName;
     pub const inStaticBlock = scopes.inStaticBlock;

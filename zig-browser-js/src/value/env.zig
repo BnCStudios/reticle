@@ -1,4 +1,5 @@
 const std = @import("std");
+const references = @import("../modules/references.zig");
 const value = @import("../value.zig");
 
 const Value = value.Value;
@@ -15,6 +16,13 @@ pub const Binding = struct {
     is_uninit: bool = false,
     /// Declared by `let`, `const`, `class` or a function in a block. `var` cannot repeat it.
     is_lexical: bool = false,
+    /// Stands for a variable of another module, which `val` refers to.
+    is_import: bool = false,
+
+    /// The variable itself, once the module that has it is linked.
+    fn target(self: *Binding) *Binding {
+        return if (self.is_import) references.follow(self.val) orelse self else self;
+    }
 };
 
 pub const Env = struct {
@@ -86,6 +94,10 @@ pub const Env = struct {
     }
 
     pub fn find(self: *Env, name: []const u8) ?*Binding {
+        return if (self.locate(name)) |b| b.target() else null;
+    }
+
+    fn locate(self: *Env, name: []const u8) ?*Binding {
         var cur: ?*Env = self;
         while (cur) |e| : (cur = e.parent) {
             if (e.findOwn(name)) |b| return b;
@@ -121,7 +133,8 @@ pub const Env = struct {
     }
 
     pub fn set(self: *Env, name: []const u8, val: Value) enum { ok, not_found, is_uninit, is_const_err, is_silent_const } {
-        const b = self.find(name) orelse return .not_found;
+        const b = self.locate(name) orelse return .not_found;
+        if (b.is_import) return .is_const_err;
         if (b.is_uninit) return .is_uninit;
         if (b.is_const) return if (b.is_silent) .is_silent_const else .is_const_err;
         b.val = val;

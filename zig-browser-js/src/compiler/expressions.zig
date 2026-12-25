@@ -250,10 +250,11 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
             try self.compileExpr(cidx, t.else_expr);
             self.patchJump(cidx, end_jmp);
         },
-        .import_call => |args| {
-            for (args) |arg| try self.compileExpr(cidx, arg.expr);
-            if (args.len == 1) try self.emit(cidx, .push_undef, 0);
-            try self.emit(cidx, .import_call, 0);
+        .import_meta => try self.emit(cidx, .import_meta, 0),
+        .import_call => |call| {
+            for (call.args) |arg| try self.compileExpr(cidx, arg.expr);
+            if (call.args.len == 1) try self.emit(cidx, .push_undef, 0);
+            try self.emit(cidx, .import_call, @intFromBool(call.has_phase));
         },
         .member => |m| {
             if (optional_chain.hasOptionalInChain(expr)) {

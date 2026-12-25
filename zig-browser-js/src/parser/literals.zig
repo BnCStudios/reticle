@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
+const modules = @import("modules.zig");
 const parser = @import("../parser.zig");
 const regexp = @import("../regexp.zig");
 
@@ -79,6 +80,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
             break :blk try self.newExpr(.super_expr);
         },
         .ident, .kw_of, .kw_let, .kw_static => blk: {
+            if (modules.atImportMeta(self)) break :blk try modules.parseImportMeta(self);
             if (self.atWord("import")) break :blk try self.parseImportCall();
             if (self.atAsyncFunction()) {
                 _ = self.advance(); // async

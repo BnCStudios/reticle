@@ -27,6 +27,12 @@ fn request(text: []const u8) wire.Request {
     return .{ .harness = &harness, .test_file = .{ .name = "t.js", .text = text }, .strict = false };
 }
 
+fn readNothing(_: *anyopaque, _: []const u8) anyerror![]const u8 {
+    return error.FileNotFound;
+}
+
+const no_files: engine.Files = .{ .ctx = undefined, .read = readNothing };
+
 fn expectThrown(response: wire.Response, stage: wire.Stage, name: []const u8) !wire.Thrown {
     const t = switch (response.result) {
         .thrown => |t| t,
@@ -40,9 +46,9 @@ fn expectThrown(response: wire.Response, stage: wire.Stage, name: []const u8) !w
 test "harness functions reach the test" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const ok = try engine.run(arena.allocator(), request("assert(1 + 1 === 2, 'sum');"));
+    const ok = try engine.run(arena.allocator(), request("assert(1 + 1 === 2, 'sum');"), no_files);
     try expect(ok.result == .completed);
-    const parse = try engine.run(arena.allocator(), request("assert(true, ''); var 1;"));
+    const parse = try engine.run(arena.allocator(), request("assert(true, ''); var 1;"), no_files);
     _ = try expectThrown(parse, .parse, "SyntaxError");
 }
 
@@ -51,7 +57,7 @@ test "a harness file that does not load is named" {
     defer arena.deinit();
     var r = request("1;");
     r.harness = &.{ harness[0], .{ .name = "broken.js", .text = "var 1;" } };
-    const t = try expectThrown(try engine.run(arena.allocator(), r), .harness, "SyntaxError");
+    const t = try expectThrown(try engine.run(arena.allocator(), r, no_files), .harness, "SyntaxError");
     try expectEqualStrings("broken.js", t.file);
 }
 
@@ -59,7 +65,7 @@ test "async files report through print" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const r = request("print('Test262:AsyncTestComplete');");
-    const response = try engine.run(arena.allocator(), r);
+    const response = try engine.run(arena.allocator(), r, no_files);
     try expect(response.result == .completed);
     try expectEqual(1, response.prints.len);
     try expectEqualStrings("Test262:AsyncTestComplete", response.prints[0]);
@@ -69,7 +75,7 @@ test "a completion message is kept after many other prints" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const r = request("for (var i = 0; i < 40; i++) print('note'); print('Test262:AsyncTestComplete');");
-    const response = try engine.run(arena.allocator(), r);
+    const response = try engine.run(arena.allocator(), r, no_files);
     try expectEqual(wire.max_prints + 1, response.prints.len);
     try expectEqualStrings("Test262:AsyncTestComplete", response.prints[wire.max_prints]);
 }
@@ -77,16 +83,16 @@ test "a completion message is kept after many other prints" {
 test "type and message of an uncaught exception" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const t = try expectThrown(try engine.run(arena.allocator(), request("null.x;")), .runtime, "TypeError");
+    const t = try expectThrown(try engine.run(arena.allocator(), request("null.x;"), no_files), .runtime, "TypeError");
     try expect(t.message.len > 0);
-    const text = try expectThrown(try engine.run(arena.allocator(), request("throw 'plain';")), .runtime, "string");
+    const text = try expectThrown(try engine.run(arena.allocator(), request("throw 'plain';"), no_files), .runtime, "string");
     try expectEqualStrings("plain", text.message);
 }
 
 test "microtasks run before the result is read" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const response = try engine.run(arena.allocator(), request("Promise.resolve(7).then(function (v) { print('got ' + v); });"));
+    const response = try engine.run(arena.allocator(), request("Promise.resolve(7).then(function (v) { print('got ' + v); });"), no_files);
     try expectEqual(1, response.prints.len);
     try expectEqualStrings("got 7", response.prints[0]);
 }
@@ -100,7 +106,7 @@ test "$262.evalScript runs global code and throws SyntaxError" {
         \\var caught = false;
         \\try { $262.evalScript("var 1;"); } catch (e) { caught = e instanceof SyntaxError; }
         \\assert(caught, "type");
-    ));
+    ), no_files);
     try expect(response.result == .completed);
 }
 
@@ -108,19 +114,112 @@ test "only the strict variant is strict" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     var r = request("010;");
-    try expect((try engine.run(arena.allocator(), r)).result == .completed);
+    try expect((try engine.run(arena.allocator(), r, no_files)).result == .completed);
     r.strict = true;
-    _ = try expectThrown(try engine.run(arena.allocator(), r), .parse, "SyntaxError");
+    _ = try expectThrown(try engine.run(arena.allocator(), r, no_files), .parse, "SyntaxError");
 }
 
 test "an engine limit is not a JavaScript exception" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const deep = @as([1000]u8, @splat('(')) ++ "1" ++ @as([1000]u8, @splat(')')) ++ ";";
-    const response = try engine.run(arena.allocator(), request(deep));
+    const response = try engine.run(arena.allocator(), request(deep), no_files);
     try expect(response.result == .refused);
     try expectEqual(.parse, response.result.refused.stage);
     try expectEqualStrings("MaxDepthExceeded", response.result.refused.reason);
+}
+
+const module_files = [_]wire.Source{
+    .{ .name = "test/m/value_FIXTURE.js", .text = "export let n = 1; export function add() { n++; }" },
+    .{ .name = "test/m/data_FIXTURE.json", .text = "{\"a\": [1, 2]}" },
+    .{ .name = "test/m/broken_FIXTURE.js", .text = "export let = ;" },
+    .{ .name = "test/m/throws_FIXTURE.js", .text = "throw new RangeError('told');" },
+};
+
+fn readModule(_: *anyopaque, path: []const u8) anyerror![]const u8 {
+    for (module_files) |f| if (std.mem.eql(u8, f.name, path)) return f.text;
+    return error.FileNotFound;
+}
+
+fn runModule(arena: std.mem.Allocator, text: []const u8) !wire.Response {
+    return engine.run(arena, .{
+        .harness = &harness,
+        .test_file = .{ .name = "test/m/main.js", .text = text },
+        .strict = false,
+        .is_module = true,
+    }, .{ .ctx = undefined, .read = readModule });
+}
+
+test "module files import the files next to them" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const response = try runModule(arena.allocator(),
+        \\import { n, add } from './value_FIXTURE.js';
+        \\import data from './data_FIXTURE.json' with { type: 'json' };
+        \\import text from './data_FIXTURE.json' with { type: 'text' };
+        \\import * as self from './main.js';
+        \\export const own = 5;
+        \\add();
+        \\const again = await import('./value_FIXTURE.js');
+        \\print([n, again.n, data.a.length, text.length, self.own, this].join());
+    );
+    try expect(response.result == .completed);
+    try expectEqualStrings("2,2,2,13,5,", response.prints[0]);
+}
+
+test "scripts import modules" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const response = try engine.run(arena.allocator(), .{
+        .harness = &.{},
+        .test_file = .{ .name = "test/m/main.js", .text = "import('./value_FIXTURE.js').then(function (m) { print(m.n); }); import('./no.js').catch(function (e) { print(e.name); });" },
+        .strict = false,
+    }, .{ .ctx = undefined, .read = readModule });
+    try expectEqual(2, response.prints.len);
+}
+
+test "each phase of a module has its errors" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    _ = try expectThrown(try runModule(a, "export { missing };"), .parse, "SyntaxError");
+    _ = try expectThrown(try runModule(a, "import { m } from './value_FIXTURE.js';"), .resolution, "SyntaxError");
+    _ = try expectThrown(try runModule(a, "import './broken_FIXTURE.js';"), .resolution, "SyntaxError");
+    _ = try expectThrown(try runModule(a, "import './throws_FIXTURE.js';"), .runtime, "RangeError");
+    _ = try expectThrown(try runModule(a, "await Promise.reject(new TypeError('x'));"), .runtime, "TypeError");
+}
+
+test "a module that does not load or finish is refused" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const missing = try runModule(arena.allocator(), "import './missing_FIXTURE.js';");
+    try expectEqual(.resolution, missing.result.refused.stage);
+    try expectEqualStrings("cannot load test/m/missing_FIXTURE.js", missing.result.refused.reason);
+    const pending = try runModule(arena.allocator(), "await new Promise(function () {});");
+    try expectEqual(.runtime, pending.result.refused.stage);
+}
+
+fn readDenied(_: *anyopaque, _: []const u8) anyerror![]const u8 {
+    return error.AccessDenied;
+}
+
+test "a file that cannot be read is not an exception for script to catch" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_][]const u8{
+        "await import('./fixture.js').catch(() => {});",
+        "import('./fixture.js').catch(() => {});",
+        "import('./fixture.js').catch(() => {}); throw new TypeError('expected');",
+    }, [_]bool{ true, false, false }) |text, is_module| {
+        const response = try engine.run(arena.allocator(), .{
+            .harness = &harness,
+            .test_file = .{ .name = "test/m/main.js", .text = text },
+            .strict = false,
+            .is_module = is_module,
+        }, .{ .ctx = undefined, .read = readDenied });
+        try expect(response.result == .refused);
+        try expectEqualStrings("cannot read test/m/fixture.js: AccessDenied", response.result.refused.reason);
+    }
 }
 
 fn observe(arena: std.mem.Allocator, exe: []const u8, deadline_ms: u32, text: []const u8) !test262.judge.Observation {

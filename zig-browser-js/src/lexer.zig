@@ -238,6 +238,9 @@ pub const Lexer = struct {
     /// The bracket closed by the previous token.
     closed: Bracket = .group,
     saw_octal: bool = false,
+    /// In a module `await` is never a name.
+    is_module: bool = false,
+    after_await: bool = false,
 
     const Bracket = enum { group, condition, block, expression };
 
@@ -330,6 +333,7 @@ pub const Lexer = struct {
     }
 
     fn canStartRegex(self: *const Lexer) bool {
+        if (self.after_await) return true;
         const k = self.prev_kind orelse return true;
         return switch (k) {
             .ident,
@@ -385,6 +389,7 @@ pub const Lexer = struct {
             .r_paren, .r_brace, .r_bracket => self.closed = self.brackets.pop() orelse .block,
             else => {},
         }
+        self.after_await = self.is_module and tok.kind == .ident and self.prev_kind != .dot and self.prev_kind != .question_dot and std.mem.eql(u8, tok.lexeme, "await");
         self.prev_kind = tok.kind;
         return tok;
     }

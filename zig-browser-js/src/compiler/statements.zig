@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../ast.zig");
 const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
+const modules = @import("modules.zig");
 const names_mod = @import("names.zig");
 const patterns = @import("patterns.zig");
 
@@ -34,7 +35,7 @@ pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt) Error!void {
     }
 }
 
-fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
+pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
     const labels = try self.takeLabels();
     switch (stmt.*) {
         .empty => {},
@@ -344,6 +345,7 @@ fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void {
             self.patchJump(cidx, done_fin);
         },
         .func_decl => |func| try self.compileFuncDecl(cidx, func),
+        .export_default => |expr| try modules.compileDefault(self, cidx, expr),
         .class_decl => |class| {
             try self.compileClassDef(cidx, class, class.name.?);
             try self.emit(cidx, .define_let, try self.addStringConst(cidx, class.name.?));

@@ -77,13 +77,10 @@ pub fn hostMembers(target: Target) []const []const u8 {
     };
 }
 
-pub const no_modules = "the engine has no entry point for module code";
-
 /// Why a target cannot host a file at all, or null when it must be run. A
 /// language or library feature that an engine lacks is never a reason here.
 pub fn unsupported(arena: std.mem.Allocator, target: Target, path: []const u8, m: *const Meta, sources: []const []const u8) !?[]const u8 {
     if (target != .chrome) {
-        if (m.has(.module)) return no_modules;
         if (m.has(.CanBlockIsFalse) or m.has(.CanBlockIsTrue)) return "the engine does not define [[CanBlock]]";
         if (std.mem.startsWith(u8, path, "test/intl402/")) return "the engine has no ECMA-402";
     } else if (m.has(.CanBlockIsTrue)) {

@@ -145,7 +145,9 @@ pub fn parseFuncDecl(self: *Parser, is_async: bool) Error!*Stmt {
     _ = self.advance(); // function
     const is_generator = self.match(.star);
     const name = try self.expectBindingName();
-    if (self.scope.is_function) try self.declareVar(name) else try self.declareLexical(name, true);
+    // At the top of a module they are like `let`.
+    const is_var = self.scope.is_function and (self.module == null or self.scope.parent != null);
+    if (is_var) try self.declareVar(name) else try self.declareLexical(name, true);
     const func = try self.parseFuncRest(.{ .name = name, .is_async = is_async, .is_generator = is_generator, .source_start = start }, .{});
     return try self.newStmt(.{ .func_decl = func });
 }

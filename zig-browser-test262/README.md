@@ -32,7 +32,7 @@ only; they hold no times or versions. A completed run exits 0 however many files
 
 - `fail` includes every parse error, missing feature and engine limit on a
   valid file. `unsupported` means the host cannot offer what the file needs:
-  a member of `$262`, module code, a `[[CanBlock]]` value or ECMA-402.
+  a member of `$262`, a `[[CanBlock]]` value or ECMA-402.
 - A file that expects a SyntaxError passes only where the target can parse the
   syntax that the file uses. Before a run, every target gets small valid
   programs for each syntax family in `src/syntax.zig`. If it rejects one, gives

@@ -85,7 +85,7 @@ fn startsLetDecl(self: *const Parser) bool {
     };
 }
 
-fn parseStmt(self: *Parser) Error!*Stmt {
+pub fn parseStmt(self: *Parser) Error!*Stmt {
     try self.enter();
     defer self.leave();
 
@@ -278,9 +278,10 @@ fn parseDoWhileStmt(self: *Parser) Error!*Stmt {
 fn parseForStmt(self: *Parser) Error!*Stmt {
     _ = self.advance(); // for
     var is_await = false;
-    if (self.in_async and self.peek().kind == .ident and std.mem.eql(u8, self.peek().lexeme, "await")) {
+    if (self.in_async and self.atWord("await")) {
         _ = self.advance();
         is_await = true;
+        self.suspend_count += 1;
     }
     _ = try self.expect(.l_paren);
 

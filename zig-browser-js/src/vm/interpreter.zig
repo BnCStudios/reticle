@@ -5,8 +5,10 @@ const bytecode = @import("../bytecode.zig");
 const classes = @import("classes.zig");
 const collect = @import("collect.zig");
 const copy_props = @import("copy_props.zig");
+const dynamic_import = @import("../modules/dynamic_import.zig");
 const eval = @import("eval.zig");
 const globals = @import("globals.zig");
+const modules = @import("../modules.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -299,20 +301,11 @@ pub fn execInstruction(
             try self.push(.{ .bool_val = is_gone });
         },
         .import_call => {
-            _ = try self.pop();
+            const options = try self.pop();
             const specifier = try self.pop();
-            const p = try self.heap.newPromise();
-            // There are no modules: every import fails, in the order of the standard.
-            const failed = if (self.valueToString(specifier)) |_|
-                self.throwJsError("TypeError", "Module loading is not supported")
-            else |err|
-                err;
-            if (failed != error.JsException) return failed;
-            const reason = self.thrown orelse .undefined;
-            self.thrown = null;
-            try self.settlePromise(p, false, reason);
-            try self.push(.{ .promise = p });
+            try self.push(try dynamic_import.start(self, chunk.module, specifier, options, inst.operand == 1));
         },
+        .import_meta => try self.push(try modules.importMeta(self, chunk.module.?)),
         .set_var, .set_var_strict => {
             const name = chunk.consts[inst.operand].string;
             const val = try self.peek();

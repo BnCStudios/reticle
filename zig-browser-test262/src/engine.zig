@@ -14,9 +14,24 @@ pub const limits: js.Limits = .{
     .heap = .{ .max_heap_objects = 1_000_000, .max_string_bytes = 128 * 1024 * 1024 },
 };
 
+/// Reads a file of the checkout by its path in there.
+pub const Files = struct {
+    ctx: *anyopaque,
+    read: *const fn (ctx: *anyopaque, path: []const u8) anyerror![]const u8,
+};
+
 const Host = struct {
     arena: std.mem.Allocator,
     engine: js.Engine,
+    files: Files,
+    /// The directory of the test file, to which all specifiers are relative.
+    dir: []const u8,
+    /// Modules by path and `type` attribute.
+    modules: std.StringHashMapUnmanaged(*js.modules.Module) = .empty,
+    /// Set when the test file needs a module that cannot be read.
+    missing: ?[]const u8 = null,
+    /// Why a file that is there cannot be read. Script cannot catch that.
+    unreadable: ?[]const u8 = null,
     prints: std.ArrayList([]const u8) = .empty,
 
     fn print(_: *anyopaque, ctx: ?*anyopaque, _: js.Value, args: []const js.Value) anyerror!js.Value {
@@ -85,6 +100,67 @@ const Host = struct {
         return null;
     }
 
+    fn module(self: *Host, path: []const u8, text: []const u8) !wire.Response {
+        const main = self.engine.makeModule(text, 0) catch |err| return try self.failed(err, .parse, "");
+        try self.modules.put(self.arena, path, main);
+        const loading = self.engine.loadRequested(main) catch |err| return try self.failed(err, .resolution, "");
+        if (self.missing) |name| {
+            const reason = try wire.clip(self.arena, try std.fmt.allocPrint(self.arena, "cannot load {s}", .{name}));
+            return .{ .result = .{ .refused = .{ .stage = .resolution, .reason = reason } } };
+        }
+        if (try self.rejection(loading, .resolution)) |response| return response;
+        self.engine.linkModule(main) catch |err| return try self.failed(err, .resolution, "");
+        const done = self.engine.evaluateModule(main) catch |err| return try self.failed(err, .runtime, "");
+        done.handled = true;
+        self.engine.drainMicrotasks() catch |err| return try self.failed(err, .runtime, "");
+        return try self.rejection(done, .runtime) orelse .{ .result = .completed };
+    }
+
+    /// Null when `promise` was fulfilled.
+    fn rejection(self: *Host, promise: anytype, stage: wire.Stage) !?wire.Response {
+        switch (promise.state) {
+            .fulfilled => return null,
+            .pending => return .{ .result = .{ .refused = .{ .stage = stage, .reason = "the module never finishes" } } },
+            .rejected => {
+                promise.handled = true;
+                self.engine.inner.thrown = promise.result;
+                return try self.failed(error.JsException, stage, "");
+            },
+        }
+    }
+
+    fn load(ctx: *anyopaque, request: *js.modules.Load) js.Error!void {
+        const self: *Host = @ptrCast(@alignCast(ctx));
+        try self.engine.finishLoad(request, .{ .module = try self.find(request) });
+    }
+
+    fn find(self: *Host, request: *const js.modules.Load) js.Error!*js.modules.Module {
+        const vm = &self.engine.inner;
+        const kind = request.type orelse "";
+        // INTERPRETING.md: every specifier names a file next to the test.
+        if (!std.mem.startsWith(u8, request.specifier, "./")) return vm.throwJsError("TypeError", "Unknown module");
+        const path = try std.mem.concat(self.arena, u8, &.{ self.dir, request.specifier[2..] });
+        const key = if (kind.len == 0) path else try std.mem.concat(self.arena, u8, &.{ path, "\x00", kind });
+        if (self.modules.get(key)) |known| return known;
+        const text = self.files.read(self.files.ctx, path) catch |err| {
+            if (err != error.FileNotFound and self.unreadable == null) {
+                self.unreadable = try std.fmt.allocPrint(self.arena, "cannot read {s}: {t}", .{ path, err });
+            }
+            if (request.waiting == .graph) self.missing = path;
+            return vm.throwJsError("TypeError", "Cannot load module");
+        };
+        const made = if (kind.len == 0)
+            try self.engine.makeModule(text, 0)
+        else if (std.mem.eql(u8, kind, "json"))
+            try self.engine.makeJsonModule(text, 0)
+        else if (std.mem.eql(u8, kind, "text"))
+            try self.engine.makeTextModule(text, 0)
+        else
+            return vm.throwJsError("TypeError", "Unknown module type");
+        try self.modules.put(self.arena, key, made);
+        return made;
+    }
+
     fn failed(self: *Host, err: anyerror, stage: wire.Stage, file: []const u8) !wire.Response {
         return switch (err) {
             error.JsException => .{ .result = .{ .thrown = try self.thrown(stage, file) } },
@@ -102,9 +178,16 @@ fn checkSyntax(arena: std.mem.Allocator, text: []const u8) !void {
 }
 
 /// `arena` must outlive the response.
-pub fn run(arena: std.mem.Allocator, request: wire.Request) !wire.Response {
+pub fn run(arena: std.mem.Allocator, request: wire.Request, files: Files) !wire.Response {
     const host = try arena.create(Host);
-    host.* = .{ .arena = arena, .engine = try .init(arena, limits) };
+    const path = request.test_file.name;
+    host.* = .{
+        .arena = arena,
+        .engine = try .init(arena, limits),
+        .files = files,
+        .dir = path[0 .. path.len - std.fs.path.basenamePosix(path).len],
+    };
+    host.engine.setModuleLoader(.{ .ctx = host, .load = Host.load });
     host.engine.setCodePolicy(.always);
     try host.engine.defineHostFn("print", host, Host.print);
     const object = try host.engine.makeObject();
@@ -121,12 +204,17 @@ pub fn run(arena: std.mem.Allocator, request: wire.Request) !wire.Response {
     else
         request.test_file.text;
     var response: wire.Response = .{ .result = .completed };
-    if (try host.script(null, "", text)) |early| {
+    if (request.is_module) {
+        response = try host.module(path, text);
+    } else if (try host.script(null, "", text)) |early| {
         response = early;
     } else {
         host.engine.drainMicrotasks() catch |err| {
             response = try host.failed(err, .runtime, "");
         };
+    }
+    if (host.unreadable) |reason| {
+        response = .{ .result = .{ .refused = .{ .stage = .resolution, .reason = try wire.clip(arena, reason) } } };
     }
     response.prints = host.prints.items;
     return response;

@@ -12,6 +12,10 @@ pub const Request = struct {
     /// The original file; `strict` asks the engine process to add the directive.
     test_file: Source,
     strict: bool,
+    /// Whether the original file is module code.
+    is_module: bool = false,
+    /// The checkout, where the modules are that files import.
+    root: []const u8 = "",
 };
 
 pub const Stage = enum { harness, parse, resolution, runtime };

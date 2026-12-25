@@ -12,6 +12,18 @@ const max_address_space = 4 << 30;
 /// which an engine overflows.
 const stack_size = 8 << 20;
 
+const Files = struct {
+    io: std.Io,
+    arena: std.mem.Allocator,
+    root: []const u8,
+
+    fn read(ctx: *anyopaque, path: []const u8) anyerror![]const u8 {
+        const self: *Files = @ptrCast(@alignCast(ctx));
+        const full = try std.fs.path.join(self.arena, &.{ self.root, path });
+        return std.Io.Dir.cwd().readFileAlloc(self.io, full, self.arena, .limited(16 << 20));
+    }
+};
+
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
@@ -21,7 +33,8 @@ pub fn main(init: std.process.Init) !void {
 
     const text = try std.Io.Dir.cwd().readFileAlloc(init.io, args[1], arena, .limited(64 << 20));
     const request = try std.json.parseFromSliceLeaky(wire.Request, arena, text, .{});
-    const response = try engine.run(arena, request);
+    var files: Files = .{ .io = init.io, .arena = arena, .root = request.root };
+    const response = try engine.run(arena, request, .{ .ctx = &files, .read = Files.read });
 
     var buf: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &buf);
