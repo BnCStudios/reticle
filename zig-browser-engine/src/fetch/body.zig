@@ -71,26 +71,16 @@ pub fn jsBodyJson(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const 
     }
     try this_val.object.set(vm.heap.alloc(), "bodyUsed", .{ .bool_val = true });
     const text = try bodyText(vm, this_val.object.getOwn("__zbe_body"));
-
-    // Invoke built-in JSON.parse(body)
-    if (vm.global_env.get("JSON")) |json_val| {
-        if (json_val == .object) {
-            if (json_val.object.get("parse")) |parse_fn| {
-                const parsed = vm.callValue(parse_fn, json_val, &.{text}) catch |err| switch (err) {
-                    else => return err,
-                    error.JsException => {
-                        const rej = vm.thrown orelse try makeDomException(vm, "SyntaxError", "Invalid JSON");
-                        vm.thrown = null;
-                        try vm.settlePromise(p, false, rej);
-                        return .{ .promise = p };
-                    },
-                };
-                try vm.resolvePromise(p, parsed);
-                return .{ .promise = p };
-            }
-        }
-    }
-    try vm.settlePromise(p, false, try makeDomException(vm, "SyntaxError", "JSON.parse unavailable"));
+    const parsed = js_mod.json.parseText(vm, text.string) catch |err| switch (err) {
+        else => return err,
+        error.JsException => {
+            const rej = vm.thrown orelse try makeDomException(vm, "SyntaxError", "Invalid JSON");
+            vm.thrown = null;
+            try vm.settlePromise(p, false, rej);
+            return .{ .promise = p };
+        },
+    };
+    try vm.resolvePromise(p, parsed);
     return .{ .promise = p };
 }
 

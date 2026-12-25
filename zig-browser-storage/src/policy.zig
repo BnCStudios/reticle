@@ -258,6 +258,7 @@ pub const SourceExpr = union(enum) {
     none,
     self,
     unsafe_inline,
+    unsafe_eval,
     strict_dynamic,
     wildcard,
     nonce: []u8,
@@ -437,7 +438,7 @@ pub const CspPolicy = struct {
 
         for (entry.sources.items) |s| {
             switch (s) {
-                .none, .unsafe_inline, .strict_dynamic, .nonce, .hash => {},
+                .none, .unsafe_inline, .unsafe_eval, .strict_dynamic, .nonce, .hash => {},
                 .wildcard => {
                     // Per CSP3, '*' matches network schemes (http, https, ws, wss), not data:/blob:/javascript:.
                     if (std.mem.eql(u8, parsed.scheme, "http") or
@@ -479,6 +480,12 @@ pub const CspPolicy = struct {
         if (entry.has(.nonce) or entry.has(.hash)) return false;
         if (directive.isForScript() and entry.has(.strict_dynamic)) return false;
         return entry.has(.unsafe_inline);
+    }
+
+    /// Whether script may turn text into code. Neither nonces nor hashes can allow that.
+    pub fn allowsEval(self: *const CspPolicy) bool {
+        const entry = self.effectiveDirective(.script_src) orelse return true;
+        return entry.has(.unsafe_eval);
     }
 
     /// Evaluates `allows(...)` and records a bounded `CspViolation` when blocked.
@@ -599,12 +606,27 @@ pub const CspList = struct {
                 e.policy.allowsInline(directive, nonce, inline_text);
             if (ok) continue;
             allowed = false;
-            if (self.violations.items.len >= max_violations) continue;
-            const uri = try self.allocator.dupe(u8, target_url orelse "inline");
-            errdefer self.allocator.free(uri);
-            try self.violations.append(self.allocator, .{ .directive = directive, .blocked_uri = uri });
+            try self.record(directive, target_url orelse "inline");
         }
         return allowed;
+    }
+
+    /// Like `enforce`, for `eval` and functions made from text.
+    pub fn enforceEval(self: *CspList) !bool {
+        var allowed = true;
+        for (self.entries.items) |*e| {
+            if (!self.inForce(e) or e.policy.allowsEval()) continue;
+            allowed = false;
+            try self.record(.script_src, "eval");
+        }
+        return allowed;
+    }
+
+    fn record(self: *CspList, directive: Directive, blocked: []const u8) !void {
+        if (self.violations.items.len >= max_violations) return;
+        const uri = try self.allocator.dupe(u8, blocked);
+        errdefer self.allocator.free(uri);
+        try self.violations.append(self.allocator, .{ .directive = directive, .blocked_uri = uri });
     }
 };
 
@@ -690,6 +712,7 @@ fn parseSourceExpr(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr {
     if (std.ascii.eqlIgnoreCase(tok, "'none'")) return .none;
     if (std.ascii.eqlIgnoreCase(tok, "'self'")) return .self;
     if (std.ascii.eqlIgnoreCase(tok, "'unsafe-inline'")) return .unsafe_inline;
+    if (std.ascii.eqlIgnoreCase(tok, "'unsafe-eval'")) return .unsafe_eval;
     if (std.ascii.eqlIgnoreCase(tok, "'strict-dynamic'")) return .strict_dynamic;
     if (std.mem.eql(u8, tok, "*")) return .wildcard;
 

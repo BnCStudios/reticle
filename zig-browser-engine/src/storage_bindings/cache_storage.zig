@@ -8,7 +8,6 @@ const json_mod = @import("json.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
-const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
@@ -16,9 +15,8 @@ const jsonParseValue = json_mod.jsonParseValue;
 const rejectWithDomError = host_mod.rejectWithDomError;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, win_obj: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const ha = vm.heap.alloc();
     const cache_headers_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, cache_headers_proto, "get", host, jsCacheHeadersGet);
     try addHostMethod(vm, cache_headers_proto, "has", host, jsCacheHeadersHas);
@@ -44,8 +42,7 @@ pub fn install(host: *StorageBindingsHost, win_obj: *JsObject) !void {
     try addHostMethod(vm, caches_obj, "delete", host, jsCachesDelete);
     try addHostMethod(vm, caches_obj, "keys", host, jsCachesKeys);
     try addHostMethod(vm, caches_obj, "match", host, jsCachesMatch);
-    try vm.setGlobal("caches", .{ .object = caches_obj });
-    try win_obj.set(ha, "caches", .{ .object = caches_obj });
+    try vm.global_object.set(vm.heap.alloc(), "caches", .{ .object = caches_obj });
 }
 
 const OwnedCacheRequest = struct {

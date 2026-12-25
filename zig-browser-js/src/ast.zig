@@ -68,7 +68,7 @@ pub const Func = struct {
     /// It, or an arrow function in it, mentions `arguments` or `new.target`.
     uses_arguments: bool = false,
     uses_new_target: bool = false,
-    /// It mentions `this` or `super` itself.
+    /// It, or an arrow function in it, mentions `this` or `super`.
     uses_this: bool = false,
     /// Its parameters contain functions or `eval`, which must not see the variables of the body.
     params_have_closures: bool = false,

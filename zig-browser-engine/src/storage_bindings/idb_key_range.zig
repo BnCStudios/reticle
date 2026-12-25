@@ -5,15 +5,13 @@ const host_mod = @import("host.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
-const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, win_obj: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const ha = vm.heap.alloc();
     const kr_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, kr_proto, "includes", host, jsIdbKeyRangeIncludes);
     host.idb_key_range_proto = kr_proto;
@@ -24,7 +22,6 @@ pub fn install(host: *StorageBindingsHost, win_obj: *JsObject) !void {
     try addHostMethod(vm, kr_ctor, "upperBound", host, jsIdbKeyRangeUpperBound);
     try addHostMethod(vm, kr_ctor, "bound", host, jsIdbKeyRangeBound);
     try vm.setGlobal("IDBKeyRange", .{ .object = kr_ctor });
-    try win_obj.set(ha, "IDBKeyRange", .{ .object = kr_ctor });
 }
 
 pub fn jsValueToIdbKey(val: Value) ?storage_mod.IdbKey {

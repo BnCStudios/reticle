@@ -44,6 +44,8 @@ const ChunkBuilder = struct {
     keeps_value: bool = false,
     /// Evaluated code whose `var` and functions belong to the code around it.
     declares_in_caller: bool = false,
+    /// A script, whose `var` and functions are properties of the global object.
+    is_script: bool = false,
     body_ip: usize = 0,
     source: []const u8 = "",
 };
@@ -75,10 +77,15 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
     } else {
         const root = &comp.chunks.items[root_idx];
         root.keeps_value = true;
+        root.is_script = kind == .script;
         root.declares_in_caller = kind == .eval and !prog.is_strict;
         root.is_derived = kind == .eval and kind.eval.is_derived;
         root.in_with = kind == .eval and kind.eval.in_with;
-        if (!root.declares_in_caller) try comp.declareVars(root_idx, prog.var_names);
+        if (kind == .script) {
+            try names_mod.declareScript(&comp, root_idx, prog);
+        } else if (prog.is_strict) {
+            try comp.declareVars(root_idx, prog.var_names);
+        }
         try comp.compileStmts(root_idx, prog.stmts);
         try comp.emit(root_idx, .get_completion, 0);
     }

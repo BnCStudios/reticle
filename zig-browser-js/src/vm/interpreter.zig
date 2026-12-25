@@ -6,6 +6,7 @@ const classes = @import("classes.zig");
 const collect = @import("collect.zig");
 const copy_props = @import("copy_props.zig");
 const eval = @import("eval.zig");
+const globals = @import("globals.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -238,6 +239,13 @@ pub fn execInstruction(
             }
             env.* = inner;
         },
+        .declare_script => {
+            const names = chunk.consts[inst.operand..][0..3];
+            const functions = names[1].names;
+            const funcs: []const Value = if (functions.len > 0) (try self.peek()).array.items.items else &.{};
+            try globals.declareScript(self, names[0].names, functions, funcs, names[2].names);
+            if (functions.len > 0) _ = try self.pop();
+        },
         .define_eval_func => {
             try eval.defineFunction(self, env.*, chunk.consts[inst.operand].string, try self.pop());
         },
@@ -262,8 +270,6 @@ pub fn execInstruction(
             const name = chunk.consts[inst.operand].string;
             const val = try self.pop();
             try self.chargeSearch(env.*.bindings.items.len, name.len);
-            // `var undefined` leaves the property of the global object alone.
-            if (inst.op == .define_var) if (env.*.findOwn(name)) |b| if (b.is_const and b.is_silent) return null;
             if (inst.op == .define_var) {
                 try env.*.defineKept(self.heap.alloc(), name, val, false);
             } else {
@@ -273,9 +279,12 @@ pub fn execInstruction(
         },
         .get_var => {
             const name = chunk.consts[inst.operand].string;
-            const b = try self.findVar(env.*, name) orelse return self.throwJsError("ReferenceError", "Variable is not defined");
-            if (b.is_uninit) return self.throwUninit();
-            try self.push(b.val);
+            if (try self.findVar(env.*, name)) |b| {
+                if (b.is_uninit) return self.throwUninit();
+                try self.push(b.val);
+            } else {
+                try self.push(try globals.get(self, name) orelse return self.throwJsError("ReferenceError", "Variable is not defined"));
+            }
         },
         .delete_var => {
             const name = chunk.consts[inst.operand].string;
@@ -286,7 +295,7 @@ pub fn execInstruction(
                 const deletable = b.is_deletable;
                 if (deletable) s.remove(name);
                 break deletable;
-            } else true;
+            } else try globals.delete(self, name);
             try self.push(.{ .bool_val = is_gone });
         },
         .import_call => {
@@ -313,10 +322,7 @@ pub fn execInstruction(
                 .is_uninit => return self.throwUninit(),
                 .is_const_err => return self.throwJsError("TypeError", "Assignment to constant variable"),
                 .is_silent_const => if (inst.op == .set_var_strict) return self.throwJsError("TypeError", "Assignment to constant variable"),
-                .not_found => if (inst.op == .set_var_strict)
-                    return self.throwJsError("ReferenceError", "Variable is not defined")
-                else
-                    try self.setGlobal(name, val),
+                .not_found => try globals.set(self, name, val, inst.op == .set_var_strict),
             }
         },
         .push_with_env => {
@@ -788,7 +794,7 @@ pub fn execInstruction(
                 const name = chunk.consts[inst.operand - 1].string;
                 const b = try self.findVar(env.*, name);
                 if (b != null and b.?.is_uninit) return self.throwUninit();
-                const v: Value = if (b) |found| found.val else .undefined;
+                const v = if (b) |found| found.val else try globals.get(self, name) orelse .undefined;
                 try self.push(.{ .string = try self.heap.newString(v.typeOf()) });
             } else {
                 const a = try self.pop();

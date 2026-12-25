@@ -1,8 +1,8 @@
 //! Built-ins that are made when they are first needed.
 //!
 //! Most pages use few of them, and every page starts an engine. Instead of the
-//! value, its place holds an `Id`: a property of an object from `property`, or a
-//! global from `global`. What reads the place makes the value and puts it there,
+//! value, its place holds an `Id`: a property of the global object from `global`, or
+//! of another object from `property`. What reads the place makes the value and puts it there,
 //! so script cannot tell the two apart. A write or a delete just ends it.
 //!
 //! To make a built-in lazy:
@@ -14,9 +14,9 @@
 //!    `proto`; `instances.instanceProto` does so by itself.
 //! 3. Call `global` or `property` where it was made before.
 //!
-//! `Vm.find`, `Vm.findOwn`, `Vm.findOwnNear` and `Vm.findVar` never return an unmade
-//! value. The searches of `JsObject` and `Env` that take no `Vm` cannot make one and
-//! must not be used for a place that can be lazy.
+//! `Vm.find`, `Vm.findOwn`, `Vm.findOwnNear` and `Vm.getGlobal` never return an unmade
+//! value. The searches of `JsObject` that take no `Vm` cannot make one and must not be
+//! used for a place that can be lazy.
 
 const std = @import("std");
 const date = @import("date.zig");
@@ -95,10 +95,7 @@ pub fn proto(vm: *Vm, comptime field: Field) Error!*JsObject {
 
 /// Define a global that is deletable, writable and not made yet.
 pub fn global(vm: *Vm, name: []const u8, id: Id) Error!void {
-    try vm.setGlobal(name, .undefined);
-    const binding = vm.global_env.findOwn(name).?;
-    binding.lazy = id;
-    binding.is_uninit = true;
+    try property(vm, vm.global_object, name, id);
 }
 
 /// Define a property as `JsObject.defineHidden` does, but not made yet.
@@ -110,10 +107,4 @@ pub fn property(vm: *Vm, obj: *JsObject, key: []const u8, id: Id) Error!void {
 /// Make the value of the property `key`, which `obj` has or inherits.
 pub noinline fn fillProperty(vm: *Vm, obj: *const JsObject, key: []const u8, id: Id) Error!value.Property {
     return obj.fillLazy(key, try get(vm, id));
-}
-
-pub noinline fn fillBinding(vm: *Vm, binding: *value.Binding, id: Id) Error!void {
-    binding.val = try get(vm, id);
-    binding.lazy = null;
-    binding.is_uninit = false;
 }

@@ -92,7 +92,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
     try args_arr.items.appendSlice(self.heap.alloc(), args);
     try call_env.defineKept(self.heap.alloc(), bytecode.args_name, .{ .array = args_arr }, true);
     // Arrow functions share `this` and `new.target` with what they are in.
-    const bound_this = if (!f.is_arrow) this_val else if (f.uses_this) f.env.get(bytecode.this_name) orelse .undefined else .undefined;
+    const bound_this = if (!f.is_arrow) (if (f.is_strict) this_val else try sloppyThis(self, f, this_val)) else if (f.uses_this) f.env.get(bytecode.this_name) orelse .undefined else .undefined;
     if (!f.is_arrow) try call_env.defineKept(self.heap.alloc(), bytecode.this_name, bound_this, true);
     if (f.uses_new_target or f.is_derived) try call_env.defineKept(self.heap.alloc(), bytecode.new_target_name, new_target, true);
     if (f.uses_arguments) try call_env.defineKept(self.heap.alloc(), "arguments", try makeArguments(self, f, args), false);
@@ -143,6 +143,12 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
         return .{ .promise = result_promise };
     }
     return try self.runChunk(f.chunk_index, call_env, bound_this, f);
+}
+
+/// What `this` is in a function that is not strict: always an object.
+noinline fn sloppyThis(self: *Vm, f: *const value.JsFunction, this_val: Value) Error!Value {
+    if (this_val == .object or !f.uses_this or this_val.isObjectLike()) return this_val;
+    return if (this_val.isNullish()) .{ .object = self.global_object } else try self.toObject(this_val);
 }
 
 /// Keep the variables of a finished call for the next one.

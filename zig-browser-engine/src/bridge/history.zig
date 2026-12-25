@@ -32,7 +32,7 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, hist_obj, "go", self, jsHistoryGo);
     self.history_obj = hist_obj;
     try self.refreshHistoryObject();
-    try vm.setGlobal("history", .{ .object = hist_obj });
+    try vm.global_object.set(vm.heap.alloc(), "history", .{ .object = hist_obj });
 }
 
 fn jsHistoryPushOrReplace(vm: *Vm, bridge: *Bridge, args: []const Value, is_replace: bool) anyerror!Value {

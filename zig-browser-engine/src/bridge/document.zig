@@ -101,7 +101,6 @@ pub fn install(self: *Bridge) !void {
 
     self.doc_obj = doc_obj;
     try self.refreshDocumentCookie();
-    try vm.setGlobal("document", .{ .object = doc_obj });
 }
 
 fn jsDocActiveElement(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {

@@ -415,3 +415,32 @@ test "a constructor that runs out of memory keeps no slot and reports no violati
         try testing.expect(fail_at > 5);
     }
 }
+
+const code_from_strings = "<script>" ++
+    "function t(f) { try { return f(); } catch (e) { return e.name; } }" ++
+    "console.log([t(() => eval('1 + 1')), t(() => (0, eval)('3')), t(() => Function('return 4')()), t(() => new (async () => {}).constructor('') && 5), eval(6)].join())" ++
+    "</script>";
+
+test "the policies decide about eval and functions made from text" {
+    const page = "<body>" ++ code_from_strings ++ "</body>";
+    try expectScripts(null, page, "2,3,4,5,6");
+    try expectScripts("img-src 'none'", page, "2,3,4,5,6");
+    try expectScripts("script-src 'unsafe-inline' 'unsafe-eval'", page, "2,3,4,5,6");
+    try expectScripts("default-src 'unsafe-inline' 'unsafe-eval'", page, "2,3,4,5,6");
+    const refused = "EvalError,EvalError,EvalError,EvalError,6";
+    try expectScripts("script-src 'unsafe-inline'", page, refused);
+    try expectScripts("default-src 'unsafe-inline'", page, refused);
+    try expectScripts("script-src 'unsafe-inline' 'unsafe-eval', script-src 'unsafe-inline'", page, refused);
+    try expectScripts("default-src 'unsafe-eval' 'unsafe-inline'; script-src 'unsafe-inline'", page, refused);
+    // A policy in the document applies from its place on.
+    try expectScripts(null, "<head>" ++ code_from_strings ++ meta("script-src 'unsafe-inline'") ++ code_from_strings ++ "</head>", "2,3,4,5,6" ++ refused);
+}
+
+test "refused code from strings is a violation" {
+    var engine = try openPage("script-src 'unsafe-inline'", "<body><script>try { eval('console.log(1)') } catch (e) { console.log(e.name) }</script></body>");
+    defer engine.deinit();
+    try expectLogged(&engine, "EvalError");
+    try testing.expectEqual(1, engine.cspViolations().len);
+    try testing.expectEqualStrings("eval", engine.cspViolations()[0].blocked_uri);
+    try testing.expectEqual(.script_src, engine.cspViolations()[0].directive);
+}

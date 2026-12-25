@@ -7,7 +7,6 @@ const json_mod = @import("json.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
-const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const extractIdbKeyRange = idb_key_range_mod.extractIdbKeyRange;
@@ -20,7 +19,7 @@ const makeIdbRequestObj = idb_request_mod.makeIdbRequestObj;
 const scheduleIdbRequestFire = idb_request_mod.scheduleIdbRequestFire;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, _: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
     const idb_store_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, idb_store_proto, "put", host, jsIdbStorePut);

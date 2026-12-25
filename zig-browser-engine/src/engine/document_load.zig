@@ -73,6 +73,7 @@ pub fn loadDocumentFromDom(
 
     st.js.deinit();
     st.js = new_js;
+    st.js.setCodePolicy(csp_mod.codePolicy(st));
 
     alloc.free(st.current_url);
     st.current_url = new_url;

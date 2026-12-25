@@ -62,7 +62,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
             break :blk try self.newExpr(.null_lit);
         },
         .kw_this => blk: {
-            self.ctx.uses_this = true;
+            self.noteThis();
             _ = self.advance();
             break :blk try self.newExpr(.this_expr);
         },
@@ -75,7 +75,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
             };
             if (!allowed) return error.InvalidSyntax;
             if (self.peek().kind == .l_paren) self.noteNewTarget();
-            self.ctx.uses_this = true;
+            self.noteThis();
             break :blk try self.newExpr(.super_expr);
         },
         .ident, .kw_of, .kw_let, .kw_static => blk: {

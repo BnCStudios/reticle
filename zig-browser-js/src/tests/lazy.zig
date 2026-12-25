@@ -60,11 +60,32 @@ test "lazy: writing, deleting and defining again" {
     }
 }
 
+test "lazy: globals are properties of the global object" {
+    try expectEach(&.{
+        .{ "globalThis.Date === Date", "true" },
+        .{ "(d => [typeof d.value, d.writable, d.enumerable, d.configurable, d.value === Date].join())(Object.getOwnPropertyDescriptor(globalThis, 'Date'))", "function,true,false,true,true" },
+        .{ "(Object.defineProperty(globalThis, 'Date', { enumerable: true }), Object.keys(globalThis).includes('Date') && Date.name)", "Date" },
+        .{ "(Object.defineProperty(globalThis, 'Date', { get: () => 5, configurable: true }), Date)", "5" },
+        .{ "(function () { 'use strict'; Date = 6; })() || globalThis.Date", "6" },
+        .{ "delete globalThis.Date && typeof Date", "undefined" },
+        .{ "[typeof Date, typeof Date, Date === Date].join()", "function,function,true" },
+        .{ "Object.create(globalThis).Date === Date", "true" },
+    });
+}
+
+test "lazy: the embedder reads a global that was not made" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+    const made = (try eng.getGlobal("Date")).?;
+    try testing.expect(made == .native_fn);
+    try testing.expectEqual(made.native_fn, (try eng.eval("Date")).native_fn);
+}
+
 test "lazy: an engine makes nothing that is not used" {
     var eng = try js.Engine.init(testing.allocator, .{});
     defer eng.deinit();
     const made = &eng.inner.lazy_made;
-    _ = try eng.eval("'Temporal'.length; Object.keys({})");
+    _ = try eng.eval("'Temporal'.length; var Date, Temporal;");
     for (made.values) |val| try testing.expectEqual(null, val);
     _ = try eng.eval("Object.getOwnPropertyNames(Temporal); 'Instant' in Temporal");
     try testing.expect(made.get(.temporal) != null);

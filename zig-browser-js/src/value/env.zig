@@ -1,5 +1,4 @@
 const std = @import("std");
-const lazy = @import("../builtins/lazy.zig");
 const value = @import("../value.zig");
 
 const Value = value.Value;
@@ -10,13 +9,10 @@ pub const Binding = struct {
     is_const: bool = false,
     /// Assigning to this constant is an error only in strict code.
     is_silent: bool = false,
-    /// A property of the global object rather than a declared variable.
+    /// Declared by evaluated code, so that `delete` removes it.
     is_deletable: bool = false,
-    /// Has no value yet: declared by `let`, `const` or `class` but not defined, or
-    /// a built-in that was not made.
+    /// Declared by `let`, `const` or `class` but not defined yet.
     is_uninit: bool = false,
-    /// The built-in to make when this is first read. Set only with `is_uninit`.
-    lazy: ?lazy.Id = null,
     /// Declared by `let`, `const`, `class` or a function in a block. `var` cannot repeat it.
     is_lexical: bool = false,
 };
@@ -55,7 +51,7 @@ pub const Env = struct {
         }
     }
 
-    /// Define what script sees as a property of the global object.
+    /// Define a variable that `delete` removes.
     pub fn defineDeletable(self: *Env, alloc: std.mem.Allocator, name: []const u8, val: Value) !void {
         try self.define(alloc, name, val, false);
         self.findOwn(name).?.is_deletable = true;
@@ -82,9 +78,7 @@ pub const Env = struct {
         var cur: ?*const Env = self;
         while (cur) |e| {
             for (e.bindings.items) |b| {
-                if (!std.mem.eql(u8, b.name, name)) continue;
-                std.debug.assert(b.lazy == null);
-                return b.val;
+                if (std.mem.eql(u8, b.name, name)) return b.val;
             }
             cur = e.parent;
         }
@@ -128,11 +122,7 @@ pub const Env = struct {
 
     pub fn set(self: *Env, name: []const u8, val: Value) enum { ok, not_found, is_uninit, is_const_err, is_silent_const } {
         const b = self.find(name) orelse return .not_found;
-        if (b.is_uninit) {
-            if (b.lazy == null) return .is_uninit;
-            b.lazy = null;
-            b.is_uninit = false;
-        }
+        if (b.is_uninit) return .is_uninit;
         if (b.is_const) return if (b.is_silent) .is_silent_const else .is_const_err;
         b.val = val;
         return .ok;

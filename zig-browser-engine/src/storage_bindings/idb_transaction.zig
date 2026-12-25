@@ -3,13 +3,12 @@ const host_mod = @import("host.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
-const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, _: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
     const idb_tx_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, idb_tx_proto, "objectStore", host, jsIdbTxObjectStore);

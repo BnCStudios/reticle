@@ -6,7 +6,6 @@ const idb_request_mod = @import("idb_request.zig");
 const json_mod = @import("json.zig");
 
 const Value = js_mod.Value;
-const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const extractIdbKeyRange = idb_key_range_mod.extractIdbKeyRange;
@@ -16,7 +15,7 @@ const makeIdbRequestObj = idb_request_mod.makeIdbRequestObj;
 const scheduleIdbRequestFire = idb_request_mod.scheduleIdbRequestFire;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, _: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
     const idb_index_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, idb_index_proto, "get", host, jsIdbIndexGet);

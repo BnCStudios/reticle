@@ -1,14 +1,17 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const dom_runtime_mod = @import("dom_runtime");
+const js_mod = @import("js");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
+const state_mod = @import("state.zig");
 const security_mod = @import("../security.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
 const BrowserEngine = engine_mod.BrowserEngine;
+const EngineState = state_mod.EngineState;
 
 pub fn setCspHeader(self: *BrowserEngine, header_value: ?[]const u8) !void {
     const st = self.state;
@@ -48,6 +51,19 @@ pub fn checkCsp(
         return allowed;
     }
     return true;
+}
+
+/// Lets the policies of the page decide about `eval` and functions made from text.
+pub fn codePolicy(st: *EngineState) js_mod.CodePolicy {
+    return .{ .ctx = st, .allows = allowsCode };
+}
+
+fn allowsCode(ctx: ?*anyopaque, _: js_mod.CodePolicy.Kind, _: []const u8) anyerror!bool {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    const csp = if (st.csp) |*c| c else return true;
+    if (try csp.enforceEval()) return true;
+    try st.devtools.noteCspViolation(st.epoch_s, st.timers.now_ms, .script_src, "eval");
+    return false;
 }
 
 pub fn auditSubresourceCsp(self: *BrowserEngine) !void {

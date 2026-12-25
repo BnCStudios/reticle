@@ -4,6 +4,7 @@ const std = @import("std");
 const ast = @import("../ast.zig");
 const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
+const globals = @import("globals.zig");
 const instances = @import("instances.zig");
 const parser = @import("../parser.zig");
 const value = @import("../value.zig");
@@ -126,7 +127,10 @@ pub fn direct(
 /// The function `eval`, called in any other way: the code is a script of its own.
 pub fn indirect(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm: *Vm = @ptrCast(@alignCast(vm_opaque));
-    return try evaluate(vm, if (args.len > 0) args[0] else .undefined, .{}, .{ .env = vm.global_env });
+    return try evaluate(vm, if (args.len > 0) args[0] else .undefined, .{}, .{
+        .env = vm.global_env,
+        .this_val = .{ .object = vm.global_object },
+    });
 }
 
 pub fn isEval(vm: *const Vm, callee: Value) bool {
@@ -145,16 +149,16 @@ fn declareVars(vm: *Vm, prog: *const ast.Program, caller_env: *Env) Error!void {
         try vm.chargeSearch(names.len *| cur.bindings.items.len, 0);
         for (names) |name| {
             const b = cur.findOwn(name) orelse continue;
-            if (b.is_lexical or cur.is_params) return vm.throwJsError("SyntaxError", "A variable of this name has already been declared");
+            if (b.is_lexical or cur.is_params) return globals.throwDeclared(vm);
         }
         if (cur == scope) break;
     }
-    if (scope == vm.global_env) for (prog.stmts) |st| {
-        if (st.* != .func_decl) continue;
-        if (scope.findOwn(st.func_decl.name)) |b| {
-            if (b.is_const) return vm.throwJsError("TypeError", "The global property cannot be replaced by a function");
-        }
-    };
+    if (scope == vm.global_env) {
+        for (prog.stmts) |st| if (st.* == .func_decl) try globals.checkDeclarable(vm, st.func_decl.name, true);
+        for (names) |name| try globals.checkDeclarable(vm, name, false);
+        for (names) |name| try globals.declareVar(vm, name, true);
+        return;
+    }
     try vm.chargeSearch(names.len *| (2 * (scope.bindings.items.len + names.len / 2)), 0);
     for (names) |name| {
         if (scope.findOwn(name) != null) continue;
@@ -167,12 +171,10 @@ fn declareVars(vm: *Vm, prog: *const ast.Program, caller_env: *Env) Error!void {
 /// Give a function that evaluated code declares to its variable.
 pub fn defineFunction(vm: *Vm, env: *Env, name: []const u8, func: Value) Error!void {
     const scope = env.varScope();
+    if (scope == vm.global_env) return try globals.defineFunction(vm, name, func, true);
     try vm.chargeSearch(scope.bindings.items.len, name.len);
     if (scope.findOwn(name)) |b| {
         b.val = func;
-        // It takes the place of a built-in that was not made.
-        b.lazy = null;
-        b.is_uninit = false;
     } else {
         try scope.defineDeletable(vm.heap.alloc(), name, func);
         vm.noteScope(scope, name);

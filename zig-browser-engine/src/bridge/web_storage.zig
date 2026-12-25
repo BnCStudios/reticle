@@ -101,12 +101,12 @@ pub fn install(self: *Bridge) !void {
     const local_obj = try vm.heap.newObject(storage_proto);
     try local_obj.set(ha, "__zbe_storage_area", .{ .number = 0 });
     self.local_storage_obj = local_obj;
-    try vm.setGlobal("localStorage", .{ .object = local_obj });
+    try vm.global_object.set(vm.heap.alloc(), "localStorage", .{ .object = local_obj });
 
     const session_obj = try vm.heap.newObject(storage_proto);
     try session_obj.set(ha, "__zbe_storage_area", .{ .number = 1 });
     self.session_storage_obj = session_obj;
-    try vm.setGlobal("sessionStorage", .{ .object = session_obj });
+    try vm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
 
     try self.refreshStorageLengths();
 }

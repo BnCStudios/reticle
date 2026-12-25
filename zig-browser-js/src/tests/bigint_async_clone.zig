@@ -19,7 +19,7 @@ fn evalAsyncExpectTrue(source: []const u8) !void {
     defer eng.deinit();
     _ = try eng.eval(source);
     try eng.drainMicrotasks();
-    const ok = eng.getGlobal("ok") orelse return error.MissingResult;
+    const ok = try eng.getGlobal("ok") orelse return error.MissingResult;
     try std.testing.expect(ok == .bool_val and ok.bool_val);
 }
 

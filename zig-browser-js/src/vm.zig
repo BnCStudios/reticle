@@ -19,6 +19,7 @@ const copy_props = @import("vm/copy_props.zig");
 const eval_mod = @import("vm/eval.zig");
 const errors_mod = @import("vm/errors.zig");
 const generators = @import("vm/generators.zig");
+const globals = @import("vm/globals.zig");
 const interpreter = @import("vm/interpreter.zig");
 const iteration = @import("vm/iteration.zig");
 const lazy = @import("builtins/lazy.zig");
@@ -78,7 +79,11 @@ pub const Vm = struct {
     backing: std.mem.Allocator,
     limits: Limits,
     heap: value.Heap,
+    /// The `let`, `const` and classes of scripts. The end of every chain of scopes.
     global_env: *value.Env,
+    /// `globalThis`, whose properties are the other global variables; `vm/globals.zig`.
+    global_object: *value.JsObject,
+    global_hints: globals.Hints = .{},
     has_long_scope: bool = false,
     /// How much `limits.max_instructions` is raised for a change that has begun.
     raised_by: usize = 0,
@@ -335,6 +340,7 @@ pub const Vm = struct {
 
         const global_env = try heap.newEnv(null);
         const object_proto = try heap.newObject(null);
+        const global_object = try heap.newObject(object_proto);
         const function_proto = try heap.newObject(object_proto);
         const async_function_proto = try heap.newObject(function_proto);
         const generator_function_proto = try heap.newObject(function_proto);
@@ -393,6 +399,7 @@ pub const Vm = struct {
             .heap = heap,
             .units = .{ .allocator = backing },
             .global_env = global_env,
+            .global_object = global_object,
             .virtual_now_ms = limits.initial_now_ms,
             .array_proto = array_proto,
             .string_proto = string_proto,
@@ -449,6 +456,7 @@ pub const Vm = struct {
         heap_moved = true;
         errdefer vm.deinit();
 
+        try globals.install(&vm);
         try builtins.install(&vm);
         vm.blind = 0;
         return vm;
@@ -498,13 +506,21 @@ pub const Vm = struct {
         try self.console_buf.appendSlice(self.backing, line);
     }
 
+    /// Make a built-in a global variable, which `for`-`in` does not list, or give a
+    /// variable that a script declared another value.
     pub fn setGlobal(self: *Vm, name: []const u8, val: Value) Error!void {
-        try self.global_env.defineDeletable(self.heap.alloc(), name, val);
-        self.noteScope(self.global_env, name);
+        if (try globals.findOwn(self, name)) |p| if (!p.configurable and p.writable and !p.isAccessor()) {
+            p.val = val;
+            return;
+        };
+        _ = try self.global_object.defineProperty(self.heap.alloc(), name, .hidden(val));
     }
 
-    pub fn getGlobal(self: *const Vm, name: []const u8) ?Value {
-        return self.global_env.get(name);
+    /// The value of a global variable, but `undefined` for an accessor.
+    pub fn getGlobal(self: *Vm, name: []const u8) Error!?Value {
+        if (self.global_env.get(name)) |val| return val;
+        const p = try self.find(self.global_object, name) orelse return null;
+        return p.val;
     }
 
     pub fn defineHostFn(
@@ -514,7 +530,7 @@ pub const Vm = struct {
         func: value.NativeFnPtr,
     ) Error!void {
         const nf = try self.heap.newNativeFn(name, func, ctx);
-        try self.setGlobal(name, .{ .native_fn = nf });
+        try self.global_object.set(self.heap.alloc(), name, .{ .native_fn = nf });
     }
 
     /// Run a script. An object it returns stays until the next one runs; to use it
@@ -536,7 +552,7 @@ pub const Vm = struct {
         try self.push(self.completion);
         self.completion = .undefined;
         defer self.completion = self.stack.pop().?;
-        self.last_result = try self.runChunk(chunk, self.global_env, .undefined, null);
+        self.last_result = try self.runChunk(chunk, self.global_env, .{ .object = self.global_object }, null);
         return self.last_result;
     }
 };

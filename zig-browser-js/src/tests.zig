@@ -3,8 +3,9 @@
 comptime {
     _ = @import("tests/bigint.zig");
     _ = @import("tests/builtins.zig");
-    _ = @import("tests/eval.zig");
     _ = @import("tests/date.zig");
+    _ = @import("tests/eval.zig");
+    _ = @import("tests/globals.zig");
     _ = @import("tests/function_prototype.zig");
     _ = @import("tests/json.zig");
     _ = @import("tests/language.zig");

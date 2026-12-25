@@ -31,7 +31,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
         try proto.defineHidden(vm.heap.alloc(), "message", .{ .string = try vm.heap.newString("") });
         // The specific constructors inherit from `Error`.
         if (field != .error_proto) {
-            ctor.props.?.proto = vm.getGlobal("Error").?.native_fn.props;
+            ctor.props.?.proto = (try vm.getGlobal("Error")).?.native_fn.props;
         } else try install_fn.method(vm, ctor.props.?, "isError", 1, common.native(isError));
     }
     try install_fn.getter(vm, vm.error_proto, "stack", common.native(getStack));

@@ -152,6 +152,7 @@ pub const Parser = struct {
     pub const noteReference = scopes.noteReference;
     pub const thisCtx = scopes.thisCtx;
     pub const noteDirectEval = scopes.noteDirectEval;
+    pub const noteThis = scopes.noteThis;
     pub const declareLexical = scopes.declareLexical;
     pub const declareVar = scopes.declareVar;
     pub const declarePattern = scopes.declarePattern;

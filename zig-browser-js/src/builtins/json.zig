@@ -311,6 +311,16 @@ pub fn parse(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     return val;
 }
 
+/// `JSON.parse` for the host, whatever script did to `JSON`.
+pub fn parseText(vm: *Vm, text: *value.JsString) vm_mod.Error!Value {
+    return parse(vm, null, .undefined, &.{.{ .string = text }}) catch |err| return vm.mapNativeError(err);
+}
+
+/// `JSON.stringify` for the host: a string, or undefined for what JSON leaves out.
+pub fn textOf(vm: *Vm, val: Value) vm_mod.Error!Value {
+    return stringify(vm, null, .undefined, &.{val}) catch |err| return vm.mapNativeError(err);
+}
+
 // ---------------------------------------------------------------------------
 // RFC 8259 JSON.stringify
 // ---------------------------------------------------------------------------

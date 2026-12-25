@@ -21,13 +21,12 @@ pub fn defineOp(kind: ast.VarKind) OpCode {
 pub fn compileStmts(self: *Compiler, cidx: u32, stmts: []*ast.Stmt) Error!void {
     var names: Names = .empty;
     for (stmts) |st| try self.addLexicalNames(&names, st);
-    try self.declareLets(cidx, names);
-
-    // Hoist function declarations first.
-    for (stmts) |st| {
-        if (st.* == .func_decl) {
-            try self.compileFuncDecl(cidx, st.func_decl);
-        }
+    const cb = &self.chunks.items[cidx];
+    // The start of a script declares everything at once.
+    if (!cb.is_script or cb.depths.env > 0) {
+        try self.declareLets(cidx, names);
+        // Hoist function declarations first.
+        for (stmts) |st| if (st.* == .func_decl) try self.compileFuncDecl(cidx, st.func_decl);
     }
 
     for (stmts) |st| {

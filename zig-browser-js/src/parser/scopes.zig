@@ -99,6 +99,16 @@ pub fn noteReference(self: *Parser, name: []const u8) Error!void {
     }
 }
 
+/// Arrow functions use the `this` of the function around them.
+pub fn noteThis(self: *Parser) void {
+    var ctx = self.ctx;
+    while (true) {
+        ctx.uses_this = true;
+        if (!ctx.is_arrow) return;
+        ctx = ctx.parent orelse return;
+    }
+}
+
 /// Called at `eval(`. The evaluated code can use whatever this function can.
 pub fn noteDirectEval(self: *Parser) ast.EvalSite {
     self.closure_count += 1;

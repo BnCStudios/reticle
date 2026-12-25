@@ -6,6 +6,7 @@ const host_fn_mod = @import("host_fn.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
+const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
@@ -75,7 +76,12 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, loc_obj, "toString", self, jsLocationToString);
     self.location_obj = loc_obj;
     try self.refreshLocationObject();
-    try vm.setGlobal("location", .{ .object = loc_obj });
+    try addHostAccessor(vm, vm.global_object, "location", self, jsWindowLocation, jsLocationAssign);
+    _ = try vm.global_object.defineProperty(vm.heap.alloc(), "location", .{ .has_configurable = true });
+}
+
+fn jsWindowLocation(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    return .{ .object = bridgeFromCtx(ctx).location_obj.? };
 }
 
 fn jsLocationAssign(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

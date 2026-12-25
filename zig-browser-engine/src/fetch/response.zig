@@ -109,16 +109,7 @@ fn jsResponseStaticJson(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     var json_str: []const u8 = "null";
-    if (args.len > 0) {
-        if (vm.global_env.get("JSON")) |json_val| {
-            if (json_val == .object) {
-                if (json_val.object.get("stringify")) |str_fn| {
-                    const res = try vm.callValue(str_fn, json_val, &.{args[0]});
-                    json_str = (try vm.valueToString(res)).bytes;
-                }
-            }
-        }
-    }
+    if (args.len > 0) json_str = (try vm.valueToString(try js_mod.json.textOf(vm, args[0]))).bytes;
     var status: u16 = 200;
     var status_text: []const u8 = "OK";
     if (args.len > 1 and args[1] == .object) {

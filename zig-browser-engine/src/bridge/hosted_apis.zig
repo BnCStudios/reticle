@@ -10,9 +10,6 @@ const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const isEngineFailure = failures_mod.isEngineFailure;
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const ha = vm.heap.alloc();
-    const win_obj = self.window_obj.?;
     if (self.fetch_host) |*fh| {
         fh.refresh_cookie_ctx = self;
         fh.refresh_cookie_fn = bridgeRefreshCookieCb;
@@ -20,19 +17,18 @@ pub fn install(self: *Bridge) !void {
         fh.report_exception_fn = bridgeReportExceptionCb;
         fh.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
         try fetch_mod.installApis(fh);
-        if (vm.global_env.get("fetch")) |fv| try win_obj.set(ha, "fetch", fv);
     }
 
     if (self.storage_host) |*sh| {
         sh.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
-        try storage_bindings_mod.installApis(sh, win_obj);
+        try storage_bindings_mod.installApis(sh);
     }
 
     if (self.streaming_host) |*sth| {
         sth.report_exception_ctx = self;
         sth.report_exception_fn = bridgeReportExceptionCb;
         sth.failures = .{ .ctx = self, .note_fn = bridgeNoteFailureCb };
-        try streaming_mod.installApis(sth, win_obj);
+        try streaming_mod.installApis(sth);
     }
 }
 

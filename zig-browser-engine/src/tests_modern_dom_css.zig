@@ -377,8 +377,8 @@ test "a page cannot put a host into its own shadow tree, and the deepest shadow 
         \\// Down to the limit of 256 levels.
         \\var p = document.body, levels = 0, stopped = '';
         \\try { for (;;) { var h = document.createElement('div'); p.appendChild(h); p = h.attachShadow({mode: 'open', serializable: true}); levels++; } } catch (e) { stopped = String(e); }
-        \\var top = document.body, html = top.getHTML({serializableShadowRoots: true}), count = html.split('<template').length - 1;
-        \\var color = getComputedStyle(h).display, plain = top.innerHTML;
+        \\var body = document.body, html = body.getHTML({serializableShadowRoots: true}), count = html.split('<template').length - 1;
+        \\var color = getComputedStyle(h).display, plain = body.innerHTML;
     );
     const values = try engine.evalJs("[refused, levels, stopped.indexOf('NestingLimitExceeded') >= 0, count, plain].join('|')");
     try std.testing.expectEqualStrings("true|127|true|127|<div></div>", values.string.bytes);

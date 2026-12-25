@@ -8,7 +8,6 @@ const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const defineHostFn = host_fn_mod.defineHostFn;
 const jsWindowGetComputedStyle = style_api_mod.jsWindowGetComputedStyle;
 const jsWindowMatchMedia = style_api_mod.jsWindowMatchMedia;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
@@ -98,40 +97,28 @@ fn dispatchWindowEventInner(
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();
-    const win_obj = try vm.heap.newObject(vm.object_proto);
+    const win_obj = vm.global_object;
+    const window = Value{ .object = win_obj };
+    self.window_obj = win_obj;
+    // Script can neither replace nor delete these.
+    for ([_]struct { []const u8, Value }{
+        .{ "window", window },
+        .{ "document", .{ .object = self.doc_obj.? } },
+        .{ "top", window },
+    }) |fixed| {
+        const name, const val = fixed;
+        _ = try win_obj.defineProperty(ha, name, .{ .has_value = true, .val = val, .has_enumerable = true, .enumerable = true });
+    }
+    for ([_][]const u8{ "self", "frames", "parent" }) |name| try win_obj.set(ha, name, window);
     try addHostMethod(vm, win_obj, "addEventListener", self, jsWindowAddEventListener);
     try addHostMethod(vm, win_obj, "removeEventListener", self, jsWindowRemoveEventListener);
     try addHostMethod(vm, win_obj, "dispatchEvent", self, jsWindowDispatchEvent);
     try addHostMethod(vm, win_obj, "getComputedStyle", self, jsWindowGetComputedStyle);
     try addHostMethod(vm, win_obj, "matchMedia", self, jsWindowMatchMedia);
-    try win_obj.set(ha, "document", .{ .object = self.doc_obj.? });
-    try win_obj.set(ha, "location", .{ .object = self.location_obj.? });
-    try win_obj.set(ha, "history", .{ .object = self.history_obj.? });
-    try win_obj.set(ha, "localStorage", .{ .object = self.local_storage_obj.? });
-    try win_obj.set(ha, "sessionStorage", .{ .object = self.session_storage_obj.? });
-    try win_obj.set(ha, "console", vm.global_env.get("console").?);
-    try win_obj.set(ha, "window", .{ .object = win_obj });
-    try win_obj.set(ha, "self", .{ .object = win_obj });
     try win_obj.set(ha, "onpopstate", .null_val);
     try win_obj.set(ha, "onload", .null_val);
     try win_obj.set(ha, "onbeforeunload", .null_val);
     try win_obj.set(ha, "onstorage", .null_val);
-    if (vm.global_env.get("setTimeout")) |v| try win_obj.set(ha, "setTimeout", v);
-    if (vm.global_env.get("clearTimeout")) |v| try win_obj.set(ha, "clearTimeout", v);
-    if (vm.global_env.get("setInterval")) |v| try win_obj.set(ha, "setInterval", v);
-    if (vm.global_env.get("clearInterval")) |v| try win_obj.set(ha, "clearInterval", v);
-    if (vm.global_env.get("queueMicrotask")) |v| try win_obj.set(ha, "queueMicrotask", v);
-    if (vm.global_env.get("requestAnimationFrame")) |v| try win_obj.set(ha, "requestAnimationFrame", v);
-    if (vm.global_env.get("cancelAnimationFrame")) |v| try win_obj.set(ha, "cancelAnimationFrame", v);
-    if (vm.global_env.get("URL")) |v| try win_obj.set(ha, "URL", v);
-    if (vm.global_env.get("URLSearchParams")) |v| try win_obj.set(ha, "URLSearchParams", v);
-    self.window_obj = win_obj;
-    try vm.setGlobal("window", .{ .object = win_obj });
-    try vm.setGlobal("self", .{ .object = win_obj });
-    try defineHostFn(vm, "addEventListener", self, jsWindowAddEventListener);
-    try defineHostFn(vm, "removeEventListener", self, jsWindowRemoveEventListener);
-    try defineHostFn(vm, "getComputedStyle", self, jsWindowGetComputedStyle);
-    try defineHostFn(vm, "matchMedia", self, jsWindowMatchMedia);
 }
 
 fn jsWindowAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

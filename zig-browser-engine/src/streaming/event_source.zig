@@ -18,7 +18,7 @@ const hostFromCtx = host_mod.hostFromCtx;
 const removeStreamListener = host_mod.removeStreamListener;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StreamingHost, win_obj: *JsObject) !void {
+pub fn install(host: *StreamingHost) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
     const es_proto = try vm.heap.newObject(vm.object_proto);
@@ -32,7 +32,6 @@ pub fn install(host: *StreamingHost, win_obj: *JsObject) !void {
 
     const es_ctor = try vm.heap.newNativeFn("EventSource", guard.guarded(StreamingHost, jsEsCtor), host);
     try vm.setGlobal("EventSource", .{ .native_fn = es_ctor });
-    try win_obj.set(ha, "EventSource", .{ .native_fn = es_ctor });
 }
 
 pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSlot, chunk: []const u8) !usize {

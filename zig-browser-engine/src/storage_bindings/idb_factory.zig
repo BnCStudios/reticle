@@ -19,15 +19,13 @@ const makeIdbRequestObj = idb_request_mod.makeIdbRequestObj;
 const rejectWithDomError = host_mod.rejectWithDomError;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, win_obj: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const ha = vm.heap.alloc();
     const idb_obj = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, idb_obj, "open", host, jsIdbOpen);
     try addHostMethod(vm, idb_obj, "deleteDatabase", host, jsIdbDeleteDatabase);
     try addHostMethod(vm, idb_obj, "databases", host, jsIdbDatabases);
-    try vm.setGlobal("indexedDB", .{ .object = idb_obj });
-    try win_obj.set(ha, "indexedDB", .{ .object = idb_obj });
+    try vm.global_object.set(vm.heap.alloc(), "indexedDB", .{ .object = idb_obj });
 }
 
 const UpgradeBridgeCtx = struct {

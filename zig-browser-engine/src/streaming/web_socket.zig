@@ -6,7 +6,6 @@ const state_mod = @import("state.zig");
 const ws_frame_mod = @import("ws_frame.zig");
 
 const Value = js_mod.Value;
-const JsObject = js_mod.value.JsObject;
 const StreamingHost = host_mod.StreamingHost;
 const WebSocketSlot = state_mod.WebSocketSlot;
 const WsOpcode = ws_frame_mod.WsOpcode;
@@ -23,7 +22,7 @@ const removeStreamListener = host_mod.removeStreamListener;
 const verifyWebSocketAccept = ws_frame_mod.verifyWebSocketAccept;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StreamingHost, win_obj: *JsObject) !void {
+pub fn install(host: *StreamingHost) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
     const ws_proto = try vm.heap.newObject(vm.object_proto);
@@ -39,7 +38,6 @@ pub fn install(host: *StreamingHost, win_obj: *JsObject) !void {
 
     const ws_ctor = try vm.heap.newNativeFn("WebSocket", guard.guarded(StreamingHost, jsWsCtor), host);
     try vm.setGlobal("WebSocket", .{ .native_fn = ws_ctor });
-    try win_obj.set(ha, "WebSocket", .{ .native_fn = ws_ctor });
 }
 
 fn isValidWsUrl(raw: []const u8) bool {

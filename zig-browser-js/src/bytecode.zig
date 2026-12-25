@@ -36,6 +36,7 @@ pub const OpCode = enum(u8) {
     push_params_env, // parameters in which `eval` is called get an environment of their own
     push_vars_env, // operand: names const; the variables of a body, which start as the parameters of that name
     define_eval_func, // operand = const idx (name); a function that evaluated code declares where it is called
+    declare_script, // operand: the first of three names consts; what `let`, functions and `var` declare in a script
     declare_lets, // operand: names const; they cannot be used before they are defined
     get_var,
     set_var,

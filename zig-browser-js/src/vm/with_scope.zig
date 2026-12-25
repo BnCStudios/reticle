@@ -1,5 +1,6 @@
 //! Names inside a `with` statement: ECMA-262 Object Environment Records.
 
+const globals = @import("globals.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -32,8 +33,8 @@ pub fn find(vm: *Vm, env: *Env, name: []const u8) Error!?Value {
 /// The value of `name`, found in `object` or, if that is undefined, among the variables.
 pub fn get(vm: *Vm, env: *Env, object: Value, name: []const u8, is_strict: bool) Error!Value {
     if (object == .undefined) {
-        const b = try vm.findVar(env, name) orelse return vm.throwJsError("ReferenceError", "Variable is not defined");
-        return if (b.is_uninit) vm.throwUninit() else b.val;
+        if (try vm.findVar(env, name)) |b| return if (b.is_uninit) vm.throwUninit() else b.val;
+        return try globals.get(vm, name) orelse vm.throwJsError("ReferenceError", "Variable is not defined");
     }
     // Finding it can have run code that deleted it.
     const key = Value{ .string = try vm.heap.newString(name) };

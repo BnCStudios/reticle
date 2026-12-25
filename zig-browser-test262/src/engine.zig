@@ -110,6 +110,7 @@ pub fn run(arena: std.mem.Allocator, request: wire.Request) !wire.Response {
     const object = try host.engine.makeObject();
     const eval_script = try host.engine.inner.heap.newNativeFn("evalScript", Host.evalScript, host);
     try object.object.set(host.engine.inner.heap.alloc(), "evalScript", .{ .native_fn = eval_script });
+    try object.object.set(host.engine.inner.heap.alloc(), "global", .{ .object = host.engine.inner.global_object });
     try host.engine.setGlobal("$262", object);
 
     for (request.harness) |file| {

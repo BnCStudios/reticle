@@ -39,7 +39,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.method(vm, number, "isSafeInteger", 1, numberIsSafeInteger);
     // The same functions as the globals.
     for ([_][]const u8{ "parseInt", "parseFloat" }) |name| {
-        try number.defineHidden(vm.heap.alloc(), name, vm.getGlobal(name).?);
+        try number.defineHidden(vm.heap.alloc(), name, (try vm.getGlobal(name)).?);
     }
     try install_fn.method(vm, vm.number_proto, "toString", 1, numberToString);
     try install_fn.method(vm, vm.number_proto, "toLocaleString", 0, numberToLocaleString);

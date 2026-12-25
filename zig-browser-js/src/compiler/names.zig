@@ -13,11 +13,35 @@ pub fn declareVars(self: *Compiler, cidx: u32, names: []const []const u8) Error!
     for (names) |name| try self.emit(cidx, .declare_var, try self.addStringConst(cidx, name));
 }
 
-/// Create the variables of a function body apart from its parameters.
-pub fn pushVars(self: *Compiler, cidx: u32, names: []const []const u8) Error!void {
+/// Declare everything that a script declares, and give the functions their values.
+pub fn declareScript(self: *Compiler, cidx: u32, prog: *const ast.Program) Error!void {
+    var lexical: Names = .empty;
+    var functions: Names = .empty;
+    for (prog.stmts) |st| {
+        try self.addLexicalNames(&lexical, st);
+        if (st.* != .func_decl) continue;
+        // They are made first: without memory for one of them nothing is declared.
+        if (functions.items.len == 0) try self.emit(cidx, .make_array, 0);
+        try functions.append(self.alloc, st.func_decl.name);
+        try self.compileClosure(cidx, st.func_decl, st.func_decl.name);
+        try self.emit(cidx, .array_push, 0);
+    }
+    if (lexical.items.len + prog.var_names.len == 0) return;
+    const first = try self.addConst(cidx, .{ .names = try copyNames(self, lexical.items) });
+    _ = try self.addConst(cidx, .{ .names = try copyNames(self, functions.items) });
+    _ = try self.addConst(cidx, .{ .names = try copyNames(self, prog.var_names) });
+    try self.emit(cidx, .declare_script, first);
+}
+
+fn copyNames(self: *Compiler, names: []const []const u8) Error![]const []const u8 {
     const owned = try self.alloc.alloc([]const u8, names.len);
     for (owned, names) |*to, name| to.* = try self.alloc.dupe(u8, name);
-    try self.emit(cidx, .push_vars_env, try self.addConst(cidx, .{ .names = owned }));
+    return owned;
+}
+
+/// Create the variables of a function body apart from its parameters.
+pub fn pushVars(self: *Compiler, cidx: u32, names: []const []const u8) Error!void {
+    try self.emit(cidx, .push_vars_env, try self.addConst(cidx, .{ .names = try copyNames(self, names) }));
 }
 
 pub const Names = std.ArrayListUnmanaged([]const u8);
@@ -25,9 +49,7 @@ pub const Names = std.ArrayListUnmanaged([]const u8);
 /// Create variables that cannot be used until they are defined.
 pub fn declareLets(self: *Compiler, cidx: u32, names: Names) Error!void {
     if (names.items.len == 0) return;
-    const owned = try self.alloc.alloc([]const u8, names.items.len);
-    for (owned, names.items) |*to, name| to.* = try self.alloc.dupe(u8, name);
-    const operand = try self.addConst(cidx, .{ .names = owned });
+    const operand = try self.addConst(cidx, .{ .names = try copyNames(self, names.items) });
     const code = self.chunks.items[cidx].code.items;
     // The two always go together at the start of a block: no jump leads between.
     if (code.len > 0 and code[code.len - 1].op == .push_env and code[code.len - 1].operand == 0) {

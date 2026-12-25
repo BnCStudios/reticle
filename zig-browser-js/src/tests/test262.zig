@@ -432,7 +432,7 @@ test "variables cannot be used before they are defined" {
 test "generators bind their parameters when they are called" {
     try expectAll(&.{
         .{ helpers ++ "var log = ''; function* g(a = log += 'p', [b] = [1]) { log += 'b'; yield a + b; } var i = g(); log += '|'; var r = i.next().value; function* h([x]) {} async function* k({ y }) {} [log, r, t(() => h()), t(() => k()), i.next().done].join()", "p|b,p1,TypeError,TypeError,true" },
-        .{ "var seen = 1; [0].forEach(() => { seen = this; }, {}); seen", "undefined" },
+        .{ "var seen = 1; [0].forEach(() => { seen = this; }, {}); seen === globalThis", "true" },
         .{ "function* g() {} var i = g(); g.prototype.x = 1; [Object.getPrototypeOf(i) === g.prototype, i.x, i instanceof g, typeof i.next, (g.prototype = null, typeof g().next)].join()", "true,1,true,function,function" },
     });
 }

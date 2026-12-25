@@ -131,6 +131,7 @@ pub const BrowserEngine = struct {
             .current_url = init_url,
         };
         moved = true;
+        st.js.setCodePolicy(csp_mod.codePolicy(st));
         var bridge_ready = false;
         errdefer {
             if (bridge_ready) st.bridge.deinit();

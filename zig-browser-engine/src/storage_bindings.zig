@@ -1,7 +1,4 @@
-const js_mod = @import("js");
 const host_mod = @import("storage_bindings/host.zig");
-
-const JsObject = js_mod.value.JsObject;
 
 pub const StorageBindingsHost = host_mod.StorageBindingsHost;
 
@@ -15,6 +12,6 @@ const families = .{
     @import("storage_bindings/idb_factory.zig"),
 };
 
-pub fn installApis(host: *StorageBindingsHost, win_obj: *JsObject) !void {
-    inline for (families) |family| try family.install(host, win_obj);
+pub fn installApis(host: *StorageBindingsHost) !void {
+    inline for (families) |family| try family.install(host);
 }

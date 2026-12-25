@@ -95,7 +95,7 @@ test "what is alive counts towards the limits" {
     for ([_]struct { []const u8, anyerror }{
         .{ "while (true) all.push({});", error.HeapLimitExceeded },
         .{ "while (true) all.push(new Array(2000).fill(1));", error.HeapLimitExceeded },
-        .{ "let i = 0; while (true) all.push('x'.repeat(1000) + i++);", error.StringLimitExceeded },
+        .{ "var i = 0; while (true) all.push('x'.repeat(1000) + i++);", error.StringLimitExceeded },
         .{ "while (true) all.push(new Uint8Array(20000));", error.ArrayBufferLimitExceeded },
     }) |case| {
         var vm = try Vm.init(gpa, limits);
@@ -267,9 +267,9 @@ test "weak collections let go of keys that nothing else holds" {
         \\// Only its own value leads to this key.
         \\{ const lonely = {}; wm.set(lonely, { lonely }); }
     );
-    const wm = vm.getGlobal("wm").?.weak_map;
-    const ws = vm.getGlobal("ws").?.weak_set;
-    const links = vm.getGlobal("links").?.weak_map;
+    const wm = (try vm.getGlobal("wm")).?.weak_map;
+    const ws = (try vm.getGlobal("ws")).?.weak_set;
+    const links = (try vm.getGlobal("links")).?.weak_map;
     try testing.expectEqual(102, wm.entries.items.len);
     vm.collect();
     try testing.expectEqual(1, wm.entries.items.len);

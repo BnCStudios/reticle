@@ -13,7 +13,7 @@ const hostFromCtx = host_mod.hostFromCtx;
 const jsIdbAutoCommitTx = idb_transaction_mod.jsIdbAutoCommitTx;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub fn install(host: *StorageBindingsHost, _: *JsObject) !void {
+pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
     const idb_db_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, idb_db_proto, "createObjectStore", host, jsIdbDbCreateObjectStore);

@@ -17,7 +17,7 @@ const bytes_per_element = 128;
 const scanned_per_element = 16;
 /// How many keys, or pieces of a long key, are compared for the price of an element.
 const compared_per_element = 4;
-const key_piece = 64;
+pub const key_piece = 64;
 /// A search that looks at less than this costs no more than an instruction does.
 const free_comparisons = 64;
 /// What turning an element into text costs, in elements.
@@ -136,12 +136,7 @@ pub fn findOwnSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.Js
 
 pub inline fn findVar(self: *Vm, env: *value.Env, name: []const u8) Error!?*value.Binding {
     try self.chargeVarSearch(env, name);
-    const found = env.find(name) orelse return null;
-    if (found.is_uninit) {
-        @branchHint(.unlikely);
-        if (found.lazy) |id| try lazy.fillBinding(self, found, id);
-    }
-    return found;
+    return env.find(name);
 }
 
 /// Charge a search for a variable. Nearly every instruction makes one, so

@@ -65,6 +65,7 @@
 //!   vm/integrity.zig              extensible, sealed and frozen objects
 //!   vm/proxy.zig                  proxy traps and their invariants
 //!   vm/iteration.zig              the iterator protocol
+//!   vm/globals.zig                the global object and the variables that are its properties
 //!   vm/eval.zig                   `eval`, functions from text, loading compiled code
 //!   vm/with_scope.zig             variables that are properties in a `with` statement
 //!   vm/convert.zig                conversions between types
@@ -148,6 +149,7 @@ pub const value = @import("value.zig");
 pub const vm = @import("vm.zig");
 pub const regexp = @import("regexp.zig");
 pub const bigint = @import("bigint.zig");
+pub const json = @import("builtins/json.zig");
 
 pub const Value = value.Value;
 /// Visits what an embedder keeps; `vm.Host`.
@@ -196,8 +198,8 @@ pub const Engine = struct {
         try self.inner.setGlobal(name, val);
     }
 
-    pub fn getGlobal(self: *const Engine, name: []const u8) ?Value {
-        return self.inner.getGlobal(name);
+    pub fn getGlobal(self: *Engine, name: []const u8) Error!?Value {
+        return try self.inner.getGlobal(name);
     }
 
     pub fn consoleOutput(self: *const Engine) []const u8 {

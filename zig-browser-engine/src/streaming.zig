@@ -1,12 +1,9 @@
-const js_mod = @import("js");
 const event_source_mod = @import("streaming/event_source.zig");
 const host_mod = @import("streaming/host.zig");
 const sse_parser_mod = @import("streaming/sse_parser.zig");
 const state_mod = @import("streaming/state.zig");
 const web_socket_mod = @import("streaming/web_socket.zig");
 const ws_frame_mod = @import("streaming/ws_frame.zig");
-
-const JsObject = js_mod.value.JsObject;
 
 pub const SseEvent = sse_parser_mod.SseEvent;
 pub const SseParser = sse_parser_mod.SseParser;
@@ -29,6 +26,6 @@ const families = .{
     @import("streaming/web_socket.zig"),
 };
 
-pub fn installApis(host: *StreamingHost, win_obj: *JsObject) !void {
-    inline for (families) |family| try family.install(host, win_obj);
+pub fn installApis(host: *StreamingHost) !void {
+    inline for (families) |family| try family.install(host);
 }

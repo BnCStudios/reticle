@@ -206,6 +206,45 @@ test "CSP directives fall back to the more general one, except form-action" {
     }
 }
 
+test "CSP and code from strings" {
+    const allocator = std.testing.allocator;
+    const cases = [_]struct { []const u8, bool }{
+        .{ "img-src 'none'", true },
+        .{ "script-src 'unsafe-eval'", true },
+        .{ "script-src 'self' 'UNSAFE-EVAL'", true },
+        .{ "default-src 'unsafe-eval'", true },
+        .{ "default-src 'self'", false },
+        .{ "script-src * 'unsafe-inline' 'strict-dynamic' 'nonce-a'", false },
+        .{ "script-src 'none'", false },
+        .{ "script-src", false },
+        .{ "script-src 'wasm-unsafe-eval'", false },
+        // Only the directive that applies counts.
+        .{ "default-src 'unsafe-eval'; script-src 'self'", false },
+        .{ "default-src 'none'; script-src 'unsafe-eval'", true },
+        .{ "script-src-elem 'none'", true },
+        .{ "script-src 'self'; script-src-elem 'unsafe-eval'", false },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("policy: {s}\n", .{case[0]});
+        var csp = try s.CspPolicy.parse(allocator, case[0]);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[1], csp.allowsEval());
+    }
+
+    var inline_only = try s.CspPolicy.parse(allocator, "script-src 'unsafe-eval'");
+    defer inline_only.deinit();
+    try std.testing.expect(!inline_only.allowsInline(.script_src_elem, null, "text"));
+
+    var list = s.policy.CspList.init(allocator);
+    defer list.deinit();
+    try std.testing.expect(try list.enforceEval());
+    try list.addHeader("script-src 'unsafe-eval', script-src 'self', default-src 'self'");
+    try std.testing.expect(!try list.enforceEval());
+    try std.testing.expectEqual(2, list.violations.items.len);
+    try std.testing.expectEqualStrings("eval", list.violations.items[0].blocked_uri);
+    try std.testing.expectEqual(.script_src, list.violations.items[0].directive);
+}
+
 test "CSP inline sources: nonces, hashes and 'strict-dynamic' turn 'unsafe-inline' off" {
     const allocator = std.testing.allocator;
     var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
