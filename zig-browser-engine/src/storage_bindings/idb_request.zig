@@ -37,33 +37,22 @@ pub fn scheduleIdbRequestFire(vm: *Vm, host: *StorageBindingsHost, req: *JsObjec
 }
 
 pub fn jsIdbRunReqSuccess(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    if (args.len == 0 or args[0] != .object) return .undefined;
-    const req = args[0].object;
-    if (req.getOwn("onsuccess")) |cb| {
-        if (cb == .function or cb == .native_fn) {
-            const ha = vm.heap.alloc();
-            const evt = try vm.heap.newObject(vm.object_proto);
-            try evt.set(ha, "type", .{ .string = try vm.heap.newString("success") });
-            try evt.set(ha, "target", .{ .object = req });
-            _ = try vm.callValue(cb, .{ .object = req }, &.{.{ .object = evt }});
-        }
-    }
+    if (args.len > 0 and args[0] == .object) try fire(vmFromOpaque(vm_p), args[0].object, "onsuccess", "success");
     return .undefined;
 }
 
 pub fn jsIdbRunReqError(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    if (args.len == 0 or args[0] != .object) return .undefined;
-    const req = args[0].object;
-    if (req.getOwn("onerror")) |cb| {
-        if (cb == .function or cb == .native_fn) {
-            const ha = vm.heap.alloc();
-            const evt = try vm.heap.newObject(vm.object_proto);
-            try evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
-            try evt.set(ha, "target", .{ .object = req });
-            _ = try vm.callValue(cb, .{ .object = req }, &.{.{ .object = evt }});
-        }
-    }
+    if (args.len > 0 and args[0] == .object) try fire(vmFromOpaque(vm_p), args[0].object, "onerror", "error");
     return .undefined;
+}
+
+/// Calls the handler that `target` has in its property `handler`.
+pub fn fire(vm: *Vm, target: *JsObject, handler: []const u8, event_type: []const u8) !void {
+    const callback = target.getOwn(handler) orelse return;
+    if (callback != .function and callback != .native_fn) return;
+    const ha = vm.heap.alloc();
+    const event = try vm.heap.newObject(vm.object_proto);
+    try event.set(ha, "type", .{ .string = try vm.heap.newString(event_type) });
+    try event.set(ha, "target", .{ .object = target });
+    _ = try vm.callValue(callback, .{ .object = target }, &.{.{ .object = event }});
 }

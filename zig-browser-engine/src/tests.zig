@@ -5,6 +5,8 @@ comptime {
     _ = @import("tests/cdp.zig");
     _ = @import("tests/fetch.zig");
     _ = @import("tests/window.zig");
+    _ = @import("tests/numbers.zig");
+    _ = @import("tests/indexed_db.zig");
 }
 
 test {

@@ -71,6 +71,12 @@ pub fn extractIdbKeyRange(val: Value) ?storage_mod.IdbKeyRange {
     return null;
 }
 
+/// The range of an optional argument, null when it is not given.
+pub fn optionalRange(vm: *Vm, args: []const Value) !?storage_mod.IdbKeyRange {
+    if (args.len == 0 or args[0] == .undefined or args[0] == .null_val) return null;
+    return extractIdbKeyRange(args[0]) orelse vm.throwJsError("DataError", "Invalid key or key range");
+}
+
 fn makeJsKeyRange(
     vm: *Vm,
     host: *StorageBindingsHost,

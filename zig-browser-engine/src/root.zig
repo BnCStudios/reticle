@@ -30,6 +30,7 @@
 //! bridge/failures.zig                 engine failure or page error, and where each goes
 //! bridge/strings.zig                  DOM text mirrored into script strings, shared short strings
 //! bridge/json.zig                     JSON to and from script values
+//! bridge/numbers.zig                  Web IDL integer types from script values
 //! bridge/wrappers.zig                 element objects and the properties that say which node they stand for
 //! bridge/nodes.zig                    tree changes: appendChild, removeChild
 //! bridge/attributes.zig               attribute methods
@@ -76,6 +77,7 @@
 //! storage_bindings/idb_index.zig      IDBIndex
 //! storage_bindings/idb_key_range.zig  keys, IDBKeyRange
 //! storage_bindings/idb_request.zig    IDBRequest and its events
+//! storage_bindings/idb_tasks.zig      the order of requests, and the end of transactions
 //!
 //! streaming.zig                       the list of streaming interfaces
 //! streaming/host.zig                  `StreamingHost`, listeners, defining functions

@@ -1,5 +1,7 @@
+const std = @import("std");
 const js_mod = @import("js");
 const host_mod = @import("host.zig");
+const idb_tasks_mod = @import("idb_tasks.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -17,49 +19,6 @@ pub fn install(host: *StorageBindingsHost) !void {
     host.idb_tx_proto = idb_tx_proto;
 }
 
-fn commitTxSlot(vm: *Vm, host: *StorageBindingsHost, tx_id: u32) !void {
-    const slot = host.findOpenTx(tx_id) orelse return;
-    const tx_obj = slot.tx_obj;
-    const commit_err: ?anyerror = blk: {
-        slot.tx.commit() catch |err| break :blk err;
-        break :blk null;
-    };
-    host.releaseOpenTx(tx_id);
-
-    if (commit_err) |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        if (tx_obj) |to| {
-            if (to.getOwn("onerror")) |cb| {
-                if (cb == .function or cb == .native_fn) {
-                    _ = try vm.callValue(cb, .{ .object = to }, &.{});
-                }
-            }
-        }
-        return;
-    }
-
-    if (tx_obj) |to| {
-        if (to.getOwn("oncomplete")) |cb| {
-            if (cb == .function or cb == .native_fn) {
-                const ha = vm.heap.alloc();
-                const evt = try vm.heap.newObject(vm.object_proto);
-                try evt.set(ha, "type", .{ .string = try vm.heap.newString("complete") });
-                try evt.set(ha, "target", .{ .object = to });
-                _ = try vm.callValue(cb, .{ .object = to }, &.{.{ .object = evt }});
-            }
-        }
-    }
-}
-
-pub fn jsIdbAutoCommitTx(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
-    if (args.len == 0 or args[0] != .number) return .undefined;
-    const tx_id: u32 = @intFromFloat(args[0].number);
-    try commitTxSlot(vm, host, tx_id);
-    return .undefined;
-}
-
 fn jsIdbTxObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
@@ -71,6 +30,7 @@ fn jsIdbTxObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     const store_obj = try vm.heap.newObject(host.idb_store_proto orelse vm.object_proto);
     try store_obj.set(ha, "name", .{ .string = try vm.heap.newString(store_name) });
     try store_obj.set(ha, "__zbe_tx_id", tx_id_val);
+    try store_obj.set(ha, "transaction", this_val);
     return .{ .object = store_obj };
 }
 
@@ -80,8 +40,9 @@ fn jsIdbTxCommit(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const
     if (this_val != .object) return .undefined;
     const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return .undefined;
     if (tx_id_val != .number) return .undefined;
-    const tx_id: u32 = @intFromFloat(tx_id_val.number);
-    try commitTxSlot(vm, host, tx_id);
+    const slot = host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) orelse return .undefined;
+    if (slot.state == .active) slot.state = .committing;
+    try idb_tasks_mod.wake(vm, host);
     return .undefined;
 }
 
@@ -91,18 +52,9 @@ fn jsIdbTxAbort(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const 
     if (this_val != .object) return .undefined;
     const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return .undefined;
     if (tx_id_val != .number) return .undefined;
-    const tx_id: u32 = @intFromFloat(tx_id_val.number);
-    if (host.findOpenTx(tx_id)) |slot| {
-        const tx_obj = slot.tx_obj;
-        slot.tx.abort();
-        host.releaseOpenTx(tx_id);
-        if (tx_obj) |to| {
-            if (to.getOwn("onabort")) |cb| {
-                if (cb == .function or cb == .native_fn) {
-                    _ = try vm.callValue(cb, .{ .object = to }, &.{});
-                }
-            }
-        }
-    }
+    const slot = host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) orelse return .undefined;
+    slot.state = .aborted;
+    slot.tx.abort();
+    try idb_tasks_mod.wake(vm, host);
     return .undefined;
 }

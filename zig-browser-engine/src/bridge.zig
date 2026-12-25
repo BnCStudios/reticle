@@ -39,6 +39,7 @@ const WindowListener = window_mod.WindowListener;
 const WrapperEntry = wrappers_mod.WrapperEntry;
 const max_window_listeners = window_mod.max_window_listeners;
 
+pub const numbers = @import("bridge/numbers.zig");
 pub const isEngineFailure = failures_mod.isEngineFailure;
 pub const extractNodeId = host_fn_mod.extractNodeId;
 

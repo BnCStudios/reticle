@@ -34,5 +34,6 @@ export fn zig_browser_storage_freestanding() void {
     reference(@import("snapshot.zig"));
     reference(@import("idb_types.zig"));
     reference(@import("idb_key.zig"));
+    reference(@import("idb_schedule.zig"));
     _ = &instantiate;
 }

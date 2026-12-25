@@ -1,9 +1,11 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
+const numbers = @import("../bridge/numbers.zig");
 const host_mod = @import("host.zig");
 const idb_database_mod = @import("idb_database.zig");
 const idb_request_mod = @import("idb_request.zig");
+const idb_tasks_mod = @import("idb_tasks.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -12,8 +14,7 @@ const PendingOpenSlot = host_mod.PendingOpenSlot;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
-const jsIdbRunReqError = idb_request_mod.jsIdbRunReqError;
-const jsIdbRunReqSuccess = idb_request_mod.jsIdbRunReqSuccess;
+const fire = idb_request_mod.fire;
 const makeIdbDatabaseObj = idb_database_mod.makeIdbDatabaseObj;
 const makeIdbRequestObj = idb_request_mod.makeIdbRequestObj;
 const rejectWithDomError = host_mod.rejectWithDomError;
@@ -68,130 +69,78 @@ fn runUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, o
 
 fn jsIdbOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
     if (args.len == 0) return vm.throwJsError("TypeError", "indexedDB.open requires a database name");
-    const name_s = (try vm.valueToString(args[0])).bytes;
+    const name = (try vm.valueToString(args[0])).bytes;
     var version: u64 = 1;
-    if (args.len > 1 and args[1] != .undefined and args[1] != .null_val) {
-        const vf = args[1].toNumber();
-        if (!std.math.isFinite(vf) or vf < 1) {
-            return vm.throwJsError("TypeError", "Invalid IndexedDB version");
-        }
-        version = @intFromFloat(vf);
+    if (args.len > 1 and args[1] != .undefined) {
+        version = try numbers.enforceRange(u64, vm, args[1]);
+        if (version == 0) return vm.throwJsError("TypeError", "The version of a database is at least 1");
     }
-
     const req = try makeIdbRequestObj(vm);
     try req.set(vm.heap.alloc(), "onupgradeneeded", .null_val);
+    return addPending(vm, hostFromCtx(ctx), req, name, version, false);
+}
 
-    // Reserve a pending open slot so the actual open runs in a microtask after
-    // the caller attaches `req.onupgradeneeded` and `req.onsuccess`.
-    var slot_opt: ?*PendingOpenSlot = null;
-    for (&host.pending_opens) |*s| {
-        if (!s.in_use) {
-            slot_opt = s;
-            break;
-        }
-    }
-    const slot = slot_opt orelse return vm.throwJsError("QuotaExceededError", "Too many pending indexedDB.open requests");
+fn jsIdbDeleteDatabase(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    if (args.len == 0) return vm.throwJsError("TypeError", "indexedDB.deleteDatabase requires a database name");
+    const name = (try vm.valueToString(args[0])).bytes;
+    return addPending(vm, hostFromCtx(ctx), try makeIdbRequestObj(vm), name, 0, true);
+}
+
+/// Opening and deleting happen after the caller had time to add its handlers to `req`.
+fn addPending(vm: *Vm, host: *StorageBindingsHost, req: *JsObject, name: []const u8, version: u64, is_delete: bool) !Value {
+    const slot = for (&host.pending_opens) |*s| {
+        if (!s.in_use) break s;
+    } else return vm.throwJsError("QuotaExceededError", "Too many pending indexedDB requests");
     const done: Value = .{ .string = try vm.heap.newString("done") };
     const aborted: Value = .{ .err = try vm.heap.newError("DOMException", "AbortError") };
-    const name_dup = try host.allocator.dupe(u8, name_s);
+    const name_dup = try host.allocator.dupe(u8, name);
     errdefer host.allocator.free(name_dup);
-    const open_id = host.next_open_id;
-    host.next_open_id +%= 1;
-    if (host.next_open_id == 0) host.next_open_id = 1;
-
-    const p = try vm.heap.newPromise();
-    const runner = try vm.heap.newNativeFn("__zbe_idb_open_run", jsIdbRunPendingOpen, host);
-    try vm.enqueueMicrotask(.{
-        .reaction = .{
-            .kind = .then,
-            .on_fulfilled = .{ .native_fn = runner },
-            .on_rejected = .undefined,
-            .next_promise = p,
-        },
-        .fulfilled = true,
-        .arg = .{ .number = @floatFromInt(open_id) },
-    });
+    try idb_tasks_mod.wake(vm, host);
 
     // Last, so that no failure leaves a slot behind that nothing will run.
     slot.* = .{
         .in_use = true,
-        .id = open_id,
-        .is_delete = false,
+        .id = host.next_open_id,
+        .is_delete = is_delete,
         .db_name = name_dup,
         .version = version,
         .req_obj = req,
         .done = done,
         .aborted = aborted,
     };
-    return .{ .object = req };
-}
-
-fn jsIdbDeleteDatabase(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
-    if (args.len == 0) return vm.throwJsError("TypeError", "indexedDB.deleteDatabase requires a database name");
-    const name_s = (try vm.valueToString(args[0])).bytes;
-
-    const req = try makeIdbRequestObj(vm);
-    var slot_opt: ?*PendingOpenSlot = null;
-    for (&host.pending_opens) |*s| {
-        if (!s.in_use) {
-            slot_opt = s;
-            break;
-        }
-    }
-    const slot = slot_opt orelse return vm.throwJsError("QuotaExceededError", "Too many pending indexedDB requests");
-    const done: Value = .{ .string = try vm.heap.newString("done") };
-    const aborted: Value = .{ .err = try vm.heap.newError("DOMException", "AbortError") };
-    const name_dup = try host.allocator.dupe(u8, name_s);
-    errdefer host.allocator.free(name_dup);
-    const open_id = host.next_open_id;
     host.next_open_id +%= 1;
     if (host.next_open_id == 0) host.next_open_id = 1;
-
-    const p = try vm.heap.newPromise();
-    const runner = try vm.heap.newNativeFn("__zbe_idb_open_run", jsIdbRunPendingOpen, host);
-    try vm.enqueueMicrotask(.{
-        .reaction = .{
-            .kind = .then,
-            .on_fulfilled = .{ .native_fn = runner },
-            .on_rejected = .undefined,
-            .next_promise = p,
-        },
-        .fulfilled = true,
-        .arg = .{ .number = @floatFromInt(open_id) },
-    });
-
-    // Last, so that no failure leaves a slot behind that nothing will run.
-    slot.* = .{
-        .in_use = true,
-        .id = open_id,
-        .is_delete = true,
-        .db_name = name_dup,
-        .version = 0,
-        .req_obj = req,
-        .done = done,
-        .aborted = aborted,
-    };
     return .{ .object = req };
 }
 
-fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
-    if (args.len == 0 or args[0] != .number) return .undefined;
-    const target_id: u32 = @intFromFloat(args[0].number);
-
-    var found_slot: ?*PendingOpenSlot = null;
-    for (&host.pending_opens) |*s| {
-        if (s.in_use and s.id == target_id) {
-            found_slot = s;
-            break;
-        }
+/// Opens or deletes the first database that waits for nothing. False when there is none.
+pub fn runNext(vm: *Vm, host: *StorageBindingsHost) !bool {
+    var first: ?*PendingOpenSlot = null;
+    for (&host.pending_opens) |*slot| {
+        if (!slot.in_use or (first != null and first.?.id < slot.id)) continue;
+        const waits = mustWait(host, slot) catch |err| {
+            slot.abandon(vm.heap.alloc());
+            host.allocator.free(slot.db_name);
+            slot.* = .{};
+            return err;
+        };
+        if (!waits) first = slot;
     }
-    const slot = found_slot orelse return .undefined;
+    try runPending(vm, host, first orelse return false);
+    return true;
+}
+
+/// Requests for one database are done in order, and changing it waits for its transactions.
+fn mustWait(host: *StorageBindingsHost, slot: *const PendingOpenSlot) !bool {
+    for (&host.pending_opens) |*earlier| {
+        if (earlier.in_use and earlier.id < slot.id and std.mem.eql(u8, earlier.db_name, slot.db_name)) return true;
+    }
+    return host.idb.isBlocked(host.current_origin, slot.db_name, if (slot.is_delete) null else slot.version);
+}
+
+fn runPending(vm: *Vm, host: *StorageBindingsHost, slot: *PendingOpenSlot) !void {
     const db_name = slot.db_name;
     const version = slot.version;
     const is_delete = slot.is_delete;
@@ -210,14 +159,14 @@ fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
             try req.set(ha, "error", .{ .err = err_obj });
             try req.set(ha, "readyState", pending.done);
             finished = true;
-            _ = try jsIdbRunReqError(vm_p, ctx, .undefined, &.{.{ .object = req }});
-            return .undefined;
+            try fire(vm, req, "onerror", "error");
+            return;
         };
         try req.set(ha, "result", .{ .bool_val = deleted });
         try req.set(ha, "readyState", pending.done);
         finished = true;
-        _ = try jsIdbRunReqSuccess(vm_p, ctx, .undefined, &.{.{ .object = req }});
-        return .undefined;
+        try fire(vm, req, "onsuccess", "success");
+        return;
     }
 
     var up_ctx = UpgradeBridgeCtx{
@@ -234,8 +183,8 @@ fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
         try req.set(ha, "error", .{ .err = err_obj });
         try req.set(ha, "readyState", pending.done);
         finished = true;
-        _ = try jsIdbRunReqError(vm_p, ctx, .undefined, &.{.{ .object = req }});
-        return .undefined;
+        try fire(vm, req, "onerror", "error");
+        return;
     };
 
     try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .storage, "indexedDB.open", db_name);
@@ -243,8 +192,7 @@ fn jsIdbRunPendingOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []con
     try req.set(ha, "result", .{ .object = db_obj });
     try req.set(ha, "readyState", pending.done);
     finished = true;
-    _ = try jsIdbRunReqSuccess(vm_p, ctx, .undefined, &.{.{ .object = req }});
-    return .undefined;
+    try fire(vm, req, "onsuccess", "success");
 }
 
 fn jsIdbDatabases(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {

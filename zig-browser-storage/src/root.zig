@@ -9,6 +9,7 @@
 //! - idb_types.zig: limits, errors, options and results of IndexedDB
 //! - idb_key.zig: keys, key ranges and keys inside JSON values
 //! - idb_store.zig: stored records, indexes, object stores and databases
+//! - idb_schedule.zig: which transactions are alive and which may run
 //! - idb_transaction.zig: every operation inside a transaction
 //! - *_tests.zig: tests of the concern in the name; tests.zig lists them
 

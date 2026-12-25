@@ -25,6 +25,10 @@ pub const IdbError = error{
     InvalidStateError,
     ReadOnlyError,
     TransactionInactiveError,
+    /// An earlier transaction has to finish first.
+    TransactionWaiting,
+    /// The database is in use, so that it can be neither upgraded nor deleted yet.
+    Blocked,
     AbortError,
     OutOfMemory,
 };

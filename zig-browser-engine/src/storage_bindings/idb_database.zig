@@ -2,7 +2,7 @@ const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
 const host_mod = @import("host.zig");
-const idb_transaction_mod = @import("idb_transaction.zig");
+const idb_tasks_mod = @import("idb_tasks.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -10,7 +10,6 @@ const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
-const jsIdbAutoCommitTx = idb_transaction_mod.jsIdbAutoCommitTx;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
 pub fn install(host: *StorageBindingsHost) !void {
@@ -114,7 +113,7 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
         if (std.mem.eql(u8, ms, "readwrite")) {
             mode = .readwrite;
             mode_str = "readwrite";
-        }
+        } else if (!std.mem.eql(u8, ms, "readonly")) return vm.throwJsError("TypeError", "The mode of a transaction is readonly or readwrite");
     }
 
     var tx = host.idb.beginTransaction(host.current_origin, db_name, store_names.items, mode) catch |err| {
@@ -138,19 +137,7 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     try tx_obj.set(ha, "onerror", .null_val);
     try tx_obj.set(ha, "onabort", .null_val);
 
-    // Schedule auto-commit at end of microtask checkpoint if still active.
-    const p = try vm.heap.newPromise();
-    const auto_commit = try vm.heap.newNativeFn("__zbe_idb_autocommit", jsIdbAutoCommitTx, host);
-    try vm.enqueueMicrotask(.{
-        .reaction = .{
-            .kind = .then,
-            .on_fulfilled = .{ .native_fn = auto_commit },
-            .on_rejected = .undefined,
-            .next_promise = p,
-        },
-        .fulfilled = true,
-        .arg = .{ .number = @floatFromInt(tx_id) },
-    });
-
+    // It ends when it has no requests left.
+    try idb_tasks_mod.wake(vm, host);
     return .{ .object = tx_obj };
 }

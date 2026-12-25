@@ -121,7 +121,7 @@ const StoredRecord = struct {
     }
 };
 
-const ObjectStore = struct {
+pub const ObjectStore = struct {
     name: []u8,
     key_path: ?[]u8,
     auto_increment: bool,
@@ -199,6 +199,8 @@ const ObjectStore = struct {
 };
 
 pub const Database = struct {
+    /// Never used again, so that a transaction does not take another database for its own.
+    id: u64,
     name: []u8,
     version: u64,
     stores: std.ArrayList(ObjectStore) = .empty,
@@ -218,6 +220,7 @@ pub const Database = struct {
         }
 
         return .{
+            .id = self.id,
             .name = name,
             .version = self.version,
             .stores = stores,
@@ -259,13 +262,6 @@ pub const OriginDatabases = struct {
         allocator.free(self.origin_key);
         for (self.dbs.items) |*db| db.deinit(allocator);
         self.dbs.deinit(allocator);
-    }
-
-    fn findDbConst(self: *const OriginDatabases, name: []const u8) ?*const Database {
-        for (self.dbs.items) |*db| {
-            if (std.mem.eql(u8, db.name, name)) return db;
-        }
-        return null;
     }
 
     pub fn findDbMut(self: *OriginDatabases, name: []const u8) ?*Database {

@@ -9,14 +9,23 @@ const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 
-pub const max_open_idb_txs: usize = 32;
+pub const max_open_idb_txs: usize = 256;
 pub const max_pending_idb_opens: usize = 32;
 
-const OpenTxSlot = struct {
+pub const OpenTxSlot = struct {
     in_use: bool = false,
     id: u32 = 0,
     tx: storage_mod.IdbTransaction = undefined,
     tx_obj: ?*JsObject = null,
+    state: enum {
+        active,
+        /// Script asked for the commit, which comes after the requests made before.
+        committing,
+        /// Its requests and the page still have to be told.
+        aborted,
+    } = .active,
+    /// How many of its requests wait in `idb_queue`.
+    waiting: usize = 0,
 };
 
 pub const PendingOpenSlot = struct {
@@ -67,6 +76,10 @@ pub const StorageBindingsHost = struct {
     next_tx_id: u32 = 1,
     pending_opens: [max_pending_idb_opens]PendingOpenSlot = @splat(.{}),
     next_open_id: u32 = 1,
+    /// `idb_tasks.Queue`.
+    idb_queue: ?*JsObject = null,
+    /// Where the microtask that goes on with IndexedDB was put.
+    idb_turn: ?usize = null,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -114,6 +127,8 @@ pub const StorageBindingsHost = struct {
         self.idb_store_proto = null;
         self.idb_index_proto = null;
         self.idb_key_range_proto = null;
+        self.idb_queue = null;
+        self.idb_turn = null;
     }
 
     pub fn deinit(self: *StorageBindingsHost) void {
@@ -173,20 +188,6 @@ pub fn addHostMethod(
 ) !void {
     const fn_obj = try vm.heap.newNativeFn(name, guard.guarded(StorageBindingsHost, func), host);
     try obj.set(vm.heap.alloc(), name, .{ .native_fn = fn_obj });
-}
-
-fn enqueueSimpleMicrotask(vm: *Vm, callback: Value) !void {
-    const p = try vm.heap.newPromise();
-    try vm.enqueueMicrotask(.{
-        .reaction = .{
-            .kind = .then,
-            .on_fulfilled = callback,
-            .on_rejected = .undefined,
-            .next_promise = p,
-        },
-        .fulfilled = true,
-        .arg = .undefined,
-    });
 }
 
 pub fn rejectWithDomError(vm: *Vm, p: *js_mod.value.JsPromise, name: []const u8, msg: []const u8) !Value {
