@@ -96,6 +96,7 @@
 //!   builtins/globals.zig          global constants, parseInt, parseFloat, isNaN, isFinite
 //!   builtins/iterators.zig        `Symbol.iterator` methods, array iterators
 //!   builtins/json.zig             JSON
+//!   builtins/locales.zig          language tags given to built-ins
 //!   builtins/math.zig             Math
 //!   builtins/lazy.zig             built-ins that are made when first needed
 //!   builtins/number.zig           Number, Boolean
@@ -123,7 +124,9 @@
 //!   builtins/temporal/time_zone.zig time zones given to Temporal
 //!   builtins/text_coding.zig      TextEncoder, TextDecoder
 //!   builtins/typed_arrays.zig     typed arrays
+//!   builtins/unicode_text.zig     letter case, normalize, localeCompare
 //!   builtins/unscopables.zig      what `with` does not take from an Array
+//!   builtins/uri.zig              encodeURI, decodeURI and the like
 //!   builtins/url.zig              URL, URLSearchParams
 //!   builtins/weak_collections.zig WeakMap, WeakSet
 //!
@@ -138,7 +141,8 @@
 //!   dates/time_value.zig          the time of a Date, the local time zone
 //!   dates/units.zig               units of Temporal, rounding
 //!   numbers.zig                   numbers from and to text, remainder, power
-//!   unicode.zig                   properties of characters, with the data in unicode/
+//!   unicode.zig                   identifiers, letter case, normalization
+//!   unicode/                      data of the Unicode Character Database
 //!   regexp.zig                    limits, flags, matches; maps the files in regexp/
 //!   url.zig                       URL and query parsing
 
@@ -154,6 +158,7 @@ pub const json = @import("builtins/json.zig");
 
 pub const Value = value.Value;
 /// Visits what an embedder keeps; `vm.Host`.
+pub const Slot = @import("value/internal.zig").Slot;
 pub const Tracer = @import("heap/trace.zig").Tracer;
 pub const Limits = vm.Limits;
 pub const Zone = @import("dates/time_value.zig").Zone;
@@ -246,6 +251,7 @@ pub const Engine = struct {
 
 test {
     _ = @import("tests.zig");
+    _ = @import("unicode.zig");
     _ = @import("url.zig");
     _ = @import("value/key_index.zig");
 }

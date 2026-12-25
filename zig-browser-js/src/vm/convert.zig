@@ -77,6 +77,10 @@ pub fn joinArray(
         }
         const prim = try self.toPrimitive(item, .string);
         if (prim == .symbol) return self.throwJsError("TypeError", "Cannot convert a Symbol value to a string");
+        if (prim == .string) {
+            try out.appendSlice(self.backing, prim.string.bytes);
+            continue;
+        }
         try self.chargeBigIntFormat(prim);
         const part = try prim.formatAlloc(self.backing);
         defer self.backing.free(part);

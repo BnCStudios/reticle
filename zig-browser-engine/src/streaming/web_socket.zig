@@ -1,5 +1,6 @@
 const std = @import("std");
 const js_mod = @import("js");
+const body = @import("../fetch/body.zig");
 const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
 const state_mod = @import("state.zig");
@@ -86,6 +87,8 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(raw_url) });
     try obj.set(ha, "protocol", .{ .string = try vm.heap.newString("") });
     try obj.set(ha, "readyState", .{ .number = if (allowed) 0 else 3 });
+    // There is no Blob, which would be the default.
+    try obj.set(ha, "binaryType", .{ .string = try vm.heap.newString("arraybuffer") });
     try obj.set(ha, "bufferedAmount", .{ .number = 0 });
     try obj.set(ha, "onopen", .null_val);
     try obj.set(ha, "onmessage", .null_val);
@@ -212,11 +215,13 @@ fn jsWsSend(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const V
     if (slot.ready_state != .open) {
         return vm.throwJsError("InvalidStateError", "WebSocket is not open");
     }
-    const payload = if (args.len > 0) (try vm.toUsvString(args[0])).bytes else "";
+    const data = if (args.len > 0) args[0] else .undefined;
+    const binary = body.bufferBytes(data);
+    const payload = binary orelse if (args.len > 0) (try vm.toUsvString(data)).bytes else "";
     if (payload.len > default_max_ws_frame_bytes) {
         return vm.throwJsError("RangeError", "WebSocket payload exceeds limit");
     }
-    try recordOutboundFrame(host, slot.id, .text, payload);
+    try recordOutboundFrame(host, slot.id, if (binary != null) .binary else .text, payload);
     return .undefined;
 }
 
@@ -299,7 +304,8 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
         .text, .binary => {
             const msg_evt = try vm.heap.newObject(vm.object_proto);
             try msg_evt.set(ha, "type", .{ .string = try vm.heap.newString("message") });
-            try msg_evt.set(ha, "data", .{ .string = try vm.decodeUtf8(decoded.frame.payload) });
+            const payload = decoded.frame.payload;
+            try msg_evt.set(ha, "data", if (decoded.frame.opcode == .binary) try body.newBuffer(vm, payload) else .{ .string = try vm.decodeUtf8(payload) });
             try fireListenersAndProp(host, obj, &slot.listeners, "message", "onmessage", msg_evt);
         },
         .ping => {
@@ -318,7 +324,7 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
             const close_evt = try vm.heap.newObject(vm.object_proto);
             try close_evt.set(ha, "type", .{ .string = try vm.heap.newString("close") });
             try close_evt.set(ha, "code", .{ .number = @floatFromInt(code) });
-            try close_evt.set(ha, "reason", .{ .string = try vm.heap.newString(reason) });
+            try close_evt.set(ha, "reason", .{ .string = try vm.decodeUtf8(reason) });
             try close_evt.set(ha, "wasClean", .{ .bool_val = true });
             try fireListenersAndProp(host, obj, &slot.listeners, "close", "onclose", close_evt);
         },

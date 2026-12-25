@@ -33,13 +33,28 @@ pub fn install(host: *FetchHost) !void {
     try vm.setGlobal("Headers", .{ .native_fn = headers_ctor });
 }
 
-pub fn makeHeadersObj(vm: *Vm, host: *FetchHost) !*JsObject {
-    const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.headers_proto);
+/// Strings by names in lower case.
+const Slot = js_mod.Slot(struct { map: *JsObject }, "Headers");
+
+/// An object with a copy of the headers in `from`, if any.
+pub fn create(vm: *Vm, proto: *JsObject, from: ?*const JsObject) !*JsObject {
     const map = try vm.heap.newObject(null);
-    try obj.set(ha, "__zbe_headers", .{ .object = map });
-    try obj.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("Headers") });
-    return obj;
+    if (from) |other| for (other.props.items) |p| try map.set(vm.heap.alloc(), p.key, p.val);
+    return (try Slot.create(vm, proto, .{ .map = map })).object;
+}
+
+/// The headers that `val` holds. Script never gets the map itself.
+pub fn mapOf(val: Value) ?*JsObject {
+    return if (Slot.of(val)) |state| state.map else null;
+}
+
+/// `mapOf` the receiver of a method, or a TypeError.
+pub fn receiver(vm: *Vm, this_val: Value) !*JsObject {
+    return mapOf(this_val) orelse vm.throwJsError("TypeError", "Illegal invocation");
+}
+
+pub fn makeHeadersObj(vm: *Vm, host: *FetchHost) !*JsObject {
+    return try create(vm, host.headers_proto.?, null);
 }
 
 fn lowercaseHeaderKey(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
@@ -49,9 +64,11 @@ fn lowercaseHeaderKey(allocator: std.mem.Allocator, raw: []const u8) ![]u8 {
 }
 
 pub fn headersSetInternal(vm: *Vm, allocator: std.mem.Allocator, headers_obj: *JsObject, name: []const u8, value: []const u8, append_mode: bool) !void {
-    const map_val = headers_obj.getOwn("__zbe_headers") orelse return;
-    if (map_val != .object) return;
-    const map = map_val.object;
+    const map = mapOf(.{ .object = headers_obj }) orelse return;
+    try setIn(vm, allocator, map, name, value, append_mode);
+}
+
+fn setIn(vm: *Vm, allocator: std.mem.Allocator, map: *JsObject, name: []const u8, value: []const u8, append_mode: bool) !void {
     const lower = try lowercaseHeaderKey(allocator, name);
     defer allocator.free(lower);
 
@@ -75,19 +92,12 @@ pub fn headersSetInternal(vm: *Vm, allocator: std.mem.Allocator, headers_obj: *J
 pub fn populateHeadersFromValue(vm: *Vm, host: *FetchHost, headers_obj: *JsObject, init_val: Value) !void {
     switch (init_val) {
         .object => |obj| {
-            if (obj.getOwn("__zbe_headers")) |inner| {
-                if (inner == .object) {
-                    // Converting a value can call script that changes the properties.
-                    var i: usize = 0;
-                    while (i < inner.object.props.items.len) : (i += 1) {
-                        const p = inner.object.props.items[i];
-                        const vs = try vm.valueToString(p.val);
-                        try headersSetInternal(vm, host.allocator, headers_obj, p.key, vs.bytes, true);
-                    }
-                    return;
-                }
+            if (mapOf(init_val)) |map| {
+                for (map.props.items) |p| try headersSetInternal(vm, host.allocator, headers_obj, p.key, p.val.string.bytes, true);
+                return;
             }
-            // As above. Properties that script adds meanwhile do not count.
+            // Converting a value can call script that changes the properties. Those that it
+            // adds do not count.
             const count = obj.props.items.len;
             var i: usize = 0;
             while (i < @min(count, obj.props.items.len)) : (i += 1) {
@@ -127,71 +137,69 @@ fn jsHeadersCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Val
 fn jsHeadersGet(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len == 0) return .null_val;
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .null_val;
-    if (map_val != .object) return .null_val;
+    const map = try receiver(vm, this_val);
+    if (args.len == 0) return .null_val;
     const ks = try vm.valueToString(args[0]);
     const lower = try lowercaseHeaderKey(host.allocator, ks.bytes);
     defer host.allocator.free(lower);
-    return map_val.object.getOwn(lower) orelse .null_val;
+    return map.getOwn(lower) orelse .null_val;
 }
 
 fn jsHeadersSet(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len < 2) return .undefined;
+    const map = try receiver(vm, this_val);
+    if (args.len < 2) return .undefined;
     const ks = try vm.valueToString(args[0]);
     const vs = try vm.valueToString(args[1]);
-    try headersSetInternal(vm, host.allocator, this_val.object, ks.bytes, vs.bytes, false);
+    try setIn(vm, host.allocator, map, ks.bytes, vs.bytes, false);
     return .undefined;
 }
 
 fn jsHeadersAppend(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len < 2) return .undefined;
+    const map = try receiver(vm, this_val);
+    if (args.len < 2) return .undefined;
     const ks = try vm.valueToString(args[0]);
     const vs = try vm.valueToString(args[1]);
-    try headersSetInternal(vm, host.allocator, this_val.object, ks.bytes, vs.bytes, true);
+    try setIn(vm, host.allocator, map, ks.bytes, vs.bytes, true);
     return .undefined;
 }
 
 fn jsHeadersHas(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len == 0) return .{ .bool_val = false };
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .{ .bool_val = false };
-    if (map_val != .object) return .{ .bool_val = false };
+    const map = try receiver(vm, this_val);
+    if (args.len == 0) return .{ .bool_val = false };
     const ks = try vm.valueToString(args[0]);
     const lower = try lowercaseHeaderKey(host.allocator, ks.bytes);
     defer host.allocator.free(lower);
-    return .{ .bool_val = map_val.object.getOwn(lower) != null };
+    return .{ .bool_val = map.getOwn(lower) != null };
 }
 
 fn jsHeadersDelete(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len == 0) return .undefined;
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .undefined;
-    if (map_val != .object) return .undefined;
+    const map = try receiver(vm, this_val);
+    if (args.len == 0) return .undefined;
     const ks = try vm.valueToString(args[0]);
     const lower = try lowercaseHeaderKey(host.allocator, ks.bytes);
     defer host.allocator.free(lower);
-    _ = map_val.object.delete(lower);
+    _ = map.delete(lower);
     return .undefined;
 }
 
 fn jsHeadersForEach(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    if (this_val != .object or args.len == 0) return .undefined;
+    const map = try receiver(vm, this_val);
+    if (args.len == 0) return .undefined;
     const cb = args[0];
     if (cb != .function and cb != .native_fn) return .undefined;
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .undefined;
-    if (map_val != .object) return .undefined;
     // The callback may change the headers, and then sees those it adds.
     var i: usize = 0;
-    while (i < map_val.object.props.items.len) : (i += 1) {
-        const p = map_val.object.props.items[i];
+    while (i < map.props.items.len) : (i += 1) {
+        const p = map.props.items[i];
         const k_val = Value{ .string = try vm.heap.newString(p.key) };
         _ = try vm.callValue(cb, this_val, &.{ p.val, k_val, this_val });
     }
@@ -201,11 +209,9 @@ fn jsHeadersForEach(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
 fn jsHeadersEntries(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
+    const map = try receiver(vm, this_val);
     const out = try vm.heap.newArray();
-    if (this_val != .object) return .{ .array = out };
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .{ .array = out };
-    if (map_val != .object) return .{ .array = out };
-    for (map_val.object.props.items) |p| {
+    for (map.props.items) |p| {
         const pair = try vm.heap.newArray();
         try pair.items.append(ha, .{ .string = try vm.heap.newString(p.key) });
         try pair.items.append(ha, p.val);
@@ -217,11 +223,9 @@ fn jsHeadersEntries(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
 fn jsHeadersKeys(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
+    const map = try receiver(vm, this_val);
     const out = try vm.heap.newArray();
-    if (this_val != .object) return .{ .array = out };
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .{ .array = out };
-    if (map_val != .object) return .{ .array = out };
-    for (map_val.object.props.items) |p| {
+    for (map.props.items) |p| {
         try out.items.append(ha, .{ .string = try vm.heap.newString(p.key) });
     }
     return .{ .array = out };
@@ -230,11 +234,9 @@ fn jsHeadersKeys(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const V
 fn jsHeadersValues(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
+    const map = try receiver(vm, this_val);
     const out = try vm.heap.newArray();
-    if (this_val != .object) return .{ .array = out };
-    const map_val = this_val.object.getOwn("__zbe_headers") orelse return .{ .array = out };
-    if (map_val != .object) return .{ .array = out };
-    for (map_val.object.props.items) |p| {
+    for (map.props.items) |p| {
         try out.items.append(ha, p.val);
     }
     return .{ .array = out };

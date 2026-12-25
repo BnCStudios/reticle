@@ -8,6 +8,7 @@ const std = @import("std");
 const bigint = @import("bigint.zig");
 const numbers = @import("numbers.zig");
 const string = @import("value/string.zig");
+const unicode = @import("unicode.zig");
 
 pub const Limits = struct {
     max_input_bytes: usize = 2 * 1024 * 1024,
@@ -161,7 +162,7 @@ pub const Token = struct {
 fn isIdentStart(c: u8) bool {
     return (c >= 'a' and c <= 'z') or
         (c >= 'A' and c <= 'Z') or
-        c == '_' or c == '$' or c >= 0x80;
+        c == '_' or c == '$';
 }
 
 fn isIdentContinue(c: u8) bool {
@@ -267,6 +268,7 @@ pub const Lexer = struct {
 
     fn skipWhitespaceAndComments(self: *Lexer) Error!bool {
         var saw_nl = false;
+        if (self.pos == 0 and std.mem.startsWith(u8, self.src, "#!")) self.skipLine();
         while (self.pos < self.src.len) {
             const c = self.src[self.pos];
             if (c == '\r') saw_nl = true;
@@ -290,8 +292,7 @@ pub const Lexer = struct {
             if (c == '/' and self.pos + 1 < self.src.len) {
                 const n = self.src[self.pos + 1];
                 if (n == '/') {
-                    self.pos += 2;
-                    while (self.pos < self.src.len and self.src[self.pos] != '\n' and self.src[self.pos] != '\r' and !self.atLineSeparator()) : (self.pos += 1) {}
+                    self.skipLine();
                     continue;
                 }
                 if (n == '*') {
@@ -316,6 +317,10 @@ pub const Lexer = struct {
             break;
         }
         return saw_nl;
+    }
+
+    fn skipLine(self: *Lexer) void {
+        while (self.pos < self.src.len and self.src[self.pos] != '\n' and self.src[self.pos] != '\r' and !self.atLineSeparator()) self.pos += 1;
     }
 
     /// U+2028 or U+2029, which end a line like a newline does.
@@ -430,10 +435,10 @@ pub const Lexer = struct {
         }
 
         // Identifiers & keywords.
-        if (isIdentStart(c) or c == '\\' or c == '#') {
+        if (self.nameCharLen(true) > 0 or c == '\\' or c == '#') {
             if (c == '#') {
                 self.pos += 1;
-                if (self.pos >= self.src.len or !(isIdentStart(self.src[self.pos]) or self.src[self.pos] == '\\')) return error.InvalidSyntax;
+                if (self.nameCharLen(true) == 0 and !std.mem.startsWith(u8, self.src[self.pos..], "\\")) return error.InvalidSyntax;
             }
             const ident, const escaped = try self.lexIdentName();
             const kind: TokenKind = if (c == '#') .private_name else keywordKind(ident);
@@ -463,10 +468,7 @@ pub const Lexer = struct {
     /// The identifier at the current position, and whether it has escapes.
     fn lexIdentName(self: *Lexer) Error!struct { []const u8, bool } {
         const start = self.pos;
-        while (self.pos < self.src.len and isIdentContinue(self.src[self.pos])) {
-            if (self.src[self.pos] >= 0x80 and bigint.whitespaceLen(self.src[self.pos..]) > 0) break;
-            self.pos += 1;
-        }
+        self.skipName();
         if (self.pos >= self.src.len or self.src[self.pos] != '\\') return .{ self.src[start..self.pos], false };
         var out: std.ArrayListUnmanaged(u8) = .empty;
         errdefer out.deinit(self.allocator);
@@ -478,21 +480,34 @@ pub const Lexer = struct {
                 if (self.pos >= self.src.len or self.src[self.pos] != 'u') return error.InvalidSyntax;
                 const at = out.items.len;
                 try self.appendEscape(&out);
-                const valid = if (at == 0) isIdentStart(out.items[at]) else isIdentContinue(out.items[at]);
-                if (!valid or !isIdentEscape(out.items[at..], at == 0) or string.nextHalf(out.items[at..], 0) != null) return error.InvalidSyntax;
-            } else if (isIdentContinue(c)) {
-                try out.append(self.allocator, c);
-                self.pos += 1;
-            } else break;
+                const cp = string.decode(out.items[at..]).cp.?;
+                if (!(if (at == 0) unicode.isIdStart(cp) else unicode.isIdContinue(cp))) return error.InvalidSyntax;
+            } else {
+                const from = self.pos;
+                self.skipName();
+                if (self.pos == from) break;
+                try out.appendSlice(self.allocator, self.src[from..self.pos]);
+            }
         }
         return .{ try out.toOwnedSlice(self.allocator), true };
     }
 
-    /// Whether a name can contain, or start with, this character. Only those that
-    /// matter outside of ASCII are told apart: joiners, spaces and VERTICAL TILDE.
-    fn isIdentEscape(char: []const u8, at_start: bool) bool {
-        if (bigint.whitespaceLen(char) > 0 or std.mem.eql(u8, char, "\u{2E2F}")) return false;
-        return !at_start or !(std.mem.eql(u8, char, "\u{200C}") or std.mem.eql(u8, char, "\u{200D}"));
+    fn skipName(self: *Lexer) void {
+        while (true) {
+            while (self.pos < self.src.len and isIdentContinue(self.src[self.pos])) self.pos += 1;
+            const len = self.nameCharLen(false);
+            if (len == 0) return;
+            self.pos += len;
+        }
+    }
+
+    /// The length of the character at the current position if a name can start with it, or
+    /// go on with it, and otherwise 0.
+    fn nameCharLen(self: *const Lexer, at_start: bool) usize {
+        if (self.pos >= self.src.len) return 0;
+        const step = string.decode(self.src[self.pos..]);
+        const cp = step.cp orelse return 0;
+        return if (if (at_start) unicode.isIdStart(cp) else unicode.isIdContinue(cp)) step.len else 0;
     }
 
     /// Four hexadecimal digits.
@@ -616,7 +631,7 @@ pub const Lexer = struct {
                 if (pattern.len > self.limits.max_string_bytes) return error.StringTooLarge;
                 self.pos += 1; // skip closing '/'
                 const flags_start = self.pos;
-                while (self.pos < self.src.len and isIdentContinue(self.src[self.pos])) : (self.pos += 1) {}
+                self.skipName();
                 const flags = self.src[flags_start..self.pos];
                 return .{
                     .kind = .regex,
@@ -751,10 +766,8 @@ pub const Lexer = struct {
 
     fn lexNumber(self: *Lexer, start_line: u32, had_nl: bool) Error!Token {
         const tok = try self.lexNumberText(start_line, had_nl);
-        if (self.pos < self.src.len and (isIdentContinue(self.src[self.pos]) or self.src[self.pos] == '\\')) {
-            // A name cannot follow directly.
-            if (self.src[self.pos] < 0x80 or bigint.whitespaceLen(self.src[self.pos..]) == 0) return error.InvalidSyntax;
-        }
+        // A name or a digit cannot follow directly.
+        if (self.nameCharLen(false) > 0 or std.mem.startsWith(u8, self.src[self.pos..], "\\")) return error.InvalidSyntax;
         return tok;
     }
 
@@ -809,56 +822,35 @@ pub const Lexer = struct {
         }
         const legacy = self.saw_octal;
 
-        var clean: [128]u8 = undefined;
-        var clen: usize = 0;
         var seen_dot = false;
         var seen_exp = false;
+        var separated = false;
         while (self.pos < self.src.len) {
-            const ch = self.src[self.pos];
-            if (ch == '_') {
-                if (legacy) return error.InvalidSyntax;
-                try self.skipSeparator(10);
-                continue;
+            switch (self.src[self.pos]) {
+                '_' => {
+                    if (legacy) return error.InvalidSyntax;
+                    try self.skipSeparator(10);
+                    separated = true;
+                    continue;
+                },
+                '0'...'9' => {},
+                '.' => {
+                    if (seen_dot or seen_exp) break;
+                    seen_dot = true;
+                },
+                'e', 'E' => {
+                    if (seen_exp) break;
+                    seen_exp = true;
+                    const next = if (self.pos + 1 < self.src.len) self.src[self.pos + 1] else 0;
+                    if (next == '+' or next == '-') self.pos += 1;
+                },
+                else => break,
             }
-            if (isDigit(ch)) {
-                if (clen < clean.len) {
-                    clean[clen] = ch;
-                    clen += 1;
-                }
-                self.pos += 1;
-                continue;
-            }
-            if (ch == '.' and !seen_dot and !seen_exp) {
-                seen_dot = true;
-                if (clen < clean.len) {
-                    clean[clen] = ch;
-                    clen += 1;
-                }
-                self.pos += 1;
-                continue;
-            }
-            if ((ch == 'e' or ch == 'E') and !seen_exp) {
-                seen_exp = true;
-                if (clen < clean.len) {
-                    clean[clen] = ch;
-                    clen += 1;
-                }
-                self.pos += 1;
-                if (self.pos < self.src.len and (self.src[self.pos] == '+' or self.src[self.pos] == '-')) {
-                    if (clen < clean.len) {
-                        clean[clen] = self.src[self.pos];
-                        clen += 1;
-                    }
-                    self.pos += 1;
-                }
-                continue;
-            }
-            break;
+            self.pos += 1;
         }
+        const written = self.src[start..self.pos];
         if (self.pos < self.src.len and self.src[self.pos] == 'n') {
-            if (seen_dot or seen_exp) return error.InvalidSyntax;
-            if (clen == 0) return error.InvalidSyntax;
-            if (clen > 1 and clean[0] == '0') return error.InvalidSyntax;
+            if (seen_dot or seen_exp or (written.len > 1 and written[0] == '0')) return error.InvalidSyntax;
             self.pos += 1;
             return .{
                 .kind = .bigint,
@@ -867,7 +859,8 @@ pub const Lexer = struct {
                 .had_newline_before = had_nl,
             };
         }
-        const parsed = std.fmt.parseFloat(f64, clean[0..clen]) catch return error.InvalidSyntax;
+        const digits = if (separated) try std.mem.replaceOwned(u8, self.allocator, written, "_", "") else written;
+        const parsed = std.fmt.parseFloat(f64, digits) catch return error.InvalidSyntax;
         return .{
             .kind = .number,
             .lexeme = self.src[start..self.pos],

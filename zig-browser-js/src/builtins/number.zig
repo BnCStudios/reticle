@@ -2,6 +2,7 @@ const std = @import("std");
 const bigint = @import("../bigint.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const math_mod = @import("math.zig");
 const numbers = @import("../numbers.zig");
 const value = @import("../value.zig");
@@ -65,12 +66,17 @@ pub fn arg(args: []const Value, i: usize) Value {
 }
 
 /// The result of a constructor of primitives: a wrapper object after `new`.
-pub fn wrapIfNew(vm: *Vm, prim: Value) vm_mod.Error!Value {
-    return if (vm.in_construct_call) try vm.toObject(prim) else prim;
+pub fn wrapIfNew(vm: *Vm, new_target: Value, comptime default: instances.Intrinsic, prim: Value) vm_mod.Error!Value {
+    if (new_target == .undefined) return prim;
+    const proto = try instances.instanceProto(vm, new_target, default);
+    const wrapper = try vm.toObject(prim);
+    try instances.setInstanceProto(vm, wrapper, proto);
+    return wrapper;
 }
 
 fn booleanCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    return try wrapIfNew(vmFromOpaque(vm_ptr), .{ .bool_val = arg(args, 0).isTruthy() });
+    const vm = vmFromOpaque(vm_ptr);
+    return try wrapIfNew(vm, instances.takeNewTarget(vm), .boolean_proto, .{ .bool_val = arg(args, 0).isTruthy() });
 }
 
 fn booleanToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -85,14 +91,14 @@ fn booleanValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
 
 fn numberCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    const in_new = vm.in_construct_call;
+    const new_target = instances.takeNewTarget(vm);
     var prim: Value = if (args.len == 0) .{ .number = 0 } else try vm.toNumeric(args[0]);
     if (prim == .bigint) {
         try vm.chargeBigInt(bigint.linearCost(prim.bigint.limbs.len, 0));
         const n = prim.bigint.toF64();
         prim = .{ .number = n };
     }
-    return if (in_new) try vm.toObject(prim) else prim;
+    return try wrapIfNew(vm, new_target, .number_proto, prim);
 }
 
 fn numberIsNaN(_: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

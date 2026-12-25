@@ -132,6 +132,9 @@ pub fn asciiLen(bytes: []const u8) usize {
             const chunk: Chunk = bytes[i..][0..width].*;
             if (@reduce(.Or, chunk) >= 0x80) break;
         }
+        while (i + 8 <= bytes.len) : (i += 8) {
+            if (std.mem.readInt(u64, bytes[i..][0..8], .little) & 0x8080808080808080 != 0) break;
+        }
     }
     while (i < bytes.len and bytes[i] < 0x80) i += 1;
     return i;
@@ -184,13 +187,30 @@ fn normalize(bytes: []const u8, start: usize, out: ?[]u8) Shape {
             shape.units -= 1;
         };
         high = if (isHigh(cp)) cp else null;
-        var buf: [4]u8 = undefined;
-        const n = unicode.wtf8Encode(cp, &buf) catch unreachable;
-        if (out) |o| @memcpy(o[shape.len..][0..n], buf[0..n]);
-        shape.len += n;
+        shape.len += if (out) |o| encode(o[shape.len..], cp) else encodedLen(cp);
         shape.units += if (cp > 0xFFFF) 2 else 1;
     }
     return shape;
+}
+
+fn encodedLen(cp: u21) usize {
+    return if (cp < 0x80) 1 else if (cp < 0x800) 2 else if (cp < 0x10000) 3 else 4;
+}
+
+inline fn encode(out: []u8, cp: u21) usize {
+    const len = encodedLen(cp);
+    const tail = struct {
+        inline fn at(char: u21, shift: u5) u8 {
+            return 0x80 | @as(u8, @intCast(char >> shift & 0x3F));
+        }
+    };
+    switch (len) {
+        1 => out[0] = @intCast(cp),
+        2 => out[0..2].* = .{ 0xC0 | @as(u8, @intCast(cp >> 6)), tail.at(cp, 0) },
+        3 => out[0..3].* = .{ 0xE0 | @as(u8, @intCast(cp >> 12)), tail.at(cp, 6), tail.at(cp, 0) },
+        else => out[0..4].* = .{ 0xF0 | @as(u8, @intCast(cp >> 18)), tail.at(cp, 12), tail.at(cp, 6), tail.at(cp, 0) },
+    }
+    return len;
 }
 
 const Step = struct { len: usize, cp: ?u21 };
@@ -199,6 +219,13 @@ const Step = struct { len: usize, cp: ?u21 };
 /// pieces that the Encoding standard replaces one by one.
 pub fn decode(bytes: []const u8) Step {
     const first = bytes[0];
+    // Most characters outside of ASCII, without a look at the exceptions.
+    if (first >= 0xC2 and first < 0xE0 and bytes.len > 1 and bytes[1] & 0xC0 == 0x80) {
+        return .{ .len = 2, .cp = @as(u21, first & 0x1F) << 6 | (bytes[1] & 0x3F) };
+    }
+    if (first > 0xE0 and first < 0xF0 and bytes.len > 2 and bytes[1] & 0xC0 == 0x80 and bytes[2] & 0xC0 == 0x80) {
+        return .{ .len = 3, .cp = @as(u21, first & 0x0F) << 12 | @as(u21, bytes[1] & 0x3F) << 6 | (bytes[2] & 0x3F) };
+    }
     const count: usize = switch (first) {
         0...0x7F => return .{ .len = 1, .cp = first },
         0xC2...0xDF => 1,
@@ -290,15 +317,34 @@ pub fn nextHalf(bytes: []const u8, start: usize) ?usize {
 /// A string of these units.
 pub fn fromUnits(heap: *Heap, part: Units) HeapError!*JsString {
     switch (part) {
-        .ascii => |bytes| return try heap.newString(bytes),
+        .ascii => |bytes| return if (bytes.len > 1) try heap.newAscii(bytes) else try heap.newString(bytes),
         .wide => |wide| {
             if (wide.len == 0 or (wide.len == 1 and wide[0] < 0x80)) {
                 const byte = [1]u8{if (wide.len == 0) 0 else @intCast(wide[0])};
                 return try heap.newString(byte[0..wide.len]);
             }
-            const len = unicode.calcWtf8Len(wide);
+            const units: Units = .{ .wide = wide };
+            // A pair takes four bytes, two less than its halves do.
+            var len = wide.len;
+            for (wide, 0..) |unit, i| {
+                len += @as(usize, @intFromBool(unit >= 0x80)) + @intFromBool(unit >= 0x800);
+                if (isLow(unit) and i > 0 and isHigh(wide[i - 1])) len -= 2;
+            }
             const bytes = try heap.newText(len);
-            std.debug.assert(unicode.wtf16LeToWtf8(bytes, wide) == len);
+            var i: usize = 0;
+            var at: usize = 0;
+            while (i < wide.len) {
+                if (wide[i] < 0x80) {
+                    bytes[at] = @intCast(wide[i]);
+                    at += 1;
+                    i += 1;
+                    continue;
+                }
+                const cp = units.codePointAt(i);
+                at += encode(bytes[at..], cp);
+                i += if (cp > 0xFFFF) 2 else 1;
+            }
+            std.debug.assert(at == len);
             const s = try heap.alloc().create(JsString);
             s.* = .{ .bytes = bytes, .len = wide.len };
             return s;
@@ -313,7 +359,10 @@ pub fn substring(heap: *Heap, s: *JsString, start: usize, end: usize) HeapError!
 }
 
 pub fn fromUnit(heap: *Heap, unit: u16) HeapError!*JsString {
-    return try fromUnits(heap, .{ .wide = &.{unit} });
+    if (unit < heap.chars.len) if (heap.chars[unit]) |shared| return shared;
+    const s = try fromUnits(heap, .{ .wide = &.{unit} });
+    if (unit < heap.chars.len) heap.chars[unit] = s;
+    return s;
 }
 
 /// Both strings after each other.
@@ -480,4 +529,11 @@ test "units, parts and searches" {
     try testing.expectEqualStrings("\u{1F600}\xED\xB8\x80x", out.items);
     replaceHalves(out.items);
     try testing.expectEqualStrings("\u{1F600}\u{FFFD}x", out.items);
+}
+
+test "a search pays for what it compares in vain" {
+    var steps: usize = 0;
+    const text: Units = .{ .ascii = &@as([64]u8, @splat('a')) };
+    try testing.expectEqual(null, indexOf(text, 0, .{ .ascii = &(@as([32]u8, @splat('a')) ++ "b".*) }, &steps));
+    try testing.expect(steps >= 32 * 32 + 32 * 16);
 }

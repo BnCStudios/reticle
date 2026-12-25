@@ -4,6 +4,7 @@ const bigint = @import("../bigint.zig");
 const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const number_mod = @import("number.zig");
 const string_patterns = @import("string_patterns.zig");
 const value = @import("../value.zig");
@@ -45,9 +46,7 @@ pub fn install(vm: *Vm) Error!void {
         .{ "startsWith", 1, native(startsWith) },
         .{ "substr", 2, native(substr) },
         .{ "substring", 2, native(substring) },
-        .{ "toLowerCase", 0, native(toLowerCase) },
         .{ "toString", 0, native(valueOf) },
-        .{ "toUpperCase", 0, native(toUpperCase) },
         .{ "toWellFormed", 0, native(toWellFormed) },
         .{ "trim", 0, native(trim) },
         .{ "trimEnd", 0, native(trimEnd) },
@@ -67,15 +66,14 @@ pub fn install(vm: *Vm) Error!void {
 
 fn construct(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = common.vmFromOpaque(vm_ptr);
-    if (args.len == 0) return try number_mod.wrapIfNew(vm, try newString(vm, ""));
-    if (args[0] == .symbol and !vm.in_construct_call) {
+    const new_target = instances.takeNewTarget(vm);
+    if (args.len == 0) return try number_mod.wrapIfNew(vm, new_target, .string_proto, try newString(vm, ""));
+    if (args[0] == .symbol and new_target == .undefined) {
         const formatted = try args[0].symbol.formatAlloc(vm.backing);
         defer vm.backing.free(formatted);
         return try newString(vm, formatted);
     }
-    const in_new = vm.in_construct_call;
-    const prim = Value{ .string = try vm.valueToString(args[0]) };
-    return if (in_new) try vm.toObject(prim) else prim;
+    return try number_mod.wrapIfNew(vm, new_target, .string_proto, .{ .string = try vm.valueToString(args[0]) });
 }
 
 /// `String.prototype.toString` and `valueOf`.
@@ -332,6 +330,20 @@ fn split(vm: *Vm, this: Value, args: []const Value) Error!Value {
         for (0..count) |i| out.items.appendAssumeCapacity(try vm.unitString(s, i));
         return .{ .array = out };
     }
+    if (text.nextHalf(between.bytes, 0) == null) {
+        // Characters are found as well by their bytes.
+        var from: usize = 0;
+        while (out.items.items.len < limit) {
+            const end = try common.indexOf(vm, s.bytes, from, between.bytes);
+            const part = s.bytes[from .. end orelse s.bytes.len];
+            try vm.chargeElements(copy_cost);
+            try vm.chargeScan(part.len);
+            const piece = if (part.len == s.bytes.len) s else if (s.isAscii() and part.len > 1) try vm.heap.newAscii(part) else try vm.heap.newString(part);
+            try out.items.append(alloc, .{ .string = piece });
+            from = (end orelse break) + between.bytes.len;
+        }
+        return .{ .array = out };
+    }
     var start: usize = 0;
     while (out.items.items.len < limit) {
         const end = try vm.indexOfText(s, start, between);
@@ -403,23 +415,4 @@ fn lastIndexOf(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const index = text.lastIndexOf(try vm.unitsOf(s), start, try vm.unitsOf(needle), &steps);
     try vm.chargeScan(steps);
     return found(index);
-}
-
-// Letter case
-
-fn toLowerCase(vm: *Vm, this: Value, _: []const Value) Error!Value {
-    return try mapped(vm, this, std.ascii.toLower);
-}
-
-fn toUpperCase(vm: *Vm, this: Value, _: []const Value) Error!Value {
-    return try mapped(vm, this, std.ascii.toUpper);
-}
-
-fn mapped(vm: *Vm, this: Value, map: *const fn (u8) u8) Error!Value {
-    const s = try thisString(vm, this);
-    try vm.chargeScan(s.bytes.len);
-    const buf = try vm.backing.alloc(u8, s.bytes.len);
-    defer vm.backing.free(buf);
-    for (s.bytes, buf) |c, *out| out.* = map(c);
-    return try newString(vm, buf);
 }

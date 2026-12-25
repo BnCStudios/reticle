@@ -147,8 +147,20 @@ const JsonParser = struct {
         defer buf.deinit(self.vm.backing);
 
         while (self.pos < self.src.len) {
+            const start = self.pos;
+            while (self.pos < self.src.len) : (self.pos += 1) switch (self.src[self.pos]) {
+                0...0x1F, '"', '\\' => break,
+                else => {},
+            };
+            const run = self.src[start..self.pos];
+            if (buf.items.len + run.len > self.vm.limits.max_json_bytes) {
+                return self.vm.throwJsError("RangeError", "JSON string exceeds size budget");
+            }
+            if (self.pos == self.src.len) break;
             const c = self.src[self.pos];
             self.pos += 1;
+            if (c == '"' and buf.items.len == 0) return try self.vm.heap.newString(run);
+            try buf.appendSlice(self.vm.backing, run);
             if (c == '"') return try self.vm.heap.newString(buf.items);
             // RFC 8259 section 7: unescaped control characters U+0000..U+001F are forbidden.
             if (c < 0x20) {
@@ -175,11 +187,6 @@ const JsonParser = struct {
                     },
                     else => return self.vm.throwJsError("SyntaxError", "Invalid escape in JSON string"),
                 }
-            } else {
-                try buf.append(self.vm.backing, c);
-            }
-            if (buf.items.len > self.vm.limits.max_json_bytes) {
-                return self.vm.throwJsError("RangeError", "JSON string exceeds size budget");
             }
         }
         return self.vm.throwJsError("SyntaxError", "Unterminated JSON string");

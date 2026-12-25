@@ -535,6 +535,118 @@ test "a request and its clone keep the bytes that they were given" {
     , &.{"65:65"});
 }
 
+test "a response takes the bytes of a buffer or a view" {
+    try expectLines(
+        \\var bytes = new Uint8Array([7, 255, 0, 65]);
+        \\var all = [bytes.buffer, bytes.subarray(1, 3), new DataView(bytes.buffer, 3)].map(function(b) { return new Response(b); });
+        \\all.push(all[1].clone());
+        \\bytes.fill(1);
+        \\Promise.all(all.map(function(r) { return r.arrayBuffer(); })).then(function(r) {
+        \\  console.log(r.map(function(b) { return b.bytes.join(); }).join(" "));
+        \\});
+        \\var view = new Uint16Array([0x4241]);
+        \\new Request("/x", { method: "POST", body: view }).text().then(function(t) { console.log(t); });
+    , &.{ "AB", "7,255,0,65 255,0 65 255,0" });
+}
+
+test "script cannot get at the data of requests, responses, headers and forms" {
+    try expectLines(
+        \\var bytes = new Uint8Array([255, 1]);
+        \\var form = new FormData(); form.append("a", "1");
+        \\var objects = [new Response(bytes, { headers: { a: "b" } }), new Request("/x", { method: "POST", body: bytes, headers: { a: "b" } }), new Headers({ a: "b" }), form];
+        \\objects.push(objects[0].clone(), objects[1].clone());
+        \\console.log(objects.map(function(o) { return Reflect.ownKeys(o).filter(function(k) { return k.startsWith("__"); }).length; }).join());
+        \\objects.forEach(function(o) {
+        \\  if (o.__zbe_body) new Uint8Array(o.__zbe_body)[0] = 0;
+        \\  o.__zbe_body = "forged"; o.__zbe_headers = { a: "forged" }; o.__zbe_fd_entries = [["a", "forged"]];
+        \\});
+        \\console.log(objects[2].get("a"), form.get("a"), objects[4].headers.get("a"));
+        \\objects[0].headers.set("a", "c");
+        \\console.log(objects[4].headers.get("a"));
+        \\Promise.all([0, 1, 4, 5].map(function(i) { return objects[i].arrayBuffer(); })).then(function(r) { console.log(r.map(function(b) { return b.bytes.join(); }).join(" ")); });
+        \\Response.prototype.text.call({ __zbe_body: "forged" }).catch(function(e) { console.log(e.name); });
+    , &.{ "0,0,0,0,0,0", "b 1 b", "b", "TypeError", "255,1 255,1 255,1 255,1" });
+}
+
+test "a cached response keeps its data to itself, and its headers are cached" {
+    try expectLines(
+        \\var cache;
+        \\caches.open("a").then(function(c) {
+        \\  cache = c;
+        \\  return cache.put("/x", new Response(new Uint8Array([255, 65]), { headers: { a: "b" } }));
+        \\}).then(function() { return cache.match("/x"); }).then(function(r) {
+        \\  var copy = r.clone();
+        \\  console.log([r, copy, r.headers].map(function(o) { return Reflect.ownKeys(o).filter(function(k) { return k.startsWith("__"); }).length; }).join());
+        \\  console.log(r.headers.get("A"), copy.headers.get("a"), copy.headers === r.headers);
+        \\  r.__zbe_body = "forged"; r.headers.__zbe_hdrs = { a: "forged" };
+        \\  return Promise.all([r.text(), copy.text(), r.headers.get("a")]);
+        \\}).then(function(t) { console.log(t.join()); });
+    , &.{ "0,0,0", "b b false", "\u{fffd}A,\u{fffd}A,b" });
+}
+
+test "methods refuse a receiver of another kind" {
+    try expectLines(
+        \\var failed = [], count = 0, waiting = [];
+        \\function check(kind, own, args, others) {
+        \\  var proto = Object.getPrototypeOf(own), source = proto === Object.prototype ? own : proto;
+        \\  Object.getOwnPropertyNames(source).forEach(function(name) {
+        \\    var method = source[name];
+        \\    if (typeof method !== "function" || name === "constructor") return;
+        \\    [undefined, null, 1, "s", [], function() {}, {}, proto === Object.prototype ? {} : proto].concat(others).forEach(function(receiver, i) {
+        \\      var label = kind + "." + name + " " + i;
+        \\      count++;
+        \\      try {
+        \\        var res = method.apply(receiver, args);
+        \\        if (!(res instanceof Promise)) return void failed.push(label);
+        \\        waiting.push(res.then(function() { failed.push(label); }, function(e) { if (e.name !== "TypeError") failed.push(label + e); }));
+        \\      } catch (e) { if (e.name !== "TypeError") failed.push(label + e); }
+        \\    });
+        \\  });
+        \\}
+        \\var headers = new Headers(), form = new FormData(), request = new Request("/x"), response = new Response("x"), cache;
+        \\caches.open("a").then(function(c) { cache = c; return c.put("/x", response); }).then(function() { return cache.match("/x"); }).then(function(cached) {
+        \\  var call = [function() {}, "b"], pair = ["a", "b"];
+        \\  check("Headers", headers, pair, [form, request, response, cache, caches]);
+        \\  check("Headers", headers, call, [form]);
+        \\  check("FormData", form, pair, [headers, request, response, cache, caches]);
+        \\  check("FormData", form, call, [headers]);
+        \\  check("Request", request, [], [headers, form, response, cached, cache, caches]);
+        \\  check("Response", response, [], [headers, form, request, cache, caches]);
+        \\  check("cached Response", cached, [], [headers, form, request, cache, caches]);
+        \\  check("cached Headers", cached.headers, pair, [form, request, response, cache, caches]);
+        \\  check("Cache", cache, ["/x", response], [headers, form, request, response, caches]);
+        \\  check("CacheStorage", caches, pair, [headers, form, request, response, cache]);
+        \\  return Promise.all(waiting);
+        \\}).then(function() { console.log(count, failed.join()); });
+    , &.{"721 "});
+}
+
+test "a form is not taken from a number that is no node" {
+    try expectLines(
+        \\[1e300, -1, NaN, 4294967295, "0"].forEach(function(id) { new FormData({ __zbe_nid: id }); });
+        \\console.log(new FormData({ __zbe_nid: 1e300 }).entries().length);
+    , &.{"0"});
+}
+
+test "a cache takes only responses" {
+    try expectLines(
+        \\var cache;
+        \\caches.open("a").then(function(c) {
+        \\  cache = c;
+        \\  return c.put("/x", new Response("original"));
+        \\}).then(function() {
+        \\  return Promise.all([new Request("/y", { method: "POST", body: "replacement" }), { status: 200, body: "replacement" }, "replacement", null].map(function(other) {
+        \\    return cache.put("/x", other).then(function() { return "taken"; }, function(e) { return e.name; });
+        \\  }));
+        \\}).then(function(names) {
+        \\  console.log(names.join());
+        \\  return cache.match("/x");
+        \\}).then(function(r) { return cache.put("/z", r); }).then(function() {
+        \\  return Promise.all(["/x", "/z"].map(function(url) { return cache.match(url).then(function(r) { return r.text(); }); }));
+        \\}).then(function(texts) { console.log(texts.join()); });
+    , &.{ "TypeError,TypeError,TypeError,TypeError", "original,original" });
+}
+
 test "text that is read from a body is not counted twice" {
     try expectLines(
         \\new Response("x".repeat(3 << 20)).text().then(function(t) { console.log(t.length); });

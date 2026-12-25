@@ -136,6 +136,8 @@ test "keys of a URLSearchParams record are well formed" {
 
 test "parts of strings" {
     try expectAll(&.{
+        "'a, b, , c'.split(', ').join('|') === 'a|b||c' && 'x--y--'.split('--').length === 3",
+        "'\\u00e9--\\u4e2d--z'.split('--', 2).join() === '\\u00e9,\\u4e2d'",
         "'abcdef'.substr(-3, 2) === 'de' && 'abc'.substr(1) === 'bc' && 'abc'.substr(0, -1) === ''",
         "'abc'.substring(2, 0) === 'ab' && 'abc'.slice(2, 1) === '' && 'abc'.slice(-2) === 'bc'",
         "'\\u00a0\\u2003a \\ufeff'.trim() === 'a' && ' a '.trimEnd() === ' a' && ' a '.trimStart() === 'a '",
@@ -173,5 +175,94 @@ test "units are charged and survive running out of memory" {
         if (vm.eval(src)) |_| {} else |err| try testing.expectEqual(error.OutOfMemory, err);
         failing.fail_index = std.math.maxInt(usize);
         try testing.expectEqual(9000, (try vm.eval(src)).number);
+    }
+}
+
+test "letter case" {
+    try expectAll(&.{
+        "'Stra\u{df}e \u{fb01}x \u{149}'.toUpperCase() === 'STRASSE FIX \u{2bc}N'",
+        "'\u{c9}\u{130}\u{10400}'.toLowerCase() === '\u{e9}i\u{307}\u{10428}'",
+        "'\u{3a3} A\u{3a3} A\u{3a3}B A.\u{3a3}. A\u{3a3}\u{301}b'.toLowerCase() === '\u{3c3} a\u{3c2} a\u{3c3}b a.\u{3c2}. a\u{3c3}\u{301}b'",
+        "'\\ud83dA\u{e9}'.toLowerCase() === '\\ud83da\u{e9}' && 'I'.toLocaleLowerCase() === 'i' && 'abc'.toLocaleUpperCase() === 'ABC'",
+    });
+}
+
+test "a final sigma is found past marks" {
+    try expectAll(&.{
+        "'A\u{3a3}\\u0345'.toLowerCase() === 'a\u{3c2}\\u0345' && '\\u0345\u{3a3}'.toLowerCase() === '\\u0345\u{3c3}'",
+        "'\\u0345\u{3a3} A\\u0345\u{3a3} A\u{3a3}\\u0345B'.toLowerCase() === '\\u0345\u{3c3} a\\u0345\u{3c2} a\u{3c3}\\u0345b'",
+    });
+}
+
+test "letter case of a language" {
+    try expectAll(&.{
+        "'I'.toLocaleLowerCase('tr') === '\u{131}' && 'i'.toLocaleUpperCase('tr') === '\u{130}' && 'I'.toLocaleLowerCase('en') === 'i'",
+        "['az', 'TR-Latn-TR', 'aze', ['tr', 'en'], { length: 1, 0: new String('tr') }].every((l) => 'I'.toLocaleLowerCase(l) === '\u{131}')",
+        "'I\\u0307 I\\u0323\\u0307 I\\u0301\\u0307 \u{130} a\\u0307'.toLocaleLowerCase('tr') === 'i i\\u0323 \u{131}\\u0301\\u0307 i a\\u0307'",
+        "'I\\u0301 J\\u0323\\u0300 I \u{12e}\\u0303 \u{cc}\u{cd}\u{128}'.toLocaleLowerCase('lt') === 'i\\u0307\\u0301 j\\u0307\\u0323\\u0300 i \u{12f}\\u0307\\u0303 i\\u0307\\u0300i\\u0307\\u0301i\\u0307\\u0303'",
+        "'i\\u0307\\u0301 j\\u0323\\u0307\\u0307 a\\u0307'.toLocaleUpperCase('lt') === 'I\\u0301 J\\u0323\\u0307 A\\u0307'",
+        "'I\\u0307'.toLocaleLowerCase(['en', 'tr']) === 'i\\u0307' && 'Ii'.toLocaleLowerCase([]) === 'ii' && 'i'.toLocaleUpperCase(5) === 'I'",
+        "var e = (f) => { try { f(); } catch (x) { return x.name; } }; e(() => 'a'.toLocaleLowerCase('a')) + e(() => ''.toLocaleUpperCase(['tr', 'x_'])) + e(() => 'a'.localeCompare('b', 'en_US')) === 'RangeError'.repeat(3)",
+        "var e = (f) => { try { f(); } catch (x) { return x.name; } }; e(() => 'a'.toLocaleLowerCase(null)) + e(() => 'a'.toLocaleUpperCase([5])) + e(() => 'a'.localeCompare('b', null)) === 'TypeError'.repeat(3)",
+    });
+}
+
+test "changed text can be as long as the limit" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+    const vm = &eng.inner;
+    const long = try eng.eval("var long = '\u{c9}'.repeat(100); long");
+    const form = try eng.eval("var form = 'NFD'; form");
+    for ([_][]const u8{ "String.prototype.toLowerCase", "String.prototype.normalize" }, [_]usize{ 200, 300 }) |source, len| {
+        const method = try eng.eval(source);
+        for ([_]usize{ len, len - 1 }) |limit| {
+            // The text so far does not count here.
+            vm.heap.string_bytes = 0;
+            vm.heap.limits.max_string_bytes = limit;
+            defer vm.heap.limits.max_string_bytes = 1 << 20;
+            const res = vm.callValue(method, long, &.{form});
+            if (limit < len) try testing.expectError(error.StringLimitExceeded, res) else try testing.expectEqual(len, (try res).string.bytes.len);
+        }
+    }
+}
+
+test "normalize" {
+    try expectAll(&.{
+        "'\u{1e9b}\u{323}'.normalize() === '\u{1e9b}\u{323}' && '\u{1e9b}\u{323}'.normalize('NFKC') === '\u{1e69}'",
+        "'\u{1e9b}\u{323}'.normalize('NFD') === '\u{17f}\u{323}\u{307}' && '\u{1e9b}\u{323}'.normalize('NFKD') === 's\u{323}\u{307}'",
+        "'\\ud800e\u{301}'.normalize() === '\\ud800\u{e9}' && 'abc'.normalize() === 'abc' && '\u{ac01}'.normalize('NFD').length === 3",
+        "var r; try { 'a'.normalize('nfc'); } catch (e) { r = e.name; } r === 'RangeError'",
+    });
+}
+
+test "localeCompare" {
+    try expectAll(&.{
+        "'o\u{308}'.localeCompare('\u{f6}') === 0 && '\u{1100}\u{1161}'.localeCompare('\u{ac00}') === 0",
+        "['b', 'B', 'a', 'A', '\u{e9}', 'f', 'e', '10', '-', ' '].sort((a, b) => a.localeCompare(b)).join('') === ' -10aAbBe\u{e9}f'",
+        "'cote'.localeCompare('cot\u{e9}') === -1 && 'cot\u{e9}'.localeCompare('cote') === 1 && 'cot\u{e9}s'.localeCompare('cotf') === -1",
+        "'a'.localeCompare('A') === -1 && 'aB'.localeCompare('Ab') === -1 && 'ab'.localeCompare('abc') === -1 && 'x'.localeCompare() === 1",
+    });
+}
+
+test "URI functions" {
+    try expectAll(&.{
+        "encodeURIComponent('a b&\u{e9}\u{1F600}') === 'a%20b%26%C3%A9%F0%9F%98%80' && encodeURI('a?b=c#d e') === 'a?b=c#d%20e'",
+        "decodeURI('%41%23%2f%E4%B8%AD') === 'A%23%2f\u{4e2d}' && decodeURIComponent('%23%2f%F0%9F%98%80x') === '#/\u{1F600}x'",
+        "['%', '%4', '%zz', '%80', '%C3', '%C3x%A9', '%C0%80', '%ED%A0%80', '%F4%90%80%80'].every((s) => { try { decodeURIComponent(s); } catch (e) { return e instanceof URIError; } })",
+        "['\\ud83d', '\\ude00x', 'a\\ude00\\ud83d'].every((s) => { try { encodeURI(s); } catch (e) { return e instanceof URIError; } })",
+        "encodeURI() === 'undefined' && decodeURI('') === '' && encodeURI.length === 1 && !('prototype' in encodeURI)",
+    });
+}
+
+test "source text" {
+    try expectAll(&.{
+        "#!/usr/bin/env js \u{1F600}\nvar \u{4e2d}\u{6587} = 1, a\u{301} = 2; \u{4e2d}\u{6587} + a\u{301} === 3",
+        "var \\u{61}\\u0062c = 5; abc === 5 && 1_000.5_0e1_0 === 10005000000000 && 0b1_0 === 2",
+        "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 === 1e147",
+    });
+    for ([_][]const u8{ "\u{2E2F}", "a\u{2E2F}", "var \u{301}a;", "var \\u{2E2F};", " #!x", "3in []", "1_", "1__0", "0_1", "3\u{e9}", "\u{1F600} = 1" }) |source| {
+        var eng = try js.Engine.init(testing.allocator, .{});
+        defer eng.deinit();
+        try testing.expectError(error.InvalidSyntax, eng.eval(source));
     }
 }

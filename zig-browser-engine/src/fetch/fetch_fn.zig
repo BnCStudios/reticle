@@ -6,6 +6,7 @@ const guard = @import("../guard.zig");
 const security_mod = @import("../security.zig");
 const abort_mod = @import("abort.zig");
 const body_mod = @import("body.zig");
+const headers_mod = @import("headers.zig");
 const host_mod = @import("host.zig");
 const request_mod = @import("request.zig");
 const response_mod = @import("response.zig");
@@ -90,7 +91,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const req_obj = try makeRequestObj(vm, host, args);
     const url_str = (req_obj.getOwn("url").?.string).bytes;
     const method_str = (req_obj.getOwn("method").?.string).bytes;
-    const body_str = try body_mod.bodyBytes(vm, req_obj.getOwn("__zbe_body"));
+    const body_str = try body_mod.bodyBytes(vm, body_mod.of(.{ .object = req_obj }, .request).?);
     const creds = CredentialsMode.parse((req_obj.getOwn("credentials").?.string).bytes);
     const mode = FetchMode.parse((req_obj.getOwn("mode").?.string).bytes);
     const signal_val = req_obj.getOwn("signal") orelse .undefined;
@@ -100,20 +101,11 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     var req_hdr_pairs: std.ArrayList(storage_mod.policy.HeaderPair) = .empty;
     defer req_hdr_pairs.deinit(alloc);
     var req_content_type: []const u8 = "";
-    if (req_obj.getOwn("headers")) |hv| {
-        if (hv == .object) {
-            if (hv.object.getOwn("__zbe_headers")) |mv| {
-                if (mv == .object) {
-                    for (mv.object.props.items) |p| {
-                        if (p.val == .string) {
-                            try req_hdr_pairs.append(alloc, .{ .name = p.key, .value = p.val.string.bytes });
-                            if (std.ascii.eqlIgnoreCase(p.key, "content-type")) {
-                                req_content_type = p.val.string.bytes;
-                            }
-                        }
-                    }
-                }
-            }
+    if (headers_mod.mapOf(req_obj.getOwn("headers") orelse .undefined)) |map| {
+        for (map.props.items) |p| {
+            if (p.val != .string) continue;
+            try req_hdr_pairs.append(alloc, .{ .name = p.key, .value = p.val.string.bytes });
+            if (std.ascii.eqlIgnoreCase(p.key, "content-type")) req_content_type = p.val.string.bytes;
         }
     }
 
@@ -237,7 +229,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const resp_hdrs: []const OwnedHeader = if (mode == .no_cors and !is_same_origin) &.{} else route.headers;
     const mime_type = route.getHeader("content-type") orelse "text/plain";
 
-    const resp_obj = try makeResponseObj(vm, host, url_str, resp_status, resp_status_text, resp_type, resp_body, resp_hdrs);
+    const resp_obj = try makeResponseObj(vm, host, url_str, resp_status, resp_status_text, resp_type, try body_mod.makeBody(vm, resp_body), resp_hdrs);
 
     // 8. Deferred virtual-clock delivery when delay_ms > 0
     if (route.delay_ms > 0) {

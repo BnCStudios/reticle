@@ -47,6 +47,31 @@ test "Object.prototype can be the prototype of any instance" {
     , "true,true,true");
 }
 
+test "a wrapper object inherits from new.target, read after the argument is converted" {
+    try evalStr(std.testing.allocator,
+        \\const log = [];
+        \\const target = new Proxy(function () {}, { get(t, key) { log.push(key); return Array.prototype; } });
+        \\const text = { toString() { log.push("text"); return "ab"; } };
+        \\const number = { valueOf() { log.push("number"); return 7; } };
+        \\const made = [Reflect.construct(String, [text], target), Reflect.construct(Number, [number], target), Reflect.construct(Boolean, [1], target)];
+        \\class Name extends String {}
+        \\const name = new Name("xy");
+        \\log.join() + " " + made.every((o) => Object.getPrototypeOf(o) === Array.prototype) + " " +
+        \\  [String.prototype.valueOf.call(made[0]), Number.prototype.valueOf.call(made[1]), Boolean.prototype.valueOf.call(made[2])] + " " +
+        \\  [name instanceof Name, name.length, name + "z"]
+    , "text,prototype,number,prototype,prototype true ab,7,true true,2,xyz");
+}
+
+test "Symbol and BigInt throw after new, but can be extended" {
+    try evalStr(std.testing.allocator,
+        \\class S extends Symbol {}
+        \\class B extends BigInt {}
+        \\let read = 0;
+        \\const arg = { toString() { read++; return "1"; } };
+        \\[Symbol, BigInt, S, B].map((c) => { try { new c(arg); return "made"; } catch (e) { return e.name; } }).join() + " " + read
+    , "TypeError,TypeError,TypeError,TypeError 0");
+}
+
 test "a call that a constructor makes sees no new.target" {
     try evalStr(std.testing.allocator,
         \\class Mine extends Array {}

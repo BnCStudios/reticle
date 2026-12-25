@@ -71,12 +71,11 @@ test "CacheStorage JS bindings (caches & Cache) with origin isolation" {
     _ = try eng.evalJs(
         \\window.__res = {};
         \\caches.open("v1").then(function(cache) {
-        \\  return cache.put("/api/data?q=1", {
+        \\  return cache.put("/api/data?q=1", new Response('{"ok":true,"n":42}', {
         \\    status: 200,
         \\    statusText: "OK",
-        \\    headers: { "content-type": "application/json", "x-custom": "yes" },
-        \\    body: '{"ok":true,"n":42}'
-        \\  }).then(function() {
+        \\    headers: { "content-type": "application/json", "x-custom": "yes" }
+        \\  })).then(function() {
         \\    return caches.has("v1");
         \\  }).then(function(hasV1) {
         \\    window.__res.hasV1 = hasV1;
@@ -345,6 +344,45 @@ test "WHATWG URL/URLSearchParams, SSE EventSource parser, and RFC 6455 WebSocket
     try std.testing.expectEqual(engine_mod.WsOpcode.close, sent[2].opcode);
 }
 
+test "WebSocket frames keep their bytes in both directions" {
+    const alloc = std.testing.allocator;
+    var eng = try BrowserEngine.init(alloc, .{});
+    defer eng.deinit();
+    const url = "wss://stream.example/ws";
+    try eng.addWebSocketRoute(.{ .url = url, .subprotocol = "", .auto_open = true });
+    try eng.navigateHtml("https://stream.example/", "<!doctype html><html><body></body></html>");
+    _ = try eng.evalJs(
+        \\window.log = [];
+        \\var ws = new WebSocket("wss://stream.example/ws");
+        \\ws.onopen = function() {
+        \\  var bytes = new Uint8Array([255, 0, 254]);
+        \\  ws.send(bytes.buffer);
+        \\  ws.send(bytes.subarray(1));
+        \\  ws.send(new DataView(bytes.buffer, 2));
+        \\  ws.send("\ud83dx");
+        \\};
+        \\ws.onmessage = function(e) {
+        \\  window.log.push(e.data instanceof ArrayBuffer ? new Uint8Array(e.data).join() : JSON.stringify(e.data));
+        \\};
+    );
+    for ([_]engine_mod.WsOpcode{ .binary, .text }) |opcode| {
+        const wire = try engine_mod.encodeWsFrameAlloc(alloc, opcode, true, "\xFF\x00\xFE", null, 1024);
+        defer alloc.free(wire);
+        try eng.deliverWebSocketFrame(url, wire);
+    }
+    try std.testing.expectEqualStrings("255,0,254 \"\u{FFFD}\\u0000\u{FFFD}\" arraybuffer", (try eng.evalJs("window.log.join(' ') + ' ' + ws.binaryType")).string.bytes);
+
+    const sent = eng.wsSentFrames();
+    const expected = [_]struct { engine_mod.WsOpcode, []const u8 }{
+        .{ .binary, "\xFF\x00\xFE" }, .{ .binary, "\x00\xFE" }, .{ .binary, "\xFE" }, .{ .text, "\u{FFFD}x" },
+    };
+    try std.testing.expectEqual(expected.len, sent.len);
+    for (expected, sent) |want, frame| {
+        try std.testing.expectEqual(want[0], frame.opcode);
+        try std.testing.expectEqualStrings(want[1], frame.payload);
+    }
+}
+
 test "CDP parity (Page, DOM, DOM.resolveNode, Runtime.evaluate, Runtime.callFunctionOn)" {
     const alloc = std.testing.allocator;
     var eng = try BrowserEngine.init(alloc, .{
@@ -486,7 +524,7 @@ test "full multi-subsystem E2E transaction (HTML+CSS+Layout+JS+DOM+Storage+Fetch
         \\    fetch("/api/user").then(function(r){ return r.json(); }).then(function(d){
         \\      window.__user = d.user;
         \\      return caches.open("e2e").then(function(c){
-        \\        return c.put("/api/user", { status: 200, body: JSON.stringify(d) });
+        \\        return c.put("/api/user", new Response(JSON.stringify(d)));
         \\      });
         \\    });
         \\    var es = new EventSource("https://e2e.example/events");
@@ -556,7 +594,7 @@ fn oomTrackAzEngineScenario(alloc: std.mem.Allocator) !void {
     );
 
     _ = try eng.evalJs(
-        \\caches.open("c").then(function(c){ return c.put("/x", { status: 200, body: "ok" }); });
+        \\caches.open("c").then(function(c){ return c.put("/x", new Response("ok")); });
         \\var r = indexedDB.open("d", 1);
         \\r.onupgradeneeded = function(e){ e.target.result.createObjectStore("s", { keyPath: "k" }); };
         \\var id = setInterval(function(){ clearInterval(id); }, 5);

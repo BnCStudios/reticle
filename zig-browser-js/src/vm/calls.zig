@@ -207,7 +207,7 @@ pub fn constructVisible(self: *Vm, callee: Value, args: []const Value, new_targe
             return if (res.isObjectLike()) res else instance;
         },
         .native_fn => |nf| {
-            if (!nf.is_constructor or std.mem.eql(u8, nf.name, "Symbol")) {
+            if (!nf.is_constructor) {
                 return self.throwJsError("TypeError", "Value is not a constructor");
             }
             try self.chargeElements(native_call_cost);

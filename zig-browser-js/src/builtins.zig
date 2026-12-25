@@ -23,7 +23,9 @@ const structured_clone = @import("builtins/structured_clone.zig");
 const symbol = @import("builtins/symbol.zig");
 const text_coding = @import("builtins/text_coding.zig");
 const typed_arrays = @import("builtins/typed_arrays.zig");
+const unicode_text = @import("builtins/unicode_text.zig");
 const unscopables = @import("builtins/unscopables.zig");
+const uri = @import("builtins/uri.zig");
 const url_builtins = @import("builtins/url.zig");
 const vm_mod = @import("vm.zig");
 const weak_collections = @import("builtins/weak_collections.zig");
@@ -32,11 +34,13 @@ const Vm = vm_mod.Vm;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     try globals.install(vm);
+    try uri.install(vm);
     try function_prototype.install(vm);
     try code_from_strings.install(vm);
     try object.install(vm);
     try arrays.install(vm);
     try string.install(vm);
+    try unicode_text.install(vm);
     try number_mod.install(vm);
     try json.install(vm);
     try collections.install(vm);

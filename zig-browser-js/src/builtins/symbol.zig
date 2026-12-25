@@ -2,6 +2,7 @@ const std = @import("std");
 const common = @import("common.zig");
 const function_prototype = @import("function_prototype.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -35,6 +36,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
 
 fn symbolCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
+    if (instances.takeNewTarget(vm) != .undefined) return vm.throwJsError("TypeError", "Symbol is not a constructor");
     const desc: ?[]const u8 = if (args.len > 0 and args[0] != .undefined)
         (try vm.valueToString(args[0])).bytes
     else

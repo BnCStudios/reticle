@@ -1,14 +1,13 @@
 const std = @import("std");
 const js_mod = @import("js");
-const dom_runtime_mod = @import("dom_runtime");
 const forms_mod = @import("../forms.zig");
+const bridge_mod = @import("../bridge/host_fn.zig");
 const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
-const NodeId = dom_runtime_mod.NodeId;
 const FetchHost = host_mod.FetchHost;
 const addMethod = host_mod.addMethod;
 const hostFromCtx = host_mod.hostFromCtx;
@@ -37,53 +36,43 @@ pub fn install(host: *FetchHost) !void {
     try vm.setGlobal("FormData", .{ .native_fn = fd_ctor });
 }
 
-fn makeFormDataObj(vm: *Vm, host: *FetchHost) !*JsObject {
-    const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.form_data_proto);
-    const arr = try vm.heap.newArray();
-    try obj.set(ha, "__zbe_fd_entries", .{ .array = arr });
-    try obj.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("FormData") });
-    return obj;
-}
+/// Pairs of a name and a value. Script never gets these arrays.
+const Slot = js_mod.Slot(struct { entries: *js_mod.value.JsArray }, "FormData");
 
 fn getFormDataArray(val: Value) ?*js_mod.value.JsArray {
-    if (val != .object) return null;
-    const ev = val.object.getOwn("__zbe_fd_entries") orelse return null;
-    if (ev != .array) return null;
-    return ev.array;
+    return if (Slot.of(val)) |state| state.entries else null;
+}
+
+fn receiver(vm: *Vm, this_val: Value) !*js_mod.value.JsArray {
+    return getFormDataArray(this_val) orelse vm.throwJsError("TypeError", "Illegal invocation");
 }
 
 fn jsFormDataCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const ha = vm.heap.alloc();
-    const obj = try makeFormDataObj(vm, host);
-    const arr = getFormDataArray(.{ .object = obj }).?;
+    const arr = try vm.heap.newArray();
+    const obj = try Slot.create(vm, host.form_data_proto.?, .{ .entries = arr });
 
-    if (args.len > 0 and args[0] == .object) {
-        if (args[0].object.getOwn("__zbe_nid")) |nid_v| {
-            if (nid_v == .number and std.math.isFinite(nid_v.number) and nid_v.number >= 0) {
-                try host.syncDom();
-                const form_id: NodeId = @intFromFloat(nid_v.number);
-                const entries = try forms_mod.collectFormEntries(host.allocator, host.dom, form_id, null);
-                defer forms_mod.freeEntries(host.allocator, entries);
-                for (entries) |e| {
-                    if (arr.items.items.len >= max_form_data_entries) break;
-                    const pair = try vm.heap.newArray();
-                    try pair.items.append(ha, .{ .string = try vm.heap.newString(e.name) });
-                    try pair.items.append(ha, .{ .string = try vm.heap.newString(e.value) });
-                    try arr.items.append(ha, .{ .array = pair });
-                }
-            }
+    if (args.len > 0) if (bridge_mod.extractNodeId(args[0])) |form_id| {
+        try host.syncDom();
+        const entries = try forms_mod.collectFormEntries(host.allocator, host.dom, form_id, null);
+        defer forms_mod.freeEntries(host.allocator, entries);
+        for (entries) |e| {
+            if (arr.items.items.len >= max_form_data_entries) break;
+            const pair = try vm.heap.newArray();
+            try pair.items.append(ha, .{ .string = try vm.heap.newString(e.name) });
+            try pair.items.append(ha, .{ .string = try vm.heap.newString(e.value) });
+            try arr.items.append(ha, .{ .array = pair });
         }
-    }
-    return .{ .object = obj };
+    };
+    return obj;
 }
 
 fn jsFormDataAppend(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
-    const arr = getFormDataArray(this_val) orelse return .undefined;
+    const arr = try receiver(vm, this_val);
     if (args.len < 2 or arr.items.items.len >= max_form_data_entries) return .undefined;
     const ks = try vm.toUsvString(args[0]);
     const vs = try vm.toUsvString(args[1]);
@@ -97,7 +86,7 @@ fn jsFormDataAppend(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
 fn jsFormDataSet(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
-    const arr = getFormDataArray(this_val) orelse return .undefined;
+    const arr = try receiver(vm, this_val);
     if (args.len < 2) return .undefined;
     const ks = try vm.toUsvString(args[0]);
     const vs = try vm.toUsvString(args[1]);
@@ -131,7 +120,7 @@ fn jsFormDataSet(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
 
 fn jsFormDataGet(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const arr = getFormDataArray(this_val) orelse return .null_val;
+    const arr = try receiver(vm, this_val);
     if (args.len == 0) return .null_val;
     const ks = try vm.toUsvString(args[0]);
     for (arr.items.items) |item| {
@@ -148,7 +137,7 @@ fn jsFormDataGetAll(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
     const out = try vm.heap.newArray();
-    const arr = getFormDataArray(this_val) orelse return .{ .array = out };
+    const arr = try receiver(vm, this_val);
     if (args.len == 0) return .{ .array = out };
     const ks = try vm.toUsvString(args[0]);
     for (arr.items.items) |item| {
@@ -163,7 +152,7 @@ fn jsFormDataGetAll(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
 
 fn jsFormDataHas(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const arr = getFormDataArray(this_val) orelse return .{ .bool_val = false };
+    const arr = try receiver(vm, this_val);
     if (args.len == 0) return .{ .bool_val = false };
     const ks = try vm.toUsvString(args[0]);
     for (arr.items.items) |item| {
@@ -178,7 +167,7 @@ fn jsFormDataHas(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []cons
 
 fn jsFormDataDelete(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const arr = getFormDataArray(this_val) orelse return .undefined;
+    const arr = try receiver(vm, this_val);
     if (args.len == 0) return .undefined;
     const ks = try vm.toUsvString(args[0]);
     var write_idx: usize = 0;
@@ -197,7 +186,7 @@ fn jsFormDataDelete(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
 
 fn jsFormDataForEach(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const arr = getFormDataArray(this_val) orelse return .undefined;
+    const arr = try receiver(vm, this_val);
     if (args.len == 0) return .undefined;
     const cb = args[0];
     if (cb != .function and cb != .native_fn) return .undefined;
@@ -216,7 +205,7 @@ fn jsFormDataEntries(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []con
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
     const out = try vm.heap.newArray();
-    const arr = getFormDataArray(this_val) orelse return .{ .array = out };
+    const arr = try receiver(vm, this_val);
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2) {
             const pair = try vm.heap.newArray();
@@ -232,7 +221,7 @@ fn jsFormDataKeys(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const 
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
     const out = try vm.heap.newArray();
-    const arr = getFormDataArray(this_val) orelse return .{ .array = out };
+    const arr = try receiver(vm, this_val);
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2) {
             try out.items.append(ha, item.array.items.items[0]);
@@ -245,7 +234,7 @@ fn jsFormDataValues(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []cons
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
     const out = try vm.heap.newArray();
-    const arr = getFormDataArray(this_val) orelse return .{ .array = out };
+    const arr = try receiver(vm, this_val);
     for (arr.items.items) |item| {
         if (item == .array and item.array.items.items.len >= 2) {
             try out.items.append(ha, item.array.items.items[1]);

@@ -18,9 +18,6 @@ const FetchMode = state_mod.FetchMode;
 const addMethod = host_mod.addMethod;
 const headersSetInternal = headers_mod.headersSetInternal;
 const hostFromCtx = host_mod.hostFromCtx;
-const jsBodyArrayBuffer = body_mod.jsBodyArrayBuffer;
-const jsBodyJson = body_mod.jsBodyJson;
-const jsBodyText = body_mod.jsBodyText;
 const makeHeadersObj = headers_mod.makeHeadersObj;
 const populateHeadersFromValue = headers_mod.populateHeadersFromValue;
 const serializeFormDataValueAlloc = form_data_mod.serializeFormDataValueAlloc;
@@ -30,9 +27,9 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
     const req_proto = try vm.heap.newObject(vm.object_proto);
-    try addMethod(vm, req_proto, "text", host, jsBodyText);
-    try addMethod(vm, req_proto, "json", host, jsBodyJson);
-    try addMethod(vm, req_proto, "arrayBuffer", host, jsBodyArrayBuffer);
+    try addMethod(vm, req_proto, "text", host, body_mod.reader(.request, .text));
+    try addMethod(vm, req_proto, "json", host, body_mod.reader(.request, .json));
+    try addMethod(vm, req_proto, "arrayBuffer", host, body_mod.reader(.request, .bytes));
     try addMethod(vm, req_proto, "clone", host, jsRequestClone);
     host.request_proto = req_proto;
 
@@ -43,7 +40,6 @@ pub fn install(host: *FetchHost) !void {
 
 pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject {
     const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.request_proto);
     const hdr_obj = try makeHeadersObj(vm, host);
 
     var raw_url: []const u8 = "";
@@ -54,14 +50,11 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
     var signal_val: Value = .undefined;
 
     if (args.len > 0) {
-        if (args[0] == .object and args[0].object.getOwn("__zbe_kind") != null and
-            args[0].object.getOwn("__zbe_kind").? == .string and
-            std.mem.eql(u8, args[0].object.getOwn("__zbe_kind").?.string.bytes, "Request"))
-        {
+        if (body_mod.of(args[0], .request)) |body| {
             const src = args[0].object;
             if (src.getOwn("url")) |u| raw_url = (try vm.toUsvString(u)).bytes;
             if (src.getOwn("method")) |m| method_raw = (try vm.valueToString(m)).bytes;
-            if (src.getOwn("__zbe_body")) |b| body_val = b;
+            body_val = body;
             if (src.getOwn("credentials")) |c| creds = CredentialsMode.parse((try vm.valueToString(c)).bytes);
             if (src.getOwn("mode")) |md| mode = FetchMode.parse((try vm.valueToString(md)).bytes);
             if (src.getOwn("signal")) |sg| signal_val = sg;
@@ -108,8 +101,7 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
             defer host.allocator.free(mp);
             body_str_val = .{ .string = try vm.heap.newString(mp) };
             // Set multipart content-type if not explicitly provided
-            const map_val = hdr_obj.getOwn("__zbe_headers");
-            if (map_val == null or map_val.? != .object or map_val.?.object.getOwn("content-type") == null) {
+            if (headers_mod.mapOf(.{ .object = hdr_obj }).?.getOwn("content-type") == null) {
                 try headersSetInternal(vm, host.allocator, hdr_obj, "content-type", forms_mod.FormEnctype.multipart.mimeType(), false);
             }
         } else {
@@ -117,11 +109,10 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
         }
     }
 
-    try obj.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("Request") });
+    const obj = (try body_mod.create(vm, host.request_proto.?, .{ .of = .request, .bytes = body_str_val })).object;
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(resolved_url) });
     try obj.set(ha, "method", .{ .string = try vm.heap.newString(method_upper[0..mlen]) });
     try obj.set(ha, "headers", .{ .object = hdr_obj });
-    try obj.set(ha, "__zbe_body", body_str_val);
     try obj.set(ha, "credentials", .{ .string = try vm.heap.newString(creds.name()) });
     try obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode.name()) });
     try obj.set(ha, "signal", signal_val);
@@ -140,7 +131,7 @@ fn jsRequestCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Val
 fn jsRequestClone(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return vm.throwJsError("TypeError", "Invalid Request");
+    if (body_mod.of(this_val, .request) == null) return vm.throwJsError("TypeError", "Illegal invocation");
     const obj = try makeRequestObj(vm, host, &.{this_val});
     return .{ .object = obj };
 }

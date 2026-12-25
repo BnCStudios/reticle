@@ -14,9 +14,6 @@ const OwnedHeader = state_mod.OwnedHeader;
 const addMethod = host_mod.addMethod;
 const headersSetInternal = headers_mod.headersSetInternal;
 const hostFromCtx = host_mod.hostFromCtx;
-const jsBodyArrayBuffer = body_mod.jsBodyArrayBuffer;
-const jsBodyJson = body_mod.jsBodyJson;
-const jsBodyText = body_mod.jsBodyText;
 const makeHeadersObj = headers_mod.makeHeadersObj;
 const populateHeadersFromValue = headers_mod.populateHeadersFromValue;
 const setCtorProto = host_mod.setCtorProto;
@@ -26,9 +23,9 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
     const resp_proto = try vm.heap.newObject(vm.object_proto);
-    try addMethod(vm, resp_proto, "text", host, jsBodyText);
-    try addMethod(vm, resp_proto, "json", host, jsBodyJson);
-    try addMethod(vm, resp_proto, "arrayBuffer", host, jsBodyArrayBuffer);
+    try addMethod(vm, resp_proto, "text", host, body_mod.reader(.response, .text));
+    try addMethod(vm, resp_proto, "json", host, body_mod.reader(.response, .json));
+    try addMethod(vm, resp_proto, "arrayBuffer", host, body_mod.reader(.response, .bytes));
     try addMethod(vm, resp_proto, "clone", host, jsResponseClone);
     host.response_proto = resp_proto;
 
@@ -46,17 +43,15 @@ pub fn makeResponseObj(
     status: u16,
     status_text: []const u8,
     resp_type: []const u8,
-    body: []const u8,
+    body: Value,
     headers: []const OwnedHeader,
 ) !*JsObject {
     const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.response_proto);
+    const obj = (try body_mod.create(vm, host.response_proto.?, .{ .of = .response, .bytes = body })).object;
     const hdr_obj = try makeHeadersObj(vm, host);
     for (headers) |h| {
         try headersSetInternal(vm, host.allocator, hdr_obj, h.name, h.value, true);
     }
-    try obj.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("Response") });
-    try obj.set(ha, "__zbe_body", try body_mod.makeBody(vm, body));
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(url) });
     try obj.set(ha, "status", .{ .number = @floatFromInt(status) });
     try obj.set(ha, "statusText", .{ .string = try vm.heap.newString(status_text) });
@@ -71,12 +66,11 @@ pub fn makeResponseObj(
 fn jsResponseCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    const ha = vm.heap.alloc();
 
-    var body_str: []const u8 = "";
-    if (args.len > 0 and args[0] != .undefined and args[0] != .null_val) {
-        body_str = (try vm.toUsvString(args[0])).bytes;
-    }
+    const body = if (args.len > 0 and args[0] != .undefined and args[0] != .null_val)
+        try body_mod.extractBody(vm, args[0])
+    else
+        try body_mod.makeBody(vm, "");
     var status: u16 = 200;
     var status_text: []const u8 = "OK";
     var init_headers: Value = .undefined;
@@ -93,7 +87,7 @@ fn jsResponseCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Va
         if (init.get("headers")) |hv| init_headers = hv;
     }
 
-    const resp = try makeResponseObj(vm, host, "", status, status_text, "default", body_str, &.{});
+    const resp = try makeResponseObj(vm, host, "", status, status_text, "default", body, &.{});
     if (init_headers != .undefined and init_headers != .null_val) {
         if (resp.getOwn("headers")) |hv| {
             if (hv == .object) {
@@ -101,7 +95,6 @@ fn jsResponseCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Va
             }
         }
     }
-    _ = ha;
     return .{ .object = resp };
 }
 
@@ -121,7 +114,7 @@ fn jsResponseStaticJson(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
             if (stv != .undefined) status_text = (try vm.valueToString(stv)).bytes;
         }
     }
-    const resp = try makeResponseObj(vm, host, "", status, status_text, "default", json_str, &.{});
+    const resp = try makeResponseObj(vm, host, "", status, status_text, "default", try body_mod.makeBody(vm, json_str), &.{});
     if (resp.getOwn("headers")) |hv| {
         if (hv == .object) {
             try headersSetInternal(vm, host.allocator, hv.object, "content-type", "application/json", false);
@@ -133,21 +126,20 @@ fn jsResponseStaticJson(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
 fn jsResponseStaticError(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    const resp = try makeResponseObj(vm, host, "", 0, "", "error", "", &.{});
+    const resp = try makeResponseObj(vm, host, "", 0, "", "error", try body_mod.makeBody(vm, ""), &.{});
     return .{ .object = resp };
 }
 
 fn jsResponseClone(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return vm.throwJsError("TypeError", "Invalid Response");
+    const body = body_mod.of(this_val, .response) orelse return vm.throwJsError("TypeError", "Illegal invocation");
     const obj = this_val.object;
     const url_s = if (obj.getOwn("url")) |v| (try vm.valueToString(v)).bytes else "";
     const status_n: u16 = if (obj.getOwn("status")) |v| @intFromFloat(@max(0.0, @min(v.toNumber(), 599.0))) else 200;
     const st_s = if (obj.getOwn("statusText")) |v| (try vm.valueToString(v)).bytes else "";
     const type_s = if (obj.getOwn("type")) |v| (try vm.valueToString(v)).bytes else "default";
-    const body_s = try body_mod.bodyBytes(vm, obj.getOwn("__zbe_body"));
-    const clone_obj = try makeResponseObj(vm, host, url_s, status_n, st_s, type_s, body_s, &.{});
+    const clone_obj = try makeResponseObj(vm, host, url_s, status_n, st_s, type_s, try body_mod.extractBody(vm, body), &.{});
     if (obj.getOwn("headers")) |src_hdrs| {
         if (clone_obj.getOwn("headers")) |dst_hdrs| {
             if (dst_hdrs == .object) {

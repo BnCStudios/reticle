@@ -1,6 +1,7 @@
 const bigint = @import("../bigint.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const instances = @import("../vm/instances.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -34,7 +35,7 @@ pub fn mapBigIntError(vm: *Vm, err: bigint.BigIntError) vm_mod.Error {
 
 fn bigIntCtor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
-    if (vm.in_construct_call) {
+    if (instances.takeNewTarget(vm) != .undefined) {
         return vm.throwJsError("TypeError", "BigInt is not a constructor");
     }
     const arg = if (args.len > 0) args[0] else .undefined;

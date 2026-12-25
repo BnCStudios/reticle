@@ -2,11 +2,13 @@ const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
 const body_mod = @import("../fetch/body.zig");
+const headers_mod = @import("../fetch/headers.zig");
 const security_mod = @import("../security.zig");
 const host_mod = @import("host.zig");
 const json_mod = @import("json.zig");
 
 const Value = js_mod.Value;
+const JsObject = js_mod.value.JsObject;
 const Vm = js_mod.vm.Vm;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
@@ -14,6 +16,8 @@ const hostFromCtx = host_mod.hostFromCtx;
 const jsonParseValue = json_mod.jsonParseValue;
 const rejectWithDomError = host_mod.rejectWithDomError;
 const vmFromOpaque = host_mod.vmFromOpaque;
+
+const Storage = js_mod.Slot(struct {}, "CacheStorage");
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
@@ -36,7 +40,7 @@ pub fn install(host: *StorageBindingsHost) !void {
     try addHostMethod(vm, cache_proto, "keys", host, jsCacheKeys);
     host.cache_proto = cache_proto;
 
-    const caches_obj = try vm.heap.newObject(vm.object_proto);
+    const caches_obj = (try Storage.create(vm, vm.object_proto, .{})).object;
     try addHostMethod(vm, caches_obj, "open", host, jsCachesOpen);
     try addHostMethod(vm, caches_obj, "has", host, jsCachesHas);
     try addHostMethod(vm, caches_obj, "delete", host, jsCachesDelete);
@@ -84,28 +88,31 @@ fn extractCacheQueryOptions(val_opt: ?Value) storage_mod.CacheQueryOptions {
     return opts;
 }
 
+fn newResponse(vm: *Vm, host: *StorageBindingsHost, body: Value) !*JsObject {
+    const proto = host.cache_resp_proto orelse vm.object_proto;
+    return (try body_mod.create(vm, proto, .{ .of = .response, .bytes = body })).object;
+}
+
 fn makeMatchedResponseJs(
     vm: *Vm,
     host: *StorageBindingsHost,
     matched: *const storage_mod.MatchedResponse,
 ) !Value {
     const ha = vm.heap.alloc();
-    const resp = try vm.heap.newObject(host.cache_resp_proto orelse vm.object_proto);
+    const resp = try newResponse(vm, host, try body_mod.makeBody(vm, matched.body));
     try resp.set(ha, "status", .{ .number = @floatFromInt(matched.status) });
     try resp.set(ha, "statusText", .{ .string = try vm.heap.newString(matched.status_text) });
     try resp.set(ha, "ok", .{ .bool_val = matched.status >= 200 and matched.status <= 299 });
     try resp.set(ha, "url", .{ .string = try vm.heap.newString(matched.url) });
-    try resp.set(ha, "__zbe_body", try body_mod.makeBody(vm, matched.body));
 
-    const hdr_obj = try vm.heap.newObject(host.cache_headers_proto orelse vm.object_proto);
-    const hdr_map = try vm.heap.newObject(vm.object_proto);
+    const hdr_obj = try headers_mod.create(vm, host.cache_headers_proto orelse vm.object_proto, null);
+    const hdr_map = headers_mod.mapOf(.{ .object = hdr_obj }).?;
     for (matched.headers) |h| {
         const lower = try host.allocator.alloc(u8, h.name.len);
         defer host.allocator.free(lower);
         for (h.name, 0..) |c, i| lower[i] = std.ascii.toLower(c);
         try hdr_map.set(ha, lower, .{ .string = try vm.heap.newString(h.value) });
     }
-    try hdr_obj.set(ha, "__zbe_hdrs", .{ .object = hdr_map });
     try resp.set(ha, "headers", .{ .object = hdr_obj });
     return .{ .object = resp };
 }
@@ -113,17 +120,13 @@ fn makeMatchedResponseJs(
 fn jsCacheHeadersGet(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len == 0) return .null_val;
+    const map = try headers_mod.receiver(vm, this_val);
+    if (args.len == 0) return .null_val;
     const raw = (try vm.valueToString(args[0])).bytes;
     const lower = try host.allocator.alloc(u8, raw.len);
     defer host.allocator.free(lower);
     for (raw, 0..) |c, i| lower[i] = std.ascii.toLower(c);
-    if (this_val.object.getOwn("__zbe_hdrs")) |hm| {
-        if (hm == .object) {
-            if (hm.object.getOwn(lower)) |v| return v;
-        }
-    }
-    return .null_val;
+    return map.getOwn(lower) orelse .null_val;
 }
 
 fn jsCacheHeadersHas(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -134,14 +137,16 @@ fn jsCacheHeadersHas(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: 
 fn jsCacheRespText(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const p = try vm.heap.newPromise();
-    try vm.resolvePromise(p, try body_mod.bodyText(vm, if (this_val == .object) this_val.object.getOwn("__zbe_body") else null));
+    const body = body_mod.of(this_val, .response) orelse return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
+    try vm.resolvePromise(p, try body_mod.bodyText(vm, body));
     return .{ .promise = p };
 }
 
 fn jsCacheRespJson(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const p = try vm.heap.newPromise();
-    const body_bytes = (try body_mod.bodyText(vm, if (this_val == .object) this_val.object.getOwn("__zbe_body") else null)).string.bytes;
+    const body = body_mod.of(this_val, .response) orelse return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
+    const body_bytes = (try body_mod.bodyText(vm, body)).string.bytes;
     const parsed = jsonParseValue(vm, body_bytes) catch |err| {
         if (err != error.JsException) return err;
         const err_obj = try vm.heap.newError("SyntaxError", "Invalid JSON in cached response");
@@ -155,22 +160,23 @@ fn jsCacheRespJson(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const
 fn jsCacheRespClone(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return .undefined;
+    const body = body_mod.of(this_val, .response) orelse return vm.throwJsError("TypeError", "Illegal invocation");
     const ha = vm.heap.alloc();
-    const clone = try vm.heap.newObject(host.cache_resp_proto orelse vm.object_proto);
+    const clone = try newResponse(vm, host, try body_mod.extractBody(vm, body));
     if (this_val.object.getOwn("status")) |v| try clone.set(ha, "status", v);
     if (this_val.object.getOwn("statusText")) |v| try clone.set(ha, "statusText", v);
     if (this_val.object.getOwn("ok")) |v| try clone.set(ha, "ok", v);
     if (this_val.object.getOwn("url")) |v| try clone.set(ha, "url", v);
-    if (this_val.object.getOwn("__zbe_body")) |v| try clone.set(ha, "__zbe_body", v);
-    if (this_val.object.getOwn("headers")) |v| try clone.set(ha, "headers", v);
+    const headers = headers_mod.mapOf(this_val.object.getOwn("headers") orelse .undefined);
+    try clone.set(ha, "headers", .{ .object = try headers_mod.create(vm, host.cache_headers_proto orelse vm.object_proto, headers) });
     return .{ .object = clone };
 }
 
-fn jsCachesOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsCachesOpen(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const p = try vm.heap.newPromise();
+    if (Storage.of(this_val) == null) return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
     const name_s = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "";
 
     _ = host.cache_storage.open(host.current_origin, name_s) catch |err| {
@@ -186,10 +192,11 @@ fn jsCachesOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Valu
     return .{ .promise = p };
 }
 
-fn jsCachesHas(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsCachesHas(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const p = try vm.heap.newPromise();
+    if (Storage.of(this_val) == null) return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
     const name_s = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "";
     const found = host.cache_storage.has(host.current_origin, name_s) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -199,10 +206,11 @@ fn jsCachesHas(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value
     return .{ .promise = p };
 }
 
-fn jsCachesDelete(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsCachesDelete(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const p = try vm.heap.newPromise();
+    if (Storage.of(this_val) == null) return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
     const name_s = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "";
     const deleted = host.cache_storage.deleteCache(host.current_origin, name_s) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
@@ -212,10 +220,11 @@ fn jsCachesDelete(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Va
     return .{ .promise = p };
 }
 
-fn jsCachesKeys(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+fn jsCachesKeys(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const p = try vm.heap.newPromise();
+    if (Storage.of(this_val) == null) return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
     const names = host.cache_storage.keys(host.allocator, host.current_origin) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return rejectWithDomError(vm, p, "DOMException", @errorName(err));
@@ -234,10 +243,11 @@ fn jsCachesKeys(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) 
     return .{ .promise = p };
 }
 
-fn jsCachesMatch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsCachesMatch(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const p = try vm.heap.newPromise();
+    if (Storage.of(this_val) == null) return rejectWithDomError(vm, p, "TypeError", "Illegal invocation");
     if (args.len == 0) {
         try vm.resolvePromise(p, .undefined);
         return .{ .promise = p };
@@ -279,85 +289,37 @@ fn jsCachePut(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const
         return rejectWithDomError(vm, p, "TypeError", "Cache.put requires request and response");
     }
 
+    const body = body_mod.of(args[1], .response) orelse {
+        return rejectWithDomError(vm, p, "TypeError", "Failed to execute 'put' on 'Cache': parameter 2 is not of type 'Response'.");
+    };
+
     const owned_req = try extractCacheRequest(vm, host, args[0]);
     defer owned_req.deinit(host.allocator);
     const req = owned_req.asRequest();
     var status: u16 = 200;
     var status_text: []const u8 = "OK";
-    var body_bytes: []const u8 = "";
     var headers_list: std.ArrayList(storage_mod.CacheHeader) = .empty;
     defer headers_list.deinit(host.allocator);
 
-    if (args[1] == .object) {
-        const ro = args[1].object;
-        if (ro.get("status")) |sv| {
-            const sf = sv.toNumber();
-            if (std.math.isFinite(sf) and sf >= 100 and sf <= 599) {
-                status = @intFromFloat(sf);
-            }
-        }
-        if (ro.get("statusText")) |stv| {
-            if (stv == .string) status_text = stv.string.bytes;
-        }
-        if (ro.getOwn("__zbe_body")) |bv| {
-            body_bytes = try body_mod.bodyBytes(vm, bv);
-        } else if (ro.getOwn("__zbe_resp_body")) |bv| {
-            if (bv == .string) body_bytes = bv.string.bytes;
-        } else if (ro.getOwn("_body")) |bv| {
-            if (bv == .string) body_bytes = bv.string.bytes;
-        } else if (ro.get("body")) |bv| {
-            if (bv == .string) body_bytes = bv.string.bytes;
-        }
-        if (ro.get("headers")) |hv| {
-            if (hv == .object) {
-                if (hv.object.getOwn("__zbe_hdrs")) |hm| {
-                    if (hm == .object) {
-                        // Converting a value can call script that changes the properties.
-                        var i: usize = 0;
-                        while (i < hm.object.props.items.len) : (i += 1) {
-                            const entry = hm.object.props.items[i];
-                            const val_s = (try vm.valueToString(entry.val)).bytes;
-                            try headers_list.append(host.allocator, .{
-                                .name = entry.key,
-                                .value = val_s,
-                            });
-                        }
-                    }
-                } else if (hv.object.getOwn("__zbe_headers_map")) |hm| {
-                    if (hm == .object) {
-                        // Converting a value can call script that changes the properties.
-                        var i: usize = 0;
-                        while (i < hm.object.props.items.len) : (i += 1) {
-                            const entry = hm.object.props.items[i];
-                            const val_s = (try vm.valueToString(entry.val)).bytes;
-                            try headers_list.append(host.allocator, .{
-                                .name = entry.key,
-                                .value = val_s,
-                            });
-                        }
-                    }
-                } else {
-                    for (hv.object.props.items) |entry| {
-                        if (std.mem.startsWith(u8, entry.key, "__zbe")) continue;
-                        if (entry.val == .string) {
-                            try headers_list.append(host.allocator, .{
-                                .name = entry.key,
-                                .value = entry.val.string.bytes,
-                            });
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        body_bytes = (try vm.valueToString(args[1])).bytes;
+    const ro = args[1].object;
+    if (ro.get("status")) |sv| {
+        const sf = sv.toNumber();
+        if (std.math.isFinite(sf) and sf >= 100 and sf <= 599) status = @intFromFloat(sf);
     }
+    if (ro.get("statusText")) |stv| {
+        if (stv == .string) status_text = stv.string.bytes;
+    }
+    if (ro.get("headers")) |hv| if (headers_mod.mapOf(hv)) |map| {
+        for (map.props.items) |entry| {
+            try headers_list.append(host.allocator, .{ .name = entry.key, .value = entry.val.string.bytes });
+        }
+    };
 
     host.cache_storage.put(host.current_origin, cache_name, req, .{
         .status = status,
         .status_text = status_text,
         .headers = headers_list.items,
-        .body = body_bytes,
+        .body = try body_mod.bodyBytes(vm, body),
     }) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return rejectWithDomError(vm, p, "DOMException", @errorName(err));

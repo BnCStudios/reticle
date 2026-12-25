@@ -93,9 +93,9 @@ pub const Heap = struct {
     /// Entries made in weak collections since the last collection.
     weak_entries: usize = 0,
     next_symbol_id: u64 = 1,
-    /// The empty string and those of one ASCII character, made once.
+    /// The empty string and those of one unit below 256, made once.
     empty: ?*JsString = null,
-    chars: [128]?*JsString = @splat(null),
+    chars: [256]?*JsString = @splat(null),
 
     const Usage = struct { memory: usize, objects: usize, text: usize, buffers: usize };
 
@@ -210,6 +210,15 @@ pub const Heap = struct {
         if (shape.changed) string.writeText(text, bytes) else @memcpy(text, bytes);
         const s = try self.alloc().create(JsString);
         s.* = .{ .bytes = text, .len = shape.units };
+        return s;
+    }
+
+    /// `newString` for what is known to be ASCII, more than one byte of it.
+    pub fn newAscii(self: *Heap, bytes: []const u8) HeapError!*JsString {
+        const text = try self.newText(bytes.len);
+        @memcpy(text, bytes);
+        const s = try self.alloc().create(JsString);
+        s.* = .{ .bytes = text, .len = bytes.len };
         return s;
     }
 
