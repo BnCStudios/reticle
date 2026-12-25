@@ -12,9 +12,15 @@ const JsObject = js_mod.value.JsObject;
 pub const max_open_idb_txs: usize = 256;
 pub const max_pending_idb_opens: usize = 32;
 
+/// The number of a transaction, which no other gets, so that an object of one that is over leads nowhere.
+pub const TxId = u64;
+
+/// The upgrade in progress.
+pub const Upgrade = struct { id: TxId, tx: *storage_mod.IdbTransaction };
+
 pub const OpenTxSlot = struct {
     in_use: bool = false,
-    id: u32 = 0,
+    id: TxId = 0,
     tx: storage_mod.IdbTransaction = undefined,
     tx_obj: ?*JsObject = null,
     state: enum {
@@ -73,9 +79,9 @@ pub const StorageBindingsHost = struct {
     idb_key_range_proto: ?*JsObject = null,
 
     // Active IDB state (bounded, always cleaned up on clearRuntime / deinit)
-    active_upgrade_tx: ?*storage_mod.IdbTransaction = null,
+    upgrade: ?Upgrade = null,
     open_txs: [max_open_idb_txs]OpenTxSlot = @splat(.{}),
-    next_tx_id: u32 = 1,
+    next_tx_id: TxId = 1,
     pending_opens: [max_pending_idb_opens]PendingOpenSlot = @splat(.{}),
     next_open_id: u32 = 1,
     /// `idb_tasks.Queue`.
@@ -112,7 +118,7 @@ pub const StorageBindingsHost = struct {
     }
 
     pub fn clearRuntime(self: *StorageBindingsHost) void {
-        self.active_upgrade_tx = null;
+        self.upgrade = null;
         for (&self.open_txs) |*slot| {
             if (slot.in_use) {
                 slot.tx.deinit();
@@ -143,12 +149,15 @@ pub const StorageBindingsHost = struct {
         self.clearRuntime();
     }
 
-    pub fn allocOpenTx(self: *StorageBindingsHost, tx: storage_mod.IdbTransaction, tx_obj: *JsObject) !u32 {
+    pub fn newTxId(self: *StorageBindingsHost) TxId {
+        defer self.next_tx_id += 1;
+        return self.next_tx_id;
+    }
+
+    pub fn allocOpenTx(self: *StorageBindingsHost, tx: storage_mod.IdbTransaction, tx_obj: *JsObject) !TxId {
         for (&self.open_txs) |*slot| {
             if (!slot.in_use) {
-                const id = self.next_tx_id;
-                self.next_tx_id +%= 1;
-                if (self.next_tx_id == 0) self.next_tx_id = 1;
+                const id = self.newTxId();
                 slot.* = .{
                     .in_use = true,
                     .id = id,
@@ -161,20 +170,26 @@ pub const StorageBindingsHost = struct {
         return error.TransactionLimitExceeded;
     }
 
-    pub fn findOpenTx(self: *StorageBindingsHost, id: u32) ?*OpenTxSlot {
+    pub fn findOpenTx(self: *StorageBindingsHost, id: TxId) ?*OpenTxSlot {
         for (&self.open_txs) |*slot| {
             if (slot.in_use and slot.id == id) return slot;
         }
         return null;
     }
 
-    /// The transaction with this number, if it is still open. 0 is that of the upgrade in progress.
-    pub fn transaction(self: *StorageBindingsHost, id: u32) ?*storage_mod.IdbTransaction {
-        if (id == 0) return self.active_upgrade_tx;
+    /// The transaction of the upgrade with this number, while script can use it.
+    pub fn upgradeWith(self: *const StorageBindingsHost, id: ?TxId) ?*storage_mod.IdbTransaction {
+        const upgrade = self.upgrade orelse return null;
+        return if (upgrade.id == id and upgrade.tx.state == .active) upgrade.tx else null;
+    }
+
+    /// The transaction with this number, if it is still open.
+    pub fn transaction(self: *StorageBindingsHost, id: TxId) ?*storage_mod.IdbTransaction {
+        if (self.upgradeWith(id)) |tx| return tx;
         return &(self.findOpenTx(id) orelse return null).tx;
     }
 
-    pub fn releaseOpenTx(self: *StorageBindingsHost, id: u32) void {
+    pub fn releaseOpenTx(self: *StorageBindingsHost, id: TxId) void {
         for (&self.open_txs) |*slot| {
             if (slot.in_use and slot.id == id) {
                 slot.tx.deinit();

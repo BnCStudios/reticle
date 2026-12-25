@@ -1,5 +1,6 @@
 const js_mod = @import("js");
 const host_mod = @import("host.zig");
+const idb_transaction_mod = @import("idb_transaction.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -47,8 +48,8 @@ const Events = js_mod.Slot(struct { prevented: bool = false, stopped: bool = fal
 /// whether script called `preventDefault`, which keeps the transaction from being aborted.
 pub fn fireError(vm: *Vm, host: *StorageBindingsHost, request: *JsObject, transaction: ?*JsObject) !bool {
     var path: [3]?*JsObject = .{ request, transaction, null };
-    if (transaction) |object| if (object.getOwn("db")) |db| if (db == .object) {
-        path[2] = db.object;
+    if (transaction) |object| if (idb_transaction_mod.Transactions.of(.{ .object = object })) |state| {
+        path[2] = state.database;
     };
     const event = (try Events.create(vm, vm.object_proto, .{})).object;
     const state = Events.of(.{ .object = event }).?;

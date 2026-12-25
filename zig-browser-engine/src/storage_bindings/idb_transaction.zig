@@ -1,6 +1,7 @@
-const std = @import("std");
 const js_mod = @import("js");
+const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
+const idb_store_mod = @import("idb_store.zig");
 const idb_tasks_mod = @import("idb_tasks.zig");
 
 const Value = js_mod.Value;
@@ -9,6 +10,8 @@ const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
 const vmFromOpaque = host_mod.vmFromOpaque;
+
+pub const Transactions = js_mod.Slot(struct { id: host_mod.TxId, database: *js_mod.value.JsObject }, "IDBTransaction");
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
@@ -22,28 +25,22 @@ pub fn install(host: *StorageBindingsHost) !void {
 fn jsIdbTxObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len == 0) return vm.throwJsError("TypeError", "objectStore requires store name");
-    const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return vm.throwJsError("InvalidStateError", "Invalid transaction");
-    const store_name = (try vm.valueToString(args[0])).bytes;
-    const slot = if (tx_id_val == .number) host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) else null;
+    const id = (try guard.receiver(vm, Transactions, this_val)).id;
+    if (args.len == 0) return vm.throwJsError("TypeError", "objectStore requires store name");
+    const store_name = try vm.valueToString(args[0]);
+    const slot = host.findOpenTx(id);
     if (slot == null or slot.?.state == .aborted) return vm.throwJsError("InvalidStateError", "The transaction is over");
-    if (!slot.?.tx.hasStore(store_name)) return vm.throwJsError("NotFoundError", "The transaction has no such object store");
-
-    const ha = vm.heap.alloc();
-    const store_obj = try vm.heap.newObject(host.idb_store_proto orelse vm.object_proto);
-    try store_obj.set(ha, "name", .{ .string = try vm.heap.newString(store_name) });
-    try store_obj.set(ha, "__zbe_tx_id", tx_id_val);
-    try store_obj.set(ha, "transaction", this_val);
-    return .{ .object = store_obj };
+    if (!slot.?.tx.hasStore(store_name.bytes)) return vm.throwJsError("NotFoundError", "The transaction has no such object store");
+    const store = try idb_store_mod.create(vm, host, id, store_name);
+    try store.set(vm.heap.alloc(), "transaction", this_val);
+    return .{ .object = store };
 }
 
 fn jsIdbTxCommit(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return .undefined;
-    const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return .undefined;
-    if (tx_id_val != .number) return .undefined;
-    const slot = host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) orelse return .undefined;
+    const state = try guard.receiver(vm, Transactions, this_val);
+    const slot = host.findOpenTx(state.id) orelse return .undefined;
     if (slot.state == .inactive) return vm.throwJsError("InvalidStateError", "The transaction is not active");
     if (slot.state == .active) slot.state = .committing;
     try idb_tasks_mod.wake(vm, host);
@@ -53,10 +50,8 @@ fn jsIdbTxCommit(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const
 fn jsIdbTxAbort(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return .undefined;
-    const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return .undefined;
-    if (tx_id_val != .number) return .undefined;
-    const slot = host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) orelse return .undefined;
+    const state = try guard.receiver(vm, Transactions, this_val);
+    const slot = host.findOpenTx(state.id) orelse return .undefined;
     slot.state = .aborted;
     slot.tx.abort();
     try idb_tasks_mod.wake(vm, host);

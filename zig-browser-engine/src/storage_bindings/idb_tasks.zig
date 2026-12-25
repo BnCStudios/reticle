@@ -16,6 +16,7 @@ const idb_request_mod = @import("idb_request.zig");
 const json_mod = @import("json.zig");
 
 const Value = js_mod.Value;
+const TxId = host_mod.TxId;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
@@ -38,7 +39,7 @@ pub const Operation = union(enum) {
 };
 
 const Request = struct {
-    transaction: u32,
+    transaction: TxId,
     store: *JsString,
     /// For the operations that an index has.
     index: ?*JsString,
@@ -58,27 +59,26 @@ const max_steps_without_timer = 1 << 16;
 /// What looking at a request that waits costs, in elements of the instruction budget.
 const search_cost = 64;
 
-/// Throws when script can make no more requests with this transaction. 0 is that of an upgrade.
-fn needActive(vm: *Vm, host: *StorageBindingsHost, transaction: u32) !*storage_mod.IdbTransaction {
-    if (transaction == 0) {
-        if (host.active_upgrade_tx) |tx| return tx;
-    } else if (host.findOpenTx(transaction)) |slot| {
+/// Throws when script can make no more requests with this transaction.
+fn needActive(vm: *Vm, host: *StorageBindingsHost, transaction: TxId) !*storage_mod.IdbTransaction {
+    if (host.upgradeWith(transaction)) |tx| return tx;
+    if (host.findOpenTx(transaction)) |slot| {
         if (slot.state == .active) return &slot.tx;
     }
     return vm.throwJsError("TransactionInactiveError", "Transaction is not active");
 }
 
-pub fn needWritable(vm: *Vm, host: *StorageBindingsHost, transaction: u32) !void {
+pub fn needWritable(vm: *Vm, host: *StorageBindingsHost, transaction: TxId) !void {
     const tx = try needActive(vm, host, transaction);
     if (tx.mode == .readonly) return vm.throwJsError("ReadOnlyError", "The transaction only reads");
 }
 
 /// The structured clone of `val` as JSON. Script that runs meanwhile cannot use the transaction.
-pub fn copyValue(vm: *Vm, host: *StorageBindingsHost, transaction: u32, val: Value) !*JsString {
-    const upgrade = host.active_upgrade_tx;
-    defer host.active_upgrade_tx = upgrade;
-    if (transaction == 0) {
-        host.active_upgrade_tx = null;
+pub fn copyValue(vm: *Vm, host: *StorageBindingsHost, transaction: TxId, val: Value) !*JsString {
+    const upgrade = host.upgrade;
+    defer host.upgrade = upgrade;
+    if (host.upgradeWith(transaction) != null) {
+        host.upgrade = null;
     } else if (host.findOpenTx(transaction)) |slot| {
         slot.state = .inactive;
     }
@@ -90,7 +90,7 @@ pub fn copyValue(vm: *Vm, host: *StorageBindingsHost, transaction: u32, val: Val
 }
 
 /// The request object of an operation that is done when its transaction gets to it.
-pub fn submit(vm: *Vm, host: *StorageBindingsHost, transaction: u32, store: *JsString, index: ?*JsString, operation: Operation) !Value {
+pub fn submit(vm: *Vm, host: *StorageBindingsHost, transaction: TxId, store: *JsString, index: ?*JsString, operation: Operation) !Value {
     const tx = try needActive(vm, host, transaction);
     switch (operation) {
         .put => |put| tx.checkRecord(store.bytes, put.value.bytes, put.key) catch |err| {
@@ -116,7 +116,7 @@ pub fn submit(vm: *Vm, host: *StorageBindingsHost, transaction: u32, store: *JsS
 }
 
 /// Takes the first request out of the queue whose transaction `isNext`.
-fn takeRequest(vm: *Vm, host: *StorageBindingsHost, comptime isNext: fn (*StorageBindingsHost, u32) bool) ?*Request {
+fn takeRequest(vm: *Vm, host: *StorageBindingsHost, comptime isNext: fn (*StorageBindingsHost, TxId) bool) ?*Request {
     const queue = Queue.of(.{ .object = host.idb_queue orelse return null }).?;
     var previous: ?*Request = null;
     var at = queue.first;
@@ -133,11 +133,11 @@ fn takeRequest(vm: *Vm, host: *StorageBindingsHost, comptime isNext: fn (*Storag
     return null;
 }
 
-fn isUpgrade(_: *StorageBindingsHost, transaction: u32) bool {
-    return transaction == 0;
+fn isUpgrade(host: *StorageBindingsHost, transaction: TxId) bool {
+    return if (host.upgrade) |upgrade| upgrade.id == transaction else false;
 }
 
-fn mayBeAnswered(host: *StorageBindingsHost, transaction: u32) bool {
+fn mayBeAnswered(host: *StorageBindingsHost, transaction: TxId) bool {
     const slot = host.findOpenTx(transaction) orelse return false;
     return slot.state == .aborted or slot.tx.mayStart();
 }
@@ -304,7 +304,7 @@ fn answerRequest(vm: *Vm, host: *StorageBindingsHost) !bool {
 }
 
 /// Whether it was still there to be aborted.
-fn abortTransaction(host: *StorageBindingsHost, id: u32) bool {
+fn abortTransaction(host: *StorageBindingsHost, id: TxId) bool {
     const slot = host.findOpenTx(id) orelse return false;
     if (slot.state == .aborted) return false;
     slot.state = .aborted;

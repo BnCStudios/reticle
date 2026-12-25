@@ -39,6 +39,8 @@ const UpgradeBridgeCtx = struct {
 };
 
 fn idbUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, old_ver: u64, new_ver: u64) storage_mod.indexeddb.IdbError!void {
+    ctx.host.upgrade = .{ .id = ctx.host.newTxId(), .tx = tx };
+    defer ctx.host.upgrade = null;
     runUpgradeCallback(ctx, tx, old_ver, new_ver) catch |err| {
         if (err != error.JsException) ctx.failure = err;
         tx.abort();
@@ -51,12 +53,8 @@ fn idbUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, o
 }
 
 fn runUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, old_ver: u64, new_ver: u64) !void {
-    const prev = ctx.host.active_upgrade_tx;
-    ctx.host.active_upgrade_tx = tx;
-    defer ctx.host.active_upgrade_tx = prev;
-
     const ha = ctx.vm.heap.alloc();
-    const db_obj = try makeIdbDatabaseObj(ctx.vm, ctx.host, ctx.db_name, new_ver, true);
+    const db_obj = try makeIdbDatabaseObj(ctx.vm, ctx.host, ctx.db_name, new_ver);
     try ctx.req_obj.set(ha, "result", .{ .object = db_obj });
 
     if (ctx.req_obj.getOwn("onupgradeneeded")) |cb| {
@@ -193,7 +191,7 @@ fn runPending(vm: *Vm, host: *StorageBindingsHost, slot: *PendingOpenSlot) !void
     };
 
     try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .storage, "indexedDB.open", db_name);
-    const db_obj = try makeIdbDatabaseObj(vm, host, db_name, final_ver, false);
+    const db_obj = try makeIdbDatabaseObj(vm, host, db_name, final_ver);
     try req.set(ha, "result", .{ .object = db_obj });
     try req.set(ha, "readyState", pending.done);
     finished = true;

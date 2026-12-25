@@ -234,6 +234,29 @@ test "requests of an upgrade are answered before it ends" {
     );
 }
 
+test "what an upgrade made does not reach the next one" {
+    try expect("InvalidStateError InvalidStateError InvalidStateError InvalidStateError TransactionInactiveError TransactionInactiveError TransactionInactiveError TransactionInactiveError | kept, new | 1",
+        \\let old, tried; const upgrade = (name, version, run) => { const r = indexedDB.open(name, version); r.onupgradeneeded = () => run(r.result); return result(r); };
+        \\await upgrade('one', 1, (d) => { const store = d.createObjectStore('kept'); old = { d, store, index: store.createIndex('i', 'k') }; });
+        \\const two = await upgrade('two', 1, (d) => {
+        \\  d.createObjectStore('kept').put({ k: 1 }, 1);
+        \\  tried = [() => old.d.createObjectStore('wrong'), () => old.d.deleteObjectStore('kept'), () => old.store.createIndex('wrong', 'k'), () => old.store.index('i'), () => old.store.put(2, 2), () => old.store.clear(), () => old.store.count(), () => old.index.count()].map(nameOf);
+        \\  d.createObjectStore('new');
+        \\});
+        \\const names = ['kept', 'wrong', 'new'].filter((n) => nameOf(() => two.transaction(n)) === 'none');
+        \\return [tried.join(' '), names.join(', '), await keys2(two)].join(' | ');
+        \\function keys2(d) { return result(d.transaction('kept').objectStore('kept').getAllKeys()); }
+    );
+}
+
+test "a closed database and one that is being upgraded start no transaction" {
+    try expect("InvalidStateError InvalidStateError", "db.__zbe_idb_closed = false; db.close(); let during; const r = indexedDB.open('u', 1); r.onupgradeneeded = () => { r.result.createObjectStore('s'); during = nameOf(() => r.result.transaction('s')); }; await result(r); return nameOf(() => db.transaction('s')) + ' ' + during;");
+}
+
+test "the error of a request goes to the database that its transaction is of" {
+    try expect("real", "await save(db, 1, 1); const tx = db.transaction('s', 'readwrite'); db.onerror = () => log.push('real'); tx.db = { onerror() { log.push('forged'); } }; tx.objectStore('s').add(1, 1); try { await done(tx); } catch {} return log.join();");
+}
+
 test "requests without end give control back to the host" {
     for ([_][]const u8{
         // One transaction that never runs out of requests.

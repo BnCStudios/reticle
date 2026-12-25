@@ -20,8 +20,20 @@ const objects =
     \\made.local = localStorage; made.session = sessionStorage;
     \\made.controller = new AbortController(); made.signal = made.controller.signal;
     \\made.source = new EventSource('https://example.test/events'); made.socket = new WebSocket('wss://example.test/socket');
+    \\made.range = IDBKeyRange.bound(1, 5);
     \\made.event = new Event('x'); made.target = new EventTarget(); made.error = new DOMException('m', 'NotFoundError');
     \\caches.open('first').then(cache => { made.cache = cache });
+    \\var opening = indexedDB.open('db', 1);
+    \\opening.onupgradeneeded = () => {
+    \\  opening.result.createObjectStore('kept').createIndex('by', 'n');
+    \\  opening.result.createObjectStore('other').put({ n: 1 }, 1);
+    \\};
+    \\opening.onsuccess = () => {
+    \\  made.database = opening.result;
+    \\  made.transaction = made.database.transaction(['kept', 'other'], 'readwrite');
+    \\  made.store = made.transaction.objectStore('kept');
+    \\  made.index = made.store.index('by');
+    \\};
 ;
 
 fn open(stress: bool) !BrowserEngine {
@@ -29,7 +41,7 @@ fn open(stress: bool) !BrowserEngine {
     errdefer engine.deinit();
     try engine.navigateHtml("https://example.test/", "<!doctype html><html><body></body></html>");
     _ = try engine.evalJs(objects);
-    try expectJs(&engine, "[Object.keys(made).length, 'cache' in made].join()", "20,true");
+    try expectJs(&engine, "[Object.keys(made).length, 'cache' in made, 'index' in made].join()", "25,true,true");
     return engine;
 }
 
@@ -149,20 +161,28 @@ test "properties that script sets do not make an object stand for something else
     var engine = try open(false);
     defer engine.deinit();
     try expectJs(&engine,
-        \\var out = [], names = ['nid', 'style_of', 'storage_area', 'signal_id', 'es_id', 'ws_id', 'cache_name'];
+        \\var out = [], names = ['nid', 'style_of', 'storage_area', 'signal_id', 'es_id', 'ws_id', 'tx_id', 'store_name', 'idb_kr', 'idb_closed', 'cache_name'];
         \\for (var name in made) for (var n of names) for (var v of [1, 0, -1, 1e300, NaN, 'other', true]) made[name]['__zbe_' + n] = v;
+        \\for (var o of [made.database, made.store, made.index, made.transaction]) { o.name = 'other'; o.mode = 'readonly'; }
+        \\made.range.lower = 3; made.range.upper = 4;
+        \\out.push(made.range.includes(1), made.range.includes(6));
         \\out.push(el.parentNode === box, el.nodeName, made.style.display, document.body.lastChild === box);
         \\localStorage.setItem('k', 'local'); out.push(sessionStorage.getItem('k'), localStorage.length);
         \\made.controller.signal = AbortSignal.timeout(1000); made.controller.abort(); out.push(made.signal.aborted, made.controller.signal.aborted);
         \\made.socket.close(); out.push(made.socket.readyState, made.source.readyState);
         \\out.join()
-    , "true,INPUT,block,true,,1,true,false,3,0");
+    , "true,false,true,INPUT,block,true,,1,true,false,3,0");
     try expectJs(&engine,
         \\var later = [];
+        \\var tx = made.database.transaction('kept', 'readwrite'), store = tx.objectStore('kept');
+        \\store.name = 'other'; store.__zbe_tx_id = 0; tx.__zbe_tx_id = 0;
+        \\store.count().onsuccess = e => later.push('stored ' + e.target.result);
+        \\var other = tx.objectStore('kept').index('by'); other.name = 'none'; other.__zbe_store_name = 'other';
+        \\other.count().onsuccess = e => later.push('indexed ' + e.target.result);
         \\made.cache.put('/a', new Response('b')).then(() => caches.open('other')).then(c => c.keys()).then(k => later.push('cached ' + k.length));
         \\'started'
     , "started");
-    try expectJs(&engine, "later.join()", "cached 0");
+    try expectJs(&engine, "later.join()", "cached 0,stored 0,indexed 0");
     try expectJs(&engine,
         \\['__zbe_nid', '__zbe_style_of'].map(name => {
         \\  var fake = { [name]: 1 };
@@ -183,4 +203,35 @@ test "what the engine keeps in objects is not freed too early" {
     , "1,inline,true,block,true,a,true,true");
     try expectJs(&engine, "var n = 0; made.cache.keys().then(k => { n = 1 + k.length }); 'started'", "started");
     try expectJs(&engine, "n", "1");
+    try expectJs(&engine,
+        \\var got = [], store = made.database.transaction('kept', 'readwrite').objectStore('kept'), index = store.index('by');
+        \\store.put({ n: 2 }, 7).onsuccess = e => got.push(e.target.result);
+        \\index.count().onsuccess = e => got.push(e.target.result);
+        \\var range = IDBKeyRange.bound('a' + 1, 'b' + 2); store.count(IDBKeyRange.bound('a' + 1, 'b' + 2)).onsuccess = e => got.push(e.target.result);
+        \\for (var i = 0; i < 50; i++) document.createElement('p').setAttribute('t' + i, 'v' + i);
+        \\[range.includes('a2'), made.range.includes(6)].join()
+    , "true,false");
+    try expectJs(&engine, "got.join()", "7,1,0");
+}
+
+test "the number of records that script asks for can be any number" {
+    var engine = try open(false);
+    defer engine.deinit();
+    try expectJs(&engine,
+        \\var got = [], s = made.database.transaction('other').objectStore('other');
+        \\for (var n of [1.9, 1, 0, undefined, 4294967295]) for (var m of ['getAll', 'getAllKeys']) s[m](null, n).onsuccess = e => got.push(e.target.result.length);
+        \\for (var n of [Infinity, 1e300, NaN, -1]) for (var m of ['getAll', 'getAllKeys']) try { s[m](null, n); got.push('done') } catch (e) { got.push(e instanceof TypeError) }
+        \\'started'
+    , "started");
+    try expectJs(&engine, "got.join()", "true,true,true,true,true,true,true,true,1,1,1,1,1,1,1,1,1,1");
+}
+
+test "the inspector shows what script put into an object, under any name" {
+    var engine = try open(false);
+    defer engine.deinit();
+    const shown = try engine.devtoolsDispatch(testing.allocator,
+        \\{"id":1,"method":"Runtime.evaluate","params":{"expression":"made.range.__zbe_own = 1; made.range","returnByValue":true}}
+    );
+    defer testing.allocator.free(shown);
+    try testing.expect(std.mem.indexOf(u8, shown, "{\"lower\":1,\"upper\":5,\"lowerOpen\":false,\"upperOpen\":false,\"__zbe_own\":1}") != null);
 }

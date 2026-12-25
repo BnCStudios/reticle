@@ -1,8 +1,11 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
+const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
+const idb_store_mod = @import("idb_store.zig");
 const idb_tasks_mod = @import("idb_tasks.zig");
+const idb_transaction_mod = @import("idb_transaction.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -22,25 +25,30 @@ pub fn install(host: *StorageBindingsHost) !void {
     host.idb_db_proto = idb_db_proto;
 }
 
-pub fn makeIdbDatabaseObj(vm: *Vm, host: *StorageBindingsHost, db_name: []const u8, version: u64, is_upgrade: bool) !*JsObject {
+const Databases = js_mod.Slot(struct {
+    name: *js_mod.value.JsString,
+    /// The upgrade that this object was made for.
+    upgrade: ?host_mod.TxId,
+    closed: bool = false,
+}, "IDBDatabase");
+
+/// A connection to a database, for its upgrade if one is in progress.
+pub fn makeIdbDatabaseObj(vm: *Vm, host: *StorageBindingsHost, db_name: []const u8, version: u64) !*JsObject {
     const ha = vm.heap.alloc();
-    const db = try vm.heap.newObject(host.idb_db_proto orelse vm.object_proto);
-    try db.set(ha, "name", .{ .string = try vm.heap.newString(db_name) });
+    const name = try vm.heap.newString(db_name);
+    const upgrade = if (host.upgrade) |upgrade| upgrade.id else null;
+    const db = (try Databases.create(vm, host.idb_db_proto orelse vm.object_proto, .{ .name = name, .upgrade = upgrade })).object;
+    try db.set(ha, "name", .{ .string = name });
     try db.set(ha, "version", .{ .number = @floatFromInt(version) });
-    try db.set(ha, "__zbe_idb_upgrade", .{ .bool_val = is_upgrade });
-    try db.set(ha, "__zbe_idb_closed", .{ .bool_val = false });
     return db;
 }
 
 fn jsIdbDbCreateObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    _ = this_val;
-    const tx = host.active_upgrade_tx orelse {
-        return vm.throwJsError("InvalidStateError", "createObjectStore is only allowed during onupgradeneeded");
-    };
+    const db = try guard.receiver(vm, Databases, this_val);
     if (args.len == 0) return vm.throwJsError("TypeError", "createObjectStore requires store name");
-    const store_name = (try vm.valueToString(args[0])).bytes;
+    const store_name = try vm.valueToString(args[0]);
     var opts: storage_mod.ObjectStoreOptions = .{};
     if (args.len > 1 and args[1] == .object) {
         if (args[1].object.get("keyPath")) |kp| {
@@ -50,26 +58,25 @@ fn jsIdbDbCreateObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value,
             opts.auto_increment = ai.isTruthy();
         }
     }
-    tx.createObjectStore(store_name, opts) catch |err| {
+    const tx = host.upgradeWith(db.upgrade) orelse {
+        return vm.throwJsError("InvalidStateError", "createObjectStore is only allowed during onupgradeneeded");
+    };
+    tx.createObjectStore(store_name.bytes, opts) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return vm.throwJsError("DOMException", @errorName(err));
     };
-
-    const ha = vm.heap.alloc();
-    const store_obj = try vm.heap.newObject(host.idb_store_proto orelse vm.object_proto);
-    try store_obj.set(ha, "name", .{ .string = try vm.heap.newString(store_name) });
-    try store_obj.set(ha, "__zbe_tx_id", .{ .number = 0 }); // 0 = active_upgrade_tx
-    return .{ .object = store_obj };
+    return .{ .object = try idb_store_mod.create(vm, host, db.upgrade.?, store_name) };
 }
 
-fn jsIdbDbDeleteObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsIdbDbDeleteObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    const tx = host.active_upgrade_tx orelse {
-        return vm.throwJsError("InvalidStateError", "deleteObjectStore is only allowed during onupgradeneeded");
-    };
+    const db = try guard.receiver(vm, Databases, this_val);
     if (args.len == 0) return vm.throwJsError("TypeError", "deleteObjectStore requires store name");
     const store_name = (try vm.valueToString(args[0])).bytes;
+    const tx = host.upgradeWith(db.upgrade) orelse {
+        return vm.throwJsError("InvalidStateError", "deleteObjectStore is only allowed during onupgradeneeded");
+    };
     tx.deleteObjectStore(store_name) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return vm.throwJsError("DOMException", @errorName(err));
@@ -78,19 +85,14 @@ fn jsIdbDbDeleteObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: 
 }
 
 fn jsIdbDbClose(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    if (this_val == .object) {
-        try this_val.object.set(vm.heap.alloc(), "__zbe_idb_closed", .{ .bool_val = true });
-    }
+    (try guard.receiver(vmFromOpaque(vm_p), Databases, this_val)).closed = true;
     return .undefined;
 }
 
 fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return vm.throwJsError("TypeError", "Invalid IDBDatabase receiver");
-    const db_name_v = this_val.object.getOwn("name") orelse return vm.throwJsError("InvalidStateError", "Missing database name");
-    const db_name = (try vm.valueToString(db_name_v)).bytes;
+    const db = try guard.receiver(vm, Databases, this_val);
     if (args.len == 0) return vm.throwJsError("TypeError", "transaction requires store names");
 
     var store_names: std.ArrayList([]const u8) = .empty;
@@ -116,7 +118,9 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
         } else if (!std.mem.eql(u8, ms, "readonly")) return vm.throwJsError("TypeError", "The mode of a transaction is readonly or readwrite");
     }
 
-    var tx = host.idb.beginTransaction(host.current_origin, db_name, store_names.items, mode) catch |err| {
+    if (host.upgradeWith(db.upgrade) != null) return vm.throwJsError("InvalidStateError", "The database is being upgraded");
+    if (db.closed) return vm.throwJsError("InvalidStateError", "The connection to the database is closed");
+    var tx = host.idb.beginTransaction(host.current_origin, db.name.bytes, store_names.items, mode) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         return vm.throwJsError("DOMException", @errorName(err));
     };
@@ -125,13 +129,13 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
 
     const ha = vm.heap.alloc();
     const tx_obj = try vm.heap.newObject(host.idb_tx_proto orelse vm.object_proto);
-    const tx_id = host.allocOpenTx(tx, tx_obj) catch {
+    const state = try idb_transaction_mod.Transactions.attach(vm, tx_obj, .{ .id = 0, .database = this_val.object });
+    state.id = host.allocOpenTx(tx, tx_obj) catch {
         return vm.throwJsError("QuotaExceededError", "Too many open IndexedDB transactions");
     };
     tx_moved = true;
-    errdefer host.releaseOpenTx(tx_id);
+    errdefer host.releaseOpenTx(state.id);
 
-    try tx_obj.set(ha, "__zbe_tx_id", .{ .number = @floatFromInt(tx_id) });
     try tx_obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode_str) });
     try tx_obj.set(ha, "db", this_val);
     try tx_obj.set(ha, "error", .null_val);

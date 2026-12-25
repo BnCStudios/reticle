@@ -32,7 +32,6 @@ fn writeJsValueAsJson(w: *json_rpc.JsonWriter, val: js_mod.Value, depth: usize) 
             try w.byte('{');
             var first = true;
             for (obj.props.items) |prop| {
-                if (std.mem.startsWith(u8, prop.key, "__zbe")) continue;
                 if (prop.val == .undefined or prop.val == .function or prop.val == .native_fn) continue;
                 if (!first) try w.byte(',');
                 first = false;

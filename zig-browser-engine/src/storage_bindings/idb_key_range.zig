@@ -1,6 +1,7 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
+const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
 
 const Value = js_mod.Value;
@@ -9,6 +10,10 @@ const StorageBindingsHost = host_mod.StorageBindingsHost;
 const addHostMethod = host_mod.addHostMethod;
 const hostFromCtx = host_mod.hostFromCtx;
 const vmFromOpaque = host_mod.vmFromOpaque;
+
+/// The bounds are keys, or undefined where there is none.
+const Range = struct { lower: Value, upper: Value, lower_open: bool, upper_open: bool };
+const Ranges = js_mod.Slot(Range, "IDBKeyRange");
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
@@ -48,27 +53,19 @@ pub fn idbKeyToJsValue(vm: *Vm, key: storage_mod.IdbKey) !Value {
     };
 }
 
+/// The range that `val` stands for, or that of only the key `val`.
 pub fn extractIdbKeyRange(val: Value) ?storage_mod.IdbKeyRange {
-    if (val == .object) {
-        if (val.object.getOwn("__zbe_idb_kr")) |tag| {
-            if (tag == .bool_val and tag.bool_val) {
-                const lower = if (val.object.getOwn("lower")) |lv| jsValueToIdbKey(lv) else null;
-                const upper = if (val.object.getOwn("upper")) |uv| jsValueToIdbKey(uv) else null;
-                const lower_open = if (val.object.getOwn("lowerOpen")) |v| v.isTruthy() else false;
-                const upper_open = if (val.object.getOwn("upperOpen")) |v| v.isTruthy() else false;
-                return .{
-                    .lower = lower,
-                    .upper = upper,
-                    .lower_open = lower_open,
-                    .upper_open = upper_open,
-                };
-            }
-        }
-    }
-    if (jsValueToIdbKey(val)) |k| {
-        return storage_mod.IdbKeyRange.only(k) catch null;
-    }
-    return null;
+    if (Ranges.of(val)) |range| return boundsOf(range);
+    return storage_mod.IdbKeyRange.only(jsValueToIdbKey(val) orelse return null) catch null;
+}
+
+fn boundsOf(range: *const Range) storage_mod.IdbKeyRange {
+    return .{
+        .lower = jsValueToIdbKey(range.lower),
+        .upper = jsValueToIdbKey(range.upper),
+        .lower_open = range.lower_open,
+        .upper_open = range.upper_open,
+    };
 }
 
 /// The range of an optional argument, null when it is not given.
@@ -77,22 +74,14 @@ pub fn optionalRange(vm: *Vm, args: []const Value) !?storage_mod.IdbKeyRange {
     return extractIdbKeyRange(args[0]) orelse vm.throwJsError("DataError", "Invalid key or key range");
 }
 
-fn makeJsKeyRange(
-    vm: *Vm,
-    host: *StorageBindingsHost,
-    lower: Value,
-    upper: Value,
-    lower_open: bool,
-    upper_open: bool,
-) !Value {
+fn makeJsKeyRange(vm: *Vm, host: *StorageBindingsHost, range: Range) !Value {
     const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.idb_key_range_proto orelse vm.object_proto);
-    try obj.set(ha, "__zbe_idb_kr", .{ .bool_val = true });
-    try obj.set(ha, "lower", lower);
-    try obj.set(ha, "upper", upper);
-    try obj.set(ha, "lowerOpen", .{ .bool_val = lower_open });
-    try obj.set(ha, "upperOpen", .{ .bool_val = upper_open });
-    return .{ .object = obj };
+    const made = try Ranges.create(vm, host.idb_key_range_proto orelse vm.object_proto, range);
+    try made.object.set(ha, "lower", range.lower);
+    try made.object.set(ha, "upper", range.upper);
+    try made.object.set(ha, "lowerOpen", .{ .bool_val = range.lower_open });
+    try made.object.set(ha, "upperOpen", .{ .bool_val = range.upper_open });
+    return made;
 }
 
 fn jsIdbKeyRangeOnly(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -101,7 +90,7 @@ fn jsIdbKeyRangeOnly(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const
     if (args.len == 0 or jsValueToIdbKey(args[0]) == null) {
         return vm.throwJsError("DataError", "Invalid IDBKeyRange.only key");
     }
-    return makeJsKeyRange(vm, host, args[0], args[0], false, false);
+    return makeJsKeyRange(vm, host, .{ .lower = args[0], .upper = args[0], .lower_open = false, .upper_open = false });
 }
 
 fn jsIdbKeyRangeLowerBound(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -111,7 +100,7 @@ fn jsIdbKeyRangeLowerBound(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: [
         return vm.throwJsError("DataError", "Invalid IDBKeyRange.lowerBound key");
     }
     const open = if (args.len > 1) args[1].isTruthy() else false;
-    return makeJsKeyRange(vm, host, args[0], .undefined, open, true);
+    return makeJsKeyRange(vm, host, .{ .lower = args[0], .upper = .undefined, .lower_open = open, .upper_open = true });
 }
 
 fn jsIdbKeyRangeUpperBound(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -121,7 +110,7 @@ fn jsIdbKeyRangeUpperBound(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: [
         return vm.throwJsError("DataError", "Invalid IDBKeyRange.upperBound key");
     }
     const open = if (args.len > 1) args[1].isTruthy() else false;
-    return makeJsKeyRange(vm, host, .undefined, args[0], true, open);
+    return makeJsKeyRange(vm, host, .{ .lower = .undefined, .upper = args[0], .lower_open = true, .upper_open = open });
 }
 
 fn jsIdbKeyRangeBound(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
@@ -132,12 +121,13 @@ fn jsIdbKeyRangeBound(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []cons
     }
     const lo = if (args.len > 2) args[2].isTruthy() else false;
     const uo = if (args.len > 3) args[3].isTruthy() else false;
-    return makeJsKeyRange(vm, host, args[0], args[1], lo, uo);
+    return makeJsKeyRange(vm, host, .{ .lower = args[0], .upper = args[1], .lower_open = lo, .upper_open = uo });
 }
 
-fn jsIdbKeyRangeIncludes(_: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    if (args.len == 0) return .{ .bool_val = false };
-    const range = extractIdbKeyRange(this_val) orelse return .{ .bool_val = false };
-    const key = jsValueToIdbKey(args[0]) orelse return .{ .bool_val = false };
-    return .{ .bool_val = range.includes(key) };
+fn jsIdbKeyRangeIncludes(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const range = try guard.receiver(vm, Ranges, this_val);
+    if (args.len == 0) return vm.throwJsError("TypeError", "includes requires a key");
+    const key = jsValueToIdbKey(args[0]) orelse return vm.throwJsError("DataError", "Invalid key");
+    return .{ .bool_val = boundsOf(range).includes(key) };
 }
