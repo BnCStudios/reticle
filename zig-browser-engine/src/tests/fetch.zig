@@ -178,8 +178,8 @@ test "fetch security: CSP connect-src enforcement blocks disallowed origins" {
     );
 
     try std.testing.expectEqual(@as(usize, 2), eng.consoleRing().len());
-    try std.testing.expectEqualStrings("ok:allowed", eng.consoleRing().get(0).?.message);
-    try std.testing.expectEqualStrings("csp_err:TypeError", eng.consoleRing().get(1).?.message);
+    try std.testing.expectEqualStrings("csp_err:TypeError", eng.consoleRing().get(0).?.message);
+    try std.testing.expectEqualStrings("ok:allowed", eng.consoleRing().get(1).?.message);
     try std.testing.expectEqual(@as(usize, 1), eng.cspViolations().len);
     try std.testing.expectEqual(storage_mod.policy.Directive.connect_src, eng.cspViolations()[0].directive);
 
@@ -651,4 +651,77 @@ test "text that is read from a body is not counted twice" {
     try expectLines(
         \\new Response("x".repeat(3 << 20)).text().then(function(t) { console.log(t.length); });
     , &.{"3145728"});
+}
+
+/// Leaves zeros in freed memory until the end. What other allocators leave there looks like an
+/// entry of a list that is not due.
+const ZeroingAllocator = struct {
+    arena: std.heap.ArenaAllocator,
+
+    fn allocator(self: *ZeroingAllocator) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = std.mem.Allocator.noResize, .remap = std.mem.Allocator.noRemap, .free = free } };
+    }
+
+    fn alloc(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *ZeroingAllocator = @ptrCast(@alignCast(ctx));
+        return self.arena.allocator().rawAlloc(len, alignment, ret_addr);
+    }
+
+    fn free(_: *anyopaque, memory: []u8, _: std.mem.Alignment, _: usize) void {
+        @memset(memory, 0);
+    }
+};
+
+/// Runs `script` and then the clock, also with a collection wherever one is possible.
+fn expectLater(script: []const u8, ms: u64, expected: []const u8) !void {
+    for ([_]bool{ false, true }) |stress| {
+        var memory: ZeroingAllocator = .{ .arena = .init(std.testing.allocator) };
+        defer memory.arena.deinit();
+        var eng = try BrowserEngine.init(memory.allocator(), .{ .limits = .{ .js = .{ .heap = .{ .stress = stress } } } });
+        defer eng.deinit();
+        for ([_][]const u8{ "a", "b", "c", "more" }) |name| {
+            var url: [32]u8 = undefined;
+            try eng.addFetchRoute(.{ .url = try std.fmt.bufPrint(&url, "https://app.example/{s}", .{name}), .body = name, .delay_ms = 10 });
+        }
+        try eng.navigateHtml("https://app.example/", "<!doctype html><html><body><script>var log = [];</script></body></html>");
+        _ = try eng.evalJs(script);
+        _ = try eng.tickTimers(ms);
+        const res = try eng.evalJs("log.join()");
+        try std.testing.expectEqualStrings(expected, res.string.bytes);
+    }
+}
+
+test "an abort handler can make many signals" {
+    try expectLater(
+        \\var made = [], ctrl = new AbortController();
+        \\ctrl.signal.onabort = function() { for (var i = 0; i < 60; i++) made.push(new AbortController()); log.push("on"); };
+        \\ctrl.signal.addEventListener("abort", function(ev) { for (var i = 0; i < 40; i++) made.push(new AbortController()); log.push("first", ev.target === ctrl.signal); });
+        \\ctrl.signal.addEventListener("abort", function(ev) { log.push("second", ev.target.reason, made.length); });
+        \\ctrl.abort("why");
+    , 0, "on,first,true,second,why,100");
+}
+
+test "signals that time out together can each make others" {
+    try expectLater(
+        \\var made = [];
+        \\[1, 2, 3].forEach(function(n) {
+        \\  AbortSignal.timeout(5).addEventListener("abort", function() {
+        \\    for (var i = 0; i < 30; i++) made.push(new AbortController());
+        \\    AbortSignal.timeout(0).onabort = function() { log.push("late" + n); };
+        \\    log.push(n);
+        \\  });
+        \\});
+    , 5, "1,2,3,late1,late2,late3");
+}
+
+test "a getter for then can start fetches while others are answered" {
+    try expectLater(
+        \\var left = 40;
+        \\Object.defineProperty(Response.prototype, "then", { get() {
+        \\  for (var i = 0; i < 20 && left > 0; i++, left--) fetch("/more").then(function(r) { return r.text(); }).then(function(t) { if (t === "more") more++; });
+        \\} });
+        \\var more = 0;
+        \\["a", "b", "c"].forEach(function(n) { fetch("/" + n).then(function(r) { return r.text(); }).then(function(t) { log.push(t); }); });
+        \\setTimeout(function() { log.push(left, more); }, 30);
+    , 30, "a,b,c,0,40");
 }

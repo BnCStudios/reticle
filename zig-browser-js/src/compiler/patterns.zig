@@ -42,6 +42,36 @@ pub fn endIterator(self: *Compiler, cidx: u32, handler: usize) Error!void {
     self.patchJump(cidx, done);
 }
 
+/// `endIterator` for an async iterator, which is waited for.
+pub fn endAsyncIterator(self: *Compiler, cidx: u32, handler: usize) Error!void {
+    try self.emitPopTry(cidx);
+    try closeAsyncIterator(self, cidx, 0);
+    try self.emit(cidx, .pop, 0);
+    try self.emit(cidx, .pop, 0);
+    const done = try self.emitJump(cidx, .jump);
+    self.patchJump(cidx, handler);
+    try self.emit(cidx, .get_caught, 0);
+    const failed = try self.emitJump(cidx, .push_finally);
+    try closeAsyncIterator(self, cidx, 1);
+    try self.emit(cidx, .pop_try, 0);
+    try self.emit(cidx, .throw_op, 0);
+    self.patchJump(cidx, failed);
+    try self.emit(cidx, .get_caught, 0);
+    try self.emit(cidx, .iter_first_error, 0);
+    try self.emit(cidx, .throw_op, 0);
+    self.patchJump(cidx, done);
+}
+
+/// Close the iterator below `above` slots, which stay.
+pub fn closeAsyncIterator(self: *Compiler, cidx: u32, above: u32) Error!void {
+    try self.emit(cidx, .iter_async_close, above);
+    const not_called = try self.emitJump(cidx, .jump_if_false);
+    try self.emit(cidx, .await_op, 0);
+    try self.emit(cidx, .iter_async_closed, 0);
+    self.patchJump(cidx, not_called);
+    try self.emit(cidx, .pop, 0);
+}
+
 /// Whether binding `pat` evaluates an expression.
 pub fn hasExpression(pat: *const ast.Pattern) bool {
     switch (pat.*) {

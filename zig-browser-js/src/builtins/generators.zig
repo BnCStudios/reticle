@@ -44,9 +44,9 @@ fn generatorThrow(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []c
 
 fn installAsyncGenerators(vm: *Vm) vm_mod.Error!void {
     // AsyncGenerator.prototype
-    try install_fn.method(vm, vm.async_generator_proto, "next", 1, asyncGenNext);
-    try install_fn.method(vm, vm.async_generator_proto, "return", 1, asyncGenReturn);
-    try install_fn.method(vm, vm.async_generator_proto, "throw", 1, asyncGenThrow);
+    try install_fn.method(vm, vm.async_generator_proto, "next", 1, asyncGenMethod(.next));
+    try install_fn.method(vm, vm.async_generator_proto, "return", 1, asyncGenMethod(.return_val));
+    try install_fn.method(vm, vm.async_generator_proto, "throw", 1, asyncGenMethod(.throw_err));
     try install_fn.toStringTag(vm, vm.async_generator_proto, "AsyncGenerator");
     // %AsyncIteratorPrototype%
     const iterator_proto = try vm.heap.newObject(vm.object_proto);
@@ -54,29 +54,16 @@ fn installAsyncGenerators(vm: *Vm) vm_mod.Error!void {
     vm.async_generator_proto.proto = iterator_proto;
 }
 
-fn asyncGenNext(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .async_generator) {
-        return vm.throwJsError("TypeError", "AsyncGenerator.prototype.next called on incompatible receiver");
-    }
-    const arg = if (args.len > 0) args[0] else .undefined;
-    return try vm.enqueueAsyncGenRequest(this_val.async_generator, .next, arg);
-}
-
-fn asyncGenReturn(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .async_generator) {
-        return vm.throwJsError("TypeError", "AsyncGenerator.prototype.return called on incompatible receiver");
-    }
-    const arg = if (args.len > 0) args[0] else .undefined;
-    return try vm.enqueueAsyncGenRequest(this_val.async_generator, .return_val, arg);
-}
-
-fn asyncGenThrow(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .async_generator) {
-        return vm.throwJsError("TypeError", "AsyncGenerator.prototype.throw called on incompatible receiver");
-    }
-    const arg = if (args.len > 0) args[0] else .undefined;
-    return try vm.enqueueAsyncGenRequest(this_val.async_generator, .throw_err, arg);
+fn asyncGenMethod(comptime kind: value.AsyncGenRequestKind) value.NativeFnPtr {
+    return struct {
+        fn call(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            const vm = vmFromOpaque(vm_ptr);
+            if (this_val != .async_generator) {
+                const p = try vm.heap.newPromise();
+                try vm.settlePromise(p, false, .{ .err = try vm.heap.newError("TypeError", "this is not an AsyncGenerator") });
+                return .{ .promise = p };
+            }
+            return try vm.enqueueAsyncGenRequest(this_val.async_generator, kind, if (args.len > 0) args[0] else .undefined);
+        }
+    }.call;
 }

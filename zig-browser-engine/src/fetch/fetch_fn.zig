@@ -319,7 +319,12 @@ pub fn processAsyncAt(host: *FetchHost, due_ms: u64) !usize {
 
     // 1. Fire any AbortSignal.timeout(ms) due at or before due_ms first,
     // so a timeout racing a fetch at the same timestamp deterministically aborts it.
-    for (host.fetch_state.signals.items) |*sig| {
+    // Script runs for each of them and can add signals, which wait for the next call.
+    const signals = &host.fetch_state.signals;
+    const signal_count = signals.items.len;
+    var i: usize = 0;
+    while (i < @min(signal_count, signals.items.len)) : (i += 1) {
+        const sig = &signals.items[i];
         if (!sig.active or sig.aborted) continue;
         if (sig.timeout_due_ms) |tdue| {
             if (tdue <= due_ms) {
@@ -331,7 +336,12 @@ pub fn processAsyncAt(host: *FetchHost, due_ms: u64) !usize {
     }
 
     // 2. Resolve any non-aborted in-flight fetches due at or before due_ms.
-    for (host.fetch_state.in_flight.items) |*flight| {
+    // A getter for `then` can start others, which wait for the next call.
+    const in_flight = &host.fetch_state.in_flight;
+    const flight_count = in_flight.items.len;
+    i = 0;
+    while (i < @min(flight_count, in_flight.items.len)) : (i += 1) {
+        const flight = &in_flight.items[i];
         if (flight.settled or flight.due_ms > due_ms) continue;
         flight.settled = true;
 

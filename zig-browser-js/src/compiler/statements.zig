@@ -161,14 +161,25 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 try self.emitPushEnv(cidx);
                 try declareLoopNames(self, cidx, fo.pattern, fo.kind);
                 try self.compileExpr(cidx, fo.iter);
+                const outside = self.chunks.items[cidx].depths;
                 try self.emit(cidx, .iter_async_init, 0);
-                self.chunks.items[cidx].depths.slots += 1;
+                self.chunks.items[cidx].depths.handlers += 1;
+                const handler = try self.emitJump(cidx, .push_finally);
+                {
+                    const cb = &self.chunks.items[cidx];
+                    cb.depths.slots += 2;
+                    try cb.finally_stack.append(self.alloc, .{
+                        .stmts = null,
+                        .depths = .{ .env = outside.env, .handlers = outside.handlers, .slots = cb.depths.slots },
+                        .loop_count = cb.loops.items.len,
+                        .is_async = true,
+                    });
+                }
                 try self.pushLoop(cidx, .loop, labels);
                 const loop_start = self.currentIp(cidx);
                 try self.emit(cidx, .iter_async_next, 0);
                 try self.emit(cidx, .await_op, 0);
                 const done_jmp = try self.emitJump(cidx, .iter_async_check);
-                try self.emit(cidx, .await_op, 0);
                 try self.emitPushEnv(cidx);
                 try compileLoopTarget(self, cidx, fo.pattern, fo.kind, fo.target);
                 try compileStmt(self, cidx, fo.body);
@@ -177,8 +188,9 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
                 self.patchJump(cidx, done_jmp);
                 const loop_end = self.currentIp(cidx);
                 self.popLoop(cidx, loop_end, loop_start);
-                try self.emit(cidx, .pop, 0); // pop async iterator
-                self.chunks.items[cidx].depths.slots -= 1;
+                _ = self.chunks.items[cidx].finally_stack.pop();
+                try self.endAsyncIterator(cidx, handler);
+                self.chunks.items[cidx].depths.slots -= 2;
                 try self.emitPopEnv(cidx);
             } else {
                 try self.emitPushEnv(cidx);
@@ -283,6 +295,7 @@ pub fn compileStmt(self: *Compiler, cidx: u32, stmt: *const ast.Stmt) Error!void
         .return_stmt => |val_opt| {
             if (val_opt) |ve| {
                 try self.compileExpr(cidx, ve);
+                if (self.chunks.items[cidx].awaits_returned) try self.emit(cidx, .await_op, 0);
             } else {
                 try self.emit(cidx, .push_undef, 0);
             }

@@ -78,7 +78,7 @@ pub const StorageBindingsHost = struct {
     next_open_id: u32 = 1,
     /// `idb_tasks.Queue`.
     idb_queue: ?*JsObject = null,
-    /// Where the microtask that goes on with IndexedDB was put.
+    /// `microtask_drops` of when the job that goes on with IndexedDB was added; null once it runs.
     idb_turn: ?usize = null,
 
     pub fn init(

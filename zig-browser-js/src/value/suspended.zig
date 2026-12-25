@@ -33,14 +33,23 @@ pub const JsGenerator = struct {
     props: ?*JsObject = null,
 };
 
+/// What an async generator waits for.
 pub const AsyncGenAwaitPhase = enum {
     none,
-    expr_await,
-    yield_await,
-    return_await,
-    yield_star_next,
-    yield_star_return,
-    yield_star_throw,
+    /// The operand of an `await` in the body.
+    body,
+    /// The operand of a `yield`.
+    yielded,
+    /// What `return()` was given at a `yield`.
+    returned,
+    /// What `return()` was given before the start or after the end of the body.
+    last_return,
+    /// What `next` or `throw` of the iterator of a `yield*` gave.
+    inner_step,
+    /// What its `return` gave.
+    inner_return,
+    /// What its `return` gave because it has no `throw`.
+    inner_close,
 };
 
 pub const AsyncGenRequestKind = enum {
@@ -67,7 +76,10 @@ pub const JsAsyncGenerator = struct {
     /// What the generator inherits from.
     proto: *JsObject,
     queue: std.ArrayListUnmanaged(AsyncGenRequest) = .empty,
+    /// What `return()` was given, while `finally` blocks run.
+    return_value: Value = .undefined,
     delegated_iter: ?Value = null,
+    delegated_next: Value = .undefined,
     await_phase: AsyncGenAwaitPhase = .none,
     props: ?*JsObject = null,
 };
@@ -80,8 +92,8 @@ pub const PromiseState = enum {
 
 pub const PromiseReactionKind = enum {
     then,
-    finally,
-    pass_through,
+    /// Call `on_fulfilled`, the `then` of the value, to decide `next_promise`.
+    thenable,
     async_resume,
     async_gen_resume,
 };
@@ -106,11 +118,13 @@ pub const AsyncFrame = struct {
 
 pub const PromiseReaction = struct {
     kind: PromiseReactionKind = .then,
-    on_fulfilled: Value,
-    on_rejected: Value,
-    next_promise: *JsPromise,
-    pass_fulfilled: bool = false,
-    pass_arg: Value = .undefined,
+    on_fulfilled: Value = .undefined,
+    on_rejected: Value = .undefined,
+    /// What the outcome decides. Null for a promise of another constructor, which
+    /// gave `resolve` and `reject`.
+    next_promise: ?*JsPromise = null,
+    resolve: Value = .undefined,
+    reject: Value = .undefined,
     async_frame: ?*AsyncFrame = null,
     async_gen: ?*JsAsyncGenerator = null,
 };

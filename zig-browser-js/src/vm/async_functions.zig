@@ -1,6 +1,7 @@
 const std = @import("std");
 const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
+const promises = @import("promises.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -77,8 +78,10 @@ pub fn stepAsyncFrame(
         const inst = chunk.code[ip];
         ip += 1;
 
-        if (inst.op == .await_op) {
+        const step_res: Error!?Value = step: {
+            if (inst.op != .await_op) break :step self.execInstruction(chunk, inst, &ip, &env, frame.this_val, frame.current_fn, &try_stack);
             const awaited = try self.pop();
+            const promise = promises.promiseToAwait(self, awaited) catch |err| break :step err;
             // Snapshot frame state for resumption.
             frame.ip = ip;
             frame.env = env;
@@ -95,44 +98,9 @@ pub fn stepAsyncFrame(
             }
             self.stack.items.len = base_stack;
 
-            const reaction = value.PromiseReaction{
-                .kind = .async_resume,
-                .on_fulfilled = .undefined,
-                .on_rejected = .undefined,
-                .next_promise = frame.result_promise,
-                .async_frame = frame,
-            };
-            if (awaited == .promise) {
-                const ap = awaited.promise;
-                ap.handled = true;
-                if (ap.state == .pending) {
-                    try ap.reactions.append(self.heap.alloc(), reaction);
-                } else {
-                    try self.enqueueMicrotask(.{
-                        .reaction = reaction,
-                        .fulfilled = ap.state == .fulfilled,
-                        .arg = ap.result,
-                    });
-                }
-            } else {
-                try self.enqueueMicrotask(.{
-                    .reaction = reaction,
-                    .fulfilled = true,
-                    .arg = awaited,
-                });
-            }
+            try promises.goOnAfter(self, promise, awaited, .{ .kind = .async_resume, .next_promise = frame.result_promise, .async_frame = frame });
             return;
-        }
-
-        const step_res = self.execInstruction(
-            chunk,
-            inst,
-            &ip,
-            &env,
-            frame.this_val,
-            frame.current_fn,
-            &try_stack,
-        );
+        };
         if (step_res) |ret_opt| {
             if (ret_opt) |ret_val| {
                 self.stack.items.len = base_stack;

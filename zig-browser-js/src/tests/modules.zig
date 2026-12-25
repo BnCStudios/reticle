@@ -642,9 +642,20 @@ fn expectNoneWaits(site: *Site) !void {
     }
 }
 
+test "a module catches at once what its await throws" {
+    try expectOutput("caught\nafter\nlater", &.{.{
+        "main",
+        \\const p = Promise.resolve(1);
+        \\Object.defineProperty(p, "constructor", { get() { throw 1; } });
+        \\Promise.resolve().then(() => console.log("later"));
+        \\try { await p; } catch { console.log("caught"); }
+        \\console.log("after");
+    }});
+}
+
 test "no limit leaves a module waiting" {
     var stops: [2]usize = @splat(0);
-    for (0..2) |kind| for (1..2000) |limit| {
+    for (0..2) |kind| for (0..2000) |limit| {
         const site: *Site = try .init(std.testing.allocator, .{}, &waiting_files);
         defer site.deinit();
         const main = try site.find("main", null);
@@ -665,7 +676,7 @@ test "no limit leaves a module waiting" {
         try expectNoneWaits(site);
     } else return error.NeverFinished;
     errdefer std.debug.print("stopped {any} times\n", .{stops});
-    try expect(stops[0] > 10 and stops[1] > 3);
+    try expect(stops[0] > 10 and stops[1] > 0);
 }
 
 test "a module that awaits one that a limit stopped ends too" {

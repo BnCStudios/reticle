@@ -33,6 +33,8 @@ pub const FinallyEntry = struct {
     /// The position of the whole `try` statement.
     depths: Depths,
     loop_count: usize,
+    /// Whether that is an async iterator.
+    is_async: bool = false,
 };
 
 pub fn emitPushEnv(self: *Compiler, cidx: u32) Error!void {
@@ -93,7 +95,8 @@ pub fn emitFinallyBlocks(self: *Compiler, cidx: u32, keep: usize) Error!void {
         if (entry.stmts) |stmts| {
             try self.compileFinallyBlock(cidx, stmts);
         } else {
-            try self.emit(cidx, .iter_close_at, @intCast(cb.depths.slots - entry.depths.slots));
+            const above: u32 = @intCast(cb.depths.slots - entry.depths.slots);
+            if (entry.is_async) try self.closeAsyncIterator(cidx, above) else try self.emit(cidx, .iter_close_at, above);
         }
         try self.chunks.items[cidx].loops.appendSlice(self.alloc, inner_loops);
     }

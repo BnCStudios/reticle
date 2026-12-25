@@ -34,6 +34,7 @@ fn compileFunctionBody(self: *Compiler, outer: u32, func: *const ast.Func, name:
         cb.in_with = self.chunks.items[outer].in_with;
         cb.source = self.source[func.source_start..func.source_end];
         cb.is_derived_ctor = func.is_derived;
+        cb.awaits_returned = func.is_async and func.is_generator;
         cb.is_derived = func.is_derived or (func.is_arrow and self.chunks.items[outer].is_derived);
     }
     var length: u16 = 0;

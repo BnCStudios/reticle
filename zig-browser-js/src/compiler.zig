@@ -39,6 +39,8 @@ const ChunkBuilder = struct {
     /// `this` is not known before `super()` returns.
     is_derived: bool = false,
     is_derived_ctor: bool = false,
+    /// In async generators `return` waits for its value.
+    awaits_returned: bool = false,
     /// Inside a `with` statement, also one around the function.
     in_with: bool = false,
     /// A script, or evaluated code, whose value is wanted.
@@ -159,6 +161,8 @@ pub const Compiler = struct {
     pub const compileDefault = patterns.compileDefault;
     pub const beginIterator = patterns.beginIterator;
     pub const endIterator = patterns.endIterator;
+    pub const endAsyncIterator = patterns.endAsyncIterator;
+    pub const closeAsyncIterator = patterns.closeAsyncIterator;
     pub const compilePatternBind = patterns.compilePatternBind;
     pub const compileExprDestructureAssign = patterns.compileExprDestructureAssign;
 

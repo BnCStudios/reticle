@@ -87,40 +87,31 @@ pub fn wake(vm: *Vm, host: *StorageBindingsHost) !void {
     if (isAwake(vm, host)) return;
     const promise = try vm.heap.newPromise();
     const runner = try vm.heap.newNativeFn("", turn, host);
-    // As a task of its own it does not count as nested in what script did before.
-    const depth = vm.current_microtask_depth;
-    vm.current_microtask_depth = 0;
-    defer vm.current_microtask_depth = depth;
-    const index = vm.microtasks.items.len;
     try vm.enqueueMicrotask(.{
         .reaction = .{ .kind = .then, .on_fulfilled = .{ .native_fn = runner }, .on_rejected = .undefined, .next_promise = promise },
         .fulfilled = true,
         .arg = .undefined,
     });
-    host.idb_turn = index;
+    host.idb_turn = vm.microtask_drops;
 }
 
 fn isAwake(vm: *const Vm, host: *const StorageBindingsHost) bool {
-    const index = host.idb_turn orelse return false;
-    if (index >= vm.microtasks.items.len) return false;
-    const callback = vm.microtasks.items[index].reaction.on_fulfilled;
-    return callback == .native_fn and callback.native_fn.func == &turn;
+    return host.idb_turn == vm.microtask_drops;
 }
 
 fn turn(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     const vm = host_mod.vmFromOpaque(vm_p);
     const host = host_mod.hostFromCtx(ctx);
-    const index = host.idb_turn orelse return .undefined;
     host.idb_turn = null;
-    takeTurn(vm, host, index) catch |err| {
+    takeTurn(vm, host) catch |err| {
         goOnAfter(vm, host, err);
         return err;
     };
     return .undefined;
 }
 
-fn takeTurn(vm: *Vm, host: *StorageBindingsHost, index: usize) !void {
-    while (vm.microtasks.items.len == index + 1) {
+fn takeTurn(vm: *Vm, host: *StorageBindingsHost) !void {
+    while (vm.isLastMicrotask()) {
         if (!try step(vm, host)) return;
         // Memory is collected between microtasks only.
         if (vm.heap.isDue()) break;

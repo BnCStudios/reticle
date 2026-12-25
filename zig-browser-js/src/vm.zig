@@ -47,8 +47,8 @@ pub const Limits = struct {
     max_instructions: usize = 500_000,
     max_call_depth: usize = 64,
     max_stack_size: usize = 4096,
-    max_microtasks: usize = 1024,
-    max_microtask_depth: usize = 64,
+    /// How many jobs can wait at a time. What they do counts as instructions.
+    max_microtasks: usize = 65_536,
     /// Of a Map or Set, as in Chrome. The limits of the heap come first for most.
     max_collection_entries: usize = 1 << 24,
     max_unhandled_rejections: usize = 256,
@@ -107,7 +107,10 @@ pub const Vm = struct {
     rejected_promises: std.ArrayListUnmanaged(*value.JsPromise) = .empty,
     unhandled_rejections: std.ArrayListUnmanaged(Value) = .empty,
     draining_microtasks: bool = false,
-    current_microtask_depth: usize = 0,
+    /// How many at the start of `microtasks` are over.
+    microtasks_done: usize = 0,
+    /// How often a failure of the engine took all jobs off the list.
+    microtask_drops: usize = 0,
     console_buf: std.ArrayListUnmanaged(u8) = .empty,
     instruction_count: usize = 0,
     /// Elements that native loops visited, not yet turned into instructions.
@@ -171,6 +174,7 @@ pub const Vm = struct {
     temporal_plain_time_proto: ?*value.JsObject = null,
     object_ctor: *value.JsNativeFn = undefined,
     array_ctor: *value.JsNativeFn = undefined,
+    promise_ctor: *value.JsNativeFn = undefined,
     array_buffer_ctor: *value.JsNativeFn = undefined,
     typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject),
     typed_array_ctors: std.EnumArray(value.TypedArrayKind, *value.JsNativeFn) = undefined,
@@ -339,6 +343,7 @@ pub const Vm = struct {
     pub const settlePromise = promises.settlePromise;
     pub const enqueueMicrotask = promises.enqueueMicrotask;
     pub const drainMicrotasks = promises.drainMicrotasks;
+    pub const isLastMicrotask = promises.isLastMicrotask;
 
     pub const stepGenerator = generators.stepGenerator;
 
@@ -494,7 +499,10 @@ pub const Vm = struct {
         self.* = undefined;
     }
 
+    /// To be called before the host runs script. A job that makes the host do that
+    /// still has to keep to the budget of all jobs.
     pub fn resetInstructionCount(self: *Vm) void {
+        if (self.draining_microtasks) return;
         self.instruction_count = 0;
     }
 

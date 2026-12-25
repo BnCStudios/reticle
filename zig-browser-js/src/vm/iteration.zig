@@ -1,4 +1,5 @@
 const std = @import("std");
+const async_from_sync = @import("async_from_sync.zig");
 const iterators = @import("../builtins/iterators.zig");
 const typed_arrays = @import("../builtins/typed_arrays.zig");
 const value = @import("../value.zig");
@@ -66,7 +67,7 @@ pub fn getAsyncIterator(self: *Vm, iterable: Value) Error!Value {
         }
         return iter_obj;
     }
-    return try self.getIterator(iterable);
+    return try async_from_sync.create(self, try self.getIterator(iterable));
 }
 
 /// An iterator that native code steps. `deinit` must be called.

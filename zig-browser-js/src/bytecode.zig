@@ -169,9 +169,12 @@ pub const OpCode = enum(u8) {
     iter_abort, // stack: [iter, next, exception] -> [exception]
     iter_keys, // stack: [object] -> [array_of_keys, idx=0]
     iter_next, // operand = jump target on done; stack: [arr, idx] -> [arr, idx+1, val]
-    iter_async_init, // stack: [iterable] -> [async_iter]
-    iter_async_next, // stack: [async_iter] -> [async_iter, next_promise_or_result]
-    iter_async_check, // operand = jump target on done; stack: [async_iter, step_obj] -> [async_iter, val] (or jumps on done)
+    iter_async_init, // stack: [iterable] -> [iter, next]
+    iter_async_next, // stack: [iter, next] -> [iter, undefined, next, step or its promise]
+    iter_async_check, // operand = jump target on done; stack: [iter, undefined, next, step] -> [iter, next, val], or [iter, undefined] when done
+    iter_async_close, // operand = slots above; stack: [iter, next, ...] -> [iter, undefined, ..., result of `return`, whether it was called]
+    iter_async_closed, // stack: [awaited result of `return`] -> the same, if it is an object
+    iter_first_error, // stack: [exception, exception from closing] -> [the one that counts]
     dup2, // stack: [a, b] -> [a, b, a, b]
     nip2, // stack: [a, b, c] -> [c]
 

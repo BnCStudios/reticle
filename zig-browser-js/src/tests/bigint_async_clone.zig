@@ -488,7 +488,7 @@ test "Hostile infinite AsyncGenerator deterministically hits budget with zero le
         \\drain();
     );
     const err = eng.drainMicrotasks();
-    try std.testing.expect(err == error.InstructionLimitExceeded or err == error.MicrotaskLimitExceeded);
+    try std.testing.expectError(error.InstructionLimitExceeded, err);
 }
 
 test "BigInt, AsyncGenerator, structuredClone, and ES2023 Array FailingAllocator OOM sweep" {

@@ -165,7 +165,18 @@ test "limits reached in a listener stop the submission and name themselves" {
     try expectClickFails(.{}, "on(f, 'submit', function(ev) { while (true) {} });", error.InstructionLimitExceeded);
     try expectClickFails(.{}, "function deep() { return deep() + 1; } on(f, 'submit', deep);", error.CallDepthExceeded);
     try expectClickFails(.{ .js = .{ .heap = .{ .max_heap_objects = 9000 } } }, "on(f, 'submit', function(ev) { var a = []; while (true) a.push({}); });", error.HeapLimitExceeded);
-    try expectClickFails(.{}, "function again() { queueMicrotask(again); } on(f, 'submit', again);", error.MicrotaskLimitExceeded);
+    try expectClickFails(.{}, "function again() { queueMicrotask(again); } on(f, 'submit', again);", error.InstructionLimitExceeded);
+    try expectClickFails(.{}, "function again() { queueMicrotask(again); f.dispatchEvent(new Event('x')); } on(f, 'x', function() {}); on(f, 'submit', again);", error.InstructionLimitExceeded);
+}
+
+test "a microtask that dispatches an event runs once" {
+    var engine = try openPage(testing.allocator, .{},
+        \\on(f, 'x', function() { log += 'x'; queueMicrotask(function() { log += 'm'; }); });
+        \\queueMicrotask(function() { log += 'a'; f.dispatchEvent(new Event('x')); log += 'b'; });
+        \\queueMicrotask(function() { log += 'c'; });
+    );
+    defer engine.deinit();
+    try expectJs(&engine, "log", "axbcm");
 }
 
 test "later listeners do not run after an engine failure" {

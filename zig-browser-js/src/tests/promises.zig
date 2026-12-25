@@ -127,12 +127,11 @@ test "Promise adoption, finally pass-through, all/allSettled/race, and unhandled
     try testing.expectEqual(@as(usize, 0), eng.unhandledRejections().len);
 }
 
-test "Promise hostile microtask depth, cycle detection, and unhandled rejection cap" {
-    // 1. Hostile infinite microtask chain fails closed via max_microtask_depth
+test "Promise hostile microtask chain, cycle detection, and unhandled rejection cap" {
+    // 1. Hostile infinite microtask chain ends with the instructions
     {
         var eng = try js.Engine.init(testing.allocator, .{
             .max_microtasks = 512,
-            .max_microtask_depth = 8,
         });
         defer eng.deinit();
 
@@ -142,7 +141,7 @@ test "Promise hostile microtask depth, cycle detection, and unhandled rejection 
             \\}
             \\spin();
         );
-        try testing.expectError(error.MicrotaskLimitExceeded, eng.drainMicrotasks());
+        try testing.expectError(error.InstructionLimitExceeded, eng.drainMicrotasks());
         // Queue was cleanly reset so subsequent drains succeed.
         try eng.drainMicrotasks();
     }
@@ -379,7 +378,7 @@ test "hostile budgets (ArrayBuffer byte caps, infinite custom iterator, infinite
         try testing.expect(res == error.HeapLimitExceeded or res == error.InstructionLimitExceeded);
     }
 
-    // 3. Infinite await microtask loop hits MicrotaskLimitExceeded or InstructionLimitExceeded
+    // 3. Infinite await microtask loop ends with the instructions
     {
         var eng = try js.Engine.init(testing.allocator, .{
             .max_microtasks = 32,
@@ -395,6 +394,6 @@ test "hostile budgets (ArrayBuffer byte caps, infinite custom iterator, infinite
             \\spin();
         );
         const res = eng.drainMicrotasks();
-        try testing.expect(res == error.MicrotaskLimitExceeded or res == error.InstructionLimitExceeded);
+        try testing.expectError(error.InstructionLimitExceeded, res);
     }
 }

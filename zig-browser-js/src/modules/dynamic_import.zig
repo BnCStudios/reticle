@@ -6,7 +6,7 @@ const linking = @import("linking.zig");
 const loading = @import("loading.zig");
 const namespaces = @import("namespaces.zig");
 const objects = @import("../vm/objects.zig");
-const promises = @import("../builtins/promise.zig");
+const promises = @import("../vm/promises.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 const Module = @import("../modules.zig").Module;
@@ -72,11 +72,11 @@ pub fn proceed(vm: *Vm, promise: *JsPromise, result: loading.Loaded) Error!void 
 
 /// Call one of two functions with `ctx`, an object of the heap, once `promise` is settled.
 pub fn then(vm: *Vm, promise: *JsPromise, ctx: anytype, on_value: value.NativeFnPtr, on_error: value.NativeFnPtr) Error!void {
-    const functions: [2]Value = .{
-        .{ .native_fn = try vm.heap.newClosure("", on_value, ctx, 1) },
-        .{ .native_fn = try vm.heap.newClosure("", on_error, ctx, 1) },
-    };
-    _ = try promises.attachReaction(vm, promise, functions[0], functions[1]);
+    try promises.performThen(vm, promise, .{
+        .on_fulfilled = .{ .native_fn = try vm.heap.newClosure("", on_value, ctx, 1) },
+        .on_rejected = .{ .native_fn = try vm.heap.newClosure("", on_error, ctx, 1) },
+        .next_promise = try vm.heap.newPromise(),
+    });
 }
 
 fn linkAndEvaluate(vm_ptr: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {

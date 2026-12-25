@@ -908,31 +908,51 @@ pub fn execInstruction(
             }
         },
         .iter_async_init => {
-            const iterable = try self.pop();
-            const iter_obj = try self.getAsyncIterator(iterable);
-            try self.push(iter_obj);
+            const iter = try self.getAsyncIterator(try self.pop());
+            const next_fn = try self.getNamed(iter, "next");
+            try self.push(iter);
+            try self.push(next_fn);
         },
         .iter_async_next => {
-            const iter_obj = try self.peek();
-            const next_fn = try self.getNamed(iter_obj, "next");
-            if (!next_fn.isCallable()) {
-                return self.throwJsError("TypeError", "Async iterator next is not a function");
-            }
-            const step_res = try self.callVisible(next_fn, iter_obj, &.{});
-            try self.push(step_res);
+            const slot = self.stack.items.len - 1;
+            const next_fn = self.stack.items[slot];
+            // It is not closed when it fails.
+            self.stack.items[slot] = .undefined;
+            try self.push(next_fn);
+            try self.push(try self.callVisible(next_fn, self.stack.items[slot - 1], &.{}));
         },
         .iter_async_check => {
-            const step_obj = try self.pop();
-            if (!step_obj.isObjectLike()) {
-                return self.throwJsError("TypeError", "Iterator result is not an object");
-            }
-            const done_v = try self.getNamed(step_obj, "done");
-            if (done_v.isTruthy()) {
+            const step = try self.pop();
+            if (!step.isObjectLike()) return self.throwJsError("TypeError", "Iterator result is not an object");
+            const is_done = (try self.getNamed(step, "done")).isTruthy();
+            const val = if (is_done) .undefined else try self.getNamed(step, "value");
+            const next_fn = try self.pop();
+            if (is_done) {
                 ip.* = inst.operand;
             } else {
-                const val_v = try self.getNamed(step_obj, "value");
-                try self.push(val_v);
+                self.stack.items[self.stack.items.len - 1] = next_fn;
+                try self.push(val);
             }
+        },
+        .iter_async_close => {
+            const slot = self.stack.items.len - 1 - inst.operand;
+            const iter = self.stack.items[slot - 1];
+            const is_open = self.stack.items[slot] != .undefined;
+            self.stack.items[slot] = .undefined;
+            const return_fn = if (is_open) try self.getNamed(iter, "return") else .undefined;
+            const is_called = !return_fn.isNullish();
+            try self.push(if (is_called) try self.callVisible(return_fn, iter, &.{}) else .undefined);
+            try self.push(.{ .bool_val = is_called });
+        },
+        .iter_async_closed => {
+            if (!(try self.peek()).isObjectLike()) return self.throwJsError("TypeError", "Iterator result is not an object");
+        },
+        .iter_first_error => {
+            const from_closing = try self.pop();
+            const first = try self.pop();
+            // A generator that is made to return has not failed yet.
+            const is_return = first == .symbol and first.symbol == self.return_marker;
+            try self.push(if (is_return) from_closing else first);
         },
         .push_try, .push_finally => {
             try try_stack.append(self.backing, .{

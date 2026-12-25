@@ -84,8 +84,10 @@ pub fn makeDomException(vm: *Vm, name: []const u8, msg: []const u8) !Value {
 pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
+    // Only until script runs, as a signal that it makes can move the list.
     const sig = host.fetch_state.findSignal(signal_id) orelse return;
     if (sig.aborted) return;
+    const target = sig.js_obj;
 
     const reason: Value = if (reason_opt) |r|
         (if (r != .undefined) r else try makeDomException(vm, "AbortError", "The operation was aborted"))
@@ -96,8 +98,8 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
     sig.reason = reason;
     sig.timeout_due_ms = null;
 
-    try sig.js_obj.set(ha, "aborted", .{ .bool_val = true });
-    try sig.js_obj.set(ha, "reason", reason);
+    try target.set(ha, "aborted", .{ .bool_val = true });
+    try target.set(ha, "reason", reason);
 
     // Reject any in-flight fetches bound to this signal immediately.
     for (host.fetch_state.in_flight.items) |*flight| {
@@ -133,24 +135,27 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
     // Build abort event object.
     const ev = try vm.heap.newObject(vm.object_proto);
     try ev.set(ha, "type", .{ .string = try vm.heap.newString("abort") });
-    try ev.set(ha, "target", .{ .object = sig.js_obj });
-    try ev.set(ha, "currentTarget", .{ .object = sig.js_obj });
+    try ev.set(ha, "target", .{ .object = target });
+    try ev.set(ha, "currentTarget", .{ .object = target });
 
     // Invoke onabort handler if set.
-    if (sig.js_obj.getOwn("onabort")) |onabort| {
+    if (target.getOwn("onabort")) |onabort| {
         if (onabort == .function or onabort == .native_fn) {
-            _ = vm.callValue(onabort, .{ .object = sig.js_obj }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
+            _ = vm.callValue(onabort, .{ .object = target }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
         }
     }
 
     // Snapshot listeners so callbacks can safely mutate listeners.
     var snap: [max_abort_listeners_per_signal]Value = undefined;
-    const count = sig.listener_count;
-    for (0..count) |i| snap[i] = sig.listeners[i];
+    const count = listeners: {
+        const now = host.fetch_state.findSignal(signal_id) orelse return;
+        snap = now.listeners;
+        break :listeners now.listener_count;
+    };
 
     for (snap[0..count]) |cb| {
         if (cb == .function or cb == .native_fn) {
-            _ = vm.callValue(cb, .{ .object = sig.js_obj }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
+            _ = vm.callValue(cb, .{ .object = target }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
         }
     }
 }
