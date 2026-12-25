@@ -68,13 +68,17 @@ pub fn has(ranges: []const Range, c: u21) bool {
 pub const Builder = struct {
     allocator: std.mem.Allocator,
     ranges: std.ArrayListUnmanaged(Range) = .empty,
+    /// Take nothing in, for a pattern of which only the syntax matters.
+    stays_empty: bool = false,
 
     pub fn add(self: *Builder, lo: u21, hi: u21) Error!void {
+        if (self.stays_empty) return;
         if (self.ranges.items.len >= max_ranges) return error.PatternTooComplex;
         try self.ranges.append(self.allocator, .{ .lo = lo, .hi = hi });
     }
 
     pub fn addAll(self: *Builder, ranges: []const Range) Error!void {
+        if (self.stays_empty) return;
         for (ranges) |r| try self.add(r.lo, r.hi);
     }
 
@@ -92,6 +96,7 @@ pub const Builder = struct {
     // These take and leave sorted ranges that do not touch.
 
     pub fn complement(self: *Builder) Error!void {
+        if (self.stays_empty) return;
         var others: Builder = .{ .allocator = self.allocator };
         errdefer others.ranges.deinit(self.allocator);
         try others.addOthers(self.ranges.items);

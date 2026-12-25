@@ -26,10 +26,11 @@ pub const List = struct {
     property_atoms: std.StringHashMapUnmanaged(syntax.Atom) = .empty,
     /// How many ranges and strings were handled to make them.
     spent: usize = 0,
+    stay_empty: bool = false,
 
     fn begin(self: *List, arena: std.mem.Allocator) sets.Builder {
         self.scratch.clearRetainingCapacity();
-        return .{ .allocator = arena, .ranges = self.scratch };
+        return .{ .allocator = arena, .ranges = self.scratch, .stays_empty = self.stay_empty };
     }
 
     /// A pattern can ask for far more work than its length says.
@@ -82,7 +83,7 @@ pub fn propertyRanges(p: *Parser, property: escapes.Property, negated: bool) Err
     const entry = try p.sets.properties.getOrPut(p.arena, key);
     if (entry.found_existing) return entry.value_ptr.*;
     _ = p.sets.properties.remove(key);
-    var set: sets.Builder = .{ .allocator = p.arena };
+    var set: sets.Builder = .{ .allocator = p.arena, .stays_empty = p.sets.stay_empty };
     if (!try properties.addCharacters(&set, property.name, property.value)) return null;
     if (negated) try set.complement();
     try p.sets.spend(set.ranges.items.len);

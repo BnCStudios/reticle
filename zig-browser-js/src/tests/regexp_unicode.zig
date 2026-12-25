@@ -176,8 +176,8 @@ test "a pattern cannot ask for boundless tables" {
     const res = try eng.eval(
         \\const make = (part, n, flags) => { try { new RegExp(part(n), flags); return "made"; } catch (e) { return e.name; } };
         \\[make(n => "\\p{L}".repeat(n), 10000, "u"), make(n => "[" + "\\p{L}".repeat(n) + "]", 10000, "u"),
-        \\ make(n => "[".repeat(n) + "a" + "]".repeat(n), 30000, "v"), make(n => "[\\p{L}" + "--[a]".repeat(n) + "]", 10000, "v"),
-        \\ make(n => "\\p{RGI_Emoji}".repeat(n), 4000, "v"), make(n => "[" + "ab".repeat(n) + "]", 30000, "iv")].join()
+        \\ make(n => "[".repeat(n) + "a" + "]".repeat(n), 30000, "v"), make(n => "[\\p{L}" + "--[a]".repeat(n) + "]", 1000, "v"),
+        \\ make(n => "\\p{RGI_Emoji}".repeat(n), 300, "v"), make(n => "[" + "ab".repeat(n) + "]", 30000, "iv")].join()
     );
     try testing.expectEqualStrings("made,SyntaxError,made,SyntaxError,SyntaxError,made", res.string.bytes);
 }

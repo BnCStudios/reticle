@@ -361,6 +361,16 @@ pub fn compile(allocator: Allocator, pattern: []const u8, flags: []const u8) reg
     return try compileWith(allocator, allocator, pattern, flags);
 }
 
+/// Fail as `compile` does when the pattern or the flags are not valid. Costs less, and
+/// does not notice when a pattern is too complex.
+pub fn checkSyntax(scratch: Allocator, text: []const u8, flags_text: []const u8) regexp.CompileError!void {
+    if (text.len > regexp.MAX_PATTERN_BYTES) return error.PatternTooLarge;
+    const flags = try regexp.Flags.parse(flags_text);
+    var arena = std.heap.ArenaAllocator.init(scratch);
+    defer arena.deinit();
+    _ = try syntax.Parser.parse(arena.allocator(), text, flags, true);
+}
+
 /// `compile` that takes only what stays from `allocator`.
 pub fn compileWith(allocator: Allocator, scratch: Allocator, text: []const u8, flags_text: []const u8) regexp.CompileError!Compiled {
     if (text.len > regexp.MAX_PATTERN_BYTES) return error.PatternTooLarge;
@@ -369,7 +379,7 @@ pub fn compileWith(allocator: Allocator, scratch: Allocator, text: []const u8, f
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
-    const pattern = try syntax.Parser.parse(arena, text, flags);
+    const pattern = try syntax.Parser.parse(arena, text, flags, false);
     var self: Compiler = .{ .arena = arena, .pattern = pattern, .register_count = 2 * pattern.group_count };
     try self.groups.appendSlice(arena, pattern.name_groups);
     try self.push(.{ .emit = .match });

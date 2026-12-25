@@ -1,5 +1,5 @@
-//! Matching by backtracking. What to go back to is on a list of its own, with a
-//! limit, and every step is counted.
+//! Matching by backtracking. What to go back to is on lists of their own, whose
+//! memory is limited, and every step is counted.
 
 const std = @import("std");
 const casing = @import("casing.zig");
@@ -43,7 +43,7 @@ fn Matcher(comptime Text: type) type {
         code: *const Compiled,
         text: Text,
         regs: []u32,
-        max_frames: usize,
+        max_bytes: usize,
         steps: *usize,
         max_steps: usize,
         frames: std.ArrayListUnmanaged(Frame) = .empty,
@@ -60,13 +60,24 @@ fn Matcher(comptime Text: type) type {
         }
 
         inline fn set(self: *Self, reg: u32, val: usize) ExecError!void {
-            if (self.frames.items.len > 0) try self.undos.append(self.allocator, .{ .reg = reg, .old = self.regs[reg] });
+            if (self.frames.items.len > 0) {
+                if (self.undos.items.len == self.undos.capacity) try self.grow(Undo, &self.undos);
+                self.undos.appendAssumeCapacity(.{ .reg = reg, .old = self.regs[reg] });
+            }
             self.regs[reg] = @intCast(val);
         }
 
         inline fn pushFrame(self: *Self, pc: u32, pos: usize, kind: @FieldType(Frame, "kind")) ExecError!void {
-            if (self.frames.items.len >= self.max_frames) return error.RegExpBudgetExceeded;
-            try self.frames.append(self.allocator, .{ .pc = pc, .pos = @intCast(pos), .undo_len = @intCast(self.undos.items.len), .kind = kind });
+            if (self.frames.items.len == self.frames.capacity) try self.grow(Frame, &self.frames);
+            self.frames.appendAssumeCapacity(.{ .pc = pc, .pos = @intCast(pos), .undo_len = @intCast(self.undos.items.len), .kind = kind });
+        }
+
+        noinline fn grow(self: *Self, comptime Item: type, list: *std.ArrayListUnmanaged(Item)) ExecError!void {
+            const taken = self.frames.capacity * @sizeOf(Frame) + self.undos.capacity * @sizeOf(Undo);
+            // The old and the new memory are there together while the items move.
+            const room = (self.max_bytes -| taken) / @sizeOf(Item);
+            if (room <= list.capacity) return error.RegExpMemoryExceeded;
+            try list.ensureTotalCapacityPrecise(self.allocator, @min(room, list.capacity + list.capacity / 2 + 32));
         }
 
         /// The character next to `pos` in one direction, if there is one.
@@ -441,7 +452,7 @@ fn execIn(
         .code = compiled,
         .text = text,
         .regs = regs,
-        .max_frames = @min(limits.max_backtrack_depth, unset - 1),
+        .max_bytes = @min(limits.max_backtrack_bytes, unset),
         .steps = steps,
         .max_steps = limits.max_steps,
     };

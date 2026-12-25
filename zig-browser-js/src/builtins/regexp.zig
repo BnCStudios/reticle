@@ -7,6 +7,7 @@ const install_fn = @import("install.zig");
 const instances = @import("../vm/instances.zig");
 const objects = @import("../vm/objects.zig");
 const regexp = @import("../regexp.zig");
+const statics = @import("regexp_statics.zig");
 const string = @import("string.zig");
 const symbols = @import("regexp_symbols.zig");
 const value = @import("../value.zig");
@@ -43,8 +44,9 @@ pub fn install(vm: *Vm) Error!void {
     try install_fn.method(vm, proto, "test", 1, native(testText));
     try install_fn.method(vm, proto, "toString", 0, native(toString));
     try install_fn.method(vm, proto, "compile", 2, native(recompile));
-    try install_fn.method(vm, try install_fn.statics(vm, vm.regexp_ctor), "escape", 1, native(escape));
     try install_fn.species(vm, vm.regexp_ctor);
+    try statics.install(vm);
+    try install_fn.method(vm, try install_fn.statics(vm, vm.regexp_ctor), "escape", 1, native(escape));
     try symbols.install(vm);
 }
 
@@ -63,8 +65,8 @@ pub fn isPlain(vm: *Vm, val: Value) bool {
     }
     const ctor = props[flag_getters.len + 2];
     if (ctor.val != .native_fn or ctor.val.native_fn != vm.regexp_ctor) return false;
-    const statics = vm.regexp_ctor.props.?.symbol_props.items;
-    return statics.len > 0 and statics[0].sym == vm.sym_species and isNative(statics[0].getter, common.returnThis);
+    const symbol_props = vm.regexp_ctor.props.?.symbol_props.items;
+    return symbol_props.len > 0 and symbol_props[0].sym == vm.sym_species and isNative(symbol_props[0].getter, common.returnThis);
 }
 
 fn isNative(val: ?Value, func: value.NativeFnPtr) bool {
@@ -276,7 +278,7 @@ pub fn execMatch(vm: *Vm, re: *value.JsRegExp, s: *JsString) Error!?regexp.Match
     const flags = re.compiled.flags;
     const keeps_index = flags.global or flags.sticky;
     if (!keeps_index) from = 0;
-    const m = if (from > s.len) null else try findFrom(vm, re, try vm.unitsOf(s), from, flags.sticky);
+    const m = if (from > s.len) null else try findFrom(vm, re, s, try vm.unitsOf(s), from, flags.sticky);
     if (m == null) {
         if (keeps_index) try setLastIndex(vm, this, 0);
         return null;
@@ -287,8 +289,15 @@ pub fn execMatch(vm: *Vm, re: *value.JsRegExp, s: *JsString) Error!?regexp.Match
 }
 
 /// The first match from `from` on, or only one that starts there. With the flag `u`
-/// that is never between the halves of a pair.
-pub fn findFrom(vm: *Vm, re: *const value.JsRegExp, units: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
+/// that is never between the halves of a pair. `units` are those of `s`.
+pub fn findFrom(vm: *Vm, re: *const value.JsRegExp, s: *JsString, units: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
+    const m = try findUnnoted(vm, re, units, from, only_here) orelse return null;
+    vm.last_match.note(s, m);
+    return m;
+}
+
+/// `findFrom` for a match that `RegExp.$1` and the rest may not have to know of.
+pub fn findUnnoted(vm: *Vm, re: *const value.JsRegExp, units: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
     const inside = re.compiled.flags.readsPairs() and from > 0 and from < units.len() and units.codePointAt(from - 1) > 0xFFFF;
     return try vm.execRegExp(re, units, from - @intFromBool(inside), only_here);
 }

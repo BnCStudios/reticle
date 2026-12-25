@@ -55,7 +55,6 @@ pub fn mapNativeError(self: *Vm, err: anyerror) Error {
         error.StackOverflow => error.StackOverflow,
         error.StackUnderflow => error.StackUnderflow,
         error.MicrotaskLimitExceeded => error.MicrotaskLimitExceeded,
-        error.RegExpBudgetExceeded => error.RegExpBudgetExceeded,
         error.JsException => error.JsException,
         // An error of the host, for script to catch.
         else => self.throwJsError("Error", @errorName(err)),

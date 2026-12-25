@@ -30,9 +30,7 @@ pub fn parsePrimary(self: *Parser) Error!*Expr {
         .regex => blk: {
             _ = self.advance();
             // A pattern that does not compile is an early error.
-            var scratch = std.heap.ArenaAllocator.init(self.alloc);
-            defer scratch.deinit();
-            _ = regexp.compile(scratch.allocator(), tok.lexeme, tok.regex_flags) catch |err| switch (err) {
+            regexp.checkSyntax(self.alloc, tok.lexeme, tok.regex_flags) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.InvalidPattern, error.InvalidFlags => return error.InvalidSyntax,
                 // One that is too large throws when it is reached.

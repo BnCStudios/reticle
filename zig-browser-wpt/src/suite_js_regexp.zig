@@ -123,7 +123,7 @@ pub fn testRegExpRedosStepBudget(allocator: std.mem.Allocator) !void {
         &compiled,
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaa!",
         0,
-        .{ .max_steps = 5_000, .max_backtrack_depth = 256 },
+        .{ .max_steps = 5_000 },
     );
     try expect(direct_res == error.RegExpBudgetExceeded);
 

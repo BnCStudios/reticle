@@ -24,7 +24,7 @@ pub const Set = struct {
     is_folded: bool = false,
 
     pub fn init(p: *Parser) Set {
-        return .{ .p = p, .chars = .{ .allocator = p.arena } };
+        return .{ .p = p, .chars = .{ .allocator = p.arena, .stays_empty = p.sets.stay_empty } };
     }
 
     pub fn addChars(self: *Set, ranges: []const sets.Range) Error!void {
@@ -35,6 +35,7 @@ pub const Set = struct {
     pub fn addString(self: *Set, codes: []const u21) Error!void {
         if (codes.len == 1) return try self.addChars(&.{.{ .lo = codes[0], .hi = codes[0] }});
         try self.p.sets.spend(1 + codes.len / 4);
+        if (self.chars.stays_empty) return;
         var text: std.ArrayListUnmanaged(u8) = .empty;
         for (codes) |code| {
             var buf: [4]u8 = undefined;
@@ -54,6 +55,7 @@ pub const Set = struct {
     }
 
     fn combine(self: *Set, op: Op, other: *const Set) Error!void {
+        if (self.chars.stays_empty) return;
         const others = other.chars.ranges.items;
         try self.p.sets.spend(others.len + other.strings.count());
         if (op == .unite) {

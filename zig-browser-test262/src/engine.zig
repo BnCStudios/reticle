@@ -6,10 +6,10 @@ const js = @import("js");
 
 const wire = test262.wire;
 
-/// Sizes stay at the engine's defaults. The work budgets are raised so that a
-/// long but finite file is not cut off before the runner's own deadline.
+/// Sizes are limited here. The runner's deadline is what stops a file that runs for
+/// long, as it ends the whole process.
 pub const limits: js.Limits = .{
-    .max_instructions = 20_000_000,
+    .max_instructions = std.math.maxInt(usize),
     .max_microtasks = 100_000,
     .heap = .{ .max_heap_objects = 1_000_000, .max_string_bytes = 128 * 1024 * 1024 },
 };

@@ -52,19 +52,20 @@ fn isUnicode(flags: *const JsString) bool {
 const Matches = struct {
     vm: *Vm,
     re: *value.JsRegExp,
+    s: *JsString,
     units: Units,
     from: usize = 0,
 
     fn start(vm: *Vm, re: *value.JsRegExp, s: *JsString) Error!Matches {
         try re_mod.setLastIndex(vm, .{ .regexp = re }, 0);
-        return .{ .vm = vm, .re = re, .units = try vm.unitsOf(s) };
+        return .{ .vm = vm, .re = re, .s = s, .units = try vm.unitsOf(s) };
     }
 
     /// The caller frees the match with `vm.backing`.
     fn next(self: *Matches) Error!?regexp.Match {
         if (self.from > self.units.len()) return null;
         const flags = self.re.compiled.flags;
-        const m = try re_mod.findFrom(self.vm, self.re, self.units, self.from, flags.sticky) orelse return null;
+        const m = try re_mod.findFrom(self.vm, self.re, self.s, self.units, self.from, flags.sticky) orelse return null;
         self.from = if (m.end > m.start) m.end else re_mod.advance(self.units, m.end, flags.readsPairs());
         return m;
     }
@@ -284,10 +285,11 @@ fn splitPlain(vm: *Vm, re: *const value.JsRegExp, s: *JsString, limit: usize) Er
     var from: usize = 0;
     while (from < s.len or s.len == 0) {
         // Every place is tried in turn, so the flag `y` changes nothing.
-        const m = try re_mod.findFrom(vm, re, units, from, false) orelse break;
+        const m = try re_mod.findUnnoted(vm, re, units, from, false) orelse break;
         defer m.deinit(vm.backing);
+        if (m.start >= s.len and s.len > 0) break;
+        vm.last_match.note(s, m);
         if (s.len == 0) return .{ .array = out };
-        if (m.start >= s.len) break;
         if (m.end == done) {
             from = re_mod.advance(units, m.start, re.compiled.flags.readsPairs());
             continue;

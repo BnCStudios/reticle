@@ -43,8 +43,9 @@ only; they hold no times or versions. A completed run exits 0 however many files
   parses a family's probes but not a rarer form of it still passes a file for
   the wrong reason, probes run in sloppy mode only, and code inside strings
   (`eval`, `Function`, `RegExp`) is not looked at.
-- Our engine runs with raised instruction, microtask and heap budgets; its size
-  and depth limits are the defaults.
+- Our engine runs without a limit on instructions, so that the deadline is what
+  stops a file, and with raised microtask and heap budgets; its size and depth
+  limits are the defaults.
 - Engine processes run on an 8 MiB stack whatever limit they inherit. An
   engine that overflows it is reported as `crash`.
 - Chrome runs each file in a fresh, cross-origin isolated page, so names that

@@ -30,6 +30,7 @@ const promises = @import("vm/promises.zig");
 const properties = @import("vm/properties.zig");
 const proxy = @import("vm/proxy.zig");
 const regexp = @import("regexp.zig");
+const regexp_statics = @import("builtins/regexp_statics.zig");
 const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
 const units_mod = @import("vm/units.zig");
@@ -57,8 +58,6 @@ pub const Limits = struct {
     time_zone: time_value.Zone = .{},
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
-    /// How many places to go back to a match can remember. Its steps are instructions.
-    regexp: struct { max_backtrack_depth: usize = 4096 } = .{},
 };
 
 pub const Error = parser.Error || compiler.Error || value.HeapError || error{
@@ -67,7 +66,6 @@ pub const Error = parser.Error || compiler.Error || value.HeapError || error{
     StackOverflow,
     StackUnderflow,
     MicrotaskLimitExceeded,
-    RegExpBudgetExceeded,
     JsException,
 };
 
@@ -147,6 +145,7 @@ pub const Vm = struct {
     promise_proto: *value.JsObject,
     regexp_proto: *value.JsObject,
     regexp_ctor: *value.JsNativeFn = undefined,
+    last_match: regexp_statics.LastMatch = .{},
     regexp_string_iterator_proto: *value.JsObject = undefined,
     url_proto: *value.JsObject,
     url_search_params_proto: *value.JsObject,

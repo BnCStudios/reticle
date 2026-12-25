@@ -200,21 +200,28 @@ fn addLastIndex(self: *Vm, re: *value.JsRegExp) Error!void {
 }
 
 /// The first match from `from` on, or only one that starts there, charged for the
-/// steps it takes. The caller frees it with `vm.backing`.
+/// steps it takes. What it needs to go back has to fit in the heap, but is not kept.
+/// The caller frees the match with `vm.backing`.
 pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
     const affordable = (self.limits.max_instructions -| self.instruction_count) *| (elements_per_instruction / regexp_step_cost);
+    const heap_bytes = self.limits.heap.max_heap_bytes -| self.heap.cells.held_bytes;
+    var limits: regexp.ExecLimits = .{ .max_steps = affordable };
+    const heap_is_short = heap_bytes < limits.max_backtrack_bytes;
+    if (heap_is_short) limits.max_backtrack_bytes = heap_bytes;
     var steps: usize = 0;
-    const match = regexp.execCounted(self.backing, re.compiled, input, from, only_here, .{
-        .max_steps = affordable,
-        .max_backtrack_depth = self.limits.regexp.max_backtrack_depth,
-    }, &steps);
-    // Only the budget of a script can stop it there, so that is what has run out.
-    const stopped = steps == affordable and if (match) |_| false else |err| err == error.RegExpBudgetExceeded;
-    self.chargeElements(steps *| regexp_step_cost +| if (stopped) @as(usize, elements_per_instruction) else 0) catch |err| {
-        if (match catch null) |found| found.deinit(self.backing);
+    const result = regexp.execCounted(self.backing, re.compiled, input, from, only_here, limits, &steps);
+    self.chargeElements(steps *| regexp_step_cost) catch |err| {
+        if (result catch null) |found| found.deinit(self.backing);
         return err;
     };
-    return try match;
+    return result catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        error.RegExpBudgetExceeded => {
+            self.instruction_count = @max(self.instruction_count, self.limits.max_instructions +| 1);
+            return error.InstructionLimitExceeded;
+        },
+        error.RegExpMemoryExceeded => if (heap_is_short) error.HeapLimitExceeded else self.throwJsError("RangeError", "Maximum call stack size exceeded"),
+    };
 }
 
 pub fn chargeElements(self: *Vm, count: usize) Error!void {

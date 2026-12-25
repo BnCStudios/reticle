@@ -118,6 +118,7 @@
 //!   builtins/promise.zig          Promise
 //!   builtins/reflection.zig       Proxy, Reflect
 //!   builtins/regexp.zig           RegExp, its flags, `exec`
+//!   builtins/regexp_statics.zig   what the last match leaves on RegExp, such as `RegExp.$1`
 //!   builtins/regexp_symbols.zig   RegExp.prototype[Symbol.match] and the like, `matchAll` iterators
 //!   builtins/replacement.zig      `$1` and the like in replacements
 //!   builtins/string.zig           String

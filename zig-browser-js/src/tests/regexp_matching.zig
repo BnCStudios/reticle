@@ -243,7 +243,7 @@ test "repeated characters need no more places to go back to than one" {
     for ([_][]const u8{ "^a*$", "^.*?$", "^[^b]+a$", "^a*(?<=^a*)$" }) |pattern| {
         var compiled = try regexp.compile(testing.allocator, pattern, "");
         defer compiled.deinit(testing.allocator);
-        const found = try regexp.exec(testing.allocator, &compiled, text, 0, .{ .max_backtrack_depth = 4 });
+        const found = try regexp.exec(testing.allocator, &compiled, text, 0, .{ .max_backtrack_bytes = 2000 });
         try testing.expectEqual(text.len, found.?.end);
     }
 }

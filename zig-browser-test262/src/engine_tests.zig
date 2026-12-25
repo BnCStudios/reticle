@@ -263,6 +263,9 @@ test "a crash, a hang and a flood each cost one observation" {
     try expect((try observe(a, paths.fixture, 60_000, "GARBAGE")) == .crash);
     try expect((try observe(a, paths.fixture, 60_000, "")) == .crash);
     try expectEqualStrings("no result within 300 ms", (try observe(a, paths.fixture, 300, "HANG")).timeout);
+    for ([_][]const u8{ "for (;;);", "/(a+)+$/.test('a'.repeat(99) + 'b');", "[1].map(function f() { return [1].map(function () { for (;;); }); });" }) |text| {
+        try expectEqualStrings("no result within 300 ms", (try observe(a, paths.zig, 300, text)).timeout);
+    }
 }
 
 test "Chrome gets its pipes on 3 and 4 and no session bus" {

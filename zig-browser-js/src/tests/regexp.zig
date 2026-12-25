@@ -203,7 +203,6 @@ test "RegExp invalid syntax and adversarial step budget enforcement" {
             error.RegExpBudgetExceeded,
             js.regexp.exec(testing.allocator, &compiled, "aaaaaaaaaaaaaaaaaaaaaaaaaaaa!", 0, .{
                 .max_steps = 5_000,
-                .max_backtrack_depth = 256,
             }),
         );
     }

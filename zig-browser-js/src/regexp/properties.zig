@@ -50,6 +50,7 @@ fn is(name: []const u8, long: []const u8, short: []const u8) bool {
 }
 
 fn addText(set: *Builder, text: []const u8) Error!void {
+    if (set.stays_empty) return;
     var ranges: unicode.RangeReader = .{ .text = text };
     while (ranges.next()) |r| try set.add(r[0], r[1]);
 }

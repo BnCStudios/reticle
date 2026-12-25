@@ -132,13 +132,14 @@ pub const Parser = struct {
     /// Back references by a name; their nodes hold the place in this list until the end.
     references: std.ArrayListUnmanaged([]const u8) = .empty,
 
-    /// `text` is WTF-8.
-    pub fn parse(arena: std.mem.Allocator, text: []const u8, flags: regexp.Flags) Error!Pattern {
+    /// `text` is WTF-8. Only its syntax matters when the classes are to stay empty.
+    pub fn parse(arena: std.mem.Allocator, text: []const u8, flags: regexp.Flags, with_empty_classes: bool) Error!Pattern {
         var self: Parser = .{
             .arena = arena,
             .text = try unitsOf(arena, text),
             .unicode = flags.readsPairs(),
             .has_sets = flags.unicode_sets,
+            .sets = .{ .stay_empty = with_empty_classes },
             .modifiers = .{ .ignore_case = flags.ignore_case, .multiline = flags.multiline, .dot_all = flags.dot_all },
         };
         self.countGroups();

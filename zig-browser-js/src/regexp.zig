@@ -12,8 +12,8 @@
 //!   regexp/reader.zig      reading characters or units
 //!
 //! Neither parsing, compiling nor matching nests on the native stack. The length
-//! of a pattern bounds the first two; steps and places to go back to are
-//! counted and limited in the last.
+//! of a pattern bounds the first two; the last counts its steps and limits the
+//! memory for the places to go back to.
 
 const std = @import("std");
 const compile_mod = @import("regexp/compile.zig");
@@ -24,6 +24,7 @@ pub const Compiled = compile_mod.Compiled;
 pub const Name = @import("regexp/syntax.zig").Name;
 pub const compile = compile_mod.compile;
 pub const compileWith = compile_mod.compileWith;
+pub const checkSyntax = compile_mod.checkSyntax;
 pub const exec = exec_mod.exec;
 pub const execCounted = exec_mod.execCounted;
 pub const MAX_PATTERN_BYTES: usize = 64 * 1024;
@@ -42,6 +43,7 @@ pub const CompileError = error{
 pub const ExecError = error{
     OutOfMemory,
     RegExpBudgetExceeded,
+    RegExpMemoryExceeded,
 };
 
 pub const Flags = struct {
@@ -89,7 +91,9 @@ pub const Flags = struct {
 pub const ExecLimits = struct {
     /// The caller of the matcher sets this to what it can afford.
     max_steps: usize = std.math.maxInt(usize),
-    max_backtrack_depth: usize = 4096,
+    /// The memory for places to go back to. V8 has as much for that.
+    /// At any time, also while the lists of what to go back to grow.
+    max_backtrack_bytes: usize = 64 * 1024 * 1024,
 };
 
 pub const Span = struct {
