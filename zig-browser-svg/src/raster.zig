@@ -85,8 +85,8 @@ pub fn render(
     out_height: ?u32,
     limits: svg.Limits,
 ) svg.SvgError!Image {
-    const w: u32 = out_width orelse @max(1, @as(u32, @intFromFloat(@ceil(doc.width))));
-    const h: u32 = out_height orelse @max(1, @as(u32, @intFromFloat(@ceil(doc.height))));
+    const w: u32 = out_width orelse @max(1, std.math.lossyCast(u32, @ceil(doc.width)));
+    const h: u32 = out_height orelse @max(1, std.math.lossyCast(u32, @ceil(doc.height)));
 
     if (w == 0 or h == 0 or w > limits.max_width or h > limits.max_height) {
         return error.DimensionLimitExceeded;
@@ -446,7 +446,8 @@ fn rasterizeSubpaths(
             for (ctx.edges.items) |e| {
                 if (sy >= e.y0 and sy < e.y1) {
                     const t = (sy - e.y0) / (e.y1 - e.y0);
-                    const x = e.x0 + (e.x1 - e.x0) * t;
+                    // Within the picture, so that huge numbers cannot become ones without an order.
+                    const x = std.math.clamp(e.x0 + (e.x1 - e.x0) * t, 0.0, fw);
                     try ctx.crossings.append(ctx.allocator, .{ .x = x, .dir = e.dir });
                 }
             }
@@ -468,8 +469,8 @@ fn rasterizeSubpaths(
                 };
                 if (!inside) continue;
 
-                const x0 = std.math.clamp(ctx.crossings.items[ci].x, 0.0, fw);
-                const x1 = std.math.clamp(ctx.crossings.items[ci + 1].x, 0.0, fw);
+                const x0 = ctx.crossings.items[ci].x;
+                const x1 = ctx.crossings.items[ci + 1].x;
                 if (x1 <= x0) continue;
 
                 const ix0: usize = @intFromFloat(@floor(x0));

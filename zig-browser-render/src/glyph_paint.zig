@@ -70,7 +70,7 @@ pub const Pen = struct {
             const pixel = @floor(at);
             const offset: u2 = if (glyph.use.whole) 0 else @intFromFloat(@floor((at - pixel) * 4));
             const mask = try self.fonts.mask(glyph.use, glyph.glyph, reach, offset);
-            self.put(mask, @intFromFloat(pixel), @intFromFloat(y));
+            self.put(mask, std.math.lossyCast(i32, pixel), std.math.lossyCast(i32, y));
         }
     }
 
@@ -97,14 +97,14 @@ pub const Pen = struct {
     }
 
     fn put(self: *const Pen, mask: *const font_mod.Mask, origin_x: i32, origin_y: i32) void {
-        const x0 = origin_x + mask.x;
-        const y0 = origin_y + mask.y;
+        const x0 = origin_x +| mask.x;
+        const y0 = origin_y +| mask.y;
         const width: i32 = @intCast(mask.width);
         const first = @max(y0, self.clip.y0);
-        const last = @min(y0 + @as(i32, @intCast(mask.height)), self.clip.y1);
+        const last = @min(y0 +| @as(i32, @intCast(mask.height)), self.clip.y1);
         var y = first;
         while (y < last) : (y += 1) {
-            const span = self.target.span(y, @max(x0, self.clip.x0), @min(x0 + width, self.clip.x1)) orelse continue;
+            const span = self.target.span(y, @max(x0, self.clip.x0), @min(x0 +| width, self.clip.x1)) orelse continue;
             const row = @as(usize, @intCast(y - y0)) * mask.width + @as(usize, @intCast(span.x0 - x0));
             const coverage = mask.pixels[row..][0..span.len()];
             if (self.clip_state.has_complex) {

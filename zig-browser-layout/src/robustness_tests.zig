@@ -217,3 +217,35 @@ test "hardening: checkAllAllocationFailures OOM coverage for flex freeze and gri
 
     try std.testing.checkAllAllocationFailures(std.testing.allocator, Run.run, .{});
 }
+
+test "every number of a style may be without sense" {
+    const Style = layout.LayoutStyle;
+    const numbers = [_]f32{ 2e9, -2e9, 3e38, -3e38, 1e-40, std.math.inf(f32), -std.math.inf(f32), std.math.nan(f32) };
+    const displays = [_]layout.Display{ .block, .flex, .grid, .inline_block, .table };
+    inline for (@typeInfo(Style).@"struct".field_names) |name| {
+        const T = @FieldType(Style, name);
+        if (T != f32 and T != ?f32 and T != layout.Length) continue;
+        for (numbers) |number| for (displays) |display| {
+            errdefer std.debug.print("{s} = {d} in {t}\n", .{ name, number, display });
+            const value: T = if (T == layout.Length) .{ .px = number } else number;
+            var tree: layout.LayoutTree = .init(std.testing.allocator, 400, 300);
+            defer tree.deinit();
+            var outer: Style = .{ .display = display };
+            @field(outer, name) = value;
+            var inner: Style = .{};
+            @field(inner, name) = value;
+            const root = try tree.addNode(.document, .{});
+            const box = try tree.addNode(.element, outer);
+            try tree.appendChild(root, box);
+            for (0..2) |_| {
+                const child = try tree.addNode(.element, inner);
+                try tree.appendChild(box, child);
+                try tree.appendChild(child, try tree.addText("ab cd", inner));
+            }
+            try layout.layoutTree(&tree, makeFallback().measurer());
+            var list: layout.DisplayList = .init(std.testing.allocator);
+            defer list.deinit();
+            try layout.buildDisplayList(&tree, &list);
+        };
+    }
+}

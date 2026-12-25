@@ -97,3 +97,26 @@ fn oomCssFullPipelineWorkload(allocator: std.mem.Allocator) anyerror!void {
 test "FailingAllocator OOM sweep across stylesheet parse, selectors, media queries, and cascade" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, oomCssFullPipelineWorkload, .{});
 }
+
+test "animations with numbers without sense have a progress between 0 and 1" {
+    const animation = css.animation;
+    const numbers = [_]f32{ 0, -1, 1e-40, 0.5, 3, 2e9, 1e20, std.math.floatMax(f32), -std.math.floatMax(f32), std.math.inf(f32), std.math.nan(f32) };
+    for (numbers) |count| for (numbers) |duration| for (numbers) |elapsed| for (std.enums.values(animation.AnimationDirection)) |direction| {
+        const progress = animation.computeAnimationProgress(.{
+            .name = "a",
+            .duration_ms = duration,
+            .timing_function = .linear,
+            .iteration_count = .{ .finite = count },
+            .direction = direction,
+            .fill_mode = .both,
+        }, elapsed) orelse continue;
+        try std.testing.expect(progress >= 0 and progress <= 1);
+    };
+}
+
+test "iterations that alternate end where they began after an even number" {
+    for ([_]f32{ 2, 4, 3 }) |count| {
+        const progress = css.animation.computeAnimationProgress(.{ .name = "a", .timing_function = .linear, .iteration_count = .{ .finite = count }, .direction = .alternate, .fill_mode = .forwards }, 1);
+        try std.testing.expectEqual(@as(f32, if (count == 3) 1 else 0), progress.?);
+    }
+}

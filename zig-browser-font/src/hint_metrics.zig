@@ -157,7 +157,7 @@ pub const Scale = struct {
 
     /// Without hinting.
     pub fn plain(size: f32, units_per_em: u16) Scale {
-        const v = hint_outline.divide(@intFromFloat(size * 64.0), units_per_em);
+        const v = hint_outline.divide(std.math.lossyCast(i32, size * 64.0), units_per_em);
         return .{ .x = v, .y = v };
     }
 

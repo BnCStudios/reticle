@@ -76,7 +76,7 @@ pub const PathBuilder = struct {
 
     pub fn quadTo(self: *PathBuilder, p0: Point, p1: Point, p2: Point) PathError!void {
         const est = dist(p0, p1) + dist(p1, p2);
-        const segs = std.math.clamp(@as(usize, @intFromFloat(@ceil(est * 0.5))) + 4, 4, self.limits.max_segments_per_curve);
+        const segs = segmentCount(est * 0.5, 4, 4, self.limits.max_segments_per_curve);
         var step: usize = 1;
         while (step <= segs) : (step += 1) {
             const t = @as(f32, @floatFromInt(step)) / @as(f32, @floatFromInt(segs));
@@ -91,7 +91,7 @@ pub const PathBuilder = struct {
 
     pub fn cubicTo(self: *PathBuilder, p0: Point, p1: Point, p2: Point, p3: Point) PathError!void {
         const est = dist(p0, p1) + dist(p1, p2) + dist(p2, p3);
-        const segs = std.math.clamp(@as(usize, @intFromFloat(@ceil(est * 0.5))) + 6, 6, self.limits.max_segments_per_curve);
+        const segs = segmentCount(est * 0.5, 6, 6, self.limits.max_segments_per_curve);
         var step: usize = 1;
         while (step <= segs) : (step += 1) {
             const t = @as(f32, @floatFromInt(step)) / @as(f32, @floatFromInt(segs));
@@ -171,11 +171,7 @@ pub const PathBuilder = struct {
         }
 
         const arc_len_est = @abs(dtheta) * @max(rx, ry);
-        const segs = std.math.clamp(
-            @as(usize, @intFromFloat(@ceil(arc_len_est * 0.5))) + 4,
-            4,
-            self.limits.max_segments_per_curve,
-        );
+        const segs = segmentCount(arc_len_est * 0.5, 4, 4, self.limits.max_segments_per_curve);
 
         var step: usize = 1;
         while (step <= segs) : (step += 1) {
@@ -340,6 +336,11 @@ pub fn parsePathData(allocator: std.mem.Allocator, d: []const u8, limits: PathLi
     return b.finish();
 }
 
+/// How many lines stand for a curve. `wanted` may be infinite or no number.
+fn segmentCount(wanted: f32, extra: usize, least: usize, most: usize) usize {
+    return std.math.clamp(std.math.lossyCast(usize, @ceil(wanted)) +| extra, least, most);
+}
+
 pub fn buildRect(
     allocator: std.mem.Allocator,
     x: f32,
@@ -395,11 +396,7 @@ pub fn buildEllipse(
     if (rx <= 0 or ry <= 0) return b.finish();
 
     const perim_est = 2.0 * std.math.pi * @max(rx, ry);
-    const segs = std.math.clamp(
-        @as(usize, @intFromFloat(@ceil(perim_est * 0.75))) + 12,
-        16,
-        limits.max_segments_per_curve * 4,
-    );
+    const segs = segmentCount(perim_est * 0.75, 12, 16, limits.max_segments_per_curve * 4);
     var s: usize = 0;
     while (s < segs) : (s += 1) {
         const ang = (2.0 * std.math.pi) * @as(f32, @floatFromInt(s)) / @as(f32, @floatFromInt(segs));

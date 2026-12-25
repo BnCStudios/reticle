@@ -10,6 +10,7 @@ comptime {
     _ = @import("transform_tests.zig");
     _ = @import("image_text_tests.zig");
     _ = @import("robustness_tests.zig");
+    _ = @import("extreme_numbers_tests.zig");
     _ = @import("text_tests.zig");
     _ = @import("png_tests.zig");
 }

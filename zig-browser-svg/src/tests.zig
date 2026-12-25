@@ -230,3 +230,38 @@ test "FailingAllocator OOM sweep produces zero leaks" {
         }
     }.run, .{});
 }
+
+test "numbers without sense end in a picture or an error" {
+    const documents = [_][]const u8{
+        "<svg width='#' height='#'><rect width='5' height='5'/></svg>",
+        "<svg viewBox='# # # #'><rect width='5' height='5'/></svg>",
+        "<svg width='20' height='20'><circle r='#'/><ellipse cx='#' cy='#' rx='#' ry='5' stroke='red' stroke-width='#'/></svg>",
+        "<svg width='20' height='20'><rect x='#' y='#' width='#' height='#' rx='#' ry='#' opacity='#'/></svg>",
+        "<svg width='20' height='20'><line x1='#' y1='#' x2='9' y2='9' stroke='red' stroke-dasharray='# 1' stroke-dashoffset='#'/></svg>",
+        "<svg width='20' height='20'><path d='M0 0Q# # 9 9Z'/><path d='M0 0C# # 1 1 # #Z'/><path d='M0 0A# # # 0 1 9 #Z'/></svg>",
+        "<svg width='20' height='20'><path d='M0 0L# 20L20 -#L-# 7Z' stroke='red' stroke-width='3' stroke-miterlimit='#'/></svg>",
+        "<svg width='20' height='20'><g transform='matrix(# # # # # #)'><path d='M0 0L9 9L0 9'/></g></svg>",
+        "<svg width='20' height='20'><g transform='scale(#) rotate(#) skewX(#)'><circle r='#'/></g></svg>",
+        "<svg width='20' height='20'><linearGradient id='g' x1='#' x2='#'><stop offset='#' stop-color='rgb(#,#,#)'/><stop offset='1' stop-opacity='#'/></linearGradient><rect width='9' height='9' fill='url(#g)'/></svg>",
+    };
+    for (documents) |document| for ([_][]const u8{ "2e9", "-2e9", "1e19", "3e38", "-3e38", "1e39", "-1e39", "1e-40" }) |number| {
+        // The reference to the gradient keeps its mark.
+        const marked = try std.mem.replaceOwned(u8, std.testing.allocator, document, "url(#g)", "url(\x01g)");
+        defer std.testing.allocator.free(marked);
+        const text = try std.mem.replaceOwned(u8, std.testing.allocator, marked, "#", number);
+        defer std.testing.allocator.free(text);
+        std.mem.replaceScalar(u8, text, 1, '#');
+        errdefer std.debug.print("{s}\n", .{text});
+        var image = root.renderSvg(std.testing.allocator, text, null, null, .{}) catch |err| switch (err) {
+            error.DimensionLimitExceeded, error.InvalidViewBox => continue,
+            else => return err,
+        };
+        image.deinit();
+    };
+}
+
+test "a circle larger than any picture covers it" {
+    var image = try root.renderSvg(std.testing.allocator, "<svg width='8' height='8'><circle r='1e19' fill='#f00'/></svg>", null, null, .{});
+    defer image.deinit();
+    try std.testing.expectEqual(@as(u8, 255), image.getPixel(4, 4).a);
+}

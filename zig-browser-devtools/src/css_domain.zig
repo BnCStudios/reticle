@@ -143,7 +143,7 @@ pub fn handleCssGetComputedStyle(self: *DevToolsSession, req_id: ?i64, params: ?
     const nid_i = json_rpc.getIntParam(params, "nodeId") orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
     };
-    if (nid_i < 0) {
+    if (nid_i < 0 or nid_i > std.math.maxInt(dom_rt.NodeId)) {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     }
     const nid: dom_rt.NodeId = @intCast(nid_i);
@@ -207,7 +207,7 @@ pub fn handleCssGetMatchedStyles(self: *DevToolsSession, req_id: ?i64, params: ?
     const nid_i = json_rpc.getIntParam(params, "nodeId") orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
     };
-    if (nid_i < 0) {
+    if (nid_i < 0 or nid_i > std.math.maxInt(dom_rt.NodeId)) {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     }
     const nid: dom_rt.NodeId = @intCast(nid_i);

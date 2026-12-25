@@ -99,7 +99,7 @@ fn writeDomNodeJson(self: *const DevToolsSession, w: *json_rpc.JsonWriter, id: d
 
 fn resolveSubtreeNodeId(self: *const DevToolsSession, params: ?std.json.ObjectMap) ?dom_rt.NodeId {
     const nid_i = json_rpc.getIntParam(params, "nodeId") orelse return self.doc.root;
-    if (nid_i < 0) return null;
+    if (nid_i < 0 or nid_i > std.math.maxInt(dom_rt.NodeId)) return null;
     const nid: dom_rt.NodeId = @intCast(nid_i);
     if (self.doc.get(nid) == null) return null;
     return nid;
@@ -218,7 +218,7 @@ pub fn handleDomSetAttributeValue(self: *DevToolsSession, req_id: ?i64, params: 
     const value = json_rpc.getStringParam(params, "value") orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing value");
     };
-    if (nid_i < 0) {
+    if (nid_i < 0 or nid_i > std.math.maxInt(dom_rt.NodeId)) {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     }
     const nid: dom_rt.NodeId = @intCast(nid_i);
@@ -235,7 +235,7 @@ pub fn handleDomGetBoxModel(self: *DevToolsSession, req_id: ?i64, params: ?std.j
     const nid_i = json_rpc.getIntParam(params, "nodeId") orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
     };
-    if (nid_i < 0) {
+    if (nid_i < 0 or nid_i > std.math.maxInt(dom_rt.NodeId)) {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
     }
     const nid: dom_rt.NodeId = @intCast(nid_i);
@@ -262,9 +262,9 @@ pub fn handleDomGetBoxModel(self: *DevToolsSession, req_id: ?i64, params: ?std.j
     try w.raw(",\"margin\":");
     try writeQuad(&w, ln.geom.margin);
     try w.raw(",\"width\":");
-    try w.int(@as(i64, @intFromFloat(@round(ln.geom.border.w))));
+    try w.int(std.math.lossyCast(i64, @round(ln.geom.border.w)));
     try w.raw(",\"height\":");
-    try w.int(@as(i64, @intFromFloat(@round(ln.geom.border.h))));
+    try w.int(std.math.lossyCast(i64, @round(ln.geom.border.h)));
     try w.raw("}}");
     return json_rpc.formatResponse(self.allocator, req_id, w.buf.items);
 }

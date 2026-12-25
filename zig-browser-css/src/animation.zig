@@ -594,10 +594,7 @@ pub fn computeAnimationProgress(desc: AnimationDescriptor, elapsed_ms: f32) ?f32
 
     if (desc.duration_ms <= 0.0) {
         if (!is_forwards_fill) return null;
-        const end_iter: u64 = if (iter_limit) |c| blk: {
-            const ceil_c = @ceil(c);
-            break :blk if (ceil_c >= 1.0) @intFromFloat(ceil_c - 1.0) else 0;
-        } else 0;
+        const end_iter: f32 = if (iter_limit) |c| @max(0, @ceil(c) - 1.0) else 0;
         const end_frac: f32 = if (iter_limit) |c| blk: {
             const f = c - @floor(c);
             break :blk if (f == 0.0) 1.0 else f;
@@ -611,27 +608,24 @@ pub fn computeAnimationProgress(desc: AnimationDescriptor, elapsed_ms: f32) ?f32
             if (!is_forwards_fill) return null;
             const whole = @floor(limit);
             const frac = limit - whole;
-            const end_iter: u64 = if (frac == 0.0 and whole >= 1.0)
-                @intFromFloat(whole - 1.0)
-            else
-                @intFromFloat(whole);
+            const end_iter = if (frac == 0.0 and whole >= 1.0) whole - 1.0 else whole;
             const end_t: f32 = if (frac == 0.0) 1.0 else frac;
             return desc.timing_function.sample(applyDirection(desc.direction, end_iter, end_t));
         }
     }
 
     const iter_floor = @floor(total_iters);
-    const iter_idx: u64 = @intFromFloat(iter_floor);
     const iter_t = std.math.clamp(total_iters - iter_floor, 0.0, 1.0);
-    return desc.timing_function.sample(applyDirection(desc.direction, iter_idx, iter_t));
+    return desc.timing_function.sample(applyDirection(desc.direction, iter_floor, iter_t));
 }
 
-fn applyDirection(dir: AnimationDirection, iter_idx: u64, t: f32) f32 {
+/// `iteration` is a whole number, or infinite.
+fn applyDirection(dir: AnimationDirection, iteration: f32, t: f32) f32 {
     return switch (dir) {
         .normal => t,
         .reverse => 1.0 - t,
-        .alternate => if (iter_idx % 2 == 1) 1.0 - t else t,
-        .alternate_reverse => if (iter_idx % 2 == 0) 1.0 - t else t,
+        .alternate => if (@mod(iteration, 2) == 1) 1.0 - t else t,
+        .alternate_reverse => if (@mod(iteration, 2) != 1) 1.0 - t else t,
     };
 }
 

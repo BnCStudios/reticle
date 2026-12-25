@@ -572,3 +572,27 @@ test "a session does not focus an element that is hidden, also when a listener h
     try sendOk(&sess, focus, .{sess.doc.getElementById("b").?});
     try std.testing.expectEqual(@as(?dom_rt.NodeId, null), sess.doc.activeElement());
 }
+
+test "a box larger than any screen has a box model, and no node has a number beyond the largest" {
+    const allocator = std.testing.allocator;
+    var sess = try devtools.DevToolsSession.init(allocator, .{});
+    defer sess.deinit();
+    try sendOk(&sess, "{{\"id\":1,\"method\":\"Page.setDocumentContent\",\"params\":{{\"html\":\"<body><div id='a' style='width:3e38px;height:3e38px;padding:3e38px'>x</div></body>\"}}}}", .{});
+    const node = sess.doc.getElementById("a").?;
+    const request = try std.fmt.allocPrint(allocator, "{{\"id\":2,\"method\":\"DOM.getBoxModel\",\"params\":{{\"nodeId\":{d}}}}}", .{node});
+    defer allocator.free(request);
+    const response = try sess.handleMessage(request);
+    defer allocator.free(response);
+    var parsed = try parseJson(allocator, response);
+    defer parsed.deinit();
+    const model = parsed.value.object.get("result").?.object.get("model").?.object;
+    try std.testing.expectEqual(std.math.maxInt(i64), model.get("width").?.integer);
+
+    for ([_][]const u8{ "DOM.getBoxModel", "CSS.getComputedStyleForNode", "CSS.getMatchedStylesForNode", "DOM.getOuterHTML" }) |method| {
+        const beyond = try std.fmt.allocPrint(allocator, "{{\"id\":3,\"method\":\"{s}\",\"params\":{{\"nodeId\":4294967296}}}}", .{method});
+        defer allocator.free(beyond);
+        const answer = try sess.handleMessage(beyond);
+        defer allocator.free(answer);
+        try std.testing.expect(std.mem.indexOf(u8, answer, "\"error\"") != null);
+    }
+}

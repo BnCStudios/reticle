@@ -104,7 +104,8 @@ pub const JsonWriter = struct {
             try self.buf.appendSlice(self.allocator, "0");
             return;
         }
-        var tmp: [64]u8 = undefined;
+        // The largest number has 309 digits before the point.
+        var tmp: [320]u8 = undefined;
         if (@trunc(v) == v and @abs(v) < 1e15) {
             const iv: i64 = @intFromFloat(v);
             const s = std.fmt.bufPrint(&tmp, "{d}", .{iv}) catch unreachable;

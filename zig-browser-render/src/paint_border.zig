@@ -153,7 +153,7 @@ pub fn drawStrokeRect(
     };
     const center_radii = radii.insetEdges(widths.top * 0.5, widths.right * 0.5, widths.bottom * 0.5, widths.left * 0.5, center_rect.w, center_rect.h);
     const perim = RoundedPerimeter.init(center_rect, center_radii);
-    if (perim.total_len <= 1e-4) return;
+    if (!(perim.total_len > 1e-4 and std.math.isFinite(perim.total_len))) return;
 
     const dash_period_raw = @max(3.0, sw_ref * 4.5);
     const dash_count_f = std.math.clamp(@round(perim.total_len / dash_period_raw), 1.0, @as(f32, @floatFromInt(max_border_segments)));

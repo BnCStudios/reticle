@@ -219,8 +219,8 @@ fn thicken(arena: std.mem.Allocator, outline: *hint_outline.Outline, size: f32) 
             const sum: [2]f32 = .{ -(a[1] + b[1]), a[0] + b[0] };
             const share = 1.0 + a[0] * b[0] + a[1] * b[1];
             if (share > 0.25) {
-                moved[i].x += @intFromFloat(@round(outwards * sum[0] / share * reach));
-                moved[i].y += @intFromFloat(@round(outwards * sum[1] / share * reach));
+                moved[i].x +|= std.math.lossyCast(i32, @round(outwards * sum[0] / share * reach));
+                moved[i].y +|= std.math.lossyCast(i32, @round(outwards * sum[1] / share * reach));
             }
             if (i == contour.last) break;
         }

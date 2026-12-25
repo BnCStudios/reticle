@@ -46,3 +46,10 @@ test "a reply with data holds the bytes in base64" {
     defer testing.allocator.free(reply);
     try testing.expectEqualStrings("{\"id\":null,\"result\":{\"data\":\"YWJjZA==\"}}", reply);
 }
+
+test "numbers of any size are written in full" {
+    var w: json_rpc.JsonWriter = .init(testing.allocator);
+    defer w.deinit();
+    try w.float(-std.math.floatMax(f64));
+    try testing.expectEqual(-std.math.floatMax(f64), try std.fmt.parseFloat(f64, w.buf.items));
+}

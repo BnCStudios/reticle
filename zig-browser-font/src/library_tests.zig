@@ -384,3 +384,25 @@ test "what is remembered of one glyph is not taken for another's" {
         try testing.expect(!loaded.startsLigature(257));
     }
 }
+
+test "sizes without sense give metrics, widths and masks" {
+    var fonts: Fonts = try .init(.{}, &.{.{ .family = "Plain" }});
+    defer fonts.deinit();
+    const choice = try fonts.library.select("Plain", 700, true);
+    const plain = try fonts.library.select("Plain", 400, false);
+    for ([_]f32{ 0, -1, 1e-40, 5000, 3.4e7, 2e9, -2e9, std.math.floatMax(f32), std.math.inf(f32), -std.math.inf(f32), std.math.nan(f32) }) |size| {
+        for ([_]u32{ choice, plain }) |c| {
+            _ = try fonts.library.lineMetrics(c, size);
+            var shaper = fonts.library.shaper(c, size, "AB A");
+            while (try shaper.next()) |glyph| {
+                for ([_]bool{ false, true }) |whole| {
+                    var use = glyph.use;
+                    use.whole = whole;
+                    _ = try fonts.library.advance(use, glyph.glyph, size);
+                    const mask = try fonts.library.mask(use, glyph.glyph, size, 3);
+                    if (!(size > 0 and size <= 4000)) try testing.expectEqual(0, mask.pixels.len);
+                }
+            }
+        }
+    }
+}
