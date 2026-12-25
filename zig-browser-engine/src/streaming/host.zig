@@ -91,18 +91,26 @@ pub fn fireListenersAndProp(
     evt_obj: *JsObject,
 ) !void {
     const vm = &host.js.inner;
+    vm.resetInstructionCount();
+    // The object of a slot also keeps the slot.
+    const held = .{ target_obj, evt_obj };
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
     if (on_prop) |prop| {
         if (target_obj.getOwn(prop)) |cb| {
-            if (cb == .function or cb == .native_fn) {
-                _ = vm.callValue(cb, .{ .object = target_obj }, &.{.{ .object = evt_obj }}) catch |err| try host.reportException(err);
-            }
+            if (cb == .function or cb == .native_fn) try callListener(host, cb, target_obj, evt_obj);
         }
     }
-    for (listeners) |l| {
-        if (l.in_use and std.mem.eql(u8, l.event_type, event_type)) {
-            _ = vm.callValue(l.callback, .{ .object = target_obj }, &.{.{ .object = evt_obj }}) catch |err| try host.reportException(err);
-        }
+    for (listeners) |*l| {
+        if (l.in_use and std.mem.eql(u8, l.event_type, event_type)) try callListener(host, l.callback, target_obj, evt_obj);
     }
+}
+
+fn callListener(host: *StreamingHost, callback: Value, target_obj: *JsObject, evt_obj: *JsObject) !void {
+    const vm = &host.js.inner;
+    _ = vm.callValue(callback, .{ .object = target_obj }, &.{.{ .object = evt_obj }}) catch |err| try host.reportException(err);
+    vm.drainMicrotasks() catch |err| try host.reportException(err);
 }
 
 pub fn addStreamListener(

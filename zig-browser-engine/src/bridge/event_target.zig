@@ -41,11 +41,10 @@ pub fn listenerOf(entry: *const ListenerEntry) ?*JsListener {
     return if (entry.callback == &domEventTrampoline and !entry.removed) @ptrCast(@alignCast(entry.ctx.?)) else null;
 }
 
-/// Runs a listener and the microtasks it queued. An exception of the page goes to the console,
-/// after which the page carries on; any other error is returned.
+/// Runs a listener, and then the microtasks unless script dispatched the event. An exception of the
+/// page goes to the console, after which the page carries on; any other error is returned.
 pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *JsObject) !void {
     const vm = &self.js.inner;
-    vm.resetInstructionCount();
     const held = .{ callback, this_val, ev_obj };
     const record = vm.hold(&held);
     vm.holds = &record;
@@ -146,10 +145,11 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     if (listener.once) release(bridge, listener);
 
     // Every listener of one dispatch gets the same object, with its fields set again each time.
-    const ev_obj: *JsObject = if (event.script_object) |existing|
-        @ptrCast(@alignCast(existing))
-    else
-        try newEventObject(bridge, event.payload);
+    const ev_obj: *JsObject = if (event.script_object) |existing| @ptrCast(@alignCast(existing)) else made: {
+        // The first listener of an event of the host.
+        bridge.js.resetInstructionCount();
+        break :made try newEventObject(bridge, event.payload);
+    };
     event.script_object = ev_obj;
     const cur_val = try event_object_mod.targetValue(bridge, event.current_target);
     try setEventFields(bridge, ev_obj, event);

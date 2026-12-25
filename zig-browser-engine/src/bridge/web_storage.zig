@@ -20,6 +20,7 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
     const win_obj = self.window_obj orelse return;
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();
+    vm.resetInstructionCount();
 
     const ev_obj = try vm.heap.newObject(vm.object_proto);
     try ev_obj.set(ha, "type", .{ .string = try vm.heap.newString("storage") });

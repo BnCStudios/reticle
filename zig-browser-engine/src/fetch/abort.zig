@@ -133,27 +133,33 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
     try ev.set(ha, "type", .{ .string = try vm.heap.newString("abort") });
     try ev.set(ha, "target", .{ .object = target });
     try ev.set(ha, "currentTarget", .{ .object = target });
+    const objects = .{ target, ev };
+    const record = vm.hold(&objects);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
 
-    // Invoke onabort handler if set.
-    if (target.getOwn("onabort")) |onabort| {
-        if (onabort == .function or onabort == .native_fn) {
-            _ = vm.callValue(onabort, .{ .object = target }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
-        }
-    }
+    if (target.getOwn("onabort")) |onabort| try callListener(host, onabort, target, ev);
 
     // Snapshot listeners so callbacks can safely mutate listeners.
-    var snap: [max_abort_listeners_per_signal]Value = undefined;
+    var snap: [max_abort_listeners_per_signal]Value = @splat(.undefined);
     const count = listeners: {
         const now = host.fetch_state.findSignal(signal_id) orelse return;
         snap = now.listeners;
         break :listeners now.listener_count;
     };
 
-    for (snap[0..count]) |cb| {
-        if (cb == .function or cb == .native_fn) {
-            _ = vm.callValue(cb, .{ .object = target }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
-        }
-    }
+    const held: []const Value = snap[0..count];
+    const listeners = vm.hold(&held);
+    vm.holds = &listeners;
+    defer vm.holds = listeners.outer;
+    for (held) |cb| try callListener(host, cb, target, ev);
+}
+
+fn callListener(host: *FetchHost, callback: Value, target: *JsObject, ev: *JsObject) !void {
+    if (callback != .function and callback != .native_fn) return;
+    const vm = &host.js.inner;
+    _ = vm.callValue(callback, .{ .object = target }, &.{.{ .object = ev }}) catch |err| try host.reportException(err);
+    vm.drainMicrotasks() catch |err| try host.reportException(err);
 }
 
 fn jsAbortControllerCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {

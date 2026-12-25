@@ -73,9 +73,9 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             try moveTimeline(self, due_ms);
             st.js.resetInstructionCount();
             if (st.bridge.fetch_host) |*fh| {
-                const n = try fetch_mod.processAsyncAt(fh, due_ms);
-                fired += if (n > 0) n else 1;
+                fetch_mod.processNext(fh, due_ms) catch |err| try self.noteScriptFailure("fetch", err);
             }
+            fired += 1;
             st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
             continue;
         }

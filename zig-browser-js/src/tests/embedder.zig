@@ -140,3 +140,37 @@ test "script writes to a place that an embedder has not filled" {
     }
     try testing.expectEqualStrings("5,Never,true", try support.scriptText(&vm, "(s.Late = 5, [s.Late, s.Never, delete s.Never].join())"));
 }
+
+fn endTask(ctx: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+    const vm: *Vm = @ptrCast(@alignCast(ctx));
+    try testing.expect(vm.isRunning());
+    vm.resetInstructionCount();
+    try vm.drainMicrotasks();
+    return .undefined;
+}
+
+test "what script calls can neither renew its budget nor run the jobs" {
+    var vm = try Vm.init(testing.allocator, .{ .max_instructions = 5000 });
+    defer vm.deinit();
+    const end_task = try vm.heap.newBuiltin("endTask", endTask, null, 0);
+    try vm.setGlobal("endTask", .{ .native_fn = end_task });
+    for ([_][]const u8{
+        "for (var i = 0; i < 5000; i++) endTask()",
+        "while (true) endTask()",
+        "while (true) [1].forEach(endTask)",
+        "var o = { get x() { return endTask(); } }; while (true) o.x",
+        "Promise.resolve().then(function again() { endTask(); return Promise.resolve().then(again); })",
+    }) |source| {
+        vm.resetInstructionCount();
+        const result = if (vm.eval(source)) |_| vm.drainMicrotasks() else |err| err;
+        try testing.expectError(error.InstructionLimitExceeded, result);
+        try testing.expect(!vm.isRunning());
+    }
+    vm.resetInstructionCount();
+    _ = try vm.eval("var order = ''; Promise.resolve().then(() => { order += 'job'; }); [1].sort(); endTask(); order += 'script,';");
+    // Also when the host calls the native function itself.
+    _ = try vm.callVisible(.{ .native_fn = end_task }, .undefined, &.{});
+    try testing.expectEqualStrings("script,", (try vm.eval("order")).string.bytes);
+    try vm.drainMicrotasks();
+    try testing.expectEqualStrings("script,job", (try vm.eval("order")).string.bytes);
+}

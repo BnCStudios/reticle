@@ -8,7 +8,7 @@ pub const FetchOutcome = state_mod.FetchOutcome;
 pub const FetchLogEntry = state_mod.FetchLogEntry;
 pub const FetchState = state_mod.FetchState;
 pub const FetchHost = host_mod.FetchHost;
-pub const processAsyncAt = fetch_fn_mod.processAsyncAt;
+pub const processNext = fetch_fn_mod.processNext;
 
 const families = .{
     @import("fetch/headers.zig"),

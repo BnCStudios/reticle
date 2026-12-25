@@ -501,10 +501,15 @@ pub const Vm = struct {
         self.* = undefined;
     }
 
-    /// To be called before the host runs script. A job that makes the host do that
-    /// still has to keep to the budget of all jobs.
+    /// Whether script or a job is waiting for the host, or for what it called.
+    pub fn isRunning(self: *const Vm) bool {
+        return self.frames != null or self.call_depth > 0 or self.draining_microtasks;
+    }
+
+    /// To be called when the host starts a task. What script makes the host do belongs
+    /// to the task of that script and has to keep to its budget.
     pub fn resetInstructionCount(self: *Vm) void {
-        if (self.draining_microtasks) return;
+        if (self.isRunning()) return;
         self.instruction_count = 0;
     }
 

@@ -42,6 +42,7 @@ fn dispatchWindowEventInner(
     const win_obj = self.window_obj orelse return;
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();
+    vm.resetInstructionCount();
 
     const ev_obj = try event_object_mod.newEventObject(self, .none);
     const cancelable = std.mem.eql(u8, event_type, "beforeunload");

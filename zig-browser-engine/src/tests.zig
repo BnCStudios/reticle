@@ -7,6 +7,7 @@ comptime {
     _ = @import("tests/window.zig");
     _ = @import("tests/numbers.zig");
     _ = @import("tests/indexed_db.zig");
+    _ = @import("tests/host_tasks.zig");
 }
 
 test {

@@ -151,9 +151,10 @@ pub fn enqueueMicrotask(self: *Vm, task: Microtask) Error!void {
     try self.chargeBigInt(job_cost);
 }
 
+/// To be called whenever the host has called script. Jobs run once no script is on the
+/// stack, so that this does nothing where script made the host do that.
 pub fn drainMicrotasks(self: *Vm) Error!void {
-    // The jobs that wait run after the one that got here.
-    if (self.draining_microtasks) return;
+    if (self.isRunning()) return;
     self.draining_microtasks = true;
     defer {
         self.draining_microtasks = false;

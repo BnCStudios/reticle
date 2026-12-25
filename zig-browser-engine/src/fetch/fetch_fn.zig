@@ -311,46 +311,24 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     return .{ .promise = promise };
 }
 
-/// Processes all due AbortSignal.timeout expirations and in-flight fetch completions at `due_ms`.
-/// Returns the number of async events fired.
-pub fn processAsyncAt(host: *FetchHost, due_ms: u64) !usize {
+/// Fires one `AbortSignal.timeout` or ends one fetch that is due by `due_ms`. A task of its own each,
+/// as script runs for it.
+pub fn processNext(host: *FetchHost, due_ms: u64) !void {
     const vm = &host.js.inner;
-    var fired: usize = 0;
-
-    // 1. Fire any AbortSignal.timeout(ms) due at or before due_ms first,
-    // so a timeout racing a fetch at the same timestamp deterministically aborts it.
-    // Script runs for each of them and can add signals, which wait for the next call.
-    const signals = &host.fetch_state.signals;
-    const signal_count = signals.items.len;
-    var i: usize = 0;
-    while (i < @min(signal_count, signals.items.len)) : (i += 1) {
-        const sig = &signals.items[i];
-        if (!sig.active or sig.aborted) continue;
-        if (sig.timeout_due_ms) |tdue| {
-            if (tdue <= due_ms) {
-                const reason = try makeDomException(vm, "TimeoutError", "signal timed out");
-                try triggerAbortSignal(host, sig.id, reason);
-                fired += 1;
-            }
-        }
+    // Signals first, so that a timeout always wins against a fetch that is due at the same time.
+    for (host.fetch_state.signals.items) |*sig| {
+        if (!sig.active or sig.aborted or (sig.timeout_due_ms orelse continue) > due_ms) continue;
+        // Whatever fails now does not come back.
+        sig.timeout_due_ms = null;
+        const id = sig.id;
+        return triggerAbortSignal(host, id, try makeDomException(vm, "TimeoutError", "signal timed out"));
     }
-
-    // 2. Resolve any non-aborted in-flight fetches due at or before due_ms.
-    // A getter for `then` can start others, which wait for the next call.
-    const in_flight = &host.fetch_state.in_flight;
-    const flight_count = in_flight.items.len;
-    i = 0;
-    while (i < @min(flight_count, in_flight.items.len)) : (i += 1) {
-        const flight = &in_flight.items[i];
+    for (host.fetch_state.in_flight.items) |*flight| {
         if (flight.settled or flight.due_ms > due_ms) continue;
         flight.settled = true;
-
-        if (flight.apply_cookies and flight.set_cookies.len > 0) {
-            for (flight.set_cookies) |sc| {
-                _ = try host.profile.cookies.setCookie(flight.url, sc, host.epoch_s.*, true);
-            }
-        }
-
+        if (flight.apply_cookies) for (flight.set_cookies) |line| {
+            _ = try host.profile.cookies.setCookie(flight.url, line, host.epoch_s.*, true);
+        };
         try host.devtools.noteNetworkResponseReceived(
             host.epoch_s.*,
             due_ms,
@@ -363,9 +341,7 @@ pub fn processAsyncAt(host: *FetchHost, due_ms: u64) !usize {
             "Fetch",
         );
         try host.devtools.noteNetworkLoadingFinished(host.epoch_s.*, due_ms, flight.request_id, flight.body_len);
-        try vm.resolvePromise(flight.promise, .{ .object = flight.response_obj });
-        fired += 1;
+        // A getter for `then` can start other fetches, which moves the list.
+        return vm.resolvePromise(flight.promise, .{ .object = flight.response_obj });
     }
-
-    return fired;
 }
