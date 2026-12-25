@@ -60,6 +60,7 @@
 //! bridge/form_api.zig                 validity and submission methods
 //! bridge/location.zig                 location
 //! bridge/history.zig                  history
+//! bridge/performance.zig              performance, its marks and measures
 //! bridge/web_storage.zig              localStorage, sessionStorage, storage events
 //! bridge/console_api.zig              console
 //! bridge/timers_api.zig               timers, microtasks, animation frame requests
@@ -138,6 +139,10 @@ pub const ClickResult = engine.ClickResult;
 pub const EngineLimits = engine.EngineLimits;
 pub const SubmissionRecord = engine.SubmissionRecord;
 pub const serializeDomForRender = engine.serializeDomForRender;
+
+/// The time of the computer for `EngineOptions.clock`.
+pub const Clock = @import("js").Clock;
+pub const realClock = Clock.ofComputer;
 
 /// Fonts for `EngineOptions.fonts`.
 pub const FontLibrary = @import("render").FontLibrary;

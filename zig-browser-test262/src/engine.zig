@@ -4,6 +4,8 @@ const std = @import("std");
 const test262 = @import("test262");
 const js = @import("js");
 
+pub const Clock = js.Clock;
+
 const wire = test262.wire;
 
 /// Sizes are limited here. The runner's deadline is what stops a file that runs for
@@ -184,13 +186,21 @@ fn checkSyntax(arena: std.mem.Allocator, text: []const u8) !void {
     unit.deinit();
 }
 
-/// `arena` must outlive the response.
+/// `arena` must outlive the response. Time stands still.
 pub fn run(arena: std.mem.Allocator, request: wire.Request, files: Files) !wire.Response {
+    return runWithClock(arena, request, files, null);
+}
+
+/// Some files wait for `Date.now()` to change.
+pub fn runWithClock(arena: std.mem.Allocator, request: wire.Request, files: Files, clock: ?js.Clock) !wire.Response {
+    var own_limits = limits;
+    own_limits.clock = clock;
+    if (clock) |c| own_limits.initial_now_ms = c.epochMs();
     const host = try arena.create(Host);
     const path = request.test_file.name;
     host.* = .{
         .arena = arena,
-        .engine = try .init(arena, limits),
+        .engine = try .init(arena, own_limits),
         .files = files,
         .dir = path[0 .. path.len - std.fs.path.basenamePosix(path).len],
     };

@@ -16,7 +16,7 @@ pub const NodeObject = node_state.Slot;
 /// `func`, but the host hears of what it changed in the document, and an engine failure that it
 /// returns also fails the dispatch in progress, because the VM lets script catch most errors of the
 /// host.
-fn guarded(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
+pub fn guarded(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
     return struct {
         fn call(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
             const bridge = bridgeFromCtx(ctx);

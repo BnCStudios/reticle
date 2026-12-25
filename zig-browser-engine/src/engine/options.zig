@@ -52,6 +52,9 @@ pub const EngineOptions = struct {
     /// The wall clock at the start, in milliseconds since 1970. It moves on with
     /// the timers, or when the embedder sets it.
     initial_epoch_ms: i64 = 1_700_000_000_000,
+    /// Real time, instead of `initial_epoch_ms`. It goes on while a script runs, and
+    /// timers are due by it.
+    clock: ?js_mod.Clock = null,
     /// The local time of scripts. Its name has to outlive the engine.
     time_zone: js_mod.Zone = .{},
     context_id: u64 = 1,
@@ -62,6 +65,7 @@ pub const EngineOptions = struct {
     pub fn scriptLimits(self: EngineOptions, epoch_ms: i64) js_mod.Limits {
         var limits = self.limits.js;
         limits.initial_now_ms = epoch_ms;
+        limits.clock = self.clock;
         limits.time_zone = self.time_zone;
         return limits;
     }

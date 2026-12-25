@@ -26,8 +26,10 @@ const CloneState = struct {
 };
 
 pub fn structuredCloneFn(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    const val = if (args.len > 0) args[0] else .undefined;
+    return clone(vmFromOpaque(vm_ptr), if (args.len > 0) args[0] else .undefined);
+}
+
+pub fn clone(vm: *Vm, val: Value) vm_mod.Error!Value {
     var state = CloneState{
         .vm = vm,
         .max_nodes = vm.limits.max_collection_entries,

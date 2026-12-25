@@ -154,6 +154,7 @@
 //! Libraries without a `Vm`
 //!   bigint.zig                    BigInt arithmetic
 //!   dates/civil.zig               days and dates of the Gregorian calendar
+//!   dates/clock.zig               real time from the embedder
 //!   dates/date_format.zig         text of a Date
 //!   dates/date_parse.zig          `Date.parse`
 //!   dates/duration.zig            durations of Temporal and their text
@@ -188,10 +189,12 @@ pub const objects = @import("vm/objects.zig");
 
 pub const Value = value.Value;
 /// Visits what an embedder keeps; `vm.Host`.
-pub const Slot = @import("value/internal.zig").Slot;
 pub const Tracer = @import("heap/trace.zig").Tracer;
 pub const Limits = vm.Limits;
 pub const Zone = @import("dates/time_value.zig").Zone;
+pub const Clock = @import("dates/clock.zig").Clock;
+pub const Since = @import("dates/clock.zig").Since;
+pub const Slot = internal.Slot;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;
 pub const CodePolicy = vm.CodePolicy;

@@ -10,6 +10,8 @@ const Session = session_mod.Session;
 const Stamp = session_mod.gate.Stamp;
 
 pub const Fixture = struct {
+    pub const Host = Session.Host;
+
     server: *server_mod.Server,
     session: Session,
 
@@ -18,13 +20,17 @@ pub const Fixture = struct {
     }
 
     pub fn serve(files: []const server_mod.File, path: []const u8) !Fixture {
+        return serveTo(.{}, files, path);
+    }
+
+    pub fn serveTo(host: Host, files: []const server_mod.File, path: []const u8) !Fixture {
         const server = try testing.allocator.create(server_mod.Server);
         errdefer testing.allocator.destroy(server);
         try server.start(testing.io, files);
         errdefer server.stop();
         var buffer: [64]u8 = undefined;
         const url = try std.fmt.bufPrint(&buffer, "http://127.0.0.1:{d}{s}", .{ server.port, path });
-        return .{ .server = server, .session = try .init(testing.allocator, testing.io, url, 480, 360, .{}) };
+        return .{ .server = server, .session = try .init(testing.allocator, testing.io, url, 480, 360, host) };
     }
 
     pub fn close(self: *Fixture) void {

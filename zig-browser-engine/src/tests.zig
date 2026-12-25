@@ -1,5 +1,6 @@
 comptime {
     _ = @import("tests/page.zig");
+    _ = @import("tests/performance.zig");
     _ = @import("tests/profile.zig");
     _ = @import("tests/security.zig");
     _ = @import("tests/cdp.zig");

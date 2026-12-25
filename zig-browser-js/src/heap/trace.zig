@@ -20,6 +20,7 @@ const vm_mod = @import("../vm.zig");
 const Cell = cells_mod.Cell;
 const Heap = @import("../heap.zig").Heap;
 const Cells = cells_mod.Cells;
+const Clock = @import("../dates/clock.zig").Clock;
 const Value = value.Value;
 
 /// What the limit on heap objects counts, as `Heap.countObj` does.
@@ -54,7 +55,7 @@ fn isMap(comptime T: type) bool {
 fn holds(comptime T: type) bool {
     @setEvalBranchQuota(100_000);
     // What belongs to the engine is reached from the roots.
-    if (T == *vm_mod.Vm or T == *const vm_mod.Vm) return false;
+    if (T == *vm_mod.Vm or T == *const vm_mod.Vm or T == Clock) return false;
     return switch (@typeInfo(T)) {
         .pointer => |p| switch (p.size) {
             .one => switch (@typeInfo(p.child)) {

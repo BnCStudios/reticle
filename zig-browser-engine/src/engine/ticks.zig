@@ -5,6 +5,9 @@ const fetch_mod = @import("../fetch.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 
+/// A page clock further ahead than this was set back by the user.
+const max_ahead_ms = 1_000;
+
 pub fn activeRafCount(self: *const BrowserEngine) usize {
     return self.state.timers.activeRafCount();
 }
@@ -17,32 +20,51 @@ pub fn epochMs(self: *const BrowserEngine) i64 {
 
 /// Sets the wall clock without letting timers run, and drops the cookies that
 /// are too old by then.
-pub fn setEpochMs(self: *BrowserEngine, epoch_ms: i64) !void {
+pub fn setEpochMs(self: *BrowserEngine, epoch_ms: i64) void {
+    self.state.js.setNowMs(epoch_ms);
+    noteEpoch(self);
+}
+
+fn noteEpoch(self: *BrowserEngine) void {
     const st = self.state;
-    st.js.setNowMs(epoch_ms);
-    const epoch_s = @divFloor(epoch_ms, std.time.ms_per_s);
+    const epoch_s = @divFloor(self.epochMs(), std.time.ms_per_s);
     if (epoch_s == st.epoch_s) return;
     st.epoch_s = epoch_s;
     st.profile.cookies.purgeExpired(epoch_s);
 }
 
-/// Timers and the wall clock move together, so that a page sees one time. They stay
-/// where they are for a timer that is late, because the last tick had too many.
-fn moveTimeline(self: *BrowserEngine, to_ms: u64) !void {
+/// Timers and the wall clock move together, so that a page sees one time. With a
+/// real clock both are there already, as they are for a timer that is late because the
+/// last tick had too many.
+fn moveTimeline(self: *BrowserEngine, to_ms: u64) void {
     const st = self.state;
     const passed_ms = to_ms -| st.timers.now_ms;
     st.timers.now_ms += passed_ms;
-    try self.setEpochMs(self.epochMs() +| std.math.lossyCast(i64, passed_ms));
+    st.js.advanceNowMs(std.math.lossyCast(i64, passed_ms));
+    noteEpoch(self);
+}
+
+/// Brings a page back to the time of the computer, which may have slept or been set.
+/// Two clocks never round alike: for a small difference time does not run backwards.
+pub fn followClock(self: *BrowserEngine) void {
+    const clock = self.state.options.clock orelse return;
+    const real_ms = clock.epochMs();
+    const page_ms = self.epochMs();
+    if (real_ms > page_ms or real_ms < page_ms -| max_ahead_ms) self.setEpochMs(real_ms);
 }
 
 pub fn stepAnimationFrame(self: *BrowserEngine) !usize {
     const st = self.state;
+    st.timers.catchUp();
     const frame_ms = @max(st.timers.next_frame_ms, st.timers.now_ms +| st.timers.frame_interval_ms);
     return self.tickTimers(frame_ms -| st.timers.now_ms);
 }
 
+/// Runs what is due `ms` from now. With a real clock that is 0: it knows what passed.
 pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     const st = self.state;
+    st.timers.catchUp();
+    followClock(self);
     const target_ms = st.timers.now_ms +| ms;
     const doc_id = st.current_doc_id;
     var fired: usize = 0;
@@ -70,7 +92,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             (next_raf_due == null or next_fetch_due.? <= next_raf_due.?);
         if (run_fetch) {
             const due_ms = next_fetch_due.?;
-            try moveTimeline(self, due_ms);
+            moveTimeline(self, due_ms);
             st.js.resetInstructionCount();
             if (st.bridge.fetch_host) |*fh| {
                 fetch_mod.processNext(fh, due_ms) catch |err| try self.noteScriptFailure("fetch", err);
@@ -84,7 +106,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             (next_timer_due == null or next_raf_due.? < next_timer_due.?);
         if (run_raf) {
             const frame_ms = next_raf_due.?;
-            try moveTimeline(self, frame_ms);
+            moveTimeline(self, frame_ms);
             const budget = st.timers.max_fires_per_tick - fired;
             const batch = try st.timers.takeRafBatchAlloc(st.allocator, frame_ms, budget);
             defer st.allocator.free(batch);
@@ -103,7 +125,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         }
 
         const next = st.timers.popNextDue(target_ms) orelse break;
-        try moveTimeline(self, next.due_ms);
+        moveTimeline(self, next.due_ms);
 
         st.js.resetInstructionCount();
         _ = st.js.inner.callVisible(next.callback, .undefined, &.{}) catch |err| try self.noteScriptFailure("timer", err);
@@ -115,7 +137,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     if (st.current_doc_id != doc_id) return fired;
     try self.fireTextEvents();
     if (st.current_doc_id != doc_id) return fired;
-    try moveTimeline(self, target_ms);
+    moveTimeline(self, target_ms);
     st.timers.compact();
     return fired;
 }

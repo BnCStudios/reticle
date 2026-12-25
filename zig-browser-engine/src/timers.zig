@@ -32,7 +32,10 @@ pub const TimerQueue = struct {
     max_fires_per_tick: usize,
     max_raf_callbacks: usize = default_max_raf_callbacks,
     frame_interval_ms: u64 = default_frame_interval_ms,
+    /// The time of the timer that runs. What a script does now is at `nowMs`.
     now_ms: u64 = 0,
+    /// What comes on top of `now_ms`.
+    since_now: js_mod.Since = .{},
     next_frame_ms: u64 = default_frame_interval_ms,
     next_id: u32 = 1,
     next_raf_id: u32 = 1,
@@ -80,9 +83,23 @@ pub const TimerQueue = struct {
         self.entries.clearRetainingCapacity();
         self.raf_entries.clearRetainingCapacity();
         self.now_ms = 0;
+        self.since_now = .start(self.since_now.clock);
         self.next_frame_ms = self.frame_interval_ms;
         self.next_id = 1;
         self.next_raf_id = 1;
+    }
+
+    pub fn nowMs(self: *const TimerQueue) u64 {
+        return self.now_ms +| self.since_now.ms();
+    }
+
+    pub fn nowUs(self: *const TimerQueue) u64 {
+        return self.now_ms *| std.time.us_per_ms +| self.since_now.us();
+    }
+
+    /// Moves `now_ms` to the present.
+    pub fn catchUp(self: *TimerQueue) void {
+        self.now_ms +|= self.since_now.takeMs();
     }
 
     pub fn activeCount(self: *const TimerQueue) usize {
@@ -121,7 +138,7 @@ pub const TimerQueue = struct {
 
         try self.entries.append(self.allocator, .{
             .id = id,
-            .due_ms = self.now_ms +| delay_ms,
+            .due_ms = self.nowMs() +| delay_ms,
             .interval_ms = null,
             .callback = callback,
             .cancelled = false,
@@ -138,7 +155,7 @@ pub const TimerQueue = struct {
 
         try self.entries.append(self.allocator, .{
             .id = id,
-            .due_ms = self.now_ms +| clamped,
+            .due_ms = self.nowMs() +| clamped,
             .interval_ms = clamped,
             .callback = callback,
             .cancelled = false,
@@ -159,8 +176,9 @@ pub const TimerQueue = struct {
     pub fn scheduleAnimationFrame(self: *TimerQueue, callback: js_mod.Value) TimerError!u32 {
         if (self.activeRafCount() >= self.max_raf_callbacks) return error.TimerLimitExceeded;
         // Align next_frame_ms if virtual clock has advanced beyond it while idle.
-        if (self.next_frame_ms <= self.now_ms) {
-            self.next_frame_ms = self.now_ms +| self.frame_interval_ms;
+        const now_ms = self.nowMs();
+        if (self.next_frame_ms <= now_ms) {
+            self.next_frame_ms = now_ms +| self.frame_interval_ms;
         }
         const id = self.allocRafId();
         try self.raf_entries.append(self.allocator, .{

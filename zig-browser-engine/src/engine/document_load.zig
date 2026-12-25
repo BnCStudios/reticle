@@ -4,6 +4,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
+const ticks_mod = @import("ticks.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const BrowserEngine = engine_mod.BrowserEngine;
@@ -34,6 +35,7 @@ pub fn loadDocumentFromDom(
     var new_dom = initial_dom;
     errdefer if (!swapped) new_dom.deinit();
 
+    ticks_mod.followClock(self);
     var new_js = try js_mod.Engine.init(alloc, st.options.scriptLimits(self.epochMs()));
     errdefer if (!swapped) new_js.deinit();
 

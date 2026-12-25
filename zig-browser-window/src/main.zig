@@ -389,6 +389,7 @@ pub fn main(init: std.process.Init) !void {
     var session: session_mod.Session = try .init(init.gpa, init.io, args[1], start_width, start_height, .{
         .time_zone = .{ .offset_minutes = zone.offset_minutes, .name = zone.name },
         .fonts = &fonts.library,
+        .clock = session_mod.realClock(&init.io),
     });
     defer session.deinit();
     var out_buffer: [8192]u8 = undefined;

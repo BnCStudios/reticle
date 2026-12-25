@@ -373,3 +373,11 @@ test "workers have ended when a later one fails to start" {
     try expectEqual(3, fine.ended.load(.acquire));
     try expect(!fine.stopping.load(.acquire));
 }
+
+test "a file can wait for the clock" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const waiting = request("var from = Date.now(); while (Date.now() - from < 5) {} assert(from > 1700000000000, 'now');");
+    const response = try engine.runWithClock(arena.allocator(), waiting, no_files, .ofComputer(&std.testing.io));
+    try expect(response.result == .completed);
+}

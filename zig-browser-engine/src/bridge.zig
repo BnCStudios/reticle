@@ -107,6 +107,10 @@ pub const Bridge = struct {
     interfaces: interfaces_mod.Table = .{},
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
+    performance_mark_proto: ?*JsObject = null,
+    performance_measure_proto: ?*JsObject = null,
+    /// The wall clock when the document began.
+    time_origin_ms: f64 = 0,
     ready_state: []const u8 = "loading",
     window_listeners: [max_window_listeners]WindowListener = @splat(.{}),
     host: HostCallbacks = .{},
@@ -197,6 +201,8 @@ pub const Bridge = struct {
         self.styles.forget();
         self.local_storage_obj = null;
         self.session_storage_obj = null;
+        self.performance_mark_proto = null;
+        self.performance_measure_proto = null;
         self.ready_state = "loading";
         if (self.fetch_host) |*fh| fh.clearProtos();
         if (self.storage_host) |*sh| sh.clearRuntime();

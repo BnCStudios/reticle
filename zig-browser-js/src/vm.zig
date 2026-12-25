@@ -33,6 +33,7 @@ const regexp = @import("regexp.zig");
 const regexp_statics = @import("builtins/regexp_statics.zig");
 const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
+const clock_mod = @import("dates/clock.zig");
 const units_mod = @import("vm/units.zig");
 const value = @import("value.zig");
 
@@ -56,6 +57,8 @@ pub const Limits = struct {
     max_json_depth: usize = 64,
     max_json_bytes: usize = 2 * 1024 * 1024,
     initial_now_ms: i64 = 0,
+    /// Lets `initial_now_ms` go on by itself. Without it time stands still.
+    clock: ?clock_mod.Clock = null,
     time_zone: time_value.Zone = .{},
     heap: value.HeapLimits = .{},
     parser: parser.Limits = .{},
@@ -119,6 +122,8 @@ pub const Vm = struct {
     /// What finished calls leave for the next ones, at most one per level of calls.
     spare_frames: std.ArrayListUnmanaged(CallFrame) = .empty,
     virtual_now_ms: i64 = 0,
+    /// What comes on top of `virtual_now_ms`.
+    since_now: clock_mod.Since = .{},
     thrown: ?Value = null,
     in_construct_call: bool = false,
     /// Whether script can turn text into code. Not unless the embedder says so.
@@ -423,6 +428,7 @@ pub const Vm = struct {
             .global_env = global_env,
             .global_object = global_object,
             .virtual_now_ms = limits.initial_now_ms,
+            .since_now = .start(limits.clock),
             .array_proto = array_proto,
             .string_proto = string_proto,
             .map_proto = map_proto,
@@ -515,6 +521,7 @@ pub const Vm = struct {
 
     pub fn setNowMs(self: *Vm, ms: i64) void {
         self.virtual_now_ms = ms;
+        self.since_now = .start(self.since_now.clock);
     }
 
     pub fn advanceNowMs(self: *Vm, delta_ms: i64) void {
@@ -522,7 +529,7 @@ pub const Vm = struct {
     }
 
     pub fn nowMs(self: *const Vm) i64 {
-        return self.virtual_now_ms;
+        return self.virtual_now_ms +| std.math.lossyCast(i64, self.since_now.ms());
     }
 
     pub fn consoleOutput(self: *const Vm) []const u8 {

@@ -205,7 +205,7 @@ fn jsAbortSignalStaticTimeout(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args
         @intFromFloat(@min(delay_f, 86_400_000.0))
     else
         0;
-    const due = host.timers.now_ms +| delay_ms;
+    const due = host.timers.nowMs() +| delay_ms;
     const sig = try createAbortSignal(vm, host, false, .undefined, due);
     return .{ .object = sig };
 }

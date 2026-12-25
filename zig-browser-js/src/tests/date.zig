@@ -190,3 +190,29 @@ test "Date.parse of a long text is charged" {
         \\const s = '('.repeat(1000000); for (let i = 0; i < 100; i++) Date.parse(s);
     ));
 }
+
+test "with a clock the time goes on by itself" {
+    const Watch = struct {
+        us: u64 = 5_500,
+
+        fn steady(ctx: *anyopaque) u64 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            self.us += 300;
+            return self.us;
+        }
+
+        fn epoch(_: *anyopaque) i64 {
+            return 0;
+        }
+    };
+    var watch: Watch = .{};
+    var engine: js.Engine = try .init(std.testing.allocator, .{ .initial_now_ms = 1_000, .clock = .{ .ctx = &watch, .steady_us = Watch.steady, .epoch_ms = Watch.epoch } });
+    defer engine.deinit();
+    const seen = try engine.eval("var seen = []; for (var i = 0; i < 10; i++) seen.push(Date.now()); seen.join()");
+    try std.testing.expectEqualStrings("1000,1000,1000,1001,1001,1001,1002,1002,1002,1003", seen.string.bytes);
+    // What has passed so far no longer counts.
+    engine.setNowMs(50);
+    try std.testing.expectEqual(50, engine.nowMs());
+    engine.advanceNowMs(7);
+    try std.testing.expectEqual(57, engine.nowMs());
+}

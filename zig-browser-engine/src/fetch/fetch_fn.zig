@@ -264,7 +264,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         try host.fetch_state.in_flight.append(alloc, .{
             .id = fid,
             .request_id = request_id,
-            .due_ms = host.timers.now_ms +| route.delay_ms,
+            .due_ms = host.timers.nowMs() +| route.delay_ms,
             .signal_id = signal_id,
             .promise = promise,
             .response_obj = resp_obj,

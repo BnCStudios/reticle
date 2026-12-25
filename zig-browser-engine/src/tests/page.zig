@@ -558,7 +558,7 @@ test "a page sees the clock it was given, and it moves on with its timers" {
     // The next document begins its own timers, but not its own time.
     try engine.navigateHtml("https://clock.example/next", "<!doctype html><script>var began = Date.now();</script>");
     try expectNumber(&engine, 1_234_567_892_123, "began");
-    try engine.setEpochMs(-1);
+    engine.setEpochMs(-1);
     try expectNumber(&engine, -1, "Date.now()");
     try std.testing.expectEqual(-1, engine.epochSeconds());
     try std.testing.expectEqual(0, engine.state.timers.now_ms);

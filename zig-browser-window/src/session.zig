@@ -11,6 +11,7 @@ pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
 pub const InputOrigin = engine_mod.input.Origin;
 pub const InstalledFonts = engine_mod.InstalledFonts;
+pub const realClock = engine_mod.realClock;
 
 const Stamp = gate.Stamp;
 const Sha256 = std.crypto.hash.sha2.Sha256;
@@ -21,8 +22,6 @@ const max_page_bytes = 4 * 1024 * 1024;
 const fetch_timeout_ms = 5_000;
 /// Pages loaded for one action, when each sends the user on while it loads.
 const max_chained_loads = 8;
-/// A page clock further ahead than this was set back by the user.
-const max_ahead_ms = 1_000;
 /// What Chromium scrolls for one wheel notch at the Windows default setting.
 const pixels_per_notch = 100;
 
@@ -106,6 +105,8 @@ pub const Session = struct {
         time_zone: engine_mod.engine.TimeZone = .{},
         /// They must outlive the session.
         fonts: ?*engine_mod.FontLibrary = null,
+        /// Without one, time passes only as `tick` says.
+        clock: ?engine_mod.Clock = null,
     };
 
     pub fn init(gpa: std.mem.Allocator, io: std.Io, url: []const u8, width: u32, height: u32, host: Host) !Session {
@@ -114,7 +115,7 @@ pub const Session = struct {
             .viewport_height = height,
             .fonts = host.fonts,
             .time_zone = host.time_zone,
-            .initial_epoch_ms = std.Io.Timestamp.now(io, .real).toMilliseconds(),
+            .clock = host.clock,
         }) };
         errdefer self.engine.deinit();
         try self.load(url, .GET, "", null);
@@ -493,13 +494,9 @@ pub const Session = struct {
     pub fn tick(self: *Session, elapsed_ms: u64) !void {
         self.begin();
         const document = self.engine.documentId();
-        const own_ms = elapsed_ms -| self.loading_ms;
+        // A clock tells the engine itself what has passed.
+        const own_ms = if (self.engine.state.options.clock == null) elapsed_ms -| self.loading_ms else 0;
         self.loading_ms = 0;
-        // The page has the real time again when the timers are done.
-        const real_ms = std.Io.Timestamp.now(self.io, .real).toMilliseconds() -| std.math.lossyCast(i64, own_ms);
-        const page_ms = self.engine.epochMs();
-        // Two clocks never round alike. That must not make time run backwards.
-        if (real_ms > page_ms or real_ms < page_ms -| max_ahead_ms) self.engine.setEpochMs(real_ms) catch |err| try self.note(err);
         if (self.engine.tickTimers(own_ms)) |_| {} else |err| try self.note(err);
         try self.settle(document);
         _ = try self.finish();
@@ -578,13 +575,8 @@ pub const Session = struct {
         defer response.deinit();
         if (response.status != 200) return error.UnexpectedStatus;
         if (!std.mem.eql(u8, response.content_type.mime(), "text/html")) return error.UnexpectedContentType;
-        // The new page starts when it has arrived. The one before it keeps its time if it stays.
-        const before_ms = self.engine.epochMs();
-        const arrived_ms = before_ms +| @max(0, began.untilNow(self.io, .awake).toMilliseconds());
         const headers: engine_mod.ResponseHeaders = .{ .content_security_policy = response.content_security_policy };
-        try self.rehearse(url, response.body, headers, arrived_ms);
-        try self.engine.setEpochMs(arrived_ms);
-        errdefer self.engine.setEpochMs(before_ms) catch {};
+        try self.rehearse(url, response.body, headers);
         try self.engine.navigateHtmlWithHeaders(url, response.body, headers);
         self.loading_ms += @intCast(@max(0, began.untilNow(self.io, .awake).toMilliseconds()));
     }
@@ -593,9 +585,9 @@ pub const Session = struct {
     /// destroys the page before it, so afterwards it would be too late to find
     /// out that it cannot be shown. Its scripts see a copy of the storage and
     /// cookies, so they do nothing here that lasts.
-    fn rehearse(self: *Session, url: []const u8, html: []const u8, headers: engine_mod.ResponseHeaders, epoch_ms: i64) !void {
+    fn rehearse(self: *Session, url: []const u8, html: []const u8, headers: engine_mod.ResponseHeaders) !void {
         var options = self.engine.state.options;
-        options.initial_epoch_ms = epoch_ms;
+        options.initial_epoch_ms = self.engine.epochMs();
         var trial: engine_mod.BrowserEngine = try .init(self.gpa, options);
         defer trial.deinit();
         const profile = try self.engine.exportProfileSnapshot(self.gpa);

@@ -85,11 +85,11 @@ pub fn make(vm: *Vm) Error!Value {
 }
 
 fn clockNow(vm: *const Vm) f64 {
-    return time_value.clip(@floatFromInt(vm.virtual_now_ms));
+    return time_value.clip(@floatFromInt(vm.nowMs()));
 }
 
 fn now(vm: *Vm, _: Value, _: []const Value) Error!Value {
-    return .{ .number = @floatFromInt(vm.virtual_now_ms) };
+    return .{ .number = @floatFromInt(vm.nowMs()) };
 }
 
 fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {

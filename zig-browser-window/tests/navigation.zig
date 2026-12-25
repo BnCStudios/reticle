@@ -419,44 +419,50 @@ test "page text that is not UTF-8 leaves the output valid" {
     try testing.expectStringEndsWith(line, "\u{e9}\u{fffd}\"");
 }
 
+const real: Fixture.Host = .{ .clock = session_mod.realClock(&testing.io) };
+
 test "a page has the real time, also after a slow page" {
     const page = "<script>console.log(Date.now());</script>";
     const before = realMs();
-    var fixture: Fixture = try .serve(&.{
+    var fixture: Fixture = try .serveTo(real, &.{
         .{ .target = "/", .bytes = page ++ comptime link("/slow") },
-        .{ .target = "/slow", .delay_ms = 400, .bytes = page },
+        .{ .target = "/slow", .delay_ms = 400, .bytes = page ++ "<script>setTimeout(function () { console.log('fired'); }, 300);</script>" },
     }, "/");
     defer fixture.close();
     try expectBetween(before, realMs(), try shownMs(&fixture));
 
     const clicked = realMs();
-    const began = std.Io.Timestamp.now(testing.io, .awake);
-    try std.Io.sleep(testing.io, .fromMilliseconds(60), .awake);
-    try fixture.session.tick(@intCast(began.untilNow(testing.io, .awake).toMilliseconds()));
-    try expectBetween(clicked + 50, realMs(), fixture.session.engine.epochMs());
     try fixture.click("a");
-    try expectBetween(clicked + 450, realMs(), try shownMs(&fixture));
+    const loaded = realMs();
+    try expectBetween(clicked + 400, loaded, try shownMs(&fixture));
+    // The time it took to load is not the time of its timers.
+    try fixture.session.tick(10_000);
+    if (realMs() < loaded + 250) try testing.expect(fixture.session.engine.state.timers.activeCount() == 1);
+    try std.Io.sleep(testing.io, .fromMilliseconds(310), .awake);
+    fixture.session.engine.clearConsole();
+    try fixture.session.tick(0);
+    try fixture.expectConsole("fired\n");
 }
 
 test "the clock of a page follows the clock of the computer" {
-    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = "x" }}, "/");
+    var fixture: Fixture = try .serveTo(real, &.{.{ .target = "/", .bytes = "x" }}, "/");
     defer fixture.close();
     const engine = &fixture.session.engine;
     for ([_]i64{ -3_600_000, 3_600_000 }) |wrong_ms| {
         const before = realMs();
-        try engine.setEpochMs(before + wrong_ms);
+        engine.setEpochMs(before + wrong_ms);
         try fixture.session.tick(0);
         try expectBetween(before, realMs(), engine.epochMs());
     }
-    // A little ahead is a rounding difference: it waits, and does not go back.
+    // A little ahead is a rounding difference: it does not go back.
     const ahead = realMs() + 900;
-    try engine.setEpochMs(ahead);
+    engine.setEpochMs(ahead);
     try fixture.session.tick(0);
-    try testing.expectEqual(ahead, engine.epochMs());
+    try testing.expect(engine.epochMs() >= ahead);
 }
 
 test "a page that stays does not count the time of a refused page twice" {
-    var fixture: Fixture = try .serve(&.{
+    var fixture: Fixture = try .serveTo(real, &.{
         .{ .target = "/", .bytes = link("/broken") },
         .{ .target = "/broken", .delay_ms = 400, .bytes = "<p id=o></p><script>document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>" },
     }, "/");

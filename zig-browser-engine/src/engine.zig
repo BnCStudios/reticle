@@ -83,8 +83,10 @@ pub const BrowserEngine = struct {
             options.limits.frame_interval_ms,
         );
         errdefer if (!moved) timers.deinit();
+        timers.since_now = .start(options.clock);
+        const epoch_ms = if (options.clock) |clock| clock.epochMs() else options.initial_epoch_ms;
 
-        var js = try js_mod.Engine.init(allocator, options.scriptLimits(options.initial_epoch_ms));
+        var js = try js_mod.Engine.init(allocator, options.scriptLimits(epoch_ms));
         errdefer if (!moved) js.deinit();
 
         var profile_snap = storage_mod.ProfileSnapshot.init(
@@ -123,7 +125,7 @@ pub const BrowserEngine = struct {
             .shared_storage = options.shared_storage,
             .context_id = options.context_id,
             .current_origin = origin,
-            .epoch_s = @divFloor(options.initial_epoch_ms, std.time.ms_per_s),
+            .epoch_s = @divFloor(epoch_ms, std.time.ms_per_s),
             .devtools = devtools,
             .fetch = fetch_mod.FetchState.init(allocator),
             .streaming = streaming_mod.StreamingState.init(allocator),
@@ -283,7 +285,7 @@ pub const BrowserEngine = struct {
     pub const setEpochMs = ticks_mod.setEpochMs;
 
     pub fn advanceEpochSeconds(self: *BrowserEngine, delta_s: i64) void {
-        self.setEpochMs(self.epochMs() +| delta_s *| std.time.ms_per_s) catch {};
+        self.setEpochMs(self.epochMs() +| delta_s *| std.time.ms_per_s);
     }
 
     pub fn devtoolsDispatch(self: *BrowserEngine, allocator: std.mem.Allocator, raw_json: []const u8) ![]u8 {

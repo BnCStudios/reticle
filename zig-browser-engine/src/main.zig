@@ -67,7 +67,7 @@ pub fn main(init: std.process.Init) !void {
         .viewport_width = width,
         .viewport_height = height,
         .fonts = &fonts.library,
-        .initial_epoch_ms = std.Io.Timestamp.now(io, .real).toMilliseconds(),
+        .clock = engine_mod.realClock(&io),
     });
     defer browser.deinit();
 
