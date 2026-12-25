@@ -9,6 +9,13 @@ pub fn build(b: *std.Build) void {
         .tests = &.{ "src/tests.zig", "src/benchmark_tests.zig" },
         .freestanding = "src/root.zig",
     });
+    // Starts Chrome for other packages, too.
+    _ = b.addModule("launch", .{
+        .root_source_file = b.path("src/launch.zig"),
+        .target = lib.target,
+        .optimize = lib.optimize,
+        .imports = &.{lib.imports[0]},
+    });
     const target = lib.target;
     const optimize = lib.optimize;
     // Tests default to Debug as usual, but a comparison should run the engine optimized.

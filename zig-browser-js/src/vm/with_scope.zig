@@ -34,17 +34,17 @@ pub fn find(vm: *Vm, env: *Env, name: []const u8) Error!?Value {
 pub fn get(vm: *Vm, env: *Env, object: Value, name: []const u8, is_strict: bool) Error!Value {
     if (object == .undefined) {
         if (try vm.findVar(env, name)) |b| return if (b.is_uninit) vm.throwUninit() else b.val;
-        return try globals.get(vm, name) orelse vm.throwJsError("ReferenceError", "Variable is not defined");
+        return try globals.get(vm, name) orelse vm.throwNamedError("ReferenceError", "{s} is not defined", name);
     }
     // Finding it can have run code that deleted it.
     const key = Value{ .string = try vm.heap.newString(name) };
     if (try vm.hasProperty(object, key)) return try vm.getProperty(object, key);
-    return if (is_strict) vm.throwJsError("ReferenceError", "Variable is not defined") else .undefined;
+    return if (is_strict) vm.throwNamedError("ReferenceError", "{s} is not defined", name) else .undefined;
 }
 
 pub fn set(vm: *Vm, object: Value, name: []const u8, val: Value, is_strict: bool) Error!void {
     const key = Value{ .string = try vm.heap.newString(name) };
-    if (!try vm.hasProperty(object, key) and is_strict) return vm.throwJsError("ReferenceError", "Variable is not defined");
+    if (!try vm.hasProperty(object, key) and is_strict) return vm.throwNamedError("ReferenceError", "{s} is not defined", name);
     if (!try vm.setPropertyChecked(object, key, val, object) and is_strict) {
         return vm.throwJsError("TypeError", "Cannot assign to a read-only property");
     }

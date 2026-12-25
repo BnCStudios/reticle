@@ -285,7 +285,7 @@ pub fn execInstruction(
                 if (b.is_uninit) return self.throwUninit();
                 try self.push(b.val);
             } else {
-                try self.push(try globals.get(self, name) orelse return self.throwJsError("ReferenceError", "Variable is not defined"));
+                try self.push(try globals.get(self, name) orelse return self.throwNamedError("ReferenceError", "{s} is not defined", name));
             }
         },
         .delete_var => {
@@ -481,7 +481,9 @@ pub fn execInstruction(
         .get_prop => {
             const key = try self.pop();
             const obj = try self.pop();
-            try self.push(try self.getProperty(obj, key));
+            const found = try self.getProperty(obj, key);
+            if (inst.operand == bytecode.for_call and !found.isCallable()) self.missing.note(self.stack.items.len, key);
+            try self.push(found);
         },
         .set_prop => {
             const val = try self.pop();
@@ -666,6 +668,9 @@ pub fn execInstruction(
             self.stack.items.len = args_start;
             const callee = try self.pop();
             const receiver = try self.pop();
+            if (!callee.isCallable() and self.missing.slot == self.stack.items.len + 1) {
+                return self.throwNamedError("TypeError", "{s} is not a function", self.missing.buf[0..self.missing.len]);
+            }
             const res = try self.callVisible(callee, receiver, args);
             try self.push(res);
         },

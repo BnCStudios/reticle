@@ -402,3 +402,27 @@ test "destructuring declarations, assignments, nested, computed keys, rest, para
     );
     try testing.expect(ok == .bool_val and ok.bool_val);
 }
+
+test "errors name what is missing, after the arguments ran" {
+    const cases = [_]struct { []const u8, []const u8 }{
+        .{ "nothing", "ReferenceError: nothing is not defined" },
+        .{ "'use strict'; later = 1", "ReferenceError: later is not defined" },
+        .{ "'x'.repeatedly(1)", "TypeError: repeatedly is not a function" },
+        .{ "({ a: { b: 1 } }).a.b()", "TypeError: b is not a function" },
+        // Each call names its own, also after an inner one failed.
+        .{ "const o = {}; function inner() { try { o.second(); } catch (e) { return e.message; } } o.first(inner())", "TypeError: Value is not a function" },
+        .{ "const o = {}; o.first(() => 1)", "TypeError: first is not a function" },
+        .{ "const o = {}; let n = 0; try { o.first(n = 1); } catch (e) {} n", "1" },
+        .{ "const o = {}; o[Symbol('s')]()", "TypeError: Value is not a function" },
+        .{ "var u; u.size", "TypeError: Cannot read properties of null or undefined (reading 'size')" },
+        .{ "null.size = 1", "TypeError: Cannot set properties of null or undefined (setting 'size')" },
+        .{ "null[Symbol('s')]", "TypeError: Cannot read properties of null or undefined" },
+        .{ "globalThis['x'.repeat(1e5)]()", "TypeError: Value is not a function" },
+        .{ "try { null['a' + 'é'.repeat(100)] } catch (e) { e.message.length + e.message.slice(-4) }", "120éé')" },
+    };
+    for (cases) |case| {
+        var eng = try js.Engine.init(testing.allocator, .{});
+        defer eng.deinit();
+        try testing.expectEqualStrings(case[1], try support.scriptText(&eng.inner, case[0]));
+    }
+}

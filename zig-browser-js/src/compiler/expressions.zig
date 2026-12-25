@@ -380,7 +380,7 @@ pub fn compileExpr(self: *Compiler, cidx: u32, expr: *const ast.Expr) Error!void
                     try self.compileExpr(cidx, m.object);
                     try self.emit(cidx, .dup, 0);
                     try self.compileExpr(cidx, m.property);
-                    try self.emit(cidx, .get_prop, 0);
+                    try self.emit(cidx, .get_prop, bytecode.for_call);
                 }
                 for (c.args) |arg| try self.compileExpr(cidx, arg.expr);
                 try self.emit(cidx, .call_method, @intCast(c.args.len));

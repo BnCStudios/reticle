@@ -12,6 +12,31 @@ pub fn throwJsError(self: *Vm, name: []const u8, message: []const u8) Error {
     return error.JsException;
 }
 
+/// `format` has one place for `text`, which comes from the script and is cut if it is long.
+pub fn throwNamedError(self: *Vm, name: []const u8, comptime format: []const u8, text: []const u8) Error {
+    var buf: [format.len + 128]u8 = undefined;
+    var len = @min(text.len, 128);
+    // Never within a character.
+    while (len > 0 and len < text.len and text[len] & 0xc0 == 0x80) len -= 1;
+    return self.throwJsError(name, std.fmt.bufPrint(&buf, format, .{text[0..len]}) catch unreachable);
+}
+
+/// The method that a call is about to look for and that is not there.
+pub const Missing = struct {
+    /// Where the stack holds the value in its place.
+    slot: usize = std.math.maxInt(usize),
+    buf: [64]u8 = undefined,
+    len: usize = 0,
+
+    pub fn note(self: *Missing, slot: usize, key: Value) void {
+        self.slot = std.math.maxInt(usize);
+        if (key != .string or key.string.bytes.len > self.buf.len) return;
+        self.slot = slot;
+        self.len = key.string.bytes.len;
+        @memcpy(self.buf[0..self.len], key.string.bytes);
+    }
+};
+
 pub fn throwUninit(self: *Vm) Error {
     return self.throwJsError("ReferenceError", "Cannot access variable before initialization");
 }

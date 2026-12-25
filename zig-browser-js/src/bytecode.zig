@@ -199,6 +199,9 @@ pub const SetFlags = packed struct(u32) {
 
 pub const PrivateKind = enum(u32) { field, method, getter, setter };
 
+/// Operand of `get_prop` for the function of a call, so that an error can name it.
+pub const for_call = 1;
+
 pub const Instruction = struct {
     op: OpCode,
     operand: u32 = 0,

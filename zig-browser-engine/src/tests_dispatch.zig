@@ -443,3 +443,14 @@ fn replaced(comptime text: []const u8, comptime a: []const u8, comptime a_to: []
     const bt = std.mem.indexOf(u8, text, b).?;
     return text[0..at] ++ a_to ++ text[at + a.len .. bt] ++ b_to ++ text[bt + b.len ..];
 }
+
+test "an uncaught exception of a script or timer is logged with its message" {
+    var engine = try openPage(testing.allocator, .{},
+        \\setTimeout(function() { throw new RangeError('late'); }, 5);
+        \\nothing.here;
+    );
+    defer engine.deinit();
+    _ = try engine.tickTimers(10);
+    try testing.expect(consoleHas(&engine, "script error: ReferenceError: nothing is not defined"));
+    try testing.expect(consoleHas(&engine, "script error: RangeError: late"));
+}

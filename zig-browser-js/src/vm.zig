@@ -134,6 +134,7 @@ pub const Vm = struct {
     return_marker: *value.JsSymbol,
     /// `%ThrowTypeError%`
     throw_type_error: *value.JsNativeFn,
+    missing: errors_mod.Missing = .{},
     /// The arrays passed to template tags, by the constant they come from.
     template_cache: std.AutoHashMapUnmanaged(*const bytecode.ConstVal, *value.JsArray) = .empty,
     array_string_frame: ?*const ArrayStringFrame = null,
@@ -320,6 +321,7 @@ pub const Vm = struct {
     pub const appendTo = iteration.appendTo;
 
     pub const throwJsError = errors_mod.throwJsError;
+    pub const throwNamedError = errors_mod.throwNamedError;
     pub const throwUninit = errors_mod.throwUninit;
     pub const errorProtoForName = errors_mod.errorProtoForName;
     pub const isUnlistedErrorName = errors_mod.isUnlistedErrorName;

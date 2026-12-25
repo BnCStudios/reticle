@@ -51,7 +51,7 @@ pub fn getProperty(self: *Vm, obj: Value, key_val: Value) Error!Value {
 
 /// `getProperty` for a name that the engine knows.
 pub fn getNamed(self: *Vm, obj: Value, name: []const u8) Error!Value {
-    if (obj.isNullish()) return self.throwJsError("TypeError", "Cannot read properties of null or undefined");
+    if (obj.isNullish()) return self.throwNamedError("TypeError", "Cannot read properties of null or undefined (reading '{s}')", name);
     return try getKey(self, obj, .{ .text = name }, obj);
 }
 
@@ -144,8 +144,14 @@ pub fn keyOf(self: *Vm, val: Value, buf: *KeyBuffer) Error!Key {
     return .{ .text = try self.keyText(val, buf) };
 }
 
+fn throwNullish(self: *Vm, comptime verb: []const u8, comptime doing: []const u8, key: Value) Error {
+    const message = "Cannot " ++ verb ++ " properties of null or undefined";
+    if (key != .string) return self.throwJsError("TypeError", message);
+    return self.throwNamedError("TypeError", message ++ " (" ++ doing ++ " '{s}')", key.string.bytes);
+}
+
 pub fn getPropertyWithReceiver(self: *Vm, obj: Value, key_val: Value, receiver: Value) Error!Value {
-    if (obj.isNullish()) return self.throwJsError("TypeError", "Cannot read properties of null or undefined");
+    if (obj.isNullish()) return throwNullish(self, "read", "reading", key_val);
     if (key_val == .symbol and key_val.symbol.is_private) return try classes.privateGet(self, obj, key_val.symbol);
     if (elementIndex(key_val)) |i| switch (obj) {
         .array => |a| if (a.at(i)) |item| return item,
@@ -203,7 +209,7 @@ pub fn setProperty(self: *Vm, obj: Value, key_val: Value, val: Value) Error!void
 
 /// `[[Set]]`. Returns false when the property cannot be written.
 pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, receiver: Value) Error!bool {
-    if (obj.isNullish()) return self.throwJsError("TypeError", "Cannot set properties of null or undefined");
+    if (obj.isNullish()) return throwNullish(self, "set", "setting", key_val);
     if (key_val == .symbol and key_val.symbol.is_private) {
         try classes.privateSet(self, obj, key_val.symbol, val);
         return true;

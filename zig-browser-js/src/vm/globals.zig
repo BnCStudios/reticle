@@ -109,7 +109,7 @@ pub noinline fn set(vm: *Vm, name: []const u8, val: Value, is_strict: bool) Erro
     };
     if (own == null and is_strict) {
         const proto = vm.global_object.proto;
-        if (proto == null or try vm.find(proto.?, name) == null) return vm.throwJsError("ReferenceError", "Variable is not defined");
+        if (proto == null or try vm.find(proto.?, name) == null) return vm.throwNamedError("ReferenceError", "{s} is not defined", name);
     }
     const global = Value{ .object = vm.global_object };
     const is_set = try vm.setPropertyChecked(global, .{ .string = try vm.heap.newString(name) }, val, global);

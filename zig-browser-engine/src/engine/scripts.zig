@@ -62,6 +62,7 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
 pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
     if (err == error.OutOfMemory) return error.OutOfMemory;
     const st = self.state;
+    if (err == error.JsException) return st.bridge.reportException(err);
     const message = try std.fmt.allocPrint(st.allocator, "{s} error: {s}", .{ source, @errorName(err) });
     defer st.allocator.free(message);
     try st.console.push(.err, message);

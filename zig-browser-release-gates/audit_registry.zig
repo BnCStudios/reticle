@@ -42,6 +42,7 @@ pub const native = [_]Gate{
     .{ .package = "zig-browser-paired" },
     .{ .package = "zig-browser-window", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "zig-browser-test262", .also = &.{"fmt-check"} },
+    .{ .package = "zig-browser-web-tests", .also = &.{"fmt-check"} },
     .{ .package = "zig-browser-scorecard" },
 };
 
