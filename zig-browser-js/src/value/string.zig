@@ -12,6 +12,10 @@ const Heap = heap_mod.Heap;
 const HeapError = heap_mod.HeapError;
 const unicode = std.unicode;
 
+/// Text of at least this many bytes gets room to grow. Below it a copy costs less than
+/// keeping books.
+pub const long = 1024;
+
 pub const JsString = struct {
     /// WTF-8 as described above; `Heap.newString` puts any other bytes right.
     bytes: []const u8,
@@ -366,12 +370,18 @@ pub fn fromUnit(heap: *Heap, unit: u16) HeapError!*JsString {
 }
 
 /// Both strings after each other.
+///
+/// Script makes long strings by adding to them again and again, so a long text gets room
+/// to grow the second time that something is added to it. After that what is added goes
+/// behind it, and both strings start in the same memory. Neither sees more than its own
+/// length. Only the longest can be continued so; adding to another copies it.
 pub fn concat(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
     if (a.bytes.len == 0) return b;
     if (b.bytes.len == 0) return a;
     const high = if (b.bytes[0] == 0xED) lastHigh(a.bytes) else null;
     const second = if (high != null) decode(b.bytes).cp.? else 0;
     if (!isLow(second)) {
+        if (a.bytes.len >= long) return try grown(heap, a, b);
         const bytes = try heap.newText(a.bytes.len + b.bytes.len);
         @memcpy(bytes[0..a.bytes.len], a.bytes);
         @memcpy(bytes[a.bytes.len..], b.bytes);
@@ -386,6 +396,42 @@ pub fn concat(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
     @memcpy(bytes[head + n ..], b.bytes[3..]);
     const s = try heap.alloc().create(JsString);
     s.* = .{ .bytes = bytes, .len = a.len + b.len };
+    return s;
+}
+
+/// Text with room behind it.
+pub const Growing = struct {
+    text: []u8 = "",
+    used: usize = 0,
+};
+
+fn grown(heap: *Heap, a: *JsString, b: *JsString) HeapError!*JsString {
+    const len = a.bytes.len + b.bytes.len;
+    const known = for (&heap.growing) |*growing| {
+        if (growing.text.ptr == a.bytes.ptr and growing.used == a.bytes.len) break growing;
+    } else null;
+    if (known) |growing| if (growing.text.len >= len) {
+        try heap.countObj();
+        const s = try heap.alloc().create(JsString);
+        @memcpy(growing.text[a.bytes.len..len], b.bytes);
+        growing.used = len;
+        s.* = .{ .bytes = growing.text[0..len], .len = a.len + b.len };
+        return s;
+    };
+    try heap.checkText(len);
+    try heap.countObj();
+    // The room counts as text, so it leaves half of what the limit does.
+    const left = heap.limits.max_string_bytes -| heap.string_bytes -| len;
+    const text = try heap.takeText(if (known == null) len else len + @min(len, left / 2));
+    const s = try heap.alloc().create(JsString);
+    @memcpy(text[0..a.bytes.len], a.bytes);
+    @memcpy(text[a.bytes.len..len], b.bytes);
+    const entry = known orelse next: {
+        defer heap.next_growing +%= 1;
+        break :next &heap.growing[heap.next_growing];
+    };
+    entry.* = .{ .text = text, .used = len };
+    s.* = .{ .bytes = text[0..len], .len = a.len + b.len };
     return s;
 }
 
@@ -536,4 +582,31 @@ test "a search pays for what it compares in vain" {
     const text: Units = .{ .ascii = &@as([64]u8, @splat('a')) };
     try testing.expectEqual(null, indexOf(text, 0, .{ .ascii = &(@as([32]u8, @splat('a')) ++ "b".*) }, &steps));
     try testing.expect(steps >= 32 * 32 + 32 * 16);
+}
+
+test "a string that is added to again and again is not copied each time" {
+    var heap = try Heap.init(testing.allocator, .{ .max_string_bytes = 2 << 20, .max_heap_objects = 1 << 20 });
+    defer heap.deinit();
+    var s = try heap.newString(&@as([1024]u8, @splat('-')));
+    const start = s;
+    for (0..100_000) |i| s = try concat(&heap, s, try heap.newString(&.{'a' + @as(u8, @intCast(i % 26))}));
+    try testing.expectEqual(101_024, s.bytes.len);
+    for (s.bytes[1024..], 0..) |c, i| try testing.expectEqual('a' + i % 26, c);
+    try testing.expectEqual(1024, start.bytes.len);
+
+    // Two strings that go on from the same one, one of them with itself.
+    const x = try concat(&heap, s, try heap.newString("x"));
+    const y = try concat(&heap, s, try heap.newString("y\u{e9}"));
+    const twice = try concat(&heap, x, x);
+    const z = try concat(&heap, x, try heap.newString("z"));
+    try testing.expectEqualStrings("x", x.bytes[s.bytes.len..]);
+    try testing.expectEqualStrings("y\u{e9}", y.bytes[s.bytes.len..]);
+    try testing.expectEqualStrings(x.bytes, twice.bytes[x.bytes.len..]);
+    try testing.expectEqualStrings("xz", z.bytes[s.bytes.len..]);
+    try testing.expectEqual(s.len + 2, y.len);
+
+    const half = try concat(&heap, z, try heap.newString("\xED\xA0\xBD"));
+    const joint = try concat(&heap, half, try heap.newString("\xED\xB8\x80"));
+    try testing.expectEqualStrings("xz\u{1F600}", joint.bytes[s.bytes.len..]);
+    try testing.expectEqual(half.len + 1, joint.len);
 }

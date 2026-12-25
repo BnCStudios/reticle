@@ -306,12 +306,11 @@ fn testCacheStorageOpenPutMatchDelete(allocator: std.mem.Allocator) !void {
     _ = try eng.evalJs(
         \\window.__res = {};
         \\caches.open("v1").then(function(cache) {
-        \\  return cache.put("/api/data?q=1", {
+        \\  return cache.put("/api/data?q=1", new Response('{"ok":true,"n":42}', {
         \\    status: 200,
         \\    statusText: "OK",
-        \\    headers: { "content-type": "application/json", "x-custom": "yes" },
-        \\    body: '{"ok":true,"n":42}'
-        \\  }).then(function() {
+        \\    headers: { "content-type": "application/json", "x-custom": "yes" }
+        \\  })).then(function() {
         \\    return caches.has("v1");
         \\  }).then(function(hasV1) {
         \\    window.__res.hasV1 = hasV1;

@@ -1,5 +1,6 @@
 const std = @import("std");
 const js = @import("../root.zig");
+const numbers = @import("../numbers.zig");
 const support = @import("support.zig");
 
 const testing = std.testing;
@@ -172,6 +173,19 @@ test "Array.prototype and String.prototype real-web methods" {
         \\arrayOk && strOk;
     );
     try testing.expect(ok == .bool_val and ok.bool_val);
+}
+
+fn roundedToPowerOfTen(allocator: std.mem.Allocator) !void {
+    const digits, const exp = try numbers.significantDigits(allocator, 9.999999999999999e22, 16);
+    defer allocator.free(digits);
+    try testing.expectEqualStrings("9999999999999999", digits);
+    try testing.expectEqual(22, exp);
+    const rounded, _ = try numbers.significantDigits(allocator, 9.999999999999999e22, 3);
+    allocator.free(rounded);
+}
+
+test "significant digits survive running out of memory" {
+    try testing.checkAllAllocationFailures(testing.allocator, roundedToPowerOfTen, .{});
 }
 
 test "Date.now deterministic virtual clock hook" {

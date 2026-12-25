@@ -730,7 +730,7 @@ pub fn execInstruction(
             if (a == .string or b == .string) {
                 const sa = try self.valueToString(a);
                 const sb = try self.valueToString(b);
-                try self.push(.{ .string = try value.string.concat(&self.heap, sa, sb) });
+                try self.push(.{ .string = try self.concat(sa, sb) });
             } else {
                 try self.push(try self.arithmetic(.add, a, b));
             }

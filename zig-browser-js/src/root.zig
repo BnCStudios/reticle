@@ -128,6 +128,7 @@
 //!   builtins/replacement.zig      `$1` and the like in replacements
 //!   builtins/set_operations.zig   `union` and the other Set methods that take a set
 //!   builtins/string.zig           String
+//!   builtins/string_iterator.zig  String Iterator
 //!   builtins/string_patterns.zig  match, matchAll, replace, replaceAll, search
 //!   builtins/structured_clone.zig structuredClone
 //!   builtins/symbol.zig           Symbol

@@ -164,7 +164,19 @@ pub fn significantDigits(allocator: std.mem.Allocator, n: f64, count: i32) std.m
     while (true) {
         const digits = try scaledDigits(allocator, n, count - 1 - exp);
         const len: i32 = @intCast(digits.len);
-        if (len == count) return .{ digits, exp };
+        if (len == count) {
+            // What was rounded up to a power of ten can be nearer with one digit more.
+            if (digits[0] == '1' and std.mem.trimEnd(u8, digits, "0").len == 1) {
+                errdefer allocator.free(digits);
+                const nearer = try scaledDigits(allocator, n, count - exp);
+                if (nearer.len == digits.len) {
+                    allocator.free(digits);
+                    return .{ nearer, exp - 1 };
+                }
+                allocator.free(nearer);
+            }
+            return .{ digits, exp };
+        }
         allocator.free(digits);
         // The logarithm was off by one, or rounding carried into a new digit.
         exp += if (len > count) 1 else -1;

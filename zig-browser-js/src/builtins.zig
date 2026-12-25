@@ -22,6 +22,7 @@ const reflection = @import("builtins/reflection.zig");
 const regexp_builtins = @import("builtins/regexp.zig");
 const set_operations = @import("builtins/set_operations.zig");
 const string = @import("builtins/string.zig");
+const string_iterator = @import("builtins/string_iterator.zig");
 const structured_clone = @import("builtins/structured_clone.zig");
 const symbol = @import("builtins/symbol.zig");
 const text_coding = @import("builtins/text_coding.zig");
@@ -59,6 +60,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try collection_iterators.install(vm);
     try iterator_helpers.install(vm);
     try set_operations.install(vm);
+    try string_iterator.install(vm);
     try text_coding.install(vm);
     try array_buffers.install(vm);
     try typed_arrays.install(vm);

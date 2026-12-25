@@ -18,6 +18,7 @@ const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
 const Cell = cells_mod.Cell;
+const Heap = @import("../heap.zig").Heap;
 const Cells = cells_mod.Cells;
 const Value = value.Value;
 
@@ -248,6 +249,7 @@ pub const Tracer = struct {
 
     fn scanSlice(self: *Tracer, comptime T: type, slice: []const T) void {
         if (slice.len == 0) return;
+        if (T == u8) return self.longText(slice);
         self.buffer(slice.ptr);
         self.scanAll(T, slice);
     }
@@ -292,6 +294,19 @@ pub const Tracer = struct {
         _ = cell.mark();
     }
 
+    /// Mark text, and count all of its cell the first time when strings can share it.
+    fn longText(self: *Tracer, text: []const u8) void {
+        const cell = self.cells.find(@intFromPtr(text.ptr)) orelse return;
+        if (cell.mark() and cell.block.cell >= value.string.long) self.string_bytes += cell.block.cell;
+    }
+
+    /// Mark the text of a string or symbol, and count it as `Heap.takeText` does.
+    fn countText(self: *Tracer, text: []const u8) void {
+        if (text.len == 0) return;
+        const cell = self.cells.find(@intFromPtr(text.ptr)) orelse return;
+        if (cell.mark() or cell.block.cell < value.string.long) self.string_bytes += Heap.textSize(cell, text.len);
+    }
+
     fn reach(self: *Tracer, comptime T: type, ptr: *const T) void {
         const address = @intFromPtr(ptr);
         // Heap objects are always in cells; anything else may belong to the host.
@@ -299,11 +314,14 @@ pub const Tracer = struct {
         if (builtin.mode == .debug) std.debug.assert(self.cells.find(address) != null);
         if (!cell.mark()) return;
         if (comptime isCounted(T)) self.objects += 1;
-        if (comptime T == value.JsString) self.string_bytes += ptr.bytes.len;
-        if (comptime T == value.JsSymbol) self.string_bytes += if (ptr.description) |text| text.len else 0;
+        if (comptime T == value.JsSymbol) if (ptr.description) |text| self.countText(text);
+        if (comptime T == value.JsString) {
+            self.countText(ptr.bytes);
+            if (ptr.wide) |wide| self.buffer(wide);
+        }
         if (comptime T == value.JsArrayBuffer) self.buffer_bytes += ptr.max_len orelse ptr.bytes.len;
         if (self.awaited.count() > 0) self.wake(address);
-        if (comptime !holds(T)) return;
+        if (comptime T == value.JsString or !holds(T)) return;
         if (comptime isShallow(T)) return self.scan(T, ptr);
         self.note(&self.work, Item{ .ptr = ptr, .scan = struct {
             fn call(tracer: *Tracer, held: *const anyopaque) void {

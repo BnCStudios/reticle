@@ -16,6 +16,7 @@ const url = @import("url.zig");
 const value = @import("value.zig");
 
 const AsyncFrame = suspended.AsyncFrame;
+const Cell = cells_mod.Cell;
 const Cells = cells_mod.Cells;
 const Env = env_mod.Env;
 const JsArray = array_mod.JsArray;
@@ -96,6 +97,11 @@ pub const Heap = struct {
     /// The empty string and those of one unit below 256, made once.
     empty: ?*JsString = null,
     chars: [256]?*JsString = @splat(null),
+
+    /// Text of long strings that were joined last, the oldest at `next_growing`. This
+    /// alone keeps none alive. See `string.concat`.
+    growing: [16]string.Growing = @splat(.{}),
+    next_growing: u4 = 0,
 
     const Usage = struct { memory: usize, objects: usize, text: usize, buffers: usize };
 
@@ -231,13 +237,28 @@ pub const Heap = struct {
         return s;
     }
 
+    pub fn checkText(self: *Heap, len: usize) HeapError!void {
+        if (len > self.limits.max_string_bytes -| self.string_bytes) return self.full(error.StringLimitExceeded);
+    }
+
     /// Room for the bytes of a new string, counted as one.
     pub fn newText(self: *Heap, len: usize) HeapError![]u8 {
-        if (len > self.limits.max_string_bytes -| self.string_bytes) return self.full(error.StringLimitExceeded);
+        try self.checkText(len);
         try self.countObj();
+        return try self.takeText(len);
+    }
+
+    /// Memory for text that was checked against the limit.
+    pub fn takeText(self: *Heap, len: usize) HeapError![]u8 {
         const text = try self.alloc().alloc(u8, len);
-        self.string_bytes += len;
+        if (len > 0) self.string_bytes += textSize(Cells.cellAt(@intFromPtr(text.ptr)), len);
         return text;
+    }
+
+    /// What `len` bytes of text in `cell` count for. Strings can share a long text and
+    /// can have room behind them, so what is in a large cell counts as all of it, once.
+    pub fn textSize(cell: Cell, len: usize) usize {
+        return if (cell.block.cell >= string.long) cell.block.cell else len;
     }
 
     pub fn newSymbol(self: *Heap, description: ?[]const u8) HeapError!*JsSymbol {
@@ -248,9 +269,9 @@ pub const Heap = struct {
         }
         try self.countObj();
         const owned_desc: ?[]const u8 = if (description) |d| blk: {
-            const dup = try self.alloc().dupe(u8, d);
-            self.string_bytes += d.len;
-            break :blk dup;
+            const text = try self.takeText(d.len);
+            @memcpy(text, d);
+            break :blk text;
         } else null;
         const sym = try self.alloc().create(JsSymbol);
         const id = self.next_symbol_id;

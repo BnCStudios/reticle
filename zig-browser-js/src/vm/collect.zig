@@ -170,6 +170,9 @@ fn reachAll(self: *Vm, tracer: *Tracer) void {
 
 /// Take what is not reached out of everything that does not keep it alive.
 fn forgetDead(self: *Vm, tracer: *const Tracer) void {
+    for (&self.heap.growing) |*growing| {
+        if (growing.text.len > 0 and !tracer.isLiveAt(@intFromPtr(growing.text.ptr))) growing.* = .{};
+    }
     for (tracer.weak_maps.items) |map| {
         var kept: usize = 0;
         for (map.entries.items) |entry| {

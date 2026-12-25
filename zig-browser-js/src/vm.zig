@@ -175,6 +175,7 @@ pub const Vm = struct {
     typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject),
     typed_array_ctors: std.EnumArray(value.TypedArrayKind, *value.JsNativeFn) = undefined,
     array_iterator_proto: *value.JsObject,
+    string_iterator_proto: *value.JsObject,
     /// `%Iterator.prototype%`
     iterator_proto: *value.JsObject = undefined,
     iterator_ctor: *value.JsNativeFn = undefined,
@@ -255,6 +256,7 @@ pub const Vm = struct {
 
     pub const unitsOf = text.unitsOf;
     pub const unitString = text.unitString;
+    pub const concat = text.concat;
     pub const substring = text.substring;
     pub const wellFormed = text.wellFormed;
     pub const decodeUtf8 = text.decodeUtf8;
@@ -379,6 +381,7 @@ pub const Vm = struct {
         var typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject) = undefined;
         for (&typed_array_protos.values) |*proto| proto.* = try heap.newObject(typed_array_proto);
         const array_iterator_proto = try heap.newObject(try heap.newObject(object_proto));
+        const string_iterator_proto = try heap.newObject(array_iterator_proto.proto);
         const text_encoder_proto = try heap.newObject(object_proto);
         const text_decoder_proto = try heap.newObject(object_proto);
         const error_proto = try heap.newObject(object_proto);
@@ -439,6 +442,7 @@ pub const Vm = struct {
             .typed_array_proto = typed_array_proto,
             .typed_array_protos = typed_array_protos,
             .array_iterator_proto = array_iterator_proto,
+            .string_iterator_proto = string_iterator_proto,
             .text_encoder_proto = text_encoder_proto,
             .text_decoder_proto = text_decoder_proto,
             .error_proto = error_proto,

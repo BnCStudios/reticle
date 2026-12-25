@@ -15,7 +15,6 @@ const vmFromOpaque = common.vmFromOpaque;
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Default [Symbol.iterator] methods on built-in iterables
     const iter_nf = try vm.heap.newBuiltin("[Symbol.iterator]", defaultSymbolIterator, null, 0);
-    _ = try vm.string_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
     _ = try vm.url_search_params_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
 
     const proto = vm.array_iterator_proto;

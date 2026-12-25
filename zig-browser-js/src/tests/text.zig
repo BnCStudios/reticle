@@ -266,3 +266,108 @@ test "source text" {
         try testing.expectError(error.InvalidSyntax, eng.eval(source));
     }
 }
+
+test "String Iterator" {
+    try expectAll(&.{
+        "var it = 'a\u{1F600}\\ud83d'[Symbol.iterator](); [it.next().value, it.next().value, it.next().value].join('|') === 'a|\u{1F600}|\\ud83d' && it.next().done && it.next().value === undefined",
+        "var p = Object.getPrototypeOf(''[Symbol.iterator]()); p[Symbol.toStringTag] === 'String Iterator' && Object.getPrototypeOf(p) === Object.getPrototypeOf(Object.getPrototypeOf([][Symbol.iterator]()))",
+        "var r; try { ''[Symbol.iterator]().next.call({}); } catch (e) { r = e.name; } r === 'TypeError' && [...new String('ab')].join() === 'a,b'",
+    });
+}
+
+test "Symbol.prototype" {
+    try expectAll(&.{
+        "var s = Symbol('d'), o = Object(s); o.description === 'd' && o.toString() === 'Symbol(d)' && o.valueOf() === s && o[Symbol.toPrimitive]('number') === s",
+        "Symbol().description === undefined && Symbol('').description === '' && Symbol.prototype[Symbol.toStringTag] === 'Symbol' && !Symbol().hasOwnProperty('description')",
+        "Symbol.dispose.toString() === 'Symbol(Symbol.dispose)' && typeof Symbol.asyncDispose === 'symbol' && Symbol.keyFor(Symbol.dispose) === undefined",
+        "var r; try { Symbol.prototype.valueOf.call('x'); } catch (e) { r = e.name; } r === 'TypeError'",
+        "(1e-21).toPrecision(16) === '9.999999999999999e-22' && (1000).toPrecision(2) === '1.0e+3' && (0.1).toPrecision(1) === '0.1' && (99.99).toPrecision(3) === '100'",
+    });
+}
+
+test "long strings that grow survive collections" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 20_000_000, .heap = .{ .max_string_bytes = 16 << 20 } });
+    defer eng.deinit();
+    const grown = try eng.eval(
+        \\var all = '', kept = [];
+        \\for (var i = 0; i < 200000; i++) { all += 'line ' + i % 10 + ';'; if (i % 50000 === 0) kept.push(all + '!'); }
+        \\[all.length, all.slice(-14), kept.map((s) => s.length), kept.every((s) => s.endsWith('line 0;!'))].join(' ')
+    );
+    try testing.expectEqualStrings("1400000 line 8;line 9; 8,350008,700008,1050008 true", grown.string.bytes);
+    try testing.expect(eng.inner.heap.collections != 0);
+}
+
+test "text that strings share counts once, with the room behind it" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 20_000_000, .heap = .{ .max_string_bytes = 1 << 20 } });
+    defer eng.deinit();
+    const heap = &eng.inner.heap;
+    eng.inner.collect();
+    const start = heap.string_bytes;
+    const grow = "s = 'a'.repeat(1024); for (var i = 0; i < 2000; i++) { s += 'b'; kept.push(s); }";
+    _ = try eng.eval("var s, kept = [];" ++ grow);
+    // Without a collection in between nothing is copied but when the room runs out.
+    try testing.expect(heap.string_bytes - start < 32 * 1024);
+    eng.inner.collect();
+    const live = heap.string_bytes;
+    try testing.expect(live - start >= 3024 and live - start < 32 * 1024);
+    eng.inner.collect();
+    try testing.expectEqual(live, heap.string_bytes);
+    _ = try eng.eval("for (var j = 0; j < 100; j++) { kept = []; " ++ grow ++ " }");
+    try testing.expectEqualStrings("3024 aabbb", (try eng.eval("kept[1999].length + ' ' + kept[1999].slice(1022, 1027)")).string.bytes);
+
+    // What is still in use goes on growing where it is after a collection.
+    eng.inner.collect();
+    const grown = heap.string_bytes;
+    _ = try eng.eval("s += 'e'");
+    try testing.expect(heap.string_bytes - grown < 1024);
+
+    // A short beginning keeps all of the text, but not what it was copied from.
+    _ = try eng.eval("kept = 0; s = 'c'.repeat(100000); s += 'd'; s += 'd'; var first = s; s += 'd'.repeat(90000); s = 0;");
+    eng.inner.collect();
+    try testing.expect(heap.string_bytes - start > 200_000 and heap.string_bytes - start < 220_000);
+    const before = heap.string_bytes;
+    _ = try eng.eval("first = 0");
+    eng.inner.collect();
+    try testing.expect(heap.string_bytes < before - 200_000);
+    // Other text can be in its place now, so nothing may be written there.
+    for (&heap.growing) |*growing| try testing.expectEqual(0, growing.text.len);
+}
+
+test "the same is counted when text is made and when it is found alive" {
+    var eng = try js.Engine.init(testing.allocator, .{ .heap = .{ .max_string_bytes = 8 << 20 } });
+    defer eng.deinit();
+    const heap = &eng.inner.heap;
+    var kept: [18]js.value.Value = undefined;
+    eng.inner.collect();
+    var start = heap.string_bytes;
+    var made: usize = 0;
+    for ([_]usize{ 2, 30, 700, 1000, 1024, 1500, 5000, 9000, 300_000 }, 0..) |len, i| {
+        const text = try testing.allocator.alloc(u8, len);
+        defer testing.allocator.free(text);
+        @memset(text, 'x');
+        kept[2 * i] = .{ .string = try heap.newString(text) };
+        kept[2 * i + 1] = .{ .symbol = try heap.newSymbol(text) };
+        made += 2 * len;
+    }
+    const counted = heap.string_bytes - start;
+    try testing.expect(counted >= made and counted < made + made / 16);
+    const array = try heap.newArray();
+    try array.items.appendSlice(heap.alloc(), &kept);
+    try eng.inner.setGlobal("kept", .{ .array = array });
+    eng.inner.collect();
+    // The name of the variable is no text of a string.
+    start += counted;
+    try testing.expectEqual(start, heap.string_bytes);
+}
+
+test "copies of long strings are charged" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 20_000 });
+    defer eng.deinit();
+    _ = try eng.eval("var s = 'a'.repeat(1000000);");
+    try testing.expectError(error.InstructionLimitExceeded, eng.eval("for (var i = 0; i < 900; i++) 'x' + s;"));
+
+    // Nothing is copied when one of them is empty.
+    var other = try js.Engine.init(testing.allocator, .{ .max_instructions = 40_000 });
+    defer other.deinit();
+    _ = try other.eval("var s = 'a'.repeat(1000000); for (var i = 0; i < 900; i++) { '' + s; s + ''; }");
+}

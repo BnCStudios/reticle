@@ -30,6 +30,13 @@ pub fn substring(self: *Vm, s: *JsString, start: usize, end: usize) Error!*JsStr
     return try string.fromUnits(&self.heap, part);
 }
 
+/// `a` and `b` after each other, charged for what is copied of long strings.
+pub fn concat(self: *Vm, a: *JsString, b: *JsString) Error!*JsString {
+    const s = try string.concat(&self.heap, a, b);
+    if (s != a and s != b and s.bytes.len >= string.long) try self.chargeBytes(if (s.bytes.ptr == a.bytes.ptr) b.bytes.len else s.bytes.len);
+    return s;
+}
+
 /// `s` with U+FFFD for every half of a pair.
 pub fn wellFormed(self: *Vm, s: *JsString) Error!*JsString {
     if (s.isAscii()) return s;

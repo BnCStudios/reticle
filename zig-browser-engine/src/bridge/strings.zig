@@ -36,8 +36,7 @@ pub const SharedText = struct {
         if (!in_tail or text.len > self.tail.len) {
             const capacity = text.len * 2;
             if (heap.string_bytes + capacity > heap.limits.max_string_bytes) return heap.newString(text);
-            const grown = try heap.alloc().alloc(u8, capacity);
-            heap.string_bytes += capacity;
+            const grown = try heap.takeText(capacity);
             @memcpy(grown[0..old.bytes.len], old.bytes);
             self.tail = grown;
         }

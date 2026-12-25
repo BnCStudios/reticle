@@ -12,13 +12,21 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Symbol.prototype & Symbol constructor
-    try install_fn.method(vm, vm.symbol_proto, "toString", 0, symbolToString);
-    try install_fn.method(vm, vm.symbol_proto, "valueOf", 0, symbolValueOf);
+    try install_fn.method(vm, vm.symbol_proto, "toString", 0, common.native(symbolToString));
+    try install_fn.method(vm, vm.symbol_proto, "valueOf", 0, common.native(symbolValueOf));
+    try install_fn.getter(vm, vm.symbol_proto, "description", common.native(symbolDescription));
+    try install_fn.toStringTag(vm, vm.symbol_proto, "Symbol");
+    const to_primitive = try vm.heap.newBuiltin("[Symbol.toPrimitive]", common.native(symbolValueOf), null, 1);
+    _ = try vm.symbol_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_to_primitive, .readOnly(.{ .native_fn = to_primitive }));
     const symbol_ctor = try install_fn.constructor(vm, "Symbol", 0, symbolCtor, vm.symbol_proto);
     try install_fn.method(vm, symbol_ctor.props.?, "for", 1, symbolFor);
     try install_fn.method(vm, symbol_ctor.props.?, "keyFor", 1, symbolKeyFor);
     try install_fn.constant(vm, symbol_ctor.props.?, "iterator", .{ .symbol = vm.sym_iterator });
     try install_fn.constant(vm, symbol_ctor.props.?, "asyncIterator", .{ .symbol = vm.sym_async_iterator });
+    for ([_][]const u8{ "asyncDispose", "dispose" }) |name| {
+        const description = try std.mem.concat(vm.heap.alloc(), u8, &.{ "Symbol.", name });
+        try install_fn.constant(vm, symbol_ctor.props.?, name, .{ .symbol = try vm.heap.newSymbol(description) });
+    }
     try install_fn.constant(vm, symbol_ctor.props.?, "toStringTag", .{ .symbol = vm.sym_to_string_tag });
     try install_fn.constant(vm, symbol_ctor.props.?, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
     try install_fn.constant(vm, symbol_ctor.props.?, "hasInstance", .{ .symbol = vm.sym_has_instance });
@@ -75,20 +83,24 @@ fn symbolKeyFor(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Valu
     return .undefined;
 }
 
-fn symbolToString(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .symbol) {
-        return vm.throwJsError("TypeError", "Symbol.prototype.toString requires a symbol");
-    }
-    const formatted = try this_val.symbol.formatAlloc(vm.backing);
+fn thisSymbol(vm: *Vm, this: Value) vm_mod.Error!Value {
+    if (this == .symbol) return this;
+    if (this == .object) if (this.object.primitive()) |p| if (p == .symbol) return p;
+    return vm.throwJsError("TypeError", "Receiver is not a Symbol");
+}
+
+fn symbolToString(vm: *Vm, this: Value, _: []const Value) vm_mod.Error!Value {
+    const formatted = try (try thisSymbol(vm, this)).symbol.formatAlloc(vm.backing);
     defer vm.backing.free(formatted);
     return .{ .string = try vm.heap.newString(formatted) };
 }
 
-fn symbolValueOf(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_ptr);
-    if (this_val != .symbol) {
-        return vm.throwJsError("TypeError", "Symbol.prototype.valueOf requires a symbol");
-    }
-    return this_val;
+/// `valueOf` and `@@toPrimitive`.
+fn symbolValueOf(vm: *Vm, this: Value, _: []const Value) vm_mod.Error!Value {
+    return try thisSymbol(vm, this);
+}
+
+fn symbolDescription(vm: *Vm, this: Value, _: []const Value) vm_mod.Error!Value {
+    const text = (try thisSymbol(vm, this)).symbol.description orelse return .undefined;
+    return .{ .string = try vm.heap.newString(text) };
 }

@@ -532,9 +532,6 @@ pub fn slotValue(vm: *Vm, val: Value, key: []const u8) Error!?Value {
     const eql = std.mem.eql;
     switch (val) {
         .url_search_params => |p| if (eql(u8, key, "size")) return .{ .number = @floatFromInt(p.entries.items.len) },
-        .symbol => |sym| if (eql(u8, key, "description")) {
-            return if (sym.description) |d| .{ .string = try vm.heap.newString(d) } else .undefined;
-        },
         .text_encoder => |te| if (eql(u8, key, "encoding")) return .{ .string = try vm.heap.newString(te.encoding) },
         .text_decoder => |td| {
             if (eql(u8, key, "encoding")) return .{ .string = try vm.heap.newString(td.encoding) };
