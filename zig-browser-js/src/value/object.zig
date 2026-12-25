@@ -1,5 +1,6 @@
 const std = @import("std");
 const internal_mod = @import("internal.zig");
+const key_index = @import("key_index.zig");
 const lazy = @import("../builtins/lazy.zig");
 const property = @import("property.zig");
 const value = @import("../value.zig");
@@ -27,12 +28,14 @@ const max_proto_depth = 64;
 /// Searches of a few short keys are not counted. How many of them a chain makes
 /// is bounded by `max_proto_depth`.
 fn isLongSearch(items: []const Property, key: []const u8) bool {
-    return items.len > 16 or key.len > 64;
+    return items.len > key_index.min_length or key.len > 64;
 }
 
-/// How many of `items` a search looked at that ended at `item`.
-fn place(items: []const Property, item: *const Property) usize {
-    return (@intFromPtr(item) - @intFromPtr(items.ptr)) / @sizeOf(Property) + 1;
+/// `std.mem.eql` that tells most keys apart without a call.
+pub inline fn sameKey(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    if (a.len == 0) return true;
+    return a[0] == b[0] and (a.len == 1 or std.mem.eql(u8, a[1..], b[1..]));
 }
 
 pub const JsObject = struct {
@@ -62,6 +65,8 @@ pub const JsObject = struct {
         array_iter: ?*ArrayIterState = null,
         /// Set in objects of a built-in that keeps state in them.
         internal: ?internal_mod.Internal = null,
+        /// Set when there are many properties.
+        index: ?key_index.KeyIndex = null,
     };
 
     /// The part to change; made when the object has none yet.
@@ -91,6 +96,63 @@ pub const JsObject = struct {
     pub fn append(self: *JsObject, alloc: std.mem.Allocator, prop: Property) !void {
         if (prop.key.len > 0 and prop.key[0] >= '0' and prop.key[0] <= '9') self.has_index = true;
         try self.props.append(alloc, prop);
+        if (self.props.items.len > key_index.min_length) self.extendIndex(alloc);
+    }
+
+    /// Without memory for the index each property is looked at.
+    fn extendIndex(self: *JsObject, alloc: std.mem.Allocator) void {
+        const rare = self.ensureRare(alloc) catch return;
+        if (rare.index == null) rare.index = .{};
+        rare.index.?.extend(alloc, self.props.items) catch {};
+    }
+
+    /// Put properties that are not there yet before the one at `at`.
+    pub fn insert(self: *JsObject, alloc: std.mem.Allocator, at: usize, props: []const Property) !void {
+        try self.props.ensureUnusedCapacity(alloc, props.len);
+        if (self.rare) |rare| if (rare.index) |*index| index.insert(alloc, at, props) catch {
+            index.deinit(alloc);
+            rare.index = null;
+        };
+        self.props.insertSlice(alloc, at, props) catch unreachable;
+        if (self.props.items.len > key_index.min_length) self.extendIndex(alloc);
+    }
+
+    /// How many keys a search for one looks at.
+    pub fn searchLength(self: *const JsObject) usize {
+        return if (self.wholeIndex() == null) self.props.items.len else 1;
+    }
+
+    inline fn wholeIndex(self: *const JsObject) ?*key_index.KeyIndex {
+        if (self.props.items.len <= key_index.min_length) return null;
+        const index = if ((self.rare orelse return null).index) |*index| index else return null;
+        return if (index.hashes.items.len == self.props.items.len) index else null;
+    }
+
+    /// Where the own property `key` is. Adds the pieces of keys it compared to
+    /// `compared`, if that was a long search.
+    inline fn placeOf(self: *const JsObject, key: []const u8, compared: *usize) ?usize {
+        const items = self.props.items;
+        if (items.len > key_index.min_length) if (self.wholeIndex()) |index| return index.find(items, key, compared);
+        for (items, 0..) |*p, i| {
+            if (sameKey(p.key, key)) {
+                if (isLongSearch(items, key)) compared.* +|= (i + 1) *| key_index.piecesOf(key);
+                return i;
+            }
+        }
+        if (isLongSearch(items, key)) compared.* +|= items.len *| key_index.piecesOf(key);
+        return null;
+    }
+
+    fn findOwn(self: *JsObject, key: []const u8) ?*Property {
+        return if (self.placeUncounted(key)) |i| &self.props.items[i] else null;
+    }
+
+    fn placeUncounted(self: *JsObject, key: []const u8) ?usize {
+        var compared: usize = 0;
+        const place = self.placeOf(key, &compared);
+        // A later search that is charged pays for it.
+        if (self.wholeIndex()) |index| index.work +|= compared;
+        return place;
     }
 
     /// The property an array inherits for the index `key`, without a search when
@@ -180,11 +242,7 @@ pub const JsObject = struct {
     }
 
     pub fn defineProperty(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, desc: PropDescriptorInput) !bool {
-        for (self.props.items) |*p| {
-            if (std.mem.eql(u8, p.key, key)) {
-                return property.applyDescriptorToProp(p, desc);
-            }
-        }
+        if (self.findOwn(key)) |p| return property.applyDescriptorToProp(p, desc);
         if (!self.extensible or self.frozen or self.sealed) return false;
         const k = try alloc.dupe(u8, key);
         var prop = Property{
@@ -244,22 +302,15 @@ pub const JsObject = struct {
         return found;
     }
 
-    /// `getOwnProp` that adds the number of keys it looked at to `compared`, if
-    /// that was a long search.
+    /// `getOwnProp` that adds the pieces of keys it compared to `compared`, if that
+    /// was a long search.
     pub fn searchOwn(self: *const JsObject, key: []const u8, compared: *usize) ?Property {
         return if (self.locate(key, compared)) |p| p.* else null;
     }
 
-    inline fn locate(self: *const JsObject, key: []const u8, compared: *usize) ?*const Property {
-        const items = self.props.items;
-        for (items) |*p| {
-            if (std.mem.eql(u8, p.key, key)) {
-                if (isLongSearch(items, key)) compared.* += place(items, p);
-                return p;
-            }
-        }
-        if (isLongSearch(items, key)) compared.* += items.len;
-        return null;
+    /// `searchOwn` that says where the property is.
+    pub inline fn locate(self: *const JsObject, key: []const u8, compared: *usize) ?*const Property {
+        return if (self.placeOf(key, compared)) |i| &self.props.items[i] else null;
     }
 
     /// Leave the value of the own property `key` to be made later.
@@ -310,34 +361,25 @@ pub const JsObject = struct {
         return null;
     }
 
-    /// Change an own property that holds a value and can be written. Returns false
-    /// for any other, which needs a closer look. Counts like `searchOwn`.
-    pub fn replaceOwn(self: *JsObject, key: []const u8, val: Value, compared: *usize) bool {
-        if (self.frozen) return false;
-        const items = self.props.items;
-        for (items) |*p| {
-            if (!std.mem.eql(u8, p.key, key)) continue;
-            if (isLongSearch(items, key)) compared.* += place(items, p);
-            if (!p.writable or p.isAccessor()) return false;
-            p.val = val;
-            p.lazy = null;
-            return true;
-        }
-        compared.* += self.props.items.len;
-        return false;
+    /// Change what `locate` found if that holds a value and can be written. Returns
+    /// false for any other, which needs a closer look.
+    pub fn replace(self: *JsObject, found: *const Property, val: Value) bool {
+        if (self.frozen or !found.writable or found.isAccessor()) return false;
+        const p = @constCast(found);
+        p.val = val;
+        p.lazy = null;
+        return true;
     }
 
     pub fn setChecked(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, val: Value) !bool {
         if (self.frozen) return false;
-        for (self.props.items) |*p| {
-            if (std.mem.eql(u8, p.key, key)) {
-                if (!p.writable) return false;
-                p.val = val;
-                p.lazy = null;
-                p.getter = null;
-                p.setter = null;
-                return true;
-            }
+        if (self.findOwn(key)) |p| {
+            if (!p.writable) return false;
+            p.val = val;
+            p.lazy = null;
+            p.getter = null;
+            p.setter = null;
+            return true;
         }
         if (!self.extensible or self.sealed) return false;
         const k = try alloc.dupe(u8, key);
@@ -351,13 +393,11 @@ pub const JsObject = struct {
 
     pub fn setGetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, getter_fn: Value) !void {
         if (self.frozen) return;
-        for (self.props.items) |*p| {
-            if (std.mem.eql(u8, p.key, key)) {
-                p.getter = getter_fn;
-                p.val = .undefined;
-                p.lazy = null;
-                return;
-            }
+        if (self.findOwn(key)) |p| {
+            p.getter = getter_fn;
+            p.val = .undefined;
+            p.lazy = null;
+            return;
         }
         const k = try alloc.dupe(u8, key);
         try self.append(alloc, .{ .key = k, .val = .undefined, .getter = getter_fn });
@@ -365,26 +405,21 @@ pub const JsObject = struct {
 
     pub fn setSetter(self: *JsObject, alloc: std.mem.Allocator, key: []const u8, setter_fn: Value) !void {
         if (self.frozen) return;
-        for (self.props.items) |*p| {
-            if (std.mem.eql(u8, p.key, key)) {
-                p.setter = setter_fn;
-                p.val = .undefined;
-                p.lazy = null;
-                return;
-            }
+        if (self.findOwn(key)) |p| {
+            p.setter = setter_fn;
+            p.val = .undefined;
+            p.lazy = null;
+            return;
         }
         const k = try alloc.dupe(u8, key);
         try self.append(alloc, .{ .key = k, .val = .undefined, .setter = setter_fn });
     }
 
     pub fn delete(self: *JsObject, key: []const u8) bool {
-        for (self.props.items, 0..) |p, i| {
-            if (std.mem.eql(u8, p.key, key)) {
-                if (!p.configurable or self.frozen or self.sealed) return false;
-                _ = self.props.orderedRemove(i);
-                return true;
-            }
-        }
+        const i = self.placeUncounted(key) orelse return true;
+        if (!self.props.items[i].configurable or self.frozen or self.sealed) return false;
+        if (self.rare) |rare| if (rare.index) |*index| index.remove(i);
+        _ = self.props.orderedRemove(i);
         return true;
     }
 
@@ -399,7 +434,11 @@ pub const JsObject = struct {
     }
 
     pub fn searchOwnSymbol(self: *const JsObject, sym: *const JsSymbol, compared: *usize) ?SymbolProperty {
-        for (self.symbol_props.items, 1..) |p, n| {
+        return if (self.locateSymbol(sym, compared)) |p| p.* else null;
+    }
+
+    pub inline fn locateSymbol(self: *const JsObject, sym: *const JsSymbol, compared: *usize) ?*const SymbolProperty {
+        for (self.symbol_props.items, 1..) |*p, n| {
             if (p.sym.id == sym.id) {
                 compared.* += n;
                 return p;

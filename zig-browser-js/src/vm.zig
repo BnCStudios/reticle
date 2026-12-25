@@ -213,6 +213,7 @@ pub const Vm = struct {
     pub const chargeScan = budget_mod.chargeScan;
     pub const chargeText = budget_mod.chargeText;
     pub const chargeSearch = budget_mod.chargeSearch;
+    pub const chargeCompared = budget_mod.chargeCompared;
     pub const chargeValueSearch = budget_mod.chargeValueSearch;
     pub const comparedBytes = budget_mod.comparedBytes;
     pub const find = budget_mod.find;
@@ -507,8 +508,13 @@ pub const Vm = struct {
     }
 
     /// Make a built-in a global variable, which `for`-`in` does not list, or give a
-    /// variable that a script declared another value.
+    /// variable that a script declared another value, also a constant.
     pub fn setGlobal(self: *Vm, name: []const u8, val: Value) Error!void {
+        if (self.global_env.findOwn(name)) |b| {
+            b.val = val;
+            b.is_uninit = false;
+            return;
+        }
         if (try globals.findOwn(self, name)) |p| if (!p.configurable and p.writable and !p.isAccessor()) {
             p.val = val;
             return;

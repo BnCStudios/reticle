@@ -40,6 +40,7 @@
 //!   value/string.zig              `JsString`, its UTF-16 units
 //!   value/property.zig            properties, attributes, descriptors
 //!   value/object.zig              `JsObject`, property search
+//!   value/key_index.zig           where the keys of an object with many properties are
 //!   value/array.zig               `JsArray`, holes
 //!   value/function.zig            script and native functions
 //!   value/collections.zig         Map, Set, WeakMap, WeakSet data
@@ -246,4 +247,5 @@ pub const Engine = struct {
 test {
     _ = @import("tests.zig");
     _ = @import("url.zig");
+    _ = @import("value/key_index.zig");
 }

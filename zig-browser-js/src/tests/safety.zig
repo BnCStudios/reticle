@@ -139,7 +139,6 @@ test "native loops use up the instruction budget" {
         .{ 20_000, "var a = [], o = Object.prototype; for (var i = 0; i < 200; i++) o = Object.create(o); Object.setPrototypeOf(Array.prototype, o); a = new Array(4999); for (var i = 0; i < 20; i++) a.indexOf(1);" },
         .{ 50_000, "Array.prototype.fill.call({ length: 10000 }, 0);" },
         .{ 70_000, "Array.prototype.fill.call(new Proxy({ length: 10000 }, {}), 0);" },
-        .{ 158_000, "var o = {}; for (var i = 0; i < 8000; i++) o['k' + i] = 1;" },
         .{ 100_000, "var o = { length: 2000 }; for (var i = 0; i < 2000; i++) o['k' + i] = 1; for (var i = 0; i < 3; i++) Array.prototype.indexOf.call(o, 1);" },
         .{ 20_000, "var a = [1]; for (var i = 0; i < 300; i++) { a.length = 49999; a.length = 1; }" },
     };
@@ -199,22 +198,16 @@ test "native work is charged in proportion to its size" {
         .{ 6_000, text ++ "var o = {}; Object.defineProperty(o, 'p', { value: a });", "for (var i = 0; i < 100; i++) Object.defineProperty(o, 'p', { value: b })" },
         .{ 18_000, "var a = ' '.repeat(1000000);", "for (var i = 0; i < 10; i++) try { new TextDecoder(a) } catch (e) {}" },
         // Objects look through their keys.
-        .{ 5_000, object, "for (var i = 0; i < 200; i++) o.zz" },
-        .{ 5_000, object ++ "var p = Object.create(o);", "for (var i = 0; i < 200; i++) p.zz" },
         .{ 12_000, "var p = 'x'.repeat(100000), k = p + 'z', o = {}; for (var i = 0; i < 10; i++) o[p + i] = 1;", "for (var i = 0; i < 500; i++) o[k]" },
-        .{ 5_000, object, "for (var i = 0; i < 200; i++) 'zz' in o" },
-        .{ 5_000, object, "for (var i = 0; i < 200; i++) o.k8999 = 1" },
-        .{ 5_000, object, "for (var i = 0; i < 200; i++) delete o.zz" },
-        .{ 5_000, object, "for (var i = 0; i < 200; i++) o.hasOwnProperty('zz')" },
         .{ 5_000, object, "for (var i = 0; i < 200; i++) Object.freeze(o)" },
-        .{ 60_000, object, "({ ...o })" },
-        .{ 60_000, object, "var { k1, ...rest } = o" },
-        .{ 60_000, object ++ "var t = { ...o };", "Object.assign(t, o)" },
+        .{ 1_000, object, "({ ...o })" },
+        .{ 1_000, object, "var { k1, ...rest } = o" },
+        .{ 1_000, object ++ "var t = { ...o };", "Object.assign(t, o)" },
         .{ 1_000, object, "Object.keys(o)" },
         .{ 1_000, object, "Object.values(o)" },
-        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(['k' + i, i]);", "Object.fromEntries(a)" },
+        .{ 1_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(['k' + i, i]);", "Object.fromEntries(a)" },
         .{ 1_500, object ++ "var p = Object.create(o);", "for (var k in p);" },
-        .{ 60_000, object ++ "var s = JSON.stringify(o);", "JSON.parse(s)" },
+        .{ 1_000, object ++ "var s = JSON.stringify(o);", "JSON.parse(s)" },
         .{ 5_000, "var o = {}, k = Symbol(); for (var i = 0; i < 9000; i++) o[Symbol()] = i;", "for (var i = 0; i < 200; i++) o[k]" },
         .{ 6_000, "var a = [1, 1]; for (var i = 0; i < 14; i++) a = [a, a];", "JSON.stringify(a).length" },
         .{ 10_000, "var o = {}, q = {}; for (var i = 0; i < 15000; i++) o = Object.create(o);", "for (var i = 0; i < 100; i++) q.isPrototypeOf(o)" },
@@ -619,4 +612,36 @@ test "an unknown error of the host is a new exception" {
     try vm.setGlobal("host", .{ .native_fn = try vm.heap.newBuiltin("host", failingHost, null, 0) });
     const text = try vm.eval("try { throw 'old'; } catch (e) {} var r; try { host(); } catch (e) { r = String(e); } r");
     try std.testing.expectEqualStrings("Error: HostIsBroken", text.string.bytes);
+}
+
+test "an object that has shrunk costs what a small one does" {
+    var spent: [2]usize = undefined;
+    for ([_][]const u8{ "19", "8193" }, &spent) |size, *count| {
+        var vm = try Vm.init(gpa, .{ .max_instructions = 10_000_000 });
+        defer vm.deinit();
+        const source = try std.mem.concat(gpa, u8, &.{ "var o = {}; for (let i = 0; i < ", size, "; i++) o['k' + i] = i; for (let i = 19; i < ", size, "; i++) delete o['k' + i]; o.k3;" });
+        defer gpa.free(source);
+        _ = try vm.eval(source);
+        const before = vm.instruction_count;
+        _ = try vm.eval("for (let i = 0; i < 20000; i++) { o['a' + i] = i; delete o['a' + i]; }");
+        count.* = vm.instruction_count - before;
+    }
+    try std.testing.expect(spent[1] < spent[0] + 100);
+}
+
+test "a long key pays for its own search but not more for earlier changes" {
+    var spent: [2]usize = undefined;
+    for ([_][]const u8{ "", "o.k1;" }, &spent) |first, *count| {
+        var vm = try Vm.init(gpa, .{});
+        defer vm.deinit();
+        _ = try vm.eval("var long = 'x'.repeat(1 << 20), o = Object.create(null); for (let i = 0; i < 65; i++) o['k' + i] = i;");
+        const before = vm.instruction_count;
+        const source = try std.mem.concat(gpa, u8, &.{ first, "o[long];" });
+        defer gpa.free(source);
+        _ = try vm.eval(source);
+        count.* = vm.instruction_count - before;
+    }
+    // That is 1 << 14 pieces of 64 bytes, at most a few times.
+    try std.testing.expect(spent[0] >= 32 and spent[0] < 32 * 8);
+    try std.testing.expect(@max(spent[0], spent[1]) - @min(spent[0], spent[1]) < 10);
 }

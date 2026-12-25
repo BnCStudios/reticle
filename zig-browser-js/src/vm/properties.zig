@@ -25,7 +25,7 @@ pub fn isBareHole(self: *Vm, arr: *value.JsArray, i: usize) Error!bool {
     const proto = objects.protoOf(self, .{ .array = arr }) orelse return true;
     const found = proto.findIndex(i);
     self.noteElements(found.searched);
-    try self.chargeSearch(found.compared, 0);
+    try self.chargeCompared(found.compared);
     return !found.exists;
 }
 
@@ -57,7 +57,9 @@ pub fn getNamed(self: *Vm, obj: Value, name: []const u8) Error!Value {
 /// What a search along prototypes finds.
 const Found = union(enum) {
     none,
-    property: value.Property,
+    /// Until script runs or the object changes.
+    property: *const value.Property,
+    symbol: *const value.SymbolProperty,
     /// An object that is more than a map of properties. The search goes on there.
     other: Value,
 };
@@ -73,18 +75,19 @@ fn search(self: *Vm, start: *const value.JsObject, key: Key) Error!Found {
             if (owner != .native_fn or !owner.native_fn.fields_in_props) break .{ .other = owner };
         }
         switch (key) {
-            .text => |text| if (o.searchOwn(text, &compared)) |p| {
+            .text => |text| if (o.locate(text, &compared)) |p| {
                 if (p.lazy) |id| {
                     @branchHint(.unlikely);
-                    break .{ .property = try lazy.fillProperty(self, o, text, id) };
+                    _ = try lazy.fillProperty(self, o, text, id);
+                    break .{ .property = o.locate(text, &compared).? };
                 }
                 break .{ .property = p };
             },
-            .symbol => |sym| if (o.searchOwnSymbol(sym, &compared)) |p| break .{ .property = objects.ofSymbol(p) },
+            .symbol => |sym| if (o.locateSymbol(sym, &compared)) |p| break .{ .symbol = p },
         }
         steps += 1;
     } else .none;
-    try self.chargeSearch(compared + steps, if (key == .text) key.text.len else 0);
+    try self.chargeCompared(compared +| steps);
     return found;
 }
 
@@ -130,6 +133,7 @@ pub fn propertyKey(self: *Vm, val: Value) Error!Value {
 
 /// `propertyKey` for a search. `buf` can hold the text, as in `keyText`.
 pub fn keyOf(self: *Vm, val: Value, buf: *KeyBuffer) Error!Key {
+    if (val == .string) return .{ .text = val.string.bytes };
     if (val == .symbol) return .{ .symbol = val.symbol };
     if (val.isObjectLike()) {
         const prim = try self.toPrimitive(val, .string);
@@ -153,6 +157,21 @@ pub fn getPropertyWithReceiver(self: *Vm, obj: Value, key_val: Value, receiver: 
     return try getKey(self, obj, try keyOf(self, key_val, &buf), receiver);
 }
 
+/// Tells quickly that the most used kinds of value have no property `key` of their
+/// own, which is so for nearly every method.
+inline fn hasNoOwn(obj: Value, key: []const u8) bool {
+    return switch (obj) {
+        .array => |a| a.props == null and !value.sameKey(key, "length") and !startsWithDigit(key),
+        .string => !value.sameKey(key, "length") and !startsWithDigit(key),
+        .function => |f| f.props == null and !value.sameKey(key, "prototype") and !value.sameKey(key, "name") and !value.sameKey(key, "length"),
+        else => false,
+    };
+}
+
+inline fn startsWithDigit(key: []const u8) bool {
+    return key.len > 0 and std.ascii.isDigit(key[0]);
+}
+
 fn getKey(self: *Vm, start: Value, key: Key, receiver: Value) Error!Value {
     var obj = start;
     while (true) {
@@ -161,6 +180,7 @@ fn getKey(self: *Vm, start: Value, key: Key, receiver: Value) Error!Value {
             .object => |o| try search(self, o, key),
             else => found: {
                 if (key == .text) {
+                    if (hasNoOwn(obj, key.text)) break :found try searchInherited(self, obj, key);
                     if (obj == .typed_array) if (try objects.elementKey(self, key.text)) |i| return try typed_arrays.get(self, obj.typed_array, i);
                     if (try objects.slotValue(self, obj, key.text)) |v| return v;
                 }
@@ -170,7 +190,7 @@ fn getKey(self: *Vm, start: Value, key: Key, receiver: Value) Error!Value {
         };
         obj = switch (found) {
             .none => return .undefined,
-            .property => |p| return try readProp(self, p, receiver),
+            inline .property, .symbol => |p| return try readProp(self, p, receiver),
             .other => |other| other,
         };
     }
@@ -212,7 +232,8 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
         if (key == .text and try objects.slotValue(self, holder, key.text) != null) return false;
         switch (try searchInherited(self, holder, key)) {
             .none => break null,
-            .property => |p| break p,
+            .property => |p| break p.*,
+            .symbol => |p| break objects.ofSymbol(p.*),
             .other => |other| holder = other,
         }
     };
@@ -260,9 +281,13 @@ fn setQuickly(self: *Vm, obj: Value, key: []const u8, val: Value) Error!?bool {
     switch (obj) {
         .object => |o| {
             var compared: usize = 0;
-            const replaced = o.replaceOwn(key, val, &compared);
-            try self.chargeSearch(compared, key.len);
-            if (replaced) return true;
+            const own = o.locate(key, &compared);
+            try self.chargeCompared(compared);
+            if (own) |p| return if (o.replace(p, val)) true else null;
+            if (o.proto) |proto| if (try search(self, proto, .{ .text = key }) != .none) return null;
+            if (!o.extensible) return false;
+            try o.append(self.heap.alloc(), .{ .key = try self.heap.alloc().dupe(u8, key), .val = val });
+            return true;
         },
         .array => |arr| if (objects.arrayIndex(key)) |idx| {
             const len = arr.items.items.len;
@@ -332,7 +357,7 @@ pub fn hasProperty(self: *Vm, start: Value, key_val: Value) Error!bool {
         };
         obj = switch (found) {
             .none => return false,
-            .property => return true,
+            .property, .symbol => return true,
             .other => |other| other,
         };
     }

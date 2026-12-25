@@ -207,3 +207,15 @@ test "new globals are in the order of the source, as in Chrome" {
         .{ "(0, eval)('var a; function f() {} var b; function g() {}');" ++ last, "a,f,b,g" },
     });
 }
+
+test "the host sets the variable that scripts see" {
+    for ([_][]const u8{ "let x = 1", "const x = 1", "var x = 1", "x = 1", "class x {}" }) |script| {
+        errdefer std.debug.print("{s}\n", .{script});
+        var vm = try Vm.init(testing.allocator, .{});
+        defer vm.deinit();
+        _ = try vm.eval(script);
+        try vm.setGlobal("x", .{ .number = 2 });
+        try testing.expectEqual(2, (try vm.getGlobal("x")).?.number);
+        try testing.expectEqual(2, (try vm.eval("x")).number);
+    }
+}

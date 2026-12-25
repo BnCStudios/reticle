@@ -167,7 +167,7 @@ fn defineFunctionFields(vm: *Vm, val: Value, f: anytype, length: u16) Error!void
         fields[kept] = field;
         kept += 1;
     }
-    try pr.props.insertSlice(alloc, 0, fields[0..kept]);
+    try pr.insert(alloc, 0, fields[0..kept]);
     f.fields_in_props = true;
 }
 
@@ -182,7 +182,7 @@ pub fn storePrototype(vm: *Vm, f: *value.JsFunction, val: Value, writable: bool)
     const pr = (try ensureProps(vm, .{ .function = f })).?;
     f.prototype = null;
     // It follows `length` and `name`.
-    try pr.props.insert(vm.heap.alloc(), @min(2, pr.props.items.len), dataProp("prototype", val, writable, false, false));
+    try pr.insert(vm.heap.alloc(), @min(2, pr.props.items.len), &.{dataProp("prototype", val, writable, false, false)});
     return true;
 }
 
@@ -274,7 +274,7 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
             const bits = ta.at(i) orelse return null;
             return dataProp(key, try typed_arrays.fromBits(vm, ta.kind, bits), true, true, true);
         },
-        .function => |f| if (std.mem.eql(u8, key, "prototype")) {
+        .function => |f| if (value.sameKey(key, "prototype")) {
             if (f.prototype) |proto| return dataProp(key, proto.asValue(), !f.is_class, false, false);
         },
         else => {},
@@ -290,9 +290,9 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
     return dataProp(key, field orelse return null, val == .err, false, true);
 }
 
-fn functionField(vm: *Vm, key: []const u8, name: []const u8, length: u16) Error!?Value {
-    if (std.mem.eql(u8, key, "name")) return .{ .string = try vm.heap.newString(name) };
-    return if (std.mem.eql(u8, key, "length")) .{ .number = @floatFromInt(length) } else null;
+inline fn functionField(vm: *Vm, key: []const u8, name: []const u8, length: u16) Error!?Value {
+    if (value.sameKey(key, "name")) return .{ .string = try vm.heap.newString(name) };
+    return if (value.sameKey(key, "length")) .{ .number = @floatFromInt(length) } else null;
 }
 
 fn errorField(vm: *Vm, key: []const u8, e: *const value.JsError) Error!?Value {
@@ -390,7 +390,7 @@ pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptor
         else => {},
     }
     const pr = try ensureProps(vm, val) orelse return false;
-    try vm.chargeSearch(pr.props.items.len, key.len);
+    try vm.chargeSearch(pr.searchLength(), key.len);
     // Whether the change is allowed can depend on the value.
     if (pr.has_lazy) _ = try vm.findOwn(pr, key);
     return try pr.defineProperty(vm.heap.alloc(), key, desc);
@@ -407,7 +407,7 @@ pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
     if (val == .typed_array and try elementKey(vm, key) != null) return false;
     const pr = (try ensureProps(vm, val)).?;
     // The properties after it move up.
-    try vm.chargeSearch(pr.props.items.len, key.len);
+    try vm.chargeSearch(pr.searchLength(), key.len);
     try vm.chargeBytes(pr.props.items.len * @sizeOf(Property));
     return pr.delete(key);
 }

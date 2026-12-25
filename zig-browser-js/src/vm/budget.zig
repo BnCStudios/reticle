@@ -67,7 +67,11 @@ pub fn chargeText(self: *Vm, count: usize) Error!void {
 
 /// Charge the comparison of a key of `key_len` bytes with `count` others.
 pub inline fn chargeSearch(self: *Vm, count: usize, key_len: usize) Error!void {
-    const compared = count *| (1 + key_len / key_piece);
+    try self.chargeCompared(count *| (1 + key_len / key_piece));
+}
+
+/// Charge what a search of an object counted.
+pub inline fn chargeCompared(self: *Vm, compared: usize) Error!void {
     if (compared >= free_comparisons) try self.chargeElements(compared / compared_per_element);
 }
 
@@ -98,7 +102,7 @@ inline fn isUnmade(found: *const ?value.Property) bool {
 pub inline fn find(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
     var compared: usize = 0;
     const found = obj.search(key, &compared);
-    try self.chargeSearch(compared, key.len);
+    try self.chargeCompared(compared);
     if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
     return found;
 }
@@ -106,7 +110,7 @@ pub inline fn find(self: *Vm, obj: *const value.JsObject, key: []const u8) Error
 pub inline fn findOwn(self: *Vm, obj: *const value.JsObject, key: []const u8) Error!?value.Property {
     var compared: usize = 0;
     const found = obj.searchOwn(key, &compared);
-    try self.chargeSearch(compared, key.len);
+    try self.chargeCompared(compared);
     if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
     return found;
 }
@@ -115,7 +119,7 @@ pub inline fn findOwn(self: *Vm, obj: *const value.JsObject, key: []const u8) Er
 pub fn findOwnNear(self: *Vm, obj: *const value.JsObject, index: usize, key: []const u8) Error!?value.Property {
     var compared: usize = 0;
     const found = obj.searchOwnNear(index, key, &compared);
-    try self.chargeSearch(compared, key.len);
+    try self.chargeCompared(compared);
     if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
     return found;
 }
@@ -123,14 +127,14 @@ pub fn findOwnNear(self: *Vm, obj: *const value.JsObject, index: usize, key: []c
 pub fn findSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.JsSymbol) Error!?value.SymbolProperty {
     var compared: usize = 0;
     const found = obj.searchSymbol(sym, &compared);
-    try self.chargeSearch(compared, 0);
+    try self.chargeCompared(compared);
     return found;
 }
 
 pub fn findOwnSymbol(self: *Vm, obj: *const value.JsObject, sym: *const value.JsSymbol) Error!?value.SymbolProperty {
     var compared: usize = 0;
     const found = obj.searchOwnSymbol(sym, &compared);
-    try self.chargeSearch(compared, 0);
+    try self.chargeCompared(compared);
     return found;
 }
 

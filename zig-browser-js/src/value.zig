@@ -27,6 +27,7 @@ pub const SymbolProperty = property.SymbolProperty;
 pub const PropDescriptorInput = property.PropDescriptorInput;
 pub const ArrayIterState = object_mod.ArrayIterState;
 pub const JsObject = object_mod.JsObject;
+pub const sameKey = object_mod.sameKey;
 pub const mergeElement = property.mergeElement;
 pub const JsArray = array_mod.JsArray;
 pub const JsFunction = function_mod.JsFunction;

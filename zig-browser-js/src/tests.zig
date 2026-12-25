@@ -30,4 +30,5 @@ comptime {
     _ = @import("tests/bigint_async_clone.zig");
     _ = @import("tests/url.zig");
     _ = @import("tests/with.zig");
+    _ = @import("value/key_index.zig");
 }

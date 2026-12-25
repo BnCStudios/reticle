@@ -1,6 +1,7 @@
 //! Properties, prototypes and integrity levels of every kind of object.
 
 const std = @import("std");
+const js = @import("../root.zig");
 const evalStr = @import("support.zig").evalStr;
 const gpa = std.testing.allocator;
 
@@ -172,4 +173,35 @@ test "moving elements of a huge object stops where script throws" {
         try std.testing.expect(err != error.InstructionLimitExceeded);
         return err;
     };
+}
+
+test "an object with many properties keeps them in order and finds each" {
+    try evalStr(gpa,
+        \\const o = {}, model = new Map(), order = () => Object.keys(o).join() === [...model.keys()].join();
+        \\let right = true, seed = 1;
+        \\const random = (n) => (seed = seed * 16807 % 2147483647) % n;
+        \\for (let i = 0; i < 1500; i++) {
+        \\  const k = "k" + random(90);
+        \\  if (random(3) === 0) { right &&= delete o[k]; model.delete(k); } else if (random(2)) { o[k] = i; model.set(k, i); }
+        \\  else { Object.defineProperty(o, k, { value: i, writable: true, enumerable: true, configurable: true }); model.set(k, i); }
+        \\  right &&= o[k] === model.get(k) && k in o === model.has(k);
+        \\}
+        \\right &&= order() && [...model].every(([k, v]) => o[k] === v);
+        \\function f() {} for (let i = 0; i < 40; i++) f["p" + i] = i;
+        \\Object.defineProperty(f, "prototype", { writable: false });
+        \\String(right && f.name === "f" && f.p39 === 39 && f.p0 === 0 && Object.getOwnPropertyDescriptor(f, "prototype").writable === false && Reflect.ownKeys(f).length === 43);
+    , "true");
+}
+
+test "a search of an object with many properties looks at few of them" {
+    var eng = try js.Engine.init(gpa, .{});
+    defer eng.deinit();
+    const o = (try eng.eval("var o = {}; for (let i = 0; i < 2000; i++) o['k' + i] = i; for (let i = 0; i < 2000; i += 3) delete o['k' + i]; o")).object;
+    var compared: usize = 0;
+    for (0..2100) |i| {
+        var buf: [8]u8 = undefined;
+        const found = o.searchOwn(try std.fmt.bufPrint(&buf, "k{d}", .{i}), &compared);
+        try std.testing.expectEqual(i < 2000 and i % 3 != 0, found != null);
+    }
+    try std.testing.expect(compared < 3 * 2100);
 }
