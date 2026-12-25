@@ -47,6 +47,10 @@ pub const Tables = struct {
         return false;
     }
 
+    pub fn ligatureGlyphs(self: *const Tables) LigatureGlyphs {
+        return .{ .lookups = &self.ligatures };
+    }
+
     /// What to add to the advance of `left` before `right`, in font units.
     pub fn kern(self: *const Tables, left: u16, right: u16) i32 {
         if (!self.has_kerning) return self.font.kerning(left, right);
@@ -56,6 +60,46 @@ pub const Tables = struct {
             sum += findPair(lookup, left, right) catch 0;
         }
         return sum;
+    }
+};
+
+/// Every glyph that stands for several letters.
+pub const LigatureGlyphs = struct {
+    lookups: []const []const u8,
+    table: u16 = 0,
+    set: u16 = 0,
+    entry: u16 = 0,
+
+    pub fn next(self: *LigatureGlyphs) ?u16 {
+        while (self.lookups.len > 0 and self.lookups[0].len > 0) {
+            const lookup = self.lookups[0];
+            const tables = @min(readU16(lookup, 4) catch 0, max_subtables);
+            while (self.table < tables) : (self.table += 1) {
+                const sub = (ligatureTable(lookup, self.table) catch null) orelse continue;
+                while (self.set < readU16(sub, 4) catch 0) : (self.set += 1) {
+                    const set = subtable(sub, 6 + @as(usize, self.set) * 2) catch break;
+                    const count = readU16(set, 0) catch 0;
+                    while (self.entry < count) {
+                        self.entry += 1;
+                        const entry = subtable(set, @as(usize, self.entry) * 2) catch break;
+                        return readU16(entry, 0) catch break;
+                    }
+                    self.entry = 0;
+                }
+                self.set = 0;
+            }
+            self.table = 0;
+            self.lookups = self.lookups[1..];
+        }
+        return null;
+    }
+
+    fn ligatureTable(lookup: []const u8, index: usize) Error!?[]const u8 {
+        const kind = try readU16(lookup, 0);
+        const sub = try subtable(lookup, 6 + index * 2);
+        if (kind == 4) return sub;
+        if (kind != 7 or try readU16(sub, 2) != 4) return null;
+        return try from(sub, try readU32(sub, 4));
     }
 };
 

@@ -32,6 +32,19 @@ pub fn map(m: *StyleMap) RenderError!void {
     }
     if (cs.get("text-align")) |ta| {
         if (std.ascii.eqlIgnoreCase(ta, "center")) out.text_align = .center else if (std.ascii.eqlIgnoreCase(ta, "right") or std.ascii.eqlIgnoreCase(ta, "end")) out.text_align = .right else out.text_align = .left;
+        out.justify = std.ascii.eqlIgnoreCase(ta, "justify");
+    }
+    out.letter_spacing = spacing(m, "letter-spacing");
+    out.word_spacing = spacing(m, "word-spacing");
+    const indent = try convert.lengthOf(m, "text-indent");
+    if (indent != .auto) out.text_indent = indent;
+    if (cs.get("tab-size")) |raw| {
+        if (std.fmt.parseFloat(f32, css_mod.parser.trimCss(raw))) |count| {
+            if (std.math.isFinite(count) and count >= 0) out.tab_size = .{ .spaces = count };
+        } else |_| if (css_mod.values.parseLength(raw)) |len| {
+            const px = len.toPx(len_ctx);
+            if (std.math.isFinite(px) and px >= 0) out.tab_size = .{ .px = px };
+        }
     }
     if (cs.get("vertical-align")) |va| {
         if (std.ascii.eqlIgnoreCase(va, "middle")) out.vertical_align = .middle else if (std.ascii.eqlIgnoreCase(va, "top")) out.vertical_align = .top else if (std.ascii.eqlIgnoreCase(va, "bottom")) out.vertical_align = .bottom else out.vertical_align = .baseline;
@@ -77,6 +90,18 @@ pub fn map(m: *StyleMap) RenderError!void {
     }
 }
 
+/// Zero for `normal`.
+fn spacing(m: *const StyleMap, property: []const u8) f32 {
+    const len = css_mod.values.parseLength(m.cs.get(property) orelse return 0) orelse return 0;
+    var units = m.len_ctx;
+    // A percentage is a share of the font size.
+    units.percent_base = units.em_px;
+    const px = len.toPx(units);
+    if (!std.math.isFinite(px)) return 0;
+    // Chrome counts in steps of 1/65536.
+    return @trunc(std.math.clamp(px, -10_000, 10_000) * 65536) / 65536;
+}
+
 fn selectFont(fonts: *font_mod.Library, cs: *const css_mod.ComputedStyle) error{OutOfMemory}!u32 {
     const weight = css_mod.parser.trimCss(cs.get("font-weight") orelse "normal");
     const slant = css_mod.parser.trimCss(cs.get("font-style") orelse "normal");
@@ -95,5 +120,7 @@ fn parseWhiteSpace(raw: []const u8) layout_mod.box.WhiteSpace {
     if (std.ascii.eqlIgnoreCase(s, "nowrap")) return .nowrap;
     if (std.ascii.eqlIgnoreCase(s, "pre")) return .pre;
     if (std.ascii.eqlIgnoreCase(s, "pre-wrap")) return .pre_wrap;
+    if (std.ascii.eqlIgnoreCase(s, "pre-line")) return .pre_line;
+    if (std.ascii.eqlIgnoreCase(s, "break-spaces")) return .break_spaces;
     return .normal;
 }

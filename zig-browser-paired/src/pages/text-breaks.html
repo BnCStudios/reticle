@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; color: #000; font: 14px/18px sans-serif; }
+  .place { position: absolute; }
+  .box { display: inline-block; width: 22px; height: 11px; background: #080; }
+  .aside { float: left; width: 30px; height: 45px; background: #cde; }
+</style>
+</head>
+<body>
+<div id="plain" class="place" style="left:4px;top:2px">First line<br>second <b>line<br>third</b> <br>  fourth</div>
+<div id="empty" class="place" style="left:4px;top:80px;width:90px;background:#eef">One<br><br>after a gap<br></div>
+<div id="only" class="place" style="left:4px;top:140px;width:90px;background:#eef"><br></div>
+<div id="clear" class="place" style="left:120px;top:2px;width:90px;background:#eef"><span class="aside"></span>beside<br style="clear: both">below<br clear="all">next</div>
+<div id="attribute" class="place" style="left:120px;top:96px;width:90px;background:#eef"><span class="aside"></span>beside<br clear="ALL">below</div>
+<div id="wbr" class="place" style="left:222px;top:2px;width:70px">very<wbr>long<wbr>words<wbr>break <nobr>not<wbr>here only</nobr></div>
+<div id="glued" class="place" style="left:222px;top:80px;width:70px">one<b>two</b>three <i>four</i>five si<b>x</b></div>
+<div id="boxes" class="place" style="left:120px;top:170px;width:60px">a<span class="box"></span>b<span class="box"></span> c <span class="box"></span></div>
+<pre id="pre" class="place" style="left:222px;top:140px;margin:0;font:12px/15px monospace">a  b
+ c
+
+d	e</pre>
+<div id="aligned" class="place" style="left:4px;top:165px;width:100px;text-align:right">ends here <br> and <b>here </b><br><i> or here</i> </div>
+</body>
+</html>

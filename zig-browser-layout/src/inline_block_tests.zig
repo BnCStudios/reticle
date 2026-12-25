@@ -68,7 +68,7 @@ test "ifc: white-space normal, nowrap, pre, and pre_wrap" {
         var tree = LayoutTree.init(allocator, 50, 200);
         defer tree.deinit();
         const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .font_size = 10, .line_height = 20, .white_space = .nowrap });
-        const txt = try tree.addText("one two three four five", .{ .font_size = 10, .line_height = 20 });
+        const txt = try tree.addText("one two three four five", .{ .font_size = 10, .line_height = 20, .white_space = .nowrap });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
 
@@ -83,7 +83,7 @@ test "ifc: white-space normal, nowrap, pre, and pre_wrap" {
         var tree = LayoutTree.init(allocator, 50, 200);
         defer tree.deinit();
         const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .font_size = 10, .line_height = 20, .white_space = .pre });
-        const txt = try tree.addText("  a  b\n\nc d e f g", .{ .font_size = 10, .line_height = 20 });
+        const txt = try tree.addText("  a  b\n\nc d e f g", .{ .font_size = 10, .line_height = 20, .white_space = .pre });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
 
@@ -100,7 +100,7 @@ test "ifc: white-space normal, nowrap, pre, and pre_wrap" {
         var tree = LayoutTree.init(allocator, 50, 200);
         defer tree.deinit();
         const root = try tree.addNode(.document, .{ .width = .{ .px = 50 }, .font_size = 10, .line_height = 20, .white_space = .pre_wrap });
-        const txt = try tree.addText("ab cd ef gh\nij", .{ .font_size = 10, .line_height = 20 });
+        const txt = try tree.addText("ab cd ef gh\nij", .{ .font_size = 10, .line_height = 20, .white_space = .pre_wrap });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
 
@@ -119,7 +119,7 @@ test "ifc: word-break break_all and overflow-wrap break_word with UTF-8" {
         defer tree.deinit();
         const root = try tree.addNode(.document, .{ .width = .{ .px = 30 }, .font_size = 10, .line_height = 20, .word_break = .break_all });
         // 10 chars * 6px = 60px => 2 lines of 5 chars (30px each).
-        const txt = try tree.addText("abcdefghij", .{ .font_size = 10, .line_height = 20 });
+        const txt = try tree.addText("abcdefghij", .{ .font_size = 10, .line_height = 20, .word_break = .break_all });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
 
@@ -132,7 +132,7 @@ test "ifc: word-break break_all and overflow-wrap break_word with UTF-8" {
         defer tree.deinit();
         const root = try tree.addNode(.document, .{ .width = .{ .px = 24 }, .font_size = 10, .line_height = 20, .overflow_wrap = .break_word });
         // 8 UTF-8 codepoints (each 6px at font_size 10 => 48px) in 24px => 2 lines of 4 codepoints.
-        const txt = try tree.addText("αβγδεζηθ", .{ .font_size = 10, .line_height = 20 });
+        const txt = try tree.addText("αβγδεζηθ", .{ .font_size = 10, .line_height = 20, .overflow_wrap = .break_word });
         try tree.appendChild(root, txt);
         try layout.layoutTree(&tree, fm.measurer());
 
@@ -150,7 +150,7 @@ test "ifc: multi-line inline_flow wrapper bounding box and clean re-layout" {
 
     const root = try tree.addNode(.document, .{ .width = .{ .px = 80 }, .font_size = 10, .line_height = 20 });
     const span = try tree.addNode(.element, .{ .display = .inline_flow });
-    const t = try tree.addText("alpha beta gamma delta", .{ .font_size = 10, .line_height = 20 });
+    const t = try tree.addText("alpha beta gamma delta", .{ .font_size = 10, .line_height = 20, .overflow_wrap = .break_word });
     try tree.appendChild(span, t);
     try tree.appendChild(root, span);
 

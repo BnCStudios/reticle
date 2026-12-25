@@ -120,6 +120,119 @@ test "text: layout and painting use the same positions" {
     try testing.expect(run.font.id != tree.line_runs.items[1].font.id);
 }
 
+test "text: letters from right to left" {
+    var page: Page = undefined;
+    // An override turns "AC" around.
+    try page.init("<div style='font-family:Joined'>\u{202E}AC\u{202C}</div><div style='left:80px;font-family:Joined;transform:rotate(0.0001deg)'>\u{202E}AC\u{202C}</div>");
+    defer page.deinit();
+    // The mark itself is no part of the text that it turns.
+    const run = page.rendered.page.tree.line_runs.items[1];
+    try testing.expect(run.font.rtl);
+    // "C" stands 4 closer to the "A" and takes 12; the box starts 2 after that.
+    for ([_]u32{ 0, 80 }) |x| {
+        try testing.expectEqual(255, page.at(x + 9, 4)[0]);
+        try testing.expectEqual(0, page.at(x + 11, 4)[0]);
+        try testing.expectEqual(0, page.at(x + 18, 4)[0]);
+        try testing.expectEqual(255, page.at(x + 21, 4)[0]);
+    }
+}
+
+fn expectLetters(body_page: *const Page, expected: []const [2]u32) !void {
+    const fb = &body_page.rendered.framebuffer;
+    var actual: std.ArrayList([2]u32) = .empty;
+    defer actual.deinit(testing.allocator);
+    // Every letter "A" is a box; its left edge is where a white pixel meets a black one.
+    var y: u32 = 10;
+    while (y < 80) : (y += 20) {
+        for (1..160) |x| if (fb.getPixel(@intCast(x - 1), y).r == 255 and fb.getPixel(@intCast(x), y).r == 0) {
+            try actual.append(testing.allocator, .{ @intCast(x), y / 20 });
+        };
+    }
+    try testing.expectEqualSlices([2]u32, expected, actual.items);
+}
+
+test "text: white space between elements is one space" {
+    var page: Page = undefined;
+    try page.init(
+        \\<div><span>A</span> <span>A</span>
+        \\  <span>A </span> <!-- --> A</div>
+        \\<div style='top:20px'> <span>A</span><i style='position:absolute'></i> <span>A</span> </div>
+        \\<div style='top:40px'><p style='margin:0'>A</p> <i style='position:absolute'></i> <p style='margin:0'>A</p></div>
+    );
+    defer page.deinit();
+    try expectLetters(&page, &.{ .{ 2, 0 }, .{ 26, 0 }, .{ 50, 0 }, .{ 74, 0 }, .{ 2, 1 }, .{ 26, 1 }, .{ 2, 2 }, .{ 2, 3 } });
+}
+
+test "text: br ends a line and wbr lets it end" {
+    var page: Page = undefined;
+    try page.init(
+        \\<div>A <br> A<br><br>A</div>
+        \\<div style='left:60px;width:23px;white-space:normal'><i style='float:left;width:9px;height:55px'></i>A<wbr>A<br clear=all>A</div>
+        \\<div style='left:100px;width:20px;white-space:normal'>AA</div>
+    );
+    defer page.deinit();
+    try expectLetters(&page, &.{ .{ 2, 0 }, .{ 71, 0 }, .{ 102, 0 }, .{ 116, 0 }, .{ 2, 1 }, .{ 71, 1 }, .{ 2, 3 }, .{ 62, 3 } });
+}
+
+test "text: wbr lets a line end whatever white-space says" {
+    var page: Page = undefined;
+    try page.init(
+        \\<div style='width:23px;white-space:nowrap'>A<wbr>A</div>
+        \\<div style='left:40px;width:23px;white-space:pre'>A<wbr>A</div>
+        \\<div style='left:80px;width:23px;white-space:normal'><span style='display:inline-block'>A<wbr>A</span></div>
+    );
+    defer page.deinit();
+    try expectLetters(&page, &.{ .{ 2, 0 }, .{ 42, 0 }, .{ 82, 0 }, .{ 2, 1 }, .{ 42, 1 }, .{ 82, 1 } });
+}
+
+test "text: a br has the height of the text around it" {
+    var page: Page = undefined;
+    try page.init(
+        \\<div>A<br style='line-height:60px;font-size:40px'>A</div>
+        \\<div style='left:40px'>A<span style='line-height:60px'><br></span>A</div>
+    );
+    defer page.deinit();
+    // The second first line is 60 high, with the letter in its middle.
+    try expectLetters(&page, &.{ .{ 2, 0 }, .{ 2, 1 }, .{ 42, 1 }, .{ 42, 3 } });
+}
+
+test "text: spacing, tabs and white space that is kept" {
+    var page: Page = undefined;
+    try page.init(
+        \\<div style='letter-spacing:3px;word-spacing:.25em'>AA A</div>
+        \\<div style='left:80px;white-space:pre;tab-size:30px'>A  A
+        \\&#9;A</div>
+        \\<div style='top:40px;width:80px;white-space:normal;text-align:justify;text-indent:10px'>A A A A</div>
+    );
+    defer page.deinit();
+    try expectLetters(&page, &.{
+        .{ 2, 0 },  .{ 19, 0 }, .{ 54, 0 }, .{ 82, 0 }, .{ 116, 0 }, .{ 112, 1 },
+        .{ 12, 2 }, .{ 40, 2 }, .{ 68, 2 }, .{ 2, 3 },
+    });
+}
+
+test "text: letters that run backwards come back into view" {
+    var fonts: Fonts = undefined;
+    try fonts.init();
+    defer fonts.deinit();
+    inline for (.{ "-20px", "-40px", "-30px;word-spacing:-9px" }) |spacing| {
+        const html = style ++ "<div style='left:130px;letter-spacing:" ++ spacing ++ "'>AAAA AAAA</div>";
+        var seen: [2]render.RenderedPage = undefined;
+        for (&seen, [_]u32{ 100, 200 }, 0..) |*page, width, i| {
+            errdefer if (i == 1) seen[0].deinit();
+            page.* = try render.renderPage(testing.allocator, html, .{ .viewport_width = width, .viewport_height = 20, .fonts = &fonts.library });
+        }
+        defer for (&seen) |*page| page.deinit();
+        var painted = false;
+        for (0..20) |y| for (0..100) |x| {
+            const part = seen[0].framebuffer.getPixel(@intCast(x), @intCast(y));
+            try testing.expectEqual(seen[1].framebuffer.getPixel(@intCast(x), @intCast(y)), part);
+            if (part.r == 0) painted = true;
+        };
+        try testing.expect(painted);
+    }
+}
+
 test "text: weight and slant choose or imitate a face" {
     var page: Page = undefined;
     try page.init(
@@ -247,13 +360,18 @@ test "text: a page is not laid out with widths that lack a font" {
     try testing.expect(failures > 2);
 }
 
-test "text: a font change that keeps every width is repainted" {
+test "text: another look of the same width is repainted" {
+    try expectRepaint("<div>AAA</div>", "<div style='font-style:italic'>AAA</div>");
+    try expectRepaint("<div style='letter-spacing:1px'>A A</div>", "<div style='word-spacing:3px'>A A</div>");
+}
+
+fn expectRepaint(comptime old: []const u8, comptime new: []const u8) !void {
     var fonts: Fonts = undefined;
     try fonts.init();
     defer fonts.deinit();
-    var before = try paint(testing.allocator, &fonts.library, "<div>AAA</div>");
+    var before = try paint(testing.allocator, &fonts.library, old);
     defer before.deinit();
-    var after = try paint(testing.allocator, &fonts.library, "<div style='font-style:italic'>AAA</div>");
+    var after = try paint(testing.allocator, &fonts.library, new);
     defer after.deinit();
     const seen = try render.diffDisplayLists(testing.allocator, &before.page, &after.page, 160, 80);
     try render.rasterizeDirty(&after.page, &before.framebuffer, .white, &seen.dirty);

@@ -1,12 +1,26 @@
 const std = @import("std");
 const sizing = @import("sizing.zig");
+const style_mod = @import("style.zig");
 
 const sanitizePos = sizing.sanitizePos;
+
+/// Lines may end after it.
+pub const zero_width_space = "\u{200B}";
 
 /// A size in pixels and the measurer's own number for the font.
 pub const TextFont = struct {
     size: f32 = 16,
     id: u32 = 0,
+    /// Whether the text runs from right to left. Positions in it are measured
+    /// from its right end.
+    rtl: bool = false,
+    /// Added after every character, and after every space.
+    letter_spacing: f32 = 0,
+    word_spacing: f32 = 0,
+
+    pub fn spacingAfter(self: TextFont, character: u21) f32 {
+        return self.letter_spacing + if (character == ' ' or character == 0xA0) self.word_spacing else 0;
+    }
 };
 
 pub const TextMetrics = struct {
@@ -36,6 +50,14 @@ pub const TextMeasurer = struct {
     ctx: *const anyopaque,
     measure_fn: *const fn (ctx: *const anyopaque, text: []const u8, font: TextFont) TextMetrics,
     cluster_fn: *const fn (ctx: *const anyopaque, text: []const u8, font: TextFont, query: ClusterQuery) ClusterPosition,
+    levels_fn: ?*const fn (ctx: *const anyopaque, allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[]u8 = null,
+
+    /// How deep each byte lies in text of alternating directions: even levels
+    /// run from left to right, odd ones from right to left. Null when all of
+    /// it runs from left to right.
+    pub fn levels(self: TextMeasurer, allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[]u8 {
+        return (self.levels_fn orelse return null)(self.ctx, allocator, text);
+    }
 
     pub fn measure(self: TextMeasurer, text: []const u8, font: TextFont) TextMetrics {
         return self.measure_fn(self.ctx, text, sane(font));
@@ -53,7 +75,9 @@ pub const TextMeasurer = struct {
     }
 
     fn sane(font: TextFont) TextFont {
-        return .{ .size = sanitizePos(font.size, 16.0), .id = font.id };
+        var out = font;
+        out.size = sanitizePos(font.size, 16.0);
+        return out;
     }
 };
 
@@ -77,18 +101,21 @@ pub const FallbackMeasurer = struct {
     fn clusterImpl(ctx: *const anyopaque, text: []const u8, font: TextFont, query: ClusterQuery) ClusterPosition {
         const self: *const FallbackMeasurer = @ptrCast(@alignCast(ctx));
         const advance = font.size * self.advance_ratio;
-        var count: usize = 0;
+        var x: f32 = 0;
         var at: usize = 0;
-        while (at < text.len) : (count += 1) {
+        while (at < text.len) {
             const len = std.unicode.utf8ByteSequenceLength(text[at]) catch 1;
             const next = @min(text.len, at + len);
+            const is_no_break_space = std.mem.startsWith(u8, text[at..], "\u{A0}");
+            const end = x + advance + font.spacingAfter(if (is_no_break_space) 0xA0 else text[at]);
             if (switch (query) {
                 .index => |index| next > index,
-                .x => |x| advance * @as(f32, @floatFromInt(count + 1)) > x,
+                .x => |limit| end > limit,
             }) break;
             at = next;
+            x = end;
         }
-        return .{ .index = at, .x = advance * @as(f32, @floatFromInt(count)) };
+        return .{ .index = at, .x = x };
     }
 };
 
@@ -136,12 +163,38 @@ pub fn ceilUnit(width: f32) f32 {
     return @ceil(width * 64.0) / 64.0;
 }
 
+pub fn countSpaces(text: []const u8) usize {
+    return std.mem.countScalar(u8, text, ' ') + std.mem.count(u8, text, "\u{A0}");
+}
+
+pub fn endsInSpace(text: []const u8) bool {
+    return std.mem.endsWith(u8, text, " ") or std.mem.endsWith(u8, text, "\u{A0}");
+}
+
+/// How far a tab reaches from `position`. `font` is that of the block.
+pub fn tabWidth(size: style_mod.TabSize, font: TextFont, position: f32, measurer: TextMeasurer) f32 {
+    const space = measurer.measure(" ", .{ .size = font.size, .id = font.id }).width;
+    const stop = switch (size) {
+        .px => |px| px,
+        .spaces => |count| count * (space + font.letter_spacing + font.word_spacing),
+    };
+    if (!(stop > 0) or !std.math.isFinite(stop)) return @max(0, font.letter_spacing);
+    const rest = stop - @mod(position, stop);
+    // A tab can always be seen.
+    return if (rest < space / 2) rest + stop else rest;
+}
+
 /// Splits text into words, white space and line breaks.
 pub const Pieces = struct {
     text: []const u8,
-    /// White space is kept; otherwise each stretch of it is one space.
-    preserve: bool,
+    /// Whether every space is kept; otherwise each stretch of them is one.
+    keep_spaces: bool,
+    keep_newlines: bool,
     at: usize = 0,
+
+    pub fn init(text: []const u8, white_space: style_mod.WhiteSpace) Pieces {
+        return .{ .text = text, .keep_spaces = white_space.keepsSpaces(), .keep_newlines = white_space.keepsNewlines() };
+    }
 
     pub const Piece = struct {
         kind: enum { word, space, newline },
@@ -152,15 +205,23 @@ pub const Pieces = struct {
         const start = self.at;
         if (start >= self.text.len) return null;
         if (!isSpace(self.text[start])) {
-            while (self.at < self.text.len and !isSpace(self.text[self.at])) self.at += 1;
+            while (self.at < self.text.len and !isSpace(self.text[self.at])) : (self.at += 1) {
+                if (!std.mem.startsWith(u8, self.text[self.at..], zero_width_space)) continue;
+                self.at += zero_width_space.len;
+                break;
+            }
             return .{ .kind = .word, .text = self.text[start..self.at] };
         }
-        if (self.preserve) {
+        const c = self.text[start];
+        if (self.keep_newlines and isNewline(c)) {
             self.at += if (std.mem.startsWith(u8, self.text[start..], "\r\n")) 2 else 1;
-            const c = self.text[start];
-            return .{ .kind = if (c == '\n' or c == '\r') .newline else .space, .text = self.text[start..self.at] };
+            return .{ .kind = .newline, .text = self.text[start..self.at] };
         }
-        while (self.at < self.text.len and isSpace(self.text[self.at])) self.at += 1;
+        if (self.keep_spaces) {
+            self.at += 1;
+            return .{ .kind = .space, .text = self.text[start..self.at] };
+        }
+        while (self.at < self.text.len and isSpace(self.text[self.at]) and !(self.keep_newlines and isNewline(self.text[self.at]))) self.at += 1;
         // A space beside a word can be measured and painted together with it.
         const text = if (self.text[start] == ' ')
             self.text[start..][0..1]
@@ -172,6 +233,10 @@ pub const Pieces = struct {
     }
 
     fn isSpace(c: u8) bool {
-        return c == ' ' or c == '\t' or c == '\n' or c == '\r';
+        return c == ' ' or c == '\t' or c == '\x0c' or isNewline(c);
+    }
+
+    fn isNewline(c: u8) bool {
+        return c == '\n' or c == '\r';
     }
 };

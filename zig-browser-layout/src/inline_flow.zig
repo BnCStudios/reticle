@@ -7,7 +7,9 @@ const float_context = @import("float_context.zig");
 const sizing = @import("sizing.zig");
 const content_width = @import("content_width.zig");
 const flow = @import("flow.zig");
+const bidi_order = @import("bidi_order.zig");
 const edges = @import("edges.zig");
+const inline_items = @import("inline_items.zig");
 
 const NodeId = box.NodeId;
 const LayoutTree = tree_mod.LayoutTree;
@@ -16,47 +18,9 @@ const FloatContext = float_context.FloatContext;
 const LayoutError = box.LayoutError;
 const resolveShrinkToFitWidth = content_width.resolveShrinkToFitWidth;
 const layoutNodeWithFloats = flow.layoutNodeWithFloats;
-const TextFont = text_measure.TextFont;
-
-pub const InlineItem = struct {
-    node_id: NodeId,
-    is_text: bool,
-    is_hard_break: bool = false,
-    collapsible_ws: bool = false,
-    can_wrap: bool = true,
-    break_word: bool = false,
-    text: []const u8 = "",
-    width: f32,
-    /// The part of the line that it takes, above and below the baseline.
-    above: f32,
-    below: f32,
-    /// The painted box, which for text does not depend on the line height.
-    ascent: f32,
-    descent: f32,
-    font: TextFont,
-    color: box.Color,
-    vertical_align: style_mod.VerticalAlign,
-
-    fn height(self: *const InlineItem) f32 {
-        return self.above + self.below;
-    }
-};
-
-/// Text metrics together with the CSS line height.
-const LineBox = struct {
-    metrics: text_measure.TextMetrics,
-    above: f32,
-    below: f32,
-
-    fn init(style: *const style_mod.LayoutStyle, measurer: TextMeasurer) LineBox {
-        const m = measurer.measure("", style.textFont());
-        const height = if (style.line_height > 0 and std.math.isFinite(style.line_height)) style.line_height else m.line_height;
-        // Lines keep whole-pixel distances from the baseline. The small term
-        // keeps a whole number whole that rounding made slightly less.
-        const above = m.ascent + @floor((height - m.ascent - m.descent) * 0.5 + 0.001);
-        return .{ .metrics = m, .above = above, .below = height - above };
-    }
-};
+const InlineItem = inline_items.InlineItem;
+const LineBox = inline_items.LineBox;
+const LineWidth = inline_items.LineWidth;
 
 pub fn layoutSingleTextBlock(
     tree: *LayoutTree,
@@ -71,18 +35,8 @@ pub fn layoutSingleTextBlock(
     tree.dropLineRuns(id);
     var items: std.ArrayList(InlineItem) = .empty;
     defer items.deinit(tree.allocator);
-    try collectTextWords(
-        tree.allocator,
-        id,
-        n.text,
-        n.style,
-        n.style.white_space,
-        n.style.word_break,
-        n.style.overflow_wrap,
-        measurer,
-        &items,
-    );
-    return flushInlineLine(tree, id, n.style, content_x, content_y, content_w, measurer, float_ctx, &items);
+    try inline_items.appendText(tree.allocator, id, n.text, &n.style, measurer, &items);
+    return flushInlineLine(tree, id, n.style, content_x, content_y, content_w, true, measurer, float_ctx, &items);
 }
 
 pub fn collectInlineItem(
@@ -92,9 +46,6 @@ pub fn collectInlineItem(
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
-    inherited_ws: style_mod.WhiteSpace,
-    inherited_wb: style_mod.WordBreak,
-    inherited_ow: style_mod.OverflowWrap,
     items: *std.ArrayList(InlineItem),
 ) LayoutError!void {
     if (depth > box.max_depth) return error.MaxDepthExceeded;
@@ -106,14 +57,10 @@ pub fn collectInlineItem(
         return;
     }
 
-    const eff_ws = if (cn.style.white_space != .normal) cn.style.white_space else inherited_ws;
-    const eff_wb = if (cn.style.word_break != .normal) cn.style.word_break else inherited_wb;
-    const eff_ow = if (cn.style.overflow_wrap != .normal) cn.style.overflow_wrap else inherited_ow;
-
     if (cn.kind == .text) {
         tree.syncBoxes(cid, .{});
         tree.dropLineRuns(cid);
-        try collectTextWords(tree.allocator, cid, cn.text, cn.style, eff_ws, eff_wb, eff_ow, measurer, items);
+        try inline_items.appendText(tree.allocator, cid, cn.text, &cn.style, measurer, items);
         return;
     }
 
@@ -142,11 +89,10 @@ pub fn collectInlineItem(
             @min(bm.h, cn.style.margin.top + cn.style.border.top + cn.style.padding.top + inner_baseline);
         const descent: f32 = @max(0.0, bm.h - ascent);
 
-        if (items.items.len >= box.max_inline_items) return error.TooManyCommands;
-        try items.append(tree.allocator, .{
+        try inline_items.append(tree.allocator, items, .{
             .node_id = cid,
             .is_text = false,
-            .can_wrap = (eff_ws == .normal or eff_ws == .pre_wrap),
+            .can_wrap = cn.parent == box.invalid_node or tree.nodes.items[cn.parent].style.white_space.wraps(),
             .width = bm.w,
             .above = ascent,
             .below = descent,
@@ -164,7 +110,7 @@ pub fn collectInlineItem(
     const child_count = tree.nodes.items[cid].children.items.len;
     for (0..child_count) |i| {
         const gc = tree.nodes.items[cid].children.items[i];
-        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, eff_ws, eff_wb, eff_ow, items);
+        try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items);
     }
 }
 
@@ -184,146 +130,21 @@ fn lastLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
     return null;
 }
 
-fn collectTextWords(
-    allocator: std.mem.Allocator,
-    node_id: NodeId,
-    text: []const u8,
-    style: style_mod.LayoutStyle,
-    ws: style_mod.WhiteSpace,
-    wb: style_mod.WordBreak,
-    ow: style_mod.OverflowWrap,
-    measurer: TextMeasurer,
-    items: *std.ArrayList(InlineItem),
-) LayoutError!void {
-    if (text.len == 0) return;
-    const line = LineBox.init(&style, measurer);
-    const can_wrap = (ws == .normal or ws == .pre_wrap);
-    const preserve_ws = (ws == .pre or ws == .pre_wrap);
-    const common: InlineItem = .{
-        .node_id = node_id,
-        .is_text = true,
-        .can_wrap = can_wrap,
-        .width = 0,
-        .above = line.above,
-        .below = line.below,
-        .ascent = line.metrics.ascent,
-        .descent = line.metrics.descent,
-        .font = style.textFont(),
-        .color = style.color,
-        .vertical_align = style.vertical_align,
-    };
-
-    var pieces: text_measure.Pieces = .{ .text = text, .preserve = preserve_ws };
-    while (pieces.next()) |piece| {
-        var rest = piece.text;
-        while (rest.len > 0) {
-            if (items.items.len >= box.max_inline_items) return error.TooManyCommands;
-            const by_letter = piece.kind == .word and can_wrap and wb == .break_all;
-            const len = if (by_letter) utf8Step(rest, 0) else rest.len;
-            var item = common;
-            switch (piece.kind) {
-                .newline => item.is_hard_break = true,
-                .space => item.collapsible_ws = !preserve_ws,
-                .word => item.break_word = can_wrap and ow == .break_word and !by_letter,
-            }
-            if (!item.is_hard_break) {
-                item.text = rest[0..len];
-                item.width = measurer.measure(item.text, item.font).width;
-            }
-            try items.append(allocator, item);
-            rest = rest[len..];
-        }
-    }
-}
-
-fn utf8Step(s: []const u8, pos: usize) usize {
-    if (pos >= s.len) return 0;
-    const seq_len = std.unicode.utf8ByteSequenceLength(s[pos]) catch return 1;
-    return if (pos + seq_len <= s.len) seq_len else s.len - pos;
-}
-
-/// As much of `text` as fits, but at least one cluster.
-fn splitWordPrefix(text: []const u8, font: TextFont, max_w: f32, measurer: TextMeasurer) usize {
-    const fits = measurer.clusterBefore(text, max_w + 0.001, font);
-    if (fits > 0) return fits;
-    var end = utf8Step(text, 0);
-    // Nothing advances within a cluster.
-    while (end < text.len and measurer.clusterX(text, end, font) <= 0) end += utf8Step(text, end);
-    return end;
-}
-
-/// The width of a line while it is filled.
-const LineWidth = struct {
-    measurer: TextMeasurer,
-    done: f32 = 0,
-    open: ?InlineItem = null,
-    /// The widths of the words alone, which differ a little from that of the
-    /// text as a whole.
-    rough: f32 = 0,
-
-    fn add(self: *LineWidth, it: *const InlineItem) void {
-        self.rough += it.width;
-        if (self.open) |*open| {
-            if (joinable(open, it)) |text| {
-                open.text = text;
-                return;
-            }
-            self.done += self.widthOf(open);
-        }
-        self.open = it.*;
-    }
-
-    fn hasRoom(self: *const LineWidth, it: *const InlineItem, available: f32) bool {
-        if (self.rough + it.width <= available) return true;
-        if (!it.is_text) return false;
-        var longer = self.*;
-        longer.add(it);
-        return longer.done + longer.widthOf(&longer.open.?) <= available;
-    }
-
-    /// Whether the line, with its texts joined, does not fit.
-    fn exceeds(measurer: TextMeasurer, line: []const InlineItem, available: f32) bool {
-        var rounded: f32 = 0;
-        for (line) |it| rounded += it.width;
-        if (rounded <= available) return false;
-        var exact: f32 = 0;
-        for (line) |it| exact += if (it.is_text) measurer.measure(it.text, it.font).width else it.width;
-        return exact > available;
-    }
-
-    fn widthOf(self: *const LineWidth, it: *const InlineItem) f32 {
-        return if (it.is_text) self.measurer.measure(it.text, it.font).width else it.width;
-    }
-};
-
 fn trimEnd(line: *std.ArrayList(InlineItem)) void {
     while (line.items.len > 0 and line.items[line.items.len - 1].collapsible_ws) _ = line.pop();
+    var i = line.items.len;
+    while (i > 0 and line.items[i - 1].hangs) : (i -= 1) line.items[i - 1].trails = true;
+    bidi_order.settleEnd(line.items);
 }
 
-fn joinable(a: *const InlineItem, b: *const InlineItem) ?[]const u8 {
-    if (!a.is_text or !b.is_text or a.node_id != b.node_id) return null;
-    return text_measure.joined(a.text, b.text);
-}
-
-/// Makes one item of neighbouring words, so that they are painted as they were
-/// measured, and gives every text its final width.
-fn joinText(line: *std.ArrayList(InlineItem), measurer: TextMeasurer) void {
-    var kept: usize = 0;
-    for (line.items) |it| {
-        if (kept > 0) if (joinable(&line.items[kept - 1], &it)) |text| {
-            line.items[kept - 1].text = text;
-            continue;
-        };
-        line.items[kept] = it;
-        kept += 1;
-    }
-    line.shrinkRetainingCapacity(kept);
-    for (line.items, 0..) |*it, i| {
-        if (!it.is_text) continue;
-        it.width = measurer.measure(it.text, it.font).width;
-        const last = i + 1 == kept or line.items[i + 1].node_id != it.node_id;
-        if (last) it.width = text_measure.ceilUnit(it.width);
-    }
+/// Lets the white space at the end of a line count as text if it has room.
+fn keepEnd(line: []InlineItem, available: f32) bool {
+    if (line.len == 0 or !line[line.len - 1].trails) return false;
+    var width: f32 = 0;
+    for (line) |*it| width += it.width;
+    if (width > available) return false;
+    for (line) |*it| it.trails = false;
+    return true;
 }
 
 fn expandNodeBounds(tree: *LayoutTree, id: NodeId, x: f32, y: f32, w: f32, h: f32) void {
@@ -349,6 +170,11 @@ fn propagateInlineAncestorBounds(tree: *LayoutTree, block_parent_id: NodeId, lea
     }
 }
 
+/// How far a tab reaches from `position`, which counts from the start of the block.
+fn tabWidth(tree: *const LayoutTree, it: *const InlineItem, block: *const style_mod.LayoutStyle, position: f32, measurer: TextMeasurer) f32 {
+    return text_measure.tabWidth(tree.nodes.items[it.node_id].style.tab_size, block.textFont(), position, measurer);
+}
+
 pub fn flushInlineLine(
     tree: *LayoutTree,
     parent_id: NodeId,
@@ -356,18 +182,22 @@ pub fn flushInlineLine(
     start_x: f32,
     start_y: f32,
     max_width: f32,
+    /// Whether nothing but floats is before these lines in their block.
+    is_first: bool,
     measurer: TextMeasurer,
     float_ctx: *const FloatContext,
     items: *std.ArrayList(InlineItem),
 ) LayoutError!f32 {
     defer items.clearRetainingCapacity();
     if (items.items.len == 0) return 0;
+    try bidi_order.split(tree.allocator, items, measurer);
 
     var cur_y: f32 = start_y;
     var idx: usize = 0;
     const strut = LineBox.init(&parent_style, measurer);
     const min_lh = @max(0.0, strut.above + strut.below);
     var first_line_baseline: ?f32 = null;
+    var indent = if (is_first) parent_style.text_indent.resolveSigned(max_width) orelse 0 else 0;
 
     var line_items: std.ArrayList(InlineItem) = .empty;
     defer line_items.deinit(tree.allocator);
@@ -383,8 +213,9 @@ pub fn flushInlineLine(
             const it = items.items[idx];
             const above = @max(strut.above, it.above);
             if (first_line_baseline == null) first_line_baseline = cur_y + above;
-            cur_y += @max(0.0, above + @max(strut.below, it.below));
+            cur_y = float_ctx.clearY(it.clear, cur_y + @max(0.0, above + @max(strut.below, it.below)));
             idx += 1;
+            indent = 0;
             continue;
         }
 
@@ -397,7 +228,8 @@ pub fn flushInlineLine(
         var drop_iters: usize = 0;
         while (span.next_y != null and drop_iters < box.max_floats_per_bfc) : (drop_iters += 1) {
             const first_it = items.items[idx];
-            const first_fits = (first_it.width <= line_avail_w + 0.001) or (first_it.break_word and line_avail_w > 0);
+            const first_width = indent + first_it.width + bidi_order.gluedWidth(items.items[idx..]);
+            const first_fits = (first_width <= line_avail_w + 0.001) or (first_it.break_word and line_avail_w > 0);
             if (first_fits) break;
             const ny = span.next_y.?;
             if (ny <= cur_y) break;
@@ -407,26 +239,43 @@ pub fn flushInlineLine(
             line_avail_w = span.right_x - span.left_x;
         }
 
+        // Relative to the text of the line, which starts after the indent.
+        const avail_w = line_avail_w - indent;
         line_items.clearRetainingCapacity();
         const first = idx;
+        // Whether a word that is too wide has the line for itself.
+        var one_word = true;
         var measured: LineWidth = .{ .measurer = measurer };
-        var hit_hard_break = false;
+        // The break that ends the line, whose own height counts too.
+        var hard_break: ?InlineItem = null;
 
         while (idx < items.items.len) {
-            const it = items.items[idx];
+            var it = items.items[idx];
             if (it.is_hard_break) {
                 idx += 1;
-                hit_hard_break = true;
+                hard_break = it;
                 break;
             }
 
-            if (it.can_wrap and line_avail_w > 0 and line_items.items.len > 0 and !measured.hasRoom(&it, line_avail_w + 0.001)) {
-                break;
+            if (it.is_tab) {
+                const tab_x = measured.tabStart();
+                it.width = tabWidth(tree, &it, &parent_style, indent + tab_x, measurer);
+                // Tabs that touch are rounded together.
+                if (idx + 1 >= items.items.len or !items.items[idx + 1].is_tab) it.width = text_measure.ceilUnit(tab_x + it.width) - tab_x;
+                items.items[idx].width = it.width;
+            }
+            if (!it.glued and line_items.items.len > 0) {
+                one_word = false;
+                if (line_avail_w > 0 and !measured.hasRoom(&it, avail_w + 0.001 - bidi_order.gluedWidth(items.items[idx..]))) break;
             }
 
             // Overflow-wrap: break_word on an oversized single word at start of line.
-            if (line_items.items.len == 0 and it.is_text and it.break_word and line_avail_w > 0 and it.width > line_avail_w + 0.001 and it.text.len > 0) {
-                const split_at = splitWordPrefix(it.text, it.font, line_avail_w, measurer);
+            if (it.break_word and one_word and line_avail_w > 0 and
+                if (line_items.items.len == 0) it.width > avail_w + 0.001 else !measured.hasRoom(&it, avail_w + 0.001))
+            {
+                const room = avail_w - measured.width();
+                if (line_items.items.len > 0 and measurer.clusterBefore(it.text, room + 0.001, it.font) == 0) break;
+                const split_at = inline_items.splitWordPrefix(it.text, it.font, room, measurer);
                 if (split_at < it.text.len) {
                     var head_item = it;
                     head_item.text = it.text[0..split_at];
@@ -445,49 +294,57 @@ pub fn flushInlineLine(
         }
 
         trimEnd(&line_items);
-        if (line_items.items.len == 0 and !hit_hard_break) continue;
+        if (line_items.items.len == 0 and hard_break == null) continue;
 
         var taken = line_items.items.len;
-        joinText(&line_items, measurer);
+        inline_items.joinText(&line_items, measurer);
         // Words can be wider together than one by one.
-        while (line_avail_w > 0 and taken > 1 and items.items[first + taken - 1].can_wrap and
-            LineWidth.exceeds(measurer, line_items.items, line_avail_w + 0.001))
+        while (line_avail_w > 0 and bidi_order.lastWord(items.items[first..][0..taken]) > 0 and
+            LineWidth.exceeds(measurer, line_items.items, avail_w + 0.001))
         {
+            taken = bidi_order.lastWord(items.items[first..][0..taken]);
             line_items.clearRetainingCapacity();
-            try line_items.appendSlice(tree.allocator, items.items[first..][0 .. taken - 1]);
-            hit_hard_break = false;
-            idx = first + taken - 1;
+            try line_items.appendSlice(tree.allocator, items.items[first..][0..taken]);
+            hard_break = null;
+            idx = first + taken;
             trimEnd(&line_items);
             taken = line_items.items.len;
-            joinText(&line_items, measurer);
+            inline_items.joinText(&line_items, measurer);
         }
+        // White space at the end of the text itself hangs only where it has no room.
+        const is_last = hard_break != null or idx >= items.items.len;
+        if (is_last and keepEnd(line_items.items, avail_w)) inline_items.joinText(&line_items, measurer);
 
         var above = strut.above;
         var below = strut.below;
         var line_w: f32 = 0;
+        var trailing_w: f32 = 0;
         var line_h: f32 = 0;
-        for (line_items.items) |*it| {
-            line_w += it.width;
+        for (line_items.items) |*it| (if (it.trails) &trailing_w else &line_w).* += it.width;
+        for ([2][]const InlineItem{ line_items.items, if (hard_break) |*it| it[0..1] else &.{} }) |part| for (part) |*it| {
             if (it.vertical_align == .baseline) {
                 above = @max(above, it.above);
                 below = @max(below, it.below);
             } else {
                 line_h = @max(line_h, it.height());
             }
-        }
+        };
         line_h = @max(line_h, above + below);
         const baseline_y = cur_y + above;
         if (first_line_baseline == null) {
             first_line_baseline = baseline_y;
         }
 
+        if (is_last) line_w += std.math.clamp(avail_w - line_w, 0, @max(0, trailing_w));
         const align_dx: f32 = switch (parent_style.text_align) {
             .left => 0,
-            .center => @floor(@max(0.0, (line_avail_w - line_w) * 0.5) * 64.0) / 64.0,
-            .right => @max(0.0, line_avail_w - line_w),
+            .center => @floor(@max(0.0, (avail_w - line_w) * 0.5) * 64.0) / 64.0,
+            .right => @max(0.0, avail_w - line_w),
         };
+        if (parent_style.justify and !is_last) inline_items.justify(line_items.items, line_w, avail_w, measurer);
 
-        var cur_x = line_x + align_dx;
+        bidi_order.arrange(line_items.items);
+        var cur_x = line_x + indent + align_dx;
         for (line_items.items) |it| {
             const item_baseline: f32 = switch (it.vertical_align) {
                 .baseline => baseline_y,
@@ -522,6 +379,8 @@ pub fn flushInlineLine(
         }
 
         cur_y += line_h;
+        if (hard_break) |it| cur_y = float_ctx.clearY(it.clear, cur_y);
+        indent = 0;
     }
 
     if (first_line_baseline) |bl| {

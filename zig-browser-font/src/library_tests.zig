@@ -95,6 +95,21 @@ test "characters that a font lacks come from another" {
     try expectGlyphs(l, letters, "A\u{1F600}", &.{ .{ 0, 11.2 }, .{ 11.2, 12 } });
 }
 
+test "a missing character comes from an upright face of normal weight" {
+    var fonts: Fonts = try .init(.{}, &.{
+        .{ .family = "Letters", .include_format12 = false },
+        .{ .family = "Full", .weight = 700 },
+        .{ .family = "Full", .italic = true },
+        .{ .family = "Full" },
+    });
+    defer fonts.deinit();
+    const l = &fonts.library;
+    for ([_]struct { u16, bool }{ .{ 400, false }, .{ 700, false }, .{ 400, true }, .{ 700, true } }) |c| {
+        const use = (try l.find(try l.select("Letters", c[0], c[1]), 0x1F600)).?.use;
+        try testing.expectEqual(library.Use{ .face = 3, .bold = c[0] == 700, .oblique = c[1] }, use);
+    }
+}
+
 /// Compares where the glyphs are and how wide, at 16 pixels.
 fn expectGlyphs(l: *Library, choice: u32, text: []const u8, expected: []const [2]f32) !void {
     var glyphs = l.shaper(choice, 16, text);
@@ -134,6 +149,19 @@ test "a ligature is one glyph for all its letters" {
         const glyph = (try glyphs.next()).?;
         try testing.expectEqual(e, [3]usize{ glyph.glyph, glyph.start, glyph.end });
     }
+    try testing.expectEqual(null, try glyphs.next());
+}
+
+test "spacing follows every character and parts a ligature" {
+    var fonts: Fonts = try .init(.{}, &.{.{ .ligature = true }});
+    defer fonts.deinit();
+    const l = &fonts.library;
+    var glyphs = l.shaper(try l.select("Shapes", 400, false), 16, "AB\u{301} \u{A0}A");
+    glyphs.letter_spacing = -2;
+    glyphs.word_spacing = 5;
+    // "B" is kerned, the mark takes no room, and neither space is in the font.
+    const expected = [_]f32{ 0, 7.92, 16.32, 16.32, 27.32, 38.32 };
+    for (expected) |x| try testing.expectApproxEqAbs(x, (try glyphs.next()).?.x, 0.001);
     try testing.expectEqual(null, try glyphs.next());
 }
 

@@ -8,13 +8,14 @@ const edges = @import("edges.zig");
 const float_context = @import("float_context.zig");
 const flow = @import("flow.zig");
 const inline_flow = @import("inline_flow.zig");
+const inline_items = @import("inline_items.zig");
 const text_measure = @import("text_measure.zig");
 const tree_mod = @import("tree.zig");
 const MarginStrut = @import("margin_strut.zig").MarginStrut;
 
 const FloatContext = float_context.FloatContext;
 const FloatSide = float_context.FloatSide;
-const InlineItem = inline_flow.InlineItem;
+const InlineItem = inline_items.InlineItem;
 const LayoutError = box.LayoutError;
 const LayoutTree = tree_mod.LayoutTree;
 const NodeId = box.NodeId;
@@ -100,6 +101,8 @@ const BlockRun = struct {
     cursor: f32 = 0,
     /// Margins below `cursor` that the next box collapses with.
     pending: MarginStrut = .{},
+    /// Whether a line is the first of the parent, which starts after the indent.
+    first_line: bool = true,
     inline_items: std.ArrayList(InlineItem) = .empty,
 
     /// Where a box goes whose top margins, joined with those pending, are `margins`.
@@ -124,11 +127,13 @@ const BlockRun = struct {
             self.x,
             self.y + top,
             self.w,
+            self.first_line,
             self.measurer,
             self.floats,
             &self.inline_items,
         );
         if (height <= 0) return;
+        self.first_line = false;
         self.endTop(self.pending);
         self.pending = .{};
         self.cursor = top + height;
@@ -155,7 +160,6 @@ const BlockRun = struct {
         }
         const is_inline = tree.nodes.items[id].kind == .text or s.display == .inline_flow or s.display == .inline_block;
         if (is_inline) {
-            const ps = tree.nodes.items[self.parent_id].style;
             self.setStaticPositions(id, 0);
             return inline_flow.collectInlineItem(
                 tree,
@@ -164,13 +168,11 @@ const BlockRun = struct {
                 self.h,
                 self.measurer,
                 self.depth,
-                ps.white_space,
-                ps.word_break,
-                ps.overflow_wrap,
                 &self.inline_items,
             );
         }
         try self.flushInline();
+        self.first_line = false;
         try self.placeBlock(id);
     }
 

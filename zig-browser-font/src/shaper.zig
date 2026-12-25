@@ -4,13 +4,14 @@
 const std = @import("std");
 const library_mod = @import("library.zig");
 const shape = @import("shape.zig");
+const bidi_tables = @import("bidi_tables.zig");
 
 const Library = library_mod.Library;
 
 pub const Glyph = struct {
     use: library_mod.Use,
     glyph: u16,
-    /// Pixels from the start of the text.
+    /// Pixels from the start of the text to the start of the glyph.
     x: f32,
     advance: f32,
     /// The bytes of the text that it stands for.
@@ -26,6 +27,12 @@ pub const Shaper = struct {
     choice: u32,
     size: f32,
     text: []const u8,
+    /// Whether the text runs from right to left. Glyphs still come in the order
+    /// of the text, and `x` then counts from the right.
+    rtl: bool = false,
+    /// Pixels after every character, and after every space.
+    letter_spacing: f32 = 0,
+    word_spacing: f32 = 0,
     at: usize = 0,
     x: f32 = 0,
     ahead: [shape.max_components]Item = undefined,
@@ -49,7 +56,7 @@ pub const Shaper = struct {
         var item = self.ahead[0];
         var taken: usize = 1;
         const loaded = try self.library.loadedFace(item.found.use.face) orelse return null;
-        if (item.kind == .letter and loaded.startsLigature(item.found.glyph)) {
+        if (item.kind == .letter and self.letter_spacing == 0 and loaded.startsLigature(item.found.glyph)) {
             _ = try self.fill(self.ahead.len);
             var glyphs: [shape.max_components]u16 = undefined;
             var count: usize = 0;
@@ -75,7 +82,7 @@ pub const Shaper = struct {
             };
         }
         const advance = switch (item.kind) {
-            .letter => try self.library.advance(item.found.use, item.found.glyph, self.size),
+            .letter => try self.library.advance(item.found.use, item.found.glyph, self.size) + self.spacingAfter(item),
             .tab => try self.library.advance(item.found.use, item.found.glyph, self.size) * tab_spaces,
             .mark, .invisible => 0,
         };
@@ -95,13 +102,20 @@ pub const Shaper = struct {
         return glyph;
     }
 
+    fn spacingAfter(self: *const Shaper, item: Item) f32 {
+        if (self.letter_spacing == 0 and self.word_spacing == 0) return 0;
+        const text = self.text[item.start..item.end];
+        const is_space = std.mem.eql(u8, text, " ") or std.mem.eql(u8, text, "\u{A0}");
+        return self.letter_spacing + if (is_space) self.word_spacing else 0;
+    }
+
     /// Reads ahead until `count` items are there; false when there is none.
     fn fill(self: *Shaper, count: usize) error{OutOfMemory}!bool {
         while (self.ahead_count < count and self.at < self.text.len) {
             const start = self.at;
             const character = self.decode();
             const kind: Kind = if (character == '\t') .tab else if (isInvisible(character)) .invisible else if (isMark(character)) .mark else .letter;
-            const shown: u21 = if (kind == .tab or kind == .invisible) ' ' else character;
+            const shown: u21 = if (kind == .tab or kind == .invisible) ' ' else if (self.rtl) bidi_tables.mirrored(character) else character;
             self.ahead[self.ahead_count] = .{
                 .found = try self.library.find(self.choice, shown) orelse return false,
                 .start = start,
@@ -151,7 +165,7 @@ fn isInvisible(c: u21) bool {
 
 fn isMark(c: u21) bool {
     return switch (c) {
-        0x300...0x34E, 0x350...0x36F, 0x483...0x489, 0x1AB0...0x1AFF, 0x1DC0...0x1DFF, 0x20D0...0x20FF, 0xFE20...0xFE2F => true,
+        0x300...0x34E, 0x350...0x36F, 0x483...0x489, 0x591...0x5BD, 0x5BF, 0x5C1...0x5C2, 0x5C4...0x5C5, 0x5C7, 0x1AB0...0x1AFF, 0x1DC0...0x1DFF, 0x20D0...0x20FF, 0xFE20...0xFE2F => true,
         else => false,
     };
 }

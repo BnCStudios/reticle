@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; color: #000; }
+  div { position: absolute; left: 4px; }
+  #mixed { top: 2px; width: 300px; font: 14px/18px sans-serif; }
+  #numbers { top: 42px; width: 300px; font: 14px/18px monospace; }
+  #wrapped { top: 82px; width: 130px; font: 13px/16px serif; }
+  #right { top: 82px; left: 150px; width: 160px; font: 13px/16px sans-serif; text-align: right; }
+  #boxes { top: 170px; width: 300px; font: 15px/20px sans-serif; }
+  #boxes span { display: inline-block; width: 18px; height: 9px; background: #080; }
+  #end { font-weight: 700; }
+  #isolated { top: 200px; width: 300px; font: 14px/18px serif; }
+</style>
+</head>
+<body>
+<div id="mixed">Say שלום, עולם! (אבג) and go. שנה 1984 היא (טובה).</div>
+<div id="numbers">טל 03-555 1234, 25% [אב] &lt;גד&gt; $5 1,234.5 ה</div>
+<div id="wrapped">Hello שלום עולם and אבג one two דהו זחט 12 יכל three xמyנ four</div>
+<div id="right">אבג דהו one זחט two, three יכל מנס (four) עפצ 99 קרש.</div>
+<div id="boxes">אב <span></span> גד <b id="end">end</b> הו</div>
+<div id="isolated">&#x2067;abc אב&#x2069; - &#x2066;גד 12&#x2069; - הו</div>
+</body>
+</html>

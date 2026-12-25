@@ -28,6 +28,7 @@ pub const ua_stylesheet =
     \\code, kbd, listing, plaintext, pre, samp, tt, xmp { font-family: monospace; }
     \\listing, plaintext, pre, xmp { white-space: pre; margin-top: 1em; margin-bottom: 1em; }
     \\nobr { white-space: nowrap; }
+    \\br[clear=left i] { clear: left; } br[clear=right i] { clear: right; } br[clear=all i], br[clear=both i] { clear: both; }
     \\ins, u { text-decoration-line: underline; }
     \\del, s, strike { text-decoration-line: line-through; }
     \\abbr[title], acronym[title] { text-decoration-line: underline; text-decoration-style: dotted; }

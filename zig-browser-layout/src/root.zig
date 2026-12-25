@@ -7,7 +7,7 @@
 //! - flow: one box and the choice of its formatting context. block_flow: the children of a block
 //!   container. margin_strut: collapsing margins. float_context: floats.
 //! - edges: margins and paddings that depend on the containing block, `auto` margins.
-//! - inline_flow: words, lines and inline boxes.
+//! - inline_items: the words and boxes of a paragraph. inline_flow: its lines. bidi_order: lines that run in both directions.
 //! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
 //! - flex: flexbox.
 //! - grid: grid layout. grid_template: track lists. grid_tracks: track sizes. grid_placement: cells.
@@ -69,6 +69,8 @@ pub const TextMeasurer = text_measure.TextMeasurer;
 pub const TextMetrics = text_measure.TextMetrics;
 pub const FallbackMeasurer = text_measure.FallbackMeasurer;
 pub const TextFont = text_measure.TextFont;
+pub const zero_width_space = text_measure.zero_width_space;
+pub const tabWidth = text_measure.tabWidth;
 pub const ClusterQuery = text_measure.ClusterQuery;
 pub const ClusterPosition = text_measure.ClusterPosition;
 pub const collapseVerticalMargins = sizing.collapseVerticalMargins;

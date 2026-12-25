@@ -11,6 +11,7 @@ const text_paint_style = @import("text_paint_style.zig");
 const box_shadow = @import("box_shadow.zig");
 const corner_radii = @import("corner_radii.zig");
 const box_tree = @import("box_tree.zig");
+const text_measurer = @import("text_measurer.zig");
 const bitmap_font = @import("bitmap_font.zig");
 
 const RenderTarget = layers.RenderTarget;
@@ -88,7 +89,9 @@ fn planEllipsis(
 /// stand out of it.
 fn mayReach(rect: layout_mod.Rect, size: f32, xf: TransformEntry, clip: IntClip) bool {
     const reach = 2 * size + 2;
-    const grown: layout_mod.Rect = .{ .x = rect.x - reach, .y = rect.y - reach, .w = rect.w + 2 * reach, .h = rect.h + 2 * reach };
+    // Negative letter spacing can make the text run backwards.
+    const x = @min(rect.x, rect.x + rect.w);
+    const grown: layout_mod.Rect = .{ .x = x - reach, .y = rect.y - reach, .w = @abs(rect.w) + 2 * reach, .h = rect.h + 2 * reach };
     return !IntClip.fromRect(xf.mat.transformRectBounds(grown)).intersect(clip).isEmpty();
 }
 
@@ -111,9 +114,11 @@ pub fn drawTextEnhanced(
     if (fonts) |f| f.out_of_memory = false;
     const plan = planEllipsis(measurer, ellipsisFor(fonts), cmd.text, cmd.rect.x, cmd.font, cmd.rect.w, cmd.ellipsis_max_x);
     if (plan.prefix_len == 0 and !plan.append_ellipsis) return;
+    var font = cmd.font;
+    font.size = fs;
     const run: Run = .{
         .fonts = fonts,
-        .font = .{ .size = fs, .id = cmd.font.id },
+        .font = font,
         .text = cmd.text[0..plan.prefix_len],
         .ellipsis_x = if (plan.append_ellipsis) measurer.clusterX(cmd.text, plan.prefix_len, cmd.font) else null,
         .x = cmd.rect.x,
@@ -276,17 +281,17 @@ fn drawTextRun(
     const fs = run.font.size;
     if (run.fonts) |fonts| {
         if (std.mem.find(u8, run.text, bullet_text) != null) {
-            var letters = fonts.shaper(run.font.id, fs, run.text);
+            var letters = text_measurer.shaper(fonts, run.text, run.font);
             while (try letters.next()) |g| if (g.glyph == 0 and std.mem.eql(u8, run.text[g.start..g.end], bullet_text)) {
                 drawBullet(target, run.x + g.x, run.baseline, g.advance, fs, color, opacity, clip_state, xf);
             };
         }
         var pen: Pen = .init(fonts, target, &clip_state, &xf, color, opacity);
         pen.optional = bullet_text;
-        var glyphs = fonts.shaper(run.font.id, fs, run.text);
+        var glyphs = text_measurer.shaper(fonts, run.text, run.font);
         try pen.draw(&glyphs, run.x, run.baseline, fs);
         if (run.ellipsis_x) |x| {
-            glyphs = fonts.shaper(run.font.id, fs, run.ellipsis());
+            glyphs = text_measurer.shaper(fonts, run.ellipsis(), run.font);
             try pen.draw(&glyphs, run.x + x, run.baseline, fs);
         }
         return;
@@ -307,7 +312,7 @@ fn drawTextRun(
             const cp = nextUtf8Codepoint(seg, &i);
             if (cp == box_tree.password_bullet) {
                 drawBullet(target, pen_x, baseline, cell_w, fs, color, opacity, clip_state, xf);
-                pen_x += cell_w;
+                pen_x += cell_w + run.font.spacingAfter(cp);
                 continue;
             }
             const clip = clip_state.bounds();
@@ -331,7 +336,7 @@ fn drawTextRun(
                     drawFillRectAny(target, px_rect, color, opacity, clip_state, xf);
                 }
             }
-            pen_x += cell_w;
+            pen_x += cell_w + run.font.spacingAfter(cp);
         }
     }
 }

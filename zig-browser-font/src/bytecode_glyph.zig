@@ -185,7 +185,7 @@ pub const Program = struct {
         const points = try arena.alloc(hint_outline.Point, loader.points.items.len);
         const left = loader.phantom[0].x;
         for (points, loader.points.items, loader.flags.items) |*to, p, f| {
-            to.* = .{ .fx = 0, .fy = 0, .on_curve = f.on_curve, .ox = p.x -% left, .y = p.y };
+            to.* = .{ .fx = 0, .fy = 0, .on_curve = f.on_curve, .x = p.x -% left, .y = p.y };
         }
         const contours = try arena.alloc(hint_outline.Contour, loader.ends.items.len);
         var first: u16 = 0;

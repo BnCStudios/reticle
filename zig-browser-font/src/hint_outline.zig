@@ -30,6 +30,16 @@ pub const Direction = enum(i8) {
         return @backingInt(a) + @backingInt(b) == 0;
     }
 
+    fn transposed(self: Direction) Direction {
+        return switch (self) {
+            .none => .none,
+            .right => .up,
+            .up => .right,
+            .left => .down,
+            .down => .left,
+        };
+    }
+
     pub fn horizontal(self: Direction) bool {
         return self == .left or self == .right;
     }
@@ -43,6 +53,7 @@ pub const Point = struct {
     /// 1/64 pixels: scaled, then hinted.
     ox: i32 = 0,
     oy: i32 = 0,
+    x: i32 = 0,
     y: i32 = 0,
     in_dir: Direction = .none,
     out_dir: Direction = .none,
@@ -99,6 +110,19 @@ pub const Outline = struct {
         self.skipSmoothPoints();
         self.markWeakPoints();
         self.clockwise = self.windsClockwise();
+    }
+
+    /// Swaps across and up, so that code for heights can fit widths.
+    pub fn transpose(self: *Outline) void {
+        for (self.points) |*p| {
+            std.mem.swap(i32, &p.fx, &p.fy);
+            std.mem.swap(i32, &p.ox, &p.oy);
+            std.mem.swap(i32, &p.x, &p.y);
+            p.in_dir = p.in_dir.transposed();
+            p.out_dir = p.out_dir.transposed();
+            p.touched = false;
+        }
+        self.clockwise = !self.clockwise;
     }
 
     fn connect(self: *Outline, contour: Contour) void {

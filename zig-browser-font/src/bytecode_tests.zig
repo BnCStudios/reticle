@@ -25,7 +25,7 @@ fn fit(instructions: synthetic.Instructions, pixels: f32, glyph: u16) !Fitted {
     var out: Fitted = .{ .y = @as([4]i32, undefined), .advance = try program.advance(testing.allocator, glyph) };
     for (drawn.outline.points, 0..) |p, i| {
         out.y.?[i] = p.y;
-        out.x[i] = p.ox;
+        out.x[i] = p.x;
     }
     if (out.advance) |a| try testing.expectEqual(a, drawn.advance);
     return out;

@@ -9,6 +9,10 @@ pub const Description = struct {
     weight: u16 = 400,
     italic: bool = false,
 
+    pub fn isPlain(self: *const Description) bool {
+        return !self.italic and self.weight >= 400 and self.weight <= 500;
+    }
+
     pub fn named(self: *const Description, family: []const u8) bool {
         for (&self.names) |*name| if (name.len > 0 and std.ascii.eqlIgnoreCase(name.text(), family)) return true;
         return false;

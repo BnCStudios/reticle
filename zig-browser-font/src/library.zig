@@ -24,6 +24,7 @@ const max_loaded_bytes = 512 << 20;
 /// How many faces are searched for a character that the chosen ones lack.
 const max_fallback_loads = 32;
 const max_fallback_entries = 8192;
+const max_widths = 4096;
 /// How many sizes of a face keep what its instructions prepared.
 const max_programs = 32;
 
@@ -93,6 +94,11 @@ pub const Loaded = struct {
     ascii: [128]u16,
     styles: ?[]hint_metrics.Style = null,
     programs: std.AutoHashMapUnmanaged(u32, ?*Program) = .empty,
+    /// The advances of glyphs whose widths the automatic hinter fitted.
+    widths: std.AutoHashMapUnmanaged(struct { glyph: u16, size: u32 }, f32) = .empty,
+    /// Whether every glyph has the same width, and whether all digits have.
+    fixed_pitch: bool = false,
+    even_digits: bool = false,
     /// Pairs looked up before, each at a place that follows from its glyphs.
     kerning: [kerning_places]KernedPair = @splat(.{}),
     ligature_starts: [256]struct { glyph: u16 = 0, starts: bool = false } = @splat(.{}),
@@ -100,6 +106,21 @@ pub const Loaded = struct {
 
     pub fn glyphFor(self: *const Loaded, c: u21) u16 {
         return if (c < self.ascii.len) self.ascii[c] else self.font.glyphIndex(c);
+    }
+
+    fn isDigit(self: *const Loaded, glyph: u16) bool {
+        return std.mem.findScalar(u16, self.ascii['0'..][0..10], glyph) != null;
+    }
+
+    fn digitsAreEven(self: *const Loaded) bool {
+        var width: ?u16 = null;
+        for (self.ascii['0'..][0..10]) |glyph| {
+            if (glyph == 0) continue;
+            const own = (self.font.horizontalMetrics(glyph) catch continue).advance_width;
+            if (width != null and width.? != own) return false;
+            width = own;
+        }
+        return true;
     }
 
     const kerning_places = 1024;
@@ -131,6 +152,7 @@ pub const Loaded = struct {
         if (self.styles) |s| allocator.free(s);
         self.forgetPrograms(allocator);
         self.programs.deinit(allocator);
+        self.widths.deinit(allocator);
         if (self.owned) |b| allocator.free(b);
         allocator.destroy(self);
     }
@@ -392,6 +414,8 @@ pub const Library = struct {
         const loaded = try self.allocator.create(Loaded);
         loaded.* = .{ .owned = owned, .font = font.?, .tables = .init(font.?), .ascii = undefined };
         for (&loaded.ascii, 0..) |*g, c| g.* = font.?.glyphIndex(@intCast(c));
+        loaded.even_digits = loaded.digitsAreEven();
+        if (font.?.lookupTable("post".*)) |post| loaded.fixed_pitch = (ttf.readU32(post, 12) catch 0) != 0;
         if (owned != null) self.loaded_bytes += bytes.len;
         face.state = .{ .ready = loaded };
         return loaded;
@@ -432,14 +456,17 @@ pub const Library = struct {
         const c = self.choices.items[choice];
         var loads: u32 = 0;
         const found: ?Found = blk: {
+            // Upright faces of normal weight come first, even for bold text.
+            const wanted: Use = .{ .face = 0, .bold = c.weight >= 600, .oblique = c.italic, .whole = self.families.whole_pixels };
             for (self.families.fallback) |family| {
-                const use = self.match(family, c.weight, c.italic) orelse continue;
-                if (try self.glyphIn(self.unasked(use), character, &loads)) |found| break :blk found;
+                const use = self.match(family, 400, false) orelse continue;
+                if (try self.glyphIn(use.face, wanted, character, &loads)) |found| break :blk found;
             }
-            for (0..self.faces.items.len) |i| {
-                if (try self.glyphIn(self.unasked(.{ .face = @intCast(i) }), character, &loads)) |found| break :blk found;
+            for ([_]bool{ true, false }) |plain| for (self.faces.items, 0..) |*face, i| {
+                if (plain != face.description.isPlain()) continue;
                 if (loads >= max_fallback_loads) break;
-            }
+                if (try self.glyphIn(@intCast(i), wanted, character, &loads)) |found| break :blk found;
+            };
             break :blk null;
         };
         if (self.fallbacks.count() >= max_fallback_entries) self.fallbacks.clearRetainingCapacity();
@@ -447,11 +474,18 @@ pub const Library = struct {
         return found;
     }
 
-    fn glyphIn(self: *Library, use: Use, character: u21, loads: *u32) error{OutOfMemory}!?Found {
-        if (self.faces.items[use.face].state == .idle) loads.* += 1;
-        const loaded = try self.loadedFace(use.face) orelse return null;
+    /// `wanted` with the face that has the glyph, slanted and thickened as needed.
+    fn glyphIn(self: *Library, index: u16, wanted: Use, character: u21, loads: *u32) error{OutOfMemory}!?Found {
+        const face = &self.faces.items[index];
+        if (face.state == .idle) loads.* += 1;
+        const loaded = try self.loadedFace(index) orelse return null;
         const glyph = loaded.glyphFor(character);
-        return if (glyph == 0) null else .{ .use = use, .glyph = glyph };
+        if (glyph == 0) return null;
+        var use = wanted;
+        use.face = index;
+        use.bold = wanted.bold and face.description.weight < 600;
+        use.oblique = wanted.oblique and !face.description.italic;
+        return .{ .use = use, .glyph = glyph };
     }
 
     fn usesOf(self: *const Library, choice: u32) []const Use {
@@ -485,13 +519,9 @@ pub const Library = struct {
         const key: cache.Key = .{ .face = use.face, .glyph = glyph, .size = @bitCast(size), .offset = offset, .oblique = use.oblique, .bold = use.bold, .whole = use.whole };
         if (self.glyphs.get(key)) |known| return known;
         const loaded = try self.loadedFace(use.face) orelse return &empty;
-        const style = try self.styleOf(loaded, glyph);
-        const metrics = switch (style.script) {
-            .none => null,
-            else => |s| try self.metricsOf(loaded, @fromBackingInt(@intCast(@backingInt(s)))),
-        };
         const program = if (use.whole) try self.programOf(loaded, size) else null;
-        var drawn = try glyph_mod.rasterize(self.allocator, loaded.font, glyph, if (program) |p| .{ .program = p } else if (metrics) |m| .{ .automatic = .{ .metrics = m, .non_base = style.non_base } } else .none, .{
+        const hinting: glyph_mod.Hinting = if (program) |p| .{ .program = p } else .{ .automatic = try self.automatic(loaded, use, glyph) };
+        var drawn = try glyph_mod.rasterize(self.allocator, loaded.font, glyph, hinting, .{
             .size = size,
             .offset = offset,
             .oblique = use.oblique,
@@ -513,11 +543,29 @@ pub const Library = struct {
         // Glyphs are sized in whole 1/64 pixels, and their advances with them.
         const designed = units * (@floor(size * 64.0) / 64.0 / @as(f32, @floatFromInt(loaded.font.head.units_per_em)));
         if (!use.whole) return designed;
-        if (!use.oblique) if (try self.programOf(loaded, size)) |program| {
+        if (use.oblique) return @round(designed);
+        if (try self.programOf(loaded, size)) |program| {
             const fitted = try program.advance(self.allocator, glyph) orelse 0;
-            if (fitted != 0) return fitted;
+            return if (fitted != 0) fitted else @round(designed);
+        }
+        if (units == 0 or size > glyph_mod.max_hinted_size or loaded.fixed_pitch or (loaded.even_digits and loaded.isDigit(glyph))) return glyph_mod.scaledAdvance(loaded.font, glyph, size);
+        if (loaded.widths.count() >= max_widths) loaded.widths.clearRetainingCapacity();
+        const width = try loaded.widths.getOrPut(self.allocator, .{ .glyph = glyph, .size = @bitCast(size) });
+        if (!width.found_existing) {
+            errdefer _ = loaded.widths.remove(width.key_ptr.*);
+            width.value_ptr.* = try glyph_mod.fittedAdvance(self.allocator, loaded.font, glyph, try self.automatic(loaded, use, glyph), size);
+        }
+        return width.value_ptr.*;
+    }
+
+    fn automatic(self: *Library, loaded: *Loaded, use: Use, glyph: u16) error{OutOfMemory}!glyph_mod.Automatic {
+        const style = try self.styleOf(loaded, glyph);
+        return .{
+            .metrics = try self.metricsOf(loaded, style.script),
+            .non_base = style.non_base,
+            .whole = use.whole,
+            .italic = self.faces.items[use.face].description.italic,
         };
-        return @round(designed);
     }
 
     /// Null when the face has no instructions that work.
@@ -533,7 +581,7 @@ pub const Library = struct {
 
     fn styleOf(self: *Library, loaded: *Loaded, glyph: u16) error{OutOfMemory}!hint_metrics.Style {
         const styles = loaded.styles orelse blk: {
-            loaded.styles = try hint_metrics.styles(self.allocator, loaded.font);
+            loaded.styles = try hint_metrics.styles(self.allocator, loaded.font, &loaded.tables);
             break :blk loaded.styles.?;
         };
         return if (glyph < styles.len) styles[glyph] else .{};

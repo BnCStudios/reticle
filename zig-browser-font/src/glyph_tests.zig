@@ -69,6 +69,77 @@ test "hinting puts horizontal edges on whole pixels" {
     try expectMask(.{ .x = 0, .y = -4 }, &.{ &row, &row, &row, &row }, mask);
 }
 
+test "a symbol moves to where one of its sides meets a pixel" {
+    var shapes: Shapes = try .init();
+    defer shapes.deinit();
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const metrics = try hint_metrics.measure(arena.allocator(), shapes.font, .symbol);
+    var mask = try shapes.box(&metrics, .{ .size = 13 });
+    defer mask.deinit(testing.allocator);
+    // Designed from 1.3 to 7.8. An eighth of a pixel further it still has its width.
+    try testing.expectEqual([4]i32{ 1, -10, 7, 10 }, [4]i32{ mask.x, mask.y, @intCast(mask.width), @intCast(mask.height) });
+    for ([_]u8{ 147, 255, 255, 255, 255, 255, 235 }, mask.pixels[7..14]) |want, got| {
+        try testing.expect(@abs(@as(i32, want) - got) <= 1);
+    }
+}
+
+test "letters may take whole pixels to the side as well" {
+    var shapes: Shapes = try .init();
+    defer shapes.deinit();
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const metrics = try hint_metrics.measure(arena.allocator(), shapes.font, .latin);
+    const automatic: glyph_mod.Automatic = .{ .metrics = &metrics, .whole = true };
+    var mask = try glyph_mod.rasterize(testing.allocator, shapes.font, 1, .{ .automatic = automatic }, .{ .size = 14 });
+    defer mask.deinit(testing.allocator);
+    // Designed from 1.4 to 8.4 and 9.8 high.
+    try expectMask(.{ .x = 1, .y = -10 }, &@as([10][]const u8, @splat(&@as([7]u8, @splat(255)))), mask);
+    // The space after the box shrinks with it, from 9.8.
+    try testing.expectEqual(9, try glyph_mod.fittedAdvance(testing.allocator, shapes.font, 1, automatic, 14));
+    try testing.expectEqual(10, glyph_mod.scaledAdvance(shapes.font, 1, 14));
+    // Slanted letters keep their widths.
+    var italic = automatic;
+    italic.italic = true;
+    try testing.expectEqual(10, try glyph_mod.fittedAdvance(testing.allocator, shapes.font, 1, italic, 14));
+}
+
+test "a bar with a serif below it is fitted like any other, as FreeType does" {
+    // A bar from 600 to 700 with a serif down to 500, on a stem with a thin foot.
+    const outline = [_]synthetic.Point{
+        .{ .x = 100, .y = 500 }, .{ .x = 100, .y = 700 }, .{ .x = 700, .y = 700 }, .{ .x = 700, .y = 600 }, .{ .x = 450, .y = 600 },
+        .{ .x = 450, .y = 40 },  .{ .x = 600, .y = 40 },  .{ .x = 600, .y = 0 },   .{ .x = 200, .y = 0 },   .{ .x = 200, .y = 40 },
+        .{ .x = 350, .y = 40 },  .{ .x = 350, .y = 600 }, .{ .x = 200, .y = 600 }, .{ .x = 200, .y = 500 },
+    };
+    const bytes = try synthetic.build(testing.allocator, .{ .capitals = true, .outline = &outline });
+    defer testing.allocator.free(bytes);
+    const font: ttf.Font = try .parse(bytes);
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const metrics = try hint_metrics.measure(arena.allocator(), font, .latin);
+    const automatic: glyph_mod.Automatic = .{ .metrics = &metrics, .whole = true };
+    var mask = try glyph_mod.rasterize(testing.allocator, font, 1, .{ .automatic = automatic }, .{ .size = 24 });
+    defer mask.deinit(testing.allocator);
+    // Designed 2.4 thick. FreeType makes it 2 and 10/64, which is a quarter in
+    // the third row, and would leave it at 2.4 if the serif still counted.
+    for ([_]u8{ 255, 255, 64, 0 }, 0..) |want, y| try testing.expectEqual(want, mask.pixels[y * mask.width + 10]);
+}
+
+test "every glyph has the style of its script" {
+    const gpa = testing.allocator;
+    for ([_]bool{ false, true }) |ligature| {
+        const bytes = try synthetic.build(gpa, .{ .ligature = ligature });
+        defer gpa.free(bytes);
+        const font: ttf.Font = try .parse(bytes);
+        const styles = try hint_metrics.styles(gpa, font, &.init(font));
+        defer gpa.free(styles);
+        try testing.expectEqual(.latin, styles[font.glyphIndex('A')].script);
+        try testing.expectEqual(.symbol, styles[0].script);
+        // The triangle is a symbol until it stands for letters.
+        try testing.expectEqual(@as(hint_metrics.Script, if (ligature) .latin else .symbol), styles[font.glyphIndex(0x1F600)].script);
+    }
+}
+
 test "a slanted and a thickened glyph" {
     var shapes: Shapes = try .init();
     defer shapes.deinit();

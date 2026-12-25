@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; color: #000; font: 14px/18px sans-serif; }
+  .place { position: absolute; }
+  .box { display: inline-block; width: 22px; height: 11px; background: #080; }
+  a { color: #000; text-decoration: none; }
+  .flex { display: flex; }
+  .flex span { flex: none; width: 40px; }
+</style>
+</head>
+<body>
+<div id="elements" class="place" style="left:4px;top:2px"><a href="#x">x</a> <a href="#y">y</a>
+  <span>z</span><span> </span><span>!</span></div>
+<div id="both" class="place" style="left:4px;top:22px"> a <b> b </b> <i> c</i>
+  <!-- between --> d </div>
+<div id="boxes" class="place" style="left:4px;top:42px"><span class="box"></span> <span class="box"></span><span class="box"></span>
+  <span class="box"></span> text</div>
+<div id="wrapped" class="place" style="left:4px;top:64px;width:70px;background:#eef">ends in a <b>space </b> <i>that goes </i> away</div>
+<div id="around" class="place" style="left:4px;top:130px;width:120px;background:#eef">
+  <p style="margin:0">block</p>
+  <p style="margin:0">block</p>
+  tail
+</div>
+<div id="flex" class="place flex" style="left:4px;top:190px;background:#eef">
+  <span>flex</span> <span>items</span>
+</div>
+<div id="fit" class="place" style="left:140px;top:2px;background:#eef">
+  <span>one</span> <span>two</span>
+</div>
+<div id="table" class="place" style="left:140px;top:22px"><table style="border-spacing:0;font:14px/18px sans-serif"> <tr> <td style="padding:0;background:#eef"> cell </td> <td style="padding:0"> <b>b</b> <i>i</i> </td> </tr> </table></div>
+<div id="nowrap" class="place" style="left:140px;top:46px;width:90px;background:#eef">xx <span style="white-space:nowrap">a b c d e f</span> yy</div>
+<div id="kept" class="place" style="left:140px;top:104px;width:80px;background:#eef;white-space:pre-wrap">a  b   and   some  more </div>
+<div id="lines" class="place" style="left:140px;top:164px;width:80px;background:#eef;white-space:pre-line">a  b
+  and   some  more </div>
+<div id="center" class="place" style="left:236px;top:46px;width:80px;background:#eef;text-align:center"> centred <b>text </b> <i>here </i> </div>
+<div id="nested" class="place" style="left:236px;top:110px;width:80px;background:#eef;white-space:nowrap">no wrap <span style="white-space:normal">but here it does</span> end</div>
+</body>
+</html>

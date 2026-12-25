@@ -20,7 +20,12 @@ pub const Options = struct {
     /// Kerning in a GPOS table, which replaces the kern table: "AC" stands 200 closer.
     pair_table: bool = false,
     instructions: ?Instructions = null,
+    /// What A looks like instead of a box. O looks the same, and hinting takes
+    /// the usual thickness of strokes from it. Needs format 12.
+    outline: ?[]const Point = null,
 };
+
+pub const Point = struct { x: i16, y: i16, on: bool = true };
 
 /// Programs that fit the glyphs to the pixels.
 pub const Instructions = struct {
@@ -72,7 +77,7 @@ fn writeLayout(list: *std.ArrayList(u8), allocator: std.mem.Allocator, feature: 
 /// Encodes a simple glyph with a single contour using 16-bit deltas.
 fn encodeSimpleGlyph(
     allocator: std.mem.Allocator,
-    pts: []const struct { x: i16, y: i16, on: bool },
+    pts: []const Point,
     code: []const u8,
 ) ![]u8 {
     var g: std.ArrayList(u8) = .empty;
@@ -203,7 +208,7 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
     }
 
     // 5. glyf + loca
-    const g1 = try encodeSimpleGlyph(allocator, &.{
+    const g1 = try encodeSimpleGlyph(allocator, opts.outline orelse &.{
         .{ .x = 100, .y = 0, .on = true },
         .{ .x = 100, .y = 700, .on = true },
         .{ .x = 600, .y = 700, .on = true },
@@ -290,9 +295,13 @@ pub fn build(allocator: std.mem.Allocator, opts: Options) ![]u8 {
         try writeU16(&fmt12, allocator, 0); // reserved
         const Group = struct { u32, u32, u32 };
         const capitals = [_]Group{ .{ 'A', 'C', 1 }, .{ 'E', 'E', 1 }, .{ 'H', 'H', 1 }, .{ 'L', 'L', 1 }, .{ 'Z', 'Z', 1 } };
-        var all: [capitals.len + 2]Group = undefined;
+        var all: [capitals.len + 3]Group = undefined;
         var groups: std.ArrayList(Group) = .initBuffer(&all);
         groups.appendSliceAssumeCapacity(if (opts.capitals) &capitals else capitals[0..1]);
+        if (opts.outline != null) {
+            groups.appendAssumeCapacity(.{ 'O', 'O', 1 });
+            if (opts.capitals) std.mem.swap(Group, &groups.items[4], &groups.items[5]);
+        }
         if (opts.ellipsis) groups.appendAssumeCapacity(.{ 0x2026, 0x2026, 1 });
         groups.appendAssumeCapacity(.{ 0x1F600, 0x1F600, 4 });
         try writeU32(&fmt12, allocator, @intCast(16 + groups.items.len * 12)); // length

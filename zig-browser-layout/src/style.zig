@@ -145,6 +145,28 @@ pub const WhiteSpace = enum {
     nowrap,
     pre,
     pre_wrap,
+    pre_line,
+    break_spaces,
+
+    /// Whether lines may end at white space.
+    pub fn wraps(self: WhiteSpace) bool {
+        return self != .nowrap and self != .pre;
+    }
+
+    pub fn keepsSpaces(self: WhiteSpace) bool {
+        return self == .pre or self == .pre_wrap or self == .break_spaces;
+    }
+
+    pub fn keepsNewlines(self: WhiteSpace) bool {
+        return self != .normal and self != .nowrap;
+    }
+};
+
+/// The distance between tab stops.
+pub const TabSize = union(enum) {
+    /// As a multiple of the space with its letter and word spacing.
+    spaces: f32,
+    px: f32,
 };
 
 pub const WordBreak = enum {
@@ -319,10 +341,17 @@ pub const LayoutStyle = struct {
     font: u32 = 0,
     line_height: f32 = 0.0, // 0 means what the font wants
     text_align: TextAlign = .left,
+    /// Whether spaces grow until a line is full, but for the last one.
+    justify: bool = false,
     vertical_align: VerticalAlign = .baseline,
 
     white_space: WhiteSpace = .normal,
     word_break: WordBreak = .normal,
+    letter_spacing: f32 = 0,
+    word_spacing: f32 = 0,
+    tab_size: TabSize = .{ .spaces = 8 },
+    /// Where the first line starts.
+    text_indent: Length = .{ .px = 0 },
     overflow_wrap: OverflowWrap = .normal,
 
     float: Float = .none,
@@ -385,7 +414,7 @@ pub const LayoutStyle = struct {
     transform_scale_y: f32 = 1.0,
 
     pub fn textFont(self: *const LayoutStyle) text_measure.TextFont {
-        return .{ .size = self.font_size, .id = self.font };
+        return .{ .size = self.font_size, .id = self.font, .letter_spacing = self.letter_spacing, .word_spacing = self.word_spacing };
     }
 
     /// The gap between rows in a content box of this height, which may be `indefinite`.

@@ -25,6 +25,8 @@ pub const Segment = struct {
     max: i32 = 0,
     height: i32 = 0,
     score: i32 = max_score,
+    /// How far the two sides of the stroke run together, for ideographs.
+    length: i32 = 0,
     link: ?u16 = null,
     serif: ?u16 = null,
     first: u16,
@@ -42,6 +44,8 @@ pub const Edge = struct {
     dir: Direction,
     round: bool = false,
     done: bool = false,
+    /// Whether serifs stand on it.
+    has_serif: bool = false,
     /// The height that this edge has to snap to.
     blue: ?i32 = null,
     link: ?u16 = null,
@@ -268,21 +272,34 @@ pub fn constant(units_per_em: i32, value: i32) i32 {
     return @divTrunc(value * units_per_em, 2048);
 }
 
-/// Edges sorted from the lowest to the highest. `threshold` is how far apart, in
-/// font units, the segments of one edge may be.
-pub fn edges(arena: std.mem.Allocator, outline: *const Outline, list: []Segment, scale: i32, threshold: i32) error{OutOfMemory}![]Edge {
+pub const EdgeOptions = struct {
+    scale: i32,
+    /// How far apart, in font units, the segments of one edge may be.
+    threshold: i32,
+    /// Shorter segments form no edge of a letter.
+    shortest: i32,
+    ideographic: bool,
+};
+
+/// Edges sorted from the lowest to the highest.
+pub fn edges(arena: std.mem.Allocator, outline: *const Outline, list: []Segment, options: EdgeOptions) error{OutOfMemory}![]Edge {
     const major: Direction = if (outline.clockwise) .right else .left;
-    const reach = divide(@min(multiply(threshold, scale), 64 / 4), scale);
+    const scale = options.scale;
+    const wide = multiply(options.threshold, scale) > 64 / 4;
+    const reach = if (options.ideographic and !wide)
+        options.threshold
+    else
+        divide(@min(multiply(options.threshold, scale), 64 / 4), scale);
     const thickest = divide(32, scale);
     var out: std.ArrayList(Edge) = .empty;
     for (list, 0..) |*s, i| {
-        if (s.height < 0 or s.delta > thickest or s.dir == .none) continue;
+        if (!options.ideographic) {
+            if (s.height < options.shortest or s.delta > thickest or s.dir == .none) continue;
+            if (s.serif != null and 2 * s.height < options.shortest *| 3) continue;
+        }
         const at: u16 = @intCast(i);
-        for (out.items) |*e| {
-            if (@abs(s.pos - e.fpos) < reach and e.dir == s.dir) {
-                append(list, e, at);
-                break;
-            }
+        if (edgeFor(list, out.items, s, reach, options.ideographic)) |e| {
+            append(list, e, at);
         } else {
             const opos = multiply(s.pos, scale);
             s.next = at;
@@ -294,19 +311,43 @@ pub fn edges(arena: std.mem.Allocator, outline: *const Outline, list: []Segment,
             try out.insert(arena, place, .{ .fpos = s.pos, .opos = opos, .pos = opos, .dir = s.dir, .first = at, .last = at });
         }
     }
-    for (list, 0..) |s, i| {
+    if (!options.ideographic) for (list, 0..) |s, i| {
         if (s.dir != .none) continue;
         for (out.items) |*e| if (@abs(s.pos - e.fpos) < reach) {
             append(list, e, @intCast(i));
             break;
         };
-    }
+    };
     for (out.items, 0..) |e, i| {
         var ring = ringOf(list, e);
         while (ring.next()) |s| s.edge = @intCast(i);
     }
     for (0..out.items.len) |i| findRelations(list, out.items, @intCast(i));
     return out.items;
+}
+
+/// The first edge near the segment. For ideographs it is the nearest one whose
+/// strokes also end near each other.
+fn edgeFor(list: []Segment, all: []Edge, s: *const Segment, reach: i32, ideographic: bool) ?*Edge {
+    var best: ?*Edge = null;
+    var best_distance = reach;
+    for (all) |*e| {
+        const distance: i32 = @intCast(@abs(s.pos - e.fpos));
+        if (distance >= best_distance or e.dir != s.dir) continue;
+        if (!ideographic) return e;
+        if (s.link) |other| if (endsElsewhere(list, e.*, list[other].pos, reach)) continue;
+        best = e;
+        best_distance = distance;
+    }
+    return best;
+}
+
+fn endsElsewhere(list: []Segment, e: Edge, end: i32, reach: i32) bool {
+    var ring = ringOf(list, e);
+    while (ring.next()) |s| {
+        if (@abs(end - list[s.link orelse continue].pos) >= reach) return true;
+    }
+    return false;
 }
 
 fn append(list: []Segment, e: *Edge, i: u16) void {
@@ -331,6 +372,17 @@ fn ringOf(list: []Segment, e: Edge) Ring {
     return .{ .list = list, .at = e.first, .last = e.last };
 }
 
+pub const Side = enum { previous, next };
+
+pub fn nearestDone(all: []const Edge, i: usize, side: Side) ?usize {
+    var at = i;
+    while (if (side == .previous) at > 0 else at + 1 < all.len) {
+        at = if (side == .previous) at - 1 else at + 1;
+        if (all[at].done) return at;
+    }
+    return null;
+}
+
 fn findRelations(list: []Segment, all: []Edge, i: u16) void {
     const e = &all[i];
     var round: u32 = 0;
@@ -344,10 +396,13 @@ fn findRelations(list: []Segment, all: []Edge, i: u16) void {
         } else false;
         if (serif) {
             e.serif = closer(list, all, e, s, e.serif, s.serif.?);
+            if (e.serif) |base| all[base].has_serif = true;
         } else if (s.link) |other| {
             if (list[other].edge != null) e.link = closer(list, all, e, s, e.link, other);
         }
     }
+    // FreeType forgets the serifs of lower edges here, too.
+    e.has_serif = false;
     e.round = round > 0 and round >= straight;
     if (e.serif != null and e.link != null) e.serif = null;
 }

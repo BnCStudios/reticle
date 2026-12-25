@@ -19,6 +19,7 @@ pub const properties = [_]Property{
     .{ .name = "text-indent", .supports = grammar.lengthValue, .kind = .length, .inherited = true, .initial = "0px" },
     .{ .name = "letter-spacing", .supports = grammar.lengthValue, .kind = .length, .inherited = true, .initial = "normal" },
     .{ .name = "word-spacing", .supports = grammar.lengthValue, .kind = .length, .inherited = true, .initial = "0px" },
+    .{ .name = "tab-size", .supports = grammar.numberValue, .kind = .length, .inherited = true, .initial = "8" },
     .{ .name = "line-height", .supports = grammar.numberValue, .kind = .line_height, .inherited = true, .initial = "normal" },
     .{ .name = "text-decoration", .supports = grammar.anyValue, .expand = expandTextDecoration, .longhands = &decorations, .join = .decoration },
     .{ .name = "text-decoration-line", .supports = supportsDecorationLine, .kind = .decoration_line, .initial = "none" },

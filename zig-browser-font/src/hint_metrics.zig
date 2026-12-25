@@ -8,6 +8,7 @@
 const std = @import("std");
 const ttf = @import("ttf.zig");
 const hint_outline = @import("hint_outline.zig");
+const shape = @import("shape.zig");
 const hint_segments = @import("hint_segments.zig");
 
 const multiply = hint_outline.multiply;
@@ -16,19 +17,29 @@ const multiply = hint_outline.multiply;
 pub const Script = enum(u8) {
     cyrillic,
     greek,
+    hebrew,
     latin,
     subscript,
     superscript,
+    /// Scripts that are drawn as designed because we do not know their heights.
+    other,
+    /// Everything else: arrows, check marks, ideographs.
+    symbol,
 
     const Letters = struct {
         /// The first of these that the font has gives the usual stroke.
-        standard: []const u8,
-        heights: []const Height,
+        standard: []const u8 = "",
+        heights: []const Height = &.{},
+        ideographic: bool = false,
     };
 
     const Height = struct {
         letters: []const u8,
+        /// Ideographs with a flat side at this height; `letters` has the others.
+        flat: []const u8 = "",
         top: bool = false,
+        /// Only flat parts of some length count, if there are any.
+        long: bool = false,
         /// Text is scaled a little so that this height falls on a whole pixel.
         x_height: bool = false,
     };
@@ -74,6 +85,23 @@ pub const Script = enum(u8) {
                 .{ .letters = "хпншезос" },
                 .{ .letters = "руф" },
             } },
+            .hebrew => .{ .standard = "ם", .heights = &.{
+                .{ .letters = "בדהחךכםס", .top = true, .long = true },
+                .{ .letters = "בטכםסצ" },
+                .{ .letters = "קךןףץ" },
+            } },
+            .other => .{},
+            .symbol => .{ .standard = "田囗", .ideographic = true, .heights = &.{
+                .{
+                    .letters = "他们你來們到和地对對就席我时時會来為能舰說说这這齊",
+                    .flat = "军同已愿既星是景民照现現理用置要軍那配里開雷露面顾",
+                    .top = true,
+                },
+                .{
+                    .letters = "个为人他以们你來個們到和大对對就我时時有来為要說说",
+                    .flat = "主些因它想意理生當看着置者自著裡过还进進過道還里面",
+                },
+            } },
         };
     }
 };
@@ -91,10 +119,30 @@ pub const Blue = struct {
 
 const max_blues = 6;
 
-pub const Metrics = struct {
-    /// Font units; 0 when the font has no usual stroke.
-    max_width: i32 = 0,
+/// The usual strokes along one axis, in font units.
+pub const Axis = struct {
+    widths: [16]i32 = @splat(0),
+    count: u8 = 0,
+    standard: i32,
     edge_distance: i32,
+
+    fn unknown(units: i32) Axis {
+        const width = hint_segments.constant(units, 50);
+        return .{ .standard = width, .edge_distance = @divTrunc(width, 5) };
+    }
+
+    /// 0 when the font has no usual stroke.
+    pub fn widest(self: *const Axis) i32 {
+        return if (self.count > 0) self.widths[self.count - 1] else 0;
+    }
+};
+
+pub const Metrics = struct {
+    ideographic: bool = false,
+    /// Of strokes that run up.
+    across: Axis,
+    /// Of strokes that run to the side.
+    up: Axis,
     blues: [max_blues]Blue = undefined,
     blue_count: u8 = 0,
 };
@@ -116,6 +164,10 @@ pub const Scale = struct {
     pub fn init(metrics: *const Metrics, size: f32, units_per_em: u16) Scale {
         var self: Scale = .plain(size, units_per_em);
         const blues = metrics.blues[0..metrics.blue_count];
+        if (metrics.ideographic) {
+            for (blues, self.blues[0..blues.len]) |b, *out| out.* = fitIdeographs(b, self.y);
+            return self;
+        }
         for (blues) |b| if (b.x_height) {
             const height = multiply(self.y, b.overshoot);
             const fitted = (height +| 40) & ~@as(i32, 63);
@@ -140,41 +192,53 @@ pub const Scale = struct {
         }
         return self;
     }
+
+    fn fitIdeographs(b: Blue, scale: i32) Fitted {
+        if (@abs(multiply(b.reference - b.overshoot, scale)) > 48) return .{};
+        const reference = (multiply(b.reference, scale) +| 32) & ~@as(i32, 63);
+        const apart = hint_outline.divide(reference, scale) -| b.overshoot;
+        const pixels = (multiply(@intCast(@min(@abs(apart), std.math.maxInt(i32))), scale) +| 32) & ~@as(i32, 63);
+        return .{ .reference = reference, .overshoot = if (apart < 0) reference +| pixels else reference -| pixels, .active = true };
+    }
 };
 
 pub fn measure(arena: std.mem.Allocator, font: ttf.Font, script: Script) error{OutOfMemory}!Metrics {
     const units: i32 = font.head.units_per_em;
     const letters = script.letters();
-    var self: Metrics = .{ .edge_distance = @divTrunc(hint_segments.constant(units, 50), 5) };
+    var self: Metrics = .{ .ideographic = letters.ideographic, .across = .unknown(units), .up = .unknown(units) };
     var standard = std.unicode.Utf8View.initUnchecked(letters.standard).iterator();
     while (standard.nextCodepoint()) |c| {
         var outline = try load(arena, font, c) orelse continue;
         outline.analyze();
-        const segments = try hint_segments.segments(arena, &outline) orelse break;
-        hint_segments.link(&outline, segments, 0);
-        var widths: [16]i32 = undefined;
-        var count: usize = 0;
-        for (segments, 0..) |s, i| {
-            const other = s.link orelse continue;
-            if (other <= i or segments[other].link != @as(u16, @intCast(i))) continue;
-            if (count == widths.len) break;
-            widths[count] = @intCast(@abs(s.pos - segments[other].pos));
-            count += 1;
-        }
-        if (count == 0) {
-            widths[0] = 0;
-            count = 1;
-        }
-        count = mergeWidths(widths[0..count], @divTrunc(units, 100));
-        self.max_width = widths[count - 1];
-        self.edge_distance = @divTrunc(widths[0], 5);
+        self.up = try usualStrokes(arena, &outline) orelse self.up;
+        outline.transpose();
+        self.across = try usualStrokes(arena, &outline) orelse self.across;
         break;
     }
     for (letters.heights) |height| {
-        self.blues[self.blue_count] = try findBlue(arena, font, height) orelse continue;
+        const blue = if (letters.ideographic) findIdeographBlue(arena, font, height) else findBlue(arena, font, height);
+        self.blues[self.blue_count] = try blue orelse continue;
         self.blue_count += 1;
     }
-    separate(self.blues[0..self.blue_count]);
+    if (!letters.ideographic) separate(self.blues[0..self.blue_count]);
+    return self;
+}
+
+fn usualStrokes(arena: std.mem.Allocator, outline: *const hint_outline.Outline) error{OutOfMemory}!?Axis {
+    const segments = try hint_segments.segments(arena, outline) orelse return null;
+    hint_segments.link(outline, segments, 0);
+    var self: Axis = .unknown(outline.units_per_em);
+    var count: usize = 0;
+    for (segments, 0..) |s, i| {
+        const other = s.link orelse continue;
+        if (other <= i or segments[other].link != @as(u16, @intCast(i))) continue;
+        if (count == self.widths.len) break;
+        self.widths[count] = @intCast(@abs(s.pos - segments[other].pos));
+        count += 1;
+    }
+    self.count = @intCast(mergeWidths(self.widths[0..@max(count, 1)], @divTrunc(outline.units_per_em, 100)));
+    self.standard = self.widths[0];
+    self.edge_distance = @divTrunc(self.standard, 5);
     return self;
 }
 
@@ -231,7 +295,7 @@ fn findBlue(arena: std.mem.Allocator, font: ttf.Font, height: Script.Height) err
     while (letters.nextCodepoint()) |c| {
         const outline = try load(arena, font, c) orelse continue;
         if (outline.points.len <= 2) continue;
-        const extreme = findExtreme(&outline, height.top, &lowest, &highest);
+        const extreme = findExtreme(&outline, height, &lowest, &highest) orelse continue;
         if (extreme.round) {
             rounds[round_count] = extreme.y;
             round_count += 1;
@@ -259,10 +323,39 @@ fn findBlue(arena: std.mem.Allocator, font: ttf.Font, height: Script.Height) err
     };
 }
 
+fn findIdeographBlue(arena: std.mem.Allocator, font: ttf.Font, height: Script.Height) error{OutOfMemory}!?Blue {
+    const full = try middleExtreme(arena, font, height.letters, height.top);
+    const flat = try middleExtreme(arena, font, height.flat, height.top);
+    var reference = full orelse flat orelse return null;
+    var overshoot = flat orelse reference;
+    if (overshoot != reference and height.top != (overshoot < reference)) {
+        reference = @divTrunc(reference + overshoot, 2);
+        overshoot = reference;
+    }
+    return .{ .reference = reference, .overshoot = overshoot, .lowest = 0, .highest = 0, .top = height.top, .x_height = false };
+}
+
+fn middleExtreme(arena: std.mem.Allocator, font: ttf.Font, text: []const u8, top: bool) error{OutOfMemory}!?i32 {
+    var found: [32]i32 = undefined;
+    var count: usize = 0;
+    var letters = std.unicode.Utf8View.initUnchecked(text).iterator();
+    while (letters.nextCodepoint()) |c| {
+        const outline = try load(arena, font, c) orelse continue;
+        if (outline.points.len <= 2) continue;
+        var best = outline.points[0].fy;
+        for (outline.points[1..]) |p| best = if (top) @max(best, p.fy) else @min(best, p.fy);
+        found[count] = best;
+        count += 1;
+    }
+    std.mem.sort(i32, found[0..count], {}, std.sort.asc(i32));
+    return if (count == 0) null else found[count / 2];
+}
+
 const Extreme = struct { y: i32, round: bool };
 
 /// The highest or lowest point, and whether the outline is curved there.
-fn findExtreme(outline: *const hint_outline.Outline, top: bool, lowest: *i32, highest: *i32) Extreme {
+fn findExtreme(outline: *const hint_outline.Outline, height: Script.Height, lowest: *i32, highest: *i32) ?Extreme {
+    const top = height.top;
     var best: ?i32 = null;
     var contour = outline.contours[0];
     var at: u16 = 0;
@@ -280,20 +373,18 @@ fn findExtreme(outline: *const hint_outline.Outline, top: bool, lowest: *i32, hi
     };
     const points = outline.points;
     const start = points[at];
-    var first = at;
-    var last = at;
-    var on_first: ?u16 = if (start.on_curve) at else null;
-    var on_last = on_first;
+    const on: ?u16 = if (start.on_curve) at else null;
+    var part: Part = .{ .y = start.fy, .first = at, .last = at, .on_first = on, .on_last = on };
     var i = at;
     while (true) {
         i = contour.previous(i);
         const p = points[i];
         const rise: i32 = @intCast(@abs(p.fy - start.fy));
         if (rise > 5 and @abs(p.fx - start.fx) <= 20 * rise) break;
-        first = i;
+        part.first = i;
         if (p.on_curve) {
-            on_first = i;
-            if (on_last == null) on_last = i;
+            part.on_first = i;
+            if (part.on_last == null) part.on_last = i;
         }
         if (i == at) break;
     }
@@ -303,17 +394,82 @@ fn findExtreme(outline: *const hint_outline.Outline, top: bool, lowest: *i32, hi
         const p = points[i];
         const rise: i32 = @intCast(@abs(p.fy - start.fy));
         if (rise > 5 and @abs(p.fx - start.fx) <= 20 * rise) break;
-        last = i;
+        part.last = i;
         if (p.on_curve) {
-            on_last = i;
-            if (on_first == null) on_first = i;
+            part.on_last = i;
+            if (part.on_first == null) part.on_first = i;
         }
         if (i == at) break;
     }
-    const flat = on_first != null and on_last != null and
-        @abs(points[on_last.?].fx - points[on_first.?].fx) > @divTrunc(outline.units_per_em, 14);
-    return .{ .y = start.fy, .round = !flat and (!points[first].on_curve or !points[last].on_curve) };
+    if (height.long and part.isShort(outline, contour) and !part.lengthen(outline, contour, at, i)) return null;
+    const flat = part.on_first != null and part.on_last != null and
+        @abs(points[part.on_last.?].fx - points[part.on_first.?].fx) > @divTrunc(outline.units_per_em, 14);
+    return .{ .y = part.y, .round = !flat and (!points[part.first].on_curve or !points[part.last].on_curve) };
 }
+
+/// Points of a contour that lie at about the same height.
+const Part = struct {
+    y: i32,
+    first: u16,
+    last: u16,
+    on_first: ?u16,
+    on_last: ?u16,
+
+    fn isShort(self: Part, outline: *const hint_outline.Outline, contour: hint_outline.Contour) bool {
+        const points = outline.points;
+        if (@abs(points[self.last].fx - points[self.first].fx) >= @divTrunc(outline.units_per_em, 25)) return false;
+        const count = contour.last - contour.first;
+        const span = if (self.first <= self.last) self.last - self.first else count + 1 - (self.first - self.last);
+        return span + 2 <= count;
+    }
+
+    /// Looks near the extreme point `at` for a longer part that runs the same
+    /// way. `beyond` is the point after this part. False when no way is clear.
+    fn lengthen(self: *Part, outline: *const hint_outline.Outline, contour: hint_outline.Contour, at: u16, beyond: u16) bool {
+        const points = outline.points;
+        var before = contour.previous(at);
+        while (points[before].fx == points[at].fx) : (before = contour.previous(before)) {
+            if (before == at) return false;
+        }
+        const rightwards = points[before].fx < points[at].fx;
+        const stop = self.first;
+        var first = self.last;
+        var last = first;
+        var on: [2]?u16 = @splat(null);
+        var fresh = true;
+        while (true) {
+            if (fresh) {
+                first = last;
+                on = @splat(if (points[first].on_curve) first else null);
+                fresh = false;
+            }
+            last = contour.next(last);
+            const a = points[first];
+            const b = points[last];
+            const rise: i32 = @intCast(@abs(b.fy - a.fy));
+            if (@abs(self.y - a.fy) > @divTrunc(outline.units_per_em, 4) or (rise > 5 and @abs(b.fx - a.fx) <= 20 * rise)) {
+                fresh = true;
+            } else {
+                if (b.on_curve) on = .{ on[0] orelse last, last };
+                if ((a.fx < b.fx) == rightwards and @abs(b.fx - a.fx) >= @divTrunc(outline.units_per_em, 25)) {
+                    while (true) {
+                        last = contour.next(last);
+                        // As in FreeType, `beyond` and not `last` is compared.
+                        if (@abs(points[last].fy - a.fy) > 5 and @abs(points[beyond].fx - a.fx) <= 20 * rise) {
+                            last = contour.previous(last);
+                            break;
+                        }
+                        on = .{ if (points[last].on_curve) on[0] orelse last else on[0], last };
+                        if (last == stop) break;
+                    }
+                    self.* = .{ .y = a.fy, .first = first, .last = last, .on_first = on[0], .on_last = on[1] };
+                    return true;
+                }
+            }
+            if (last == stop) return true;
+        }
+    }
+};
 
 /// Keeps one height from reaching into the next.
 fn separate(blues: []Blue) void {
@@ -339,22 +495,30 @@ fn outer(b: *Blue) *i32 {
     return if (b.top) &b.overshoot else &b.reference;
 }
 
-pub const Style = packed struct(u8) {
-    script: enum(u7) { cyrillic, greek, latin, subscript, superscript, none } = .none,
+pub const Style = struct {
+    script: Script = .symbol,
     non_base: bool = false,
 };
 
-/// The style of every glyph that the font's character map reaches.
-pub fn styles(allocator: std.mem.Allocator, font: ttf.Font) error{OutOfMemory}![]Style {
+/// The style of every glyph.
+pub fn styles(allocator: std.mem.Allocator, font: ttf.Font, tables: *const shape.Tables) error{OutOfMemory}![]Style {
     const out = try allocator.alloc(Style, font.num_glyphs);
     @memset(out, .{});
+    for (unknown) |r| for (r[0]..@as(usize, r[1]) + 1) |c| {
+        const glyph = font.glyphIndex(@intCast(c));
+        if (glyph != 0) out[glyph].script = .other;
+    };
     for (ranges) |r| for (r.first..@as(usize, r.last) + 1) |c| {
         const glyph = font.glyphIndex(@intCast(c));
         if (glyph == 0) continue;
         const style = &out[glyph];
         if (@backingInt(r.script) > @backingInt(style.script)) continue;
-        style.* = .{ .script = @fromBackingInt(@intCast(@backingInt(r.script))), .non_base = r.non_base or style.non_base };
+        style.* = .{ .script = r.script, .non_base = r.non_base or style.non_base };
     };
+    var ligatures = tables.ligatureGlyphs();
+    while (ligatures.next()) |glyph| {
+        if (glyph < out.len and out[glyph].script == .symbol) out[glyph].script = .latin;
+    }
     return out;
 }
 
@@ -392,6 +556,15 @@ const ranges = [_]Range{
     .{ .first = 0x0400, .last = 0x0482, .script = .cyrillic },
     .{ .first = 0x0483, .last = 0x0489, .script = .cyrillic, .non_base = true },
     .{ .first = 0x048A, .last = 0x052F, .script = .cyrillic },
+    .{ .first = 0x0590, .last = 0x0590, .script = .hebrew },
+    .{ .first = 0x0591, .last = 0x05BF, .script = .hebrew, .non_base = true },
+    .{ .first = 0x05C0, .last = 0x05C0, .script = .hebrew },
+    .{ .first = 0x05C1, .last = 0x05C2, .script = .hebrew, .non_base = true },
+    .{ .first = 0x05C3, .last = 0x05C3, .script = .hebrew },
+    .{ .first = 0x05C4, .last = 0x05C5, .script = .hebrew, .non_base = true },
+    .{ .first = 0x05C6, .last = 0x05C6, .script = .hebrew },
+    .{ .first = 0x05C7, .last = 0x05C7, .script = .hebrew, .non_base = true },
+    .{ .first = 0x05C8, .last = 0x05FF, .script = .hebrew },
     .{ .first = 0x1AB0, .last = 0x1ABE, .script = .latin, .non_base = true },
     .{ .first = 0x1C80, .last = 0x1C8F, .script = .cyrillic },
     .{ .first = 0x1D00, .last = 0x1D2B, .script = .latin },
@@ -446,5 +619,56 @@ const ranges = [_]Range{
     .{ .first = 0xAB5C, .last = 0xAB5F, .script = .superscript },
     .{ .first = 0xAB60, .last = 0xAB6F, .script = .latin },
     .{ .first = 0xFB00, .last = 0xFB06, .script = .latin },
+    .{ .first = 0xFB1D, .last = 0xFB1D, .script = .hebrew },
+    .{ .first = 0xFB1E, .last = 0xFB1E, .script = .hebrew, .non_base = true },
+    .{ .first = 0xFB1F, .last = 0xFB4F, .script = .hebrew },
     .{ .first = 0x1D400, .last = 0x1D7FF, .script = .latin },
+};
+
+/// The characters of scripts that are not listed above.
+const unknown = [_][2]u21{
+    .{ 0x0530, 0x058F },
+    .{ 0x0600, 0x06FF },
+    .{ 0x0750, 0x07FF },
+    .{ 0x08A0, 0x093B },
+    .{ 0x093D, 0x0950 },
+    .{ 0x0953, 0x0963 },
+    .{ 0x0966, 0x10CD },
+    .{ 0x10D0, 0x10FF },
+    .{ 0x1200, 0x167F },
+    .{ 0x1740, 0x175F },
+    .{ 0x1780, 0x194F },
+    .{ 0x19E0, 0x19FF },
+    .{ 0x1B80, 0x1BBF },
+    .{ 0x1C50, 0x1C7F },
+    .{ 0x1C90, 0x1CCF },
+    .{ 0x20B9, 0x20B9 },
+    .{ 0x2C00, 0x2C5F },
+    .{ 0x2C80, 0x2D2D },
+    .{ 0x2D30, 0x2DDF },
+    .{ 0xA4D0, 0xA63F },
+    .{ 0xA6A0, 0xA6FF },
+    .{ 0xA800, 0xA82F },
+    .{ 0xA880, 0xA92F },
+    .{ 0xA9E0, 0xA9FF },
+    .{ 0xAA60, 0xAADF },
+    .{ 0xAB00, 0xAB2F },
+    .{ 0xAB70, 0xABBF },
+    .{ 0xFB13, 0xFB17 },
+    .{ 0xFB50, 0xFDFF },
+    .{ 0xFE70, 0xFEFF },
+    .{ 0x102A0, 0x102DF },
+    .{ 0x10330, 0x1034F },
+    .{ 0x10400, 0x104FF },
+    .{ 0x10800, 0x1083F },
+    .{ 0x10B00, 0x10B3F },
+    .{ 0x10C00, 0x10C4F },
+    .{ 0x10D00, 0x10D3F },
+    .{ 0x11100, 0x1114F },
+    .{ 0x11660, 0x1167F },
+    .{ 0x16E40, 0x16E9F },
+    .{ 0x1E000, 0x1E02F },
+    .{ 0x1E100, 0x1E14F },
+    .{ 0x1E900, 0x1E95F },
+    .{ 0x1EE00, 0x1EEFF },
 };

@@ -4,6 +4,7 @@ const synthetic = @import("synthetic.zig");
 const ttf = font_lib.ttf;
 
 comptime {
+    _ = @import("bidi_tests.zig");
     _ = @import("bytecode_tests.zig");
     _ = @import("glyph_tests.zig");
     _ = @import("library_tests.zig");

@@ -41,33 +41,8 @@ pub const BuildCtx = struct {
 
         switch (dn.kind) {
             .text => {
-                if (isAllWhitespace(dn.text)) return;
-                var ts = parent_style;
-                ts.display = .inline_flow;
-                ts.background_color = layout_mod.Color.transparent;
-                ts.border_color = layout_mod.Color.transparent;
-                ts.border = .{};
-                ts.padding = .{};
-                ts.margin = .{};
-                ts.width = .auto;
-                ts.height = .auto;
-                ts.min_width = .auto;
-                ts.max_width = .auto;
-                ts.min_height = .auto;
-                ts.max_height = .auto;
-                ts.position = .static;
-                ts.float = .none;
-                ts.z_index = null;
-                ts.opacity = 1.0;
-                const tid = try self.page.tree.addText(dn.text, ts);
-                const text_extra: NodePaintExtra = .{
-                    .text_decoration = parent_extra.text_decoration,
-                    .text_shadows = parent_extra.text_shadows,
-                };
-                try appendNodeMeta(self.page, dom_id, text_extra);
-                self.page.tree.nodes.items[tid].interactive = self.page.tree.nodes.items[parent_layout].interactive;
-                try self.page.tree.appendChild(parent_layout, tid);
-                return;
+                if (isAllWhitespace(dn.text) and !separates(&self.page.tree, parent_layout, parent_style)) return;
+                return self.addText(dom_id, parent_layout, dn.text, textStyle(parent_style), parent_extra);
             },
             .element => {},
             else => return,
@@ -128,32 +103,33 @@ pub const BuildCtx = struct {
         // The buttons among the inputs carry their label in the value attribute.
         if (std.mem.eql(u8, dn.tag, "input")) {
             const label = self.page.doc.getAttr(dom_id, "value") orelse "";
-            if (label.len > 0) {
-                var ts = style;
-                ts.display = .inline_flow;
-                ts.background_color = layout_mod.Color.transparent;
-                ts.border_color = layout_mod.Color.transparent;
-                ts.border = .{};
-                ts.padding = .{};
-                ts.margin = .{};
-                ts.width = .auto;
-                ts.height = .auto;
-                ts.position = .static;
-                ts.float = .none;
-                ts.z_index = null;
-                ts.opacity = 1.0;
-                const tid = try self.page.tree.addText(label, ts);
-                try appendNodeMeta(self.page, dom_id, .{
-                    .text_decoration = extra.text_decoration,
-                    .text_shadows = extra.text_shadows,
-                });
-                self.page.tree.nodes.items[tid].interactive = true;
-                try self.page.tree.appendChild(lid, tid);
-            }
+            if (label.len > 0) try self.addText(dom_id, lid, label, textStyle(style), extra);
             return;
+        }
+        if (std.mem.eql(u8, dn.tag, "br") or std.mem.eql(u8, dn.tag, "wbr")) {
+            // Chrome gives them the font and line height of the text around
+            // them, and lets a line end at <wbr> whatever white-space says.
+            var ts = textStyle(parent_style);
+            ts.white_space = .pre_line;
+            ts.clear = style.clear;
+            return self.addText(dom_id, lid, if (dn.tag.len == 2) "\n" else layout_mod.zero_width_space, ts, extra);
         }
 
         try self.buildChildren(dom_id, lid, style, extra, depth);
+    }
+
+    fn addText(
+        self: *BuildCtx,
+        dom_id: html_mod.tree.NodeId,
+        parent: layout_mod.NodeId,
+        text: []const u8,
+        style: layout_mod.LayoutStyle,
+        extra: NodePaintExtra,
+    ) RenderError!void {
+        const id = try self.page.tree.addText(text, style);
+        try appendNodeMeta(self.page, dom_id, .{ .text_decoration = extra.text_decoration, .text_shadows = extra.text_shadows });
+        self.page.tree.nodes.items[id].interactive = self.page.tree.nodes.items[parent].interactive;
+        try self.page.tree.appendChild(parent, id);
     }
 
     fn buildChildren(
@@ -257,6 +233,44 @@ pub const BuildCtx = struct {
         try self.page.tree.appendChild(parent_layout, lid);
     }
 };
+
+/// The style of text in a box with the given style.
+fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
+    var out = style;
+    out.display = .inline_flow;
+    out.background_color = layout_mod.Color.transparent;
+    out.border_color = layout_mod.Color.transparent;
+    out.border = .{};
+    out.padding = .{};
+    out.margin = .{};
+    out.width = .auto;
+    out.height = .auto;
+    out.min_width = .auto;
+    out.max_width = .auto;
+    out.min_height = .auto;
+    out.max_height = .auto;
+    out.position = .static;
+    out.float = .none;
+    out.clear = .none;
+    out.z_index = null;
+    out.opacity = 1.0;
+    return out;
+}
+
+/// Whether white space alone, as the next child of `parent`, can be seen.
+fn separates(tree: *const layout_mod.LayoutTree, parent: layout_mod.NodeId, style: layout_mod.LayoutStyle) bool {
+    const p = &tree.nodes.items[parent];
+    switch (p.style.display) {
+        .block, .inline_block, .table_cell, .table_caption => {},
+        .inline_flow => return true,
+        else => return false,
+    }
+    if (style.white_space.keepsNewlines()) return true;
+    if (p.children.items.len == 0) return false;
+    const before = &tree.nodes.items[p.children.items[p.children.items.len - 1]];
+    if (before.style.float != .none or before.style.position == .absolute or before.style.position == .fixed) return true;
+    return before.kind == .text or before.style.display == .inline_flow or before.style.display == .inline_block;
+}
 
 /// The look of a check box or radio button that the page does not style itself. It is not a part
 /// of the computed style, and takes no space from the page.

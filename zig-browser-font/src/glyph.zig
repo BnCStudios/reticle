@@ -38,9 +38,62 @@ pub const Options = struct {
 
 pub const Hinting = union(enum) {
     none,
-    automatic: struct { metrics: *const hint_metrics.Metrics, non_base: bool },
+    automatic: Automatic,
     program: *bytecode_glyph.Program,
 };
+
+pub const Automatic = struct {
+    metrics: *const hint_metrics.Metrics,
+    non_base: bool = false,
+    /// See `hint_edges.Options`.
+    whole: bool = false,
+    italic: bool = false,
+};
+
+/// The advance in whole pixels, rounded as FreeType does: twice.
+pub fn scaledAdvance(font: ttf.Font, glyph: u16, size: f32) f32 {
+    return @floatFromInt(hint_edges.round(scaledWidth(font, glyph, .plain(size, font.head.units_per_em))) >> 6);
+}
+
+fn scaledWidth(font: ttf.Font, glyph: u16, scale: hint_metrics.Scale) i32 {
+    const units = if (font.horizontalMetrics(glyph)) |m| m.advance_width else |_| 0;
+    return hint_outline.multiply(units, scale.x);
+}
+
+/// How far text goes on after a glyph whose width was fitted.
+pub fn fittedAdvance(allocator: std.mem.Allocator, font: ttf.Font, glyph: u16, automatic: Automatic, size: f32) error{OutOfMemory}!f32 {
+    var arena_state: std.heap.ArenaAllocator = .init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var outline = try load(arena, font, glyph) orelse return scaledAdvance(font, glyph, size);
+    const place = try fit(arena, &outline, font, glyph, automatic, size);
+    return @floatFromInt((place.end -| place.start) >> 6);
+}
+
+/// Where the glyph's own space starts and ends, in 1/64 pixels.
+const Space = struct { start: i32, end: i32 };
+
+fn fit(arena: std.mem.Allocator, outline: *hint_outline.Outline, font: ttf.Font, glyph: u16, automatic: Automatic, size: f32) error{OutOfMemory}!Space {
+    const metrics = automatic.metrics;
+    const scale: hint_metrics.Scale = .init(metrics, size, font.head.units_per_em);
+    outline.analyze();
+    const sides = try hint_edges.hint(arena, outline, metrics, scale, .{
+        .size = size,
+        .non_base = automatic.non_base,
+        .whole = automatic.whole,
+        .italic = automatic.italic,
+    });
+    const width = scaledWidth(font, glyph, scale);
+    const s = sides orelse return .{ .start = 0, .end = hint_edges.round(width) };
+    if (metrics.ideographic) return .{ .start = 0, .end = hint_edges.round(width) };
+    const before = s.left.opos;
+    const after = width -| s.right.opos;
+    var start = hint_edges.round(s.left.pos -| before -| @as(i32, if (before < 24) 8 else 0));
+    var end = hint_edges.round(s.right.pos +| after +| @as(i32, if (after < 24) 8 else 0));
+    if (start >= s.left.pos and before > 0) start -|= 64;
+    if (end <= s.right.pos and after > 0) end +|= 64;
+    return .{ .start = start, .end = end };
+}
 
 pub fn rasterize(
     allocator: std.mem.Allocator,
@@ -70,31 +123,34 @@ pub fn rasterize(
 
 /// The points in 1/64 pixels. Null for a glyph that draws nothing, or is broken.
 fn fitted(arena: std.mem.Allocator, font: ttf.Font, glyph: u16, hinting: Hinting, options: Options) error{OutOfMemory}!?hint_outline.Outline {
-    const units = font.head.units_per_em;
     // A slanted glyph is no longer upright, so it does not fit the pixels.
     const hinted = !options.oblique and options.size <= max_hinted_size;
     if (hinted and hinting == .program and !hinting.program.off) {
         const drawn = try hinting.program.draw(arena, glyph) orelse return null;
         return if (drawn.outline.points.len == 0) null else drawn.outline;
     }
-    const source = font.decodeGlyph(arena, glyph) catch |err| switch (err) {
-        error.OutOfMemory => |e| return e,
-        else => return null,
-    };
-    if (source.isEmpty()) return null;
-    var outline: hint_outline.Outline = try .init(arena, source, units);
+    var outline = try load(arena, font, glyph) orelse return null;
     if (hinted and hinting == .automatic) {
-        const metrics = hinting.automatic.metrics;
-        outline.analyze();
-        try hint_edges.hint(arena, &outline, metrics, .init(metrics, options.size, units), hinting.automatic.non_base);
+        const place = try fit(arena, &outline, font, glyph, hinting.automatic, options.size);
+        if (hinting.automatic.whole) for (outline.points) |*p| {
+            p.x -|= place.start;
+        };
     } else {
-        const scale: hint_metrics.Scale = .plain(options.size, units);
+        const scale: hint_metrics.Scale = .plain(options.size, font.head.units_per_em);
         for (outline.points) |*p| {
-            p.ox = hint_outline.multiply(p.fx, scale.x);
+            p.x = hint_outline.multiply(p.fx, scale.x);
             p.y = hint_outline.multiply(p.fy, scale.y);
         }
     }
     return outline;
+}
+
+fn load(arena: std.mem.Allocator, font: ttf.Font, glyph: u16) error{OutOfMemory}!?hint_outline.Outline {
+    const source = font.decodeGlyph(arena, glyph) catch |err| switch (err) {
+        error.OutOfMemory => |e| return e,
+        else => return null,
+    };
+    return if (source.isEmpty()) null else try .init(arena, source, font.head.units_per_em);
 }
 
 /// The outline as lines and curves, in pixels.
@@ -135,7 +191,7 @@ const Place = struct {
     y: i32,
 
     fn of(p: hint_outline.Point) Place {
-        return .{ .x = p.ox, .y = p.y };
+        return .{ .x = p.x, .y = p.y };
     }
 
     fn between(a: Place, b: Place) Place {
@@ -163,7 +219,7 @@ fn thicken(arena: std.mem.Allocator, outline: *hint_outline.Outline, size: f32) 
             const sum: [2]f32 = .{ -(a[1] + b[1]), a[0] + b[0] };
             const share = 1.0 + a[0] * b[0] + a[1] * b[1];
             if (share > 0.25) {
-                moved[i].ox += @intFromFloat(@round(outwards * sum[0] / share * reach));
+                moved[i].x += @intFromFloat(@round(outwards * sum[0] / share * reach));
                 moved[i].y += @intFromFloat(@round(outwards * sum[1] / share * reach));
             }
             if (i == contour.last) break;
@@ -173,7 +229,7 @@ fn thicken(arena: std.mem.Allocator, outline: *hint_outline.Outline, size: f32) 
 }
 
 fn direction(a: hint_outline.Point, b: hint_outline.Point) [2]f32 {
-    const dx: f32 = @floatFromInt(b.ox -| a.ox);
+    const dx: f32 = @floatFromInt(b.x -| a.x);
     const dy: f32 = @floatFromInt(b.y -| a.y);
     const length = @sqrt(dx * dx + dy * dy);
     return if (length == 0) .{ 0, 0 } else .{ dx / length, dy / length };

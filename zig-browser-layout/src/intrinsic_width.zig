@@ -1,3 +1,4 @@
+const std = @import("std");
 const tree_mod = @import("tree.zig");
 const box = @import("box.zig");
 const text_measure = @import("text_measure.zig");
@@ -28,82 +29,193 @@ pub fn measureNodeIntrinsicWidths(
         return .{ .min_w = if (s.width.isRelative()) 0 else sz.w, .max_w = sz.w };
     }
 
-    if (n.kind == .text) {
-        return measureTextIntrinsicWidths(n.text, s, measurer);
-    }
-
     if (s.display == .table) return table_columns.measureTable(tree, id, measurer, depth);
 
-    var min_w: f32 = 0;
-    var max_w: f32 = 0;
-    var inline_line_max: f32 = 0;
-    var inline_min: f32 = 0;
-
-    for (n.children.items) |cid| {
-        const cn = &tree.nodes.items[cid];
-        const cs = cn.style;
-        if (cs.display == .none) continue;
-        if (cs.position == .absolute or cs.position == .fixed) continue;
-
-        const child_iw = measureNodeIntrinsicWidths(tree, cid, measurer, depth + 1);
-        const child_extra = cs.margin.horiz() + cs.border.horiz() + cs.padding.horiz();
-        const c_min = if (cs.width.resolve(style_mod.indefinite)) |sw|
-            (if (cs.box_sizing == .border_box) sw + cs.margin.horiz() else sw + child_extra)
-        else
-            child_iw.min_w + child_extra;
-        const c_max = if (cs.width.resolve(style_mod.indefinite)) |sw|
-            (if (cs.box_sizing == .border_box) sw + cs.margin.horiz() else sw + child_extra)
-        else
-            child_iw.max_w + child_extra;
-
-        const is_inline = (cn.kind == .text) or (cs.display == .inline_flow) or (cs.display == .inline_block);
-        if (is_inline) {
-            inline_min = @max(inline_min, c_min);
-            inline_line_max += c_max;
-        } else {
-            min_w = @max(min_w, inline_min);
-            max_w = @max(max_w, inline_line_max);
-            inline_min = 0;
-            inline_line_max = 0;
-
-            min_w = @max(min_w, c_min);
-            max_w = @max(max_w, c_max);
-        }
-    }
-
-    min_w = @max(min_w, inline_min);
-    max_w = @max(max_w, inline_line_max);
-    return .{ .min_w = min_w, .max_w = @max(min_w, max_w) };
+    const indent = s.text_indent.resolveSigned(style_mod.indefinite) orelse 0;
+    var lines: Lines = .{ .measurer = measurer, .block_font = s.textFont(), .done = indent, .word = indent };
+    if (n.kind == .text)
+        lines.addText(n.text, &s)
+    else if (s.display == .flex and s.flex_direction.isRow())
+        lines.addFlexItems(tree, id, depth)
+    else
+        lines.addChildren(tree, id, depth);
+    lines.end();
+    return .{ .min_w = lines.widest_word, .max_w = @max(lines.widest_word, lines.widest_line) };
 }
 
-pub fn measureTextIntrinsicWidths(
-    text: []const u8,
-    style: style_mod.LayoutStyle,
+/// Adds up the text and the boxes of lines that end only where they must, and
+/// what no line may part.
+const Lines = struct {
     measurer: TextMeasurer,
-) IntrinsicWidths {
-    const font = style.textFont();
-    const wraps = style.white_space == .normal or style.white_space == .pre_wrap;
-    var widest_word: f32 = 0;
-    var widest_line: f32 = 0;
-    var line: text_measure.Extent = .{ .measurer = measurer, .font = font };
-    var pieces: text_measure.Pieces = .{
-        .text = text,
-        .preserve = style.white_space == .pre or style.white_space == .pre_wrap,
-    };
-    while (pieces.next()) |piece| {
-        if (piece.kind == .newline) {
-            widest_line = @max(widest_line, line.width());
-            line = .{ .measurer = measurer, .font = font };
-            continue;
+    /// Tab stops depend on it.
+    block_font: text_measure.TextFont,
+    widest_line: f32 = 0,
+    widest_word: f32 = 0,
+    /// The width of the line but for the text in `open`.
+    done: f32 = 0,
+    open: ?text_measure.Extent = null,
+    /// White space that counts only if more follows on the line.
+    space: ?struct { text: []const u8, node: usize, font: text_measure.TextFont, wraps: bool } = null,
+    is_empty: bool = true,
+    /// The tabs of a line that touch are rounded together.
+    after_tab: bool = false,
+    word: f32 = 0,
+    /// Whether the line may end somewhere before its end.
+    has_parts: bool = false,
+    has_boxes: bool = false,
+    /// Counts the texts. Each one is measured on its own.
+    node: usize = 0,
+    open_node: usize = 0,
+
+    fn addChildren(self: *Lines, tree: *const LayoutTree, id: NodeId, depth: usize) void {
+        for (tree.nodes.items[id].children.items) |cid| {
+            const cn = &tree.nodes.items[cid];
+            const cs = &cn.style;
+            if (cs.display == .none or cs.position == .absolute or cs.position == .fixed) continue;
+            if (cn.kind == .text) {
+                self.addText(cn.text, cs);
+                continue;
+            }
+            if (cs.display == .inline_flow and cn.kind != .image and depth < box.max_depth) {
+                const extra = cs.margin.horiz() + cs.border.horiz() + cs.padding.horiz();
+                self.done += extra;
+                self.word += extra;
+                self.addChildren(tree, cid, depth + 1);
+                continue;
+            }
+
+            const widths = self.outerWidths(tree, cid, depth);
+            if (cs.display == .inline_block or cs.display == .inline_flow) {
+                self.addBox(widths, tree.nodes.items[id].style.white_space.wraps());
+            } else {
+                self.end();
+                self.widest_word = @max(self.widest_word, widths.min_w);
+                self.widest_line = @max(self.widest_line, widths.max_w);
+            }
         }
-        line.add(piece.text);
-        if (!wraps or piece.kind != .word) continue;
-        // Close to the widest character, without measuring each.
-        const word = if (style.word_break == .break_all) "M" else piece.text;
-        widest_word = @max(widest_word, measurer.measure(word, font).width);
     }
-    widest_line = text_measure.ceilUnit(@max(widest_line, line.width()));
-    if (!wraps) return .{ .min_w = widest_line, .max_w = widest_line };
-    widest_word = text_measure.ceilUnit(widest_word);
-    return .{ .min_w = widest_word, .max_w = @max(widest_word, widest_line) };
-}
+
+    /// The items of a row, which is one line, or parts where the row may wrap.
+    fn addFlexItems(self: *Lines, tree: *const LayoutTree, id: NodeId, depth: usize) void {
+        const container = &tree.nodes.items[id].style;
+        const gap = container.usedColumnGap(style_mod.indefinite);
+        for (tree.nodes.items[id].children.items) |cid| {
+            const cs = &tree.nodes.items[cid].style;
+            if (cs.display == .none or cs.position == .absolute or cs.position == .fixed) continue;
+            const wraps = container.flex_wrap == .wrap;
+            if (!self.is_empty) {
+                self.done += gap;
+                if (!wraps) self.word += gap;
+            }
+            self.addBox(self.outerWidths(tree, cid, depth), wraps);
+        }
+    }
+
+    fn outerWidths(self: *Lines, tree: *const LayoutTree, id: NodeId, depth: usize) IntrinsicWidths {
+        const s = &tree.nodes.items[id].style;
+        const extra = s.margin.horiz() + s.border.horiz() + s.padding.horiz();
+        if (s.width.resolve(style_mod.indefinite)) |width| {
+            const outer = if (s.box_sizing == .border_box) width + s.margin.horiz() else width + extra;
+            return .{ .min_w = outer, .max_w = outer };
+        }
+        const inner = measureNodeIntrinsicWidths(tree, id, self.measurer, depth + 1);
+        return .{ .min_w = inner.min_w + extra, .max_w = inner.max_w + extra };
+    }
+
+    fn addText(self: *Lines, text: []const u8, style: *const style_mod.LayoutStyle) void {
+        const font = style.textFont();
+        const ws = style.white_space;
+        self.node += 1;
+        var pieces: text_measure.Pieces = .init(text, ws);
+        while (pieces.next()) |piece| switch (piece.kind) {
+            .newline => self.end(),
+            .space => if (!ws.keepsSpaces()) {
+                if (self.is_empty or self.space != null) continue;
+                self.space = .{ .text = piece.text, .node = self.node, .font = font, .wraps = ws.wraps() };
+                if (ws.wraps()) self.part();
+            } else {
+                self.addSpace();
+                const width = if (piece.text[0] == '\t') blk: {
+                    if (self.open != null) self.close();
+                    const width = text_measure.tabWidth(style.tab_size, self.block_font, self.done, self.measurer);
+                    self.done += width;
+                    self.is_empty = false;
+                    self.after_tab = true;
+                    break :blk width;
+                } else self.addLetters(piece.text, self.node, font);
+                if (ws != .pre_wrap) self.word += width;
+                if (ws.wraps()) self.part();
+            },
+            .word => {
+                if (ws.wraps() and std.mem.eql(u8, piece.text, text_measure.zero_width_space)) if (self.space) |*space| {
+                    space.wraps = true;
+                    self.part();
+                    continue;
+                };
+                self.addSpace();
+                const width = self.addLetters(piece.text, self.node, font);
+                const ends_part = ws.wraps() and std.mem.endsWith(u8, piece.text, text_measure.zero_width_space);
+                if (style.word_break == .break_all and ws.wraps() and width > 0) {
+                    self.part();
+                    // Close to the widest character, without measuring each.
+                    self.word = self.measurer.measure("M", font).width;
+                    self.part();
+                } else self.word += width;
+                if (ends_part) self.part();
+            },
+        };
+    }
+
+    /// Returns the width of the text alone.
+    fn addLetters(self: *Lines, text: []const u8, node: usize, font: text_measure.TextFont) f32 {
+        if (self.open_node != node) self.close();
+        self.open_node = node;
+        if (self.open == null) self.open = .{ .measurer = self.measurer, .font = font };
+        self.open.?.add(text);
+        self.is_empty = false;
+        return self.measurer.measure(text, font).width;
+    }
+
+    fn addSpace(self: *Lines) void {
+        const space = self.space orelse return;
+        self.space = null;
+        const width = self.addLetters(space.text, space.node, space.font);
+        if (!space.wraps) self.word += width;
+    }
+
+    fn addBox(self: *Lines, widths: IntrinsicWidths, wraps: bool) void {
+        self.addSpace();
+        self.close();
+        self.is_empty = false;
+        self.done += widths.max_w;
+        self.has_boxes = true;
+        if (wraps) self.part();
+        self.word += widths.min_w;
+        if (wraps) self.part();
+    }
+
+    fn close(self: *Lines) void {
+        if (self.after_tab) self.done = text_measure.ceilUnit(self.done);
+        self.after_tab = false;
+        if (self.open) |*open| self.done += text_measure.ceilUnit(open.width());
+        self.open = null;
+    }
+
+    fn part(self: *Lines) void {
+        self.widest_word = @max(self.widest_word, text_measure.ceilUnit(self.word));
+        self.word = 0;
+        self.has_parts = true;
+    }
+
+    fn end(self: *Lines) void {
+        self.close();
+        if (!self.has_parts and !self.has_boxes) self.word = self.done;
+        self.has_boxes = false;
+        self.part();
+        self.has_parts = false;
+        self.widest_line = @max(self.widest_line, self.done);
+        self.done = 0;
+        self.space = null;
+        self.is_empty = true;
+    }
+};

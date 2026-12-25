@@ -57,16 +57,33 @@ pub const Pen = struct {
         if (!(y + 2 * reach > @as(f32, @floatFromInt(self.clip.y0)) and y - 2 * reach < @as(f32, @floatFromInt(self.clip.y1)))) return;
         const left = @as(f32, @floatFromInt(self.clip.x0)) - reach;
         const right = @as(f32, @floatFromInt(self.clip.x1)) + reach;
+        const from_right = try rightEnd(glyphs);
+        // How much narrower than its glyph a place may be. Text may then run backwards.
+        const tighter = @max(0, -glyphs.letter_spacing) + @max(0, -glyphs.word_spacing);
         while (try glyphs.next()) |glyph| {
             // Glyphs are drawn for four places within a pixel, or for one.
-            const at = start.x + glyph.x * scale + @as(f32, if (glyph.use.whole) 0.5 else 0.125);
-            if (!(at < right)) return;
-            if (!self.shows(glyphs, glyph) or !(at + glyph.advance * scale > left)) continue;
+            const at = start.x + placeOf(glyph, from_right) * scale + @as(f32, if (glyph.use.whole) 0.5 else 0.125);
+            if (!(at < right)) {
+                if (from_right == null and tighter == 0) return else continue;
+            }
+            if (!self.shows(glyphs, glyph) or !(at + (glyph.advance + tighter) * scale > left)) continue;
             const pixel = @floor(at);
             const offset: u2 = if (glyph.use.whole) 0 else @intFromFloat(@floor((at - pixel) * 4));
             const mask = try self.fonts.mask(glyph.use, glyph.glyph, reach, offset);
             self.put(mask, @intFromFloat(pixel), @intFromFloat(y));
         }
+    }
+
+    /// Where text from right to left starts, measured from its left end.
+    fn rightEnd(glyphs: *const font_mod.shaper.Shaper) error{OutOfMemory}!?f32 {
+        if (!glyphs.rtl) return null;
+        var ahead = glyphs.*;
+        while (try ahead.next()) |_| {}
+        return ahead.x;
+    }
+
+    fn placeOf(glyph: font_mod.Glyph, from_right: ?f32) f32 {
+        return if (from_right) |end| end - glyph.x - glyph.advance else glyph.x;
     }
 
     fn shows(self: *const Pen, glyphs: *const font_mod.shaper.Shaper, glyph: font_mod.Glyph) bool {
@@ -103,11 +120,12 @@ pub const Pen = struct {
     }
 
     fn drawTurned(self: *const Pen, glyphs: *font_mod.shaper.Shaper, x: f32, baseline: f32, size: f32) error{OutOfMemory}!void {
+        const from_right = try rightEnd(glyphs);
         while (try glyphs.next()) |glyph| {
             if (!self.shows(glyphs, glyph)) continue;
             const mask = try self.fonts.mask(glyph.use, glyph.glyph, size, 0);
             if (mask.pixels.len > 0) self.putTurned(mask, .{
-                .x = x + glyph.x + @as(f32, @floatFromInt(mask.x)),
+                .x = x + placeOf(glyph, from_right) + @as(f32, @floatFromInt(mask.x)),
                 .y = baseline + @as(f32, @floatFromInt(mask.y)),
                 .w = @floatFromInt(mask.width),
                 .h = @floatFromInt(mask.height),
