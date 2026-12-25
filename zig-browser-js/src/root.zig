@@ -177,6 +177,7 @@ pub const modules = @import("modules.zig");
 pub const regexp = @import("regexp.zig");
 pub const bigint = @import("bigint.zig");
 pub const json = @import("builtins/json.zig");
+pub const structured_clone = @import("builtins/structured_clone.zig");
 pub const url = @import("url.zig");
 
 pub const Value = value.Value;

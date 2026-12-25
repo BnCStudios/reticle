@@ -5,7 +5,6 @@ const numbers = @import("../bridge/numbers.zig");
 const host_mod = @import("host.zig");
 const idb_key_range_mod = @import("idb_key_range.zig");
 const idb_tasks_mod = @import("idb_tasks.zig");
-const json_mod = @import("json.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -14,7 +13,6 @@ const addHostMethod = host_mod.addHostMethod;
 const extractIdbKeyRange = idb_key_range_mod.extractIdbKeyRange;
 const hostFromCtx = host_mod.hostFromCtx;
 const jsValueToIdbKey = idb_key_range_mod.jsValueToIdbKey;
-const jsonStringifyValue = json_mod.jsonStringifyValue;
 const optionalRange = idb_key_range_mod.optionalRange;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
@@ -51,15 +49,14 @@ fn submit(vm: *Vm, host: *StorageBindingsHost, this_val: Value, operation: idb_t
 
 fn put(vm: *Vm, host: *StorageBindingsHost, this_val: Value, args: []const Value, is_add: bool) !Value {
     if (args.len == 0) return vm.throwJsError("TypeError", "put/add requires a value");
-    const transaction, _ = try resolveStoreTx(vm, this_val);
-    try idb_tasks_mod.needActive(vm, host, transaction);
-    // This can run script, so that the transaction may be over afterwards.
-    const text = try vm.heap.newString(try jsonStringifyValue(vm, args[0]));
+    const transaction, const store = try resolveStoreTx(vm, this_val);
+    try idb_tasks_mod.needWritable(vm, host, transaction);
     const key = if (args.len > 1 and args[1] != .undefined)
         jsValueToIdbKey(args[1]) orelse return vm.throwJsError("DataError", "Invalid key")
     else
         null;
-    return submit(vm, host, this_val, .{ .put = .{ .value = text, .key = key, .is_add = is_add } });
+    const text = try idb_tasks_mod.copyValue(vm, host, transaction, args[0]);
+    return idb_tasks_mod.submit(vm, host, transaction, store, null, .{ .put = .{ .value = text, .key = key, .is_add = is_add } });
 }
 
 fn jsIdbStorePut(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -141,6 +138,9 @@ fn jsIdbStoreIndex(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []
     const store_name_v = this_val.object.getOwn("name") orelse return vm.throwJsError("InvalidStateError", "Missing store name");
     const tx_id_v = this_val.object.getOwn("__zbe_tx_id") orelse return vm.throwJsError("InvalidStateError", "Missing transaction");
     const idx_name = (try vm.valueToString(args[0])).bytes;
+    const transaction = if (tx_id_v == .number) host.transaction(std.math.lossyCast(u32, tx_id_v.number)) else null;
+    const tx = transaction orelse return vm.throwJsError("InvalidStateError", "The transaction is over");
+    if (store_name_v != .string or !tx.hasIndex(store_name_v.string.bytes, idx_name)) return vm.throwJsError("NotFoundError", "The object store has no such index");
 
     const ha = vm.heap.alloc();
     const idx_obj = try vm.heap.newObject(host.idb_index_proto orelse vm.object_proto);

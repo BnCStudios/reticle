@@ -126,6 +126,40 @@ pub const IdbTransaction = struct {
         return false;
     }
 
+    /// The store for questions about its keys and indexes. These do not change while a transaction
+    /// waits, so that the answer comes before it may start.
+    fn describeStore(self: *const IdbTransaction, name: []const u8) IdbError!*const ObjectStore {
+        if (self.state != .active) return error.TransactionInactiveError;
+        if (!self.isStoreInScope(name)) return error.NotFoundError;
+        if (self.staged_db) |*db| return db.findStoreConst(name) orelse error.NotFoundError;
+        const found = self.factory.findDatabase(self.database) orelse return error.NotFoundError;
+        return found.database.findStoreConst(name) orelse error.NotFoundError;
+    }
+
+    pub fn hasStore(self: *const IdbTransaction, name: []const u8) bool {
+        _ = self.describeStore(name) catch return false;
+        return true;
+    }
+
+    pub fn hasIndex(self: *const IdbTransaction, store_name: []const u8, index_name: []const u8) bool {
+        const store = self.describeStore(store_name) catch return false;
+        return store.findIndexConst(index_name) != null;
+    }
+
+    /// Fails with what `put` and `add` would say about the arguments, whatever the store contains.
+    pub fn checkRecord(self: *const IdbTransaction, store_name: []const u8, value_json: []const u8, explicit_key: ?IdbKey) IdbError!void {
+        const store = try self.describeStore(store_name);
+        if (self.mode == .readonly) return error.ReadOnlyError;
+        if (explicit_key) |key| {
+            if (store.key_path != null) return error.DataError;
+            return key.validate();
+        }
+        if (store.auto_increment) return;
+        const allocator = self.factory.allocator;
+        var key = try extractSingleKeyFromJson(allocator, value_json, store.key_path orelse return error.DataError) orelse return error.DataError;
+        key.deinit(allocator);
+    }
+
     /// The store as this transaction sees it, until the next change of anything.
     fn readStore(self: *const IdbTransaction, name: []const u8) IdbError!*const ObjectStore {
         try self.ensureRunning();

@@ -25,6 +25,9 @@ fn jsIdbTxObjectStore(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     if (this_val != .object or args.len == 0) return vm.throwJsError("TypeError", "objectStore requires store name");
     const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return vm.throwJsError("InvalidStateError", "Invalid transaction");
     const store_name = (try vm.valueToString(args[0])).bytes;
+    const slot = if (tx_id_val == .number) host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) else null;
+    if (slot == null or slot.?.state == .aborted) return vm.throwJsError("InvalidStateError", "The transaction is over");
+    if (!slot.?.tx.hasStore(store_name)) return vm.throwJsError("NotFoundError", "The transaction has no such object store");
 
     const ha = vm.heap.alloc();
     const store_obj = try vm.heap.newObject(host.idb_store_proto orelse vm.object_proto);
@@ -41,6 +44,7 @@ fn jsIdbTxCommit(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const
     const tx_id_val = this_val.object.getOwn("__zbe_tx_id") orelse return .undefined;
     if (tx_id_val != .number) return .undefined;
     const slot = host.findOpenTx(std.math.lossyCast(u32, tx_id_val.number)) orelse return .undefined;
+    if (slot.state == .inactive) return vm.throwJsError("InvalidStateError", "The transaction is not active");
     if (slot.state == .active) slot.state = .committing;
     try idb_tasks_mod.wake(vm, host);
     return .undefined;

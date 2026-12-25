@@ -5,7 +5,6 @@ const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 const StorageBindingsHost = host_mod.StorageBindingsHost;
-const vmFromOpaque = host_mod.vmFromOpaque;
 
 pub fn makeIdbRequestObj(vm: *Vm) !*JsObject {
     const ha = vm.heap.alloc();
@@ -18,41 +17,64 @@ pub fn makeIdbRequestObj(vm: *Vm) !*JsObject {
     return req;
 }
 
-pub fn scheduleIdbRequestFire(vm: *Vm, host: *StorageBindingsHost, req: *JsObject, is_error: bool) !void {
-    const ha = vm.heap.alloc();
-    // Set readyState done and schedule microtask to invoke onsuccess/onerror.
-    try req.set(ha, "readyState", .{ .string = try vm.heap.newString("done") });
-    const p = try vm.heap.newPromise();
-    const runner = try vm.heap.newNativeFn("__zbe_idb_req_cb", if (is_error) jsIdbRunReqError else jsIdbRunReqSuccess, host);
-    try vm.enqueueMicrotask(.{
-        .reaction = .{
-            .kind = .then,
-            .on_fulfilled = .{ .native_fn = runner },
-            .on_rejected = .undefined,
-            .next_promise = p,
-        },
-        .fulfilled = true,
-        .arg = .{ .object = req },
-    });
-}
-
-pub fn jsIdbRunReqSuccess(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len > 0 and args[0] == .object) try fire(vmFromOpaque(vm_p), args[0].object, "onsuccess", "success");
-    return .undefined;
-}
-
-pub fn jsIdbRunReqError(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
-    if (args.len > 0 and args[0] == .object) try fire(vmFromOpaque(vm_p), args[0].object, "onerror", "error");
-    return .undefined;
-}
-
 /// Calls the handler that `target` has in its property `handler`.
 pub fn fire(vm: *Vm, target: *JsObject, handler: []const u8, event_type: []const u8) !void {
-    const callback = target.getOwn(handler) orelse return;
-    if (callback != .function and callback != .native_fn) return;
+    if (!hasHandler(target, handler)) return;
+    const event = (try Events.create(vm, vm.object_proto, .{})).object;
+    try describe(vm, event, target, event_type);
+    try call(vm, target, handler, event);
+}
+
+fn hasHandler(target: *const JsObject, handler: []const u8) bool {
+    const callback = target.getOwn(handler) orelse return false;
+    return callback == .function or callback == .native_fn;
+}
+
+fn describe(vm: *Vm, event: *JsObject, target: *JsObject, event_type: []const u8) !void {
     const ha = vm.heap.alloc();
-    const event = try vm.heap.newObject(vm.object_proto);
     try event.set(ha, "type", .{ .string = try vm.heap.newString(event_type) });
     try event.set(ha, "target", .{ .object = target });
-    _ = try vm.callValue(callback, .{ .object = target }, &.{.{ .object = event }});
+}
+
+fn call(vm: *Vm, target: *JsObject, handler: []const u8, event: *JsObject) !void {
+    try event.set(vm.heap.alloc(), "currentTarget", .{ .object = target });
+    _ = try vm.callValue(target.getOwn(handler).?, .{ .object = target }, &.{.{ .object = event }});
+}
+
+const Events = js_mod.Slot(struct { prevented: bool = false, stopped: bool = false }, "Event");
+
+/// Sends the error event of `request` to it, its transaction and the database of that. Returns
+/// whether script called `preventDefault`, which keeps the transaction from being aborted.
+pub fn fireError(vm: *Vm, host: *StorageBindingsHost, request: *JsObject, transaction: ?*JsObject) !bool {
+    var path: [3]?*JsObject = .{ request, transaction, null };
+    if (transaction) |object| if (object.getOwn("db")) |db| if (db == .object) {
+        path[2] = db.object;
+    };
+    const event = (try Events.create(vm, vm.object_proto, .{})).object;
+    const state = Events.of(.{ .object = event }).?;
+    const ha = vm.heap.alloc();
+    try describe(vm, event, request, "error");
+    try event.set(ha, "bubbles", .{ .bool_val = true });
+    try event.set(ha, "cancelable", .{ .bool_val = true });
+    try event.set(ha, "defaultPrevented", .{ .bool_val = false });
+    try host_mod.addHostMethod(vm, event, "preventDefault", host, preventDefault);
+    try host_mod.addHostMethod(vm, event, "stopPropagation", host, stopPropagation);
+    for (path) |step| {
+        const target = step orelse continue;
+        if (hasHandler(target, "onerror")) try call(vm, target, "onerror", event);
+        if (state.stopped) break;
+    }
+    return state.prevented;
+}
+
+fn preventDefault(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = host_mod.vmFromOpaque(vm_p);
+    (try Events.need(vm, this_val)).prevented = true;
+    try this_val.object.set(vm.heap.alloc(), "defaultPrevented", .{ .bool_val = true });
+    return .undefined;
+}
+
+fn stopPropagation(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    (try Events.need(host_mod.vmFromOpaque(vm_p), this_val)).stopped = true;
+    return .undefined;
 }

@@ -133,6 +133,8 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
 
     try tx_obj.set(ha, "__zbe_tx_id", .{ .number = @floatFromInt(tx_id) });
     try tx_obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode_str) });
+    try tx_obj.set(ha, "db", this_val);
+    try tx_obj.set(ha, "error", .null_val);
     try tx_obj.set(ha, "oncomplete", .null_val);
     try tx_obj.set(ha, "onerror", .null_val);
     try tx_obj.set(ha, "onabort", .null_val);

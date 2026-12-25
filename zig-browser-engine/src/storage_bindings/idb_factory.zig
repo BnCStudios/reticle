@@ -42,8 +42,12 @@ fn idbUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, o
     runUpgradeCallback(ctx, tx, old_ver, new_ver) catch |err| {
         if (err != error.JsException) ctx.failure = err;
         tx.abort();
-        return error.AbortError;
     };
+    if (tx.state != .aborted) return;
+    idb_tasks_mod.refuseUpgradeRequests(ctx.vm, ctx.host, ctx.failure == null) catch |err| {
+        ctx.failure = err;
+    };
+    return error.AbortError;
 }
 
 fn runUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, old_ver: u64, new_ver: u64) !void {
@@ -65,6 +69,7 @@ fn runUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, o
             _ = try ctx.vm.callValue(cb, .{ .object = ctx.req_obj }, &.{.{ .object = evt }});
         }
     }
+    try idb_tasks_mod.answerUpgradeRequests(ctx.vm, ctx.host, tx);
 }
 
 fn jsIdbOpen(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {

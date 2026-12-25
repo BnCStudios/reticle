@@ -170,6 +170,40 @@ test "overlapping writers run one after the other and keep what each wrote" {
     try testing.expectEqual(3, try dbs.records("db", "a"));
 }
 
+test "a transaction that waits knows its stores and what they take" {
+    var dbs = try Databases.init(testing.allocator, .{});
+    defer dbs.deinit();
+    var tx = (try dbs.idb.beginUpgrade(&dbs.origin, "db", 1)).?;
+    try tx.createObjectStore("plain", .{});
+    try tx.createObjectStore("path", .{ .key_path = "k" });
+    try tx.createObjectStore("auto", .{ .key_path = "k", .auto_increment = true });
+    try tx.createIndex("path", "i", "v", .{});
+    try testing.expect(tx.hasIndex("path", "i") and !tx.hasIndex("plain", "i"));
+    try tx.commit();
+    tx.deinit();
+
+    var first = try dbs.begin("db", &.{"plain"}, .readwrite);
+    defer first.deinit();
+    var waiting = try dbs.begin("db", &.{ "plain", "path", "auto" }, .readwrite);
+    defer waiting.deinit();
+    try testing.expect(!waiting.mayStart());
+    try testing.expect(waiting.hasStore("path") and !waiting.hasStore("other") and !first.hasStore("path"));
+    try testing.expect(waiting.hasIndex("path", "i"));
+    try waiting.checkRecord("plain", "1", .{ .number = 1 });
+    try testing.expectError(error.DataError, waiting.checkRecord("plain", "1", null));
+    try testing.expectError(error.DataError, waiting.checkRecord("plain", "1", .{ .number = std.math.nan(f64) }));
+    try waiting.checkRecord("path", "{\"k\":\"key\"}", null);
+    try testing.expectError(error.DataError, waiting.checkRecord("path", "{\"k\":{}}", null));
+    try testing.expectError(error.DataError, waiting.checkRecord("path", "{\"k\":1}", .{ .number = 1 }));
+    try waiting.checkRecord("auto", "{}", null);
+    try testing.expectError(error.NotFoundError, waiting.checkRecord("other", "1", null));
+    waiting.abort();
+    try testing.expect(!waiting.hasStore("path"));
+    var reader = try dbs.begin("db", &.{"plain"}, .readonly);
+    defer reader.deinit();
+    try testing.expectError(error.ReadOnlyError, reader.checkRecord("plain", "1", .{ .number = 1 }));
+}
+
 test "readers run together and never see what is not committed" {
     var dbs = try Databases.init(testing.allocator, .{});
     defer dbs.deinit();

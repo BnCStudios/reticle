@@ -19,6 +19,8 @@ pub const OpenTxSlot = struct {
     tx_obj: ?*JsObject = null,
     state: enum {
         active,
+        /// While a value for it is copied, which can run script.
+        inactive,
         /// Script asked for the commit, which comes after the requests made before.
         committing,
         /// Its requests and the page still have to be told.
@@ -80,6 +82,10 @@ pub const StorageBindingsHost = struct {
     idb_queue: ?*JsObject = null,
     /// `microtask_drops` of when the job that goes on with IndexedDB was added; null once it runs.
     idb_turn: ?usize = null,
+    /// Things that IndexedDB did since a timer last let it go on.
+    idb_steps: usize = 0,
+    /// The timer that goes on when a turn was too long.
+    idb_timer: ?u32 = null,
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -129,6 +135,8 @@ pub const StorageBindingsHost = struct {
         self.idb_key_range_proto = null;
         self.idb_queue = null;
         self.idb_turn = null;
+        self.idb_timer = null;
+        self.idb_steps = 0;
     }
 
     pub fn deinit(self: *StorageBindingsHost) void {
@@ -158,6 +166,12 @@ pub const StorageBindingsHost = struct {
             if (slot.in_use and slot.id == id) return slot;
         }
         return null;
+    }
+
+    /// The transaction with this number, if it is still open. 0 is that of the upgrade in progress.
+    pub fn transaction(self: *StorageBindingsHost, id: u32) ?*storage_mod.IdbTransaction {
+        if (id == 0) return self.active_upgrade_tx;
+        return &(self.findOpenTx(id) orelse return null).tx;
     }
 
     pub fn releaseOpenTx(self: *StorageBindingsHost, id: u32) void {
