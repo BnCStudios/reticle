@@ -533,3 +533,48 @@ test "scripts of every document use the time zone of the engine" {
     try engine.navigateHtml("https://zone.example/", "<!doctype html><p>x</p>");
     try std.testing.expectEqualStrings(expected, (try engine.evalJs(source)).string.bytes);
 }
+
+test "a page sees the clock it was given, and it moves on with its timers" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{ .initial_epoch_ms = 1_234_567_890_123 });
+    defer engine.deinit();
+    try expectNumber(&engine, 1_234_567_890_123, "Date.now()");
+    try engine.navigateHtml("https://clock.example/",
+        \\<!doctype html><script>
+        \\var page = document, began = Date.now(), seen = [], frames = [];
+        \\setTimeout(function () { seen.push(new Date() - began); setTimeout(function () { seen.push(new Date() - began); }, 1000); }, 250);
+        \\requestAnimationFrame(function (at) { frames.push(at === Date.now() - began); });
+        \\document.cookie = 'short=1; Max-Age=2';
+        \\document.cookie = 'long=1; Max-Age=60';
+        \\</script>
+    );
+    try expectNumber(&engine, 1_234_567_890_123, "began");
+    _ = try engine.tickTimers(1_400);
+    try std.testing.expectEqualStrings("250,1250|true", (try engine.evalJs("seen.join() + '|' + frames.join()")).string.bytes);
+    try expectNumber(&engine, 1_234_567_891_523, "Date.now()");
+    try std.testing.expectEqualStrings("short=1; long=1", (try engine.evalJs("page.cookie")).string.bytes);
+    _ = try engine.tickTimers(600);
+    try std.testing.expectEqualStrings("long=1", (try engine.evalJs("page.cookie")).string.bytes);
+
+    // The next document begins its own timers, but not its own time.
+    try engine.navigateHtml("https://clock.example/next", "<!doctype html><script>var began = Date.now();</script>");
+    try expectNumber(&engine, 1_234_567_892_123, "began");
+    try engine.setEpochMs(-1);
+    try expectNumber(&engine, -1, "Date.now()");
+    try std.testing.expectEqual(-1, engine.epochSeconds());
+    try std.testing.expectEqual(0, engine.state.timers.now_ms);
+}
+
+test "timers that are late do not move the clock back or on" {
+    var engine = try BrowserEngine.init(std.testing.allocator, .{ .limits = .{ .max_timer_fires_per_tick = 1 } });
+    defer engine.deinit();
+    _ = try engine.evalJs("var began = Date.now(); setTimeout(function () {}, 10); setTimeout(function () {}, 20);");
+    try std.testing.expectEqual(1, try engine.tickTimers(100));
+    try std.testing.expectEqual(100, engine.state.timers.now_ms);
+    try std.testing.expectEqual(1, try engine.tickTimers(0));
+    try std.testing.expectEqual(100, engine.state.timers.now_ms);
+    try expectNumber(&engine, 100, "Date.now() - began");
+}
+
+fn expectNumber(engine: *BrowserEngine, expected: f64, source: []const u8) !void {
+    try std.testing.expectEqual(expected, (try engine.evalJs(source)).number);
+}

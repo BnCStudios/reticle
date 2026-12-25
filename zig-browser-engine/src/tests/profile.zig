@@ -85,7 +85,7 @@ test "cookie scoping: HttpOnly protection, Path/Domain/SameSite isolation, docum
     var engine = try BrowserEngine.init(alloc, .{
         .viewport_width = 200,
         .viewport_height = 120,
-        .initial_epoch_s = 1_700_000_000,
+        .initial_epoch_ms = 1_700_000_000_000,
     });
     defer engine.deinit();
 
@@ -228,7 +228,7 @@ test "localStorage.key and sessionStorage.key reject huge finite floats without 
 test "advanceEpochSeconds refreshes JS document.cookie cache after cookie expiry" {
     const alloc = std.testing.allocator;
     var engine = try BrowserEngine.init(alloc, .{
-        .initial_epoch_s = 1_700_000_000,
+        .initial_epoch_ms = 1_700_000_000_000,
     });
     defer engine.deinit();
 

@@ -49,16 +49,19 @@ pub const EngineOptions = struct {
     external_stylesheets: []const []const u8 = &.{},
     clipboard: ?clipboard_mod.Clipboard = null,
     ssrf_mode: security_mod.SsrfMode = .disabled,
-    initial_epoch_s: i64 = 1_700_000_000,
+    /// The wall clock at the start, in milliseconds since 1970. It moves on with
+    /// the timers, or when the embedder sets it.
+    initial_epoch_ms: i64 = 1_700_000_000_000,
     /// The local time of scripts. Its name has to outlive the engine.
     time_zone: js_mod.Zone = .{},
     context_id: u64 = 1,
     shared_storage: ?*storage_mod.StorageManager = null,
     limits: EngineLimits = .{},
 
-    /// What the script engine of a document gets.
-    pub fn scriptLimits(self: EngineOptions) js_mod.Limits {
+    /// What the script engine of a document made at `epoch_ms` gets.
+    pub fn scriptLimits(self: EngineOptions, epoch_ms: i64) js_mod.Limits {
         var limits = self.limits.js;
+        limits.initial_now_ms = epoch_ms;
         limits.time_zone = self.time_zone;
         return limits;
     }

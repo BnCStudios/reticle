@@ -1,3 +1,4 @@
+const std = @import("std");
 const js_mod = @import("js");
 const engine_mod = @import("../engine.zig");
 const fetch_mod = @import("../fetch.zig");
@@ -6,6 +7,34 @@ const BrowserEngine = engine_mod.BrowserEngine;
 
 pub fn activeRafCount(self: *const BrowserEngine) usize {
     return self.state.timers.activeRafCount();
+}
+
+/// The wall clock that scripts, cookies and records see. The virtual machine of
+/// the document holds it.
+pub fn epochMs(self: *const BrowserEngine) i64 {
+    return self.state.js.inner.nowMs();
+}
+
+/// Sets the wall clock without letting timers run, and drops the cookies that
+/// are too old by then.
+pub fn setEpochMs(self: *BrowserEngine, epoch_ms: i64) !void {
+    const st = self.state;
+    st.js.setNowMs(epoch_ms);
+    const epoch_s = @divFloor(epoch_ms, std.time.ms_per_s);
+    if (epoch_s == st.epoch_s) return;
+    st.epoch_s = epoch_s;
+    const cookies = st.profile.cookies.count();
+    st.profile.cookies.purgeExpired(epoch_s);
+    if (st.profile.cookies.count() != cookies) try st.bridge.refreshDocumentCookie();
+}
+
+/// Timers and the wall clock move together, so that a page sees one time. They stay
+/// where they are for a timer that is late, because the last tick had too many.
+fn moveTimeline(self: *BrowserEngine, to_ms: u64) !void {
+    const st = self.state;
+    const passed_ms = to_ms -| st.timers.now_ms;
+    st.timers.now_ms += passed_ms;
+    try self.setEpochMs(self.epochMs() +| std.math.lossyCast(i64, passed_ms));
 }
 
 pub fn stepAnimationFrame(self: *BrowserEngine) !usize {
@@ -43,7 +72,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             (next_raf_due == null or next_fetch_due.? <= next_raf_due.?);
         if (run_fetch) {
             const due_ms = next_fetch_due.?;
-            st.timers.now_ms = due_ms;
+            try moveTimeline(self, due_ms);
             try st.bridge.syncWrappersToDom();
             st.js.resetInstructionCount();
             if (st.bridge.fetch_host) |*fh| {
@@ -59,7 +88,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
             (next_timer_due == null or next_raf_due.? < next_timer_due.?);
         if (run_raf) {
             const frame_ms = next_raf_due.?;
-            st.timers.now_ms = frame_ms;
+            try moveTimeline(self, frame_ms);
             const budget = st.timers.max_fires_per_tick - fired;
             const batch = try st.timers.takeRafBatchAlloc(st.allocator, frame_ms, budget);
             defer st.allocator.free(batch);
@@ -80,7 +109,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         }
 
         const next = st.timers.popNextDue(target_ms) orelse break;
-        st.timers.now_ms = next.due_ms;
+        try moveTimeline(self, next.due_ms);
 
         try st.bridge.syncWrappersToDom();
         st.js.resetInstructionCount();
@@ -94,7 +123,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     if (st.current_doc_id != doc_id) return fired;
     try self.fireTextEvents();
     if (st.current_doc_id != doc_id) return fired;
-    st.timers.now_ms = target_ms;
+    try moveTimeline(self, target_ms);
     st.timers.compact();
     return fired;
 }

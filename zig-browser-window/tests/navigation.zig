@@ -418,3 +418,74 @@ test "page text that is not UTF-8 leaves the output valid" {
     try testing.expectStringStartsWith(line, "\"a\u{e9}");
     try testing.expectStringEndsWith(line, "\u{e9}\u{fffd}\"");
 }
+
+test "a page has the real time, also after a slow page" {
+    const page = "<script>console.log(Date.now());</script>";
+    const before = realMs();
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = page ++ comptime link("/slow") },
+        .{ .target = "/slow", .delay_ms = 400, .bytes = page },
+    }, "/");
+    defer fixture.close();
+    try expectBetween(before, realMs(), try shownMs(&fixture));
+
+    const clicked = realMs();
+    const began = std.Io.Timestamp.now(testing.io, .awake);
+    try std.Io.sleep(testing.io, .fromMilliseconds(60), .awake);
+    try fixture.session.tick(@intCast(began.untilNow(testing.io, .awake).toMilliseconds()));
+    try expectBetween(clicked + 50, realMs(), fixture.session.engine.epochMs());
+    try fixture.click("a");
+    try expectBetween(clicked + 450, realMs(), try shownMs(&fixture));
+}
+
+test "the clock of a page follows the clock of the computer" {
+    var fixture: Fixture = try .serve(&.{.{ .target = "/", .bytes = "x" }}, "/");
+    defer fixture.close();
+    const engine = &fixture.session.engine;
+    for ([_]i64{ -3_600_000, 3_600_000 }) |wrong_ms| {
+        const before = realMs();
+        try engine.setEpochMs(before + wrong_ms);
+        try fixture.session.tick(0);
+        try expectBetween(before, realMs(), engine.epochMs());
+    }
+    // A little ahead is a rounding difference: it waits, and does not go back.
+    const ahead = realMs() + 900;
+    try engine.setEpochMs(ahead);
+    try fixture.session.tick(0);
+    try testing.expectEqual(ahead, engine.epochMs());
+}
+
+test "a page that stays does not count the time of a refused page twice" {
+    var fixture: Fixture = try .serve(&.{
+        .{ .target = "/", .bytes = link("/broken") },
+        .{ .target = "/broken", .delay_ms = 400, .bytes = "<p id=o></p><script>document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>" },
+    }, "/");
+    defer fixture.close();
+    try fixture.session.tick(0);
+    const before = realMs();
+    const began = std.Io.Timestamp.now(testing.io, .awake);
+    try fixture.click("a");
+    try testing.expectEqual(error.TooManyChildren, fixture.session.navigation_error orelse error.None);
+    try fixture.expectPath("/");
+    try fixture.session.tick(@intCast(began.untilNow(testing.io, .awake).toMilliseconds()));
+    try expectBetween(before + 400, realMs(), fixture.session.engine.epochMs());
+}
+
+/// What the page wrote last, which is its time.
+fn shownMs(fixture: *Fixture) !i64 {
+    const ring = fixture.session.engine.consoleRing();
+    try testing.expect(ring.len() > 0);
+    return std.fmt.parseInt(i64, ring.get(ring.len() - 1).?.message, 10);
+}
+
+fn realMs() i64 {
+    return std.Io.Timestamp.now(testing.io, .real).toMilliseconds();
+}
+
+fn expectBetween(low: i64, high: i64, actual: i64) !void {
+    // The two clocks that are compared do not round alike.
+    if (actual < low - 2 or actual > high + 2) {
+        std.debug.print("{d} is not in {d}..{d}\n", .{ actual, low, high });
+        return error.WrongTime;
+    }
+}

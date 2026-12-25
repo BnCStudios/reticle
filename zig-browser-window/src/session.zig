@@ -21,6 +21,8 @@ const max_page_bytes = 4 * 1024 * 1024;
 const fetch_timeout_ms = 5_000;
 /// Pages loaded for one action, when each sends the user on while it loads.
 const max_chained_loads = 8;
+/// A page clock further ahead than this was set back by the user.
+const max_ahead_ms = 1_000;
 /// What Chromium scrolls for one wheel notch at the Windows default setting.
 const pixels_per_notch = 100;
 
@@ -112,6 +114,7 @@ pub const Session = struct {
             .viewport_height = height,
             .fonts = host.fonts,
             .time_zone = host.time_zone,
+            .initial_epoch_ms = std.Io.Timestamp.now(io, .real).toMilliseconds(),
         }) };
         errdefer self.engine.deinit();
         try self.load(url, .GET, "", null);
@@ -492,6 +495,11 @@ pub const Session = struct {
         const document = self.engine.documentId();
         const own_ms = elapsed_ms -| self.loading_ms;
         self.loading_ms = 0;
+        // The page has the real time again when the timers are done.
+        const real_ms = std.Io.Timestamp.now(self.io, .real).toMilliseconds() -| std.math.lossyCast(i64, own_ms);
+        const page_ms = self.engine.epochMs();
+        // Two clocks never round alike. That must not make time run backwards.
+        if (real_ms > page_ms or real_ms < page_ms -| max_ahead_ms) self.engine.setEpochMs(real_ms) catch |err| try self.note(err);
         if (self.engine.tickTimers(own_ms)) |_| {} else |err| try self.note(err);
         try self.settle(document);
         _ = try self.finish();
@@ -570,8 +578,13 @@ pub const Session = struct {
         defer response.deinit();
         if (response.status != 200) return error.UnexpectedStatus;
         if (!std.mem.eql(u8, response.content_type.mime(), "text/html")) return error.UnexpectedContentType;
+        // The new page starts when it has arrived. The one before it keeps its time if it stays.
+        const before_ms = self.engine.epochMs();
+        const arrived_ms = before_ms +| @max(0, began.untilNow(self.io, .awake).toMilliseconds());
         const headers: engine_mod.ResponseHeaders = .{ .content_security_policy = response.content_security_policy };
-        try self.rehearse(url, response.body, headers);
+        try self.rehearse(url, response.body, headers, arrived_ms);
+        try self.engine.setEpochMs(arrived_ms);
+        errdefer self.engine.setEpochMs(before_ms) catch {};
         try self.engine.navigateHtmlWithHeaders(url, response.body, headers);
         self.loading_ms += @intCast(@max(0, began.untilNow(self.io, .awake).toMilliseconds()));
     }
@@ -580,9 +593,9 @@ pub const Session = struct {
     /// destroys the page before it, so afterwards it would be too late to find
     /// out that it cannot be shown. Its scripts see a copy of the storage and
     /// cookies, so they do nothing here that lasts.
-    fn rehearse(self: *Session, url: []const u8, html: []const u8, headers: engine_mod.ResponseHeaders) !void {
+    fn rehearse(self: *Session, url: []const u8, html: []const u8, headers: engine_mod.ResponseHeaders, epoch_ms: i64) !void {
         var options = self.engine.state.options;
-        options.initial_epoch_s = self.engine.epochSeconds();
+        options.initial_epoch_ms = epoch_ms;
         var trial: engine_mod.BrowserEngine = try .init(self.gpa, options);
         defer trial.deinit();
         const profile = try self.engine.exportProfileSnapshot(self.gpa);
