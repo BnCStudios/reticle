@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shadows around boxes</title>
+<style>
+body { margin: 0; background: #fff }
+div { box-sizing: border-box; position: absolute; width: 56px; height: 50px }
+#a { left: 10px; top: 10px; border-radius: 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3) }
+#b { left: 90px; top: 10px; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24) }
+#c { left: 170px; top: 10px; background: #fff; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2) }
+#d { left: 250px; top: 10px; background: #fff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) }
+#e { left: 10px; top: 90px; box-shadow: 4px 4px 4px rgba(0, 0, 0, 0.2) }
+#f { left: 90px; top: 90px; border-radius: 6px; box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.4) }
+#g { left: 170px; top: 90px; border-radius: 25px; background: #eee; box-shadow: 0 2px 6px #888 }
+#h { left: 250px; top: 90px; border: 1px solid #ddd; border-radius: 6px; background: #fff; box-shadow: 0 10px 20px -8px #000 }
+#i { left: 10px; top: 170px; box-shadow: 0 0 1px black }
+#j { left: 90px; top: 170px; background: #fff; box-shadow: 0 0 0 1px #ccc }
+#k { left: 170px; top: 170px; border-radius: 10px; box-shadow: 3px 3px 0 #f90 }
+#l { left: 250px; top: 170px; background: #fff; border-radius: 12px; box-shadow: 0 0 24px rgba(0, 0, 0, 0.35) }
+</style>
+<body>
+<div id="a"></div>
+<div id="b"></div>
+<div id="c"></div>
+<div id="d"></div>
+<div id="e"></div>
+<div id="f"></div>
+<div id="g"></div>
+<div id="h"></div>
+<div id="i"></div>
+<div id="j"></div>
+<div id="k"></div>
+<div id="l"></div>
+</body>
+</html>

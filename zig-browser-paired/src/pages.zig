@@ -132,6 +132,19 @@ pub const all = [_]Page{
         .{ .id = "a", .properties = &.{ "left", "top", "width", "height" } },
         .{ .id = "bar", .properties = &.{ "left", "width" } },
     }),
+    page("round-borders", &.{
+        .{ .id = "a", .properties = &.{ "border-top-width", "border-top-left-radius" } },
+        .{ .id = "e", .properties = &.{ "border-top-right-radius", "border-bottom-left-radius" } },
+    }),
+    page("round-borders-wide", &.{
+        .{ .id = "b", .properties = &.{ "border-top-width", "width" } },
+    }),
+    page("box-shadows", &.{
+        .{ .id = "a", .properties = &.{ "width", "height" } },
+    }),
+    page("box-shadows-inside", &.{
+        .{ .id = "a", .properties = &.{ "width", "height" } },
+    }),
     page("group-opacity", &.{
         .{ .id = "a", .properties = &.{"opacity"} },
         .{ .id = "multiply", .properties = &.{"mix-blend-mode"} },

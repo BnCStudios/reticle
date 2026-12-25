@@ -150,6 +150,14 @@ pub const Bounds = struct {
 /// Writes the coverage of the path into `pixels`, one byte for each pixel of
 /// `path.bounds()`, row by row.
 pub fn fill(allocator: std.mem.Allocator, path: Path, area: Bounds, pixels: []u8) error{OutOfMemory}!void {
+    return fillMarking(allocator, path, area, pixels, &.{});
+}
+
+/// Like `fill`. Marks in `pairs`, unless it is empty, the pixels under an edge that crosses exactly
+/// two of them, which Skia blends in another way. Only shapes that are not convex are marked.
+pub fn fillMarking(allocator: std.mem.Allocator, path: Path, area: Bounds, pixels: []u8, pairs: []bool) error{OutOfMemory}!void {
+    std.debug.assert(pairs.len == 0 or pairs.len == pixels.len);
+    @memset(pairs, false);
     std.debug.assert(pixels.len == @as(usize, area.width()) * area.height());
     @memset(pixels, 0);
     if (area.width() > trapezoid.max_width) return;
@@ -173,6 +181,7 @@ pub fn fill(allocator: std.mem.Allocator, path: Path, area: Bounds, pixels: []u8
     var walker: Walker = .{
         .area = area,
         .pixels = pixels,
+        .pairs = pairs,
         .masked = masked,
         .y = area.y0,
         .sums = if (masked) &.{} else try arena.allocator().alloc(u8, area.width()),
@@ -361,6 +370,7 @@ fn unitDivide(numerator: f32, denominator: f32) ?f32 {
 const Walker = struct {
     area: Bounds,
     pixels: []u8,
+    pairs: []bool,
     masked: bool,
     find_crossings: bool,
     /// Sums of the parts of the current row, for shapes too large for a mask.
@@ -375,7 +385,7 @@ const Walker = struct {
     fn link(self: *Walker, sorted: []const Node) void {
         const tail = self.nodes.len - 1;
         self.nodes[0] = .{ .edge = .{
-            .x = fromInt(self.area.x0),
+            .x = fromInt(self.area.x0 - 1),
             .dx = 0,
             .upper_x = fromInt(self.area.x0),
             .y = -aa_edge.max_fixed,
@@ -394,8 +404,10 @@ const Walker = struct {
 
     fn run(self: *Walker) void {
         const nodes = self.nodes;
-        const min_x = fromInt(self.area.x0);
-        const max_x = fromInt(self.area.x1);
+        // Rounding moves an edge a little past the box of the shape, which Skia only prevents in a mask.
+        const drift = @intFromBool(!self.masked);
+        const min_x = fromInt(self.area.x0 - drift);
+        const max_x = fromInt(self.area.x1 + drift);
         const stop = fromInt(self.area.y1);
         var y = @max(nodes[nodes[0].next].edge.upper_y, fromInt(self.area.y0));
         var soonest: Soonest = .{ .after = y };
@@ -425,7 +437,7 @@ const Walker = struct {
             var left_dy: Fixed = 0;
             var left_node: u32 = 0;
             var previous_x = nodes[0].edge.x;
-            var previous_right = self.area.x0;
+            var previous_right = floorInt(min_x);
             i = nodes[0].next;
             while (nodes[i].edge.upper_y <= y) {
                 const node = &nodes[i];
@@ -603,6 +615,11 @@ const Walker = struct {
     pub fn pair(self: *Walker, x: i32, a: u8, b: u8, _: u8) void {
         self.put(x, a, self.masked or !self.direct);
         self.put(x + 1, b, self.masked or !self.direct);
+        if (self.masked or !self.direct or self.pairs.len == 0 or self.y < self.area.y0 or self.y >= self.area.y1) return;
+        const row = self.pairs[@as(usize, @intCast(self.y - self.area.y0)) * self.area.width() ..][0..self.area.width()];
+        for ([_]i32{ x, x + 1 }) |cell| if (cell >= self.area.x0 and cell < self.area.x1) {
+            row[@intCast(cell - self.area.x0)] = true;
+        };
     }
 
     pub fn covered(self: *Walker, x0: i32, x1: i32, full: u8) void {

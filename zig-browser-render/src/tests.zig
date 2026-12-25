@@ -3,8 +3,10 @@ comptime {
     _ = @import("layout_style_tests.zig");
     _ = @import("flex_grid_tests.zig");
     _ = @import("text_field_tests.zig");
+    _ = @import("browser_picture_tests.zig");
     _ = @import("background_tests.zig");
     _ = @import("border_shadow_tests.zig");
+    _ = @import("box_edges_tests.zig");
     _ = @import("painting_tests.zig");
     _ = @import("repaint_tests.zig");
     _ = @import("compositing_tests.zig");

@@ -94,6 +94,29 @@ pub const NodePaintExtra = struct {
         const outer = self.corner_radii.resolve(padding.w + b.left + b.right, padding.h + b.top + b.bottom);
         return outer.insetEdges(b.top, b.right, b.bottom, b.left, padding.w, padding.h);
     }
+
+    /// Where the background colour ends if a border hides its edge. Like Chrome,
+    /// under the middle of the border, so that it does not shine through round
+    /// corners. Null if it fills the whole box.
+    pub fn backgroundUnderBorder(
+        self: *const NodePaintExtra,
+        box: layout_mod.Rect,
+        radii: corner_radii_mod.ResolvedCornerRadii,
+    ) ?struct { layout_mod.Rect, corner_radii_mod.ResolvedCornerRadii } {
+        if (radii.isZero() or !self.border_styles.isAllSolid()) return null;
+        inline for (.{ "top", "right", "bottom", "left" }) |edge| {
+            if (@field(self.border_widths, edge) <= 0) return null;
+            const color = @field(self.border_colors, edge) orelse return null;
+            if (color.a != 255) return null;
+        }
+        const top = self.border_widths.top / 2.0;
+        const right = self.border_widths.right / 2.0;
+        const bottom = self.border_widths.bottom / 2.0;
+        const left = self.border_widths.left / 2.0;
+        const inside: layout_mod.Rect = .{ .x = box.x + left, .y = box.y + top, .w = box.w - left - right, .h = box.h - top - bottom };
+        if (inside.w <= 0 or inside.h <= 0) return null;
+        return .{ inside, radii.insetEdges(top, right, bottom, left, inside.w, inside.h) };
+    }
 };
 
 pub const PageContext = struct {

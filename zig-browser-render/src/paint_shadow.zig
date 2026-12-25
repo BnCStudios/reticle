@@ -7,112 +7,95 @@ const clip_state_mod = @import("clip_state.zig");
 const framebuffer = @import("framebuffer.zig");
 const box_sdf = @import("box_sdf.zig");
 const page = @import("page.zig");
+const pixel_ops = @import("pixel_ops.zig");
 const border_style = @import("border_style.zig");
 const paint_fill = @import("paint_fill.zig");
+const shadow_mask = @import("shadow_mask.zig");
+const Mask = @import("folded_mask.zig").Mask;
+const Outline = @import("shape_mask.zig").Outline;
 
 const RenderTarget = layers.RenderTarget;
 const ClipState = clip_state_mod.ClipState;
 const RasterError = framebuffer.RasterError;
 const IntClip = clip_state_mod.IntClip;
 const roundedRectSdf = box_sdf.roundedRectSdf;
-const clampByte = framebuffer.clampByte;
 const TransformEntry = clip_state_mod.TransformEntry;
 const drawRoundedRect = paint_fill.drawRoundedRect;
 
+/// `opaque_box` tells that the box will hide what is painted below it. The
+/// shadow then reaches a pixel under it, so that nothing shines through where
+/// both are only partly covered.
 pub fn drawOuterBoxShadow(
     allocator: std.mem.Allocator,
     target: RenderTarget,
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
     sh: box_shadow.BoxShadow,
+    opaque_box: bool,
     opacity: f32,
     clip_state: ClipState,
 ) RasterError!void {
     if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
+    const shadow_rect = moved(grown(rect, sh.spread_radius), sh);
+    if (shadow_rect.w <= 0.0 or shadow_rect.h <= 0.0) return;
+    const shadow_radii = radii.outsetFor(rect.w, rect.h, sh.spread_radius);
 
-    const sw = rect.w + 2.0 * sh.spread_radius;
-    const sh_h = rect.h + 2.0 * sh.spread_radius;
-    if (sw <= 0.0 or sh_h <= 0.0) return;
+    var mask = try shadow_mask.ofBox(allocator, shadow_rect, shadow_radii, sh.blur_radius / 2.0, clip_state.bounds()) orelse return;
+    defer mask.deinit(allocator);
+    const hidden = if (opaque_box) grown(rect, -1) else rect;
+    if (hidden.w <= 0.0 or hidden.h <= 0.0) return paintMask(target, &mask, sh, opacity, clip_state, null, .outside);
+    const hidden_radii = if (opaque_box) radii.insetEdges(1, 1, 1, 1, hidden.w, hidden.h) else radii;
+    var hole: Outline = try .init(allocator, hidden, hidden_radii, mask.visible.y0, mask.visible.y1);
+    defer hole.deinit(allocator);
+    paintMask(target, &mask, sh, opacity, clip_state, &hole, .outside);
+}
 
-    const shadow_rect: layout_mod.Rect = .{
-        .x = rect.x + sh.offset_x - sh.spread_radius,
-        .y = rect.y + sh.offset_y - sh.spread_radius,
-        .w = sw,
-        .h = sh_h,
-    };
-    const shadow_radii = radii.adjustForSpread(sh.spread_radius, shadow_rect.w, shadow_rect.h);
-    const clip = clip_state.bounds();
+fn grown(r: layout_mod.Rect, by: f32) layout_mod.Rect {
+    return .{ .x = r.x - by, .y = r.y - by, .w = r.w + 2.0 * by, .h = r.h + 2.0 * by };
+}
 
-    if (sh.blur_radius <= 0.0) {
-        const bounds = IntClip.fromRect(shadow_rect).intersect(clip);
-        if (bounds.isEmpty()) return;
-        var y = bounds.y0;
-        while (y < bounds.y1) : (y += 1) {
-            const py = @as(f32, @floatFromInt(y)) + 0.5;
-            var x = bounds.x0;
-            while (x < bounds.x1) : (x += 1) {
-                const px = @as(f32, @floatFromInt(x)) + 0.5;
-                const s_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, shadow_rect, shadow_radii), 0.0, 1.0);
-                if (s_cov <= 0.0) continue;
-                const b_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, rect, radii), 0.0, 1.0);
-                var cov = s_cov * (1.0 - b_cov);
-                if (cov <= 0.0) continue;
-                if (clip_state.has_complex) {
-                    cov *= clip_state.coverageAt(px, py);
-                    if (cov <= 0.0) continue;
-                }
-                target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
-            }
-        }
-        return;
-    }
+fn moved(r: layout_mod.Rect, sh: box_shadow.BoxShadow) layout_mod.Rect {
+    return .{ .x = r.x + sh.offset_x, .y = r.y + sh.offset_y, .w = r.w, .h = r.h };
+}
 
-    const blur_pad: i32 = @as(i32, @intFromFloat(@ceil(sh.blur_radius * 1.5))) + 1;
-    const vis_bounds = IntClip.fromRect(shadow_rect).expand(blur_pad).intersect(clip);
-    if (vis_bounds.isEmpty()) return;
-
-    const buf_bounds = vis_bounds.expand(blur_pad);
-    const bw: usize = @intCast(buf_bounds.x1 - buf_bounds.x0);
-    const bh: usize = @intCast(buf_bounds.y1 - buf_bounds.y0);
-    const total_px: u64 = @as(u64, bw) * @as(u64, bh);
-    if (total_px == 0 or total_px > page.max_viewport_pixels) return;
-
-    const alpha = try allocator.alloc(u8, @intCast(total_px));
-    defer allocator.free(alpha);
-    const scratch = try allocator.alloc(u8, @intCast(total_px));
-    defer allocator.free(scratch);
-
-    var by: usize = 0;
-    while (by < bh) : (by += 1) {
-        const py = @as(f32, @floatFromInt(buf_bounds.y0 + @as(i32, @intCast(by)))) + 0.5;
-        const row = by * bw;
-        var bx: usize = 0;
-        while (bx < bw) : (bx += 1) {
-            const px = @as(f32, @floatFromInt(buf_bounds.x0 + @as(i32, @intCast(bx)))) + 0.5;
-            const s_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, shadow_rect, shadow_radii), 0.0, 1.0);
-            alpha[row + bx] = clampByte(s_cov * 255.0);
-        }
-    }
-
-    box_shadow.blurAlphaSeparable(alpha, scratch, bw, bh, sh.blur_radius, 0);
-
-    var y = vis_bounds.y0;
-    while (y < vis_bounds.y1) : (y += 1) {
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        const row = @as(usize, @intCast(y - buf_bounds.y0)) * bw;
-        var x = vis_bounds.x0;
-        while (x < vis_bounds.x1) : (x += 1) {
-            const a_u8 = alpha[row + @as(usize, @intCast(x - buf_bounds.x0))];
-            if (a_u8 == 0) continue;
-            const px = @as(f32, @floatFromInt(x)) + 0.5;
-            const b_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, rect, radii), 0.0, 1.0);
-            var cov = (@as(f32, @floatFromInt(a_u8)) / 255.0) * (1.0 - b_cov);
-            if (cov <= 0.0) continue;
-            if (clip_state.has_complex) {
-                cov *= clip_state.coverageAt(px, py);
-                if (cov <= 0.0) continue;
-            }
-            target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
+fn paintMask(
+    target: RenderTarget,
+    mask: *const Mask,
+    sh: box_shadow.BoxShadow,
+    opacity: f32,
+    clip_state: ClipState,
+    shape: ?*const Outline,
+    side: enum { inside, outside },
+) void {
+    const src = pixel_ops.premultiplyScaled(sh.color, opacity);
+    if (src[3] == 0) return;
+    const area = mask.visible;
+    var storage: [page.max_viewport_dim]u8 = undefined;
+    var y = area.y0;
+    while (y < area.y1) : (y += 1) {
+        const span = target.span(y, area.x0, area.x1) orelse continue;
+        const clip = storage[0..span.len()];
+        @memset(clip, 255);
+        clip_state.applyRow(y, span.x0, clip);
+        const row = if (shape) |s| s.row(y) else null;
+        var i: usize = 0;
+        while (i < clip.len) : (i += 1) {
+            const c = clip[i];
+            if (c == 0) continue;
+            const x = span.x0 + @as(i32, @intCast(i));
+            if (side == .outside) if (row) |r| if (x >= r.fullStart() and x < r.full_end) {
+                i += @intCast(r.full_end - x - 1);
+                continue;
+            };
+            const covered: u8 = if (shape) |s| s.at(row, x, y) else 0;
+            const allowed = pixel_ops.mulDiv255(c, if (side == .inside) covered else 255 - covered);
+            const pixel = mask.at(x, y);
+            const alpha = pixel_ops.mulDiv255(pixel.alpha, allowed);
+            if (alpha == 0) continue;
+            span.store(i, if (pixel.repeated or sh.blur_radius <= 0)
+                pixel_ops.overCovered(src, span.load(i), alpha)
+            else
+                pixel_ops.overText(src, span.load(i), alpha));
         }
     }
 }
@@ -137,7 +120,7 @@ pub fn drawOuterBoxShadowTransformed(
         .w = sw,
         .h = sh_h,
     };
-    const shadow_radii = radii.adjustForSpread(sh.spread_radius, shadow_rect.w, shadow_rect.h);
+    const shadow_radii = radii.outsetFor(rect.w, rect.h, sh.spread_radius);
     const bounds = IntClip.fromRect(xf.mat.transformRectBounds(shadow_rect)).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
 
@@ -174,102 +157,36 @@ pub fn drawInsetBoxShadow(
 ) RasterError!void {
     if (sh.color.a == 0 or rect.w <= 0.0 or rect.h <= 0.0) return;
 
-    const pad_w = rect.w - bw.left - bw.right;
-    const pad_h = rect.h - bw.top - bw.bottom;
-    if (pad_w <= 0.0 or pad_h <= 0.0) return;
-
     const pad_rect: layout_mod.Rect = .{
         .x = rect.x + bw.left,
         .y = rect.y + bw.top,
-        .w = pad_w,
-        .h = pad_h,
+        .w = rect.w - bw.left - bw.right,
+        .h = rect.h - bw.top - bw.bottom,
     };
+    if (pad_rect.w <= 0.0 or pad_rect.h <= 0.0) return;
     const pad_radii = radii.insetEdges(bw.top, bw.right, bw.bottom, bw.left, pad_rect.w, pad_rect.h);
 
-    const hole_w = pad_rect.w - 2.0 * sh.spread_radius;
-    const hole_h = pad_rect.h - 2.0 * sh.spread_radius;
-    if (hole_w <= 0.0 or hole_h <= 0.0) {
+    const hole = moved(grown(pad_rect, -sh.spread_radius), sh);
+    if (hole.w <= 0.0 or hole.h <= 0.0) {
         drawRoundedRect(target, pad_rect, pad_radii, sh.color, opacity, clip_state);
         return;
     }
-
-    const hole_rect: layout_mod.Rect = .{
-        .x = pad_rect.x + sh.offset_x + sh.spread_radius,
-        .y = pad_rect.y + sh.offset_y + sh.spread_radius,
-        .w = hole_w,
-        .h = hole_h,
+    // The shape that casts the shadow ends outside of the box, near enough to
+    // be seen in a wide blur.
+    const reach = grown(pad_rect, sh.blur_radius + @max(0.0, -sh.spread_radius));
+    const there = moved(reach, sh);
+    const x = @min(reach.x, there.x);
+    const y = @min(reach.y, there.y);
+    const outer: layout_mod.Rect = .{
+        .x = x,
+        .y = y,
+        .w = @max(reach.x, there.x) + reach.w - x,
+        .h = @max(reach.y, there.y) + reach.h - y,
     };
-    const hole_radii = pad_radii.adjustForSpread(-sh.spread_radius, hole_rect.w, hole_rect.h);
-
-    const clip = clip_state.bounds();
-    const vis_bounds = IntClip.fromRect(pad_rect).intersect(clip);
-    if (vis_bounds.isEmpty()) return;
-
-    if (sh.blur_radius <= 0.0) {
-        var y = vis_bounds.y0;
-        while (y < vis_bounds.y1) : (y += 1) {
-            const py = @as(f32, @floatFromInt(y)) + 0.5;
-            var x = vis_bounds.x0;
-            while (x < vis_bounds.x1) : (x += 1) {
-                const px = @as(f32, @floatFromInt(x)) + 0.5;
-                const p_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, pad_rect, pad_radii), 0.0, 1.0);
-                if (p_cov <= 0.0) continue;
-                const h_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, hole_rect, hole_radii), 0.0, 1.0);
-                var cov = p_cov * (1.0 - h_cov);
-                if (cov <= 0.0) continue;
-                if (clip_state.has_complex) {
-                    cov *= clip_state.coverageAt(px, py);
-                    if (cov <= 0.0) continue;
-                }
-                target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
-            }
-        }
-        return;
-    }
-
-    const blur_pad: i32 = @as(i32, @intFromFloat(@ceil(sh.blur_radius * 1.5))) + 1;
-    const buf_bounds = vis_bounds.expand(blur_pad);
-    const buf_w: usize = @intCast(buf_bounds.x1 - buf_bounds.x0);
-    const buf_h: usize = @intCast(buf_bounds.y1 - buf_bounds.y0);
-    const total_px: u64 = @as(u64, buf_w) * @as(u64, buf_h);
-    if (total_px == 0 or total_px > page.max_viewport_pixels) return;
-
-    const alpha = try allocator.alloc(u8, @intCast(total_px));
-    defer allocator.free(alpha);
-    const scratch = try allocator.alloc(u8, @intCast(total_px));
-    defer allocator.free(scratch);
-
-    var by: usize = 0;
-    while (by < buf_h) : (by += 1) {
-        const py = @as(f32, @floatFromInt(buf_bounds.y0 + @as(i32, @intCast(by)))) + 0.5;
-        const row = by * buf_w;
-        var bx: usize = 0;
-        while (bx < buf_w) : (bx += 1) {
-            const px = @as(f32, @floatFromInt(buf_bounds.x0 + @as(i32, @intCast(bx)))) + 0.5;
-            const h_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, hole_rect, hole_radii), 0.0, 1.0);
-            alpha[row + bx] = clampByte((1.0 - h_cov) * 255.0);
-        }
-    }
-
-    box_shadow.blurAlphaSeparable(alpha, scratch, buf_w, buf_h, sh.blur_radius, 255);
-
-    var y = vis_bounds.y0;
-    while (y < vis_bounds.y1) : (y += 1) {
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        const row = @as(usize, @intCast(y - buf_bounds.y0)) * buf_w;
-        var x = vis_bounds.x0;
-        while (x < vis_bounds.x1) : (x += 1) {
-            const a_u8 = alpha[row + @as(usize, @intCast(x - buf_bounds.x0))];
-            if (a_u8 == 0) continue;
-            const px = @as(f32, @floatFromInt(x)) + 0.5;
-            const p_cov = std.math.clamp(0.5 - roundedRectSdf(px, py, pad_rect, pad_radii), 0.0, 1.0);
-            if (p_cov <= 0.0) continue;
-            var cov = (@as(f32, @floatFromInt(a_u8)) / 255.0) * p_cov;
-            if (clip_state.has_complex) {
-                cov *= clip_state.coverageAt(px, py);
-                if (cov <= 0.0) continue;
-            }
-            target.blendPixel(@intCast(x), @intCast(y), sh.color, cov * opacity);
-        }
-    }
+    const visible = IntClip.fromRect(pad_rect).intersect(clip_state.bounds());
+    var mask = try shadow_mask.around(allocator, outer, hole, pad_radii.outsetFor(pad_rect.w, pad_rect.h, -sh.spread_radius), sh.blur_radius / 2.0, visible) orelse return;
+    defer mask.deinit(allocator);
+    var shape: Outline = try .init(allocator, pad_rect, pad_radii, mask.visible.y0, mask.visible.y1);
+    defer shape.deinit(allocator);
+    paintMask(target, &mask, sh, opacity, clip_state, &shape, .inside);
 }

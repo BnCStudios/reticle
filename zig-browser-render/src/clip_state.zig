@@ -42,6 +42,11 @@ pub const IntClip = struct {
         return .{ .x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1 };
     }
 
+    /// The pixels of which at least about a half is covered.
+    pub fn rounded(r: layout_mod.Rect) IntClip {
+        return .fromRect(.{ .x = @round(r.x), .y = @round(r.y), .w = @round(r.x + r.w) - @round(r.x), .h = @round(r.y + r.h) - @round(r.y) });
+    }
+
     pub fn intersect(self: IntClip, other: IntClip) IntClip {
         return .{
             .x0 = @max(self.x0, other.x0),
@@ -102,9 +107,15 @@ pub const ClipEntry = struct {
 pub const ClipState = struct {
     stack: []const ClipEntry,
     has_complex: bool,
+    /// The whole picture, also if only a part of it is painted.
+    picture: IntClip = everything,
+    /// A part of the box that is being painted.
+    part: IntClip = everything,
+
+    const everything: IntClip = .{ .x0 = -1 << 24, .y0 = -1 << 24, .x1 = 1 << 24, .y1 = 1 << 24 };
 
     pub fn bounds(self: ClipState) IntClip {
-        return self.stack[self.stack.len - 1].bounds;
+        return self.stack[self.stack.len - 1].bounds.intersect(self.part);
     }
 
     pub fn coverageAt(self: ClipState, px: f32, py: f32) f32 {

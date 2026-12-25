@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Shadows inside of boxes</title>
+<style>
+body { margin: 0; background: #fff }
+div { box-sizing: border-box; position: absolute; width: 56px; height: 50px }
+#a { left: 10px; top: 10px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3) }
+#b { left: 90px; top: 10px; border-radius: 4px; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3) }
+#c { left: 170px; top: 10px; border: 1px solid #ccc; border-radius: 4px; box-shadow: inset 0 1px 3px #ddd }
+#d { left: 250px; top: 10px; box-shadow: inset 0 0 0 2px #1a73e8 }
+#e { left: 10px; top: 90px; box-shadow: inset 0 -3px 0 #c00 }
+#f { left: 90px; top: 90px; box-shadow: inset 0 0 6px 3px #393 }
+</style>
+<body>
+<div id="a"></div>
+<div id="b"></div>
+<div id="c"></div>
+<div id="d"></div>
+<div id="e"></div>
+<div id="f"></div>
+</body>
+</html>

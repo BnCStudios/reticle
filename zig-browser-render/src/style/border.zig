@@ -28,6 +28,8 @@ pub fn map(m: *StyleMap) RenderError!void {
         @field(out.border, side) = width;
         if (cs.getColorForScheme("border-" ++ side ++ "-color", scheme)) |cv| {
             @field(extra.border_colors, side) = resolveColorValue(cv, out.color);
+        } else if (width > 0) {
+            @field(extra.border_colors, side) = out.color;
         }
     }
     extra.corner_radii = extractCornerRadii(cs, len_ctx);

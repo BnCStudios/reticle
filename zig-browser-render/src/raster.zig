@@ -107,6 +107,7 @@ pub fn rasterizeClipped(
         const clip_state: ClipState = .{
             .stack = clip_stack[0..clip_len],
             .has_complex = complex_clip_count > 0,
+            .picture = full_clip,
         };
         const clip = clip_state.bounds();
         const cur_xf = xform_stack[xform_len - 1];
@@ -259,7 +260,7 @@ pub fn rasterizeClipped(
                                 const sh = shadows[si];
                                 if (!sh.inset) {
                                     if (box_xf.is_identity) {
-                                        try drawOuterBoxShadow(fb.allocator, target, box, radii, sh, cur_opacity, clip_state);
+                                        try drawOuterBoxShadow(fb.allocator, target, box, radii, sh, ex.has_solid_bg and cmd.color.a == 255, cur_opacity, clip_state);
                                     } else {
                                         drawOuterBoxShadowTransformed(target, box, radii, sh, cur_opacity, clip_state, box_xf);
                                     }
@@ -269,12 +270,14 @@ pub fn rasterizeClipped(
                     }
 
                     // 2. Solid background fill.
+                    const under = if (extra) |ex| ex.backgroundUnderBorder(box, radii) else null;
+                    const fill_box, const fill_radii = under orelse .{ box, radii };
                     const draw_solid = if (extra) |ex| ex.has_solid_bg else true;
                     if (draw_solid and cmd.color.a > 0) {
                         if (box_xf.is_identity) {
-                            drawRoundedRect(target, box, radii, cmd.color, cur_opacity, clip_state);
+                            drawRoundedRect(target, fill_box, fill_radii, cmd.color, cur_opacity, clip_state);
                         } else {
-                            drawRoundedRectTransformed(target, box, radii, cmd.color, cur_opacity, clip_state, box_xf);
+                            drawRoundedRectTransformed(target, fill_box, fill_radii, cmd.color, cur_opacity, clip_state, box_xf);
                         }
                     }
 
@@ -282,10 +285,15 @@ pub fn rasterizeClipped(
                     if (extra) |ex| {
                         if (ex.gradient_index) |gi| {
                             if (page.getGradient(gi)) |grad| {
+                                // It is as large as the inside of the border, and goes on under it if it can be seen there.
+                                const b = ex.border_widths;
+                                const across: layout_mod.Rect = .{ .x = box.x + b.left, .y = box.y + b.top, .w = box.w - b.left - b.right, .h = box.h - b.top - b.bottom };
                                 if (box_xf.is_identity) {
-                                    drawGradient(target, box, radii, grad, cur_opacity, clip_state);
+                                    var inside = clip_state;
+                                    if (under != null) inside.part = .rounded(across);
+                                    drawGradient(target, fill_box, fill_radii, grad, across, cur_opacity, inside);
                                 } else {
-                                    drawGradientTransformed(target, box, radii, grad, cur_opacity, clip_state, box_xf);
+                                    drawGradientTransformed(target, fill_box, fill_radii, grad, across, cur_opacity, clip_state, box_xf);
                                 }
                             }
                         }

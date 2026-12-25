@@ -2,6 +2,7 @@ const std = @import("std");
 const synthetic = @import("synthetic.zig");
 const ttf = @import("ttf.zig");
 const aa_path = @import("aa_path.zig");
+const Point = @import("aa_edge.zig").Point;
 const cache = @import("cache.zig");
 const contrast = @import("contrast.zig");
 const glyph_mod = @import("glyph.zig");
@@ -195,6 +196,34 @@ test "shapes that overlap are filled once and a hole stays open" {
         errdefer std.debug.print("{d},{d}: {d} instead of {d}\n", .{ x, y, got, want });
         try testing.expect(@abs(@as(i32, want) - got) <= 2);
     };
+}
+
+test "pixels in twos under a slanted edge are marked if the shape is not convex" {
+    const edge = [_]Point{ .{ .x = 0.5, .y = 0 }, .{ .x = 40, .y = 0 }, .{ .x = 40, .y = 4 }, .{ .x = 4.5, .y = 4 } };
+    for ([_]bool{ true, false }) |second_box| {
+        var path: aa_path.Path = .{};
+        defer path.deinit(testing.allocator);
+        const more = [_]Point{ .{ .x = 50, .y = 0 }, .{ .x = 60, .y = 0 }, .{ .x = 60, .y = 4 }, .{ .x = 50, .y = 4 } };
+        for ([_][4]Point{ edge, more }, 0..) |points, i| {
+            if (i == 1 and !second_box) break;
+            try path.moveTo(testing.allocator, points[0]);
+            for (points[1..]) |p| try path.lineTo(testing.allocator, p);
+            try path.lineTo(testing.allocator, points[0]);
+        }
+        const area: aa_path.Bounds = .{ .x0 = 0, .y0 = 0, .x1 = 60, .y1 = 4 };
+        var pixels: [60 * 4]u8 = undefined;
+        var pairs: [60 * 4]bool = undefined;
+        try aa_path.fillMarking(testing.allocator, path, area, &pixels, &pairs);
+        for (pairs, 0..) |marked, i| {
+            const x = i % 60;
+            const y = i / 60;
+            errdefer std.debug.print("{d},{d}\n", .{ x, y });
+            try testing.expectEqual(second_box and (x == y or x == y + 1), marked);
+        }
+        var plain: [60 * 4]u8 = undefined;
+        try aa_path.fill(testing.allocator, path, area, &plain);
+        try testing.expectEqualSlices(u8, &plain, &pixels);
+    }
 }
 
 fn testKey(glyph: u16) cache.Key {

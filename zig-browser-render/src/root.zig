@@ -7,12 +7,15 @@
 //! - box_tree: layout nodes from DOM nodes and form controls.
 //! - text_field: lines, positions, selection and caret of text fields. field_buttons: the buttons
 //!   in number and search fields. notice: the bubble that says what is wrong with a control.
+//!   browser_picture: the pictures that belong to these.
 //! - style_map: computed style to layout style and paint data; style/: one file per property family.
 //! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
 //! - raster: the command loop with its clip, transform and layer stacks.
 //! - framebuffer, layers, clip_state, box_sdf: pixels, group compositing, clips and rounded boxes.
 //! - pixel_ops: colour arithmetic. aa_fill: coverage of rounded boxes. shape_mask: stored
-//!   coverage for clips and borders. gradient_shader: gradient colours with dither.
+//!   coverage for clips, borders and shadows. box_ring, hairline: rounded borders. blur_mask,
+//!   shadow_mask: blurred coverage. folded_mask: a mask with one line for its middle.
+//!   gradient_shader: gradient colours with dither.
 //! - paint_fill, paint_gradient, paint_image, paint_border, paint_shadow, paint_text: one kind of paint each.
 //! - text_measurer: text widths for layout and painting. glyph_paint: glyph masks to pixels.
 //! - bitmap_font: glyphs for pages without a font. png_encode: PNG output.

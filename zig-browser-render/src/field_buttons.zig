@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const layout_mod = @import("layout");
+const browser_picture = @import("browser_picture.zig");
 const stacking = @import("stacking.zig");
 
 const Color = layout_mod.Color;
@@ -27,6 +28,7 @@ pub const Kind = enum {
 const arrows_width: f32 = 15;
 const arrows_background: Color = .{ .r = 0xfc, .g = 0xfc, .b = 0xfc };
 const arrow_color: Color = .{ .r = 0x8b, .g = 0x8b, .b = 0x8b };
+const held_arrow_color: Color = .{ .r = 0x63, .g = 0x63, .b = 0x63 };
 /// The space between the text and the cross, and after the cross.
 const clear_gap = [2]f32{ 1, 3 };
 
@@ -78,11 +80,11 @@ pub fn at(kind: Kind, box: Rect, x: f32, y: f32) ?Button {
     };
 }
 
-pub fn paint(kind: Kind, box: Rect, node: NodeId, list: *stacking.RenderDisplayList) LayoutError!void {
+pub fn paint(allocator: std.mem.Allocator, kind: Kind, box: Rect, pressed: ?Button, node: NodeId, list: *stacking.RenderDisplayList) LayoutError!void {
     switch (kind) {
         .none => {},
-        .arrows => try paintArrows(box, node, list),
-        .clear => try paintCross(box, node, list),
+        .arrows => try paintArrows(box, pressed, node, list),
+        .clear => try browser_picture.paintCross(allocator, list, node, box.x, box.y, @intFromFloat(box.w)),
     }
 }
 
@@ -90,60 +92,56 @@ fn fill(list: *stacking.RenderDisplayList, node: NodeId, rect: Rect, color: Colo
     try list.push(.{ .kind = .fill_rect, .node_id = node, .rect = rect, .color = color });
 }
 
-fn paintArrows(box: Rect, node: NodeId, list: *stacking.RenderDisplayList) LayoutError!void {
+fn paintArrows(box: Rect, pressed: ?Button, node: NodeId, list: *stacking.RenderDisplayList) LayoutError!void {
     if (box.w <= 0 or box.h <= 0) return;
     try fill(list, node, box, arrows_background);
     const half = if (box.h <= 15) @floor(box.h / 2) else @ceil(box.h / 2);
-    const even = @mod(half, 2) == 0;
-    const base = @min(box.w, if (!even) @min(half, 11) else if (half <= 4) @as(f32, 6) else 8);
-    const rows = @floor((base + 1) / 2);
-    const above = @max(0, @floor((half - rows) / 2));
-    const left = box.x + @floor((box.w - base) / 2);
-    var row: f32 = 0;
-    while (row < rows) : (row += 1) {
-        const inset = rows - 1 - row;
-        const strip: Rect = .{ .x = left + inset, .y = box.y + above + row, .w = base - 2 * inset, .h = 1 };
-        if (strip.w <= 0) continue;
-        try fill(list, node, strip, arrow_color);
-        var mirrored = strip;
-        mirrored.y = box.bottom() - 1 - above - row;
-        try fill(list, node, mirrored, arrow_color);
+    for ([_]Button{ .up, .down }) |button| {
+        const held = pressed == button;
+        const arrow: Arrow = .of(box.w, half, held);
+        var row: f32 = 0;
+        while (row < arrow.rows) : (row += 1) {
+            const y = arrow.y + row;
+            const ends = arrow.ends(row);
+            if (y < 0 or ends[1] <= ends[0]) continue;
+            try fill(list, node, .{
+                .x = box.x + ends[0],
+                .y = if (button == .up) box.y + y else box.bottom() - 1 - y,
+                .w = ends[1] - ends[0],
+                .h = 1,
+            }, if (held) held_arrow_color else arrow_color);
+        }
     }
 }
 
-const cross_colors = [3]struct { f32, [3]f32 }{
-    .{ 0, .{ 0x42, 0x7b, 0xbd } },
-    .{ 0.32, .{ 0x3e, 0x6a, 0xb1 } },
-    .{ 1, .{ 0x24, 0x42, 0x74 } },
-};
+/// The triangle that Chrome draws on a button, by its rows of whole pixels from the tip on.
+const Arrow = struct {
+    center: f32,
+    y: f32,
+    width: f32,
+    rows: f32,
 
-fn crossColor(y: f32, alpha: f32) Color {
-    const part: usize = if (y < cross_colors[1][0]) 0 else 1;
-    const from = cross_colors[part];
-    const to = cross_colors[part + 1];
-    const t = (y - from[0]) / (to[0] - from[0]);
-    var rgb: [3]u8 = undefined;
-    for (&rgb, from[1], to[1]) |*out, a, b| out.* = @intFromFloat(@round(a + (b - a) * t));
-    return .{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = @intFromFloat(@round(alpha * 255)) };
-}
-
-/// Two strokes along the diagonals, each pixel as much as they cover of it.
-fn paintCross(box: Rect, node: NodeId, list: *stacking.RenderDisplayList) LayoutError!void {
-    const samples = 4;
-    const reach = 0.575;
-    const half_width = 0.114;
-    const size: usize = @intFromFloat(box.w);
-    for (0..size) |row| for (0..size) |column| {
-        var covered: f32 = 0;
-        for (0..samples) |i| for (0..samples) |j| {
-            const x = (@as(f32, @floatFromInt(column)) + (@as(f32, @floatFromInt(i)) + 0.5) / samples) / box.w - 0.5;
-            const y = (@as(f32, @floatFromInt(row)) + (@as(f32, @floatFromInt(j)) + 0.5) / samples) / box.w - 0.5;
-            const down = @abs(x + y) / std.math.sqrt2;
-            const across = @abs(x - y) / std.math.sqrt2;
-            if ((down <= reach and across <= half_width) or (across <= reach and down <= half_width)) covered += 1;
+    fn of(width: f32, height: f32, held: bool) Arrow {
+        const scale = @max(width, height) / arrows_width;
+        var side = @ceil(@as(f32, if (held) 7 else 9) * scale);
+        const smaller = @min(width, height);
+        // So that it is in the middle.
+        if (@mod(smaller - side, 2) == 1) side -= 1;
+        if (height <= 5 and @mod(height, 2) == 1) side = @min(side, 7);
+        const w = @min(width, side);
+        const h = @min(height, side);
+        const rows = @floor(h / 2) + 1;
+        const top = @floor((height - h) / 2) - @round(scale);
+        return .{
+            .center = @floor((width - w) / 2) + w / 2,
+            .y = top + h - @floor(rows / 2) + 1 - rows,
+            .width = w,
+            .rows = rows,
         };
-        if (covered == 0) continue;
-        const color = crossColor((@as(f32, @floatFromInt(row)) + 0.5) / box.w, covered / (samples * samples));
-        try fill(list, node, .{ .x = box.x + @as(f32, @floatFromInt(column)), .y = box.y + @as(f32, @floatFromInt(row)), .w = 1, .h = 1 }, color);
-    };
-}
+    }
+
+    fn ends(self: Arrow, row: f32) [2]f32 {
+        const reach = (row + 0.5) / self.rows * self.width / 2;
+        return .{ @floor(self.center - reach + 0.5), @floor(self.center + reach + 0.5) };
+    }
+};

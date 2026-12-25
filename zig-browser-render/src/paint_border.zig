@@ -7,9 +7,11 @@ const clip_state_mod = @import("clip_state.zig");
 const box_sdf = @import("box_sdf.zig");
 const paint_fill = @import("paint_fill.zig");
 const framebuffer = @import("framebuffer.zig");
-const aa_fill = @import("aa_fill.zig");
+const box_ring = @import("box_ring.zig");
+const hairline = @import("hairline.zig");
 const pixel_ops = @import("pixel_ops.zig");
-const ShapeMask = @import("shape_mask.zig").ShapeMask;
+const Mask = @import("folded_mask.zig").Mask;
+const Outline = @import("shape_mask.zig").Outline;
 
 const RenderTarget = layers.RenderTarget;
 const ClipState = clip_state_mod.ClipState;
@@ -21,37 +23,6 @@ const rectSdf = box_sdf.rectSdf;
 const drawFillRect = paint_fill.drawFillRect;
 
 pub const max_border_segments: usize = 4096;
-
-/// A box outline whose coverage can be asked for pixel by pixel.
-const Outline = struct {
-    rect: layout_mod.Rect,
-    radii: corner_radii.ResolvedCornerRadii,
-    mask: ?ShapeMask,
-
-    fn init(allocator: std.mem.Allocator, rect: layout_mod.Rect, radii: corner_radii.ResolvedCornerRadii, bounds: IntClip) RasterError!Outline {
-        return .{
-            .rect = rect,
-            .radii = radii,
-            .mask = if (aa_fill.supports(rect)) try .init(allocator, rect, radii, bounds.y0, bounds.y1) else null,
-        };
-    }
-
-    fn deinit(self: *Outline, allocator: std.mem.Allocator) void {
-        if (self.mask) |*m| m.deinit(allocator);
-    }
-
-    fn row(self: *const Outline, y: i32) ?aa_fill.Row {
-        return if (self.mask) |*m| m.row(y) else null;
-    }
-
-    fn at(self: *const Outline, r: ?aa_fill.Row, x: i32, y: i32) u8 {
-        if (r) |known| return known.at(x);
-        if (self.rect.w <= 0 or self.rect.h <= 0) return 0;
-        const px = @as(f32, @floatFromInt(x)) + 0.5;
-        const py = @as(f32, @floatFromInt(y)) + 0.5;
-        return pixel_ops.unitToByte(0.5 - roundedRectSdf(px, py, self.rect, self.radii));
-    }
-};
 
 pub fn drawStrokeRect(
     allocator: std.mem.Allocator,
@@ -113,12 +84,25 @@ pub fn drawStrokeRect(
     };
     const inner_radii = radii.insetEdges(widths.top, widths.right, widths.bottom, widths.left, inner.w, inner.h);
 
-    var outer_shape: Outline = try .init(allocator, rect, radii, bounds);
+    const uniform_color = colorEql(c_top, c_right) and colorEql(c_top, c_bottom) and colorEql(c_top, c_left);
+    if (styles.isAllSolid() and uniform_color) {
+        const src = pixel_ops.premultiplyScaled(c_top, opacity);
+        if (src[3] == 0) return;
+        if (box_ring.evenWidth(widths, radii, inner_radii) == 1 and hairline.supports(rect)) {
+            return hairline.strokeInside(target, rect, radii, src, clip_state);
+        }
+        if (try box_ring.coverage(allocator, rect, radii, widths, inner, inner_radii, bounds)) |ring| {
+            var mask = ring;
+            defer mask.deinit(allocator);
+            return drawRing(target, &mask, src, clip_state);
+        }
+    }
+
+    var outer_shape: Outline = try .init(allocator, rect, radii, bounds.y0, bounds.y1);
     defer outer_shape.deinit(allocator);
-    var inner_shape: Outline = try .init(allocator, inner, inner_radii, bounds);
+    var inner_shape: Outline = try .init(allocator, inner, inner_radii, bounds.y0, bounds.y1);
     defer inner_shape.deinit(allocator);
 
-    const uniform_color = colorEql(c_top, c_right) and colorEql(c_top, c_bottom) and colorEql(c_top, c_left);
     if (styles.isAllSolid() and uniform_color) {
         const src = pixel_ops.premultiplyScaled(c_top, opacity);
         if (src[3] == 0) return;
@@ -224,6 +208,29 @@ pub fn drawStrokeRect(
                 if (cov <= 0.0) continue;
             }
             target.blendPixel(@intCast(x), @intCast(y), col, cov * opacity);
+        }
+    }
+}
+
+fn drawRing(target: RenderTarget, mask: *const Mask, src: pixel_ops.Rgba, clip_state: ClipState) void {
+    const area = mask.visible;
+    var y = area.y0;
+    while (y < area.y1) : (y += 1) {
+        const span = target.span(y, area.x0, area.x1) orelse continue;
+        var i: usize = 0;
+        while (i < span.len()) : (i += 1) {
+            const x = span.x0 + @as(i32, @intCast(i));
+            const pixel = mask.at(x, y);
+            var cov = pixel.alpha;
+            if (cov == 0) {
+                if (pixel.repeated) i += @intCast(mask.repeatEnd() - x - 1);
+                continue;
+            }
+            clip_state.applyRow(y, x, (&cov)[0..1]);
+            if (cov != 0) span.store(i, if (pixel.paired and !clip_state.has_complex)
+                pixel_ops.overPair(src, span.load(i), cov)
+            else
+                pixel_ops.overCovered(src, span.load(i), cov));
         }
     }
 }

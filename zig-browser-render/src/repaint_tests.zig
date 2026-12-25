@@ -33,6 +33,16 @@ test "repaint: a thin box that a transform widens" {
     try expectUpdated(box ++ "red\"></div>", box ++ "blue\"></div>");
 }
 
+test "repaint: a part of a thin round border" {
+    const box = head ++ "<div style=\"left:20px;top:20px;width:50px;height:50px;border:1px solid gray;border-radius:4px\"></div>" ++
+        "<div style=\"width:2px;height:2px;background-color:#fc0;";
+    // The border goes on outside of what changed.
+    for ([_][]const u8{ "left:20px;top:22px", "left:22px;top:20px", "left:22px;top:22px", "left:68px;top:20px", "left:20px;top:68px" }) |place| {
+        var html: [512]u8 = undefined;
+        try expectUpdated(box ++ "left:100px;top:100px\"></div>", try std.fmt.bufPrint(&html, "{s}{s}\"></div>", .{ box, place }));
+    }
+}
+
 const overlap = head ++
     \\<div style="left:10px;top:10px;width:30px;height:30px;background-color:rgba(91,164,125,.3)"></div>
     \\<div style="left:15px;top:15px;width:30px;height:30px;background-color:rgba(200,31,77,.6)"></div>

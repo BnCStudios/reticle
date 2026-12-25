@@ -201,6 +201,24 @@ pub const ResolvedCornerRadii = struct {
         return out;
     }
 
+    /// The corners of the shadow of a box that is `by` larger on each side (CSS
+    /// Backgrounds 3, corner shaping): small corners stay sharper than round ones.
+    pub fn outsetFor(self: ResolvedCornerRadii, box_w: f32, box_h: f32, by: f32) ResolvedCornerRadii {
+        if (by == 0) return self;
+        var out = self;
+        inline for (.{ "tl", "tr", "br", "bl" }) |corner| {
+            const x = &@field(out, corner ++ "_x");
+            const y = &@field(out, corner ++ "_y");
+            if (x.* > 0 or y.* > 0) {
+                const coverage = 2.0 * @min(x.* / box_w, y.* / box_h);
+                x.* = outsetRadius(x.*, by, coverage);
+                y.* = outsetRadius(y.*, by, coverage);
+            }
+        }
+        out.clampToBox(box_w + 2.0 * by, box_h + 2.0 * by);
+        return out;
+    }
+
     /// Adjusts corner radii for CSS `box-shadow` spread (CSS Backgrounds & Borders 3 §7.1.1):
     /// positive spread expands non-zero corners (sharp corners stay sharp);
     /// negative spread shrinks corners down to 0.
@@ -219,6 +237,12 @@ pub const ResolvedCornerRadii = struct {
         return out;
     }
 };
+
+fn outsetRadius(r: f32, by: f32, coverage: f32) f32 {
+    if (r > by or coverage > 1) return @max(0.0, r + by);
+    const rest = 1.0 - r / by;
+    return r + by * (1.0 - rest * rest * rest * (1.0 - coverage * coverage * coverage));
+}
 
 fn adjustCornerRadius(r: f32, spread: f32) f32 {
     if (!std.math.isFinite(r) or !std.math.isFinite(spread) or r <= 0.0) return 0.0;

@@ -5,6 +5,7 @@ const std = @import("std");
 const layout_mod = @import("layout");
 const corner_radii = @import("corner_radii.zig");
 const aa_fill = @import("aa_fill.zig");
+const box_sdf = @import("box_sdf.zig");
 const pixel_ops = @import("pixel_ops.zig");
 
 pub const ShapeMask = struct {
@@ -92,4 +93,36 @@ pub const ShapeMask = struct {
             });
         }
     };
+};
+
+/// A box outline whose coverage can be asked for pixel by pixel.
+pub const Outline = struct {
+    rect: layout_mod.Rect,
+    radii: corner_radii.ResolvedCornerRadii,
+    mask: ?ShapeMask,
+
+    /// Knows the rows from `y0` up to `y1`.
+    pub fn init(allocator: std.mem.Allocator, rect: layout_mod.Rect, radii: corner_radii.ResolvedCornerRadii, y0: i32, y1: i32) error{OutOfMemory}!Outline {
+        return .{
+            .rect = rect,
+            .radii = radii,
+            .mask = if (aa_fill.supports(rect)) try .init(allocator, rect, radii, y0, y1) else null,
+        };
+    }
+
+    pub fn deinit(self: *Outline, allocator: std.mem.Allocator) void {
+        if (self.mask) |*m| m.deinit(allocator);
+    }
+
+    pub fn row(self: *const Outline, y: i32) ?aa_fill.Row {
+        return if (self.mask) |*m| m.row(y) else null;
+    }
+
+    pub fn at(self: *const Outline, r: ?aa_fill.Row, x: i32, y: i32) u8 {
+        if (r) |known| return known.at(x);
+        if (self.rect.w <= 0 or self.rect.h <= 0) return 0;
+        const px = @as(f32, @floatFromInt(x)) + 0.5;
+        const py = @as(f32, @floatFromInt(y)) + 0.5;
+        return pixel_ops.unitToByte(0.5 - box_sdf.roundedRectSdf(px, py, self.rect, self.radii));
+    }
 };

@@ -192,6 +192,62 @@ test "number and search fields show their buttons" {
     }
 }
 
+test "the arrows of a number field are as large as in Chrome" {
+    // By the height of a button, the rows of the upper arrow from its tip on as `row:start+width`, and those
+    // of a held one.
+    const Case = struct { f32, []const u8, []const u8 };
+    const cases = [_]Case{
+        .{ 4, "0:6+2 1:5+4 2:4+6 ", "0:7+1 1:6+3 2:5+5 " },
+        .{ 5, "1:7+1 2:6+3 3:5+5 ", "1:7+1 2:6+3 3:5+5 " },
+        .{ 6, "0:7+1 1:6+3 2:5+5 3:4+7 ", "1:6+2 2:5+4 3:4+6 " },
+        .{ 7, "1:7+1 2:6+3 3:5+5 4:4+7 ", "1:7+1 2:6+3 3:5+5 4:4+7 " },
+        .{ 8, "2:6+2 3:5+4 4:4+6 5:3+8 ", "2:6+2 3:5+4 4:4+6 " },
+        .{ 9, "2:7+1 3:6+3 4:5+5 5:4+7 6:3+9 ", "2:7+1 3:6+3 4:5+5 5:4+7 " },
+        .{ 10, "3:6+2 4:5+4 5:4+6 6:3+8 ", "3:6+2 4:5+4 5:4+6 " },
+        .{ 12, "4:6+2 5:5+4 6:4+6 7:3+8 ", "4:6+2 5:5+4 6:4+6 " },
+        .{ 14, "5:6+2 6:5+4 7:4+6 8:3+8 ", "5:6+2 6:5+4 7:4+6 " },
+        .{ 16, "5:7+1 6:6+3 7:5+5 8:4+7 9:3+9 ", "5:7+1 6:6+3 7:5+5 8:4+7 " },
+        .{ 20, "6:7+1 7:6+3 8:5+5 9:4+7 10:3+9 11:2+11 ", "7:7+1 8:6+3 9:5+5 10:4+7 11:3+9 " },
+    };
+    var seen: [cases.len]bool = @splat(false);
+    for (4..60) |size| {
+        const html = try std.fmt.allocPrint(testing.allocator, "<input id=f type=number style='width: 80px; height: 80px; font-size: {d}px'>", .{size});
+        defer testing.allocator.free(html);
+        var laid = try Laid.init(html);
+        defer laid.deinit();
+        for ([_]?render.FieldButton{ null, .up, .down }) |held| {
+            for (laid.page.fields.items) |*field| {
+                field.buttons_shown = true;
+                field.pressed_button = held;
+            }
+            try laid.page.rebuildRenderList();
+            const list = laid.page.render_list.commands.items;
+            const first = for (list, 0..) |cmd, i| {
+                if (cmd.kind == .fill_rect and cmd.color.r == 0xfc) break i;
+            } else return error.NoArrows;
+            const box = list[first].rect;
+            const at = for (cases, 0..) |case, i| {
+                if (case[0] == box.h / 2) break i;
+            } else continue;
+            seen[at] = true;
+            for ([_]render.FieldButton{ .up, .down }) |button| {
+                errdefer std.debug.print("{d}px, {?t} held, {t}\n", .{ size, held, button });
+                var buf: [96]u8 = undefined;
+                var rows: std.Io.Writer = .fixed(&buf);
+                for (list[first + 1 ..]) |cmd| {
+                    if (cmd.kind != .fill_rect or cmd.rect.h != 1) break;
+                    const y = if (button == .up) cmd.rect.y - box.y else box.bottom() - 1 - cmd.rect.y;
+                    if (y >= box.h / 2) continue;
+                    try testing.expectEqual(@as(u8, if (held == button) 0x63 else 0x8b), cmd.color.r);
+                    try rows.print("{d}:{d}+{d} ", .{ y, cmd.rect.x - box.x, cmd.rect.w });
+                }
+                try testing.expectEqualStrings(if (held == button) cases[at][2] else cases[at][1], rows.buffered());
+            }
+        }
+    }
+    try testing.expect(std.mem.count(bool, &seen, &.{true}) >= 8);
+}
+
 fn layoutNodeAt(page: *const render.PageContext, x: f32, y: f32) ?u32 {
     return if (render.hitTestPage(page, x, y)) |hit| hit.layout_node else null;
 }

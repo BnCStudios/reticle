@@ -63,16 +63,18 @@ const Paint = union(enum) {
     }
 };
 
+/// Fills `rect` with a gradient that is as large as `across`.
 pub fn drawGradient(
     target: RenderTarget,
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
     grad: *const gradient.BackgroundGradient,
+    across: layout_mod.Rect,
     opacity: f32,
     clip_state: ClipState,
 ) void {
     if (IntClip.fromRect(rect).intersect(clip_state.bounds()).isEmpty()) return;
-    const paint = Paint.init(grad, rect, opacity) orelse return;
+    const paint = Paint.init(grad, across, opacity) orelse return;
     paint_fill.fillShape(target, rect, radii, switch (paint) {
         .shader => |*s| .{ .gradient = s },
         .color => |c| .{ .solid = pixel_ops.premultiplyScaled(c, opacity) },
@@ -84,6 +86,7 @@ pub fn drawGradientTransformed(
     rect: layout_mod.Rect,
     radii: corner_radii.ResolvedCornerRadii,
     grad: *const gradient.BackgroundGradient,
+    across: layout_mod.Rect,
     opacity: f32,
     clip_state: ClipState,
     xf: TransformEntry,
@@ -91,7 +94,7 @@ pub fn drawGradientTransformed(
     const inv = xf.inv orelse return;
     const bounds = IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
     if (bounds.isEmpty()) return;
-    const paint = Paint.init(grad, rect, opacity) orelse return;
+    const paint = Paint.init(grad, across, opacity) orelse return;
     const shader = switch (paint) {
         .shader => |*s| s,
         .color => |c| return paint_fill.drawRoundedRectTransformed(target, rect, radii, c, opacity, clip_state, xf),

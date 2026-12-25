@@ -73,6 +73,7 @@ pub const Field = struct {
     buttons: field_buttons.Kind = .none,
     /// Whether the buttons can be seen and pressed.
     buttons_shown: bool = false,
+    pressed_button: ?field_buttons.Button = null,
     lines: []const Line = &.{},
 };
 
@@ -637,7 +638,7 @@ pub fn paint(page: *PageContext) LayoutError!void {
         // The buttons are next to the editor, outside of its clip.
         if (view.field.buttons_shown) if (view.buttonsArea()) |area| {
             const box = view.editor().geom.content;
-            try field_buttons.paint(view.field.buttons, .{ .x = @round(area.x + cmd.rect.x - box.x), .y = @round(area.y + cmd.rect.y - box.y), .w = area.w, .h = area.h }, view.field.control, &list);
+            try field_buttons.paint(page.allocator, view.field.buttons, .{ .x = @round(area.x + cmd.rect.x - box.x), .y = @round(area.y + cmd.rect.y - box.y), .w = area.w, .h = area.h }, view.field.pressed_button, view.field.control, &list);
         };
         try list.push(cmd);
         try paintField(view, cmd.rect, &list);
