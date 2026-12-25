@@ -23,6 +23,8 @@ const removeStreamListener = host_mod.removeStreamListener;
 const verifyWebSocketAccept = ws_frame_mod.verifyWebSocketAccept;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
+const Sockets = js_mod.internal.Slot(struct { id: u32 }, "WebSocket");
+
 pub fn install(host: *StreamingHost) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
@@ -82,8 +84,7 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     _ = std.base64.standard.Encoder.encode(&key_buf, &nonce);
 
     const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.state.ws_proto orelse vm.object_proto);
-    try obj.set(ha, "__zbe_ws_id", .{ .number = @floatFromInt(id) });
+    const obj = (try Sockets.create(vm, host.state.ws_proto orelse vm.object_proto, .{ .id = id })).object;
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(raw_url) });
     try obj.set(ha, "protocol", .{ .string = try vm.heap.newString("") });
     try obj.set(ha, "readyState", .{ .number = if (allowed) 0 else 3 });
@@ -206,10 +207,8 @@ fn recordOutboundFrame(host: *StreamingHost, ws_id: u32, opcode: WsOpcode, paylo
 fn jsWsSend(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return vm.throwJsError("TypeError", "Invalid WebSocket receiver");
-    const id_v = this_val.object.getOwn("__zbe_ws_id") orelse return vm.throwJsError("InvalidStateError", "Invalid WebSocket");
-    if (id_v != .number) return vm.throwJsError("InvalidStateError", "Invalid WebSocket");
-    const slot = host.state.findWebSocketById(@intFromFloat(id_v.number)) orelse {
+    const id = (try guard.receiver(vm, Sockets, this_val)).id;
+    const slot = host.state.findWebSocketById(id) orelse {
         return vm.throwJsError("InvalidStateError", "WebSocket not found");
     };
     if (slot.ready_state != .open) {
@@ -228,10 +227,8 @@ fn jsWsSend(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const V
 fn jsWsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return .undefined;
-    const id_v = this_val.object.getOwn("__zbe_ws_id") orelse return .undefined;
-    if (id_v != .number) return .undefined;
-    const slot = host.state.findWebSocketById(@intFromFloat(id_v.number)) orelse return .undefined;
+    const id = (try guard.receiver(vm, Sockets, this_val)).id;
+    const slot = host.state.findWebSocketById(id) orelse return .undefined;
     if (slot.ready_state == .closed) return .undefined;
 
     var code: u16 = 1000;
@@ -267,11 +264,10 @@ fn jsWsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const 
 fn jsWsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len < 2) return .undefined;
+    const id = (try guard.receiver(vm, Sockets, this_val)).id;
+    if (args.len < 2) return .undefined;
     if (args[1] != .function and args[1] != .native_fn) return .undefined;
-    const id_v = this_val.object.getOwn("__zbe_ws_id") orelse return .undefined;
-    if (id_v != .number) return .undefined;
-    const slot = host.state.findWebSocketById(@intFromFloat(id_v.number)) orelse return .undefined;
+    const slot = host.state.findWebSocketById(id) orelse return .undefined;
     const etype = (try vm.valueToString(args[0])).bytes;
     try addStreamListener(host.allocator, &slot.listeners, etype, args[1]);
     return .undefined;
@@ -280,10 +276,9 @@ fn jsWsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, arg
 fn jsWsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len < 2) return .undefined;
-    const id_v = this_val.object.getOwn("__zbe_ws_id") orelse return .undefined;
-    if (id_v != .number) return .undefined;
-    const slot = host.state.findWebSocketById(@intFromFloat(id_v.number)) orelse return .undefined;
+    const id = (try guard.receiver(vm, Sockets, this_val)).id;
+    if (args.len < 2) return .undefined;
+    const slot = host.state.findWebSocketById(id) orelse return .undefined;
     const etype = (try vm.valueToString(args[0])).bytes;
     removeStreamListener(host.allocator, &slot.listeners, etype, args[1]);
     return .undefined;

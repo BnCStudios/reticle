@@ -55,6 +55,7 @@ pub const Dataset = struct {
         }
 
         for (node.attrs.items) |a| {
+            if (a.namespace != null) continue;
             if (try attrNameToCamel(allocator, a.name)) |camel| {
                 errdefer allocator.free(camel);
                 try out.append(allocator, camel);
@@ -76,6 +77,7 @@ pub const Dataset = struct {
         }
 
         for (node.attrs.items) |a| {
+            if (a.namespace != null) continue;
             if (try attrNameToCamel(allocator, a.name)) |camel| {
                 errdefer allocator.free(camel);
                 const val = try allocator.dupe(u8, a.value);

@@ -18,6 +18,8 @@ const hostFromCtx = host_mod.hostFromCtx;
 const removeStreamListener = host_mod.removeStreamListener;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
+const Sources = js_mod.internal.Slot(struct { id: u32 }, "EventSource");
+
 pub fn install(host: *StreamingHost) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
@@ -100,8 +102,7 @@ fn jsEsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     if (host.state.next_es_id == 0) host.state.next_es_id = 1;
 
     const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(host.state.es_proto orelse vm.object_proto);
-    try obj.set(ha, "__zbe_es_id", .{ .number = @floatFromInt(id) });
+    const obj = (try Sources.create(vm, host.state.es_proto orelse vm.object_proto, .{ .id = id })).object;
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(raw_url) });
     try obj.set(ha, "withCredentials", .{ .bool_val = with_creds });
     try obj.set(ha, "readyState", .{ .number = 0 });
@@ -188,10 +189,8 @@ fn failEventSource(host: *StreamingHost, slot: *EventSourceSlot, obj: *JsObject)
 fn jsEsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return .undefined;
-    const id_v = this_val.object.getOwn("__zbe_es_id") orelse return .undefined;
-    if (id_v != .number) return .undefined;
-    if (host.state.findEventSourceById(@intFromFloat(id_v.number))) |slot| {
+    const id = (try guard.receiver(vm, Sources, this_val)).id;
+    if (host.state.findEventSourceById(id)) |slot| {
         slot.ready_state = 2;
         try this_val.object.set(vm.heap.alloc(), "readyState", .{ .number = 2 });
     }
@@ -201,11 +200,10 @@ fn jsEsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Val
 fn jsEsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len < 2) return .undefined;
+    const id = (try guard.receiver(vm, Sources, this_val)).id;
+    if (args.len < 2) return .undefined;
     if (args[1] != .function and args[1] != .native_fn) return .undefined;
-    const id_v = this_val.object.getOwn("__zbe_es_id") orelse return .undefined;
-    if (id_v != .number) return .undefined;
-    const slot = host.state.findEventSourceById(@intFromFloat(id_v.number)) orelse return .undefined;
+    const slot = host.state.findEventSourceById(id) orelse return .undefined;
     const etype = (try vm.valueToString(args[0])).bytes;
     try addStreamListener(host.allocator, &slot.listeners, etype, args[1]);
     return .undefined;
@@ -214,10 +212,9 @@ fn jsEsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, arg
 fn jsEsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    if (this_val != .object or args.len < 2) return .undefined;
-    const id_v = this_val.object.getOwn("__zbe_es_id") orelse return .undefined;
-    if (id_v != .number) return .undefined;
-    const slot = host.state.findEventSourceById(@intFromFloat(id_v.number)) orelse return .undefined;
+    const id = (try guard.receiver(vm, Sources, this_val)).id;
+    if (args.len < 2) return .undefined;
+    const slot = host.state.findEventSourceById(id) orelse return .undefined;
     const etype = (try vm.valueToString(args[0])).bytes;
     removeStreamListener(host.allocator, &slot.listeners, etype, args[1]);
     return .undefined;

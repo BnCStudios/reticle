@@ -69,7 +69,7 @@ test "an element of the document keeps its object without script holding it" {
     defer engine.deinit();
     _ = try engine.evalJs("el('one').note = { v: 'n' + 1 }; el('one').addEventListener('click', () => { clicks += 1; }); var clicks = 0;");
     // Not even through these.
-    _ = try engine.evalJs("document.body = null; document.documentElement = null");
+    _ = try engine.evalJs("try { document.body = null } catch (e) {} document.documentElement = null");
     _ = try engine.evalJs("churn()");
     try expectJs(&engine, "churn(); const one = el('one'); one.dispatchEvent(new Event('click')); one.note.v + clicks + (one === el('one'))", "n11true");
 }

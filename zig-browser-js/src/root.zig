@@ -180,6 +180,12 @@ pub const json = @import("builtins/json.zig");
 pub const structured_clone = @import("builtins/structured_clone.zig");
 pub const url = @import("url.zig");
 
+/// For an embedder that adds objects of its own.
+pub const internal = @import("value/internal.zig");
+pub const instances = @import("vm/instances.zig");
+pub const install = @import("builtins/install.zig");
+pub const objects = @import("vm/objects.zig");
+
 pub const Value = value.Value;
 /// Visits what an embedder keeps; `vm.Host`.
 pub const Slot = @import("value/internal.zig").Slot;

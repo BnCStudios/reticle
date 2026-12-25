@@ -88,6 +88,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
     if (src_snapshot.namespace.len > 0) {
         cloned.namespace = try self.allocator.dupe(u8, src_snapshot.namespace);
     }
+    cloned.has_no_namespace = src_snapshot.has_no_namespace;
     if (src_snapshot.text.len > 0) {
         cloned.text = try self.allocator.dupe(u8, src_snapshot.text);
     }
@@ -102,11 +103,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
     if (attr_count > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
     try cloned.attrs.ensureTotalCapacity(self.allocator, attr_count);
     for (self.nodes.items[src_id].attrs.items) |a| {
-        const an = try self.allocator.dupe(u8, a.name);
-        errdefer self.allocator.free(an);
-        const av = try self.allocator.dupe(u8, a.value);
-        errdefer self.allocator.free(av);
-        try cloned.attrs.append(self.allocator, .{ .name = an, .value = av });
+        cloned.attrs.appendAssumeCapacity(try a.copy(self.allocator));
     }
 
     const new_id = try allocNode(self, cloned);

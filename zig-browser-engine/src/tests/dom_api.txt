@@ -1,0 +1,1254 @@
+# Interfaces
+> el('box').constructor.name
+"HTMLDivElement"
+> [document.constructor.name, el('one').firstChild.constructor.name, el('box').childNodes[1].constructor.name, document.createDocumentFragment().constructor.name, document.doctype.constructor.name]
+["HTMLDocument", "Text", "Comment", "DocumentFragment", "DocumentType"]
+> [el('list').constructor.name, el('list').firstChild.constructor.name, el('f').constructor.name, el('i').constructor.name, el('one').constructor.name, document.body.constructor.name, document.documentElement.constructor.name, document.head.constructor.name]
+["HTMLUListElement", "HTMLLIElement", "HTMLFormElement", "HTMLInputElement", "HTMLParagraphElement", "HTMLBodyElement", "HTMLHtmlElement", "HTMLHeadElement"]
+> ['a','area','audio','base','blockquote','br','button','canvas','caption','col','colgroup','data','datalist','dd','del','details','dialog','dir','dl','dt','em','embed','fieldset','font','footer','frame','frameset'].map(t => document.createElement(t).constructor.name)
+["HTMLAnchorElement", "HTMLAreaElement", "HTMLAudioElement", "HTMLBaseElement", "HTMLQuoteElement", "HTMLBRElement", "HTMLButtonElement", "HTMLCanvasElement", "HTMLTableCaptionElement", "HTMLTableColElement", "HTMLTableColElement", "HTMLDataElement", "HTMLDataListElement", "HTMLElement", "HTMLModElement", "HTMLDetailsElement", "HTMLDialogElement", "HTMLDirectoryElement", "HTMLDListElement", "HTMLElement", "HTMLElement", "HTMLEmbedElement", "HTMLFieldSetElement", "HTMLFontElement", "HTMLElement", "HTMLFrameElement", "HTMLFrameSetElement"]
+> ['h1','h6','hr','iframe','img','ins','label','legend','link','main','map','marquee','menu','meta','meter','noscript','object','ol','optgroup','option','output','param','picture','pre','progress','q'].map(t => document.createElement(t).constructor.name)
+["HTMLHeadingElement", "HTMLHeadingElement", "HTMLHRElement", "HTMLIFrameElement", "HTMLImageElement", "HTMLModElement", "HTMLLabelElement", "HTMLLegendElement", "HTMLLinkElement", "HTMLElement", "HTMLMapElement", "HTMLMarqueeElement", "HTMLMenuElement", "HTMLMetaElement", "HTMLMeterElement", "HTMLElement", "HTMLObjectElement", "HTMLOListElement", "HTMLOptGroupElement", "HTMLOptionElement", "HTMLOutputElement", "HTMLParamElement", "HTMLPictureElement", "HTMLPreElement", "HTMLProgressElement", "HTMLQuoteElement"]
+> ['script','section','select','slot','source','span','strong','style','table','tbody','td','template','textarea','tfoot','th','thead','time','title','tr','track','ul','video','foo','my-tag','x','listing','xmp','bgsound','image'].map(t => document.createElement(t).constructor.name)
+["HTMLScriptElement", "HTMLElement", "HTMLSelectElement", "HTMLSlotElement", "HTMLSourceElement", "HTMLSpanElement", "HTMLElement", "HTMLStyleElement", "HTMLTableElement", "HTMLTableSectionElement", "HTMLTableCellElement", "HTMLTemplateElement", "HTMLTextAreaElement", "HTMLTableSectionElement", "HTMLTableCellElement", "HTMLTableSectionElement", "HTMLTimeElement", "HTMLTitleElement", "HTMLTableRowElement", "HTMLTrackElement", "HTMLUListElement", "HTMLVideoElement", "HTMLUnknownElement", "HTMLElement", "HTMLUnknownElement", "HTMLPreElement", "HTMLPreElement", "HTMLUnknownElement", "HTMLUnknownElement"]
+> let c = [], p = Object.getPrototypeOf(el('box')); while (p) { c.push(p.constructor.name); p = Object.getPrototypeOf(p); } c
+["HTMLDivElement", "HTMLElement", "Element", "Node", "EventTarget", "Object"]
+> let c = [], p = Object.getPrototypeOf(el('one').firstChild); while (p) { c.push(p.constructor.name); p = Object.getPrototypeOf(p); } c
+["Text", "CharacterData", "Node", "EventTarget", "Object"]
+> let c = [], p = Object.getPrototypeOf(document); while (p) { c.push(p.constructor.name); p = Object.getPrototypeOf(p); } c
+["HTMLDocument", "Document", "Node", "EventTarget", "Object"]
+> let c = [], p = document.createDocumentFragment(); while (p = Object.getPrototypeOf(p)) c.push(p.constructor.name); c
+["DocumentFragment", "Node", "EventTarget", "Object"]
+> let c = [], p = el('box').childNodes[1]; while (p = Object.getPrototypeOf(p)) c.push(p.constructor.name); c
+["Comment", "CharacterData", "Node", "EventTarget", "Object"]
+> let c = [], p = HTMLInputElement; while (p = Object.getPrototypeOf(p)) c.push(p.name); c
+["HTMLElement", "Element", "Node", "EventTarget", "", undefined]
+> [el('box'), el('one').firstChild, document, document.createDocumentFragment(), el('box').childNodes, el('box').children, el('box').attributes, document.doctype, el('box').childNodes[1], el('box').classList].map(x => Object.prototype.toString.call(x))
+["[object HTMLDivElement]", "[object Text]", "[object HTMLDocument]", "[object DocumentFragment]", "[object NodeList]", "[object HTMLCollection]", "[object NamedNodeMap]", "[object DocumentType]", "[object Comment]", "[object DOMTokenList]"]
+> [String(el('box')), String(document), '' + el('i'), String(el('one').firstChild)]
+["[object HTMLDivElement]", "[object HTMLDocument]", "[object HTMLInputElement]", "[object Text]"]
+> [HTMLElement.prototype, Node.prototype, NodeList.prototype, EventTarget.prototype].map(x => Object.prototype.toString.call(x))
+["[object HTMLElement]", "[object Node]", "[object NodeList]", "[object EventTarget]"]
+> const b = el('box'); [b instanceof HTMLDivElement, b instanceof HTMLElement, b instanceof Element, b instanceof Node, b instanceof EventTarget, b instanceof Object, b instanceof HTMLParagraphElement, b instanceof Text]
+[true, true, true, true, true, true, false, false]
+> [document instanceof Document, document instanceof HTMLDocument, document instanceof Node, document instanceof Element]
+[true, true, true, false]
+> const t = el('one').firstChild; [t instanceof Text, t instanceof CharacterData, t instanceof Node, t instanceof Element]
+[true, true, true, false]
+> [Node.ELEMENT_NODE, Node.TEXT_NODE, Node.COMMENT_NODE, Node.DOCUMENT_NODE, Node.DOCUMENT_FRAGMENT_NODE, Node.DOCUMENT_TYPE_NODE, el('box').ATTRIBUTE_NODE, Node.DOCUMENT_POSITION_CONTAINED_BY]
+[1, 3, 8, 9, 11, 10, 2, 16]
+> Object.getOwnPropertyDescriptor(Node, 'TEXT_NODE').writable
+false
+> new Node()
+throws TypeError: Failed to construct 'Node': Illegal constructor
+> new HTMLDivElement()
+throws TypeError: Failed to construct 'HTMLDivElement': Illegal constructor
+> new HTMLElement()
+throws TypeError: Failed to construct 'HTMLElement': Illegal constructor
+> HTMLDivElement()
+throws TypeError: Failed to construct 'HTMLDivElement': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> Node()
+throws TypeError: Illegal constructor
+> new NodeList()
+throws TypeError: Failed to construct 'NodeList': Illegal constructor
+> [Node.length, Node.name, HTMLElement.name, typeof HTMLElement, Text.length, Comment.name, DOMException.length]
+[0, "Node", "HTMLElement", "function", 0, "Comment", 0]
+> [new Text('x'), new Text(), new Comment('c'), new Comment()]
+["x", "", <!--c-->, <!---->]
+> new Text('x').ownerDocument === document
+true
+> new DocumentFragment()
+#document-fragment
+> new EventTarget() instanceof EventTarget
+true
+> Text('x')
+throws TypeError: Failed to construct 'Text': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> ['remove' in el('box'), 'value' in el('box'), 'value' in el('i'), 'checked' in el('i'), 'checked' in el('box'), 'href' in el('box'), 'disabled' in el('box'), 'disabled' in el('i'), 'submit' in el('f'), 'submit' in el('box'), 'focus' in el('box'), 'select' in el('i'), 'select' in el('box')]
+[true, false, true, true, false, false, false, true, true, false, true, true, false]
+> ['addEventListener','appendChild','textContent','remove','data','tagName','className','innerHTML','focus','getElementById'].map(n => [EventTarget, Node, CharacterData, Element, HTMLElement, Document, DocumentFragment, Text].filter(i => i.prototype.hasOwnProperty(n)).map(i => i.name).join('+'))
+["EventTarget", "Node", "Node", "CharacterData+Element", "CharacterData", "Element", "Element", "Element", "HTMLElement", "Document+DocumentFragment"]
+> HTMLElement.prototype.hasOwnProperty('hidden')
+true
+> el('box').hasOwnProperty('firstChild')
+false
+> Object.keys(el('one').firstChild)
+[]
+> Object.keys(document.createDocumentFragment())
+[]
+> const d = Object.getOwnPropertyDescriptor(Node.prototype, 'firstChild'); [typeof d.get, d.get.name, d.set, d.enumerable, d.configurable]
+["function", "get firstChild", undefined, true, true]
+> const d = Object.getOwnPropertyDescriptor(Node.prototype, 'nodeValue'); [d.get.name, d.set.name, d.set.length]
+["get nodeValue", "set nodeValue", 1]
+> const d = Object.getOwnPropertyDescriptor(Node.prototype, 'appendChild'); [d.value.name, d.value.length, d.writable, d.enumerable, d.configurable]
+["appendChild", 1, true, true, true]
+> [Node.prototype.insertBefore.length, Node.prototype.cloneNode.length, Element.prototype.setAttribute.length, Element.prototype.append.length, Element.prototype.closest.length, Document.prototype.createElement.length, Document.prototype.importNode.length]
+[2, 0, 2, 0, 1, 1, 1]
+> Object.getOwnPropertyDescriptor(Node.prototype, 'firstChild').get.call({})
+throws TypeError: Illegal invocation
+> Node.prototype.firstChild
+throws TypeError: Illegal invocation
+> Node.prototype.appendChild.call({}, el('one'))
+throws TypeError: Illegal invocation
+> Element.prototype.getAttribute.call(document, 'x')
+throws TypeError: Illegal invocation
+> Element.prototype.remove.call(null)
+throws TypeError: Illegal invocation
+> Object.getOwnPropertyDescriptor(Element.prototype, 'tagName').get.call(el('one').firstChild)
+throws TypeError: Illegal invocation
+> HTMLElement.prototype.foo = 5; const r = el('box').foo; delete HTMLElement.prototype.foo; r
+5
+# Reading the tree
+> const b = el('box'); [b.parentNode, b.parentElement, b.firstChild, b.lastChild, b.nextSibling, b.previousSibling]
+[<body>, <body>, <p#one>, "tail", <ul#list>, null]
+> const b = el('box'); [b.firstElementChild, b.lastElementChild, b.nextElementSibling, b.previousElementSibling, b.childElementCount]
+[<p#one>, <p#two>, <ul#list>, null, 2]
+> [document.parentNode, document.parentElement, document.documentElement.parentNode, document.documentElement.parentElement, document.childNodes.length]
+[null, null, #document, null, 2]
+> [document.firstChild, document.lastChild, document.firstElementChild, document.lastElementChild, document.childElementCount, document.children]
+[html, <html>, <html>, <html>, 1, HTMLCollection(<html>)]
+> [document.nodeType, document.nodeName, document.nodeValue, document.textContent, document.ownerDocument]
+[9, "#document", null, null, null]
+> [el('box').nodeType, el('box').nodeName, el('box').nodeValue, el('box').tagName, el('box').localName, el('box').namespaceURI, el('box').prefix, el('box').ownerDocument]
+[1, "DIV", null, "DIV", "div", "http://www.w3.org/1999/xhtml", null, #document]
+> const t = el('one').firstChild; [t.nodeType, t.nodeName, t.nodeValue, t.data, t.textContent, t.length, t.wholeText, t.tagName]
+[3, "#text", "One", "One", "One", 3, "One", undefined]
+> const c = el('box').childNodes[1]; [c.nodeType, c.nodeName, c.nodeValue, c.data, c.textContent, c.length]
+[8, "#comment", "note", "note", "note", 4]
+> const d = document.doctype; [d.nodeType, d.nodeName, d.name, d.publicId, d.systemId, d.nodeValue, d.textContent]
+[10, "html", "html", "", "", null, null]
+> const f = document.createDocumentFragment(); [f.nodeType, f.nodeName, f.nodeValue, f.textContent, f.parentNode, f.ownerDocument]
+[11, "#document-fragment", null, "", null, #document]
+> el('box').textContent
+"OneTwotail"
+> el('box').childNodes
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> el('box').children
+HTMLCollection(<p#one>, <p#two>)
+> el('one').childNodes
+NodeList("One")
+> document.createElement('p').childNodes
+NodeList()
+> [el('one').hasChildNodes(), document.createElement('b').hasChildNodes()]
+[true, false]
+> [el('box').contains(el('one')), el('box').contains(el('box')), el('one').contains(el('box')), el('box').contains(null), document.contains(el('one')), document.contains(document.createElement('p'))]
+[true, true, false, false, true, false]
+> el('box').contains()
+throws TypeError: Failed to execute 'contains' on 'Node': 1 argument required, but only 0 present.
+> el('box').contains({})
+throws TypeError: Failed to execute 'contains' on 'Node': parameter 1 is not of type 'Node'.
+> [el('one').getRootNode(), document.createElement('p').getRootNode(), document.getRootNode()]
+[#document, <p>, #document]
+> const a = document.createElement('p'), b = document.createElement('i'); a.append(b); b.getRootNode() === a
+true
+> [el('one').isConnected, document.isConnected, document.createElement('p').isConnected]
+[true, true, false]
+> [el('box').compareDocumentPosition(el('one')), el('one').compareDocumentPosition(el('box')), el('one').compareDocumentPosition(el('two')), el('two').compareDocumentPosition(el('one')), el('one').compareDocumentPosition(el('one'))]
+[20, 10, 4, 2, 0]
+> document.createElement('a').compareDocumentPosition(el('one')) & 1
+1
+> [el('one').isSameNode(el('one')), el('one').isSameNode(null), el('one').isEqualNode(el('one').cloneNode(true)), el('one').isEqualNode(el('two')), el('one').isEqualNode(null)]
+[true, false, true, false, false]
+> const a = document.createElement('p'), b = document.createElement('p'); a.setAttribute('x', '1'); a.setAttribute('y', '2'); b.setAttribute('y', '2'); b.setAttribute('x', '1'); a.isEqualNode(b)
+true
+> [el('box').firstChild === el('one'), el('box').childNodes === el('box').childNodes, el('box').children === el('box').children, el('box').attributes === el('box').attributes]
+[true, true, true, true]
+> el('box').firstChild = null; el('box').firstChild
+<p#one>
+> [el('one').baseURI === document.baseURI, el('one').lookupNamespaceURI(null)]
+[true, "http://www.w3.org/1999/xhtml"]
+# Collections
+> const c = el('box').childNodes; [c.length, c[0], c[4], c.item(0), c.item(9), c['1'], c.item('2'), c[-1]]
+[4, <p#one>, undefined, <p#one>, null, <!--note-->, <p#two>, undefined]
+> const c = el('box').children; [c.length, c[0], c[2], c.item(1), c.item(5), c.namedItem('two'), c.namedItem('zz'), c.two, c['one'], c.zz]
+[2, <p#one>, undefined, <p#two>, null, <p#two>, null, <p#two>, <p#one>, undefined]
+> [el('list').children.n, el('list').children.namedItem('n'), el('list').children.namedItem('')]
+[<li>, <li>, null]
+> const c = el('box').childNodes; el('box').append('x', 'y'); [c.length, c[5]]
+[6, "y"]
+> const c = el('box').children; el('one').remove(); [c.length, c[0]]
+[1, <p#two>]
+> const c = document.getElementsByTagName('li'); const n = c.length; el('list').append(document.createElement('li')); [n, c.length]
+[3, 4]
+> const c = document.getElementsByClassName('b'); const n = c.length; el('one').className = 'b'; [n, c.length, c[0]]
+[2, 3, <div#box>]
+> const c = document.querySelectorAll('li'); el('list').append(document.createElement('li')); [c.length, c.constructor.name]
+[3, "NodeList"]
+> let out = []; for (const n of el('box').childNodes) out.push(name(n)); out
+["<p#one>", "<!--note-->", "<p#two>", "\"tail\""]
+> let out = []; for (const n of el('box').children) out.push(n.id); out
+["one", "two"]
+> let out = []; el('box').childNodes.forEach((n, i, l) => out.push(i + name(n) + (l === el('box').childNodes))); out
+["0<p#one>true", "1<!--note-->true", "2<p#two>true", "3\"tail\"true"]
+> let out = []; document.querySelectorAll('li').forEach(function(n) { out.push(this.x + n.textContent); }, { x: 'x' }); out
+["x1", "x2", "x3"]
+> [...el('list').childNodes.keys()]
+[0, 1, 2]
+> [...el('list').childNodes.entries()].map(e => e[0] + name(e[1]))
+["0<li>", "1<li>", "2<li>"]
+> [...el('list').childNodes.values()]
+[<li>, <li>, <li>]
+> [NodeList.prototype.forEach === Array.prototype.forEach, NodeList.prototype[Symbol.iterator] === Array.prototype.values, HTMLCollection.prototype[Symbol.iterator] === Array.prototype.values, NodeList.prototype.values === Array.prototype.values, HTMLCollection.prototype.forEach]
+[true, true, true, true, undefined]
+> [Array.from(el('box').children), Array.prototype.slice.call(el('box').children, 1), [].map.call(el('list').children, x => x.textContent), [...document.querySelectorAll('p')]]
+[[<p#one>, <p#two>], [<p#two>], ["1", "2", "3"], [<p#one>, <p#two>]]
+> Object.keys(el('box').children)
+["0", "1"]
+> Object.keys(el('box').childNodes)
+["0", "1", "2", "3"]
+> Object.getOwnPropertyNames(el('box').children)
+["0", "1", "one", "two"]
+> let out = []; for (const k in el('list').children) out.push(k); out
+["0", "1", "2", "length", "item", "namedItem"]
+> let out = []; for (const k in document.querySelectorAll('p')) out.push(k); out
+["0", "1", "entries", "keys", "values", "forEach", "length", "item"]
+> const d = Object.getOwnPropertyDescriptor(el('box').children, '0'); [d.value, d.writable, d.enumerable, d.configurable]
+[<p#one>, false, true, true]
+> const d = Object.getOwnPropertyDescriptor(el('box').children, 'one'); [d.value, d.writable, d.enumerable, d.configurable]
+[<p#one>, false, false, true]
+> const c = el('box').children; [0 in c, 2 in c, 'one' in c, 'length' in c, c.hasOwnProperty(1), c.hasOwnProperty('length')]
+[true, false, true, true, true, false]
+> const c = el('box').children; c[0] = 1; c[9] = 1; c.foo = 7; [c[0], c[9], c.foo]
+[<p#one>, undefined, 7]
+> const c = el('box').children; [delete c[0], delete c[9], delete c.zz, c.length]
+[false, true, true, 2]
+> const c = el('box').children; c.length = 5; c.length
+2
+> el('box').children.item()
+throws TypeError: Failed to execute 'item' on 'HTMLCollection': 1 argument required, but only 0 present.
+> el('box').children.namedItem()
+throws TypeError: Failed to execute 'namedItem' on 'HTMLCollection': 1 argument required, but only 0 present.
+> el('box').childNodes.item()
+throws TypeError: Failed to execute 'item' on 'NodeList': 1 argument required, but only 0 present.
+> document.getElementsByTagName('LI')
+HTMLCollection(<li>, <li>, <li>)
+> document.getElementsByTagName('*').length > 10
+true
+> el('box').getElementsByTagName('p')
+HTMLCollection(<p#one>, <p#two>)
+> el('box').getElementsByClassName('b')
+HTMLCollection(<p#two>)
+> document.getElementsByClassName('a b')
+HTMLCollection(<div#box>)
+> document.getElementsByClassName('  b   a ')
+HTMLCollection(<div#box>)
+> document.getElementsByClassName('')
+HTMLCollection()
+> document.getElementsByName('q')
+NodeList(<input#i>)
+> document.getElementsByName('q').constructor.name
+"NodeList"
+> document.getElementsByTagName('li') === document.getElementsByTagName('li')
+true
+> document.getElementsByClassName('b') === document.getElementsByClassName('b')
+true
+> [document.getElementsByTagName('li').length, document.getElementsByTagName('li')[1].textContent]
+[3, "2"]
+> document.getElementsByTagName()
+throws TypeError: Failed to execute 'getElementsByTagName' on 'Document': 1 argument required, but only 0 present.
+> document.getElementsByTagNameNS('http://www.w3.org/1999/xhtml', 'p')
+HTMLCollection(<p#one>, <p#two>)
+> Object.assign({}, el('list').children)[1]
+<li>
+> ({ ...el('list').children })[2]
+<li>
+> [].concat(el('list').children).length
+1
+> Array.isArray(document.querySelectorAll('p'))
+false
+> el('box').children.toString()
+"[object HTMLCollection]"
+# Changing the tree
+> const p = document.createElement('p'); const r = el('box').appendChild(p); [r === p, el('box').lastChild]
+[true, <p>]
+> const p = document.createElement('p'); [el('box').insertBefore(p, el('two')) === p, el('box').childNodes]
+[true, NodeList(<p#one>, <!--note-->, <p>, <p#two>, "tail")]
+> const p = document.createElement('p'); el('box').insertBefore(p, null); el('box').lastChild === p
+true
+> const p = document.createElement('p'); el('box').insertBefore(p, undefined); el('box').lastChild === p
+true
+> el('box').insertBefore(document.createElement('p'))
+throws TypeError: Failed to execute 'insertBefore' on 'Node': 2 arguments required, but only 1 present.
+> el('box').insertBefore(document.createElement('p'), el('list'))
+throws DOMException 8 NotFoundError: Failed to execute 'insertBefore' on 'Node': The node before which the new node is to be inserted is not a child of this node.
+> el('box').insertBefore(document.createElement('p'), {})
+throws TypeError: Failed to execute 'insertBefore' on 'Node': parameter 2 is not of type 'Node'.
+> el('box').insertBefore(null, null)
+throws TypeError: Failed to execute 'insertBefore' on 'Node': parameter 1 is not of type 'Node'.
+> el('box').insertBefore(el('two'), el('two')); el('box').childNodes
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> el('box').insertBefore(el('one'), el('one').nextSibling); el('box').childNodes
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> [el('box').replaceChild(document.createElement('b'), el('one')), el('box').childNodes]
+[<p#one>, NodeList(<b>, <!--note-->, <p#two>, "tail")]
+> el('box').replaceChild(el('two'), el('one')); el('box').childNodes
+NodeList(<p#two>, <!--note-->, "tail")
+> el('box').replaceChild(document.createElement('b'), el('list'))
+throws DOMException 8 NotFoundError: Failed to execute 'replaceChild' on 'Node': The node to be replaced is not a child of this node.
+> el('box').replaceChild(document.createElement('b'))
+throws TypeError: Failed to execute 'replaceChild' on 'Node': 2 arguments required, but only 1 present.
+> el('box').replaceChild(document.createElement('b'), null)
+throws TypeError: Failed to execute 'replaceChild' on 'Node': parameter 2 is not of type 'Node'.
+> el('one').replaceChild(el('box'), el('one').firstChild)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'replaceChild' on 'Node': The new child element contains the parent.
+> el('box').replaceChild(el('one'), el('one')); el('box').childNodes
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> [el('box').removeChild(el('one')), el('box').childNodes]
+[<p#one>, NodeList(<!--note-->, <p#two>, "tail")]
+> el('box').removeChild(el('list'))
+throws DOMException 8 NotFoundError: Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node.
+> el('box').removeChild(null)
+throws TypeError: Failed to execute 'removeChild' on 'Node': parameter 1 is not of type 'Node'.
+> el('box').removeChild()
+throws TypeError: Failed to execute 'removeChild' on 'Node': 1 argument required, but only 0 present.
+> el('box').removeChild('x')
+throws TypeError: Failed to execute 'removeChild' on 'Node': parameter 1 is not of type 'Node'.
+> el('box').appendChild()
+throws TypeError: Failed to execute 'appendChild' on 'Node': 1 argument required, but only 0 present.
+> el('box').appendChild(null)
+throws TypeError: Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.
+> el('box').appendChild('text')
+throws TypeError: Failed to execute 'appendChild' on 'Node': parameter 1 is not of type 'Node'.
+> el('one').appendChild(el('box'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': The new child element contains the parent.
+> el('box').appendChild(el('box'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': The new child element contains the parent.
+> el('one').firstChild.appendChild(document.createElement('p'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': This node type does not support this method.
+> document.appendChild(document.createElement('p'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Only one element on document allowed.
+> document.appendChild(document.createTextNode('p'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Nodes of type '#text' may not be inserted inside nodes of type '#document'.
+> el('box').appendChild(document)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': The new child element contains the parent.
+> document.createDocumentFragment().appendChild(document.implementation.createDocumentType('x', '', ''))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Nodes of type 'x' may not be inserted inside nodes of type '#document-fragment'.
+> el('one').remove(); [el('one'), el('box').childNodes]
+[null, NodeList(<!--note-->, <p#two>, "tail")]
+> const p = document.createElement('p'); p.remove(); p.parentNode
+null
+> const t = el('box').lastChild; t.remove(); el('box').childNodes.length
+3
+> el('one').append('a', document.createElement('i'), 5, null); el('one').childNodes
+NodeList("One", "a", <i>, "5", "null")
+> el('one').append(); el('one').childNodes
+NodeList("One")
+> el('one').prepend('a', document.createElement('i')); el('one').childNodes
+NodeList("a", <i>, "One")
+> el('one').before('x', document.createElement('i')); el('box').childNodes
+NodeList("x", <i>, <p#one>, <!--note-->, <p#two>, "tail")
+> el('one').after('x', document.createElement('i')); el('box').childNodes
+NodeList(<p#one>, "x", <i>, <!--note-->, <p#two>, "tail")
+> el('one').after(el('two'), el('one')); el('box').childNodes
+NodeList(<p#two>, <p#one>, <!--note-->, "tail")
+> el('one').before(el('one')); el('box').childNodes
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> el('two').before(el('one'), 'z'); el('box').childNodes
+NodeList(<!--note-->, <p#one>, "z", <p#two>, "tail")
+> el('one').replaceWith('x', el('two')); el('box').childNodes
+NodeList("x", <p#two>, <!--note-->, "tail")
+> el('one').replaceWith(); el('box').childNodes
+NodeList(<!--note-->, <p#two>, "tail")
+> el('one').replaceWith(el('one'), 'k'); el('box').childNodes
+NodeList(<p#one>, "k", <!--note-->, <p#two>, "tail")
+> document.createElement('p').replaceWith('x')
+undefined
+> document.createElement('p').before('x')
+undefined
+> el('box').replaceChildren(); el('box').childNodes
+NodeList()
+> el('box').replaceChildren('n', el('two')); el('box').childNodes
+NodeList("n", <p#two>)
+> el('one').append(el('box'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'append' on 'Element': The new child element contains the parent.
+> el('one').firstChild.before('q'); el('one').childNodes
+NodeList("q", "One")
+> el('one').firstChild.replaceWith('q'); el('one').childNodes
+NodeList("q")
+> const f = document.createDocumentFragment(); f.append('a', document.createElement('b')); el('one').appendChild(f); [el('one').childNodes, f.childNodes]
+[NodeList("One", "a", <b>), NodeList()]
+> const f = document.createDocumentFragment(); f.append('a', document.createElement('b')); el('box').insertBefore(f, el('two')); el('box').childNodes
+NodeList(<p#one>, <!--note-->, "a", <b>, <p#two>, "tail")
+> const f = document.createDocumentFragment(); f.append('a', 'b'); el('box').replaceChild(f, el('one')); el('box').childNodes
+NodeList("a", "b", <!--note-->, <p#two>, "tail")
+> const f = document.createDocumentFragment(); [f.appendChild(f)]
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': The new child element contains the parent.
+> const f = document.createDocumentFragment(); f.append(el('one')); [f.querySelector('p'), f.getElementById('one'), f.children, f.firstElementChild, f.childElementCount]
+[<p#one>, <p#one>, HTMLCollection(<p#one>), <p#one>, 1]
+> const c = el('box').cloneNode(); [c.id, c.className, c.childNodes.length, c.parentNode, c === el('box')]
+["box", "a b", 0, null, false]
+> const c = el('box').cloneNode(true); [c.outerHTML, c.isConnected]
+["<div id=\"box\" class=\"a b\" title=\"T\"><p id=\"one\">One</p><!--note--><p id=\"two\" class=\"b\">Two</p>tail</div>", false]
+> const c = el('one').firstChild.cloneNode(); [c, c.parentNode]
+["One", null]
+> document.createComment('x').cloneNode()
+<!--x-->
+> const f = document.createDocumentFragment(); f.append('a'); [f.cloneNode().childNodes.length, f.cloneNode(true).childNodes.length]
+[0, 1]
+> const t = document.createTextNode('<b>'); el('one').append(t); el('one').innerHTML
+"One&lt;b&gt;"
+> [document.createTextNode(5), document.createTextNode(null), document.createComment('c')]
+["5", "null", <!--c-->]
+> document.createTextNode()
+throws TypeError: Failed to execute 'createTextNode' on 'Document': 1 argument required, but only 0 present.
+> document.createComment()
+throws TypeError: Failed to execute 'createComment' on 'Document': 1 argument required, but only 0 present.
+> document.createElement('DIV').tagName
+"DIV"
+> document.createElement('1')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'createElement' on 'Document': The tag name provided ('1') is not a valid name.
+> document.createElement('')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'createElement' on 'Document': The tag name provided ('') is not a valid name.
+> document.createElement('a b')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'createElement' on 'Document': The tag name provided ('a b') is not a valid name.
+> document.createElement('a<b')
+<a<b>
+> document.createElement()
+throws TypeError: Failed to execute 'createElement' on 'Document': 1 argument required, but only 0 present.
+> document.createElement(null).tagName
+"NULL"
+> [document.createElementNS('http://www.w3.org/2000/svg', 'svg').tagName, document.createElementNS('http://www.w3.org/2000/svg', 'svg').constructor.name, document.createElementNS('http://www.w3.org/2000/svg', 'linearGradient').localName, document.createElementNS('http://www.w3.org/2000/svg', 'g').namespaceURI]
+["svg", "SVGSVGElement", "linearGradient", "http://www.w3.org/2000/svg"]
+> [document.createElementNS('http://www.w3.org/1999/xhtml', 'div').constructor.name, document.createElementNS(null, 'div').constructor.name, document.createElementNS('urn:x', 'a:b').localName, document.createElementNS('urn:x', 'a:b').prefix]
+["HTMLDivElement", "Element", "b", "a"]
+> const n = document.importNode(el('box'), true); [n.id, n.childNodes.length, n.parentNode]
+["box", 4, null]
+> document.importNode(el('box')).childNodes.length
+0
+> document.adoptNode(el('one')).parentNode
+null
+> document.importNode(document)
+throws DOMException 9 NotSupportedError: Failed to execute 'importNode' on 'Document': The node provided is a document, which may not be imported.
+> const p = el('one'); p.append('', 'a', 'b'); const n = p.childNodes.length; p.normalize(); [n, p.childNodes]
+[4, NodeList("Oneab")]
+> const p = el('one'); p.append(document.createElement('b'), '', 'x', '', 'y'); p.normalize(); p.childNodes
+NodeList("One", <b>, "xy")
+> [el('one').insertAdjacentElement('beforebegin', document.createElement('i')), el('box').childNodes]
+[<i>, NodeList(<i>, <p#one>, <!--note-->, <p#two>, "tail")]
+> el('one').insertAdjacentElement('AfterEnd', document.createElement('i')); el('box').childNodes
+NodeList(<p#one>, <i>, <!--note-->, <p#two>, "tail")
+> el('one').insertAdjacentElement('afterbegin', document.createElement('i')); el('one').childNodes
+NodeList(<i>, "One")
+> el('one').insertAdjacentElement('beforeend', document.createElement('i')); el('one').childNodes
+NodeList("One", <i>)
+> el('one').insertAdjacentElement('x', document.createElement('i'))
+throws DOMException 12 SyntaxError: Failed to execute 'insertAdjacentElement' on 'Element': The value provided ('x') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'.
+> el('one').insertAdjacentElement('beforeend', 'i')
+throws TypeError: Failed to execute 'insertAdjacentElement' on 'Element': parameter 2 is not of type 'Element'.
+> document.createElement('p').insertAdjacentElement('beforebegin', document.createElement('i'))
+null
+> el('one').insertAdjacentText('beforeend', '<x>'); el('one').childNodes
+NodeList("One", "<x>")
+> el('one').insertAdjacentText('afterend', 'x'); el('box').childNodes
+NodeList(<p#one>, "x", <!--note-->, <p#two>, "tail")
+> el('one').insertAdjacentText('q', 'x')
+throws DOMException 12 SyntaxError: Failed to execute 'insertAdjacentText' on 'Element': The value provided ('q') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'.
+> el('one').insertAdjacentHTML('beforebegin', '<i>1</i>2'); el('box').childNodes
+NodeList(<i>, "2", <p#one>, <!--note-->, <p#two>, "tail")
+> el('one').insertAdjacentHTML('q', '')
+throws DOMException 12 SyntaxError: Failed to execute 'insertAdjacentHTML' on 'Element': The value provided ('q') is not one of 'beforeBegin', 'afterBegin', 'beforeEnd', or 'afterEnd'.
+> document.createElement('p').insertAdjacentHTML('beforebegin', 'x')
+throws DOMException 7 NoModificationAllowedError: Failed to execute 'insertAdjacentHTML' on 'Element': The element has no parent.
+> el('one').insertAdjacentHTML('beforeend')
+throws TypeError: Failed to execute 'insertAdjacentHTML' on 'Element': 2 arguments required, but only 1 present.
+> el('one').nodeValue = 'x'; el('one').textContent
+"One"
+> const t = el('one').firstChild; t.nodeValue = 'x'; [el('one').textContent, t.data]
+["x", "x"]
+> const t = el('one').firstChild; t.data = null; t.data
+""
+> const t = el('one').firstChild; t.nodeValue = null; t.data
+""
+> const t = el('one').firstChild; t.data = 5; t.data
+"5"
+> const t = el('one').firstChild; t.textContent = 'zz'; t.data
+"zz"
+> const t = el('one').firstChild; t.appendData('X'); t.insertData(1, '_'); t.deleteData(0, 1); [t.data, t.substringData(1, 2)]
+["_neX", "ne"]
+> const t = el('one').firstChild; t.replaceData(1, 1, 'abc'); t.data
+"Oabce"
+> el('one').firstChild.substringData(9, 1)
+throws DOMException 1 IndexSizeError: Failed to execute 'substringData' on 'CharacterData': The offset 9 is greater than the node's length (3).
+> el('one').firstChild.deleteData(1, 99); el('one').textContent
+"O"
+> el('one').firstChild.substringData(1)
+throws TypeError: Failed to execute 'substringData' on 'CharacterData': 2 arguments required, but only 1 present.
+> const t = el('one').firstChild; const r = t.splitText(1); [t, r, el('one').childNodes, r.wholeText]
+["O", "ne", NodeList("O", "ne"), "One"]
+> el('one').firstChild.splitText(9)
+throws DOMException 1 IndexSizeError: Failed to execute 'splitText' on 'Text': The offset 9 is larger than the Text node's length.
+> const t = document.createTextNode('a\u{1F600}b'); [t.length, t.substringData(1, 2) === '\u{1F600}', t.substringData(3, 1)]
+[4, true, "b"]
+> el('one').textContent = null; el('one').childNodes
+NodeList()
+> el('one').textContent = ''; el('one').childNodes.length
+0
+> const p = el('one'), t = p.firstChild; p.textContent = 'z'; [t.parentNode, p.firstChild === t]
+[null, false]
+> el('list').append(...el('box').childNodes); [el('box').childNodes.length, el('list').childNodes.length]
+[0, 7]
+> const u = el('list'); while (u.firstChild) u.removeChild(u.firstChild); u.outerHTML
+"<ul id=\"list\"></ul>"
+> const u = el('list'); [...u.children].reverse().forEach(x => u.append(x)); u.textContent
+"321"
+# Attributes
+> const b = el('box'); [b.hasAttribute('id'), b.hasAttribute('ID'), b.hasAttribute('x'), b.hasAttributes(), document.createElement('p').hasAttributes()]
+[true, true, false, true, false]
+> el('box').hasAttribute()
+throws TypeError: Failed to execute 'hasAttribute' on 'Element': 1 argument required, but only 0 present.
+> [el('box').getAttribute('title'), el('box').getAttribute('TITLE'), el('box').getAttribute('zz')]
+["T", "T", null]
+> el('box').getAttribute()
+throws TypeError: Failed to execute 'getAttribute' on 'Element': 1 argument required, but only 0 present.
+> el('box').getAttributeNames()
+["id", "class", "title"]
+> const b = el('box'); b.setAttribute('DATA-X', 5); [b.getAttributeNames(), b.getAttribute('data-x'), b.setAttribute('q', null), b.getAttribute('q')]
+[["id", "class", "title", "data-x"], "5", undefined, "null"]
+> el('box').setAttribute('x')
+throws TypeError: Failed to execute 'setAttribute' on 'Element': 2 arguments required, but only 1 present.
+> el('box').setAttribute()
+throws TypeError: Failed to execute 'setAttribute' on 'Element': 2 arguments required, but only 0 present.
+> el('box').setAttribute('', 'x')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'setAttribute' on 'Element': '' is not a valid attribute name.
+> el('box').setAttribute('a b', 'x')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'setAttribute' on 'Element': 'a b' is not a valid attribute name.
+> el('box').setAttribute('a=b', 'x')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'setAttribute' on 'Element': 'a=b' is not a valid attribute name.
+> el('box').setAttribute('a>b', 'x')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'setAttribute' on 'Element': 'a>b' is not a valid attribute name.
+> el('box').setAttribute('1', 'x'); el('box').getAttribute('1')
+"x"
+> el('box').setAttribute('@click', 'x'); el('box').getAttribute('@click')
+"x"
+> [el('box').removeAttribute('title'), el('box').hasAttribute('title'), el('box').removeAttribute('zz')]
+[undefined, false, undefined]
+> el('box').removeAttribute()
+throws TypeError: Failed to execute 'removeAttribute' on 'Element': 1 argument required, but only 0 present.
+> const b = el('box'); [b.toggleAttribute('open'), b.getAttribute('open'), b.toggleAttribute('open'), b.hasAttribute('open'), b.toggleAttribute('open', false), b.toggleAttribute('open', true), b.toggleAttribute('open', true)]
+[true, "", false, false, false, true, true]
+> el('box').toggleAttribute('a b')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'toggleAttribute' on 'Element': 'a b' is not a valid attribute name.
+> el('box').toggleAttribute()
+throws TypeError: Failed to execute 'toggleAttribute' on 'Element': 1 argument required, but only 0 present.
+> const b = el('box'); b.setAttributeNS(null, 'k', 'v'); [b.getAttributeNS(null, 'k'), b.getAttributeNS('', 'k'), b.hasAttributeNS(null, 'k'), b.getAttributeNS('urn:x', 'k'), b.removeAttributeNS(null, 'k'), b.hasAttribute('k')]
+["v", "v", true, null, undefined, false]
+> const a = el('box').attributes; [a.length, a[0].name, a[0].value, a[1].nodeName, a.title.value, a.item(2).name, a.item(9), a.getNamedItem('class').value, a.getNamedItem('zz'), a[7]]
+[3, "id", "box", "class", "T", "title", null, "a b", null, undefined]
+> el('box').attributes
+NamedNodeMap(id="box", class="a b", title="T")
+> [...el('box').attributes].map(a => a.name + '=' + a.value)
+["id=box", "class=a b", "title=T"]
+> Object.getOwnPropertyNames(el('box').attributes)
+["0", "1", "2", "id", "class", "title"]
+> const a = el('box').attributes; el('box').setAttribute('new', '1'); [a.length, a.new.value]
+[4, "1"]
+> const a = el('box').attributes[0]; [a.constructor.name, a.nodeType, a.localName, a.prefix, a.namespaceURI, a.specified, a.ownerElement, a.nodeValue, a.textContent, a.ownerDocument, a.parentNode]
+["Attr", 2, "id", null, null, true, <div#box>, "box", "box", #document, null]
+> const a = el('box').attributes.title; a.value = 'Z'; el('box').getAttribute('title')
+"Z"
+> const a = el('box').getAttributeNode('title'); [a === el('box').attributes.title, a.value, el('box').getAttributeNode('zz')]
+[true, "T", null]
+> const a = document.createAttribute('Foo'); a.value = 'bar'; [a.name, a.ownerElement, el('box').setAttributeNode(a), el('box').getAttribute('foo'), a.ownerElement]
+["foo", null, null, "bar", <div#box>]
+> const a = el('box').removeAttributeNode(el('box').attributes.title); [a.value, a.ownerElement, el('box').hasAttribute('title')]
+["T", null, false]
+> el('box').attributes.removeNamedItem('zz')
+throws DOMException 8 NotFoundError: Failed to execute 'removeNamedItem' on 'NamedNodeMap': No item with name 'zz' was found.
+> [el('box').attributes.removeNamedItem('title').value, el('box').attributes.length]
+["T", 2]
+> const a = el('box').getAttributeNode('title'); el('box').setAttribute('title', 'n'); const v = a.value; el('box').removeAttribute('title'); el('box').setAttribute('title', 'm'); [v, a.value, a.ownerElement]
+["n", "n", null]
+> el('one').setAttributeNode(el('box').attributes.title)
+throws DOMException 10 InUseAttributeError: Failed to execute 'setAttributeNode' on 'Element': The node provided is an attribute node that is already an attribute of another Element; attribute nodes must be explicitly cloned.
+> [el('box').id, el('box').className, el('one').className]
+["box", "a b", ""]
+> const b = el('box'); b.id = 'new'; b.className = 5; [b.getAttribute('id'), b.getAttribute('class'), el('new') === b]
+["new", "5", true]
+# Class list
+> const l = el('box').classList; [l.length, l[0], l[1], l[2], l.item(1), l.item(4), l.value, String(l), l.contains('a'), l.contains('z'), l.contains('')]
+[2, "a", "b", undefined, "b", null, "a b", "a b", true, false, false]
+> el('box').classList.constructor.name
+"DOMTokenList"
+> const l = el('box').classList; [l.add('c', 'a', 'd'), l.value, l.remove('a', 'zz'), l.value]
+[undefined, "a b c d", undefined, "b c d"]
+> const l = el('box').classList; [l.toggle('a'), l.toggle('a'), l.toggle('q', false), l.toggle('q', true), l.toggle('q', true), l.value]
+[false, true, false, true, true, "b a q"]
+> const l = el('box').classList; [l.replace('a', 'z'), l.replace('nope', 'y'), l.value, l.replace('z', 'b'), l.value]
+[true, false, "z b", true, "b"]
+> el('box').classList.add('')
+throws DOMException 12 SyntaxError: Failed to execute 'add' on 'DOMTokenList': The token provided must not be empty.
+> el('box').classList.add('x y')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'add' on 'DOMTokenList': The token provided ('x y') contains HTML space characters, which are not valid in tokens.
+> el('box').classList.remove('x y')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'remove' on 'DOMTokenList': The token provided ('x y') contains HTML space characters, which are not valid in tokens.
+> el('box').classList.toggle('')
+throws DOMException 12 SyntaxError: Failed to execute 'toggle' on 'DOMTokenList': The token provided must not be empty.
+> el('box').classList.toggle()
+throws TypeError: Failed to execute 'toggle' on 'DOMTokenList': 1 argument required, but only 0 present.
+> el('box').classList.contains()
+throws TypeError: Failed to execute 'contains' on 'DOMTokenList': 1 argument required, but only 0 present.
+> el('box').classList.contains('x y')
+false
+> el('box').classList.replace('a', '')
+throws DOMException 12 SyntaxError: Failed to execute 'replace' on 'DOMTokenList': The token provided must not be empty.
+> el('box').classList.add(); el('box').className
+"a b"
+> el('box').classList.add('ok', 'b c')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'add' on 'DOMTokenList': The token provided ('b c') contains HTML space characters, which are not valid in tokens.
+> el('box').className = '  x   y x '; const l = el('box').classList; [l.length, [...l], l.value, (l.add('z'), l.value), (l.remove('x'), l.value)]
+[2, ["x", "y"], "  x   y x ", "x y z", "y z"]
+> el('one').classList.add('k'); [el('one').getAttribute('class'), el('one').classList.remove('k'), el('one').getAttribute('class')]
+["k", undefined, ""]
+> el('box').classList = 'p q'; [el('box').className, el('box').classList.length]
+["p q", 2]
+> const l = el('box').classList; l.value = 'm'; [l.length, el('box').className]
+[1, "m"]
+> let out = []; el('box').classList.forEach(x => out.push(x)); [out, [...el('box').classList.entries()].length]
+[["a", "b"], 2]
+> [el('box').classList === el('box').classList, 0 in el('box').classList, Object.keys(el('box').classList)]
+[true, true, ["0", "1"]]
+> document.createElement('p').classList.remove('x')
+undefined
+> const p = document.createElement('p'); p.classList.remove('x'); p.hasAttribute('class')
+false
+> el('box').classList.supports('x')
+throws TypeError: Failed to execute 'supports' on 'DOMTokenList': DOMTokenList has no supported tokens.
+# Selectors
+> [el('one').matches('p'), el('one').matches('div > p'), el('one').matches('.b, #one'), el('one').matches('ul p')]
+[true, true, true, false]
+> el('one').matches('')
+throws DOMException 12 SyntaxError: Failed to execute 'matches' on 'Element': The provided selector is empty.
+> el('one').matches('p[')
+throws DOMException 12 SyntaxError: Failed to execute 'matches' on 'Element': 'p[' is not a valid selector.
+> el('one').matches()
+throws TypeError: Failed to execute 'matches' on 'Element': 1 argument required, but only 0 present.
+> el('one').matches('!!')
+throws DOMException 12 SyntaxError: Failed to execute 'matches' on 'Element': '!!' is not a valid selector.
+> [el('one').closest('p'), el('one').closest('div'), el('one').closest('body'), el('one').closest('ul')]
+[<p#one>, <div#box>, <body>, null]
+> el('one').closest('..')
+throws DOMException 12 SyntaxError: Failed to execute 'closest' on 'Element': '..' is not a valid selector.
+> el('one').webkitMatchesSelector('p')
+true
+> const p = document.createElement('p'), i = document.createElement('i'); p.append(i); [i.matches('p > i'), i.closest('p') === p, p.querySelector('i') === i]
+[true, true, true]
+> document.querySelector('p')
+<p#one>
+> document.querySelector('nope')
+null
+> document.querySelector('')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelector' on 'Document': The provided selector is empty.
+> document.querySelector('p[')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelector' on 'Document': 'p[' is not a valid selector.
+> document.querySelector()
+throws TypeError: Failed to execute 'querySelector' on 'Document': 1 argument required, but only 0 present.
+> document.querySelector(null)
+null
+> document.querySelectorAll('p')
+NodeList(<p#one>, <p#two>)
+> document.querySelectorAll('nope')
+NodeList()
+> document.querySelectorAll('')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': The provided selector is empty.
+> document.querySelectorAll('a::b(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'a::b(' is not a valid selector.
+> document.createDocumentFragment().querySelector('')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelector' on 'DocumentFragment': The provided selector is empty.
+> el('box').querySelector('div p')
+<p#one>
+> el('box').querySelector(':scope > p')
+<p#one>
+> el('box').querySelectorAll(':scope > .b')
+NodeList(<p#two>)
+> el('box').querySelectorAll('p, .b')
+NodeList(<p#one>, <p#two>)
+> el('box').querySelector('#list')
+null
+> document.getElementById('one') === el('one')
+true
+> [document.getElementById('nope'), document.getElementById('')]
+[null, null]
+> document.getElementById()
+throws TypeError: Failed to execute 'getElementById' on 'Document': 1 argument required, but only 0 present.
+> [document.getElementById(null), 'getElementById' in el('box')]
+[null, false]
+> document.querySelectorAll('li').item(1).textContent
+"2"
+> document.querySelectorAll('li')[7]
+undefined
+# Document
+> [document.body, document.head, document.documentElement, document.doctype, document.defaultView === window]
+[<body>, <head>, <html>, html, true]
+> [document.contentType, document.compatMode, document.URL === location.href, document.documentURI === document.URL]
+["text/html", "CSS1Compat", true, true]
+> document.body = null
+throws DOMException 3 HierarchyRequestError: Failed to set the 'body' property on 'Document': The 1st argument provided is either null, or an invalid HTMLElement object.
+> document.body = document.createElement('div')
+throws DOMException 3 HierarchyRequestError: Failed to set the 'body' property on 'Document': The new body element is of type 'DIV'. It must be either a 'BODY' or 'FRAMESET' element.
+> [document.implementation.hasFeature(), document.implementation.constructor.name]
+[true, "DOMImplementation"]
+> document.nodeName = 5; document.nodeName
+"#document"
+# Exceptions
+> const e = new DOMException('m', 'NotFoundError'); [e.name, e.message, e.code, e instanceof Error, e instanceof DOMException, String(e), Object.prototype.toString.call(e)]
+["NotFoundError", "m", 8, true, true, "NotFoundError: m", "[object DOMException]"]
+> const e = new DOMException(); [e.name, e.message, e.code]
+["Error", "", 0]
+> [new DOMException('a', 'Foo').code, new DOMException('a', 'AbortError').code, new DOMException('a', 'DataCloneError').code, DOMException.NOT_FOUND_ERR, DOMException.prototype.SYNTAX_ERR]
+[0, 20, 25, 8, 12]
+> let e; try { el('box').removeChild(el('list')) } catch (x) { e = x } [e.name, e.code, e.constructor.name, e instanceof Error, typeof e.stack, e.hasOwnProperty('message'), Object.keys(e)]
+["NotFoundError", 8, "DOMException", true, "string", false, []]
+> DOMException('x')
+throws TypeError: Failed to construct 'DOMException': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> let e; try { document.querySelector('[') } catch (x) { e = x } [e.name, e.code, e instanceof SyntaxError, e instanceof DOMException]
+["SyntaxError", 12, false, true]
+> let e; try { el('box').appendChild(1) } catch (x) { e = x } [e.name, e.constructor === TypeError, e instanceof DOMException]
+["TypeError", true, false]
+# Given nodes that are already near, and landmarks
+> const c = el('box').childNodes; el('one').after(c[1]); c
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> const c = el('box').childNodes; el('one').after(c[2], c[1]); c
+NodeList(<p#one>, <p#two>, <!--note-->, "tail")
+> const c = el('box').childNodes; el('two').before(c[1], c[0]); c
+NodeList(<!--note-->, <p#one>, <p#two>, "tail")
+> const c = el('box').childNodes; el('one').replaceWith(c[1]); c
+NodeList(<!--note-->, <p#two>, "tail")
+> const c = el('box').childNodes; el('box').prepend(c[0], 'x'); c
+NodeList(<p#one>, "x", <!--note-->, <p#two>, "tail")
+> const c = el('box').childNodes; el('one').before(el('one')); c
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> const h = document.documentElement, b = document.body, n = document.createElement('body'); h.replaceChild(n, b); const r = [document.body === n, b.isConnected]; h.replaceChild(b, n); r.push(document.body === b); r
+[true, false, true]
+> const h = document.documentElement; h.remove(); const r = [document.documentElement, document.body, document.head, document.children.length]; document.append(h); r.push(document.body); r
+[null, null, null, 0, <body>]
+> const h = document.head; h.remove(); const r = [document.head]; document.documentElement.prepend(h); r.push(document.head); r
+[null, <head>]
+> document.insertBefore(document.documentElement, document.doctype)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': Can't insert an element before a doctype.
+> document.appendChild(document.doctype.cloneNode())
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Can't insert a doctype after the root element.
+> document.append(document.createElement('p'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'append' on 'Document': Only one element on document allowed.
+> document.prepend('text')
+throws DOMException 3 HierarchyRequestError: Failed to execute 'prepend' on 'Document': Nodes of type '#text' may not be inserted inside nodes of type '#document'.
+> const d = document.doctype, h = document.documentElement; let m; d.remove(); try { document.append(d) } catch (e) { m = e.message } document.insertBefore(d, h); m
+"Failed to execute 'append' on 'Document': Can't insert a doctype after the root element."
+> document.replaceChild(document.doctype.cloneNode(), document.documentElement)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'replaceChild' on 'Node': Only one doctype on document allowed.
+> el('box').append(document.doctype)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'append' on 'Element': Nodes of type 'html' may not be inserted inside nodes of type 'DIV'.
+> const f = document.createDocumentFragment(); f.append(document.createElement('a'), document.createElement('b')); document.append(f)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'append' on 'Document': Only one element on document allowed.
+> document.insertBefore(document.createElement('p'), document.doctype)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': Can't insert an element before a doctype.
+> document.insertBefore(document.doctype.cloneNode(), document.documentElement)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': Only one doctype on document allowed.
+> document.insertBefore(document.doctype.cloneNode(), document.doctype)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': Only one doctype on document allowed.
+> document.replaceChild(document.createElement('p'), document.doctype)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'replaceChild' on 'Node': Only one element on document allowed.
+> const c = el('box').childNodes; el('one').after(c[1], c[2]); c
+NodeList(<p#one>, <!--note-->, <p#two>, "tail")
+> JSON.stringify(el('box').children)
+"{\"0\":{},\"1\":{}}"
+> JSON.stringify(el('box').childNodes)
+"{\"0\":{},\"1\":{},\"2\":{},\"3\":{}}"
+# Attributes with a namespace of their own
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:Name', 'v'); [b.getAttributeNS('urn:x', 'Name'), b.getAttributeNS('urn:x', 'name'), b.getAttributeNS('urn:y', 'Name'), b.getAttributeNS(null, 'Name'), b.getAttributeNS(null, 'p:Name'), b.getAttribute('p:Name'), b.getAttribute('p:name'), b.hasAttribute('p:Name'), b.getAttributeNames()]
+["v", null, null, null, null, "v", null, true, ["id", "class", "title", "p:Name"]]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:name', 'v'); b.setAttributeNS('urn:x', 'q:name', 'w'); [b.getAttribute('p:name'), b.getAttribute('q:name'), b.getAttributeNS('urn:x', 'name'), b.getAttributeNames()]
+["w", null, "w", ["id", "class", "title", "p:name"]]
+> const b = el('box'); b.setAttributeNS('urn:x', 'n', '1'); b.setAttributeNS('urn:y', 'n', '2'); b.setAttribute('n', '3'); [b.getAttribute('n'), b.getAttributeNS('urn:x', 'n'), b.getAttributeNS('urn:y', 'n'), b.getAttributeNS(null, 'n'), b.getAttributeNames()]
+["3", "3", "2", null, ["id", "class", "title", "n", "n"]]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); b.removeAttributeNS('urn:y', 'n'); const before = b.hasAttributeNS('urn:x', 'n'); b.removeAttributeNS('urn:x', 'n'); [before, b.hasAttributeNS('urn:x', 'n'), b.hasAttribute('p:n')]
+[true, false, false]
+> const b = document.createElement('p'); b.setAttributeNS('urn:x', 'id', 'v'); b.setAttributeNS('urn:x', 'class', 'c'); [b.id, b.className, b.getAttribute('id'), b.matches('#v'), b.matches('.c'), b.classList.length, b.outerHTML]
+["", "", "v", false, false, 0, "<p id=\"v\" class=\"c\"></p>"]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); const a = b.attributes[b.attributes.length - 1]; [a.name, a.localName, a.prefix, a.namespaceURI, a.value, a.ownerElement]
+["p:n", "n", "p", "urn:x", "v", <div#box>]
+> const b = el('box'); b.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#a'); const a = b.attributes[3]; [a.name, a.localName, a.prefix, a.namespaceURI, b.getAttributeNS('http://www.w3.org/1999/xlink', 'href'), b.getAttribute('xlink:href')]
+["xlink:href", "href", "xlink", "http://www.w3.org/1999/xlink", "#a", "#a"]
+> const b = el('box'); b.setAttributeNS('http://www.w3.org/1999/xlink', 'href', '#a'); const a = b.attributes[3]; [a.name, a.localName, a.prefix, a.namespaceURI, b.getAttributeNS('http://www.w3.org/1999/xlink', 'href'), b.getAttribute('href'), b.getAttribute('xlink:href')]
+["href", "href", null, "http://www.w3.org/1999/xlink", "#a", "#a", null]
+> const b = el('box'); b.setAttribute('xlink:href', '#a'); const a = b.attributes[3]; [a.name, a.localName, a.prefix, a.namespaceURI, b.getAttributeNS('http://www.w3.org/1999/xlink', 'href'), b.getAttributeNS(null, 'xlink:href')]
+["xlink:href", "xlink:href", null, null, null, "#a"]
+> const b = el('box'); b.setAttribute('p:n', '1'); [b.getAttributeNS('urn:x', 'n'), b.getAttributeNS(null, 'p:n'), b.getAttributeNS(null, 'n'), b.attributes[3].localName, b.attributes[3].prefix]
+[null, "1", null, "p:n", null]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); const c = b.cloneNode(false); [c.getAttributeNS('urn:x', 'n'), c.attributes[3].prefix, c.isEqualNode(b.cloneNode(false)), c.outerHTML]
+["v", "p", true, "<div id=\"box\" class=\"a b\" title=\"T\" p:n=\"v\"></div>"]
+> const a = document.createElement('p'), b = document.createElement('p'); a.setAttributeNS('urn:x', 'n', 'v'); b.setAttributeNS('urn:y', 'n', 'v'); const c = document.createElement('p'); c.setAttribute('n', 'v'); [a.isEqualNode(b), a.isEqualNode(c), a.isEqualNode(a.cloneNode())]
+[false, false, true]
+> const a = document.createElement('p'), b = document.createElement('p'); a.setAttributeNS('urn:x', 'p:n', 'v'); b.setAttributeNS('urn:x', 'q:n', 'v'); a.isEqualNode(b)
+true
+> const b = el('box'); b.setAttributeNS('urn:x', 'P:N', 'v'); b.setAttribute('p:n', 'w'); [b.getAttributeNames(), b.getAttribute('P:N'), b.getAttributeNS('urn:x', 'N')]
+[["id", "class", "title", "P:N", "p:n"], "w", "v"]
+> const b = el('box'); b.setAttributeNS(null, 'Up', 'v'); [b.getAttribute('Up'), b.getAttribute('up'), b.getAttributeNS(null, 'Up'), b.getAttributeNS(null, 'up'), b.getAttributeNames(), b.hasAttribute('up')]
+[null, null, "v", null, ["id", "class", "title", "Up"], false]
+> const b = el('box'); b.setAttributeNS(null, 'Up', 'v'); b.removeAttribute('Up'); const kept = b.hasAttributeNS(null, 'Up'); b.removeAttributeNS(null, 'Up'); [kept, b.hasAttributeNS(null, 'Up')]
+[true, false]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); const a = b.attributes['p:n']; b.removeAttributeNS('urn:x', 'n'); [a.value, a.ownerElement, a.namespaceURI, a.localName]
+["v", null, "urn:x", "n"]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); const a = b.removeAttributeNode(b.attributes['p:n']); el('one').setAttributeNode(a); [el('one').getAttributeNS('urn:x', 'n'), a.ownerElement, a.prefix]
+["v", <p#one>, "p"]
+> const a = document.createAttributeNS('urn:x', 'p:N'); a.value = 'v'; el('box').setAttributeNode(a); [a.name, a.localName, a.prefix, a.namespaceURI, el('box').getAttributeNS('urn:x', 'N')]
+["p:N", "N", "p", "urn:x", "v"]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); const a = b.getAttributeNodeNS('urn:x', 'n'); [a === b.attributes[3], b.getAttributeNodeNS('urn:x', 'p:n'), b.attributes.getNamedItemNS('urn:x', 'n') === a]
+[true, null, true]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); const a = b.attributes.removeNamedItemNS('urn:x', 'n'); [a.value, b.hasAttributeNS('urn:x', 'n')]
+["v", false]
+> el('box').attributes.removeNamedItemNS('urn:x', 'n')
+throws DOMException 8 NotFoundError: Failed to execute 'removeNamedItemNS' on 'NamedNodeMap': No item with name 'urn:x::n' was found.
+> const a = document.createAttributeNS('urn:x', 'p:n'); a.value = 'v'; [el('box').setAttributeNodeNS(a), el('box').attributes.setNamedItemNS(a) === a, el('box').getAttribute('p:n')]
+[null, true, "v"]
+> document.createAttributeNS('urn:x', 'a b')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'createAttributeNS' on 'Document': The qualified name provided ('a b') contains the invalid character ' '.
+> document.createAttributeNS(null, 'a:b')
+throws DOMException 14 NamespaceError: Failed to execute 'createAttributeNS' on 'Document': The namespace URI provided ('') is not valid for the qualified name provided ('a:b').
+> el('box').setAttributeNS('urn:x', 'xml:a', 'v')
+throws DOMException 14 NamespaceError: Failed to execute 'setAttributeNS' on 'Element': 'urn:x' is an invalid namespace for attributes.
+> el('box').setAttributeNS('urn:x', 'xmlns', 'v')
+throws DOMException 14 NamespaceError: Failed to execute 'setAttributeNS' on 'Element': 'urn:x' is an invalid namespace for attributes.
+> el('box').setAttributeNS('urn:x', 'xmlns:a', 'v')
+throws DOMException 14 NamespaceError: Failed to execute 'setAttributeNS' on 'Element': 'urn:x' is an invalid namespace for attributes.
+> el('box').setAttributeNS('http://www.w3.org/2000/xmlns/', 'a', 'v')
+throws DOMException 14 NamespaceError: Failed to execute 'setAttributeNS' on 'Element': 'http://www.w3.org/2000/xmlns/' is an invalid namespace for attributes.
+> el('box').setAttributeNS(null, 'a:b', 'v')
+throws DOMException 14 NamespaceError: Failed to execute 'setAttributeNS' on 'Element': '' is an invalid namespace for attributes.
+> el('box').setAttributeNS('urn:x', 'a:b:c', 'v')
+undefined
+> el('box').setAttributeNS('urn:x', ':a', 'v')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'setAttributeNS' on 'Element': The qualified name provided (':a') has an empty namespace prefix.
+> el('box').setAttributeNS('urn:x', 'a:', 'v')
+throws DOMException 5 InvalidCharacterError: Failed to execute 'setAttributeNS' on 'Element': The qualified name provided ('a:') has an empty local name.
+> const b = el('box'); b.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:a', 'v'); b.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns', 'w'); [b.getAttributeNS('http://www.w3.org/2000/xmlns/', 'a'), b.getAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns'), b.outerHTML.length, b.getAttributeNames()]
+["v", "w", 127, ["id", "class", "title", "xmlns:a", "xmlns"]]
+> const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 1 1'); [s.getAttribute('viewBox'), s.getAttribute('viewbox'), s.getAttributeNames(), s.hasAttribute('VIEWBOX')]
+["0 0 1 1", null, ["viewBox"], false]
+> el('box').innerHTML = '<p xlink:href="#q"></p>'; const a = el('box').firstChild; [a.getAttributeNS('http://www.w3.org/1999/xlink', 'href'), a.attributes[0].prefix, a.attributes[0].localName]
+[null, null, "xlink:href"]
+> const b = el('box'); b.setAttributeNS('urn:x', 'n', 'v'); [b.matches('[n]'), b.toggleAttribute('n'), b.attributes.length, b.getAttributeNames()]
+[false, false, 3, ["id", "class", "title"]]
+# Names of attributes on the map
+> const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0'); [s.attributes.viewBox, s.attributes.viewbox, s.attributes.getNamedItem('viewbox'), s.attributes.getNamedItem('viewBox'), Object.getOwnPropertyNames(s.attributes)]
+[viewBox="0", undefined, null, viewBox="0", ["0", "viewBox"]]
+> const b = el('box'); b.setAttributeNS(null, 'Up', 'v'); [b.attributes.Up, b.attributes.up, b.attributes.getNamedItem('Up'), b.attributes.getNamedItem('up'), Object.getOwnPropertyNames(b.attributes)]
+[undefined, undefined, null, null, ["0", "1", "2", "3", "id", "class", "title"]]
+# Selectors that are not valid
+> document.querySelectorAll(':visited[')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited[' is not a valid selector.
+> document.querySelectorAll(':visited[a')
+NodeList()
+> document.querySelectorAll(':visited(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited(' is not a valid selector.
+> document.querySelectorAll(':visited(a)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited(a)' is not a valid selector.
+> document.querySelectorAll(':visited:nonsense')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited:nonsense' is not a valid selector.
+> document.querySelectorAll(':visited >')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited >' is not a valid selector.
+> document.querySelectorAll('> :visited')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '> :visited' is not a valid selector.
+> document.querySelectorAll(':visited, ')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited, ' is not a valid selector.
+> document.querySelectorAll(':visited, p !')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited, p !' is not a valid selector.
+> document.querySelectorAll('p:visited div:empty ~ i')
+NodeList()
+> document.querySelectorAll(':lang')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':lang' is not a valid selector.
+> document.querySelectorAll(':lang()')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':lang()' is not a valid selector.
+> document.querySelectorAll(':lang(de)')
+NodeList()
+> document.querySelectorAll(':dir(ltr) > :nonsense')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':dir(ltr) > :nonsense' is not a valid selector.
+> document.querySelectorAll(':dir(up)')
+NodeList()
+> document.querySelectorAll(':dir')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':dir' is not a valid selector.
+> document.querySelectorAll('p::before')
+NodeList()
+> document.querySelectorAll('p::before p')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p::before p' is not a valid selector.
+> document.querySelectorAll('p::before::visited')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p::before::visited' is not a valid selector.
+> document.querySelectorAll('p::before:hover')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p::before:hover' is not a valid selector.
+> document.querySelectorAll('::slotted(p)')
+NodeList()
+> document.querySelectorAll('::slotted')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::slotted' is not a valid selector.
+> document.querySelectorAll('::slotted(p p)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::slotted(p p)' is not a valid selector.
+> document.querySelectorAll('::part(x)')
+NodeList()
+> document.querySelectorAll('::part()')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::part()' is not a valid selector.
+> document.querySelectorAll('::part')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::part' is not a valid selector.
+> document.querySelectorAll(':host')
+NodeList()
+> document.querySelectorAll(':host(p)')
+NodeList()
+> document.querySelectorAll(':host-context(p)')
+NodeList()
+> document.querySelectorAll(':host-context')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':host-context' is not a valid selector.
+> document.querySelectorAll('::cue(p)')
+NodeList()
+> document.querySelectorAll('::cue')
+NodeList()
+> document.querySelectorAll('::visited')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::visited' is not a valid selector.
+> document.querySelectorAll(':before')
+NodeList()
+> document.querySelectorAll(':marker')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':marker' is not a valid selector.
+> document.querySelectorAll('::marker')
+NodeList()
+> document.querySelectorAll(':selection')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':selection' is not a valid selector.
+> document.querySelectorAll('::selection')
+NodeList()
+> document.querySelectorAll(':placeholder')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':placeholder' is not a valid selector.
+> document.querySelectorAll('::placeholder')
+NodeList()
+> document.querySelectorAll(':backdrop')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':backdrop' is not a valid selector.
+> document.querySelectorAll('::backdrop')
+NodeList()
+> document.querySelectorAll(':first-letter')
+NodeList()
+> document.querySelectorAll('p:empty#')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:empty#' is not a valid selector.
+> document.querySelectorAll('p:empty.')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:empty.' is not a valid selector.
+> document.querySelectorAll('p:empty.1')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:empty.1' is not a valid selector.
+> document.querySelectorAll(':not(:nonsense)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':not(:nonsense)' is not a valid selector.
+> document.querySelectorAll(':is(:visited, :nonsense)')
+NodeList()
+> document.querySelectorAll('p:visited:not(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:visited:not(' is not a valid selector.
+> document.querySelectorAll(':empty()')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':empty()' is not a valid selector.
+> document.querySelectorAll('[title=":visited"')
+NodeList()
+> document.querySelectorAll('[title=":visited"]')
+NodeList()
+> document.querySelectorAll('p/**/:visited')
+NodeList()
+> document.querySelectorAll('p :visited)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p :visited)' is not a valid selector.
+> document.querySelectorAll('p :visited]')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p :visited]' is not a valid selector.
+> document.querySelectorAll(':VISITED')
+NodeList()
+> document.querySelectorAll(':visited:')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited:' is not a valid selector.
+> document.querySelectorAll(':target:visited')
+NodeList()
+> document.querySelectorAll('p|q:visited')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p|q:visited' is not a valid selector.
+> document.querySelectorAll('*|*:visited')
+NodeList()
+> document.querySelectorAll('|p:visited')
+NodeList()
+> document.querySelectorAll(':visited"a"')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited"a"' is not a valid selector.
+> document.querySelectorAll(':visited + + p')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':visited + + p' is not a valid selector.
+> document.querySelectorAll(':visited p')
+NodeList()
+> document.querySelectorAll('p:visiteda')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:visiteda' is not a valid selector.
+> document.querySelectorAll('p\\:visited')
+NodeList()
+> document.querySelectorAll('.a\\:visited(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '.a\:visited(' is not a valid selector.
+> el('one').matches(':visited[')
+throws DOMException 12 SyntaxError: Failed to execute 'matches' on 'Element': ':visited[' is not a valid selector.
+> el('one').closest(':visited[')
+throws DOMException 12 SyntaxError: Failed to execute 'closest' on 'Element': ':visited[' is not a valid selector.
+> document.querySelector(':visited[')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelector' on 'Document': ':visited[' is not a valid selector.
+> document.querySelectorAll(':fullscreen, :modal, :open, :popover-open, :autofill, :defined:nonsense')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':fullscreen, :modal, :open, :popover-open, :autofill, :defined:nonsense' is not a valid selector.
+> document.querySelectorAll(':nth-child(2 of :visited)')
+NodeList()
+> document.querySelectorAll(':has(:visited)')
+NodeList()
+> document.querySelectorAll(':has(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':has(' is not a valid selector.
+> document.querySelectorAll('[a')
+NodeList()
+> document.querySelectorAll('p:not(.b')
+NodeList(<p#one>)
+> document.querySelectorAll('[title="T')
+NodeList(<div#box>)
+> document.querySelectorAll('p\\')
+NodeList()
+# Attr as a node
+> const a = el('box').attributes[0]; [a.getRootNode() === a, a.isSameNode(a), a.isSameNode(el('box')), a.isSameNode(null), el('box').isSameNode(a)]
+[true, true, false, false, false]
+> const a = el('box').attributes[0]; [a.isEqualNode(a), a.isEqualNode(el('one').attributes[0]), a.isEqualNode(a.cloneNode()), a.isEqualNode(null), el('box').isEqualNode(a)]
+[true, false, true, false, false]
+> const a = el('box').attributes[0]; [a.contains(a), a.contains(null), a.contains(el('box')), el('box').contains(a), a.compareDocumentPosition(a)]
+[true, false, false, false, 0]
+> const a = el('box').attributes[0], b = el('box').attributes[1]; [a.compareDocumentPosition(b), b.compareDocumentPosition(a), a.compareDocumentPosition(el('box')), el('box').compareDocumentPosition(a), a.compareDocumentPosition(el('one'))]
+[36, 34, 10, 20, 4]
+> el('box').attributes[0].appendChild(el('one'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': This node type does not support this method.
+> el('box').attributes[0].insertBefore(el('one'), null)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': This node type does not support this method.
+> el('box').attributes[0].removeChild(el('one'))
+throws DOMException 8 NotFoundError: Failed to execute 'removeChild' on 'Node': This node type does not support this method.
+> el('box').attributes[0].replaceChild(el('one'), el('two'))
+throws DOMException 3 HierarchyRequestError: Failed to execute 'replaceChild' on 'Node': This node type does not support this method.
+> el('box').appendChild(el('box').attributes[0])
+throws DOMException 3 HierarchyRequestError: Failed to execute 'appendChild' on 'Node': Nodes of type 'id' may not be inserted inside nodes of type 'DIV'.
+> el('box').isSameNode(1)
+throws TypeError: Failed to execute 'isSameNode' on 'Node': parameter 1 is not of type 'Node'.
+> el('box').attributes[0].isSameNode(1)
+throws TypeError: Failed to execute 'isSameNode' on 'Node': parameter 1 is not of type 'Node'.
+# Lists of tokens on other objects
+> var log = []; const t = { toString() { log.push('converted'); return 'a' } }; for (const m of ['add', 'remove', 'toggle', 'replace', 'contains', 'supports', 'item']) try { DOMTokenList.prototype[m].call({}, t, t) } catch (e) { log.push(m + ' ' + e.name + ' ' + e.message) } log
+["add TypeError Illegal invocation", "remove TypeError Illegal invocation", "toggle TypeError Illegal invocation", "replace TypeError Illegal invocation", "contains TypeError Illegal invocation", "supports TypeError Illegal invocation", "item TypeError Illegal invocation"]
+> var log = []; const t = { toString() { log.push('converted'); return 'a' } }; try { Object.getOwnPropertyDescriptor(DOMTokenList.prototype, 'value').set.call({}, t) } catch (e) { log.push(e.message) } log
+["Illegal invocation"]
+> var log = []; for (const m of ['contains', 'toggle', 'replace', 'item', 'add']) try { DOMTokenList.prototype[m].call({}) } catch (e) { log.push(m + ' ' + e.message) } log
+["contains Illegal invocation", "toggle Illegal invocation", "replace Illegal invocation", "item Illegal invocation", "add Illegal invocation"]
+# Joining texts
+> const p = el('one'); p.textContent = ''; const e = document.createTextNode(''), x = document.createTextNode('x'), y = document.createTextNode('y'); p.append(e, x, y); p.normalize(); [p.childNodes.length, p.firstChild === x, p.firstChild === e, x.data, e.parentNode, y.parentNode, y.data]
+[1, true, false, "xy", null, null, "y"]
+> const p = el('one'); p.textContent = ''; const e = document.createTextNode(''), f = document.createTextNode(''); p.append(e, f); p.normalize(); [p.childNodes.length, e.parentNode, f.parentNode]
+[0, null, null]
+> const p = el('one'); const x = p.firstChild, e = document.createTextNode(''); p.append(e, document.createComment('c'), '', 'z'); p.normalize(); [p.childNodes, p.firstChild === x, e.parentNode]
+[NodeList("One", <!--c-->, "z"), true, null]
+# Selectors are converted once
+> var times = 0; const s = { toString() { times++; return ':first-child' } }; [el('one').matches(s), times]
+[true, 1]
+> var times = 0; const s = { toString() { times++; return 'p + p' } }; [el('two').closest(s), times]
+[<p#two>, 1]
+> var times = 0; const s = { toString() { return times++ ? 'p' : 'i + i' } }; [el('one').matches(s), times]
+[false, 1]
+# The empty namespace
+> [document.createElementNS('', 'p').namespaceURI, document.createElementNS('', 'p').constructor.name, document.createElementNS('', 'P').localName, document.createElementNS('', 'p').isEqualNode(document.createElementNS(null, 'p'))]
+[null, "Element", "P", true]
+> document.createElementNS('', 'a:b')
+throws DOMException 14 NamespaceError: Failed to execute 'createElementNS' on 'Document': The namespace URI provided ('') is not valid for the qualified name provided ('a:b').
+> document.createElementNS(null, 'a:b')
+throws DOMException 14 NamespaceError: Failed to execute 'createElementNS' on 'Document': The namespace URI provided ('') is not valid for the qualified name provided ('a:b').
+> document.createElementNS('urn:x', 'xml:b')
+throws DOMException 14 NamespaceError: Failed to execute 'createElementNS' on 'Document': The namespace URI provided ('urn:x') is not valid for the qualified name provided ('xml:b').
+> document.createElementNS('urn:x', 'xmlns')
+throws DOMException 14 NamespaceError: Failed to execute 'createElementNS' on 'Document': The namespace URI provided ('urn:x') is not valid for the qualified name provided ('xmlns').
+> document.createElementNS('http://www.w3.org/2000/xmlns/', 'b')
+throws DOMException 14 NamespaceError: Failed to execute 'createElementNS' on 'Document': The namespace URI provided ('http://www.w3.org/2000/xmlns/') is not valid for the qualified name provided ('b').
+# Offsets that are too large
+> const t = el('one').firstChild; [t.substringData(1, 4294967295), t.substringData(1, -1), t.substringData(3, 4294967295)]
+["ne", "ne", ""]
+> const t = el('one').firstChild; t.deleteData(1, 4294967295); t.data
+"O"
+> const t = el('one').firstChild; t.replaceData(2, 4294967294, 'x'); t.data
+"Onx"
+> el('one').firstChild.substringData(4294967295, 4294967295)
+throws DOMException 1 IndexSizeError: Failed to execute 'substringData' on 'CharacterData': The offset 4294967295 is greater than the node's length (3).
+# Replacing the children of the document
+> const h = document.documentElement, d = document.doctype, had = document.childNodes.length;  let r; try { document.replaceChildren(document.createComment('c'), 'text') } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceChildren' on 'Document': Nodes of type '#text' may not be inserted inside nodes of type '#document'.", "html <html>"]
+> const h = document.documentElement, d = document.doctype, had = document.childNodes.length;  let r; try { h.replaceWith(document.createElement('a'), document.createElement('b')) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceWith' on 'Element': Only one element on document allowed.", "html <html>"]
+> const h = document.documentElement, d = document.doctype, had = document.childNodes.length; const c = document.createComment('c'); let r; try { document.append(c, document.createElement('a')) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left, c.parentNode && c.parentNode.nodeName]
+["HierarchyRequestError: Failed to execute 'append' on 'Document': Only one element on document allowed.", "html <html>", null]
+# More about names, the document and attributes as nodes
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); [b.matches('[n]'), b.matches('[|n]')]
+[false, false]
+> const b = el('box'); b.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', 'v'); b.matches('[href]')
+false
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); [b.getAttribute('P:N'), b.getAttribute('p:n'), b.hasAttribute('P:n')]
+[null, "v", false]
+> const b = el('box'); b.setAttributeNS('urn:x', 'p:n', 'v'); b.setAttribute('p:n', 'w'); [b.getAttribute('p:n'), b.attributes.length, b.getAttributeNS('urn:x', 'n')]
+["w", 4, "w"]
+> [el('box').attributes['ID'], el('box').attributes['id'], el('box').attributes.getNamedItem('ID'), el('box').attributes.ID]
+[id="box", id="box", id="box", id="box"]
+> const a = el('box').attributes[0]; [a.contains(a), a.contains(null), a.contains(el('box')), el('box').contains(a)]
+[true, false, false, false]
+> const a = el('box').attributes[0]; [a.baseURI === document.baseURI, a.normalize()]
+[true, undefined]
+> const h = document.documentElement, d = document.doctype, a = document.createElement('a'), b = document.createElement('b'), f = document.createDocumentFragment(); f.append(a, b); let r; try { document.replaceChildren(f) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceChildren' on 'Document': Only one element on document allowed.", "html <html>"]
+> const h = document.documentElement, d = document.doctype, f = document.createDocumentFragment(); f.append(document.createElement('a'), 'text'); let r; try { document.replaceChildren(f) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceChildren' on 'Document': Only one element on document allowed.", "html <html>"]
+> const h = document.documentElement, d = document.doctype, f = document.createDocumentFragment(); f.append(document.createElement('a'), document.createElement('b')); let r; try { h.replaceWith(f) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceWith' on 'Element': Only one element on document allowed.", "html <html>"]
+> const h = document.documentElement, d = document.doctype, f = document.createDocumentFragment(); f.append(document.createElement('a'), document.createElement('b')); let r; try { document.replaceChild(f, h) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceChild' on 'Node': Only one element on document allowed.", "html <html>"]
+> const h = document.documentElement, d = document.doctype, a = document.createElement('a'); let r; try { document.replaceChildren(a) } catch (e) { r = e.name + ': ' + e.message } const left = Array.from(document.childNodes, name).join(' '); while (document.firstChild) document.firstChild.remove(); document.append(d, h); [r, left]
+["HierarchyRequestError: Failed to execute 'replaceChildren' on 'Document': Only one element on document allowed.", "html <html>"]
+> el('box').append(el('box').attributes[0])
+throws DOMException 3 HierarchyRequestError: Failed to execute 'append' on 'Element': Nodes of type 'id' may not be inserted inside nodes of type 'DIV'.
+> el('box').insertBefore(el('box').attributes[0], null)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertBefore' on 'Node': Nodes of type 'id' may not be inserted inside nodes of type 'DIV'.
+> el('box').removeChild(el('box').attributes[0])
+throws DOMException 8 NotFoundError: Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node.
+> document.querySelectorAll('::slotted(p):hover')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::slotted(p):hover' is not a valid selector.
+> document.querySelectorAll('::slotted(p)::before')
+NodeList()
+> document.querySelectorAll('p::part(x):hover')
+NodeList()
+> document.querySelectorAll('p::part(x) p')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p::part(x) p' is not a valid selector.
+> document.querySelectorAll(':host(p p)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':host(p p)' is not a valid selector.
+> document.querySelectorAll(':host(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':host(' is not a valid selector.
+> document.querySelectorAll(':lang(')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':lang(' is not a valid selector.
+> document.querySelectorAll(':lang(de')
+NodeList()
+> document.querySelectorAll(':dir(ltr rtl)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':dir(ltr rtl)' is not a valid selector.
+> document.querySelectorAll(':dir("ltr")')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':dir("ltr")' is not a valid selector.
+> document.querySelectorAll(':lang("de", fr)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':lang("de", fr)' is not a valid selector.
+> document.querySelectorAll('::part(a, b)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::part(a, b)' is not a valid selector.
+> document.querySelectorAll('::part(a b)')
+NodeList()
+> document.querySelectorAll(':not(::before)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':not(::before)' is not a valid selector.
+> document.querySelectorAll(':is(::before)')
+NodeList()
+> document.querySelectorAll('p:first-child:empty, ::cue(b i)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:first-child:empty, ::cue(b i)' is not a valid selector.
+> document.querySelectorAll('/* a */ p:empty /* b */')
+NodeList()
+> document.querySelectorAll('[|title]:empty')
+NodeList()
+> document.querySelectorAll('div[data-x="unterminated]')
+NodeList()
+> document.querySelectorAll('div:not(.a')
+NodeList()
+# Attributes that the parser gives a namespace
+> el('box').innerHTML = '<svg><use xlink:href="#q" xml:lang="de" p:q="1"></use></svg>'; const a = el('box').querySelector('use'); [a.getAttributeNS('http://www.w3.org/1999/xlink', 'href'), a.attributes[0].prefix, a.attributes[0].localName, a.getAttributeNS('http://www.w3.org/XML/1998/namespace', 'lang'), a.attributes[2].prefix, a.attributes[2].localName, el('box').innerHTML]
+["#q", "xlink", "href", "de", null, "p:q", "<svg><use xlink:href=\"#q\" xml:lang=\"de\" p:q=\"1\"></use></svg>"]
+> el('box').innerHTML = '<svg><use xlink:href="#q"></use></svg>'; const a = el('box').querySelector('use'); a.removeAttributeNS('http://www.w3.org/1999/xlink', 'href'); [a.hasAttribute('xlink:href'), a.attributes.length]
+[false, 0]
+> const b = el('box'); b.setAttributeNS('urn:x', 'title', 'v'); [b.getAttribute('title'), b.getAttributeNS('urn:x', 'title'), b.attributes.length]
+["T", "v", 4]
+> const b = document.createElement('p'); b.setAttributeNS('http://www.w3.org/1999/xlink', 'q:href', 'v'); b.outerHTML
+"<p xlink:href=\"v\"></p>"
+> document.querySelectorAll('p:empty#1')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:empty#1' is not a valid selector.
+> document.querySelectorAll(':is(.1, :nonsense, :empty) !')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':is(.1, :nonsense, :empty) !' is not a valid selector.
+> document.querySelectorAll(':is(.1, :empty)').length >= 0
+true
+# Names in selectors that start with a digit
+> document.querySelectorAll(':dir(123)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':dir(123)' is not a valid selector.
+> document.body.matches(':dir(123)')
+throws DOMException 12 SyntaxError: Failed to execute 'matches' on 'Element': ':dir(123)' is not a valid selector.
+> document.querySelectorAll(':dir(-1)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':dir(-1)' is not a valid selector.
+> document.querySelectorAll(':dir(-a)')
+NodeList()
+> document.querySelectorAll(':dir(--)')
+NodeList()
+> document.querySelectorAll(':lang(1a)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': ':lang(1a)' is not a valid selector.
+> document.querySelectorAll('::part(a 1)')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': '::part(a 1)' is not a valid selector.
+> document.querySelectorAll('p:empty.-1')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:empty.-1' is not a valid selector.
+> document.querySelectorAll('p:empty#-1')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p:empty#-1' is not a valid selector.
+> document.querySelectorAll(':dir(\\31 )')
+NodeList()
+# Lists of selectors of which the engine knows a part
+> Array.from(document.querySelectorAll('body, :visited'), name)
+["<body>"]
+> [document.body.matches('body, :visited'), document.body.matches(':visited, body'), document.body.matches('p, :visited')]
+[true, true, false]
+> document.querySelectorAll('p, :visited, li:empty, ul, i:lang(xx)')
+NodeList(<p#one>, <p#two>, <ul#list>)
+> document.querySelector('p:empty, #two, ::before')
+<p#two>
+> el('list').firstChild.closest('div:empty, ul')
+<ul#list>
+> document.querySelectorAll('p, :visited, :nonsense')
+throws DOMException 12 SyntaxError: Failed to execute 'querySelectorAll' on 'Document': 'p, :visited, :nonsense' is not a valid selector.
+> document.querySelectorAll('p, [title=","]:empty, :not(b, i):empty:visited')
+NodeList(<p#one>, <p#two>)
+> document.querySelectorAll('p::before, p::after')
+NodeList()
+# What attributes have of all nodes
+> const a = el('box').attributes[0]; [a.childNodes.length, a.childNodes === a.childNodes, a.childNodes.constructor.name, a.hasChildNodes()]
+[0, true, "NodeList", false]
+> const a = document.createAttribute('x'); [Node.prototype.getRootNode.call(a) === a, Node.prototype.cloneNode.call(a).name, Node.prototype.contains.call(a, a)]
+[true, "x", true]
+> const get = (n, o) => Object.getOwnPropertyDescriptor(Node.prototype, n).get.call(o); const a = el('box').attributes[0]; ['nodeType', 'nodeName', 'nodeValue', 'textContent', 'isConnected', 'parentNode', 'parentElement', 'firstChild', 'lastChild', 'previousSibling', 'nextSibling'].map(n => get(n, a))
+[2, "id", "box", "box", false, null, null, null, null, null, null]
+> const a = el('box').attributes[0]; Object.getOwnPropertyDescriptor(Node.prototype, 'textContent').set.call(a, 'z'); [a.value, Object.getOwnPropertyDescriptor(Node.prototype, 'nodeValue').set.call(a, null), a.value]
+["z", undefined, ""]
+> Object.getOwnPropertyNames(Attr.prototype).sort()
+["constructor", "localName", "name", "namespaceURI", "ownerElement", "prefix", "specified", "value"]
+> const a = el('box').attributes[0]; ['nodeType', 'childNodes', 'textContent', 'getRootNode', 'appendChild', 'compareDocumentPosition'].map(n => n in a && !Object.hasOwn(Attr.prototype, n))
+[true, true, true, true, true, true]
+> const a = el('box').attributes[0], b = el('box').attributes[1]; [a.compareDocumentPosition(a), a.compareDocumentPosition(b), b.compareDocumentPosition(a), a.compareDocumentPosition(el('box')), el('box').compareDocumentPosition(a)]
+[0, 36, 34, 10, 20]
+> const a = el('box').attributes[0]; [a.compareDocumentPosition(el('one')), el('one').compareDocumentPosition(a), a.compareDocumentPosition(document), document.compareDocumentPosition(a)]
+[4, 2, 10, 20]
+> const a = el('one').attributes[0], b = el('two').attributes[0]; [a.compareDocumentPosition(b), b.compareDocumentPosition(a), a.compareDocumentPosition(el('two')), el('one').compareDocumentPosition(b)]
+[4, 2, 4, 4]
+> const a = document.createAttribute('x'), b = document.createAttribute('x'); [a.compareDocumentPosition(a), (a.compareDocumentPosition(b) ^ b.compareDocumentPosition(a)) === 6, a.compareDocumentPosition(b) & 33, a.compareDocumentPosition(el('box')) & 33, el('box').compareDocumentPosition(a) & 33]
+[0, true, 33, 33, 33]
+> el('box').attributes[0].compareDocumentPosition(1)
+throws TypeError: Failed to execute 'compareDocumentPosition' on 'Node': parameter 1 is not of type 'Node'.
+> [el('box').attributes[0].lookupNamespaceURI(null), document.createAttribute('x').lookupNamespaceURI(null), el('box').attributes[0].lookupNamespaceURI('xml')]
+["http://www.w3.org/1999/xhtml", null, "http://www.w3.org/XML/1998/namespace"]
+> Node.prototype.getRootNode.call(el('box').attributes)
+throws TypeError: Illegal invocation
+# Names of attributes that are not HTML
+> const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', 'a'); s.setAttribute('viewbox', 'b'); s.removeAttribute('viewbox'); [s.getAttribute('viewBox'), s.getAttributeNames()]
+["a", ["viewBox"]]
+# Replacing an attribute by one with another prefix
+> const p = document.createElement('p'); p.setAttribute('x', '1'); p.setAttribute('y', '1'); const a = document.createAttribute('x'), old = p.setAttributeNode(a); [p.getAttributeNames(), old.value, p.getAttribute('x'), p.attributes[0] === a]
+[["x", "y"], "1", "", true]
+> const p = document.createElement('p'); p.setAttributeNS('urn:x', 'p:key', '1'); const first = p.attributes[0], a = document.createAttributeNS('urn:x', 'q:key'); a.value = '2'; const old = p.setAttributeNodeNS(a); [old === first, first.name, first.value, a.name, p.attributes[0] === a, p.getAttributeNames()]
+[true, "p:key", "1", "q:key", true, ["p:key"]]
+> const p = document.createElement('p'); p.setAttributeNS('urn:x', 'p:key', '1'); p.setAttribute('title', 't'); const a = document.createAttributeNS('urn:x', 'q:key'); a.value = '2'; p.setAttributeNodeNS(a); [p.getAttributeNames(), p.getAttributeNS('urn:x', 'key'), p.attributes[0] === a, p.outerHTML]
+[["p:key", "title"], "2", true, "<p p:key=\"2\" title=\"t\"></p>"]
+# Events that a script sends to the window
+> window.dispatchEvent('ping')
+throws TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.
+> window.dispatchEvent({ type: 'ping' })
+throws TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': parameter 1 is not of type 'Event'.
+> window.dispatchEvent()
+throws TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': 1 argument required, but only 0 present.
+> let runs = 0; window.addEventListener('ping', () => runs++, { once: true }); try { window.dispatchEvent({ type: 'ping' }); } catch (e) {} const missed = runs; window.dispatchEvent(new Event('ping')); [missed, runs]
+[0, 1]
+> let same; const e = new Event('ping'); window.addEventListener('ping', (x) => { same = x === e; }, { once: true }); [window.dispatchEvent(e), same]
+[true, true]
+> const e = new CustomEvent('ping', { detail: { deep: 1 }, cancelable: true }); let seen; window.addEventListener('ping', (x) => { seen = x.detail.deep; x.preventDefault(); }, { once: true }); [window.dispatchEvent(e), seen, e.defaultPrevented]
+[false, 1, true]
+> const e = new Event('ping'); window.addEventListener('ping', (x) => x.preventDefault(), { once: true }); [window.dispatchEvent(e), e.defaultPrevented]
+[true, false]
+> const e = new Event('ping', { cancelable: true }); e.preventDefault(); [window.dispatchEvent(e), window.dispatchEvent(new Event('ping', { cancelable: true }))]
+[false, true]
+> let again; window.addEventListener('ping', (x) => { try { window.dispatchEvent(x); } catch (err) { again = [err.name, err.code]; } }, { once: true }); window.dispatchEvent(new Event('ping')); again
+["InvalidStateError", 11]
+> let again; window.addEventListener('ping', (x) => { try { el('box').dispatchEvent(x); } catch (err) { again = err.name; } }, { once: true }); window.dispatchEvent(new Event('ping')); again
+"InvalidStateError"
+> const e = new Event('ping', { bubbles: true, cancelable: true }); let during; window.addEventListener('ping', (x) => { during = [x.isTrusted, x.bubbles, x.cancelable, x.eventPhase, x.target === window, x.currentTarget === window, x.composedPath().length, x.composedPath()[0] === window]; }, { once: true }); window.dispatchEvent(e); [during, e.target === window, e.currentTarget, e.eventPhase, e.composedPath().length, e.isTrusted]
+[[false, true, true, 2, true, true, 1, true], true, null, 0, 0, false]
+> const got = []; const second = () => got.push(2); window.addEventListener('ping', (x) => { got.push(1); x.stopImmediatePropagation(); }, { once: true }); window.addEventListener('ping', second); window.dispatchEvent(new Event('ping')); window.removeEventListener('ping', second); got
+[1]
+> const e = new Event('ping'); [window.dispatchEvent(e), el('box').dispatchEvent(e), window.dispatchEvent(e), e.target === window]
+[true, true, true, true]
+> const h = document.documentElement, d = document.doctype; document.replaceChildren(d, document.createComment('c'), h); [document.childNodes, document.documentElement === h]
+[NodeList(html, <!--c-->, <html>), true]

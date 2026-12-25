@@ -6,15 +6,13 @@ const host_fn_mod = @import("host_fn.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
-const addHostMethod = host_fn_mod.addHostMethod;
+const addNodeMethod = host_fn_mod.addNodeMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostMethod(vm, proto, "attachShadow", self, jsElemAttachShadow);
+    try addNodeMethod(self, "attachShadow", jsElemAttachShadow);
 }
 
 fn jsElemAttachShadow(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

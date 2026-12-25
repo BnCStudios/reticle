@@ -10,20 +10,18 @@ const NodeId = dom_runtime_mod.NodeId;
 const DomEvent = dom_runtime_mod.Event;
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
-const addHostAccessor = host_fn_mod.addHostAccessor;
-const addHostMethod = host_fn_mod.addHostMethod;
+const addNodeAccessor = host_fn_mod.addNodeAccessor;
+const addNodeMethod = host_fn_mod.addNodeMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostMethod(vm, proto, "checkValidity", self, jsElemCheckValidity);
-    try addHostMethod(vm, proto, "reportValidity", self, jsElemReportValidity);
-    try addHostAccessor(vm, proto, "validationMessage", self, jsElemValidationMessage, null);
-    try addHostMethod(vm, proto, "submit", self, jsFormSubmit);
-    try addHostMethod(vm, proto, "requestSubmit", self, jsFormRequestSubmit);
-    try addHostMethod(vm, proto, "reset", self, jsFormReset);
+    try addNodeMethod(self, "checkValidity", jsElemCheckValidity);
+    try addNodeMethod(self, "reportValidity", jsElemReportValidity);
+    try addNodeAccessor(self, "validationMessage", jsElemValidationMessage, null);
+    try addNodeMethod(self, "submit", jsFormSubmit);
+    try addNodeMethod(self, "requestSubmit", jsFormRequestSubmit);
+    try addNodeMethod(self, "reset", jsFormReset);
 }
 
 fn jsElemCheckValidity(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

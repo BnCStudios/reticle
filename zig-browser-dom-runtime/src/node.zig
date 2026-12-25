@@ -84,8 +84,48 @@ pub const InsertPosition = enum {
 };
 
 pub const Attr = struct {
+    /// As in markup, with the prefix if it has one.
     name: []u8,
     value: []u8,
+    /// Null for one in no namespace, as nearly all are.
+    namespace: ?*[]u8 = null,
+
+    pub fn init(allocator: std.mem.Allocator, name: []const u8, value: []const u8, namespace: ?[]const u8) !Attr {
+        const own_name = try allocator.dupe(u8, name);
+        errdefer allocator.free(own_name);
+        const own_value = try allocator.dupe(u8, value);
+        errdefer allocator.free(own_value);
+        const given = namespace orelse return .{ .name = own_name, .value = own_value };
+        const own_namespace = try allocator.create([]u8);
+        errdefer allocator.destroy(own_namespace);
+        own_namespace.* = try allocator.dupe(u8, given);
+        return .{ .name = own_name, .value = own_value, .namespace = own_namespace };
+    }
+
+    pub fn copy(self: Attr, allocator: std.mem.Allocator) !Attr {
+        return init(allocator, self.name, self.value, self.uri());
+    }
+
+    pub fn deinit(self: Attr, allocator: std.mem.Allocator) void {
+        allocator.free(self.name);
+        allocator.free(self.value);
+        const namespace = self.namespace orelse return;
+        allocator.free(namespace.*);
+        allocator.destroy(namespace);
+    }
+
+    pub fn uri(self: Attr) ?[]const u8 {
+        return if (self.namespace) |namespace| namespace.* else null;
+    }
+
+    pub fn prefix(self: Attr) ?[]const u8 {
+        if (self.namespace == null) return null;
+        return self.name[0 .. std.mem.indexOfScalar(u8, self.name, ':') orelse return null];
+    }
+
+    pub fn localName(self: Attr) []const u8 {
+        return if (self.prefix()) |own| self.name[own.len + 1 ..] else self.name;
+    }
 };
 
 pub const FormState = struct {
@@ -123,7 +163,9 @@ pub const Node = struct {
     prev_sibling: NodeId = none,
     next_sibling: NodeId = none,
     tag: []u8 = &.{},
+    /// The namespace of an element, empty for HTML; `names.zig` reads it.
     namespace: []u8 = &.{},
+    has_no_namespace: bool = false,
     attrs: std.ArrayList(Attr) = .empty,
     text: []u8 = &.{},
     form_state: FormState = .{},
@@ -178,8 +220,7 @@ pub const Node = struct {
         if (self.namespace.len > 0) allocator.free(self.namespace);
         if (self.text.len > 0) allocator.free(self.text);
         for (self.attrs.items) |a| {
-            allocator.free(a.name);
-            allocator.free(a.value);
+            a.deinit(allocator);
         }
         self.attrs.deinit(allocator);
         self.form_state.deinit(allocator);

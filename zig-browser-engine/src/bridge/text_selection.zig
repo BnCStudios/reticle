@@ -15,8 +15,8 @@ const Selection = text_edit.Selection;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const Bridge = bridge_mod.Bridge;
-const addHostAccessor = host_fn_mod.addHostAccessor;
-const addHostMethod = host_fn_mod.addHostMethod;
+const addNodeAccessor = host_fn_mod.addNodeAccessor;
+const addNodeMethod = host_fn_mod.addNodeMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
@@ -24,19 +24,17 @@ const vmFromOpaque = host_fn_mod.vmFromOpaque;
 const Part = enum { selectionStart, selectionEnd, selectionDirection };
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
     inline for (comptime std.enums.values(Part)) |part| {
         const Accessor = PartAccessor(part);
-        try addHostAccessor(vm, proto, @tagName(part), self, Accessor.get, Accessor.set);
+        try addNodeAccessor(self, @tagName(part), Accessor.get, Accessor.set);
     }
     inline for (.{ "scrollLeft", "scrollTop" }, 0..) |name, axis| {
         const Accessor = ScrollAccessor(name, axis);
-        try addHostAccessor(vm, proto, name, self, Accessor.get, Accessor.set);
+        try addNodeAccessor(self, name, Accessor.get, Accessor.set);
     }
-    try addHostMethod(vm, proto, "select", self, jsSelect);
-    try addHostMethod(vm, proto, "setSelectionRange", self, jsSetSelectionRange);
-    try addHostMethod(vm, proto, "setRangeText", self, jsSetRangeText);
+    try addNodeMethod(self, "select", jsSelect);
+    try addNodeMethod(self, "setSelectionRange", jsSetSelectionRange);
+    try addNodeMethod(self, "setRangeText", jsSetRangeText);
 }
 
 /// A field that a script works on, with its value, which it owns.

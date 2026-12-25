@@ -90,11 +90,51 @@ fn collectByClass(
     }
 }
 
+pub fn isValidSelector(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) error{OutOfMemory}!bool {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    _ = parseSelectorList(self, arena.allocator(), selector_list) catch |err| return if (err == error.OutOfMemory) error.OutOfMemory else false;
+    return true;
+}
+
+/// The text with everything closed that is still open at its end, which is no error in CSS.
+fn closed(aa: std.mem.Allocator, text: []const u8) ![]const u8 {
+    var parentheses: usize = 0;
+    var in_brackets = false;
+    var quote: u8 = 0;
+    var i: usize = 0;
+    while (i < text.len) : (i += 1) switch (text[i]) {
+        '\\' => i += 1,
+        '"', '\'' => |c| {
+            if (quote == 0) quote = c else if (quote == c) quote = 0;
+        },
+        else => |c| if (quote == 0) switch (c) {
+            '[' => in_brackets = true,
+            ']' => in_brackets = false,
+            '(' => if (!in_brackets) {
+                parentheses += 1;
+            },
+            ')' => if (!in_brackets) {
+                parentheses -|= 1;
+            },
+            else => {},
+        },
+    };
+    if (quote == 0 and !in_brackets and parentheses == 0) return text;
+    var out: std.ArrayList(u8) = try .initCapacity(aa, text.len + 2 + parentheses);
+    out.appendSliceAssumeCapacity(text);
+    if (quote != 0) out.appendAssumeCapacity(quote);
+    if (in_brackets) out.appendAssumeCapacity(']');
+    out.appendNTimesAssumeCapacity(')', parentheses);
+    return out.items;
+}
+
 fn parseSelectorList(
     self: *const Dom,
     aa: std.mem.Allocator,
-    selector_list: []const u8,
+    given: []const u8,
 ) ![]css_mod.ComplexSelector {
+    const selector_list = try closed(aa, given);
     const trimmed_all = std.mem.trim(u8, selector_list, " \t\n\r\x0c");
     if (trimmed_all.len == 0) return error.InvalidSelector;
 
@@ -150,6 +190,11 @@ fn parseSelectorList(
     return selectors.toOwnedSlice(aa);
 }
 
+/// Whether telling if an element matches takes more of the tree than the element and its ancestors.
+pub fn looksAround(selector_list: []const u8) bool {
+    return std.mem.indexOfAny(u8, selector_list, "+~:") != null;
+}
+
 const SelectorSnapshot = struct {
     elem_node_ids: []NodeId,
     node_to_elem: []?usize,
@@ -168,14 +213,32 @@ fn buildSelectorSnapshot(
     if (tree_root != none) {
         try collectLiveElements(self, tree_root, aa, &elem_node_ids, node_to_elem, 0);
     }
+    return .{
+        .elem_node_ids = elem_node_ids.items,
+        .node_to_elem = node_to_elem,
+        .css_elems = try describe(self, aa, elem_node_ids.items, node_to_elem),
+    };
+}
 
-    const css_elems = try aa.alloc(css_mod.Element, elem_node_ids.items.len);
-    for (elem_node_ids.items, 0..) |nid, eidx| {
+fn elementAt(node_to_elem: []const ?usize, id: NodeId) ?usize {
+    return if (id < node_to_elem.len) node_to_elem[id] else null;
+}
+
+/// What selectors ask of these elements.
+fn describe(
+    self: *const Dom,
+    aa: std.mem.Allocator,
+    elem_node_ids: []const NodeId,
+    node_to_elem: []const ?usize,
+) ![]css_mod.Element {
+    const css_elems = try aa.alloc(css_mod.Element, elem_node_ids.len);
+    for (elem_node_ids, 0..) |nid, eidx| {
         const node = &self.nodes.items[nid];
 
         const attrs = try aa.alloc(css_mod.Attribute, node.attrs.items.len);
         for (node.attrs.items, 0..) |a, ai| {
-            attrs[ai] = .{ .name = a.name, .value = a.value };
+            // `[a]` is about attributes in no namespace.
+            attrs[ai] = .{ .name = if (a.namespace == null) a.name else "", .value = a.value };
         }
 
         var cls_list: std.ArrayList([]const u8) = .empty;
@@ -186,16 +249,13 @@ fn buildSelectorSnapshot(
             }
         }
 
-        const parent_eidx: ?usize = if (node.parent != none and node.parent < node_to_elem.len)
-            node_to_elem[node.parent]
-        else
-            null;
+        const parent_eidx = elementAt(node_to_elem, node.parent);
 
         var prev_eidx: ?usize = null;
         var ps = node.prev_sibling;
         while (ps != none) {
             if (self.nodes.items[ps].kind == .element) {
-                prev_eidx = node_to_elem[ps];
+                prev_eidx = elementAt(node_to_elem, ps);
                 break;
             }
             ps = self.nodes.items[ps].prev_sibling;
@@ -205,7 +265,7 @@ fn buildSelectorSnapshot(
         var ns = node.next_sibling;
         while (ns != none) {
             if (self.nodes.items[ns].kind == .element) {
-                next_eidx = node_to_elem[ns];
+                next_eidx = elementAt(node_to_elem, ns);
                 break;
             }
             ns = self.nodes.items[ns].next_sibling;
@@ -231,35 +291,19 @@ fn buildSelectorSnapshot(
         };
     }
 
-    return .{
-        .elem_node_ids = try elem_node_ids.toOwnedSlice(aa),
-        .node_to_elem = node_to_elem,
-        .css_elems = css_elems,
-    };
+    return css_elems;
 }
 
 pub fn matches(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !bool {
-    const node = self.get(element_id) orelse return error.InvalidNode;
-    if (node.kind != .element) return false;
-
-    var arena = std.heap.ArenaAllocator.init(allocator);
-    defer arena.deinit();
-    const aa = arena.allocator();
-
-    const selectors = try parseSelectorList(self, aa, selector_list);
-    const tree_root = self.rootOfTree(element_id);
-    const snap = try buildSelectorSnapshot(self, aa, tree_root);
-    const eidx = snap.node_to_elem[element_id] orelse return false;
-
-    for (selectors) |sel| {
-        if (css_mod.selector.matches(sel, snap.css_elems, eidx)) {
-            return true;
-        }
-    }
-    return false;
+    return try firstMatch(self, allocator, element_id, selector_list, false) != null;
 }
 
 pub fn closest(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8) !?NodeId {
+    return try firstMatch(self, allocator, element_id, selector_list, true);
+}
+
+/// The first of an element and, if `outwards`, its ancestors that matches.
+fn firstMatch(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeId, selector_list: []const u8, outwards: bool) !?NodeId {
     const node = self.get(element_id) orelse return error.InvalidNode;
     if (node.kind != .element) return null;
 
@@ -268,25 +312,32 @@ pub fn closest(self: *const Dom, allocator: std.mem.Allocator, element_id: NodeI
     const aa = arena.allocator();
 
     const selectors = try parseSelectorList(self, aa, selector_list);
-    const tree_root = self.rootOfTree(element_id);
-    const snap = try buildSelectorSnapshot(self, aa, tree_root);
+    if (!looksAround(selector_list)) {
+        var path: std.ArrayList(NodeId) = .empty;
+        var cur = element_id;
+        while (self.get(cur)) |n| : (cur = n.parent) if (n.kind == .element) try path.append(aa, cur);
+        const elements = try describe(self, aa, path.items, &.{});
+        for (elements[0 .. elements.len - 1], 1..) |*e, parent| e.parent = parent;
+        for (path.items[0..if (outwards) path.items.len else 1], 0..) |id, i| if (matchesAny(selectors, elements, i, null)) return id;
+        return null;
+    }
 
-    var cur: NodeId = element_id;
-    var steps: usize = 0;
-    while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {
-        const cn = self.get(cur) orelse break;
-        if (cn.kind == .element) {
-            if (snap.node_to_elem[cur]) |eidx| {
-                for (selectors) |sel| {
-                    if (css_mod.selector.matches(sel, snap.css_elems, eidx)) {
-                        return cur;
-                    }
-                }
-            }
-        }
-        cur = cn.parent;
+    const snap = try buildSelectorSnapshot(self, aa, self.rootOfTree(element_id));
+    const scope = snap.node_to_elem[element_id] orelse return null;
+    var cur: ?usize = scope;
+    while (cur) |i| : (cur = snap.css_elems[i].parent) {
+        if (matchesAny(selectors, snap.css_elems, i, scope)) return snap.elem_node_ids[i];
+        if (!outwards) break;
     }
     return null;
+}
+
+/// `scope` is what `:scope` stands for.
+fn matchesAny(selectors: []const css_mod.ComplexSelector, elements: []const css_mod.Element, index: usize, scope: ?usize) bool {
+    for (selectors) |sel| {
+        if (css_mod.selector.matchesWithScope(sel, elements, index, scope, css_mod.selector.default_max_match_work)) return true;
+    }
+    return false;
 }
 
 pub fn querySelector(self: *const Dom, allocator: std.mem.Allocator, selector_list: []const u8) !?NodeId {
@@ -349,12 +400,7 @@ pub fn querySelectorAllIn(
     for (candidates.items) |nid| {
         if (results.items.len >= self.limits.max_selector_results) break;
         const eidx = snap.node_to_elem[nid] orelse continue;
-        for (selectors) |sel| {
-            if (css_mod.selector.matches(sel, snap.css_elems, eidx)) {
-                try results.append(allocator, nid);
-                break;
-            }
-        }
+        if (matchesAny(selectors, snap.css_elems, eidx, snap.node_to_elem[scope_id])) try results.append(allocator, nid);
     }
 
     return results.toOwnedSlice(allocator);

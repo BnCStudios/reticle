@@ -92,13 +92,13 @@ pub fn domFromParsedHtml(
         if (src.text.len > 0) {
             n.text = try allocator.dupe(u8, src.text);
         }
+        if (namespaceUri(src.namespace)) |uri| n.namespace = try allocator.dupe(u8, uri);
         if (src.attrs.len > limits.max_attrs_per_node) return error.AttrLimitExceeded;
         for (src.attrs) |sa| {
-            const name = try allocator.dupe(u8, sa.name);
-            errdefer allocator.free(name);
-            const val = try allocator.dupe(u8, sa.value);
-            errdefer allocator.free(val);
-            try n.attrs.append(allocator, .{ .name = name, .value = val });
+            const uri = if (src.namespace == .html) null else dom_runtime_mod.names.ofForeignAttribute(sa.name);
+            const own = try dom_runtime_mod.dom.Attr.init(allocator, sa.name, sa.value, uri);
+            errdefer own.deinit(allocator);
+            try n.attrs.append(allocator, own);
         }
         try dom.nodes.append(allocator, n);
     }
@@ -146,8 +146,9 @@ fn projectNodeRec(
 
     const attrs = try aa.alloc(html_mod.tokenizer.Attribute, src.attrs.items.len);
     for (src.attrs.items, 0..) |a, i| {
+        const prefix, const rest = dom_runtime_mod.names.inMarkup(a);
         attrs[i] = .{
-            .name = try aa.dupe(u8, a.name),
+            .name = if (prefix) |text| try std.mem.concat(aa, u8, &.{ text, ":", rest }) else try aa.dupe(u8, rest),
             .value = try aa.dupe(u8, a.value),
         };
     }
@@ -276,6 +277,15 @@ pub fn serializeOuterHtmlAlloc(
     return html_mod.serializeHtml(allocator, &doc, projected_root, opts);
 }
 
+/// Null for HTML.
+fn namespaceUri(namespace: html_mod.Namespace) ?[]const u8 {
+    return switch (namespace) {
+        .html => null,
+        .svg => dom_runtime_mod.names.svg,
+        .mathml => dom_runtime_mod.names.mathml,
+    };
+}
+
 fn importParsedNodeDetached(
     dom: *Dom,
     parsed: *const html_mod.Document,
@@ -287,9 +297,13 @@ fn importParsedNodeDetached(
 
     const new_id: NodeId = switch (src.kind) {
         .element => blk: {
-            const eid = try dom.createElement(src.tag);
+            const eid = if (namespaceUri(src.namespace)) |uri|
+                try dom.createElementNs(uri, src.tag)
+            else
+                try dom.createElement(src.tag);
             for (src.attrs) |sa| {
-                try dom.setAttribute(eid, sa.name, sa.value);
+                const uri = if (src.namespace == .html) null else dom_runtime_mod.names.ofForeignAttribute(sa.name);
+                try dom.setAttributeNs(eid, uri, sa.name, sa.value);
             }
             // They are there all at once, so none of them has corrected what another one said.
             dom.getMut(eid).?.form_state.forgetValue(dom.allocator);

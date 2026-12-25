@@ -102,7 +102,6 @@ pub fn populateHeadersFromValue(vm: *Vm, host: *FetchHost, headers_obj: *JsObjec
             var i: usize = 0;
             while (i < @min(count, obj.props.items.len)) : (i += 1) {
                 const p = obj.props.items[i];
-                if (std.mem.startsWith(u8, p.key, "__zbe_")) continue;
                 const vs = try vm.valueToString(p.val);
                 try headersSetInternal(vm, host.allocator, headers_obj, p.key, vs.bytes, true);
             }

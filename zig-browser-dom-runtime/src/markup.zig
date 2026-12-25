@@ -2,6 +2,7 @@ const std = @import("std");
 const html_mod = @import("html");
 const shadow = @import("shadow.zig");
 const dom = @import("dom.zig");
+const names = @import("names.zig");
 const node_mod = @import("node.zig");
 const node_store = @import("node_store.zig");
 const node_position = @import("node_position.zig");
@@ -156,7 +157,12 @@ fn serializeNode(
             try out.appendSlice(allocator, n.tag);
             for (n.attrs.items) |a| {
                 try out.append(allocator, ' ');
-                try out.appendSlice(allocator, a.name);
+                const prefix, const rest = names.inMarkup(a);
+                if (prefix) |text| {
+                    try out.appendSlice(allocator, text);
+                    try out.append(allocator, ':');
+                }
+                try out.appendSlice(allocator, rest);
                 try out.appendSlice(allocator, "=\"");
                 try appendEscapedAttr(allocator, out, a.value);
                 try out.append(allocator, '"');
@@ -256,13 +262,12 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
 
     if (src.tag.len > 0) n.tag = try self.allocator.dupe(u8, src.tag);
     if (src.text.len > 0) n.text = try self.allocator.dupe(u8, src.text);
+    if (src.namespace != .html) n.namespace = try self.allocator.dupe(u8, if (src.namespace == .svg) names.svg else names.mathml);
     if (src.attrs.len > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
     for (src.attrs) |sa| {
-        const an = try self.allocator.dupe(u8, sa.name);
-        errdefer self.allocator.free(an);
-        const av = try self.allocator.dupe(u8, sa.value);
-        errdefer self.allocator.free(av);
-        try n.attrs.append(self.allocator, .{ .name = an, .value = av });
+        const own = try node_mod.Attr.init(self.allocator, sa.name, sa.value, if (src.namespace == .html) null else names.ofForeignAttribute(sa.name));
+        errdefer own.deinit(self.allocator);
+        try n.attrs.append(self.allocator, own);
     }
 
     const new_id = try allocNode(self, n);

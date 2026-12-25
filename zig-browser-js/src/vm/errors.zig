@@ -8,6 +8,7 @@ const Vm = vm_mod.Vm;
 
 pub fn throwJsError(self: *Vm, name: []const u8, message: []const u8) Error {
     const e = self.heap.newError(name, message) catch |err| return err;
+    if (self.host) |host| if (host.dress_error) |dress| if (self.isUnlistedErrorName(name)) try dress(host.ctx, e);
     self.thrown = .{ .err = e };
     return error.JsException;
 }

@@ -42,6 +42,8 @@ pub const Id = enum(u8) {
     temporal_plain_date,
     temporal_plain_date_time,
     temporal_plain_time,
+    /// Made by the embedder, from the name of its place: `collect.Host.make`.
+    host,
 };
 
 const Field = std.meta.FieldEnum(Vm);
@@ -61,7 +63,18 @@ fn entry(id: Id) Entry {
         .temporal_plain_date => .{ .make = plain_date.make, .protos = &.{.temporal_plain_date_proto} },
         .temporal_plain_date_time => .{ .make = plain_date_time.make, .protos = &.{.temporal_plain_date_time_proto} },
         .temporal_plain_time => .{ .make = plain_time.make, .protos = &.{.temporal_plain_time_proto} },
+        .host => .{ .make = notHere },
     };
+}
+
+fn notHere(_: *Vm) Error!Value {
+    unreachable;
+}
+
+fn getNamed(vm: *Vm, name: []const u8, id: Id) Error!Value {
+    if (id != .host) return try get(vm, id);
+    const host = vm.host.?;
+    return try host.make.?(host.ctx, name);
 }
 
 /// The values that were made, by `Id`.
@@ -106,5 +119,5 @@ pub fn property(vm: *Vm, obj: *JsObject, key: []const u8, id: Id) Error!void {
 
 /// Make the value of the property `key`, which `obj` has or inherits.
 pub noinline fn fillProperty(vm: *Vm, obj: *const JsObject, key: []const u8, id: Id) Error!value.Property {
-    return obj.fillLazy(key, try get(vm, id));
+    return obj.fillLazy(key, try getNamed(vm, key, id));
 }

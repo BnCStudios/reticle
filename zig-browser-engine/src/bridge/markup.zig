@@ -1,3 +1,5 @@
+//! HTML in and out of elements, apart from the properties in content.zig.
+
 const std = @import("std");
 const html_mod = @import("html");
 const dom_runtime_mod = @import("dom_runtime");
@@ -5,36 +7,34 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const dom_markup = @import("../dom_markup.zig");
 const host_fn_mod = @import("host_fn.zig");
+const members = @import("members.zig");
+const nodes = @import("nodes.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
-const addHostMethod = host_fn_mod.addHostMethod;
+const Call = members.Call;
+const addNodeMethod = host_fn_mod.addNodeMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
+pub const element: []const members.Member = &.{members.method("insertAdjacentHTML", 2, insertAdjacentHtml)};
+
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostMethod(vm, proto, "insertAdjacentHTML", self, jsElemInsertAdjacentHtml);
-    try addHostMethod(vm, proto, "getHTML", self, jsElemGetHtml);
+    try addNodeMethod(self, "getHTML", jsElemGetHtml);
 }
 
-fn jsElemInsertAdjacentHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const nid = extractNodeId(this_val) orelse return .undefined;
-    if (args.len < 2) return .undefined;
-    const pos_s = try vm.valueToString(args[0]);
-    const html_s = try vm.valueToString(args[1]);
-    dom_markup.insertAdjacentHtmlWithFragment(
-        bridge.allocator,
-        bridge.dom,
-        nid,
-        pos_s.bytes,
-        html_s.bytes,
-    ) catch |err| return bridge.noteFailure(err);
+fn insertAdjacentHtml(it: *Call) !Value {
+    const where_text = try it.text(0);
+    const html = try it.text(1);
+    const where = try nodes.position(it, where_text);
+    if (where == .beforebegin or where == .afterend) {
+        const parent = it.dom().get(it.node().parent);
+        if (parent == null or parent.?.extendedKind() == .document) return it.fail("NoModificationAllowedError", "The element has no parent.", .{});
+    }
+    try it.vm.chargeText(html.len);
+    try dom_markup.insertAdjacentHtmlWithFragment(it.bridge.allocator, it.dom(), it.id, where_text, html);
     return .undefined;
 }
 

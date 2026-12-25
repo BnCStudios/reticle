@@ -1,0 +1,74 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+#fixture { display: none; }
+#board { display: flex; flex-wrap: wrap; width: 320px; }
+#board div { width: 20px; height: 20px; }
+</style><script>
+var host;
+var el = function(id) { return document.getElementById(id); };
+function text(v) {
+  if (typeof v === 'function') return v.name;
+  if (v === null || typeof v !== 'object') return typeof v + ' ' + String(v);
+  if (v instanceof Node) return v.nodeName + (v.nodeType === 1 ? '#' + v.id : '=' + v.nodeValue);
+  if (typeof v.length === 'number') return v.constructor.name + '(' + Array.from(v, text).join() + ')';
+  return Object.prototype.toString.call(v);
+}
+function sample(at, read) {
+  host.innerHTML = '<div id="box" class="a b" title="T"><p id="one">One</p><!--note--><p id="two" class="b">Two</p>tail</div><ul id="list"><li>1</li><li name="n">2</li><li>3</li></ul>';
+  var seen, hash = 7;
+  try { seen = text(read(el('box'), el('one'), el('two'), el('list'))); }
+  catch (e) { seen = (e instanceof DOMException) + e.name + e.code + e.message; }
+  for (var i = 0; i < seen.length; i++) hash = (hash * 31 + seen.charCodeAt(i)) % 16777213;
+  el('s' + at).setAttribute('style', 'background-color: rgb(' + [hash >> 16, hash >> 8 & 255, hash & 255].join(', ') + ')');
+}
+var cases = [
+box => [box.hasAttribute('class'), box.hasAttribute('CLASS'), box.hasAttribute('x'), box.hasAttributes()],
+box => box.getAttributeNames(),
+box => [box.toggleAttribute('x'), box.toggleAttribute('x'), box.toggleAttribute('y', true), box.toggleAttribute('y', true), box.toggleAttribute('title', false), box.getAttributeNames()],
+box => (box.setAttribute('DATA-X', 5), box.setAttribute('q', null), [box.getAttribute('data-x'), box.getAttribute('q'), box.getAttribute('none')]),
+box => box.setAttribute('a>b', 'x'),
+box => box.toggleAttribute(''),
+box => box.setAttribute('a'),
+box => (box.removeAttribute('title'), box.removeAttribute('title'), box.getAttributeNames()),
+box => Array.from(box.attributes, a => a.name + '=' + a.value),
+box => { const a = box.attributes, n = a.length; box.setAttribute('z', 1); return [n, a.length, a[3].name, a.item(3).value, a.z.value, a.getNamedItem('none')]; },
+box => { const a = box.getAttributeNode('title'); a.value = 'new'; return [box.getAttribute('title'), a.ownerElement === box, a.nodeType, a.nodeName, a.specified]; },
+box => { const a = document.createAttribute('Fresh'); a.value = 'v'; box.setAttributeNode(a); return [box.getAttribute('fresh'), a.ownerElement]; },
+(box, one) => one.setAttributeNode(box.getAttributeNode('title')),
+box => box.attributes.removeNamedItem('none'),
+box => (box.id = 'new', box.className = 'p q', [box.getAttribute('id'), box.getAttribute('class'), el('new') === box, el('box')]),
+box => { const c = box.classList; c.add('c', 'd', 'a'); c.remove('b'); return [box.className, c.length, c[1], c.item(9), c.contains('d'), c.value]; },
+box => [box.classList.toggle('a'), box.classList.toggle('z'), box.classList.toggle('z', true), box.classList.replace('b', 'y'), box.className],
+box => box.classList.add('a b'),
+box => box.classList.add(''),
+box => { const s = []; box.classList.forEach((v, i) => s.push(v + i)); return s.concat([...box.classList]); }
+];
+document.addEventListener('DOMContentLoaded', function() {
+  host = el('fixture');
+  cases.forEach(function(read, at) { sample(at, read); });
+  host.innerHTML = '';
+});
+</script></head>
+<body><div id="fixture"></div><div id="board">
+<div id="s0"></div>
+<div id="s1"></div>
+<div id="s2"></div>
+<div id="s3"></div>
+<div id="s4"></div>
+<div id="s5"></div>
+<div id="s6"></div>
+<div id="s7"></div>
+<div id="s8"></div>
+<div id="s9"></div>
+<div id="s10"></div>
+<div id="s11"></div>
+<div id="s12"></div>
+<div id="s13"></div>
+<div id="s14"></div>
+<div id="s15"></div>
+<div id="s16"></div>
+<div id="s17"></div>
+<div id="s18"></div>
+<div id="s19"></div>
+</div></body></html>

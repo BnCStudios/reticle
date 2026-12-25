@@ -11,6 +11,8 @@ pub fn build(b: *std.Build) void {
             "src/tests_input.zig",
             "src/tests_dispatch.zig",
             "src/tests_memory.zig",
+            "src/tests_dom.zig",
+            "src/tests_host_objects.zig",
             "src/tests_csp.zig",
             "src/tests_focus.zig",
         },

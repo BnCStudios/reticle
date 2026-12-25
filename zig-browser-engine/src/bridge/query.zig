@@ -1,69 +1,141 @@
+//! Finding nodes: by id, name, tag and class, and with selectors.
+
+const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
-const bridge_mod = @import("../bridge.zig");
-const host_fn_mod = @import("host_fn.zig");
+const members = @import("members.zig");
+const node_lists = @import("node_lists.zig");
+const unmatched = @import("unmatched_selectors.zig");
 
+const Call = members.Call;
 const Value = js_mod.Value;
-const Bridge = bridge_mod.Bridge;
-const addHostMethod = host_fn_mod.addHostMethod;
-const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const extractNodeId = host_fn_mod.extractNodeId;
-const vmFromOpaque = host_fn_mod.vmFromOpaque;
+const boolean = members.boolean;
+const method = members.method;
 
-pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostMethod(vm, proto, "getElementById", self, jsDocGetElementById);
-    try addHostMethod(vm, proto, "querySelector", self, jsDocQuerySelector);
-    try addHostMethod(vm, proto, "querySelectorAll", self, jsDocQuerySelectorAll);
+pub const element: []const members.Member = &.{
+    method("closest", 1, closest),
+    method("matches", 1, matches),
+    method("webkitMatchesSelector", 1, matches),
+    method("getElementsByClassName", 1, getElementsByClassName),
+    method("getElementsByTagName", 1, getElementsByTagName),
+    method("getElementsByTagNameNS", 2, getElementsByTagNameNs),
+};
+
+/// Of nodes that have children.
+pub const parent: []const members.Member = &.{
+    method("querySelector", 1, querySelector),
+    method("querySelectorAll", 1, querySelectorAll),
+};
+
+pub const by_id: []const members.Member = &.{method("getElementById", 1, getElementById)};
+
+pub const document: []const members.Member = element[3..] ++ [_]members.Member{method("getElementsByName", 1, getElementsByName)};
+
+/// What the engine can match of a selector that it refused with `err`, null for nothing. Throws if
+/// the selector is wrong. The caller frees it.
+fn usable(it: *Call, selector: []const u8, err: anyerror) !?[]const u8 {
+    if (err == error.OutOfMemory) return err;
+    if (std.mem.trim(u8, selector, " \t\n\r\x0c").len == 0) return it.fail("SyntaxError", "The provided selector is empty.", .{});
+    if (!try unmatched.isValid(it, selector)) return it.fail("SyntaxError", "'{s}' is not a valid selector.", .{selector});
+    const known = try unmatched.knownPart(it, selector) orelse return null;
+    errdefer it.bridge.allocator.free(known);
+    try chargeAll(it, known);
+    return known;
 }
 
-pub fn jsDocGetElementById(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    if (args.len == 0) return .null_val;
-    const id_s = try vm.valueToString(args[0]);
-    const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
-    const nid = (if (scope_id == bridge.dom.root)
-        bridge.dom.getElementById(id_s.bytes)
-    else
-        bridge.dom.getElementByIdIn(scope_id, id_s.bytes)) orelse return .null_val;
-    return try bridge.wrapNode(nid);
+/// The selector, to be called before it is matched with the elements of the document.
+fn begin(it: *Call) ![]const u8 {
+    const selector = try it.text(0);
+    try chargeAll(it, selector);
+    return selector;
 }
 
-pub fn jsDocQuerySelector(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    if (args.len == 0) return .null_val;
-    const sel_s = try vm.valueToString(args[0]);
-    const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
-    const nid = (if (scope_id == bridge.dom.root)
-        bridge.dom.querySelector(bridge.allocator, sel_s.bytes)
-    else
-        bridge.dom.querySelectorIn(bridge.allocator, scope_id, sel_s.bytes)) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return .null_val,
-    } orelse return .null_val;
-    return try bridge.wrapNode(nid);
+fn chargeAll(it: *Call, selector: []const u8) !void {
+    try it.vm.chargeText(selector.len);
+    try it.vm.chargeElements(32 * it.dom().nodes.items.len);
 }
 
-pub fn jsDocQuerySelectorAll(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const vm = vmFromOpaque(vm_p);
-    const bridge = bridgeFromCtx(ctx);
-    const arr = try vm.heap.newArray();
-    if (args.len == 0) return .{ .array = arr };
-    const sel_s = try vm.valueToString(args[0]);
-    const scope_id = extractNodeId(this_val) orelse bridge.dom.root;
-    const ids = (if (scope_id == bridge.dom.root)
-        bridge.dom.querySelectorAll(bridge.allocator, sel_s.bytes)
-    else
-        bridge.dom.querySelectorAllIn(bridge.allocator, scope_id, sel_s.bytes)) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return .{ .array = arr },
-    };
-    defer bridge.allocator.free(ids);
-    for (ids) |nid| {
-        const w = try bridge.wrapNode(nid);
-        try arr.items.append(vm.heap.alloc(), w);
+/// The same for a question about one element, which often takes only its ancestors.
+fn beginOne(it: *Call) ![]const u8 {
+    const selector = try it.text(0);
+    if (dom_runtime_mod.looksAround(selector)) {
+        try chargeAll(it, selector);
+        return selector;
     }
-    return .{ .array = arr };
+    try it.vm.chargeText(selector.len);
+    var cur = it.id;
+    var ancestors: usize = 0;
+    while (it.dom().get(cur)) |node| : (cur = node.parent) ancestors += 1;
+    try it.vm.chargeElements(64 * ancestors);
+    return selector;
+}
+
+fn matches(it: *Call) !Value {
+    const allocator = it.bridge.allocator;
+    const selector = try beginOne(it);
+    return boolean(it.dom().matches(allocator, it.id, selector) catch |err| again: {
+        const known = try usable(it, selector, err) orelse return boolean(false);
+        defer allocator.free(known);
+        break :again try it.dom().matches(allocator, it.id, known);
+    });
+}
+
+fn closest(it: *Call) !Value {
+    const allocator = it.bridge.allocator;
+    const selector = try beginOne(it);
+    const found = it.dom().closest(allocator, it.id, selector) catch |err| again: {
+        const known = try usable(it, selector, err) orelse return .null_val;
+        defer allocator.free(known);
+        break :again try it.dom().closest(allocator, it.id, known);
+    };
+    return try it.wrap(found orelse return .null_val);
+}
+
+fn querySelector(it: *Call) !Value {
+    const allocator = it.bridge.allocator;
+    const selector = try begin(it);
+    const found = it.dom().querySelectorIn(allocator, it.id, selector) catch |err| again: {
+        const known = try usable(it, selector, err) orelse return .null_val;
+        defer allocator.free(known);
+        break :again try it.dom().querySelectorIn(allocator, it.id, known);
+    };
+    return try it.wrap(found orelse return .null_val);
+}
+
+fn querySelectorAll(it: *Call) !Value {
+    const allocator = it.bridge.allocator;
+    const selector = try begin(it);
+    const ids = it.dom().querySelectorAllIn(allocator, it.id, selector) catch |err| again: {
+        const known = try usable(it, selector, err) orelse return try node_lists.fixedList(it.bridge, &.{});
+        defer allocator.free(known);
+        break :again try it.dom().querySelectorAllIn(allocator, it.id, known);
+    };
+    defer allocator.free(ids);
+    const found = try it.vm.heap.alloc().alloc(Value, ids.len);
+    for (ids, found) |id, *place| place.* = try it.wrap(id);
+    return try node_lists.fixedList(it.bridge, found);
+}
+
+fn getElementById(it: *Call) !Value {
+    const id = try it.text(0);
+    return try it.wrap(it.dom().getElementByIdIn(it.id, id) orelse return .null_val);
+}
+
+fn getElementsByTagName(it: *Call) !Value {
+    const name = try it.text(0);
+    return try node_lists.below(it, .{ .tag = .{ .name = name, .lower = name } });
+}
+
+fn getElementsByTagNameNs(it: *Call) !Value {
+    const namespace = try it.textOrEmpty(0);
+    const local = try it.text(1);
+    return try node_lists.below(it, .{ .tag_ns = .{ .namespace = if (namespace.len == 0) null else namespace, .local = local } });
+}
+
+fn getElementsByClassName(it: *Call) !Value {
+    return try node_lists.below(it, .{ .classes = try it.text(0) });
+}
+
+fn getElementsByName(it: *Call) !Value {
+    return try node_lists.below(it, .{ .name = try it.text(0) });
 }

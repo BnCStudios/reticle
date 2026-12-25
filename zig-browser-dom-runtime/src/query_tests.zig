@@ -64,6 +64,44 @@ test "Selector & traversal ergonomics: matches, closest, scoped querySelectorIn/
     // Invalid selector syntax fails closed
     try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, ""));
     try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, "div, "));
-    try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, "div[data-x=\"unterminated]"));
-    try std.testing.expectError(error.InvalidSelector, doc.matches(std.testing.allocator, l1, "div:not(.a"));
+    // What is open at the end is closed there.
+    try std.testing.expect(!try doc.matches(std.testing.allocator, l1, "div[data-x=\"unterminated]"));
+    try std.testing.expect(!try doc.matches(std.testing.allocator, l1, "div:not(.a"));
+}
+
+test "matches and closest look at the same elements whether or not siblings matter" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<html><body class="top"><div id="a" class="x"><i></i><div id="b"><p id="c" class="y z" data-k="a+b">t</p><p id="d"></p></div></div></body></html>
+    , .{});
+    defer doc.deinit();
+    const a = doc.getElementById("a").?;
+    const b = doc.getElementById("b").?;
+    const c = doc.getElementById("c").?;
+    const d = doc.getElementById("d").?;
+    const Case = struct { rt.NodeId, []const u8, ?rt.NodeId };
+    for ([_]Case{
+        .{ c, "p", c },                   .{ c, ".x p.y", c },          .{ c, ".x > p", null },        .{ c, "#b > p", c },
+        .{ c, "div", b },                 .{ c, "div.x", a },           .{ c, "body > div", a },       .{ c, "body.top", doc.body_id },
+        .{ c, "html body", doc.body_id }, .{ c, "ul, #a", a },          .{ c, "[data-k='a+b']", c },   .{ d, "p + p", d },
+        .{ c, "i + div", b },             .{ c, "p:first-child", c },   .{ d, "p:first-child", null }, .{ c, ":scope", c },
+        .{ c, ":scope > p", null },       .{ c, ":root", doc.html_id }, .{ c, "table", null },         .{ d, "div:not(.x)", b },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[1]});
+        const found = try doc.closest(std.testing.allocator, case[0], case[1]);
+        try std.testing.expectEqual(case[2], found);
+        try std.testing.expectEqual(found != null and found.? == case[0], try doc.matches(std.testing.allocator, case[0], case[1]));
+    }
+    try std.testing.expectError(error.InvalidSelector, doc.closest(std.testing.allocator, c, "p >"));
+    const detached = try doc.createElement("i");
+    try std.testing.expect(try doc.matches(std.testing.allocator, detached, "i"));
+    try std.testing.expect(try doc.matches(std.testing.allocator, detached, "i:first-child"));
+}
+
+test ":scope is the element whose tree is searched" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<html><body><div id=a><p id=b><b id=c></b></p></div><p></p></body></html>", .{});
+    defer doc.deinit();
+    const a = doc.getElementById("a").?;
+    try std.testing.expectEqual(doc.getElementById("b"), try doc.querySelectorIn(std.testing.allocator, a, ":scope > p"));
+    try std.testing.expectEqual(null, try doc.querySelectorIn(std.testing.allocator, a, ":scope > b"));
+    try std.testing.expectEqual(doc.body_id, try doc.querySelector(std.testing.allocator, ":scope > body"));
 }

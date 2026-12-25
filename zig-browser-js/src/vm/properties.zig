@@ -1,5 +1,6 @@
 const std = @import("std");
 const classes = @import("classes.zig");
+const internal = @import("../value/internal.zig");
 const lazy = @import("../builtins/lazy.zig");
 const namespaces = @import("../modules/namespaces.zig");
 const objects = @import("objects.zig");
@@ -60,6 +61,8 @@ const Found = union(enum) {
     none,
     /// Until script runs or the object changes.
     property: *const value.Property,
+    /// Of the `Names` of an object.
+    listed: value.Property,
     symbol: *const value.SymbolProperty,
     /// An object that is more than a map of properties. The search goes on there.
     other: Value,
@@ -83,6 +86,9 @@ fn search(self: *Vm, start: *const value.JsObject, key: Key) Error!Found {
                     break .{ .property = o.locate(text, &compared).? };
                 }
                 break .{ .property = p };
+            } else if (internal.namesOf(o)) |names| {
+                @branchHint(.unlikely);
+                if (try names.get(self, o, text)) |p| break .{ .listed = p };
             },
             .symbol => |sym| if (o.locateSymbol(sym, &compared)) |p| break .{ .symbol = p },
         }
@@ -197,7 +203,7 @@ fn getKey(self: *Vm, start: Value, key: Key, receiver: Value) Error!Value {
         };
         obj = switch (found) {
             .none => return .undefined,
-            inline .property, .symbol => |p| return try readProp(self, p, receiver),
+            inline .property, .symbol, .listed => |p| return try readProp(self, p, receiver),
             .other => |other| other,
         };
     }
@@ -218,6 +224,7 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
     var buf: KeyBuffer = undefined;
     const key = try keyOf(self, key_val, &buf);
     const on_itself = obj.isObjectLike() and obj.strictEquals(receiver);
+    if (on_itself and key == .text and try objects.isListed(self, obj, key.text)) return false;
     if (on_itself and key == .text) {
         if (try setQuickly(self, obj, key.text, val)) |done| return done;
     }
@@ -241,6 +248,7 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
         switch (try searchInherited(self, holder, key)) {
             .none => break null,
             .property => |p| break p.*,
+            .listed => |p| break p,
             .symbol => |p| break objects.ofSymbol(p.*),
             .other => |other| holder = other,
         }
@@ -263,6 +271,7 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
     if (receiver == .object and key == .text) {
         const o = receiver.object;
         if (!o.extensible) return false;
+        if (!on_itself and try objects.isListed(self, receiver, key.text)) return false;
         try o.append(self.heap.alloc(), .{ .key = try self.heap.alloc().dupe(u8, key.text), .val = val });
         return true;
     }
@@ -365,7 +374,7 @@ pub fn hasProperty(self: *Vm, start: Value, key_val: Value) Error!bool {
         };
         obj = switch (found) {
             .none => return false,
-            .property, .symbol => return true,
+            .property, .symbol, .listed => return true,
             .other => |other| other,
         };
     }

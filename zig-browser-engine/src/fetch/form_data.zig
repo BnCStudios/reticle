@@ -7,7 +7,6 @@ const host_mod = @import("host.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
-const JsObject = js_mod.value.JsObject;
 const FetchHost = host_mod.FetchHost;
 const addMethod = host_mod.addMethod;
 const hostFromCtx = host_mod.hostFromCtx;

@@ -13,15 +13,18 @@ const markup = @import("markup.zig");
 const node_store = @import("node_store.zig");
 const node_position = @import("node_position.zig");
 const insertion = @import("insertion.zig");
+const insertion_rules = @import("insertion_rules.zig");
 const changed_styles = @import("changed_styles.zig");
 const attributes = @import("attributes.zig");
 const text_content = @import("text_content.zig");
+const names = @import("names.zig");
 const query = @import("query.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
 const text_edit = @import("text_edit.zig");
 
 pub const NodeId = node_mod.NodeId;
+pub const Attr = node_mod.Attr;
 pub const none = node_mod.none;
 pub const Limits = node_mod.Limits;
 pub const DomError = node_mod.DomError;
@@ -45,6 +48,8 @@ pub const Dom = struct {
     head_id: NodeId = none,
     body_id: NodeId = none,
     generation: u64 = 1,
+    /// How often `generation` changed because of nothing but an attribute.
+    attribute_changes: u64 = 0,
     active_element: NodeId = none,
     /// Where Tab continues while nothing has focus (HTML "sequential focus navigation starting
     /// point"): the last focused element, pressed place, or fragment target.
@@ -123,13 +128,15 @@ pub const Dom = struct {
             if (src.text.len > 0) {
                 n.text = try allocator.dupe(u8, src.text);
             }
+            if (src.namespace != .html) {
+                n.namespace = try allocator.dupe(u8, if (src.namespace == .svg) names.svg else names.mathml);
+            }
             if (src.attrs.len > limits.max_attrs_per_node) return error.AttrLimitExceeded;
             for (src.attrs) |sa| {
-                const name = try allocator.dupe(u8, sa.name);
-                errdefer allocator.free(name);
-                const val = try allocator.dupe(u8, sa.value);
-                errdefer allocator.free(val);
-                try n.attrs.append(allocator, .{ .name = name, .value = val });
+                const namespace = if (src.namespace == .html) null else names.ofForeignAttribute(sa.name);
+                const own = try node_mod.Attr.init(allocator, sa.name, sa.value, namespace);
+                errdefer own.deinit(allocator);
+                try n.attrs.append(allocator, own);
             }
             try self.nodes.append(allocator, n);
         }
@@ -296,11 +303,17 @@ pub const Dom = struct {
     }
 
     pub const createElement = node_store.createElement;
+    pub const createElementNs = names.createElementNs;
+    pub const createDoctype = names.createDoctype;
     pub const createTextNode = node_store.createTextNode;
     pub const createComment = node_store.createComment;
     pub const createDocumentFragment = node_store.createDocumentFragment;
     pub const cloneNode = node_store.cloneNode;
 
+    pub const obstacle = insertion_rules.obstacle;
+    pub const obstacleOf = insertion_rules.obstacleOf;
+
+    pub const findLandmarks = node_position.findLandmarks;
     pub const isConnected = node_position.isConnected;
     pub const isAncestor = node_position.isAncestor;
     pub const rootOfTree = node_position.rootOfTree;
@@ -319,6 +332,9 @@ pub const Dom = struct {
     pub const hasAttribute = attributes.hasAttribute;
     pub const setAttribute = attributes.setAttribute;
     pub const removeAttribute = attributes.removeAttribute;
+    pub const setAttributeNs = attributes.setAttributeNs;
+    pub const setAttributeAt = attributes.setAttributeAt;
+    pub const removeAttributeAt = attributes.removeAttributeAt;
 
     pub const classListContains = class_list.classListContains;
     pub const classListLength = class_list.classListLength;
@@ -342,6 +358,7 @@ pub const Dom = struct {
     pub const getElementsByTagName = query.getElementsByTagName;
     pub const getElementsByClassName = query.getElementsByClassName;
     pub const matches = query.matches;
+    pub const isValidSelector = query.isValidSelector;
     pub const closest = query.closest;
     pub const querySelector = query.querySelector;
     pub const querySelectorAll = query.querySelectorAll;

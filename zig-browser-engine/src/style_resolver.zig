@@ -235,17 +235,18 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
         };
         const attrs = try a.alloc(css_mod.Attribute, n.attrs.items.len);
         for (n.attrs.items, attrs) |from, *to| {
-            to.* = .{ .name = from.name, .value = from.value };
-            if (std.mem.eql(u8, from.name, "id")) {
+            // Selectors here are about attributes in no namespace.
+            to.* = .{ .name = if (from.namespace == null) from.name else "", .value = from.value };
+            if (std.mem.eql(u8, to.name, "id")) {
                 element.id = from.value;
-            } else if (std.mem.eql(u8, from.name, "class")) {
+            } else if (std.mem.eql(u8, to.name, "class")) {
                 var classes: std.ArrayList([]const u8) = .empty;
                 var words = std.mem.tokenizeAny(u8, from.value, " \t\r\n\x0c");
                 while (words.next()) |word| try classes.append(a, word);
                 element.classes = classes.items;
-            } else if (std.mem.eql(u8, from.name, "disabled")) {
+            } else if (std.mem.eql(u8, to.name, "disabled")) {
                 element.state.disabled = true;
-            } else if (std.mem.eql(u8, from.name, "checked")) {
+            } else if (std.mem.eql(u8, to.name, "checked")) {
                 element.state.checked = true;
             }
         }

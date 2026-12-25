@@ -6,12 +6,9 @@ const families = .{
     @import("console_api.zig"),
     @import("timers_api.zig"),
     @import("event_object.zig"),
-    @import("class_list.zig"),
     @import("nodes.zig"),
     @import("wrappers.zig"),
-    @import("attributes.zig"),
     @import("event_target.zig"),
-    @import("query.zig"),
     @import("markup.zig"),
     @import("shadow.zig"),
     @import("focus.zig"),
@@ -27,6 +24,7 @@ const families = .{
     @import("history.zig"),
     @import("window.zig"),
     @import("hosted_apis.zig"),
+    @import("interfaces.zig"),
 };
 
 pub fn install(self: *Bridge) !void {

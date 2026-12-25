@@ -53,6 +53,8 @@ pub const selector = struct {
     pub const parseNthExpr = selector_parser.parseNthExpr;
     pub const matches = selector_match.matches;
     pub const matchesWithBudget = selector_match.matchesWithBudget;
+    pub const matchesWithScope = selector_match.matchesWithScope;
+    pub const default_max_match_work = selector_match.default_max_match_work;
 };
 
 pub const values = struct {

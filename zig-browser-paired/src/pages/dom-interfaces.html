@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+#fixture { display: none; }
+#board { display: flex; flex-wrap: wrap; width: 320px; }
+#board div { width: 20px; height: 20px; }
+</style><script>
+var host;
+var el = function(id) { return document.getElementById(id); };
+function text(v) {
+  if (typeof v === 'function') return v.name;
+  if (v === null || typeof v !== 'object') return typeof v + ' ' + String(v);
+  if (v instanceof Node) return v.nodeName + (v.nodeType === 1 ? '#' + v.id : '=' + v.nodeValue);
+  if (typeof v.length === 'number') return v.constructor.name + '(' + Array.from(v, text).join() + ')';
+  return Object.prototype.toString.call(v);
+}
+function sample(at, read) {
+  host.innerHTML = '<div id="box" class="a b" title="T"><p id="one">One</p><!--note--><p id="two" class="b">Two</p>tail</div><ul id="list"><li>1</li><li name="n">2</li><li>3</li></ul>';
+  var seen, hash = 7;
+  try { seen = text(read(el('box'), el('one'), el('two'), el('list'))); }
+  catch (e) { seen = (e instanceof DOMException) + e.name + e.code + e.message; }
+  for (var i = 0; i < seen.length; i++) hash = (hash * 31 + seen.charCodeAt(i)) % 16777213;
+  el('s' + at).setAttribute('style', 'background-color: rgb(' + [hash >> 16, hash >> 8 & 255, hash & 255].join(', ') + ')');
+}
+var cases = [
+() => ['a', 'br', 'dl', 'h2', 'img', 'li', 'p', 'td', 'tr', 'ul', 'section', 'unknown', 'x-y'].map(t => document.createElement(t).constructor.name),
+box => { const c = []; for (let p = box; p = Object.getPrototypeOf(p);) c.push(p.constructor.name); return c; },
+(box, one) => { const c = []; for (let p = one.firstChild; p = Object.getPrototypeOf(p);) c.push(p.constructor.name); return c; },
+() => { const c = []; for (let p = document; p = Object.getPrototypeOf(p);) c.push(p.constructor.name); return c; },
+box => [box instanceof HTMLDivElement, box instanceof HTMLElement, box instanceof Element, box instanceof Node, box instanceof EventTarget, box instanceof HTMLParagraphElement, box instanceof Text],
+(box, one) => [box, one, one.firstChild, box.childNodes[1], document, document.createDocumentFragment(), box.children, box.childNodes, box.attributes, box.classList].map(v => Object.prototype.toString.call(v)),
+() => new Element(),
+() => HTMLElement(),
+() => new Text('a'),
+() => new Comment('b'),
+() => new DocumentFragment(),
+box => box.hasOwnProperty('firstChild'),
+box => 'firstChild' in box,
+() => Object.getOwnPropertyDescriptor(Node.prototype, 'firstChild').get.name,
+() => Object.getOwnPropertyDescriptor(Node.prototype, 'firstChild').get.call({}),
+() => Node.prototype.appendChild.call(null, null),
+() => [Node.ELEMENT_NODE, Node.prototype.TEXT_NODE, Node.DOCUMENT_POSITION_CONTAINED_BY, DOMException.NOT_FOUND_ERR],
+() => { const e = new DOMException('m', 'NotFoundError'); return [e.name, e.message, e.code, String(e), e instanceof Error]; },
+() => [Node.prototype.insertBefore.length, Element.prototype.append.length, Element.prototype.closest.length]
+];
+document.addEventListener('DOMContentLoaded', function() {
+  host = el('fixture');
+  cases.forEach(function(read, at) { sample(at, read); });
+  host.innerHTML = '';
+});
+</script></head>
+<body><div id="fixture"></div><div id="board">
+<div id="s0"></div>
+<div id="s1"></div>
+<div id="s2"></div>
+<div id="s3"></div>
+<div id="s4"></div>
+<div id="s5"></div>
+<div id="s6"></div>
+<div id="s7"></div>
+<div id="s8"></div>
+<div id="s9"></div>
+<div id="s10"></div>
+<div id="s11"></div>
+<div id="s12"></div>
+<div id="s13"></div>
+<div id="s14"></div>
+<div id="s15"></div>
+<div id="s16"></div>
+<div id="s17"></div>
+<div id="s18"></div>
+</div></body></html>

@@ -11,17 +11,15 @@ const InputType = dom_runtime_mod.input_value.Type;
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
-const addHostAccessor = host_fn_mod.addHostAccessor;
+const addNodeAccessor = host_fn_mod.addNodeAccessor;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const forms = dom_runtime_mod.forms;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostAccessor(vm, proto, "checked", self, jsElemCheckedGet, jsElemCheckedSet);
-    try addHostAccessor(vm, proto, "value", self, jsElemValueGet, jsElemValueSet);
+    try addNodeAccessor(self, "checked", jsElemCheckedGet, jsElemCheckedSet);
+    try addNodeAccessor(self, "value", jsElemValueGet, jsElemValueSet);
 }
 
 fn isInputElement(doc: *const Dom, id: NodeId) bool {

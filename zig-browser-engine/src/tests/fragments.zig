@@ -164,7 +164,8 @@ test "hashchange reports the move even when a listener changes the address first
 test "a navigation to a fragment that fails leaves a history that can still be used" {
     const url = next_url ++ "#after";
     // The script queues a navigation to nowhere, which is followed once the page is in the history.
-    const html = fragment_page ++ "<script>location.href = '/missing';</script>";
+    // Its URL is too long for memory that is there already.
+    const html = fragment_page ++ "<script>location.href = '/missing?' + 'x'.repeat(4000);</script>";
     for ([_]bool{ false, true }) |streamed| {
         var fail_at: usize = 0;
         var failed_in_history: usize = 0;

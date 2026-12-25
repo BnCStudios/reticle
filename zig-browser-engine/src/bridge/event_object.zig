@@ -2,6 +2,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const guard = @import("../guard.zig");
 const host_fn_mod = @import("host_fn.zig");
 
 const DomEvent = dom_runtime_mod.Event;
@@ -16,7 +17,13 @@ const defineHostFn = host_fn_mod.defineHostFn;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 /// Marks the objects that a constructor here or a dispatch made, whatever their prototype is now.
-const EventObject = js_mod.value.internal.Slot(struct { composed: bool = false }, "Event");
+const EventObject = js_mod.value.internal.Slot(struct {
+    composed: bool = false,
+    /// Its `clipboardData`, whatever script makes of that property.
+    transfer: ?*JsObject = null,
+}, "Event");
+
+const Transfers = js_mod.value.internal.Slot(struct {}, "DataTransfer");
 
 /// The event a running listener was called for. Listeners can nest, so these form a chain.
 pub const ActiveEvent = struct {
@@ -164,18 +171,23 @@ fn jsEventComposedPath(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: [
     const path = ev.composedPath();
     try vm.chargeElements(path.len);
     for (path) |node| try out.items.append(vm.heap.alloc(), try targetValue(bridge, node));
-    if (path.len > 0 and path[path.len - 1] == bridge.dom.root) {
+    if (ev.current_target == dom_runtime_mod.none or (path.len > 0 and path[path.len - 1] == bridge.dom.root)) {
         if (bridge.window_obj) |window| try out.items.append(vm.heap.alloc(), .{ .object = window });
     }
     return .{ .array = out };
 }
 
-fn jsEventCurrentTarget(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsEventCurrentTarget(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
     const ev = activeEvent(ctx, this_val) orelse return .null_val;
-    return targetValue(bridgeFromCtx(ctx), ev.current_target);
+    const bridge = bridgeFromCtx(ctx);
+    // The window is no node: only its listeners run without one.
+    if (ev.current_target == dom_runtime_mod.none) if (bridge.window_obj) |window| return .{ .object = window };
+    return targetValue(bridge, ev.current_target);
 }
 
-fn jsEventPhase(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsEventPhase(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
     const ev = activeEvent(ctx, this_val) orelse return .{ .number = 0 };
     return .{ .number = @floatFromInt(@as(u8, switch (ev.phase) {
         .none => 0,
@@ -185,12 +197,14 @@ fn jsEventPhase(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Val
     })) };
 }
 
-fn jsEventComposed(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsEventComposed(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
     return .{ .bool_val = isComposed(this_val) };
 }
 
 /// Only events of the mouse and of the focus have a `relatedTarget`.
-fn jsEventRelatedTarget(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsEventRelatedTarget(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
     const ev = activeEvent(ctx, this_val) orelse return .undefined;
     const has = ev.payload == .pointer or for ([_][]const u8{ "focus", "blur", "focusin", "focusout" }) |name| {
         if (std.mem.eql(u8, ev.type_name, name)) break true;
@@ -212,13 +226,14 @@ fn jsEventStopImmediatePropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val:
 }
 
 /// The clipboard text behind a `clipboardData` object while its event is dispatched.
-fn activeTransfer(ctx: ?*anyopaque, this_val: Value) ?*dom_runtime_mod.ClipboardData {
-    if (this_val != .object) return null;
+fn activeTransfer(vm: *Vm, ctx: ?*anyopaque, this_val: Value) !?*dom_runtime_mod.ClipboardData {
+    _ = try guard.receiver(vm, Transfers, this_val);
+    const transfer = this_val.object;
     var cur = bridgeFromCtx(ctx).active_event;
     while (cur) |active| : (cur = active.outer) {
         if (active.event.payload != .clipboard) continue;
-        const transfer = active.obj.getOwn("clipboardData") orelse continue;
-        if (transfer == .object and transfer.object == this_val.object) return active.event.payload.clipboard;
+        const state = EventObject.of(.{ .object = active.obj }).?;
+        if (state.transfer == transfer) return active.event.payload.clipboard;
     }
     return null;
 }
@@ -234,7 +249,7 @@ fn isPlainText(vm: *Vm, args: []const Value) !bool {
 fn transferTypes(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const types = try vm.heap.newArray();
-    if (activeTransfer(ctx, this_val)) |data| if (data.has_text) {
+    if (try activeTransfer(vm, ctx, this_val)) |data| if (data.has_text) {
         try types.items.append(vm.heap.alloc(), .{ .string = try bridgeFromCtx(ctx).internString("text/plain") });
     };
     return .{ .array = types };
@@ -242,23 +257,27 @@ fn transferTypes(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const
 
 fn jsTransferGetData(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Transfers, this_val);
     const plain = try isPlainText(vm, args);
-    const data = activeTransfer(ctx, this_val);
+    const data = try activeTransfer(vm, ctx, this_val);
     return .{ .string = try vm.heap.newString(if (plain and data != null) data.?.text.items else "") };
 }
 
 fn jsTransferSetData(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Transfers, this_val);
     if (args.len < 2 or !try isPlainText(vm, args)) return .undefined;
     const text = (try vm.valueToString(args[1])).bytes;
-    const data = activeTransfer(ctx, this_val) orelse return .undefined;
+    const data = try activeTransfer(vm, ctx, this_val) orelse return .undefined;
     if (data.writable) try data.set(text);
     return .undefined;
 }
 
 fn jsTransferClearData(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    if (args.len > 0 and !try isPlainText(vmFromOpaque(vm_p), args)) return .undefined;
-    const data = activeTransfer(ctx, this_val) orelse return .undefined;
+    const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Transfers, this_val);
+    if (args.len > 0 and !try isPlainText(vm, args)) return .undefined;
+    const data = try activeTransfer(vm, ctx, this_val) orelse return .undefined;
     if (data.writable) data.clear();
     return .undefined;
 }
@@ -301,8 +320,11 @@ fn setEventPayload(bridge: *Bridge, ev_obj: *JsObject, payload: dom_runtime_mod.
             try ev_obj.set(ha, "inputType", .{ .string = try bridge.internString(t.input_type) });
         },
         .clipboard => {
-            const transfer = ev_obj.getOwn("clipboardData") orelse Value{ .object = try vm.heap.newObject(bridge.data_transfer_proto) };
-            try ev_obj.set(ha, "clipboardData", transfer);
+            const state = EventObject.of(.{ .object = ev_obj }).?;
+            if (state.transfer == null) {
+                state.transfer = (try Transfers.create(vm, bridge.data_transfer_proto.?, .{})).object;
+                try ev_obj.set(ha, "clipboardData", .{ .object = state.transfer.? });
+            }
         },
     }
 }

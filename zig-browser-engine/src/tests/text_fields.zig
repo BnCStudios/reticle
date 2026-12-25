@@ -316,6 +316,28 @@ test "a script reaches the clipboard only during its event" {
     try expectJs(&engine, "seen.join('|') + '|' + kept.getData('text/plain') + '|' + el('f').value", "mine||text/plain||mine");
 }
 
+test "the clipboard data of an event is not what its property holds" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url, page);
+    try run(&engine,
+        \\var seen = [];
+        \\el('f').addEventListener('copy', function (e) { e.clipboardData.setData('text/plain', 'mine'); e.preventDefault(); });
+        \\el('f').addEventListener('paste', function (e) {
+        \\  var kept = e.clipboardData, forged = Object.create(kept);
+        \\  e.clipboardData = forged;
+        \\  try { seen.push(forged.getData('text')) } catch (error) { seen.push(error.name) }
+        \\  try { seen.push(forged.types.length) } catch (error) { seen.push(error.name) }
+        \\  seen.push(kept.getData('text'));
+        \\});
+        \\el('f').addEventListener('paste', function (e) { seen.push(Object.getPrototypeOf(e.clipboardData).getData('text')) });
+        \\el('f').value = 'abc'; el('f').select();
+    );
+    try press(&engine, "Control+C", .human);
+    try press(&engine, "Control+V", .human);
+    try expectJs(&engine, "seen.join('|') + '|' + el('f').value", "TypeError|TypeError|mine|mine|mine");
+}
+
 test "resetting a form from a script brings the default back and does not start again" {
     var engine = try initEngine();
     defer engine.deinit();

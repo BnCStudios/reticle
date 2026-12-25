@@ -3,7 +3,9 @@
 //! - node.zig: `Node`, limits, errors and small types
 //! - node_store.zig: creating, cloning and rolling back nodes
 //! - node_position.zig: ancestors, roots, depth and nesting limits
+//! - names.zig: names and namespaces of elements and attributes
 //! - insertion.zig: inserting, replacing and removing nodes
+//! - insertion_rules.zig: what a node cannot be put into
 //! - changed_styles.zig: notes on `<style>` elements that changed
 //! - attributes.zig: attributes
 //! - class_list.zig: `classList`
@@ -35,6 +37,10 @@ const observer = @import("observer.zig");
 pub const session = @import("session.zig");
 pub const shadow = @import("shadow.zig");
 pub const dataset = @import("dataset.zig");
+pub const names = @import("names.zig");
+pub const attributes = @import("attributes.zig");
+pub const Obstacle = @import("insertion_rules.zig").Obstacle;
+pub const looksAround = @import("query.zig").looksAround;
 const traversal = @import("traversal.zig");
 
 pub const Limits = dom.Limits;

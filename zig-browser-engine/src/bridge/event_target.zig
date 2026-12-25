@@ -2,8 +2,10 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const attribute_nodes = @import("attribute_nodes.zig");
 const event_object_mod = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
+const window_mod = @import("window.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
@@ -16,7 +18,6 @@ const ActiveEvent = event_object_mod.ActiveEvent;
 const Bridge = bridge_mod.Bridge;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const extractNodeId = host_fn_mod.extractNodeId;
 const newEventObject = event_object_mod.newEventObject;
 const setEventFields = event_object_mod.setEventFields;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
@@ -100,12 +101,35 @@ fn release(self: *Bridge, listener: *JsListener) void {
 }
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostMethod(vm, proto, "addEventListener", self, jsElemAddEventListener);
-    try addHostMethod(vm, proto, "removeEventListener", self, jsElemRemoveEventListener);
-    try addHostMethod(vm, proto, "dispatchEvent", self, jsElemDispatchEvent);
+    try addMethods(self, self.element_proto.?);
 }
+
+/// The window has these as properties of its own.
+pub fn addMethods(self: *Bridge, obj: *JsObject) !void {
+    const vm = &self.js.inner;
+    try addHostMethod(vm, obj, "addEventListener", self, jsAddEventListener);
+    try addHostMethod(vm, obj, "removeEventListener", self, jsRemoveEventListener);
+    try addHostMethod(vm, obj, "dispatchEvent", self, jsDispatchEvent);
+}
+
+/// What `new EventTarget()` makes. Its listeners are not kept yet, so an event finds none.
+pub const PlainTarget = js_mod.internal.Slot(struct {}, "EventTarget");
+
+const Target = union(enum) {
+    node: NodeId,
+    window: *JsObject,
+    plain,
+
+    /// What a method was called on, which is the window when it was called on nothing.
+    fn of(vm: *Vm, bridge: *Bridge, this_val: Value) !Target {
+        if (host_fn_mod.extractNodeId(this_val)) |node| return .{ .node = node };
+        if (bridge.window_obj) |window| {
+            if (this_val.isNullish() or (this_val == .object and this_val.object == window)) return .{ .window = window };
+        }
+        if (PlainTarget.of(this_val) != null or attribute_nodes.isAttribute(this_val)) return .plain;
+        return vm.throwJsError("TypeError", "Illegal invocation");
+    }
+};
 
 fn domEventTrampoline(ctx: ?*anyopaque, event: *DomEvent, _: *Dom) void {
     const listener: *JsListener = @ptrCast(@alignCast(ctx.?));
@@ -137,22 +161,20 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     try bridge.callListener(callback, cur_val, ev_obj);
 }
 
-const ListenerArguments = struct {
-    node: NodeId,
+pub const ListenerArguments = struct {
     type_name: []const u8,
     callback: Value,
     options: dom_runtime_mod.ListenerOptions = .{},
 
     /// Null when there is nothing to add or remove.
-    fn read(vm: *Vm, comptime method: []const u8, this_val: Value, args: []const Value) !?ListenerArguments {
+    fn read(vm: *Vm, comptime method: []const u8, args: []const Value) !?ListenerArguments {
         const failed = "Failed to execute '" ++ method ++ "' on 'EventTarget': ";
         if (args.len < 2) {
             return vm.throwJsError("TypeError", if (args.len == 0) failed ++ "2 arguments required, but only 0 present." else failed ++ "2 arguments required, but only 1 present.");
         }
-        const node = extractNodeId(this_val) orelse return null;
         const type_name = (try vm.valueToString(args[0])).bytes;
         if (!args[1].isNullish() and !event_object_mod.isObject(args[1])) return vm.throwJsError("TypeError", failed ++ "parameter 2 is not of type 'Object'.");
-        var out: ListenerArguments = .{ .node = node, .type_name = type_name, .callback = args[1] };
+        var out: ListenerArguments = .{ .type_name = type_name, .callback = args[1] };
         const options: Value = if (args.len > 2) args[2] else .undefined;
         if (event_object_mod.isObject(options)) {
             out.options.capture = (try vm.getNamed(options, "capture")).isTruthy();
@@ -166,47 +188,85 @@ const ListenerArguments = struct {
     }
 };
 
-pub fn jsElemAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const in = try ListenerArguments.read(vmFromOpaque(vm_p), "addEventListener", this_val, args) orelse return .undefined;
-    try registerJsListener(bridgeFromCtx(ctx), in.node, in.type_name, in.callback, in.options);
-    return .undefined;
-}
-
-pub fn jsElemRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-    const bridge = bridgeFromCtx(ctx);
-    const in = try ListenerArguments.read(vmFromOpaque(vm_p), "removeEventListener", this_val, args) orelse return .undefined;
-    const listener = findListener(bridge, in.node, in.type_name, in.callback, in.options.capture) orelse return .undefined;
-    _ = bridge.events.removeEventListener(listener.id);
-    release(bridge, listener);
-    return .undefined;
-}
-
-pub fn jsElemDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+fn jsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const failed = "Failed to execute 'dispatchEvent' on 'EventTarget': ";
-    if (args.len == 0) return vm.throwJsError("TypeError", failed ++ "1 argument required, but only 0 present.");
-    if (!event_object_mod.isEvent(args[0])) return vm.throwJsError("TypeError", failed ++ "parameter 1 is not of type 'Event'.");
-    const obj = args[0].object;
-    var active = bridge.active_event;
-    while (active) |outer| : (active = outer.outer) {
-        if (outer.obj == obj) return vm.throwJsError("InvalidStateError", failed ++ "The event is already being dispatched.");
+    const target = try Target.of(vm, bridge, this_val);
+    const in = try ListenerArguments.read(vm, "addEventListener", args) orelse return .undefined;
+    switch (target) {
+        .node => |node| try registerJsListener(bridge, node, in.type_name, in.callback, in.options),
+        .window => try window_mod.addListener(bridge, in),
+        .plain => {},
     }
-    const nid = extractNodeId(this_val) orelse return .{ .bool_val = false };
-
-    var ev = DomEvent{
-        .type_name = (try vm.valueToString(obj.getOwn("type") orelse .undefined)).bytes,
-        .bubbles = event_object_mod.flagOf(obj, "bubbles"),
-        .cancelable = event_object_mod.flagOf(obj, "cancelable"),
-        .composed = event_object_mod.isComposed(args[0]),
-        .default_prevented = event_object_mod.flagOf(obj, "defaultPrevented"),
-        .script_object = obj,
-    };
-    try obj.set(vm.heap.alloc(), "isTrusted", .{ .bool_val = false });
-    try obj.set(vm.heap.alloc(), "target", try event_object_mod.targetValue(bridge, nid));
-    const not_prevented = bridge.events.dispatch(bridge.dom, nid, &ev) catch |err| switch (err) {
-        error.InvalidTarget => return .{ .bool_val = false },
-        else => return bridge.failDispatch(err),
-    };
-    return .{ .bool_val = not_prevented };
+    return .undefined;
 }
+
+fn jsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const target = try Target.of(vm, bridge, this_val);
+    const in = try ListenerArguments.read(vm, "removeEventListener", args) orelse return .undefined;
+    switch (target) {
+        .node => |node| {
+            const listener = findListener(bridge, node, in.type_name, in.callback, in.options.capture) orelse return .undefined;
+            _ = bridge.events.removeEventListener(listener.id);
+            release(bridge, listener);
+        },
+        .window => window_mod.removeListener(bridge, in),
+        .plain => {},
+    }
+    return .undefined;
+}
+
+fn jsDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    const target = try Target.of(vm, bridge, this_val);
+    var in = try ScriptEvent.read(vm, bridge, args);
+    const record = vm.hold(&in.held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
+    const target_val: Value = switch (target) {
+        .node => |node| try event_object_mod.targetValue(bridge, node),
+        .window => |window| .{ .object = window },
+        .plain => this_val,
+    };
+    try in.held[0].object.set(vm.heap.alloc(), "target", target_val);
+    switch (target) {
+        .node => |node| return .{ .bool_val = bridge.events.dispatch(bridge.dom, node, &in.event) catch |err| switch (err) {
+            error.InvalidTarget => return .{ .bool_val = false },
+            else => return bridge.failDispatch(err),
+        } },
+        .window => |window| window_mod.runListeners(bridge, window, in.held[0].object, &in.event) catch |err| return bridge.failDispatch(err),
+        .plain => {},
+    }
+    return .{ .bool_val = !in.event.default_prevented };
+}
+
+/// An event that a script dispatches, on a node or on the window.
+pub const ScriptEvent = struct {
+    event: DomEvent,
+    /// The event object and its type, which `event` points to: the caller holds them.
+    held: [2]Value,
+
+    pub fn read(vm: *Vm, bridge: *Bridge, args: []const Value) !ScriptEvent {
+        const failed = "Failed to execute 'dispatchEvent' on 'EventTarget': ";
+        if (args.len == 0) return vm.throwJsError("TypeError", failed ++ "1 argument required, but only 0 present.");
+        if (!event_object_mod.isEvent(args[0])) return vm.throwJsError("TypeError", failed ++ "parameter 1 is not of type 'Event'.");
+        const obj = args[0].object;
+        var active = bridge.active_event;
+        while (active) |outer| : (active = outer.outer) {
+            if (outer.obj == obj) return vm.throwJsError("InvalidStateError", failed ++ "The event is already being dispatched.");
+        }
+        try obj.set(vm.heap.alloc(), "isTrusted", .{ .bool_val = false });
+        const type_str = try vm.valueToString(obj.getOwn("type") orelse .undefined);
+        return .{ .held = .{ args[0], .{ .string = type_str } }, .event = .{
+            .type_name = type_str.bytes,
+            .bubbles = event_object_mod.flagOf(obj, "bubbles"),
+            .cancelable = event_object_mod.flagOf(obj, "cancelable"),
+            .composed = event_object_mod.isComposed(args[0]),
+            .default_prevented = event_object_mod.flagOf(obj, "defaultPrevented"),
+            .script_object = obj,
+        } };
+    }
+};

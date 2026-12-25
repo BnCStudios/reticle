@@ -63,6 +63,10 @@ pub const Host = struct {
     extend: ?*const fn (ctx: *anyopaque, tracer: *Tracer) bool = null,
     /// Forgets everything that was not reached. It is freed right after this.
     forget: ?*const fn (ctx: *anyopaque, tracer: *const Tracer) void = null,
+    /// Makes the value of a place that holds `lazy.Id.host`. Runs no script and adds no globals.
+    make: ?*const fn (ctx: *anyopaque, name: []const u8) Error!Value = null,
+    /// Completes an error whose name is that of no standard class.
+    dress_error: ?*const fn (ctx: *anyopaque, err: *value.JsError) Error!void = null,
 };
 
 /// Keep what `held` points to, a value or a struct or list of them. The record counts

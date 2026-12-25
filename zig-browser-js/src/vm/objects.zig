@@ -8,6 +8,7 @@
 const std = @import("std");
 const arrays = @import("../builtins/arrays.zig");
 const budget = @import("budget.zig");
+const internal = @import("../value/internal.zig");
 const namespaces = @import("../modules/namespaces.zig");
 const properties = @import("properties.zig");
 const proxy = @import("proxy.zig");
@@ -280,7 +281,10 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
         },
         else => {},
     }
-    if (props(val)) |pr| if (try vm.findOwn(pr, key)) |p| return if (namespaces.is(val)) try namespaces.dataProperty(vm, p) else p;
+    if (props(val)) |pr| {
+        if (try vm.findOwn(pr, key)) |p| return if (namespaces.is(val)) try namespaces.dataProperty(vm, p) else p;
+        if (internal.namesOf(pr)) |names| return try names.get(vm, pr, key);
+    }
     // What becomes an ordinary property when script changes something.
     const field: ?Value = switch (val) {
         .function => |f| if (f.fields_in_props) null else try functionField(vm, key, f.name, f.param_count),
@@ -289,6 +293,14 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
         else => null,
     };
     return dataProp(key, field orelse return null, val == .err, false, true);
+}
+
+/// Whether script cannot write to `key` as it belongs to the `Names` of `val`.
+pub fn isListed(vm: *Vm, val: Value, key: []const u8) Error!bool {
+    if (val != .object) return false;
+    const names = internal.namesOf(val.object) orelse return false;
+    if (arrayIndex(key) != null) return true;
+    return try vm.findOwn(val.object, key) == null and try names.get(vm, val.object, key) != null;
 }
 
 inline fn functionField(vm: *Vm, key: []const u8, name: []const u8, length: u16) Error!?Value {
@@ -366,6 +378,7 @@ pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptor
             return try pr.defineSymbolProperty(vm.heap.alloc(), sym, desc);
         },
     };
+    if (try isListed(vm, val, key)) return false;
     switch (val) {
         .array => |a| {
             if (arrayIndex(key)) |i| return try defineElement(vm, a, i, key, desc);
@@ -402,7 +415,7 @@ pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptor
 pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
     if (namespaces.is(val)) return try vm.findOwn(val.object, key) == null;
     const own = try ownProperty(vm, val, key) orelse return true;
-    if (!own.configurable) return false;
+    if (!own.configurable or try isListed(vm, val, key)) return false;
     if (val == .array) if (arrayIndex(key)) |i| {
         try val.array.remove(vm.heap.alloc(), i);
         return true;
@@ -418,8 +431,18 @@ pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
 /// The string keys of an object in order: array indices first, sorted. The caller
 /// frees the list with `vm.backing`.
 pub fn orderedKeys(vm: *Vm, obj: *const JsObject) Error![][]const u8 {
-    try vm.chargeElements(budget.property_cost * obj.props.items.len);
-    const keys = try vm.backing.alloc([]const u8, obj.props.items.len);
+    const listed = if (internal.namesOf(obj)) |names| listed: {
+        const out = try vm.heap.newArray();
+        try names.list(vm, obj, out);
+        break :listed out.items.items;
+    } else &.{};
+    try vm.chargeElements(budget.property_cost * (obj.props.items.len + listed.len));
+    const keys = try vm.backing.alloc([]const u8, obj.props.items.len + listed.len);
+    if (listed.len > 0) {
+        for (listed, keys[0..listed.len]) |from, *to| to.* = from.string.bytes;
+        for (obj.props.items, keys[listed.len..]) |p, *to| to.* = p.key;
+        return keys;
+    }
     var count: usize = 0;
     for (obj.props.items) |p| {
         if (arrayIndex(p.key) == null) continue;
@@ -483,7 +506,8 @@ pub fn enumerableKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
         const keys = try orderedKeys(vm, val.object);
         defer vm.backing.free(keys);
         for (keys, 0..) |key, i| {
-            if ((try vm.findOwnNear(val.object, i, key)).?.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
+            const own = try vm.findOwnNear(val.object, i, key) orelse continue;
+            if (own.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
         }
         return;
     }
@@ -509,7 +533,8 @@ pub fn inheritedKeys(vm: *Vm, val: Value, out: *value.JsArray) Error!void {
             for (keys, 0..) |key, i| {
                 try vm.chargeElements(8 + key.len / 4);
                 if ((try seen.getOrPut(vm.backing, key)).found_existing) continue;
-                if ((try vm.findOwnNear(obj.object, i, key)).?.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
+                const own = try vm.findOwnNear(obj.object, i, key) orelse continue;
+                if (own.enumerable) try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(key) });
             }
         } else {
             const keys = try vm.ownKeys(obj);

@@ -11,6 +11,7 @@ const failures_mod = @import("bridge/failures.zig");
 const focus_mod = @import("bridge/focus.zig");
 const history_mod = @import("bridge/history.zig");
 const host_fn_mod = @import("bridge/host_fn.zig");
+const interfaces_mod = @import("bridge/interfaces.zig");
 const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
 const registry_mod = @import("bridge/registry.zig");
@@ -103,7 +104,7 @@ pub const Bridge = struct {
     active_event: ?*const ActiveEvent = null,
     /// Short strings that events repeat, such as type names and keys.
     interned: std.StringHashMapUnmanaged(*JsString) = .empty,
-    class_list_proto: ?*JsObject = null,
+    interfaces: interfaces_mod.Table = .{},
     local_storage_obj: ?*JsObject = null,
     session_storage_obj: ?*JsObject = null,
     ready_state: []const u8 = "loading",
@@ -191,7 +192,7 @@ pub const Bridge = struct {
         self.element_proto = null;
         self.event_proto = null;
         self.data_transfer_proto = null;
-        self.class_list_proto = null;
+        self.interfaces = .{};
         self.computed_style_proto = null;
         self.styles.forget();
         self.local_storage_obj = null;
@@ -219,6 +220,7 @@ pub const Bridge = struct {
 
     // For this package only.
     pub const writeDomTitle = document_mod.writeDomTitle;
+    pub const interfacePrototype = interfaces_mod.prototype;
     pub const hurryWhenFull = collection_mod.hurryWhenFull;
     pub const callListener = event_target_mod.callListener;
     pub const reportException = failures_mod.reportException;

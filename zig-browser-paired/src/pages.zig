@@ -1,5 +1,7 @@
 //! Authored pages. Only those named `text-...` render text. They ask for the
 //! generic families, which both browsers take from the fonts of the host.
+//! The `dom-...` pages paint one square for each thing their script reads; its
+//! colour is a hash of the result.
 
 const std = @import("std");
 
@@ -312,6 +314,31 @@ pub const all = [_]Page{
         .{ .id = "box", .properties = &.{ "width", "height" } },
         .{ .id = "label", .properties = &.{ "font-size", "padding-left" } },
         .{ .id = "two", .properties = &.{ "width", "font-size" } },
+    }),
+    page("dom-interfaces", &.{
+        .{ .id = "s0", .properties = &.{"background-color"} },
+        .{ .id = "s1", .properties = &.{"background-color"} },
+        .{ .id = "s2", .properties = &.{"background-color"} },
+    }),
+    page("dom-tree-reading", &.{
+        .{ .id = "s0", .properties = &.{"background-color"} },
+        .{ .id = "s1", .properties = &.{"background-color"} },
+        .{ .id = "s2", .properties = &.{"background-color"} },
+    }),
+    page("dom-tree-writing", &.{
+        .{ .id = "s0", .properties = &.{"background-color"} },
+        .{ .id = "s1", .properties = &.{"background-color"} },
+        .{ .id = "s2", .properties = &.{"background-color"} },
+    }),
+    page("dom-attributes", &.{
+        .{ .id = "s0", .properties = &.{"background-color"} },
+        .{ .id = "s1", .properties = &.{"background-color"} },
+        .{ .id = "s2", .properties = &.{"background-color"} },
+    }),
+    page("dom-collections", &.{
+        .{ .id = "s0", .properties = &.{"background-color"} },
+        .{ .id = "s1", .properties = &.{"background-color"} },
+        .{ .id = "s2", .properties = &.{"background-color"} },
     }),
 };
 

@@ -16,6 +16,9 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 pub const max_abort_signals: usize = 128;
 pub const max_abort_listeners_per_signal: usize = 32;
 
+const Signals = js_mod.internal.Slot(struct { id: u32 }, "AbortSignal");
+const Controllers = js_mod.internal.Slot(struct { signal: *JsObject }, "AbortController");
+
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
     const signal_proto = try vm.heap.newObject(vm.object_proto);
@@ -46,12 +49,10 @@ fn createAbortSignal(vm: *Vm, host: *FetchHost, pre_aborted: bool, reason: Value
         return error.HeapLimitExceeded;
     }
     const ha = vm.heap.alloc();
-    const sig_obj = try vm.heap.newObject(host.abort_signal_proto);
     const id = fs.next_signal_id;
     fs.next_signal_id += 1;
+    const sig_obj = (try Signals.create(vm, host.abort_signal_proto.?, .{ .id = id })).object;
 
-    try sig_obj.set(ha, "__zbe_signal_id", .{ .number = @floatFromInt(id) });
-    try sig_obj.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("AbortSignal") });
     try sig_obj.set(ha, "aborted", .{ .bool_val = pre_aborted });
     try sig_obj.set(ha, "reason", reason);
     try sig_obj.set(ha, "onabort", .null_val);
@@ -68,12 +69,7 @@ fn createAbortSignal(vm: *Vm, host: *FetchHost, pre_aborted: bool, reason: Value
 }
 
 pub fn extractSignalId(val: Value) ?u32 {
-    if (val != .object) return null;
-    const id_v = val.object.getOwn("__zbe_signal_id") orelse return null;
-    if (id_v != .number) return null;
-    const n = id_v.number;
-    if (!std.math.isFinite(n) or n < 1 or n > @as(f64, @floatFromInt(std.math.maxInt(u32)))) return null;
-    return @intFromFloat(n);
+    return (Signals.of(val) orelse return null).id;
 }
 
 pub fn makeDomException(vm: *Vm, name: []const u8, msg: []const u8) !Value {
@@ -164,18 +160,16 @@ fn jsAbortControllerCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []cons
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const ha = vm.heap.alloc();
-    const ctrl = try vm.heap.newObject(host.abort_controller_proto);
     const sig = try createAbortSignal(vm, host, false, .undefined, null);
+    const ctrl = (try Controllers.create(vm, host.abort_controller_proto.?, .{ .signal = sig })).object;
     try ctrl.set(ha, "signal", .{ .object = sig });
-    try ctrl.set(ha, "__zbe_kind", .{ .string = try vm.heap.newString("AbortController") });
     return .{ .object = ctrl };
 }
 
-fn jsAbortControllerAbort(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+fn jsAbortControllerAbort(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const host = hostFromCtx(ctx);
-    if (this_val != .object) return .undefined;
-    const sig_val = this_val.object.getOwn("signal") orelse return .undefined;
-    const sig_id = extractSignalId(sig_val) orelse return .undefined;
+    const controller = try guard.receiver(vmFromOpaque(vm_p), Controllers, this_val);
+    const sig_id = extractSignalId(.{ .object = controller.signal }).?;
     const reason_opt: ?Value = if (args.len > 0) args[0] else null;
     try triggerAbortSignal(host, sig_id, reason_opt);
     return .undefined;
@@ -213,7 +207,7 @@ fn jsAbortSignalStaticTimeout(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args
 fn jsSignalAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    const sig_id = extractSignalId(this_val) orelse return .undefined;
+    const sig_id = (try guard.receiver(vm, Signals, this_val)).id;
     if (args.len < 2) return .undefined;
     const ev_type = try vm.valueToString(args[0]);
     if (!std.mem.eql(u8, ev_type.bytes, "abort")) return .undefined;
@@ -228,7 +222,7 @@ fn jsSignalAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value,
 fn jsSignalRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    const sig_id = extractSignalId(this_val) orelse return .undefined;
+    const sig_id = (try guard.receiver(vm, Signals, this_val)).id;
     if (args.len < 2) return .undefined;
     const ev_type = try vm.valueToString(args[0]);
     if (!std.mem.eql(u8, ev_type.bytes, "abort")) return .undefined;
@@ -259,7 +253,7 @@ fn valuesSameCallable(a: Value, b: Value) bool {
 fn jsSignalThrowIfAborted(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
-    const sig_id = extractSignalId(this_val) orelse return .undefined;
+    const sig_id = (try guard.receiver(vm, Signals, this_val)).id;
     const sig = host.fetch_state.findSignal(sig_id) orelse return .undefined;
     if (sig.aborted) {
         vm.thrown = sig.reason;

@@ -12,7 +12,7 @@ const InputType = dom_runtime_mod.input_value.Type;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const Bridge = bridge_mod.Bridge;
-const addHostAccessor = host_fn_mod.addHostAccessor;
+const addNodeAccessor = host_fn_mod.addNodeAccessor;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
@@ -50,11 +50,9 @@ const properties = [_]Reflected{
 };
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
     inline for (properties) |property| {
         const Accessor = ReflectedAccessor(property);
-        try addHostAccessor(vm, proto, property.property, self, Accessor.get, Accessor.set);
+        try addNodeAccessor(self, property.property, Accessor.get, Accessor.set);
     }
 }
 

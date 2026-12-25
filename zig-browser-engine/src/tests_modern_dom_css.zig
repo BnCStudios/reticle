@@ -371,7 +371,8 @@ test "a page cannot put a host into its own shadow tree, and the deepest shadow 
     defer engine.deinit();
     try engine.navigateHtml("https://site.example/", "<!doctype html><html><body><div id=\"d\">a</div></body></html>");
     _ = try engine.evalJs(
-        \\var d = document.getElementById('d'), s = d.attachShadow({mode: 'open'}), refused = s.appendChild(d) === null;
+        \\var d = document.getElementById('d'), s = d.attachShadow({mode: 'open'}), refused = '';
+        \\try { s.appendChild(d) } catch (e) { refused = e.name; }
         \\s.innerHTML = '<div id="e"></div>';
         \\var inner = document.createElement('div'); inner.attachShadow({mode: 'open'}).appendChild(d);
         \\// Down to the limit of 256 levels.
@@ -381,6 +382,6 @@ test "a page cannot put a host into its own shadow tree, and the deepest shadow 
         \\var color = getComputedStyle(h).display, plain = body.innerHTML;
     );
     const values = try engine.evalJs("[refused, levels, stopped.indexOf('NestingLimitExceeded') >= 0, count, plain].join('|')");
-    try std.testing.expectEqualStrings("true|127|true|127|<div></div>", values.string.bytes);
+    try std.testing.expectEqualStrings("HierarchyRequestError|127|true|127|<div></div>", values.string.bytes);
     _ = try engine.ensureLayout();
 }

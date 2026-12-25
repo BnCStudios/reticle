@@ -11,6 +11,12 @@ pub const FailureSink = struct {
     note_fn: ?*const fn (?*anyopaque, anyerror) void = null,
 };
 
+/// The state in `Slot` of the object that a method was called on. As in Chrome, any other object
+/// makes the method throw.
+pub fn receiver(vm: *js_mod.vm.Vm, comptime Slot: type, this_val: Value) !@TypeOf(Slot.of(this_val).?) {
+    return Slot.of(this_val) orelse vm.throwJsError("TypeError", "Illegal invocation");
+}
+
 /// `func` as the VM calls it for a `Host` that has a `failures: FailureSink`.
 pub fn guarded(comptime Host: type, comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
     return struct {

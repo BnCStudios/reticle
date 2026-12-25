@@ -4,6 +4,7 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const dom_markup = @import("../dom_markup.zig");
 const failures_mod = @import("failures.zig");
+const attribute_nodes = @import("attribute_nodes.zig");
 const host_fn_mod = @import("host_fn.zig");
 const strings_mod = @import("strings.zig");
 
@@ -12,7 +13,7 @@ const Value = js_mod.Value;
 const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
 const SharedText = strings_mod.SharedText;
-const addHostAccessor = host_fn_mod.addHostAccessor;
+const addNodeAccessor = host_fn_mod.addNodeAccessor;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const isEngineFailure = failures_mod.isEngineFailure;
@@ -62,27 +63,38 @@ fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsSt
 }
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
     inline for (comptime std.enums.values(ContentProperty)) |property| {
         const accessor = ContentAccessor(property);
-        try addHostAccessor(vm, proto, @tagName(property), self, accessor.get, accessor.set);
+        try addNodeAccessor(self, @tagName(property), accessor.get, accessor.set);
     }
+}
+
+/// The document and its doctype have no `textContent`.
+fn hasNoText(self: *Bridge, node_id: NodeId) bool {
+    const node = self.dom.get(node_id) orelse return true;
+    return node.extendedKind() == .document or node.kind == .doctype;
 }
 
 fn ContentAccessor(comptime property: ContentProperty) type {
     return struct {
         fn get(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
             const bridge = bridgeFromCtx(ctx);
-            const node_id = extractNodeId(this_val) orelse
+            const node_id = extractNodeId(this_val) orelse {
+                if (property == .textContent) if (try attribute_nodes.textOf(bridge, this_val)) |text| return text;
                 return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
+            };
+            if (hasNoText(bridge, node_id)) return .null_val;
             return .{ .string = try readContent(bridge, node_id, property) };
         }
 
         fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
             const bridge = bridgeFromCtx(ctx);
-            const node_id = extractNodeId(this_val) orelse
+            const node_id = extractNodeId(this_val) orelse {
+                const given = if (args.len > 0) args[0] else .undefined;
+                if (property == .textContent and try attribute_nodes.setText(bridge, this_val, given)) return .undefined;
                 return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
+            };
+            if (hasNoText(bridge, node_id)) return .undefined;
             const text = try contentText(bridge, if (args.len > 0) args[0] else .undefined);
             try setContent(bridge, node_id, property, text);
             return .undefined;

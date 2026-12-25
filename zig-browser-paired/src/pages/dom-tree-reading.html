@@ -1,0 +1,106 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+#fixture { display: none; }
+#board { display: flex; flex-wrap: wrap; width: 320px; }
+#board div { width: 20px; height: 20px; }
+</style><script>
+var host;
+var el = function(id) { return document.getElementById(id); };
+function text(v) {
+  if (typeof v === 'function') return v.name;
+  if (v === null || typeof v !== 'object') return typeof v + ' ' + String(v);
+  if (v instanceof Node) return v.nodeName + (v.nodeType === 1 ? '#' + v.id : '=' + v.nodeValue);
+  if (typeof v.length === 'number') return v.constructor.name + '(' + Array.from(v, text).join() + ')';
+  return Object.prototype.toString.call(v);
+}
+function sample(at, read) {
+  host.innerHTML = '<div id="box" class="a b" title="T"><p id="one">One</p><!--note--><p id="two" class="b">Two</p>tail</div><ul id="list"><li>1</li><li name="n">2</li><li>3</li></ul>';
+  var seen, hash = 7;
+  try { seen = text(read(el('box'), el('one'), el('two'), el('list'))); }
+  catch (e) { seen = (e instanceof DOMException) + e.name + e.code + e.message; }
+  for (var i = 0; i < seen.length; i++) hash = (hash * 31 + seen.charCodeAt(i)) % 16777213;
+  el('s' + at).setAttribute('style', 'background-color: rgb(' + [hash >> 16, hash >> 8 & 255, hash & 255].join(', ') + ')');
+}
+var cases = [
+(box, one, two, list) => [box.parentNode, one.parentNode, two.parentNode, list.parentNode],
+(box, one, two, list) => [box.parentElement, one.parentElement, two.parentElement, list.parentElement],
+(box, one, two, list) => [box.firstChild, one.firstChild, two.firstChild, list.firstChild],
+(box, one, two, list) => [box.lastChild, one.lastChild, two.lastChild, list.lastChild],
+(box, one, two, list) => [box.nextSibling, one.nextSibling, two.nextSibling, list.nextSibling],
+(box, one, two, list) => [box.previousSibling, one.previousSibling, two.previousSibling, list.previousSibling],
+(box, one, two, list) => [box.firstElementChild, one.firstElementChild, two.firstElementChild, list.firstElementChild],
+(box, one, two, list) => [box.lastElementChild, one.lastElementChild, two.lastElementChild, list.lastElementChild],
+(box, one, two, list) => [box.nextElementSibling, one.nextElementSibling, two.nextElementSibling, list.nextElementSibling],
+(box, one, two, list) => [box.previousElementSibling, one.previousElementSibling, two.previousElementSibling, list.previousElementSibling],
+(box, one, two, list) => [box.childElementCount, one.childElementCount, two.childElementCount, list.childElementCount],
+(box, one, two, list) => [box.children, one.children, two.children, list.children],
+(box, one, two, list) => [box.childNodes, one.childNodes, two.childNodes, list.childNodes],
+(box, one, two, list) => [box.nodeType, one.nodeType, two.nodeType, list.nodeType],
+(box, one, two, list) => [box.nodeName, one.nodeName, two.nodeName, list.nodeName],
+(box, one, two, list) => [box.nodeValue, one.nodeValue, two.nodeValue, list.nodeValue],
+(box, one, two, list) => [box.isConnected, one.isConnected, two.isConnected, list.isConnected],
+(box, one, two, list) => [box.localName, one.localName, two.localName, list.localName],
+(box, one, two, list) => [box.tagName, one.tagName, two.tagName, list.tagName],
+(box, one, two, list) => [box.textContent, one.textContent, two.textContent, list.textContent],
+(box, one) => [one.firstChild.data, one.firstChild.length, one.firstChild.nodeName, one.firstChild.parentNode, box.childNodes[1].data, box.childNodes[1].nodeType],
+(box, one, two) => [box.contains(one), box.contains(box), one.contains(two), box.contains(null)],
+box => box.contains({}),
+box => box.contains(),
+(box, one) => [one.getRootNode(), document.createElement('p').getRootNode()],
+(box, one) => [one.ownerDocument, document.ownerDocument],
+(box, one, two, list) => [box.compareDocumentPosition(one), one.compareDocumentPosition(two), list.compareDocumentPosition(one), one.compareDocumentPosition(one)],
+(box, one) => [one.isEqualNode(one.cloneNode(true)), one.isEqualNode(box), one.isSameNode(one)],
+(box, one) => [box.firstChild === one, box.childNodes === box.childNodes, box.children === box.children],
+(box, one) => [one.hasChildNodes(), one.firstChild.hasChildNodes()],
+box => [box.matches('.a.b'), box.matches('p'), box.matches('div, p')],
+(box, one) => [one.closest('p'), one.closest('.a'), one.closest('table')],
+box => box.matches('['),
+box => box.closest(''),
+() => { const f = document.createDocumentFragment(); return [f.nodeType, f.nodeName, f.nodeValue, f.parentNode, f.firstChild]; },
+() => [document.documentElement, document.head, document.body, document.doctype, document.childNodes.length]
+];
+document.addEventListener('DOMContentLoaded', function() {
+  host = el('fixture');
+  cases.forEach(function(read, at) { sample(at, read); });
+  host.innerHTML = '';
+});
+</script></head>
+<body><div id="fixture"></div><div id="board">
+<div id="s0"></div>
+<div id="s1"></div>
+<div id="s2"></div>
+<div id="s3"></div>
+<div id="s4"></div>
+<div id="s5"></div>
+<div id="s6"></div>
+<div id="s7"></div>
+<div id="s8"></div>
+<div id="s9"></div>
+<div id="s10"></div>
+<div id="s11"></div>
+<div id="s12"></div>
+<div id="s13"></div>
+<div id="s14"></div>
+<div id="s15"></div>
+<div id="s16"></div>
+<div id="s17"></div>
+<div id="s18"></div>
+<div id="s19"></div>
+<div id="s20"></div>
+<div id="s21"></div>
+<div id="s22"></div>
+<div id="s23"></div>
+<div id="s24"></div>
+<div id="s25"></div>
+<div id="s26"></div>
+<div id="s27"></div>
+<div id="s28"></div>
+<div id="s29"></div>
+<div id="s30"></div>
+<div id="s31"></div>
+<div id="s32"></div>
+<div id="s33"></div>
+<div id="s34"></div>
+<div id="s35"></div>
+</div></body></html>

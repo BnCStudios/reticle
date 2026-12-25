@@ -1,0 +1,227 @@
+//! The prototypes and constructors of the document's interfaces. Most pages need few of them, so
+//! each is made when a page first meets it: by naming the constructor, or by getting an object.
+
+const std = @import("std");
+const js_mod = @import("js");
+const bridge_mod = @import("../bridge.zig");
+const attribute_nodes = @import("attribute_nodes.zig");
+const attributes = @import("attributes.zig");
+const character_data = @import("character_data.zig");
+const class_list = @import("class_list.zig");
+const document = @import("document.zig");
+const dom_exception = @import("dom_exception.zig");
+const event_target = @import("event_target.zig");
+const host_fn_mod = @import("host_fn.zig");
+const interface_names = @import("interface_names.zig");
+const markup = @import("markup.zig");
+const members = @import("members.zig");
+const node_lists = @import("node_lists.zig");
+const nodes = @import("nodes.zig");
+const query = @import("query.zig");
+const tree_reading = @import("tree_reading.zig");
+
+const Bridge = bridge_mod.Bridge;
+const JsObject = js_mod.value.JsObject;
+const Value = js_mod.Value;
+const Vm = js_mod.vm.Vm;
+const instances = js_mod.instances;
+pub const Interface = interface_names.Interface;
+
+pub const Table = struct {
+    prototypes: std.EnumArray(Interface, ?*JsObject) = .initFill(null),
+    constructors: std.EnumArray(Interface, ?*js_mod.value.JsNativeFn) = .initFill(null),
+    /// `document.implementation`.
+    implementation: ?*JsObject = null,
+};
+
+/// Which interfaces get what the families of `registry.zig` put on `Bridge.element_proto`. A member
+/// that is not here belongs to `Element`.
+const homes = std.StaticStringMap([]const Interface).initComptime(blk: {
+    const controls = [_]Interface{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement, .HTMLButtonElement };
+    const fields = [_]Interface{ .HTMLInputElement, .HTMLTextAreaElement };
+    const validated = controls ++ [_]Interface{ .HTMLFieldSetElement, .HTMLOutputElement, .HTMLObjectElement };
+    const Home = struct { []const u8, []const Interface };
+    break :blk [_]Home{
+        .{ "addEventListener", &.{.EventTarget} },
+        .{ "removeEventListener", &.{.EventTarget} },
+        .{ "dispatchEvent", &.{.EventTarget} },
+        .{ "textContent", &.{.Node} },
+        .{ "innerHTML", &.{ .Element, .ShadowRoot } },
+        .{ "getHTML", &.{ .Element, .ShadowRoot } },
+        .{ "host", &.{.ShadowRoot} },
+        .{ "mode", &.{.ShadowRoot} },
+        .{ "delegatesFocus", &.{.ShadowRoot} },
+        .{ "clonable", &.{.ShadowRoot} },
+        .{ "serializable", &.{.ShadowRoot} },
+        .{ "focus", &.{ .HTMLElement, .SVGElement } },
+        .{ "blur", &.{ .HTMLElement, .SVGElement } },
+        .{ "hidden", &.{.HTMLElement} },
+        .{ "type", &controls },
+        .{ "disabled", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLFieldSetElement }) },
+        .{ "name", &(controls ++ [_]Interface{ .HTMLFormElement, .HTMLFieldSetElement, .HTMLAnchorElement, .HTMLIFrameElement, .HTMLMetaElement }) },
+        .{ "readOnly", &fields },
+        .{ "required", &.{ .HTMLInputElement, .HTMLTextAreaElement, .HTMLSelectElement } },
+        .{ "placeholder", &fields },
+        .{ "defaultValue", &fields },
+        .{ "min", &.{.HTMLInputElement} },
+        .{ "max", &.{.HTMLInputElement} },
+        .{ "step", &.{.HTMLInputElement} },
+        .{ "checked", &.{.HTMLInputElement} },
+        .{ "value", &(controls ++ [_]Interface{ .HTMLOptionElement, .HTMLDataElement, .HTMLParamElement }) },
+        .{ "checkValidity", &(validated ++ [_]Interface{.HTMLFormElement}) },
+        .{ "reportValidity", &(validated ++ [_]Interface{.HTMLFormElement}) },
+        .{ "validationMessage", &validated },
+        .{ "submit", &.{.HTMLFormElement} },
+        .{ "requestSubmit", &.{.HTMLFormElement} },
+        .{ "reset", &.{.HTMLFormElement} },
+        .{ "select", &fields },
+        .{ "setSelectionRange", &fields },
+        .{ "setRangeText", &fields },
+        .{ "selectionStart", &fields },
+        .{ "selectionEnd", &fields },
+        .{ "selectionDirection", &fields },
+    };
+});
+
+/// Whether `val` is a node that has the family member `name`.
+pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
+    const home: []const Interface = comptime homes.get(name) orelse &.{.Element};
+    const id = host_fn_mod.extractNodeId(val) orelse {
+        // An attribute is a node that the document has no number for.
+        const on_nodes = comptime std.mem.indexOfScalar(Interface, home, .Node) != null;
+        return on_nodes and attribute_nodes.isAttribute(val);
+    };
+    const node = self.dom.get(id) orelse return false;
+    for (home) |interface| if (interface_names.isOf(node, interface)) return true;
+    return false;
+}
+
+/// The members that are written for an interface.
+fn ownMembers(comptime interface: Interface) []const members.Member {
+    return switch (interface) {
+        .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
+        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ attribute_nodes.element,
+        .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
+        .Text => character_data.text,
+        .DocumentType => document.doctype ++ nodes.child,
+        .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
+        .Document => document.document ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent,
+        .DOMImplementation => document.implementation,
+        .NodeList => node_lists.node_list,
+        .HTMLCollection => node_lists.collection,
+        .NamedNodeMap => attribute_nodes.map,
+        .Attr => attribute_nodes.attribute,
+        .DOMTokenList => class_list.token_list,
+        .DOMException => dom_exception.members,
+        else => &.{},
+    };
+}
+
+pub fn install(self: *Bridge) !void {
+    const vm = &self.js.inner;
+    const names = comptime std.enums.values(Interface);
+    const window = vm.global_object;
+    // At the end, so that scripts find their own globals before these.
+    try window.props.ensureUnusedCapacity(vm.heap.alloc(), names.len);
+    for (names) |interface| {
+        var compared: usize = 0;
+        if (window.locate(@tagName(interface), &compared) != null) continue;
+        window.props.appendAssumeCapacity(.{ .key = @tagName(interface), .val = .undefined, .enumerable = false, .lazy = .host });
+        window.has_lazy = true;
+    }
+    window.proto = try prototype(self, .Window);
+}
+
+/// What the engine asks for when script first reads the name of an interface.
+pub fn make(ctx: *anyopaque, name: []const u8) js_mod.Error!Value {
+    const self: *Bridge = @ptrCast(@alignCast(ctx));
+    const interface = std.meta.stringToEnum(Interface, name).?;
+    _ = prototype(self, interface) catch |err| return self.js.inner.mapNativeError(err);
+    return .{ .native_fn = self.interfaces.constructors.get(interface).? };
+}
+
+pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
+    if (self.interfaces.prototypes.get(interface)) |made| return made;
+    const vm = &self.js.inner;
+    const alloc = vm.heap.alloc();
+    const parent = interface.parent();
+    const above = if (parent) |p| try prototype(self, p) else if (interface == .DOMException) vm.error_proto else vm.object_proto;
+    const proto = try vm.heap.newObject(above);
+
+    if (self.element_proto) |families| for (families.props.items) |member| {
+        const home: []const Interface = homes.get(member.key) orelse &.{.Element};
+        if (std.mem.indexOfScalar(Interface, home, interface) != null) try proto.append(alloc, member);
+    };
+    const iterable = .{ "entries", "keys", "values", "forEach" };
+    if (interface == .NodeList) try node_lists.addArrayMethods(vm, proto, &iterable);
+    switch (interface) {
+        inline else => |known| {
+            @setEvalBranchQuota(100_000);
+            const list = comptime ownMembers(known);
+            if (list.len > 0) try members.add(self, proto, known, list);
+        },
+    }
+    if (interface == .DOMTokenList) try node_lists.addArrayMethods(vm, proto, &iterable);
+    switch (interface) {
+        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap => try node_lists.addIterator(vm, proto),
+        else => {},
+    }
+    try js_mod.install.toStringTag(vm, proto, @tagName(interface));
+
+    const constructor = switch (interface) {
+        inline else => |known| try js_mod.install.hiddenConstructor(vm, @tagName(known), 0, Constructor(known).call, self, proto),
+    };
+    const statics = try js_mod.install.statics(vm, constructor);
+    if (parent) |p| statics.proto = try js_mod.install.statics(vm, self.interfaces.constructors.get(p).?);
+    switch (interface) {
+        .Node => try members.add(self, statics, .Node, tree_reading.constants),
+        .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
+        else => {},
+    }
+    self.interfaces.constructors.set(interface, constructor);
+    self.interfaces.prototypes.set(interface, proto);
+    return proto;
+}
+
+fn Constructor(comptime interface: Interface) type {
+    return struct {
+        fn call(vm: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+            const self = host_fn_mod.bridgeFromCtx(ctx);
+            return construct(@ptrCast(@alignCast(vm)), self, interface, args) catch |err| return self.noteFailure(err);
+        }
+    };
+}
+
+fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) anyerror!Value {
+    const new_target = instances.takeNewTarget(vm);
+    const failed = "Failed to construct '{s}': ";
+    const has_own = switch (interface) {
+        .Text, .Comment, .DocumentFragment, .EventTarget, .DOMException => true,
+        else => false,
+    };
+    if (new_target == .undefined) {
+        if (!has_own and !interface.is(.HTMLElement)) return vm.throwJsError("TypeError", "Illegal constructor");
+        return fail(vm, self, failed ++ "Please use the 'new' operator, this DOM object constructor cannot be called as a function.", interface);
+    }
+    if (!has_own) return fail(vm, self, failed ++ "Illegal constructor", interface);
+
+    // Conversions run script, so the prototype is found first.
+    const proto = try instances.ownProto(vm, new_target) orelse try prototype(self, interface);
+    if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
+    if (interface == .EventTarget) return try event_target.PlainTarget.create(vm, proto, .{});
+    const text = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
+    const id = switch (interface) {
+        .Text => try self.dom.createTextNode(text),
+        .Comment => try self.dom.createComment(text),
+        else => try self.dom.createDocumentFragment(),
+    };
+    const made = try self.wrapNode(id);
+    made.object.proto = proto;
+    return made;
+}
+
+fn fail(vm: *Vm, self: *Bridge, comptime format: []const u8, interface: Interface) anyerror {
+    const message = try std.fmt.allocPrint(self.allocator, format, .{@tagName(interface)});
+    defer self.allocator.free(message);
+    return vm.throwJsError("TypeError", message);
+}

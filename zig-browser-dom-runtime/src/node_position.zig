@@ -1,3 +1,5 @@
+const std = @import("std");
+const names = @import("names.zig");
 const shadow = @import("shadow.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
@@ -7,6 +9,22 @@ const NodeId = node_mod.NodeId;
 const none = node_mod.none;
 const DomError = node_mod.DomError;
 const GetRootNodeOptions = node_mod.GetRootNodeOptions;
+
+/// Notes again which elements are the `html`, `head` and `body` of the document.
+pub fn findLandmarks(self: *Dom) void {
+    self.html_id = childNamed(self, self.root, &.{"html"});
+    self.head_id = childNamed(self, self.html_id, &.{"head"});
+    self.body_id = childNamed(self, self.html_id, &.{ "body", "frameset" });
+}
+
+fn childNamed(self: *const Dom, parent: NodeId, tags: []const []const u8) NodeId {
+    var cur = (self.get(parent) orelse return none).first_child;
+    while (self.get(cur)) |n| : (cur = n.next_sibling) {
+        if (n.kind != .element or !names.isHtml(n)) continue;
+        for (tags) |tag| if (std.mem.eql(u8, n.tag, tag)) return cur;
+    }
+    return none;
+}
 
 pub fn isConnected(self: *const Dom, id: NodeId) bool {
     if (self.root == none or self.get(id) == null) return false;

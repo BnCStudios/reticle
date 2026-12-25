@@ -19,6 +19,7 @@ const revalidateFocus = focus_mod.revalidateFocus;
 pub fn getTextContent(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
+    if (self.get(id)) |n| if (n.kind == .comment) try out.appendSlice(allocator, n.text);
     try collectText(self, id, allocator, &out, 0);
     return out.toOwnedSlice(allocator);
 }

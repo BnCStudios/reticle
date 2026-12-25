@@ -4,6 +4,7 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
 const dom_runtime_mod = @import("dom_runtime");
+const guard = @import("../guard.zig");
 const style_resolver = @import("../style_resolver.zig");
 const used_values = @import("../used_values.zig");
 const host_fn_mod = @import("host_fn.zig");
@@ -41,8 +42,8 @@ pub fn jsWindowMatchMedia(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []
     return .{ .object = mql };
 }
 
-/// Where a computed style keeps its element. Not the key of element wrappers, which it is not.
-const node_key = "__zbe_style_of";
+/// A computed style has the object of its element, not only its number, which another node can get.
+const Styles = js_mod.internal.Slot(struct { element: *js_mod.value.JsObject }, "CSSStyleDeclaration");
 
 pub fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
@@ -54,9 +55,7 @@ pub fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, ar
     if (if (bridge.dom.get(node)) |n| n.kind != .element else true) {
         return vm.throwJsError("TypeError", "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.");
     }
-    const style = try vm.heap.newObject(try stylePrototype(vm, bridge));
-    try style.defineHidden(vm.heap.alloc(), node_key, .{ .number = @floatFromInt(node) });
-    return .{ .object = style };
+    return try Styles.create(vm, try stylePrototype(vm, bridge), .{ .element = args[0].object });
 }
 
 /// Accessors for every property under both of its names. Made when a page first asks for a style.
@@ -104,9 +103,8 @@ fn PropertyGetter(comptime name: []const u8) type {
 
 /// The element behind `this`, or null when it is out of the document and so has no style.
 fn styledNode(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value) !?dom_runtime_mod.NodeId {
-    const kept: ?Value = if (this_val == .object) this_val.object.getOwn(node_key) else null;
-    if (kept == null or kept.? != .number) return vm.throwJsError("TypeError", "Illegal invocation");
-    const node: dom_runtime_mod.NodeId = @intFromFloat(kept.?.number);
+    const style = try guard.receiver(vm, Styles, this_val);
+    const node = extractNodeId(.{ .object = style.element }).?;
     return if (bridge.dom.isConnected(node)) node else null;
 }
 
@@ -148,12 +146,16 @@ fn jsGetPropertyValue(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     return propertyValue(vm, bridgeFromCtx(ctx), this_val, name.bytes);
 }
 
-fn jsGetPropertyPriority(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return .{ .string = try vmFromOpaque(vm_p).heap.newString("") };
+fn jsGetPropertyPriority(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Styles, this_val);
+    return .{ .string = try vm.heap.newString("") };
 }
 
-fn jsCssText(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return .{ .string = try vmFromOpaque(vm_p).heap.newString("") };
+fn jsCssText(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Styles, this_val);
+    return .{ .string = try vm.heap.newString("") };
 }
 
 fn jsLength(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -169,10 +171,14 @@ fn jsItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Val
     return .{ .string = try vm.heap.newString(if (known) names[@intFromFloat(index)] else "") };
 }
 
-fn jsReadOnly(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return vmFromOpaque(vm_p).throwJsError("NoModificationAllowedError", "These styles are computed, and therefore the property is read-only.");
+fn jsReadOnly(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Styles, this_val);
+    return vm.throwJsError("NoModificationAllowedError", "These styles are computed, and therefore the property is read-only.");
 }
 
-fn jsReadOnlyMethod(vm_p: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-    return vmFromOpaque(vm_p).throwJsError("NoModificationAllowedError", "These styles are computed, and therefore read-only.");
+fn jsReadOnlyMethod(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    _ = try guard.receiver(vm, Styles, this_val);
+    return vm.throwJsError("NoModificationAllowedError", "These styles are computed, and therefore read-only.");
 }

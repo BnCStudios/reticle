@@ -1,0 +1,119 @@
+//! Names of elements and attributes that scripts give, and the namespaces of elements.
+
+const std = @import("std");
+const dom = @import("dom.zig");
+const node_mod = @import("node.zig");
+const node_store = @import("node_store.zig");
+
+const Dom = dom.Dom;
+const DomError = node_mod.DomError;
+const Node = node_mod.Node;
+const NodeId = node_mod.NodeId;
+
+pub const html = "http://www.w3.org/1999/xhtml";
+pub const svg = "http://www.w3.org/2000/svg";
+pub const mathml = "http://www.w3.org/1998/Math/MathML";
+
+pub const xlink = "http://www.w3.org/1999/xlink";
+pub const xml = "http://www.w3.org/XML/1998/namespace";
+pub const xmlns = "http://www.w3.org/2000/xmlns/";
+
+/// The namespace that the parser gives to an attribute of an SVG or MathML element.
+pub fn ofForeignAttribute(name: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, name, "xmlns") or std.mem.eql(u8, name, "xmlns:xlink")) return xmlns;
+    if (std.mem.eql(u8, name, "xml:lang") or std.mem.eql(u8, name, "xml:space")) return xml;
+    if (!std.mem.startsWith(u8, name, "xlink:")) return null;
+    for ([_][]const u8{ "actuate", "arcrole", "href", "role", "show", "title", "type" }) |local| {
+        if (std.mem.eql(u8, name["xlink:".len..], local)) return xlink;
+    }
+    return null;
+}
+
+/// Whether a name with this prefix can be in the namespace, null for none.
+pub fn mayBeIn(namespace: ?[]const u8, name: []const u8) bool {
+    const colon = std.mem.indexOfScalar(u8, name, ':');
+    const uri = namespace orelse return colon == null and !std.mem.eql(u8, name, "xmlns");
+    const first = name[0 .. colon orelse name.len];
+    if (colon != null and std.mem.eql(u8, first, "xml") and !std.mem.eql(u8, uri, xml)) return false;
+    return std.mem.eql(u8, first, "xmlns") == std.mem.eql(u8, uri, xmlns);
+}
+
+/// What an attribute is called in markup: a prefix, or null, and the rest.
+pub fn inMarkup(attribute: node_mod.Attr) struct { ?[]const u8, []const u8 } {
+    const uri = attribute.uri() orelse return .{ null, attribute.name };
+    const known = [_]struct { []const u8, []const u8 }{ .{ xlink, "xlink" }, .{ xml, "xml" }, .{ xmlns, "xmlns" } };
+    for (known) |pair| if (std.mem.eql(u8, pair[0], uri) and !std.mem.eql(u8, attribute.name, "xmlns")) return .{ pair[1], attribute.localName() };
+    return .{ null, attribute.name };
+}
+
+fn isSpace(c: u8) bool {
+    return c == ' ' or c == '\t' or c == '\n' or c == '\r' or c == '\x0c';
+}
+
+/// The DOM standard's "valid element local name".
+pub fn isValidElementName(name: []const u8) bool {
+    if (name.len == 0) return false;
+    if (std.ascii.isAlphabetic(name[0])) {
+        for (name) |c| if (isSpace(c) or c == 0 or c == '/' or c == '>') return false;
+        return true;
+    }
+    if (name[0] != ':' and name[0] != '_' and name[0] < 0x80) return false;
+    for (name[1..]) |c| switch (c) {
+        '-', '.', ':', '_', '0'...'9', 'A'...'Z', 'a'...'z', 0x80...0xff => {},
+        else => return false,
+    };
+    return true;
+}
+
+/// The DOM standard's "valid attribute local name".
+pub fn isValidAttributeName(name: []const u8) bool {
+    if (name.len == 0) return false;
+    for (name) |c| if (isSpace(c) or c == 0 or c == '/' or c == '=' or c == '>') return false;
+    return true;
+}
+
+/// Null for an element in no namespace.
+pub fn namespaceOf(node: *const Node) ?[]const u8 {
+    if (node.has_no_namespace) return null;
+    return if (node.namespace.len == 0) html else node.namespace;
+}
+
+pub fn isHtml(node: *const Node) bool {
+    return !node.has_no_namespace and node.namespace.len == 0;
+}
+
+/// Where the local name starts in the name of an element.
+fn localStart(node: *const Node) usize {
+    if (isHtml(node)) return 0;
+    return if (std.mem.indexOfScalar(u8, node.tag, ':')) |colon| colon + 1 else 0;
+}
+
+pub fn localName(node: *const Node) []const u8 {
+    return node.tag[localStart(node)..];
+}
+
+pub fn prefix(node: *const Node) ?[]const u8 {
+    const start = localStart(node);
+    return if (start == 0) null else node.tag[0 .. start - 1];
+}
+
+/// `text` is what stands after `<!DOCTYPE`.
+pub fn createDoctype(self: *Dom, text: []const u8) DomError!NodeId {
+    const own = try self.allocator.dupe(u8, text);
+    errdefer self.allocator.free(own);
+    return try node_store.allocNode(self, .{ .kind = .doctype, .text = own });
+}
+
+/// Creates an element whose name keeps its case unless it is one of HTML.
+pub fn createElementNs(self: *Dom, given: ?[]const u8, name: []const u8) DomError!NodeId {
+    const namespace = if (given) |uri| if (uri.len > 0) uri else null else null;
+    if (namespace) |uri| if (std.mem.eql(u8, uri, html)) return node_store.createElement(self, name);
+    if (name.len == 0) return error.InvalidNode;
+    const tag = try self.allocator.dupe(u8, name);
+    errdefer self.allocator.free(tag);
+    const uri: []u8 = if (namespace) |uri| try self.allocator.dupe(u8, uri) else &.{};
+    errdefer if (uri.len > 0) self.allocator.free(uri);
+    const id = try node_store.allocNode(self, .{ .kind = .element, .tag = tag, .namespace = uri, .has_no_namespace = namespace == null });
+    self.markDirty();
+    return id;
+}

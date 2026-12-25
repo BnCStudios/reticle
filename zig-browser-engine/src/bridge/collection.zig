@@ -9,7 +9,9 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const abort_mod = @import("../fetch/abort.zig");
+const dom_exception_mod = @import("dom_exception.zig");
 const event_target_mod = @import("event_target.zig");
+const interfaces_mod = @import("interfaces.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const Bridge = bridge_mod.Bridge;
@@ -17,7 +19,7 @@ const JsObject = js_mod.value.JsObject;
 const Tracer = js_mod.Tracer;
 
 pub fn install(self: *Bridge) !void {
-    self.js.inner.host = .{ .ctx = self, .roots = visitRoots, .extend = visitReached, .forget = forgetRest };
+    self.js.inner.host = .{ .ctx = self, .roots = visitRoots, .extend = visitReached, .forget = forgetRest, .make = interfaces_mod.make, .dress_error = dom_exception_mod.dress };
     self.wrappers_due = nextDue(0, self.max_wrappers);
     self.listeners_due = nextDue(0, self.listeners.len);
 }
@@ -38,6 +40,7 @@ fn bridgeOf(ctx: *anyopaque) *Bridge {
 fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const self = bridgeOf(ctx);
     visitObjects(self, tracer);
+    tracer.visit(self.interfaces);
     tracer.visit(.{ self.window_listeners, self.interned });
     for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
     for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
@@ -146,8 +149,7 @@ fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
     const self = bridgeOf(ctx);
     for (self.wrappers.values()) |*wrapper| {
         if (wrapper.kept) continue;
-        const reached = tracer.isLive(wrapper.obj) or if (wrapper.class_list) |list| tracer.isLive(list) else false;
-        if (reached) self.reached_trees.putAssumeCapacity(wrapper.tree, {});
+        if (tracer.isLive(wrapper.obj)) self.reached_trees.putAssumeCapacity(wrapper.tree, {});
     }
     var found = visitTrees(self, tracer);
     if (self.fetch_host) |*fetch| for (fetch.fetch_state.signals.items) |*signal| {

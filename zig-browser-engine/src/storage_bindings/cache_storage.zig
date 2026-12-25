@@ -19,6 +19,8 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 
 const Storage = js_mod.Slot(struct {}, "CacheStorage");
 
+const Caches = js_mod.internal.Slot(struct { name: *js_mod.value.JsString }, "Cache");
+
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
     const cache_headers_proto = try vm.heap.newObject(vm.object_proto);
@@ -184,11 +186,9 @@ fn jsCachesOpen(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
         return rejectWithDomError(vm, p, "DOMException", @errorName(err));
     };
 
-    const ha = vm.heap.alloc();
-    const cache_obj = try vm.heap.newObject(host.cache_proto orelse vm.object_proto);
-    try cache_obj.set(ha, "__zbe_cache_name", .{ .string = try vm.heap.newString(name_s) });
+    const cache = try Caches.create(vm, host.cache_proto orelse vm.object_proto, .{ .name = try vm.heap.newString(name_s) });
     try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .storage, "caches.open", name_s);
-    try vm.resolvePromise(p, .{ .object = cache_obj });
+    try vm.resolvePromise(p, cache);
     return .{ .promise = p };
 }
 
@@ -271,11 +271,7 @@ fn jsCachesMatch(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []co
 }
 
 fn extractCacheName(this_val: Value) ?[]const u8 {
-    if (this_val != .object) return null;
-    if (this_val.object.getOwn("__zbe_cache_name")) |v| {
-        if (v == .string) return v.string.bytes;
-    }
-    return null;
+    return (Caches.of(this_val) orelse return null).name.bytes;
 }
 
 fn jsCachePut(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

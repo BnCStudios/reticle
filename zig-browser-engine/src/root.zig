@@ -31,11 +31,21 @@
 //! bridge/strings.zig                  DOM text mirrored into script strings, shared short strings
 //! bridge/json.zig                     JSON to and from script values
 //! bridge/numbers.zig                  Web IDL integer types from script values
-//! bridge/wrappers.zig                 element objects and the properties that say which node they stand for
-//! bridge/nodes.zig                    tree changes: appendChild, removeChild
+//! bridge/wrappers.zig                 element objects and the properties of shadow roots
+//! bridge/interface_names.zig          the interfaces of the document, which node has which
+//! bridge/interfaces.zig               their prototypes and constructors, made when first needed
+//! bridge/members.zig                  defining methods and accessors of an interface, errors in Chrome's words
+//! bridge/tree_reading.zig             where a node is and what kind it is
+//! bridge/nodes.zig                    tree changes
+//! bridge/node_lists.zig               NodeList, HTMLCollection
+//! bridge/node_state.zig               what the object of a node keeps, such as its lists
+//! bridge/character_data.zig           Text, Comment
 //! bridge/attributes.zig               attribute methods
+//! bridge/attribute_nodes.zig          Attr, NamedNodeMap
 //! bridge/class_list.zig               classList
-//! bridge/query.zig                    getElementById, querySelector, querySelectorAll
+//! bridge/query.zig                    finding nodes by id, name, tag, class and selector
+//! bridge/unmatched_selectors.zig      valid selectors that the engine cannot match yet
+//! bridge/dom_exception.zig            DOMException
 //! bridge/content.zig                  textContent, innerHTML, outerHTML
 //! bridge/markup.zig                   insertAdjacentHTML, getHTML
 //! bridge/shadow.zig                   attachShadow
@@ -43,7 +53,7 @@
 //! bridge/event_object.zig             event constructors, event objects and their methods
 //! bridge/event_target.zig             listeners and dispatch on nodes
 //! bridge/window.zig                   the window object, its listeners and events
-//! bridge/document.zig                 the document object, title, ready state
+//! bridge/document.zig                 the document object, title, ready state, doctype
 //! bridge/cookies.zig                  document.cookie
 //! bridge/focus.zig                    focus, blur
 //! bridge/controls.zig                 state of form controls: checked

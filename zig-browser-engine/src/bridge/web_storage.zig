@@ -2,6 +2,7 @@ const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const guard = @import("../guard.zig");
 const host_fn_mod = @import("host_fn.zig");
 const window_mod = @import("window.zig");
 
@@ -12,6 +13,8 @@ const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const max_window_listeners = window_mod.max_window_listeners;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
+
+const Areas = js_mod.internal.Slot(struct { area: storage_mod.StorageArea }, "Storage");
 
 pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) !void {
     const win_obj = self.window_obj orelse return;
@@ -71,7 +74,6 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const ha = vm.heap.alloc();
     const storage_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, storage_proto, "getItem", self, jsStorageGetItem);
     try addHostMethod(vm, storage_proto, "setItem", self, jsStorageSetItem);
@@ -80,29 +82,24 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, storage_proto, "key", self, jsStorageKey);
     try addHostAccessor(vm, storage_proto, "length", self, jsStorageLength, null);
 
-    const local_obj = try vm.heap.newObject(storage_proto);
-    try local_obj.set(ha, "__zbe_storage_area", .{ .number = 0 });
+    const local_obj = (try Areas.create(vm, storage_proto, .{ .area = .local })).object;
     self.local_storage_obj = local_obj;
     try vm.global_object.set(vm.heap.alloc(), "localStorage", .{ .object = local_obj });
 
-    const session_obj = try vm.heap.newObject(storage_proto);
-    try session_obj.set(ha, "__zbe_storage_area", .{ .number = 1 });
+    const session_obj = (try Areas.create(vm, storage_proto, .{ .area = .session })).object;
     self.session_storage_obj = session_obj;
     try vm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
 }
 
-fn extractStorageArea(this_val: Value) storage_mod.StorageArea {
-    if (this_val == .object) {
-        if (this_val.object.getOwn("__zbe_storage_area")) |v| {
-            if (v == .number and v.number >= 0.5) return .session;
-        }
-    }
-    return .local;
+fn areaOf(vm: *js_mod.vm.Vm, this_val: Value) !storage_mod.StorageArea {
+    return (try guard.receiver(vm, Areas, this_val)).area;
 }
 
-fn jsStorageLength(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsStorageLength(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const n = bridge.storage_manager.length(extractStorageArea(this_val), bridge.current_origin) catch |err| switch (err) {
+    const area = try areaOf(vm, this_val);
+    const n = bridge.storage_manager.length(area, bridge.current_origin) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => 0,
     };
@@ -112,7 +109,7 @@ fn jsStorageLength(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const 
 fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const area = extractStorageArea(this_val);
+    const area = try areaOf(vm, this_val);
     if (args.len == 0) return .null_val;
     const key_str = try vm.valueToString(args[0]);
     const val = try bridge.storage_manager.getItem(area, bridge.current_origin, key_str.bytes);
@@ -125,7 +122,7 @@ fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
 fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const area = extractStorageArea(this_val);
+    const area = try areaOf(vm, this_val);
     if (args.len < 2) return .undefined;
     const key_str = try vm.valueToString(args[0]);
     const val_str = try vm.valueToString(args[1]);
@@ -143,7 +140,7 @@ fn jsStorageSetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
 fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const area = extractStorageArea(this_val);
+    const area = try areaOf(vm, this_val);
     if (args.len == 0) return .undefined;
     const key_str = try vm.valueToString(args[0]);
     try bridge.storage_manager.removeItemInContext(area, bridge.current_origin, key_str.bytes, bridge.context_id, bridge.current_url.*);
@@ -157,9 +154,10 @@ fn jsStorageRemoveItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args
     return .undefined;
 }
 
-fn jsStorageClear(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsStorageClear(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const area = extractStorageArea(this_val);
+    const area = try areaOf(vm, this_val);
     try bridge.storage_manager.clearInContext(area, bridge.current_origin, bridge.context_id, bridge.current_url.*);
     try bridge.devtools.trace.record(
         bridge.epoch_s.*,
@@ -174,7 +172,7 @@ fn jsStorageClear(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const V
 fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
-    const area = extractStorageArea(this_val);
+    const area = try areaOf(vm, this_val);
     if (args.len == 0) return .null_val;
     const idx_f = args[0].toNumber();
     if (!std.math.isFinite(idx_f) or idx_f < 0 or idx_f >= @as(f64, @floatFromInt(std.math.maxInt(u32)))) {

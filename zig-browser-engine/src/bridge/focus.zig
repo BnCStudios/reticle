@@ -6,7 +6,7 @@ const host_fn_mod = @import("host_fn.zig");
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
-const addHostMethod = host_fn_mod.addHostMethod;
+const addNodeMethod = host_fn_mod.addNodeMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 
@@ -39,10 +39,8 @@ fn blurElement(self: *Bridge, node: NodeId) !void {
 }
 
 pub fn install(self: *Bridge) !void {
-    const vm = &self.js.inner;
-    const proto = self.element_proto.?;
-    try addHostMethod(vm, proto, "focus", self, jsElemFocus);
-    try addHostMethod(vm, proto, "blur", self, jsElemBlur);
+    try addNodeMethod(self, "focus", jsElemFocus);
+    try addNodeMethod(self, "blur", jsElemBlur);
 }
 
 fn jsElemFocus(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

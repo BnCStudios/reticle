@@ -1,13 +1,17 @@
-const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const interfaces_mod = @import("interfaces.zig");
+const node_state = @import("node_state.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 const Bridge = bridge_mod.Bridge;
+
+/// An object that stands for a node.
+pub const NodeObject = node_state.Slot;
 
 /// `func`, but the host hears of what it changed in the document, and an engine failure that it
 /// returns also fails the dispatch in progress, because the VM lets script catch most errors of the
@@ -58,6 +62,29 @@ pub fn addHostAccessor(
     });
 }
 
+/// Puts a method on `Bridge.element_proto`, from where the interfaces that have it take it. On
+/// anything but their nodes it throws.
+pub fn addNodeMethod(bridge: *Bridge, comptime name: []const u8, comptime func: js_mod.NativeFnPtr) !void {
+    try addHostMethod(&bridge.js.inner, bridge.element_proto.?, name, bridge, onNodes(name, func));
+}
+
+/// The same for an accessor.
+pub fn addNodeAccessor(bridge: *Bridge, comptime name: []const u8, comptime get: js_mod.NativeFnPtr, comptime set: ?js_mod.NativeFnPtr) !void {
+    const write = comptime if (set) |f| onNodes(name, f) else null;
+    try addHostAccessor(&bridge.js.inner, bridge.element_proto.?, name, bridge, onNodes(name, get), write);
+}
+
+fn onNodes(comptime name: []const u8, comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
+    return struct {
+        fn call(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            if (!interfaces_mod.nodeHas(bridgeFromCtx(ctx), this_val, name)) {
+                return vmFromOpaque(vm).throwJsError("TypeError", "Illegal invocation");
+            }
+            return func(vm, ctx, this_val, args);
+        }
+    }.call;
+}
+
 /// What a setter gets, which script can also call without anything.
 pub fn assigned(args: []const Value) Value {
     return if (args.len > 0) args[0] else .undefined;
@@ -72,10 +99,5 @@ pub fn bridgeFromCtx(ctx: ?*anyopaque) *Bridge {
 }
 
 pub fn extractNodeId(val: Value) ?NodeId {
-    if (val != .object) return null;
-    const nid_val = val.object.getOwn("__zbe_nid") orelse return null;
-    if (nid_val != .number) return null;
-    const n = nid_val.number;
-    if (!std.math.isFinite(n) or n < 0 or n >= @as(f64, @floatFromInt(dom_runtime_mod.none))) return null;
-    return @intFromFloat(n);
+    return (NodeObject.of(val) orelse return null).node;
 }

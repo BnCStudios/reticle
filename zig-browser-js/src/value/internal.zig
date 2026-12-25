@@ -23,7 +23,22 @@ pub const Kind = struct {
     trace: *const fn (data: *anyopaque, visitor: *Visitor) void,
     /// Called after a collection, while no script runs.
     collected: ?*const fn (data: *anyopaque, vm: *Vm) void = null,
+    names: ?*const Names = null,
 };
+
+/// Read-only properties of an object that are found when script asks for them, such as
+/// the elements of a list that follows a document. An index never becomes an ordinary
+/// property of such an object. Neither function runs script.
+pub const Names = struct {
+    get: *const fn (vm: *Vm, obj: *const JsObject, key: []const u8) vm_mod.Error!?value.Property,
+    /// Appends their keys as strings, indices first.
+    list: *const fn (vm: *Vm, obj: *const JsObject, out: *value.JsArray) vm_mod.Error!void,
+};
+
+pub inline fn namesOf(obj: *const JsObject) ?*const Names {
+    const rare = obj.rare orelse return null;
+    return (rare.internal orelse return null).kind.names;
+}
 
 pub const Visitor = trace_mod.Tracer;
 
@@ -38,10 +53,11 @@ pub const Weak = struct {
 /// memory of the heap that a `T` holds are found by their types. `T` can have
 /// - `trace(*T, *Visitor) void`, to visit what is not to be seen from its type;
 /// - `collected(*T, *Vm) void`, called after a collection in which a `Weak` can
-///   have become null. It must not run script.
+///   have become null. It must not run script;
+/// - `names: Names`, properties that the state leads to.
 pub fn Slot(comptime T: type, comptime name: []const u8) type {
     return struct {
-        const kind: Kind = .{ .name = name, .trace = trace, .collected = if (@hasDecl(T, "collected")) collected else null };
+        const kind: Kind = .{ .name = name, .trace = trace, .collected = if (@hasDecl(T, "collected")) collected else null, .names = if (@hasDecl(T, "names")) &T.names else null };
 
         fn trace(data: *anyopaque, visitor: *Visitor) void {
             const state: *T = @ptrCast(@alignCast(data));
@@ -55,10 +71,16 @@ pub fn Slot(comptime T: type, comptime name: []const u8) type {
 
         pub fn create(vm: *Vm, proto: *JsObject, state: T) vm_mod.Error!Value {
             const obj = try vm.heap.newObject(proto);
+            _ = try attach(vm, obj, state);
+            return .{ .object = obj };
+        }
+
+        /// Gives an object that has no such state yet its own.
+        pub fn attach(vm: *Vm, obj: *JsObject, state: T) vm_mod.Error!*T {
             const data = try vm.heap.alloc().create(T);
             data.* = state;
             (try obj.ensureRare(vm.heap.alloc())).internal = .{ .kind = &kind, .data = data };
-            return .{ .object = obj };
+            return data;
         }
 
         /// The state of `val`, or null when it is not such an object.

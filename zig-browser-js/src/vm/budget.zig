@@ -1,6 +1,7 @@
 const std = @import("std");
 const bigint = @import("../bigint.zig");
 const convert = @import("convert.zig");
+const internal = @import("../value/internal.zig");
 const lazy = @import("../builtins/lazy.zig");
 const objects = @import("objects.zig");
 const regexp = @import("../regexp.zig");
@@ -121,6 +122,7 @@ pub fn findOwnNear(self: *Vm, obj: *const value.JsObject, index: usize, key: []c
     const found = obj.searchOwnNear(index, key, &compared);
     try self.chargeCompared(compared);
     if (isUnmade(&found)) return try lazy.fillProperty(self, obj, key, found.?.lazy.?);
+    if (found == null) if (internal.namesOf(obj)) |names| return try names.get(self, obj, key);
     return found;
 }
 
