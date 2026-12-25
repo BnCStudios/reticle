@@ -37,6 +37,7 @@ fn jsElemSetAttribute(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     const name_s = try vm.valueToString(args[0]);
     const val_s = try vm.valueToString(args[1]);
     bridge.dom.setAttribute(nid, name_s.bytes, val_s.bytes) catch |err| return bridge.refused(err, .undefined);
+    try bridge.leaveHidden();
     try bridge.refreshAllWrappers();
     return .undefined;
 }

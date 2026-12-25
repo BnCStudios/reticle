@@ -64,6 +64,9 @@ pub const Builder = struct {
     original_mode: InsertionMode = .initial,
     foster_parenting: bool = false,
     frameset_ok: bool = true,
+    /// The next token does not start with a line feed: `<pre>` and `<textarea>` may begin on a line
+    /// of their own.
+    skip_line_feed: bool = false,
     form_id: NodeId = none,
     fragment_context: NodeId = none,
     shadow_depth: usize = 0,
@@ -171,7 +174,19 @@ pub const Builder = struct {
 
     // ---- Main Dispatcher ----
 
-    pub fn processToken(self: *Builder, tok: tokenizer.Token, lex: *tokenizer.Tokenizer) Error!void {
+    pub fn processToken(self: *Builder, token: tokenizer.Token, lex: *tokenizer.Tokenizer) Error!void {
+        var tok = token;
+        if (self.skip_line_feed) {
+            self.skip_line_feed = false;
+            if (tok == .text) {
+                if (std.mem.startsWith(u8, tok.text, "\r\n")) {
+                    tok.text = tok.text[2..];
+                } else if (std.mem.startsWith(u8, tok.text, "\n")) {
+                    tok.text = tok.text[1..];
+                }
+                if (tok.text.len == 0) return;
+            }
+        }
         var reprocess_count: usize = 0;
         while (reprocess_count < 16) : (reprocess_count += 1) {
             const step = if (self.shouldUseForeignContentRules(tok))

@@ -5,7 +5,8 @@
 //! - viewport: the background and overflow that the root element or the body hand to the viewport.
 //! - page: `PageContext`, options and per-node paint data. page_images: images and inline SVG.
 //! - box_tree: layout nodes from DOM nodes and form controls.
-//! - text_field: lines, positions, selection and caret of text fields.
+//! - text_field: lines, positions, selection and caret of text fields. field_buttons: the buttons
+//!   in number and search fields. notice: the bubble that says what is wrong with a control.
 //! - style_map: computed style to layout style and paint data; style/: one file per property family.
 //! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
 //! - raster: the command loop with its clip, transform and layer stacks.
@@ -92,9 +93,11 @@ pub const rasterize = raster.rasterize;
 pub const hitTestPage = hit.hitTestPage;
 pub const scrollPage = hit.scrollPage;
 
+pub const FieldButton = @import("field_buttons.zig").Button;
 pub const FieldEdit = text_field.Edit;
 pub const FieldPosition = text_field.Position;
 pub const FieldView = text_field.View;
+pub const Notice = @import("notice.zig").Notice;
 
 pub const DirtyRect = diff_mod.DirtyRect;
 pub const DirtyRegion = diff_mod.DirtyRegion;

@@ -59,7 +59,7 @@ pub fn run(host: anytype, action: Action, origin: Origin, out: *Outcome) anyerro
 
 fn copySelection(host: anytype, field: NodeId, origin: Origin) anyerror!bool {
     const doc = host.inputDom();
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     const text = text_edit.selectionIn(doc, field, value).slice(value);
     return text.len > 0 and try store(host, text, origin);
@@ -82,7 +82,7 @@ fn cutSelection(host: anytype, field: NodeId, origin: Origin, out: *Outcome) any
         return;
     }
     if (doc.activeElement() != field or !isTextEditable(doc, field)) return;
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     const range = text_edit.selectionIn(doc, field, value).whole(value);
     if (range.isEmpty()) return;

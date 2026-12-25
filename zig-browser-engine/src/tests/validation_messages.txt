@@ -1,0 +1,135 @@
+<input required> ~ Please fill out this field.
+<input required type=email> ~ Please fill out this field.
+<input required type=number> ~ Please fill out this field.
+<input required type=url> ~ Please fill out this field.
+<input required type=password> ~ Please fill out this field.
+<input required type=search> ~ Please fill out this field.
+<input required type=date> ~ Please fill out this field.
+<input required type=file> ~ Please select a file.
+<input required type=checkbox> ~ Please check this box if you want to proceed.
+<input required type=radio name=a> ~ Please select one of these options.
+<select required><option value="">x</select> ~ Please select an item in the list.
+<textarea required></textarea> ~ Please fill out this field.
+<input required type=color value=""> ~
+<input required type=range> ~
+<input required readonly> ~
+<input required disabled> ~
+<input required type=submit> ~
+<input required type=reset> ~
+<input required type=button> ~
+<input required type=image> ~
+<input required type=hidden> ~
+<button required>x</button> ~
+<input type=email value='ab'> ~ Please include an '@' in the email address. 'ab' is missing an '@'.
+<input type=email value='a@'> ~ Please enter a part following '@'. 'a@' is incomplete.
+<input type=email value='@b'> ~ Please enter a part followed by '@'. '@b' is incomplete.
+<input type=email value='a b@c'> ~ A part followed by '@' should not contain the symbol ' '.
+<input type=email value='a@b c'> ~ A part following '@' should not contain the symbol ' '.
+<input type=email value='a@b.'> ~ '.' is used at a wrong position in 'b.'.
+<input type=email value='a@.b'> ~ '.' is used at a wrong position in '.b'.
+<input type=email value='a@b..c'> ~ '.' is used at a wrong position in 'b..c'.
+<input type=email value='a@-b'> ~ Please enter an email address.
+<input type=email value='a@b-'> ~ Please enter an email address.
+<input type=email value='a@b-c'> ~
+<input type=email value='a@b@c'> ~ A part following '@' should not contain the symbol '@'.
+<input type=email value='ä@b'> ~ A part followed by '@' should not contain the symbol 'ä'.
+<input type=email value='a@ä'> ~
+<input type=email value='a..b@c'> ~
+<input type=email value='.a@b'> ~
+<input type=email value=' a@b '> ~
+<input type=email value='a@b_c'> ~ A part following '@' should not contain the symbol '_'.
+<input type=email value='a,b@c'> ~ A part followed by '@' should not contain the symbol ','.
+<input type=email value='a@b,c'> ~ A part following '@' should not contain the symbol ','.
+<input type=email value='"a"@b'> ~ A part followed by '@' should not contain the symbol '"'.
+<input type=email value='a&#39;b@c'> ~
+<input type=email value='a@b.c.d'> ~
+<input type=email value='<a@b>'> ~ A part followed by '@' should not contain the symbol '<'.
+<input type=email value='a@[1]'> ~ A part following '@' should not contain the symbol '['.
+<input type=email value='a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'> ~ Please enter an email address.
+<input type=email value='a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'> ~
+<input type=email multiple value='a@b,c@d'> ~
+<input type=email multiple value='a@b, c'> ~ Please include an '@' in the email address. 'c' is missing an '@'.
+<input type=email multiple value='a@b,'> ~ Please enter a non-empty email address.
+<input type=email multiple value='a,b@'> ~ Please include an '@' in the email address. 'a' is missing an '@'.
+<input type=email multiple value='@'> ~ Please enter a part followed by '@'. '@' is incomplete.
+<input type=email multiple value=','> ~ Please enter a non-empty email address.
+<input type=url value='a'> ~ Please enter a URL.
+<input type=url value='http:'> ~ Please enter a URL.
+<input type=url value='http://'> ~ Please enter a URL.
+<input type=url value='http://a'> ~
+<input type=url value='a:b'> ~
+<input type=url value='//a'> ~ Please enter a URL.
+<input type=url value='http://a b'> ~
+<input type=url value='http:// '> ~ Please enter a URL.
+<input type=url value='/x'> ~ Please enter a URL.
+<input type=url value='mailto:x'> ~
+<input type=url value='http://['> ~ Please enter a URL.
+<input type=url value='1:2'> ~ Please enter a URL.
+<input type=url value='a+b:c'> ~
+<input type=url value='http://a:99999'> ~ Please enter a URL.
+<input type=url value='data:'> ~
+<input type=url value='x y:z'> ~ Please enter a URL.
+<input type=number min=5 value=3> ~ Value must be greater than or equal to 5.
+<input type=number min=5.5 value=3> ~ Value must be greater than or equal to 5.5.
+<input type=number max=5 value=9> ~ Value must be less than or equal to 5.
+<input type=number min=05 value=3> ~ Value must be greater than or equal to 5.
+<input type=number min=.5 value=0> ~ Value must be greater than or equal to 0.5.
+<input type=number min=x value=3> ~
+<input type=number step=3 value=4> ~
+<input type=number step=3 min=1 value=5> ~ Please enter a valid value. The two nearest valid values are 4 and 7.
+<input type=number step=0.1 value=0.15> ~
+<input type=number step=any value=0.15> ~
+<input type=number value=0.5> ~
+<input type=number step=x value=.5> ~
+<input type=number step=3 max=5 value=5> ~
+<input type=number step=10 max=5 value=3> ~
+<input type=number step=3 value=1e21> ~
+<input type=number min=5 max=1 value=3> ~ Minimum value (5) must be less than the maximum value (1).
+<input type=number step=0.3 value=1> ~
+<input type=number step=2 min=0.5 value=3> ~ Please enter a valid value. The two nearest valid values are 2.5 and 4.5.
+<input type=number step=5 value=-3> ~
+<input type=number step=100 value=50 max=80> ~
+<input type=number step=100 min=20 max=80 value=50> ~ Please enter a valid value. The nearest valid value is 20.
+<input type=number min=1e-7 value=1e-8 step=any> ~ Value must be greater than or equal to 1e-7.
+<input type=range min=5 value=3 step=3> ~
+<input pattern=[0-9]+ value=a> ~ Please match the requested format.
+<input pattern=[0-9]+ value=a title=Digits> ~ Please match the requested format.
+<input pattern="(" value=a> ~
+<input pattern="a|b" value=ab> ~ Please match the requested format.
+<input pattern=a value=""> ~
+<textarea pattern=a>b</textarea> ~
+<input type=number pattern=a value=3> ~
+<input type=email pattern=a value=b> ~ Please include an '@' in the email address. 'b' is missing an '@'.
+<input type=search pattern=a value=b> ~ Please match the requested format.
+<input type=checkbox pattern=a value=b> ~
+<input pattern="." value="😀"> ~
+<input pattern=".." value="😀"> ~ Please match the requested format.
+<input pattern="[😀]" value="😀"> ~
+<input pattern="\u{1F600}" value="😀"> ~
+<input pattern="\-" value="a"> ~
+<input pattern="[\-]" value="a"> ~ Please match the requested format.
+<input pattern="a{" value="b"> ~
+<input pattern="\d{3}-\d{4}" value="555-1234"> ~
+<input pattern="\d{3}-\d{4}" value="5551234"> ~ Please match the requested format.
+<input pattern="[A-Za-z0-9._]+" value="a-b"> ~ Please match the requested format.
+<input pattern="[\w.\-]+" value="a-b"> ~
+<input pattern="\_" value="a"> ~
+<input minlength=3 value=ab> ~
+<input maxlength=1 value=ab> ~
+<input type=number min=1e18 value=5> ~ Value must be greater than or equal to 1e+18.
+<input type=number max=1e18 value=1e19> ~ Value must be less than or equal to 1e+18.
+<input type=number min=1e308 value=1> ~ Value must be greater than or equal to 1e+308.
+<input type=number min=1e309 value=1> ~
+<input type=number max=1e20 value=1e19> ~
+<input type=number max=999999999999999999 value=1e18> ~ Value must be less than or equal to 999999999999999999.
+<input type=number min=1e18 max=1e17 value=5> ~ Minimum value (1e+18) must be less than the maximum value (1e+17).
+<input type=number min=0.1234567890123456789012345 value=0.1> ~ Value must be greater than or equal to 0.123456789012346.
+<input type=number min=0.1234567890123456789012345 value=5> ~ Please enter a valid value. The two nearest valid values are 4.12345678901235 and 5.12345678901235.
+<input type=url value='http://[x]/'> ~ Please enter a URL.
+<input type=url value='http://[::1]/'> ~
+<input type=url value='http://a<b/'> ~ Please enter a URL.
+<input type=url value='http://1.2.3.256/'> ~ Please enter a URL.
+<input type=number min=0.0000000000000000001 value=0> ~
+<input type=number min=1e-19 step=any value=0> ~ Value must be greater than or equal to 1e-19.
+<input type=number max=0.0000000000000000001 step=any value=1> ~ Value must be less than or equal to 0.
+<input type=url value='http://a:000080/'> ~

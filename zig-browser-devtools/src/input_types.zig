@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom_rt = @import("dom_runtime");
 
+const FieldButton = @import("render").FieldButton;
 const NodeId = dom_rt.NodeId;
 const none = dom_rt.none;
 const Origin = dom_rt.EventOrigin;
@@ -93,6 +94,10 @@ pub const InputState = struct {
     suppress_compat_mouse: bool = false,
     space_target: NodeId = none,
     drag: Drag = .{},
+    /// The button of a field that was pressed.
+    button: ?FieldButton = null,
+    /// The number field whose buttons changed it since the press.
+    stepped: NodeId = none,
     suppress_char: bool = false,
 
     pub fn reset(self: *InputState) void {

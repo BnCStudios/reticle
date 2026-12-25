@@ -16,6 +16,7 @@ const text_paint_style = @import("text_paint_style.zig");
 const stacking = @import("stacking.zig");
 const gradient = @import("gradient.zig");
 const text_field = @import("text_field.zig");
+const notice_mod = @import("notice.zig");
 
 pub const max_viewport_dim: u32 = 4096;
 pub const max_viewport_pixels: u64 = 4096 * 4096;
@@ -116,6 +117,8 @@ pub const PageContext = struct {
     fields: std.ArrayList(text_field.Field) = .empty,
     /// The field that shows a selection or caret. The render list shows them once it is built again.
     edit: ?text_field.Edit = null,
+    /// Shown like `edit`, once the render list is built again.
+    notice: ?notice_mod.Notice = null,
     /// The library's serial, kept to notice that another one took its place.
     font_serial: u32 = 0,
 
@@ -180,6 +183,7 @@ pub const PageContext = struct {
     pub fn rebuildRenderList(self: *PageContext) layout_mod.LayoutError!void {
         try stacking.buildRenderDisplayList(&self.tree, self.node_extras.items, &self.render_list);
         try text_field.paint(self);
+        try notice_mod.paint(self);
     }
 
     /// Finds the first layout node whose originating HTML element has the given `id` attribute.

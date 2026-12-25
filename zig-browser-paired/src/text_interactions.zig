@@ -21,7 +21,7 @@ const style1 = interactions.style1;
 const typing = interactions.typing;
 
 /// The first pixels of the first row, where the text starts whatever the font.
-const row1_start: Point = .{ 20, 35 };
+pub const row1_start: Point = .{ 20, 35 };
 
 fn typed(comptime text: []const u8) [text.len * 2]Step {
     var out: [text.len * 2]Step = undefined;
@@ -69,7 +69,7 @@ fn chord(comptime name: []const u8) [2]Step {
     return .{ pressed, .{ .input = .{ .key = down } } };
 }
 
-fn chords(comptime names: []const []const u8) [names.len * 2]Step {
+pub fn chords(comptime names: []const []const u8) [names.len * 2]Step {
     var out: [names.len * 2]Step = undefined;
     for (names, 0..) |name, i| out[i * 2 ..][0..2].* = chord(name);
     return out;
@@ -103,7 +103,7 @@ fn clicks(comptime at: Point, comptime count: u8) [count * 2]Step {
 }
 
 /// Also logs edits, the clipboard, and the field after every key and button.
-const watch =
+pub const watch =
     \\function line(text) { sessionStorage.setItem("log", sessionStorage.getItem("log") + "  " + text + "\n"); }
     \\function state() { var f = el("name"); line(JSON.stringify(f.value) + " " + f.selectionStart + "-" + f.selectionEnd + " " + f.selectionDirection); }
     \\["beforeinput", "input"].forEach(function (type) { document.addEventListener(type, function (e) { line(e.inputType + " " + JSON.stringify(e.data)); state(); }); });
@@ -119,14 +119,14 @@ const watch_mouse = watch ++
     \\
 ;
 
-fn textarea(comptime text: []const u8) []const u8 {
+pub fn textarea(comptime text: []const u8) []const u8 {
     return "<textarea id=\"name\" style=\"" ++ style1 ++ "\">" ++ text ++ "</textarea>";
 }
 
 /// Puts the caret into the field and presses the keys, as a person and as an agent.
-fn keys(comptime id: []const u8, comptime body: []const u8, comptime script: []const u8, comptime names: []const []const u8) Interaction {
+pub fn keysOn(comptime id: []const u8, comptime body: []const u8, comptime script: []const u8, comptime names: []const []const u8) Interaction {
     return .{
-        .id = "input-text-" ++ id,
+        .id = id,
         .html = page(body, watch ++ script),
         .steps = &(click(row1) ++ chords(names)),
         .form = true,
@@ -134,7 +134,13 @@ fn keys(comptime id: []const u8, comptime body: []const u8, comptime script: []c
     };
 }
 
+fn keys(comptime id: []const u8, comptime body: []const u8, comptime script: []const u8, comptime names: []const []const u8) Interaction {
+    return keysOn("input-text-" ++ id, body, script, names);
+}
+
 const visible = "<style>#name { color: rgb(255, 255, 255); font: 14px/18px sans-serif; }</style>";
+/// Controls do not take over the font of the page.
+const page_font = "<style>body { font: italic bold 20px/40px serif; text-align: right; } #name { color: rgb(255, 255, 255); }</style>";
 const one_click = "an agent clicks once and does not drag";
 
 fn byMouse(comptime id: []const u8, comptime body: []const u8, comptime steps: []const Step) Interaction {
@@ -217,6 +223,8 @@ pub const all = [_]Interaction{
     keys("split-pair", field(" value=\"\u{1f600}ab\""),
         \\el("name").addEventListener("click", function () { el("name").setSelectionRange(1, 3); });
     , &.{ "x", "Backspace" }),
+    keys("visible-default", page_font ++ field(" value=\"Default\""), "", &.{ "End", "x" }),
+    keys("visible-default-lines", page_font ++ textarea("Default"), "", &.{ "End", "x" }),
     keys("visible-selection", visible ++ field(" value=\"Waving 12\""), "", &.{ "End", "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft" }),
     keys("visible-scrolled", visible ++ "<style>#name { font-size: 16px; }</style>" ++ field(" value=\"A field shows its end here\""), "", &.{ "End", "Backspace" }),
     keys("visible-lines", visible ++ textarea("The office of A\tb is far"), "", &.{ "Control+Home", "ArrowDown", "Shift+ArrowDown" }),

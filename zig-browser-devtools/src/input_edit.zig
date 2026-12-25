@@ -6,6 +6,7 @@ const input_keys = @import("input_keys.zig");
 const input_targets = @import("input_targets.zig");
 const text_units = @import("text_units.zig");
 const input_fire = @import("input_fire.zig");
+const input_number = @import("input_number.zig");
 const input_keyboard = @import("input_keyboard.zig");
 
 const FieldPosition = @import("render").FieldPosition;
@@ -40,16 +41,17 @@ pub fn tabTo(host: anytype, target: NodeId, origin: Origin) anyerror!void {
     _ = try moveFocus(host, target);
     const doc = host.inputDom();
     if (doc.activeElement() != target or !isTextInput(doc, target)) return;
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, target);
     defer doc.allocator.free(value);
     const everything: Selection = .{ .end = input_commands.unitsAt(value, value.len) };
+    text_edit.reveal(doc, target);
     if (try text_edit.select(doc, target, value, everything, origin)) try text_edit.announce(doc, target, .input_select, origin);
 }
 
 pub fn selectAll(host: anytype, field: NodeId, origin: Origin) anyerror!void {
     const doc = host.inputDom();
     if (doc.activeElement() != field or !isTextField(doc, field)) return;
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     if (!try text_edit.select(doc, field, value, .{ .end = input_commands.unitsAt(value, value.len) }, origin)) return;
     try fireValueEvent(host, field, "select", origin);
@@ -109,13 +111,18 @@ pub fn insertInto(
     // A listener may have removed, locked, or left the field.
     if (doc.activeElement() != target or !isTextEditable(doc, target)) return;
 
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, target);
     defer doc.allocator.free(value);
     const selection = text_edit.selectionIn(doc, target, value).whole(value);
     // A field of one line holds a space for each line break.
     if (!isTag(doc, target, "textarea")) std.mem.replaceScalar(u8, text, '\n', ' ');
     const kept = utf16Length(value) - (selection.end - selection.start);
-    const inserted = if (lengthLimit(doc, target, "maxlength")) |limit| withinUnits(text, limit -| kept) else text;
+    const number: ?[]u8 = if (dom_rt.input_value.Type.of(doc, target) == .number) blk: {
+        const from = text_units.byteOffset(value, selection.start);
+        break :blk try input_number.acceptedText(doc.allocator, value[0..from], text, value[from + selection.slice(value).len ..]);
+    } else null;
+    defer if (number) |accepted| doc.allocator.free(accepted);
+    const inserted = number orelse if (lengthLimit(doc, target, "maxlength")) |limit| withinUnits(text, limit -| kept) else text;
     if (inserted.len == 0 and selection.isEmpty()) return;
     out.text_inserted = inserted.len > 0;
     try text_edit.replace(doc, target, value, selection, inserted, kind, origin);
@@ -144,7 +151,7 @@ pub fn deleteText(host: anytype, target: NodeId, deletion: Deletion, origin: Ori
     }
     if (doc.activeElement() != target or !isTextEditable(doc, target)) return;
 
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, target);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, target);
     defer doc.allocator.free(value);
     var range = text_edit.selectionIn(doc, target, value).whole(value);
     if (range.isEmpty()) {
@@ -171,7 +178,7 @@ pub fn deleteText(host: anytype, target: NodeId, deletion: Deletion, origin: Ori
 }
 
 pub fn currentSelection(doc: *const Dom, field: NodeId) !Selection {
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     return text_edit.selectionIn(doc, field, value);
 }

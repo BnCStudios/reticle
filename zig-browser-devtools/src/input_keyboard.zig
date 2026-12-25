@@ -7,6 +7,7 @@ const input_fire = @import("input_fire.zig");
 const input_mouse = @import("input_mouse.zig");
 const input_edit = @import("input_edit.zig");
 const input_commands = @import("input_commands.zig");
+const input_number = @import("input_number.zig");
 
 const Dom = dom_rt.Dom;
 const NodeId = dom_rt.NodeId;
@@ -21,7 +22,6 @@ const KeyInput = input_types.KeyInput;
 const InputStates = input_types.InputStates;
 const Outcome = input_types.Outcome;
 const isTag = input_targets.isTag;
-const inputType = input_targets.inputType;
 const isDisabledControl = input_targets.isDisabledControl;
 const isTextEditable = input_targets.isTextEditable;
 const activatesOnSpace = input_targets.activatesOnSpace;
@@ -94,6 +94,7 @@ fn runKey(host: anytype, states: *InputStates, in: KeyInput, origin: Origin, out
             if (input_commands.Command.of(in)) |command| {
                 if (try input_commands.run(host, states, command, origin, out)) return;
             }
+            if (std.mem.eql(u8, in.key, "Escape")) try input_number.clearSearch(host, out.target, origin);
             if (isSpace(in)) {
                 if (doc.activeElement()) |active| {
                     // Space arms the control on keydown and activates it on keyup.
@@ -168,6 +169,7 @@ fn applyKeyText(host: anytype, in: KeyInput, origin: Origin, out: *Outcome) anye
             try host.inputSettle();
             if (host.inputEpoch() != epoch) return error.InputDocumentReplaced;
             if (doc.isConnected(active)) try implicitSubmit(host, active, in, origin, out);
+            if (dom_rt.input_value.Type.of(doc, active) == .search) try input_fire.fireValueEvent(host, active, "search", origin);
         }
         return;
     }

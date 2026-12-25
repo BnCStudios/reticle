@@ -26,7 +26,7 @@ pub fn press(host: anytype, state: *InputState, field: NodeId, in: MouseInput, o
     if (doc.activeElement() != field) return;
     const view = try host.inputFieldView(field) orelse return;
     const at = view.positionAt(@floatCast(in.x), @floatCast(in.y));
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
 
     const unit: Drag.Unit = switch (in.click_count) {
@@ -59,7 +59,7 @@ pub fn drag(host: anytype, state: *InputState, in: MouseInput, origin: Origin) a
     }
     const view = try host.inputFieldView(field) orelse return;
     const at = view.positionAt(@floatCast(in.x), @floatCast(in.y));
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     const under = rangeAt(doc, field, value, state.drag.unit, at);
     try change(host, field, value, reach(state.drag, under, at, true), if (state.drag.unit == .character) .shown else .left, origin);
@@ -85,7 +85,7 @@ pub fn release(host: anytype, pressed: Drag, in: MouseInput, origin: Origin) any
     if (!pressed.on_selection or pressed.epoch != host.inputEpoch() or doc.activeElement() != field) return;
     const view = try host.inputFieldView(field) orelse return;
     const at = view.positionAt(@floatCast(in.x), @floatCast(in.y));
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     try change(host, field, value, reach(pressed, .{ at.offset, at.offset }, at, false), .left, origin);
 }

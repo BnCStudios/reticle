@@ -3,12 +3,14 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const content_mod = @import("content.zig");
+const controls_mod = @import("controls.zig");
 const failures_mod = @import("failures.zig");
 const strings_mod = @import("strings.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const Value = js_mod.Value;
 const JsObject = js_mod.value.JsObject;
+const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
 const ContentProperty = content_mod.ContentProperty;
 const ContentText = content_mod.ContentText;
@@ -24,6 +26,7 @@ pub const WrapperEntry = struct {
     content: std.EnumArray(ContentProperty, ContentText) = .initFill(.{}),
     class_name: MirroredText = .{},
     id: MirroredText = .{},
+    /// The string that the last read of `value` gave.
     value: MirroredText = .{},
     /// The root of its tree and whether it stays, as the current collection found.
     tree: NodeId = dom_runtime_mod.none,
@@ -31,7 +34,7 @@ pub const WrapperEntry = struct {
 };
 
 /// Commits any JS property assignments (`textContent`, `innerHTML`, `className`,
-/// `id`, `value`, `document.title`) back into `dom_runtime_mod.Dom`.
+/// `id`, `document.title`) back into `dom_runtime_mod.Dom`.
 pub fn syncWrappersToDom(self: *Bridge) !void {
     if (self.syncing) return;
     self.syncing = true;
@@ -71,7 +74,7 @@ pub fn syncWrappersToDom(self: *Bridge) !void {
         const entry = self.wrappers.items[w_idx];
         if (self.dom.get(entry.node_id) == null) continue;
 
-        if (wrapperIsUntouched(&entry)) {
+        if (wrapperIsUntouched(self, &entry)) {
             if (entry.generation != self.dom.generation) try refreshWrapperEntryByIndex(self, w_idx);
             continue;
         }
@@ -90,12 +93,6 @@ pub fn syncWrappersToDom(self: *Bridge) !void {
 
         if (try w.id.pageAssigned(vm, w.obj, "id")) |text| {
             self.dom.setAttribute(w.node_id, "id", text.bytes) catch |err| {
-                if (isEngineFailure(err)) failure = err;
-            };
-        }
-
-        if (try w.value.pageAssigned(vm, w.obj, "value")) |text| {
-            dom_runtime_mod.forms.setValue(self.dom, w.node_id, text.bytes) catch |err| {
                 if (isEngineFailure(err)) failure = err;
             };
         }
@@ -140,14 +137,20 @@ pub fn syncAroundListener(self: *Bridge) !void {
     self.syncWrappersToDom() catch |err| return if (err == error.JsException) error.WrapperSyncFailed else err;
 }
 
-fn wrapperIsUntouched(w: *const WrapperEntry) bool {
+fn wrapperIsUntouched(self: *const Bridge, w: *const WrapperEntry) bool {
     for (std.enums.values(ContentProperty)) |property| {
         if (w.obj.getOwnProp(@tagName(property)) != null) return false;
     }
-    if (w.obj.getOwnProp("checked") != null) return false;
-    return w.class_name.isUntouched(w.obj, "className") and
-        w.id.isUntouched(w.obj, "id") and
-        w.value.isUntouched(w.obj, "value");
+    if (controls_mod.isShadowed(self.dom, w.obj, w.node_id)) return false;
+    return w.class_name.isUntouched(w.obj, "className") and w.id.isUntouched(w.obj, "id");
+}
+
+/// The value of a control for scripts, which share one string of it until it changes.
+pub fn valueString(self: *Bridge, node_id: NodeId, text: []const u8) !*JsString {
+    for (self.wrappers.items) |*w| {
+        if (w.node_id == node_id) return w.value.string(&self.js.inner.heap, text);
+    }
+    return self.internString(text);
 }
 
 pub fn refreshAllWrappers(self: *Bridge) !void {
@@ -223,13 +226,6 @@ fn refreshWrapperEntryByIndex(self: *Bridge, idx: usize) !void {
 
     try entry.class_name.write(vm, obj, "className", self.dom.getAttribute(node_id, "class") orelse "");
     try entry.id.write(vm, obj, "id", self.dom.getAttribute(node_id, "id") orelse "");
-
-    const val_str = dom_runtime_mod.forms.getValue(self.dom, self.allocator, node_id) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.InvalidNode => try self.allocator.dupe(u8, ""),
-    };
-    defer self.allocator.free(val_str);
-    try entry.value.write(vm, obj, "value", val_str);
 
     if (self.dom.get(node_id)) |node| {
         if (node.isShadowRoot()) {

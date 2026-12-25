@@ -56,6 +56,10 @@ pub const Dom = struct {
     last_changed_style: NodeId = none,
     /// The text field that the selection of the document is in, also after it lost the focus.
     selection_field: NodeId = none,
+    /// The number or search field that the pointer is over, which shows its buttons.
+    hover_field: NodeId = none,
+    /// The invalid control whose message the user sees, until it loses the focus or its text is edited.
+    reported_control: NodeId = none,
     /// Counts changes of selections and scrolling in text fields, which need no new layout.
     text_state_generation: u64 = 0,
     /// `select` and `selectionchange` events that are still to be fired.

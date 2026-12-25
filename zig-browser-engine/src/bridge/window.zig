@@ -17,6 +17,7 @@ pub const max_window_listeners: usize = 128;
 pub const WindowListener = struct {
     event_type: []u8 = &.{},
     callback: Value = .undefined,
+    once: bool = false,
     in_use: bool = false,
 };
 
@@ -80,10 +81,13 @@ fn dispatchWindowEventInner(
     // Snapshot matching listeners so handlers can mutate listeners safely.
     var cbs: [max_window_listeners]Value = undefined;
     var count: usize = 0;
-    for (self.window_listeners) |wl| {
+    for (&self.window_listeners) |*wl| {
         if (wl.in_use and std.mem.eql(u8, wl.event_type, event_type)) {
             cbs[count] = wl.callback;
             count += 1;
+            if (!wl.once) continue;
+            self.allocator.free(wl.event_type);
+            wl.* = .{};
         }
     }
     const held: struct { []const Value, *js_mod.value.JsObject } = .{ cbs[0..count], ev_obj };
@@ -127,10 +131,12 @@ fn jsWindowAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: 
     if (args.len < 2) return .undefined;
     if (args[1] != .function and args[1] != .native_fn) return .undefined;
     const type_s = try vm.valueToString(args[0]);
+    const once = args.len > 2 and args[2] == .object and (try vm.getNamed(args[2], "once")).isTruthy();
     for (&bridge.window_listeners) |*wl| {
         if (!wl.in_use) {
             wl.event_type = try bridge.allocator.dupe(u8, type_s.bytes);
             wl.callback = args[1];
+            wl.once = once;
             wl.in_use = true;
             return .undefined;
         }

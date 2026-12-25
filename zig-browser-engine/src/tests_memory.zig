@@ -48,7 +48,7 @@ test "elements that come and go do not add up" {
         \\    label.addEventListener('click', function() { clicked++; row.note = null; });
         \\    el('box').appendChild(row);
         \\    row.innerHTML;
-        \\    label.dispatchEvent({ type: 'click' });
+        \\    label.dispatchEvent(new Event('click'));
         \\    el('box').removeChild(row);
         \\    made++;
         \\  }
@@ -71,7 +71,7 @@ test "an element of the document keeps its object without script holding it" {
     // Not even through these.
     _ = try engine.evalJs("document.body = null; document.documentElement = null");
     _ = try engine.evalJs("churn()");
-    try expectJs(&engine, "churn(); const one = el('one'); one.dispatchEvent({ type: 'click' }); one.note.v + clicks + (one === el('one'))", "n11true");
+    try expectJs(&engine, "churn(); const one = el('one'); one.dispatchEvent(new Event('click')); one.note.v + clicks + (one === el('one'))", "n11true");
 }
 
 test "a tree outside the document stays while script has any part of it" {
@@ -88,7 +88,7 @@ test "a tree outside the document stays while script has any part of it" {
         \\})();
     );
     _ = try engine.evalJs("churn()");
-    try expectJs(&engine, "churn(); leaf.dispatchEvent({ type: 'ping' }); log.join()", "top1,true");
+    try expectJs(&engine, "churn(); leaf.dispatchEvent(new Event('ping', { bubbles: true })); log.join()", "top1,true");
     const before = engine.state.bridge.wrappers.items.len;
     _ = try engine.evalJs("leaf = null; log = [];");
     _ = try engine.evalJs("churn()");

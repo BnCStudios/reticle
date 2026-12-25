@@ -291,6 +291,8 @@ fn importParsedNodeDetached(
             for (src.attrs) |sa| {
                 try dom.setAttribute(eid, sa.name, sa.value);
             }
+            // They are there all at once, so none of them has corrected what another one said.
+            dom.getMut(eid).?.form_state.forgetValue(dom.allocator);
             if (src.shadow_root != html_mod.tree.none) {
                 const sr_src = parsed.get(src.shadow_root);
                 const sr_id = try dom.attachShadow(eid, mapHtmlShadowMode(sr_src.shadow_mode));

@@ -2,6 +2,9 @@ const std = @import("std");
 const dom = @import("dom.zig");
 const net_mod = @import("net");
 const text_edit = @import("text_edit.zig");
+const input_value = @import("input_value.zig");
+
+const InputType = input_value.Type;
 
 pub const FormMethod = net_mod.forms.FormMethod;
 
@@ -59,20 +62,26 @@ fn isCheckable(doc: *const dom.Dom, id: dom.NodeId) bool {
     return isInputOfType(doc, id, "checkbox") or isInputOfType(doc, id, "radio");
 }
 
+/// The value that scripts and forms get.
 pub fn getValue(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeId) ![]u8 {
-    const n = doc.get(id) orelse return error.InvalidNode;
-    if (n.kind != .element) return error.InvalidNode;
+    const kind = InputType.of(doc, id) orelse return getText(doc, allocator, id);
+    if (kind == .file) return allocator.dupe(u8, "");
     // Checkboxes and radio buttons have no value besides the attribute.
     if (isCheckable(doc, id)) return allocator.dupe(u8, doc.getAttribute(id, "value") orelse "on");
+    const text = try getText(doc, allocator, id);
+    defer allocator.free(text);
+    return input_value.typedValue(doc, allocator, id, kind, text);
+}
+
+/// The text that the control shows. That is the value too, unless the user typed something that is
+/// none for its type.
+pub fn getText(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeId) ![]u8 {
+    const n = doc.get(id) orelse return error.InvalidNode;
+    if (n.kind != .element) return error.InvalidNode;
 
     if (std.mem.eql(u8, n.tag, "select")) {
         const sel_idx = getSelectedIndex(doc, id) orelse return allocator.dupe(u8, "");
-        if (getOptionAt(doc, id, sel_idx)) |opt_id| {
-            if (doc.getAttribute(opt_id, "value")) |v| {
-                return allocator.dupe(u8, v);
-            }
-            return doc.getTextContent(allocator, opt_id);
-        }
+        if (getOptionAt(doc, id, sel_idx)) |option| return optionValue(doc, allocator, option);
         return allocator.dupe(u8, "");
     }
 
@@ -80,25 +89,52 @@ pub fn getValue(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeI
         return allocator.dupe(u8, v);
     }
 
-    if (std.mem.eql(u8, n.tag, "textarea")) {
-        return doc.getTextContent(allocator, id);
-    }
+    return defaultText(doc, allocator, id);
+}
 
-    return allocator.dupe(u8, doc.getAttribute(id, "value") orelse "");
+/// What the control shows until it gets a value of its own.
+fn defaultText(doc: *const dom.Dom, allocator: std.mem.Allocator, id: dom.NodeId) ![]u8 {
+    if (std.mem.eql(u8, doc.get(id).?.tag, "textarea")) return doc.getTextContent(allocator, id);
+    const attribute = doc.getAttribute(id, "value") orelse "";
+    const kind = InputType.of(doc, id) orelse return allocator.dupe(u8, attribute);
+    return input_value.sanitize(doc, allocator, id, kind, attribute);
 }
 
 /// Sets the value as a script's `value = ...` does.
 pub fn setValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     const n = doc.get(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
-    if (isCheckable(doc, id)) return doc.setAttribute(id, "value", value);
-    const line = std.mem.eql(u8, n.tag, "textarea");
-    if ((line or text_edit.isTextInput(doc, id)) and std.mem.indexOfAny(u8, value, "\r\n") != null) {
-        const clean = try normalizeLineBreaks(doc.allocator, value, line);
-        defer doc.allocator.free(clean);
-        return storeScriptValue(doc, id, clean);
+    if (std.mem.eql(u8, n.tag, "select")) return selectValue(doc, id, value);
+    const kind = InputType.of(doc, id);
+    if (kind == null and !std.mem.eql(u8, n.tag, "textarea")) return doc.setAttribute(id, "value", value);
+    // A script cannot choose a file.
+    if (kind == .file) return;
+    if (kind != null and !kind.?.hasOwnValue()) return doc.setAttribute(id, "value", value);
+    const clean = if (kind) |k|
+        try input_value.sanitize(doc, doc.allocator, id, k, value)
+    else
+        try normalizeLineBreaks(doc.allocator, value, true);
+    defer doc.allocator.free(clean);
+    if (try storeValue(doc, id, clean)) try text_edit.valueSet(doc, id, clean);
+}
+
+/// Chooses the first option with `value`, or none.
+fn selectValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
+    var index: usize = 0;
+    while (getOptionAt(doc, id, index)) |option| : (index += 1) {
+        const other = try optionValue(doc, doc.allocator, option);
+        defer doc.allocator.free(other);
+        if (std.mem.eql(u8, other, value)) break;
     }
-    return storeScriptValue(doc, id, value);
+    // Past the last option, nothing is chosen.
+    doc.getMut(id).?.form_state.selected_index = index;
+    doc.markDirty();
+}
+
+/// The `value` of an option: its attribute, or else its text.
+pub fn optionValue(doc: *const dom.Dom, allocator: std.mem.Allocator, option: dom.NodeId) ![]u8 {
+    if (doc.getAttribute(option, "value")) |v| return allocator.dupe(u8, v);
+    return doc.getTextContent(allocator, option);
 }
 
 /// Line breaks as fields hold them: line feeds, or none in a field of a single line.
@@ -115,25 +151,22 @@ pub fn normalizeLineBreaks(allocator: std.mem.Allocator, text: []const u8, multi
     return out.toOwnedSlice(allocator);
 }
 
-fn storeScriptValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
-    if (try storeValue(doc, id, value)) try text_edit.valueSet(doc, id, value);
-}
-
-/// Sets the value and leaves the selection to the caller. Returns whether it is another one now.
+/// Sets the text and leaves the selection to the caller. Returns whether it is another one now.
 pub fn storeValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !bool {
     const n = doc.getMut(id) orelse return error.InvalidNode;
-    const before = try getValue(doc, doc.allocator, id);
+    const before = try getText(doc, doc.allocator, id);
     defer doc.allocator.free(before);
     const dup = try doc.allocator.dupe(u8, value);
     if (n.form_state.value) |old| doc.allocator.free(old);
     n.form_state.value = dup;
+    n.form_state.value_is_default = false;
     const changed = !std.mem.eql(u8, before, value);
     n.form_state.user_edited = false;
     doc.markDirty();
     return changed;
 }
 
-/// Sets the value on behalf of the user and remembers the value from before the first edit,
+/// Sets the text on behalf of the user and remembers the value from before the first edit,
 /// so the matching `change` event can fire later.
 pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     const n = doc.get(id) orelse return error.InvalidNode;
@@ -143,6 +176,14 @@ pub fn editValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !void {
     }
     _ = try storeValue(doc, id, value);
     doc.getMut(id).?.form_state.user_edited = true;
+    if (doc.reported_control == id) doc.reported_control = dom.none;
+}
+
+/// Leaves nothing for a later `change` event to tell of.
+pub fn forgetEdit(doc: *dom.Dom, id: dom.NodeId) void {
+    const n = doc.getMut(id) orelse return;
+    if (n.form_state.value_before_edit) |before| doc.allocator.free(before);
+    n.form_state.value_before_edit = null;
 }
 
 /// Restores every control in the form to its default value and checked state.
@@ -152,10 +193,7 @@ pub fn resetForm(doc: *dom.Dom, form_id: dom.NodeId) void {
 }
 
 fn isDefaultValue(doc: *const dom.Dom, id: dom.NodeId, value: []const u8) bool {
-    if (!std.mem.eql(u8, doc.get(id).?.tag, "textarea")) {
-        return std.mem.eql(u8, value, doc.getAttribute(id, "value") orelse "");
-    }
-    const text = doc.getTextContent(doc.allocator, id) catch return false;
+    const text = defaultText(doc, doc.allocator, id) catch return false;
     defer doc.allocator.free(text);
     return std.mem.eql(u8, value, text);
 }
@@ -175,7 +213,7 @@ fn resetControls(doc: *dom.Dom, cur: dom.NodeId, depth: usize) void {
 }
 
 fn resetSelection(doc: *dom.Dom, field: dom.NodeId) void {
-    const value = getValue(doc, doc.allocator, field) catch return;
+    const value = getText(doc, doc.allocator, field) catch return;
     defer doc.allocator.free(value);
     text_edit.valueSet(doc, field, value) catch {};
 }
@@ -236,6 +274,11 @@ pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool
     doc.getMut(select_id).?.form_state.selected_index = index;
     doc.markDirty();
     return true;
+}
+
+/// Whether a form sends the `select`.
+pub fn hasChosenOption(doc: *const dom.Dom, select_id: dom.NodeId) bool {
+    return getOptionAt(doc, select_id, getSelectedIndex(doc, select_id) orelse return false) != null;
 }
 
 fn getOptionAt(doc: *const dom.Dom, select_id: dom.NodeId, target: usize) ?dom.NodeId {
@@ -465,7 +508,7 @@ fn collectFormFields(
                         errdefer allocator.free(val);
                         try appendOwnedField(allocator, fields, owned_vals, name, val);
                     }
-                } else if (std.mem.eql(u8, n.tag, "textarea") or std.mem.eql(u8, n.tag, "select")) {
+                } else if (std.mem.eql(u8, n.tag, "textarea") or (std.mem.eql(u8, n.tag, "select") and hasChosenOption(doc, cur))) {
                     const val = try getValue(doc, allocator, cur);
                     errdefer allocator.free(val);
                     try appendOwnedField(allocator, fields, owned_vals, name, val);

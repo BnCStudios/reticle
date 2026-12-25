@@ -9,10 +9,14 @@ const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 const Bridge = bridge_mod.Bridge;
+const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const defineHostFn = host_fn_mod.defineHostFn;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
+
+/// Marks the objects that a constructor here or a dispatch made, whatever their prototype is now.
+const EventObject = js_mod.value.internal.Slot(struct { composed: bool = false }, "Event");
 
 /// The event a running listener was called for. Listeners can nest, so these form a chain.
 pub const ActiveEvent = struct {
@@ -24,12 +28,19 @@ pub const ActiveEvent = struct {
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     try defineHostFn(vm, "Event", self, jsEventCtor);
+    try defineHostFn(vm, "CustomEvent", self, jsCustomEventCtor);
     try defineHostFn(vm, "StorageEvent", self, jsStorageEventCtor);
 
     const event_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, event_proto, "preventDefault", self, jsEventPreventDefault);
     try addHostMethod(vm, event_proto, "stopPropagation", self, jsEventStopPropagation);
     try addHostMethod(vm, event_proto, "stopImmediatePropagation", self, jsEventStopImmediatePropagation);
+    try addHostMethod(vm, event_proto, "composedPath", self, jsEventComposedPath);
+    // What only a few listeners read is no field, which every event would have to pay for.
+    try addHostAccessor(vm, event_proto, "currentTarget", self, jsEventCurrentTarget, null);
+    try addHostAccessor(vm, event_proto, "eventPhase", self, jsEventPhase, null);
+    try addHostAccessor(vm, event_proto, "composed", self, jsEventComposed, null);
+    try addHostAccessor(vm, event_proto, "relatedTarget", self, jsEventRelatedTarget, null);
     self.event_proto = event_proto;
 
     const transfer_proto = try vm.heap.newObject(vm.object_proto);
@@ -40,10 +51,10 @@ pub fn install(self: *Bridge) !void {
     self.data_transfer_proto = transfer_proto;
 }
 
-fn jsStorageEventCtor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsStorageEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(vm.object_proto);
+    const obj = (try EventObject.create(vm, bridgeFromCtx(ctx).event_proto.?, .{})).object;
     const type_str = if (args.len > 0) try vm.valueToString(args[0]) else try vm.heap.newString("storage");
     try obj.set(ha, "type", .{ .string = type_str });
     try obj.set(ha, "key", .null_val);
@@ -62,23 +73,57 @@ fn jsStorageEventCtor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const 
     return .{ .object = obj };
 }
 
-fn jsEventCtor(vm_p: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+fn jsEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    return .{ .object = try constructEvent(vmFromOpaque(vm_p), bridgeFromCtx(ctx), "Event", args) };
+}
+
+fn jsCustomEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const ha = vm.heap.alloc();
-    const obj = try vm.heap.newObject(vm.object_proto);
-    const type_str = if (args.len > 0) try vm.valueToString(args[0]) else try vm.heap.newString("");
-    var bubbles = true;
-    var cancelable = true;
-    if (args.len > 1 and args[1] == .object) {
-        if (args[1].object.get("bubbles")) |b| bubbles = b.isTruthy();
-        if (args[1].object.get("cancelable")) |c| cancelable = c.isTruthy();
+    const obj = try constructEvent(vm, bridgeFromCtx(ctx), "CustomEvent", args);
+    const detail = if (args.len > 1 and !args[1].isNullish()) try vm.getNamed(args[1], "detail") else .undefined;
+    try obj.set(vm.heap.alloc(), "detail", if (detail == .undefined) .null_val else detail);
+    return .{ .object = obj };
+}
+
+fn constructEvent(vm: *Vm, bridge: *Bridge, comptime name: []const u8, args: []const Value) !*JsObject {
+    if (args.len == 0) return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': 1 argument required, but only 0 present.");
+    const type_str = try vm.valueToString(args[0]);
+    const options: Value = if (args.len > 1) args[1] else .undefined;
+    if (!options.isNullish() and !isObject(options)) {
+        return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': The provided value is not of type '" ++ name ++ "Init'.");
     }
+    const ha = vm.heap.alloc();
+    const obj = (try EventObject.create(vm, bridge.event_proto.?, .{})).object;
     try obj.set(ha, "type", .{ .string = type_str });
-    try obj.set(ha, "bubbles", .{ .bool_val = bubbles });
-    try obj.set(ha, "cancelable", .{ .bool_val = cancelable });
+    inline for (.{ "bubbles", "cancelable", "composed" }) |flag| {
+        const val: Value = if (options.isNullish()) .undefined else try vm.getNamed(options, flag);
+        if (comptime std.mem.eql(u8, flag, "composed")) {
+            EventObject.of(.{ .object = obj }).?.composed = val.isTruthy();
+        } else try obj.set(ha, flag, .{ .bool_val = val.isTruthy() });
+    }
     try obj.set(ha, "defaultPrevented", .{ .bool_val = false });
     try obj.set(ha, "isTrusted", .{ .bool_val = false });
-    return .{ .object = obj };
+    try obj.set(ha, "target", .null_val);
+    return obj;
+}
+
+pub fn isObject(val: Value) bool {
+    return switch (val) {
+        .undefined, .null_val, .bool_val, .number, .bigint, .string, .symbol => false,
+        else => true,
+    };
+}
+
+pub fn isEvent(val: Value) bool {
+    return EventObject.of(val) != null;
+}
+
+pub fn isComposed(event: Value) bool {
+    return if (EventObject.of(event)) |state| state.composed else false;
+}
+
+fn needEvent(vm: *Vm, this_val: Value) !void {
+    if (!isEvent(this_val)) return vm.throwJsError("TypeError", "Illegal invocation");
 }
 
 /// The event behind `this_val` while one of its listeners runs. An event object the page kept
@@ -93,18 +138,75 @@ fn activeEvent(ctx: ?*anyopaque, this_val: Value) ?*DomEvent {
 }
 
 fn jsEventPreventDefault(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-    const ev = activeEvent(ctx, this_val) orelse return .undefined;
-    ev.preventDefault();
-    try this_val.object.set(vmFromOpaque(vm_p).heap.alloc(), "defaultPrevented", .{ .bool_val = ev.default_prevented });
+    try needEvent(vmFromOpaque(vm_p), this_val);
+    const prevented = if (activeEvent(ctx, this_val)) |ev| blk: {
+        ev.preventDefault();
+        break :blk ev.default_prevented;
+    } else blk: {
+        // A script may also cancel an event of its own before it dispatches it.
+        if (flagOf(this_val.object, "isTrusted")) return .undefined;
+        break :blk flagOf(this_val.object, "defaultPrevented") or flagOf(this_val.object, "cancelable");
+    };
+    try this_val.object.set(vmFromOpaque(vm_p).heap.alloc(), "defaultPrevented", .{ .bool_val = prevented });
     return .undefined;
 }
 
-fn jsEventStopPropagation(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+pub fn flagOf(obj: *const JsObject, name: []const u8) bool {
+    return if (obj.getOwn(name)) |val| val.isTruthy() else false;
+}
+
+fn jsEventComposedPath(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const bridge = bridgeFromCtx(ctx);
+    try needEvent(vm, this_val);
+    const out = try vm.heap.newArray();
+    const ev = activeEvent(ctx, this_val) orelse return .{ .array = out };
+    const path = ev.composedPath();
+    try vm.chargeElements(path.len);
+    for (path) |node| try out.items.append(vm.heap.alloc(), try targetValue(bridge, node));
+    if (path.len > 0 and path[path.len - 1] == bridge.dom.root) {
+        if (bridge.window_obj) |window| try out.items.append(vm.heap.alloc(), .{ .object = window });
+    }
+    return .{ .array = out };
+}
+
+fn jsEventCurrentTarget(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const ev = activeEvent(ctx, this_val) orelse return .null_val;
+    return targetValue(bridgeFromCtx(ctx), ev.current_target);
+}
+
+fn jsEventPhase(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const ev = activeEvent(ctx, this_val) orelse return .{ .number = 0 };
+    return .{ .number = @floatFromInt(@as(u8, switch (ev.phase) {
+        .none => 0,
+        .capturing => 1,
+        .at_target => 2,
+        .bubbling => 3,
+    })) };
+}
+
+fn jsEventComposed(_: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    return .{ .bool_val = isComposed(this_val) };
+}
+
+/// Only events of the mouse and of the focus have a `relatedTarget`.
+fn jsEventRelatedTarget(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    const ev = activeEvent(ctx, this_val) orelse return .undefined;
+    const has = ev.payload == .pointer or for ([_][]const u8{ "focus", "blur", "focusin", "focusout" }) |name| {
+        if (std.mem.eql(u8, ev.type_name, name)) break true;
+    } else false;
+    if (!has or !ev.is_trusted) return .undefined;
+    return if (ev.related_target == dom_runtime_mod.none) .null_val else targetValue(bridgeFromCtx(ctx), ev.related_target);
+}
+
+fn jsEventStopPropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
     if (activeEvent(ctx, this_val)) |ev| ev.stopPropagation();
     return .undefined;
 }
 
-fn jsEventStopImmediatePropagation(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsEventStopImmediatePropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
     if (activeEvent(ctx, this_val)) |ev| ev.stopImmediatePropagation();
     return .undefined;
 }
@@ -219,8 +321,9 @@ pub fn targetValue(bridge: *Bridge, node: dom_runtime_mod.NodeId) !Value {
     return bridge.wrapNode(node);
 }
 
-pub fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent, current_target: Value) !void {
+pub fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent) !void {
     const ha = bridge.js.inner.heap.alloc();
+    if (EventObject.of(.{ .object = ev_obj })) |state| state.composed = event.composed;
     try ev_obj.set(ha, "type", .{ .string = try bridge.internString(event.type_name) });
     try ev_obj.set(ha, "bubbles", .{ .bool_val = event.bubbles });
     try ev_obj.set(ha, "cancelable", .{ .bool_val = event.cancelable });
@@ -228,20 +331,19 @@ pub fn setEventFields(bridge: *Bridge, ev_obj: *JsObject, event: *const DomEvent
     try ev_obj.set(ha, "isTrusted", .{ .bool_val = event.is_trusted });
     try setEventPayload(bridge, ev_obj, event.payload);
     try ev_obj.set(ha, "target", try targetValue(bridge, event.target));
-    try ev_obj.set(ha, "currentTarget", current_target);
 }
 
 /// Reserves room for the fields that `setEventFields` writes: an array that grows leaves garbage,
 /// so adding them one by one costs several times their size.
 pub fn newEventObject(bridge: *Bridge, payload: dom_runtime_mod.EventPayload) !*JsObject {
     const heap = &bridge.js.inner.heap;
-    const ev_obj = try heap.newObject(bridge.event_proto);
+    const ev_obj = (try EventObject.create(&bridge.js.inner, bridge.event_proto.?, .{})).object;
     const field_count: usize = switch (payload) {
-        .none => 7,
-        .pointer => 26,
-        .key => 15,
-        .text_input => 9,
-        .clipboard => 8,
+        .none => 6,
+        .pointer => 25,
+        .key => 14,
+        .text_input => 8,
+        .clipboard => 7,
     };
     try ev_obj.props.ensureTotalCapacityPrecise(heap.alloc(), field_count);
     return ev_obj;

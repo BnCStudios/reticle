@@ -56,6 +56,7 @@ pub const codeForKey = input_keys.codeForKey;
 pub const keyDownFor = input_keys.keyDownFor;
 pub const isFormControl = input_targets.isFormControl;
 pub const isTextEditable = input_targets.isTextEditable;
+pub const acceptedText = @import("input_number.zig").acceptedText;
 pub const lengthLimit = input_targets.lengthLimit;
 pub const utf16Length = text_units.utf16Length;
 pub const backspaceEnd = text_units.backspaceEnd;

@@ -60,7 +60,9 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .location_reload = hostLocationReload,
         .submit_form = hostSubmitForm,
         .focus_first = hostFocusFirst,
+        .report_invalid = hostReportInvalid,
         .blur_element = hostBlurElement,
+        .scroll_field = hostScrollField,
         .document_changed = hostDocumentChanged,
         .style_decisions = hostStyleDecisions,
         .element_box = hostElementBox,
@@ -200,7 +202,17 @@ fn hostFocusFirst(ctx: ?*anyopaque, nodes: []const NodeId) anyerror!void {
     try eng.focusFirst(nodes);
 }
 
+fn hostReportInvalid(ctx: ?*anyopaque, nodes: []const NodeId) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    try eng.reportInvalid(nodes);
+}
+
+fn hostScrollField(ctx: ?*anyopaque, node: NodeId, to: [2]?f32) anyerror![2]f32 {
+    var eng = engineFromCtx(ctx);
+    return eng.scrollField(node, to);
+}
+
 fn hostBlurElement(ctx: ?*anyopaque, node: NodeId) anyerror!void {
     var eng = engineFromCtx(ctx);
-    if (eng.state.dom.activeElement() == node) try eng.moveScriptFocus(null);
+    if (eng.state.dom.active_element == node) try eng.moveScriptFocus(null);
 }

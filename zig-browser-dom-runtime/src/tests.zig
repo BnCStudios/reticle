@@ -5,6 +5,8 @@ comptime {
     _ = @import("event_tests.zig");
     _ = @import("form_tests.zig");
     _ = @import("text_edit_tests.zig");
+    _ = @import("input_value_tests.zig");
+    _ = @import("decimal_tests.zig");
     _ = @import("session_tests.zig");
     _ = @import("observer_tests.zig");
     _ = @import("focus_tests.zig");

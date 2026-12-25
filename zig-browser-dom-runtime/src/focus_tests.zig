@@ -238,3 +238,55 @@ test "an element that is not visible does not get the focus, also when a listene
     try std.testing.expectEqual(@as(?rt.NodeId, null), doc.activeElement());
     try std.testing.expectEqual(@as(usize, 0), page.got);
 }
+
+test "the focus in a shadow tree is told outside only when it comes or goes" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<input id=o><div id=h><i id=l tabindex=0></i></div>", .{});
+    defer doc.deinit();
+    var disp = rt.EventDispatcher.init(std.testing.allocator, 64);
+    defer disp.deinit();
+    const h = doc.getElementById("h").?;
+    const shadow = try doc.attachShadow(h, .open);
+    var inner: [2]rt.NodeId = undefined;
+    for (&inner, [_][]const u8{ "a", "b" }) |*node, id| {
+        node.* = try doc.createElement("input");
+        try doc.setAttribute(node.*, "id", id);
+        try doc.appendChild(shadow, node.*);
+    }
+    try doc.appendChild(shadow, try doc.createElement("slot"));
+
+    const Log = struct {
+        text: std.ArrayList(u8) = .empty,
+
+        fn on(ctx: ?*anyopaque, ev: *rt.Event, dom: *rt.Dom) void {
+            const self: *@This() = @ptrCast(@alignCast(ctx.?));
+            const at = if (ev.current_target == dom.root) "d" else dom.getAttribute(ev.current_target, "id") orelse "R";
+            const from = if (ev.related_target == rt.none) "-" else dom.getAttribute(ev.related_target, "id").?;
+            self.text.print(std.testing.allocator, "{s}{s} {s} {s} {s}", .{ if (self.text.items.len > 0) ", " else "", at, ev.type_name, dom.getAttribute(ev.target, "id").?, from }) catch unreachable;
+        }
+    };
+    var log: Log = .{};
+    defer log.text.deinit(std.testing.allocator);
+    for ([_]rt.NodeId{ h, shadow, doc.root }) |node| for ([_][]const u8{ "focus", "blur", "focusin", "focusout" }) |name| {
+        _ = try disp.addEventListener(node, name, Log.on, &log, .{ .capture = true });
+    };
+    // What is focused next, or nothing, and what Chrome tells then.
+    for ([_][2][]const u8{
+        .{ "o", "d focus o -, d focusin o -" },
+        .{ "a", "d blur o h, d focusout o h, d focus h o, h focus h o, R focus a o, d focusin h o, h focusin h o, R focusin a o" },
+        .{ "b", "R blur a b, R focusout a b, R focus b a, R focusin b a" },
+        .{ "l", "d blur h l, h blur h l, R blur b l, d focusout h l, h focusout h l, R focusout b l, d focus l h, h focus l h, R focus l b, d focusin l h, h focusin l h, R focusin l b" },
+        .{ "a", "d blur l h, h blur l h, R blur l a, d focusout l h, h focusout l h, R focusout l a, d focus h l, h focus h l, R focus a l, d focusin h l, h focusin h l, R focusin a l" },
+        .{ "o", "d blur h o, h blur h o, R blur a o, d focusout h o, h focusout h o, R focusout a o, d focus o h, d focusin o h" },
+        .{ "b", "d blur o h, d focusout o h, d focus h o, h focus h o, R focus b o, d focusin h o, h focusin h o, R focusin b o" },
+        .{ "", "d blur h -, h blur h -, R blur b -, d focusout h -, h focusout h -, R focusout b -" },
+    }) |case| {
+        log.text.clearRetainingCapacity();
+        const next: ?rt.NodeId = if (case[0].len == 0) null else switch (case[0][0]) {
+            'a' => inner[0],
+            'b' => inner[1],
+            else => doc.getElementById(case[0]).?,
+        };
+        if (next) |node| _ = try doc.focusWithEvents(node, &disp) else _ = try doc.blurWithEvents(&disp);
+        try std.testing.expectEqualStrings(case[1], log.text.items);
+    }
+}

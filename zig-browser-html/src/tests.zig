@@ -754,3 +754,23 @@ fn oomFullHtml5Features(alloc: std.mem.Allocator) !void {
 test "FailingAllocator OOM sweep: AAA, tables, foster parenting, templates, foreign content" {
     try std.testing.checkAllAllocationFailures(std.testing.allocator, oomFullHtml5Features, .{});
 }
+
+test "a line feed right after pre, listing and textarea starts is dropped" {
+    for ([_][3][]const u8{
+        .{ "<pre>\n\na</pre>", "pre", "\na" },
+        .{ "<listing>\na</listing>", "listing", "a" },
+        .{ "<textarea>\r\n\na</textarea>", "textarea", "\na" },
+        .{ "<textarea>&#10;a</textarea>", "textarea", "a" },
+        .{ "<textarea> \na</textarea>", "textarea", " \na" },
+        .{ "<pre><b>\na</b></pre>", "b", "\na" },
+        .{ "<div>\na</div>", "div", "\na" },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var doc = try html.parse(std.testing.allocator, case[0], .{});
+        defer doc.deinit();
+        const id = for (doc.nodes.items, 0..) |n, i| {
+            if (std.mem.eql(u8, n.tag, case[1])) break i;
+        } else return error.TestUnexpectedResult;
+        try std.testing.expectEqualStrings(case[2], doc.nodes.items[doc.nodes.items[id].first_child].text);
+    }
+}

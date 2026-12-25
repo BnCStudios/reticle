@@ -10,6 +10,7 @@ const text_units = @import("text_units.zig");
 const Allocator = std.mem.Allocator;
 const Dom = dom.Dom;
 const NodeId = dom.NodeId;
+const InputType = @import("input_value.zig").Type;
 const utf16Length = text_units.utf16Length;
 
 /// In UTF-16 units of the value.
@@ -212,6 +213,8 @@ const Edit = struct {
 pub const TextState = struct {
     selection: Selection = .{},
     scroll: [2]f32 = .{ 0, 0 },
+    /// The scrolling that `scroll` events have told of.
+    scroll_told: [2]f32 = .{ 0, 0 },
     /// The next layout scrolls the caret into view.
     reveal: bool = false,
     history: ?*History = null,
@@ -234,6 +237,7 @@ pub const TextState = struct {
 
 /// In the order in which one frame fires them.
 pub const EventKind = enum {
+    scroll,
     /// `select` that a script or Tab caused while input was handled.
     input_select,
     selection_change,
@@ -244,11 +248,12 @@ pub const EventKind = enum {
         return switch (self) {
             .input_select, .script_select => "select",
             .selection_change => "selectionchange",
+            .scroll => "scroll",
         };
     }
 };
 
-/// An event about a selection that has changed already. Browsers fire these later, once for all
+/// An event about a selection or scrolling that has changed already. Browsers fire these later, once for all
 /// changes until then.
 pub const PendingEvent = struct {
     field: NodeId,
@@ -261,7 +266,7 @@ const max_waiting = 256;
 
 /// Has an event fired later, unless it is waiting already. Each `select` is one of its own.
 pub fn announce(doc: *Dom, field: NodeId, kind: EventKind, origin: events.EventOrigin) Allocator.Error!void {
-    const joins = kind == .selection_change or doc.text_events.items.len >= max_waiting;
+    const joins = kind == .selection_change or kind == .scroll or doc.text_events.items.len >= max_waiting;
     if (joins) for (doc.text_events.items) |*pending| {
         if (pending.field != field or pending.kind != kind) continue;
         if (origin != .none) pending.origin = origin;
@@ -286,22 +291,8 @@ fn isTag(doc: *const Dom, id: NodeId, tag: []const u8) bool {
     return n.kind == .element and std.ascii.eqlIgnoreCase(n.tag, tag);
 }
 
-/// The type of an `input`, without the space around it.
-pub fn inputType(doc: *const Dom, id: NodeId) []const u8 {
-    return std.mem.trim(u8, doc.getAttribute(id, "type") orelse "text", " \t\r\n");
-}
-
-fn isOneOf(name: []const u8, comptime names: []const []const u8) bool {
-    inline for (names) |other| {
-        if (std.ascii.eqlIgnoreCase(name, other)) return true;
-    }
-    return false;
-}
-
 pub fn isTextInput(doc: *const Dom, id: NodeId) bool {
-    return isTag(doc, id, "input") and !isOneOf(inputType(doc, id), &.{
-        "checkbox", "radio", "submit", "button", "reset", "image", "file", "hidden", "range", "color",
-    });
+    return (InputType.of(doc, id) orelse return false).isText();
 }
 
 /// Whether `id` shows text in which a caret can be, which read-only fields do too.
@@ -311,9 +302,8 @@ pub fn isTextField(doc: *const Dom, id: NodeId) bool {
 
 /// Whether scripts may see and set the selection of the field.
 pub fn hasSelectionApi(doc: *const Dom, id: NodeId) bool {
-    return isTextField(doc, id) and !(isTag(doc, id, "input") and isOneOf(inputType(doc, id), &.{
-        "email", "number", "date", "month", "week", "time", "datetime-local",
-    }));
+    if (InputType.of(doc, id)) |kind| return kind.hasSelectionApi();
+    return isTag(doc, id, "textarea");
 }
 
 /// The selection of a field whose value is `value`.
@@ -368,6 +358,21 @@ pub fn defaultValueSet(doc: *Dom, field: NodeId) void {
     if (doc.getMut(field)) |n| n.form_state.text.selection = .{};
 }
 
+/// Follows a new type of an `input`, which now shows `value`.
+pub fn fieldTypeChanged(doc: *Dom, field: NodeId, value: []const u8, changed: bool, had_selection_api: bool) Allocator.Error!void {
+    const text = &(doc.getMut(field) orelse return).form_state.text;
+    text.dropHistory(doc.allocator);
+    const before = text.selection;
+    if (changed) {
+        text.selection = .caret(length(value));
+    } else if (!had_selection_api and hasSelectionApi(doc, field)) {
+        text.selection = .{};
+    }
+    // In the field with the focus the selection is made anew, even where it was.
+    const tells = doc.activeElement() == field or (doc.selection_field == field and !before.sameRange(text.selection));
+    if (tells) try announce(doc, field, .selection_change, .none);
+}
+
 /// Replaces the text `range` selects and puts the caret after `inserted`.
 pub fn replace(
     doc: *Dom,
@@ -398,6 +403,17 @@ pub fn replace(
         .after = after,
         .kind = kind,
     }) catch text.dropHistory(allocator);
+}
+
+/// Puts `next` in place of the whole text, for a button or a key of the field. That cannot be undone.
+pub fn replaceAll(doc: *Dom, field: NodeId, next: []const u8, origin: events.EventOrigin) !void {
+    const after: Selection = .caret(length(next));
+    // Chrome tells of the caret in a new text, wherever it was, and not of the one in an empty field.
+    if (next.len > 0) try announce(doc, field, .selection_change, origin);
+    try forms.editValue(doc, field, next);
+    const text = &doc.getMut(field).?.form_state.text;
+    text.selection = after;
+    text.dropHistory(doc.allocator);
 }
 
 fn record(text: *TextState, allocator: Allocator, value: []const u8, edit: Edit) Allocator.Error!void {
@@ -458,11 +474,24 @@ pub fn focused(doc: *Dom, field: NodeId) Allocator.Error!void {
     doc.selection_field = field;
 }
 
+/// Follows a field that loses the focus. One of a single line shows its start again.
+pub fn unfocused(doc: *Dom, field: NodeId) void {
+    doc.reported_control = dom.none;
+    if (isTextInput(doc, field)) scrollTo(doc, field, .{ 0, 0 });
+}
+
 /// Follows a press that puts the selection of the document outside of any field.
 pub fn left(doc: *Dom, origin: events.EventOrigin) Allocator.Error!void {
     if (doc.selection_field == dom.none) return;
     try announce(doc, doc.root, .selection_change, origin);
     doc.selection_field = dom.none;
+}
+
+/// Scrolls the text of a field with the next layout, as far as it goes.
+pub fn scrollTo(doc: *Dom, field: NodeId, to: [2]?f32) void {
+    const n = doc.getMut(field) orelse return;
+    for (&n.form_state.text.scroll, to) |*now, wanted| now.* = wanted orelse now.*;
+    doc.text_state_generation +%= 1;
 }
 
 /// Scrolls the text of a field down by `distance` with the next layout, as far as it goes.

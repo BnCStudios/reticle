@@ -10,4 +10,5 @@ comptime {
     _ = @import("tests/editing.zig");
     _ = @import("tests/text_editing.zig");
     _ = @import("tests/text_fields.zig");
+    _ = @import("tests/form_controls.zig");
 }

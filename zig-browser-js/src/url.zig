@@ -88,8 +88,10 @@ fn findSchemeEnd(input: []const u8) ?usize {
     return null;
 }
 
-fn validatePort(port_str: []const u8, scheme: []const u8) Error![]const u8 {
-    if (port_str.len == 0) return "";
+fn validatePort(raw: []const u8, scheme: []const u8) Error![]const u8 {
+    if (raw.len == 0) return "";
+    const digits = std.mem.trimStart(u8, raw, "0");
+    const port_str = if (digits.len == 0) "0" else digits;
     if (port_str.len > 5) return error.InvalidUrl;
     var val: u32 = 0;
     for (port_str) |c| {
@@ -158,7 +160,8 @@ const AuthorityParts = struct {
     port: []const u8 = "",
 };
 
-fn parseAuthority(auth: []const u8, scheme: []const u8) Error!AuthorityParts {
+/// Takes the user, the host and the port apart, of which the host may still need to be escaped.
+fn splitAuthority(auth: []const u8, scheme: []const u8) Error!AuthorityParts {
     var parts = AuthorityParts{};
     var hostport = auth;
 
@@ -195,12 +198,179 @@ fn parseAuthority(auth: []const u8, scheme: []const u8) Error!AuthorityParts {
     }
 
     if (isSpecialScheme(scheme) and parts.hostname.len == 0) return error.InvalidUrl;
-    for (parts.hostname) |c| {
-        if (c == ' ' or c == '\t' or c == '/' or c == '\\' or c == '?' or c == '#') {
-            return error.InvalidUrl;
+    if (!isHost(parts.hostname, isSpecialScheme(scheme))) return error.InvalidUrl;
+    return parts;
+}
+
+fn parseAuthority(auth: []const u8, scheme: []const u8) Error!AuthorityParts {
+    const parts = try splitAuthority(auth, scheme);
+    // Browsers escape it, which is not done here.
+    if (std.mem.indexOfScalar(u8, parts.hostname, ' ') != null) return error.InvalidUrl;
+    return parts;
+}
+
+/// Whether browsers take `host` in an address. That of a special scheme names a computer, so it is
+/// unescaped, and one that ends in a number has to be an IPv4 address. A space is allowed there.
+/// Letters outside of ASCII are not looked at.
+pub fn isHost(host: []const u8, special: bool) bool {
+    if (std.mem.startsWith(u8, host, "[")) {
+        return std.mem.endsWith(u8, host, "]") and isIpv6(host[1 .. host.len - 1]);
+    }
+    if (!special) return std.mem.indexOfAny(u8, host, "\x00\t\n\r #/:<>?@[\\]^|") == null;
+    var numbers: Ipv4 = .{};
+    var i: usize = 0;
+    while (i < host.len) : (i += 1) {
+        var c = host[i];
+        if (c == '%' and i + 2 < host.len) {
+            const high = hexVal(host[i + 1]) orelse return false;
+            const low = hexVal(host[i + 2]) orelse return false;
+            c = high << 4 | low;
+            i += 2;
+        }
+        if (c < 0x20 or c == 0x7f or std.mem.indexOfScalar(u8, "#%/:<>?@[\\]^|", c) != null) return false;
+        numbers.add(c);
+    }
+    return numbers.isAllowed();
+}
+
+/// Reads a host byte by byte for the numbers of an IPv4 address.
+const Ipv4 = struct {
+    /// The part before the last dot, which is the last one of a host that ends in a dot.
+    before: ?Part = null,
+    current: Part = .{},
+    /// The parts before these, and whether each is a byte.
+    count: usize = 0,
+    bytes: bool = true,
+
+    /// A part can be decimal, octal with a leading zero, or hexadecimal with `0x`.
+    const Part = struct {
+        len: usize = 0,
+        starts_with_zero: bool = false,
+        base: u8 = 10,
+        only_digits: bool = true,
+        /// Null if it is no number. One too large for an address stays too large.
+        value: ?u64 = 0,
+
+        fn add(self: *Part, c: u8) void {
+            self.len += 1;
+            if (!std.ascii.isDigit(c)) self.only_digits = false;
+            if (self.len == 1 and c == '0') {
+                self.starts_with_zero = true;
+                return;
+            }
+            if (self.len == 2 and self.starts_with_zero) {
+                self.base = if (c == 'x' or c == 'X') 16 else 8;
+                if (self.base == 16) return;
+            }
+            const digit = hexVal(c) orelse self.base;
+            const value = self.value orelse return;
+            self.value = if (digit < self.base) value *| self.base +| digit else null;
+        }
+    };
+
+    fn add(self: *Ipv4, c: u8) void {
+        if (c != '.') return self.current.add(c);
+        self.pass();
+        self.before = self.current;
+        self.current = .{};
+    }
+
+    fn pass(self: *Ipv4) void {
+        const part = self.before orelse return;
+        self.count += 1;
+        if (part.len == 0 or (part.value orelse 256) > 255) self.bytes = false;
+    }
+
+    /// A host whose last part is a number has to be an address. That part stands for all the bytes
+    /// that are left of the four.
+    fn isAllowed(self: *Ipv4) bool {
+        const last = if (self.current.len == 0 and self.before != null) self.before.? else blk: {
+            self.pass();
+            break :blk self.current;
+        };
+        if (last.len == 0 or (last.value == null and !last.only_digits)) return true;
+        if (!self.bytes or self.count > 3) return false;
+        return (last.value orelse return false) < @as(u64, 1) << @intCast(8 * (4 - self.count));
+    }
+};
+
+fn isIpv6(text: []const u8) bool {
+    var groups: usize = 0;
+    var has_gap = std.mem.startsWith(u8, text, "::");
+    var i: usize = if (has_gap) 2 else 0;
+    if (has_gap and text.len == 2) return true;
+    while (true) {
+        const start = i;
+        while (i < text.len and i - start < 4 and hexVal(text[i]) != null) i += 1;
+        if (i == start) return false;
+        if (i < text.len and text[i] == '.') {
+            if (!isPlainIpv4(text[start..])) return false;
+            groups += 2;
+            break;
+        }
+        groups += 1;
+        if (i == text.len) break;
+        if (text[i] != ':' or i + 1 == text.len) return false;
+        i += 1;
+        if (text[i] == ':') {
+            if (has_gap) return false;
+            has_gap = true;
+            i += 1;
+            if (i == text.len) break;
         }
     }
-    return parts;
+    return if (has_gap) groups < 8 else groups == 8;
+}
+
+/// Four decimal numbers without leading zeros.
+fn isPlainIpv4(text: []const u8) bool {
+    var parts = std.mem.splitScalar(u8, text, '.');
+    var count: usize = 0;
+    while (parts.next()) |part| : (count += 1) {
+        if (part.len == 0 or part.len > 3 or (part.len > 1 and part[0] == '0')) return false;
+        for (part) |c| if (!std.ascii.isDigit(c)) return false;
+        _ = std.fmt.parseInt(u8, part, 10) catch return false;
+    }
+    return count == 4;
+}
+
+/// Whether browsers take `raw` as an address of its own, without a page that it belongs to.
+pub fn isAbsolute(allocator: std.mem.Allocator, raw: []const u8) error{OutOfMemory}!bool {
+    const text = try allocator.dupe(u8, std.mem.trim(u8, raw, &space_and_controls));
+    defer allocator.free(text);
+    var len: usize = 0;
+    for (text) |c| {
+        if (c == '\t' or c == '\n' or c == '\r') continue;
+        text[len] = std.ascii.toLower(c);
+        len += 1;
+    }
+    const colon = findSchemeEnd(text[0..len]) orelse return false;
+    const scheme = text[0..colon];
+    const rest = text[colon + 1 .. len];
+    if (isSpecialScheme(scheme)) {
+        // These have a host, however many slashes are before it.
+        const from_host = std.mem.trimStart(u8, rest, "/\\");
+        _ = splitAuthority(untilAny(from_host, "/\\?#"), scheme) catch return false;
+        return true;
+    }
+    if (std.mem.eql(u8, scheme, "file")) {
+        if (rest.len < 2 or std.mem.indexOfAny(u8, rest[0..2], "/\\") != 0 or std.mem.lastIndexOfAny(u8, rest[0..2], "/\\") != 1) return true;
+        const host = untilAny(rest[2..], "/\\?#");
+        const is_drive = host.len == 2 and std.ascii.isAlphabetic(host[0]) and (host[1] == ':' or host[1] == '|');
+        return host.len == 0 or is_drive or isHost(host, true);
+    }
+    if (std.mem.startsWith(u8, rest, "//")) _ = splitAuthority(untilAny(rest[2..], "/?#"), scheme) catch return false;
+    return true;
+}
+
+const space_and_controls = blk: {
+    var out: [0x21]u8 = undefined;
+    for (&out, 0..) |*c, i| c.* = i;
+    break :blk out;
+};
+
+fn untilAny(text: []const u8, ends: []const u8) []const u8 {
+    return text[0 .. std.mem.indexOfAny(u8, text, ends) orelse text.len];
 }
 
 /// Parses an absolute URL or resolves a relative URL against an optional base.
@@ -555,4 +725,58 @@ test "parseQuery and form percent encoding" {
     defer enc.deinit(alloc);
     try encodeFormComponent(alloc, &enc, "hello world/a+b");
     try std.testing.expectEqualStrings("hello+world%2Fa%2Bb", enc.items);
+}
+
+test "an address of its own is one that Chrome takes" {
+    for ([_][]const u8{
+        "http://a b/",       "http:// /",       "http://[::1]/",           "http://[1:2:3:4:5:6:7::]", "http://[::ffff:1.2.3.4]/",
+        "http://a/b c",      "http://a%41/",    "http:///a",               "http:a",                   "http:/a",
+        "https://a:/",       "https://u:p@h/",  "http://1.2.3/",           "http://a..b/",             "http://.a/",
+        "http://a./",        "foo:a b",         "foo:",                    "mailto:x",                 "file://a b/",
+        "file:///x",         "file://c:/x",     "javascript:1",            "data:,x",                  "http://\u{e4}/",
+        "http://a_b/",       "http://a*b/",     "http://a\"b/",            "http://{a}/",              "http://a\\b/",
+        "HTTP://A B/",       "about:blank",     "view-source:http://a b/", "http://a@b@c/",            "http://a\tc/",
+        " http://a/ ",       "http://0x7f.1/",  "http://4294967295/",      "foo://a%zz/",              "http://1.2.3.x/",
+        "http://a:000080/",  "http://a:0/",     "http://a:000/",           "http://a:00065535/",       "http://1.2.3.4./",
+        "http://1.2.3.4../", "http://%31.%32/",
+    }) |text| {
+        errdefer std.debug.print("{s}\n", .{text});
+        try std.testing.expect(try isAbsolute(std.testing.allocator, text));
+    }
+    for ([_][]const u8{
+        "http://[x]/",       "http://[::1",                 "http://[1:2]/",                  "http://[::1]x/",      "http://[]/",
+        "http://[1::2::3]/", "http://[1:2:3:4:5:6:7:8:9]/", "http://[::1.2.3.256]/",          "http://[1:]/",        "http://[fe80::1%25eth0]/",
+        "http://a<b/",       "http://a^b/",                 "http://a|b/",                    "http://a%/",          "http://%zz/",
+        "http://a%2fb/",     "http://a%23b/",               "http://",                        "https://a:99999/",    "https://a:x/",
+        "https://user@/",    "http://256.1.1.1/",           "http://1.2.3.4.5/",              "http://0x100000000/", "http://1.2.3.09/",
+        "http://09/",        "foo://a b/",                  "foo://[x]/",                     "foo://a<b",           "file://[x]/",
+        "http://a:80:80/",   "http://a:00065536/",          "http://a:99999999999999999999/", "http://a:+80/",       "http://1..2/",
+        "x y:z",             "1a:b",                        "//a/b",                          ":",                   "http",
+        "",
+    }) |text| {
+        errdefer std.debug.print("{s}\n", .{text});
+        try std.testing.expect(!try isAbsolute(std.testing.allocator, text));
+    }
+    for ([_][2][]const u8{
+        .{ "http://a:000080/", "" }, .{ "https://a:000443/", "" }, .{ "http://a:0000000443/", "443" }, .{ "http://a:000/", "0" }, .{ "foo://a:00080/", "80" },
+    }) |case| {
+        var parsed = try parseUrl(std.testing.allocator, case[0], null);
+        defer parsed.deinit(std.testing.allocator);
+        try std.testing.expectEqualStrings(case[1], parsed.port);
+    }
+    try std.testing.expectError(error.InvalidUrl, parseUrl(std.testing.allocator, "http://[x]/", null));
+    try std.testing.expectError(error.InvalidUrl, parseUrl(std.testing.allocator, "http://256.1.1.1/", null));
+}
+
+test "a long host is read to its end" {
+    for ([_]struct { []const u8, u8, []const u8, bool }{
+        .{ "", 'a', ".256", false }, .{ "", 'a', ".1", false }, .{ "", 'a', ".x", true },      .{ "", '1', "", false },
+        .{ "", '0', "1", true },     .{ "0x", '0', "1", true }, .{ "1.", '0', "1.1.1", true }, .{ "", 'a', "%2e%31", false },
+    }) |case| {
+        const middle: [3000]u8 = @splat(case[1]);
+        const host = try std.mem.concat(std.testing.allocator, u8, &.{ "http://", case[0], &middle, case[2], "/" });
+        defer std.testing.allocator.free(host);
+        errdefer std.debug.print("{s}{c}...{s}\n", .{ case[0], case[1], case[2] });
+        try std.testing.expectEqual(case[3], try isAbsolute(std.testing.allocator, host));
+    }
 }

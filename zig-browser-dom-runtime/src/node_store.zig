@@ -93,6 +93,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
     }
     if (src_snapshot.form_state.value) |fv| {
         cloned.form_state.value = try self.allocator.dupe(u8, fv);
+        cloned.form_state.value_is_default = src_snapshot.form_state.value_is_default;
     }
     cloned.form_state.checked = src_snapshot.form_state.checked;
     cloned.form_state.selected_index = src_snapshot.form_state.selected_index;

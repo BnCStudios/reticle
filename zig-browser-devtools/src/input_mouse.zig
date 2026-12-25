@@ -3,6 +3,7 @@ const input_types = @import("input_types.zig");
 const input_targets = @import("input_targets.zig");
 const input_fire = @import("input_fire.zig");
 const input_select = @import("input_select.zig");
+const input_number = @import("input_number.zig");
 
 const NodeId = dom_rt.NodeId;
 const none = dom_rt.none;
@@ -54,6 +55,7 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
     switch (in.kind) {
         .moved => {
             if (in.buttons) |b| state.buttons = b;
+            input_number.hover(doc, target);
             data.button = -1;
             data.buttons = state.buttons;
             _ = try firePointer(host, target, "pointermove", data, origin);
@@ -81,6 +83,12 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             data.button = in.button.domButton();
             data.buttons = state.buttons;
             data.click_count = in.click_count;
+            // A button that the press itself brings up, with the focus, is not pressed.
+            const button = try input_number.buttonAt(host, target, in);
+            if (in.button == .left) {
+                state.button = button;
+                state.stepped = none;
+            }
 
             // One pointer goes down once: further buttons only change its state.
             if (first_button) {
@@ -97,7 +105,11 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             const focusable = try nearestFocusable(host, target);
             _ = try moveFocus(host, focusable);
             if (focusable) |field| {
-                if (in.button == .left and input_targets.isTextField(doc, field)) try input_select.press(host, state, field, in, origin);
+                if (field == target and button != null) {
+                    try input_number.press(host, state, field, button.?, origin, out);
+                } else if (in.button == .left and input_targets.isTextField(doc, field)) {
+                    try input_select.press(host, state, field, in, origin);
+                }
             } else doc.focus_start = target;
             if (!input_select.isInControl(doc, target)) try dom_rt.text_edit.left(doc, origin);
         },
@@ -108,6 +120,12 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
             state.presses.set(in.button, .{});
             const drag = state.drag;
             if (in.button == .left) state.drag = .{};
+            const cleared = if (in.button == .left and state.button == .clear) press.target else none;
+            const stepped = if (in.button == .left) state.stepped else none;
+            if (in.button == .left) {
+                state.button = null;
+                state.stepped = none;
+            }
             const suppress = state.suppress_compat_mouse;
             if (last_button) state.suppress_compat_mouse = false;
             data.button = in.button.domButton();
@@ -119,9 +137,12 @@ fn runMouse(host: anytype, states: *InputStates, in: MouseInput, origin: Origin,
                 _ = try firePointer(host, target, "mouseup", data, origin);
             }
             if (in.button != .left) return releaseClick(host, press, target, data, in, origin, out);
+            const on_button = cleared != none and cleared == target and try input_number.buttonAt(host, target, in) == .clear;
+            if (stepped != none and press.epoch == host.inputEpoch()) try input_number.release(host, stepped, origin);
             try input_select.release(host, drag, in, origin);
             try releaseClick(host, press, target, data, in, origin, out);
             try input_select.finish(host, drag, origin);
+            if (on_button and press.epoch == host.inputEpoch()) try input_number.clearSearch(host, target, origin);
         },
     }
 }

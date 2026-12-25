@@ -2,6 +2,7 @@ const std = @import("std");
 const dom_rt = @import("dom_runtime");
 
 const Dom = dom_rt.Dom;
+const InputType = dom_rt.input_value.Type;
 const NodeId = dom_rt.NodeId;
 const none = dom_rt.none;
 
@@ -10,15 +11,8 @@ pub fn isTag(doc: *const Dom, id: NodeId, tag: []const u8) bool {
     return n.kind == .element and std.ascii.eqlIgnoreCase(n.tag, tag);
 }
 
-pub const inputType = dom_rt.text_edit.inputType;
-
-fn inputTypeIs(doc: *const Dom, id: NodeId, comptime names: []const []const u8) bool {
-    if (!isTag(doc, id, "input")) return false;
-    const t = inputType(doc, id);
-    inline for (names) |name| {
-        if (std.ascii.eqlIgnoreCase(t, name)) return true;
-    }
-    return false;
+fn inputTypeIs(doc: *const Dom, id: NodeId, types: []const InputType) bool {
+    return std.mem.indexOfScalar(InputType, types, InputType.of(doc, id) orelse return false) != null;
 }
 
 pub fn isFormControl(doc: *const Dom, id: NodeId) bool {
@@ -41,7 +35,7 @@ pub fn isTextEditable(doc: *const Dom, id: NodeId) bool {
 
 /// The `maxlength` or `minlength` of a field in UTF-16 units, when it has one that applies.
 pub fn lengthLimit(doc: *const Dom, id: NodeId, attribute: []const u8) ?usize {
-    if (inputTypeIs(doc, id, &.{ "number", "date", "month", "week", "time", "datetime-local" })) return null;
+    if (inputTypeIs(doc, id, &.{ .number, .date, .month, .week, .time, .@"datetime-local" })) return null;
     var digits = std.mem.trimStart(u8, doc.getAttribute(id, attribute) orelse return null, " \t\r\n\x0c");
     if (std.mem.startsWith(u8, digits, "+")) digits = digits[1..];
     var len: usize = 0;
@@ -54,12 +48,12 @@ fn isSubmitButton(doc: *const Dom, id: NodeId) bool {
         const t = doc.getAttribute(id, "type") orelse "submit";
         return !std.ascii.eqlIgnoreCase(t, "button") and !std.ascii.eqlIgnoreCase(t, "reset");
     }
-    return inputTypeIs(doc, id, &.{ "submit", "image" });
+    return inputTypeIs(doc, id, &.{ .submit, .image });
 }
 
 fn isResetButton(doc: *const Dom, id: NodeId) bool {
     if (isTag(doc, id, "button")) return std.ascii.eqlIgnoreCase(doc.getAttribute(id, "type") orelse "", "reset");
-    return inputTypeIs(doc, id, &.{"reset"});
+    return inputTypeIs(doc, id, &.{.reset});
 }
 
 pub const Activation = struct {
@@ -77,7 +71,7 @@ pub fn findActivation(doc: *const Dom, target: NodeId) Activation {
             if (isDisabledControl(doc, cur)) return .{};
             if (isSubmitButton(doc, cur)) return .{ .kind = .submit, .node = cur };
             if (isResetButton(doc, cur)) return .{ .kind = .reset, .node = cur };
-            if (inputTypeIs(doc, cur, &.{ "checkbox", "radio" })) return .{ .kind = .toggle, .node = cur };
+            if (inputTypeIs(doc, cur, &.{ .checkbox, .radio })) return .{ .kind = .toggle, .node = cur };
             return .{};
         }
         if (isLink(doc, cur)) return .{ .kind = .link, .node = cur };
@@ -89,12 +83,12 @@ pub fn findActivation(doc: *const Dom, target: NodeId) Activation {
 
 pub fn activatesOnSpace(doc: *const Dom, id: NodeId) bool {
     return isTag(doc, id, "button") or
-        inputTypeIs(doc, id, &.{ "checkbox", "radio", "submit", "button", "reset", "image" });
+        inputTypeIs(doc, id, &.{ .checkbox, .radio, .submit, .button, .reset, .image });
 }
 
 pub fn activatesOnEnter(doc: *const Dom, id: NodeId) bool {
     return isTag(doc, id, "button") or
-        inputTypeIs(doc, id, &.{ "submit", "button", "reset", "image" });
+        inputTypeIs(doc, id, &.{ .submit, .button, .reset, .image });
 }
 
 pub fn isLink(doc: *const Dom, id: NodeId) bool {

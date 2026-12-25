@@ -1,5 +1,5 @@
 //! The selection of text fields for scripts: `selectionStart` and the like, `select()`,
-//! `setSelectionRange()` and `setRangeText()`.
+//! `setSelectionRange()` and `setRangeText()`; and how far their text is scrolled.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -10,6 +10,7 @@ const host_fn_mod = @import("host_fn.zig");
 const text_edit = dom_runtime_mod.text_edit;
 const text_units = dom_runtime_mod.text_units;
 const NodeId = dom_runtime_mod.NodeId;
+const InputType = dom_runtime_mod.input_value.Type;
 const Selection = text_edit.Selection;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -29,6 +30,10 @@ pub fn install(self: *Bridge) !void {
         const Accessor = PartAccessor(part);
         try addHostAccessor(vm, proto, @tagName(part), self, Accessor.get, Accessor.set);
     }
+    inline for (.{ "scrollLeft", "scrollTop" }, 0..) |name, axis| {
+        const Accessor = ScrollAccessor(name, axis);
+        try addHostAccessor(vm, proto, name, self, Accessor.get, Accessor.set);
+    }
     try addHostMethod(vm, proto, "select", self, jsSelect);
     try addHostMethod(vm, proto, "setSelectionRange", self, jsSetSelectionRange);
     try addHostMethod(vm, proto, "setRangeText", self, jsSetRangeText);
@@ -45,7 +50,7 @@ const Field = struct {
         const n = bridge.dom.get(id) orelse return null;
         if (n.kind != .element or !(std.mem.eql(u8, n.tag, "input") or std.mem.eql(u8, n.tag, "textarea"))) return null;
         try bridge.syncWrappersToDom();
-        const value = try dom_runtime_mod.forms.getValue(bridge.dom, bridge.allocator, id);
+        const value = try dom_runtime_mod.forms.getText(bridge.dom, bridge.allocator, id);
         errdefer bridge.allocator.free(value);
         try vm.chargeText(value.len);
         return .{ .bridge = bridge, .id = id, .value = value };
@@ -72,7 +77,7 @@ const Field = struct {
     }
 
     fn unsupported(self: Field, vm: *Vm, comptime verb: []const u8, name: []const u8) anyerror {
-        const kind = text_edit.inputType(self.bridge.dom, self.id);
+        const kind = if (InputType.of(self.bridge.dom, self.id)) |kind| @tagName(kind) else "";
         const message = try std.fmt.allocPrint(self.bridge.allocator, "Failed to " ++ verb ++ " on 'HTMLInputElement': The input element's type ('{s}') does not support selection.", .{ name, kind });
         defer self.bridge.allocator.free(message);
         return vm.throwJsError("InvalidStateError", message);
@@ -130,6 +135,43 @@ fn PartAccessor(comptime part: Part) type {
                 .selectionDirection => selection.backward = backward,
             }
             try field.select(selection);
+            return .undefined;
+        }
+    };
+}
+
+/// `scrollLeft` or `scrollTop` of a text field. On other elements it is a plain property so far.
+fn ScrollAccessor(comptime name: []const u8, comptime axis: usize) type {
+    return struct {
+        fn fieldOf(bridge: *Bridge, this_val: Value) ?NodeId {
+            const id = extractNodeId(this_val) orelse return null;
+            return if (text_edit.isTextField(bridge.dom, id)) id else null;
+        }
+
+        fn scroll(bridge: *Bridge, id: NodeId, to: [2]?f32) !f64 {
+            const f = bridge.host.scroll_field orelse return 0;
+            const now = f(bridge.host.ctx, id, to) catch |err| return bridge.failDispatch(err);
+            return @round(now[axis]);
+        }
+
+        fn get(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+            const bridge = bridgeFromCtx(ctx);
+            const id = fieldOf(bridge, this_val) orelse return .undefined;
+            return .{ .number = try scroll(bridge, id, .{ null, null }) };
+        }
+
+        fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+            const vm = vmFromOpaque(vm_p);
+            const bridge = bridgeFromCtx(ctx);
+            const val: Value = if (args.len > 0) args[0] else .undefined;
+            const id = fieldOf(bridge, this_val) orelse {
+                if (this_val == .object) try this_val.object.set(vm.heap.alloc(), name, val);
+                return .undefined;
+            };
+            const number = try vm.toNumber(val);
+            var to: [2]?f32 = .{ null, null };
+            to[axis] = if (std.math.isFinite(number)) @floatCast(@round(std.math.clamp(number, 0, 1e9))) else 0;
+            _ = try scroll(bridge, id, to);
             return .undefined;
         }
     };

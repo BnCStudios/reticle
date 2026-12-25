@@ -18,7 +18,8 @@
 //! - range.zig: `Range`
 //! - traversal.zig: `TreeWalker` and `NodeIterator`
 //! - events.zig: events and their dispatch
-//! - forms.zig: form state and submission
+//! - forms.zig: form state and submission; input_value.zig: what each type of `input` allows
+//! - decimal.zig: exact numbers and the steps of number fields
 //! - text_edit.zig: selection, edits and undo of text fields; text_units.zig: UTF-16 offsets
 //! - session.zig: navigation, history, timers and subresources of a page
 //! - *_tests.zig: tests of the concern in the name; tests.zig lists them
@@ -27,6 +28,8 @@ pub const dom = @import("dom.zig");
 pub const events = @import("events.zig");
 pub const forms = @import("forms.zig");
 pub const text_edit = @import("text_edit.zig");
+pub const input_value = @import("input_value.zig");
+pub const decimal = @import("decimal.zig");
 pub const text_units = @import("text_units.zig");
 const observer = @import("observer.zig");
 pub const session = @import("session.zig");
@@ -43,6 +46,7 @@ pub const ExtendedNodeKind = dom.ExtendedNodeKind;
 pub const InsertPosition = dom.InsertPosition;
 pub const Node = dom.Node;
 pub const Dom = dom.Dom;
+pub const isInHiddenSubtree = @import("focus.zig").isInHiddenSubtree;
 pub const DOMTokenList = dom.DOMTokenList;
 
 pub const ShadowMode = shadow.ShadowMode;

@@ -50,7 +50,7 @@ pub fn prepareFormSubmission(
             const vres = try forms_mod.validateFormReporting(st.allocator, &st.dom, &st.events, form_id, true, &unhandled);
             try st.bridge.syncWrappersToDom();
             if (!vres.valid) {
-                try self.focusFirst(unhandled.items);
+                try self.reportInvalid(unhandled.items);
                 return null;
             }
         }

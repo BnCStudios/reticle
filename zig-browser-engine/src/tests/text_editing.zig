@@ -1,5 +1,6 @@
 //! Editing in text fields step by step, against what Chrome for Testing 158 did with the same input.
-//! `text_editing.txt` has one page after the other, each with its steps:
+//! `text_editing.txt` and `control_editing.txt`, which is about the types of `input` that are more than
+//! text, have one page after the other, each with its steps:
 //!   step|value, when it is another one|selection start, end and direction|events
 //! `kd`, `kp` and `ku` are key events, `sc` is `selectionchange`, `bi` and `in` are `beforeinput`
 //! and `input`. `!` after an event says that it cannot be cancelled, and before a name that the
@@ -16,7 +17,7 @@ const expectJs = input_support_mod.expectJs;
 const initEngine = input_support_mod.initEngine;
 const page_url = input_support_mod.page_url;
 
-const recorded = @embedFile("text_editing.txt");
+const recorded = @embedFile("text_editing.txt") ++ @embedFile("control_editing.txt");
 
 const style = "<!doctype html><html><head><style>body{margin:0}input,textarea{position:absolute;left:20px;top:20px;font:16px monospace;border:0;padding:0;margin:0}</style></head><body>";
 const recorder =
@@ -24,7 +25,7 @@ const recorder =
     \\var L = [], f = document.getElementById("f");
     \\var e = document.getElementById("e"), g = document.getElementById("g"), h = document.getElementById("h");
     \\var short = { keydown: "kd", keypress: "kp", keyup: "ku", selectionchange: "sc", beforeinput: "bi", input: "in" };
-    \\["keydown", "keypress", "beforeinput", "input", "select", "selectionchange", "copy", "cut", "paste", "change", "keyup"].forEach(function (type) {
+    \\["keydown", "keypress", "beforeinput", "input", "select", "selectionchange", "copy", "cut", "paste", "change", "keyup", "search"].forEach(function (type) {
     \\  document.addEventListener(type, function (e) {
     \\    var at = e.target === document ? "doc" : "#" + (e.target.id || e.target.tagName);
     \\    L.push((short[type] || type) + (e.inputType ? ":" + e.inputType + ":" + JSON.stringify(e.data) : "") + (at === "#f" ? "" : "@" + at) + (e.cancelable ? "" : "!"));

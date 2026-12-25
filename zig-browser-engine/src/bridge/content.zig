@@ -18,7 +18,6 @@ const addHostAccessor = host_fn_mod.addHostAccessor;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const extractNodeId = host_fn_mod.extractNodeId;
 const isEngineFailure = failures_mod.isEngineFailure;
-const isInputElement = controls_mod.isInputElement;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 /// Element properties computed from the subtree. They are accessors on the element prototype, so
@@ -34,11 +33,7 @@ pub const ContentText = struct {
 /// `Object.assign` and similar built-ins store plain values on the element without calling the
 /// prototype's setters. Applies such values to the document and uncovers the accessors again.
 pub fn applyShadowedContent(self: *Bridge, obj: *JsObject, node_id: NodeId) !void {
-    if (isInputElement(self.dom, node_id)) {
-        if (obj.getOwnProp("checked")) |own| {
-            if (!own.isAccessor() and obj.delete("checked")) dom_runtime_mod.forms.assignChecked(self.dom, node_id, own.val.isTruthy());
-        }
-    }
+    try controls_mod.applyShadowed(self, obj, node_id);
     var assigned: ?struct { ContentProperty, Value } = null;
     for ([_]ContentProperty{ .textContent, .outerHTML, .innerHTML }) |property| {
         const own = obj.getOwnProp(@tagName(property)) orelse continue;
@@ -55,6 +50,7 @@ fn contentText(self: *Bridge, val: Value) ![]const u8 {
 }
 
 fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: []const u8) !void {
+    try self.leaveFocus(node_id, if (property == .outerHTML) .itself else .children);
     const result = switch (property) {
         .textContent => self.dom.setTextContent(node_id, text),
         .innerHTML => dom_markup.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text),

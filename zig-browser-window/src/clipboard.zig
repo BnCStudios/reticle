@@ -20,8 +20,6 @@ extern "kernel32" fn Sleep(u32) callconv(.winapi) void;
 
 const unicode_text = 13;
 const movable = 0x0002;
-/// More than anybody types into a page.
-const max_units = 1 << 20;
 
 /// Another program may have it open for a moment.
 fn openFor(window: HWND) bool {
@@ -40,10 +38,7 @@ pub fn read(window: HWND, allocator: std.mem.Allocator) std.mem.Allocator.Error!
     const room = GlobalSize(data) / 2;
     const units = GlobalLock(data) orelse return null;
     defer _ = GlobalUnlock(data);
-    const len = for (0..@min(room, max_units + 1)) |i| {
-        if (units[i] == 0) break i;
-    } else room;
-    if (len > max_units) return null;
+    const len = clipboard_text.textLength(units[0..room]) orelse return null;
     const copy = try allocator.alloc(u16, len);
     defer allocator.free(copy);
     for (copy, units[0..len]) |*to, from| to.* = from;

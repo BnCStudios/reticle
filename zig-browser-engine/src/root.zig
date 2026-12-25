@@ -103,7 +103,8 @@
 //! style_resolver.zig                  styles kept until the document changes
 //! used_values.zig                     sizes and positions that a computed style takes from layout
 //! dom_markup.zig                      HTML fragments into the document and out of it
-//! forms.zig                           validation, form entries, encodings
+//! forms.zig                           form entries, encodings
+//! validation.zig                      the rules of form controls and what the user is told
 //! timers.zig                          timer and animation frame queue
 //! console.zig                         console ring
 //! security.zig                        SSRF rules, URL resolution, response headers

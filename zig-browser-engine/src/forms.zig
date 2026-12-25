@@ -1,13 +1,16 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
-const js_mod = @import("js");
 const net_mod = @import("net");
-const input = @import("devtools").input;
+const validation_mod = @import("validation.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
 const EventDispatcher = dom_runtime_mod.EventDispatcher;
+
+pub const ValidationReason = validation_mod.ValidationReason;
+pub const ValidationResult = validation_mod.ValidationResult;
+pub const validateControl = validation_mod.validateControl;
 
 pub const max_form_entries: usize = 512;
 pub const max_multipart_bytes: usize = 256 * 1024;
@@ -32,22 +35,6 @@ pub const FormEnctype = enum {
             .text_plain => "text/plain",
         };
     }
-};
-
-pub const ValidationReason = enum {
-    none,
-    value_missing,
-    pattern_mismatch,
-    range_underflow,
-    range_overflow,
-    too_short,
-    too_long,
-};
-
-pub const ValidationResult = struct {
-    valid: bool = true,
-    invalid_node: NodeId = none,
-    reason: ValidationReason = .none,
 };
 
 pub const FormFieldEntry = struct {
@@ -79,161 +66,11 @@ pub fn freeEntries(allocator: std.mem.Allocator, entries: []FormFieldEntry) void
     allocator.free(entries);
 }
 
-fn hasAttr(doc: *const Dom, id: NodeId, attr_name: []const u8) bool {
-    return doc.getAttribute(id, attr_name) != null;
-}
-
 fn isSubmittableControl(tag: []const u8) bool {
     return std.mem.eql(u8, tag, "input") or
         std.mem.eql(u8, tag, "textarea") or
         std.mem.eql(u8, tag, "select") or
         std.mem.eql(u8, tag, "button");
-}
-
-fn isExcludedFromValidation(doc: *const Dom, id: NodeId) bool {
-    const n = doc.get(id) orelse return true;
-    if (n.kind != .element) return true;
-    if (!isSubmittableControl(n.tag)) return true;
-    if (dom_runtime_mod.forms.isDisabled(doc, id)) return true;
-    if (std.mem.eql(u8, n.tag, "button")) return true;
-    if (std.mem.eql(u8, n.tag, "input")) {
-        const t = doc.getAttribute(id, "type") orelse "text";
-        if (std.ascii.eqlIgnoreCase(t, "hidden") or
-            std.ascii.eqlIgnoreCase(t, "submit") or
-            std.ascii.eqlIgnoreCase(t, "reset") or
-            std.ascii.eqlIgnoreCase(t, "button"))
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
-fn radioGroupHasChecked(doc: *const Dom, form_id: NodeId, radio_name: []const u8) bool {
-    if (radio_name.len == 0) return false;
-    var found = false;
-    checkRadioRec(doc, form_id, radio_name, 0, &found);
-    return found;
-}
-
-fn checkRadioRec(doc: *const Dom, cur: NodeId, radio_name: []const u8, depth: usize, found: *bool) void {
-    if (found.* or depth > doc.limits.max_depth) return;
-    const n = doc.get(cur) orelse return;
-    if (n.kind == .element and std.mem.eql(u8, n.tag, "input")) {
-        const t = doc.getAttribute(cur, "type") orelse "text";
-        if (std.ascii.eqlIgnoreCase(t, "radio")) {
-            if (doc.getAttribute(cur, "name")) |nm| {
-                if (std.mem.eql(u8, nm, radio_name) and dom_runtime_mod.forms.isChecked(doc, cur)) {
-                    found.* = true;
-                    return;
-                }
-            }
-        }
-    }
-    var ch = n.first_child;
-    while (ch != none) : (ch = doc.nodes.items[ch].next_sibling) {
-        checkRadioRec(doc, ch, radio_name, depth + 1, found);
-        if (found.*) return;
-    }
-}
-
-/// Validates a single form control against HTML constraint attributes:
-/// `required`, `minlength`, `maxlength`, `min`, `max`, and `pattern` (via `js_mod.regexp`).
-pub fn validateControl(
-    allocator: std.mem.Allocator,
-    doc: *const Dom,
-    control_id: NodeId,
-    form_id: ?NodeId,
-) !ValidationResult {
-    if (isExcludedFromValidation(doc, control_id)) return .{};
-    const n = doc.get(control_id) orelse return .{};
-
-    const is_input = std.mem.eql(u8, n.tag, "input");
-    const input_type = if (is_input) (doc.getAttribute(control_id, "type") orelse "text") else "";
-    const is_checkbox = is_input and std.ascii.eqlIgnoreCase(input_type, "checkbox");
-    const is_radio = is_input and std.ascii.eqlIgnoreCase(input_type, "radio");
-    const is_numeric = is_input and (std.ascii.eqlIgnoreCase(input_type, "number") or std.ascii.eqlIgnoreCase(input_type, "range"));
-
-    const val = try dom_runtime_mod.forms.getValue(doc, allocator, control_id);
-    defer allocator.free(val);
-
-    // 1. required
-    if (hasAttr(doc, control_id, "required")) {
-        if (is_checkbox) {
-            if (!dom_runtime_mod.forms.isChecked(doc, control_id)) {
-                return .{ .valid = false, .invalid_node = control_id, .reason = .value_missing };
-            }
-        } else if (is_radio) {
-            const nm = doc.getAttribute(control_id, "name") orelse "";
-            const checked = if (form_id) |fid|
-                radioGroupHasChecked(doc, fid, nm)
-            else
-                dom_runtime_mod.forms.isChecked(doc, control_id);
-            if (!checked) {
-                return .{ .valid = false, .invalid_node = control_id, .reason = .value_missing };
-            }
-        } else if (val.len == 0) {
-            return .{ .valid = false, .invalid_node = control_id, .reason = .value_missing };
-        }
-    }
-
-    // Empty non-required fields pass remaining constraints per HTML spec.
-    if (val.len == 0 or is_checkbox or is_radio) return .{};
-
-    // 2. minlength and maxlength, only for a value that the user changed last. Typing never
-    // exceeds maxlength, but deleting can leave a longer value from the page above it.
-    if (n.form_state.user_edited) {
-        const units = input.utf16Length(val);
-        if (input.lengthLimit(doc, control_id, "minlength")) |limit| {
-            if (units < limit) return .{ .valid = false, .invalid_node = control_id, .reason = .too_short };
-        }
-        if (input.lengthLimit(doc, control_id, "maxlength")) |limit| {
-            if (units > limit) return .{ .valid = false, .invalid_node = control_id, .reason = .too_long };
-        }
-    }
-
-    // 3. min / max (numeric inputs)
-    if (is_numeric) {
-        const num_val = std.fmt.parseFloat(f64, std.mem.trim(u8, val, " \t\r\n")) catch null;
-        if (num_val) |nv| {
-            if (doc.getAttribute(control_id, "min")) |raw_min| {
-                if (std.fmt.parseFloat(f64, std.mem.trim(u8, raw_min, " \t\r\n"))) |min_v| {
-                    if (nv < min_v) {
-                        return .{ .valid = false, .invalid_node = control_id, .reason = .range_underflow };
-                    }
-                } else |_| {}
-            }
-            if (doc.getAttribute(control_id, "max")) |raw_max| {
-                if (std.fmt.parseFloat(f64, std.mem.trim(u8, raw_max, " \t\r\n"))) |max_v| {
-                    if (nv > max_v) {
-                        return .{ .valid = false, .invalid_node = control_id, .reason = .range_overflow };
-                    }
-                } else |_| {}
-            }
-        }
-    }
-
-    // 4. pattern (anchored full-string match per HTML §4.10.5.3.6 `^(?:pattern)$`)
-    if (doc.getAttribute(control_id, "pattern")) |pat| {
-        if (pat.len > 0) {
-            const anchored = try std.fmt.allocPrint(allocator, "^(?:{s})$", .{pat});
-            defer allocator.free(anchored);
-            var compiled = js_mod.regexp.compile(allocator, anchored, "") catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => return .{}, // Invalid regex pattern is ignored per HTML spec
-            };
-            defer compiled.deinit(allocator);
-            const match_res = js_mod.regexp.exec(allocator, &compiled, val, 0, .{}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => null,
-            };
-            if (match_res == null) {
-                return .{ .valid = false, .invalid_node = control_id, .reason = .pattern_mismatch };
-            }
-        }
-    }
-
-    return .{};
 }
 
 /// Validates all controls inside `form_id`. When `dispatch_invalid` is true,
@@ -355,6 +192,8 @@ fn collectEntriesRec(
                 if (submitter_id != null and submitter_id.? == cur) {
                     include = true;
                 }
+            } else if (std.mem.eql(u8, n.tag, "select")) {
+                include = dom_runtime_mod.forms.hasChosenOption(doc, cur);
             } else {
                 include = true;
             }
@@ -516,9 +355,9 @@ pub fn prepareSubmission(
 }
 
 pub fn shouldSkipValidation(doc: *const Dom, form_id: NodeId, submitter_id: ?NodeId) bool {
-    if (hasAttr(doc, form_id, "novalidate")) return true;
+    if (doc.getAttribute(form_id, "novalidate") != null) return true;
     if (submitter_id) |sid| {
-        if (hasAttr(doc, sid, "formnovalidate")) return true;
+        if (doc.getAttribute(sid, "formnovalidate") != null) return true;
     }
     return false;
 }

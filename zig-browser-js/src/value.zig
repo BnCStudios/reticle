@@ -11,6 +11,7 @@ const host_types = @import("value/host_types.zig");
 const object_mod = @import("value/object.zig");
 const property = @import("value/property.zig");
 pub const string = @import("value/string.zig");
+pub const internal = @import("value/internal.zig");
 const suspended = @import("value/suspended.zig");
 
 const JsTextDecoder = host_types.JsTextDecoder;

@@ -186,11 +186,11 @@ test "a page cannot catch or ignore an engine failure of a nested dispatch or do
     try expectClickFails(.{ .dom = .{ .max_nodes = 60 } }, cancel ++ "try { while (true) document.createElement('p'); } catch (e) {} });", error.NodeLimitExceeded);
     try expectClickFails(.{ .dom = .{ .max_attrs_per_node = 4 } }, cancel ++ "try { for (var i = 0; i < 9; i++) f.setAttribute('a' + i, ''); } catch (e) {} });", error.AttrLimitExceeded);
     // Listeners that call each other without end.
-    try expectClickFails(.{}, "on(f, 'again', function() { try { f.dispatchEvent('again'); } catch (e) {} });" ++
-        cancel ++ "try { f.dispatchEvent('again'); } catch (e) {} });", error.DispatchDepthExceeded);
+    try expectClickFails(.{}, "on(f, 'again', function() { try { f.dispatchEvent(new Event('again')); } catch (e) {} });" ++
+        cancel ++ "try { f.dispatchEvent(new Event('again')); } catch (e) {} });", error.DispatchDepthExceeded);
     // A conversion that throws while a nested dispatch reads the page's assignments.
     try expectClickFails(.{}, "on(f, 'inner', function() { go.className = { toString: function() { throw 1; } }; });" ++
-        cancel ++ "try { f.dispatchEvent('inner'); } catch (e) {} go.className = 'ok'; });", error.WrapperSyncFailed);
+        cancel ++ "try { f.dispatchEvent(new Event('inner')); } catch (e) {} go.className = 'ok'; });", error.WrapperSyncFailed);
     // The same through a submission that script starts.
     try expectClickFails(.{}, "go.setAttribute('type', 'button'); on(go, 'click', function() { try { f.requestSubmit(); } catch (e) {} });" ++
         cancel ++ "while (true) {} });", error.InstructionLimitExceeded);
@@ -200,10 +200,10 @@ test "a page cannot catch or ignore an engine failure of a nested dispatch or do
 
 test "a failure three dispatches deep fails all of them" {
     const inner = "on(f, 'inner', function() { try { while (true) document.createElement('p'); } catch (e) {} });" ++
-        "on(f, 'middle', function() { try { f.dispatchEvent('inner'); } catch (e) {} });";
+        "on(f, 'middle', function() { try { f.dispatchEvent(new Event('inner')); } catch (e) {} });";
     const limits = engine_mod.EngineLimits{ .dom = .{ .max_nodes = 60 } };
-    try expectClickFails(limits, inner ++ "on(f, 'submit', function() { try { f.dispatchEvent('middle'); } catch (e) {} });", error.NodeLimitExceeded);
-    try expectClickFails(limits, inner ++ "go.setAttribute('type', 'button'); on(f, 'submit', function() { try { f.dispatchEvent('middle'); } catch (e) {} });" ++
+    try expectClickFails(limits, inner ++ "on(f, 'submit', function() { try { f.dispatchEvent(new Event('middle')); } catch (e) {} });", error.NodeLimitExceeded);
+    try expectClickFails(limits, inner ++ "go.setAttribute('type', 'button'); on(f, 'submit', function() { try { f.dispatchEvent(new Event('middle')); } catch (e) {} });" ++
         "on(go, 'click', function() { try { f.requestSubmit(); } catch (e) {} });", error.NodeLimitExceeded);
 }
 

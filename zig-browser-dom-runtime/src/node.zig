@@ -90,6 +90,8 @@ pub const Attr = struct {
 
 pub const FormState = struct {
     value: ?[]u8 = null,
+    /// The value is what an earlier type or limit made of the attribute; a new attribute still replaces it.
+    value_is_default: bool = false,
     checked: ?bool = null,
     selected_index: ?usize = null,
     disabled: ?bool = null,
@@ -99,9 +101,14 @@ pub const FormState = struct {
     user_edited: bool = false,
     text: text_edit.TextState = .{},
 
-    pub fn deinit(self: *FormState, allocator: std.mem.Allocator) void {
+    pub fn forgetValue(self: *FormState, allocator: std.mem.Allocator) void {
         if (self.value) |v| allocator.free(v);
         self.value = null;
+        self.value_is_default = false;
+    }
+
+    pub fn deinit(self: *FormState, allocator: std.mem.Allocator) void {
+        self.forgetValue(allocator);
         if (self.value_before_edit) |v| allocator.free(v);
         self.value_before_edit = null;
         self.text.deinit(allocator);

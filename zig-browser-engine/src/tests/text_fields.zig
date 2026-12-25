@@ -122,9 +122,9 @@ test "long text in a field of one line scrolls with the caret and back when the 
     var engine = try initEngine();
     defer engine.deinit();
     try engine.navigateHtml(page_url, page);
-    try run(&engine, "el('f').value = 'l' + ' '.repeat(100); el('f').focus()");
+    try run(&engine, "el('f').value = 'l' + ' '.repeat(100)");
     try testing.expect((try Box.of(&engine, text, 0, 60)).pixels > 0);
-    try press(&engine, "End", .human);
+    try run(&engine, "el('f').focus()");
     try testing.expectEqual(0, (try Box.of(&engine, text, 0, 60)).pixels);
     const end = try Box.of(&engine, caret, 0, 60);
     try testing.expect(end.pixels > 0 and end.left >= 200 and end.right <= 220);

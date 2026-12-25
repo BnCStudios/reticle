@@ -132,7 +132,7 @@ test "the focused element is painted with its :focus rule, and only that element
     try testing.expectEqual(red, try pixelAt(&engine, "b"));
 }
 
-test "removing the focused element or its ancestor clears the focus without blur or change events" {
+test "removing the focused element or its ancestor tells it of its change and of losing the focus" {
     for ([_][]const u8{ "document.getElementById('box').removeChild(document.getElementById('name'))", "document.body.removeChild(document.getElementById('box'))", "document.body.innerHTML = ''" }) |removal| {
         errdefer std.debug.print("{s}\n", .{removal});
         var engine = try loadLogged("<div id=\"box\"><input id=\"name\"></div>");
@@ -143,6 +143,6 @@ test "removing the focused element or its ancestor clears the focus without blur
         const script = try std.fmt.allocPrint(testing.allocator, "take(); {s}", .{removal});
         defer testing.allocator.free(script);
         _ = try engine.evalJs(script);
-        try expectJs(&engine, "take() + blurs + document.activeElement.tagName", "0BODY");
+        try expectJs(&engine, "take() + blurs + document.activeElement.tagName", "change:name focusout:name 1BODY");
     }
 }

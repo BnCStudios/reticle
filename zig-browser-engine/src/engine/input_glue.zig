@@ -138,8 +138,21 @@ pub fn hasHumanActivation(self: *const BrowserEngine) bool {
     return self.state.human_activated;
 }
 
-/// Fires the events about selections that changed since the last frame.
+/// Takes the focus from an element that was disabled or hidden since the last frame. Whether a style
+/// hides it is known only once the page is laid out again.
+fn leaveLostFocus(self: *BrowserEngine) !void {
+    const st = self.state;
+    const active = st.dom.active_element;
+    if (active == none) return;
+    const laid_out = !st.layout_dirty and st.cached_page != null and st.rendered_generation == st.dom.generation;
+    if (st.dom.isFocusable(active) and (!laid_out or try self.isBeingRendered(active))) return;
+    try self.moveScriptFocus(null);
+}
+
+/// Fires the events that a frame does: about focus that an element could not keep, and about
+/// selections and scrolling that changed since the last one.
 pub fn fireTextEvents(self: *BrowserEngine) !void {
+    try leaveLostFocus(self);
     if (self.state.dom.text_events.items.len == 0) return;
     input.fireTextEvents(InputHost{ .engine = self }) catch |err| switch (err) {
         error.InputDocumentReplaced => {},
@@ -155,11 +168,34 @@ pub fn focusFirst(self: *BrowserEngine, nodes: []const NodeId) !void {
     }
 }
 
+/// Focuses the first of these invalid controls that can take focus and tells the user about it.
+pub fn reportInvalid(self: *BrowserEngine, nodes: []const NodeId) !void {
+    try self.focusFirst(nodes);
+    const doc = &self.state.dom;
+    const active = doc.activeElement() orelse return;
+    if (std.mem.indexOfScalar(NodeId, nodes, active) == null) return;
+    doc.reported_control = active;
+    doc.text_state_generation +%= 1;
+}
+
 pub fn moveScriptFocus(self: *BrowserEngine, target: ?NodeId) !void {
-    _ = input.moveFocus(InputHost{ .engine = self }, target) catch |err| switch (err) {
-        error.InputDocumentReplaced => {},
+    const moved = input.moveFocus(InputHost{ .engine = self }, target) catch |err| switch (err) {
+        error.InputDocumentReplaced => return,
         else => return err,
     };
+    const doc = &self.state.dom;
+    if (target) |field| if (moved and doc.activeElement() == field) dom_runtime_mod.text_edit.reveal(doc, field);
+}
+
+/// How far the text of a field is scrolled, after scrolling it to where a number is given.
+pub fn scrollField(self: *BrowserEngine, node: NodeId, to: [2]?f32) ![2]f32 {
+    const host = InputHost{ .engine = self };
+    if (try host.inputFieldView(node) == null) return .{ 0, 0 };
+    if (to[0] != null or to[1] != null) {
+        dom_runtime_mod.text_edit.scrollTo(&self.state.dom, node, to);
+        _ = try self.ensureLayout();
+    }
+    return self.state.dom.get(node).?.form_state.text.scroll;
 }
 
 /// Adapts the engine to the shared input translator in the devtools package.

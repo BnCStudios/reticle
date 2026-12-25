@@ -77,6 +77,7 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, doc_obj, "querySelectorAll", self, jsDocQuerySelectorAll);
     try addHostMethod(vm, doc_obj, "createElement", self, jsDocCreateElement);
     try addHostMethod(vm, doc_obj, "addEventListener", self, jsElemAddEventListener);
+    try addHostMethod(vm, doc_obj, "removeEventListener", self, event_target_mod.jsElemRemoveEventListener);
     try addHostMethod(vm, doc_obj, "dispatchEvent", self, jsElemDispatchEvent);
     try addHostAccessor(vm, doc_obj, "activeElement", self, jsDocActiveElement, null);
     try doc_obj.set(ha, "__zbe_nid", .{ .number = @floatFromInt(self.dom.root) });
@@ -107,12 +108,14 @@ fn jsDocActiveElement(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Valu
     const bridge = bridgeFromCtx(ctx);
     try bridge.syncWrappersToDom();
     const doc = bridge.dom;
-    if (doc.activeElement()) |id| {
+    // An element that was disabled keeps the focus until the next frame.
+    const id = doc.active_element;
+    if (doc.isConnected(id)) {
         // Outside its shadow tree, focus shows only as the host.
         return bridge.wrapNode(dom_runtime_mod.shadow.retarget(doc, id, doc.root));
     }
-    for ([_]NodeId{ doc.body_id, doc.html_id }) |id| {
-        if (doc.isConnected(id)) return bridge.wrapNode(id);
+    for ([_]NodeId{ doc.body_id, doc.html_id }) |fallback| {
+        if (doc.isConnected(fallback)) return bridge.wrapNode(fallback);
     }
     return .null_val;
 }

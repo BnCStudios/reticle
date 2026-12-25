@@ -58,7 +58,11 @@ pub const HostCallbacks = struct {
     submit_form: ?*const fn (?*anyopaque, NodeId, ?NodeId, bool) anyerror!bool = null,
     /// Focuses the first of these elements that can take focus.
     focus_first: ?*const fn (?*anyopaque, []const NodeId) anyerror!void = null,
+    /// Tells the user what is wrong with the first of these invalid controls that can take focus.
+    report_invalid: ?*const fn (?*anyopaque, []const NodeId) anyerror!void = null,
     blur_element: ?*const fn (?*anyopaque, NodeId) anyerror!void = null,
+    /// How far the text of a field is scrolled, after scrolling it to where a number is given.
+    scroll_field: ?*const fn (?*anyopaque, NodeId, [2]?f32) anyerror![2]f32 = null,
     /// Called after script had a chance to change the document and before that has effects.
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
     /// Which `<style>` elements the policies of the page allow. Null when all are.
@@ -144,7 +148,6 @@ pub const Bridge = struct {
                 .bridge = undefined,
                 .node_id = dom_runtime_mod.none,
                 .callback = .undefined,
-                .in_use = false,
             };
         }
         return .{
@@ -239,6 +242,9 @@ pub const Bridge = struct {
     pub const noteFailure = failures_mod.noteFailure;
     pub const refused = failures_mod.refused;
     pub const focusFirst = focus_mod.focusFirst;
+    pub const leaveFocus = focus_mod.leaveFocus;
+    pub const leaveHidden = focus_mod.leaveHidden;
+    pub const valueString = wrappers_mod.valueString;
     pub const internString = strings_mod.internString;
     pub const syncAroundListener = wrappers_mod.syncAroundListener;
 };

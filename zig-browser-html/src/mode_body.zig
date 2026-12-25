@@ -91,6 +91,7 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             if (std.mem.eql(u8, tag, "pre") or std.mem.eql(u8, tag, "listing")) {
                 if (self.hasInScope("p", .button)) self.closePElement();
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
+                self.skip_line_feed = true;
                 self.frameset_ok = false;
                 return .done;
             }
@@ -247,6 +248,7 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             if (std.mem.eql(u8, tag, "textarea")) {
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 if (lex) |l| l.setContentMode(.rcdata, tag);
+                self.skip_line_feed = true;
                 self.original_mode = self.mode;
                 self.frameset_ok = false;
                 self.mode = .text;

@@ -1,0 +1,248 @@
+## number typing|<input id=f type=number  style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+a||null,null,-|kd kp bi:insertText:"a" ku
+1|"1"|null,null,-|kd kp bi:insertText:"1" in:insertText:"1"! ku sc!
+e|""|null,null,-|kd kp bi:insertText:"e" in:insertText:"e"! ku sc!
+-||null,null,-|kd kp bi:insertText:"-" in:insertText:"-"! ku sc!
+5|"1e-5"|null,null,-|kd kp bi:insertText:"5" in:insertText:"5"! ku sc!
+E||null,null,-|kd kp bi:insertText:"E" ku
+Backspace|""|null,null,-|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Backspace||null,null,-|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+text:12ab-3|"1e123"|null,null,-|bi:insertText:"12ab-3" in:insertText:"123"! sc!
+Control+a||null,null,-|kd select! ku sc!
+text:abc|""|null,null,-|bi:insertText:"abc" in:insertText:""! sc!
+text: 1 2|"12"|null,null,-|bi:insertText:" 1 2" in:insertText:"12"! sc!
+Control+a||null,null,-|kd select! ku sc!
+text:1..2|"1.2"|null,null,-|bi:insertText:"1..2" in:insertText:"1.2"! sc!
+Home||null,null,-|kd ku sc!
+-|"-1.2"|null,null,-|kd kp bi:insertText:"-" in:insertText:"-"! ku sc!
+-|""|null,null,-|kd kp bi:insertText:"-" in:insertText:"-"! ku sc!
+## number keys|<input id=f type=number  style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"1"|null,null,-|kd bi:insertText:"1" in! change! ku sc!
+ArrowUp|"2"|null,null,-|kd bi:insertText:"2" in! change! ku sc!
+ArrowDown|"1"|null,null,-|kd bi:insertText:"1" in! change! ku sc!
+Shift+ArrowUp|"2"|null,null,-|kd bi:insertText:"2" in! change! ku sc!
+PageUp||null,null,-|kd ku
+Home||null,null,-|kd ku sc!
+7|"72"|null,null,-|kd kp bi:insertText:"7" in:insertText:"7"! ku sc!
+ArrowUp|"73"|null,null,-|kd bi:insertText:"73" in! change! ku sc!
+Backspace|"7"|null,null,-|kd bi:deleteContentBackward:null in:deleteContentBackward:null! ku sc!
+Control+z|"73"|null,null,-|kd bi:historyUndo:null in:historyUndo:null! ku sc!
+Control+z||null,null,-|kd ku
+## number spin|<input id=f type=number value=3 style="width:80px;height:30px">
+start|"3"|null,null,- away|
+move@95,27||null,null,- away|
+click@95,27|"4"|null,null,-|bi:insertText:"4" in! change! sc!
+move@95,40||null,null,-|
+click@95,40|"3"|null,null,-|bi:insertText:"3" in! change! sc!
+move@84,27||null,null,-|
+click@84,27||null,null,-|
+move@86,27||null,null,-|
+click@86,27|"4"|null,null,-|bi:insertText:"4" in! change! sc!
+move@99,34||null,null,-|
+click@99,34|"5"|null,null,-|bi:insertText:"5" in! change! sc!
+move@99,36||null,null,-|
+click@99,36|"4"|null,null,-|bi:insertText:"4" in! change! sc!
+move@95,27||null,null,-|
+dbl@95,27|"6"|null,null,-|bi:insertText:"5" in! change! bi:insertText:"6" in! change! sc!
+8|"68"|null,null,-|kd kp bi:insertText:"8" in:insertText:"8"! ku sc!
+move@95,27||null,null,-|
+click@95,27|"69"|null,null,-|bi:insertText:"69" in! change! sc!
+Control+a||null,null,-|kd select! ku sc!
+x|""|null,null,-|kd kp bi:insertText:"x" in:insertText:""! ku sc!
+5|"5"|null,null,-|kd kp bi:insertText:"5" in:insertText:"5"! ku sc!
+## number spin small|<input id=f type=number value=3 style="width:60px;height:16px">
+start|"3"|null,null,- away|
+move@75,24||null,null,- away|
+click@75,24|"4"|null,null,-|bi:insertText:"4" in! change! sc!
+move@75,34||null,null,-|
+click@75,34|"3"|null,null,-|bi:insertText:"3" in! change! sc!
+## number spin prevented|<input id=f type=number value=3 style="width:80px;height:30px"><script>document.getElementById("f").addEventListener("mousedown",function(e){e.preventDefault()})</script>
+start|"3"|null,null,- away|
+move@95,27||null,null,- away|
+click@95,27||null,null,- away|
+## number prevented|<input id=f type=number value=3 style="width:80px;height:30px"><script>document.getElementById("f").addEventListener("beforeinput",function(e){e.preventDefault()})</script>
+start|"3"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp||null,null,-|kd bi:insertText:"4" ku
+move@95,27||null,null,-|
+## number readonly|<input id=f type=number readonly value=3 style="width:80px;height:30px">
+start|"3"|null,null,- away|
+click@30,30||null,null,-|sc!
+move@95,27||null,null,-|
+## number bad arrow|<input id=f type=number  style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+-||null,null,-|kd kp bi:insertText:"-" in:insertText:"-"! ku sc!
+ArrowUp|"1"|null,null,-|kd bi:insertText:"1" in! change! ku sc!
+ArrowUp|"2"|null,null,-|kd bi:insertText:"2" in! change! ku sc!
+## number maxlength|<input id=f type=number maxlength=2 style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+1|"1"|null,null,-|kd kp bi:insertText:"1" in:insertText:"1"! ku sc!
+2|"12"|null,null,-|kd kp bi:insertText:"2" in:insertText:"2"! ku sc!
+3|"123"|null,null,-|kd kp bi:insertText:"3" in:insertText:"3"! ku sc!
+## step value=5 min=0 max=10 step=3 UUUDDDDD|<input id=f type=number value=5 min=0 max=10 step=3 style="width:80px;height:30px">
+start|"5"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"6"|null,null,-|kd bi:insertText:"6" in! change! ku sc!
+ArrowUp|"9"|null,null,-|kd bi:insertText:"9" in! change! ku sc!
+ArrowUp||null,null,-|kd bi:insertText:"9" ku
+ArrowDown|"6"|null,null,-|kd bi:insertText:"6" in! change! ku sc!
+ArrowDown|"3"|null,null,-|kd bi:insertText:"3" in! change! ku sc!
+ArrowDown|"0"|null,null,-|kd bi:insertText:"0" in! change! ku sc!
+ArrowDown||null,null,-|kd ku
+ArrowDown||null,null,-|kd ku
+## step value=2.5 min=1 max=6 step=2 UUUUDDDD|<input id=f type=number value=2.5 min=1 max=6 step=2 style="width:80px;height:30px">
+start|"2.5"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"3"|null,null,-|kd bi:insertText:"3" in! change! ku sc!
+ArrowUp|"5"|null,null,-|kd bi:insertText:"5" in! change! ku sc!
+ArrowUp||null,null,-|kd bi:insertText:"5" ku
+ArrowUp||null,null,-|kd bi:insertText:"5" ku
+ArrowDown|"3"|null,null,-|kd bi:insertText:"3" in! change! ku sc!
+ArrowDown|"1"|null,null,-|kd bi:insertText:"1" in! change! ku sc!
+ArrowDown||null,null,-|kd ku
+ArrowDown||null,null,-|kd ku
+## step value=0.1 step=0.01 UUD|<input id=f type=number value=0.1 step=0.01 style="width:80px;height:30px">
+start|"0.1"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"0.11"|null,null,-|kd bi:insertText:"0.11" in! change! ku sc!
+ArrowUp|"0.12"|null,null,-|kd bi:insertText:"0.12" in! change! ku sc!
+ArrowDown|"0.11"|null,null,-|kd bi:insertText:"0.11" in! change! ku sc!
+## step value=1.005 step=any UD|<input id=f type=number value=1.005 step=any style="width:80px;height:30px">
+start|"1.005"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"2.005"|null,null,-|kd bi:insertText:"2.005" in! change! ku sc!
+ArrowDown|"1.005"|null,null,-|kd bi:insertText:"1.005" in! change! ku sc!
+## step value=-3 max=-1 UUU|<input id=f type=number value=-3 max=-1 style="width:80px;height:30px">
+start|"-3"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"-2"|null,null,-|kd bi:insertText:"-2" in! change! ku sc!
+ArrowUp|"-1"|null,null,-|kd bi:insertText:"-1" in! change! ku sc!
+ArrowUp||null,null,-|kd ku
+## step min=5 U|<input id=f type=number min=5 style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"5"|null,null,-|kd in! change! ku sc!
+## step min=5 D|<input id=f type=number min=5 style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowDown|"5"|null,null,-|kd bi:insertText:"5" in! change! ku sc!
+## step max=-5 U|<input id=f type=number max=-5 style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"-5"|null,null,-|kd bi:insertText:"-5" in! change! ku sc!
+## step max=-5 D|<input id=f type=number max=-5 style="width:80px;height:30px">
+start|""|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowDown|"-5"|null,null,-|kd in! change! ku sc!
+## step value=2 step=0 UD|<input id=f type=number value=2 step=0 style="width:80px;height:30px">
+start|"2"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"3"|null,null,-|kd bi:insertText:"3" in! change! ku sc!
+ArrowDown|"2"|null,null,-|kd bi:insertText:"2" in! change! ku sc!
+## step value=2.7 U|<input id=f type=number value=2.7 style="width:80px;height:30px">
+start|"2.7"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"3.7"|null,null,-|kd bi:insertText:"3.7" in! change! ku sc!
+## step value=2.7 D|<input id=f type=number value=2.7 style="width:80px;height:30px">
+start|"2.7"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowDown|"1.7"|null,null,-|kd bi:insertText:"1.7" in! change! ku sc!
+## step value=2 min=5 U|<input id=f type=number value=2 min=5 style="width:80px;height:30px">
+start|"2"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"5"|null,null,-|kd in! change! ku sc!
+## step value=2 min=5 D|<input id=f type=number value=2 min=5 style="width:80px;height:30px">
+start|"2"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowDown||null,null,-|kd ku
+## step value=9 max=5 U|<input id=f type=number value=9 max=5 style="width:80px;height:30px">
+start|"9"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp||null,null,-|kd ku
+## step value=9 max=5 D|<input id=f type=number value=9 max=5 style="width:80px;height:30px">
+start|"9"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowDown|"5"|null,null,-|kd in! change! ku sc!
+## step value=1 min=0.5 step=1 UU|<input id=f type=number value=1 min=0.5 step=1 style="width:80px;height:30px">
+start|"1"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"1.5"|null,null,-|kd bi:insertText:"1.5" in! change! ku sc!
+ArrowUp|"2.5"|null,null,-|kd bi:insertText:"2.5" in! change! ku sc!
+## step value=1000000 step=0.1 UU|<input id=f type=number value=1000000 step=0.1 style="width:80px;height:30px">
+start|"1000000"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"1000000.1"|null,null,-|kd bi:insertText:"1000000.1" in! change! ku sc!
+ArrowUp|"1000000.2"|null,null,-|kd bi:insertText:"1000000.2" in! change! ku sc!
+## step value=5 min=10 max=1 UD|<input id=f type=number value=5 min=10 max=1 style="width:80px;height:30px">
+start|"5"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"10"|null,null,-|kd in! change! ku sc!
+ArrowDown|"1"|null,null,-|kd in! change! ku sc!
+## step value=1e-7 step=1e-7 UU|<input id=f type=number value=1e-7 step=1e-7 style="width:80px;height:30px">
+start|"1e-7"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"2e-7"|null,null,-|kd bi:insertText:"2e-7" in! change! ku sc!
+ArrowUp|"3e-7"|null,null,-|kd bi:insertText:"3e-7" in! change! ku sc!
+## step step=1.5 value=1.5 UUD|<input id=f type=number step=1.5 value=1.5 style="width:80px;height:30px">
+start|"1.5"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"3"|null,null,-|kd bi:insertText:"3" in! change! ku sc!
+ArrowUp|"4.5"|null,null,-|kd bi:insertText:"4.5" in! change! ku sc!
+ArrowDown|"3"|null,null,-|kd bi:insertText:"3" in! change! ku sc!
+## step value=0 step=0.3 UUUU|<input id=f type=number value=0 step=0.3 style="width:80px;height:30px">
+start|"0"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp|"0.3"|null,null,-|kd bi:insertText:"0.3" in! change! ku sc!
+ArrowUp|"0.6"|null,null,-|kd bi:insertText:"0.6" in! change! ku sc!
+ArrowUp|"0.9"|null,null,-|kd bi:insertText:"0.9" in! change! ku sc!
+ArrowUp|"1.2"|null,null,-|kd bi:insertText:"1.2" in! change! ku sc!
+## step value=1e21 UD|<input id=f type=number value=1e21 style="width:80px;height:30px">
+start|"1e21"|null,null,- away|
+click@30,30||null,null,-|sc!
+ArrowUp||null,null,-|kd ku
+ArrowDown||null,null,-|kd ku
+## search|<input id=f type=search value=abc style="width:80px;height:30px">
+start|"abc"|0,0,f away|
+move@95,35||0,0,f away|
+click@95,35|""|0,0,f|in! search! sc!
+a|"a"|1,1,f|kd kp bi:insertText:"a" in:insertText:"a"! ku sc!
+b|"ab"|2,2,f|kd kp bi:insertText:"b" in:insertText:"b"! ku sc!
+Enter||2,2,f|kd kp bi:insertLineBreak:null change! search! ku
+Escape|""|0,0,f|kd in! search! ku
+c|"c"|1,1,f|kd kp bi:insertText:"c" in:insertText:"c"! ku sc!
+Control+a||0,1,f|kd select! ku sc!
+move@95,35||0,1,f|
+click@95,35|""|0,0,f|in! search!
+## search undo|<input id=f type=search value=abc style="width:80px;height:30px">
+start|"abc"|0,0,f away|
+move@95,35||0,0,f away|
+move@22,35||0,0,f away|
+click@22,35||0,0,f|sc!
+d|"dabc"|1,1,f|kd kp bi:insertText:"d" in:insertText:"d"! ku sc!
+move@95,35||1,1,f|
+click@95,35|""|0,0,f|in! search!
+## search readonly|<input id=f type=search readonly value=abc style="width:80px;height:30px">
+start|"abc"|0,0,f away|
+move@95,35||0,0,f away|
+click@95,35||3,3,f|sc!
+Escape||3,3,f|kd ku
+## type change|<input id=f type=text value=abc style="width:80px;height:30px">
+start|"abc"|0,0,f away|
+js:f.focus()||0,0,f|sc!
+js:f.type="search"||0,0,f|sc!
+js:f.type="number"|""|null,null,-|sc!
+js:f.type="text"||0,0,f|sc!
+js:f.value="123";f.setSelectionRange(1,2)|"123"|1,2,f|sc! select!
+js:f.type="number"||null,null,-|sc!
+js:f.type="text"||0,0,f|sc!
+## restore after select all|<input id=f value=ab><script>document.getElementById("f").addEventListener("select",function(){var f=document.getElementById("f");f.value="ab"})</script>
+start|"ab"|0,0,f away|
+click@30,30||1,1,f|sc!
+Control+a||0,2,f|kd select! ku sc!
+z|"z"|1,1,f|kd kp bi:insertText:"z" in:insertText:"z"! ku sc!

@@ -8,6 +8,7 @@ const security_mod = @import("../security.zig");
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
+const InputType = dom_runtime_mod.input_value.Type;
 
 pub const max_serialize_bytes: usize = 4 * 1024 * 1024;
 
@@ -97,12 +98,17 @@ fn serializeNodeRec(
             try out.append(allocator, '"');
 
             const is_img = std.ascii.eqlIgnoreCase(n.tag, "img");
-            const has_live_value = n.form_state.value != null;
+            const is_textarea = std.mem.eql(u8, n.tag, "textarea");
+            // A field may show something else than its attribute says, such as nothing for no number.
+            const kind = InputType.of(doc, id);
+            const shows_text = kind != null and kind.?.hasOwnValue() and (n.form_state.value != null or doc.hasAttribute(id, "value"));
+            const shown = if (shows_text) try dom_runtime_mod.forms.getText(doc, allocator, id) else null;
+            defer if (shown) |text| allocator.free(text);
             const has_live_checked = n.form_state.checked != null;
 
             for (n.attrs.items) |a| {
                 if (std.ascii.eqlIgnoreCase(a.name, "data-zbe-nid")) continue;
-                if (has_live_value and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
+                if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
                 if (has_live_checked and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
                 if (is_img and std.ascii.eqlIgnoreCase(a.name, "src")) {
                     if (csp_filter) |f| {
@@ -120,8 +126,7 @@ fn serializeNodeRec(
                 try out.append(allocator, '"');
             }
 
-            const is_textarea = std.mem.eql(u8, n.tag, "textarea");
-            if (if (is_textarea) null else n.form_state.value) |v| {
+            if (shown) |v| {
                 try out.appendSlice(allocator, " value=\"");
                 try appendEscapedAttr(allocator, out, v);
                 try out.append(allocator, '"');
@@ -143,6 +148,8 @@ fn serializeNodeRec(
                         child = cn.next_sibling;
                     }
                 } else {
+                    // The parser drops a line feed here, so that the first one of the text stays.
+                    if (is_textarea or std.mem.eql(u8, n.tag, "pre") or std.mem.eql(u8, n.tag, "listing")) try out.append(allocator, '\n');
                     const live_text = if (is_textarea) n.form_state.value else null;
                     if (live_text) |text| try appendEscapedText(allocator, out, text);
                     var child = if (live_text == null) n.first_child else none;

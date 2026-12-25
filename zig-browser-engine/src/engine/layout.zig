@@ -8,10 +8,12 @@ const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
+const validation_mod = @import("../validation.zig");
 const render_html_mod = @import("render_html.zig");
 const used_values = @import("../used_values.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
+const none = dom_runtime_mod.none;
 const BrowserEngine = engine_mod.BrowserEngine;
 const field_state = @import("devtools").field_state;
 const EngineState = @import("state.zig").EngineState;
@@ -30,8 +32,32 @@ const LiveNodes = struct {
     }
 };
 
+/// What the user is told about the invalid control that has the focus.
+fn noticeOf(st: *EngineState, page: *render_mod.PageContext) !?render_mod.Notice {
+    const doc = &st.dom;
+    const id = doc.reported_control;
+    if (id == none) return null;
+    const result = if (doc.activeElement() == id)
+        try validation_mod.validateControl(st.allocator, doc, id, dom_runtime_mod.forms.findAncestorForm(doc, id))
+    else
+        validation_mod.ValidationResult{};
+    if (result.valid) {
+        doc.reported_control = none;
+        return null;
+    }
+    const control = devtools_mod.findLayoutNodeForDom(page, id) orelse return null;
+    const message = try validation_mod.messageAlloc(st.allocator, doc, id, result.reason);
+    defer st.allocator.free(message);
+    const title = if (result.reason == .pattern_mismatch) doc.getAttribute(id, "title") orelse "" else "";
+    const viewport = [2]f32{ @floatFromInt(st.options.viewport_width), @floatFromInt(st.options.viewport_height) };
+    return try render_mod.Notice.init(page, control, viewport, message, title);
+}
+
 fn showFieldState(st: *EngineState, page: *render_mod.PageContext) !void {
+    const had_notice = page.notice != null;
+    page.notice = try noticeOf(st, page);
     try field_state.apply(&st.dom, page, LiveNodes{ .page = page });
+    if (page.fields.items.len == 0 and (had_notice or page.notice != null)) try page.rebuildRenderList();
     st.shown_text_state = st.dom.text_state_generation;
 }
 

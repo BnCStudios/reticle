@@ -170,3 +170,94 @@ test "a press beside a tab finds the nearer end of it" {
         try testing.expectEqual(@as(u32, @intFromFloat(case[1])), laid.view().positionAt(20 + case[0], 25).offset);
     }
 }
+
+test "number and search fields show their buttons" {
+    for ([_]struct { []const u8, f32, usize, ?render.FieldButton }{
+        .{ "<input id=f type=number value=12 style='width: 60px'>", 73, 4, .up },
+        .{ "<input id=f type=search value=ab style='width: 60px'>", 70, 20, .clear },
+        .{ "<input id=f value=ab style='width: 60px'>", 73, 0, null },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var laid = try Laid.init(case[0]);
+        defer laid.deinit();
+        try testing.expectEqual(null, laid.view().buttonAt(case[1], 26));
+        try laid.show(0, 0, null);
+        const plain = laid.page.render_list.commands.items.len;
+        for (laid.page.fields.items) |*field| field.buttons_shown = true;
+        try laid.page.rebuildRenderList();
+        const added = laid.page.render_list.commands.items.len - plain;
+        if (case[2] == 0) try testing.expectEqual(0, added) else try testing.expect(added >= case[2]);
+        try testing.expectEqual(case[3], laid.view().buttonAt(case[1], 26));
+        try testing.expectEqual(null, laid.view().buttonAt(30, 26));
+    }
+}
+
+fn layoutNodeAt(page: *const render.PageContext, x: f32, y: f32) ?u32 {
+    return if (render.hitTestPage(page, x, y)) |hit| hit.layout_node else null;
+}
+
+test "a notice is under its control, over it where there is more room, and inside the viewport" {
+    const Case = struct { style: []const u8, box: [4]f32, point: [2]f32, first: []const u8 = "Say what it" };
+    for ([_]Case{
+        .{ .style = "left: 120px; top: 20px; width: 80px", .box = .{ 80, 48, 160, 57 }, .point = .{ 128, 40 } },
+        .{ .style = "left: 0px; top: 20px; width: 80px", .box = .{ 0, 48, 160, 57 }, .point = .{ 18, 40 } },
+        .{ .style = "left: 150px; top: 20px; width: 4px", .box = .{ 72, 48, 160, 57 }, .point = .{ 152, 40 } },
+        .{ .style = "left: 230px; top: 20px; width: 80px", .box = .{ 220, 48, 100, 73 }, .point = .{ 238, 40 }, .first = "Say" },
+        .{ .style = "left: 120px; top: 155px; width: 80px", .box = .{ 80, 183, 160, 57 }, .point = .{ 128, 175 } },
+        .{ .style = "left: 120px; top: 156px; width: 80px", .box = .{ 80, 91, 160, 57 }, .point = .{ 128, 155 } },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case.style});
+        const html = try std.fmt.allocPrint(testing.allocator, "<input id=f style='{s}'>", .{case.style});
+        defer testing.allocator.free(html);
+        var laid = try Laid.init(html);
+        defer laid.deinit();
+        const plain = laid.page.render_list.commands.items.len;
+        const under = layoutNodeAt(&laid.page, case.box[0] + 60, case.box[1] + 20);
+        laid.page.notice = try .init(&laid.page, laid.page.findLayoutNodeById("f").?, .{ 320, 240 }, "Say what it is", "");
+        try laid.page.rebuildRenderList();
+        const commands = laid.page.render_list.commands.items[plain..];
+        // Its shadow comes first and is translucent.
+        const box = for (commands) |cmd| {
+            if (cmd.kind == .rounded_rect and cmd.color.a == 255) break cmd.rect;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqual(case.box, [4]f32{ box.x, box.y, box.w, box.h });
+        const point = for (commands) |cmd| {
+            if (cmd.kind == .fill_rect and cmd.rect.contains(case.point[0], case.point[1])) break true;
+        } else false;
+        try testing.expect(point);
+        const text = for (commands) |cmd| {
+            if (cmd.kind == .draw_text) break cmd.text;
+        } else "";
+        try testing.expectEqualStrings(case.first, std.mem.trimEnd(u8, text, " "));
+
+        // It is no part of the page.
+        try testing.expectEqual(under, layoutNodeAt(&laid.page, box.x + 60, box.y + 20));
+    }
+}
+
+test "a notice is higher by the lines of its detail alone" {
+    for ([_]struct { []const u8, f32, f32 }{
+        .{ "", 0, 0 },
+        .{ " ", 0, 0 },
+        .{ "Only x", 15, 1 },
+        .{ "Only the letter x, which needs more than one line", 75, 5 },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var laid = try Laid.init("<input id=f style='left: 120px; top: 20px; width: 80px'>");
+        defer laid.deinit();
+        const plain = laid.page.render_list.commands.items.len;
+        laid.page.notice = try .init(&laid.page, laid.page.findLayoutNodeById("f").?, .{ 320, 240 }, "Say what it is", case[0]);
+        try laid.page.rebuildRenderList();
+        var box: ?[2]f32 = null;
+        var details: f32 = 0;
+        for (laid.page.render_list.commands.items[plain..]) |cmd| {
+            if (cmd.kind == .rounded_rect and cmd.color.a == 255 and box == null) box = .{ cmd.rect.y, cmd.rect.h };
+            if (cmd.kind != .draw_text or cmd.font.size != 13) continue;
+            // The first line is 4 below the message.
+            if (details == 0) try testing.expectEqual(box.?[0] + 12 + 32 + 4, cmd.rect.y);
+            details += 1;
+        }
+        try testing.expectEqual(57 + case[1], box.?[1]);
+        try testing.expectEqual(case[2], details);
+    }
+}

@@ -130,3 +130,20 @@ test "a chord names its modifiers and one key" {
         try testing.expectEqual(null, input.keyDownFor(chord));
     }
 }
+
+test "characters that a number cannot have there are dropped" {
+    const cases = [_][4][]const u8{
+        .{ "", " 1 2", "", "12" },      .{ "", "1,5", "", "15" },     .{ "", "--1", "", "--1" },
+        .{ "", "1e5e5", "", "1e55" },   .{ "", "1..2", "", "1.2" },   .{ "", "+5", "", "+5" },
+        .{ "", "abc", "", "" },         .{ "", "\u{ff15}", "", "5" }, .{ "", "-", "5", "-" },
+        .{ "1e", "12ab-3", "", "123" }, .{ "1e-", ".", "", "" },      .{ "1e-5", "E", "", "" },
+        .{ "1", "-", "", "-" },         .{ "", "7", "-5", "" },       .{ "", ".", "-5", "" },
+        .{ "1e", "7", "-5", "" },       .{ "1", "e", ".5", "" },      .{ "--", "-", "", "" },
+        .{ "", "-", "1e5", "-" },       .{ "1", "-", "e5", "" },      .{ "1e", "\xff\xc3", "", "" },
+    };
+    for (cases) |case| {
+        const got = try input.acceptedText(testing.allocator, case[0], case[1], case[2]);
+        defer testing.allocator.free(got);
+        try testing.expectEqualStrings(case[3], got);
+    }
+}

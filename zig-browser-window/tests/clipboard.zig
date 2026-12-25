@@ -60,3 +60,65 @@ test "lines on the clipboard end as in Windows, once" {
         try shelf.expect(case[1]);
     }
 }
+
+/// Keeps a text as the memory that Windows would give back.
+const Large = struct {
+    memory: std.ArrayList(u16) = .empty,
+
+    pub fn open(_: *Large) bool {
+        return true;
+    }
+
+    pub fn close(_: *Large) void {}
+
+    pub fn replace(self: *Large, units: [:0]const u16) bool {
+        self.memory.clearRetainingCapacity();
+        self.memory.appendSlice(testing.allocator, units[0 .. units.len + 1]) catch return false;
+        return true;
+    }
+};
+
+test "a text that Windows would cut off at a zero is refused" {
+    var shelf: Shelf = .{};
+    try clipboard_text.write(&shelf, testing.allocator, "kept");
+    for ([_][]const u8{ "a\x00b", "\x00", "a\x00" }) |text| {
+        try testing.expectError(error.ClipboardUnavailable, clipboard_text.write(&shelf, testing.allocator, text));
+        try shelf.expect("kept");
+    }
+}
+
+test "every text that is written can be read back, and one that is too long is refused" {
+    const max = clipboard_text.max_units;
+    var large: Large = .{};
+    defer large.memory.deinit(testing.allocator);
+    const text = try testing.allocator.alloc(u8, max + 1);
+    defer testing.allocator.free(text);
+    @memset(text, 'a');
+
+    try clipboard_text.write(&large, testing.allocator, text[0..max]);
+    try testing.expectEqual(max, clipboard_text.textLength(large.memory.items));
+    try testing.expectError(error.ClipboardUnavailable, clipboard_text.write(&large, testing.allocator, text));
+
+    // The line end is two units there.
+    text[0] = '\n';
+    try testing.expectError(error.ClipboardUnavailable, clipboard_text.write(&large, testing.allocator, text[0..max]));
+    try clipboard_text.write(&large, testing.allocator, text[0 .. max - 1]);
+    try testing.expectEqual(max, clipboard_text.textLength(large.memory.items));
+}
+
+test "the length of a text from another program" {
+    const max = clipboard_text.max_units;
+    const memory = try testing.allocator.alloc(u16, max + 2);
+    defer testing.allocator.free(memory);
+    @memset(memory, 'a');
+    try testing.expectEqual(null, clipboard_text.textLength(memory));
+    try testing.expectEqual(null, clipboard_text.textLength(memory[0 .. max + 1]));
+    try testing.expectEqual(max, clipboard_text.textLength(memory[0..max]));
+    memory[max + 1] = 0;
+    try testing.expectEqual(null, clipboard_text.textLength(memory));
+    memory[max] = 0;
+    try testing.expectEqual(max, clipboard_text.textLength(memory));
+    memory[2] = 0;
+    try testing.expectEqual(2, clipboard_text.textLength(memory));
+    try testing.expectEqual(0, clipboard_text.textLength(memory[0..0]));
+}

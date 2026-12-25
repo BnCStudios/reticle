@@ -12,6 +12,7 @@ const page_mod = @import("page.zig");
 const stacking = @import("stacking.zig");
 const box_tree = @import("box_tree.zig");
 const convert = @import("style/convert.zig");
+const field_buttons = @import("field_buttons.zig");
 
 const Color = layout_mod.Color;
 const DomId = html_mod.tree.NodeId;
@@ -46,7 +47,7 @@ const selection_color: Color = .{ .r = 0, .g = 65, .b = 198, .a = 204 };
 const selected_text_color = Color.white;
 
 /// A stretch of text without a line break in it. `end` leaves out the line feed that ends it.
-const Line = struct {
+pub const Line = struct {
     start: usize,
     end: usize,
     /// UTF-16 offset of `start`.
@@ -69,6 +70,9 @@ pub const Field = struct {
     color: Color,
     caret_color: Color,
     ellipsis: bool,
+    buttons: field_buttons.Kind = .none,
+    /// Whether the buttons can be seen and pressed.
+    buttons_shown: bool = false,
     lines: []const Line = &.{},
 };
 
@@ -164,6 +168,7 @@ pub fn build(
         .color = if (is_placeholder and style.color.isVisible()) placeholder_color else style.color,
         .caret_color = if (caret_color) |c| convert.resolveColorValue(c, style.color) else style.color,
         .ellipsis = extra.text_overflow == .ellipsis,
+        .buttons = if (multiline) .none else .ofInput(page.doc.getAttr(dom, "type") orelse ""),
     });
 }
 
@@ -180,7 +185,7 @@ fn lineHeight(page: *const PageContext, style: *const layout_mod.LayoutStyle) f3
 /// Measures the text of a field, like the painter in whole runs, because characters next to each
 /// other can change each other's width. A run ends at a tab, which reaches to the next multiple of
 /// eight spaces from the start of the line.
-const Ruler = struct {
+pub const Ruler = struct {
     measurer: TextMeasurer,
     font: TextFont,
     line_height: f32,
@@ -188,7 +193,11 @@ const Ruler = struct {
 
     fn of(page: *const PageContext, field: *const Field) Ruler {
         const style = &page.tree.nodes.items[field.editor].style;
-        var self: Ruler = .{ .measurer = page.textMeasurer(), .font = style.textFont(), .line_height = lineHeight(page, style), .tab = 0 };
+        return .init(page.textMeasurer(), style.textFont(), lineHeight(page, style));
+    }
+
+    pub fn init(measurer: TextMeasurer, font: TextFont, line_height: f32) Ruler {
+        var self: Ruler = .{ .measurer = measurer, .font = font, .line_height = line_height, .tab = 0 };
         self.tab = @max(1, self.xInRun(" ", 1) * tab_columns);
         return self;
     }
@@ -199,7 +208,7 @@ const Ruler = struct {
     }
 
     /// Where the letters are in a line. They are whole pixels away from its top, as in other text.
-    fn vertical(self: Ruler) struct { top: f32, height: f32, baseline: f32 } {
+    pub fn vertical(self: Ruler) struct { top: f32, height: f32, baseline: f32 } {
         const metrics = self.measurer.measure("", self.font);
         const height = metrics.ascent + metrics.descent;
         const top = @floor((self.line_height - height) * 0.5 + 0.001);
@@ -308,7 +317,7 @@ fn shownUnits(field: *const Field, units: u32) u32 {
 }
 
 /// Splits text into lines no wider than `room`, or only at line feeds when it is null.
-fn breakLines(allocator: std.mem.Allocator, text: []const u8, ruler: Ruler, room: ?f32) std.mem.Allocator.Error![]const Line {
+pub fn breakLines(allocator: std.mem.Allocator, text: []const u8, ruler: Ruler, room: ?f32) std.mem.Allocator.Error![]const Line {
     var breaker: Breaker = .{ .allocator = allocator, .text = text, .ruler = ruler };
     var at: usize = 0;
     // Where the word at or before `at` ends.
@@ -380,6 +389,7 @@ pub fn layoutFields(page: *PageContext) std.mem.Allocator.Error!void {
         } else {
             box.y += @floor((control.content.h - line_height) / 2 + 0.5);
             box.h = line_height;
+            box.w = @max(0, box.w - field_buttons.roomFor(field.buttons, style.font_size));
         }
         page.tree.syncBoxes(field.editor, box);
         const geom = &page.tree.nodes.items[field.editor].geom;
@@ -421,8 +431,25 @@ pub const View = struct {
         return .{ content.x, content.y };
     }
 
+    /// The width that a line of text has.
     fn room(self: View) f32 {
+        if (!self.field.multiline) return self.editor().geom.content.w;
         return self.page.tree.nodes.items[self.field.control].geom.content.w;
+    }
+
+    fn buttonsArea(self: View) ?Rect {
+        const letters = Ruler.of(self.page, self.field).vertical();
+        const content = self.page.tree.nodes.items[self.field.control].geom.content;
+        return field_buttons.area(self.field.buttons, content, self.editor().style.font_size, letters.height);
+    }
+
+    /// The button at a point of the viewport, if the field shows it.
+    pub fn buttonAt(self: View, x: f32, y: f32) ?field_buttons.Button {
+        if (!self.field.buttons_shown) return null;
+        const box = self.buttonsArea() orelse return null;
+        const shown = layout_mod.getBoundingClientRect(&self.page.tree, self.field.editor) orelse return null;
+        const own = self.editor().geom.border;
+        return field_buttons.at(self.field.buttons, box, x - shown.x + own.x, y - shown.y + own.y);
     }
 
     fn lineIndent(self: View, line: Line) f32 {
@@ -603,15 +630,29 @@ pub fn paint(page: *PageContext) LayoutError!void {
     errdefer list.deinit();
     try list.commands.ensureTotalCapacity(page.allocator, page.render_list.commands.items.len);
     for (page.render_list.commands.items) |cmd| {
+        const view = editorAt(page, cmd) orelse {
+            try list.push(cmd);
+            continue;
+        };
+        // The buttons are next to the editor, outside of its clip.
+        if (view.field.buttons_shown) if (view.buttonsArea()) |area| {
+            const box = view.editor().geom.content;
+            try field_buttons.paint(view.field.buttons, .{ .x = @round(area.x + cmd.rect.x - box.x), .y = @round(area.y + cmd.rect.y - box.y), .w = area.w, .h = area.h }, view.field.control, &list);
+        };
         try list.push(cmd);
-        if (cmd.kind != .push_clip) continue;
-        const parent = page.tree.nodes.items[cmd.node_id].parent;
-        const field = find(page, parent) orelse continue;
-        if (field.editor != cmd.node_id or !page.tree.nodes.items[cmd.node_id].style.visible) continue;
-        try paintField(.{ .page = page, .field = field }, cmd.rect, &list);
+        try paintField(view, cmd.rect, &list);
     }
     page.render_list.deinit();
     page.render_list = list;
+}
+
+/// The field whose visible editor a command starts to clip.
+fn editorAt(page: *PageContext, cmd: stacking.RenderCommand) ?View {
+    if (cmd.kind != .push_clip) return null;
+    const node = page.tree.nodes.items[cmd.node_id];
+    const field = find(page, node.parent) orelse return null;
+    if (field.editor != cmd.node_id or !node.style.visible) return null;
+    return .{ .page = page, .field = field };
 }
 
 fn paintField(view: View, clip: Rect, list: *stacking.RenderDisplayList) LayoutError!void {

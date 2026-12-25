@@ -6,6 +6,7 @@ const dom_rt = @import("dom_runtime");
 const input_types = @import("input_types.zig");
 const input_targets = @import("input_targets.zig");
 const input_edit = @import("input_edit.zig");
+const input_number = @import("input_number.zig");
 const input_clipboard = @import("input_clipboard.zig");
 const text_boundaries = @import("text_boundaries.zig");
 const text_units = @import("text_units.zig");
@@ -18,6 +19,7 @@ const Selection = text_edit.Selection;
 const InputStates = input_types.InputStates;
 const KeyInput = input_types.KeyInput;
 const Outcome = input_types.Outcome;
+const InputType = dom_rt.input_value.Type;
 const isTag = input_targets.isTag;
 const isTextEditable = input_targets.isTextEditable;
 const isTextField = input_targets.isTextField;
@@ -111,7 +113,11 @@ pub fn run(host: anytype, states: *InputStates, command: Command, origin: Origin
     const target = doc.activeElement() orelse return false;
     if (!isTextField(doc, target)) return false;
     switch (command) {
-        .move => |m| try move(host, states, target, m, origin),
+        .move => |m| if (InputType.of(doc, target) == .number and (m.by == .line or m.by == .paragraph)) {
+            try input_number.stepWithKey(host, target, m.backward, origin, out);
+        } else {
+            try move(host, states, target, m, origin);
+        },
         .delete => |deletion| try input_edit.deleteText(host, target, deletion, origin, out),
         .select_all => try input_edit.selectAll(host, target, origin),
         .undo, .redo => try undo(host, target, command == .redo, origin, out),
@@ -121,7 +127,7 @@ pub fn run(host: anytype, states: *InputStates, command: Command, origin: Origin
 }
 
 pub fn isMasked(doc: *const dom_rt.Dom, field: NodeId) bool {
-    return isTag(doc, field, "input") and std.ascii.eqlIgnoreCase(input_targets.inputType(doc, field), "password");
+    return InputType.of(doc, field) == .password;
 }
 
 /// The offset next to `from`, a word or a character away.
@@ -143,7 +149,7 @@ pub fn unitsAt(value: []const u8, byte: usize) u32 {
 
 fn move(host: anytype, states: *InputStates, field: NodeId, m: Move, origin: Origin) anyerror!void {
     const doc = host.inputDom();
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     const now = text_edit.selectionIn(doc, field, value);
     // A selection that is not extended is left at the end that the key points to.
@@ -200,7 +206,7 @@ fn undo(host: anytype, field: NodeId, again: bool, origin: Origin, out: *Outcome
         return;
     }
     if (doc.activeElement() != field or !isTextEditable(doc, field)) return;
-    const value = try dom_rt.forms.getValue(doc, doc.allocator, field);
+    const value = try dom_rt.forms.getText(doc, doc.allocator, field);
     defer doc.allocator.free(value);
     if (!try text_edit.undo(doc, field, value, again, origin)) return;
     try input_edit.reportEdit(host, field, null, input_type, origin);

@@ -41,6 +41,7 @@ pub fn fireValueEvent(host: anytype, target: NodeId, type_name: []const u8, orig
     if (!host.inputDom().isConnected(target)) return;
     var ev = Event{
         .type_name = type_name,
+        .bubbles = !std.mem.eql(u8, type_name, "scroll"),
         .cancelable = false,
         .composed = std.mem.eql(u8, type_name, "input"),
         .is_trusted = true,

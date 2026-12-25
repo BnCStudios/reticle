@@ -412,6 +412,14 @@ pub const EventDispatcher = struct {
         return id;
     }
 
+    /// Whether a listener is still there and hears of `type_name` in this phase.
+    pub fn listensTo(self: *const EventDispatcher, listener_id: u64, type_name: []const u8, capture: bool) bool {
+        for (self.listeners.items) |l| {
+            if (l.id == listener_id) return !l.isInactive() and l.capture == capture and std.mem.eql(u8, l.type_name, type_name);
+        }
+        return false;
+    }
+
     pub fn removeEventListener(self: *EventDispatcher, listener_id: u64) bool {
         if (listener_id == 0) return false;
         for (self.listeners.items) |*l| {
@@ -519,6 +527,9 @@ pub const EventDispatcher = struct {
                 if (!event.composed and cur == target_root) {
                     break;
                 }
+                // Outside of the tree in which the focus or the pointer moves, nothing has happened.
+                if (orig_related != dom.none and shadow.retarget(doc, target_id, n.shadow_host) == n.shadow_host and
+                    shadow.retarget(doc, orig_related, n.shadow_host) == n.shadow_host) break;
                 cur = n.shadow_host;
                 continue;
             }
@@ -536,7 +547,6 @@ pub const EventDispatcher = struct {
         }
 
         event.target = target_id;
-        event.default_prevented = false;
         event.propagation_stopped = false;
         event.immediate_stopped = false;
         event.in_passive_listener = false;
@@ -564,16 +574,14 @@ pub const EventDispatcher = struct {
             try self.invokeNodeListeners(doc, entry.node, event, capture);
         }
 
-        // 3. Bubble phase: parent of target -> outermost ancestor
-        if (event.bubbles and !event.propagation_stopped and path.items.len > 1) {
-            var i: usize = 1;
-            while (i < path.items.len) : (i += 1) {
-                if (event.propagation_stopped) break;
-                const entry = path.items[i];
-                event.phase = if (entry.node == entry.target) .at_target else .bubbling;
-                self.prepareEventForEntry(doc, event, path.items, entry);
-                try self.invokeNodeListeners(doc, entry.node, event, false);
-            }
+        // 3. Bubble phase: parent of target -> outermost ancestor. An event that does not bubble
+        // still reaches the hosts of the shadow trees it comes out of, which are targets too.
+        for (path.items[1..]) |entry| {
+            if (event.propagation_stopped) break;
+            event.phase = if (entry.node == entry.target) .at_target else .bubbling;
+            if (event.phase == .bubbling and !event.bubbles) continue;
+            self.prepareEventForEntry(doc, event, path.items, entry);
+            try self.invokeNodeListeners(doc, entry.node, event, false);
         }
 
         // Reset transient dispatch fields per WHATWG DOM.

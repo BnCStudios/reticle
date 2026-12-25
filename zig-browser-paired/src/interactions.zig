@@ -136,6 +136,10 @@ pub fn key(comptime name: []const u8, comptime shift: bool) [2]Step {
         .{ name, "Key" ++ [_]u8{std.ascii.toUpper(name[0])}, name, std.ascii.toUpper(name[0]) }
     else if (std.ascii.isDigit(name[0]))
         .{ name, "Digit" ++ name, name, name[0] }
+    else if (std.mem.eql(u8, name, "-"))
+        .{ "-", "Minus", "-", 189 }
+    else if (std.mem.eql(u8, name, "."))
+        .{ ".", "Period", ".", 190 }
     else
         @compileError("no key for " ++ name);
     var down: Key = .{
@@ -683,4 +687,4 @@ pub const all = [_]Interaction{
         .form = true,
         .no_agent = "an agent does not send a character twice",
     },
-} ++ @import("text_interactions.zig").all;
+} ++ @import("text_interactions.zig").all ++ @import("control_interactions.zig").all;

@@ -4,6 +4,8 @@ const traversal = @import("traversal.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 const text_edit = @import("text_edit.zig");
+const forms = @import("forms.zig");
+const input_value = @import("input_value.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -35,7 +37,7 @@ pub fn isElementDisabled(self: *const Dom, id: NodeId) bool {
     return false;
 }
 
-fn isHiddenOrInHiddenSubtree(self: *const Dom, id: NodeId) bool {
+pub fn isInHiddenSubtree(self: *const Dom, id: NodeId) bool {
     var cur = id;
     var steps: usize = 0;
     while (cur != none and steps <= self.limits.max_depth) : (steps += 1) {
@@ -50,7 +52,7 @@ pub fn isFocusable(self: *const Dom, id: NodeId) bool {
     const n = self.get(id) orelse return false;
     if (n.kind != .element) return false;
     if (!self.isConnected(id)) return false;
-    if (isHiddenOrInHiddenSubtree(self, id)) return false;
+    if (isInHiddenSubtree(self, id)) return false;
     if (self.isElementDisabled(id)) return false;
 
     if (std.ascii.eqlIgnoreCase(n.tag, "input")) {
@@ -100,8 +102,8 @@ pub fn activeElement(self: *const Dom) ?NodeId {
     return self.active_element;
 }
 
-/// Drops the focus of an element that can no longer have it. No blur, focusout or change event
-/// fires: HTML's removing steps say so explicitly, although Chrome does fire them.
+/// Drops the focus of an element that left the document. A host that has listeners tells them
+/// before, as Chrome does.
 pub fn revalidateFocus(self: *Dom) void {
     if (self.active_element == none) return;
     if (!self.isFocusable(self.active_element)) {
@@ -149,7 +151,12 @@ pub fn commitTextEdit(
     n.form_state.value_before_edit = null;
     const allocator = self.allocator;
     defer allocator.free(before);
-    if (!self.isConnected(id) or std.mem.eql(u8, before, n.form_state.value orelse "")) return;
+    if (!self.isConnected(id)) return;
+    // A control that is no field any more, such as a hidden one, has nothing to tell of.
+    if (input_value.Type.of(self, id)) |kind| if (!kind.hasOwnValue()) return;
+    const now = try forms.getValue(self, allocator, id);
+    defer allocator.free(now);
+    if (std.mem.eql(u8, before, now)) return;
     var ev = events.Event{
         .type_name = "change",
         .cancelable = false,
@@ -186,6 +193,7 @@ pub fn focusVisibleWithEvents(
     const prev = self.active_element;
     if (prev != none) {
         if (self.getMut(prev)) |old| old.focus = false;
+        text_edit.unfocused(self, prev);
     }
     self.active_element = none;
     self.focus_start = node_id;
@@ -204,6 +212,7 @@ pub fn focusVisibleWithEvents(
         var blur_ev = events.Event{
             .type_name = "blur",
             .bubbles = false,
+            .composed = true,
             .cancelable = false,
             .is_trusted = true,
             .related_target = node_id,
@@ -214,6 +223,7 @@ pub fn focusVisibleWithEvents(
         var focusout_ev = events.Event{
             .type_name = "focusout",
             .bubbles = true,
+            .composed = true,
             .cancelable = false,
             .is_trusted = true,
             .related_target = node_id,
@@ -232,6 +242,7 @@ pub fn focusVisibleWithEvents(
         var focus_ev = events.Event{
             .type_name = "focus",
             .bubbles = false,
+            .composed = true,
             .cancelable = false,
             .is_trusted = true,
             .related_target = prev,
@@ -242,6 +253,7 @@ pub fn focusVisibleWithEvents(
         var focusin_ev = events.Event{
             .type_name = "focusin",
             .bubbles = true,
+            .composed = true,
             .cancelable = false,
             .is_trusted = true,
             .related_target = prev,
@@ -260,6 +272,7 @@ pub fn blurWithEvents(
 
     const prev = self.active_element;
     if (self.getMut(prev)) |old| old.focus = false;
+    text_edit.unfocused(self, prev);
     self.active_element = none;
     self.markDirty();
 
@@ -276,6 +289,7 @@ pub fn blurWithEvents(
         var blur_ev = events.Event{
             .type_name = "blur",
             .bubbles = false,
+            .composed = true,
             .cancelable = false,
             .is_trusted = true,
             .related_target = none,
@@ -286,6 +300,7 @@ pub fn blurWithEvents(
         var focusout_ev = events.Event{
             .type_name = "focusout",
             .bubbles = true,
+            .composed = true,
             .cancelable = false,
             .is_trusted = true,
             .related_target = none,
