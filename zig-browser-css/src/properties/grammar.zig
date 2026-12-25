@@ -42,6 +42,9 @@ pub const Kind = enum {
     alignment,
     shadow,
     decoration_line,
+    /// `none`, a URL or a gradient, or a list of them.
+    image,
+    background_keyword,
     background_position,
     background_size,
     background_repeat,

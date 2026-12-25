@@ -115,7 +115,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     var page = try render_mod.buildPage(st.allocator, serialized, .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
-        .user_agent_sheet = try st.bridge.styles.userAgentSheet(),
+        .style_cache = &st.bridge.styles.cache,
         .external_stylesheets = st.options.external_stylesheets,
         .resources = render_resources,
         .fonts = st.options.fonts,

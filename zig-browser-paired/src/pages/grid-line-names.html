@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; font-size: 0; }
+section { display: grid; position: relative; width: 310px; grid-auto-rows: 40px; margin-bottom: 3px; background-color: rgb(225, 225, 225); }
+i { height: 6px; min-width: 0; background-color: rgb(80, 120, 200); }
+i:nth-child(2n) { background-color: rgb(240, 200, 60); }
+</style></head>
+<body>
+<section id="empty" style=""></section>
+<section id="placed" style="grid-template-columns: 50px 50px"><i id="placed0" style="position: absolute"></i></section>
+<section id="row" style="grid-auto-columns: 30px; grid-template-rows: 20px; gap: 5px"></section>
+<section id="areas" style="grid-template-areas: 'a b' 'c d'"></section>
+<section id="least" style="min-height: 25px"></section>
+<section id="slots" style="grid-auto-rows: 6px; grid-template-columns: repeat(auto-fill, [slot] 100px)"><i id="slots0" style="grid-column-start: slot 1"></i><i id="slots1" style="grid-column-start: slot 2"></i><i id="slots2" style="grid-column-start: slot 3"></i><i id="slots3" style="grid-column-start: slot 4"></i><i id="slots4" style="grid-column-start: slot -1"></i><i id="slots5" style="grid-column-start: slot -3"></i></section>
+<section id="mixed" style="grid-auto-rows: 6px; grid-template-columns: [x slot] 20px repeat(auto-fill, [slot] 60px [mid] 40px [slot]) [slot y] 30px [slot]"><i id="mixed0" style="grid-column-start: slot 1"></i><i id="mixed1" style="grid-column-start: slot 2"></i><i id="mixed2" style="grid-column-start: slot 3"></i><i id="mixed3" style="grid-column-start: slot 4"></i><i id="mixed4" style="grid-column-start: slot 5"></i><i id="mixed5" style="grid-column-start: mid 2"></i><i id="mixed6" style="grid-column-start: y"></i><i id="mixed7" style="grid-column: mid -1 / slot -1"></i><i id="mixed8" style="grid-column-start: slot -5"></i><i id="mixed9" style="grid-column-end: mid 2"></i></section>
+<section id="same" style="grid-auto-rows: 6px; grid-template-columns: [a a] 20px [a] 30px repeat(2, [b] 10px [b]) [b]"><i id="same0" style="grid-column-start: a 2"></i><i id="same1" style="grid-column-start: b 2"></i><i id="same2" style="grid-column-start: b 3"></i><i id="same3" style="grid-column-start: b -1"></i><i id="same4" style="grid-column-start: b -2"></i></section>
+</body></html>

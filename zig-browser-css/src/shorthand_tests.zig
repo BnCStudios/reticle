@@ -111,3 +111,15 @@ test "shorthands (inset, border-radius, flex, gap, margin/padding) and calc() un
     try std.testing.expectApproxEqAbs(@as(f32, 0.0), css.values.parseLength("calc(0px + 0%)").?.toPx(lctx), 0.01);
     try std.testing.expect(css.parser.evalSupportsCondition("(inset: 10px 20px)"));
 }
+
+test "older names set the same properties" {
+    var sheet = try css.parser.parseStylesheet(std.testing.allocator, "p { grid-gap: 1px 2px } b { row-gap: 9px; Grid-Row-Gap: 3px; grid-column-gap: 4px; column-gap: 5px }", .{});
+    defer sheet.deinit();
+    for ([_]struct { []const u8, [2][]const u8 }{ .{ "p", .{ "1px", "2px" } }, .{ "b", .{ "3px", "5px" } } }) |case| {
+        const tag, const want = case;
+        var style = try css.cascade.computeElementStyle(std.testing.allocator, &.{.{ .tag = tag }}, 0, &.{.{ .sheet = &sheet }}, null, null, .{}, .{});
+        defer style.deinit();
+        for ([_][]const u8{ "row-gap", "column-gap" }, want) |name, value| try std.testing.expectEqualStrings(value, style.get(name) orelse "none");
+    }
+    try std.testing.expect(css.parser.evalSupportsCondition("(grid-row-gap: 1px) and (not (grid-row-gap: red))"));
+}

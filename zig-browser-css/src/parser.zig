@@ -79,8 +79,8 @@ const ParseState = struct {
         try self.rules.append(self.aa, .{
             .selectors = selectors,
             .parsed_selectors = parsed.items,
-            .subjects = .ofSubjects(parsed.items),
             .declarations = decls,
+            .settings = try declarations.settingsOf(self.aa, decls),
             .media_queries = media_copy,
             .container_queries = container_copy,
             .scopes = scope_copy,

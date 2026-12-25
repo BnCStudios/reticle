@@ -30,7 +30,11 @@ const Percentages = struct {
 
 /// The value of a property as layout takes it. A missing or invalid one is `auto`.
 pub fn lengthOf(m: *StyleMap, property: []const u8) Allocator.Error!layout_mod.Length {
-    const s = css_mod.parser.trimCss(m.cs.get(property) orelse return .auto);
+    return parsedLength(m, m.cs.get(property) orelse return .auto);
+}
+
+pub fn parsedLength(m: *StyleMap, text: []const u8) Allocator.Error!layout_mod.Length {
+    const s = css_mod.parser.trimCss(text);
     const units = m.len_ctx;
     if (std.ascii.eqlIgnoreCase(s, "min-content")) return .min_content;
     if (std.ascii.eqlIgnoreCase(s, "max-content")) return .max_content;

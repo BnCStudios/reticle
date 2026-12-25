@@ -7,10 +7,12 @@ const computed_style = @import("computed_style.zig");
 const computed_values = @import("computed_values.zig");
 const decorations = @import("properties/text.zig");
 const grammar = @import("properties/grammar.zig");
+const image_text = @import("image_text.zig");
 const length_value = @import("length_value.zig");
 const media_query = @import("media_query.zig");
 const property_table = @import("property_table.zig");
 const source_text = @import("source_text.zig");
+const tokenizer = @import("tokenizer.zig");
 
 const Allocator = std.mem.Allocator;
 const Error = Allocator.Error;
@@ -44,9 +46,11 @@ pub fn computedValue(a: Allocator, style: *const ComputedStyle, name: []const u8
         .color => colorText(a, usedColor(style, property.name, media.color_scheme)),
         .alignment => alignmentText(a, property, raw),
         .decoration_line => decorationLineText(a, raw),
-        .background_position => layersText(a, raw, ctx, background_text.position),
-        .background_size => layersText(a, raw, ctx, background_text.size),
-        .background_repeat => layersText(a, raw, ctx, background_text.repeat),
+        .image => image_text.imagesText(a, style, property.name, media, null),
+        .background_position => layersText(a, style, raw, ctx, background_text.position),
+        .background_size => layersText(a, style, raw, ctx, background_text.size),
+        .background_repeat => layersText(a, style, raw, ctx, background_text.repeat),
+        .background_keyword => layersText(a, style, raw, ctx, background_text.keyword),
         .font_family => familyText(a, raw),
         .shadow => shadowText(a, style, raw, ctx, media.color_scheme, if (std.mem.eql(u8, property.name, "box-shadow")) 4 else 3),
     };
@@ -80,9 +84,25 @@ pub fn joinShorthand(a: Allocator, style: *const ComputedStyle, property: *const
             if (!eql(style.getOrInitial("text-decoration-color"), "currentcolor")) try parts.append(a, values[2]);
             return if (parts.items.len == 0) "none" else std.mem.join(a, " ", parts.items);
         },
-        .background => return std.mem.join(a, " ", &.{
-            values[0], values[1], values[4], values[5], values[2], "/", values[3], values[6], values[7],
-        }),
+        .background => {
+            var out: std.ArrayList(u8) = .empty;
+            var rest: [8][]const u8 = values[0..8].*;
+            while (true) {
+                var layer: [8][]const u8 = undefined;
+                var more = false;
+                // The lists have the same length.
+                for (layer[1..], rest[1..]) |*of_layer, *list| {
+                    const comma = source_text.findTopLevelComma(list.*);
+                    of_layer.* = source_text.trimCss(if (comma) |c| list.*[0..c] else list.*);
+                    if (comma) |c| list.* = list.*[c + 1 ..];
+                    more = more or comma != null;
+                }
+                if (!more) try out.print(a, "{s} ", .{values[0]});
+                try out.print(a, "{s} {s} {s} {s} / {s} {s} {s}", .{ layer[1], layer[4], layer[5], layer[2], layer[3], layer[6], layer[7] });
+                if (!more) return out.items;
+                try out.appendSlice(a, ", ");
+            }
+        },
         .font => {
             var parts: std.ArrayList([]const u8) = .empty;
             if (!same(u8, values[0], "normal")) try parts.append(a, values[0]);
@@ -114,8 +134,10 @@ fn boxText(a: Allocator, values: [4][]const u8) Error![]const u8 {
     return std.mem.join(a, " ", values[0..len]);
 }
 
+/// The values for the layers of the background image. Too few are repeated, and the others dropped.
 fn layersText(
     a: Allocator,
+    style: *const ComputedStyle,
     raw: []const u8,
     ctx: length_value.LengthContext,
     comptime layerText: fn (Allocator, []const []const u8, length_value.LengthContext) Error!?[]const u8,
@@ -128,7 +150,15 @@ fn layersText(
         try layers.append(a, try layerText(a, toks, ctx) orelse return collapsed(a, raw));
         rest = rest[(comma orelse break) + 1 ..];
     }
-    return std.mem.join(a, ", ", layers.items);
+    var out: std.ArrayList(u8) = .empty;
+    var images: ?[]const u8 = style.getOrInitial("background-image");
+    var i: usize = 0;
+    while (images) |left| : (i += 1) {
+        if (i > 0) try out.appendSlice(a, ", ");
+        try out.appendSlice(a, layers.items[i % layers.items.len]);
+        images = if (source_text.findTopLevelComma(left)) |c| left[c + 1 ..] else null;
+    }
+    return out.items;
 }
 
 fn decorationLineText(a: Allocator, raw: []const u8) Error![]const u8 {
@@ -145,32 +175,46 @@ const generic_families = [_][]const u8{
     "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "math",
 };
 
-/// Quotes stay only around names that are no single identifier or that would mean a generic family.
+/// Quotes stay only around names that are no single identifier or that mean something else without.
 fn familyText(a: Allocator, raw: []const u8) Error![]const u8 {
-    var families: std.ArrayList([]const u8) = .empty;
+    var out: std.ArrayList(u8) = .empty;
     var rest = raw;
     while (true) {
         const comma = source_text.findTopLevelComma(rest);
         const text = source_text.trimCss(if (comma) |c| rest[0..c] else rest);
         const quoted = text.len > 1 and (text[0] == '"' or text[0] == '\'') and text[text.len - 1] == text[0];
-        const name = if (quoted) text[1 .. text.len - 1] else try collapsed(a, text);
+        const name = try tokenizer.unescapeString(a, if (quoted) text else try collapsed(a, text));
         const generic = matchesAny(name, &generic_families);
-        try families.append(a, if (generic and !quoted)
-            try std.ascii.allocLowerString(a, name)
-        else if (generic or !isIdentifier(name))
-            try std.mem.concat(a, u8, &.{ "\"", name, "\"" })
-        else
-            name);
+        if (out.items.len > 0) try out.appendSlice(a, ", ");
+        if (generic and !quoted) {
+            try out.appendSlice(a, try std.ascii.allocLowerString(a, name));
+        } else if (generic or !isIdentifier(name) or grammar.isCssWideKeyword(name) or eql(name, "default")) {
+            try appendString(a, &out, name);
+        } else try out.appendSlice(a, name);
         rest = rest[(comma orelse break) + 1 ..];
     }
-    return std.mem.join(a, ", ", families.items);
+    return out.items;
 }
 
+/// Whether `name` can be written without quotes and escapes, which `--` at the start can not.
 fn isIdentifier(name: []const u8) bool {
     const start = if (name.len > 1 and name[0] == '-') name[1..] else name;
-    if (start.len == 0 or std.ascii.isDigit(start[0])) return false;
+    if (start.len == 0 or start[0] == '-' or std.ascii.isDigit(start[0])) return false;
     for (name) |c| if (!(std.ascii.isAlphanumeric(c) or c == '-' or c == '_' or c >= 0x80)) return false;
     return true;
+}
+
+/// A CSS string with its quotes.
+pub fn appendString(a: Allocator, out: *std.ArrayList(u8), text: []const u8) Error!void {
+    try out.append(a, '"');
+    for (text) |c| {
+        if (c == '"' or c == '\\') {
+            try out.appendSlice(a, &.{ '\\', c });
+        } else if (c < 0x20 or c == 0x7f) {
+            try out.print(a, "\\{x} ", .{c});
+        } else try out.append(a, c);
+    }
+    try out.append(a, '"');
 }
 
 /// At most six significant digits.
@@ -298,7 +342,7 @@ fn pairText(a: Allocator, raw: []const u8, ctx: length_value.LengthContext) Erro
     return std.mem.join(a, " ", &texts);
 }
 
-fn usedColor(style: *const ComputedStyle, name: []const u8, scheme: media_query.ColorScheme) color_mod.Color {
+pub fn usedColor(style: *const ComputedStyle, name: []const u8, scheme: media_query.ColorScheme) color_mod.Color {
     const value = color_mod.parseColorWithScheme(style.getOrInitial(name), scheme) orelse
         color_mod.parseColorWithScheme(property_table.initialValue(name) orelse "currentcolor", scheme).?;
     return switch (value) {

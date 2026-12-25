@@ -1,307 +1,387 @@
+//! Sizes of the columns or rows of a grid (CSS Grid 12.3 to 12.8).
+
 const std = @import("std");
 const style = @import("style.zig");
 const sizing = @import("sizing.zig");
-const box = @import("box.zig");
 
-const TrackSize = style.TrackSize;
 const TrackBreadth = style.TrackBreadth;
+const TrackSize = style.TrackSize;
+const inf = std.math.inf(f32);
 
-pub fn rowTrackDef(defs: []const TrackSize, row: usize) TrackSize {
-    return if (row < defs.len) defs[row] else .auto;
+pub const Track = struct {
+    min: TrackBreadth,
+    max: TrackBreadth,
+    /// The argument of `fit-content()`.
+    cap: f32 = inf,
+    /// An empty track of `repeat(auto-fit, ...)`, which takes no space and no gap.
+    collapsed: bool = false,
+
+    size: f32 = 0,
+    limit: f32 = 0,
+    /// From the start of the grid.
+    start: f32 = 0,
+
+    /// Whether the current step hands out space to the track, how much, and the largest share
+    /// that any item asked for.
+    chosen: bool = false,
+    share: f32 = 0,
+    planned: f32 = 0,
+    /// Whether an item in the current step covers the track.
+    covered: bool = false,
+    /// Whether the track has no limit yet, or got it in the step before.
+    unlimited: bool = false,
+    /// Too large for its flex factor.
+    inflexible: bool = false,
+
+    /// `basis` is the size of the grid in this direction, which may be indefinite.
+    pub fn init(size: TrackSize, basis: f32) Track {
+        return switch (size) {
+            .auto => .{ .min = .auto, .max = .auto },
+            .min_content => .{ .min = .min_content, .max = .min_content },
+            .max_content => .{ .min = .max_content, .max = .max_content },
+            .px => |v| .{ .min = .{ .px = v }, .max = .{ .px = v } },
+            .pct => |v| if (std.math.isFinite(basis)) .{ .min = fixed(v, basis), .max = fixed(v, basis) } else .{ .min = .auto, .max = .auto },
+            .calc => |c| if (c.eval(c, basis)) |v| .{ .min = .{ .px = v }, .max = .{ .px = v } } else .{ .min = .auto, .max = .auto },
+            .fr => |v| .{ .min = .auto, .max = .{ .fr = v } },
+            .fit_content => |v| .{ .min = .auto, .max = .max_content, .cap = switch (definite(v, basis)) {
+                .px => |cap| sizing.sanitizeNonNeg(cap),
+                else => inf,
+            } },
+            .minmax => |mm| .{ .min = definite(mm.min, basis), .max = definite(mm.max, basis) },
+        };
+    }
+
+    fn fixed(percentage: f32, basis: f32) TrackBreadth {
+        return .{ .px = style.snap(basis * percentage * 0.01) };
+    }
+
+    /// A percentage of an indefinite size is `auto`.
+    fn definite(breadth: TrackBreadth, basis: f32) TrackBreadth {
+        return switch (breadth) {
+            .pct => |v| if (std.math.isFinite(basis)) fixed(v, basis) else .auto,
+            .calc => |c| .{ .px = c.eval(c, basis) orelse return .auto },
+            else => breadth,
+        };
+    }
+
+    fn factor(self: *const Track) f32 {
+        return if (self.max == .fr) sizing.sanitizeNonNeg(self.max.fr) else 0;
+    }
+
+    fn isFlexible(self: *const Track) bool {
+        return self.max == .fr;
+    }
+
+    /// Whether the track can change with the items in it.
+    pub fn dependsOnItems(self: *const Track) bool {
+        return self.min != .px or self.max != .px;
+    }
+};
+
+/// What an item wants from the tracks that it covers, margins included.
+pub const Contribution = struct {
+    start: usize,
+    span: usize,
+    /// The least that an `auto` track gives it.
+    automatic: f32,
+    min: f32,
+    max: f32,
+};
+
+pub const Space = struct {
+    /// The size of the grid in this direction, or null if its tracks make it.
+    available: ?f32,
+    gap: f32,
+    /// Whether `auto` tracks take what is left over.
+    stretches: bool,
+};
+
+/// Finds the size and the start of each track. Sorts `items` by span.
+pub fn sizeTracks(tracks: []Track, items: []Contribution, space: Space) void {
+    for (tracks) |*t| {
+        t.size = if (t.min == .px and !t.collapsed) sizing.sanitizeNonNeg(t.min.px) else 0;
+        t.limit = if (t.collapsed) 0 else if (t.max == .px) @max(t.size, sizing.sanitizeNonNeg(t.max.px)) else inf;
+    }
+
+    std.mem.sort(Contribution, items, {}, struct {
+        fn shorter(_: void, a: Contribution, b: Contribution) bool {
+            return a.span < b.span;
+        }
+    }.shorter);
+    // Items over flexible tracks come after all others.
+    for ([_]bool{ false, true }) |flexible| {
+        var rest = items;
+        while (rest.len > 0) {
+            const count = for (rest, 0..) |it, i| {
+                if (it.span != rest[0].span) break i;
+            } else rest.len;
+            for ([_]Step{ .automatic, .min, .max }) |step| growSizes(tracks, rest[0..count], space.gap, flexible, step);
+            if (!flexible) for ([_]Step{ .min, .max }) |step| growLimits(tracks, rest[0..count], space.gap, step);
+            rest = rest[count..];
+        }
+    }
+    for (tracks) |*t| if (t.limit == inf) {
+        t.limit = t.size;
+    };
+
+    const free = if (space.available) |a| a - extent(tracks, space.gap) else inf;
+    if (free == inf) {
+        for (tracks) |*t| t.size = t.limit;
+    } else if (free > 0) {
+        for (tracks) |*t| t.chosen = !t.collapsed;
+        _ = shareUpToLimits(tracks, free);
+        for (tracks) |*t| t.size += t.share;
+    }
+    growFlexible(tracks, items, space);
+    if (space.stretches) if (space.available) |a| {
+        for (tracks) |*t| t.chosen = !t.collapsed and t.max == .auto;
+        shareEqually(tracks, a - extent(tracks, space.gap));
+    };
+
+    var at: f32 = 0;
+    var any = false;
+    for (tracks) |*t| {
+        if (!t.collapsed and any) at += space.gap;
+        any = any or !t.collapsed;
+        t.start = at;
+        at += t.size;
+    }
 }
 
-pub fn rowTrackAcceptsContent(tr: TrackSize, avail_row_h: ?f32) bool {
-    return switch (tr) {
-        .auto, .fr, .min_content, .max_content, .fit_content => true,
-        .pct => avail_row_h == null,
-        .px => false,
-        .minmax => |mm| switch (mm.max) {
-            .px => false,
-            .pct => avail_row_h == null,
-            else => true,
-        },
+/// The size of some neighbouring tracks with the gaps between them.
+pub fn extent(tracks: []const Track, gap: f32) f32 {
+    var total = gaps(tracks, gap);
+    for (tracks) |*t| total += t.size;
+    return total;
+}
+
+fn gaps(tracks: []const Track, gap: f32) f32 {
+    var count: usize = 0;
+    for (tracks) |*t| count += @intFromBool(!t.collapsed);
+    return gap * @as(f32, @floatFromInt(count -| 1));
+}
+
+/// Which contribution of the items is dealt with.
+const Step = enum { automatic, min, max };
+
+fn wanted(it: Contribution, step: Step) f32 {
+    return switch (step) {
+        .automatic => it.automatic,
+        .min => it.min,
+        .max => it.max,
     };
 }
 
-pub fn clampRowTrackHeight(tr: TrackSize, val: f32, spec_h: ?f32) f32 {
-    return switch (tr) {
-        .fit_content => |limit| @min(val, sizing.sanitizeNonNeg(limit)),
-        .minmax => |mm| blk: {
-            var res = val;
-            switch (mm.min) {
-                .px => |v| res = @max(res, sizing.sanitizeNonNeg(v)),
-                .pct => |p| if (spec_h) |sh| {
-                    res = @max(res, sizing.sanitizeNonNeg(sh * p * 0.01));
-                },
-                else => {},
-            }
-            switch (mm.max) {
-                .px => |v| res = @min(res, sizing.sanitizeNonNeg(v)),
-                .pct => |p| if (spec_h) |sh| {
-                    res = @min(res, sizing.sanitizeNonNeg(sh * p * 0.01));
-                },
-                else => {},
-            }
-            break :blk res;
-        },
-        else => val,
+fn crossesFlexible(tracks: []const Track) bool {
+    for (tracks) |*t| if (t.isFlexible()) return true;
+    return false;
+}
+
+fn growSizes(tracks: []Track, items: []const Contribution, gap: f32, flexible: bool, step: Step) void {
+    for (tracks) |*t| t.planned = 0;
+    for (items) |it| {
+        const covered = tracks[it.start..][0..it.span];
+        if (crossesFlexible(covered) != flexible) continue;
+        var extra = wanted(it, step) - gaps(covered, gap);
+        // The automatic minimum is no reason to pass the fixed limits of all tracks.
+        var most: f32 = 0;
+        var any = false;
+        for (covered) |*t| {
+            most += if (t.max == .px) t.limit else inf;
+            t.chosen = !t.collapsed and (!flexible or t.isFlexible()) and switch (step) {
+                .automatic => t.min == .auto,
+                .min => t.min == .min_content,
+                .max => t.min == .max_content,
+            };
+            any = any or t.chosen;
+        }
+        if (!any) continue;
+        if (step == .automatic) extra = @min(extra, most);
+        for (covered) |*t| extra -= t.size;
+        if (extra <= 0) continue;
+
+        if (flexible) {
+            shareByFactor(covered, extra);
+        } else {
+            const beyond = shareUpToLimits(covered, extra);
+            if (beyond > 0) shareBeyondLimits(covered, beyond);
+        }
+        for (covered) |*t| if (t.chosen) {
+            t.planned = @max(t.planned, t.share);
+        };
+    }
+    for (tracks) |*t| {
+        t.size += t.planned;
+        t.limit = @max(t.limit, t.size);
+    }
+}
+
+fn growLimits(tracks: []Track, items: []const Contribution, gap: f32, step: Step) void {
+    for (tracks) |*t| {
+        t.planned = 0;
+        t.covered = false;
+        // What only just got a limit may still pass it.
+        t.unlimited = t.limit == inf or step == .max and t.unlimited;
+    }
+    for (items) |it| {
+        const covered = tracks[it.start..][0..it.span];
+        if (crossesFlexible(covered)) continue;
+        var extra = wanted(it, step) - gaps(covered, gap);
+        var growing: usize = 0;
+        var all: usize = 0;
+        for (covered) |*t| {
+            extra -= if (t.limit == inf) t.size else t.limit;
+            t.chosen = !t.collapsed and switch (t.max) {
+                .min_content => step == .min,
+                .auto, .max_content => true,
+                else => false,
+            };
+            t.covered = t.covered or t.chosen;
+            all += @intFromBool(t.chosen);
+            growing += @intFromBool(t.chosen and t.unlimited);
+        }
+        if (all == 0 or extra <= 0) continue;
+        var count = if (growing > 0) growing else all;
+        for (covered) |*t| {
+            if (!t.chosen or growing > 0 and !t.unlimited) continue;
+            const share = if (count == 1) extra else style.snap(extra / @as(f32, @floatFromInt(count)));
+            extra -= share;
+            count -= 1;
+            t.planned = @max(t.planned, share);
+        }
+    }
+    for (tracks) |*t| {
+        if (t.covered) t.limit = @max(t.size, @min((if (t.limit == inf) t.size else t.limit) + t.planned, t.cap));
+    }
+}
+
+/// Fills `share` of the chosen tracks, all alike as long as they stay below their limits.
+/// Returns what found no place.
+fn shareUpToLimits(tracks: []Track, amount: f32) f32 {
+    var left = amount;
+    for (tracks) |*t| t.share = 0;
+    // Each round either fills a track or is the last.
+    while (left > 0) {
+        var count: usize = 0;
+        for (tracks) |*t| count += @intFromBool(t.chosen and t.size + t.share < t.limit);
+        if (count == 0) return left;
+        const equal = left / @as(f32, @floatFromInt(count));
+        var filled = false;
+        for (tracks) |*t| {
+            const room = t.limit - t.size;
+            if (!t.chosen or t.share >= room or room > equal) continue;
+            t.share = room;
+            left -= room;
+            filled = true;
+        }
+        if (filled) continue;
+        for (tracks) |*t| {
+            if (!t.chosen or t.size + t.share >= t.limit) continue;
+            t.share = if (count == 1) left else style.snap(left / @as(f32, @floatFromInt(count)));
+            left -= t.share;
+            count -= 1;
+        }
+        return 0;
+    }
+    return 0;
+}
+
+/// Tracks that grow with their content take what is above the limits; without one, all do.
+fn shareBeyondLimits(tracks: []Track, amount: f32) void {
+    var growing: usize = 0;
+    var all: usize = 0;
+    for (tracks) |*t| {
+        all += @intFromBool(t.chosen);
+        growing += @intFromBool(t.chosen and t.max != .px);
+    }
+    var count = if (growing > 0) growing else all;
+    var left = amount;
+    for (tracks) |*t| {
+        if (!t.chosen or growing > 0 and t.max == .px) continue;
+        const share = if (count == 1) left else style.snap(left / @as(f32, @floatFromInt(count)));
+        t.share += share;
+        left -= share;
+        count -= 1;
+    }
+}
+
+fn shareByFactor(tracks: []Track, amount: f32) void {
+    var factors: f32 = 0;
+    var count: usize = 0;
+    for (tracks) |*t| if (t.chosen) {
+        factors += t.factor();
+        count += 1;
+    };
+    var carry: f32 = 0;
+    for (tracks) |*t| if (t.chosen) {
+        const part = if (factors > 0) t.factor() / factors else 1 / @as(f32, @floatFromInt(count));
+        t.share = snapShare(amount * part, &carry);
     };
 }
 
-pub fn rowTrackFlexFactor(tr: TrackSize) f32 {
-    return switch (tr) {
-        .fr => |f| sizing.sanitizeNonNeg(f),
-        .minmax => |mm| switch (mm.max) {
-            .fr => |f| sizing.sanitizeNonNeg(f),
-            else => 0,
-        },
-        else => 0,
-    };
+/// Makes the chosen tracks larger by equal shares.
+fn shareEqually(tracks: []Track, amount: f32) void {
+    var count: usize = 0;
+    for (tracks) |*t| count += @intFromBool(t.chosen);
+    var left = amount;
+    if (left <= 0) return;
+    for (tracks) |*t| {
+        if (!t.chosen) continue;
+        const share = if (count == 1) left else style.snap(left / @as(f32, @floatFromInt(count)));
+        t.size += share;
+        left -= share;
+        count -= 1;
+    }
+}
+
+fn growFlexible(tracks: []Track, items: []const Contribution, space: Space) void {
+    if (!crossesFlexible(tracks)) return;
+    var unit: f32 = 0;
+    if (space.available) |a| {
+        unit = flexUnit(tracks, a - gaps(tracks, space.gap));
+    } else {
+        for (tracks) |*t| if (t.isFlexible()) {
+            unit = @max(unit, t.size / @max(1, t.factor()));
+        };
+        for (items) |it| {
+            const covered = tracks[it.start..][0..it.span];
+            if (crossesFlexible(covered)) unit = @max(unit, flexUnit(covered, it.max - gaps(covered, space.gap)));
+        }
+    }
+    var carry: f32 = 0;
+    for (tracks) |*t| {
+        const share = unit * t.factor();
+        if (!t.collapsed and t.isFlexible() and share > t.size) t.size = @max(t.size, snapShare(share, &carry));
+    }
+}
+
+/// The size of `1fr` when the tracks fill `space`.
+fn flexUnit(tracks: []Track, space: f32) f32 {
+    for (tracks) |*t| t.inflexible = t.collapsed or !t.isFlexible();
+    // Each round takes a track out.
+    while (true) {
+        var left = space;
+        var factors: f32 = 0;
+        for (tracks) |*t| {
+            if (t.inflexible) left -= t.size else factors += t.factor();
+        }
+        if (factors == 0) return 0;
+        const unit = @max(0, left) / @max(1, factors);
+        var fits = true;
+        for (tracks) |*t| {
+            if (t.inflexible or t.factor() * unit >= t.size) continue;
+            t.inflexible = true;
+            fits = false;
+        }
+        if (fits) return unit;
+    }
 }
 
 /// A flexible track in whole layout units. What it loses goes to the next one through `carry`.
-pub fn snapShare(share: f32, carry: *f32) f32 {
+fn snapShare(share: f32, carry: *f32) f32 {
+    // Rounding errors may cost the last track a unit, as they do in Chrome.
     const exact = share + carry.*;
-    // Rounding errors of the shares must not cost a whole unit.
-    const snapped = style.snap(exact + 0.001);
+    const snapped = style.snap(exact);
     carry.* = exact - snapped;
     return snapped;
-}
-
-fn resolveBreadth(b: TrackBreadth, available: f32, min_c: f32, max_c: f32, is_max: bool) f32 {
-    return switch (b) {
-        .px => |v| sizing.sanitizeNonNeg(v),
-        .pct => |p| sizing.sanitizeNonNeg(available * p * 0.01),
-        .min_content => sizing.sanitizeNonNeg(min_c),
-        .max_content => sizing.sanitizeNonNeg(max_c),
-        .auto => if (is_max) sizing.sanitizeNonNeg(max_c) else sizing.sanitizeNonNeg(min_c),
-        .fr => if (is_max) std.math.inf(f32) else 0,
-    };
-}
-
-pub fn resolveColumnTracks(
-    defs: []const TrackSize,
-    count: usize,
-    available: f32,
-    gap: f32,
-    min_c: []const f32,
-    max_c: []const f32,
-    occupied: []const bool,
-    auto_fit_start: usize,
-    auto_fit_end: usize,
-    out: []f32,
-    collapsed: []bool,
-) void {
-    // 1. Mark empty `auto-fit` tracks as collapsed.
-    var active_count: usize = 0;
-    for (0..count) |i| {
-        const in_auto_fit = (auto_fit_end > auto_fit_start and i >= auto_fit_start and i < auto_fit_end);
-        collapsed[i] = in_auto_fit and !occupied[i];
-        if (!collapsed[i]) active_count += 1;
-    }
-
-    const total_gap = if (active_count > 1) gap * @as(f32, @floatFromInt(active_count - 1)) else 0;
-    const avail = @max(0.0, available - total_gap);
-
-    var base: [box.max_grid_tracks]f32 = @splat(0);
-    var limit: [box.max_grid_tracks]f32 = @splat(0);
-    var flex_factor: [box.max_grid_tracks]f32 = @splat(0);
-    var is_auto_stretch: [box.max_grid_tracks]bool = @splat(false);
-
-    // 2. Initialize base size & growth limit per CSS Grid track sizing.
-    for (0..count) |i| {
-        if (collapsed[i]) {
-            out[i] = 0;
-            continue;
-        }
-        const tr: TrackSize = if (i < defs.len) defs[i] else .auto;
-        switch (tr) {
-            .px => |v| {
-                const s = sizing.sanitizeNonNeg(v);
-                base[i] = s;
-                limit[i] = s;
-            },
-            .pct => |p| {
-                const s = sizing.sanitizeNonNeg(avail * p * 0.01);
-                base[i] = s;
-                limit[i] = s;
-            },
-            .min_content => {
-                const s = sizing.sanitizeNonNeg(min_c[i]);
-                base[i] = s;
-                limit[i] = s;
-            },
-            .max_content => {
-                const s = sizing.sanitizeNonNeg(max_c[i]);
-                base[i] = s;
-                limit[i] = s;
-            },
-            .fit_content => |cap| {
-                const lo = sizing.sanitizeNonNeg(min_c[i]);
-                const hi = @max(lo, sizing.sanitizeNonNeg(max_c[i]));
-                const s = @min(hi, @max(lo, sizing.sanitizeNonNeg(cap)));
-                base[i] = s;
-                limit[i] = s;
-            },
-            .fr => |f| {
-                base[i] = 0;
-                limit[i] = std.math.inf(f32);
-                flex_factor[i] = sizing.sanitizeNonNeg(f);
-            },
-            .auto => {
-                const lo = sizing.sanitizeNonNeg(min_c[i]);
-                const hi = @max(lo, sizing.sanitizeNonNeg(max_c[i]));
-                base[i] = lo;
-                limit[i] = hi;
-                is_auto_stretch[i] = true;
-            },
-            .minmax => |mm| {
-                const lo = resolveBreadth(mm.min, avail, min_c[i], max_c[i], false);
-                const hi = resolveBreadth(mm.max, avail, min_c[i], max_c[i], true);
-                base[i] = lo;
-                limit[i] = @max(lo, hi);
-                if (mm.max == .fr) {
-                    flex_factor[i] = sizing.sanitizeNonNeg(mm.max.fr);
-                } else if (mm.max == .auto) {
-                    is_auto_stretch[i] = true;
-                }
-            },
-        }
-    }
-
-    // 3. Maximize non-flex tracks up to their growth limit.
-    var used: f32 = 0;
-    for (0..count) |i| {
-        if (!collapsed[i]) used += base[i];
-    }
-
-    var rem = @max(0.0, avail - used);
-    if (rem > 0) {
-        var grow_count: usize = 0;
-        for (0..count) |i| {
-            if (!collapsed[i] and flex_factor[i] == 0 and std.math.isFinite(limit[i]) and limit[i] > base[i]) {
-                grow_count += 1;
-            }
-        }
-        if (grow_count > 0) {
-            // Iteratively distribute free space up to each track's growth limit.
-            var iter: usize = 0;
-            while (iter < count and rem > 0.0001) : (iter += 1) {
-                var active_grow: usize = 0;
-                for (0..count) |i| {
-                    if (!collapsed[i] and flex_factor[i] == 0 and std.math.isFinite(limit[i]) and limit[i] > base[i] + 0.0001) {
-                        active_grow += 1;
-                    }
-                }
-                if (active_grow == 0) break;
-                const share = rem / @as(f32, @floatFromInt(active_grow));
-                var spent: f32 = 0;
-                for (0..count) |i| {
-                    if (!collapsed[i] and flex_factor[i] == 0 and std.math.isFinite(limit[i]) and limit[i] > base[i] + 0.0001) {
-                        const room = limit[i] - base[i];
-                        const add = @min(share, room);
-                        base[i] += add;
-                        spent += add;
-                    }
-                }
-                if (spent <= 0.0001) break;
-                rem = @max(0.0, rem - spent);
-            }
-        }
-    }
-
-    // 4. Expand flexible (`fr` and `minmax(min, Xfr)`) tracks with minimum freezing.
-    var total_fr: f32 = 0;
-    for (0..count) |i| {
-        if (!collapsed[i]) total_fr += flex_factor[i];
-    }
-
-    if (total_fr > 0) {
-        var frozen: [box.max_grid_tracks]bool = @splat(false);
-        var non_flex_sum: f32 = 0;
-        for (0..count) |i| {
-            if (!collapsed[i] and flex_factor[i] == 0) non_flex_sum += base[i];
-        }
-
-        var iter: usize = 0;
-        while (iter < count) : (iter += 1) {
-            var active_fr: f32 = 0;
-            var frozen_sum: f32 = 0;
-            for (0..count) |i| {
-                if (collapsed[i] or flex_factor[i] == 0) continue;
-                if (frozen[i]) {
-                    frozen_sum += base[i];
-                } else {
-                    active_fr += flex_factor[i];
-                }
-            }
-            if (active_fr <= 0) break;
-            const flex_rem = @max(0.0, avail - non_flex_sum - frozen_sum);
-            const fr_unit = flex_rem / active_fr;
-
-            var froze_any = false;
-            for (0..count) |i| {
-                if (collapsed[i] or flex_factor[i] == 0 or frozen[i]) continue;
-                const share = flex_factor[i] * fr_unit;
-                if (share < base[i]) {
-                    frozen[i] = true;
-                    froze_any = true;
-                }
-            }
-            if (!froze_any) {
-                var carry: f32 = 0;
-                for (0..count) |i| {
-                    if (collapsed[i] or flex_factor[i] == 0 or frozen[i]) continue;
-                    base[i] = snapShare(flex_factor[i] * fr_unit, &carry);
-                }
-                break;
-            }
-        }
-    } else {
-        // 5. No flex tracks: distribute any remaining free space equally across `auto` tracks.
-        used = 0;
-        var auto_count: usize = 0;
-        for (0..count) |i| {
-            if (collapsed[i]) continue;
-            used += base[i];
-            if (is_auto_stretch[i]) auto_count += 1;
-        }
-        const auto_rem = @max(0.0, avail - used);
-        if (auto_count > 0 and auto_rem > 0) {
-            const add = auto_rem / @as(f32, @floatFromInt(auto_count));
-            for (0..count) |i| {
-                if (!collapsed[i] and is_auto_stretch[i]) {
-                    base[i] += add;
-                }
-            }
-        }
-    }
-
-    for (0..count) |i| {
-        out[i] = if (collapsed[i]) 0 else base[i];
-    }
-}
-
-pub fn spanExtent(sizes: []const f32, collapsed: []const bool, start: usize, span: usize, gap: f32) f32 {
-    var total: f32 = 0;
-    var active: usize = 0;
-    const end = @min(sizes.len, start + span);
-    for (start..end) |i| {
-        if (!collapsed[i]) {
-            if (active > 0) total += gap;
-            total += sizes[i];
-            active += 1;
-        }
-    }
-    return total;
-}
-
-pub fn spanHeight(sizes: []const f32, start: usize, span: usize, gap: f32) f32 {
-    var total: f32 = 0;
-    const end = @min(sizes.len, start + span);
-    for (start..end) |i| {
-        if (i > start) total += gap;
-        total += sizes[i];
-    }
-    return total;
 }

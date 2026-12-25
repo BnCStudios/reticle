@@ -7,10 +7,13 @@
 //! - media_query, container_query, supports: the conditions of `@media`, `@container` and `@supports`.
 //! - selector: selector types and specificity. selector_parser, selector_match: parsing and matching.
 //! - cascade: origins, winning declarations, inheritance and `var()` per element.
+//! - rule_index: the rules that match an element. style_set: styles that elements share.
+//!   style_cache: parsed style sheets and styles that stay between layouts.
 //! - cascade_layers, cascade_scope: layer order and scope proximity.
 //! - computed_values: what a computed value takes from the parent, the font or another property.
 //! - computed_style: the result and its typed getters. serialize: its values as text for scripts.
 //! - property_table: every property, by family, and the lookups on it.
+//!   property_aliases: older names.
 //! - properties/: one file per family with names, `@supports` grammar, shorthands, inheritance and
 //!   initial values. A new property goes into its family file; a new family into property_table too.
 //!   grammar holds what families share.
@@ -38,6 +41,9 @@ const computed_style = @import("computed_style.zig");
 
 pub const cascade = @import("cascade.zig");
 pub const animation = @import("animation.zig");
+pub const StyleSet = cascade.StyleSet;
+pub const StyleCache = @import("style_cache.zig").StyleCache;
+pub const AncestorFilter = selector_mod.AncestorFilter;
 
 pub const parser = struct {
     pub const parseStylesheet = parser_mod.parseStylesheet;
@@ -45,12 +51,14 @@ pub const parser = struct {
     pub const parseMediaQuery = media_query.parseMediaQuery;
     pub const evalSupportsCondition = supports.evalSupportsCondition;
     pub const trimCss = source_text.trimCss;
+    pub const findTopLevelComma = source_text.findTopLevelComma;
     pub const unescapeString = tokenizer.unescapeString;
 };
 
 pub const selector = struct {
     pub const parseSelector = selector_parser.parseSelector;
     pub const parseNthExpr = selector_parser.parseNthExpr;
+    pub const numberSiblings = selector_mod.numberSiblings;
     pub const matches = selector_match.matches;
     pub const matchesWithBudget = selector_match.matchesWithBudget;
     pub const matchesWithScope = selector_match.matchesWithScope;
@@ -70,10 +78,12 @@ pub const values = struct {
 pub const properties = struct {
     pub const Property = property_table.Property;
     pub const find = property_table.find;
-    /// Every property, shorthands included.
+    /// Every property, with shorthands and older names.
     pub const names = property_table.names;
     pub const longhands: []const []const u8 = &property_table.longhands;
     pub const computedValue = serialize.computedValue;
+    pub const computedImages = @import("image_text.zig").imagesText;
+    pub const UrlResolver = @import("image_text.zig").UrlResolver;
     pub const joinShorthand = serialize.joinShorthand;
     pub const pxText = serialize.pxText;
     pub const colorText = serialize.colorText;

@@ -37,6 +37,8 @@ pub fn layoutTable(
     content_x: f32,
     content_y: f32,
     available_w: f32,
+    /// Whether the table takes all of `available_w`, as in a flex line or a grid area.
+    fills: bool,
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
@@ -170,11 +172,22 @@ pub fn layoutTable(
     defer active_spans.deinit(tree.allocator);
 
     var num_cols: usize = 0;
+    // A cell never spans rows outside of the row group that it is in.
+    var group_end_row: usize = 0;
     for (rows.items, 0..) |row, r| {
-        // Determine exclusive end row of this row's group so rowspan never crosses row-group boundaries.
-        var group_end_row: usize = r + 1;
-        while (group_end_row < rows.items.len and rows.items[group_end_row].group_index == row.group_index) : (group_end_row += 1) {}
+        if (r >= group_end_row) {
+            group_end_row = r + 1;
+            while (group_end_row < rows.items.len and rows.items[group_end_row].group_index == row.group_index) group_end_row += 1;
+        }
         const remaining_in_group = group_end_row - r;
+
+        var live: usize = 0;
+        for (active_spans.items) |span| {
+            if (span.row_end <= r) continue;
+            active_spans.items[live] = span;
+            live += 1;
+        }
+        active_spans.shrinkRetainingCapacity(live);
 
         var col: usize = 0;
         const cell_ids = raw_cells.items[row.raw_cells_start .. row.raw_cells_start + row.raw_cells_len];
@@ -190,7 +203,6 @@ pub fn layoutTable(
             while (true) {
                 var collided_end: ?usize = null;
                 for (active_spans.items) |sp| {
-                    if (sp.row_end <= r) continue;
                     if (col < sp.col_end and (col + cspan) > sp.col_start) {
                         collided_end = if (collided_end) |ce| @max(ce, sp.col_end) else sp.col_end;
                     }
@@ -259,7 +271,7 @@ pub fn layoutTable(
     } else {
         var columns = try table_columns.AutoColumns.init(tree, placed.items, num_cols, @max(0.0, content_w - total_h_space), h_space, measurer, depth + 1);
         defer columns.deinit(tree.allocator);
-        if (ts.width == .auto) {
+        if (ts.width == .auto and !fills) {
             const extra = ts.padding.horiz() + ts.border.horiz();
             const max_w = @min(columns.max_sum + total_h_space, content_w);
             content_w = sizing.clampAxis(max_w, ts.min_width, ts.max_width, available_w, ts.box_sizing, extra);

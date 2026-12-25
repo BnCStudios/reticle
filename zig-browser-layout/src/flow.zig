@@ -54,7 +54,9 @@ pub fn layoutNodeWithFloats(
     const style = tree.nodes.items[id].style;
     const kind = tree.nodes.items[id].kind;
     const given_height = tree.nodes.items[id].definite_height;
+    const given_width = tree.nodes.items[id].definite_width;
     tree.nodes.items[id].definite_height = null;
+    tree.nodes.items[id].definite_width = null;
     tree.nodes.items[id].margin_top = .of(style.margin.top);
     tree.nodes.items[id].margin_bottom = .of(style.margin.bottom);
     tree.nodes.items[id].collapses_through = false;
@@ -64,13 +66,11 @@ pub fn layoutNodeWithFloats(
     }
 
     if (kind == .image) {
-        const img_size = sizing.resolveImageSize(
-            style,
-            tree.nodes.items[id].intrinsic_width,
-            tree.nodes.items[id].intrinsic_height,
-            containing_w,
-            containing_h,
-        );
+        const n = &tree.nodes.items[id];
+        const img_size = if (given_width) |w|
+            sizing.resolveImageSizeAtWidth(style, n.intrinsic_width, n.intrinsic_height, w, given_height, containing_h)
+        else
+            sizing.resolveImageSize(style, n.intrinsic_width, n.intrinsic_height, containing_w, containing_h);
         const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
         const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
         tree.syncBoxes(id, .{ .x = cx, .y = cy, .w = img_size.w, .h = img_size.h });
@@ -78,7 +78,7 @@ pub fn layoutNodeWithFloats(
         return;
     }
 
-    var cw = resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
+    var cw = given_width orelse resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
     const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
     const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
 
@@ -97,13 +97,14 @@ pub fn layoutNodeWithFloats(
         sizing.clampAxis(h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v)
     else
         null;
-    const children_h = specified_h orelse given_height orelse if (is_root) tree.viewport_height else indefinite;
+    const definite_h = given_height orelse specified_h;
+    const children_h = definite_h orelse if (is_root) tree.viewport_height else indefinite;
 
     var auto_h: f32 = switch (style.display) {
-        .flex => try flex.layoutFlex(tree, id, cx, cy, cw, containing_h, measurer, depth + 1),
-        .grid => try grid.layoutGrid(tree, id, cx, cy, cw, containing_h, measurer, depth + 1),
+        .flex => try flex.layoutFlex(tree, id, cx, cy, cw, definite_h, containing_h, measurer, depth + 1),
+        .grid => try grid.layoutGrid(tree, id, cx, cy, cw, definite_h, containing_h, measurer, depth + 1),
         .table => blk: {
-            const laid_out = try table.layoutTable(tree, id, cx, cy, cw, containing_h, measurer, depth + 1);
+            const laid_out = try table.layoutTable(tree, id, cx, cy, cw, given_width != null, containing_h, measurer, depth + 1);
             cw = laid_out.w;
             break :blk laid_out.h;
         },
@@ -127,6 +128,25 @@ pub fn layoutNodeWithFloats(
             auto_h = @max(auto_h, fb_bottom - cy);
         }
     }
+
+    // A flex or grid container whose ratio makes it higher than its content has that height for its
+    // items too.
+    if ((style.display == .flex or style.display == .grid) and definite_h == null and style.container_type != .size and tree.relayouts_left > 0) {
+        if (sizing.resolveAspectRatioHeight(style, cw)) |ratio_h| {
+            const h = sizing.clampAxis(ratio_h, style.min_height, style.max_height, containing_h, style.box_sizing, pad_border_v);
+            if (h > auto_h) {
+                tree.relayouts_left -= 1;
+                const content_h = auto_h;
+                _ = if (style.display == .flex)
+                    try flex.layoutFlex(tree, id, cx, cy, cw, h, containing_h, measurer, depth + 1)
+                else
+                    try grid.layoutGrid(tree, id, cx, cy, cw, h, containing_h, measurer, depth + 1);
+                auto_h = content_h;
+            }
+        }
+    }
+
+    tree.nodes.items[id].content_height = auto_h;
 
     // CSS Containment Level 3: `container-type: size` applies size containment on both axes,
     // so an auto height must not depend on descendants (preventing container query cycles).

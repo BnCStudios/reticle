@@ -170,46 +170,50 @@ pub const ComplexSelector = struct {
     }
 };
 
-/// One bit for each name in a set. Two sets without a bit in common have no name in common.
-pub const Names = struct {
-    bits: u64 = 0,
+pub const NameKind = enum(u64) { tag = 1, id = 2, class = 3 };
 
-    pub const any: Names = .{ .bits = std.math.maxInt(u64) };
+/// Names that differ only in letter case have the same key.
+pub fn nameKey(kind: NameKind, name: []const u8) u64 {
+    var hash: u64 = @backingInt(kind);
+    for (name) |c| hash = (hash ^ std.ascii.toLower(c)) *% 0x100000001b3;
+    return hash;
+}
 
-    fn add(self: *Names, seed: u64, name: []const u8) void {
-        var hash = seed;
-        for (name) |c| hash = (hash ^ std.ascii.toLower(c)) *% 0x100000001b3;
-        self.bits |= @as(u64, 1) << @truncate(hash >> 40);
+/// The names of all ancestors of an element, as bits. It may hold more than those, but not less.
+pub const AncestorFilter = struct {
+    bits: [4]u64 = @splat(0),
+
+    fn add(self: *AncestorFilter, kind: NameKind, name: []const u8) void {
+        const at: u8 = @truncate(nameKey(kind, name) >> 40);
+        self.bits[at >> 6] |= @as(u64, 1) << @truncate(at);
     }
 
-    pub fn meets(self: Names, other: Names) bool {
-        return self.bits & other.bits != 0;
+    pub fn contains(self: *const AncestorFilter, needed: *const AncestorFilter) bool {
+        for (self.bits, needed.bits) |have, want| if (want & ~have != 0) return false;
+        return true;
     }
 
-    /// The tag, id and classes of an element.
-    pub fn ofElement(element: Element) Names {
-        var self: Names = .{};
-        self.add(1, element.tag);
-        if (element.id) |id| self.add(2, id);
-        for (element.classes) |class| self.add(3, class);
-        return self;
+    /// The filter of the children of an element that has the filter `self`.
+    pub fn below(self: AncestorFilter, element: Element) AncestorFilter {
+        var out = self;
+        out.add(.tag, element.tag);
+        if (element.id) |id| out.add(.id, id);
+        for (element.classes) |class| out.add(.class, class);
+        return out;
     }
 
-    /// Names of which every element that one of the selectors matches has at least one.
-    pub fn ofSubjects(selectors: []const ComplexSelector) Names {
-        var self: Names = .{};
-        for (selectors) |s| {
-            if (s.parts.len == 0) continue;
-            const subject = s.parts[s.parts.len - 1].compound;
-            if (subject.ids.len > 0) {
-                self.add(2, subject.ids[0]);
-            } else if (subject.classes.len > 0) {
-                self.add(3, subject.classes[0]);
-            } else if (subject.tag) |tag| {
-                self.add(1, tag);
-            } else return any;
-        }
-        return self;
+    /// What the ancestors of every element that `selector` matches have.
+    pub fn neededBy(selector: ComplexSelector) AncestorFilter {
+        var out: AncestorFilter = .{};
+        for (selector.parts) |part| switch (part.combinator_after orelse break) {
+            .child, .descendant => {
+                if (part.compound.tag) |tag| out.add(.tag, tag);
+                for (part.compound.ids) |id| out.add(.id, id);
+                for (part.compound.classes) |class| out.add(.class, class);
+            },
+            .adjacent_sibling, .general_sibling => {},
+        };
+        return out;
     }
 };
 
@@ -234,7 +238,30 @@ pub const Element = struct {
     parent: ?usize = null,
     prev_sibling: ?usize = null,
     next_sibling: ?usize = null,
+    /// The place among the siblings from 1, from the front and from the back. Zero when nobody
+    /// called `numberSiblings`, and matching then counts.
+    position: usize = 0,
+    position_from_end: usize = 0,
 };
+
+pub fn numberSiblings(elements: []Element) void {
+    for (elements, 0..) |first, start| {
+        if (first.prev_sibling != null) continue;
+        var last = start;
+        var position: usize = 1;
+        elements[start].position = 1;
+        while (elements[last].next_sibling) |next| {
+            if (position >= elements.len) break;
+            position += 1;
+            last = next;
+            elements[last].position = position;
+        }
+        for (1..position + 1) |from_end| {
+            elements[last].position_from_end = from_end;
+            last = elements[last].prev_sibling orelse break;
+        }
+    }
+}
 
 pub const SelectorError = error{
     InvalidSelector,

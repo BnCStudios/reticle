@@ -35,8 +35,9 @@ pub fn takeFromRoot(page: *PageContext) void {
 
     const scrolled = if (hasOverflow(nodes[html].style)) html else body orelse return;
     const style = &nodes[scrolled].style;
-    nodes[0].style.overflow_x = style.overflow_x;
-    nodes[0].style.overflow_y = style.overflow_y;
+    // The window can always scroll by script.
+    nodes[0].style.overflow_x = if (style.overflow_x == .clip) .hidden else style.overflow_x;
+    nodes[0].style.overflow_y = if (style.overflow_y == .clip) .hidden else style.overflow_y;
     style.overflow_x = .visible;
     style.overflow_y = .visible;
 }

@@ -290,6 +290,7 @@ fn matchesHas(rels: []const RelativeSelector, elements: []const Element, anchor_
 
 fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
     const elem = elements[elem_idx];
+    if (!same_tag_only and elem.position > 0) return elem.position;
     var pos: usize = 1;
     var cur = elem.prev_sibling;
     var steps: usize = 0;
@@ -305,6 +306,7 @@ fn countPrevSiblings(elements: []const Element, elem_idx: usize, same_tag_only: 
 
 fn countNextSiblings(elements: []const Element, elem_idx: usize, same_tag_only: bool) usize {
     const elem = elements[elem_idx];
+    if (!same_tag_only and elem.position_from_end > 0) return elem.position_from_end;
     var pos: usize = 1;
     var cur = elem.next_sibling;
     var steps: usize = 0;

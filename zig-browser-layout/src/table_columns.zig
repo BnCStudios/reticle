@@ -262,22 +262,34 @@ const SpannedColumns = struct {
     count: usize = 0,
 
     fn addRows(self: *SpannedColumns, tree: *const LayoutTree, parent: NodeId, measurer: TextMeasurer, depth: usize) void {
-        for (tree.nodes.items[parent].children.items) |id| {
-            switch (tree.nodes.items[id].style.display) {
-                .table_header_group, .table_row_group, .table_footer_group => {
-                    if (tree.nodes.items[parent].style.display == .table) self.addRows(tree, id, measurer, depth);
+        const children = tree.nodes.items[parent].children.items;
+        const in_table = tree.nodes.items[parent].style.display == .table;
+        // Where a row without an element of its own starts.
+        var loose: ?usize = null;
+        for (children, 0..) |id, i| {
+            const display = tree.nodes.items[id].style.display;
+            switch (display) {
+                .table_header_group, .table_row_group, .table_footer_group, .table_row, .table_caption => {
+                    if (loose) |start| self.addRow(tree, children[start..i], measurer, depth);
+                    loose = null;
+                    if (display == .table_row)
+                        self.addRow(tree, tree.nodes.items[id].children.items, measurer, depth)
+                    else if (in_table and display != .table_caption)
+                        self.addRows(tree, id, measurer, depth);
                 },
-                .table_row => self.addRow(tree, id, measurer, depth),
-                else => {},
+                else => if (in_table and loose == null) {
+                    loose = i;
+                },
             }
         }
+        if (loose) |start| self.addRow(tree, children[start..], measurer, depth);
     }
 
-    fn addRow(self: *SpannedColumns, tree: *const LayoutTree, row: NodeId, measurer: TextMeasurer, depth: usize) void {
+    fn addRow(self: *SpannedColumns, tree: *const LayoutTree, cells: []const NodeId, measurer: TextMeasurer, depth: usize) void {
         var col: usize = 0;
-        for (tree.nodes.items[row].children.items) |id| {
+        for (cells) |id| {
             const s = tree.nodes.items[id].style;
-            if (s.display == .none) continue;
+            if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
             const span: usize = @max(1, s.colspan);
             if (col + span > box.max_table_cols) return;
             const inner = measureNodeIntrinsicWidths(tree, id, measurer, depth + 1);

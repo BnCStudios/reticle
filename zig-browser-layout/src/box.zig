@@ -3,8 +3,9 @@ const std = @import("std");
 pub const max_nodes: usize = 16384;
 pub const max_children_per_node: usize = 4096;
 pub const max_depth: usize = 128;
-pub const max_grid_tracks: usize = 64;
-pub const max_grid_cells: usize = 4096;
+/// Grid lines farther out count as the farthest one.
+pub const max_grid_tracks: usize = 1000;
+pub const max_grid_cells: usize = 1 << 18;
 pub const max_table_cols: usize = 64;
 pub const max_table_rows: usize = 2048;
 pub const max_floats_per_bfc: usize = 256;

@@ -30,6 +30,7 @@ pub fn measureNodeIntrinsicWidths(
     }
 
     if (s.display == .table) return table_columns.measureTable(tree, id, measurer, depth);
+    if (s.width == .auto) if (sizing.widthFromSpecifiedHeight(s)) |w| return .{ .min_w = w, .max_w = w };
 
     const indent = s.text_indent.resolveSigned(style_mod.indefinite) orelse 0;
     var lines: Lines = .{ .measurer = measurer, .block_font = s.textFont(), .done = indent, .word = indent };
@@ -40,7 +41,11 @@ pub fn measureNodeIntrinsicWidths(
     else
         lines.addChildren(tree, id, depth);
     lines.end();
-    return .{ .min_w = lines.widest_word, .max_w = @max(lines.widest_word, lines.widest_line) };
+    const least, const most = sizing.widthLimitsFromHeights(s);
+    return .{
+        .min_w = @max(least, @min(most, lines.widest_word)),
+        .max_w = @max(least, @min(most, @max(lines.widest_word, lines.widest_line))),
+    };
 }
 
 /// Adds up the text and the boxes of lines that end only where they must, and
@@ -54,6 +59,8 @@ const Lines = struct {
     /// The width of the line but for the text in `open`.
     done: f32 = 0,
     open: ?text_measure.Extent = null,
+    /// The sum of the widths of its pieces.
+    open_width: f32 = 0,
     /// White space that counts only if more follows on the line.
     space: ?struct { text: []const u8, node: usize, font: text_measure.TextFont, wraps: bool } = null,
     is_empty: bool = true,
@@ -166,14 +173,19 @@ const Lines = struct {
         };
     }
 
-    /// Returns the width of the text alone.
+    /// Returns the width of the text alone, between whole 64ths of a pixel of the line.
     fn addLetters(self: *Lines, text: []const u8, node: usize, font: text_measure.TextFont) f32 {
         if (self.open_node != node) self.close();
         self.open_node = node;
-        if (self.open == null) self.open = .{ .measurer = self.measurer, .font = font };
+        if (self.open == null) {
+            self.open = .{ .measurer = self.measurer, .font = font };
+            self.open_width = 0;
+        }
         self.open.?.add(text);
         self.is_empty = false;
-        return self.measurer.measure(text, font).width;
+        const start = self.open_width;
+        self.open_width += self.measurer.measure(text, font).width;
+        return text_measure.ceilUnit(self.open_width) - text_measure.ceilUnit(start);
     }
 
     fn addSpace(self: *Lines) void {

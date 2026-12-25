@@ -34,6 +34,17 @@ pub const Declaration = struct {
     important: bool = false,
 };
 
+/// A declaration of one longhand.
+pub const Setting = struct {
+    /// In lower case, unless it is a custom property.
+    property: []const u8,
+    value: []const u8,
+    important: bool,
+    has_var: bool,
+    /// The shorthand that `value` belongs to when only its variables tell what the longhand gets.
+    shorthand: ?[]const u8 = null,
+};
+
 pub const ScopeRule = struct {
     root_selectors: []const []const u8 = &.{},
     limit_selectors: []const []const u8 = &.{},
@@ -43,9 +54,9 @@ pub const Rule = struct {
     selectors: []const []const u8,
     /// The `selectors` that parse, for matching.
     parsed_selectors: []const selector.ComplexSelector,
-    /// An element without one of these names cannot match.
-    subjects: selector.Names,
     declarations: []const Declaration,
+    /// The same as the cascade uses them.
+    settings: []const Setting,
     media_queries: []const MediaQuery,
     container_queries: []const ContainerQuery = &.{},
     scopes: []const ScopeRule = &.{},

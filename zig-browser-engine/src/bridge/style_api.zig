@@ -1,11 +1,13 @@
 const std = @import("std");
 const css_mod = @import("css");
 const js_mod = @import("js");
+const net_mod = @import("net");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
 const dom_runtime_mod = @import("dom_runtime");
 const guard = @import("../guard.zig");
 const style_resolver = @import("../style_resolver.zig");
+const security_mod = @import("../security.zig");
 const used_values = @import("../used_values.zig");
 const host_fn_mod = @import("host_fn.zig");
 
@@ -131,12 +133,31 @@ fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.No
         for (values, p.longhands) |*value, longhand| value.* = try resolvedValue(a, bridge, node, longhand);
         return css_mod.properties.joinShorthand(a, try bridge.styles.styleOf(node, input), p, values);
     };
+    if (property) |p| if (p.kind == .image) {
+        const urls: css_mod.properties.UrlResolver = .{ .ctx = bridge, .resolve = absoluteUrl };
+        return css_mod.properties.computedImages(a, try bridge.styles.styleOf(node, input), p.name, media, urls);
+    };
     const computed = try css_mod.properties.computedValue(a, try bridge.styles.styleOf(node, input), name, media);
     const longhand = if (property) |p| p.name else return computed;
     if (!used_values.dependsOnBox(try bridge.styles.styleOf(node, input), longhand, computed)) return computed;
     const find = bridge.host.element_box orelse return computed;
     const box = try find(bridge.host.ctx, node) orelse return computed;
     return try used_values.valueOf(a, try bridge.styles.styleOf(node, input), longhand, box) orelse computed;
+}
+
+/// The address that a URL of a style sheet stands for. Style sheets do not know their own address,
+/// so it is relative to the document.
+fn absoluteUrl(ctx: *const anyopaque, a: std.mem.Allocator, url: []const u8) std.mem.Allocator.Error![]const u8 {
+    const bridge: *const Bridge = @ptrCast(@alignCast(ctx));
+    const resolved = blk: {
+        const base = net_mod.url.Url.parse(bridge.current_url.*) catch break :blk null;
+        break :blk base.resolve(url) catch null;
+    };
+    if (resolved) |known| {
+        const buf = try a.alloc(u8, 2 * net_mod.url.max_url_bytes);
+        if (known.formatHrefWithFragment(buf)) |text| return text else |_| {}
+    }
+    return security_mod.resolveUrlAlloc(a, bridge.current_url.*, url);
 }
 
 fn jsGetPropertyValue(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

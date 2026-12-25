@@ -95,3 +95,7 @@ pub fn repeat(a: Allocator, toks: []const []const u8, _: LengthContext) Error!?[
     if (std.mem.eql(u8, text, "no-repeat repeat")) return "repeat-y";
     return if (toks.len == 2 and eql(toks[0], toks[1])) text[0..toks[0].len] else text;
 }
+
+pub fn keyword(a: Allocator, toks: []const []const u8, _: LengthContext) Error!?[]const u8 {
+    return if (toks.len == 1) try std.ascii.allocLowerString(a, toks[0]) else null;
+}

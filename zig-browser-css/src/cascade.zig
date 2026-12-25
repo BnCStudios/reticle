@@ -5,18 +5,19 @@ const computed_style = @import("computed_style.zig");
 const computed_values = @import("computed_values.zig");
 const media_query = @import("media_query.zig");
 const container_query = @import("container_query.zig");
-const cascade_layers = @import("cascade_layers.zig");
-const cascade_scope = @import("cascade_scope.zig");
-const selector_match = @import("selector_match.zig");
+const rule_index = @import("rule_index.zig");
 const declarations = @import("declarations.zig");
 const variables = @import("variables.zig");
 const property_table = @import("property_table.zig");
 
 const ComputedStyle = computed_style.ComputedStyle;
-const LayerTable = cascade_layers.LayerTable;
-const matchRuleScopes = cascade_scope.matchRuleScopes;
+const Setting = stylesheet.Setting;
 const isInheritable = property_table.isInheritable;
 const initialValue = property_table.initialValue;
+
+pub const Cascade = rule_index.Cascade;
+pub const Match = rule_index.Match;
+pub const StyleSet = @import("style_set.zig").StyleSet;
 
 pub const Origin = enum(u8) {
     user_agent = 0,
@@ -83,60 +84,94 @@ fn stepOf(key: CascadeKey) u64 {
 }
 
 const Declared = struct {
-    value: []const u8,
+    setting: *const Setting,
     key: CascadeKey,
-    /// The shorthand that `value` belongs to when only its variables tell what the longhand gets.
-    shorthand: ?[]const u8 = null,
-};
 
-/// The declarations of one property.
-const Candidates = struct {
-    winner: Declared,
-    others: ?*const Other = null,
-
-    const Other = struct { declared: Declared, next: ?*const Other };
-
-    fn add(self: *Candidates, aa: std.mem.Allocator, declared: Declared) std.mem.Allocator.Error!void {
-        const wins = declared.key.winsOver(self.winner.key);
-        const other = try aa.create(Other);
-        other.* = .{ .declared = if (wins) self.winner else declared, .next = self.others };
-        self.others = other;
-        if (wins) self.winner = declared;
+    fn text(self: Declared) []const u8 {
+        return self.setting.value;
     }
 };
 
-/// Goes back from the winner to the declarations that `revert` and `revert-layer` leave.
-const Rollback = struct {
-    candidates: *const Candidates,
-    /// The declarations that did not win, the strongest first.
-    ordered: ?[]const Declared = null,
+/// The declarations that apply to one element, in no useful order.
+const Declarations = struct {
+    cascade: *const Cascade,
+    matches: []const Match,
+    inline_settings: []const Setting,
+    match: usize = 0,
     at: usize = 0,
 
-    fn next(self: *Rollback, aa: std.mem.Allocator, from: Declared, keyword: Keyword) std.mem.Allocator.Error!?Declared {
-        const limit: u64 = switch (keyword) {
-            .revert => @min(1, stepOf(from.key)),
-            .revert_layer => stepOf(from.key),
-            else => unreachable,
-        };
-        const ordered = self.ordered orelse blk: {
-            var all: std.ArrayList(Declared) = .empty;
-            var other = self.candidates.others;
-            while (other) |o| : (other = o.next) try all.append(aa, o.declared);
-            std.mem.sort(Declared, all.items, {}, struct {
-                fn before(_: void, x: Declared, y: Declared) bool {
-                    return !y.key.winsOver(x.key);
-                }
-            }.before);
-            self.ordered = all.items;
-            break :blk all.items;
-        };
-        while (self.at < ordered.len) {
+    fn next(self: *Declarations) ?Declared {
+        while (self.match < self.matches.len) : (self.match += 1) {
+            const m = self.matches[self.match];
+            const found = &self.cascade.selectors[m.selector];
+            const ref = &self.cascade.rules[found.rule];
+            if (self.at == ref.rule.settings.len) {
+                self.at = 0;
+                continue;
+            }
             defer self.at += 1;
-            if (stepOf(ordered[self.at].key) < limit) return ordered[self.at];
+            const setting = &ref.rule.settings[self.at];
+            return .{ .setting = setting, .key = .{
+                .level = switch (ref.origin) {
+                    .user_agent => if (setting.important) .ua_important else .ua_normal,
+                    .author => if (setting.important) .author_important else .author_normal,
+                },
+                .layer_rank = ref.layer_rank,
+                .specificity = found.specificity,
+                .scope_proximity = m.scope_proximity,
+                .order = ref.first_order +| @as(u32, @intCast(self.at)),
+            } };
         }
-        return null;
+        if (self.at == self.inline_settings.len) return null;
+        defer self.at += 1;
+        const setting = &self.inline_settings[self.at];
+        return .{ .setting = setting, .key = .{
+            .level = if (setting.important) .inline_important else .inline_normal,
+            .order = self.cascade.next_order +| @as(u32, @intCast(self.at)),
+        } };
     }
 };
+
+/// Finds what `revert` and `revert-layer` go back to. Few styles need that, so the declarations
+/// that did not win are collected when the first one does.
+const Rollback = struct {
+    a: std.mem.Allocator,
+    declarations: Declarations,
+    /// By property, the strongest declaration first.
+    ordered: ?std.StringHashMapUnmanaged(std.ArrayList(Declared)) = null,
+
+    fn before(self: *Rollback, from: Declared, keyword: Keyword) std.mem.Allocator.Error!?Declared {
+        const limit: u64 = if (keyword == .revert) @min(1, stepOf(from.key)) else stepOf(from.key);
+        if (self.ordered == null) try self.collect();
+        const all = self.ordered.?.get(from.setting.property) orelse return null;
+        // The ones as strong as `from` or stronger can not be below it.
+        const start = std.sort.partitionPoint(Declared, all.items, from, struct {
+            fn above(than: Declared, d: Declared) bool {
+                return !than.key.winsOver(d.key);
+            }
+        }.above);
+        for (all.items[start..]) |d| if (stepOf(d.key) < limit) return d;
+        return null;
+    }
+
+    fn collect(self: *Rollback) std.mem.Allocator.Error!void {
+        var ordered: std.StringHashMapUnmanaged(std.ArrayList(Declared)) = .empty;
+        var declarations_left = self.declarations;
+        while (declarations_left.next()) |d| {
+            const known = try ordered.getOrPutValue(self.a, d.setting.property, .empty);
+            try known.value_ptr.append(self.a, d);
+        }
+        var lists = ordered.valueIterator();
+        while (lists.next()) |list| std.mem.sort(Declared, list.items, {}, struct {
+            fn before(_: void, x: Declared, y: Declared) bool {
+                return !y.key.winsOver(x.key);
+            }
+        }.before);
+        self.ordered = ordered;
+    }
+};
+
+const unset_setting: Setting = .{ .property = "", .value = "unset", .important = false, .has_var = false };
 
 const Keyword = enum { inherit, initial, unset, revert, revert_layer };
 
@@ -149,11 +184,12 @@ fn keywordOf(value: []const u8) ?Keyword {
     return if (eql(value, "revert-layer")) .revert_layer else null;
 }
 
-const Winners = std.StringHashMap(Candidates);
-
 /// Puts the values of the winning declarations into a style that already has what it inherits.
 const Settling = struct {
     aa: std.mem.Allocator,
+    /// For what is not needed after the style is done.
+    scratch: std.mem.Allocator,
+    rollback: *Rollback,
     result: *ComputedStyle,
     parent: ?*const ComputedStyle,
     vars: *const std.StringHashMap([]const u8),
@@ -161,15 +197,14 @@ const Settling = struct {
     /// What shorthands with variables stand for, by the place of their text.
     expanded: std.AutoHashMapUnmanaged([*]const u8, []const property_table.PropertyDecl) = .empty,
 
-    fn settle(self: *Settling, prop: []const u8, candidates: *const Candidates) std.mem.Allocator.Error!void {
-        var rollback: Rollback = .{ .candidates = candidates };
-        var declared = candidates.winner;
+    fn settle(self: *Settling, prop: []const u8, winner: Declared) std.mem.Allocator.Error!void {
+        var declared = winner;
         while (true) {
             const value = try self.resolved(prop, declared) orelse "unset";
             switch (keywordOf(value) orelse {
                 return self.result.properties.put(self.aa, prop, try self.aa.dupe(u8, value));
             }) {
-                .revert, .revert_layer => |keyword| declared = try rollback.next(self.aa, declared, keyword) orelse return self.unset(prop),
+                .revert, .revert_layer => |keyword| declared = try self.rollback.before(declared, keyword) orelse return self.unset(prop),
                 .inherit => {
                     if (isInheritable(prop)) return;
                     const inherited = if (self.parent) |p| p.properties.get(prop) else null;
@@ -192,22 +227,24 @@ const Settling = struct {
 
     /// The value without variables, or null when they leave none.
     fn resolved(self: *Settling, prop: []const u8, declared: Declared) std.mem.Allocator.Error!?[]const u8 {
-        const shorthand = declared.shorthand orelse return self.withoutVars(declared.value);
-        const known = try self.expanded.getOrPut(self.aa, declared.value.ptr);
+        const setting = declared.setting;
+        if (!setting.has_var) return setting.value;
+        const shorthand = setting.shorthand orelse return self.withoutVars(setting.value);
+        const known = try self.expanded.getOrPut(self.scratch, setting.value.ptr);
         if (!known.found_existing) {
             known.value_ptr.* = &.{};
-            if (try self.withoutVars(declared.value)) |value| {
-                if (try property_table.expandShorthand(self.aa, shorthand, value)) |all| known.value_ptr.* = all;
+            if (try self.withoutVars(setting.value)) |value| {
+                if (try property_table.expandShorthand(self.scratch, shorthand, value)) |all| known.value_ptr.* = all;
             }
         }
         for (known.value_ptr.*) |*sub| {
-            if (std.mem.eql(u8, sub.property, prop)) return try sub.text(self.aa);
+            if (std.mem.eql(u8, sub.property, prop)) return try sub.text(self.scratch);
         }
         return null;
     }
 
     fn withoutVars(self: *Settling, value: []const u8) std.mem.Allocator.Error!?[]const u8 {
-        return variables.resolveVars(self.aa, value, self.vars, self.limits) catch |err| switch (err) {
+        return variables.resolveVars(self.scratch, value, self.vars, self.limits) catch |err| switch (err) {
             error.OutOfMemory => error.OutOfMemory,
             else => null,
         };
@@ -219,6 +256,7 @@ pub const StyleSheetSource = struct {
     origin: Origin = .author,
 };
 
+/// The style of one element. Callers with many elements keep a `Cascade` or a `StyleSet`.
 pub fn computeElementStyle(
     allocator: std.mem.Allocator,
     elements: []const selector.Element,
@@ -253,79 +291,55 @@ pub fn computeElementStyleWithContainers(
     containers: []const container_query.ContainerContext,
     limits: stylesheet.Limits,
 ) !ComputedStyle {
+    var cascade = try Cascade.init(allocator, sheets, media_ctx, limits);
+    defer cascade.deinit();
+    var found: std.ArrayList(Match) = .empty;
+    defer found.deinit(allocator);
+    try cascade.match(allocator, &found, elements, index, null, containers);
+    return computeStyle(allocator, &cascade, found.items, inline_style, parent_style, isRoot(elements[index]));
+}
+
+pub fn isRoot(element: selector.Element) bool {
+    return element.parent == null and std.ascii.eqlIgnoreCase(element.tag, "html");
+}
+
+/// The style of an element that `matches` apply to. It keeps nothing of the style sheets, the
+/// inline style or the parent. An inline style that is too large counts as none.
+pub fn computeStyle(
+    allocator: std.mem.Allocator,
+    cascade: *const Cascade,
+    matches: []const Match,
+    inline_style: ?[]const u8,
+    parent_style: ?*const ComputedStyle,
+    is_root: bool,
+) std.mem.Allocator.Error!ComputedStyle {
+    const media_ctx = cascade.media;
+    const limits = cascade.limits;
     var result = ComputedStyle.init(allocator);
     errdefer result.deinit();
     result.color_scheme = media_ctx.color_scheme;
     const aa = result.arena.allocator();
 
-    var ua_layers = try LayerTable.build(aa, sheets, .user_agent, limits.max_layers);
-    var author_layers = try LayerTable.build(aa, sheets, .author, limits.max_layers);
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    const sa = scratch.allocator();
 
-    var winners = Winners.init(aa);
-    var order_counter: u32 = 0;
-    const names: selector.Names = .ofElement(elements[index]);
-
-    for (sheets, 0..) |src, sheet_idx| {
-        const layer_table: *const LayerTable = switch (src.origin) {
-            .user_agent => &ua_layers,
-            .author => &author_layers,
-        };
-        for (src.sheet.rules) |*rule| {
-            if (!rule.subjects.meets(names)) continue;
-            if (!rule.matchesMedia(media_ctx)) continue;
-            if (!rule.matchesContainers(containers)) continue;
-
-            var scope_root: ?usize = null;
-            var scope_proximity: ?u32 = null;
-            if (rule.scopes.len > 0) {
-                const sm = (try matchRuleScopes(aa, rule.scopes, elements, index, limits.max_not_depth)) orelse continue;
-                scope_root = sm.root_idx;
-                scope_proximity = sm.proximity;
-            }
-
-            var matched_spec: ?selector.Specificity = null;
-            for (rule.parsed_selectors) |parsed| {
-                if (selector_match.matchesWithScope(parsed, elements, index, scope_root, selector_match.default_max_match_work)) {
-                    const sp = parsed.specificity();
-                    if (matched_spec == null or sp.order(matched_spec.?) == .gt) {
-                        matched_spec = sp;
-                    }
-                }
-            }
-
-            if (matched_spec) |sp| {
-                const rank = layer_table.rankOf(sheet_idx, rule.layer_path);
-                for (rule.declarations) |decl| {
-                    const level: CascadeLevel = switch (src.origin) {
-                        .user_agent => if (decl.important) .ua_important else .ua_normal,
-                        .author => if (decl.important) .author_important else .author_normal,
-                    };
-                    const key = CascadeKey{
-                        .level = level,
-                        .layer_rank = rank,
-                        .specificity = sp,
-                        .scope_proximity = scope_proximity,
-                        .order = order_counter,
-                    };
-                    order_counter += 1;
-                    try applyDecl(aa, &winners, decl.property, decl.value, key);
-                }
-            }
-        }
-    }
-
-    if (inline_style) |raw_inline| {
-        const decls = try declarations.parseInlineDeclarations(aa, raw_inline, limits);
-        for (decls) |decl| {
-            const level: CascadeLevel = if (decl.important) .inline_important else .inline_normal;
-            const key = CascadeKey{ .level = level, .specificity = .{}, .order = order_counter };
-            order_counter += 1;
-            try applyDecl(aa, &winners, decl.property, decl.value, key);
-        }
+    // An inline style that is too large counts as none.
+    const inline_settings: []const Setting = if (inline_style) |text| (if (text.len <= limits.max_input_bytes)
+        try declarations.settingsOf(sa, try declarations.parseDeclarations(sa, text, limits.max_declarations_per_rule))
+    else
+        &.{}) else &.{};
+    const all: Declarations = .{ .cascade = cascade, .matches = matches, .inline_settings = inline_settings };
+    var rollback: Rollback = .{ .a = sa, .declarations = all };
+    var winners: std.StringHashMapUnmanaged(Declared) = .empty;
+    var left = all;
+    while (left.next()) |declared| {
+        const known = try winners.getOrPut(sa, declared.setting.property);
+        if (!known.found_existing or declared.key.winsOver(known.value_ptr.key)) known.value_ptr.* = declared;
     }
 
     // Build raw custom property map: inherited parent values + this element's winning `--*` rules.
-    var raw_custom = std.StringHashMap([]const u8).init(aa);
+    var raw_custom = std.StringHashMap([]const u8).init(sa);
     if (parent_style) |ps| {
         var cp_it = ps.custom_props.iterator();
         while (cp_it.next()) |entry| {
@@ -340,20 +354,18 @@ pub fn computeElementStyleWithContainers(
     while (w_it.next()) |entry| {
         const prop = entry.key_ptr.*;
         if (std.mem.startsWith(u8, prop, "--")) {
-            const candidates = entry.value_ptr;
-            var rollback: Rollback = .{ .candidates = candidates };
-            while (keywordOf(candidates.winner.value)) |keyword| {
+            const declared = entry.value_ptr;
+            while (keywordOf(declared.text())) |keyword| {
                 if (keyword != .revert and keyword != .revert_layer) break;
-                candidates.winner = try rollback.next(aa, candidates.winner, keyword) orelse
-                    .{ .value = "unset", .key = candidates.winner.key };
+                declared.* = try rollback.before(declared.*, keyword) orelse .{ .setting = &unset_setting, .key = declared.key };
             }
-            const val = candidates.winner.value;
+            const val = declared.text();
             if (std.ascii.eqlIgnoreCase(val, "inherit") or std.ascii.eqlIgnoreCase(val, "unset")) {
                 if (parent_style) |ps| {
                     if (ps.custom_props.get(prop)) |pv| {
                         const duped = try aa.dupe(u8, pv);
                         try raw_custom.put(prop, duped);
-                        try result.custom_props.put(aa, prop, duped);
+                        try result.custom_props.put(aa, try aa.dupe(u8, prop), duped);
                         continue;
                     }
                 }
@@ -374,21 +386,21 @@ pub fn computeElementStyleWithContainers(
     while (w_cp_it.next()) |entry| {
         const prop = entry.key_ptr.*;
         if (!std.mem.startsWith(u8, prop, "--")) continue;
-        const val = entry.value_ptr.winner.value;
+        const val = entry.value_ptr.text();
         if (std.ascii.eqlIgnoreCase(val, "inherit") or
             std.ascii.eqlIgnoreCase(val, "unset") or
             std.ascii.eqlIgnoreCase(val, "initial"))
         {
             continue;
         }
-        const resolved_cp = variables.resolveCustomProp(aa, prop, val, &raw_custom, limits) catch |err| switch (err) {
+        const resolved_cp = variables.resolveCustomProp(sa, prop, val, &raw_custom, limits) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => {
                 _ = result.custom_props.remove(prop);
                 continue;
             },
         };
-        try result.custom_props.put(aa, prop, try aa.dupe(u8, resolved_cp));
+        try result.custom_props.put(aa, try aa.dupe(u8, prop), try aa.dupe(u8, resolved_cp));
     }
 
     if (parent_style) |ps| {
@@ -396,61 +408,43 @@ pub fn computeElementStyleWithContainers(
         while (p_it.next()) |entry| {
             const prop = entry.key_ptr.*;
             if (isInheritable(prop)) {
-                try result.properties.put(aa, try aa.dupe(u8, prop), try aa.dupe(u8, entry.value_ptr.*));
+                try result.properties.put(aa, try keepName(aa, prop), try aa.dupe(u8, entry.value_ptr.*));
             }
         }
     }
 
-    var cp_view = std.StringHashMap([]const u8).init(aa);
+    var cp_view = std.StringHashMap([]const u8).init(sa);
     var cp_vit = result.custom_props.iterator();
     while (cp_vit.next()) |e| try cp_view.put(e.key_ptr.*, e.value_ptr.*);
 
     const inherited_font_size = result.properties.get("font-size");
 
-    var settling: Settling = .{ .aa = aa, .result = &result, .parent = parent_style, .vars = &cp_view, .limits = limits };
+    var settling: Settling = .{
+        .aa = aa,
+        .scratch = sa,
+        .rollback = &rollback,
+        .result = &result,
+        .parent = parent_style,
+        .vars = &cp_view,
+        .limits = limits,
+    };
     var r_it = winners.iterator();
     while (r_it.next()) |entry| {
         if (std.mem.startsWith(u8, entry.key_ptr.*, "--")) continue;
-        try settling.settle(entry.key_ptr.*, entry.value_ptr);
+        try settling.settle(try keepName(aa, entry.key_ptr.*), entry.value_ptr.*);
     }
 
     try computed_values.finish(aa, &result, .{
         .parent = parent_style,
         .font_size = inherited_font_size,
-        .is_root = elements[index].parent == null and std.ascii.eqlIgnoreCase(elements[index].tag, "html"),
+        .is_root = is_root,
     }, media_ctx);
     return result;
 }
 
-fn applyDecl(aa: std.mem.Allocator, winners: *Winners, property: []const u8, value: []const u8, key: CascadeKey) !void {
-    const own: Declared = .{ .value = value, .key = key };
-    if (std.mem.startsWith(u8, property, "--")) return addDeclared(aa, winners, try aa.dupe(u8, property), own);
-
-    const known = property_table.find(property) orelse
-        return addDeclared(aa, winners, try std.ascii.allocLowerString(aa, property), own);
-    if (known.expand != null) {
-        if (containsVarCall(value)) {
-            for (known.longhands) |name| {
-                try addDeclared(aa, winners, name, .{ .value = own.value, .key = key, .shorthand = known.name });
-            }
-            return;
-        }
-        if (try property_table.expandShorthand(aa, known.name, own.value)) |expanded| {
-            for (expanded) |sub| try addDeclared(aa, winners, sub.property, .{ .value = try sub.text(aa), .key = key });
-            return;
-        }
-    }
-    return addDeclared(aa, winners, known.name, own);
-}
-
-fn containsVarCall(s: []const u8) bool {
-    return std.ascii.findIgnoreCase(s, "var(") != null;
-}
-
-fn addDeclared(aa: std.mem.Allocator, winners: *Winners, prop: []const u8, declared: Declared) !void {
-    const known = try winners.getOrPut(prop);
-    if (known.found_existing) return known.value_ptr.add(aa, declared);
-    known.value_ptr.* = .{ .winner = declared };
+/// A name of a property that does not need the style sheet it came from.
+fn keepName(aa: std.mem.Allocator, name: []const u8) std.mem.Allocator.Error![]const u8 {
+    return if (property_table.find(name)) |p| p.name else aa.dupe(u8, name);
 }
 
 pub fn computeStylesForTree(

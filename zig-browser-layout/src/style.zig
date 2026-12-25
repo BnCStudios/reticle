@@ -19,6 +19,12 @@ pub fn snap(v: f32) f32 {
     return @trunc(v * 64) / 64;
 }
 
+/// The closest multiple of 1/64 px.
+pub fn roundUnit(v: f32) f32 {
+    if (!(@abs(v) < 1 << 17)) return v;
+    return @round(v * 64) / 64;
+}
+
 /// A length that is not linear in one unit, such as `calc(100% - 80px)`.
 pub const Calc = struct {
     eval: *const fn (self: *const Calc, basis: f32) ?f32,
@@ -194,12 +200,19 @@ pub const Position = enum {
 
 pub const Overflow = enum {
     visible,
+    /// Cuts the content off, but nothing can scroll it.
+    clip,
     hidden,
     scroll,
     auto,
 
     pub fn clips(self: Overflow) bool {
         return self != .visible;
+    }
+
+    /// Whether at least scripts can scroll the box, so that its content does not keep it large.
+    pub fn isScrollContainer(self: Overflow) bool {
+        return self != .visible and self != .clip;
     }
 
     pub fn scrolls(self: Overflow) bool {
@@ -238,15 +251,39 @@ pub const FlexDirection = enum {
 pub const FlexWrap = enum {
     nowrap,
     wrap,
+    wrap_reverse,
 };
 
 pub const JustifyContent = enum {
+    /// Tracks take the free space themselves; flex items stay at the start.
+    normal,
+    start,
+    end,
     flex_start,
     center,
     flex_end,
     space_between,
     space_around,
     space_evenly,
+};
+
+/// `stretch` hands the free space to the lines or tracks themselves.
+pub const AlignContent = enum {
+    stretch,
+    flex_start,
+    center,
+    flex_end,
+    space_between,
+    space_around,
+    space_evenly,
+
+    /// How it spreads boxes that do not grow.
+    pub fn spread(self: AlignContent) JustifyContent {
+        return switch (self) {
+            .stretch => .normal,
+            inline else => |mode| @field(JustifyContent, @tagName(mode)),
+        };
+    }
 };
 
 pub const AlignItems = enum {
@@ -266,6 +303,16 @@ pub const AlignSelf = enum {
     baseline,
 };
 
+/// The alignments that are `safe`: boxes that do not fit start at the start.
+pub const SafeAlignment = packed struct {
+    justify_content: bool = false,
+    align_content: bool = false,
+    justify_items: bool = false,
+    align_items: bool = false,
+    justify_self: bool = false,
+    align_self: bool = false,
+};
+
 pub const ContainerType = enum {
     normal,
     inline_size,
@@ -276,6 +323,7 @@ pub const TrackBreadth = union(enum) {
     auto,
     px: f32,
     pct: f32,
+    calc: *const Calc,
     fr: f32,
     min_content,
     max_content,
@@ -285,20 +333,23 @@ pub const TrackSize = union(enum) {
     auto,
     px: f32,
     pct: f32,
+    calc: *const Calc,
     fr: f32,
     min_content,
     max_content,
-    fit_content: f32,
+    /// `auto` for a percentage of an unknown size.
+    fit_content: TrackBreadth,
     minmax: struct {
         min: TrackBreadth,
         max: TrackBreadth,
     },
 };
 
-pub const GridAutoRepeatMode = enum {
-    none,
-    auto_fill,
-    auto_fit,
+pub const GridFlow = struct {
+    /// Items fill columns instead of rows.
+    by_column: bool = false,
+    /// Later items may fill gaps that earlier ones left.
+    dense: bool = false,
 };
 
 pub const LayoutStyle = struct {
@@ -363,9 +414,11 @@ pub const LayoutStyle = struct {
 
     flex_direction: FlexDirection = .row,
     flex_wrap: FlexWrap = .nowrap,
-    justify_content: JustifyContent = .flex_start,
+    justify_content: JustifyContent = .normal,
     align_items: AlignItems = .stretch,
+    align_content: AlignContent = .stretch,
     align_self: AlignSelf = .auto,
+    safe: SafeAlignment = .{},
     flex_grow: f32 = 0.0,
     flex_shrink: f32 = 1.0,
     flex_basis: Length = .auto,
@@ -394,6 +447,9 @@ pub const LayoutStyle = struct {
     /// When non-empty and `grid_template_columns` is empty, `layoutGrid` parses and expands it.
     grid_template_columns_spec: []const u8 = "",
     grid_template_rows_spec: []const u8 = "",
+    /// What a grid asks for beyond the lists above, which this replaces.
+    grid: ?*const @import("grid_template.zig").Grid = null,
+    grid_flow: GridFlow = .{},
     /// Grid lines count from 1, or from -1 at the end of the explicit grid; 0 is `auto`.
     grid_column_start: i16 = 0,
     grid_column_end: i16 = 0,
@@ -401,6 +457,8 @@ pub const LayoutStyle = struct {
     grid_row_start: i16 = 0,
     grid_row_end: i16 = 0,
     grid_row_span: u16 = 1,
+    /// Names of the lines above, in case any has one.
+    grid_line_names: ?*const @import("grid_placement.zig").LineNames = null,
 
     /// CSS Containment Level 3 container query properties.
     container_type: ContainerType = .normal,
@@ -474,6 +532,14 @@ pub const LayoutStyle = struct {
             .flex_end => .flex_end,
             .baseline => .baseline,
         };
+    }
+
+    pub fn hasSafeAlign(self: *const LayoutStyle, parent: *const LayoutStyle) bool {
+        return if (self.align_self == .auto) parent.safe.align_items else self.safe.align_self;
+    }
+
+    pub fn hasSafeJustify(self: *const LayoutStyle, parent: *const LayoutStyle) bool {
+        return if (self.justify_self == .auto) parent.safe.justify_items else self.safe.justify_self;
     }
 
     pub fn effectiveJustify(self: LayoutStyle, parent_justify: AlignItems) AlignItems {

@@ -86,6 +86,15 @@ test "shorthands give every longhand a value and are read back in their shortest
         .{ "grid-row-end", "auto" },               .{ "grid-column", "2 / 4" }, .{ "grid-row", "span 2" },
         .{ "grid-area", "span 2 / 2 / auto / 4" },
     });
+    try expect("grid-template:\"a b\" 10px [x] \"c d\" / 1fr 2fr", &.{
+        .{ "grid-template-rows", "10px [x] auto" }, .{ "grid-template-columns", "1fr 2fr" }, .{ "grid-template-areas", "\"a b\" \"c d\"" },
+    });
+    try expect("grid-template:[top] \"a b\" [mid] \"c .\" 3px [end] / auto", &.{.{ "grid-template-rows", "[top] auto [mid] 3px [end]" }});
+    try expect("grid-template:\"a\" / repeat(2, 1fr)", &.{ .{ "grid-template-areas", "none" }, .{ "grid-template-columns", "none" } });
+    try expect("grid-auto-flow:column;grid:auto-flow dense 10px / 1fr", &.{
+        .{ "grid-auto-flow", "dense" }, .{ "grid-auto-rows", "10px" }, .{ "grid-template-columns", "1fr" }, .{ "grid-template-rows", "none" },
+    });
+    try expect("grid:none / auto-flow 20px", &.{ .{ "grid-auto-flow", "column" }, .{ "grid-auto-columns", "20px" }, .{ "grid-template-columns", "none" } });
     try expect("grid-area:foo", &.{ .{ "grid-area", "foo" }, .{ "grid-row-start", "foo" }, .{ "grid-column-end", "foo" } });
     try expect("grid-area:1/2/3/4", &.{ .{ "grid-area", "1 / 2 / 3 / 4" }, .{ "grid-row-start", "1" }, .{ "grid-column-end", "4" } });
     try expect("border-radius:10px 20%/5px", &.{ .{ "border-top-left-radius", "10px 5px" }, .{ "border-top-right-radius", "20% 5px" } });
@@ -93,7 +102,7 @@ test "shorthands give every longhand a value and are read back in their shortest
         .{ "text-decoration-line", "underline" }, .{ "text-decoration-color", "rgb(255, 0, 0)" }, .{ "text-decoration-style", "solid" },
     });
     try expect("background:url(a/x.png) no-repeat 10% 20px / cover red", &.{
-        .{ "background-color", "rgb(255, 0, 0)" }, .{ "background-image", "url(a/x.png)" }, .{ "background-position", "10% 20px" },
+        .{ "background-color", "rgb(255, 0, 0)" }, .{ "background-image", "url(\"a/x.png\")" }, .{ "background-position", "10% 20px" },
         .{ "background-size", "cover" },           .{ "background-repeat", "no-repeat" },
     });
     try expect("list-style:square inside", &.{ .{ "list-style-type", "square" }, .{ "list-style-position", "inside" } });
@@ -133,10 +142,10 @@ test "shorthands with an order of their own are written like Chrome writes them"
 
 test "positions and sizes of backgrounds are lengths from the start" {
     const positions = [_][2][]const u8{
-        .{ "left", "0% 50%" },                                            .{ "10px", "10px 50%" },                    .{ "top right", "100% 0%" },
-        .{ "bottom", "50% 100%" },                                        .{ "left 5px", "0% 5px" },                  .{ "left 5px top 6px", "5px 6px" },
-        .{ "right 10% bottom", "90% 100%" },                              .{ "right 0 top 0", "100% 0px" },           .{ "calc(10% + 2px) 1em", "calc(10% + 2px) 16px" },
-        .{ "right 5px bottom 6px", "calc(100% - 5px) calc(100% - 6px)" }, .{ "CENTER, 1px 2px", "50% 50%, 1px 2px" },
+        .{ "left", "0% 50%" },                                            .{ "10px", "10px 50%" },           .{ "top right", "100% 0%" },
+        .{ "bottom", "50% 100%" },                                        .{ "left 5px", "0% 5px" },         .{ "left 5px top 6px", "5px 6px" },
+        .{ "right 10% bottom", "90% 100%" },                              .{ "right 0 top 0", "100% 0px" },  .{ "calc(10% + 2px) 1em", "calc(10% + 2px) 16px" },
+        .{ "right 5px bottom 6px", "calc(100% - 5px) calc(100% - 6px)" }, .{ "CENTER, 1px 2px", "50% 50%" },
     };
     for (positions) |c| {
         const text = try std.mem.concat(testing.allocator, u8, &.{ "background-position:", c[0] });
@@ -147,10 +156,73 @@ test "positions and sizes of backgrounds are lengths from the start" {
     try expect("background-size:2em calc(10% + 1px)", &.{.{ "background-size", "32px calc(10% + 1px)" }});
 }
 
+test "backgrounds have a value for each layer of the image" {
+    try expect("background:url(a.png) 1px/2px, linear-gradient(red,blue) no-repeat fixed content-box green", &.{
+        .{ "background", "url(\"a.png\") repeat scroll 1px 50% / 2px auto padding-box border-box, rgb(0, 128, 0) linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255)) no-repeat fixed 0% 0% / auto content-box content-box" },
+        .{ "background-image", "url(\"a.png\"), linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))" },
+        .{ "background-position", "1px 50%, 0% 0%" },
+        .{ "background-origin", "padding-box, content-box" },
+        .{ "background-color", "rgb(0, 128, 0)" },
+    });
+    try expect("background:none,none", &.{ .{ "background-image", "none, none" }, .{ "background-repeat", "repeat, repeat" } });
+    try expect("background-size:cover,auto;background-repeat:round;background-image:url(a),url(b),url(c)", &.{
+        .{ "background-size", "cover, auto, cover" }, .{ "background-repeat", "round, round, round" },
+    });
+    try expect("background-position:1px 2px,3px", &.{.{ "background-position", "1px 2px" }});
+    const invalid = [_][]const u8{
+        "red,none",                         "url(a.png),", "url(a.png),,red", "red blue",  "foo",                 "url(a.png) url(b.png)", "1px red 2px",
+        "border-box border-box border-box", "red / cover", "scroll local",    "0 0 / red", "0 0 / cover / cover",
+    };
+    for (invalid) |value| {
+        const text = try std.mem.concat(testing.allocator, u8, &.{ "background:lime;background:", value });
+        defer testing.allocator.free(text);
+        try expect(text, &.{ .{ "background-color", "rgb(0, 255, 0)" }, .{ "background-image", "none" } });
+    }
+    try expect("background:0 0 / cover red", &.{ .{ "background-size", "cover" }, .{ "background-position", "0px 0px" }, .{ "background-color", "rgb(255, 0, 0)" } });
+    try expect("background:text red", &.{ .{ "background-clip", "text" }, .{ "background-origin", "padding-box" } });
+}
+
+test "computed images have absolute lengths and colours" {
+    const cases = [_][2][]const u8{
+        .{ "url( a.png )", "url(\"a.png\")" },
+        .{ "URL('a\\'b')", "url(\"a'b\")" },
+        .{ "url()", "url(\"\")" },
+        .{ "linear-gradient(to right,red,blue 50%)", "linear-gradient(to right, rgb(255, 0, 0), rgb(0, 0, 255) 50%)" },
+        .{ "linear-gradient(180deg,red,blue)", "linear-gradient(rgb(255, 0, 0), rgb(0, 0, 255))" },
+        .{ "linear-gradient(to bottom,red,30%,currentcolor 2em)", "linear-gradient(rgb(255, 0, 0), 30%, rgb(0, 255, 0) 40px)" },
+        .{ "linear-gradient(red 10% 20%,rgba(0,0,0,.5))", "linear-gradient(rgb(255, 0, 0) 10%, rgb(255, 0, 0) 20%, rgba(0, 0, 0, 0.5))" },
+        .{ "conic-gradient(red 0deg,blue 90deg)", "conic-gradient(rgb(255, 0, 0) 0deg, rgb(0, 0, 255) 90deg)" },
+    };
+    for (cases) |c| {
+        const text = try std.mem.concat(testing.allocator, u8, &.{ "color:lime;font-size:20px;background-image:", c[0] });
+        defer testing.allocator.free(text);
+        try expect(text, &.{.{ "background-image", c[1] }});
+    }
+}
+
 test "font families have quotes only where they need them" {
     try expect("font-family:SANS-SERIF, Foo   Bar, 'Arial', \"serif\", '1a'", &.{
         .{ "font-family", "sans-serif, \"Foo Bar\", Arial, \"serif\", \"1a\"" },
     });
+    const quoted = [_][]const u8{
+        "\"inherit\"", "\"INHERIT\"", "\"revert-layer\"", "\"default\"", "\"Sans-Serif\"", "\"system-ui\"", "\"math\"", "\"\"",
+        "\"-\"",       "\"--x\"",     "\"-1a\"",          "\" a \"",     "\"a  b\"",       "\"a,b\"",       "\"a.b\"",  "\"a'b\"",
+        "\"a\\\"b\"",  "\"a\\\\b\"",  "\"a\\a b\"",
+    };
+    for (quoted) |name| {
+        const text = try std.mem.concat(testing.allocator, u8, &.{ "font-family:", name });
+        defer testing.allocator.free(text);
+        try expect(text, &.{.{ "font-family", name }});
+    }
+    const others = [_][2][]const u8{
+        .{ "\"none\"", "none" }, .{ "\"ui-serif\"", "ui-serif" }, .{ "'a\"b'", "\"a\\\"b\"" },
+        .{ "a\\ b", "\"a b\"" }, .{ "\\31 x", "\"1x\"" },         .{ "\"_a\", SYSTEM-UI", "_a, system-ui" },
+    };
+    for (others) |c| {
+        const text = try std.mem.concat(testing.allocator, u8, &.{ "font-family:", c[0] });
+        defer testing.allocator.free(text);
+        try expect(text, &.{.{ "font-family", c[1] }});
+    }
 }
 
 test "a text decoration names its lines once and together" {
@@ -201,6 +273,7 @@ test "names of grid lines may begin with span" {
 }
 
 test "clipping stays next to an axis that scrolls" {
+    // Measured in the pinned Chrome: `clip auto` stays, though the specification says `hidden auto`.
     try expect("overflow:clip auto", &.{ .{ "overflow", "clip auto" }, .{ "overflow-x", "clip" } });
     try expect("overflow:visible clip", &.{.{ "overflow", "visible clip" }});
 }

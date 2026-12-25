@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+#page { display: flex; flex-direction: column; min-height: 200px; background-color: rgb(240, 240, 240); }
+#head { height: 20px; background-color: rgb(60, 90, 160); }
+#main { flex: 1; display: flex; }
+#side { width: 60px; flex-shrink: 0; display: flex; flex-direction: column; justify-content: space-between; background-color: rgb(210, 220, 210); }
+#side b { display: block; height: 12px; background-color: rgb(40, 140, 40); }
+#body { flex: 1; min-width: 0; }
+#wide { width: 400px; height: 10px; background-color: rgb(200, 60, 60); }
+#half { width: 50%; height: 30px; margin: 10px 0; background-color: rgb(60, 60, 200); }
+#aside { flex: 0 1 25%; }
+#fill { height: 100%; background-color: rgb(230, 190, 120); }
+#foot { display: flex; }
+#foot div { flex: 1 1 0; }
+#x { height: 7px; background-color: rgb(90, 90, 90); }
+#y { padding: 0 4px; background-color: rgb(150, 150, 150); }
+#z { background-color: rgb(30, 30, 30); }
+#few { display: flex; width: 100px; }
+#q { flex: 0.3; height: 6px; background-color: rgb(200, 0, 120); }
+</style></head>
+<body><div id="page">
+<div id="head"></div>
+<div id="main"><div id="side"><b id="top"></b><b id="bottom"></b></div><div id="body"><div id="wide"></div><div id="half"></div></div><div id="aside"><div id="fill"></div></div></div>
+<div id="foot"><div id="x"></div><div id="y"></div><div id="z"></div></div>
+<div id="few"><div id="q"></div></div>
+</div></body></html>

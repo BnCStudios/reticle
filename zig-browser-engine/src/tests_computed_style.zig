@@ -85,6 +85,34 @@ test "scripts read shorthands whose longhands have no common value" {
     try expect(&engine, "getComputedStyle(document.getElementById('y')).font", "16px \"Times New Roman\"");
 }
 
+test "images of a computed style have absolute addresses" {
+    var engine = try open("<body><div id='d'></div>");
+    defer engine.deinit();
+    try engine.navigateHtml("https://b.example/dir/page.html?q=1",
+        \\<body><div id="d" style="background:url(../x.png), url('a b.png'); list-style-image:url(//c.example/x)"></div>
+        \\<div id="e" style="background-image:url(#f), url(), url(data:image/png;base64,AAAA), url(?r), url(HTTP://D.example)"></div>
+    );
+    _ = try engine.evalJs("function read(id, name) { return getComputedStyle(document.getElementById(id)).getPropertyValue(name); }");
+    try expect(&engine, "read('d', 'background-image')", "url(\"https://b.example/x.png\"), url(\"https://b.example/dir/a%20b.png\")");
+    try expect(&engine, "read('d', 'list-style')", "outside url(\"https://c.example/x\") disc");
+    try expect(&engine, "read('e', 'background-image')", "url(\"#f\"), url(\"\"), url(\"data:image/png;base64,AAAA\"), url(\"https://b.example/dir/page.html?r\"), url(\"http://d.example/\")");
+}
+
+test "rules stay until the style sheets change" {
+    var engine = try open("<style id='s'>#d { color: red }</style><body><div id='d'></div>");
+    defer engine.deinit();
+    const styles = &engine.state.bridge.styles;
+    try expect(&engine, "read('d', 'color')", "rgb(255, 0, 0)");
+    const rules = styles.rules.items[0];
+    try expect(&engine, "document.getElementById('d').setAttribute('class', 'x'); read('d', 'color')", "rgb(255, 0, 0)");
+    try testing.expectEqual(1, styles.rules.items.len);
+    try testing.expectEqual(rules, styles.rules.items[0]);
+    try expect(&engine, "document.getElementById('s').textContent = '#d { color: blue }'; read('d', 'color')", "rgb(0, 0, 255)");
+    try expect(&engine, "document.getElementById('s').textContent = '.x { color: lime }'; read('d', 'color')", "rgb(0, 255, 0)");
+    // The rules of the document before the last one are gone.
+    try testing.expectEqual(2, styles.rules.items.len);
+}
+
 test "a computed style is live, read-only and lists its properties" {
     var engine = try open("<body><div id='d' style='--x: a b ;float:left'>t</div>");
     defer engine.deinit();
@@ -114,6 +142,17 @@ test "scripts see the style sheet of the browser" {
     try expect(&engine, "read('y', 'color text-decoration-line cursor')", "rgb(0, 0, 238)|underline|pointer");
     try expect(&engine, "read('t', 'display padding vertical-align border-spacing')", "table-cell|1px|middle|2px");
     try expect(&engine, "getComputedStyle(document.body).margin", "8px");
+}
+
+test "limits for the style sheets of a page leave the one of the browser as it is" {
+    var engine = try open("<style>p { display: inline }</style><body><p id='p' style='display: revert'>x</p><h1 id='h'>x</h1>");
+    defer engine.deinit();
+    const state = engine.state;
+    for ([_]struct { []const u8, []const u8 }{ .{ "p", "block" }, .{ "h", "block" } }) |case| {
+        const node = state.dom.getElementById(case[0]).?;
+        const style = try state.bridge.styles.styleOf(node, .{ .dom = &state.dom, .media = .{}, .limits = .{ .max_rules = 1 } });
+        try testing.expectEqualStrings(case[1], style.get("display").?);
+    }
 }
 
 fn readStyles(allocator: std.mem.Allocator) !void {

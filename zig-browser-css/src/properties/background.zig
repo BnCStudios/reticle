@@ -14,70 +14,141 @@ const longhands = [_][]const u8{ "background-color", "background-image", "backgr
 pub const properties = [_]Property{
     .{ .name = "background", .supports = grammar.anyValue, .expand = expandBackground, .longhands = &longhands, .join = .background },
     .{ .name = "background-color", .supports = grammar.colorValue, .kind = .color, .initial = "transparent" },
-    .{ .name = "background-image", .supports = grammar.anyValue, .initial = "none" },
+    .{ .name = "background-image", .supports = grammar.anyValue, .kind = .image, .initial = "none" },
     .{ .name = "background-size", .supports = grammar.anyValue, .kind = .background_size, .initial = "auto" },
     .{ .name = "background-position", .supports = grammar.anyValue, .kind = .background_position, .initial = "0% 0%" },
     .{ .name = "background-repeat", .supports = grammar.anyValue, .kind = .background_repeat, .initial = "repeat" },
-    .{ .name = "background-attachment", .supports = grammar.keywords(&attachments), .kind = .keyword, .initial = "scroll" },
-    .{ .name = "background-origin", .supports = grammar.keywords(&boxes), .kind = .keyword, .initial = "padding-box" },
-    .{ .name = "background-clip", .supports = grammar.keywordOr(&.{"text"}, grammar.keywords(&boxes)), .kind = .keyword, .initial = "border-box" },
+    .{ .name = "background-attachment", .supports = grammar.keywords(&attachments), .kind = .background_keyword, .initial = "scroll" },
+    .{ .name = "background-origin", .supports = grammar.keywords(&boxes), .kind = .background_keyword, .initial = "padding-box" },
+    .{ .name = "background-clip", .supports = grammar.keywordOr(&.{"text"}, grammar.keywords(&boxes)), .kind = .background_keyword, .initial = "border-box" },
 };
 
 const attachments = [_][]const u8{ "scroll", "fixed", "local" };
 const boxes = [_][]const u8{ "border-box", "padding-box", "content-box" };
 
-/// Of several layers only the first gives an image, and the last one gives the colour.
+const initial = [_][]const u8{ "transparent", "none", "0% 0%", "auto", "repeat", "scroll", "padding-box", "border-box" };
+const repeats = [_][]const u8{ "repeat", "no-repeat", "space", "round" };
+const edges = [_][]const u8{ "left", "right", "top", "bottom", "center" };
+
+/// One list for each longhand, with as many values as there are layers. Only the last layer has a
+/// colour.
 fn expandBackground(allocator: std.mem.Allocator, value: []const u8) std.mem.Allocator.Error!?[]PropertyDecl {
-    var values = [_][]const u8{ "transparent", "none", "0% 0%", "auto", "repeat", "scroll", "padding-box", "border-box" };
+    var lists: [initial.len]std.ArrayList(u8) = @splat(.empty);
+    defer for (&lists) |*list| list.deinit(allocator);
+    var values = initial;
     var rest = value;
     var first = true;
     while (true) : (first = false) {
         const comma = source_text.findTopLevelComma(rest);
-        const layer = source_text.trimCss(if (comma) |c| rest[0..c] else rest);
-        const toks = try splitValueTokens(allocator, layer);
-        defer allocator.free(toks);
-        if (toks.len == 0) return null;
-        var box: ?[]const u8 = null;
-        var repeat_at: ?usize = null;
-        for (toks, 0..) |t, i| {
-            if (matchesAnyIgnoreCase(t, &attachments)) {
-                if (first) values[5] = t;
-            } else if (matchesAnyIgnoreCase(t, &boxes)) {
-                // One box is for both, and of two the first is the origin.
-                if (first) {
-                    if (box == null) values[6] = t;
-                    values[7] = t;
-                }
-                box = t;
-            } else if (std.ascii.eqlIgnoreCase(t, "text")) {
-                if (first) values[7] = t;
-            } else if (matchesAnyIgnoreCase(t, &.{ "repeat", "no-repeat", "repeat-x", "repeat-y", "space", "round" })) {
-                const from = repeat_at orelse i;
-                if (from + 1 < i) return null;
-                const start = @intFromPtr(toks[from].ptr) - @intFromPtr(value.ptr);
-                if (first) values[4] = value[start .. @intFromPtr(t.ptr) + t.len - @intFromPtr(value.ptr)];
-                repeat_at = from;
-            } else if (std.ascii.eqlIgnoreCase(t, "none") or isImage(t)) {
-                if (first) values[1] = t;
-            } else if (color_mod.parseColor(t) != null) {
-                if (comma == null) values[0] = t;
-            }
+        const layer = try layerValues(allocator, if (comma) |c| rest[0..c] else rest) orelse return null;
+        if (first and comma == null) {
+            for (&values, layer) |*to, from| to.* = from orelse to.*;
+            return grammar.assign(allocator, &longhands, &values);
         }
-        if (first) {
-            const slash = topLevelSlash(layer) orelse layer.len;
-            if (positionIn(layer[0..slash], false)) |p| values[2] = p;
-            if (slash < layer.len) {
-                if (positionIn(layer[slash + 1 ..], true)) |s| values[3] = s;
-            }
+        if (comma != null and layer[0] != null) return null;
+        for (lists[1..], layer[1..], initial[1..]) |*list, part, default| {
+            if (!first) try list.appendSlice(allocator, ", ");
+            try list.appendSlice(allocator, part orelse default);
         }
+        if (comma == null) values[0] = layer[0] orelse initial[0];
         rest = rest[(comma orelse break) + 1 ..];
     }
+    for (values[1..], lists[1..]) |*to, *list| to.* = try list.toOwnedSlice(allocator);
     return grammar.assign(allocator, &longhands, &values);
 }
 
+/// The parts that a layer gives, or null when it is not valid.
+fn layerValues(allocator: std.mem.Allocator, layer: []const u8) std.mem.Allocator.Error!?[initial.len]?[]const u8 {
+    var parts: [initial.len]?[]const u8 = @splat(null);
+    const slash = topLevelSlash(layer);
+    const before = try splitValueTokens(allocator, if (slash) |at| layer[0..at] else layer);
+    defer allocator.free(before);
+    if (before.len == 0) return null;
+    var at: usize = 0;
+    while (at < before.len) if (!takePart(&parts, layer, before, &at)) return null;
+    if (slash) |place| {
+        const position = parts[2] orelse return null;
+        const last = before[before.len - 1];
+        if (position.ptr + position.len != last.ptr + last.len) return null;
+        if (topLevelSlash(layer[place + 1 ..]) != null) return null;
+        const after = try splitValueTokens(allocator, layer[place + 1 ..]);
+        defer allocator.free(after);
+        if (after.len == 0) return null;
+        at = 1;
+        if (!matchesAnyIgnoreCase(after[0], &.{ "cover", "contain" })) {
+            if (!isSize(after[0])) return null;
+            if (after.len > 1 and isSize(after[1])) at = 2;
+        }
+        parts[3] = span(layer, after[0..at]);
+        while (at < after.len) if (!takePart(&parts, layer, after, &at)) return null;
+    }
+    return parts;
+}
+
+fn takePart(parts: *[initial.len]?[]const u8, layer: []const u8, toks: []const []const u8, at: *usize) bool {
+    const t = toks[at.*];
+    const from = at.*;
+    at.* += 1;
+    if (std.ascii.eqlIgnoreCase(t, "none") or isImage(t)) return set(&parts[1], t);
+    if (isOffset(t)) {
+        while (at.* < toks.len and at.* - from < 4 and isOffset(toks[at.*])) at.* += 1;
+        return set(&parts[2], span(layer, toks[from..at.*]));
+    }
+    if (matchesAnyIgnoreCase(t, &.{ "repeat-x", "repeat-y" })) return set(&parts[4], t);
+    if (matchesAnyIgnoreCase(t, &repeats)) {
+        if (at.* < toks.len and matchesAnyIgnoreCase(toks[at.*], &repeats)) at.* += 1;
+        return set(&parts[4], span(layer, toks[from..at.*]));
+    }
+    if (matchesAnyIgnoreCase(t, &attachments)) return set(&parts[5], t);
+    // One box is for both, and of two the first is the origin.
+    if (matchesAnyIgnoreCase(t, &boxes)) {
+        if (parts[6] == null) {
+            parts[6] = t;
+            if (parts[7] == null) parts[7] = t;
+            return true;
+        }
+        if (parts[7].?.ptr != parts[6].?.ptr) return false;
+        parts[7] = t;
+        return true;
+    }
+    if (std.ascii.eqlIgnoreCase(t, "text")) {
+        if (parts[7] != null and (parts[6] == null or parts[7].?.ptr != parts[6].?.ptr)) return false;
+        parts[7] = t;
+        return true;
+    }
+    return color_mod.parseColor(t) != null and set(&parts[0], t);
+}
+
+fn set(part: *?[]const u8, value: []const u8) bool {
+    if (part.* != null) return false;
+    part.* = value;
+    return true;
+}
+
+/// The text from the first of `toks` to the last. All of them are in `text`.
+fn span(text: []const u8, toks: []const []const u8) []const u8 {
+    const last = toks[toks.len - 1];
+    return text[@intFromPtr(toks[0].ptr) - @intFromPtr(text.ptr) .. @intFromPtr(last.ptr) + last.len - @intFromPtr(text.ptr)];
+}
+
+fn isOffset(t: []const u8) bool {
+    return matchesAnyIgnoreCase(t, &edges) or isLength(t);
+}
+
+fn isSize(t: []const u8) bool {
+    return std.ascii.eqlIgnoreCase(t, "auto") or isLength(t);
+}
+
+/// Also with a unit that the engine does not know, which must not cost the rest of the background.
+fn isLength(t: []const u8) bool {
+    return std.ascii.isDigit(t[0]) or std.mem.findScalar(u8, "+-.", t[0]) != null or length_value.parseLength(t) != null;
+}
+
 fn isImage(t: []const u8) bool {
-    return std.ascii.startsWithIgnoreCase(t, "url(") or
-        (t[t.len - 1] == ')' and std.ascii.findIgnoreCase(t, "gradient(") != null);
+    if (t[t.len - 1] != ')') return false;
+    const open = std.mem.findScalar(u8, t, '(') orelse return false;
+    return matchesAnyIgnoreCase(t[0..open], &.{ "url", "image-set", "-webkit-image-set" }) or
+        std.ascii.endsWithIgnoreCase(t[0..open], "gradient");
 }
 
 /// The place of a `/` outside parentheses and quotes, which URLs may contain.
@@ -96,33 +167,4 @@ fn topLevelSlash(layer: []const u8) ?usize {
         }
     }
     return null;
-}
-
-/// The one or two adjacent positions in `text`, or the sizes that it starts with.
-fn positionIn(text: []const u8, leading: bool) ?[]const u8 {
-    const words: []const []const u8 = if (leading)
-        &.{ "auto", "cover", "contain" }
-    else
-        &.{ "left", "right", "top", "bottom", "center" };
-    var start: ?usize = null;
-    var end: usize = 0;
-    var i: usize = 0;
-    while (i < text.len) {
-        if (std.ascii.isWhitespace(text[i])) {
-            i += 1;
-            continue;
-        }
-        const from = i;
-        var depth: usize = 0;
-        while (i < text.len and (depth > 0 or !std.ascii.isWhitespace(text[i]))) : (i += 1) {
-            if (text[i] == '(') depth += 1;
-            if (text[i] == ')') depth -|= 1;
-        }
-        const t = text[from..i];
-        if (matchesAnyIgnoreCase(t, words) or length_value.parseLength(t) != null) {
-            if (start == null) start = from;
-            end = i;
-        } else if (start != null or leading) break;
-    }
-    return text[start orelse return null .. end];
 }

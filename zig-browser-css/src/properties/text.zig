@@ -35,7 +35,7 @@ pub const properties = [_]Property{
     .{ .name = "vertical-align", .supports = grammar.anyValue, .kind = .length, .initial = "baseline" },
     .{ .name = "content", .supports = grammar.anyValue, .initial = "normal" },
     .{ .name = "list-style", .supports = grammar.anyValue, .expand = expandListStyle, .longhands = &list_styles, .join = .list },
-    .{ .name = "list-style-image", .supports = grammar.anyValue, .inherited = true, .initial = "none" },
+    .{ .name = "list-style-image", .supports = grammar.anyValue, .kind = .image, .inherited = true, .initial = "none" },
     .{ .name = "list-style-position", .supports = grammar.keywords(&.{ "inside", "outside" }), .kind = .keyword, .inherited = true, .initial = "outside" },
     .{ .name = "list-style-type", .supports = grammar.anyValue, .inherited = true, .initial = "disc" },
     .{ .name = "border-collapse", .supports = grammar.keywords(&.{ "separate", "collapse" }), .kind = .keyword, .inherited = true, .initial = "separate" },

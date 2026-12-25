@@ -26,6 +26,9 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
     }
     if (cs.get("overflow-x")) |ov| out.overflow_x = parseOverflow(ov);
     if (cs.get("overflow-y")) |ov| out.overflow_y = parseOverflow(ov);
+    // A box scrolls in both directions or in none.
+    if (out.overflow_x == .clip and out.overflow_y.isScrollContainer()) out.overflow_x = .hidden;
+    if (out.overflow_y == .clip and out.overflow_x.isScrollContainer()) out.overflow_y = .hidden;
     if (cs.get("z-index")) |z| {
         if (std.fmt.parseInt(i32, css_mod.parser.trimCss(z), 10)) |zi| {
             out.z_index = zi;
@@ -114,7 +117,8 @@ fn parseClear(raw: []const u8) layout_mod.box.Clear {
 
 fn parseOverflow(raw: []const u8) layout_mod.Overflow {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.eqlIgnoreCase(s, "hidden") or std.ascii.eqlIgnoreCase(s, "clip")) return .hidden;
+    if (std.ascii.eqlIgnoreCase(s, "clip")) return .clip;
+    if (std.ascii.eqlIgnoreCase(s, "hidden")) return .hidden;
     if (std.ascii.eqlIgnoreCase(s, "scroll")) return .scroll;
     if (std.ascii.eqlIgnoreCase(s, "auto")) return .auto;
     return .visible;

@@ -2,6 +2,7 @@ const std = @import("std");
 const stylesheet = @import("stylesheet.zig");
 const source_text = @import("source_text.zig");
 const tokenizer = @import("tokenizer.zig");
+const property_table = @import("property_table.zig");
 
 const Limits = stylesheet.Limits;
 const ParseError = stylesheet.ParseError;
@@ -9,6 +10,7 @@ const Declaration = stylesheet.Declaration;
 const trimCss = source_text.trimCss;
 const stripCommentsInline = source_text.stripCommentsInline;
 const isWhitespace = tokenizer.isWhitespace;
+const Setting = stylesheet.Setting;
 
 pub fn parseInlineDeclarations(allocator: std.mem.Allocator, input: []const u8, limits: Limits) ParseError![]Declaration {
     if (input.len > limits.max_input_bytes) return error.InputTooLarge;
@@ -76,6 +78,58 @@ pub fn parseDeclarations(allocator: std.mem.Allocator, raw: []const u8, max_decl
         }
     }
     return decls.toOwnedSlice(allocator);
+}
+
+/// What the declarations set, longhand by longhand. The values point into those of `decls`.
+pub fn settingsOf(allocator: std.mem.Allocator, decls: []const Declaration) std.mem.Allocator.Error![]const Setting {
+    var out: std.ArrayList(Setting) = .empty;
+    try out.ensureTotalCapacity(allocator, decls.len);
+    for (decls) |decl| {
+        const custom = std.mem.startsWith(u8, decl.property, "--");
+        const has_var = containsVarCall(decl.value);
+        const known = if (custom) null else property_table.find(decl.property);
+        if (known != null and !has_var) {
+            if (try property_table.expandShorthand(allocator, known.?.name, decl.value)) |parts| {
+                for (parts) |part| try out.append(allocator, .{
+                    .property = part.property,
+                    .value = try part.text(allocator),
+                    .important = decl.important,
+                    .has_var = false,
+                });
+                continue;
+            }
+        }
+        if (known) |p| if (has_var and p.expand != null) {
+            for (p.longhands) |name| try out.append(allocator, .{
+                .property = name,
+                .value = decl.value,
+                .important = decl.important,
+                .has_var = true,
+                .shorthand = p.name,
+            });
+            continue;
+        };
+        try out.append(allocator, .{
+            .property = if (custom)
+                decl.property
+            else if (known) |p|
+                p.name
+            else
+                try std.ascii.allocLowerString(allocator, decl.property),
+            .value = decl.value,
+            .important = decl.important,
+            .has_var = has_var,
+        });
+    }
+    return out.toOwnedSlice(allocator);
+}
+
+pub fn containsVarCall(s: []const u8) bool {
+    var from: usize = 0;
+    while (std.mem.indexOfScalarPos(u8, s, from, '(')) |at| : (from = at + 1) {
+        if (at >= 3 and std.ascii.eqlIgnoreCase(s[at - 3 .. at], "var")) return true;
+    }
+    return false;
 }
 
 pub fn parseSingleDeclaration(chunk: []const u8) ?Declaration {

@@ -1,0 +1,226 @@
+//! The rules of a set of style sheets, found by the names in the last part of their selectors.
+
+const std = @import("std");
+const selector = @import("selector.zig");
+const selector_match = @import("selector_match.zig");
+const stylesheet = @import("stylesheet.zig");
+const media_query = @import("media_query.zig");
+const container_query = @import("container_query.zig");
+const cascade_layers = @import("cascade_layers.zig");
+const cascade_scope = @import("cascade_scope.zig");
+const cascade_mod = @import("cascade.zig");
+
+const Allocator = std.mem.Allocator;
+const AncestorFilter = selector.AncestorFilter;
+const StyleSheetSource = cascade_mod.StyleSheetSource;
+
+/// A rule that applies to an element.
+pub const Match = struct {
+    /// The most specific of its selectors that match, in `Cascade.selectors`.
+    selector: u32,
+    scope_proximity: ?u32 = null,
+};
+
+/// What the cascade knows before it sees an element. The style sheets must outlive it.
+pub const Cascade = struct {
+    arena: std.heap.ArenaAllocator,
+    media: media_query.MediaContext,
+    limits: stylesheet.Limits,
+    /// The rules whose media queries match, in the order of the cascade.
+    rules: []const RuleRef,
+    /// The selectors of those rules, in the same order.
+    selectors: []const SelectorRef,
+    /// The selectors that need a name in the element itself.
+    by_name: std.AutoHashMapUnmanaged(u64, []const u32),
+    /// The selectors that may match any element.
+    others: []const u32,
+    /// The place of a declaration after all of the style sheets.
+    next_order: u32,
+
+    const RuleRef = struct {
+        rule: *const stylesheet.Rule,
+        origin: cascade_mod.Origin,
+        layer_rank: ?u32,
+        first_order: u32,
+    };
+
+    const SelectorRef = struct {
+        rule: u32,
+        selector: selector.ComplexSelector,
+        specificity: selector.Specificity,
+        ancestors: AncestorFilter,
+    };
+
+    pub fn init(
+        allocator: Allocator,
+        sheets: []const StyleSheetSource,
+        media: media_query.MediaContext,
+        limits: stylesheet.Limits,
+    ) Allocator.Error!Cascade {
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        errdefer arena.deinit();
+        const a = arena.allocator();
+        const LayerTable = cascade_layers.LayerTable;
+        const layers = [_]LayerTable{
+            try LayerTable.build(a, sheets, .user_agent, limits.max_layers),
+            try LayerTable.build(a, sheets, .author, limits.max_layers),
+        };
+
+        var rules: std.ArrayList(RuleRef) = .empty;
+        var selectors: std.ArrayList(SelectorRef) = .empty;
+        var by_name: std.AutoHashMapUnmanaged(u64, std.ArrayList(u32)) = .empty;
+        var others: std.ArrayList(u32) = .empty;
+        var order: u32 = 0;
+        for (sheets, 0..) |source, i| {
+            for (source.sheet.rules) |*rule| {
+                if (rule.parsed_selectors.len == 0 or !rule.matchesMedia(media)) continue;
+                for (rule.parsed_selectors) |parsed| {
+                    if (parsed.parts.len == 0) continue;
+                    const at: u32 = @intCast(selectors.items.len);
+                    try selectors.append(a, .{
+                        .rule = @intCast(rules.items.len),
+                        .selector = parsed,
+                        .specificity = parsed.specificity(),
+                        .ancestors = .neededBy(parsed),
+                    });
+                    const list = if (subjectKey(parsed)) |key| blk: {
+                        const known = try by_name.getOrPutValue(a, key, .empty);
+                        break :blk known.value_ptr;
+                    } else &others;
+                    try list.append(a, at);
+                }
+                try rules.append(a, .{
+                    .rule = rule,
+                    .origin = source.origin,
+                    .layer_rank = layers[@backingInt(source.origin)].rankOf(i, rule.layer_path),
+                    .first_order = order,
+                });
+                order +|= @intCast(rule.settings.len);
+            }
+        }
+
+        var names: std.AutoHashMapUnmanaged(u64, []const u32) = .empty;
+        try names.ensureTotalCapacity(a, by_name.count());
+        var lists = by_name.iterator();
+        while (lists.next()) |entry| names.putAssumeCapacity(entry.key_ptr.*, entry.value_ptr.items);
+        return .{
+            .arena = arena,
+            .media = media,
+            .limits = limits,
+            .rules = rules.items,
+            .selectors = selectors.items,
+            .by_name = names,
+            .others = others.items,
+            .next_order = order,
+        };
+    }
+
+    pub fn deinit(self: *Cascade) void {
+        self.arena.deinit();
+        self.* = undefined;
+    }
+
+    /// Replaces `out` with the rules that apply to an element, in the order of the cascade.
+    /// `ancestors` saves the search for ancestors that do not exist.
+    pub fn match(
+        self: *const Cascade,
+        allocator: Allocator,
+        out: *std.ArrayList(Match),
+        elements: []const selector.Element,
+        index: usize,
+        ancestors: ?*const AncestorFilter,
+        containers: []const container_query.ContainerContext,
+    ) Allocator.Error!void {
+        out.clearRetainingCapacity();
+        const element = elements[index];
+        try self.addCandidates(allocator, out, self.others, ancestors);
+        try self.addNamed(allocator, out, .tag, element.tag, ancestors);
+        if (element.id) |id| try self.addNamed(allocator, out, .id, id, ancestors);
+        for (element.classes) |class| try self.addNamed(allocator, out, .class, class, ancestors);
+        std.mem.sortUnstable(Match, out.items, {}, before);
+
+        const candidates = out.items;
+        var kept: usize = 0;
+        var i: usize = 0;
+        while (i < candidates.len) {
+            const rule_at = self.selectors[candidates[i].selector].rule;
+            const first = i;
+            while (i < candidates.len and self.selectors[candidates[i].selector].rule == rule_at) i += 1;
+            if (try self.matchRule(allocator, candidates[first..i], elements, index, containers)) |found| {
+                candidates[kept] = found;
+                kept += 1;
+            }
+        }
+        out.shrinkRetainingCapacity(kept);
+    }
+
+    fn before(_: void, a: Match, b: Match) bool {
+        return a.selector < b.selector;
+    }
+
+    fn addNamed(
+        self: *const Cascade,
+        allocator: Allocator,
+        out: *std.ArrayList(Match),
+        kind: selector.NameKind,
+        name: []const u8,
+        ancestors: ?*const AncestorFilter,
+    ) Allocator.Error!void {
+        const list = self.by_name.get(selector.nameKey(kind, name)) orelse return;
+        try self.addCandidates(allocator, out, list, ancestors);
+    }
+
+    fn addCandidates(
+        self: *const Cascade,
+        allocator: Allocator,
+        out: *std.ArrayList(Match),
+        list: []const u32,
+        ancestors: ?*const AncestorFilter,
+    ) Allocator.Error!void {
+        for (list) |at| {
+            if (ancestors) |have| if (!have.contains(&self.selectors[at].ancestors)) continue;
+            try out.append(allocator, .{ .selector = at });
+        }
+    }
+
+    /// The most specific of the selectors of one rule that match, or null.
+    fn matchRule(
+        self: *const Cascade,
+        allocator: Allocator,
+        candidates: []const Match,
+        elements: []const selector.Element,
+        index: usize,
+        containers: []const container_query.ContainerContext,
+    ) Allocator.Error!?Match {
+        const rule = self.rules[self.selectors[candidates[0].selector].rule].rule;
+        if (!rule.matchesContainers(containers)) return null;
+
+        var scope_root: ?usize = null;
+        var proximity: ?u32 = null;
+        if (rule.scopes.len > 0) {
+            var scratch = std.heap.ArenaAllocator.init(allocator);
+            defer scratch.deinit();
+            const scope = (try cascade_scope.matchRuleScopes(scratch.allocator(), rule.scopes, elements, index, self.limits.max_not_depth)) orelse return null;
+            scope_root = scope.root_idx;
+            proximity = scope.proximity;
+        }
+
+        var best: ?u32 = null;
+        for (candidates) |candidate| {
+            const ref = &self.selectors[candidate.selector];
+            if (best) |b| if (ref.specificity.order(self.selectors[b].specificity) != .gt) continue;
+            if (selector_match.matchesWithScope(ref.selector, elements, index, scope_root, selector_match.default_max_match_work)) {
+                best = candidate.selector;
+            }
+        }
+        return .{ .selector = best orelse return null, .scope_proximity = proximity };
+    }
+};
+
+/// The key of a name that every element has which the selector matches.
+fn subjectKey(parsed: selector.ComplexSelector) ?u64 {
+    const subject = parsed.parts[parsed.parts.len - 1].compound;
+    if (subject.ids.len > 0) return selector.nameKey(.id, subject.ids[0]);
+    if (subject.classes.len > 0) return selector.nameKey(.class, subject.classes[0]);
+    return selector.nameKey(.tag, subject.tag orelse return null);
+}

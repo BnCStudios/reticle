@@ -1,6 +1,8 @@
 const std = @import("std");
 const grammar = @import("properties/grammar.zig");
 
+const aliases = @import("property_aliases.zig").all;
+
 pub const Property = grammar.Property;
 pub const PropertyDecl = grammar.PropertyDecl;
 
@@ -29,19 +31,29 @@ const table = blk: {
     break :blk all[0..all.len].*;
 };
 
-/// Every property at the place its name hashes to, or at the next free one.
+const Named = struct { name: []const u8, property: *const Property };
+
+/// Every name at the place it hashes to, or at the next free one.
 const by_name = blk: {
-    @setEvalBranchQuota(1_000_000);
-    var places: [2048]?*const Property = @splat(null);
-    for (&table) |*p| {
-        var at = placeOf(p.name);
-        while (places[at]) |other| : (at = (at + 1) % places.len) {
-            if (std.mem.eql(u8, other.name, p.name)) @compileError("two properties called " ++ p.name);
-        }
-        places[at] = p;
+    @setEvalBranchQuota(2_000_000);
+    var places: [2048]?Named = @splat(null);
+    for (&table) |*p| put(&places, .{ .name = p.name, .property = p });
+    for (aliases) |alias| {
+        const property = for (&table) |*p| {
+            if (std.mem.eql(u8, p.name, alias[1])) break p;
+        } else @compileError("no property called " ++ alias[1]);
+        put(&places, .{ .name = alias[0], .property = property });
     }
     break :blk places;
 };
+
+fn put(comptime places: *[2048]?Named, comptime named: Named) void {
+    var at = placeOf(named.name);
+    while (places[at]) |other| : (at = (at + 1) % places.len) {
+        if (std.mem.eql(u8, other.name, named.name)) @compileError("two properties called " ++ named.name);
+    }
+    places[at] = named;
+}
 
 fn placeOf(name: []const u8) usize {
     var hash: u32 = 2166136261;
@@ -51,15 +63,16 @@ fn placeOf(name: []const u8) usize {
 
 fn lookUp(name: []const u8) ?*const Property {
     var at = placeOf(name);
-    while (by_name[at]) |p| : (at = (at + 1) % by_name.len) {
-        if (std.mem.eql(u8, p.name, name)) return p;
+    while (by_name[at]) |named| : (at = (at + 1) % by_name.len) {
+        if (std.mem.eql(u8, named.name, name)) return named.property;
     }
     return null;
 }
 
 pub const names = blk: {
-    var all: [table.len][]const u8 = undefined;
-    for (&all, &table) |*name, *p| name.* = p.name;
+    var all: [table.len + aliases.len][]const u8 = undefined;
+    for (all[0..table.len], &table) |*name, *p| name.* = p.name;
+    for (all[table.len..], aliases) |*name, alias| name.* = alias[0];
     break :blk all;
 };
 
@@ -78,7 +91,7 @@ pub const longhands = blk: {
     break :blk sorted[0..len].*;
 };
 
-/// The property called `name`, in any letter case.
+/// The property called `name`, in any letter case. It may have a newer name.
 pub fn find(name: []const u8) ?*const Property {
     if (lookUp(name)) |p| return p;
     var buf: [64]u8 = undefined;

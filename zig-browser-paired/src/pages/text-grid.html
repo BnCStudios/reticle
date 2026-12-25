@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+body { font: 14px/18px sans-serif; }
+#page { display: grid; grid-template: "head head" auto "nav main" 1fr "nav foot" auto / max-content 1fr; gap: 2px 8px; min-height: 150px; background-color: rgb(235, 235, 235); }
+#head { grid-area: head; background-color: rgb(250, 200, 200); }
+#nav { grid-area: nav; background-color: rgb(200, 240, 200); }
+#main { grid-area: main; background-color: rgb(200, 200, 250); }
+#foot { grid-area: foot; background-color: rgb(250, 240, 180); }
+#form { display: grid; grid-template-columns: [label] auto [field] minmax(0, 1fr) [end]; align-items: baseline; column-gap: 6px; }
+#form b { font-weight: normal; }
+#big { font-size: 20px; line-height: 24px; }
+#wide { grid-column: field / end; }
+</style></head>
+<body>
+<div id="page"><div id="nav">Links</div><div id="head">The title of the page</div><div id="foot">End</div><div id="main">Words that fill the middle of this page and need two lines</div></div>
+<div id="form"><b id="l1">Name</b><b id="big">value</b><b id="l2">Longer label</b><b id="v2">text</b><b id="wide">under the field</b></div>
+</body></html>

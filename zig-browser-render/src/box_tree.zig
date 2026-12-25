@@ -23,7 +23,10 @@ pub const password_bullet: u21 = 0x2022;
 pub const BuildCtx = struct {
     page: *PageContext,
     dom_to_elem: []const ?usize,
-    computed: []const ?css_mod.ComputedStyle,
+    computed: []const ?*const css_mod.StyleSet.Shared,
+    /// What a shared style means for boxes. The page keeps its parts, so they are shared too.
+    mapped: std.AutoHashMapUnmanaged(*const css_mod.StyleSet.Shared, MappedStyle) = .empty,
+    arena: std.mem.Allocator,
     options: RenderOptions,
     vp_w: f32,
     vp_h: f32,
@@ -51,11 +54,14 @@ pub const BuildCtx = struct {
         if (isSkippedTag(dn.tag)) return;
 
         const ei = self.dom_to_elem[dom_id] orelse return;
-        const cs_ptr: ?*const css_mod.ComputedStyle = if (self.computed[ei]) |*cs| cs else null;
-        const mapped = if (cs_ptr) |cs|
-            try mapComputedStyle(self.page, self.options, cs, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra)
-        else
-            MappedStyle{};
+        const shared = self.computed[ei] orelse return;
+        // The same style has the same parent style, so what it inherits is the same.
+        const known = try self.mapped.getOrPut(self.arena, shared);
+        if (!known.found_existing) {
+            errdefer self.mapped.removeByPtr(known.key_ptr);
+            known.value_ptr.* = try mapComputedStyle(self.page, self.options, &shared.style, parent_style.pointer_events, self.vp_w, self.vp_h, parent_extra);
+        }
+        const mapped = known.value_ptr.*;
         var style = mapped.style;
         var extra = mapped.extra;
 
@@ -98,7 +104,7 @@ pub const BuildCtx = struct {
         self.page.tree.nodes.items[lid].interactive = is_interactive;
         try self.page.tree.appendChild(parent_layout, lid);
 
-        if (text_field.isTextField(&self.page.doc, dom_id)) return text_field.build(self.page, dom_id, lid, style, extra, cs_ptr);
+        if (text_field.isTextField(&self.page.doc, dom_id)) return text_field.build(self.page, dom_id, lid, style, extra, &shared.style);
 
         // The buttons among the inputs carry their label in the value attribute.
         if (std.mem.eql(u8, dn.tag, "input")) {
@@ -141,6 +147,13 @@ pub const BuildCtx = struct {
         depth: usize,
     ) RenderError!void {
         const doc = &self.page.doc;
+        var count: usize = 0;
+        var counted = doc.get(dom_id).first_child;
+        while (counted != html_mod.tree.none) : (counted = doc.get(counted).next_sibling) {
+            const n = doc.get(counted);
+            count += @intFromBool(n.kind == .element or n.kind == .text and !isAllWhitespace(n.text));
+        }
+        try self.page.tree.reserveChildren(layout, count);
         // A closed <details> only shows its first <summary>.
         const closed = std.mem.eql(u8, doc.get(dom_id).tag, "details") and !doc.hasAttr(dom_id, "open");
         var child = doc.get(dom_id).first_child;
@@ -254,6 +267,25 @@ fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
     out.clear = .none;
     out.z_index = null;
     out.opacity = 1.0;
+    out.overflow_x = .visible;
+    out.overflow_y = .visible;
+    out.relative_edges = null;
+    out.aspect_ratio = null;
+    out.flex_grow = 0;
+    out.flex_shrink = 1;
+    out.flex_basis = .auto;
+    out.order = 0;
+    out.align_self = .auto;
+    out.justify_self = .auto;
+    out.safe = .{};
+    out.grid_column_start = 0;
+    out.grid_column_end = 0;
+    out.grid_column_span = 1;
+    out.grid_row_start = 0;
+    out.grid_row_end = 0;
+    out.grid_row_span = 1;
+    out.grid_line_names = null;
+    out.container_type = .normal;
     return out;
 }
 

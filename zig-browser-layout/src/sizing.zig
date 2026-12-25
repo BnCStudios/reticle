@@ -93,6 +93,27 @@ pub fn resolveAspectRatioWidth(style: LayoutStyle, content_h: f32) ?f32 {
     return @max(0.0, ch * ratio);
 }
 
+/// The width of the content box of a box with a ratio and a height that nothing else decides.
+pub fn widthFromSpecifiedHeight(style: LayoutStyle) ?f32 {
+    if (style.effectiveAspectRatio() == null) return null;
+    const none = style_mod.indefinite;
+    const extra = style.padding.vert() + style.border.vert();
+    const h = contentSizeFromSpecified(style, null, style.height.resolve(none)).h orelse return null;
+    return resolveAspectRatioWidth(style, clampAxis(h, style.min_height, style.max_height, none, style.box_sizing, extra));
+}
+
+/// The least and the largest width of the content box that the limits of the height mean for a box
+/// with a ratio whose width is `auto`.
+pub fn widthLimitsFromHeights(style: LayoutStyle) [2]f32 {
+    var out: [2]f32 = .{ 0, std.math.inf(f32) };
+    if (style.width != .auto or style.effectiveAspectRatio() == null) return out;
+    for (&out, [_]Length{ style.min_height, style.max_height }) |*limit, length| {
+        const h = contentSizeFromSpecified(style, null, length.resolve(style_mod.indefinite)).h orelse continue;
+        limit.* = resolveAspectRatioWidth(style, h) orelse continue;
+    }
+    return out;
+}
+
 /// Resolves replaced `<img>` content size preserving intrinsic or CSS `aspect-ratio` when one or both axes are auto.
 pub fn resolveImageSize(
     style: LayoutStyle,
@@ -148,6 +169,17 @@ pub fn resolveImageSize(
     }
 
     return .{ .w = w, .h = h };
+}
+
+/// The size of an image whose content box gets the width `w`, and perhaps the height `given_h`.
+pub fn resolveImageSizeAtWidth(style: LayoutStyle, intrinsic_w: f32, intrinsic_h: f32, w: f32, given_h: ?f32, containing_h: f32) Size {
+    if (given_h) |h| return .{ .w = w, .h = h };
+    const iw = sanitizeNonNeg(intrinsic_w);
+    const ih = sanitizeNonNeg(intrinsic_h);
+    const h = contentSizeFromSpecified(style, null, style.height.resolve(containing_h)).h orelse
+        resolveAspectRatioHeight(style, w) orelse if (iw > 0) w * (ih / iw) else ih;
+    const extra = style.padding.vert() + style.border.vert();
+    return .{ .w = w, .h = clampAxis(h, style.min_height, style.max_height, containing_h, style.box_sizing, extra) };
 }
 
 pub fn sanitizeFinite(v: f32) f32 {

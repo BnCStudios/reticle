@@ -55,24 +55,17 @@ pub fn buildPage(
     defer css_arena.deinit();
     const ca = css_arena.allocator();
 
-    // 1. Parse UA, external, and inline <style> stylesheets.
-    const css_limits: css_mod.Limits = .{};
-    var parsed_sheets: std.ArrayList(ParsedSheet) = .empty;
-    defer {
-        for (parsed_sheets.items) |*ps| ps.sheet.deinit();
-        parsed_sheets.deinit(allocator);
+    // 1. The browser's own, external, and inline <style> style sheets.
+    var own_cache = css_mod.StyleCache.init(allocator);
+    defer own_cache.deinit();
+    var sources: std.ArrayList(css_mod.StyleCache.Source) = .empty;
+    try sources.append(ca, .{ .text = ua_stylesheet, .origin = .user_agent });
+    for (options.external_stylesheets) |text| {
+        if (sources.items.len >= max_stylesheets) break;
+        try sources.append(ca, .{ .text = text });
     }
-
-    if (options.user_agent_sheet == null) try appendStylesheet(allocator, &parsed_sheets, ua_stylesheet, .user_agent, css_limits);
-
-    for (options.external_stylesheets) |css_text| {
-        if (parsed_sheets.items.len >= max_stylesheets) break;
-        try appendStylesheet(allocator, &parsed_sheets, css_text, .author, css_limits);
-    }
-
-    // Collect <style> elements from the parsed DOM (stored in css_arena so StyleSheet slices stay valid).
     for (page.doc.nodes.items) |node| {
-        if (parsed_sheets.items.len >= max_stylesheets) break;
+        if (sources.items.len >= max_stylesheets) break;
         if (node.kind != .element or !std.mem.eql(u8, node.tag, "style")) continue;
         var buf: std.ArrayList(u8) = .empty;
         var child = node.first_child;
@@ -81,17 +74,7 @@ pub fn buildPage(
             if (cn.kind == .text) try buf.appendSlice(ca, cn.text);
             child = cn.next_sibling;
         }
-        if (buf.items.len > 0) {
-            try appendStylesheet(allocator, &parsed_sheets, buf.items, .author, css_limits);
-        }
-    }
-
-    const kept: usize = @intFromBool(options.user_agent_sheet != null);
-    const sources = try allocator.alloc(css_mod.cascade.StyleSheetSource, kept + parsed_sheets.items.len);
-    defer allocator.free(sources);
-    if (options.user_agent_sheet) |sheet| sources[0] = .{ .sheet = sheet, .origin = .user_agent };
-    for (parsed_sheets.items, sources[kept..]) |*ps, *source| {
-        source.* = .{ .sheet = &ps.sheet, .origin = ps.origin };
+        if (buf.items.len > 0) try sources.append(ca, .{ .text = buf.items });
     }
 
     // 2. Build flat css_mod.Element table for selector matching.
@@ -170,41 +153,37 @@ pub fn buildPage(
         };
     }
 
-    // 3. Compute cascaded styles top-down.
-    const computed = try allocator.alloc(?css_mod.ComputedStyle, elem_count);
-    @memset(computed, null);
-    defer {
-        for (computed) |*opt| {
-            if (opt.*) |*cs| cs.deinit();
-        }
-        allocator.free(computed);
-    }
+    css_mod.selector.numberSiblings(css_elems);
 
+    // 3. The styles, each after that of its parent.
     const media_ctx: css_mod.MediaContext = .{
         .viewport_width = vp_w,
         .viewport_height = vp_h,
         .color_scheme = options.color_scheme,
     };
-
-    for (elem_to_dom.items, 0..) |dom_id, ei| {
-        const parent_style: ?*const css_mod.ComputedStyle = if (css_elems[ei].parent) |pei|
-            if (computed[pei]) |*ps| ps else null
-        else
-            null;
-        const inline_style = page.doc.getAttr(dom_id, "style");
-        computed[ei] = css_mod.cascade.computeElementStyle(
-            allocator,
-            css_elems,
-            ei,
-            sources,
-            inline_style,
-            parent_style,
-            media_ctx,
-            css_limits,
-        ) catch |err| switch (err) {
-            error.OutOfMemory => return error.OutOfMemory,
-            else => css_mod.ComputedStyle.init(allocator),
-        };
+    const styles = try (options.style_cache orelse &own_cache).begin(sources.items, media_ctx, .{});
+    const computed = try ca.alloc(?*const css_mod.StyleSet.Shared, elem_count);
+    @memset(computed, null);
+    const ancestors = try ca.alloc(css_mod.AncestorFilter, elem_count);
+    var missing: std.ArrayList(usize) = .empty;
+    for (0..elem_count) |start| {
+        // The parser may put an element under one that it made later.
+        var cursor: ?usize = start;
+        while (cursor) |i| : (cursor = css_elems[i].parent) {
+            if (computed[i] != null) break;
+            try missing.append(ca, i);
+        }
+        while (missing.pop()) |i| {
+            const parent = css_elems[i].parent;
+            ancestors[i] = if (parent) |p| ancestors[p].below(css_elems[p]) else .{};
+            computed[i] = try styles.styleOf(
+                css_elems,
+                i,
+                &ancestors[i],
+                page.doc.getAttr(elem_to_dom.items[i], "style"),
+                if (parent) |p| computed[p].? else null,
+            );
+        }
     }
 
     // 4. Build the layout tree: the viewport, and the root element in it.
@@ -212,7 +191,8 @@ pub fn buildPage(
     var root_extra: NodePaintExtra = .{ .color_scheme = options.color_scheme };
     if (html_dom < dom_count) {
         if (dom_to_elem[html_dom]) |ei| {
-            if (computed[ei]) |*cs| {
+            if (computed[ei]) |shared| {
+                const cs = &shared.style;
                 root_extra.color_scheme = resolveEffectiveColorScheme(cs.get("color-scheme"), options.color_scheme, options.color_scheme);
             }
         }
@@ -231,6 +211,7 @@ pub fn buildPage(
         .page = &page,
         .dom_to_elem = dom_to_elem,
         .computed = computed,
+        .arena = ca,
         .options = options,
         .vp_w = vp_w,
         .vp_h = vp_h,
@@ -254,27 +235,4 @@ pub fn buildPage(
     try page.rebuildRenderList();
 
     return page;
-}
-
-const ParsedSheet = struct {
-    sheet: css_mod.StyleSheet,
-    origin: css_mod.Origin,
-};
-
-fn appendStylesheet(
-    allocator: std.mem.Allocator,
-    sheets: *std.ArrayList(ParsedSheet),
-    css_text: []const u8,
-    origin: css_mod.Origin,
-    limits: css_mod.Limits,
-) RenderError!void {
-    const sh = css_mod.parser.parseStylesheet(allocator, css_text, limits) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => return,
-    };
-    errdefer {
-        var mut_sh = sh;
-        mut_sh.deinit();
-    }
-    try sheets.append(allocator, .{ .sheet = sh, .origin = origin });
 }

@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+i { display: block; }
+#wrap { display: flex; flex-wrap: wrap; align-content: center; gap: 4px 6px; width: 130px; height: 70px; background-color: rgb(235, 235, 235); }
+#wrap i { width: 40px; height: 14px; background-color: rgb(200, 40, 40); }
+#stretch { display: flex; flex-wrap: wrap; width: 100px; height: 60px; background-color: rgb(225, 225, 245); }
+#stretch i { flex: 1 0 40px; background-color: rgb(40, 160, 40); }
+#s2 { max-height: 20px; }
+#reverse { display: flex; flex-direction: row-reverse; width: 200px; }
+#reverse i { width: 30px; height: 10px; margin-right: 5px; background-color: rgb(40, 40, 200); }
+#start { display: flex; flex-direction: row-reverse; justify-content: start; width: 200px; }
+#start i { width: 30px; height: 10px; background-color: rgb(160, 40, 200); }
+#up { display: flex; flex-wrap: wrap-reverse; width: 90px; background-color: rgb(245, 235, 225); }
+#up i { width: 40px; height: 12px; margin-top: 3px; background-color: rgb(200, 140, 40); }
+#u2 { height: 6px !important; }
+#over { display: flex; justify-content: center; width: 50px; margin-left: 40px; }
+#over i { flex: none; width: 45px; height: 8px; background-color: rgb(20, 120, 120); }
+</style></head>
+<body>
+<div id="wrap"><i id="w1"></i><i></i><i id="w3"></i><i></i><i id="w5"></i></div>
+<div id="stretch"><i id="s1"></i><i id="s2"></i><i id="s3"></i></div>
+<div id="reverse"><i id="r1"></i><i id="r2"></i></div>
+<div id="start"><i id="t1"></i><i id="t2"></i></div>
+<div id="up"><i id="u1"></i><i id="u2"></i><i id="u3"></i></div>
+<div id="over"><i id="o1"></i><i id="o2"></i></div>
+</body></html>

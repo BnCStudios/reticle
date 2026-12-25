@@ -8,7 +8,7 @@ const Allocator = std.mem.Allocator;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const dom_none = dom_runtime_mod.none;
-const StyleSheetSource = css_mod.cascade.StyleSheetSource;
+const Cascade = css_mod.cascade.Cascade;
 
 /// What the styles of a document depend on.
 pub const Input = struct {
@@ -20,11 +20,21 @@ pub const Input = struct {
 };
 
 /// Computes styles of single elements, and keeps what they share until the document changes: the
-/// parsed style sheets, the elements as selectors see them, and the styles of ancestors.
+/// elements as selectors see them and the styles of ancestors. The rules stay until the style
+/// sheets change.
 pub const StyleResolver = struct {
     allocator: Allocator,
-    user_agent: ?css_mod.StyleSheet = null,
+    /// Also has the styles of the page that was laid out last.
+    cache: css_mod.StyleCache,
     current: ?Current = null,
+    /// The rules that this state of the document or the one before used.
+    rules: std.ArrayList(*Rules) = .empty,
+
+    const Rules = struct {
+        cascade: Cascade,
+        sheets: []const *css_mod.StyleCache.Sheet,
+        used: bool = true,
+    };
 
     /// What was computed for one state of the document.
     const Current = struct {
@@ -36,24 +46,27 @@ pub const StyleResolver = struct {
         element_of: []?usize = &.{},
         node_of: []NodeId = &.{},
         /// By shadow root, or by the root of the document.
-        sheets: std.AutoHashMapUnmanaged(NodeId, []StyleSheetSource) = .empty,
-        parsed: std.ArrayList(css_mod.StyleSheet) = .empty,
+        cascades: std.AutoHashMapUnmanaged(NodeId, *Cascade) = .empty,
+        matches: std.ArrayList(css_mod.cascade.Match) = .empty,
         styles: std.AutoHashMapUnmanaged(usize, Entry) = .empty,
     };
 
     const Entry = struct {
         style: css_mod.ComputedStyle,
+        ancestors: css_mod.AncestorFilter,
         inline_size: f32,
         container: ?css_mod.ContainerContext,
     };
 
     pub fn init(allocator: Allocator) StyleResolver {
-        return .{ .allocator = allocator };
+        return .{ .allocator = allocator, .cache = .init(allocator) };
     }
 
     pub fn deinit(self: *StyleResolver) void {
         self.forget();
-        if (self.user_agent) |*sheet| sheet.deinit();
+        for (self.rules.items) |rules| self.dropRules(rules);
+        self.rules.deinit(self.allocator);
+        self.cache.deinit();
         self.* = undefined;
     }
 
@@ -63,8 +76,7 @@ pub const StyleResolver = struct {
         var styles = now.styles.valueIterator();
         while (styles.next()) |entry| entry.style.deinit();
         now.styles.deinit(self.allocator);
-        for (now.parsed.items) |*sheet| sheet.deinit();
-        now.parsed.deinit(self.allocator);
+        now.matches.deinit(self.allocator);
         now.arena.deinit();
         self.current = null;
     }
@@ -103,17 +115,21 @@ pub const StyleResolver = struct {
         return now.styles.fetchRemove(now.element_of[node].?).?.value.style;
     }
 
-    /// The style sheet of the browser, parsed once. It stays in place until `deinit`.
-    pub fn userAgentSheet(self: *StyleResolver) !*const css_mod.StyleSheet {
-        if (self.user_agent == null) {
-            self.user_agent = try css_mod.parser.parseStylesheet(self.allocator, render_mod.ua_stylesheet, .{});
-        }
-        return &self.user_agent.?;
+    fn dropRules(self: *StyleResolver, rules: *Rules) void {
+        rules.cascade.deinit();
+        for (rules.sheets) |sheet| self.cache.release(sheet);
+        self.allocator.free(rules.sheets);
+        self.allocator.destroy(rules);
     }
 
     fn begin(self: *StyleResolver, input: Input) !void {
         self.forget();
-        _ = try self.userAgentSheet();
+        var i = self.rules.items.len;
+        while (i > 0) {
+            i -= 1;
+            const rules = self.rules.items[i];
+            if (rules.used) rules.used = false else self.dropRules(self.rules.swapRemove(i));
+        }
         self.current = .{
             .arena = .init(self.allocator),
             .generation = input.dom.generation,
@@ -139,16 +155,16 @@ pub const StyleResolver = struct {
             if (entry.container) |c| try containers.append(self.allocator, c);
         }
 
-        var style = try css_mod.cascade.computeElementStyleWithContainers(
+        const cascade = try self.cascadeFor(node, input);
+        const ancestors: css_mod.AncestorFilter = if (parent) |p| p.ancestors.below(now.elements[now.elements[element].parent.?]) else .{};
+        try cascade.match(self.allocator, &now.matches, now.elements, element, &ancestors, containers.items);
+        var style = try css_mod.cascade.computeStyle(
             self.allocator,
-            now.elements,
-            element,
-            try self.sheetsFor(node, input),
+            cascade,
+            now.matches.items,
             input.dom.getAttribute(node, "style"),
             if (parent) |p| &p.style else null,
-            input.media,
-            containers.items,
-            input.limits,
+            css_mod.cascade.isRoot(now.elements[element]),
         );
         errdefer style.deinit();
 
@@ -163,6 +179,7 @@ pub const StyleResolver = struct {
         const name = std.mem.trim(u8, style.getOrInitial("container-name"), " \t\r\n");
         try now.styles.put(self.allocator, element, .{
             .style = style,
+            .ancestors = ancestors,
             .inline_size = inline_size,
             .container = if (kind == .normal) null else .{
                 .name = if (name.len == 0 or std.ascii.eqlIgnoreCase(name, "none")) null else name,
@@ -173,41 +190,57 @@ pub const StyleResolver = struct {
         });
     }
 
-    /// The style sheets that apply to an element: those of its shadow tree or of the document.
-    fn sheetsFor(self: *StyleResolver, node: NodeId, input: Input) ![]const StyleSheetSource {
+    /// The rules that apply to an element: those of its shadow tree or of the document.
+    fn cascadeFor(self: *StyleResolver, node: NodeId, input: Input) !*const Cascade {
         const now = &self.current.?;
         const scope = computed_style.enclosingShadowRoot(input.dom, node) orelse input.dom.root;
-        const a = now.arena.allocator();
-        const known = try now.sheets.getOrPut(a, scope);
-        if (known.found_existing) return known.value_ptr.*;
-        errdefer _ = now.sheets.remove(scope);
+        if (now.cascades.get(scope)) |cascade| return cascade;
 
-        // The parsed sheets point into their text.
+        const a = now.arena.allocator();
         var texts: std.ArrayList([]u8) = .empty;
         if (scope != dom_none) try computed_style.collectStyleTextsFromSubtree(a, input.dom, scope, input.decisions, &texts, 0);
 
-        const first = now.parsed.items.len;
-        for ([_][]const []const u8{ input.external_stylesheets, texts.items }) |group| {
+        const texts_from = [_][]const []const u8{ input.external_stylesheets, texts.items };
+        var sheets: std.ArrayList(*css_mod.StyleCache.Sheet) = .empty;
+        defer sheets.deinit(self.allocator);
+        errdefer for (sheets.items) |sheet| self.cache.release(sheet);
+        try sheets.ensureTotalCapacity(self.allocator, computed_style.max_style_sheets + 1);
+        // The limits are for the style sheets of pages.
+        sheets.appendAssumeCapacity(try self.cache.acquire(render_mod.ua_stylesheet, .{}));
+        for (texts_from) |group| {
             for (group) |text| {
-                if (now.parsed.items.len - first >= computed_style.max_style_sheets) break;
-                var sheet = css_mod.parser.parseStylesheet(self.allocator, text, input.limits) catch |err| switch (err) {
+                if (sheets.items.len > computed_style.max_style_sheets) break;
+                sheets.appendAssumeCapacity(self.cache.acquire(text, input.limits) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
                     else => continue,
-                };
-                errdefer sheet.deinit();
-                try now.parsed.append(self.allocator, sheet);
+                });
             }
         }
-        // The sheets themselves live in the arena, as the list may still move.
-        const sources = try a.alloc(StyleSheetSource, now.parsed.items.len - first + 1);
-        sources[0] = .{ .sheet = &self.user_agent.?, .origin = .user_agent };
-        for (sources[1..], now.parsed.items[first..]) |*source, sheet| {
-            const kept = try a.create(css_mod.StyleSheet);
-            kept.* = sheet;
-            source.* = .{ .sheet = kept };
+
+        try now.cascades.ensureUnusedCapacity(a, 1);
+        for (self.rules.items) |rules| {
+            if (!std.mem.eql(*css_mod.StyleCache.Sheet, rules.sheets, sheets.items) or
+                !std.meta.eql(rules.cascade.media, input.media) or !std.meta.eql(rules.cascade.limits, input.limits)) continue;
+            // `rules` already holds these.
+            for (sheets.items) |sheet| self.cache.release(sheet);
+            rules.used = true;
+            now.cascades.putAssumeCapacity(scope, &rules.cascade);
+            return &rules.cascade;
         }
-        known.value_ptr.* = sources;
-        return sources;
+
+        const sources = try a.alloc(css_mod.cascade.StyleSheetSource, sheets.items.len);
+        for (sources, sheets.items, 0..) |*source, sheet, i| {
+            source.* = .{ .sheet = &sheet.sheet, .origin = if (i == 0) .user_agent else .author };
+        }
+        try self.rules.ensureUnusedCapacity(self.allocator, 1);
+        const kept = try self.allocator.dupe(*css_mod.StyleCache.Sheet, sheets.items);
+        errdefer self.allocator.free(kept);
+        const rules = try self.allocator.create(Rules);
+        errdefer self.allocator.destroy(rules);
+        rules.* = .{ .cascade = try .init(self.allocator, sources, input.media, input.limits), .sheets = kept };
+        self.rules.appendAssumeCapacity(rules);
+        now.cascades.putAssumeCapacity(scope, &rules.cascade);
+        return &rules.cascade;
     }
 };
 
@@ -252,6 +285,7 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
         }
         element.attrs = attrs;
     }
+    css_mod.selector.numberSiblings(now.elements);
 }
 
 fn elementAt(element_of: []const ?usize, id: NodeId) ?usize {

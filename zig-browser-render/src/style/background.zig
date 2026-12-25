@@ -1,3 +1,4 @@
+const css_mod = @import("css");
 const page_mod = @import("../page.zig");
 const image_fit = @import("../image_fit.zig");
 const gradient = @import("../gradient.zig");
@@ -24,7 +25,7 @@ pub fn map(m: *StyleMap) RenderError!void {
     if (cs.getColorForScheme("background-color", scheme)) |cv| {
         out.background_color = resolveColorValue(cv, out.color);
     }
-    if (cs.get("background-image")) |bg_raw| {
+    if (firstLayer(cs.get("background-image"))) |bg_raw| {
         if (gradient.parseBackgroundGradientWithScheme(bg_raw, out.color, len_ctx, scheme)) |grad| {
             if (page.gradients.items.len < max_gradients) {
                 const gi: u32 = @intCast(page.gradients.items.len);
@@ -47,13 +48,19 @@ pub fn map(m: *StyleMap) RenderError!void {
             }
         }
     }
-    if (cs.get("background-repeat")) |br| {
+    if (firstLayer(cs.get("background-repeat"))) |br| {
         extra.bg_image.repeat = background_image.parseBackgroundRepeat(br);
     }
-    if (cs.get("background-size")) |bs| {
+    if (firstLayer(cs.get("background-size"))) |bs| {
         extra.bg_image.size = background_image.parseBackgroundSize(bs, len_ctx);
     }
-    if (cs.get("background-position")) |bp| {
+    if (firstLayer(cs.get("background-position"))) |bp| {
         extra.bg_image.position = image_fit.parsePosition2D(bp, len_ctx, image_fit.Position2D.top_left);
     }
+}
+
+/// Only one layer is painted.
+fn firstLayer(list: ?[]const u8) ?[]const u8 {
+    const text = list orelse return null;
+    return if (css_mod.parser.findTopLevelComma(text)) |comma| text[0..comma] else text;
 }

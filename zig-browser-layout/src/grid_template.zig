@@ -7,168 +7,279 @@ const TrackSize = style.TrackSize;
 const LayoutError = box.LayoutError;
 const TrackBreadth = style.TrackBreadth;
 
-pub const ExpandedTrackList = struct {
-    tracks: []TrackSize,
-    auto_fit_start: usize = 0,
-    auto_fit_end: usize = 0,
+/// A line with a name. Lines count from 0.
+pub const NamedLine = struct { name: []const u8, line: u32 };
 
-    pub fn deinit(self: *ExpandedTrackList, allocator: std.mem.Allocator) void {
-        if (self.tracks.len > 0) allocator.free(self.tracks);
-        self.* = .{ .tracks = &.{} };
+/// The value of `grid-template-columns` or `grid-template-rows`.
+pub const Template = struct {
+    tracks: []const TrackSize = &.{},
+    names: []const NamedLine = &.{},
+    /// Tracks of `tracks` that repeat as often as they fit.
+    repeat_at: usize = 0,
+    repeat_len: usize = 0,
+    /// The names among `names` that appear with each repetition.
+    repeated_names: Names = .{},
+    /// Whether repeated tracks without items take no space.
+    collapses: bool = false,
+
+    const Names = struct { start: usize = 0, end: usize = 0 };
+
+    pub fn deinit(self: Template, allocator: std.mem.Allocator) void {
+        allocator.free(self.tracks);
+        allocator.free(self.names);
+    }
+
+    /// How often the repeated tracks fit into `space`, and at least once.
+    pub fn repeats(self: *const Template, space: f32, gap: f32) usize {
+        if (self.repeat_len == 0) return 1;
+        const most = @max(1, (box.max_grid_tracks -| (self.tracks.len - self.repeat_len)) / self.repeat_len);
+        if (!std.math.isFinite(space)) return 1;
+        var others: f32 = 0;
+        var repeated: f32 = 0;
+        for (self.tracks, 0..) |track, i| {
+            const size = trackMinContribution(track, space) + gap;
+            if (i >= self.repeat_at and i < self.repeat_at + self.repeat_len) repeated += size else others += size;
+        }
+        // Chrome treats a repeated track as at least one pixel wide.
+        const count = @floor((space + gap - others + 0.001) / @max(repeated, 1));
+        return if (count < 1) 1 else @intFromFloat(@min(count, @as(f32, @floatFromInt(most))));
+    }
+
+    /// Names of lines in their order: those before the repeated tracks, in them or after them.
+    pub const Group = struct {
+        names: []const NamedLine,
+        /// How often the group appears, each time `step` lines later.
+        times: usize = 1,
+        step: usize = 0,
+        shift: usize = 0,
+    };
+
+    pub fn nameGroups(self: *const Template, count: usize) [3]Group {
+        const inside = self.repeated_names;
+        return .{
+            .{ .names = self.names[0..inside.start] },
+            .{ .names = self.names[inside.start..inside.end], .times = count, .step = self.repeat_len },
+            .{ .names = self.names[inside.end..], .shift = if (self.repeat_len > 0) (count - 1) * self.repeat_len else 0 },
+        };
     }
 };
 
-/// Parses a CSS grid track template string such as:
-/// - `"100px 1fr 2fr auto"`
-/// - `"repeat(3, 1fr)"`
-/// - `"repeat(2, minmax(80px, 1fr))"`
-/// - `"min-content max-content fit-content(120px)"`
-/// For `repeat(auto-fill|auto-fit, ...)`, use `expandTrackTemplate` which resolves
-/// the repeat count against the container's available size.
+/// A named rectangle of `grid-template-areas`, in lines that count from 0.
+pub const Area = struct {
+    name: []const u8,
+    row: u32,
+    col: u32,
+    row_end: u32,
+    col_end: u32,
+};
+
+/// The grid of a container as its style describes it.
+pub const Grid = struct {
+    columns: Template = .{},
+    rows: Template = .{},
+    /// The sizes that implicit tracks take in turn.
+    auto_columns: []const TrackSize = &.{},
+    auto_rows: []const TrackSize = &.{},
+    areas: []const Area = &.{},
+    area_columns: usize = 0,
+    area_rows: usize = 0,
+};
+
+/// Parses a list of tracks in `px`, `%` and `fr`. Tracks of `repeat(auto-fill, ...)` appear once.
 pub fn parseTrackList(allocator: std.mem.Allocator, spec: []const u8) LayoutError![]TrackSize {
-    const expanded = try expandTrackTemplate(allocator, spec, 0, 0);
-    return expanded.tracks;
+    const template = try parseTemplate(allocator, spec, .{});
+    allocator.free(template.names);
+    return @constCast(template.tracks);
 }
 
-/// Parses and expands a CSS grid track template string including `repeat(auto-fill|auto-fit, ...)`,
-/// `repeat(N, ...)`, `minmax(min, max)`, `min-content`, `max-content`, and `fit-content(len)`.
-pub fn expandTrackTemplate(
-    allocator: std.mem.Allocator,
-    spec: []const u8,
-    available_size: f32,
-    gap: f32,
-) LayoutError!ExpandedTrackList {
-    var prefix: std.ArrayList(TrackSize) = .empty;
-    defer prefix.deinit(allocator);
-    var auto_pattern: std.ArrayList(TrackSize) = .empty;
-    defer auto_pattern.deinit(allocator);
-    var suffix: std.ArrayList(TrackSize) = .empty;
-    defer suffix.deinit(allocator);
+/// Turns a length in any other unit, or a calculation, into a track size.
+pub const Lengths = struct {
+    ctx: ?*anyopaque = null,
+    resolve_fn: *const fn (ctx: ?*anyopaque, text: []const u8) error{OutOfMemory}!?style.Length = unknown,
 
-    var auto_mode: style.GridAutoRepeatMode = .none;
-
-    var i: usize = 0;
-    while (i < spec.len) {
-        while (i < spec.len and isSpace(spec[i])) : (i += 1) {}
-        if (i >= spec.len) break;
-
-        if (startsWithIgnoreCase(spec[i..], "repeat(")) {
-            const open_paren = i + "repeat".len;
-            const close_paren = findMatchingParen(spec, open_paren) orelse return error.InvalidTrackSpec;
-            const inner = spec[open_paren + 1 .. close_paren];
-            const comma = findTopLevelComma(inner) orelse return error.InvalidTrackSpec;
-            const count_str = std.mem.trim(u8, inner[0..comma], " \t\r\n");
-            const body_str = std.mem.trim(u8, inner[comma + 1 ..], " \t\r\n");
-            if (body_str.len == 0) return error.InvalidTrackSpec;
-
-            var body_tracks: std.ArrayList(TrackSize) = .empty;
-            defer body_tracks.deinit(allocator);
-            try parseFlatTrackSequence(allocator, body_str, &body_tracks);
-            if (body_tracks.items.len == 0) return error.InvalidTrackSpec;
-
-            if (std.ascii.eqlIgnoreCase(count_str, "auto-fill") or std.ascii.eqlIgnoreCase(count_str, "auto-fit")) {
-                if (auto_mode != .none) return error.InvalidTrackSpec;
-                auto_mode = if (std.ascii.eqlIgnoreCase(count_str, "auto-fit")) .auto_fit else .auto_fill;
-                for (body_tracks.items) |tr| {
-                    try auto_pattern.append(allocator, tr);
-                }
-            } else {
-                const count = std.fmt.parseInt(usize, count_str, 10) catch return error.InvalidTrackSpec;
-                if (count == 0) return error.InvalidTrackSpec;
-                if (count > box.max_grid_tracks) return error.TooManyTracks;
-                const dest = if (auto_mode == .none) &prefix else &suffix;
-                for (0..count) |_| {
-                    for (body_tracks.items) |tr| {
-                        if (dest.items.len >= box.max_grid_tracks) return error.TooManyTracks;
-                        try dest.append(allocator, tr);
-                    }
-                }
-            }
-            i = close_paren + 1;
-            continue;
-        }
-
-        const tok = nextTopLevelToken(spec, &i) orelse return error.InvalidTrackSpec;
-        const tr = parseSingleTrack(tok) orelse return error.InvalidTrackSpec;
-        const dest = if (auto_mode == .none) &prefix else &suffix;
-        if (dest.items.len >= box.max_grid_tracks) return error.TooManyTracks;
-        try dest.append(allocator, tr);
+    fn unknown(_: ?*anyopaque, _: []const u8) error{OutOfMemory}!?style.Length {
+        return null;
     }
+};
 
-    var result: std.ArrayList(TrackSize) = .empty;
-    errdefer result.deinit(allocator);
+/// The names in the result point into `spec`.
+pub fn parseTemplate(allocator: std.mem.Allocator, spec: []const u8, lengths: Lengths) LayoutError!Template {
+    var parser: Parser = .{ .allocator = allocator, .lengths = lengths };
+    defer parser.tracks.deinit(allocator);
+    defer parser.names.deinit(allocator);
+    try parser.list(spec, true);
 
-    for (prefix.items) |tr| {
-        if (result.items.len >= box.max_grid_tracks) return error.TooManyTracks;
-        try result.append(allocator, tr);
-    }
-
-    var auto_fit_start: usize = 0;
-    var auto_fit_end: usize = 0;
-
-    if (auto_mode != .none and auto_pattern.items.len > 0) {
-        const avail = sizing.sanitizeNonNeg(available_size);
-        const eff_gap = sizing.sanitizeNonNeg(gap);
-
-        var fixed_outer: f32 = 0;
-        for (prefix.items) |tr| fixed_outer += trackMinContribution(tr, avail);
-        for (suffix.items) |tr| fixed_outer += trackMinContribution(tr, avail);
-        const outer_count = prefix.items.len + suffix.items.len;
-
-        var pattern_min: f32 = 0;
-        for (auto_pattern.items) |tr| pattern_min += trackMinContribution(tr, avail);
-        if (auto_pattern.items.len > 1) {
-            pattern_min += eff_gap * @as(f32, @floatFromInt(auto_pattern.items.len - 1));
-        }
-
-        var repeats: usize = 1;
-        if (avail > 0 and pattern_min > 0) {
-            const outer_gaps = if (outer_count > 0) eff_gap * @as(f32, @floatFromInt(outer_count)) else 0.0;
-            const rem = @max(0.0, avail - fixed_outer - outer_gaps);
-            const denom = pattern_min + eff_gap;
-            if (denom > 0) {
-                const raw = @floor((rem + eff_gap) / denom);
-                if (raw >= 1.0) {
-                    const max_slots = (box.max_grid_tracks -| (prefix.items.len + suffix.items.len)) / auto_pattern.items.len;
-                    const clamped: usize = @intFromFloat(@min(raw, @as(f32, @floatFromInt(@max(1, max_slots)))));
-                    repeats = @max(1, clamped);
-                }
-            }
-        }
-
-        const start_idx = result.items.len;
-        for (0..repeats) |_| {
-            for (auto_pattern.items) |tr| {
-                if (result.items.len + suffix.items.len >= box.max_grid_tracks) break;
-                try result.append(allocator, tr);
-            }
-        }
-        if (auto_mode == .auto_fit) {
-            auto_fit_start = start_idx;
-            auto_fit_end = result.items.len;
-        }
-    }
-
-    for (suffix.items) |tr| {
-        if (result.items.len >= box.max_grid_tracks) return error.TooManyTracks;
-        try result.append(allocator, tr);
-    }
-
+    const tracks = try parser.tracks.toOwnedSlice(allocator);
+    errdefer allocator.free(tracks);
     return .{
-        .tracks = try result.toOwnedSlice(allocator),
-        .auto_fit_start = auto_fit_start,
-        .auto_fit_end = auto_fit_end,
+        .tracks = tracks,
+        .names = try parser.names.toOwnedSlice(allocator),
+        .repeat_at = parser.repeat_at,
+        .repeat_len = parser.repeat_len,
+        .repeated_names = parser.repeated_names,
+        .collapses = parser.collapses,
     };
+}
+
+const Parser = struct {
+    allocator: std.mem.Allocator,
+    lengths: Lengths,
+    tracks: std.ArrayList(TrackSize) = .empty,
+    names: std.ArrayList(NamedLine) = .empty,
+    repeat_at: usize = 0,
+    repeat_len: usize = 0,
+    repeated_names: Template.Names = .{},
+    collapses: bool = false,
+
+    fn list(self: *Parser, spec: []const u8, may_repeat: bool) LayoutError!void {
+        var i: usize = 0;
+        while (true) {
+            while (i < spec.len and isSpace(spec[i])) i += 1;
+            if (i >= spec.len) return;
+            if (spec[i] == '[') {
+                const end = std.mem.findScalarPos(u8, spec, i, ']') orelse return error.InvalidTrackSpec;
+                var names = std.mem.tokenizeAny(u8, spec[i + 1 .. end], " \t\r\n");
+                while (names.next()) |name| try self.names.append(self.allocator, .{ .name = name, .line = @intCast(self.tracks.items.len) });
+                i = end + 1;
+                continue;
+            }
+            const token = nextTopLevelToken(spec, &i) orelse return error.InvalidTrackSpec;
+            if (startsWithIgnoreCase(token, "repeat(")) {
+                if (!may_repeat or token[token.len - 1] != ')') return error.InvalidTrackSpec;
+                try self.repeat(token["repeat(".len .. token.len - 1]);
+            } else {
+                if (self.tracks.items.len >= box.max_grid_tracks) return;
+                try self.tracks.append(self.allocator, try self.track(token) orelse return error.InvalidTrackSpec);
+            }
+        }
+    }
+
+    fn repeat(self: *Parser, args: []const u8) LayoutError!void {
+        const comma = findTopLevelComma(args) orelse return error.InvalidTrackSpec;
+        const count = std.mem.trim(u8, args[0..comma], " \t\r\n");
+        const at = self.tracks.items.len;
+        const fits = std.ascii.eqlIgnoreCase(count, "auto-fit");
+        if (fits or std.ascii.eqlIgnoreCase(count, "auto-fill")) {
+            if (self.repeat_len > 0) return error.InvalidTrackSpec;
+            const first_name = self.names.items.len;
+            try self.list(args[comma + 1 ..], false);
+            self.repeated_names = .{ .start = first_name, .end = self.names.items.len };
+            self.repeat_at = at;
+            self.repeat_len = self.tracks.items.len - at;
+            self.collapses = fits;
+            if (self.repeat_len == 0) return error.InvalidTrackSpec;
+            return;
+        }
+        const times = std.fmt.parseInt(u32, count, 10) catch return error.InvalidTrackSpec;
+        if (times == 0) return error.InvalidTrackSpec;
+        for (0..times) |_| {
+            const before = self.tracks.items.len;
+            // A list that is too long ends early.
+            if (before >= box.max_grid_tracks) return;
+            try self.list(args[comma + 1 ..], false);
+            if (self.tracks.items.len == before) return error.InvalidTrackSpec;
+        }
+    }
+
+    fn track(self: *Parser, raw: []const u8) LayoutError!?TrackSize {
+        if (startsWithIgnoreCase(raw, "minmax(") and raw[raw.len - 1] == ')') {
+            const args = raw["minmax(".len .. raw.len - 1];
+            const comma = findTopLevelComma(args) orelse return null;
+            const min = try self.breadth(args[0..comma]) orelse return null;
+            const max = try self.breadth(args[comma + 1 ..]) orelse return null;
+            return if (min == .fr) null else .{ .minmax = .{ .min = min, .max = max } };
+        }
+        if (startsWithIgnoreCase(raw, "fit-content(") and raw[raw.len - 1] == ')') {
+            const limit = try self.breadth(raw["fit-content(".len .. raw.len - 1]) orelse return null;
+            return switch (limit) {
+                .px, .pct, .calc => .{ .fit_content = limit },
+                else => null,
+            };
+        }
+        return switch (try self.breadth(raw) orelse return null) {
+            inline else => |value, tag| @unionInit(TrackSize, @tagName(tag), value),
+        };
+    }
+
+    fn breadth(self: *Parser, raw: []const u8) LayoutError!?TrackBreadth {
+        if (parseTrackBreadth(raw)) |known| return known;
+        return switch (try self.lengths.resolve_fn(self.lengths.ctx, std.mem.trim(u8, raw, " \t\r\n")) orelse return null) {
+            .px => |v| if (v < 0) null else .{ .px = v },
+            .pct => |v| if (v < 0) null else .{ .pct = v },
+            .calc => |c| .{ .calc = c },
+            else => null,
+        };
+    }
+};
+
+/// Reads the strings of `grid-template-areas` into `out`. False if they are not rectangles.
+pub fn parseAreas(allocator: std.mem.Allocator, text: []const u8, out: *Grid) LayoutError!bool {
+    var areas: std.ArrayList(Area) = .empty;
+    defer areas.deinit(allocator);
+    var by_name: std.StringHashMapUnmanaged(usize) = .empty;
+    defer by_name.deinit(allocator);
+    var row: u32 = 0;
+    var width: ?u32 = null;
+    var i: usize = 0;
+    while (std.mem.findAnyPos(u8, text, i, "\"'")) |open| : (row += 1) {
+        const close = std.mem.findScalarPos(u8, text, open + 1, text[open]) orelse return false;
+        i = close + 1;
+        if (row >= box.max_grid_tracks) return false;
+        var cells = std.mem.tokenizeAny(u8, text[open + 1 .. close], " \t\r\n");
+        var col: u32 = 0;
+        while (cells.next()) |name| : (col += 1) {
+            if (col >= box.max_grid_tracks) return false;
+            if (std.mem.trim(u8, name, ".").len == 0) continue;
+            const known = try by_name.getOrPut(allocator, name);
+            if (!known.found_existing) {
+                known.value_ptr.* = areas.items.len;
+                try areas.append(allocator, .{ .name = name, .row = row, .col = col, .row_end = row + 1, .col_end = col + 1 });
+                continue;
+            }
+            const area = &areas.items[known.value_ptr.*];
+            if (area.row == row) {
+                if (area.col_end != col) return false;
+                area.col_end += 1;
+            } else {
+                if (col < area.col or col >= area.col_end or row > area.row_end) return false;
+                if (col == area.col) {
+                    if (area.row_end != row) return false;
+                    area.row_end += 1;
+                } else if (area.row_end != row + 1) return false;
+            }
+        }
+        if (width orelse col != col or col == 0) return false;
+        width = col;
+        // An area that goes on in this row does so over its whole width.
+        for (areas.items) |area| {
+            if (area.row < row and area.row_end == row + 1 and !rowHas(text[open + 1 .. close], area)) return false;
+        }
+    }
+    if (row == 0) return false;
+    out.areas = try areas.toOwnedSlice(allocator);
+    out.area_columns = width.?;
+    out.area_rows = row;
+    return true;
+}
+
+fn rowHas(row: []const u8, area: Area) bool {
+    var cells = std.mem.tokenizeAny(u8, row, " \t\r\n");
+    var col: u32 = 0;
+    while (cells.next()) |name| : (col += 1) {
+        if (col >= area.col and col < area.col_end and !std.mem.eql(u8, name, area.name)) return false;
+    }
+    return true;
 }
 
 fn trackMinContribution(tr: TrackSize, avail: f32) f32 {
     return switch (tr) {
         .px => |v| sizing.sanitizeNonNeg(v),
         .pct => |p| sizing.sanitizeNonNeg(avail * p * 0.01),
-        .fit_content => |v| sizing.sanitizeNonNeg(v),
+        .calc => |c| sizing.sanitizeNonNeg(c.eval(c, avail) orelse 0),
         .minmax => |mm| switch (mm.min) {
             .px => |v| sizing.sanitizeNonNeg(v),
             .pct => |p| sizing.sanitizeNonNeg(avail * p * 0.01),
+            .calc => |c| sizing.sanitizeNonNeg(c.eval(c, avail) orelse 0),
             else => switch (mm.max) {
                 .px => |v| sizing.sanitizeNonNeg(v),
                 .pct => |p| sizing.sanitizeNonNeg(avail * p * 0.01),
@@ -177,18 +288,6 @@ fn trackMinContribution(tr: TrackSize, avail: f32) f32 {
         },
         else => 0,
     };
-}
-
-fn parseFlatTrackSequence(allocator: std.mem.Allocator, spec: []const u8, out: *std.ArrayList(TrackSize)) LayoutError!void {
-    var i: usize = 0;
-    while (i < spec.len) {
-        while (i < spec.len and isSpace(spec[i])) : (i += 1) {}
-        if (i >= spec.len) break;
-        const tok = nextTopLevelToken(spec, &i) orelse return error.InvalidTrackSpec;
-        const tr = parseSingleTrack(tok) orelse return error.InvalidTrackSpec;
-        if (out.items.len >= box.max_grid_tracks) return error.TooManyTracks;
-        try out.append(allocator, tr);
-    }
 }
 
 fn nextTopLevelToken(spec: []const u8, pos: *usize) ?[]const u8 {
@@ -202,28 +301,13 @@ fn nextTopLevelToken(spec: []const u8, pos: *usize) ?[]const u8 {
         } else if (c == ')') {
             if (depth == 0) return null;
             depth -= 1;
-        } else if (depth == 0 and isSpace(c)) {
+        } else if (depth == 0 and (isSpace(c) or c == '[')) {
             break;
         }
     }
     if (depth != 0) return null;
     pos.* = i;
     return spec[start..i];
-}
-
-fn findMatchingParen(s: []const u8, open_idx: usize) ?usize {
-    if (open_idx >= s.len or s[open_idx] != '(') return null;
-    var depth: usize = 0;
-    var i = open_idx;
-    while (i < s.len) : (i += 1) {
-        if (s[i] == '(') {
-            depth += 1;
-        } else if (s[i] == ')') {
-            depth -= 1;
-            if (depth == 0) return i;
-        }
-    }
-    return null;
 }
 
 fn findTopLevelComma(s: []const u8) ?usize {
@@ -246,51 +330,6 @@ fn parseTrackBreadth(raw: []const u8) ?TrackBreadth {
     if (std.ascii.eqlIgnoreCase(t, "auto")) return .auto;
     if (std.ascii.eqlIgnoreCase(t, "min-content")) return .min_content;
     if (std.ascii.eqlIgnoreCase(t, "max-content")) return .max_content;
-    if (endsWithIgnoreCase(t, "fr")) {
-        const v = std.fmt.parseFloat(f32, t[0 .. t.len - 2]) catch return null;
-        if (!std.math.isFinite(v) or v < 0) return null;
-        return .{ .fr = v };
-    }
-    if (endsWithIgnoreCase(t, "px")) {
-        const v = std.fmt.parseFloat(f32, t[0 .. t.len - 2]) catch return null;
-        if (!std.math.isFinite(v) or v < 0) return null;
-        return .{ .px = v };
-    }
-    if (std.mem.endsWith(u8, t, "%")) {
-        const v = std.fmt.parseFloat(f32, t[0 .. t.len - 1]) catch return null;
-        if (!std.math.isFinite(v) or v < 0) return null;
-        return .{ .pct = v };
-    }
-    const v = std.fmt.parseFloat(f32, t) catch return null;
-    if (!std.math.isFinite(v) or v < 0) return null;
-    return .{ .px = v };
-}
-
-fn parseSingleTrack(raw: []const u8) ?TrackSize {
-    const t = std.mem.trim(u8, raw, " \t\r\n");
-    if (t.len == 0) return null;
-    if (std.ascii.eqlIgnoreCase(t, "auto")) return .auto;
-    if (std.ascii.eqlIgnoreCase(t, "min-content")) return .min_content;
-    if (std.ascii.eqlIgnoreCase(t, "max-content")) return .max_content;
-
-    if (startsWithIgnoreCase(t, "fit-content(") and t[t.len - 1] == ')') {
-        const inner = std.mem.trim(u8, t["fit-content(".len .. t.len - 1], " \t\r\n");
-        const num_str = if (endsWithIgnoreCase(inner, "px")) inner[0 .. inner.len - 2] else inner;
-        const v = std.fmt.parseFloat(f32, num_str) catch return null;
-        if (!std.math.isFinite(v) or v < 0) return null;
-        return .{ .fit_content = v };
-    }
-
-    if (startsWithIgnoreCase(t, "minmax(") and t[t.len - 1] == ')') {
-        const inner = t["minmax(".len .. t.len - 1];
-        const comma = findTopLevelComma(inner) orelse return null;
-        const min_b = parseTrackBreadth(inner[0..comma]) orelse return null;
-        const max_b = parseTrackBreadth(inner[comma + 1 ..]) orelse return null;
-        // Per CSS Grid Level 1, `<flex>` is invalid as the minimum of `minmax()`.
-        if (min_b == .fr) return null;
-        return .{ .minmax = .{ .min = min_b, .max = max_b } };
-    }
-
     if (endsWithIgnoreCase(t, "fr")) {
         const v = std.fmt.parseFloat(f32, t[0 .. t.len - 2]) catch return null;
         if (!std.math.isFinite(v) or v < 0) return null;

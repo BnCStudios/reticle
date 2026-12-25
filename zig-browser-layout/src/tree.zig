@@ -90,9 +90,13 @@ pub const LayoutNode = struct {
     margin_bottom: MarginStrut = .{},
     /// The two sets above adjoin each other, as nothing separates them.
     collapses_through: bool = false,
-    /// Content height that the parent will give a box with `height: auto`. Percentages of the
-    /// children resolve against it. Used up by the next layout of the node.
+    /// Content height that the parent will give the box. Percentages of the children resolve
+    /// against it. Used up by the next layout of the node.
     definite_height: ?f32 = null,
+    /// The same for the content width, whatever the style says.
+    definite_width: ?f32 = null,
+    /// The height that the content has by itself.
+    content_height: f32 = 0,
     /// Scroll offset persisted across layouts/scrollBy calls.
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
@@ -112,6 +116,8 @@ pub const UsedTracks = struct {
 pub const LayoutTree = struct {
     allocator: std.mem.Allocator,
     nodes: std.ArrayList(LayoutNode) = .empty,
+    /// Holds the `children` of all nodes.
+    child_lists: std.heap.ArenaAllocator,
     /// The lines of all texts. `runsOf` goes through those of one.
     line_runs: std.ArrayList(LineRun) = .empty,
     /// The first dropped run, whose place is free.
@@ -127,15 +133,14 @@ pub const LayoutTree = struct {
     pub fn init(allocator: std.mem.Allocator, viewport_width: f32, viewport_height: f32) LayoutTree {
         return .{
             .allocator = allocator,
+            .child_lists = .init(allocator),
             .viewport_width = sanitizeNonNeg(viewport_width),
             .viewport_height = sanitizeNonNeg(viewport_height),
         };
     }
 
     pub fn deinit(self: *LayoutTree) void {
-        for (self.nodes.items) |*n| {
-            n.children.deinit(self.allocator);
-        }
+        self.child_lists.deinit();
         self.nodes.deinit(self.allocator);
         self.line_runs.deinit(self.allocator);
         self.clearUsedTracks();
@@ -159,13 +164,29 @@ pub const LayoutTree = struct {
         entry.value_ptr.* = .{ .columns = c, .rows = r };
     }
 
-    /// Whether a child's height is a share of the height of `id`.
-    pub fn hasRelativeHeightChild(self: *const LayoutTree, id: NodeId) bool {
+    /// Whether some height below `id` is a share of the height of `id`. In flex and grid containers
+    /// the heights of items follow from that of the container.
+    fn hasRelativeHeights(self: *const LayoutTree, id: NodeId, depth: usize) bool {
+        if (depth > box.max_depth) return false;
+        const container = &self.nodes.items[id].style;
+        const sizes_items = container.display == .flex or container.display == .grid;
+        const in_column = container.display == .flex and !container.flex_direction.isRow();
         for (self.nodes.items[id].children.items) |cid| {
-            const s = self.nodes.items[cid].style;
+            const s = &self.nodes.items[cid].style;
             if (s.height.isRelative() or s.min_height.isRelative() or s.max_height.isRelative()) return true;
+            if (in_column and s.flex_basis.isRelative()) return true;
+            if (sizes_items and s.height == .auto and self.hasRelativeHeights(cid, depth + 1)) return true;
         }
         return false;
+    }
+
+    /// Whether the content of a box that was laid out comes out differently if the box is `height`
+    /// high. `definite` tells whether percentages may refer to that height.
+    pub fn dependsOnHeight(self: *const LayoutTree, id: NodeId, height: f32, definite: bool) bool {
+        if (definite and self.hasRelativeHeights(id, 0)) return true;
+        const n = &self.nodes.items[id];
+        const lays_out_by_height = n.style.display == .flex or n.style.display == .grid;
+        return lays_out_by_height and @abs(height - n.geom.content.h) > 1.0 / 128.0;
     }
 
     pub fn addNode(self: *LayoutTree, kind: NodeKind, style: LayoutStyle) LayoutError!NodeId {
@@ -202,6 +223,12 @@ pub const LayoutTree = struct {
         return id;
     }
 
+    /// Makes room for as many children as are about to come.
+    pub fn reserveChildren(self: *LayoutTree, id: NodeId, count: usize) LayoutError!void {
+        const children = &self.nodes.items[id].children;
+        try children.ensureTotalCapacityPrecise(self.child_lists.allocator(), children.items.len + @min(count, max_children_per_node));
+    }
+
     pub fn appendChild(self: *LayoutTree, parent_id: NodeId, child_id: NodeId) LayoutError!void {
         if (parent_id >= self.nodes.items.len or child_id >= self.nodes.items.len) {
             return error.InvalidNode;
@@ -217,7 +244,7 @@ pub const LayoutTree = struct {
             if (cur == child_id) return error.InvalidNode;
             cur = self.nodes.items[cur].parent;
         }
-        try self.nodes.items[parent_id].children.append(self.allocator, child_id);
+        try self.nodes.items[parent_id].children.append(self.child_lists.allocator(), child_id);
         self.nodes.items[child_id].parent = parent_id;
     }
 

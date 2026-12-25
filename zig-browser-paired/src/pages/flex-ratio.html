@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; font-size: 0; }
+section { display: flex; flex-direction: column; align-items: flex-start; width: 400px; background-color: rgb(225, 225, 225); }
+section > div { aspect-ratio: 2 / 1; background-color: rgb(80, 120, 200); }
+b { display: block; width: 50px; height: 30px; background-color: rgb(240, 200, 60); }
+</style></head>
+<body>
+<section style="height:200px"><div id="grown" style="flex-grow:1"></div></section>
+<section style="height:200px"><div id="limited" style="flex-grow:1;max-width:150px"></div></section>
+<section style="height:200px"><div id="filled" style="flex-grow:1"><b></b></div></section>
+<section style=""><div id="content" style=""><b style="height:60px"></b></div></section>
+<section style="height:200px"><div id="content2" style=""><b style="height:60px"></b></div></section>
+<section style="height:200px"><div id="basis" style="flex-basis:50px;padding:3px 7px;box-sizing:border-box"></div></section>
+<section style="height:50px"><div id="shrunk" style="height:80px"></div></section>
+<section style="height:200px;align-items:stretch"><div id="stretched" style="flex-grow:1"></div></section>
+<section style="height:200px;align-items:center"><div id="centred" style="flex-grow:1;max-height:100px;min-width:220px"></div></section>
+<section style="min-height:200px"><div id="least" style="flex-grow:1"></div></section>
+<section style="height:200px;flex-wrap:wrap"><div id="wrapped" style="flex-grow:1"></div></section>
+<section style="height:200px"><div id="margin" style="flex-grow:1;margin-left:auto"></div></section>
+</body></html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+body { font: 14px/18px sans-serif; }
+div { box-sizing: border-box; }
+#row { display: flex; width: 300px; background-color: rgb(235, 235, 235); }
+#a { padding: 0 5px; background-color: rgb(250, 200, 200); }
+#b { flex: 1; background-color: rgb(200, 240, 200); }
+#c { margin-left: auto; border-left: 3px solid rgb(40, 40, 200); }
+#tight { display: flex; width: 120px; gap: 8px; background-color: rgb(225, 235, 245); }
+#d { background-color: rgb(250, 220, 180); }
+#e { flex: 1; background-color: rgb(220, 200, 250); }
+#f { overflow: hidden; white-space: nowrap; }
+#bar { display: flex; justify-content: space-between; align-items: center; height: 40px; }
+#g { padding: 4px 10px; border: 1px solid rgb(120, 120, 120); }
+#column { display: flex; flex-direction: column; align-items: flex-start; }
+#i { background-color: rgb(200, 230, 230); }
+#j { align-self: center; background-color: rgb(230, 230, 200); }
+</style></head>
+<body>
+<div id="row"><div id="a">Name</div><div id="b">grows with it</div><div id="c">End</div></div>
+<div id="tight"><div id="d">two words</div><div id="e">some more words here</div><div id="f">cut off</div></div>
+<div id="bar"><div id="g">Button</div><div id="h">plain</div>loose text</div>
+<div id="column"><div id="i">as wide as its text</div><div id="j">middle</div></div>
+</body></html>

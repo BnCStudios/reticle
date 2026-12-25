@@ -1,569 +1,364 @@
+//! Flexible boxes: `display: flex` in both directions.
+
 const std = @import("std");
 const box = @import("box.zig");
-const flow = @import("flow.zig");
-const style = @import("style.zig");
-const tree_mod = @import("tree.zig");
-const text_measure = @import("text_measure.zig");
-const sizing = @import("sizing.zig");
-const intrinsic_width = @import("intrinsic_width.zig");
+const content_width = @import("content_width.zig");
 const edges = @import("edges.zig");
+const flex_sizes = @import("flex_sizes.zig");
+const flow = @import("flow.zig");
+const scroll_extents = @import("scroll_extents.zig");
+const sizing = @import("sizing.zig");
+const style = @import("style.zig");
+const text_measure = @import("text_measure.zig");
+const tree_mod = @import("tree.zig");
 
-const NodeId = box.NodeId;
-const LayoutTree = tree_mod.LayoutTree;
-const TextMeasurer = text_measure.TextMeasurer;
+const Item = flex_sizes.Item;
 const LayoutError = box.LayoutError;
+const LayoutTree = tree_mod.LayoutTree;
+const NodeId = box.NodeId;
+const Spread = @import("alignment.zig").Spread;
+const TextMeasurer = text_measure.TextMeasurer;
+const snap = style.snap;
 
-const FlexItem = struct {
-    id: NodeId,
-    order: i32,
-    dom_index: usize,
-    base_main: f32,
-    main_size: f32,
-    cross_size: f32,
-    grow: f32,
-    shrink: f32,
-    margin_main_start: f32,
-    margin_main_end: f32,
-    margin_cross_start: f32,
-    margin_cross_end: f32,
-    /// Which of the four margins above are `auto`, in their order.
-    auto_margins: [4]bool,
-    align_mode: style.AlignItems,
-    baseline: f32,
+const Line = struct {
+    items: []Item,
+    cross: f32 = 0,
+    /// The largest distance from the start of the line to a baseline that items share.
+    ascent: f32 = 0,
 };
 
-const FlexLine = struct {
-    start: usize,
-    end: usize,
-    cross_size: f32,
-    max_baseline: f32,
-};
-
+/// Lays out the items and returns the height of the content. `definite_h` is the height of the
+/// content box if it does not depend on the items.
 pub fn layoutFlex(
     tree: *LayoutTree,
     container_id: NodeId,
     content_x: f32,
     content_y: f32,
     content_w: f32,
+    definite_h: ?f32,
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!f32 {
     const cs = tree.nodes.items[container_id].style;
     const is_row = cs.flex_direction.isRow();
-    const is_reverse = cs.flex_direction.isReverse();
-    const spec_h_raw = sizing.contentSizeFromSpecified(cs, null, cs.height.resolve(containing_h)).h;
-    const spec_h: ?f32 = if (spec_h_raw) |sh|
-        sizing.clampAxis(sh, cs.min_height, cs.max_height, containing_h, cs.box_sizing, cs.padding.vert() + cs.border.vert())
-    else
-        null;
-    const column_gap = cs.usedColumnGap(content_w);
-    const row_gap = cs.usedRowGap(spec_h orelse style.indefinite);
-    const main_gap = if (is_row) column_gap else row_gap;
-    const cross_gap = if (is_row) row_gap else column_gap;
-    const min_h_hint: ?f32 = if (cs.min_height.resolve(containing_h)) |mh|
-        if (cs.box_sizing == .border_box) @max(0.0, mh - cs.padding.vert() - cs.border.vert()) else mh
-    else
-        null;
+    const wraps = cs.flex_wrap != .nowrap;
+    var self: Flex = .{
+        .tree = tree,
+        .cs = cs,
+        .is_row = is_row,
+        .x = content_x,
+        .y = content_y,
+        .w = content_w,
+        .h = definite_h,
+        .measurer = measurer,
+        .depth = depth,
+    };
 
-    // Definite inner main size: always definite for row containers (`content_w`);
-    // definite for column containers only when height is explicitly specified.
-    const container_main_opt: ?f32 = if (is_row) content_w else spec_h;
-    const container_main: f32 = container_main_opt orelse 0.0;
-
-    var items: std.ArrayList(FlexItem) = .empty;
+    var items: std.ArrayList(Item) = .empty;
     defer items.deinit(tree.allocator);
-
-    const child_count = tree.nodes.items[container_id].children.items.len;
-    for (0..child_count) |dom_idx| {
-        const cid = tree.nodes.items[container_id].children.items[dom_idx];
+    for (tree.nodes.items[container_id].children.items, 0..) |cid, i| {
         edges.resolveEdges(tree, cid, content_w);
-        const s = tree.nodes.items[cid].style;
-        if (s.position == .absolute or s.position == .fixed) tree.setStaticPosition(cid, content_x, content_y);
-        if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
-
-        // First pass: measure child at natural / basis size.
-        const child_avail_h = spec_h orelse style.indefinite;
-        const stretches = s.height == .auto and s.effectiveAspectRatio() == null and
-            s.effectiveAlign(cs.align_items) == .stretch;
-        if (is_row and cs.flex_wrap == .nowrap and stretches) if (spec_h) |h| {
-            const extra = s.padding.vert() + s.border.vert();
-            tree.nodes.items[cid].definite_height =
-                sizing.clampAxis(h - s.margin.vert() - extra, s.min_height, s.max_height, h, s.box_sizing, extra);
-        };
-        try flow.layoutNode(tree, cid, content_x, content_y, content_w, child_avail_h, measurer, depth);
-        const cg = tree.nodes.items[cid].geom;
-
-        const pad_border_main = if (is_row)
-            s.padding.horiz() + s.border.horiz()
-        else
-            s.padding.vert() + s.border.vert();
-
-        // Percentage `flex-basis` resolves only against a definite main-axis container size;
-        // if indefinite (e.g. column container with `height: auto`), treat as `auto`.
-        const basis_resolved: ?f32 = switch (s.flex_basis) {
-            .auto => null,
-            .px => |v| sizing.sanitizeNonNeg(v),
-            .pct, .calc => s.flex_basis.resolve(container_main_opt orelse style.indefinite),
-            .min_content, .max_content, .fit_content => blk: {
-                if (is_row) {
-                    const iw = intrinsic_width.measureNodeIntrinsicWidths(tree, cid, measurer, depth);
-                    const avail_inner = @max(0.0, content_w - s.margin.horiz() - s.border.horiz() - s.padding.horiz());
-                    break :blk s.flex_basis.resolveIntrinsic(content_w, avail_inner, iw.min_w, iw.max_w);
-                } else {
-                    break :blk cg.content.h;
-                }
-            },
-        };
-
-        var base_main: f32 = if (basis_resolved) |b|
-            (if (s.box_sizing == .border_box) @max(pad_border_main, b) else b + pad_border_main)
-        else if (is_row)
-            cg.border.w
-        else
-            cg.border.h;
-
-        base_main = clampFlexAxisBorder(
-            base_main,
-            if (is_row) s.min_width else s.min_height,
-            if (is_row) s.max_width else s.max_height,
-            if (is_row) content_w else child_avail_h,
-            s.box_sizing,
-            pad_border_main,
-        );
-
-        const cross_sz: f32 = if (is_row) cg.border.h else cg.border.w;
-
-        const m_main_s = if (is_row) s.margin.left else s.margin.top;
-        const m_main_e = if (is_row) s.margin.right else s.margin.bottom;
-        const m_cross_s = if (is_row) s.margin.top else s.margin.left;
-        const m_cross_e = if (is_row) s.margin.bottom else s.margin.right;
-
-        const auto = edges.autoMargins(s);
-        try items.append(tree.allocator, .{
-            .id = cid,
-            .order = s.order,
-            .dom_index = dom_idx,
-            .base_main = @max(0.0, base_main),
-            .main_size = @max(0.0, base_main),
-            .cross_size = @max(0.0, cross_sz),
-            .grow = sizing.sanitizeNonNeg(s.flex_grow),
-            .shrink = sizing.sanitizeNonNeg(s.flex_shrink),
-            .margin_main_start = m_main_s,
-            .margin_main_end = m_main_e,
-            .margin_cross_start = m_cross_s,
-            .margin_cross_end = m_cross_e,
-            .auto_margins = if (is_row) .{ auto[3], auto[1], auto[0], auto[2] } else .{ auto[0], auto[2], auto[3], auto[1] },
-            .align_mode = s.effectiveAlign(cs.align_items),
-            .baseline = if (cg.baseline > 0) cg.baseline else cross_sz,
-        });
+        const s = &tree.nodes.items[cid].style;
+        if (s.position == .absolute or s.position == .fixed) {
+            tree.setStaticPosition(cid, content_x, content_y);
+            continue;
+        }
+        if (s.display == .none) continue;
+        s.flow_root = true;
+        var item: Item = .init(tree, cid, i, &cs);
+        try self.measure(&item);
+        try items.append(tree.allocator, item);
     }
-
     if (items.items.len == 0) return 0;
-
-    // Stable sort by CSS `order`, then DOM index.
-    std.mem.sort(FlexItem, items.items, {}, struct {
-        fn less(_: void, a: FlexItem, b: FlexItem) bool {
-            if (a.order != b.order) return a.order < b.order;
-            return a.dom_index < b.dom_index;
+    std.mem.sort(Item, items.items, {}, struct {
+        fn before(_: void, a: Item, b: Item) bool {
+            return if (a.order != b.order) a.order < b.order else a.dom_index < b.dom_index;
         }
-    }.less);
+    }.before);
 
-    // Partition into flex lines.
-    var lines: std.ArrayList(FlexLine) = .empty;
+    const main_gap = if (is_row) cs.usedColumnGap(content_w) else cs.usedRowGap(definite_h orelse style.indefinite);
+    const cross_gap = if (is_row) cs.usedRowGap(definite_h orelse style.indefinite) else cs.usedColumnGap(content_w);
+    const own_v = cs.padding.vert() + cs.border.vert();
+
+    // Where a line has to end.
+    const limit = if (!wraps)
+        style.indefinite
+    else if (is_row)
+        content_w
+    else
+        definite_h orelse sizing.clampAxis(std.math.floatMax(f32), .auto, cs.max_height, containing_h, cs.box_sizing, own_v);
+
+    var lines: std.ArrayList(Line) = .empty;
     defer lines.deinit(tree.allocator);
-
-    var start: usize = 0;
-    while (start < items.items.len) {
-        var end = start;
-        var used: f32 = 0;
-        while (end < items.items.len) {
-            const it = items.items[end];
-            const outer = it.base_main + it.margin_main_start + it.margin_main_end;
-            const gap_add: f32 = if (end > start) main_gap else 0;
-            if (cs.flex_wrap == .wrap and end > start and container_main > 0 and used + gap_add + outer > container_main) {
-                break;
-            }
-            used += gap_add + outer;
-            end += 1;
-        }
-        try lines.append(tree.allocator, .{
-            .start = start,
-            .end = end,
-            .cross_size = 0,
-            .max_baseline = 0,
-        });
-        start = end;
+    var longest: f32 = 0;
+    var rest = items.items;
+    while (rest.len > 0) {
+        var length: f32 = 0;
+        const count = for (rest, 0..) |*it, i| {
+            const with = length + (if (i > 0) main_gap else 0) + it.hypothetical() + it.mainExtra();
+            // Rounding errors of the sum must not end the line.
+            if (i > 0 and with > limit + 1.0 / 128.0) break i;
+            length = with;
+        } else rest.len;
+        try lines.append(tree.allocator, .{ .items = rest[0..count] });
+        longest = @max(longest, length);
+        rest = rest[count..];
     }
 
-    // Resolve main sizes (grow / shrink) and line cross sizes.
-    var total_cross: f32 = 0;
-    const child_avail_h = spec_h orelse style.indefinite;
-    for (lines.items, 0..) |*line, li| {
-        const slice = items.items[line.start..line.end];
-        const count = slice.len;
-        const gaps_total = if (count > 1) main_gap * @as(f32, @floatFromInt(count - 1)) else 0;
-        var used_main: f32 = gaps_total;
-        var total_grow: f32 = 0;
-        var total_shrink_weighted: f32 = 0;
+    const main_size = if (is_row)
+        content_w
+    else
+        definite_h orelse sizing.clampAxis(longest, cs.min_height, cs.max_height, containing_h, cs.box_sizing, own_v);
 
-        for (slice) |it| {
-            used_main += it.base_main + it.margin_main_start + it.margin_main_end;
-            total_grow += it.grow;
-            total_shrink_weighted += it.shrink * it.base_main;
+    var lines_cross: f32 = gaps(cross_gap, lines.items.len);
+    for (lines.items) |*line| {
+        flex_sizes.resolveLine(line.items, main_size - gaps(main_gap, line.items.len));
+        var descent: f32 = 0;
+        for (line.items) |*it| {
+            try self.layoutAtMainSize(it);
+            line.cross = @max(line.cross, it.cross + it.crossMargins());
+            if (!sharesBaseline(it)) continue;
+            line.ascent = @max(line.ascent, it.margins[2] + it.ascent);
+            descent = @max(descent, it.cross - it.ascent + it.margins[3]);
         }
-
-        if (container_main > 0) {
-            const initial_free = container_main - used_main;
-            const growing = initial_free > 0;
-            if ((growing and total_grow > 0) or (initial_free < 0 and total_shrink_weighted > 0)) {
-                const frozen = try tree.allocator.alloc(bool, count);
-                defer tree.allocator.free(frozen);
-                const clamped_vals = try tree.allocator.alloc(f32, count);
-                defer tree.allocator.free(clamped_vals);
-                const targets = try tree.allocator.alloc(f32, count);
-                defer tree.allocator.free(targets);
-
-                for (slice, 0..) |*it, k| {
-                    const s = tree.nodes.items[it.id].style;
-                    const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
-                    const inflexible = (growing and it.grow == 0) or (!growing and it.shrink == 0);
-                    if (inflexible) {
-                        frozen[k] = true;
-                        it.main_size = clampFlexAxisBorder(
-                            it.base_main,
-                            if (is_row) s.min_width else s.min_height,
-                            if (is_row) s.max_width else s.max_height,
-                            if (is_row) content_w else child_avail_h,
-                            s.box_sizing,
-                            pad_border_main,
-                        );
-                    } else {
-                        frozen[k] = false;
-                        it.main_size = it.base_main;
-                    }
-                }
-
-                var iter: usize = 0;
-                while (iter <= count) : (iter += 1) {
-                    var rem_free: f32 = container_main - gaps_total;
-                    var sum_factor: f32 = 0;
-                    var unfrozen_count: usize = 0;
-                    for (slice, 0..) |it, k| {
-                        rem_free -= it.margin_main_start + it.margin_main_end;
-                        if (frozen[k]) {
-                            rem_free -= it.main_size;
-                        } else {
-                            rem_free -= it.base_main;
-                            sum_factor += if (growing) it.grow else (it.shrink * it.base_main);
-                            unfrozen_count += 1;
-                        }
-                    }
-                    if (unfrozen_count == 0) break;
-                    if (sum_factor <= 0) {
-                        for (slice, 0..) |*it, k| {
-                            if (frozen[k]) continue;
-                            const s = tree.nodes.items[it.id].style;
-                            const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
-                            it.main_size = clampFlexAxisBorder(
-                                it.base_main,
-                                if (is_row) s.min_width else s.min_height,
-                                if (is_row) s.max_width else s.max_height,
-                                if (is_row) content_w else child_avail_h,
-                                s.box_sizing,
-                                pad_border_main,
-                            );
-                            frozen[k] = true;
-                        }
-                        break;
-                    }
-
-                    var total_violation: f32 = 0;
-                    for (slice, 0..) |it, k| {
-                        if (frozen[k]) continue;
-                        const s = tree.nodes.items[it.id].style;
-                        const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
-                        const target: f32 = if (growing)
-                            it.base_main + @max(0.0, rem_free) * (it.grow / sum_factor)
-                        else
-                            @max(0.0, it.base_main - @max(0.0, -rem_free) * ((it.shrink * it.base_main) / sum_factor));
-                        const clamped = clampFlexAxisBorder(
-                            target,
-                            if (is_row) s.min_width else s.min_height,
-                            if (is_row) s.max_width else s.max_height,
-                            if (is_row) content_w else child_avail_h,
-                            s.box_sizing,
-                            pad_border_main,
-                        );
-                        targets[k] = target;
-                        clamped_vals[k] = clamped;
-                        total_violation += clamped - target;
-                    }
-
-                    if (@abs(total_violation) < 1.0e-4) {
-                        for (slice, 0..) |*it, k| {
-                            if (!frozen[k]) it.main_size = clamped_vals[k];
-                        }
-                        break;
-                    }
-
-                    var froze_any = false;
-                    for (slice, 0..) |*it, k| {
-                        if (frozen[k]) continue;
-                        const v = clamped_vals[k] - targets[k];
-                        if ((total_violation > 0 and v > 0) or (total_violation < 0 and v < 0)) {
-                            it.main_size = clamped_vals[k];
-                            frozen[k] = true;
-                            froze_any = true;
-                        }
-                    }
-                    if (!froze_any) {
-                        for (slice, 0..) |*it, k| {
-                            if (!frozen[k]) it.main_size = clamped_vals[k];
-                        }
-                        break;
-                    }
-                }
-            } else {
-                for (slice) |*it| {
-                    it.main_size = it.base_main;
-                }
-            }
-        }
-
-        var line_cross: f32 = 0;
-        var max_base: f32 = 0;
-        var max_descent: f32 = 0;
-        var has_baseline_item = false;
-        for (slice) |*it| {
-            const s = tree.nodes.items[it.id].style;
-            const pad_border_main = if (is_row) s.padding.horiz() + s.border.horiz() else s.padding.vert() + s.border.vert();
-            it.main_size = clampFlexAxisBorder(
-                it.main_size,
-                if (is_row) s.min_width else s.min_height,
-                if (is_row) s.max_width else s.max_height,
-                if (is_row) content_w else child_avail_h,
-                s.box_sizing,
-                pad_border_main,
-            );
-
-            const inner_main = @max(0.0, it.main_size - pad_border_main);
-            if (!is_row and spec_h != null and s.height == .auto and tree.relayouts_left > 0 and tree.hasRelativeHeightChild(it.id)) {
-                tree.relayouts_left -= 1;
-                tree.nodes.items[it.id].definite_height = inner_main;
-                try flow.layoutNode(tree, it.id, content_x, content_y, content_w, child_avail_h, measurer, depth);
-            }
-            if (is_row and s.height == .auto and s.effectiveAspectRatio() != null) {
-                if (sizing.resolveAspectRatioHeight(s, inner_main)) |ratio_h| {
-                    const clamped_h = sizing.clampAxis(
-                        ratio_h,
-                        s.min_height,
-                        s.max_height,
-                        child_avail_h,
-                        s.box_sizing,
-                        s.padding.vert() + s.border.vert(),
-                    );
-                    it.cross_size = clamped_h + s.padding.vert() + s.border.vert();
-                }
-            } else if (!is_row and s.width == .auto and s.effectiveAspectRatio() != null) {
-                if (sizing.resolveAspectRatioWidth(s, inner_main)) |ratio_w| {
-                    const clamped_w = sizing.clampAxis(
-                        ratio_w,
-                        s.min_width,
-                        s.max_width,
-                        content_w,
-                        s.box_sizing,
-                        s.padding.horiz() + s.border.horiz(),
-                    );
-                    it.cross_size = clamped_w + s.padding.horiz() + s.border.horiz();
-                }
-            }
-
-            const prev = tree.nodes.items[it.id].geom;
-            if (is_row) {
-                tree.syncBoxes(it.id, .{
-                    .x = prev.content.x,
-                    .y = prev.content.y,
-                    .w = inner_main,
-                    .h = @max(0.0, it.cross_size - s.padding.vert() - s.border.vert()),
-                });
-            } else {
-                tree.syncBoxes(it.id, .{
-                    .x = prev.content.x,
-                    .y = prev.content.y,
-                    .w = @max(0.0, it.cross_size - s.padding.horiz() - s.border.horiz()),
-                    .h = inner_main,
-                });
-            }
-            const outer_cross = it.cross_size + it.margin_cross_start + it.margin_cross_end;
-            line_cross = @max(line_cross, outer_cross);
-            if (it.align_mode == .baseline) {
-                has_baseline_item = true;
-                const item_ascent = @min(it.cross_size, it.baseline + s.border.top + s.padding.top);
-                const item_descent = @max(0.0, it.cross_size - item_ascent);
-                max_base = @max(max_base, item_ascent + it.margin_cross_start);
-                max_descent = @max(max_descent, item_descent + it.margin_cross_end);
-            }
-        }
-        if (has_baseline_item) {
-            line_cross = @max(line_cross, max_base + max_descent);
-        }
-
-        line.cross_size = line_cross;
-        line.max_baseline = max_base;
-        if (li > 0) total_cross += cross_gap;
-        total_cross += line_cross;
+        line.cross = @max(line.cross, line.ascent + descent);
+        lines_cross += line.cross;
     }
 
-    // For single-line containers with an explicit cross size (or min-height), stretch the line to fill it.
-    if (lines.items.len == 1) {
-        const container_cross: ?f32 = if (is_row) (spec_h orelse min_h_hint) else content_w;
-        if (container_cross) |cc| {
-            lines.items[0].cross_size = @max(lines.items[0].cross_size, cc);
+    const cross_size = if (!is_row)
+        content_w
+    else
+        definite_h orelse sizing.clampAxis(lines_cross, cs.min_height, cs.max_height, containing_h, cs.box_sizing, own_v);
+    const line_free = cross_size - lines_cross;
+    const stretch_lines = !wraps or cs.align_content == .stretch and line_free > 0;
+    if (stretch_lines) {
+        const share: Spread = .{ .gap = line_free / @as(f32, @floatFromInt(lines.items.len)) };
+        for (lines.items, 0..) |*line, i| line.cross = if (wraps) line.cross + share.at(i + 1) - share.at(i) else cross_size;
+    }
+    const between_lines: Spread = if (stretch_lines) .{} else .of(linesMode(&cs, line_free), line_free, lines.items.len);
+
+    var cross_at: f32 = 0;
+    for (lines.items, 0..) |*line, i| {
+        for (line.items) |*it| try self.stretch(it, line.cross);
+        self.place(line, cross_at + between_lines.at(i), main_size, cross_size, main_gap);
+        cross_at += line.cross + cross_gap;
+        if (i == 0) tree.nodes.items[container_id].geom.baseline = self.baselineOf(line);
+    }
+    return if (is_row) lines_cross else main_size;
+}
+
+/// How the lines are spread, counted from the side where the first one is.
+fn linesMode(cs: *const style.LayoutStyle, free: f32) style.JustifyContent {
+    if (!cs.safe.align_content or free >= 0) return cs.align_content.spread();
+    return if (cs.flex_wrap == .wrap_reverse) .end else .start;
+}
+
+fn sharesBaseline(it: *const Item) bool {
+    return it.alignment == .baseline and !it.auto_margins[2] and !it.auto_margins[3];
+}
+
+fn gaps(gap: f32, count: usize) f32 {
+    return gap * @as(f32, @floatFromInt(count -| 1));
+}
+
+const Flex = struct {
+    tree: *LayoutTree,
+    cs: style.LayoutStyle,
+    is_row: bool,
+    /// The content box of the container.
+    x: f32,
+    y: f32,
+    w: f32,
+    h: ?f32,
+    measurer: TextMeasurer,
+    depth: usize,
+
+    fn styleOf(self: *const Flex, it: *const Item) *style.LayoutStyle {
+        return &self.tree.nodes.items[it.id].style;
+    }
+
+    /// The height of the content box of an item that fills a line of this height.
+    fn stretchedHeight(self: *const Flex, it: *const Item, line_h: f32) f32 {
+        const s = self.styleOf(it);
+        const extra = s.padding.vert() + s.border.vert();
+        return sizing.clampAxis(line_h - s.margin.vert() - extra, s.min_height, s.max_height, self.h orelse style.indefinite, s.box_sizing, extra);
+    }
+
+    fn stretchedWidth(self: *const Flex, it: *const Item, line_w: f32) f32 {
+        const s = self.styleOf(it);
+        const extra = s.padding.horiz() + s.border.horiz();
+        return sizing.clampAxis(line_w - s.margin.horiz() - extra, s.min_width, s.max_width, self.w, s.box_sizing, extra);
+    }
+
+    /// The only line of a row is as high as the container, so its items are that high.
+    fn heightInRow(self: *const Flex, it: *const Item) ?f32 {
+        const s = self.styleOf(it);
+        if (self.cs.flex_wrap == .nowrap and it.stretches(s.height)) if (self.h) |h| return self.stretchedHeight(it, h);
+        const extra = s.padding.vert() + s.border.vert();
+        const specified = sizing.contentSizeFromSpecified(s.*, null, s.height.resolve(self.h orelse style.indefinite)).h orelse return null;
+        return sizing.clampAxis(specified, s.min_height, s.max_height, self.h orelse style.indefinite, s.box_sizing, extra);
+    }
+
+    /// Finds the size of an item before the free space is known.
+    fn measure(self: *const Flex, it: *Item) LayoutError!void {
+        if (self.is_row) return it.sizeInRow(self.tree, self.w, self.heightInRow(it), self.measurer, self.depth);
+        const s = self.styleOf(it);
+        const n = &self.tree.nodes.items[it.id];
+        if (s.width == .auto) {
+            if (self.cs.flex_wrap == .nowrap and it.stretches(s.width)) {
+                n.definite_width = self.stretchedWidth(it, self.w);
+            } else if (n.kind != .image) {
+                n.definite_width = content_width.resolveShrinkToFitWidth(self.tree, it.id, self.w, self.h orelse style.indefinite, self.measurer, self.depth);
+            }
+        }
+        try self.layout(it);
+        it.sizeInColumn(self.tree, self.h orelse style.indefinite);
+    }
+
+    fn layout(self: *const Flex, it: *const Item) LayoutError!void {
+        try flow.layoutNode(self.tree, it.id, self.x, self.y, self.w, self.h orelse style.indefinite, self.measurer, self.depth);
+    }
+
+    /// Lays out the item again with sizes of its content box, unless too much was repeated already.
+    fn layoutAgain(self: *const Flex, it: *const Item, width: f32, height: ?f32) LayoutError!void {
+        if (self.tree.relayouts_left == 0) return;
+        self.tree.relayouts_left -= 1;
+        const n = &self.tree.nodes.items[it.id];
+        n.definite_width = width;
+        n.definite_height = height;
+        try self.layout(it);
+    }
+
+    /// The width that an item of a column takes from its height by its ratio.
+    fn widthFromHeight(self: *const Flex, it: *const Item) ?f32 {
+        const n = &self.tree.nodes.items[it.id];
+        const s = &n.style;
+        if (s.width != .auto or it.stretches(s.width) or n.kind != .image and s.effectiveAspectRatio() == null) return null;
+        const width = content_width.contentWidths(self.tree, it.id, it.main, self.measurer, self.depth).max_w;
+        return sizing.clampAxis(width, s.min_width, s.max_width, self.w, s.box_sizing, s.padding.horiz() + s.border.horiz());
+    }
+
+    fn layoutAtMainSize(self: *const Flex, it: *Item) LayoutError!void {
+        const n = &self.tree.nodes.items[it.id];
+        if (self.is_row) {
+            n.definite_width = it.main;
+            if (self.cs.flex_wrap == .nowrap and it.stretches(n.style.height)) {
+                if (self.h) |h| n.definite_height = self.stretchedHeight(it, h);
+            }
+            try self.layout(it);
+        } else {
+            const width = self.widthFromHeight(it) orelse n.geom.content.w;
+            if (@abs(width - n.geom.content.w) > 1.0 / 128.0 or self.tree.dependsOnHeight(it.id, it.main, self.h != null)) try self.layoutAgain(it, width, it.main);
+        }
+        const g = &n.geom;
+        it.cross = if (self.is_row) g.border.h else g.border.w;
+        it.ascent = @min(g.border.h, g.content.y - g.border.y + g.baseline);
+    }
+
+    /// Makes an item that fills its line as large across as the line.
+    fn stretch(self: *const Flex, it: *Item, line_cross: f32) LayoutError!void {
+        const n = &self.tree.nodes.items[it.id];
+        if (self.is_row) {
+            if (!it.stretches(n.style.height)) return;
+            const height = self.stretchedHeight(it, line_cross);
+            it.cross = height + it.cross_edges;
+            const known = self.cs.flex_wrap == .nowrap and self.h != null;
+            if (!known and self.tree.dependsOnHeight(it.id, height, true)) try self.layoutAgain(it, it.main, height);
+        } else {
+            if (!it.stretches(n.style.width)) return;
+            const width = self.stretchedWidth(it, line_cross);
+            it.cross = width + it.cross_edges;
+            if (@abs(width - n.geom.content.w) > 1.0 / 128.0) try self.layoutAgain(it, width, it.main);
         }
     }
 
-    // Place items along main & cross axes.
-    var cross_cursor: f32 = 0;
-    for (lines.items) |line| {
-        const slice = items.items[line.start..line.end];
-        const count = slice.len;
-        const gaps_base = if (count > 1) main_gap * @as(f32, @floatFromInt(count - 1)) else 0;
-        var sum_main: f32 = gaps_base;
-        for (slice) |it| {
-            sum_main += it.main_size + it.margin_main_start + it.margin_main_end;
+    fn place(self: *const Flex, line: *Line, line_at: f32, main_size: f32, cross_size: f32, main_gap: f32) void {
+        const tree = self.tree;
+        var free = main_size - gaps(main_gap, line.items.len);
+        var autos: f32 = 0;
+        for (line.items) |*it| {
+            free -= it.main + it.mainExtra();
+            for (it.auto_margins[0..2]) |auto| autos += @floatFromInt(@intFromBool(auto));
         }
-        var rem = if (container_main > 0) @max(0.0, container_main - sum_main) else 0;
-
         // `auto` margins take the free space before `justify-content` does.
-        var auto_count: f32 = 0;
-        for (slice) |it| auto_count += @floatFromInt(@as(u2, @intFromBool(it.auto_margins[0])) + @intFromBool(it.auto_margins[1]));
-        if (auto_count > 0) {
-            for (slice) |*it| {
-                if (it.auto_margins[0]) it.margin_main_start = rem / auto_count;
-                if (it.auto_margins[1]) it.margin_main_end = rem / auto_count;
-                const used = &tree.nodes.items[it.id].style.margin;
-                if (is_row) {
-                    used.left = it.margin_main_start;
-                    used.right = it.margin_main_end;
-                } else {
-                    used.top = it.margin_main_start;
-                    used.bottom = it.margin_main_end;
-                }
+        const share: Spread = .{ .gap = if (autos > 0 and free > 0) free / autos else 0 };
+        const spread: Spread = if (share.gap > 0) .{} else .of(self.justification(free), free, line.items.len);
+
+        var main_at: f32 = 0;
+        var passed: usize = 0;
+        for (line.items, 0..) |*it, i| {
+            for (it.auto_margins[0..2], it.margins[0..2]) |auto, *margin| {
+                if (!auto) continue;
+                margin.* = share.at(passed + 1) - share.at(passed);
+                passed += 1;
             }
-            rem = 0;
-        }
+            const cross_at = line_at + self.crossPosition(it, line);
+            const main_border = it.main + it.main_edges;
+            const start = main_at + spread.at(i) + it.margins[0];
+            const main_pos = if (self.cs.flex_direction.isReverse()) main_size - start - main_border else start;
+            const cross_pos = if (self.cs.flex_wrap == .wrap_reverse) cross_size - cross_at - it.cross else cross_at;
+            main_at += it.margins[0] + main_border + it.margins[1] + main_gap;
 
-        var main_offset: f32 = 0;
-        var extra_between: f32 = 0;
-        switch (cs.justify_content) {
-            .flex_start => {},
-            .center => main_offset = rem * 0.5,
-            .flex_end => main_offset = rem,
-            .space_between => {
-                if (count > 1) extra_between = rem / @as(f32, @floatFromInt(count - 1));
-            },
-            .space_around => {
-                const slot = rem / @as(f32, @floatFromInt(count));
-                main_offset = slot * 0.5;
-                extra_between = slot;
-            },
-            .space_evenly => {
-                const slot = rem / @as(f32, @floatFromInt(count + 1));
-                main_offset = slot;
-                extra_between = slot;
-            },
-        }
+            const n = &tree.nodes.items[it.id];
+            const s = &n.style;
+            if (std.mem.findScalar(bool, &it.auto_margins, true) != null) s.margin = it.usedMargins(&self.cs);
 
-        const step_gap = main_gap + extra_between;
-        var main_cursor = main_offset;
-
-        var idx: usize = 0;
-        while (idx < count) : (idx += 1) {
-            const actual_idx = if (is_reverse) count - 1 - idx else idx;
-            const it = slice[actual_idx];
-            const s = tree.nodes.items[it.id].style;
-            const auto_cross = it.auto_margins[2..4];
-
-            var item_cross = it.cross_size;
-            var cross_pos = cross_cursor + it.margin_cross_start;
-            const avail_cross = @max(0.0, line.cross_size - it.margin_cross_start - it.margin_cross_end);
-
-            if (auto_cross[0] or auto_cross[1]) {
-                const free = @max(0.0, avail_cross - item_cross);
-                if (auto_cross[0]) cross_pos += if (auto_cross[1]) free * 0.5 else free;
-            } else switch (it.align_mode) {
-                .stretch => {
-                    const spec_cross = if (is_row) s.height else s.width;
-                    if (spec_cross == .auto and s.effectiveAspectRatio() == null) {
-                        const pad_border_cross = if (is_row) s.padding.vert() + s.border.vert() else s.padding.horiz() + s.border.horiz();
-                        item_cross = clampFlexAxisBorder(
-                            avail_cross,
-                            if (is_row) s.min_height else s.min_width,
-                            if (is_row) s.max_height else s.max_width,
-                            if (is_row) child_avail_h else content_w,
-                            s.box_sizing,
-                            pad_border_cross,
-                        );
-                    }
-                },
-                .flex_start => {},
-                .center => cross_pos = cross_cursor + it.margin_cross_start + (avail_cross - item_cross) * 0.5,
-                .flex_end => cross_pos = cross_cursor + line.cross_size - it.margin_cross_end - item_cross,
-                .baseline => {
-                    const item_ascent = @min(it.cross_size, it.baseline + s.border.top + s.padding.top);
-                    cross_pos = cross_cursor + it.margin_cross_start + @max(0.0, line.max_baseline - (item_ascent + it.margin_cross_start));
-                },
-            }
-
-            const border_x = content_x + (if (is_row) main_cursor + it.margin_main_start else cross_pos);
-            const border_y = content_y + (if (is_row) cross_pos else main_cursor + it.margin_main_start);
-
-            const cur_geom = tree.nodes.items[it.id].geom;
-            const new_cw = @max(0.0, (if (is_row) it.main_size else item_cross) - s.padding.horiz() - s.border.horiz());
-            const new_ch = @max(0.0, (if (is_row) item_cross else it.main_size) - s.padding.vert() - s.border.vert());
-            const dx = border_x - cur_geom.border.x;
-            const dy = border_y - cur_geom.border.y;
-
-            tree.shiftSubtree(it.id, dx, dy, depth);
-            const shifted = tree.nodes.items[it.id].geom.content;
+            const x = self.x + snap(if (self.is_row) main_pos else cross_pos);
+            const y = self.y + snap(if (self.is_row) cross_pos else main_pos);
+            tree.shiftSubtree(it.id, x - n.geom.border.x, y - n.geom.border.y, self.depth);
+            const cross_inner = @max(0, it.cross - it.cross_edges);
             tree.syncBoxes(it.id, .{
-                .x = shifted.x,
-                .y = shifted.y,
-                .w = new_cw,
-                .h = new_ch,
+                .x = n.geom.content.x,
+                .y = n.geom.content.y,
+                .w = if (self.is_row) it.main else cross_inner,
+                .h = if (self.is_row) cross_inner else it.main,
             });
-
-            main_cursor += it.margin_main_start + it.main_size + it.margin_main_end + step_gap;
+            if (s.overflow_x.clips() or s.overflow_y.clips()) {
+                n.scroll_x = it.scroll_x;
+                n.scroll_y = it.scroll_y;
+                scroll_extents.finalizeScrollBounds(tree, it.id, self.depth);
+            }
         }
-
-        cross_cursor += line.cross_size + cross_gap;
     }
 
-    if (is_row) {
-        return total_cross;
-    } else {
-        // Auto height of a column flex container is total main extent.
-        var total_main: f32 = 0;
-        for (lines.items) |line| {
-            const slice = items.items[line.start..line.end];
-            var sum: f32 = if (slice.len > 1) main_gap * @as(f32, @floatFromInt(slice.len - 1)) else 0;
-            for (slice) |it| sum += it.main_size + it.margin_main_start + it.margin_main_end;
-            total_main = @max(total_main, sum);
-        }
-        return total_main;
+    /// `start` and `end` do not turn around with the line.
+    fn justification(self: *const Flex, free: f32) style.JustifyContent {
+        const wanted = if (self.cs.safe.justify_content and free < 0) .start else self.cs.justify_content;
+        if (!self.cs.flex_direction.isReverse()) return wanted;
+        return switch (wanted) {
+            .start => .flex_end,
+            .end => .flex_start,
+            else => |mode| mode,
+        };
     }
-}
 
-fn clampFlexAxisBorder(
-    border_val: f32,
-    min_len: style.Length,
-    max_len: style.Length,
-    basis: f32,
-    box_sizing: style.BoxSizing,
-    pad_border: f32,
-) f32 {
-    const content_val = @max(0.0, border_val - pad_border);
-    const clamped_content = sizing.clampAxis(content_val, min_len, max_len, basis, box_sizing, pad_border);
-    return clamped_content + pad_border;
-}
+    /// From the start of the line to the border box of the item.
+    fn crossPosition(self: *const Flex, it: *Item, line: *const Line) f32 {
+        const free = line.cross - it.cross - it.crossMargins();
+        if (it.auto_margins[2] or it.auto_margins[3]) {
+            const room = @max(0, free);
+            const before = if (!it.auto_margins[2]) 0 else if (it.auto_margins[3]) snap(room / 2) else room;
+            if (it.auto_margins[2]) it.margins[2] = before;
+            if (it.auto_margins[3]) it.margins[3] = room - before;
+            return it.margins[2];
+        }
+        // Where items that do not fit start if they are `safe`.
+        const start: style.AlignItems = if (self.cs.flex_wrap == .wrap_reverse) .flex_end else .flex_start;
+        return it.margins[2] + switch (if (it.safe and free < 0) start else it.alignment) {
+            .stretch, .flex_start => 0,
+            .center => snap(free / 2),
+            .flex_end => free,
+            .baseline => if (self.is_row) line.ascent - it.margins[2] - it.ascent else 0,
+        };
+    }
+
+    /// The baseline of the container, from the top of its content box.
+    fn baselineOf(self: *const Flex, line: *const Line) f32 {
+        const it = for (line.items) |*it| {
+            if (self.is_row and sharesBaseline(it)) break it;
+        } else &line.items[0];
+        const g = &self.tree.nodes.items[it.id].geom;
+        return g.content.y + g.baseline - self.y;
+    }
+};

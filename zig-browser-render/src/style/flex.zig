@@ -13,13 +13,23 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
 
     if (cs.get("flex-direction")) |fd| out.flex_direction = parseFlexDirection(fd);
     if (cs.get("flex-wrap")) |fw| {
-        if (std.ascii.eqlIgnoreCase(fw, "wrap") or std.ascii.eqlIgnoreCase(fw, "wrap-reverse")) out.flex_wrap = .wrap;
+        if (std.ascii.eqlIgnoreCase(fw, "wrap")) out.flex_wrap = .wrap;
+        if (std.ascii.eqlIgnoreCase(fw, "wrap-reverse")) out.flex_wrap = .wrap_reverse;
     }
     if (cs.get("justify-content")) |jc| out.justify_content = parseJustifyContent(jc);
+    if (cs.get("align-content")) |ac| out.align_content = parseAlignContent(ac);
     if (cs.get("align-items")) |ai| out.align_items = parseAlignItems(ai);
     if (cs.get("align-self")) |as| out.align_self = parseAlignSelf(as);
     if (cs.get("justify-items")) |ji| out.justify_items = parseAlignItems(ji);
     if (cs.get("justify-self")) |js| out.justify_self = parseAlignSelf(js);
+    inline for (comptime std.meta.fieldNames(@TypeOf(out.safe))) |name| {
+        const property = comptime blk: {
+            var dashed = name[0..name.len].*;
+            std.mem.replaceScalar(u8, &dashed, '_', '-');
+            break :blk dashed;
+        };
+        if (cs.get(&property)) |value| @field(out.safe, name) = std.ascii.startsWithIgnoreCase(css_mod.parser.trimCss(value), "safe ");
+    }
     if (cs.get("flex-grow")) |fg| {
         if (std.fmt.parseFloat(f32, css_mod.parser.trimCss(fg))) |f| {
             if (std.math.isFinite(f) and f >= 0) out.flex_grow = f;
@@ -51,12 +61,27 @@ fn parseFlexDirection(raw: []const u8) layout_mod.FlexDirection {
     return .row;
 }
 
+/// Without a known keyword it is `normal`, which `stretch` equals.
 fn parseJustifyContent(raw: []const u8) layout_mod.JustifyContent {
     const s = css_mod.parser.trimCss(raw);
     if (std.ascii.eqlIgnoreCase(s, "space-between")) return .space_between;
     if (std.ascii.eqlIgnoreCase(s, "space-around")) return .space_around;
     if (std.ascii.eqlIgnoreCase(s, "space-evenly")) return .space_evenly;
-    return switch (edgeOf(s) orelse return .flex_start) {
+    const of_line = std.ascii.endsWithIgnoreCase(s, "flex-start") or std.ascii.endsWithIgnoreCase(s, "flex-end");
+    return switch (edgeOf(s) orelse return .normal) {
+        .start => if (of_line) .flex_start else .start,
+        .center => .center,
+        .end => if (of_line) .flex_end else .end,
+    };
+}
+
+fn parseAlignContent(raw: []const u8) layout_mod.AlignContent {
+    const s = css_mod.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "space-between")) return .space_between;
+    if (std.ascii.eqlIgnoreCase(s, "space-around")) return .space_around;
+    if (std.ascii.eqlIgnoreCase(s, "space-evenly")) return .space_evenly;
+    if (std.ascii.endsWithIgnoreCase(s, "baseline")) return .flex_start;
+    return switch (edgeOf(s) orelse return .stretch) {
         .start => .flex_start,
         .center => .center,
         .end => .flex_end,
