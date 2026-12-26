@@ -17,7 +17,8 @@ const page = "<!doctype html><body><script>" ++
 ++ "</script></body>";
 
 fn openPage(allocator: std.mem.Allocator) !BrowserEngine {
-    var engine = try BrowserEngine.init(allocator, .{});
+    // With the budget of the script engine itself, as some of these scripts are endless.
+    var engine = try BrowserEngine.init(allocator, .{ .limits = .{ .js = .{} } });
     errdefer engine.deinit();
     try engine.navigateHtml("https://site.example/a", page);
     return engine;
@@ -343,6 +344,14 @@ test "work goes on after a failure of the engine dropped its turn" {
         try testing.expectEqualStrings("1,2", (try engine.evalJs("String(out)")).string.bytes);
         for (&engine.state.bridge.storage_host.?.open_txs) |*slot| try testing.expect(!slot.in_use);
     }
+}
+
+test "a page that was stopped before still gets its answers" {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .limits = .{ .js = .{ .max_instructions = 400_000, .min_instructions = 100_000 } } });
+    defer engine.deinit();
+    try engine.navigateHtml("https://site.example/a", page);
+    for (0..3) |_| try testing.expectError(error.InstructionLimitExceeded, engine.evalJs("for (;;);"));
+    try expectIn(&engine, "5", "await save(db, 5, 'e'); return keys(db);");
 }
 
 test "arguments that are not keys are refused" {

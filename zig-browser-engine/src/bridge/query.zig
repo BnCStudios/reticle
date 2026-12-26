@@ -52,7 +52,7 @@ fn begin(it: *Call) ![]const u8 {
 
 fn chargeAll(it: *Call, selector: []const u8) !void {
     try it.vm.chargeText(selector.len);
-    try it.vm.chargeElements(32 * it.dom().nodes.items.len);
+    try it.vm.chargeElements(64 * it.dom().nodes.items.len);
 }
 
 /// The same for a question about one element, which often takes only its ancestors.
@@ -118,7 +118,10 @@ fn querySelectorAll(it: *Call) !Value {
 
 fn getElementById(it: *Call) !Value {
     const id = try it.text(0);
-    return try it.wrap(it.dom().getElementByIdIn(it.id, id) orelse return .null_val);
+    var visited: usize = 0;
+    const found = it.dom().findElementById(it.id, id, &visited);
+    try it.vm.chargeElements(4 * visited);
+    return try it.wrap(found orelse return .null_val);
 }
 
 fn getElementsByTagName(it: *Call) !Value {

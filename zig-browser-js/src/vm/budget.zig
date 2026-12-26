@@ -12,12 +12,15 @@ const Error = vm_mod.Error;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-const elements_per_instruction = 128;
+// All of this is measured: what an instruction pays for takes about as long as an
+// ordinary instruction, some 100 ns, and never many times as long. So a budget is a
+// limit of time as well, whatever uses it up.
+pub const elements_per_instruction = 16;
 /// How much of the fastest loops costs as much as an element.
-const bytes_per_element = 128;
+const bytes_per_element = 32;
 const scanned_per_element = 16;
 /// How many keys, or pieces of a long key, are compared for the price of an element.
-const compared_per_element = 4;
+const compared_per_element = 2;
 pub const key_piece = 64;
 /// A search that looks at less than this costs no more than an instruction does.
 const free_comparisons = 64;
@@ -26,11 +29,15 @@ pub const text_cost = 32;
 /// What listing or copying a property costs, in elements.
 pub const property_cost = 16;
 /// What a step of matching a regular expression costs, in elements.
-const regexp_step_cost = 32;
+const regexp_step_cost = 4;
+/// What getting ready for one match and what is found takes, in steps.
+const regexp_start_steps = 4;
 /// What a range of a class or an instruction of its program costs, in elements.
-const regexp_part_cost = 16;
+const regexp_part_cost = 4;
 /// What calling a native function costs, in elements.
 pub const native_call_cost = 16;
+/// What finding out that an object is alive costs in a collection, in elements.
+const live_object_cost = 12;
 
 /// Charge size-dependent BigInt work against the instruction budget. Call
 /// before doing the work, so an over-budget operation never runs.
@@ -49,6 +56,13 @@ pub fn noteElements(self: *Vm, count: usize) void {
     const total = self.element_debt +| count;
     self.instruction_count +|= total / elements_per_instruction;
     self.element_debt = total % elements_per_instruction;
+}
+
+/// Count a collection for the script that made it necessary. With much alive, a loop
+/// that makes little garbage spends nearly all of its time here.
+pub fn noteCollection(self: *Vm, live_objects: usize) void {
+    // Tests collect all the time.
+    if (!self.heap.limits.stress) self.noteElements(live_objects *| live_object_cost);
 }
 
 /// Charge a plain copy or fill of memory, which runs no script on the way.
@@ -212,7 +226,7 @@ pub fn execRegExp(self: *Vm, re: *const value.JsRegExp, input: value.string.Unit
     if (heap_is_short) limits.max_backtrack_bytes = heap_bytes;
     var steps: usize = 0;
     const result = regexp.execCounted(self.backing, re.compiled, input, from, only_here, limits, &steps);
-    self.chargeElements(steps *| regexp_step_cost) catch |err| {
+    self.chargeElements((steps +| regexp_start_steps) *| regexp_step_cost) catch |err| {
         if (result catch null) |found| found.deinit(self.backing);
         return err;
     };

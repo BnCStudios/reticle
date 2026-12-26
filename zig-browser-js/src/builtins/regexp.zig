@@ -339,6 +339,7 @@ fn testText(vm: *Vm, this: Value, args: []const Value) Error!Value {
 
 fn matchArray(vm: *Vm, code: *const regexp.Compiled, s: *JsString, m: regexp.Match) Error!Value {
     const alloc = vm.heap.alloc();
+    try vm.chargeElements(4 * budget.property_cost);
     const arr = try vm.heap.newArray();
     try arr.items.append(alloc, .{ .string = try vm.substring(s, m.start, m.end) });
     try appendGroups(vm, &arr.items, alloc, s, m);

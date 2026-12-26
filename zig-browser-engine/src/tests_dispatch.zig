@@ -17,7 +17,10 @@ const form_html =
 ;
 
 fn openPage(allocator: std.mem.Allocator, limits: engine_mod.EngineLimits, comptime script: []const u8) !BrowserEngine {
-    var engine = try BrowserEngine.init(allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = limits });
+    var few = limits;
+    // Many of these scripts are endless.
+    few.js.max_instructions = 500_000;
+    var engine = try BrowserEngine.init(allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = few });
     errdefer engine.deinit();
     try engine.navigateHtml(page_url, form_html ++ "<script>var f = document.getElementById('f'); var go = document.getElementById('go');" ++
         " var log = ''; function on(el, type, fn) { el.addEventListener(type, fn); }" ++ script ++ "</script></body></html>");

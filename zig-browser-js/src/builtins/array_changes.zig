@@ -1,5 +1,6 @@
 const std = @import("std");
 const arrays = @import("arrays.zig");
+const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const objects = @import("../vm/objects.zig");
 const value = @import("../value.zig");
@@ -42,7 +43,7 @@ fn changeCost(vm: *Vm, obj: Value, count: usize) usize {
         cur = cur.proxy.target;
     }
     if (cur != .proxy) keys +|= searchedIn(vm, cur).keys;
-    return count *| (16 +| keys / 8);
+    return count *| (16 +| keys / 2);
 }
 
 /// Whether moving elements of an object could throw before all are moved: by an
@@ -91,7 +92,7 @@ fn payForMoves(vm: *Vm, obj: Value, count: usize) Error!usize {
     if (!searched.has_index) return 0;
     const elements = count *| (512 +| 2 *| searched.keys);
     try vm.chargeElements(elements);
-    return elements / 128 + 64;
+    return elements / budget.elements_per_instruction + 64;
 }
 
 pub fn push(vm: *Vm, this_val: Value, args: []const Value) Error!Value {

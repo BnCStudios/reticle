@@ -355,6 +355,7 @@ pub const Dom = struct {
 
     pub const getElementById = query.getElementById;
     pub const getElementByIdIn = query.getElementByIdIn;
+    pub const findElementById = query.findElementById;
     pub const getElementsByTagName = query.getElementsByTagName;
     pub const getElementsByClassName = query.getElementsByClassName;
     pub const matches = query.matches;

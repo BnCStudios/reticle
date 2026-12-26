@@ -13,10 +13,18 @@ const setCtorProto = host_mod.setCtorProto;
 const setStaticMethod = host_mod.setStaticMethod;
 const vmFromOpaque = host_mod.vmFromOpaque;
 
-pub const max_abort_signals: usize = 128;
-pub const max_abort_listeners_per_signal: usize = 32;
+/// How many signals can wait for their time. Of others there can be as many as fit in the heap.
+pub const max_signal_timeouts: usize = 128;
 
-const Signals = js_mod.internal.Slot(struct { id: u32 }, "AbortSignal");
+/// What a signal knows. It lives and dies with its object.
+pub const Signal = struct {
+    aborted: bool = false,
+    reason: Value = .undefined,
+    /// In the memory of the heap.
+    listeners: std.ArrayList(Value) = .empty,
+};
+
+const Signals = js_mod.internal.Slot(Signal, "AbortSignal");
 const Controllers = js_mod.internal.Slot(struct { signal: *JsObject }, "AbortController");
 
 pub fn install(host: *FetchHost) !void {
@@ -42,34 +50,19 @@ pub fn install(host: *FetchHost) !void {
     try vm.setGlobal("AbortController", .{ .native_fn = ctrl_ctor });
 }
 
-fn createAbortSignal(vm: *Vm, host: *FetchHost, pre_aborted: bool, reason: Value, timeout_due_ms: ?u64) !*JsObject {
-    const fs = host.fetch_state;
-    if (fs.signals.items.len >= fs.signals_due) vm.heap.hurry();
-    if (fs.signals.items.len >= max_abort_signals) {
-        return error.HeapLimitExceeded;
-    }
+fn createAbortSignal(vm: *Vm, host: *FetchHost, pre_aborted: bool, reason: Value) !*JsObject {
     const ha = vm.heap.alloc();
-    const id = fs.next_signal_id;
-    fs.next_signal_id += 1;
-    const sig_obj = (try Signals.create(vm, host.abort_signal_proto.?, .{ .id = id })).object;
+    const sig_obj = (try Signals.create(vm, host.abort_signal_proto.?, .{ .aborted = pre_aborted, .reason = reason })).object;
 
     try sig_obj.set(ha, "aborted", .{ .bool_val = pre_aborted });
     try sig_obj.set(ha, "reason", reason);
     try sig_obj.set(ha, "onabort", .null_val);
-
-    try fs.signals.append(fs.allocator, .{
-        .id = id,
-        .aborted = pre_aborted,
-        .reason = reason,
-        .js_obj = sig_obj,
-        .timeout_due_ms = timeout_due_ms,
-        .active = true,
-    });
     return sig_obj;
 }
 
-pub fn extractSignalId(val: Value) ?u32 {
-    return (Signals.of(val) orelse return null).id;
+/// What the signal `val` knows, or null when it is none.
+pub fn signalOf(val: Value) ?*Signal {
+    return Signals.of(val);
 }
 
 pub fn makeDomException(vm: *Vm, name: []const u8, msg: []const u8) !Value {
@@ -77,13 +70,11 @@ pub fn makeDomException(vm: *Vm, name: []const u8, msg: []const u8) !Value {
     return .{ .err = err_obj };
 }
 
-pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) !void {
+pub fn triggerAbortSignal(host: *FetchHost, target: *JsObject, reason_opt: ?Value) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
-    // Only until script runs, as a signal that it makes can move the list.
-    const sig = host.fetch_state.findSignal(signal_id) orelse return;
+    const sig = signalOf(.{ .object = target }).?;
     if (sig.aborted) return;
-    const target = sig.js_obj;
 
     const reason: Value = if (reason_opt) |r|
         (if (r != .undefined) r else try makeDomException(vm, "AbortError", "The operation was aborted"))
@@ -92,7 +83,6 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
 
     sig.aborted = true;
     sig.reason = reason;
-    sig.timeout_due_ms = null;
 
     try target.set(ha, "aborted", .{ .bool_val = true });
     try target.set(ha, "reason", reason);
@@ -100,8 +90,8 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
     // Reject any in-flight fetches bound to this signal immediately.
     for (host.fetch_state.in_flight.items) |*flight| {
         if (flight.settled) continue;
-        if (flight.signal_id) |fid| {
-            if (fid == signal_id) {
+        if (flight.signal) |own| {
+            if (own == target) {
                 flight.settled = true;
                 try host.devtools.noteNetworkLoadingFailed(
                     host.epoch_s.*,
@@ -140,15 +130,9 @@ pub fn triggerAbortSignal(host: *FetchHost, signal_id: u32, reason_opt: ?Value) 
 
     if (target.getOwn("onabort")) |onabort| try callListener(host, onabort, target, ev);
 
-    // Snapshot listeners so callbacks can safely mutate listeners.
-    var snap: [max_abort_listeners_per_signal]Value = @splat(.undefined);
-    const count = listeners: {
-        const now = host.fetch_state.findSignal(signal_id) orelse return;
-        snap = now.listeners;
-        break :listeners now.listener_count;
-    };
-
-    const held: []const Value = snap[0..count];
+    // A copy, as they can change the list.
+    const held = try vm.backing.dupe(Value, sig.listeners.items);
+    defer vm.backing.free(held);
     const listeners = vm.hold(&held);
     vm.holds = &listeners;
     defer vm.holds = listeners.outer;
@@ -166,7 +150,7 @@ fn jsAbortControllerCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []cons
     const vm = vmFromOpaque(vm_p);
     const host = hostFromCtx(ctx);
     const ha = vm.heap.alloc();
-    const sig = try createAbortSignal(vm, host, false, .undefined, null);
+    const sig = try createAbortSignal(vm, host, false, .undefined);
     const ctrl = (try Controllers.create(vm, host.abort_controller_proto.?, .{ .signal = sig })).object;
     try ctrl.set(ha, "signal", .{ .object = sig });
     return .{ .object = ctrl };
@@ -175,9 +159,8 @@ fn jsAbortControllerCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []cons
 fn jsAbortControllerAbort(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const host = hostFromCtx(ctx);
     const controller = try guard.receiver(vmFromOpaque(vm_p), Controllers, this_val);
-    const sig_id = extractSignalId(.{ .object = controller.signal }).?;
     const reason_opt: ?Value = if (args.len > 0) args[0] else null;
-    try triggerAbortSignal(host, sig_id, reason_opt);
+    try triggerAbortSignal(host, controller.signal, reason_opt);
     return .undefined;
 }
 
@@ -193,7 +176,7 @@ fn jsAbortSignalStaticAbort(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: 
         args[0]
     else
         try makeDomException(vm, "AbortError", "The operation was aborted");
-    const sig = try createAbortSignal(vm, host, true, reason, null);
+    const sig = try createAbortSignal(vm, host, true, reason);
     return .{ .object = sig };
 }
 
@@ -205,46 +188,36 @@ fn jsAbortSignalStaticTimeout(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args
         @intFromFloat(@min(delay_f, 86_400_000.0))
     else
         0;
-    const due = host.timers.nowMs() +| delay_ms;
-    const sig = try createAbortSignal(vm, host, false, .undefined, due);
+    const timeouts = &host.fetch_state.signal_timeouts;
+    if (timeouts.items.len >= max_signal_timeouts) return error.TimerLimitExceeded;
+    const sig = try createAbortSignal(vm, host, false, .undefined);
+    try timeouts.append(host.fetch_state.allocator, .{ .due_ms = host.timers.nowMs() +| delay_ms, .signal = sig });
     return .{ .object = sig };
 }
 
-fn jsSignalAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+fn jsSignalAddEventListener(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
-    const sig_id = (try guard.receiver(vm, Signals, this_val)).id;
+    const sig = try guard.receiver(vm, Signals, this_val);
     if (args.len < 2) return .undefined;
     const ev_type = try vm.valueToString(args[0]);
     if (!std.mem.eql(u8, ev_type.bytes, "abort")) return .undefined;
     if (args[1] != .function and args[1] != .native_fn) return .undefined;
-    const sig = host.fetch_state.findSignal(sig_id) orelse return .undefined;
-    if (sig.listener_count >= max_abort_listeners_per_signal) return .undefined;
-    sig.listeners[sig.listener_count] = args[1];
-    sig.listener_count += 1;
+    try vm.heap.checkGrowth(&sig.listeners);
+    try sig.listeners.append(vm.heap.alloc(), args[1]);
     return .undefined;
 }
 
-fn jsSignalRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+fn jsSignalRemoveEventListener(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
-    const sig_id = (try guard.receiver(vm, Signals, this_val)).id;
+    const sig = try guard.receiver(vm, Signals, this_val);
     if (args.len < 2) return .undefined;
     const ev_type = try vm.valueToString(args[0]);
     if (!std.mem.eql(u8, ev_type.bytes, "abort")) return .undefined;
-    const sig = host.fetch_state.findSignal(sig_id) orelse return .undefined;
-    var i: usize = 0;
-    while (i < sig.listener_count) : (i += 1) {
-        if (valuesSameCallable(sig.listeners[i], args[1])) {
-            var j = i;
-            while (j + 1 < sig.listener_count) : (j += 1) {
-                sig.listeners[j] = sig.listeners[j + 1];
-            }
-            sig.listener_count -= 1;
-            sig.listeners[sig.listener_count] = .undefined;
-            break;
-        }
-    }
+    try vm.chargeScan(sig.listeners.items.len);
+    for (sig.listeners.items, 0..) |listener, i| if (valuesSameCallable(listener, args[1])) {
+        _ = sig.listeners.orderedRemove(i);
+        break;
+    };
     return .undefined;
 }
 
@@ -256,11 +229,9 @@ fn valuesSameCallable(a: Value, b: Value) bool {
     };
 }
 
-fn jsSignalThrowIfAborted(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+fn jsSignalThrowIfAborted(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const host = hostFromCtx(ctx);
-    const sig_id = (try guard.receiver(vm, Signals, this_val)).id;
-    const sig = host.fetch_state.findSignal(sig_id) orelse return .undefined;
+    const sig = try guard.receiver(vm, Signals, this_val);
     if (sig.aborted) {
         vm.thrown = sig.reason;
         return error.JsException;

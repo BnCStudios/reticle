@@ -116,7 +116,7 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
 }
 
 /// Several times what the parser lets through without copies.
-const max_code_len = 2_000_000;
+const max_code_len = 8_000_000;
 
 pub const Compiler = struct {
     alloc: std.mem.Allocator,
@@ -194,7 +194,7 @@ pub const Compiler = struct {
 
     pub fn emit(self: *Compiler, cidx: u32, op: OpCode, operand: u32) Error!void {
         const cb = &self.chunks.items[cidx];
-        if (cb.code.items.len >= 500_000 or self.code_len >= max_code_len) return error.TooManyInstructions;
+        if (self.code_len >= max_code_len) return error.TooManyInstructions;
         self.code_len += 1;
         try cb.code.append(self.alloc, .{ .op = op, .operand = operand });
     }

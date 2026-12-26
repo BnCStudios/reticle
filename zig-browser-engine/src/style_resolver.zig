@@ -81,6 +81,11 @@ pub const StyleResolver = struct {
         self.current = null;
     }
 
+    /// Whether what is known belongs to the document as it is now.
+    pub fn isOf(self: *const StyleResolver, dom: *const Dom) bool {
+        return if (self.current) |*c| c.generation == dom.generation else false;
+    }
+
     /// The style of an element. It is valid until the next call.
     pub fn styleOf(self: *StyleResolver, node: NodeId, input: Input) !*const css_mod.ComputedStyle {
         const target = input.dom.get(node) orelse return error.InvalidNode;

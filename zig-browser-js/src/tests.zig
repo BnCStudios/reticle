@@ -3,6 +3,7 @@
 comptime {
     _ = @import("tests/async_generators.zig");
     _ = @import("tests/bigint.zig");
+    _ = @import("tests/budget.zig");
     _ = @import("tests/builtins.zig");
     _ = @import("tests/collection_constructors.zig");
     _ = @import("tests/collection_iterators.zig");

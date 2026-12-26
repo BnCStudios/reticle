@@ -21,7 +21,7 @@ const Scope = scopes.Scope;
 const Stmt = ast.Stmt;
 
 pub const Limits = struct {
-    max_ast_nodes: usize = 50_000,
+    max_ast_nodes: usize = 1_000_000,
     max_depth: usize = 128,
     lexer: lexer.Limits = .{},
 };

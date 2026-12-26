@@ -57,7 +57,7 @@ fn malformed(vm: *Vm) Error {
 
 fn encode(vm: *Vm, val: Value, kept: Set) Error!Value {
     const s = try vm.valueToString(val);
-    try vm.chargeText(s.bytes.len);
+    try vm.chargeElements(2 * s.bytes.len);
     if (value.string.nextHalf(s.bytes, 0) != null) return malformed(vm);
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(vm.backing);
@@ -78,7 +78,7 @@ fn encode(vm: *Vm, val: Value, kept: Set) Error!Value {
 fn decode(vm: *Vm, val: Value, kept: Set) Error!Value {
     const s = try vm.valueToString(val);
     const text = s.bytes;
-    try vm.chargeText(text.len);
+    try vm.chargeElements(text.len);
     var out: std.ArrayListUnmanaged(u8) = .empty;
     defer out.deinit(vm.backing);
     var start: usize = 0;

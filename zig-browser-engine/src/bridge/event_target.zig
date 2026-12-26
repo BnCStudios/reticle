@@ -232,6 +232,8 @@ fn jsDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []
         .plain => this_val,
     };
     try in.held[0].object.set(vm.heap.alloc(), "target", target_val);
+    // Each node of the path looks through them all.
+    try vm.chargeElements(8 * bridge.listener_count);
     switch (target) {
         .node => |node| return .{ .bool_val = bridge.events.dispatch(bridge.dom, node, &in.event) catch |err| switch (err) {
             error.InvalidTarget => return .{ .bool_val = false },

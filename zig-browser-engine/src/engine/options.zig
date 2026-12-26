@@ -17,7 +17,9 @@ pub const max_viewport_dim: u32 = render_mod.pipeline.max_viewport_dim;
 
 pub const EngineLimits = struct {
     dom: dom_runtime_mod.Limits = .{},
-    js: js_mod.Limits = .{},
+    /// An endless task ends within some seconds. The longest web platform test takes 36 million.
+    /// The memory is that of one page in a process that may have a gigabyte.
+    js: js_mod.Limits = .{ .max_instructions = 50_000_000, .heap = .{ .max_heap_bytes = 512 << 20, .max_string_bytes = 64 << 20 } },
     cookies: storage_mod.CookieLimits = .{},
     storage: storage_mod.StorageLimits = .{},
     cache: storage_mod.CacheLimits = .{},

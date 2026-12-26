@@ -24,6 +24,9 @@ pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
     return self.state.layout_rebuilds;
 }
 
+/// What laying out the page costs for each byte of its markup, in elements of a budget.
+const layout_cost = 32;
+
 const LiveNodes = struct {
     page: *const render_mod.PageContext,
 
@@ -92,6 +95,8 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         try self.styleDecisions(),
     );
     defer st.allocator.free(serialized);
+    // A script that asks for it again and again after small changes pays for it.
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(layout_cost *| serialized.len);
 
     var filtered_resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
     defer filtered_resources.deinit(st.allocator);

@@ -50,7 +50,7 @@ fn toLocaleCase(comptime to: unicode.Case) common.Method {
 
 fn changeCase(vm: *Vm, s: *JsString, to: unicode.Case, language: locales.Language) Error!Value {
     if (s.isAscii() and language != .turkic) {
-        try vm.chargeScan(s.bytes.len);
+        try vm.chargeText(s.bytes.len);
         const first = for (s.bytes, 0..) |c, i| {
             if (unicode.mapped(c, to) != c) break i;
         } else return .{ .string = s };
@@ -59,7 +59,7 @@ fn changeCase(vm: *Vm, s: *JsString, to: unicode.Case, language: locales.Languag
         for (buf[first..]) |*c| c.* = if (to == .lower) std.ascii.toLower(c.*) else std.ascii.toUpper(c.*);
         return .{ .string = try vm.heap.newString(buf) };
     }
-    try vm.chargeText(s.bytes.len);
+    try vm.chargeElements(3 * s.bytes.len);
     var out: Text = .empty;
     defer out.deinit(vm.backing);
     try out.ensureTotalCapacity(vm.backing, s.bytes.len);
@@ -149,7 +149,8 @@ const Chars = std.ArrayListUnmanaged(unicode.Char);
 
 /// The characters of `s`, decomposed and in canonical order. To be freed by the caller.
 fn decomposed(vm: *Vm, s: *JsString, compatible: bool) Error!Chars {
-    try vm.chargeElements(s.len);
+    // For all that is done with them, too.
+    try vm.chargeElements(12 * s.len);
     var chars: Chars = .empty;
     errdefer chars.deinit(vm.backing);
     var i: usize = 0;

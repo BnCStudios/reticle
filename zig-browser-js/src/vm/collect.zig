@@ -125,6 +125,7 @@ pub noinline fn collect(self: *Vm) void {
     self.units.sweep(&self.chunks, true);
     self.heap.cells.sweep(self.heap.limits.stress);
     self.heap.noteCollected(tracer.objects, tracer.string_bytes, tracer.buffer_bytes);
+    self.noteCollection(tracer.objects);
     // These can make new objects, which nothing holds yet.
     self.blind += 1;
     defer self.blind -= 1;

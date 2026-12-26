@@ -2,6 +2,7 @@ const std = @import("std");
 const css_mod = @import("css");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const traversal = @import("traversal.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -12,22 +13,22 @@ pub fn getElementById(self: *const Dom, id_str: []const u8) ?NodeId {
 }
 
 pub fn getElementByIdIn(self: *const Dom, scope_id: NodeId, id_str: []const u8) ?NodeId {
-    if (id_str.len == 0 or scope_id == none) return null;
-    return findByIdRec(self, scope_id, id_str, 0);
+    var visited: usize = 0;
+    return self.findElementById(scope_id, id_str, &visited);
 }
 
-fn findByIdRec(self: *const Dom, cur: NodeId, want: []const u8, depth: usize) ?NodeId {
-    if (depth > self.limits.max_depth) return null;
-    const n = self.get(cur) orelse return null;
-    if (n.kind == .element) {
-        if (self.getAttribute(cur, "id")) |v| {
-            if (std.mem.eql(u8, v, want)) return cur;
+/// The first element in `scope_id` with the id `want`. `visited` grows by the nodes that were looked at.
+pub fn findElementById(self: *const Dom, scope_id: NodeId, want: []const u8, visited: *usize) ?NodeId {
+    if (want.len == 0) return null;
+    var cur: ?NodeId = if (self.get(scope_id) == null) null else scope_id;
+    while (cur) |id| : (cur = traversal.nextInTreeOrder(self, scope_id, id)) {
+        visited.* += 1;
+        for (self.nodes.items[id].attrs.items) |attr| {
+            // Few attributes have the value, so their names are looked at last.
+            if (!std.mem.eql(u8, attr.value, want)) continue;
+            if (std.mem.eql(u8, self.getAttribute(id, "id") orelse break, want)) return id;
+            break;
         }
-    }
-    var child = n.first_child;
-    while (child != none) {
-        if (findByIdRec(self, child, want, depth + 1)) |found| return found;
-        child = self.nodes.items[child].next_sibling;
     }
     return null;
 }

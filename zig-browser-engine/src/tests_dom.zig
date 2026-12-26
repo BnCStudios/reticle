@@ -62,7 +62,7 @@ const long_page = "<!doctype html><html><body><ul id=list></ul><script>" ++ help
 ++ "</script></body></html>";
 
 test "a loop over the indices of a live list walks the document once" {
-    var engine = try open(.{}, long_page);
+    var engine = try open(.{ .js = .{} }, long_page);
     defer engine.deinit();
     // Walking for every index would take more than the script may.
     try expectJs(&engine,
@@ -75,7 +75,7 @@ test "a loop over the indices of a live list walks the document once" {
 }
 
 test "work that script asks of the tree is counted" {
-    var engine = try open(.{}, long_page);
+    var engine = try open(.{ .js = .{} }, long_page);
     defer engine.deinit();
     for ([_][]const u8{
         "list.appendChild(list.firstChild); all.length",

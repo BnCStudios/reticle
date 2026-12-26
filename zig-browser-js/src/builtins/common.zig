@@ -13,7 +13,7 @@ pub fn vmFromOpaque(ptr: *anyopaque) *Vm {
 }
 
 /// What appending a value to a new list costs, in elements.
-pub const copy_cost = 4;
+pub const copy_cost = 8;
 /// What adding an entry to a collection costs apart from the search, in elements.
 pub const insert_cost = 8;
 

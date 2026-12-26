@@ -37,7 +37,9 @@ const objects =
 ;
 
 fn open(stress: bool) !BrowserEngine {
-    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = .{ .js = .{ .heap = .{ .stress = stress } } } });
+    var limits: engine_mod.EngineLimits = .{};
+    limits.js.heap.stress = stress;
+    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = limits });
     errdefer engine.deinit();
     try engine.navigateHtml("https://example.test/", "<!doctype html><html><body></body></html>");
     _ = try engine.evalJs(objects);

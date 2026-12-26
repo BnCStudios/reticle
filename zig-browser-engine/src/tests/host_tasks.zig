@@ -253,3 +253,68 @@ test "what a callback of the host still needs outlives the jobs between callback
     _ = try engine.tickTimers(10);
     try expectJs(&engine, "log", "messagemaborttrue");
 }
+
+test "what ordinary pages do fits in a task" {
+    var engine = try BrowserEngine.init(testing.allocator, .{});
+    defer engine.deinit();
+    try engine.navigateHtml(support.page_url,
+        \\<!doctype html><html><body><div id="d"></div><script>
+        \\var numbers = [], rows = [], html = '';
+        \\for (var i = 0; i < 20000; i++) { numbers.push(i * 7919 % 10007); rows.push({ id: i, name: 'row ' + i % 977 }); }
+        \\numbers.sort(function(a, b) { return a - b; });
+        \\rows.sort(function(a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : a.id - b.id; });
+        \\for (var i = 0; i < 3000; i++) html += '<p>' + rows[i].name + '</p>';
+        \\document.getElementById('d').innerHTML = html;
+        \\for (var i = 0, n = 0; i < 500000; i++) n += i & 1;
+        \\</script></body></html>
+    );
+    try expectQuiet(&engine);
+    try expectJs(&engine, "[numbers[0], numbers[19999], rows[1].name, document.querySelectorAll('p').length, n].join()", "0,10006,row 0,3000,250000");
+}
+
+test "a page full of endless callbacks does not keep the host from its work" {
+    var engine = try BrowserEngine.init(testing.allocator, .{ .limits = .{ .js = .{ .max_instructions = 400_000, .min_instructions = 2_000 } } });
+    defer engine.deinit();
+    try engine.navigateHtml(support.page_url,
+        \\<!doctype html><html><body><script>
+        \\var rounds = 0, most = 0, short = 0; function endless() { for (var own = 0;; own++) { rounds++; if (own > most) most = own; } }
+        \\for (var i = 0; i < 100; i++) setTimeout(endless, 1);
+        \\setTimeout(function() { short++; }, 2);
+        \\</script></body></html>
+    );
+    _ = try engine.tickTimers(5);
+    try testing.expectEqual(@as(usize, 100), consoleCount(&engine, "timer error: InstructionLimitExceeded"));
+    try expectJs(&engine, "short + ',' + (most > 1000) + ',' + (rounds < 3 * most)", "1,true,true");
+}
+
+test "a script pays for what it makes the engine do with the document" {
+    const setup = "<!doctype html><html><body><div id='d'></div><script>var d = document.getElementById('d'), n = 0, h = '';" ++
+        "for (var i = 0; i < 500; i++) h += '<p>text</p>'; d.innerHTML = h;</script></body></html>";
+    // Each round changes the document. As many instructions as these take about as long.
+    inline for (.{
+        .{ 1_000, "getComputedStyle(d).color" },
+        .{ 10_000, "getComputedStyle(d).width" },
+        .{ 200, "document.getElementById('none')" },
+        .{ 500, "d.getHTML()" },
+        .{ 500, "d.innerHTML" },
+        .{ 200, "document.title" },
+    }) |case| {
+        var engine = try BrowserEngine.init(testing.allocator, .{ .limits = .{ .js = .{ .max_instructions = 200_000 } } });
+        defer engine.deinit();
+        try engine.navigateHtml(support.page_url, setup);
+        try testing.expectError(error.InstructionLimitExceeded, engine.evalJs("for (;; n++) { d.className = 'c' + n; " ++ case[1] ++ "; }"));
+        const rounds = (try engine.evalJs("n")).number;
+        errdefer std.debug.print("{s}: {d} rounds\n", .{ case[1], rounds });
+        try testing.expect(rounds > 0 and rounds <= 200_000 / case[0]);
+    }
+}
+
+test "timers and frames that script takes back leave nothing behind" {
+    var engine = try openPage("");
+    defer engine.deinit();
+    _ = try engine.evalJs("for (var i = 0; i < 500; i++) { clearTimeout(setTimeout(burn, 1)); cancelAnimationFrame(requestAnimationFrame(burn)); } setTimeout(both('t'), 1); 1");
+    try testing.expectEqual(@as(usize, 1), engine.state.timers.entries.items.len);
+    try testing.expectEqual(@as(usize, 0), engine.state.timers.raf_entries.items.len);
+    _ = try engine.tickTimers(5);
+    try expectJs(&engine, "log", "tt");
+}

@@ -72,6 +72,21 @@ test "negative and budget enforcement tests" {
     }
 }
 
+test "a script as large as the bundle of an application runs" {
+    var source: std.ArrayListUnmanaged(u8) = .empty;
+    defer source.deinit(testing.allocator);
+    const modules = 10_000;
+    try source.appendSlice(testing.allocator, "var modules = {}, sum = 0;");
+    for (0..modules) |i| try source.print(testing.allocator,
+        \\modules[{d}] = function(e, t, r) {{ var n = r({d}); if (!n || typeof n !== 'number') return e.x = {{ id: {d}, name: 'm' }}, null; for (var o = 0; o < 2; o++) n += o; return n > 1 ? t : n; }};
+    , .{ i, i, i });
+    try source.appendSlice(testing.allocator, "for (var k in modules) sum += modules[k]({}, 3, function(i) { return i; }) === 3; sum");
+    try testing.expect(source.items.len > 3 << 19);
+    var eng = try js.Engine.init(std.heap.smp_allocator, .{ .max_instructions = 50_000_000 });
+    defer eng.deinit();
+    try testing.expectEqual(modules - 1, (try eng.eval(source.items)).number);
+}
+
 test "deterministic PRNG fuzzing never panics or leaks" {
     var prng = std.Random.DefaultPrng.init(0x5EED_CAFE_2026);
     const rand = prng.random();
@@ -269,7 +284,7 @@ test "every list from an iterator ends at the limit for arrays" {
 }
 
 test "lists and collections are longer than a small count" {
-    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 10_000_000 });
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 50_000_000 });
     defer vm.deinit();
     const text = try support.scriptText(&vm,
         \\const keys = () => Array(20000).keys(), pairs = function* () { for (const k of keys()) yield [k, -k]; };

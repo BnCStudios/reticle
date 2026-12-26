@@ -1,6 +1,7 @@
 //! Scripts written to crash the engine or to get around its limits.
 
 const std = @import("std");
+const elements_per_instruction = @import("../vm/budget.zig").elements_per_instruction;
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -8,7 +9,11 @@ const Vm = vm_mod.Vm;
 const gpa = std.testing.allocator;
 
 fn expectEval(source: []const u8, expected: []const u8) !void {
-    var vm = try Vm.init(gpa, .{});
+    return expectEvalWithin(500_000, source, expected);
+}
+
+fn expectEvalWithin(max_instructions: usize, source: []const u8, expected: []const u8) !void {
+    var vm = try Vm.init(gpa, .{ .max_instructions = max_instructions });
     defer vm.deinit();
     const result = vm.eval(source) catch |err| {
         std.debug.print("{s}\n  failed with {t}\n", .{ source, err });
@@ -143,8 +148,8 @@ test "native loops use up the instruction budget" {
         .{ 20_000, "var a = [1]; for (var i = 0; i < 300; i++) { a.length = 49999; a.length = 1; }" },
     };
     for (sources) |source| try expectLimit(.{ .max_instructions = source[0] }, error.InstructionLimitExceeded, source[1]);
-    // Ordinary work on large arrays stays within the default budget.
-    try expectEval("var a = []; for (var i = 0; i < 15000; i++) a.push((i * 7919) % 20011); a.sort().length", "15000");
+    // Ordinary work on large arrays stays within a small budget.
+    try expectEvalWithin(1_000_000, "var a = []; for (var i = 0; i < 15000; i++) a.push((i * 7919) % 20011); a.sort().length", "15000");
     try expectEval("var a = []; for (var i = 0; i < 5000; i++) a.push(i); var n = 0; for (var i = 0; i < 1000; i++) n += a.indexOf(4000 + i); while (a.length) a.shift(); n", "4499500");
     try expectEval("var a = new Uint8Array(1000000).fill(3); a.indexOf(4) + a.slice(5).reverse().length", "999994");
     // The length that an object claims is not work done.
@@ -249,7 +254,7 @@ test "native work is charged in proportion to its size" {
         try std.testing.expectError(error.InstructionLimitExceeded, vm.eval(work));
     }
     // Searches of a few short things are part of the instruction.
-    var vm = try Vm.init(gpa, .{ .max_instructions = 40_000 });
+    var vm = try Vm.init(gpa, .{ .max_instructions = 45_000 });
     defer vm.deinit();
     _ = try vm.eval("var o = { a: 1, b: 2 }, s = new Set([1, 2]), t = 'some text'; for (var i = 0; i < 1000; i++) { o.b; o.c; s.has(2); t === 'some thing'; t.indexOf('x'); }");
 }
@@ -386,8 +391,8 @@ test "a change that has begun can go on for what it costs" {
     vm.instruction_count = 100;
     try std.testing.expectError(error.InstructionLimitExceeded, vm.callValue(small, .undefined, &.{}));
     try std.testing.expectEqual(110, vm.limits.max_instructions);
-    try vm.chargeElements(128 * 10);
-    try std.testing.expectError(error.InstructionLimitExceeded, vm.chargeElements(128));
+    try vm.chargeElements(elements_per_instruction * 10);
+    try std.testing.expectError(error.InstructionLimitExceeded, vm.chargeElements(elements_per_instruction));
     vm.finish();
     try std.testing.expectEqual(100, vm.limits.max_instructions);
     // None begins once the budget is used up.
@@ -511,7 +516,7 @@ test "calls use the variables of finished calls again" {
 
 test "plain copies and fills are charged by the byte" {
     const frame = "var a = new Uint8Array(1280 * 720 * 4), b = new Uint8Array(a.length), c = new Uint32Array(1280 * 720); ";
-    try expectEval(frame ++ "for (var f = 0; f < 300; f++) { a.fill(f); b.set(a); c.fill(f); b.copyWithin(1, 0); } b[9] + b.length + c[c.length - 1]", "3686742");
+    try expectEvalWithin(20_000_000, frame ++ "for (var f = 0; f < 300; f++) { a.fill(f); b.set(a); c.fill(f); b.copyWithin(1, 0); } b[9] + b.length + c[c.length - 1]", "3686742");
     for ([_][]const u8{ "a.fill(1)", "b.set(a)", "c.fill(1)", "c.set(a.subarray(0, 900000))", "a.copyWithin(1, 0)", "a.reverse()", "a.indexOf(1)", "a.lastIndexOf(1)", "c.includes(9)", "g.includes(NaN)" }) |call| {
         const source = try std.fmt.allocPrint(gpa, frame ++ "var g = new Float32Array(c.buffer); for (var i = 0; i < 100; i++) {s};", .{call});
         defer gpa.free(source);
@@ -545,11 +550,11 @@ test "a finally block cannot multiply the code of a script" {
     var source: std.ArrayListUnmanaged(u8) = .empty;
     defer source.deinit(gpa);
     try source.appendSlice(gpa, "if (0) {");
-    for (0..12) |_| try source.appendSlice(gpa, "try {} finally {");
+    for (0..14) |_| try source.appendSlice(gpa, "try {} finally {");
     try source.appendSlice(gpa, "(function () {");
     for (0..400) |_| try source.appendSlice(gpa, "f();");
     try source.appendSlice(gpa, "});");
-    for (0..13) |_| try source.appendSlice(gpa, "}");
+    for (0..15) |_| try source.appendSlice(gpa, "}");
     try expectLimit(.{}, error.TooManyInstructions, source.items);
 }
 
@@ -622,6 +627,8 @@ test "an object that has shrunk costs what a small one does" {
         const source = try std.mem.concat(gpa, u8, &.{ "var o = {}; for (let i = 0; i < ", size, "; i++) o['k' + i] = i; for (let i = 19; i < ", size, "; i++) delete o['k' + i]; o.k3;" });
         defer gpa.free(source);
         _ = try vm.eval(source);
+        // Without collections, which depend on what else is alive.
+        vm.heap.due_at = .{ .memory = 1 << 60, .objects = 1 << 60, .text = 1 << 60, .buffers = 1 << 60 };
         const before = vm.instruction_count;
         _ = try vm.eval("for (let i = 0; i < 20000; i++) { o['a' + i] = i; delete o['a' + i]; }");
         count.* = vm.instruction_count - before;
@@ -642,6 +649,6 @@ test "a long key pays for its own search but not more for earlier changes" {
         count.* = vm.instruction_count - before;
     }
     // That is 1 << 14 pieces of 64 bytes, at most a few times.
-    try std.testing.expect(spent[0] >= 32 and spent[0] < 32 * 8);
+    try std.testing.expect(spent[0] >= 512 and spent[0] < 512 * 8);
     try std.testing.expect(@max(spent[0], spent[1]) - @min(spent[0], spent[1]) < 10);
 }

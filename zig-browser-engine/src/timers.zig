@@ -164,11 +164,10 @@ pub const TimerQueue = struct {
     }
 
     pub fn cancel(self: *TimerQueue, id: u32) bool {
-        for (self.entries.items) |*e| {
-            if (e.id == id and !e.cancelled) {
-                e.cancelled = true;
-                return true;
-            }
+        for (self.entries.items, 0..) |e, i| {
+            if (e.id != id or e.cancelled) continue;
+            _ = self.entries.orderedRemove(i);
+            return true;
         }
         return false;
     }
@@ -190,11 +189,10 @@ pub const TimerQueue = struct {
     }
 
     pub fn cancelAnimationFrame(self: *TimerQueue, id: u32) bool {
-        for (self.raf_entries.items) |*e| {
-            if (e.id == id and !e.cancelled) {
-                e.cancelled = true;
-                return true;
-            }
+        for (self.raf_entries.items, 0..) |e, i| {
+            if (e.id != id or e.cancelled) continue;
+            _ = self.raf_entries.orderedRemove(i);
+            return true;
         }
         return false;
     }

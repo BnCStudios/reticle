@@ -1,13 +1,9 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
-const abort_mod = @import("abort.zig");
 
-const Value = js_mod.Value;
 const JsObject = js_mod.value.JsObject;
 const JsPromise = js_mod.value.JsPromise;
-const max_abort_signals = abort_mod.max_abort_signals;
-const max_abort_listeners_per_signal = abort_mod.max_abort_listeners_per_signal;
 
 pub const max_fetch_routes: usize = 128;
 pub const max_fetch_logs: usize = 256;
@@ -153,24 +149,14 @@ pub const FetchLogEntry = struct {
     }
 };
 
-pub const AbortSignalEntry = struct {
-    id: u32,
-    aborted: bool = false,
-    reason: Value = .undefined,
-    js_obj: *JsObject,
-    listeners: [max_abort_listeners_per_signal]Value = @splat(.undefined),
-    listener_count: usize = 0,
-    timeout_due_ms: ?u64 = null,
-    active: bool = true,
-    /// Whether the current collection found it in use.
-    kept: bool = false,
-};
+/// An `AbortSignal.timeout` that is not over.
+pub const SignalTimeout = struct { due_ms: u64, signal: *JsObject };
 
 pub const InFlightFetch = struct {
     id: u32,
     request_id: u64,
     due_ms: u64,
-    signal_id: ?u32,
+    signal: ?*JsObject,
     promise: *JsPromise,
     response_obj: *JsObject,
     url: []u8,
@@ -195,11 +181,8 @@ pub const FetchState = struct {
     allocator: std.mem.Allocator,
     routes: std.ArrayList(FetchRoute) = .empty,
     logs: std.ArrayList(FetchLogEntry) = .empty,
-    signals: std.ArrayList(AbortSignalEntry) = .empty,
-    /// How many there may be before a collection has to make room.
-    signals_due: usize = max_abort_signals / 2,
+    signal_timeouts: std.ArrayList(SignalTimeout) = .empty,
     in_flight: std.ArrayList(InFlightFetch) = .empty,
-    next_signal_id: u32 = 1,
     next_flight_id: u32 = 1,
 
     pub fn init(allocator: std.mem.Allocator) FetchState {
@@ -208,7 +191,7 @@ pub const FetchState = struct {
 
     pub fn deinit(self: *FetchState) void {
         self.clearDocumentState();
-        self.signals.deinit(self.allocator);
+        self.signal_timeouts.deinit(self.allocator);
         self.in_flight.deinit(self.allocator);
         for (self.routes.items) |*r| r.deinit(self.allocator);
         self.routes.deinit(self.allocator);
@@ -218,10 +201,9 @@ pub const FetchState = struct {
 
     /// Clears per-document JS objects (AbortSignals and pending fetches) on navigation.
     pub fn clearDocumentState(self: *FetchState) void {
-        self.signals.clearRetainingCapacity();
+        self.signal_timeouts.clearRetainingCapacity();
         for (self.in_flight.items) |*f| f.deinit(self.allocator);
         self.in_flight.clearRetainingCapacity();
-        self.next_signal_id = 1;
         self.next_flight_id = 1;
     }
 
@@ -323,13 +305,6 @@ pub const FetchState = struct {
         return null;
     }
 
-    pub fn findSignal(self: *FetchState, id: u32) ?*AbortSignalEntry {
-        for (self.signals.items) |*s| {
-            if (s.active and s.id == id) return s;
-        }
-        return null;
-    }
-
     pub fn recordLog(
         self: *FetchState,
         request_id: u64,
@@ -376,13 +351,8 @@ pub const FetchState = struct {
     /// Returns the earliest due timestamp across pending AbortSignal timeouts and in-flight fetches.
     pub fn nextAsyncDueMs(self: *const FetchState, target_ms: u64) ?u64 {
         var best: ?u64 = null;
-        for (self.signals.items) |s| {
-            if (!s.active or s.aborted) continue;
-            if (s.timeout_due_ms) |due| {
-                if (due <= target_ms) {
-                    best = if (best) |b| @min(b, due) else due;
-                }
-            }
+        for (self.signal_timeouts.items) |timeout| {
+            if (timeout.due_ms <= target_ms) best = @min(best orelse timeout.due_ms, timeout.due_ms);
         }
         for (self.in_flight.items) |f| {
             if (f.settled) continue;

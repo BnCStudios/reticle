@@ -385,6 +385,7 @@ test "BigInt loops exhaust the instruction budget by work done" {
     _ = try eng.eval("var x=(1n<<4000n)-1n, y=(1n<<2000n)-1n, i=0;");
     eng.resetInstructionCount();
     try testing.expectError(error.InstructionLimitExceeded, eng.eval("for (; i < 1000; i++) x % y;"));
+    eng.resetInstructionCount();
     try testing.expect((try eng.getGlobal("i")).?.number < 100);
 }
 

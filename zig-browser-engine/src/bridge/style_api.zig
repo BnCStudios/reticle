@@ -103,6 +103,10 @@ fn PropertyGetter(comptime name: []const u8) type {
     };
 }
 
+/// What it costs to work out one value, and for each node to begin with the styles of a changed document.
+const style_cost = 64;
+const fresh_styles_cost = 64;
+
 /// The element behind `this`, or null when it is out of the document and so has no style.
 fn styledNode(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value) !?dom_runtime_mod.NodeId {
     const style = try guard.receiver(vm, Styles, this_val);
@@ -113,6 +117,8 @@ fn styledNode(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value) !?dom_runtime
 fn propertyValue(vm: *js_mod.vm.Vm, bridge: *Bridge, this_val: Value, name: []const u8) anyerror!Value {
     const empty: Value = .{ .string = try vm.heap.newString("") };
     const node = try styledNode(vm, bridge, this_val) orelse return empty;
+    try vm.chargeElements(style_cost);
+    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| bridge.dom.nodes.items.len);
     var arena = std.heap.ArenaAllocator.init(bridge.allocator);
     defer arena.deinit();
     const text = resolvedValue(arena.allocator(), bridge, node, name) catch |err| return bridge.refused(err, empty);

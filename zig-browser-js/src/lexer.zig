@@ -11,8 +11,9 @@ const string = @import("value/string.zig");
 const unicode = @import("unicode.zig");
 
 pub const Limits = struct {
-    max_input_bytes: usize = 2 * 1024 * 1024,
-    max_tokens: usize = 200_000,
+    /// The bundles of large applications have a few megabytes.
+    max_input_bytes: usize = 8 * 1024 * 1024,
+    max_tokens: usize = 1_000_000,
     max_string_bytes: usize = 256 * 1024,
     max_template_depth: usize = 32,
 };

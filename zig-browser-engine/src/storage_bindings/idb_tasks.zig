@@ -196,7 +196,7 @@ fn turn(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror
 
 fn takeTurn(vm: *Vm, host: *StorageBindingsHost) !void {
     while (vm.isLastMicrotask()) {
-        if (host.idb_steps >= max_steps or isLong(vm)) {
+        if (host.idb_steps >= max_steps or vm.isTaskLong()) {
             if (try goOnLater(vm, host)) return;
             // The instruction budget still ends this, but every event that script dispatches renews it.
             if (host.idb_steps >= max_steps_without_timer) {
@@ -210,11 +210,6 @@ fn takeTurn(vm: *Vm, host: *StorageBindingsHost) !void {
         if (vm.heap.isDue()) break;
     }
     try wake(vm, host);
-}
-
-/// Whether script used half of what it may do before the host gets control back.
-fn isLong(vm: *const Vm) bool {
-    return vm.instruction_count > vm.limits.max_instructions / 2;
 }
 
 /// Goes on in a task of its own. A millisecond lets the other timers of the page come up as well.

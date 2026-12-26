@@ -42,7 +42,7 @@ fn expectText(engine: *BrowserEngine, expected: []const u8, source: []const u8) 
 
 test "a real clock goes on while a script runs" {
     var watch: Watch = .{ .step_us = 100 };
-    var engine = try BrowserEngine.init(testing.allocator, .{ .clock = watch.clock() });
+    var engine = try BrowserEngine.init(testing.allocator, .{ .clock = watch.clock(), .limits = .{ .js = .{} } });
     defer engine.deinit();
     try engine.navigateHtml("https://clock.example/", page);
     try expectText(&engine, "true", "(function () { var from = Date.now(), at = from, last = from; while (at - from < 20) { at = Date.now(); if (at < last) return false; last = at; } return at - from === 20 && new Date() - from >= 20; })()");

@@ -150,6 +150,27 @@ test "abort signals and closed sockets do not run out" {
     try expectJs(&engine, "kept.abort(); aborted + ' ' + closed", "1 200");
 }
 
+test "a page can hold thousands of abort signals with any number of listeners" {
+    var engine = try open(.{});
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\var all = [], heard = 0, order = [];
+        \\for (let i = 0; i < 3000; i++) { all.push(new AbortController()); all[i].signal.addEventListener('abort', () => { heard += i; }); }
+        \\// What only another signal leads to stays, in either direction.
+        \\var first = new AbortController(), last = first;
+        \\for (let i = 0; i < 20; i++) { const next = new AbortController(); next.signal.addEventListener('abort', () => order.push(i)); last.signal.addEventListener('abort', () => next.abort()); last = next; }
+        \\last = null;
+        \\for (let i = 0; i < 40; i++) all[0].signal.addEventListener('abort', () => { heard += 10000; });
+    );
+    engine.state.js.inner.heap.hurry();
+    _ = try engine.evalJs("churn(); all[0].abort(); all[2999].abort('why');");
+    try expectJs(&engine, "heard + all[2999].signal.reason", "402999why");
+    try expectJs(&engine, "first.abort(); order.length + ' ' + order[0]", "20 0");
+
+    // Those that wait for their time stay without script, so they have a limit.
+    try expectJs(&engine, "var n = 0; try { for (; n < 1000; n++) AbortSignal.timeout(5); } catch (e) {} n", "128");
+}
+
 test "sockets that the policy blocks do not run out" {
     var engine = try open(.{});
     defer engine.deinit();

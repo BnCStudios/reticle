@@ -46,6 +46,9 @@ fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: [
     };
 }
 
+/// What putting together the markup or the text of an element costs for each byte, in elements of a budget.
+pub const markup_cost = 2;
+
 fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsString {
     const entry = self.wrappers.getPtr(node_id) orelse return self.internString("");
     const cached = entry.content.getPtr(property);
@@ -57,6 +60,7 @@ fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsSt
         .outerHTML => dom_markup.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, .{}),
     } catch |err| if (isEngineFailure(err)) return self.failDispatch(err) else try self.allocator.dupe(u8, "");
     defer self.allocator.free(text);
+    try self.js.inner.chargeElements(markup_cost *| text.len);
     const js = try cached.text.string(&self.js.inner.heap, text);
     cached.generation = self.dom.generation;
     return js;

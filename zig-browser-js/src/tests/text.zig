@@ -157,7 +157,7 @@ test "text from outside is made well formed or kept" {
 }
 
 test "units are charged and survive running out of memory" {
-    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 20_000, .heap = .{ .max_heap_objects = 1 << 30 } });
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 300_000, .heap = .{ .max_heap_objects = 1 << 30 } });
     defer eng.deinit();
     _ = try eng.eval("var long = '\u{e9}'.repeat(1 << 20), rest = 'x'.repeat(1 << 20);");
     eng.resetInstructionCount();
@@ -361,13 +361,13 @@ test "the same is counted when text is made and when it is found alive" {
 }
 
 test "copies of long strings are charged" {
-    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 20_000 });
+    var eng = try js.Engine.init(testing.allocator, .{ .max_instructions = 100_000 });
     defer eng.deinit();
     _ = try eng.eval("var s = 'a'.repeat(1000000);");
     try testing.expectError(error.InstructionLimitExceeded, eng.eval("for (var i = 0; i < 900; i++) 'x' + s;"));
 
     // Nothing is copied when one of them is empty.
-    var other = try js.Engine.init(testing.allocator, .{ .max_instructions = 40_000 });
+    var other = try js.Engine.init(testing.allocator, .{ .max_instructions = 100_000 });
     defer other.deinit();
     _ = try other.eval("var s = 'a'.repeat(1000000); for (var i = 0; i < 900; i++) { '' + s; s + ''; }");
 }

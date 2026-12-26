@@ -5,6 +5,7 @@ const html_mod = @import("html");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const content = @import("content.zig");
 const dom_markup = @import("../dom_markup.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
@@ -82,5 +83,6 @@ fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []co
         extra_roots.items,
     ) catch |err| return bridge.refused(err, .{ .string = try vm.heap.newString("") });
     defer bridge.allocator.free(html);
+    try vm.chargeElements(content.markup_cost *| html.len);
     return .{ .string = try vm.heap.newString(html) };
 }

@@ -68,7 +68,7 @@
 //!
 //! fetch.zig                           the list of fetch interfaces
 //! fetch/host.zig                      `FetchHost` and defining its functions
-//! fetch/state.zig                     routes, logs, abort signals and fetches in flight
+//! fetch/state.zig                     routes, logs, signal timeouts and fetches in flight
 //! fetch/headers.zig                   Headers
 //! fetch/abort.zig                     AbortController, AbortSignal
 //! fetch/form_data.zig                 FormData

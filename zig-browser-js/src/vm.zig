@@ -45,7 +45,11 @@ pub const CodePolicy = eval_mod.Policy;
 pub const Value = value.Value;
 
 pub const Limits = struct {
+    /// Of one task of the host. The same page ends at the same place everywhere. Few
+    /// here, for programs that only compute; an embedder that shows pages sets its own.
     max_instructions: usize = 500_000,
+    /// What a page that was often stopped still gets for a task; `resetInstructionCount`.
+    min_instructions: usize = 500_000,
     max_call_depth: usize = 64,
     max_stack_size: usize = 4096,
     /// How many jobs can wait at a time. What they do counts as instructions.
@@ -116,6 +120,10 @@ pub const Vm = struct {
     microtask_drops: usize = 0,
     console_buf: std.ArrayListUnmanaged(u8) = .empty,
     instruction_count: usize = 0,
+    /// Where `instruction_count` was when the task began.
+    task_start: usize = 0,
+    /// How many tasks used up their instructions.
+    stopped_tasks: u6 = 0,
     /// Elements that native loops visited, not yet turned into instructions.
     element_debt: usize = 0,
     call_depth: usize = 0,
@@ -230,6 +238,7 @@ pub const Vm = struct {
 
     pub const chargeBigInt = budget_mod.chargeBigInt;
     pub const noteElements = budget_mod.noteElements;
+    pub const noteCollection = budget_mod.noteCollection;
     pub const chargeBytes = budget_mod.chargeBytes;
     pub const chargeScan = budget_mod.chargeScan;
     pub const chargeText = budget_mod.chargeText;
@@ -516,7 +525,19 @@ pub const Vm = struct {
     /// to the task of that script and has to keep to its budget.
     pub fn resetInstructionCount(self: *Vm) void {
         if (self.isRunning()) return;
-        self.instruction_count = 0;
+        const max = self.limits.max_instructions;
+        if (self.instruction_count >= max) self.stopped_tasks +|= 1;
+        // A page can have hundreds of endless timers and scripts. Each time that one is
+        // stopped the next task gets half as much, so that together they take little
+        // longer than two do.
+        const left = @max(max >> self.stopped_tasks, @min(max, self.limits.min_instructions));
+        self.task_start = max - left;
+        self.instruction_count = self.task_start;
+    }
+
+    /// Whether script used more than half of what it may do before the host gets control back.
+    pub fn isTaskLong(self: *const Vm) bool {
+        return self.instruction_count - self.task_start > (self.limits.max_instructions - self.task_start) / 2;
     }
 
     pub fn setNowMs(self: *Vm, ms: i64) void {

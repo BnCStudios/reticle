@@ -83,7 +83,11 @@ const Site = struct {
 };
 
 fn expectOutput(expected: []const u8, files: []const File) !void {
-    const site: *Site = try .init(std.testing.allocator, .{}, files);
+    return expectOutputWithin(.{}, expected, files);
+}
+
+fn expectOutputWithin(limits: js.Limits, expected: []const u8, files: []const File) !void {
+    const site: *Site = try .init(std.testing.allocator, limits, files);
     defer site.deinit();
     site.run() catch |err| {
         if (site.eng.inner.thrown) |thrown| if (thrown == .err) std.debug.print("{s}: {s}\n", .{ thrown.err.name, thrown.err.message });
@@ -428,7 +432,7 @@ test "a long chain of modules does not use up the stack" {
         try std.fmt.allocPrint(a, "export {{ x }} from 'm{d}';", .{i + 1}),
     };
     files[count] = .{ try std.fmt.allocPrint(a, "m{d}", .{count}), "await 0; export const x = 'end';" };
-    try expectOutput("end", files);
+    try expectOutputWithin(.{ .max_instructions = 5_000_000 }, "end", files);
 }
 
 test "resolving exports is charged to the script" {

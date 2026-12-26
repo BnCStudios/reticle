@@ -8,7 +8,6 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
-const abort_mod = @import("../fetch/abort.zig");
 const dom_exception_mod = @import("dom_exception.zig");
 const event_target_mod = @import("event_target.zig");
 const interfaces_mod = @import("interfaces.zig");
@@ -52,14 +51,10 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
         visitObjects(fetch, tracer);
         for (fetch.fetch_state.in_flight.items) |*flight| {
             if (flight.settled) continue;
-            tracer.visit(.{ flight.promise, flight.response_obj });
-            if (flight.signal_id) |id| if (fetch.fetch_state.findSignal(id)) |signal| tracer.visit(signal.js_obj);
+            tracer.visit(.{ flight.promise, flight.response_obj, flight.signal });
         }
-        for (fetch.fetch_state.signals.items) |*signal| {
-            signal.kept = false;
-            // Time aborts these, whether or not script still has them.
-            if (signal.timeout_due_ms != null and !signal.aborted) tracer.visit(signal.js_obj);
-        }
+        // Time aborts these, whether or not script still has them.
+        for (fetch.fetch_state.signal_timeouts.items) |timeout| tracer.visit(timeout.signal);
     }
     if (self.storage_host) |*storage| {
         visitObjects(storage, tracer);
@@ -151,14 +146,7 @@ fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
         if (wrapper.kept) continue;
         if (tracer.isLive(wrapper.obj)) self.reached_trees.putAssumeCapacity(wrapper.tree, {});
     }
-    var found = visitTrees(self, tracer);
-    if (self.fetch_host) |*fetch| for (fetch.fetch_state.signals.items) |*signal| {
-        if (signal.kept or !tracer.isLive(signal.js_obj)) continue;
-        signal.kept = true;
-        tracer.visit(.{ signal.reason, signal.listeners[0..signal.listener_count] });
-        found = true;
-    };
-    return found;
+    return visitTrees(self, tracer);
 }
 
 fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
@@ -181,18 +169,8 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
     }
 
     if (self.fetch_host) |*fetch| {
-        const signals = &fetch.fetch_state.signals;
-        var kept: usize = 0;
-        for (signals.items) |*signal| {
-            if (!signal.kept) continue;
-            signal.kept = false;
-            signals.items[kept] = signal.*;
-            kept += 1;
-        }
-        signals.items.len = kept;
-
         const flights = &fetch.fetch_state.in_flight;
-        kept = 0;
+        var kept: usize = 0;
         for (flights.items) |*flight| {
             if (flight.settled) {
                 flight.deinit(fetch.fetch_state.allocator);
@@ -202,7 +180,6 @@ fn forgetRest(ctx: *anyopaque, tracer: *const Tracer) void {
             kept += 1;
         }
         flights.items.len = kept;
-        fetch.fetch_state.signals_due = nextDue(signals.items.len, abort_mod.max_abort_signals);
     }
     if (self.streaming_host) |*streaming| {
         const state = streaming.state;

@@ -20,7 +20,6 @@ const FetchHost = host_mod.FetchHost;
 const FetchMode = state_mod.FetchMode;
 const FetchOutcome = state_mod.FetchOutcome;
 const OwnedHeader = state_mod.OwnedHeader;
-const extractSignalId = abort_mod.extractSignalId;
 const hostFromCtx = host_mod.hostFromCtx;
 const makeDomException = abort_mod.makeDomException;
 const makeRequestObj = request_mod.makeRequestObj;
@@ -95,7 +94,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const creds = CredentialsMode.parse((req_obj.getOwn("credentials").?.string).bytes);
     const mode = FetchMode.parse((req_obj.getOwn("mode").?.string).bytes);
     const signal_val = req_obj.getOwn("signal") orelse .undefined;
-    const signal_id = extractSignalId(signal_val);
+    const signal = abort_mod.signalOf(signal_val);
 
     // Extract request headers for CORS & logging.
     var req_hdr_pairs: std.ArrayList(storage_mod.policy.HeaderPair) = .empty;
@@ -112,16 +111,14 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     const request_id = host.devtools.nextRequestId();
 
     // 1. Pre-aborted AbortSignal check
-    if (signal_id) |sid| {
-        if (host.fetch_state.findSignal(sid)) |sig| {
-            if (sig.aborted) {
-                try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, url_str, method_str, "Fetch");
-                try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, request_id, "Fetch", "net::ERR_ABORTED", true);
-                try host.fetch_state.recordLog(request_id, url_str, method_str, body_str, "", req_content_type, creds, false, 0, .aborted);
-                const reason = if (sig.reason != .undefined) sig.reason else try makeDomException(vm, "AbortError", "The operation was aborted");
-                try vm.settlePromise(promise, false, reason);
-                return .{ .promise = promise };
-            }
+    if (signal) |sig| {
+        if (sig.aborted) {
+            try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, url_str, method_str, "Fetch");
+            try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, request_id, "Fetch", "net::ERR_ABORTED", true);
+            try host.fetch_state.recordLog(request_id, url_str, method_str, body_str, "", req_content_type, creds, false, 0, .aborted);
+            const reason = if (sig.reason != .undefined) sig.reason else try makeDomException(vm, "AbortError", "The operation was aborted");
+            try vm.settlePromise(promise, false, reason);
+            return .{ .promise = promise };
         }
     }
 
@@ -265,7 +262,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
             .id = fid,
             .request_id = request_id,
             .due_ms = host.timers.nowMs() +| route.delay_ms,
-            .signal_id = signal_id,
+            .signal = if (signal != null) signal_val.object else null,
             .promise = promise,
             .response_obj = resp_obj,
             .url = url_d,
@@ -316,12 +313,11 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
 pub fn processNext(host: *FetchHost, due_ms: u64) !void {
     const vm = &host.js.inner;
     // Signals first, so that a timeout always wins against a fetch that is due at the same time.
-    for (host.fetch_state.signals.items) |*sig| {
-        if (!sig.active or sig.aborted or (sig.timeout_due_ms orelse continue) > due_ms) continue;
+    for (host.fetch_state.signal_timeouts.items, 0..) |timeout, i| {
+        if (timeout.due_ms > due_ms) continue;
         // Whatever fails now does not come back.
-        sig.timeout_due_ms = null;
-        const id = sig.id;
-        return triggerAbortSignal(host, id, try makeDomException(vm, "TimeoutError", "signal timed out"));
+        _ = host.fetch_state.signal_timeouts.orderedRemove(i);
+        return triggerAbortSignal(host, timeout.signal, try makeDomException(vm, "TimeoutError", "signal timed out"));
     }
     for (host.fetch_state.in_flight.items) |*flight| {
         if (flight.settled or flight.due_ms > due_ms) continue;
