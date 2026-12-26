@@ -9,6 +9,7 @@ const families = .{
     @import("nodes.zig"),
     @import("wrappers.zig"),
     @import("event_target.zig"),
+    @import("handlers.zig"),
     @import("markup.zig"),
     @import("shadow.zig"),
     @import("focus.zig"),

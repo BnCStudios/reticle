@@ -9,19 +9,42 @@ const DomEvent = dom_runtime_mod.Event;
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
+const JsString = js_mod.value.JsString;
 const Bridge = bridge_mod.Bridge;
 const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const defineHostFn = host_fn_mod.defineHostFn;
+const instances = js_mod.instances;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 /// Marks the objects that a constructor here or a dispatch made, whatever their prototype is now.
 const EventObject = js_mod.value.internal.Slot(struct {
     composed: bool = false,
+    /// Script stopped it before it was dispatched.
+    stopped: bool = false,
+    /// What an `ErrorEvent` tells.
+    report: ?Report = null,
     /// Its `clipboardData`, whatever script makes of that property.
     transfer: ?*JsObject = null,
 }, "Event");
+
+/// An error as `window.onerror` hears of it.
+pub const Report = struct {
+    message: *JsString,
+    filename: *JsString,
+    line: f64 = 0,
+    column: f64 = 0,
+    @"error": Value = .null_val,
+
+    fn show(self: Report, vm: *Vm, obj: *JsObject) !void {
+        const alloc = vm.heap.alloc();
+        try obj.set(alloc, "message", .{ .string = self.message });
+        try obj.set(alloc, "filename", .{ .string = self.filename });
+        try obj.set(alloc, "lineno", .{ .number = self.line });
+        try obj.set(alloc, "colno", .{ .number = self.column });
+        try obj.set(alloc, "error", self.@"error");
+    }
+};
 
 const Transfers = js_mod.value.internal.Slot(struct {}, "DataTransfer");
 
@@ -29,15 +52,13 @@ const Transfers = js_mod.value.internal.Slot(struct {}, "DataTransfer");
 pub const ActiveEvent = struct {
     obj: *JsObject,
     event: *DomEvent,
+    /// Its target if that is neither a node nor the window.
+    plain: ?Value = null,
     outer: ?*const ActiveEvent,
 };
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    try defineHostFn(vm, "Event", self, jsEventCtor);
-    try defineHostFn(vm, "CustomEvent", self, jsCustomEventCtor);
-    try defineHostFn(vm, "StorageEvent", self, jsStorageEventCtor);
-
     const event_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, event_proto, "preventDefault", self, jsEventPreventDefault);
     try addHostMethod(vm, event_proto, "stopPropagation", self, jsEventStopPropagation);
@@ -47,8 +68,16 @@ pub fn install(self: *Bridge) !void {
     try addHostAccessor(vm, event_proto, "currentTarget", self, jsEventCurrentTarget, null);
     try addHostAccessor(vm, event_proto, "eventPhase", self, jsEventPhase, null);
     try addHostAccessor(vm, event_proto, "composed", self, jsEventComposed, null);
+    try addHostAccessor(vm, event_proto, "srcElement", self, jsEventSource, null);
+    try addHostAccessor(vm, event_proto, "cancelBubble", self, jsEventIsStopped, jsEventCancelBubble);
+    try addHostAccessor(vm, event_proto, "returnValue", self, jsEventReturnValue, jsEventSetReturnValue);
     try addHostAccessor(vm, event_proto, "relatedTarget", self, jsEventRelatedTarget, null);
     self.event_proto = event_proto;
+    try addConstructor(self, "Event", jsEventCtor, event_proto);
+    try addConstructor(self, "CustomEvent", jsCustomEventCtor, try vm.heap.newObject(event_proto));
+    try addConstructor(self, "StorageEvent", jsStorageEventCtor, try vm.heap.newObject(event_proto));
+    self.error_event_proto = try vm.heap.newObject(event_proto);
+    try addConstructor(self, "ErrorEvent", jsErrorEventCtor, self.error_event_proto.?);
 
     const transfer_proto = try vm.heap.newObject(vm.object_proto);
     try addHostMethod(vm, transfer_proto, "getData", self, jsTransferGetData);
@@ -58,10 +87,16 @@ pub fn install(self: *Bridge) !void {
     self.data_transfer_proto = transfer_proto;
 }
 
+fn addConstructor(self: *Bridge, comptime name: []const u8, comptime func: js_mod.NativeFnPtr, proto: *JsObject) !void {
+    const vm = &self.js.inner;
+    try js_mod.install.toStringTag(vm, proto, name);
+    _ = try js_mod.install.constructorCtx(vm, name, 1, host_fn_mod.guarded(func), self, proto);
+}
+
 fn jsStorageEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const ha = vm.heap.alloc();
-    const obj = (try EventObject.create(vm, bridgeFromCtx(ctx).event_proto.?, .{})).object;
+    const obj = try newConstructed(vm, bridgeFromCtx(ctx), "StorageEvent");
     const type_str = if (args.len > 0) try vm.valueToString(args[0]) else try vm.heap.newString("storage");
     try obj.set(ha, "type", .{ .string = type_str });
     try obj.set(ha, "key", .null_val);
@@ -92,7 +127,60 @@ fn jsCustomEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const
     return .{ .object = obj };
 }
 
+fn jsErrorEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const obj = try constructEvent(vm, bridgeFromCtx(ctx), "ErrorEvent", args);
+    var report: Report = .{ .message = try vm.heap.newString(""), .filename = try vm.heap.newString(""), .@"error" = .undefined };
+    if (args.len > 1 and !args[1].isNullish()) {
+        const options = args[1];
+        const cause = try vm.getNamed(options, "error");
+        const column = try vm.getNamed(options, "colno");
+        const filename = try vm.getNamed(options, "filename");
+        const line = try vm.getNamed(options, "lineno");
+        const message = try vm.getNamed(options, "message");
+        report.@"error" = cause;
+        if (column != .undefined) report.column = try unsignedLong(vm, column);
+        if (filename != .undefined) report.filename = try vm.valueToString(filename);
+        if (line != .undefined) report.line = try unsignedLong(vm, line);
+        if (message != .undefined) report.message = try vm.valueToString(message);
+    }
+    try setReport(vm, obj, report);
+    return .{ .object = obj };
+}
+
+fn unsignedLong(vm: *Vm, val: Value) !f64 {
+    return @floatFromInt(@as(u32, @bitCast((Value{ .number = try vm.toNumber(val) }).toInt32())));
+}
+
+/// The `ErrorEvent` that the browser sends.
+pub fn newErrorEvent(bridge: *Bridge, report: Report) !*JsObject {
+    const obj = try newEventObject(bridge, .none);
+    obj.proto = bridge.error_event_proto;
+    try setReport(&bridge.js.inner, obj, report);
+    return obj;
+}
+
+fn setReport(vm: *Vm, obj: *JsObject, report: Report) !void {
+    EventObject.of(.{ .object = obj }).?.report = report;
+    try report.show(vm, obj);
+}
+
+pub fn reportOf(obj: *JsObject) ?Report {
+    return (EventObject.of(.{ .object = obj }) orelse return null).report;
+}
+
+/// What `new` gives. To be called once, at the start of a constructor.
+fn newConstructed(vm: *Vm, bridge: *Bridge, comptime name: []const u8) !*JsObject {
+    const new_target = instances.takeNewTarget(vm);
+    if (new_target == .undefined) {
+        return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': Please use the 'new' operator, this DOM object constructor cannot be called as a function.");
+    }
+    const proto = try instances.ownProto(vm, new_target) orelse bridge.event_proto.?;
+    return (try EventObject.create(vm, proto, .{})).object;
+}
+
 fn constructEvent(vm: *Vm, bridge: *Bridge, comptime name: []const u8, args: []const Value) !*JsObject {
+    const obj = try newConstructed(vm, bridge, name);
     if (args.len == 0) return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': 1 argument required, but only 0 present.");
     const type_str = try vm.valueToString(args[0]);
     const options: Value = if (args.len > 1) args[1] else .undefined;
@@ -100,7 +188,6 @@ fn constructEvent(vm: *Vm, bridge: *Bridge, comptime name: []const u8, args: []c
         return vm.throwJsError("TypeError", "Failed to construct '" ++ name ++ "': The provided value is not of type '" ++ name ++ "Init'.");
     }
     const ha = vm.heap.alloc();
-    const obj = (try EventObject.create(vm, bridge.event_proto.?, .{})).object;
     try obj.set(ha, "type", .{ .string = type_str });
     inline for (.{ "bubbles", "cancelable", "composed" }) |flag| {
         const val: Value = if (options.isNullish()) .undefined else try vm.getNamed(options, flag);
@@ -136,10 +223,14 @@ fn needEvent(vm: *Vm, this_val: Value) !void {
 /// The event behind `this_val` while one of its listeners runs. An event object the page kept
 /// after its dispatch no longer refers to anything.
 fn activeEvent(ctx: ?*anyopaque, this_val: Value) ?*DomEvent {
+    return (activeOf(ctx, this_val) orelse return null).event;
+}
+
+fn activeOf(ctx: ?*anyopaque, this_val: Value) ?*const ActiveEvent {
     if (this_val != .object) return null;
     var cur = bridgeFromCtx(ctx).active_event;
     while (cur) |active| : (cur = active.outer) {
-        if (active.obj == this_val.object) return active.event;
+        if (active.obj == this_val.object) return active;
     }
     return null;
 }
@@ -167,23 +258,22 @@ fn jsEventComposedPath(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: [
     const bridge = bridgeFromCtx(ctx);
     try needEvent(vm, this_val);
     const out = try vm.heap.newArray();
-    const ev = activeEvent(ctx, this_val) orelse return .{ .array = out };
+    const active = activeOf(ctx, this_val) orelse return .{ .array = out };
+    if (active.plain) |target| {
+        try out.items.append(vm.heap.alloc(), target);
+        return .{ .array = out };
+    }
+    const ev = active.event;
     const path = ev.composedPath();
     try vm.chargeElements(path.len);
     for (path) |node| try out.items.append(vm.heap.alloc(), try targetValue(bridge, node));
-    if (ev.current_target == dom_runtime_mod.none or (path.len > 0 and path[path.len - 1] == bridge.dom.root)) {
-        if (bridge.window_obj) |window| try out.items.append(vm.heap.alloc(), .{ .object = window });
-    }
     return .{ .array = out };
 }
 
 fn jsEventCurrentTarget(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     try needEvent(vmFromOpaque(vm_p), this_val);
-    const ev = activeEvent(ctx, this_val) orelse return .null_val;
-    const bridge = bridgeFromCtx(ctx);
-    // The window is no node: only its listeners run without one.
-    if (ev.current_target == dom_runtime_mod.none) if (bridge.window_obj) |window| return .{ .object = window };
-    return targetValue(bridge, ev.current_target);
+    const active = activeOf(ctx, this_val) orelse return .null_val;
+    return active.plain orelse targetValue(bridgeFromCtx(ctx), active.event.current_target);
 }
 
 fn jsEventPhase(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
@@ -215,14 +305,46 @@ fn jsEventRelatedTarget(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: 
 
 fn jsEventStopPropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     try needEvent(vmFromOpaque(vm_p), this_val);
-    if (activeEvent(ctx, this_val)) |ev| ev.stopPropagation();
+    if (activeEvent(ctx, this_val)) |ev| ev.stopPropagation() else EventObject.of(this_val).?.stopped = true;
     return .undefined;
 }
 
 fn jsEventStopImmediatePropagation(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
     try needEvent(vmFromOpaque(vm_p), this_val);
-    if (activeEvent(ctx, this_val)) |ev| ev.stopImmediatePropagation();
+    if (activeEvent(ctx, this_val)) |ev| ev.stopImmediatePropagation() else EventObject.of(this_val).?.stopped = true;
     return .undefined;
+}
+
+/// Whether nobody hears `obj`, because it was stopped before. That counts for one dispatch.
+pub fn takeStopped(obj: *JsObject) bool {
+    const state = EventObject.of(.{ .object = obj }).?;
+    defer state.stopped = false;
+    return state.stopped;
+}
+
+fn jsEventIsStopped(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
+    return .{ .bool_val = if (activeEvent(ctx, this_val)) |ev| ev.propagation_stopped else EventObject.of(this_val).?.stopped };
+}
+
+fn jsEventCancelBubble(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm), this_val);
+    return if (host_fn_mod.assigned(args).isTruthy()) jsEventStopPropagation(vm, ctx, this_val, &.{}) else .undefined;
+}
+
+fn jsEventReturnValue(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
+    return .{ .bool_val = !flagOf(this_val.object, "defaultPrevented") };
+}
+
+fn jsEventSetReturnValue(vm: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm), this_val);
+    return if (host_fn_mod.assigned(args).isTruthy()) .undefined else jsEventPreventDefault(vm, ctx, this_val, &.{});
+}
+
+fn jsEventSource(vm_p: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
+    try needEvent(vmFromOpaque(vm_p), this_val);
+    return this_val.object.getOwn("target") orelse .null_val;
 }
 
 /// The clipboard text behind a `clipboardData` object while its event is dispatched.
@@ -337,8 +459,9 @@ fn setEventModifiers(vm: *Vm, ev_obj: *JsObject, modifiers: dom_runtime_mod.Modi
     try ev_obj.set(ha, "shiftKey", .{ .bool_val = modifiers.shift });
 }
 
-/// What scripts see as the target of an event at `node`.
+/// What scripts see as the target of an event at `node`, which can be the window.
 pub fn targetValue(bridge: *Bridge, node: dom_runtime_mod.NodeId) !Value {
+    if (node == dom_runtime_mod.window) return .{ .object = bridge.window_obj.? };
     if (node == bridge.dom.root) if (bridge.doc_obj) |document| return .{ .object = document };
     return bridge.wrapNode(node);
 }

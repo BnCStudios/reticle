@@ -60,7 +60,7 @@ pub const Kind = union(enum) {
     /// Code for `eval`, which the VM declares the variables of unless it is strict.
     eval: struct { is_direct: bool = false, is_derived: bool = false, in_with: bool = false },
     /// The result of `parseFunction`. Running it returns the function.
-    function: struct { name: []const u8 },
+    function: struct { name: []const u8, in_with: bool = false },
 };
 
 pub fn compile(allocator: std.mem.Allocator, prog: *const ast.Program) Error!CompiledUnit {
@@ -80,6 +80,7 @@ pub fn compileAs(allocator: std.mem.Allocator, prog: *const ast.Program, kind: K
     if (prog.module != null) {
         try modules.compileBody(&comp, root_idx, prog);
     } else if (kind == .function) {
+        comp.chunks.items[root_idx].in_with = kind.function.in_with;
         try comp.compileClosure(root_idx, prog.stmts[0].func_decl, kind.function.name);
     } else {
         const root = &comp.chunks.items[root_idx];

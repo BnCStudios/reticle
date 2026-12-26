@@ -4,6 +4,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const attribute_nodes = @import("attribute_nodes.zig");
+const handlers = @import("handlers.zig");
 const members = @import("members.zig");
 
 const Call = members.Call;
@@ -109,13 +110,15 @@ fn setAttribute(it: *Call) !Value {
 
 fn write(it: *Call, name: []const u8, val: []const u8) !void {
     try it.vm.chargeBytes(val.len);
-    if (find(it.node(), name)) |place| {
+    const known = find(it.node(), name);
+    if (known) |place| {
         try it.dom().setAttributeAt(it.id, place, val);
     } else if (names.isHtml(it.node())) {
         const lower = try std.ascii.allocLowerString(it.bridge.allocator, name);
         defer it.bridge.allocator.free(lower);
         try it.dom().setAttributeNs(it.id, null, lower, val);
     } else try it.dom().setAttributeNs(it.id, null, name, val);
+    if (find(it.node(), name)) |place| try handlers.attributeSet(it.bridge, it.id, it.node().attrs.items[place], val, known != null);
     try it.bridge.leaveHidden();
 }
 
@@ -125,7 +128,9 @@ fn setAttributeNs(it: *Call) !Value {
     const val = try it.text(2);
     try checkQualified(it, namespace, name);
     try it.vm.chargeBytes(val.len);
+    const known = findNs(it.node(), namespace, name) != null;
     try it.dom().setAttributeNs(it.id, namespace, name, val);
+    if (namespace == null) if (findNs(it.node(), null, name)) |place| try handlers.attributeSet(it.bridge, it.id, it.node().attrs.items[place], val, known);
     try it.bridge.leaveHidden();
     return .undefined;
 }
@@ -142,6 +147,7 @@ fn removeAttributeNs(it: *Call) !Value {
 
 fn erase(it: *Call, place: usize) !void {
     try attribute_nodes.release(it, it.object(), place);
+    handlers.attributeGone(it.bridge, it.id, it.node().attrs.items[place]);
     _ = it.dom().removeAttributeAt(it.id, place);
 }
 

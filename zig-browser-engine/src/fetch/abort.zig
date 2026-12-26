@@ -65,6 +65,11 @@ pub fn signalOf(val: Value) ?*Signal {
     return Signals.of(val);
 }
 
+/// Whether `val` is a signal that has aborted.
+pub fn isAborted(val: Value) bool {
+    return (signalOf(val) orelse return false).aborted;
+}
+
 pub fn makeDomException(vm: *Vm, name: []const u8, msg: []const u8) !Value {
     const err_obj = try vm.heap.newError(name, msg);
     return .{ .err = err_obj };

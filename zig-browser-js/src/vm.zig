@@ -347,6 +347,8 @@ pub const Vm = struct {
     pub const safePoint = collect_mod.safePoint;
     pub const collect = collect_mod.collect;
 
+    pub const functionWithin = eval_mod.functionWithin;
+
     pub const callValue = calls.callValue;
     pub const callVisible = calls.callVisible;
     pub const constructVisible = calls.constructVisible;

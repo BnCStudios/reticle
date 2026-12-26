@@ -40,7 +40,7 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const self = bridgeOf(ctx);
     visitObjects(self, tracer);
     tracer.visit(self.interfaces);
-    tracer.visit(.{ self.window_listeners, self.interned });
+    tracer.visit(.{ self.window_handlers, self.interned });
     for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
     for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
     for (self.devtools.remote_objects) |entry| if (entry.in_use) tracer.visit(entry.val);
@@ -119,6 +119,7 @@ fn findTrees(self: *Bridge) !void {
 }
 
 fn treeOf(self: *const Bridge, node: NodeId) NodeId {
+    if (node == dom_runtime_mod.window) return self.dom.root;
     return self.dom.getRootNode(node, .{ .composed = true });
 }
 
@@ -134,7 +135,7 @@ fn visitTrees(self: *Bridge, tracer: *Tracer) bool {
     for (self.listeners) |*listener| {
         if (!listener.in_use or listener.kept or !self.reached_trees.contains(listener.tree)) continue;
         listener.kept = true;
-        tracer.visit(listener.callback);
+        tracer.visit(.{ listener.callback, listener.signal });
         found = true;
     }
     return found;

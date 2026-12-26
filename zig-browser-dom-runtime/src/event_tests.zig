@@ -449,3 +449,71 @@ test "an event path that is too long is an error and not a shorter path" {
         try std.testing.expectEqual(@as(usize, @intFromBool(path <= rt.max_event_path)), count);
     }
 }
+
+test "a handler of the embedder runs at its place among the listeners" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<html><body><button id=\"btn\">Go</button></body></html>", .{});
+    defer doc.deinit();
+    var disp = rt.EventDispatcher.init(std.testing.allocator, 8);
+    defer disp.deinit();
+    const btn = doc.getElementById("btn").?;
+    const Page = struct {
+        log: [16]u8 = @splat(0),
+        len: usize = 0,
+        node: rt.NodeId,
+        place: ?u64 = null,
+        stops: bool = false,
+
+        fn note(self: *@This(), c: u8) void {
+            self.log[self.len] = c;
+            self.len += 1;
+        }
+        fn onA(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            @as(*@This(), @ptrCast(@alignCast(ctx.?))).note('a');
+        }
+        fn onB(ctx: ?*anyopaque, _: *rt.Event, _: *rt.Dom) void {
+            @as(*@This(), @ptrCast(@alignCast(ctx.?))).note('b');
+        }
+        fn find(_: *anyopaque, type_name: []const u8) ?u16 {
+            return if (std.mem.eql(u8, type_name, "click")) 3 else null;
+        }
+        fn placeOf(ctx: *anyopaque, target: rt.NodeId, handler: u16) anyerror!?u64 {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            try std.testing.expectEqual(3, handler);
+            return if (target == self.node) self.place else null;
+        }
+        fn run(ctx: *anyopaque, event: *rt.Event, handler: u16, place: u64) anyerror!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            try std.testing.expectEqual(3, handler);
+            try std.testing.expectEqual(self.place, place);
+            try std.testing.expectEqual(self.node, event.current_target);
+            try std.testing.expect(event.composedPath().len > 0);
+            self.note('h');
+            if (self.stops) event.stopImmediatePropagation();
+        }
+    };
+    var state: Page = .{ .node = btn };
+    disp.handlers = .{ .ctx = &state, .find = Page.find, .place = Page.placeOf, .run = Page.run };
+    _ = try disp.addEventListener(btn, "click", Page.onA, &state, .{});
+    const between = disp.takeId();
+    _ = try disp.addEventListener(btn, "click", Page.onB, &state, .{});
+    for ([_]struct { rt.NodeId, ?u64, bool, []const u8, []const u8 }{
+        .{ btn, null, false, "click", "ab" },
+        .{ btn, 0, false, "click", "hab" },
+        .{ btn, between, false, "click", "ahb" },
+        .{ btn, disp.takeId(), false, "click", "abh" },
+        .{ btn, between, true, "click", "ah" },
+        .{ btn, 0, false, "other", "" },
+        .{ doc.body_id, 0, false, "click", "abh" },
+        .{ rt.window, 0, false, "click", "abh" },
+    }) |case| {
+        const node, const place, const stops, const type_name, const expected = case;
+        errdefer std.debug.print("expected {s}, got {s}\n", .{ expected, state.log[0..state.len] });
+        state = .{ .node = node, .place = place, .stops = stops };
+        var ev = rt.Event{ .type_name = type_name, .bubbles = true };
+        _ = try disp.dispatch(&doc, btn, &ev);
+        try std.testing.expectEqualStrings(expected, state.log[0..state.len]);
+    }
+    // The document is replaced, the embedder stays.
+    disp.clear();
+    try std.testing.expect(disp.handlers != null);
+}

@@ -179,3 +179,17 @@ test "a new value moves the caret, and the value knows whether the user changed 
         }
     }
 }
+
+test "the form that an element belongs to" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator, "<body><form id=f><p id=p></p><input id=i><img id=g><input id=other form=h><input id=none form=p><input id=missing form=x></form>" ++
+        "<form id=h></form><button id=b form=f></button><input id=out>", .{});
+    defer doc.deinit();
+    for ([_]struct { []const u8, ?[]const u8 }{
+        .{ "p", null },       .{ "i", "f" }, .{ "g", "f" },    .{ "other", "h" }, .{ "none", null },
+        .{ "missing", null }, .{ "b", "f" }, .{ "out", null }, .{ "f", null },
+    }) |case| {
+        errdefer std.debug.print("element: {s}\n", .{case[0]});
+        const wanted = if (case[1]) |id| doc.getElementById(id) else null;
+        try std.testing.expectEqual(wanted, rt.forms.formOwner(&doc, doc.getElementById(case[0]).?));
+    }
+}

@@ -3,6 +3,7 @@ const dom = @import("dom.zig");
 const net_mod = @import("net");
 const text_edit = @import("text_edit.zig");
 const input_value = @import("input_value.zig");
+const names = @import("names.zig");
 
 const InputType = input_value.Type;
 
@@ -346,6 +347,20 @@ fn uncheckRadioGroup(doc: *dom.Dom, id: dom.NodeId) dom.NodeId {
     const scope = findAncestorForm(doc, id) orelse doc.root;
     uncheckRadiosInScope(doc, scope, scope, name, id, &was_checked, 0);
     return was_checked;
+}
+
+/// The form that an element which can belong to one belongs to, also through its `form` attribute.
+pub fn formOwner(doc: *const dom.Dom, id: dom.NodeId) ?dom.NodeId {
+    const n = doc.get(id) orelse return null;
+    if (!names.isHtml(n)) return null;
+    for ([_][]const u8{ "button", "fieldset", "img", "input", "object", "output", "select", "textarea" }) |tag| {
+        if (std.mem.eql(u8, n.tag, tag)) break;
+    } else return null;
+    if (!std.mem.eql(u8, n.tag, "img") and doc.isConnected(id)) if (doc.getAttribute(id, "form")) |wanted| {
+        const form = doc.getElementById(wanted) orelse return null;
+        return if (std.mem.eql(u8, doc.get(form).?.tag, "form")) form else null;
+    };
+    return findAncestorForm(doc, id);
 }
 
 pub fn findAncestorForm(doc: *const dom.Dom, id: dom.NodeId) ?dom.NodeId {

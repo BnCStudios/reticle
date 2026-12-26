@@ -91,8 +91,8 @@ pub noinline fn get(vm: *Vm, name: []const u8) Error!?Value {
 
 fn getSlowly(vm: *Vm, name: []const u8) Error!?Value {
     if (try findOwn(vm, name)) |p| {
-        if (p.lazy) |id| return (try lazy.fillProperty(vm, vm.global_object, name, id)).val;
-        return if (p.getter) |getter| try vm.callValue(getter, .{ .object = vm.global_object }, &.{}) else p.val;
+        const made = if (p.lazy) |id| try lazy.fillProperty(vm, vm.global_object, name, id) else p.*;
+        return if (made.getter) |getter| try vm.callValue(getter, .{ .object = vm.global_object }, &.{}) else made.val;
     }
     const proto = vm.global_object.proto orelse return null;
     const p = try vm.find(proto, name) orelse return null;

@@ -444,3 +444,30 @@ test "refused code from strings is a violation" {
     try testing.expectEqualStrings("eval", engine.cspViolations()[0].blocked_uri);
     try testing.expectEqual(.script_src, engine.cspViolations()[0].directive);
 }
+
+test "the policies decide about event handlers in attributes" {
+    const page = "<body><p id=p onclick=\"console.log('ran')\"></p><script>const p = document.getElementById('p'), click = () => p.dispatchEvent(new Event('click')); click(); p.setAttribute('onclick', \"console.log('set')\"); click(); p.onclick = () => console.log('fn'); click()</script></body>";
+    const sha256 = "'sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ='";
+    try expectScripts(null, page, "ransetfn");
+    try expectScripts("script-src 'unsafe-inline'", page, "ransetfn");
+    try expectScripts("script-src 'unsafe-inline'; script-src-attr 'none'", page, "fn");
+    try expectScripts("script-src 'unsafe-inline', script-src-attr 'none'", page, "fn");
+    try expectScripts("script-src 'none'; script-src-elem 'unsafe-inline'", page, "fn");
+    // The text that is refused does not replace the text that was allowed.
+    try expectScripts("script-src-elem 'unsafe-inline'; script-src-attr 'unsafe-hashes' " ++ sha256, page, "ranranfn");
+    try expectScripts("script-src-elem 'unsafe-inline'; script-src-attr " ++ sha256, page, "fn");
+    const body = "<body onload=\"console.log('ran')\"></body>";
+    try expectScripts(null, body, "ran");
+    try expectScripts("script-src-attr 'none'", body, "");
+    // A policy in the document applies to what comes after it.
+    try expectScripts(null, "<head>" ++ meta("script-src-attr 'none'") ++ "</head>" ++ page, "fn");
+}
+
+test "a refused event handler is a violation" {
+    var engine = try openPage("script-src-attr 'none'", "<body><p id=p onclick=\"console.log('ran')\"></p><script>for (let i = 0; i < 2; i++) document.getElementById('p').dispatchEvent(new Event('click'))</script></body>");
+    defer engine.deinit();
+    try expectLogged(&engine, "");
+    try testing.expectEqual(1, engine.cspViolations().len);
+    try testing.expectEqualStrings("inline", engine.cspViolations()[0].blocked_uri);
+    try testing.expectEqual(.script_src_attr, engine.cspViolations()[0].directive);
+}

@@ -8,6 +8,8 @@ const focus = focus_mod.focus;
 
 pub const NodeId = u32;
 pub const none: NodeId = std.math.maxInt(NodeId);
+/// The window, which is no node, but gets the events that the document passes on.
+pub const window: NodeId = none - 1;
 
 pub const Limits = struct {
     max_nodes: usize = 65_536,

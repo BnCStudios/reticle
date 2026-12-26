@@ -47,6 +47,7 @@ pub const Limits = dom.Limits;
 pub const DomError = dom.DomError;
 pub const NodeId = dom.NodeId;
 pub const none = dom.none;
+pub const window = dom.window;
 pub const NodeKind = dom.NodeKind;
 pub const ExtendedNodeKind = dom.ExtendedNodeKind;
 pub const InsertPosition = dom.InsertPosition;

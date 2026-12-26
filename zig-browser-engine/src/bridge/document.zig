@@ -68,6 +68,7 @@ pub fn setReadyState(self: *Bridge, state_name: []const u8) !void {
 
 pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !void {
     if (self.dom.root == dom_runtime_mod.none) return;
+    if (std.mem.eql(u8, event_type, "load")) return self.dispatchWindowEvent(event_type, null);
     var ev = DomEvent{
         .type_name = event_type,
         .bubbles = true,
@@ -75,7 +76,6 @@ pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !vo
         .is_trusted = true,
     };
     _ = try self.events.dispatch(self.dom, self.dom.root, &ev);
-    try self.dispatchWindowEvent(event_type, null);
 }
 
 pub fn readDomTitleAlloc(self: *const Bridge) ![]u8 {

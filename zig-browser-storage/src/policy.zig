@@ -205,6 +205,7 @@ pub const Directive = enum {
     default_src,
     script_src,
     script_src_elem,
+    script_src_attr,
     style_src,
     style_src_elem,
     img_src,
@@ -217,6 +218,7 @@ pub const Directive = enum {
             .default_src => "default-src",
             .script_src => "script-src",
             .script_src_elem => "script-src-elem",
+            .script_src_attr => "script-src-attr",
             .style_src => "style-src",
             .style_src_elem => "style-src-elem",
             .img_src => "img-src",
@@ -230,6 +232,7 @@ pub const Directive = enum {
         if (std.ascii.eqlIgnoreCase(raw, "default-src")) return .default_src;
         if (std.ascii.eqlIgnoreCase(raw, "script-src")) return .script_src;
         if (std.ascii.eqlIgnoreCase(raw, "script-src-elem")) return .script_src_elem;
+        if (std.ascii.eqlIgnoreCase(raw, "script-src-attr")) return .script_src_attr;
         if (std.ascii.eqlIgnoreCase(raw, "style-src")) return .style_src;
         if (std.ascii.eqlIgnoreCase(raw, "style-src-elem")) return .style_src_elem;
         if (std.ascii.eqlIgnoreCase(raw, "img-src")) return .img_src;
@@ -240,13 +243,13 @@ pub const Directive = enum {
     }
 
     fn isForScript(self: Directive) bool {
-        return self == .script_src or self == .script_src_elem;
+        return self == .script_src or self == .script_src_elem or self == .script_src_attr;
     }
 
     /// The directive that applies when a policy does not have this one.
     pub fn fallback(self: Directive) ?Directive {
         return switch (self) {
-            .script_src_elem => .script_src,
+            .script_src_elem, .script_src_attr => .script_src,
             .style_src_elem => .style_src,
             .script_src, .style_src, .img_src, .connect_src => .default_src,
             .default_src, .form_action, .frame_ancestors => null,
@@ -259,6 +262,8 @@ pub const SourceExpr = union(enum) {
     self,
     unsafe_inline,
     unsafe_eval,
+    /// Lets hashes allow attributes such as `onclick`.
+    unsafe_hashes,
     strict_dynamic,
     wildcard,
     nonce: []u8,
@@ -438,7 +443,7 @@ pub const CspPolicy = struct {
 
         for (entry.sources.items) |s| {
             switch (s) {
-                .none, .unsafe_inline, .unsafe_eval, .strict_dynamic, .nonce, .hash => {},
+                .none, .unsafe_inline, .unsafe_eval, .unsafe_hashes, .strict_dynamic, .nonce, .hash => {},
                 .wildcard => {
                     // Per CSP3, '*' matches network schemes (http, https, ws, wss), not data:/blob:/javascript:.
                     if (std.mem.eql(u8, parsed.scheme, "http") or
@@ -467,11 +472,13 @@ pub const CspPolicy = struct {
     /// Whether inline script or style may be used. `text` is what a hash source has to match.
     pub fn allowsInline(self: *const CspPolicy, directive: Directive, nonce: ?[]const u8, text: ?[]const u8) bool {
         const entry = self.effectiveDirective(directive) orelse return true;
+        const is_attribute = directive == .script_src_attr;
         for (entry.sources.items) |*s| switch (s.*) {
             .nonce => |allowed| if (nonce) |given| {
-                if (std.mem.eql(u8, allowed, given)) return true;
+                if (!is_attribute and std.mem.eql(u8, allowed, given)) return true;
             },
             .hash => |*hash| if (text) |t| {
+                if (is_attribute and !entry.has(.unsafe_hashes)) continue;
                 if (hash.matches(t)) return true;
             },
             else => {},
@@ -713,6 +720,7 @@ fn parseSourceExpr(allocator: std.mem.Allocator, tok: []const u8) !?SourceExpr {
     if (std.ascii.eqlIgnoreCase(tok, "'self'")) return .self;
     if (std.ascii.eqlIgnoreCase(tok, "'unsafe-inline'")) return .unsafe_inline;
     if (std.ascii.eqlIgnoreCase(tok, "'unsafe-eval'")) return .unsafe_eval;
+    if (std.ascii.eqlIgnoreCase(tok, "'unsafe-hashes'")) return .unsafe_hashes;
     if (std.ascii.eqlIgnoreCase(tok, "'strict-dynamic'")) return .strict_dynamic;
     if (std.mem.eql(u8, tok, "*")) return .wildcard;
 

@@ -10,13 +10,14 @@ const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
 const document = @import("document.zig");
 const dom_exception = @import("dom_exception.zig");
-const event_target = @import("event_target.zig");
+const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const markup = @import("markup.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const nodes = @import("nodes.zig");
+const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
 const tree_reading = @import("tree_reading.zig");
 
@@ -161,6 +162,12 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
             if (list.len > 0) try members.add(self, proto, known, list);
         },
     }
+    switch (interface) {
+        .HTMLElement, .SVGElement, .MathMLElement => try handlers.addProperties(self, proto, .element),
+        .HTMLBodyElement, .HTMLFrameSetElement => try handlers.addProperties(self, proto, .body),
+        .Document => try handlers.addProperties(self, proto, .document),
+        else => {},
+    }
     if (interface == .DOMTokenList) try node_lists.addArrayMethods(vm, proto, &iterable);
     switch (interface) {
         .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap => try node_lists.addIterator(vm, proto),
@@ -208,7 +215,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     // Conversions run script, so the prototype is found first.
     const proto = try instances.ownProto(vm, new_target) orelse try prototype(self, interface);
     if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
-    if (interface == .EventTarget) return try event_target.PlainTarget.create(vm, proto, .{});
+    if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
     const id = switch (interface) {
         .Text => try self.dom.createTextNode(text),

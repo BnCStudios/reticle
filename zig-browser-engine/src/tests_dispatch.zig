@@ -341,8 +341,8 @@ test "abort and database upgrade listeners keep exceptions and engine failures a
 
 test "window listeners that do not fit fail the dispatch, also when a nested submit adds them" {
     const fill = "for (var i = 0; i < 128; i++) window.addEventListener('x', function() {}); ";
-    try expectClickFails(.{}, fill ++ "on(f, 'submit', function() { try { window.addEventListener('y', function() {}); } catch (e) {} });", error.ListenerLimitExceeded);
-    var engine = try openPage(testing.allocator, .{}, fill ++ "go.setAttribute('type', 'button'); on(f, 'submit', function() { window.addEventListener('y', function() {}); });" ++
+    try expectClickFails(.{ .max_listeners = 129 }, fill ++ "on(f, 'submit', function() { try { window.addEventListener('y', function() {}); } catch (e) {} });", error.ListenerLimitExceeded);
+    var engine = try openPage(testing.allocator, .{ .max_listeners = 131 }, fill ++ "go.setAttribute('type', 'button'); on(f, 'submit', function() { window.addEventListener('y', function() {}); });" ++
         "on(go, 'click', function() { f.requestSubmit(); }); on(go, 'click', function() { log += 'later'; });");
     defer engine.deinit();
     try testing.expectError(error.ListenerLimitExceeded, clickGo(&engine));

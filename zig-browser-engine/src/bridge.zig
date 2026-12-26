@@ -9,6 +9,7 @@ const event_object_mod = @import("bridge/event_object.zig");
 const event_target_mod = @import("bridge/event_target.zig");
 const failures_mod = @import("bridge/failures.zig");
 const focus_mod = @import("bridge/focus.zig");
+const handlers_mod = @import("bridge/handlers.zig");
 const history_mod = @import("bridge/history.zig");
 const host_fn_mod = @import("bridge/host_fn.zig");
 const interfaces_mod = @import("bridge/interfaces.zig");
@@ -36,9 +37,7 @@ const JsObject = js_mod.value.JsObject;
 const JsString = js_mod.value.JsString;
 const ActiveEvent = event_object_mod.ActiveEvent;
 const JsListener = event_target_mod.JsListener;
-const WindowListener = window_mod.WindowListener;
 const WrapperEntry = wrappers_mod.WrapperEntry;
-const max_window_listeners = window_mod.max_window_listeners;
 
 pub const numbers = @import("bridge/numbers.zig");
 pub const isEngineFailure = failures_mod.isEngineFailure;
@@ -66,6 +65,8 @@ pub const HostCallbacks = struct {
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
     /// Which `<style>` elements the policies of the page allow. Null when all are.
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
+    /// Whether the policies of the page let the text of an attribute such as `onclick` of an element run.
+    allows_handler: ?*const fn (?*anyopaque, NodeId, []const u8) anyerror!bool = null,
     /// The box of an element after layout, or null when it has none.
     element_box: ?*const fn (?*anyopaque, NodeId) anyerror!?used_values.Box = null,
 };
@@ -100,8 +101,14 @@ pub const Bridge = struct {
     history_obj: ?*JsObject = null,
     element_proto: ?*JsObject = null,
     event_proto: ?*JsObject = null,
+    error_event_proto: ?*JsObject = null,
     data_transfer_proto: ?*JsObject = null,
     active_event: ?*const ActiveEvent = null,
+    /// `window.event`.
+    window_event: ?*JsObject = null,
+    window_handlers: handlers_mod.List = .empty,
+    /// While the window hears of an error, further ones only go to the console.
+    is_reporting: bool = false,
     /// Short strings that events repeat, such as type names and keys.
     interned: std.StringHashMapUnmanaged(*JsString) = .empty,
     interfaces: interfaces_mod.Table = .{},
@@ -112,7 +119,6 @@ pub const Bridge = struct {
     /// The wall clock when the document began.
     time_origin_ms: f64 = 0,
     ready_state: []const u8 = "loading",
-    window_listeners: [max_window_listeners]WindowListener = @splat(.{}),
     host: HostCallbacks = .{},
     fetch_host: ?fetch_mod.FetchHost = null,
     storage_host: ?storage_bindings_mod.StorageBindingsHost = null,
@@ -183,18 +189,16 @@ pub const Bridge = struct {
         self.interned.clearRetainingCapacity();
         for (self.listeners) |*l| l.in_use = false;
         self.listener_count = 0;
-        for (&self.window_listeners) |*wl| {
-            if (wl.in_use and wl.event_type.len > 0) {
-                self.allocator.free(wl.event_type);
-            }
-            wl.* = .{};
-        }
+        self.window_handlers = .empty;
+        self.window_event = null;
+        self.is_reporting = false;
         self.doc_obj = null;
         self.window_obj = null;
         self.location_obj = null;
         self.history_obj = null;
         self.element_proto = null;
         self.event_proto = null;
+        self.error_event_proto = null;
         self.data_transfer_proto = null;
         self.interfaces = .{};
         self.computed_style_proto = null;
@@ -221,6 +225,7 @@ pub const Bridge = struct {
     pub const dispatchStorageEvent = web_storage_mod.dispatchStorageEvent;
     pub const dispatchWindowEvent = window_mod.dispatchWindowEvent;
     pub const dispatchHashChange = window_mod.dispatchHashChange;
+    pub const adoptBodyHandlers = handlers_mod.adoptBody;
     pub const documentChanged = wrappers_mod.documentChanged;
     pub const wrapNode = wrappers_mod.wrapNode;
 

@@ -1,6 +1,7 @@
 const std = @import("std");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const window = @import("window.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
@@ -20,17 +21,22 @@ pub fn isEngineFailure(err: anyerror) bool {
     };
 }
 
-/// Logs the uncaught exception behind `error.JsException`. Returns every other error.
+/// Tells the window of the uncaught exception behind `error.JsException`, and logs it unless the
+/// page says that it dealt with it. Returns every other error.
 pub fn reportException(self: *Bridge, err: anyerror) !void {
     if (err != error.JsException) return err;
     const vm = &self.js.inner;
     const exception: Value = vm.thrown orelse .undefined;
+    vm.thrown = null;
     const thrown = try exception.formatAlloc(self.allocator);
     defer self.allocator.free(thrown);
-    vm.thrown = null;
     const message = try std.fmt.allocPrint(self.allocator, "script error: {s}", .{thrown});
     defer self.allocator.free(message);
-    try self.console.push(.err, message);
+    const is_handled = window.dispatchError(self, exception, thrown) catch |failure| {
+        try self.console.push(.err, message);
+        return failure;
+    };
+    if (!is_handled) try self.console.push(.err, message);
 }
 
 /// Makes the dispatch in progress fail with `err`, also when script catches the error that a

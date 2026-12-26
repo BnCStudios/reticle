@@ -193,6 +193,10 @@ test "CSP directives fall back to the more general one, except form-action" {
         .{ "script-src 'self'; script-src-elem 'none'", .script_src_elem, false },
         .{ "script-src 'self'; script-src-elem 'none'", .script_src, true },
         .{ "script-src 'none'; Script-Src-Elem 'self'", .script_src_elem, true },
+        .{ "default-src 'none'; script-src 'self'", .script_src_attr, true },
+        .{ "script-src 'self'; script-src-attr 'none'", .script_src_attr, false },
+        .{ "script-src 'self'; script-src-attr 'none'", .script_src_elem, true },
+        .{ "script-src-elem 'none'", .script_src_attr, true },
         .{ "style-src 'none'; script-src-elem 'self'", .style_src_elem, false },
         .{ "style-src 'none'; style-src-elem 'self'", .style_src_elem, true },
         .{ "default-src 'none'", .form_action, true },
@@ -292,6 +296,31 @@ test "CSP inline sources: nonces, hashes and 'strict-dynamic' turn 'unsafe-inlin
         }
     };
     try std.testing.checkAllAllocationFailures(allocator, Build.run, .{});
+}
+
+test "CSP for attributes: hashes need 'unsafe-hashes', and nonces do not count" {
+    const allocator = std.testing.allocator;
+    const sha256 = "'sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ='";
+    const cases = [_]struct { []const u8, bool }{
+        .{ "img-src 'none'", true },
+        .{ "script-src 'unsafe-inline'", true },
+        .{ "script-src 'self'", false },
+        .{ "script-src 'unsafe-inline'; script-src-attr 'none'", false },
+        .{ "script-src 'none'; script-src-attr 'unsafe-inline'", true },
+        .{ "script-src-elem 'none'; default-src 'unsafe-inline'", true },
+        .{ "script-src " ++ sha256, false },
+        .{ "script-src 'unsafe-hashes'", false },
+        .{ "script-src 'Unsafe-Hashes' " ++ sha256, true },
+        .{ "script-src 'unsafe-inline' " ++ sha256, false },
+        .{ "script-src 'unsafe-hashes' 'nonce-a'", false },
+        .{ "script-src 'unsafe-inline' 'strict-dynamic'", false },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("policy: {s}\n", .{case[0]});
+        var csp = try s.CspPolicy.parse(allocator, case[0]);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[1], csp.allowsInline(.script_src_attr, "a", "console.log('ran')"));
+    }
 }
 
 fn manyHosts() []const u8 {

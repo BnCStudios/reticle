@@ -174,3 +174,96 @@ test "what script calls can neither renew its budget nor run the jobs" {
     try vm.drainMicrotasks();
     try testing.expectEqualStrings("script,job", (try vm.eval("order")).string.bytes);
 }
+
+const Accessors = struct {
+    vm: *Vm,
+    made: usize = 0,
+
+    fn makeAccessor(ctx: *anyopaque, _: *const JsObject, name: []const u8) Error![2]Value {
+        const self: *Accessors = @ptrCast(@alignCast(ctx));
+        self.made += 1;
+        const getter = try self.vm.heap.newBuiltin(name, read, self, 0);
+        return .{ .{ .native_fn = getter }, .{ .native_fn = try self.vm.heap.newBuiltin(name, write, self, 1) } };
+    }
+
+    fn read(vm: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
+        return .{ .string = try @as(*Vm, @ptrCast(@alignCast(vm))).heap.newString("read") };
+    }
+
+    fn write(vm: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+        try @as(*Vm, @ptrCast(@alignCast(vm))).setGlobal("wrote", args[0]);
+        return .undefined;
+    }
+};
+
+test "an embedder makes accessors when they are used" {
+    for ([_]struct { []const u8, []const u8, ?usize }{
+        .{ "o.on", "read", 1 },
+        .{ "o.on + o.on", "readread", 1 },
+        .{ "Object.create(o).on", "read", 1 },
+        .{ "(o.on = 5, wrote)", "5", 1 },
+        .{ "(Object.create(o).on = 6, wrote)", "6", 1 },
+        .{ "Reflect.get(o, 'on')", "read", 1 },
+        .{ "typeof Object.getOwnPropertyDescriptor(o, 'on').get", "function", 1 },
+        .{ "Object.getOwnPropertyDescriptor(o, 'on').set.length", "1", 1 },
+        .{ "typeof o.__lookupGetter__('on')", "function", 1 },
+        .{ "'on' in o", "true", null },
+        .{ "Object.keys(o)", "on", null },
+        .{ "(delete o.on, o.on)", "undefined", null },
+        .{ "(Object.defineProperty(o, 'on', { value: 1 }), o.on)", "1", null },
+        .{ "on + globalThis.on", "readread", 1 },
+        .{ "(on = 7, wrote)", "7", 1 },
+        .{ "typeof on", "string", 1 },
+        .{ "(() => { var got = ''; for (var k in o) got += o[k]; return got })()", "read", 1 },
+    }) |case| {
+        errdefer std.debug.print("in {s}\n", .{case[0]});
+        var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
+        defer vm.deinit();
+        var accessors: Accessors = .{ .vm = &vm };
+        vm.host = .{ .ctx = &accessors, .roots = Embedder.roots, .make_accessor = Accessors.makeAccessor };
+        const at_global = for ([_][]const u8{ "on + ", "(on ", "typeof on" }) |start| {
+            if (std.mem.startsWith(u8, case[0], start)) break true;
+        } else false;
+        const obj = if (at_global) vm.global_object else try vm.heap.newObject(vm.object_proto);
+        if (!at_global) try vm.setGlobal("o", .{ .object = obj });
+        try obj.appendLazyAccessor(vm.heap.alloc(), "on");
+        const source = try std.fmt.allocPrint(testing.allocator, "String({s})", .{case[0]});
+        defer testing.allocator.free(source);
+        try testing.expectEqualStrings(case[1], (try vm.eval(source)).string.bytes);
+        // Whether it is made before it is replaced does not matter.
+        if (case[2]) |made| try testing.expectEqual(made, accessors.made);
+    }
+}
+
+test "an embedder makes functions that find names in objects first" {
+    var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
+    defer vm.deinit();
+    _ = try vm.eval("var a = 'global', b = 'global', c = 'global'; var outer = { a: 'outer', b: 'outer', method() { return this === outer; } }, inner = { a: 'inner', event: 'no' };");
+    const Scoped = struct {
+        fn call(v: *Vm, body: []const u8, within: bool) Error!Value {
+            const objects = [_]Value{ try v.eval("outer"), try v.eval("inner") };
+            const f = try v.functionWithin("onping", "event", body, if (within) &objects else &.{});
+            try v.setGlobal("made", f);
+            return v.callVisible(f, .{ .number = 1 }, &.{.{ .string = try v.heap.newString("arg") }});
+        }
+    };
+    for ([_]struct { []const u8, []const u8, []const u8 }{
+        .{ "return [a, b, c, event].join()", "inner,outer,global,arg", "global,global,global,arg" },
+        .{ "a = 1; b = 2; c = 3; var r = [inner.a, outer.b, globalThis.c].join(); inner.a = 'inner'; outer.b = 'outer'; c = 'global'; return r", "1,2,3", "inner,outer,3" },
+        .{ "return typeof method === 'function' && method()", "true", "false" },
+        .{ "var a = 'own'; return (() => a + typeof this)()", "ownobject", "ownobject" },
+        .{ "return String(made) // }", "function onping(event) {\nreturn String(made) // }\n}", "function onping(event) {\nreturn String(made) // }\n}" },
+    }) |case| for ([_]bool{ true, false }) |within| {
+        errdefer std.debug.print("in {s}, {}\n", .{ case[0], within });
+        try vm.setGlobal("a", .{ .string = try vm.heap.newString("global") });
+        try vm.setGlobal("b", .{ .string = try vm.heap.newString("global") });
+        const result = try vm.valueToString(try Scoped.call(&vm, case[0], within));
+        try testing.expectEqualStrings(if (within) case[1] else case[2], result.bytes);
+    };
+    for ([_][]const u8{ "}{", "}, function () {", "return (", "/*", "`" }) |text| {
+        errdefer std.debug.print("in {s}\n", .{text});
+        try testing.expectError(error.JsException, vm.functionWithin("onping", "event", text, &.{}));
+        try testing.expectEqualStrings("SyntaxError", vm.thrown.?.err.name);
+        vm.thrown = null;
+    }
+}

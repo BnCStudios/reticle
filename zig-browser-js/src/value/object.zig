@@ -320,17 +320,30 @@ pub const JsObject = struct {
         self.has_lazy = true;
     }
 
-    /// Put `val` where the search for `key` finds a value that was not made yet.
-    pub fn fillLazy(self: *const JsObject, key: []const u8, val: Value) Property {
+    /// Add an accessor of the embedder that is made when it is first used.
+    pub fn appendLazyAccessor(self: *JsObject, alloc: std.mem.Allocator, key: []const u8) !void {
+        try self.append(alloc, .{ .key = key, .getter = .undefined, .setter = .undefined, .writable = false, .lazy = .host_accessor });
+        self.has_lazy = true;
+    }
+
+    /// The first object with the property `key`, which this one has or inherits.
+    pub fn holderOf(self: *const JsObject, key: []const u8) *const JsObject {
         var compared: usize = 0;
         var cur = self;
-        while (true) : (cur = cur.proto.?) {
-            const p = @constCast(cur.locate(key, &compared) orelse continue);
-            std.debug.assert(p.lazy != null);
-            p.val = val;
-            p.lazy = null;
-            return p.*;
-        }
+        while (cur.locate(key, &compared) == null) cur = cur.proto.?;
+        return cur;
+    }
+
+    /// Put a value or an accessor where the search for `key` finds one that was not made yet.
+    pub fn fillLazy(self: *const JsObject, key: []const u8, val: Value, getter: ?Value, setter: ?Value) Property {
+        var compared: usize = 0;
+        const p = @constCast(self.holderOf(key).locate(key, &compared).?);
+        std.debug.assert(p.lazy != null);
+        p.val = val;
+        p.getter = getter;
+        p.setter = setter;
+        p.lazy = null;
+        return p.*;
     }
 
     /// `getProp` that counts like `searchOwn`.

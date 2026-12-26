@@ -11,24 +11,14 @@ const Bridge = bridge_mod.Bridge;
 const addHostAccessor = host_fn_mod.addHostAccessor;
 const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
-const max_window_listeners = window_mod.max_window_listeners;
 const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 const Areas = js_mod.internal.Slot(struct { area: storage_mod.StorageArea }, "Storage");
 
 pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) !void {
-    const win_obj = self.window_obj orelse return;
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();
-    vm.resetInstructionCount();
-
-    const ev_obj = try vm.heap.newObject(vm.object_proto);
-    try ev_obj.set(ha, "type", .{ .string = try vm.heap.newString("storage") });
-    try ev_obj.set(ha, "target", .{ .object = win_obj });
-    try ev_obj.set(ha, "currentTarget", .{ .object = win_obj });
-    try ev_obj.set(ha, "bubbles", .{ .bool_val = false });
-    try ev_obj.set(ha, "cancelable", .{ .bool_val = false });
-    try ev_obj.set(ha, "isTrusted", .{ .bool_val = true });
+    const ev_obj = try window_mod.beginEvent(self);
     if (ev.key) |k| {
         try ev_obj.set(ha, "key", .{ .string = try vm.heap.newString(k) });
     } else {
@@ -51,26 +41,7 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
     }
     const area_obj = if (ev.area == .local) self.local_storage_obj else self.session_storage_obj;
     try ev_obj.set(ha, "storageArea", if (area_obj) |ao| .{ .object = ao } else .null_val);
-
-    if (win_obj.getOwn("onstorage")) |cb| {
-        if (cb == .function or cb == .native_fn) {
-            try self.callListener(cb, .{ .object = win_obj }, ev_obj);
-        }
-    }
-
-    var cbs: [max_window_listeners]Value = undefined;
-    var count: usize = 0;
-    for (self.window_listeners) |wl| {
-        if (wl.in_use and std.mem.eql(u8, wl.event_type, "storage")) {
-            cbs[count] = wl.callback;
-            count += 1;
-        }
-    }
-    const held: struct { []const Value, *js_mod.value.JsObject } = .{ cbs[0..count], ev_obj };
-    const record = vm.hold(&held);
-    vm.holds = &record;
-    defer vm.holds = record.outer;
-    for (cbs[0..count]) |cb| try self.callListener(cb, .{ .object = win_obj }, ev_obj);
+    try window_mod.dispatchObject(self, "storage", ev_obj);
 }
 
 pub fn install(self: *Bridge) !void {

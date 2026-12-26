@@ -65,6 +65,8 @@ pub const Host = struct {
     forget: ?*const fn (ctx: *anyopaque, tracer: *const Tracer) void = null,
     /// Makes the value of a place that holds `lazy.Id.host`. Runs no script and adds no globals.
     make: ?*const fn (ctx: *anyopaque, name: []const u8) Error!Value = null,
+    /// Makes the getter and the setter of a place of `holder` with `lazy.Id.host_accessor`, as `make` does.
+    make_accessor: ?*const fn (ctx: *anyopaque, holder: *const value.JsObject, name: []const u8) Error![2]Value = null,
     /// Completes an error whose name is that of no standard class.
     dress_error: ?*const fn (ctx: *anyopaque, err: *value.JsError) Error!void = null,
 };

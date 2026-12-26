@@ -44,6 +44,9 @@ pub const Id = enum(u8) {
     temporal_plain_time,
     /// Made by the embedder, from the name of its place: `collect.Host.make`.
     host,
+    /// An accessor of the embedder: `collect.Host.make_accessor`. Until then its place has
+    /// `undefined` for both functions, so that it is an accessor to whoever only asks that.
+    host_accessor,
 };
 
 const Field = std.meta.FieldEnum(Vm);
@@ -63,7 +66,7 @@ fn entry(id: Id) Entry {
         .temporal_plain_date => .{ .make = plain_date.make, .protos = &.{.temporal_plain_date_proto} },
         .temporal_plain_date_time => .{ .make = plain_date_time.make, .protos = &.{.temporal_plain_date_time_proto} },
         .temporal_plain_time => .{ .make = plain_time.make, .protos = &.{.temporal_plain_time_proto} },
-        .host => .{ .make = notHere },
+        .host, .host_accessor => .{ .make = notHere },
     };
 }
 
@@ -119,5 +122,10 @@ pub fn property(vm: *Vm, obj: *JsObject, key: []const u8, id: Id) Error!void {
 
 /// Make the value of the property `key`, which `obj` has or inherits.
 pub noinline fn fillProperty(vm: *Vm, obj: *const JsObject, key: []const u8, id: Id) Error!value.Property {
-    return obj.fillLazy(key, try getNamed(vm, key, id));
+    if (id == .host_accessor) {
+        const host = vm.host.?;
+        const getter, const setter = try host.make_accessor.?(host.ctx, obj.holderOf(key), key);
+        return obj.fillLazy(key, .undefined, getter, setter);
+    }
+    return obj.fillLazy(key, try getNamed(vm, key, id), null, null);
 }

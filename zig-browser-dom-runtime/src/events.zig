@@ -174,6 +174,8 @@ pub const Event = struct {
     target: dom.NodeId = dom.none,
     current_target: dom.NodeId = dom.none,
     related_target: dom.NodeId = dom.none,
+    /// What listeners see as the target of an event at the window, if not the window.
+    stand_in: dom.NodeId = dom.none,
     phase: Phase = .none,
     default_prevented: bool = false,
     propagation_stopped: bool = false,
@@ -330,6 +332,19 @@ const ListenerEntry = struct {
     }
 };
 
+/// What an embedder has beside listeners: at most one handler for each type of event on a node or
+/// the window, such as `onclick`. It runs like a listener that is not for the capture phase, before
+/// the listeners whose number is not below its place.
+pub const Handlers = struct {
+    ctx: *anyopaque,
+    /// The number of the handlers for events of this type, or null if there are none.
+    find: *const fn (ctx: *anyopaque, type_name: []const u8) ?u16,
+    /// The place of the handler that `target` has now, if it has one. Runs no listener.
+    place: *const fn (ctx: *anyopaque, target: dom.NodeId, handler: u16) anyerror!?u64,
+    /// Runs the handler of `event.current_target` if it still has this place.
+    run: *const fn (ctx: *anyopaque, event: *Event, handler: u16, place: u64) anyerror!void,
+};
+
 const PathEntry = struct {
     node: dom.NodeId,
     target: dom.NodeId,
@@ -342,6 +357,7 @@ pub const EventDispatcher = struct {
     listeners: std.ArrayList(ListenerEntry) = .empty,
     next_id: u64 = 1,
     dispatch_depth: u8 = 0,
+    handlers: ?Handlers = null,
     /// Changes when the document is replaced, so a dispatch in progress can stop.
     epoch: u64 = 0,
 
@@ -366,6 +382,17 @@ pub const EventDispatcher = struct {
             self.allocator.free(l.type_name);
         }
         self.listeners.clearRetainingCapacity();
+    }
+
+    /// A number above those of all listeners that there are, for what has its place among them.
+    pub fn takeId(self: *EventDispatcher) u64 {
+        defer self.next_id += 1;
+        return self.next_id;
+    }
+
+    /// Whether one more event can be dispatched while the ones in progress wait.
+    pub fn hasRoom(self: *const EventDispatcher) bool {
+        return self.dispatch_depth < max_dispatch_depth;
     }
 
     pub fn activeListenerCount(self: *const EventDispatcher) usize {
@@ -396,8 +423,7 @@ pub const EventDispatcher = struct {
         const dup = try self.allocator.dupe(u8, type_name);
         errdefer self.allocator.free(dup);
 
-        const id = self.next_id;
-        self.next_id += 1;
+        const id = self.takeId();
         try self.listeners.append(self.allocator, .{
             .id = id,
             .node_id = node_id,
@@ -467,7 +493,7 @@ pub const EventDispatcher = struct {
         return self.dispatch(doc, target_id, custom_event.asEvent());
     }
 
-    /// Dispatches `event` to `target_id` through capture, target, and bubble phases,
+    /// Dispatches `event` to `target_id`, a node or the window, through capture, target, and bubble phases,
     /// including Shadow DOM `<slot>` projection, `composed` boundary rules, target/relatedTarget
     /// retargeting, and closed-shadow `composedPath()` encapsulation.
     /// Returns `true` if `preventDefault()` was NOT called (matches DOM `dispatchEvent`).
@@ -478,8 +504,9 @@ pub const EventDispatcher = struct {
         target_id: dom.NodeId,
         event: *Event,
     ) anyerror!bool {
-        if (doc.get(target_id) == null) return error.InvalidTarget;
-        if (self.dispatch_depth >= max_dispatch_depth) return error.DispatchDepthExceeded;
+        const at_window = target_id == dom.window;
+        if (!at_window and doc.get(target_id) == null) return error.InvalidTarget;
+        if (!self.hasRoom()) return error.DispatchDepthExceeded;
 
         switch (event.detail) {
             .bytes => |b| {
@@ -489,13 +516,18 @@ pub const EventDispatcher = struct {
         }
 
         const orig_related = event.related_target;
-        const target_root = doc.rootOfTree(target_id);
+        const target_root = if (at_window) dom.none else doc.rootOfTree(target_id);
 
         // Build full propagation path from target upwards.
         var path: std.ArrayList(PathEntry) = .empty;
         defer path.deinit(self.allocator);
 
-        var cur = target_id;
+        if (at_window) try path.append(self.allocator, .{
+            .node = dom.window,
+            .target = if (event.stand_in == dom.none) dom.window else event.stand_in,
+            .related_target = dom.none,
+        });
+        var cur = if (at_window) dom.none else target_id;
         var steps: usize = 0;
         while (cur != dom.none) : (steps += 1) {
             // A shorter path would leave out listeners without a sign.
@@ -538,6 +570,12 @@ pub const EventDispatcher = struct {
             cur = n.parent;
         }
 
+        // The document passes everything on, except that something has loaded.
+        const last = path.items[path.items.len - 1];
+        if (last.node == doc.root and !std.mem.eql(u8, event.type_name, "load")) {
+            try path.append(self.allocator, .{ .node = dom.window, .target = last.target, .related_target = last.related_target });
+        }
+
         self.dispatch_depth += 1;
         defer {
             self.dispatch_depth -= 1;
@@ -546,12 +584,14 @@ pub const EventDispatcher = struct {
             }
         }
 
-        event.target = target_id;
+        event.target = path.items[0].target;
         event.propagation_stopped = false;
         event.immediate_stopped = false;
         event.in_passive_listener = false;
         event.listener_failure = null;
         event.composed_path_len = 0;
+
+        const handler = if (self.handlers) |host| host.find(host.ctx, event.type_name) else null;
 
         // 1. Capture phase: outermost ancestor -> parent of target
         if (path.items.len > 1) {
@@ -560,8 +600,7 @@ pub const EventDispatcher = struct {
                 if (event.propagation_stopped) break;
                 const entry = path.items[i];
                 event.phase = if (entry.node == entry.target) .at_target else .capturing;
-                self.prepareEventForEntry(doc, event, path.items, entry);
-                try self.invokeNodeListeners(doc, entry.node, event, true);
+                try self.visitEntry(doc, event, path.items, entry, true, handler);
             }
         }
 
@@ -570,8 +609,7 @@ pub const EventDispatcher = struct {
             if (event.propagation_stopped) break;
             const entry = path.items[0];
             event.phase = .at_target;
-            self.prepareEventForEntry(doc, event, path.items, entry);
-            try self.invokeNodeListeners(doc, entry.node, event, capture);
+            try self.visitEntry(doc, event, path.items, entry, capture, handler);
         }
 
         // 3. Bubble phase: parent of target -> outermost ancestor. An event that does not bubble
@@ -580,8 +618,7 @@ pub const EventDispatcher = struct {
             if (event.propagation_stopped) break;
             event.phase = if (entry.node == entry.target) .at_target else .bubbling;
             if (event.phase == .bubbling and !event.bubbles) continue;
-            self.prepareEventForEntry(doc, event, path.items, entry);
-            try self.invokeNodeListeners(doc, entry.node, event, false);
+            try self.visitEntry(doc, event, path.items, entry, false, handler);
         }
 
         // Reset transient dispatch fields per WHATWG DOM.
@@ -589,9 +626,15 @@ pub const EventDispatcher = struct {
         event.current_target = dom.none;
         event.in_passive_listener = false;
         event.composed_path_len = 0;
-        event.target = shadow.retarget(doc, target_id, doc.root);
+        event.target = if (at_window) path.items[0].target else shadow.retarget(doc, target_id, doc.root);
         event.related_target = orig_related;
         return !event.default_prevented;
+    }
+
+    fn visitEntry(self: *EventDispatcher, doc: *dom.Dom, event: *Event, path: []const PathEntry, entry: PathEntry, capture: bool, handler: ?u16) !void {
+        const place = if (capture or handler == null) null else try self.handlers.?.place(self.handlers.?.ctx, entry.node, handler.?);
+        self.prepareEventForEntry(doc, event, path, entry, place != null);
+        try self.invokeNodeListeners(doc, entry.node, event, capture, if (place) |at| .{ .handler = handler.?, .place = at } else null);
     }
 
     fn prepareEventForEntry(
@@ -600,6 +643,7 @@ pub const EventDispatcher = struct {
         event: *Event,
         path: []const PathEntry,
         entry: PathEntry,
+        has_handler: bool,
     ) void {
         event.current_target = entry.node;
         event.target = entry.target;
@@ -607,7 +651,7 @@ pub const EventDispatcher = struct {
 
         // Only a listener can ask for composedPath(), and it takes long for a long path.
         event.composed_path_len = 0;
-        for (self.listeners.items) |l| {
+        if (!has_handler) for (self.listeners.items) |l| {
             if (l.node_id == entry.node) break;
         } else return;
 
@@ -630,6 +674,7 @@ pub const EventDispatcher = struct {
         node_id: dom.NodeId,
         event: *Event,
         capture: bool,
+        own_handler: ?struct { handler: u16, place: u64 },
     ) !void {
         event.immediate_stopped = false;
 
@@ -644,7 +689,12 @@ pub const EventDispatcher = struct {
             try matching.append(self.allocator, l.id);
         }
 
+        var waiting = own_handler;
         for (matching.items) |lid| {
+            if (waiting) |own| if (own.place <= lid) {
+                waiting = null;
+                try self.runHandler(event, own.handler, own.place);
+            };
             if (event.immediate_stopped) break;
             var cb: ?ListenerFn = null;
             var ctx: ?*anyopaque = null;
@@ -666,6 +716,13 @@ pub const EventDispatcher = struct {
                 if (event.listener_failure) |err| return err;
             }
         }
+        if (waiting) |own| if (!event.immediate_stopped) try self.runHandler(event, own.handler, own.place);
+    }
+
+    fn runHandler(self: *EventDispatcher, event: *Event, handler: u16, place: u64) !void {
+        const host = self.handlers.?;
+        try host.run(host.ctx, event, handler, place);
+        if (event.listener_failure) |err| return err;
     }
 
     fn compactRemoved(self: *EventDispatcher) void {
@@ -683,6 +740,7 @@ pub const EventDispatcher = struct {
 };
 
 fn isNodeVisibleInComposedPath(doc: *const dom.Dom, path_node: dom.NodeId, current_target: dom.NodeId) bool {
+    if (path_node == dom.window) return true;
     var cur = path_node;
     var steps: usize = 0;
     const max_steps = doc.limits.max_depth + 16;

@@ -2,10 +2,10 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
-const attribute_nodes = @import("attribute_nodes.zig");
+const abort = @import("../fetch/abort.zig");
 const event_object_mod = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
-const window_mod = @import("window.zig");
+const plain_target = @import("plain_target.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
@@ -16,7 +16,6 @@ const Vm = js_mod.vm.Vm;
 const JsObject = js_mod.value.JsObject;
 const ActiveEvent = event_object_mod.ActiveEvent;
 const Bridge = bridge_mod.Bridge;
-const addHostMethod = host_fn_mod.addHostMethod;
 const bridgeFromCtx = host_fn_mod.bridgeFromCtx;
 const newEventObject = event_object_mod.newEventObject;
 const setEventFields = event_object_mod.setEventFields;
@@ -30,6 +29,8 @@ pub const JsListener = struct {
     /// Its number at the dispatcher.
     id: u64 = 0,
     once: bool = false,
+    /// Ends it when it aborts.
+    signal: Value = .undefined,
     in_use: bool = false,
     /// The root of the tree of the node and whether this stays, as the current collection found.
     tree: NodeId = dom_runtime_mod.none,
@@ -42,15 +43,30 @@ pub fn listenerOf(entry: *const ListenerEntry) ?*JsListener {
 }
 
 /// Runs a listener, and then the microtasks unless script dispatched the event. An exception of the
-/// page goes to the console, after which the page carries on; any other error is returned.
+/// page is reported, after which the page carries on; any other error is returned.
 pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *JsObject) !void {
     const vm = &self.js.inner;
     const held = .{ callback, this_val, ev_obj };
     const record = vm.hold(&held);
     vm.holds = &record;
     defer vm.holds = record.outer;
-    callCallback(vm, callback, this_val, .{ .object = ev_obj }) catch |err| try self.reportException(err);
+    {
+        const outer = showEvent(self, ev_obj);
+        defer self.window_event = outer;
+        callCallback(vm, callback, this_val, .{ .object = ev_obj }) catch |err| try self.reportException(err);
+    }
     vm.drainMicrotasks() catch |err| try self.reportException(err);
+}
+
+/// Makes the event that listeners run for `window.event`, unless its target is in a shadow tree.
+/// Returns what to put back into `window_event`.
+pub fn showEvent(self: *Bridge, ev_obj: *JsObject) ?*JsObject {
+    const outer = self.window_event;
+    const active = self.active_event.?;
+    const root = self.dom.get(self.dom.rootOfTree(active.event.current_target));
+    const is_hidden = active.plain == null and root != null and root.?.isShadowRoot();
+    self.window_event = if (is_hidden) null else ev_obj;
+    return outer;
 }
 
 fn callCallback(vm: *Vm, callback: Value, this_val: Value, event: Value) !void {
@@ -67,17 +83,24 @@ fn callCallback(vm: *Vm, callback: Value, this_val: Value, event: Value) !void {
     _ = try vm.callVisible(handler, callback, &.{event});
 }
 
-fn registerJsListener(self: *Bridge, node_id: NodeId, type_name: []const u8, callback: Value, options: dom_runtime_mod.ListenerOptions) !void {
-    if (findListener(self, node_id, type_name, callback, options.capture) != null) return;
+fn registerJsListener(self: *Bridge, node_id: NodeId, in: ListenerArguments) !void {
+    const type_name = in.type_name.bytes;
+    const options = in.options;
+    if (findListener(self, node_id, type_name, in.callback, options.capture)) |known| {
+        if (!abort.isAborted(known.signal)) return;
+        drop(self, known);
+    }
     self.hurryWhenFull(self.listener_count, self.listeners_due);
     const entry = for (self.listeners) |*l| {
+        if (l.in_use and abort.isAborted(l.signal)) drop(self, l);
         if (!l.in_use) break l;
     } else return error.ListenerLimitExceeded;
     entry.* = .{
         .bridge = self,
         .node_id = node_id,
-        .callback = callback,
+        .callback = in.callback,
         .once = options.once,
+        .signal = in.signal,
         .in_use = true,
     };
     self.listener_count += 1;
@@ -94,45 +117,46 @@ fn findListener(self: *Bridge, node_id: NodeId, type_name: []const u8, callback:
     return null;
 }
 
+fn drop(self: *Bridge, listener: *JsListener) void {
+    _ = self.events.removeEventListener(listener.id);
+    release(self, listener);
+}
+
 fn release(self: *Bridge, listener: *JsListener) void {
     listener.in_use = false;
     self.listener_count -= 1;
 }
 
 pub fn install(self: *Bridge) !void {
-    try addMethods(self, self.element_proto.?);
+    const heap = &self.js.inner.heap;
+    const proto = self.element_proto.?;
+    inline for (.{
+        .{ "addEventListener", jsAddEventListener, 2 },
+        .{ "removeEventListener", jsRemoveEventListener, 2 },
+        .{ "dispatchEvent", jsDispatchEvent, 1 },
+    }) |method| {
+        const func = try heap.newBuiltin(method[0], host_fn_mod.guarded(method[1]), self, method[2]);
+        try proto.set(heap.alloc(), method[0], .{ .native_fn = func });
+    }
 }
-
-/// The window has these as properties of its own.
-pub fn addMethods(self: *Bridge, obj: *JsObject) !void {
-    const vm = &self.js.inner;
-    try addHostMethod(vm, obj, "addEventListener", self, jsAddEventListener);
-    try addHostMethod(vm, obj, "removeEventListener", self, jsRemoveEventListener);
-    try addHostMethod(vm, obj, "dispatchEvent", self, jsDispatchEvent);
-}
-
-/// What `new EventTarget()` makes. Its listeners are not kept yet, so an event finds none.
-pub const PlainTarget = js_mod.internal.Slot(struct {}, "EventTarget");
 
 const Target = union(enum) {
+    /// A node or the window.
     node: NodeId,
-    window: *JsObject,
-    plain,
+    plain: *plain_target.List,
 
     /// What a method was called on, which is the window when it was called on nothing.
     fn of(vm: *Vm, bridge: *Bridge, this_val: Value) !Target {
         if (host_fn_mod.extractNodeId(this_val)) |node| return .{ .node = node };
-        if (bridge.window_obj) |window| {
-            if (this_val.isNullish() or (this_val == .object and this_val.object == window)) return .{ .window = window };
-        }
-        if (PlainTarget.of(this_val) != null or attribute_nodes.isAttribute(this_val)) return .plain;
+        if (this_val.isNullish() or (this_val == .object and this_val.object == bridge.window_obj)) return .{ .node = dom_runtime_mod.window };
+        if (plain_target.listenersOf(this_val)) |list| return .{ .plain = list };
         return vm.throwJsError("TypeError", "Illegal invocation");
     }
 };
 
 fn domEventTrampoline(ctx: ?*anyopaque, event: *DomEvent, _: *Dom) void {
     const listener: *JsListener = @ptrCast(@alignCast(ctx.?));
-    if (!listener.in_use) return;
+    if (!listener.in_use or abort.isAborted(listener.signal)) return;
     runDomListener(listener, event) catch |err| {
         if (event.listener_failure == null) event.listener_failure = err;
     };
@@ -144,16 +168,8 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     // The dispatcher has dropped it already, and the page may use its place again.
     if (listener.once) release(bridge, listener);
 
-    // Every listener of one dispatch gets the same object, with its fields set again each time.
-    const ev_obj: *JsObject = if (event.script_object) |existing| @ptrCast(@alignCast(existing)) else made: {
-        // The first listener of an event of the host.
-        bridge.js.resetInstructionCount();
-        break :made try newEventObject(bridge, event.payload);
-    };
-    event.script_object = ev_obj;
+    const ev_obj = try objectFor(bridge, event);
     const cur_val = try event_object_mod.targetValue(bridge, event.current_target);
-    try setEventFields(bridge, ev_obj, event);
-
     const active = ActiveEvent{ .obj = ev_obj, .event = event, .outer = bridge.active_event };
     bridge.active_event = &active;
     defer bridge.active_event = active.outer;
@@ -161,10 +177,24 @@ fn runDomListener(listener: *JsListener, event: *DomEvent) !void {
     try bridge.callListener(callback, cur_val, ev_obj);
 }
 
-pub const ListenerArguments = struct {
-    type_name: []const u8,
+/// The object of the event for the listener that runs next. Every listener of one dispatch gets the
+/// same object, with its fields set again each time.
+pub fn objectFor(bridge: *Bridge, event: *DomEvent) !*JsObject {
+    const ev_obj: *JsObject = if (event.script_object) |existing| @ptrCast(@alignCast(existing)) else made: {
+        // The first listener of an event of the host.
+        bridge.js.resetInstructionCount();
+        break :made try newEventObject(bridge, event.payload);
+    };
+    event.script_object = ev_obj;
+    try setEventFields(bridge, ev_obj, event);
+    return ev_obj;
+}
+
+const ListenerArguments = struct {
+    type_name: *js_mod.value.JsString,
     callback: Value,
     options: dom_runtime_mod.ListenerOptions = .{},
+    signal: Value = .undefined,
 
     /// Null when there is nothing to add or remove.
     fn read(vm: *Vm, comptime method: []const u8, args: []const Value) !?ListenerArguments {
@@ -172,7 +202,7 @@ pub const ListenerArguments = struct {
         if (args.len < 2) {
             return vm.throwJsError("TypeError", if (args.len == 0) failed ++ "2 arguments required, but only 0 present." else failed ++ "2 arguments required, but only 1 present.");
         }
-        const type_name = (try vm.valueToString(args[0])).bytes;
+        const type_name = try vm.valueToString(args[0]);
         if (!args[1].isNullish() and !event_object_mod.isObject(args[1])) return vm.throwJsError("TypeError", failed ++ "parameter 2 is not of type 'Object'.");
         var out: ListenerArguments = .{ .type_name = type_name, .callback = args[1] };
         const options: Value = if (args.len > 2) args[2] else .undefined;
@@ -182,6 +212,8 @@ pub const ListenerArguments = struct {
             if (comptime std.mem.eql(u8, method, "addEventListener")) {
                 out.options.once = (try vm.getNamed(options, "once")).isTruthy();
                 out.options.passive = (try vm.getNamed(options, "passive")).isTruthy();
+                out.signal = try vm.getNamed(options, "signal");
+                if (out.signal != .undefined and abort.signalOf(out.signal) == null) return vm.throwJsError("TypeError", failed ++ "member signal is not of type AbortSignal.");
             }
         } else out.options.capture = options.isTruthy();
         return if (args[1].isNullish()) null else out;
@@ -193,10 +225,10 @@ fn jsAddEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     const bridge = bridgeFromCtx(ctx);
     const target = try Target.of(vm, bridge, this_val);
     const in = try ListenerArguments.read(vm, "addEventListener", args) orelse return .undefined;
+    if (abort.isAborted(in.signal)) return .undefined;
     switch (target) {
-        .node => |node| try registerJsListener(bridge, node, in.type_name, in.callback, in.options),
-        .window => try window_mod.addListener(bridge, in),
-        .plain => {},
+        .node => |node| try registerJsListener(bridge, node, in),
+        .plain => |list| try plain_target.add(bridge, list, .{ .type_name = in.type_name, .callback = in.callback, .capture = in.options.capture, .once = in.options.once, .passive = in.options.passive, .signal = in.signal }),
     }
     return .undefined;
 }
@@ -208,12 +240,10 @@ fn jsRemoveEventListener(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, ar
     const in = try ListenerArguments.read(vm, "removeEventListener", args) orelse return .undefined;
     switch (target) {
         .node => |node| {
-            const listener = findListener(bridge, node, in.type_name, in.callback, in.options.capture) orelse return .undefined;
-            _ = bridge.events.removeEventListener(listener.id);
-            release(bridge, listener);
+            const listener = findListener(bridge, node, in.type_name.bytes, in.callback, in.options.capture) orelse return .undefined;
+            drop(bridge, listener);
         },
-        .window => window_mod.removeListener(bridge, in),
-        .plain => {},
+        .plain => |list| try plain_target.remove(vm, list, in.type_name.bytes, in.callback, in.options.capture),
     }
     return .undefined;
 }
@@ -226,32 +256,33 @@ fn jsDispatchEvent(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []
     const record = vm.hold(&in.held);
     vm.holds = &record;
     defer vm.holds = record.outer;
-    const target_val: Value = switch (target) {
-        .node => |node| try event_object_mod.targetValue(bridge, node),
-        .window => |window| .{ .object = window },
-        .plain => this_val,
-    };
-    try in.held[0].object.set(vm.heap.alloc(), "target", target_val);
-    // Each node of the path looks through them all.
-    try vm.chargeElements(8 * bridge.listener_count);
+    const obj = in.held[0].object;
+    if (event_object_mod.takeStopped(obj)) return .{ .bool_val = !in.event.default_prevented };
     switch (target) {
-        .node => |node| return .{ .bool_val = bridge.events.dispatch(bridge.dom, node, &in.event) catch |err| switch (err) {
-            error.InvalidTarget => return .{ .bool_val = false },
-            else => return bridge.failDispatch(err),
-        } },
-        .window => |window| window_mod.runListeners(bridge, window, in.held[0].object, &in.event) catch |err| return bridge.failDispatch(err),
-        .plain => {},
+        .node => |node| {
+            // Each node of the path looks through them all.
+            try vm.chargeElements(8 * bridge.listener_count);
+            try obj.set(vm.heap.alloc(), "target", try event_object_mod.targetValue(bridge, node));
+            return .{ .bool_val = bridge.events.dispatch(bridge.dom, node, &in.event) catch |err| switch (err) {
+                error.InvalidTarget => return .{ .bool_val = false },
+                else => return bridge.failDispatch(err),
+            } };
+        },
+        .plain => |list| {
+            try obj.set(vm.heap.alloc(), "target", this_val);
+            plain_target.dispatch(bridge, list, this_val, obj, &in.event) catch |err| return bridge.failDispatch(err);
+            return .{ .bool_val = !in.event.default_prevented };
+        },
     }
-    return .{ .bool_val = !in.event.default_prevented };
 }
 
-/// An event that a script dispatches, on a node or on the window.
-pub const ScriptEvent = struct {
+/// An event that a script dispatches.
+const ScriptEvent = struct {
     event: DomEvent,
     /// The event object and its type, which `event` points to: the caller holds them.
     held: [2]Value,
 
-    pub fn read(vm: *Vm, bridge: *Bridge, args: []const Value) !ScriptEvent {
+    fn read(vm: *Vm, bridge: *Bridge, args: []const Value) !ScriptEvent {
         const failed = "Failed to execute 'dispatchEvent' on 'EventTarget': ";
         if (args.len == 0) return vm.throwJsError("TypeError", failed ++ "1 argument required, but only 0 present.");
         if (!event_object_mod.isEvent(args[0])) return vm.throwJsError("TypeError", failed ++ "parameter 1 is not of type 'Event'.");

@@ -182,6 +182,33 @@ pub fn defineFunction(vm: *Vm, env: *Env, name: []const u8, func: Value) Error!v
     }
 }
 
+/// The function that an embedder makes of the text of an event handler: HTML, "getting the current
+/// value of the event handler". Its free names are first looked for in the properties of `objects`,
+/// from the last one on. Whether such text may run has been decided before.
+pub fn functionWithin(vm: *Vm, name: []const u8, params: []const u8, body: []const u8, objects: []const Value) Error!Value {
+    vm.blind += 1;
+    defer vm.blind -= 1;
+    if (body.len > vm.limits.parser.lexer.max_input_bytes) return throwTooLarge(vm);
+    const whole = try std.fmt.allocPrint(vm.backing, "function {s}({s}) {{\n{s}\n}}", .{ name, params, body });
+    defer vm.backing.free(whole);
+    try chargeInstructions(vm, compile_cost + whole.len / bytes_per_instruction);
+    var prog = parser.parseFunction(vm.backing, .{
+        .params = params,
+        .body = body,
+        .whole = whole,
+        .is_async = false,
+        .is_generator = false,
+    }, vm.limits.parser) catch |err| return throwRejected(vm, err);
+    defer prog.deinit();
+    const chunk = try load(vm, &prog, .{ .function = .{ .name = name, .in_with = objects.len > 0 } });
+    var env = vm.global_env;
+    for (objects) |object| {
+        env = try vm.heap.newEnv(env);
+        env.with_object = object;
+    }
+    return try vm.runChunk(chunk, env, .undefined, null);
+}
+
 /// ECMA-262 `CreateDynamicFunction`: the last argument is the body, the others are parameters.
 /// `proto` is the prototype that functions of this kind have.
 pub fn makeFunction(

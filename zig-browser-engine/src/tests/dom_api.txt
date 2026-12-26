@@ -1250,5 +1250,50 @@ throws TypeError: Failed to execute 'dispatchEvent' on 'EventTarget': 1 argument
 [1]
 > const e = new Event('ping'); [window.dispatchEvent(e), el('box').dispatchEvent(e), window.dispatchEvent(e), e.target === window]
 [true, true, true, true]
+# The window hears events
+> const got = [], note = (x) => got.push([x.currentTarget === window ? 'window' : x.currentTarget.nodeName, x.eventPhase]), t = el('box'); for (const c of [true, false]) { window.addEventListener('ping', note, c); document.addEventListener('ping', note, c); t.addEventListener('ping', note, c); } t.dispatchEvent(new Event('ping', { bubbles: true })); for (const c of [true, false]) { window.removeEventListener('ping', note, c); document.removeEventListener('ping', note, c); t.removeEventListener('ping', note, c); } t.dispatchEvent(new Event('ping', { bubbles: true })); got
+[["window", 1], ["#document", 1], ["DIV", 2], ["DIV", 2], ["#document", 3], ["window", 3]]
+> const got = [], note = (x) => got.push(x.eventPhase); window.addEventListener('ping', note, true); window.addEventListener('ping', note); el('box').dispatchEvent(new Event('ping')); window.removeEventListener('ping', note, true); window.removeEventListener('ping', note); got
+[1]
+> const got = [], note = (x) => got.push(x.type); window.addEventListener('load', note, true); window.addEventListener('load', note); el('box').dispatchEvent(new Event('load', { bubbles: true })); document.dispatchEvent(new Event('load', { bubbles: true })); window.removeEventListener('load', note, true); window.removeEventListener('load', note); got
+[]
+> const p = document.createElement('p'); let runs = 0; const note = () => runs++; window.addEventListener('ping', note); p.dispatchEvent(new Event('ping', { bubbles: true })); window.removeEventListener('ping', note); runs
+0
+> let path; const note = (x) => { path = x.composedPath().map((n) => n === window ? 'window' : n.nodeName); }; window.addEventListener('ping', note); el('box').dispatchEvent(new Event('ping', { bubbles: true })); window.removeEventListener('ping', note); path
+["DIV", "BODY", "HTML", "#document", "window"]
+> let path; const note = (x) => { path = x.composedPath().map((n) => n === window ? 'window' : n.nodeName); }; el('box').addEventListener('load', note, { once: true }); el('box').dispatchEvent(new Event('load', { bubbles: true })); path
+["DIV", "BODY", "HTML", "#document"]
+> let on; const o = { handleEvent(x) { on = [this === o, x.type]; } }; window.addEventListener('ping', o); window.dispatchEvent(new Event('ping')); window.removeEventListener('ping', o); on
+[true, "ping"]
+> let runs = 0; const note = () => runs++; window.addEventListener('ping', note); window.addEventListener('ping', note); window.addEventListener('ping', note, { capture: false, passive: true }); window.dispatchEvent(new Event('ping')); window.removeEventListener('ping', note); window.dispatchEvent(new Event('ping')); runs
+1
+> let self_; addEventListener('ping', function () { self_ = this === window; }, { once: true }); dispatchEvent(new Event('ping')); self_
+true
+> const e = new Event('ping', { cancelable: true, bubbles: true }); window.addEventListener('ping', (x) => x.preventDefault(), { once: true, passive: true }); [el('box').dispatchEvent(e), e.defaultPrevented]
+[true, false]
+> const e = new Event('ping', { cancelable: true, bubbles: true }); window.addEventListener('ping', (x) => x.preventDefault(), { once: true }); [el('box').dispatchEvent(e), e.defaultPrevented]
+[false, true]
+> const got = [], note = () => got.push('window'), stop = (x) => x.stopPropagation(); window.addEventListener('ping', note); el('box').addEventListener('ping', stop, { once: true }); el('box').dispatchEvent(new Event('ping', { bubbles: true })); window.removeEventListener('ping', note); window.addEventListener('ping', stop, { capture: true, once: true }); el('box').addEventListener('ping', () => got.push('box'), { once: true }); el('box').dispatchEvent(new Event('ping', { bubbles: true })); got
+[]
+> [Object.hasOwn(window, 'addEventListener'), window.addEventListener === EventTarget.prototype.addEventListener, window.dispatchEvent === el('box').dispatchEvent, window.addEventListener.length, window.dispatchEvent.name]
+[false, true, true, 2, "dispatchEvent"]
+> window.addEventListener('ping')
+throws TypeError: Failed to execute 'addEventListener' on 'EventTarget': 2 arguments required, but only 1 present.
+> window.addEventListener('ping', 5)
+throws TypeError: Failed to execute 'addEventListener' on 'EventTarget': parameter 2 is not of type 'Object'.
+> [window.addEventListener('ping', null), window.removeEventListener('ping', null)]
+[undefined, undefined]
+> EventTarget.prototype.addEventListener.call({}, 'ping', () => {})
+throws TypeError: Illegal invocation
+> let on; EventTarget.prototype.addEventListener.call(undefined, 'ping', function () { on = this === window; }, { once: true }); window.dispatchEvent(new Event('ping')); on
+true
+> let on; EventTarget.prototype.addEventListener.call(null, 'ping', function () { on = this === window; }, { once: true }); window.dispatchEvent(new Event('ping')); on
+true
+> let runs = 0; const add = () => window.addEventListener('ping', () => runs++, { once: true }); window.addEventListener('ping', add, { once: true }); window.dispatchEvent(new Event('ping')); const before = runs; window.dispatchEvent(new Event('ping')); [before, runs]
+[0, 1]
+> let runs = 0; const late = () => runs++; window.addEventListener('ping', () => window.removeEventListener('ping', late), { once: true }); window.addEventListener('ping', late); window.dispatchEvent(new Event('ping')); runs
+0
+> const s = document.createElement('div').attachShadow({ mode: 'open' }), inner = document.createElement('b'); s.append(inner); document.body.append(s.host); let seen = []; const note = (x) => seen.push([x.target === s.host, x.composedPath().length > 4]); window.addEventListener('ping', note); inner.dispatchEvent(new Event('ping', { bubbles: true })); inner.dispatchEvent(new Event('ping', { bubbles: true, composed: true })); window.removeEventListener('ping', note); s.host.remove(); seen
+[[true, true]]
 > const h = document.documentElement, d = document.doctype; document.replaceChildren(d, document.createComment('c'), h); [document.childNodes, document.documentElement === h]
 [NodeList(html, <!--c-->, <html>), true]

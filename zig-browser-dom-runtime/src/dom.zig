@@ -26,6 +26,7 @@ const text_edit = @import("text_edit.zig");
 pub const NodeId = node_mod.NodeId;
 pub const Attr = node_mod.Attr;
 pub const none = node_mod.none;
+pub const window = node_mod.window;
 pub const Limits = node_mod.Limits;
 pub const DomError = node_mod.DomError;
 pub const NodeKind = node_mod.NodeKind;

@@ -52,6 +52,9 @@
 //! bridge/style_api.zig                getComputedStyle, matchMedia
 //! bridge/event_object.zig             event constructors, event objects and their methods
 //! bridge/event_target.zig             listeners and dispatch on nodes
+//! bridge/plain_target.zig             `new EventTarget()`, listeners on objects that are no nodes
+//! bridge/handlers.zig                 `onclick` and the like as attributes and properties
+//! bridge/handler_names.zig            the names of all event handlers, and what has each
 //! bridge/window.zig                   the window object, its listeners and events
 //! bridge/document.zig                 the document object, title, ready state, doctype
 //! bridge/cookies.zig                  document.cookie

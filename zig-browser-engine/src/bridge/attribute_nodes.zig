@@ -7,10 +7,12 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attributes = @import("attributes.zig");
 const document = @import("document.zig");
+const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const plain_target = @import("plain_target.zig");
 const tree_reading = @import("tree_reading.zig");
 
 const Attr = dom_runtime_mod.dom.Attr;
@@ -100,6 +102,7 @@ const Attribute = struct {
     value: *JsString,
     owner: ?*JsObject = null,
     child_nodes: ?*JsObject = null,
+    listeners: plain_target.List = .empty,
 
     /// What it would be in the document.
     fn asAttr(self: *const Attribute, namespace: *[]u8) Attr {
@@ -142,6 +145,10 @@ fn attributeOfThis(it: *const Call) !*Attribute {
 /// Whether `val` is an `Attr`.
 pub fn isAttribute(val: Value) bool {
     return Attributes.of(val) != null;
+}
+
+pub fn listenersOf(val: Value) ?*plain_target.List {
+    return if (Attributes.of(val)) |state| &state.listeners else null;
 }
 
 /// Where an `Attr` is.
@@ -267,6 +274,7 @@ fn put(it: *Call, owner: *JsObject, given: Value) !Value {
         return it.fail("InUseAttributeError", "The node provided is an attribute node that is already an attribute of another Element; attribute nodes must be explicitly cloned.", .{});
     }
     const id = idOf(owner);
+    var namespace: []u8 = undefined;
     const place = findNs(it.dom().get(id).?, state.uri(), state.local());
     const before = try objectAt(it, owner, place);
     const kept = try node_state.stateOf(it.bridge, owner);
@@ -282,12 +290,14 @@ fn put(it: *Call, owner: *JsObject, given: Value) !Value {
     } else try it.dom().setAttributeNs(id, state.uri(), state.name.bytes, state.value.bytes);
     kept.attribute_nodes.appendAssumeCapacity(given.object);
     state.owner = owner;
+    try handlers.attributeSet(it.bridge, id, state.asAttr(&namespace), state.value.bytes, place != null);
     try it.bridge.leaveHidden();
     return before;
 }
 
 fn take(it: *Call, owner: *JsObject, place: usize) !void {
     try release(it, owner, place);
+    handlers.attributeGone(it.bridge, idOf(owner), attrsOf(it.bridge, owner)[place]);
     _ = it.dom().removeAttributeAt(idOf(owner), place);
 }
 
@@ -425,7 +435,10 @@ fn assign(bridge: *Bridge, state: *Attribute, val: *JsString) !void {
         state.value = val;
         return;
     };
-    try bridge.dom.setAttributeAt(idOf(state.owner.?), place, val.bytes);
+    const id = idOf(state.owner.?);
+    try bridge.dom.setAttributeAt(id, place, val.bytes);
+    var namespace: []u8 = undefined;
+    try handlers.attributeSet(bridge, id, state.asAttr(&namespace), val.bytes, true);
     try bridge.leaveHidden();
 }
 

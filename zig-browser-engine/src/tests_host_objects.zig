@@ -65,7 +65,8 @@ test "members of the page's objects throw on any other object" {
         \\function members(name, of) {
         \\  for (var at = of; at && at !== Object.prototype && at !== Error.prototype; at = Object.getPrototypeOf(at)) for (var key of Object.getOwnPropertyNames(at)) {
         \\    var d = Object.getOwnPropertyDescriptor(at, key);
-        \\    if (key === 'constructor') continue;
+        \\    // These do nothing instead: Web IDL, [LegacyLenientThis].
+        \\    if (['constructor', 'onmouseenter', 'onmouseleave', 'onreadystatechange'].includes(key)) continue;
         \\    for (var kind of ['value', 'get', 'set']) {
         \\      var f = d[kind];
         \\      if (typeof f !== 'function' || seen.has(f) || Array.prototype[key] === f) continue;

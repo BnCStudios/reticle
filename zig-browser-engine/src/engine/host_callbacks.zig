@@ -27,6 +27,18 @@ fn hostElementBox(ctx: ?*anyopaque, node: NodeId) anyerror!?used_values.Box {
     return eng.elementBox(node);
 }
 
+/// Decided for the place of the element, as the markup before it can have a policy too.
+fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8) anyerror!bool {
+    var eng = engineFromCtx(ctx);
+    const csp = if (eng.state.csp) |*list| list else return true;
+    const position = csp.position;
+    csp.position = node;
+    defer csp.position = position;
+    if (try eng.checkCsp(.script_src_attr, null, null, text)) return true;
+    try eng.state.console.push(.err, "csp blocked inline event handler");
+    return false;
+}
+
 /// Script may have put a `<style>` or a `<meta>` policy into the document. As in Chrome, the policies
 /// that one call inserts do not apply to the styles that it inserts.
 fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
@@ -69,6 +81,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .document_changed = hostDocumentChanged,
         .style_decisions = hostStyleDecisions,
         .element_box = hostElementBox,
+        .allows_handler = hostAllowsHandler,
     };
 }
 

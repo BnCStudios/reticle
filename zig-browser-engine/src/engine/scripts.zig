@@ -16,7 +16,14 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
         csp.position = std.math.maxInt(u32);
     };
     var executed: usize = 0;
+    // The parser numbers elements in the order in which it comes to them.
+    const body = st.dom.body_id;
+    var has_body = false;
     for (scripts) |sid| {
+        if (!has_body and sid > body) {
+            has_body = true;
+            try st.bridge.adoptBodyHandlers();
+        }
         if (st.csp) |*csp| csp.position = sid;
         if (executed >= max_scripts_per_page) break;
         if (st.dom.getAttribute(sid, "type")) |t| {
@@ -56,13 +63,18 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
         // While the policies after this script are not in force yet.
         try self.decideStyles();
     }
+    if (!has_body) try st.bridge.adoptBodyHandlers();
 }
 
 /// Logs why page code that has no caller to report to stopped. Running out of memory is returned.
 pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
     if (err == error.OutOfMemory) return error.OutOfMemory;
     const st = self.state;
-    if (err == error.JsException) return st.bridge.reportException(err);
+    switch (err) {
+        error.JsException => return st.bridge.reportException(err),
+        error.InvalidSyntax, error.CompileError => return st.bridge.reportException(st.js.inner.throwJsError("SyntaxError", "Invalid or unexpected code")),
+        else => {},
+    }
     const message = try std.fmt.allocPrint(st.allocator, "{s} error: {s}", .{ source, @errorName(err) });
     defer st.allocator.free(message);
     try st.console.push(.err, message);
