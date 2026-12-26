@@ -52,7 +52,6 @@ fn jsHistoryPushOrReplace(vm: *Vm, bridge: *Bridge, args: []const Value, is_repl
             else => return vm.throwJsError("Error", "History state update failed"),
         };
     }
-    try bridge.refreshLocationObject();
     try bridge.refreshHistoryObject();
     return .undefined;
 }

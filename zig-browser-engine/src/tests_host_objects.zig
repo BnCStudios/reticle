@@ -20,6 +20,7 @@ const objects =
     \\made.local = localStorage; made.session = sessionStorage;
     \\made.controller = new AbortController(); made.signal = made.controller.signal;
     \\made.source = new EventSource('https://example.test/events'); made.socket = new WebSocket('wss://example.test/socket');
+    \\made.location = location; made.fonts = document.fonts;
     \\made.range = IDBKeyRange.bound(1, 5);
     \\made.event = new Event('x'); made.target = new EventTarget(); made.error = new DOMException('m', 'NotFoundError');
     \\caches.open('first').then(cache => { made.cache = cache });
@@ -43,7 +44,7 @@ fn open(stress: bool) !BrowserEngine {
     errdefer engine.deinit();
     try engine.navigateHtml("https://example.test/", "<!doctype html><html><body></body></html>");
     _ = try engine.evalJs(objects);
-    try expectJs(&engine, "[Object.keys(made).length, 'cache' in made, 'index' in made].join()", "25,true,true");
+    try expectJs(&engine, "[Object.keys(made).length, 'cache' in made, 'index' in made].join()", "27,true,true");
     return engine;
 }
 

@@ -70,6 +70,12 @@ pub fn localeDate(buf: []u8, time: f64, zone: Zone) []const u8 {
     return print(buf, "{d}/{d}/{d}", .{ f.date.month, f.date.day, @abs(year) });
 }
 
+/// `01/01/1970 00:00:00`
+pub fn numeric(buf: []u8, time: f64, zone: Zone) []const u8 {
+    const f = time_value.fields(zone.toLocal(time));
+    return print(buf, "{d:0>2}/{d:0>2}/{d:0>4} {d:0>2}:{d:0>2}:{d:0>2}", .{ f.date.month, f.date.day, @abs(f.date.year), f.hour, f.minute, f.second });
+}
+
 /// `12:00:00 AM`
 pub fn localeTime(buf: []u8, time: f64, zone: Zone) []const u8 {
     const f = time_value.fields(zone.toLocal(time));

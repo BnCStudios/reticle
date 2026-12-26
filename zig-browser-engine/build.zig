@@ -16,6 +16,7 @@ pub fn build(b: *std.Build) void {
             "src/tests_host_objects.zig",
             "src/tests_csp.zig",
             "src/tests_focus.zig",
+            "src/tests_document.zig",
         },
     });
 

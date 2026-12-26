@@ -36,7 +36,6 @@ pub fn navigateFragment(self: *BrowserEngine, url: []const u8, is_replace: bool)
     // Moving the focus runs listeners, which can change the current URL.
     const new_url = try st.allocator.dupe(u8, st.current_url);
     defer st.allocator.free(new_url);
-    try st.bridge.refreshLocationObject();
     try st.bridge.refreshHistoryObject();
     try self.scrollToFragment();
     if (!same_url) try st.bridge.dispatchHashChange(old_url, new_url);

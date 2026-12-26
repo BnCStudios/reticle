@@ -11,6 +11,8 @@ const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
 const document = @import("document.zig");
 const dom_exception = @import("dom_exception.zig");
+const document_facts = @import("document_facts.zig");
+const font_set = @import("font_set.zig");
 const dom_rect = @import("dom_rect.zig");
 const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
@@ -37,6 +39,13 @@ pub const Table = struct {
     constructors: std.EnumArray(Interface, ?*js_mod.value.JsNativeFn) = .initFill(null),
     /// `document.implementation`.
     implementation: ?*JsObject = null,
+    /// `document.fonts`, and what its `ready` is.
+    fonts: ?*JsObject = null,
+    fonts_ready: ?*js_mod.value.JsPromise = null,
+    /// What script made `document.domain`.
+    domain: ?*js_mod.value.JsString = null,
+    /// `document.forms` and the like.
+    document_lists: std.EnumArray(node_lists.OfDocument, ?*JsObject) = .initFill(null),
 };
 
 /// Which interfaces get what the families of `registry.zig` put on `Bridge.element_proto`. A member
@@ -111,7 +120,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .Text => character_data.text,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
-        .Document => document.document ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
+        .Document => document.document ++ document_facts.members ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
         .DOMImplementation => document.implementation,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
@@ -121,6 +130,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .CSSStyleDeclaration => style_declaration.declaration,
         .SVGElement, .MathMLElement => style_declaration.element,
         .DOMException => dom_exception.members,
+        .FontFaceSet => font_set.members,
         .DOMRectReadOnly => dom_rect.read_only,
         .DOMRect => dom_rect.rect_members,
         .DOMRectList => dom_rect.list_members,

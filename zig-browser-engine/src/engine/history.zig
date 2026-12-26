@@ -41,7 +41,6 @@ pub fn go(self: *BrowserEngine, delta: i32) !bool {
         const old_url = st.current_url;
         defer st.allocator.free(old_url);
         st.current_url = new_url;
-        try st.bridge.refreshLocationObject();
         try st.bridge.refreshHistoryObject();
         try self.scrollTo(target_snap.scroll);
         try st.bridge.dispatchWindowEvent("popstate", target_snap.state_json);

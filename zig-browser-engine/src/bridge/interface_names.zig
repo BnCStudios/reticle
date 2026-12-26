@@ -28,6 +28,8 @@ pub const Interface = enum {
     DOMTokenList,
     CSSStyleDeclaration,
     DOMException,
+    Location,
+    FontFaceSet,
     DOMRectReadOnly,
     DOMRect,
     DOMRectList,
@@ -145,8 +147,8 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException, .DOMRectReadOnly, .DOMRectList => null,
-            .Window, .Node => .EventTarget,
+            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList => null,
+            .Window, .Node, .FontFaceSet => .EventTarget,
             .Attr, .CharacterData, .Document, .DocumentType, .DocumentFragment, .Element => .Node,
             .Text, .Comment => .CharacterData,
             .HTMLDocument => .Document,

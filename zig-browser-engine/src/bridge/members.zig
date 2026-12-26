@@ -144,6 +144,10 @@ pub const Call = struct {
         return try self.bridge.wrapNode(id);
     }
 
+    fn isThis(self: *const Call, only: ?*JsObject) bool {
+        return self.this == .object and self.this.object == only;
+    }
+
     /// The object of `this`, which can carry state.
     pub fn object(self: *const Call) *JsObject {
         return self.this.object;
@@ -182,7 +186,7 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
                 // Nothing to check.
             } else if (comptime isOfNodes(place.interface)) {
                 if (!on_attribute) try enter(&it);
-            } else if (!isOneOf(place.interface, this)) return it.illegal();
+            } else if (!isOneOf(place.interface, &it)) return it.illegal();
             if (place.length > 0 and args.len < place.length) return tooFew(&it);
             const generation = it.bridge.dom.generation;
             return finish(it.bridge, generation, if (on_attribute) onAttribute(place)(&it) else func(&it));
@@ -213,8 +217,12 @@ fn unreachableMember(_: *Call) anyerror!Value {
 
 /// Whether `this` is an object of an interface that is not one of nodes. The members of the others
 /// find out by themselves, as they convert nothing before.
-fn isOneOf(comptime interface: Interface, this: Value) bool {
+fn isOneOf(comptime interface: Interface, it: *const Call) bool {
+    const this = it.this;
     return switch (interface) {
+        .Window => this.isNullish() or it.isThis(it.bridge.window_obj),
+        .Location => it.isThis(it.bridge.location_obj),
+        .FontFaceSet => it.isThis(it.bridge.interfaces.fonts),
         .Attr => attribute_nodes.isAttribute(this),
         .CSSStyleDeclaration => style_declaration.isStyle(this),
         .DOMTokenList => class_list.isList(this),
@@ -237,6 +245,13 @@ noinline fn enter(it: *Call) anyerror!void {
 noinline fn tooFew(it: *const Call) anyerror {
     const needed = it.place.length;
     return it.fail("TypeError", "{d} argument{s} required, but only {d} present.", .{ needed, if (needed == 1) "" else "s", it.args.len });
+}
+
+/// Puts `list` on an object itself, where script can neither replace nor delete it.
+pub fn addOwn(bridge: *Bridge, object: *JsObject, comptime interface: Interface, comptime list: []const Member) !void {
+    try add(bridge, object, interface, list);
+    const alloc = bridge.js.inner.heap.alloc();
+    for (list) |member| _ = try object.defineProperty(alloc, member.name, .{ .has_configurable = true, .has_writable = member.call != null });
 }
 
 /// Puts `list` on the prototype of `interface`.

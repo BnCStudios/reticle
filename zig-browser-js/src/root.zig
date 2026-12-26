@@ -194,6 +194,7 @@ pub const Value = value.Value;
 pub const Tracer = @import("heap/trace.zig").Tracer;
 pub const Limits = vm.Limits;
 pub const Zone = @import("dates/time_value.zig").Zone;
+pub const date_format = @import("dates/date_format.zig");
 pub const Clock = @import("dates/clock.zig").Clock;
 pub const Since = @import("dates/clock.zig").Since;
 pub const Slot = internal.Slot;

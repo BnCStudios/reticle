@@ -5,6 +5,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
+const font_set = @import("font_set.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const nodes = @import("nodes.zig");
@@ -62,8 +63,13 @@ pub const implementation: []const members.Member = &.{
     method("hasFeature", 0, hasFeature),
 };
 
+/// Listeners hear of the new state.
 pub fn setReadyState(self: *Bridge, state_name: []const u8) !void {
     self.ready_state = state_name;
+    try font_set.noteReadyState(self);
+    if (self.dom.root == none) return;
+    var event: DomEvent = .{ .type_name = "readystatechange", .bubbles = false, .cancelable = false, .is_trusted = true };
+    _ = try self.events.dispatch(self.dom, self.dom.root, &event);
 }
 
 pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !void {
@@ -131,8 +137,12 @@ fn doctypeId(it: *Call) NodeId {
     return cur;
 }
 
+fn isQuirky(it: *Call) bool {
+    return doctypeId(it) == none;
+}
+
 fn compatMode(it: *Call) !Value {
-    return try it.shared(if (doctypeId(it) == none) "BackCompat" else "CSS1Compat");
+    return try it.shared(if (isQuirky(it)) "BackCompat" else "CSS1Compat");
 }
 
 fn doctypeOf(it: *Call) !Value {

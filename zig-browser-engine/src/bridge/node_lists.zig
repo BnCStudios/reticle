@@ -36,6 +36,31 @@ pub const collection: []const members.Member = &.{
     method("namedItem", 1, namedItem),
 };
 
+/// The lists that a document has of its own.
+pub const OfDocument = enum {
+    anchors,
+    applets,
+    embeds,
+    forms,
+    images,
+    links,
+    scripts,
+
+    fn has(self: OfDocument, doc: *const Dom, id: NodeId) bool {
+        const n = doc.get(id).?;
+        if (!dom_names.isHtml(n)) return false;
+        return switch (self) {
+            .anchors => eql(u8, n.tag, "a") and doc.getAttribute(id, "name") != null,
+            .applets => false,
+            .embeds => eql(u8, n.tag, "embed"),
+            .forms => eql(u8, n.tag, "form"),
+            .images => eql(u8, n.tag, "img"),
+            .links => (eql(u8, n.tag, "a") or eql(u8, n.tag, "area")) and doc.getAttribute(id, "href") != null,
+            .scripts => eql(u8, n.tag, "script"),
+        };
+    }
+};
+
 /// Which nodes a list has.
 pub const What = union(enum) {
     /// Those it was made with.
@@ -48,6 +73,7 @@ pub const What = union(enum) {
     /// Elements with all of these classes.
     classes: []const u8,
     name: []const u8,
+    of_document: OfDocument,
 
     fn isSame(self: What, other: What) bool {
         return switch (self) {
@@ -59,7 +85,7 @@ pub const What = union(enum) {
     }
 
     fn dependsOnAttributes(self: What) bool {
-        return self == .classes or self == .name;
+        return self == .classes or self == .name or (self == .of_document and (self.of_document == .anchors or self.of_document == .links));
     }
 
     /// Its text in memory of the script heap, where the list keeps it.
@@ -92,6 +118,7 @@ pub const What = union(enum) {
                 return true;
             },
             .name => |own| return dom_names.isHtml(n) and eql(u8, doc.getAttribute(id, "name") orelse return false, own),
+            .of_document => |which| return which.has(doc, id),
             else => return true,
         }
     }
@@ -287,6 +314,17 @@ fn childrenObject(it: *Call) !*JsObject {
 
 pub fn childrenOf(it: *Call) !*List {
     return Collections.of(.{ .object = try childrenObject(it) }).?;
+}
+
+/// The one live list of this kind that the document of `this` has.
+pub fn ofDocument(comptime which: OfDocument) members.Fn {
+    return struct {
+        fn get(it: *Call) anyerror!Value {
+            const kept = it.bridge.interfaces.document_lists.getPtr(which);
+            if (kept.* == null) kept.* = try newList(it.bridge, .HTMLCollection, .{ .what = .{ .of_document = which }, .root = it.object(), .root_id = it.id });
+            return .{ .object = kept.*.? };
+        }
+    }.get;
 }
 
 /// The live list of what is below `this`. Asking again gives the same one, as long as it is

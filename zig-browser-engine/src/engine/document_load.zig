@@ -125,11 +125,12 @@ pub fn loadDocumentFromDom(
     try self.executeInlineScripts();
 
     // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
-    try st.bridge.setReadyState("interactive");
+    st.bridge.setReadyState("interactive") catch |err| try self.noteScriptFailure("readystatechange", err);
     st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
     try st.devtools.noteDomContentLoaded(st.timers.now_ms, st.current_url);
 
-    try st.bridge.setReadyState("complete");
+    st.bridge.setReadyState("complete") catch |err| try self.noteScriptFailure("readystatechange", err);
+    st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
     st.bridge.dispatchDocumentLifecycleEvent("load") catch |err| try self.noteScriptFailure("load", err);
     try st.devtools.noteLoadCompleted(st.current_url);
 }

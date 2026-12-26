@@ -63,6 +63,8 @@
 //! bridge/handler_names.zig            the names of all event handlers, and what has each
 //! bridge/window.zig                   the window object, its listeners and events
 //! bridge/document.zig                 the document object, title, ready state, doctype
+//! bridge/document_facts.zig           currentScript, forms and other lists, domain, visibility
+//! bridge/font_set.zig                 document.fonts
 //! bridge/cookies.zig                  document.cookie
 //! bridge/focus.zig                    focus, blur
 //! bridge/controls.zig                 state of form controls: checked

@@ -1,9 +1,13 @@
 const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
+const Dom = dom_runtime_mod.Dom;
+const NodeId = dom_runtime_mod.NodeId;
+const none = dom_runtime_mod.none;
 
 pub const max_scripts_per_page: usize = 128;
 
@@ -58,12 +62,22 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
             continue;
         }
 
-        _ = runScript(self, code) catch |err| try self.noteScriptFailure("script", err);
+        {
+            st.bridge.current_script = if (canBeCurrent(&st.dom, sid)) sid else none;
+            defer st.bridge.current_script = none;
+            _ = runScript(self, code) catch |err| try self.noteScriptFailure("script", err);
+        }
         executed += 1;
         // While the policies after this script are not in force yet.
         try self.decideStyles();
     }
     if (!has_body) try st.bridge.adoptBodyHandlers();
+}
+
+/// Whether `document.currentScript` is this script while it runs.
+fn canBeCurrent(dom: *const Dom, id: NodeId) bool {
+    const kind = std.mem.trim(u8, dom.getAttribute(id, "type") orelse "", " \t\r\n");
+    return !std.ascii.eqlIgnoreCase(kind, "module") and dom.getRootNode(id, .{}) == dom.root;
 }
 
 /// Logs why page code that has no caller to report to stopped. Running out of memory is returned.

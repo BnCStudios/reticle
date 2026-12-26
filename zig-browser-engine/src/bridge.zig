@@ -125,6 +125,8 @@ pub const Bridge = struct {
     /// The wall clock when the document began.
     time_origin_ms: f64 = 0,
     ready_state: []const u8 = "loading",
+    /// `document.currentScript`.
+    current_script: NodeId = dom_runtime_mod.none,
     host: HostCallbacks = .{},
     fetch_host: ?fetch_mod.FetchHost = null,
     storage_host: ?storage_bindings_mod.StorageBindingsHost = null,
@@ -215,6 +217,7 @@ pub const Bridge = struct {
         self.performance_mark_proto = null;
         self.performance_measure_proto = null;
         self.ready_state = "loading";
+        self.current_script = dom_runtime_mod.none;
         if (self.fetch_host) |*fh| fh.clearProtos();
         if (self.storage_host) |*sh| sh.clearRuntime();
         if (self.streaming_host) |*sth| sth.state.clearRuntime();
@@ -228,7 +231,6 @@ pub const Bridge = struct {
     pub const refreshHistoryObject = history_mod.refreshHistoryObject;
     pub const parseJsonToJsValue = json_mod.parseJsonToJsValue;
     pub const stringifyJsValueAlloc = json_mod.stringifyJsValueAlloc;
-    pub const refreshLocationObject = location_mod.refreshLocationObject;
     pub const dispatchStorageEvent = web_storage_mod.dispatchStorageEvent;
     pub const dispatchWindowEvent = window_mod.dispatchWindowEvent;
     pub const dispatchHashChange = window_mod.dispatchHashChange;
