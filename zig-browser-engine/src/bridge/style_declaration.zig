@@ -1,5 +1,5 @@
-//! `CSSStyleDeclaration`: the style of an element that script can change, and the computed one that
-//! it can only read.
+//! `CSSStyleDeclaration`: the style of an element or of a rule, which script can change, and the
+//! computed one that it can only read.
 
 const std = @import("std");
 const css_mod = @import("css");
@@ -7,6 +7,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
+const css_rules = @import("css_rules.zig");
 const dom_exception = @import("dom_exception.zig");
 const host_fn_mod = @import("host_fn.zig");
 const inline_style = @import("inline_style.zig");
@@ -28,6 +29,7 @@ const getter = members.getter;
 const internal = js_mod.internal;
 const method = members.method;
 const number = members.number;
+const rule_items = css_mod.rules.items;
 
 /// Of elements that have a style.
 pub const element: []const members.Member = &.{accessor("style", style, setStyle)};
@@ -44,21 +46,25 @@ pub const declaration: []const members.Member = &.{
     method("setProperty", 2, setProperty),
 };
 
+/// Whose style it is. It has the object of an element, not only its number, so that this stays.
+pub const Of = union(enum) {
+    computed: *JsObject,
+    own: *JsObject,
+    rule: *css_rules.Rule,
+};
+
 const Declaration = struct {
     pub const names: internal.Names = .{ .get = getListed, .list = listNames };
 
-    /// The object of the element, not only its number, so that it stays.
-    element: *JsObject,
-    of: union(enum) { computed, own: inline_style.State },
+    of: Of,
+    /// Of an element.
+    state: inline_style.State = .{},
 };
 
 const Declarations = internal.Slot(Declaration, "CSSStyleDeclaration");
 
-pub fn create(bridge: *Bridge, of: *JsObject, kind: enum { computed, own }) !*JsObject {
-    return (try Declarations.create(&bridge.js.inner, try bridge.interfacePrototype(.CSSStyleDeclaration), .{
-        .element = of,
-        .of = if (kind == .computed) .computed else .{ .own = .{} },
-    })).object;
+pub fn create(bridge: *Bridge, of: Of) !*JsObject {
+    return (try Declarations.create(&bridge.js.inner, try bridge.interfacePrototype(.CSSStyleDeclaration), .{ .of = of })).object;
 }
 
 pub fn isStyle(val: Value) bool {
@@ -67,7 +73,7 @@ pub fn isStyle(val: Value) bool {
 
 fn styleOf(it: *Call) !*JsObject {
     const state = try node_state.stateOf(it.bridge, it.object());
-    if (state.style == null) state.style = try create(it.bridge, it.object(), .own);
+    if (state.style == null) state.style = try create(it.bridge, .{ .own = it.object() });
     return state.style.?;
 }
 
@@ -77,13 +83,53 @@ fn style(it: *Call) !Value {
 
 fn setStyle(it: *Call) !Value {
     const text = try it.text(0);
-    const own = Declarations.of(.{ .object = try styleOf(it) }).?;
-    try inline_style.setText(it, &own.of.own, it.id, text);
+    try setText(it, try styleOf(it), text);
     return .undefined;
 }
 
-fn nodeOf(self: *const Declaration) NodeId {
-    return host_fn_mod.extractNodeId(.{ .object = self.element }).?;
+/// Replaces all declarations of a style that is not a computed one.
+pub fn setText(it: *Call, obj: *JsObject, text: []const u8) !void {
+    const self = Declarations.of(.{ .object = obj }).?;
+    switch (self.of) {
+        .computed => unreachable,
+        .own => |element_obj| try inline_style.setText(it, &self.state, nodeOf(element_obj), text),
+        .rule => |rule| {
+            try it.vm.chargeElements(inline_style.parseCost(text));
+            var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
+            defer arena.deinit();
+            try css_rules.setItems(it, rule, try rule_items.parse(arena.allocator(), rule.head.kind, text));
+        },
+    }
+}
+
+/// Sets a property, or removes it when `text` is empty.
+fn setOne(it: *Call, self: *Declaration, name: []const u8, text: []const u8, important: bool) !void {
+    switch (self.of) {
+        .computed => unreachable,
+        .own => |obj| try inline_style.set(it, &self.state, nodeOf(obj), name, text, important),
+        .rule => |rule| {
+            try it.vm.chargeElements(inline_style.setCost(name, text, rule.items));
+            var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
+            defer arena.deinit();
+            const a = arena.allocator();
+            const kind = rule.head.kind;
+            const changed = if (text.len > 0) try rule_items.set(a, kind, rule.items, name, text, important) else try rule_items.remove(a, kind, rule.items, name);
+            if (changed) |items| try css_rules.setItems(it, rule, items);
+        },
+    }
+}
+
+fn nodeOf(obj: *JsObject) NodeId {
+    return host_fn_mod.extractNodeId(.{ .object = obj }).?;
+}
+
+/// What a style that is not a computed one declares.
+fn itemsOf(bridge: *Bridge, self: *Declaration) ![]const block.Item {
+    return switch (self.of) {
+        .computed => unreachable,
+        .own => |obj| inline_style.read(bridge, &self.state, nodeOf(obj)),
+        .rule => |rule| rule.items,
+    };
 }
 
 fn receiver(it: *Call) !*Declaration {
@@ -93,25 +139,22 @@ fn receiver(it: *Call) !*Declaration {
 /// The style to change, or the error that `what` of a computed one is read-only.
 fn changeable(it: *Call, comptime what: []const u8, args: anytype) !*Declaration {
     const self = try receiver(it);
-    if (self.of == .own) return self;
+    if (self.of != .computed) return self;
     return it.fail("NoModificationAllowedError", "These styles are computed, and therefore " ++ what ++ "read-only.", args);
 }
 
 /// How many longhands and custom properties it has. An element out of the document has no
 /// computed style.
 fn count(bridge: *Bridge, self: *Declaration) !usize {
-    switch (self.of) {
-        .computed => return if (bridge.dom.isConnected(nodeOf(self))) css_mod.properties.longhands.len else 0,
-        .own => |*state| return (try inline_style.read(bridge, state, nodeOf(self))).len,
-    }
+    return switch (self.of) {
+        .computed => |obj| if (bridge.dom.isConnected(nodeOf(obj))) css_mod.properties.longhands.len else 0,
+        else => (try itemsOf(bridge, self)).len,
+    };
 }
 
 fn nameAt(bridge: *Bridge, self: *Declaration, i: usize) !?[]const u8 {
     if (i >= try count(bridge, self)) return null;
-    return switch (self.of) {
-        .computed => css_mod.properties.longhands[i],
-        .own => |*state| state.items[i].name,
-    };
+    return if (self.of == .computed) css_mod.properties.longhands[i] else (try itemsOf(bridge, self))[i].name;
 }
 
 /// What putting the value of a shorthand together costs, in elements of a budget.
@@ -125,17 +168,17 @@ fn valueOf(it: *Call, self: *Declaration, name: []const u8) !Value {
     var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const id = nodeOf(self);
     switch (self.of) {
-        .computed => {
+        .computed => |obj| {
+            const id = nodeOf(obj);
             if (!it.dom().isConnected(id)) return it.shared("");
             const text = style_api.resolvedValue(a, it.bridge, id, name) catch |err| return it.bridge.refused(err, try it.shared(""));
             return it.string(text);
         },
-        .own => |*state| {
-            const items = try inline_style.read(it.bridge, state, id);
+        else => {
+            const items = try itemsOf(it.bridge, self);
             try it.vm.chargeElements(items.len +| name.len +| if (isShorthand(name)) shorthand_cost +| 8 *| items.len else 0);
-            const text = try block.get(a, items, name);
+            const text = if (self.of == .rule) try rule_items.get(a, self.of.rule.head.kind, items, name) else try block.get(a, items, name);
             try it.vm.chargeBytes(text.len);
             return it.string(text);
         },
@@ -147,7 +190,7 @@ fn cssText(it: *Call) !Value {
     if (self.of == .computed) return it.shared("");
     var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
     defer arena.deinit();
-    const items = try inline_style.read(it.bridge, &self.of.own, nodeOf(self));
+    const items = try itemsOf(it.bridge, self);
     try it.vm.chargeElements(inline_style.itemsCost(items));
     const text = try block.serialize(arena.allocator(), items);
     return it.string(text);
@@ -155,8 +198,8 @@ fn cssText(it: *Call) !Value {
 
 fn setCssText(it: *Call) !Value {
     const text = try it.text(0);
-    const self = try changeable(it, "", .{});
-    try inline_style.setText(it, &self.of.own, nodeOf(self), text);
+    _ = try changeable(it, "", .{});
+    try setText(it, it.object(), text);
     return .undefined;
 }
 
@@ -164,10 +207,9 @@ fn length(it: *Call) !Value {
     return number(try count(it.bridge, try receiver(it)));
 }
 
-/// None of these belongs to a rule.
 fn parentRule(it: *Call) !Value {
-    _ = try receiver(it);
-    return .null_val;
+    const self = try receiver(it);
+    return if (self.of == .rule) .{ .object = try css_rules.objectOf(it.bridge, self.of.rule) } else .null_val;
 }
 
 fn cssFloat(it: *Call) !Value {
@@ -177,7 +219,7 @@ fn cssFloat(it: *Call) !Value {
 fn setCssFloat(it: *Call) !Value {
     const text = try it.textOrEmpty(0);
     const self = try changeable(it, "the 'float' property is ", .{});
-    try inline_style.set(it, &self.of.own, nodeOf(self), "float", text, false);
+    try setOne(it, self, "float", text, false);
     return .undefined;
 }
 
@@ -190,7 +232,7 @@ fn getPropertyPriority(it: *Call) !Value {
     const name = try it.text(0);
     const self = try receiver(it);
     if (self.of == .computed) return it.shared("");
-    const items = try inline_style.read(it.bridge, &self.of.own, nodeOf(self));
+    const items = try itemsOf(it.bridge, self);
     try it.vm.chargeElements(name.len +| items.len *| @as(usize, if (isShorthand(name)) 8 else 1));
     return it.shared(if (block.isImportant(items, name)) "important" else "");
 }
@@ -207,7 +249,7 @@ fn setProperty(it: *Call) !Value {
     const self = try changeable(it, "the '{s}' property is ", .{name});
     const important = std.ascii.eqlIgnoreCase(priority, "important");
     if (priority.len > 0 and !important) return .undefined;
-    try inline_style.set(it, &self.of.own, nodeOf(self), name, text, important);
+    try setOne(it, self, name, text, important);
     return .undefined;
 }
 
@@ -216,7 +258,7 @@ fn removeProperty(it: *Call) !Value {
     const self = try changeable(it, "the '{s}' property is ", .{name});
     // As in Chrome, only a single property says what it was.
     const old = if (isShorthand(name)) try it.shared("") else try valueOf(it, self, name);
-    try inline_style.remove(it, &self.of.own, nodeOf(self), name);
+    try setOne(it, self, name, "", false);
     return old;
 }
 
@@ -294,14 +336,12 @@ fn PropertyFn(comptime kind: enum { get, set }) type {
         fn set(it: *Call, name: []const u8) !Value {
             const text = try it.textOrEmpty(0);
             const self = try receiver(it);
-            switch (self.of) {
-                .own => |*state| try inline_style.set(it, state, nodeOf(self), name, text, false),
-                .computed => {
-                    const message = try std.fmt.allocPrint(it.bridge.allocator, "Failed to set a named property '{s}' on 'CSSStyleDeclaration': These styles are computed, and therefore the '{s}' property is read-only.", .{ name, name });
-                    defer it.bridge.allocator.free(message);
-                    return dom_exception.throw(it.bridge, "NoModificationAllowedError", message);
-                },
+            if (self.of == .computed) {
+                const message = try std.fmt.allocPrint(it.bridge.allocator, "Failed to set a named property '{s}' on 'CSSStyleDeclaration': These styles are computed, and therefore the '{s}' property is read-only.", .{ name, name });
+                defer it.bridge.allocator.free(message);
+                return dom_exception.throw(it.bridge, "NoModificationAllowedError", message);
             }
+            try setOne(it, self, name, text, false);
             return .undefined;
         }
     };

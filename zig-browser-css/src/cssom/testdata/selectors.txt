@@ -1,0 +1,298 @@
+*	*	& *
+*.a	.a	& .a
+*#a	#a	& #a
+*:hover	:hover	& :hover
+a.b.c#d	a.b.c#d	& a.b.c#d
+DIV	div	& div
+Div.Foo#Bar	div.Foo#Bar	& div.Foo#Bar
+a  b	a b	& a b
+a>b	a > b	& a > b
+a+b	a + b	& a + b
+a~b	a ~ b	& a ~ b
+a || b		
+a >b+ c~d	a > b + c ~ d	& a > b + c ~ d
+a,b	a, b	& a, & b
+a ,  b	a, b	& a, & b
+[a]	[a]	& [a]
+[A]	[a]	& [a]
+[a=b]	[a="b"]	& [a="b"]
+[a="b"]	[a="b"]	& [a="b"]
+[a='b c']	[a="b c"]	& [a="b c"]
+[a~=b]	[a~="b"]	& [a~="b"]
+[a|=b]	[a|="b"]	& [a|="b"]
+[a^=b]	[a^="b"]	& [a^="b"]
+[a$=b]	[a$="b"]	& [a$="b"]
+[a*=b]	[a*="b"]	& [a*="b"]
+[a=b i]	[a="b" i]	& [a="b" i]
+[a=b I]	[a="b" i]	& [a="b" i]
+[a="b" s]		
+[a=b x]		
+[ a = "b" ]	[a="b"]	& [a="b"]
+[a=1]		
+[a=""]	[a=""]	& [a=""]
+[*|a]	[*|a]	& [*|a]
+[|a]	[a]	& [a]
+[x|a]		
+:hover	:hover	& :hover
+:HOVER	:hover	& :hover
+a:Hover	a:hover	& a:hover
+:root	:root	& :root
+:link:visited	:link:visited	& :link:visited
+:active	:active	& :active
+:focus	:focus	& :focus
+:focus-visible	:focus-visible	& :focus-visible
+:focus-within	:focus-within	& :focus-within
+:target	:target	& :target
+:target-within		
+:target-current	:target-current	& :target-current
+:checked	:checked	& :checked
+:indeterminate	:indeterminate	& :indeterminate
+:enabled	:enabled	& :enabled
+:disabled	:disabled	& :disabled
+:required	:required	& :required
+:optional	:optional	& :optional
+:valid	:valid	& :valid
+:invalid	:invalid	& :invalid
+:user-valid	:user-valid	& :user-valid
+:user-invalid	:user-invalid	& :user-invalid
+:in-range	:in-range	& :in-range
+:out-of-range	:out-of-range	& :out-of-range
+:read-only	:read-only	& :read-only
+:read-write	:read-write	& :read-write
+:placeholder-shown	:placeholder-shown	& :placeholder-shown
+:default	:default	& :default
+:empty	:empty	& :empty
+:first-child	:first-child	& :first-child
+:last-child	:last-child	& :last-child
+:only-child	:only-child	& :only-child
+:first-of-type	:first-of-type	& :first-of-type
+:last-of-type	:last-of-type	& :last-of-type
+:only-of-type	:only-of-type	& :only-of-type
+:any-link	:any-link	& :any-link
+:-webkit-any-link	:-webkit-any-link	& :-webkit-any-link
+:defined	:defined	& :defined
+:autofill	:autofill	& :autofill
+:-webkit-autofill	:-webkit-autofill	& :-webkit-autofill
+:fullscreen	:fullscreen	& :fullscreen
+:-webkit-full-screen	:-webkit-full-screen	& :-webkit-full-screen
+:modal	:modal	& :modal
+:open	:open	& :open
+:closed		
+:popover-open	:popover-open	& :popover-open
+:playing	:playing	& :playing
+:paused	:paused	& :paused
+:seeking	:seeking	& :seeking
+:muted	:muted	& :muted
+:volume-locked	:volume-locked	& :volume-locked
+:buffering	:buffering	& :buffering
+:stalled	:stalled	& :stalled
+:picture-in-picture	:picture-in-picture	& :picture-in-picture
+:scope	:scope	& :scope
+:host	:host	& :host
+:local-link		
+:blank		
+:current	:current	& :current
+:past	:past	& :past
+:future	:future	& :future
+:left		
+:first		
+:xr-overlay	:xr-overlay	& :xr-overlay
+:active-view-transition	:active-view-transition	& :active-view-transition
+:active-view-transition-type(a, b)	:active-view-transition-type(a, b)	& :active-view-transition-type(a, b)
+:state(foo)	:state(foo)	& :state(foo)
+:dir(ltr)	:dir(ltr)	& :dir(ltr)
+:dir(LTR)	:dir(LTR)	& :dir(LTR)
+:dir(foo)	:dir(foo)	& :dir(foo)
+:lang(en)	:lang(en)	& :lang(en)
+:lang("en", fr)		
+:lang(*-Latn)		
+:lang()		
+:host(.a)	:host(.a)	& :host(.a)
+:host(.a .b)		
+:host-context(.a)	:host-context(.a)	& :host-context(.a)
+:nth-child(2n+1)	:nth-child(2n+1)	& :nth-child(2n+1)
+:nth-child(odd)	:nth-child(2n+1)	& :nth-child(2n+1)
+:nth-child(EVEN)	:nth-child(2n)	& :nth-child(2n)
+:nth-child(2n)	:nth-child(2n)	& :nth-child(2n)
+:nth-child(n)	:nth-child(n)	& :nth-child(n)
+:nth-child(-n+3)	:nth-child(-n+3)	& :nth-child(-n+3)
+:nth-child(+3)	:nth-child(3)	& :nth-child(3)
+:nth-child(3)	:nth-child(3)	& :nth-child(3)
+:nth-child( 2n + 1 )	:nth-child(2n+1)	& :nth-child(2n+1)
+:nth-child(2n+0)	:nth-child(2n)	& :nth-child(2n)
+:nth-child(0n+3)	:nth-child(3)	& :nth-child(3)
+:nth-child(-2n-1)	:nth-child(-2n-1)	& :nth-child(-2n-1)
+:nth-child(n-1)	:nth-child(n-1)	& :nth-child(n-1)
+:nth-child(+n)	:nth-child(n)	& :nth-child(n)
+:nth-child(+ 3)		
+:nth-child(2n+ 1)	:nth-child(2n+1)	& :nth-child(2n+1)
+:nth-child(2n +1)	:nth-child(2n+1)	& :nth-child(2n+1)
+:nth-child(2 n)		
+:nth-child(2n+1 of a)	:nth-child(2n+1 of a)	& :nth-child(2n+1 of a)
+:nth-child(even of .a, .b)	:nth-child(2n of .a, .b)	& :nth-child(2n of .a, .b)
+:nth-child(1 of *)	:nth-child(1 of *)	& :nth-child(1 of *)
+:nth-last-child(2n+1 of a)	:nth-last-child(2n+1 of a)	& :nth-last-child(2n+1 of a)
+:nth-of-type(2n of a)		
+:nth-of-type(1)	:nth-of-type(1)	& :nth-of-type(1)
+:nth-last-of-type(odd)	:nth-last-of-type(2n+1)	& :nth-last-of-type(2n+1)
+:nth-child()		
+:not(a)	:not(a)	& :not(a)
+:not(a,b)	:not(a, b)	& :not(a, b)
+:not( a )	:not(a)	& :not(a)
+:not()		
+:not(:not(a))	:not(:not(a))	& :not(:not(a))
+:not(::before)		
+:not(a:bogus)		
+:is(a,b)	:is(a, b)	& :is(a, b)
+:is()	:is()	& :is()
+:is(a:bogus)	:is()	& :is()
+:is(a, :bogus, b)	:is(a, b)	& :is(a, b)
+:is(::before)	:is()	& :is()
+:where(a , b c)	:where(a, b c)	& :where(a, b c)
+:where()	:where()	& :where()
+:-webkit-any(a,b)	:-webkit-any(a, b)	& :-webkit-any(a, b)
+:matches(a)		
+:has(a)	:has(a)	& :has(a)
+:has(> a)	:has(> a)	& :has(> a)
+:has(>a,+b , ~ c)	:has(> a, + b, ~ c)	& :has(> a, + b, ~ c)
+:has()		
+:has(:has(a))		
+:has(:is(:has(a)))	:has(:is())	& :has(:is())
+::before	::before	& ::before
+:before	::before	& ::before
+:AFTER	::after	& ::after
+::After	::after	& ::after
+a::first-line	a::first-line	& a::first-line
+a:first-letter	a::first-letter	& a::first-letter
+::selection	::selection	& ::selection
+::-moz-selection		
+::marker	::marker	& ::marker
+::placeholder	::placeholder	& ::placeholder
+::backdrop	::backdrop	& ::backdrop
+::file-selector-button	::file-selector-button	& ::file-selector-button
+::target-text	::target-text	& ::target-text
+::spelling-error	::spelling-error	& ::spelling-error
+::grammar-error	::grammar-error	& ::grammar-error
+::highlight(foo)	::highlight(foo)	& ::highlight(foo)
+::highlight()		
+::part(foo bar)	::part(foo bar)	& ::part(foo bar)
+::part(foo)	::part(foo)	& ::part(foo)
+::part()		
+::slotted(a)	::slotted(a)	& ::slotted(a)
+::slotted(a b)		
+::slotted(*)	::slotted(*)	& ::slotted(*)
+::cue	::cue	& ::cue
+::cue(b)	::cue(b)	& ::cue(b)
+::details-content	::details-content	& ::details-content
+::picker(select)	::picker(select)	& ::picker(select)
+::picker-icon	::picker-icon	& ::picker-icon
+::checkmark	::checkmark	& ::checkmark
+::scroll-marker	::scroll-marker	& ::scroll-marker
+::scroll-marker-group	::scroll-marker-group	& ::scroll-marker-group
+::scroll-button(left)	::scroll-button(left)	& ::scroll-button(left)
+::scroll-button(*)	::scroll-button(*)	& ::scroll-button(*)
+::column	::column	& ::column
+::column::scroll-marker	::column::scroll-marker	& ::column::scroll-marker
+::search-text	::search-text	& ::search-text
+::view-transition	::view-transition	& ::view-transition
+::view-transition-group(a)	::view-transition-group(a)	& ::view-transition-group(a)
+::view-transition-group(*)	::view-transition-group(*)	& ::view-transition-group(*)
+::view-transition-group(*.b)	::view-transition-group(*.b)	& ::view-transition-group(*.b)
+::view-transition-old(a)	::view-transition-old(a)	& ::view-transition-old(a)
+::view-transition-new(a)	::view-transition-new(a)	& ::view-transition-new(a)
+::view-transition-image-pair(a)	::view-transition-image-pair(a)	& ::view-transition-image-pair(a)
+::-webkit-scrollbar	::-webkit-scrollbar	& ::-webkit-scrollbar
+::-webkit-scrollbar-thumb:hover	::-webkit-scrollbar-thumb:hover	& ::-webkit-scrollbar-thumb:hover
+::-webkit-foo	::-webkit-foo	& ::-webkit-foo
+::-WebKit-Foo	::-webkit-foo	& ::-webkit-foo
+::-webkit-input-placeholder	::-webkit-input-placeholder	& ::-webkit-input-placeholder
+::-internal-foo		
+::bogus		
+::before:hover		
+::before::after		
+::before::marker	::before::marker	& ::before::marker
+::before.a		
+::before a		
+::before > a		
+::part(a)::before	::part(a)::before	& ::part(a)::before
+::part(a):hover	::part(a):hover	& ::part(a):hover
+::part(a):first-child		
+::slotted(a)::before	::slotted(a)::before	& ::slotted(a)::before
+::slotted(a):hover		
+::first-line:hover		
+::selection:window-inactive	::selection:window-inactive	& ::selection:window-inactive
+:window-inactive	:window-inactive	& :window-inactive
+:horizontal	:horizontal	& :horizontal
+::after:is(:hover)	::after:is()	& ::after:is()
+a::before:not(:hover)		
+a:not		
+a:before()		
+:hover()		
+:hover(a)		
+*|*	*	& *
+*|a	a	& a
+|a	|a	& |a
+|*	|*	& |*
+x|a		
+.1a		
+.\31 a	.\31 a	& .\31 a
+.a\.b	.a\.b	& .a\.b
+#1		
+#\31	#\31 	& #\31 
+#a.b	#a.b	& #a.b
+.é	.é	& .é
+.-a	.-a	& .-a
+.--a	.--a	& .--a
+.-		
+--a	--a	& --a
+\*	\*	& \*
+a..b		
+a#		
+a.		
+a:		
+a::		
+a >		
+> a		& > a
+a > > b		
+a , 		
+, a		
+a,,b		
+a b,		
+a/**/b		
+a/**/.b	a.b	& a.b
+a /**/ b	a b	& a b
+a!b		
+a;b		& b
+a(b)		
+"a"		
+1		
+50%		
+&	&	&
+& a	& a	& a
+a&	a&	a&
+&&	&&	&&
+&.a	&.a	&.a
+&a		
+.a&	.a&	.a&
+& > &	& > &	& > &
+:is(&, a)	:is(&, a)	:is(&, a)
+[a="\"x\\"]	[a="\"x\\"]	& [a="\"x\\"]
+[a="b" 	[a="b"]	
+:is(a	:is(a)	
+.a:is(.b,.c) > d::before	.a:is(.b, .c) > d::before	& .a:is(.b, .c) > d::before
+a:nth-child(3n + 2 OF b)		
+:nth-child(2N+1)	:nth-child(2n+1)	& :nth-child(2n+1)
+:nth-child(n2)		
+:nth-child(99999999999n+1)	:nth-child(2147483647n+1)	& :nth-child(2147483647n+1)
+:interest-source	:interest-source	& :interest-source
+:interest-target	:interest-target	& :interest-target
+:has-slotted		
+:active-option		
+:checked::before	:checked::before	& :checked::before
+::after::marker	::after::marker	& ::after::marker
+video::cue(:past)	video::cue(:past)	& video::cue(:past)
+input::-webkit-slider-thumb	input::-webkit-slider-thumb	& input::-webkit-slider-thumb
+:lang(EN-us)	:lang(EN-us)	& :lang(EN-us)
+a:nth-child(-0n-0)	a:nth-child(0)	& a:nth-child(0)
+:heading		
+:heading(1,2)		

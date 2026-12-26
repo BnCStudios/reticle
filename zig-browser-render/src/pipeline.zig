@@ -65,7 +65,7 @@ pub fn buildPage(
         try sources.append(ca, .{ .text = text });
     }
     for (page.doc.nodes.items) |node| {
-        if (sources.items.len >= max_stylesheets) break;
+        if (sources.items.len >= max_stylesheets or !options.reads_style_elements) break;
         if (node.kind != .element or !std.mem.eql(u8, node.tag, "style")) continue;
         var buf: std.ArrayList(u8) = .empty;
         var child = node.first_child;

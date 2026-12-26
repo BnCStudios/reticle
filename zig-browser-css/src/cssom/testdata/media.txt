@@ -1,0 +1,89 @@
+	
+all	all
+ALL	all
+screen	screen
+Screen , print	screen, print
+not screen	not screen
+only screen	only screen
+not all	not all
+all and (color)	(color)
+screen and (min-width:100px)	screen and (min-width: 100px)
+SCREEN AND (MIN-WIDTH:100PX)	screen and (min-width: 100px)
+(min-width:100px)	(min-width: 100px)
+(min-width: 100px) and (max-width:200px)	(min-width: 100px) and (max-width: 200px)
+(min-width:100px) or (max-width:50px)	(min-width: 100px) or (max-width: 50px)
+not (min-width:100px)	not (min-width: 100px)
+(not (min-width:100px))	(not (min-width: 100px))
+((min-width:100px))	((min-width: 100px))
+(width>100px)	(width > 100px)
+(width >= 100px)	(width >= 100px)
+(100px<width<=200px)	(100px < width <= 200px)
+(100px < width)	(100px < width)
+(width=100px)	(width = 100px)
+(color)	(color)
+(monochrome:1)	(monochrome: 1)
+(orientation:LANDSCAPE)	(orientation: landscape)
+(aspect-ratio:16/9)	(aspect-ratio: 16 / 9)
+(aspect-ratio: 16 / 9)	(aspect-ratio: 16 / 9)
+(min-resolution:2dppx)	(min-resolution: 2dppx)
+(-webkit-min-device-pixel-ratio:2)	(-webkit-min-device-pixel-ratio: 2)
+(prefers-color-scheme:dark)	(prefers-color-scheme: dark)
+(hover:none)	(hover: none)
+(pointer:coarse)	(pointer: coarse)
+(foo:bar)	(foo:bar)
+(foo)	(foo)
+(min-width)	(min-width)
+(min-width:)	(min-width:)
+(min-width:foo)	(min-width:foo)
+(min-width:-100px)	(min-width: -100px)
+(width:calc(1px + 2px))	(width: calc(3px))
+(min-width:10em)	(min-width: 10em)
+(100px)	(100px)
+foo	foo
+and	not all
+or	not all
+not	not all
+only	not all
+layer	not all
+not foo	not foo
+screen,	screen, not all
+,screen	not all, screen
+screen,,print	screen, not all, print
+screen print	not all
+screen and	not all
+screen and print	not all
+screen and (color) or (width)	not all
+(color) and (width) or (height)	not all
+(color) and (width) and (height)	(color) and (width) and (height)
+(color) and ((width) or (height))	(color) and ((width) or (height))
+not all and (color)	not all and (color)
+only all and (color)	only all and (color)
+only (color)	not all
+screen and not (color)	screen and not (color)
+(color), (foo:bar)	(color), (foo:bar)
+(	(
+(min-width:100px	(min-width: 100px)
+(min-width:100px))	not all
+[a]	not all
+"a"	not all
+screen;print	not all
+(min-width:100px)and (max-width:200px)	(min-width: 100px) and (max-width: 200px)
+(min-width:0)	(min-width: 0)
+(display-mode:standalone)	(display-mode: standalone)
+(grid:0)	(grid: 0)
+(scan:progressive)	(scan: progressive)
+(update:fast)	(update: fast)
+(any-hover:hover)	(any-hover: hover)
+(dynamic-range:high)	(dynamic-range: high)
+(min-width: 1e2px)	(min-width: 100px)
+(MIN-WIDTH:100px) AND (Color)	(min-width: 100px) and (color)
+(prefers-reduced-motion)	(prefers-reduced-motion)
+(max-aspect-ratio:1)	(max-aspect-ratio: 1 / 1)
+(aspect-ratio:1.5)	(aspect-ratio: 1.5 / 1)
+(min-width:100.50px)	(min-width: 100.5px)
+(color:2)	(color: 2)
+(width: 1px) , not print	(width: 1px), not print
+speech	speech
+tty, handheld	tty, handheld
+scr\65 en	screen
+(--custom)	(--custom)

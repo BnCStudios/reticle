@@ -11,6 +11,7 @@ const security_mod = @import("../security.zig");
 const validation_mod = @import("../validation.zig");
 const render_html_mod = @import("render_html.zig");
 const scroll_mod = @import("scroll.zig");
+const style_resolver = @import("../style_resolver.zig");
 const used_values = @import("../used_values.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -18,6 +19,7 @@ const none = dom_runtime_mod.none;
 const BrowserEngine = engine_mod.BrowserEngine;
 const field_state = @import("devtools").field_state;
 const EngineState = @import("state.zig").EngineState;
+const styleInput = @import("style.zig").styleInput;
 const node_id_attribute = render_html_mod.node_id_attribute;
 const serializeDomForRenderFiltered = render_html_mod.serializeDomForRenderFiltered;
 
@@ -70,6 +72,7 @@ fn showFieldState(st: *EngineState, page: *render_mod.PageContext) !void {
 
 pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     const st = self.state;
+    const style_input = try styleInput(self);
 
     if (!st.layout_dirty and st.cached_page != null and st.rendered_generation == st.dom.generation) {
         if (st.shown_text_state != st.dom.text_state_generation) try showFieldState(st, &st.cached_page.?);
@@ -96,7 +99,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         st.current_url,
         &st.current_origin,
         csp_ptr,
-        try self.styleDecisions(),
+        style_input.decisions,
     );
     defer st.allocator.free(serialized);
     // A script that asks for it again and again after small changes pays for it.
@@ -121,11 +124,16 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         .value = std.fmt.bufPrint(&focused_buf, "{d}", .{id}) catch unreachable,
     } else null;
 
+    var sheets_arena: std.heap.ArenaAllocator = .init(st.allocator);
+    defer sheets_arena.deinit();
+    const sheets = try style_resolver.sheetTexts(sheets_arena.allocator(), style_input, st.dom.root);
+
     var page = try render_mod.buildPage(st.allocator, serialized, .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
         .style_cache = &st.bridge.styles.cache,
-        .external_stylesheets = st.options.external_stylesheets,
+        .external_stylesheets = sheets,
+        .reads_style_elements = false,
         .resources = render_resources,
         .fonts = st.options.fonts,
         .background = st.options.background,

@@ -6,6 +6,7 @@ const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const names = @import("names.zig");
 const style_attributes = @import("style_attributes.zig");
+const style_sheets = @import("style_sheets.zig");
 const text_edit = @import("text_edit.zig");
 const input_value = @import("input_value.zig");
 
@@ -135,6 +136,7 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
     if (plain) {
         forgetNonce(self, id, attr_name);
         if (std.mem.eql(u8, attr_name, "type")) noteTypeChange(self, id);
+        style_sheets.attributeChanged(self, id, attr_name);
         if (std.mem.eql(u8, attr_name, "style") and !std.mem.eql(u8, old_val, value)) styleChanged(self, id);
         noteMetaChange(self, id);
         try afterRuleChange(self, id, typed);
@@ -186,6 +188,7 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
     if (plain) {
         forgetNonce(self, id, new.name);
         if (std.mem.eql(u8, new.name, "type")) noteTypeChange(self, id);
+        style_sheets.attributeChanged(self, id, new.name);
         if (std.mem.eql(u8, new.name, "async")) self.getMut(id).?.script.is_ordered = true;
         if (std.mem.eql(u8, new.name, "style")) styleChanged(self, id);
         noteMetaChange(self, id);
@@ -212,6 +215,7 @@ pub fn removeAttributeAt(self: *Dom, id: NodeId, index: usize) bool {
     if (plain) {
         forgetNonce(self, id, old.name);
         if (std.mem.eql(u8, old.name, "type")) noteTypeChange(self, id);
+        style_sheets.attributeChanged(self, id, old.name);
         if (std.mem.eql(u8, old.name, "style")) styleChanged(self, id);
         afterRuleChange(self, id, typed) catch {};
         noteDefaultValue(self, id, old.name, old.value.len > 0);

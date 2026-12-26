@@ -149,8 +149,12 @@ fn decideStyle(self: *BrowserEngine, id: NodeId) !void {
     if (!st.dom.isConnected(id)) return;
     const text = try st.dom.getChildText(st.allocator, id);
     defer st.allocator.free(text);
-    if (text.len == 0) return;
     try st.style_decisions.ensureUnusedCapacity(st.allocator, 1);
+    // An empty one breaks no policy, but script could put rules into its sheet.
+    if (text.len == 0) {
+        const allowed = if (st.csp) |*csp| csp.allows(.style_src_elem, &st.current_origin, null, st.dom.getNonce(id)) else true;
+        return st.style_decisions.putAssumeCapacity(id, allowed);
+    }
     const allowed = try self.checkCsp(.style_src_elem, null, st.dom.getNonce(id), text);
     if (!allowed) st.console.push(.err, "csp blocked inline style") catch {};
     st.style_decisions.putAssumeCapacity(id, allowed);

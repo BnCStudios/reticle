@@ -3,6 +3,7 @@ comptime {
     _ = @import("query_tests.zig");
     _ = @import("changed_scripts_tests.zig");
     _ = @import("changed_styles_tests.zig");
+    _ = @import("style_sheets_tests.zig");
     _ = @import("event_tests.zig");
     _ = @import("form_tests.zig");
     _ = @import("text_edit_tests.zig");

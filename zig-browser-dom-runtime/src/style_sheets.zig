@@ -1,0 +1,140 @@
+//! The style sheet of each `<style>` and `<link>`: which text counts and for which media. It is the
+//! text of the element or of the file that was loaded for it, until script changes the rules.
+
+const std = @import("std");
+const dom = @import("dom.zig");
+const node_mod = @import("node.zig");
+
+const Allocator = std.mem.Allocator;
+const Dom = dom.Dom;
+const DomError = node_mod.DomError;
+const Node = node_mod.Node;
+const NodeId = node_mod.NodeId;
+
+/// The file of a `<link>`.
+pub const Linked = struct {
+    text: []const u8,
+    /// Where it came from, after redirects.
+    address: []const u8,
+    /// Whether scripts of the page can see the rules, which they cannot of another origin.
+    is_readable: bool = true,
+};
+
+/// What is known of a sheet beside the text and the attributes of its element.
+pub const Sheet = struct {
+    linked: ?Linked = null,
+    /// What script made of the rules.
+    edited: ?[]const u8 = null,
+    /// The media that script set, until the attribute changes.
+    media: ?[]const u8 = null,
+    is_disabled: bool = false,
+
+    pub fn destroy(self: *Sheet, allocator: Allocator) void {
+        if (self.linked) |file| {
+            allocator.free(file.text);
+            allocator.free(file.address);
+        }
+        if (self.edited) |text| allocator.free(text);
+        if (self.media) |text| allocator.free(text);
+        allocator.destroy(self);
+    }
+};
+
+/// Whether the element has a style sheet when it is in a document.
+pub fn hasSheet(self: *const Dom, id: NodeId) bool {
+    const n = self.get(id) orelse return false;
+    if (n.kind != .element) return false;
+    if (std.mem.eql(u8, n.tag, "style")) {
+        const kind = self.getAttribute(id, "type") orelse "";
+        return kind.len == 0 or std.ascii.eqlIgnoreCase(kind, "text/css");
+    }
+    return if (n.sheet) |sheet| sheet.linked != null else false;
+}
+
+/// The rules as text, or null without a sheet. The caller owns it.
+pub fn sheetText(self: *const Dom, allocator: Allocator, id: NodeId) Allocator.Error!?[]u8 {
+    if (!hasSheet(self, id)) return null;
+    if (self.get(id).?.sheet) |sheet| {
+        if (sheet.edited) |text| return try allocator.dupe(u8, text);
+        if (sheet.linked) |file| return try allocator.dupe(u8, file.text);
+    }
+    return try self.getChildText(allocator, id);
+}
+
+pub fn sheetMedia(self: *const Dom, id: NodeId) []const u8 {
+    const n = self.get(id) orelse return "";
+    if (n.sheet) |sheet| if (sheet.media) |text| return text;
+    return self.getAttribute(id, "media") orelse "";
+}
+
+pub fn isSheetDisabled(self: *const Dom, id: NodeId) bool {
+    const n = self.get(id) orelse return false;
+    return if (n.sheet) |sheet| sheet.is_disabled else false;
+}
+
+/// Gives a `<link>` the file that was loaded for it, or takes it away. Its sheet is a new one then.
+pub fn setLinkedSheet(self: *Dom, id: NodeId, file: ?Linked) DomError!void {
+    if (self.get(id) == null) return error.InvalidNode;
+    const made: ?*Sheet = if (file) |given| blk: {
+        const text = try self.allocator.dupe(u8, given.text);
+        errdefer self.allocator.free(text);
+        const address = try self.allocator.dupe(u8, given.address);
+        errdefer self.allocator.free(address);
+        const sheet = try self.allocator.create(Sheet);
+        sheet.* = .{ .linked = .{ .text = text, .address = address, .is_readable = given.is_readable } };
+        break :blk sheet;
+    } else null;
+    drop(self, id);
+    self.getMut(id).?.sheet = made;
+    self.markDirty();
+}
+
+/// What script did to the rules of a sheet.
+pub fn setSheetText(self: *Dom, id: NodeId, text: []const u8) DomError!void {
+    const own = try self.allocator.dupe(u8, text);
+    errdefer self.allocator.free(own);
+    const sheet = try entryOf(self, id);
+    if (sheet.edited) |old| self.allocator.free(old);
+    sheet.edited = own;
+    self.markDirty();
+}
+
+pub fn setSheetMedia(self: *Dom, id: NodeId, text: []const u8) DomError!void {
+    const own = try self.allocator.dupe(u8, text);
+    errdefer self.allocator.free(own);
+    const sheet = try entryOf(self, id);
+    if (sheet.media) |old| self.allocator.free(old);
+    sheet.media = own;
+    self.markDirty();
+}
+
+pub fn setSheetDisabled(self: *Dom, id: NodeId, is_disabled: bool) DomError!void {
+    if (isSheetDisabled(self, id) == is_disabled) return;
+    (try entryOf(self, id)).is_disabled = is_disabled;
+    self.markDirty();
+}
+
+fn entryOf(self: *Dom, id: NodeId) DomError!*Sheet {
+    const n = self.getMut(id) orelse return error.InvalidNode;
+    if (n.sheet) |known| return known;
+    const made = try self.allocator.create(Sheet);
+    made.* = .{};
+    n.sheet = made;
+    return made;
+}
+
+/// The element gets a new sheet: nothing that was done to the old one counts any more.
+pub fn drop(self: *Dom, id: NodeId) void {
+    const n = self.getMut(id) orelse return;
+    n.sheet_version +%= 1;
+    if (n.sheet) |sheet| sheet.destroy(self.allocator);
+    n.sheet = null;
+}
+
+/// To be called after attribute `name` changed.
+pub fn attributeChanged(self: *Dom, id: NodeId, name: []const u8) void {
+    if (!std.mem.eql(u8, name, "media")) return;
+    const sheet = self.getMut(id).?.sheet orelse return;
+    if (sheet.media) |text| self.allocator.free(text);
+    sheet.media = null;
+}

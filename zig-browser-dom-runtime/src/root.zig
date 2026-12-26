@@ -7,7 +7,7 @@
 //! - insertion.zig: inserting, replacing and removing nodes
 //! - insertion_rules.zig: what a node cannot be put into
 //! - changed_styles.zig: notes on `<style>` elements and style attributes that changed
-//! - style_attributes.zig: what style attributes set
+//! - style_attributes.zig: what style attributes set; style_sheets.zig: the sheets of `<style>` and `<link>`
 //! - changed_scripts.zig: `<script>` elements that may have to run
 //! - attributes.zig: attributes
 //! - class_list.zig: `classList`

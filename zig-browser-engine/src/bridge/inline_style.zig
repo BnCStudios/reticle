@@ -31,7 +31,7 @@ const longhand_cost = 128;
 /// What reading CSS costs.
 pub fn parseCost(text: []const u8) usize {
     var parts: usize = 0;
-    for (text) |c| parts += @intFromBool(c == ' ' or c == ',' or c == '(' or c == '[' or c == ';');
+    for (text) |c| parts += @intFromBool(c == ' ' or c == ',' or c == '(' or c == '[' or c == ';' or c == '{');
     return start_cost +| byte_cost *| text.len +| part_cost *| parts;
 }
 
@@ -48,6 +48,11 @@ pub fn itemsCost(items: []const block.Item) usize {
         cost +|= 4 *| items.len;
     }
     return cost;
+}
+
+/// What setting one property among `items` costs.
+pub fn setCost(name: []const u8, value: []const u8, items: []const block.Item) usize {
+    return parseCost(value) +| byte_cost *| name.len +| 4 *| items.len;
 }
 
 /// The declarations that the element's style attribute sets. They stay until script runs.
@@ -96,7 +101,7 @@ fn write(it: *Call, a: std.mem.Allocator, state: *State, id: NodeId, items: []co
 pub fn set(it: *Call, state: *State, id: NodeId, name: []const u8, value: []const u8, important: bool) !void {
     if (value.len == 0) return remove(it, state, id, name);
     const items = try read(it.bridge, state, id);
-    try it.vm.chargeElements(parseCost(value) +| byte_cost *| name.len +| 4 *| items.len);
+    try it.vm.chargeElements(setCost(name, value, items));
     var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
     defer arena.deinit();
     const a = arena.allocator();

@@ -113,6 +113,7 @@ pub fn joinShorthand(a: Allocator, style: *const ComputedStyle, property: *const
             try parts.append(a, values[4]);
             return std.mem.join(a, " ", parts.items);
         },
+        .container => return if (same(u8, values[1], "normal")) values[0] else std.mem.join(a, " / ", values),
         .border => {
             for (values[3..], 3..) |v, i| if (!same(u8, v, values[i % 3])) return "";
             return std.mem.join(a, " ", values[0..3]);

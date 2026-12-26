@@ -9,6 +9,7 @@ const attributes = @import("attributes.zig");
 const box_metrics = @import("box_metrics.zig");
 const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
+const css_rules = @import("css_rules.zig");
 const document = @import("document.zig");
 const dom_exception = @import("dom_exception.zig");
 const document_facts = @import("document_facts.zig");
@@ -18,13 +19,16 @@ const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const markup = @import("markup.zig");
+const media_list = @import("media_list.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
 const script_element = @import("script_element.zig");
+const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
+const style_sheets = @import("style_sheets.zig");
 const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
 
@@ -123,7 +127,8 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .Text => character_data.text,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
-        .Document => document.document ++ document_facts.members ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
+        .ShadowRoot => sheet_lists.scope ++ style_sheets.scope,
+        .Document => document.document ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
         .DOMImplementation => document.implementation,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
@@ -133,6 +138,34 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .CSSStyleDeclaration => style_declaration.declaration,
         .SVGElement, .MathMLElement => style_declaration.element ++ script_element.with_nonce,
         .DOMException => dom_exception.members,
+        .HTMLStyleElement => style_sheets.style_element,
+        .HTMLLinkElement, .SVGStyleElement => style_sheets.linking_element,
+        .StyleSheet => style_sheets.base,
+        .CSSStyleSheet => style_sheets.own,
+        .StyleSheetList => sheet_lists.list,
+        .MediaList => media_list.list,
+        .CSSRuleList => css_rules.list,
+        .CSSRule => css_rules.base,
+        .CSSStyleRule => css_rules.style_rule,
+        .CSSNestedDeclarations, .CSSFontFaceRule => css_rules.only_style,
+        .CSSGroupingRule => css_rules.grouping,
+        .CSSConditionRule => css_rules.condition,
+        .CSSMediaRule => css_rules.with_media,
+        .CSSContainerRule => css_rules.container,
+        .CSSLayerBlockRule => css_rules.layer_block,
+        .CSSLayerStatementRule => css_rules.layer_statement,
+        .CSSScopeRule => css_rules.scope,
+        .CSSImportRule => css_rules.import,
+        .CSSNamespaceRule => css_rules.namespace,
+        .CSSKeyframesRule => css_rules.keyframes,
+        .CSSKeyframeRule => css_rules.keyframe,
+        .CSSPageRule => css_rules.page,
+        .CSSMarginRule, .CSSPositionTryRule => css_rules.named_style,
+        .CSSPropertyRule => css_rules.property,
+        .CSSCounterStyleRule => css_rules.counter_style,
+        .CSSFontFeatureValuesRule => css_rules.font_feature_values,
+        .CSSFontPaletteValuesRule => css_rules.font_palette_values,
+        .CSSViewTransitionRule => css_rules.view_transition,
         .FontFaceSet => font_set.members,
         .HTMLScriptElement => script_element.members,
         .DOMRectReadOnly => dom_rect.read_only,
@@ -195,7 +228,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     if (interface == .DOMTokenList) try node_lists.addArrayMethods(vm, proto, &iterable);
     if (interface == .CSSStyleDeclaration) try style_declaration.addProperties(self, proto);
     switch (interface) {
-        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap, .CSSStyleDeclaration, .DOMRectList => try node_lists.addIterator(vm, proto),
+        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap, .CSSStyleDeclaration, .StyleSheetList, .MediaList, .CSSRuleList, .CSSKeyframesRule, .DOMRectList => try node_lists.addIterator(vm, proto),
         else => {},
     }
     try js_mod.install.toStringTag(vm, proto, @tagName(interface));
@@ -209,6 +242,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         .Node => try members.add(self, statics, .Node, tree_reading.constants),
         .HTMLScriptElement => try script_element.addStatics(self, statics),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
+        .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
         else => {},
     }
@@ -230,7 +264,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
-        .Text, .Comment, .DocumentFragment, .EventTarget, .DOMException, .DOMRectReadOnly, .DOMRect => true,
+        .Text, .Comment, .DocumentFragment, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect => true,
         else => false,
     };
     if (new_target == .undefined) {
@@ -242,6 +276,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     // Conversions run script, so the prototype is found first.
     const proto = try instances.ownProto(vm, new_target) orelse try prototype(self, interface);
     if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
+    if (interface == .CSSStyleSheet) return try style_sheets.construct(self, proto, args);
     if (interface.is(.DOMRectReadOnly)) return try dom_rect.construct(vm, proto, args);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;

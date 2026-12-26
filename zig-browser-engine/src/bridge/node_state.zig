@@ -21,6 +21,10 @@ pub const Kept = struct {
     attributes: ?*JsObject = null,
     class_list: ?*JsObject = null,
     style: ?*JsObject = null,
+    /// Its style sheet, which it can have had before another one.
+    sheet: ?*@import("style_sheets.zig").Sheet = null,
+    /// `styleSheets` of a document or a shadow root.
+    style_sheets: ?*JsObject = null,
     handlers: @import("handlers.zig").List = .empty,
     /// The `Attr` objects of its attributes that script has got.
     attribute_nodes: std.ArrayListUnmanaged(*JsObject) = .empty,

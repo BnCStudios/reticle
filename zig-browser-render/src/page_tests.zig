@@ -217,6 +217,18 @@ test "external stylesheet, CSS custom properties, media queries, and inline styl
     try std.testing.expectEqual(@as(u8, 0xff), over_px.b);
 }
 
+test "the text of style elements counts only where it is wanted" {
+    for ([_]bool{ true, false }) |reads| {
+        var page = try render.buildPage(std.testing.allocator, "<style>p { width: 30px }</style><p id=p>x</p>", .{
+            .external_stylesheets = &.{"p { width: 20px }"},
+            .reads_style_elements = reads,
+        });
+        defer page.deinit();
+        const box = page.tree.nodes.items[page.findLayoutNodeById("p").?].geom.border;
+        try std.testing.expectEqual(@as(f32, if (reads) 30 else 20), box.w);
+    }
+}
+
 test "preloaded resource map (PNG + SVG) and opacity compositing" {
     const allocator = std.testing.allocator;
 

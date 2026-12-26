@@ -21,6 +21,8 @@
 //!   component: values as trees. syntax, types: value definitions and the data types in them, with
 //!   names, positions, images, color_text and calc for their kinds. grammars: what each longhand
 //!   accepts. shorthands, grid: expansion and joining. specified: one value. block: a whole block.
+//! - cssom/: style sheets as scripts read them, apart from what the cascade uses. rule_parser,
+//!   rules: every rule and its text. selectors, conditions, descriptors: what is in them.
 //! - length_value: lengths. math: `calc()`, `min()`, `max()`, `clamp()`. variables: `var()`.
 //! - color: colour syntax. named_colors: the keywords. color_space: conversion and mixing.
 //! - animation: timing functions, animations and transitions.
@@ -95,6 +97,40 @@ pub const properties = struct {
 
 /// Declaration blocks as scripts read and change them.
 pub const block = @import("specified/block.zig");
+/// The rules of style sheets as scripts read and change them.
+pub const rules = struct {
+    const rules_mod = @import("cssom/rules.zig");
+    const rule_parser = @import("cssom/rule_parser.zig");
+    const selectors = @import("cssom/selectors.zig");
+    const conditions = @import("cssom/conditions.zig");
+
+    pub const Rule = rules_mod.Rule;
+    pub const Head = rules_mod.Head;
+    pub const Kind = rules_mod.Kind;
+    pub const How = rules_mod.How;
+    pub const Place = selectors.Place;
+    pub const Namespaces = selectors.Namespaces;
+    pub const max_depth = rule_parser.max_depth;
+    pub const parseSheet = rule_parser.parseSheet;
+    pub const parseRule = rule_parser.parseRule;
+    pub const parseKeyframe = rule_parser.parseKeyframe;
+    pub const depthOf = rule_parser.depthOf;
+    pub const text = rules_mod.text;
+    pub const fullText = rules_mod.fullText;
+    pub const selectorList = selectors.parse;
+    pub const pageSelector = rule_parser.pageSelectorText;
+    pub const keyframeKeys = rule_parser.keyframeKeys;
+    pub const mediaList = conditions.mediaList;
+    /// The declarations of rules, which for some of them are descriptors.
+    pub const items = struct {
+        const descriptors = @import("cssom/descriptors.zig");
+
+        pub const parse = rule_parser.parseItems;
+        pub const get = descriptors.get;
+        pub const set = descriptors.set;
+        pub const remove = descriptors.remove;
+    };
+};
 /// Writes a name as a CSS identifier.
 pub const appendIdent = @import("specified/component.zig").appendIdent;
 

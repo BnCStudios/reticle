@@ -8,12 +8,16 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const class_list = @import("class_list.zig");
+const css_rules = @import("css_rules.zig");
 const dom_exception = @import("dom_exception.zig");
 const dom_rect = @import("dom_rect.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
+const media_list = @import("media_list.zig");
 const node_lists = @import("node_lists.zig");
+const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
+const style_sheets = @import("style_sheets.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const Node = dom_runtime_mod.Node;
@@ -231,7 +235,11 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .HTMLCollection => node_lists.isCollection(this),
         .NamedNodeMap => attribute_nodes.isMap(this),
         .NodeList => node_lists.isNodeList(this),
-        else => true,
+        .StyleSheet, .CSSStyleSheet => style_sheets.isSheet(this),
+        .StyleSheetList => sheet_lists.isList(this),
+        .MediaList => media_list.isList(this),
+        .CSSRuleList => css_rules.isList(this),
+        else => if (interface.is(.CSSRule)) css_rules.isRule(this, interface) else true,
     };
 }
 

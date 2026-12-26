@@ -52,6 +52,8 @@ pub const RenderOptions = struct {
     /// Style sheets and styles from earlier pages. Without it, every page starts anew.
     style_cache: ?*css_mod.StyleCache = null,
     external_stylesheets: []const []const u8 = &.{},
+    /// Whether the text of `<style>` elements counts, after the external style sheets.
+    reads_style_elements: bool = true,
     resources: []const ResourceEntry = &.{},
     /// Must outlive the page. Without it, text has simple built-in letters.
     fonts: ?*font_mod.Library = null,

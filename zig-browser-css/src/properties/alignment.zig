@@ -4,6 +4,7 @@ const source_text = @import("../source_text.zig");
 
 const Property = grammar.Property;
 
+const parseLength = @import("../length_value.zig").parseLength;
 const matchesAny = source_text.matchesAnyIgnoreCase;
 
 const gaps = [2][]const u8{ "row-gap", "column-gap" };
@@ -21,10 +22,23 @@ pub const properties = [_]Property{
     .{ .name = "place-items", .supports = supports(&.{ align_items, justify_items }), .expand = expandPlace(&items, align_items, justify_items), .longhands = &items, .join = .pair },
     .{ .name = "place-content", .supports = supports(&.{ align_content, justify_content }), .expand = expandPlace(&contents, align_content, justify_content), .longhands = &contents, .join = .pair },
     .{ .name = "place-self", .supports = supports(&.{ align_self, justify_self }), .expand = expandPlace(&selves, align_self, justify_self), .longhands = &selves, .join = .pair },
-    .{ .name = "gap", .supports = grammar.lengthsValue, .expand = grammar.expandPair(gaps), .longhands = &gaps, .join = .pair },
+    .{ .name = "gap", .supports = supportsGap, .expand = grammar.expandPair(gaps), .longhands = &gaps, .join = .pair },
     .{ .name = "row-gap", .supports = grammar.lengthValue, .kind = .length, .initial = "normal" },
     .{ .name = "column-gap", .supports = grammar.lengthValue, .kind = .length, .initial = "normal" },
 };
+
+fn supportsGap(value: []const u8) bool {
+    const eql = std.ascii.eqlIgnoreCase;
+    if (grammar.lengthsValue(value) or eql(value, "normal")) return true;
+    const normal = "normal".len;
+    if (value.len <= normal) return false;
+    // `normal` beside a length, or twice.
+    for ([_][2][]const u8{ .{ value[0..normal], value[normal..] }, .{ value[value.len - normal ..], value[0 .. value.len - normal] } }) |parts| {
+        const other = source_text.trimCss(parts[1]);
+        if (eql(parts[0], "normal") and other.len < parts[1].len and (eql(other, "normal") or parseLength(other) != null)) return true;
+    }
+    return false;
+}
 
 /// What one property aligns with, besides `normal` and `stretch`.
 const Grammar = struct {

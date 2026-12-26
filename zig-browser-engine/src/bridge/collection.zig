@@ -40,7 +40,9 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     const self = bridgeOf(ctx);
     visitObjects(self, tracer);
     tracer.visit(self.interfaces);
-    tracer.visit(.{ self.window_handlers, self.interned });
+    tracer.visit(.{ self.window_handlers, self.interned, self.changed_sheets.items });
+    var adopted = self.adopted.valueIterator();
+    while (adopted.next()) |tree| tracer.visit(tree.*);
     for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
     for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
     for (self.devtools.remote_objects) |entry| if (entry.in_use) tracer.visit(entry.val);

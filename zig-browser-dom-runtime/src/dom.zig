@@ -17,6 +17,7 @@ const insertion_rules = @import("insertion_rules.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const style_attributes = @import("style_attributes.zig");
+const style_sheets = @import("style_sheets.zig");
 const attributes = @import("attributes.zig");
 const text_content = @import("text_content.zig");
 const names = @import("names.zig");
@@ -334,6 +335,15 @@ pub const Dom = struct {
     pub const firstChangedStyle = changed_styles.firstChangedStyle;
     pub const dropChangedStyle = changed_styles.dropChangedStyle;
     pub const takeChangedScript = changed_scripts.takeChangedScript;
+
+    pub const hasSheet = style_sheets.hasSheet;
+    pub const sheetText = style_sheets.sheetText;
+    pub const sheetMedia = style_sheets.sheetMedia;
+    pub const isSheetDisabled = style_sheets.isSheetDisabled;
+    pub const setLinkedSheet = style_sheets.setLinkedSheet;
+    pub const setSheetText = style_sheets.setSheetText;
+    pub const setSheetMedia = style_sheets.setSheetMedia;
+    pub const setSheetDisabled = style_sheets.setSheetDisabled;
 
     pub const styleText = style_attributes.styleText;
     pub const setStyleText = style_attributes.setStyleText;

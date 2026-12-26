@@ -2,6 +2,7 @@ const std = @import("std");
 const html_mod = @import("html");
 const ScriptState = @import("changed_scripts.zig").ScriptState;
 const shadow = @import("shadow.zig");
+const style_sheets = @import("style_sheets.zig");
 const focus_mod = @import("focus.zig");
 const text_edit = @import("text_edit.zig");
 
@@ -193,6 +194,10 @@ pub const Node = struct {
         attribute: bool = false,
     } = .{},
     next_changed_style: NodeId = none,
+    /// What `style_sheets.zig` knows of the style sheet of the element.
+    sheet: ?*style_sheets.Sheet = null,
+    /// Counts the style sheets that the element had.
+    sheet_version: u32 = 0,
     script: ScriptState = .{},
     /// What script gave the property `nonce`, which the attribute does not show.
     nonce: ?[]u8 = null,
@@ -234,6 +239,7 @@ pub const Node = struct {
         if (self.namespace.len > 0) allocator.free(self.namespace);
         if (self.text.len > 0) allocator.free(self.text);
         if (self.style_text) |css| allocator.free(css);
+        if (self.sheet) |sheet| sheet.destroy(allocator);
         for (self.attrs.items) |a| {
             a.deinit(allocator);
         }

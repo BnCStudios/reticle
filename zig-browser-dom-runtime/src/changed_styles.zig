@@ -2,6 +2,7 @@ const std = @import("std");
 const changed_scripts = @import("changed_scripts.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const style_sheets = @import("style_sheets.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -32,7 +33,9 @@ pub fn noteStyleChange(self: *Dom, id: NodeId) void {
 /// `noteStyleChange` for what makes no script run.
 pub fn noteTypeChange(self: *Dom, id: NodeId) void {
     const n = self.getMut(id) orelse return;
-    if (n.kind != .element or n.style_changed.sheet or !std.mem.eql(u8, n.tag, "style")) return;
+    if (n.kind != .element or !std.mem.eql(u8, n.tag, "style")) return;
+    style_sheets.drop(self, id);
+    if (n.style_changed.sheet) return;
     enlist(self, id, n);
     n.style_changed.sheet = true;
 }

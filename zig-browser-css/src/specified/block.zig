@@ -50,34 +50,50 @@ fn itemsOf(a: Allocator, name: []const u8, raw: []const u8, important: bool) Err
     return out;
 }
 
-/// What the text of a declaration block sets. Of several declarations for a property the last one
-/// counts, at its place, unless only an earlier one is important.
+/// Collects the declarations of a block. Of several for a property the last one counts, at its
+/// place, unless only an earlier one is important.
+pub const Builder = struct {
+    a: Allocator,
+    items: std.ArrayList(Item) = .empty,
+    places: std.StringHashMapUnmanaged(usize) = .empty,
+    removed: std.ArrayList(bool) = .empty,
+
+    pub fn add(self: *Builder, declaration: []const Item) Error!void {
+        for (declaration) |item| {
+            const known = try self.places.getOrPut(self.a, item.name);
+            if (known.found_existing) {
+                if (self.items.items[known.value_ptr.*].important and !item.important) continue;
+                self.removed.items[known.value_ptr.*] = true;
+            }
+            known.value_ptr.* = self.items.items.len;
+            try self.items.append(self.a, item);
+            try self.removed.append(self.a, false);
+        }
+    }
+
+    /// What counts of all that was added. The next declaration begins a new block.
+    pub fn finish(self: *Builder) []Item {
+        const all = self.items.items;
+        var len: usize = 0;
+        for (all, self.removed.items) |item, gone| if (!gone) {
+            all[len] = item;
+            len += 1;
+        };
+        self.* = .{ .a = self.a };
+        return all[0..len];
+    }
+};
+
+/// What the text of a declaration block sets.
 pub fn parse(a: Allocator, text: []const u8) Error![]Item {
-    var out: std.ArrayList(Item) = .empty;
-    var places: std.StringHashMapUnmanaged(usize) = .empty;
-    var removed: std.ArrayList(bool) = .empty;
+    var builder: Builder = .{ .a = a };
     var rest = text;
     while (rest.len > 0) {
         const end = declarationEnd(rest);
         defer rest = rest[@min(end + 1, rest.len)..];
-        const declaration = try parseDeclaration(a, rest[0..end]) orelse continue;
-        for (declaration) |item| {
-            const known = try places.getOrPut(a, item.name);
-            if (known.found_existing) {
-                if (out.items[known.value_ptr.*].important and !item.important) continue;
-                removed.items[known.value_ptr.*] = true;
-            }
-            known.value_ptr.* = out.items.len;
-            try out.append(a, item);
-            try removed.append(a, false);
-        }
+        try builder.add(try parseDeclaration(a, rest[0..end]) orelse continue);
     }
-    var len: usize = 0;
-    for (out.items, removed.items) |item, gone| if (!gone) {
-        out.items[len] = item;
-        len += 1;
-    };
-    return out.items[0..len];
+    return builder.finish();
 }
 
 /// `items` with all their text in memory of `a`, in two pieces.
@@ -97,7 +113,7 @@ pub fn copy(a: Allocator, items: []const Item) Error![]Item {
 }
 
 /// The place of the next `;` outside brackets, strings and comments.
-fn declarationEnd(text: []const u8) usize {
+pub fn declarationEnd(text: []const u8) usize {
     var tokens: tokenizer.Tokenizer = .{ .input = text, .max_tokens = std.math.maxInt(usize) };
     var depth: usize = 0;
     while (true) {
@@ -112,7 +128,8 @@ fn declarationEnd(text: []const u8) usize {
     }
 }
 
-fn parseDeclaration(a: Allocator, text: []const u8) Error!?[]Item {
+/// What one declaration sets, or null when it is not valid.
+pub fn parseDeclaration(a: Allocator, text: []const u8) Error!?[]Item {
     var tokens: tokenizer.Tokenizer = .{ .input = text, .max_tokens = std.math.maxInt(usize) };
     var token = nextSolid(&tokens);
     if (token.kind != .ident) return null;

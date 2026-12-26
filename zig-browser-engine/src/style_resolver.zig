@@ -1,13 +1,17 @@
 const std = @import("std");
 const css_mod = @import("css");
 const dom_runtime_mod = @import("dom_runtime");
+const js_mod = @import("js");
 const render_mod = @import("render");
+const inline_style = @import("bridge/inline_style.zig");
+const style_sheets = @import("bridge/style_sheets.zig");
 const computed_style = @import("computed_style.zig");
 
 const Allocator = std.mem.Allocator;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const dom_none = dom_runtime_mod.none;
+const nextInTree = @import("bridge/node_lists.zig").nextInTree;
 const Cascade = css_mod.cascade.Cascade;
 
 /// What the styles of a document depend on.
@@ -15,9 +19,46 @@ pub const Input = struct {
     dom: *const Dom,
     decisions: ?*const computed_style.StyleDecisions = null,
     external_stylesheets: []const []const u8 = &.{},
+    /// What the document and its shadow roots have adopted.
+    adopted: ?*const style_sheets.AdoptedTable = null,
     media: css_mod.MediaContext,
     limits: css_mod.Limits = .{},
+    /// Pays for the work if script waits for it.
+    vm: ?*js_mod.vm.Vm = null,
 };
+
+/// The style sheets that count for the elements of a tree, in their order: `scope` is a shadow root
+/// or the root of the document.
+pub fn sheetTexts(a: Allocator, input: Input, scope: NodeId) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    try out.appendSlice(a, input.external_stylesheets);
+    const dom = input.dom;
+    // Of the sheets with a title those of one title apply: the first that no `rel=alternate` has.
+    var chosen: ?[]const u8 = null;
+    var cur = if (dom.get(scope)) |root| root.first_child else dom_none;
+    while (cur != dom_none and out.items.len < computed_style.max_style_sheets) : (cur = nextInTree(dom, scope, cur)) {
+        if (!computed_style.sheetApplies(dom, input.decisions, cur) or dom.isSheetDisabled(cur)) continue;
+        const title = if (scope == dom.root) dom.getAttribute(cur, "title") orelse "" else "";
+        if (title.len > 0) {
+            if (chosen == null and !isAlternate(dom, cur)) chosen = title;
+            if (!std.mem.eql(u8, title, chosen orelse continue)) continue;
+        }
+        const media = dom.sheetMedia(cur);
+        if (input.vm) |vm| if (vm.isRunning()) vm.noteElements(inline_style.parseCost(media));
+        if (media.len > 0 and !try computed_style.evalMatchMedia(a, media, input.media)) continue;
+        const text = (try dom.sheetText(a, cur)).?;
+        if (text.len > 0) try out.append(a, text);
+    }
+    if (input.adopted) |table| if (table.get(scope)) |tree| try out.appendSlice(a, tree.texts);
+    return out.items[0..@min(out.items.len, computed_style.max_style_sheets)];
+}
+
+fn isAlternate(dom: *const Dom, link: NodeId) bool {
+    if (!std.mem.eql(u8, dom.get(link).?.tag, "link")) return false;
+    var words = std.mem.tokenizeAny(u8, dom.getAttribute(link, "rel") orelse "", " \t\r\n\x0c");
+    while (words.next()) |word| if (std.ascii.eqlIgnoreCase(word, "alternate")) return true;
+    return false;
+}
 
 /// Computes styles of single elements, and keeps what they share until the document changes: the
 /// elements as selectors see them and the styles of ancestors. The rules stay until the style
@@ -202,24 +243,18 @@ pub const StyleResolver = struct {
         if (now.cascades.get(scope)) |cascade| return cascade;
 
         const a = now.arena.allocator();
-        var texts: std.ArrayList([]u8) = .empty;
-        if (scope != dom_none) try computed_style.collectStyleTextsFromSubtree(a, input.dom, scope, input.decisions, &texts, 0);
-
-        const texts_from = [_][]const []const u8{ input.external_stylesheets, texts.items };
+        const texts = try sheetTexts(a, input, scope);
         var sheets: std.ArrayList(*css_mod.StyleCache.Sheet) = .empty;
         defer sheets.deinit(self.allocator);
         errdefer for (sheets.items) |sheet| self.cache.release(sheet);
-        try sheets.ensureTotalCapacity(self.allocator, computed_style.max_style_sheets + 1);
+        try sheets.ensureTotalCapacity(self.allocator, texts.len + 1);
         // The limits are for the style sheets of pages.
         sheets.appendAssumeCapacity(try self.cache.acquire(render_mod.ua_stylesheet, .{}));
-        for (texts_from) |group| {
-            for (group) |text| {
-                if (sheets.items.len > computed_style.max_style_sheets) break;
-                sheets.appendAssumeCapacity(self.cache.acquire(text, input.limits) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => continue,
-                });
-            }
+        for (texts) |text| {
+            sheets.appendAssumeCapacity(self.cache.acquire(text, input.limits) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => continue,
+            });
         }
 
         try now.cascades.ensureUnusedCapacity(a, 1);

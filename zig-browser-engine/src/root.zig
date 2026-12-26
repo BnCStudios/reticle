@@ -58,6 +58,10 @@
 //! bridge/css_namespace.zig            CSS.supports, CSS.escape
 //! bridge/style_declaration.zig        CSSStyleDeclaration
 //! bridge/inline_style.zig             what `element.style` reads and writes
+//! bridge/style_sheets.zig             CSSStyleSheet, adoptedStyleSheets, and their way into the cascade
+//! bridge/sheet_lists.zig              StyleSheetList
+//! bridge/css_rules.zig                CSSRule and its kinds, CSSRuleList
+//! bridge/media_list.zig               MediaList
 //! bridge/event_object.zig             event constructors, event objects and their methods
 //! bridge/event_target.zig             listeners and dispatch on nodes
 //! bridge/box_metrics.zig              sizes and positions of elements, scrolling them

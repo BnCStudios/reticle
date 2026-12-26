@@ -85,7 +85,7 @@ fn substitutionsAreValid(items: []const Component) bool {
 }
 
 /// The value of a custom property as authored, without the spaces and comments around it.
-fn customText(a: Allocator, raw: []const u8) Error!?[]const u8 {
+pub fn customText(a: Allocator, raw: []const u8) Error!?[]const u8 {
     const items = try component.parse(a, raw) orelse return null;
     if (items.len == 0) return "";
     if (items.len == 1 and items[0].kind == .ident and grammar.isCssWideKeyword(items[0].text)) {
@@ -97,7 +97,7 @@ fn customText(a: Allocator, raw: []const u8) Error!?[]const u8 {
 }
 
 /// `text` with the quotes and brackets that are open at its end.
-fn withClosers(a: Allocator, text: []const u8) Error![]const u8 {
+pub fn withClosers(a: Allocator, text: []const u8) Error![]const u8 {
     var tokens = tokenizer.Tokenizer.init(text, .{}) catch return text;
     var open: std.ArrayList(u8) = .empty;
     while (true) {

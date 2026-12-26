@@ -9,4 +9,5 @@ comptime {
     _ = @import("robustness_tests.zig");
     _ = @import("style_set_tests.zig");
     _ = @import("specified/tests.zig");
+    _ = @import("cssom/tests.zig");
 }

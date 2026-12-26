@@ -188,6 +188,7 @@ pub const internal = @import("value/internal.zig");
 pub const instances = @import("vm/instances.zig");
 pub const install = @import("builtins/install.zig");
 pub const objects = @import("vm/objects.zig");
+pub const integrity = @import("vm/integrity.zig");
 
 pub const Value = value.Value;
 /// Visits what an embedder keeps; `vm.Host`.

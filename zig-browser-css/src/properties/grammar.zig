@@ -72,6 +72,8 @@ pub const Join = enum {
     radii,
     /// Only what is not initial.
     decoration,
+    /// The name, and after a slash the type unless it is `normal`.
+    container,
     background,
     font,
 };

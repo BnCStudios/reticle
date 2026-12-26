@@ -10,6 +10,7 @@ const security_mod = @import("../security.zig");
 const used_values = @import("../used_values.zig");
 const host_fn_mod = @import("host_fn.zig");
 const style_declaration = @import("style_declaration.zig");
+const style_sheets = @import("style_sheets.zig");
 
 const Value = js_mod.Value;
 const Bridge = bridge_mod.Bridge;
@@ -53,7 +54,7 @@ pub fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, ar
         return vm.throwJsError("TypeError", "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.");
     }
     try vm.chargeElements(style_cost);
-    return .{ .object = try style_declaration.create(bridge, args[0].object, .computed) };
+    return .{ .object = try style_declaration.create(bridge, .{ .computed = args[0].object }) };
 }
 
 /// What it costs to work out one value, and for each node to begin with the styles of a changed document,
@@ -65,13 +66,16 @@ const fresh_styles_cost = 64;
 pub fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
     const vm = &bridge.js.inner;
     try vm.chargeElements(style_cost);
-    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.items.len));
     const media = bridgeMediaContext(bridge);
+    try style_sheets.flush(bridge, media);
+    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.items.len));
     const input: style_resolver.Input = .{
         .dom = bridge.dom,
         .decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null,
         .external_stylesheets = bridge.external_stylesheets,
+        .adopted = &bridge.adopted,
         .media = media,
+        .vm = vm,
     };
     const property = css_mod.properties.find(name);
     if (property) |p| if (p.longhands.len > 0) {

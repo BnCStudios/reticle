@@ -1,0 +1,121 @@
+a{color:red}	CSSStyleRule|a { color: red; }
+a , b>c{COLOR:Red;margin:1px 1px;bogus:1}	CSSStyleRule|a, b > c { color: red; margin: 1px; }
+a{}	CSSStyleRule|a { }
+a{;;}	CSSStyleRule|a { }
+a{color:red;b{top:1px}left:2px}	CSSStyleRule|a {⏎  color: red;⏎  & b { top: 1px; }⏎  left: 2px;⏎}
+a{color:red;& b{top:1px}&:hover{left:2px}}	CSSStyleRule|a {⏎  color: red;⏎  & b { top: 1px; }⏎  &:hover { left: 2px; }⏎}
+a{@media print{color:red}}	CSSStyleRule|a {⏎  @media print {⏎  color: red;⏎}⏎}
+a{@media print{color:red;b{top:0}}}	CSSStyleRule|a {⏎  @media print {⏎  color: red;⏎  & b { top: 0px; }⏎}⏎}
+a{top:0;@media print{b{top:1px}}bottom:0;}	CSSStyleRule|a {⏎  top: 0px;⏎  @media print {⏎  & b { top: 1px; }⏎}⏎  bottom: 0px;⏎}
+@media print{}	CSSMediaRule|@media print {⏎}
+@media screen and (min-width:100px){a{color:red}b{top:1px}}	CSSMediaRule|@media screen and (min-width: 100px) {⏎  a { color: red; }⏎  b { top: 1px; }⏎}
+@media (min-width:100px){@media print{a{color:red}}}	CSSMediaRule|@media (min-width: 100px) {⏎  @media print {⏎  a { color: red; }⏎}⏎}
+@media print{a{b{top:0}}}	CSSMediaRule|@media print {⏎  a {⏎  & b { top: 0px; }⏎}⏎}
+@MEDIA Print , SCREEN{a{top:0}}	CSSMediaRule|@media print, screen {⏎  a { top: 0px; }⏎}
+@supports (display:grid){a{top:0}}	CSSSupportsRule|@supports (display:grid) {⏎  a { top: 0px; }⏎}
+@supports  not   (display: grid) {}	CSSSupportsRule|@supports not (display: grid) {⏎}
+@supports (display:grid) and (not (color:red)){a{top:0}}	CSSSupportsRule|@supports (display:grid) and (not (color:red)) {⏎  a { top: 0px; }⏎}
+@supports selector(a > b){a{top:0}}	CSSSupportsRule|@supports selector(a > b) {⏎  a { top: 0px; }⏎}
+@layer a;	CSSLayerStatementRule|@layer a;
+@layer a , b.c;	CSSLayerStatementRule|@layer a, b.c;
+@layer a{x{top:0}}	CSSLayerBlockRule|@layer a {⏎  x { top: 0px; }⏎}
+@layer{x{top:0}}	CSSLayerBlockRule|@layer {⏎  x { top: 0px; }⏎}
+@layer a.b{}	CSSLayerBlockRule|@layer a.b {⏎}
+@layer a,b{x{top:0}}
+@container (min-width:100px){a{top:0}}	CSSContainerRule|@container (min-width: 100px) {⏎  a { top: 0px; }⏎}
+@container Card (min-width:100px) and (max-width:200px){a{top:0}}	CSSContainerRule|@container Card (min-width: 100px) and (max-width: 200px) {⏎  a { top: 0px; }⏎}
+@container style(--a:b){a{top:0}}	CSSContainerRule|@container style(--a: b) {⏎  a { top: 0px; }⏎}
+@scope (.a) to (.b , .c){img{top:0}}	CSSScopeRule|@scope (.a) to (.b, .c) {⏎  img { top: 0px; }⏎}
+@scope (.a){:scope{top:0}}	CSSScopeRule|@scope (.a) {⏎  :scope { top: 0px; }⏎}
+@scope{a{top:0}}	CSSScopeRule|@scope {⏎  a { top: 0px; }⏎}
+@scope to (.b){a{top:0}}	CSSScopeRule|@scope to (.b) {⏎  a { top: 0px; }⏎}
+@scope (.a){color:red;a{top:0}}	CSSScopeRule|@scope (.a) {⏎  color: red;⏎  a { top: 0px; }⏎}
+@starting-style{a{top:0}}	CSSStartingStyleRule|@starting-style {⏎  a { top: 0px; }⏎}
+a{@starting-style{top:0}}	CSSStyleRule|a {⏎  @starting-style {⏎  top: 0px;⏎}⏎}
+@keyframes foo{from{top:0}50%,60.5%{top:1px;left:2px}TO{top:2px}}	CSSKeyframesRule|@keyframes foo { ⏎  0% { top: 0px; }⏎  50%, 60.5% { top: 1px; left: 2px; }⏎  100% { top: 2px; }⏎}
+@keyframes "foo bar"{0%{top:0}}	CSSKeyframesRule|@keyframes foo\ bar { ⏎  0% { top: 0px; }⏎}
+@keyframes "foo"{}	CSSKeyframesRule|@keyframes foo { ⏎}
+@keyframes none{}
+@keyframes foo{0%{}200%{top:1px}x{top:1px}}	CSSKeyframesRule|@keyframes foo { ⏎  0% { }⏎}
+@-webkit-keyframes foo{from{top:0 !important;left:1px}}	CSSKeyframesRule|@-webkit-keyframes foo { ⏎  0% { left: 1px; }⏎}
+@font-face{font-family:foo;src:url(a.woff) format("woff"),local(Bar)}	CSSFontFaceRule|@font-face { font-family: foo; src: url("a.woff") format("woff"), local("Bar"); }
+@font-face{font-family:"Foo Bar";src:url("a.woff2") format(woff2);font-weight:100 900;font-style:oblique 10deg 20deg;font-stretch:75% 100%;unicode-range:U+26,u+0-7f,U+4??;font-display:SWAP}	CSSFontFaceRule|@font-face { font-family: "Foo Bar"; src: url("a.woff2") format("woff2"); font-weight: 100 900; font-style: oblique 10deg 20deg; font-stretch: 75% 100%; unicode-range: U+26, U+0-7F, U+400-4FF; font-display: swap; }
+@font-face{ascent-override:90%;descent-override:normal;line-gap-override:10%;size-adjust:80%;font-family:x;font-feature-settings:"liga" 0;font-variation-settings:"wght" 100}	CSSFontFaceRule|@font-face { ascent-override: 90%; descent-override: normal; line-gap-override: 10%; size-adjust: 80%; font-family: x; font-feature-settings: "liga" 0; font-variation-settings: "wght" 100; }
+@font-face{}	CSSFontFaceRule|@font-face { }
+@font-face{color:red;font-family:a}	CSSFontFaceRule|@font-face { font-family: a; }
+@import "a.css";a{top:0}	CSSImportRule|@import url("a.css");	CSSStyleRule|a { top: 0px; }
+@import url(a.css) layer(b) supports(display:grid) screen;	CSSImportRule|@import url("a.css") layer(b) supports(display:grid) screen;
+@namespace "http://x/";a{top:0}	CSSNamespaceRule|@namespace url("http://x/");	CSSStyleRule|a { top: 0px; }
+@namespace svg url(http://www.w3.org/2000/svg);svg|a{top:0}	CSSNamespaceRule|@namespace svg url("http://www.w3.org/2000/svg");	CSSStyleRule|svg|a { top: 0px; }
+@namespace svg url(http://x/);@namespace "y";*|a{top:0}|b{top:0}*|*{top:0}|*{top:0}svg|*{top:0}*{top:0}	CSSNamespaceRule|@namespace svg url("http://x/");	CSSNamespaceRule|@namespace url("y");	CSSStyleRule|*|a { top: 0px; }	CSSStyleRule||b { top: 0px; }	CSSStyleRule|*|* { top: 0px; }	CSSStyleRule||* { top: 0px; }	CSSStyleRule|svg|* { top: 0px; }	CSSStyleRule|* { top: 0px; }
+q|a{top:0}
+@page{margin:1cm}	CSSPageRule|@page { margin: 1cm; }
+@page :first{margin:1cm;color:red}	CSSPageRule|@page :first { margin: 1cm; color: red; }
+@page foo:left , bar{size:a4 landscape}
+@page{@top-left{content:"a"}margin:0}	CSSPageRule|@page { margin: 0px; @top-left { content: "a"; } }
+@property --x{syntax:"<length>";inherits:TRUE;initial-value:0px}	CSSPropertyRule|@property --x { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --x{syntax:"*";inherits:false}	CSSPropertyRule|@property --x { syntax: "*"; inherits: false; }
+@property --x{syntax:"<length>";inherits:false}
+@property x{syntax:"*";inherits:false}
+@counter-style foo{system:cyclic;symbols:"a" "b";suffix:" "}	CSSCounterStyleRule|@counter-style foo { system: cyclic; symbols: "a" "b"; suffix: " "; }
+@counter-style decimal{system:cyclic}
+@font-feature-values Font One{@styleset{nice-style:12}}	CSSFontFeatureValuesRule|@font-feature-values "Font One" { @styleset { nice-style: 12; } }
+@font-palette-values --a{font-family:x;base-palette:1}	CSSFontPaletteValuesRule|@font-palette-values --a { font-family: x; base-palette: 1; }
+@position-try --a{top:0;color:red}	CSSPositionTryRule|@position-try --a { top: 0px; }
+@view-transition{navigation:auto}	CSSViewTransitionRule|@view-transition { navigation: auto; }
+@charset "utf-8";a{top:0}	CSSStyleRule|a { top: 0px; }
+@foo{a{top:0}}
+@foo x;b{top:0}	CSSStyleRule|b { top: 0px; }
+a{top:0}}b{top:1px}	CSSStyleRule|a { top: 0px; }
+a{top:0	CSSStyleRule|a { top: 0px; }
+a{content:"}	CSSStyleRule|a { content: "}"; }
+a{content:"x{y}";top:0}b{top:0}	CSSStyleRule|a { content: "x{y}"; top: 0px; }	CSSStyleRule|b { top: 0px; }
+/*c*/a/*c*/b/*c*/{/*c*/top/*c*/:/*c*/0/*c*/;/*c*/}
+<!-- a{top:0} --> b{top:1px}	CSSStyleRule|a { top: 0px; }	CSSStyleRule|b { top: 1px; }
+;a{top:0}b{top:0}	CSSStyleRule|b { top: 0px; }
+a:bogus{top:0}b{top:0}	CSSStyleRule|b { top: 0px; }
+a,b:bogus{top:0}
+{top:0}b{top:0}	CSSStyleRule|b { top: 0px; }
+a{--x:{a:b};top:0}	CSSStyleRule|a { --x: {a:b}; top: 0px; }
+a{--x:  1  2 ;--y:}	CSSStyleRule|a { --x: 1  2; --y: ; }
+a{b:hover{top:0}}	CSSStyleRule|a {⏎  & b:hover { top: 0px; }⏎}
+a{b:hover;top:0}	CSSStyleRule|a { top: 0px; }
+a{color:red;color:blue;color:bogus}	CSSStyleRule|a { color: blue; }
+a{color:red !important;color:blue}	CSSStyleRule|a { color: red !important; }
+a{margin-top:1px;margin-right:1px;margin-bottom:1px;margin-left:1px}	CSSStyleRule|a { margin: 1px; }
+a{> b{top:0}+ c{top:0}}	CSSStyleRule|a {⏎  & > b { top: 0px; }⏎  & + c { top: 0px; }⏎}
+a{b,c{top:0}}	CSSStyleRule|a {⏎  & b, & c { top: 0px; }⏎}
+a{b &{top:0}& &{top:0}&{top:0}&.x{top:0}.x&{top:0}}	CSSStyleRule|a {⏎  b & { top: 0px; }⏎  & & { top: 0px; }⏎  & { top: 0px; }⏎  &.x { top: 0px; }⏎  .x& { top: 0px; }⏎}
+&{top:0}	CSSStyleRule|& { top: 0px; }
+a{:hover{top:0}}	CSSStyleRule|a {⏎  & :hover { top: 0px; }⏎}
+a{top:0;b{}c{left:0}}	CSSStyleRule|a {⏎  top: 0px;⏎  & b { }⏎  & c { left: 0px; }⏎}
+a{b{c{top:0}}}	CSSStyleRule|a {⏎  & b {⏎  & c { top: 0px; }⏎}⏎}
+@media print{a{top:0;b{left:0}}c{}}	CSSMediaRule|@media print {⏎  a {⏎  top: 0px;⏎  & b { left: 0px; }⏎}⏎  c { }⏎}
+@layer a{@layer b{x{top:0}}@layer c;}	CSSLayerBlockRule|@layer a {⏎  @layer b {⏎  x { top: 0px; }⏎}⏎  @layer c;⏎}
+@media print{@import "a.css";a{top:0}}	CSSMediaRule|@media print {⏎  a { top: 0px; }⏎}
+@media print{@font-face{font-family:a}@keyframes b{from{top:0}}}	CSSMediaRule|@media print {⏎  @font-face { font-family: a; }⏎  @keyframes b { ⏎  0% { top: 0px; }⏎}⏎}
+@media print{color:red;a{top:0}}	CSSMediaRule|@media print {⏎}
+a{@layer x{top:0}}	CSSStyleRule|a {⏎  @layer x {⏎  top: 0px;⏎}⏎}
+a{@supports (top:0){top:0}}	CSSStyleRule|a {⏎  @supports (top:0) {⏎  top: 0px;⏎}⏎}
+a{@container (width>1px){top:0}}	CSSStyleRule|a {⏎  @container (width > 1px) {⏎  top: 0px;⏎}⏎}
+a{@scope (.x){top:0}}	CSSStyleRule|a {⏎  @scope (& .x) {⏎  top: 0px;⏎}⏎}
+a{@font-face{font-family:a}top:0}	CSSStyleRule|a { top: 0px; }
+a{@bogus x;top:0}	CSSStyleRule|a { top: 0px; }
+a{color:red;@media print{left:0}}	CSSStyleRule|a {⏎  color: red;⏎  @media print {⏎  left: 0px;⏎}⏎}
+@container foo{a{top:0}}	CSSContainerRule|@container foo {⏎  a { top: 0px; }⏎}
+@container not (width<1px){a{top:0}}	CSSContainerRule|@container not (width < 1px) {⏎  a { top: 0px; }⏎}
+@container{a{top:0}}
+@supports bogus(a){a{top:0}}	CSSSupportsRule|@supports bogus(a) {⏎  a { top: 0px; }⏎}
+@supports font-tech(color-COLRv1){a{top:0}}	CSSSupportsRule|@supports font-tech(color-COLRv1) {⏎  a { top: 0px; }⏎}
+@media{a{top:0}}	CSSMediaRule|@media  {⏎  a { top: 0px; }⏎}
+@media not all and (monochrome){a{top:0}}	CSSMediaRule|@media not all and (monochrome) {⏎  a { top: 0px; }⏎}
+a { background: url(x.png) ; }	CSSStyleRule|a { background: url("x.png"); }
+a{font:12px/1 serif;border:1px solid}	CSSStyleRule|a { font: 12px / 1 serif; border: 1px solid; }
+a{width:expression(1)}	CSSStyleRule|a { }
+a{-webkit-transform:none;grid-gap:1px}	CSSStyleRule|a { transform: none; gap: 1px; }
+.\31 a{top:0}#\#x{top:0}	CSSStyleRule|.\31 a { top: 0px; }	CSSStyleRule|#\#x { top: 0px; }
+a{color:var(--x)}	CSSStyleRule|a { color: var(--x); }
+@media (width >= 600px) and (width<=900px){}	CSSMediaRule|@media (width >= 600px) and (width <= 900px) {⏎}
+@import url("x") print , screen;@import "y" layer;@import "z" layer(q.r) (width>1px);	CSSImportRule|@import url("x") print, screen;	CSSImportRule|@import url("y") layer;	CSSImportRule|@import url("z") layer(q.r) (width > 1px);
+a{}@import "a.css";	CSSStyleRule|a { }
+@layer z;@import "a.css";b{top:0}	CSSLayerStatementRule|@layer z;	CSSImportRule|@import url("a.css");	CSSStyleRule|b { top: 0px; }

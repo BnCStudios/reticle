@@ -2,7 +2,6 @@ const std = @import("std");
 const css_mod = @import("css");
 const dom_runtime_mod = @import("dom_runtime");
 
-const StyleResolver = @import("style_resolver.zig").StyleResolver;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const dom_none = dom_runtime_mod.none;
@@ -30,29 +29,12 @@ pub fn styleApplies(decisions: ?*const StyleDecisions, id: NodeId) bool {
     return known.get(id) orelse false;
 }
 
-pub fn collectStyleTextsFromSubtree(
-    allocator: std.mem.Allocator,
-    dom: *const Dom,
-    root_id: NodeId,
-    decisions: ?*const StyleDecisions,
-    out: *std.ArrayList([]u8),
-    depth: usize,
-) !void {
-    if (depth > dom.limits.max_depth or out.items.len >= max_style_sheets) return;
-    const n = dom.get(root_id) orelse return;
-    if (n.kind == .element and std.ascii.eqlIgnoreCase(n.tag, "style")) {
-        if (!styleApplies(decisions, root_id)) return;
-        const txt = try dom.getChildText(allocator, root_id);
-        errdefer allocator.free(txt);
-        try out.append(allocator, txt);
-        return;
-    }
-    var child = n.first_child;
-    while (child != dom_none) {
-        try collectStyleTextsFromSubtree(allocator, dom, child, decisions, out, depth + 1);
-        const cn = dom.get(child) orelse break;
-        child = cn.next_sibling;
-    }
+/// Whether an element that is in a document or a shadow tree has a style sheet there.
+pub fn sheetApplies(dom: *const Dom, decisions: ?*const StyleDecisions, id: NodeId) bool {
+    if (!dom.hasSheet(id)) return false;
+    // The loader has asked the policies about files.
+    if (dom.get(id).?.sheet) |known| if (known.linked != null) return true;
+    return styleApplies(decisions, id);
 }
 
 pub fn enclosingShadowRoot(dom: *const Dom, node_id: NodeId) ?NodeId {
@@ -64,28 +46,6 @@ pub fn enclosingShadowRoot(dom: *const Dom, node_id: NodeId) ?NodeId {
         cur = n.parent;
     }
     return null;
-}
-
-/// Computes the style of one element that nothing else needs. See `StyleResolver`.
-pub fn computeElementStyleForDom(
-    allocator: std.mem.Allocator,
-    dom: *const Dom,
-    target_id: NodeId,
-    decisions: ?*const StyleDecisions,
-    external_stylesheets: []const []const u8,
-    media_ctx: css_mod.MediaContext,
-    limits: css_mod.Limits,
-) !css_mod.ComputedStyle {
-    var resolver = StyleResolver.init(allocator);
-    defer resolver.deinit();
-    _ = try resolver.styleOf(target_id, .{
-        .dom = dom,
-        .decisions = decisions,
-        .external_stylesheets = external_stylesheets,
-        .media = media_ctx,
-        .limits = limits,
-    });
-    return resolver.take(target_id);
 }
 
 /// Converts a camelCase JS style property name (e.g. `backgroundColor`) into

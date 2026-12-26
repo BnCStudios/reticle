@@ -79,6 +79,9 @@ test "shorthands give every longhand a value and are read back in their shortest
     try expect("overflow-x:clip", &.{.{ "overflow", "clip visible" }});
     try expect("margin:1px 2px 1px;padding:1px 2px 3px 2px", &.{ .{ "margin", "1px 2px" }, .{ "padding", "1px 2px 3px" } });
     try expect("gap:10px 5%", &.{ .{ "row-gap", "10px" }, .{ "column-gap", "5%" }, .{ "gap", "10px 5%" } });
+    try expect("gap:normal 1px", &.{ .{ "row-gap", "normal" }, .{ "gap", "normal 1px" } });
+    try expect("container:a b / size", &.{ .{ "container", "a b / size" }, .{ "container-type", "size" } });
+    try expect("container:c", &.{ .{ "container", "c" }, .{ "container-type", "normal" } });
     try expect("flex:1", &.{ .{ "flex", "1 1 0%" }, .{ "flex-basis", "0%" } });
     try expect("flex-flow:column wrap", &.{ .{ "flex-direction", "column" }, .{ "flex-wrap", "wrap" } });
     try expect("grid-column:2 / 4;grid-row:span 2", &.{
@@ -263,6 +266,9 @@ test "place shorthands take values of two words" {
     try testing.expect(css.properties.find("align-items").?.supports.?("safe center"));
     try testing.expect(css.properties.find("place-items").?.supports.?("safe center left"));
     try testing.expect(!css.properties.find("place-items").?.supports.?("center safe"));
+    const gap = css.properties.find("gap").?.supports.?;
+    for ([_][]const u8{ "normal", "Normal 1px", "calc(1px + 1%) normal", "normal normal", "1px 2%" }) |value| try testing.expect(gap(value));
+    for ([_][]const u8{ "normally", "normal1px", "normal red", "red normal", "normal 1px 1px" }) |value| try testing.expect(!gap(value));
 }
 
 test "names of grid lines may begin with span" {

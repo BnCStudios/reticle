@@ -19,6 +19,7 @@ const location_mod = @import("bridge/location.zig");
 const registry_mod = @import("bridge/registry.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
+const style_sheets_mod = @import("bridge/style_sheets.zig");
 const web_storage_mod = @import("bridge/web_storage.zig");
 const window_mod = @import("bridge/window.zig");
 const wrappers_mod = @import("bridge/wrappers.zig");
@@ -141,6 +142,10 @@ pub const Bridge = struct {
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
     external_stylesheets: []const []const u8 = &.{},
     styles: StyleResolver,
+    /// The style sheets of elements whose rules script changed since the styles were last needed.
+    changed_sheets: std.ArrayList(*style_sheets_mod.Sheet) = .empty,
+    /// `adoptedStyleSheets`, by the document or shadow root.
+    adopted: style_sheets_mod.AdoptedTable = .empty,
     /// What the accessors of `CSSStyleDeclaration` are for.
     style_properties: []const style_declaration_mod.Named = &.{},
 
@@ -191,6 +196,8 @@ pub const Bridge = struct {
     pub fn deinit(self: *Bridge) void {
         self.clearState();
         self.styles.deinit();
+        self.changed_sheets.deinit(self.allocator);
+        self.adopted.deinit(self.allocator);
         self.wrappers.deinit(self.allocator);
         self.interned.deinit(self.allocator);
         self.reached_trees.deinit(self.allocator);
@@ -217,6 +224,8 @@ pub const Bridge = struct {
         self.data_transfer_proto = null;
         self.interfaces = .{};
         self.styles.forget();
+        self.changed_sheets.clearRetainingCapacity();
+        self.adopted.clearRetainingCapacity();
         self.local_storage_obj = null;
         self.session_storage_obj = null;
         self.performance_mark_proto = null;

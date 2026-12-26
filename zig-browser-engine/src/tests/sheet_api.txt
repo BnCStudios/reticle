@@ -1,0 +1,265 @@
+# The objects
+> Object.prototype.toString.call(document.styleSheets)
+"[object StyleSheetList]"
+> var add = (css, attrs = {}) => { let e = document.createElement('style'); for (let k in attrs) e.setAttribute(k, attrs[k]); e.textContent = css; el('box').append(e); return e; }; var texts = s => Array.from(s.cssRules, r => r.cssText); 1
+1
+> let e = add('a{color:red}'); [e.sheet === e.sheet, e.sheet.ownerNode === e, e.sheet instanceof CSSStyleSheet, e.sheet instanceof StyleSheet, e.sheet.type, e.sheet.href, e.sheet.title, e.sheet.disabled, e.sheet.ownerRule, e.sheet.parentStyleSheet, e.sheet.media.mediaText]
+[true, true, true, true, "text/css", null, null, false, null, null, ""]
+> let e = add('a{color:red}'); let s = document.styleSheets; [s === document.styleSheets, s.length, s[0] === e.sheet, s.item(0) === e.sheet, s[1], s.item(1), s instanceof StyleSheetList]
+[true, 1, true, true, undefined, null, true]
+> let e = document.createElement('style'); e.textContent = 'a{}'; [e.sheet, document.styleSheets.length]
+[null, 0]
+> let e = add(''); [e.sheet !== null, e.sheet.cssRules.length, document.styleSheets.length]
+[true, 0, 1]
+> let e = add('a{}'), s = e.sheet; e.remove(); [e.sheet, s.ownerNode, s.cssRules.length, document.styleSheets.length]
+[null, null, 1, 0]
+> let e = add('a{}'), s = e.sheet; e.textContent = 'b{}'; [e.sheet === s, s.ownerNode, texts(s), texts(e.sheet)]
+[false, null, ["a { }"], ["b { }"]]
+> let e = add('a{}'), s = e.sheet; e.append('c{}'); [e.sheet === s, texts(e.sheet)]
+[false, ["a { }", "c { }"]]
+> let e = add('a{}', { type: 'text/plain' }); e.sheet
+null
+> let e = add('a{}', { type: 'TEXT/CSS' }); e.sheet !== null
+true
+> let e = add('a{}', { title: 'T', media: 'Print' }); [e.sheet.title, e.sheet.media.mediaText, e.sheet.media.length, e.sheet.media[0], String(e.sheet.media)]
+["T", "print", 1, "print", "print"]
+> let e = add('a{}', { media: 'print' }); e.media = 'screen'; [e.media, e.sheet.media.mediaText]
+["screen", "screen"]
+> [document.styleSheets.length, 'sheet' in el('box'), 'sheet' in document.createElement('link'), document.createElement('link').sheet]
+[0, false, true, null]
+> new CSSRule()
+throws TypeError: Failed to construct 'CSSRule': Illegal constructor
+> new CSSStyleRule()
+throws TypeError: Failed to construct 'CSSStyleRule': Illegal constructor
+> new StyleSheet()
+throws TypeError: Failed to construct 'StyleSheet': Illegal constructor
+> new MediaList()
+throws TypeError: Failed to construct 'MediaList': Illegal constructor
+> new CSSRuleList()
+throws TypeError: Failed to construct 'CSSRuleList': Illegal constructor
+> CSSStyleSheet()
+throws TypeError: Failed to construct 'CSSStyleSheet': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> [Object.getPrototypeOf(CSSStyleSheet).name, Object.getPrototypeOf(CSSMediaRule).name, Object.getPrototypeOf(CSSConditionRule).name, Object.getPrototypeOf(CSSGroupingRule).name, Object.getPrototypeOf(CSSStyleRule).name, Object.getPrototypeOf(CSSKeyframesRule).name, Object.getPrototypeOf(CSSLayerBlockRule).name, Object.getPrototypeOf(CSSNestedDeclarations).name]
+["StyleSheet", "CSSConditionRule", "CSSGroupingRule", "CSSRule", "CSSRule", "CSSRule", "CSSGroupingRule", "CSSRule"]
+> [CSSRule.STYLE_RULE, CSSRule.CHARSET_RULE, CSSRule.IMPORT_RULE, CSSRule.MEDIA_RULE, CSSRule.FONT_FACE_RULE, CSSRule.PAGE_RULE, CSSRule.KEYFRAMES_RULE, CSSRule.KEYFRAME_RULE, CSSRule.MARGIN_RULE, CSSRule.NAMESPACE_RULE, CSSRule.COUNTER_STYLE_RULE, CSSRule.SUPPORTS_RULE, CSSRule.FONT_FEATURE_VALUES_RULE, CSSRule.prototype.STYLE_RULE]
+[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 1]
+# Rules
+> let r = add('a, b{color:red}').sheet.cssRules[0]; [r.type, r.selectorText, r.style.color, r.style.parentRule === r, r.style === r.style, r.parentStyleSheet === document.styleSheets[0], r.parentRule, r.cssText, r.cssRules.length]
+[1, "a, b", "red", true, true, true, null, "a, b { color: red; }", 0]
+> let s = add('a{}b{}').sheet; let l = s.cssRules; [l === s.cssRules, l === s.rules, l.length, l[0] === l[0], l.item(1) === l[1], l[2], l.item(2), Object.keys(l), l instanceof CSSRuleList]
+[true, true, 2, true, true, undefined, null, ["0", "1"], true]
+> let r = add('a{color:red}').sheet.cssRules[0]; r.style.color = 'blue'; r.style.top = '1px'; r.cssText
+"a { color: blue; top: 1px; }"
+> let r = add('a{color:red}').sheet.cssRules[0]; r.style = 'left: 2px'; r.cssText
+"a { left: 2px; }"
+> let r = add('a{color:red}').sheet.cssRules[0]; r.style.cssText = ''; r.cssText
+"a { }"
+> let r = add('a{color:red}').sheet.cssRules[0]; r.cssText = 'b{}'; r.cssText
+"a { color: red; }"
+> let r = add('a{color:red}').sheet.cssRules[0]; r.selectorText = 'b , c'; let x = r.cssText; r.selectorText = '!!'; [x, r.selectorText]
+["b, c { color: red; }", "b, c"]
+> let r = add('a{color:red}').sheet.cssRules[0]; r.style.setProperty('color', 'blue', 'important'); [r.cssText, r.style.getPropertyPriority('color'), r.style.length, r.style[0]]
+["a { color: blue !important; }", "important", 1, "color"]
+> let e = add('#one{color:red}'); let x = getComputedStyle(el('one')).color; e.sheet.cssRules[0].style.color = 'rgb(1, 2, 3)'; [x, getComputedStyle(el('one')).color, e.textContent]
+["rgb(255, 0, 0)", "rgb(1, 2, 3)", "#one{color:red}"]
+> let e = add('a{color:red}'); let x = getComputedStyle(el('one')).color; e.sheet.cssRules[0].selectorText = '#one'; [x, getComputedStyle(el('one')).color]
+["rgb(0, 0, 0)", "rgb(255, 0, 0)"]
+> let s = add('').sheet; s.insertRule('#one{color:rgb(1, 1, 1)}'); let x = getComputedStyle(el('one')).color; s.insertRule('#one{color:rgb(2, 2, 2)}', 1); let y = getComputedStyle(el('one')).color; s.deleteRule(1); let z = getComputedStyle(el('one')).color; s.deleteRule(0); [x, y, z, getComputedStyle(el('one')).color]
+["rgb(1, 1, 1)", "rgb(2, 2, 2)", "rgb(1, 1, 1)", "rgb(0, 0, 0)"]
+# insertRule and deleteRule
+> let s = add('a{}').sheet; [s.insertRule('b{}'), s.insertRule('c{}', 2), s.insertRule('d{}', 1), texts(s)]
+[0, 2, 1, ["b { }", "d { }", "a { }", "c { }"]]
+> let s = add('a{}').sheet; s.insertRule('b{}', 2)
+throws DOMException 1 IndexSizeError: Failed to execute 'insertRule' on 'CSSStyleSheet': The index provided (2) is larger than the maximum index (1).
+> let s = add('a{}').sheet; s.insertRule('b{}', -1)
+throws DOMException 1 IndexSizeError: Failed to execute 'insertRule' on 'CSSStyleSheet': The index provided (4294967295) is larger than the maximum index (1).
+> let s = add('a{}').sheet; s.insertRule('')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule ''.
+> let s = add('a{}').sheet; s.insertRule('b{} c{}')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule 'b{} c{}'.
+> let s = add('a{}').sheet; s.insertRule('b')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule 'b'.
+> let s = add('a{}').sheet; s.insertRule('b{')
+0
+> let s = add('a{}').sheet; s.insertRule('b{'); texts(s)
+["b { }", "a { }"]
+> let s = add('a{}').sheet; s.insertRule('b:bogus{}')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule 'b:bogus{}'.
+> let s = add('a{}').sheet; s.insertRule('@bogus{}')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule '@bogus{}'.
+> let s = add('a{}').sheet; s.insertRule('@import "x.css"', 1)
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to insert the rule.
+> let s = add('a{}').sheet; s.insertRule('@namespace "x"')
+throws DOMException 11 InvalidStateError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to insert the rule
+> let s = add('').sheet; s.insertRule('@namespace "x"'); texts(s)
+["@namespace url(\"x\");"]
+> let s = add('@import "data:text/css,";').sheet; s.insertRule('a{}')
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to insert the rule.
+> let s = add('@layer a;').sheet; s.insertRule('@import "data:text/css,"', 1); texts(s).length
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to insert the rule.
+> let s = add('a{}').sheet; s.insertRule('@charset "utf-8";')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Failed to parse the rule '@charset "utf-8";'.
+> let s = add('a{}').sheet; s.insertRule()
+throws TypeError: Failed to execute 'insertRule' on 'CSSStyleSheet': 1 argument required, but only 0 present.
+> let s = add('a{}').sheet; s.deleteRule(1)
+throws DOMException 1 IndexSizeError: Failed to execute 'deleteRule' on 'CSSStyleSheet': The index provided (1) is larger than the maximum index (0).
+> let s = add('a{}').sheet; s.deleteRule(-1)
+throws DOMException 1 IndexSizeError: Failed to execute 'deleteRule' on 'CSSStyleSheet': The index provided (4294967295) is larger than the maximum index (0).
+> let s = add('a{}').sheet; s.deleteRule()
+throws TypeError: Failed to execute 'deleteRule' on 'CSSStyleSheet': 1 argument required, but only 0 present.
+> let s = add('a{}b{}').sheet; let r = s.cssRules[0]; let l = s.cssRules; s.deleteRule(0); [r.parentStyleSheet, r.parentRule, r.cssText, l.length, l[0].cssText]
+[null, null, "a { }", 1, "b { }"]
+> let s = add('a{}b{}').sheet; let r = s.cssRules[1]; s.insertRule('c{}', 0); s.cssRules[2] === r
+true
+> let s = add('a{}').sheet; let r = s.cssRules[0]; s.deleteRule(0); r.style.color = 'red'; r.cssText
+"a { color: red; }"
+> let s = add('a{}').sheet; [s.addRule('b', 'color: red'), s.addRule('c'), s.addRule('d', 'top: 0', 0), texts(s), s.removeRule(0), s.removeRule(), texts(s)]
+[-1, -1, -1, ["d { top: 0px; }", "a { }", "b { color: red; }", "c { }"], undefined, undefined, ["b { color: red; }", "c { }"]]
+> let s = add('a{}').sheet; s.addRule()
+-1
+# Groups
+> let r = add('@media print{a{}b{}}').sheet.cssRules[0]; [r.type, r.conditionText, r.media.mediaText, r.media.length, r.cssRules.length, r.cssRules[0].parentRule === r, r.cssRules[0].parentStyleSheet === r.parentStyleSheet, r.matches]
+[4, "print", "print", 1, 2, true, true, undefined]
+> let r = add('@media print{a{}b{}}').sheet.cssRules[0]; r.media.mediaText = 'screen, (color)'; [r.conditionText, r.cssText, r.media.item(1), r.media[0]]
+["screen, (color)", "@media screen, (color) {\n  a { }\n  b { }\n}", "(color)", "screen"]
+> let r = add('@media print{a{}b{}}').sheet.cssRules[0]; r.media = 'screen'; r.conditionText = 'all'; r.cssText
+"@media screen {\n  a { }\n  b { }\n}"
+> let r = add('@media print{a{}}').sheet.cssRules[0]; [r.insertRule('b{}'), r.insertRule('c{}', 2), r.deleteRule(1), r.cssText]
+[0, 2, undefined, "@media print {\n  b { }\n  c { }\n}"]
+> let r = add('@media print{a{}}').sheet.cssRules[0]; r.insertRule('b{}', 3)
+throws DOMException 1 IndexSizeError: Failed to execute 'insertRule' on 'CSSGroupingRule': the index 3 must be less than or equal to the length of the rule list.
+> let r = add('@media print{a{}}').sheet.cssRules[0]; r.insertRule('@import "a"')
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertRule' on 'CSSGroupingRule': '@import' rules cannot be inserted inside a group rule.
+> let r = add('@media print{a{}}').sheet.cssRules[0]; r.insertRule('@namespace "a"')
+throws DOMException 3 HierarchyRequestError: Failed to execute 'insertRule' on 'CSSGroupingRule': '@namespace' rules cannot be inserted inside a group rule.
+> let r = add('@media print{a{}}').sheet.cssRules[0]; r.insertRule('top: 0')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSGroupingRule': the rule 'top: 0' is invalid and cannot be parsed.
+> let r = add('@media print{a{}}').sheet.cssRules[0]; r.deleteRule(5)
+throws DOMException 1 IndexSizeError: Failed to execute 'deleteRule' on 'CSSGroupingRule': the index 5 is greater than the length of the rule list.
+> let e = add('@media print{#one{color:rgb(1, 1, 1)}}'); let x = getComputedStyle(el('one')).color; e.sheet.cssRules[0].media.mediaText = 'all'; [x, getComputedStyle(el('one')).color]
+["rgb(0, 0, 0)", "rgb(1, 1, 1)"]
+> let r = add('@supports (top:0) and (left:0){a{}}').sheet.cssRules[0]; [r.type, r.conditionText, r.matches, r instanceof CSSConditionRule]
+[12, "(top:0) and (left:0)", undefined, true]
+> let r = add('@container foo (min-width:1px){a{}}').sheet.cssRules[0]; [r.type, r.conditionText, r.containerName, r.containerQuery]
+[0, "foo (min-width: 1px)", "foo", "(min-width: 1px)"]
+> let s = add('@layer a, b.c; @layer d{x{}} @layer{y{}}').sheet; [s.cssRules[0].type, s.cssRules[0].nameList, Object.isFrozen(s.cssRules[0].nameList), s.cssRules[1].name, s.cssRules[2].name, s.cssRules[1].type]
+[0, ["a", "b.c"], true, "d", "", 0]
+> let r = add('@scope (.a, .b) to (.c){x{}}').sheet.cssRules[0]; [r.type, r.start, r.end, r.cssRules.length]
+[0, ".a, .b", ".c", 1]
+> let r = add('@scope{x{}}').sheet.cssRules[0]; [r.start, r.end]
+[null, null]
+> let r = add('@keyframes foo{from{top:0}50%,60%{top:1px}}').sheet.cssRules[0]; [r.type, r.name, r.length, r.cssRules.length, r[0] === r.cssRules[0], r[1].keyText, r[1].style.top, r[1].type, r[1].parentRule === r]
+[7, "foo", 2, 2, true, "50%, 60%", "1px", 8, true]
+> let r = add('@keyframes foo{from{top:0}}').sheet.cssRules[0]; r.appendRule('TO{top:1px}'); r.appendRule('bogus{}'); r.name = 'none'; [r.cssText, r.findRule('100%') === r[1], r.findRule('from') === r[0], r.findRule('5%'), r.deleteRule('0%'), r.length]
+["@keyframes none { \n  0% { top: 0px; }\n  100% { top: 1px; }\n}", true, true, null, undefined, 1]
+> let r = add('@keyframes foo{from{top:0}}').sheet.cssRules[0]; r[0].keyText = '10%, TO'; r[0].style.top = '5px'; r.cssText
+"@keyframes foo { \n  10%, 100% { top: 5px; }\n}"
+> let r = add('@keyframes foo{from{top:0}}').sheet.cssRules[0]; r[0].keyText = '110%'
+throws DOMException 12 SyntaxError: Failed to set the 'keyText' property on 'CSSKeyframeRule': The key '110%' is invalid and cannot be parsed
+> let r = add('@font-face{font-family:foo;src:local(x)}').sheet.cssRules[0]; [r.type, r.style.length, r.style.getPropertyValue('font-family'), r.style.fontFamily, r.style.cssText]
+[5, 2, "foo", "foo", "font-family: foo; src: local(\"x\");"]
+> let r = add('@page :first{margin:1px}').sheet.cssRules[0]; [r.type, r.selectorText, r.style.marginTop, r.cssText]; r.selectorText = ':left'; r.cssText
+"@page :left { margin: 1px; }"
+> let r = add('@namespace p url(x);').sheet.cssRules[0]; [r.type, r.prefix, r.namespaceURI]
+[10, "p", "x"]
+> let r = add('@import url("data:text/css,a{}") layer(q) supports(top:0) print;').sheet.cssRules[0]; [r.type, r.href, r.layerName, r.supportsText, r.media.mediaText, r.cssText]
+[3, "data:text/css,a{}", "q", "top:0", "print", "@import url(\"data:text/css,a{}\") layer(q) supports(top:0) print;"]
+> let r = add('@property --x{syntax:"<length>";inherits:true;initial-value:0px}').sheet.cssRules[0]; [r.type, r.name, r.syntax, r.inherits, r.initialValue]
+[0, "--x", "<length>", true, "0px"]
+> let r = add('@counter-style foo{system:cyclic;symbols:"a"}').sheet.cssRules[0]; [r.type, r.name, r.system, r.symbols, r.suffix]
+[11, "foo", "cyclic", "\"a\"", ""]
+# Nesting
+> let r = add('a{color:red;b{top:0}left:0}').sheet.cssRules[0]; [r.cssRules.length, r.cssRules[0].selectorText, r.cssRules[1].constructor.name, r.cssRules[1].type, r.cssRules[1].style.left, r.cssRules[1].cssText, r.cssText]
+[2, "& b", "CSSNestedDeclarations", 0, "0px", "left: 0px;", "a {\n  color: red;\n  & b { top: 0px; }\n  left: 0px;\n}"]
+> let r = add('a{}').sheet.cssRules[0]; [r.insertRule('b{top:0}'), r.insertRule('left:0', 1), r.insertRule('& c{}'), r.cssText]
+[0, 1, 0, "a {\n  & c { }\n  & b { top: 0px; }\n  left: 0px;\n}"]
+> let r = add('a{}').sheet.cssRules[0]; r.insertRule('bogus')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleRule': the rule 'bogus' is invalid and cannot be parsed.
+> let r = add('a{}').sheet.cssRules[0]; r.insertRule('@media print{b{}}'); r.cssRules[0].insertRule('top: 0'); r.cssText
+"a {\n  @media print {\n  top: 0px;\n  & b { }\n}\n}"
+> let r = add('a{b{}}').sheet.cssRules[0]; r.cssRules[0].selectorText = '> c'; r.cssText
+"a {\n  & > c { }\n}"
+# Media lists
+> let m = add('a{}', { media: 'screen, print' }).sheet.media; m.appendMedium('TTY'); m.deleteMedium('print'); [m.mediaText, m.length, m[1], m.item(5), m[5]]
+["screen, tty", 2, "tty", null, undefined]
+> let m = add('a{}', { media: 'screen' }).sheet.media; m.appendMedium('screen'); m.appendMedium(''); [m.mediaText, m.length]
+["screen", 1]
+> let m = add('a{}', { media: 'screen' }).sheet.media; m.deleteMedium('print')
+throws DOMException 8 NotFoundError: Failed to execute 'deleteMedium' on 'MediaList': Failed to delete 'print'.
+> let m = add('a{}', { media: 'screen' }).sheet.media; m.mediaText = null; [m.mediaText, m.length]
+["", 0]
+> let e = add('a{}'); e.sheet.media = 'print'; [e.sheet.media.mediaText, e.getAttribute('media')]
+["print", null]
+> let e = add('#one{color:rgb(1, 1, 1)}', { media: 'print' }); let x = getComputedStyle(el('one')).color; e.sheet.media.mediaText = 'all'; let y = getComputedStyle(el('one')).color; e.media = 'print'; [x, y, getComputedStyle(el('one')).color]
+["rgb(0, 0, 0)", "rgb(1, 1, 1)", "rgb(0, 0, 0)"]
+# disabled
+> let e = add('#one{color:rgb(1, 1, 1)}'); let x = getComputedStyle(el('one')).color; e.sheet.disabled = true; let y = getComputedStyle(el('one')).color; e.disabled = false; [x, y, getComputedStyle(el('one')).color, e.disabled]
+["rgb(1, 1, 1)", "rgb(0, 0, 0)", "rgb(1, 1, 1)", false]
+> let e = document.createElement('style'); e.disabled = true; let x = e.disabled; el('box').append(e); [x, e.disabled, e.sheet.disabled]
+[false, false, false]
+> let e = add('a{}'); e.disabled = true; [e.disabled, e.sheet.disabled, e.hasAttribute('disabled'), document.styleSheets.length]
+[true, true, false, 1]
+# Constructed sheets
+> let s = new CSSStyleSheet(); [s.cssRules.length, s.ownerNode, s.href, s.title, s.media.length, s.disabled, s.ownerRule, s.type]
+[0, null, null, null, 0, false, null, "text/css"]
+> let s = new CSSStyleSheet({ media: 'print', disabled: true }); [s.media.mediaText, s.disabled]
+["print", true]
+> let m = add('a{}', { media: 'tty' }).sheet.media; new CSSStyleSheet({ media: m }).media.mediaText
+"tty"
+> let s = new CSSStyleSheet(); [s.replaceSync('a{color:red} b{} @import "x"; c{}'), texts(s)]
+[undefined, ["a { color: red; }", "b { }", "c { }"]]
+> let s = new CSSStyleSheet(); let r = s.insertRule('a{}'); let x = s.cssRules[0]; s.replaceSync('b{}'); [x.parentStyleSheet, texts(s)]
+[null, ["b { }"]]
+> let s = new CSSStyleSheet(); s.insertRule('@import "x"')
+throws DOMException 12 SyntaxError: Failed to execute 'insertRule' on 'CSSStyleSheet': Can't insert @import rules into a constructed stylesheet.
+> let s = add('a{}').sheet; s.replaceSync('b{}')
+throws DOMException 0 NotAllowedError: Failed to execute 'replaceSync' on 'CSSStyleSheet': Can't call replaceSync on non-constructed CSSStyleSheets.
+> let s = new CSSStyleSheet(); s.replaceSync()
+throws TypeError: Failed to execute 'replaceSync' on 'CSSStyleSheet': 1 argument required, but only 0 present.
+> let s = new CSSStyleSheet(); s.replace('a{}') instanceof Promise
+true
+> new CSSStyleSheet(1)
+throws TypeError: Failed to construct 'CSSStyleSheet': The provided value is not of type 'CSSStyleSheetInit'.
+> new CSSStyleSheet(null).cssRules.length
+0
+> [document.adoptedStyleSheets, document.adoptedStyleSheets.length]
+[[], 0]
+> let s = new CSSStyleSheet(); s.replaceSync('#one{color:rgb(1, 1, 1)}'); document.adoptedStyleSheets = [s]; let x = getComputedStyle(el('one')).color; s.cssRules[0].style.color = 'rgb(2, 2, 2)'; let y = getComputedStyle(el('one')).color; s.disabled = true; let z = getComputedStyle(el('one')).color; let n = document.styleSheets.length; document.adoptedStyleSheets = []; [x, y, z, n, getComputedStyle(el('one')).color]
+["rgb(1, 1, 1)", "rgb(2, 2, 2)", "rgb(0, 0, 0)", 0, "rgb(0, 0, 0)"]
+> let s = new CSSStyleSheet(); s.replaceSync('#one{color:rgb(1, 1, 1)}'); document.adoptedStyleSheets.push(s); let x = getComputedStyle(el('one')).color; document.adoptedStyleSheets.pop(); [x, getComputedStyle(el('one')).color]
+["rgb(1, 1, 1)", "rgb(0, 0, 0)"]
+> document.adoptedStyleSheets = [add('a{}').sheet]
+throws DOMException 0 NotAllowedError: Failed to set the 'adoptedStyleSheets' property on 'Document': Can't adopt non-constructed stylesheets.
+> document.adoptedStyleSheets = [1]
+throws TypeError: Failed to set the 'adoptedStyleSheets' property on 'Document': Failed to convert value to 'CSSStyleSheet'.
+> document.adoptedStyleSheets = 1
+throws TypeError: Failed to set the 'adoptedStyleSheets' property on 'Document': The provided value cannot be converted to a sequence.
+> let s = new CSSStyleSheet(); s.replaceSync('#one{color:rgb(1, 1, 1)}'); add('#one{color:rgb(3, 3, 3)}'); document.adoptedStyleSheets = [s]; let x = getComputedStyle(el('one')).color; document.adoptedStyleSheets = []; x
+"rgb(1, 1, 1)"
+> let h = el('box').attachShadow({ mode: 'open' }); h.innerHTML = '<style>p{color:rgb(1, 1, 1)}</style><p>x</p>'; [h.styleSheets.length, h.styleSheets[0].cssRules[0].cssText, h.adoptedStyleSheets.length, document.styleSheets.length]
+[1, "p { color: rgb(1, 1, 1); }", 0, 0]
+> let h = el('box').attachShadow({ mode: 'open' }); h.innerHTML = '<p>x</p>'; let s = new CSSStyleSheet(); s.replaceSync('p{color:rgb(1, 1, 1)}'); h.adoptedStyleSheets = [s]; getComputedStyle(h.firstChild).color
+"rgb(1, 1, 1)"
+# Members
+> Object.getOwnPropertyNames(CSSStyleSheet.prototype).sort().join()
+"addRule,constructor,cssRules,deleteRule,insertRule,ownerRule,removeRule,replace,replaceSync,rules"
+> Object.getOwnPropertyNames(StyleSheet.prototype).sort().join()
+"constructor,disabled,href,media,ownerNode,parentStyleSheet,title,type"
+> Object.getOwnPropertyNames(CSSRule.prototype).filter(n => !/_RULE/.test(n)).sort().join()
+"constructor,cssText,parentRule,parentStyleSheet,type"
+> Object.getOwnPropertyNames(CSSStyleRule.prototype).filter(n => n !== "styleMap").sort().join()
+"constructor,cssRules,deleteRule,insertRule,selectorText,style"
+> Object.getOwnPropertyNames(CSSGroupingRule.prototype).sort().join()
+"constructor,cssRules,deleteRule,insertRule"
+> Object.getOwnPropertyNames(CSSKeyframesRule.prototype).sort().join()
+"appendRule,constructor,cssRules,deleteRule,findRule,length,name"
+> Object.getOwnPropertyNames(MediaList.prototype).sort().join()
+"appendMedium,constructor,deleteMedium,item,length,mediaText,toString"
+> CSSStyleSheet.prototype.cssRules
+throws TypeError: Illegal invocation
+> CSSRule.prototype.cssText
+throws TypeError: Illegal invocation
+> CSSStyleSheet.prototype.insertRule.call({}, 'a{}')
+throws TypeError: Illegal invocation
+> Object.getOwnPropertyNames(CSSFontFaceRule.prototype).sort().join()
+"constructor,style"
