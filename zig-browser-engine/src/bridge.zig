@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
+const render_mod = @import("render");
 const storage_mod = @import("storage");
 const css_mod = @import("css");
 const collection_mod = @import("bridge/collection.zig");
@@ -70,6 +71,10 @@ pub const HostCallbacks = struct {
     allows_handler: ?*const fn (?*anyopaque, NodeId, []const u8) anyerror!bool = null,
     /// The box of an element after layout, or null when it has none.
     element_box: ?*const fn (?*anyopaque, NodeId) anyerror!?used_values.Box = null,
+    /// The whole document after layout, which holds until it changes.
+    layout_page: ?*const fn (?*anyopaque) anyerror!*render_mod.PageContext = null,
+    /// Scrolls the box of an element, or the document for null, to where a number is given.
+    scroll_box: ?*const fn (?*anyopaque, ?NodeId, [2]?f32) anyerror!void = null,
 };
 
 pub const Bridge = struct {

@@ -105,6 +105,7 @@ pub fn drawTextEnhanced(
     clip_state: ClipState,
     xf: TransformEntry,
 ) RasterError!void {
+    if (cmd.font.size == 0) return;
     if (extra == null or (extra.?.text_shadows.len == 0 and !extra.?.text_decoration.any())) {
         if (!mayReach(cmd.rect, cmd.font.size, xf, clip_state.bounds())) return;
     }

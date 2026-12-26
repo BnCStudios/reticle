@@ -1,4 +1,5 @@
 const storage_mod = @import("storage");
+const render_mod = @import("render");
 const dom_runtime_mod = @import("dom_runtime");
 const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
@@ -23,8 +24,23 @@ fn hostStyleDecisions(ctx: ?*anyopaque) anyerror!?*const computed_style.StyleDec
 }
 
 fn hostElementBox(ctx: ?*anyopaque, node: NodeId) anyerror!?used_values.Box {
+    const page = try hostLayoutPage(ctx);
+    return .{ .page = page, .id = page.boxes.get(node) orelse return null };
+}
+
+fn hostLayoutPage(ctx: ?*anyopaque) anyerror!*render_mod.PageContext {
     var eng = engineFromCtx(ctx);
-    return eng.elementBox(node);
+    return eng.ensureLayout();
+}
+
+fn hostScrollBox(ctx: ?*anyopaque, node: ?NodeId, to: [2]?f32) anyerror!void {
+    _ = try hostLayoutPage(ctx);
+    var eng = engineFromCtx(ctx);
+    const moved = if (node) |id| try eng.scrollElementTo(id, to) else blk: {
+        const st = eng.state;
+        break :blk try eng.scroll((to[0] orelse st.scroll_x) - st.scroll_x, (to[1] orelse st.scroll_y) - st.scroll_y);
+    };
+    if (moved) try eng.state.js.inner.chargeElements(16 * eng.state.dom.nodes.items.len);
 }
 
 /// Decided for the place of the element, as the markup before it can have a policy too.
@@ -81,6 +97,8 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .document_changed = hostDocumentChanged,
         .style_decisions = hostStyleDecisions,
         .element_box = hostElementBox,
+        .layout_page = hostLayoutPage,
+        .scroll_box = hostScrollBox,
         .allows_handler = hostAllowsHandler,
     };
 }

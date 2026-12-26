@@ -28,6 +28,9 @@ pub const Interface = enum {
     DOMTokenList,
     CSSStyleDeclaration,
     DOMException,
+    DOMRectReadOnly,
+    DOMRect,
+    DOMRectList,
     Element,
     MathMLElement,
     HTMLElement,
@@ -142,12 +145,13 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException => null,
+            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException, .DOMRectReadOnly, .DOMRectList => null,
             .Window, .Node => .EventTarget,
             .Attr, .CharacterData, .Document, .DocumentType, .DocumentFragment, .Element => .Node,
             .Text, .Comment => .CharacterData,
             .HTMLDocument => .Document,
             .ShadowRoot => .DocumentFragment,
+            .DOMRect => .DOMRectReadOnly,
             .HTMLElement, .SVGElement, .MathMLElement => .Element,
             .HTMLAudioElement, .HTMLVideoElement => .HTMLMediaElement,
             .SVGGraphicsElement, .SVGClipPathElement, .SVGDescElement, .SVGFilterElement, .SVGGradientElement, .SVGMarkerElement, .SVGMaskElement, .SVGPatternElement, .SVGScriptElement, .SVGStopElement, .SVGStyleElement, .SVGTitleElement, .SVGViewElement => .SVGElement,

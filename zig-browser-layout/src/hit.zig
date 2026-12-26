@@ -81,6 +81,26 @@ pub fn hitTestDisplayList(tree: *const LayoutTree, list: *const DisplayList, x: 
     return null;
 }
 
+/// Scrolls a box to a position, or as close to it as its content allows, whether or not the user
+/// can scroll it. Returns whether it moved.
+pub fn scrollTo(tree: *LayoutTree, node_id: NodeId, to: [2]?f32) bool {
+    if (node_id >= tree.nodes.items.len) return false;
+    const n = &tree.nodes.items[node_id];
+    const before = [2]f32{ n.scroll_x, n.scroll_y };
+    const pad = n.geom.padding;
+    if (n.style.overflow_x.isScrollContainer()) {
+        if (to[0]) |x| n.scroll_x = std.math.clamp(sizing.sanitizeFinite(x), 0.0, @max(0.0, @round(n.geom.scroll_size.w - pad.w)));
+    }
+    if (n.style.overflow_y.isScrollContainer()) {
+        if (to[1]) |y| n.scroll_y = std.math.clamp(sizing.sanitizeFinite(y), 0.0, @max(0.0, @round(n.geom.scroll_size.h - pad.h)));
+    }
+    n.geom.scroll_offset = .{ .w = n.scroll_x, .h = n.scroll_y };
+    if (n.scroll_x == before[0] and n.scroll_y == before[1]) return false;
+    positioning.updateStickyPositions(tree);
+    positioning.applyClips(tree, tree.root, null, 0);
+    return true;
+}
+
 /// Scrolls a scrollable container (`overflow-x` or `overflow-y` set to `scroll|auto`)
 /// by `(dx, dy)`, clamping each scrollable axis independently to
 /// `[0, max(0, scroll_size - padding_size)]` and updating any `position: sticky`
@@ -95,13 +115,13 @@ pub fn scrollBy(tree: *LayoutTree, node_id: NodeId, dx: f32, dy: f32) bool {
     const pad = n.geom.padding;
 
     if (n.style.overflow_x.scrolls()) {
-        const max_sx = @max(0.0, n.geom.scroll_size.w - pad.w);
+        const max_sx = @max(0.0, @round(n.geom.scroll_size.w - pad.w));
         n.scroll_x = std.math.clamp(n.scroll_x + sizing.sanitizeFinite(dx), 0.0, max_sx);
     } else {
         n.scroll_x = 0.0;
     }
     if (n.style.overflow_y.scrolls()) {
-        const max_sy = @max(0.0, n.geom.scroll_size.h - pad.h);
+        const max_sy = @max(0.0, @round(n.geom.scroll_size.h - pad.h));
         n.scroll_y = std.math.clamp(n.scroll_y + sizing.sanitizeFinite(dy), 0.0, max_sy);
     } else {
         n.scroll_y = 0.0;

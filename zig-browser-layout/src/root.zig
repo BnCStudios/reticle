@@ -89,6 +89,7 @@ pub const buildDisplayList = paint_list.buildDisplayList;
 
 pub const hitTest = hit.hitTest;
 pub const scrollBy = hit.scrollBy;
+pub const scrollTo = hit.scrollTo;
 
 pub const ContainerRule = container.ContainerRule;
 pub const findQueryContainer = container.findQueryContainer;

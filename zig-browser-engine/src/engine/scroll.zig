@@ -6,6 +6,7 @@ const engine_mod = @import("../engine.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
+const EngineState = @import("state.zig").EngineState;
 
 pub fn scroll(self: *BrowserEngine, dx: f32, dy: f32) !bool {
     const st = self.state;
@@ -17,6 +18,43 @@ pub fn scroll(self: *BrowserEngine, dx: f32, dy: f32) !bool {
         st.scroll_y = page.tree.nodes.items[0].scroll_y;
     }
     return changed;
+}
+
+/// Scrolls the box of an element to a position, or as close to it as its content allows. The element
+/// keeps the position when the document is laid out again.
+pub fn scrollElementTo(self: *BrowserEngine, node: NodeId, to: [2]?f32) !bool {
+    const st = self.state;
+    const page = try self.ensureLayout();
+    const id = page.boxes.get(node) orelse return false;
+    try st.element_scrolls.ensureUnusedCapacity(st.allocator, 1);
+    if (!layout_mod.scrollTo(&page.tree, id, to)) return false;
+    const box = &page.tree.nodes.items[id];
+    st.element_scrolls.putAssumeCapacity(node, .{ box.scroll_x, box.scroll_y });
+    st.element_scroll_generation += 1;
+    try repaint(page);
+    return true;
+}
+
+/// Gives the boxes of a new layout the positions that their elements were scrolled to.
+pub fn restoreElementScrolls(st: *EngineState, page: *render_mod.PageContext) !void {
+    var moved = false;
+    var i: usize = 0;
+    while (i < st.element_scrolls.count()) {
+        const node = st.element_scrolls.keys()[i];
+        if (!st.dom.isConnected(node)) {
+            st.element_scrolls.swapRemoveAt(i);
+            continue;
+        }
+        const at = st.element_scrolls.values()[i];
+        i += 1;
+        if (page.boxes.get(node)) |id| moved = layout_mod.scrollTo(&page.tree, id, .{ at[0], at[1] }) or moved;
+    }
+    if (moved) try repaint(page);
+}
+
+fn repaint(page: *render_mod.PageContext) !void {
+    try layout_mod.buildDisplayList(&page.tree, &page.display_list);
+    try page.rebuildRenderList();
 }
 
 /// Scrolls the document to a position, or as close to it as its content allows.

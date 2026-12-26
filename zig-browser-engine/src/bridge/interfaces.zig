@@ -6,10 +6,12 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const attributes = @import("attributes.zig");
+const box_metrics = @import("box_metrics.zig");
 const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
 const document = @import("document.zig");
 const dom_exception = @import("dom_exception.zig");
+const dom_rect = @import("dom_rect.zig");
 const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
@@ -21,6 +23,7 @@ const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
 const style_declaration = @import("style_declaration.zig");
 const tree_reading = @import("tree_reading.zig");
+const viewport_api = @import("viewport_api.zig");
 
 const Bridge = bridge_mod.Bridge;
 const JsObject = js_mod.value.JsObject;
@@ -102,12 +105,13 @@ pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
 fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
-        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ attribute_nodes.element,
+        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ attribute_nodes.element ++ box_metrics.element,
+        .HTMLElement => box_metrics.html_element ++ style_declaration.element,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
-        .Document => document.document ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent,
+        .Document => document.document ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
         .DOMImplementation => document.implementation,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
@@ -115,8 +119,11 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .Attr => attribute_nodes.attribute,
         .DOMTokenList => class_list.token_list,
         .CSSStyleDeclaration => style_declaration.declaration,
-        .HTMLElement, .SVGElement, .MathMLElement => style_declaration.element,
+        .SVGElement, .MathMLElement => style_declaration.element,
         .DOMException => dom_exception.members,
+        .DOMRectReadOnly => dom_rect.read_only,
+        .DOMRect => dom_rect.rect_members,
+        .DOMRectList => dom_rect.list_members,
         else => &.{},
     };
 }
@@ -174,7 +181,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     if (interface == .DOMTokenList) try node_lists.addArrayMethods(vm, proto, &iterable);
     if (interface == .CSSStyleDeclaration) try style_declaration.addProperties(self, proto);
     switch (interface) {
-        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap, .CSSStyleDeclaration => try node_lists.addIterator(vm, proto),
+        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap, .CSSStyleDeclaration, .DOMRectList => try node_lists.addIterator(vm, proto),
         else => {},
     }
     try js_mod.install.toStringTag(vm, proto, @tagName(interface));
@@ -187,6 +194,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     switch (interface) {
         .Node => try members.add(self, statics, .Node, tree_reading.constants),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
+        inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
         else => {},
     }
     self.interfaces.constructors.set(interface, constructor);
@@ -207,7 +215,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
-        .Text, .Comment, .DocumentFragment, .EventTarget, .DOMException => true,
+        .Text, .Comment, .DocumentFragment, .EventTarget, .DOMException, .DOMRectReadOnly, .DOMRect => true,
         else => false,
     };
     if (new_target == .undefined) {
@@ -219,6 +227,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     // Conversions run script, so the prototype is found first.
     const proto = try instances.ownProto(vm, new_target) orelse try prototype(self, interface);
     if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
+    if (interface.is(.DOMRectReadOnly)) return try dom_rect.construct(vm, proto, args);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
     const text = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
     const id = switch (interface) {

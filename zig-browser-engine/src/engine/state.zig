@@ -57,6 +57,7 @@ pub const RevisionKey = struct {
     url_hash: [std.crypto.hash.sha2.Sha256.digest_length]u8,
     generation: u64,
     text_state: u64,
+    element_scrolls: u64,
     scroll_x: f32,
     scroll_y: f32,
     viewport_width: u32,
@@ -115,6 +116,9 @@ pub const EngineState = struct {
     layout_dirty: bool = true,
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
+    /// Where scripts scrolled elements to.
+    element_scrolls: std.AutoArrayHashMapUnmanaged(dom_runtime_mod.NodeId, [2]f32) = .empty,
+    element_scroll_generation: u64 = 0,
     input_states: input.InputStates = .{},
     own_clipboard: clipboard_mod.OwnClipboard = .{},
     human_gestures: u64 = 0,

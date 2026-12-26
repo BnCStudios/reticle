@@ -1,0 +1,42 @@
+<!doctype html>
+<style>
+body { margin: 8px }
+div, span, td { padding: 0 }
+#plain { width: 100.3px; height: 20.6px; margin: 3px 0 0 5.25px; padding: 2px 3px 4px 5px; border: 1.5px solid; border-left-width: 7px }
+#outer { position: relative; margin: 10px; border: 4px solid; padding: 6px; width: 200px; height: 80px }
+#inner { width: 33.333%; height: 30px; margin-left: 11px }
+#abs { position: absolute; left: 20.5px; top: 9.5px; width: 10.5px; height: 10.5px }
+#turned { width: 40px; height: 20px; transform: translate(10px, 5px) scale(2) }
+#turned div { width: 10px; height: 10px }
+#quarter { width: 40px; height: 20px; transform: rotate(90deg) }
+#hidden { display: none }
+#line { width: 100px; line-height: 20px; font-size: 0 }
+#line b { display: inline-block; width: 40px; height: 20px }
+#fixed { position: fixed; left: 300px; top: 50px; width: 30px; height: 30px }
+#pane { width: 100px; height: 50px; border: 2px solid; overflow: auto; margin: 7px }
+#pane div { width: 300px; height: 400px }
+#pane p { margin: 0; width: 20px; height: 20px }
+#cut { width: 50px; height: 50px; overflow: hidden }
+#cut div { width: 70px; height: 90px }
+#over { width: 50px; height: 20px }
+#over div { width: 70px; height: 45px }
+#low { width: 60px; height: 40px; background: #eee }
+#low div { width: 30px; height: 20px; background: #ccc }
+#none { pointer-events: none; position: absolute; left: 0; top: 0; width: 5px; height: 5px }
+#tall { height: 2000px; width: 1500px }
+table { border-spacing: 0 }
+td { width: 20px; height: 20px; vertical-align: top }
+</style>
+<div id="plain"></div>
+<div id="outer"><div id="inner"></div><div id="abs"></div></div>
+<div id="turned"><div id="within"></div></div>
+<div id="quarter"></div>
+<div id="hidden"><i id="deep"></i></div>
+<div id="line"><span id="wrapped"><b></b><b></b><b></b></span></div>
+<div id="fixed"></div>
+<div id="pane"><div></div><p id="far"></p></div>
+<div id="cut"><div></div></div>
+<div id="over"><div></div></div>
+<div id="low"><div id="high"></div><div id="none"></div></div>
+<table id="table"><tr><td id="cell"><p id="para" style="margin:0"></p></td></tr></table>
+<div id="tall"></div>

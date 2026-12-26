@@ -214,6 +214,12 @@ pub const PageContext = struct {
         try notice_mod.paint(self);
     }
 
+    /// What a box belongs to. Where the page has no box, the viewport stands for the root element.
+    pub fn domNodeOf(self: *const PageContext, box: layout_mod.NodeId) html_mod.tree.NodeId {
+        if (box == self.tree.root) return self.doc.html_id;
+        return if (box < self.layout_to_dom.items.len) self.layout_to_dom.items[box] else html_mod.tree.none;
+    }
+
     /// Finds the first layout node whose originating HTML element has the given `id` attribute.
     pub fn findLayoutNodeById(self: *const PageContext, elem_id: []const u8) ?layout_mod.NodeId {
         for (self.layout_to_dom.items, 0..) |dom_id, li| {

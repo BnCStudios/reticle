@@ -27,8 +27,8 @@ pub const Affine2D = struct {
     }
 
     pub fn rotation(rad: f32) Affine2D {
-        const cs = @cos(rad);
-        const sn = @sin(rad);
+        const cs = exactly(@cos(rad));
+        const sn = exactly(@sin(rad));
         return .{ .a = cs, .b = sn, .c = -sn, .d = cs, .e = 0.0, .f = 0.0 };
     }
 
@@ -121,6 +121,11 @@ pub const Affine2D = struct {
         return s;
     }
 };
+
+/// Quarter turns have no exact angle in radians, but their sines are whole numbers.
+fn exactly(v: f32) f32 {
+    return if (@abs(v) < 1e-6) 0 else v;
+}
 
 fn clampTan(rad: f32) f32 {
     if (!std.math.isFinite(rad)) return 0.0;

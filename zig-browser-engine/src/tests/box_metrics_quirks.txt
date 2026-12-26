@@ -1,0 +1,16 @@
+> [document.compatMode, document.scrollingElement]
+["BackCompat", <body>]
+> [document.body.clientWidth, document.body.clientHeight, document.body.scrollHeight, document.body.scrollWidth, document.documentElement.clientHeight]
+[800, 600, 2000, 900, 2000]
+> (document.body.scrollTop = 50, [scrollY, document.body.scrollTop, document.documentElement.scrollTop])
+[50, 50, 0]
+> (document.documentElement.scrollTop = 10, [scrollY])
+[50]
+> document.elementFromPoint(5, 5)
+<div#tall>
+> (document.body.setAttribute('style', 'overflow: auto'), document.scrollingElement)
+<body>
+> (document.documentElement.setAttribute('style', 'overflow: auto'), document.scrollingElement)
+null
+> 0
+0

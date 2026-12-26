@@ -99,6 +99,8 @@ fn paintArrows(box: Rect, pressed: ?Button, node: NodeId, list: *stacking.Render
     for ([_]Button{ .up, .down }) |button| {
         const held = pressed == button;
         const arrow: Arrow = .of(box.w, half, held);
+        // The size of the text decides how many rows there are.
+        if (!(arrow.rows <= most_rows)) return;
         var row: f32 = 0;
         while (row < arrow.rows) : (row += 1) {
             const y = arrow.y + row;
@@ -113,6 +115,9 @@ fn paintArrows(box: Rect, pressed: ?Button, node: NodeId, list: *stacking.Render
         }
     }
 }
+
+/// No viewport shows more of an arrow.
+const most_rows = @import("page.zig").max_viewport_dim;
 
 /// The triangle that Chrome draws on a button, by its rows of whole pixels from the tip on.
 const Arrow = struct {

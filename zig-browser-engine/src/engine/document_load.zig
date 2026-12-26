@@ -99,6 +99,7 @@ pub fn loadDocumentFromDom(
     st.revision_key = null;
     st.scroll_x = 0;
     st.scroll_y = 0;
+    st.element_scrolls.clearRetainingCapacity();
     st.layout_dirty = true;
     st.rendered_generation = 0;
     st.last_csp_audit_generation = 0;

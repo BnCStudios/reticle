@@ -372,6 +372,7 @@ pub fn flushInlineLine(
             } else {
                 const cur_m = tree.nodes.items[it.node_id].geom.margin;
                 tree.shiftSubtree(it.node_id, cur_x - cur_m.x, item_y - cur_m.y, 0);
+                tree.nodes.items[it.node_id].geom.line_ascent = baseline_y - item_y;
                 const placed_m = tree.nodes.items[it.node_id].geom.margin;
                 propagateInlineAncestorBounds(tree, parent_id, it.node_id, placed_m.x, placed_m.y, placed_m.w, placed_m.h);
             }

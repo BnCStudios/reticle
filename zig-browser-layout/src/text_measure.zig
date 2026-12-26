@@ -60,18 +60,19 @@ pub const TextMeasurer = struct {
     }
 
     pub fn measure(self: TextMeasurer, text: []const u8, font: TextFont) TextMetrics {
+        if (font.size == 0) return .{ .width = 0, .ascent = 0, .descent = 0, .line_height = 0 };
         return self.measure_fn(self.ctx, text, sane(font));
     }
 
     /// How far from the start of `text` the cluster at `byte_index` is painted;
     /// `text.len` stands for the end.
     pub fn clusterX(self: TextMeasurer, text: []const u8, byte_index: usize, font: TextFont) f32 {
-        return self.cluster_fn(self.ctx, text, sane(font), .{ .index = byte_index }).x;
+        return if (font.size == 0) 0 else self.cluster_fn(self.ctx, text, sane(font), .{ .index = byte_index }).x;
     }
 
     /// The last cluster boundary no further than `x` from the start of `text`.
     pub fn clusterBefore(self: TextMeasurer, text: []const u8, x: f32, font: TextFont) usize {
-        return self.cluster_fn(self.ctx, text, sane(font), .{ .x = x }).index;
+        return if (font.size == 0) 0 else self.cluster_fn(self.ctx, text, sane(font), .{ .x = x }).index;
     }
 
     fn sane(font: TextFont) TextFont {

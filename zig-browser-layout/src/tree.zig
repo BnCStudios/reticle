@@ -45,6 +45,8 @@ pub const BoxGeom = struct {
     scroll_offset: Size = .{},
     scroll_size: Size = .{},
     baseline: f32 = 0,
+    /// From the top of the margin box down to the baseline of the line that it is in.
+    line_ascent: f32 = 0,
     /// Relative offset applied during positioning pass (kept separate so layout can rerun cleanly).
     rel_dx: f32 = 0,
     rel_dy: f32 = 0,

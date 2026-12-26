@@ -10,6 +10,7 @@ const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const validation_mod = @import("../validation.zig");
 const render_html_mod = @import("render_html.zig");
+const scroll_mod = @import("scroll.zig");
 const used_values = @import("../used_values.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -24,8 +25,11 @@ pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
     return self.state.layout_rebuilds;
 }
 
-/// What laying out the page costs for each byte of its markup, in elements of a budget.
-const layout_cost = 32;
+/// What laying out the page costs for each byte of its markup and for each node, in elements of a budget.
+const byte_cost = 32;
+const node_cost = 256;
+/// Even an empty document costs as much as this many nodes.
+const least_nodes = 64;
 
 const LiveNodes = struct {
     page: *const render_mod.PageContext,
@@ -96,7 +100,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     );
     defer st.allocator.free(serialized);
     // A script that asks for it again and again after small changes pays for it.
-    if (st.js.inner.isRunning()) st.js.inner.noteElements(layout_cost *| serialized.len);
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.items.len));
 
     var filtered_resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
     defer filtered_resources.deinit(st.allocator);
@@ -163,6 +167,8 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         const known = try page.boxes.getOrPut(st.allocator, std.fmt.parseInt(NodeId, stamp, 10) catch continue);
         if (!known.found_existing) known.value_ptr.* = @intCast(i);
     }
+
+    try scroll_mod.restoreElementScrolls(st, &page);
 
     // Perform fallible trace recording before transferring page ownership.
     try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .layout, "rebuild", st.current_url);

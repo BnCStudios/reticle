@@ -243,6 +243,7 @@ pub const BrowserEngine = struct {
         alloc.free(st.current_url);
         for (st.history.items) |*h| h.deinit(alloc);
         st.history.deinit(alloc);
+        st.element_scrolls.deinit(alloc);
         for (st.routes.items) |*r| r.deinit(alloc);
         st.routes.deinit(alloc);
         if (st.last_submission) |*sub| sub.deinit(alloc);
@@ -444,6 +445,7 @@ pub const BrowserEngine = struct {
     pub const noteScriptFailure = scripts_mod.noteScriptFailure;
     pub const scrollTo = scroll_mod.scrollTo;
     pub const scrollToElement = scroll_mod.scrollToElement;
+    pub const scrollElementTo = scroll_mod.scrollElementTo;
     pub const submitFormNode = submission_mod.submitFormNode;
     pub const prepareFormSubmission = submission_mod.prepareFormSubmission;
     pub const navigateSubmission = submission_mod.navigateSubmission;

@@ -55,6 +55,9 @@
 //! bridge/inline_style.zig             what `element.style` reads and writes
 //! bridge/event_object.zig             event constructors, event objects and their methods
 //! bridge/event_target.zig             listeners and dispatch on nodes
+//! bridge/box_metrics.zig              sizes and positions of elements, scrolling them
+//! bridge/viewport_api.zig             size and scrolling of the window, elements at a point
+//! bridge/dom_rect.zig                 DOMRect, DOMRectReadOnly, DOMRectList
 //! bridge/plain_target.zig             `new EventTarget()`, listeners on objects that are no nodes
 //! bridge/handlers.zig                 `onclick` and the like as attributes and properties
 //! bridge/handler_names.zig            the names of all event handlers, and what has each

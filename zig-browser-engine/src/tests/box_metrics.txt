@@ -1,0 +1,118 @@
+> Array.from(document.querySelectorAll('[id]'), e => [e.id, e.getBoundingClientRect().y, e.getBoundingClientRect().height].join(' ')).join('; ')
+"plain 8 28.59375; outer 46.59375 100; inner 56.59375 30; abs 60.09375 10.5; turned 151.59375 40; within 151.59375 20; quarter 166.59375 40; hidden 0 0; deep 0 0; line 196.59375 60; wrapped 246.59375 0; fixed 50 30; pane 263.59375 54; far 665.59375 20; cut 324.59375 50; over 374.59375 20; low 394.59375 40; high 394.59375 20; none 0 20; table 434.59375 20; cell 434.59375 20; para 434.59375 0; tall 454.59375 2000"
+> r(plain.getBoundingClientRect())
+"13.25 8 116.296875 28.59375"
+> [plain.offsetLeft, plain.offsetTop, plain.offsetWidth, plain.offsetHeight, plain.offsetParent]
+[13, 8, 116, 29, <body>]
+> [plain.clientLeft, plain.clientTop, plain.clientWidth, plain.clientHeight, plain.scrollWidth, plain.scrollHeight]
+[7, 1, 108, 27, 108, 27]
+> r(inner.getBoundingClientRect())
+"39 56.59375 66.65625 30"
+> [inner.offsetLeft, inner.offsetTop, inner.offsetWidth, inner.offsetHeight, inner.offsetParent]
+[17, 6, 67, 30, <div#outer>]
+> [abs.offsetLeft, abs.offsetTop, abs.offsetWidth, abs.offsetHeight, abs.offsetParent, r(abs.getBoundingClientRect())]
+[21, 10, 11, 11, <div#outer>, "42.5 60.09375 10.5 10.5"]
+> [outer.offsetLeft, outer.offsetTop, outer.offsetWidth, outer.clientWidth, outer.clientLeft, outer.scrollHeight]
+[18, 47, 220, 212, 4, 92]
+> [r(turned.getBoundingClientRect()), turned.offsetLeft, turned.offsetTop, turned.offsetWidth]
+["-2 151.59375 80 40", 8, 157, 40]
+> [r(within.getBoundingClientRect()), within.offsetParent, within.offsetLeft]
+["-2 151.59375 20 20", <div#turned>, 0]
+> r(quarter.getBoundingClientRect())
+"18 166.59375 20 40"
+> [r(hidden.getBoundingClientRect()), hidden.getClientRects().length, hidden.offsetWidth, hidden.offsetParent, hidden.clientWidth, hidden.scrollWidth, deep.offsetParent, r(deep.getBoundingClientRect())]
+["0 0 0 0", 0, 0, null, 0, 0, null, "0 0 0 0"]
+> [r(document.createElement('div').getBoundingClientRect()), document.createElement('div').offsetWidth, document.createElement('div').getClientRects().length]
+["0 0 0 0", 0, 0]
+> Array.from(wrapped.getClientRects(), q => [q.x, q.width])
+[[8, 80], [8, 40]]
+> [wrapped.getBoundingClientRect().x, wrapped.getBoundingClientRect().width, wrapped.offsetLeft, wrapped.offsetWidth, wrapped.clientWidth, wrapped.clientLeft, wrapped.scrollWidth]
+[8, 40, 8, 80, 0, 0, 0]
+> [plain.getClientRects().length, r(plain.getClientRects()[0]), r(plain.getClientRects().item(0)), plain.getClientRects().item(1), plain.getClientRects()[1]]
+[1, "13.25 8 116.296875 28.59375", "13.25 8 116.296875 28.59375", null, undefined]
+> [fixed.offsetParent, fixed.offsetLeft, fixed.offsetTop, document.body.offsetParent, document.documentElement.offsetParent]
+[null, 300, 50, null, null]
+> [cell.offsetParent, cell.offsetWidth, para.offsetParent, para.offsetLeft, document.body.offsetLeft, document.body.offsetTop, document.body.offsetWidth]
+[<table#table>, 20, <td#cell>, 0, 0, 0, 784]
+> [pane.clientWidth, pane.clientHeight, pane.scrollWidth, pane.scrollHeight, pane.offsetWidth, pane.scrollLeft, pane.scrollTop]
+[100, 50, 300, 420, 104, 0, 0]
+> [cut.scrollWidth, cut.scrollHeight, over.scrollWidth, over.scrollHeight, over.clientHeight]
+[70, 90, 70, 45, 20]
+> (pane.scrollTop = 30, pane.scrollLeft = 12.7, [pane.scrollTop, pane.scrollLeft, far.getBoundingClientRect().y - pane.getBoundingClientRect().y, far.offsetTop - pane.offsetTop])
+[30, 13, 372, 402]
+> (pane.scrollTop = 1e9, pane.scrollLeft = -5, [pane.scrollTop, pane.scrollLeft])
+[370, 0]
+> (pane.scrollTop = NaN, pane.scrollLeft = 'x', [pane.scrollTop, pane.scrollLeft])
+[0, 0]
+> (pane.scrollTop = 40, pane.setAttribute('style', 'color: red'), [pane.scrollTop, pane.offsetWidth])
+[40, 104]
+> (pane.scrollTo(10, 20), pane.scrollBy(1, 2), pane.scroll({ top: 50 }), pane.scrollBy({ left: 5 }), [pane.scrollLeft, pane.scrollTop])
+[16, 50]
+> (cut.scrollTop = 10, over.scrollTop = 10, [cut.scrollTop, over.scrollTop])
+[10, 0]
+> pane.scrollTo(1).catch(e => { window.seen = e.message; }) && 0
+0
+> pane.scrollTo({ behavior: "slow" }).catch(e => { window.seen = [seen, e.message]; }) && 0
+0
+> [pane.scrollTo(), pane.scrollTo(undefined), pane.scrollTo(null), pane.scrollTo.length, Element.prototype.scrollIntoView.length]
+[[object Promise], [object Promise], [object Promise], 0, 0]
+> [document.documentElement.clientWidth, document.documentElement.clientHeight, document.documentElement.scrollWidth, document.documentElement.scrollHeight, document.documentElement.offsetWidth, document.documentElement.offsetHeight, document.body.clientWidth, document.body.scrollHeight]
+[800, 600, 1508, 2463, 800, 2463, 784, 2447]
+> [innerWidth, innerHeight, scrollX, scrollY, pageXOffset, pageYOffset, devicePixelRatio, document.scrollingElement]
+[800, 600, 0, 0, 0, 0, 1, <html>]
+> (scrollTo(5, 100), [scrollX, scrollY, document.documentElement.scrollTop, document.documentElement.scrollLeft, document.body.scrollTop, r(plain.getBoundingClientRect()), plain.offsetTop, fixed.getBoundingClientRect().y])
+[5, 100, 100, 5, 0, "8.25 -92 116.296875 28.59375", 8, 50]
+> (document.documentElement.scrollTop = 60, scrollBy(0, 5), scrollBy({ left: 3 }), [scrollX, scrollY, document.documentElement.scrollTop])
+[8, 65, 65]
+> (scrollTo(0, 1e6), [scrollY, scrollY === document.documentElement.scrollHeight - innerHeight])
+[1863, true]
+> (tall.scrollIntoView(), [scrollY === tall.offsetTop, tall.getBoundingClientRect().y])
+[true, -0.40625]
+> (scrollTo(0, 0), tall.scrollIntoView(false), tall.getBoundingClientRect().bottom)
+599.59375
+> (scrollTo(0, 0), pane.scrollTo(0, 0), far.scrollIntoView(), [pane.scrollTop, scrollY > 0, far.getBoundingClientRect().y])
+[370, true, -0.40625]
+> (scrollTo(0, 0), pane.scrollTo(0, 0), far.scrollIntoView({ block: 'nearest' }), [pane.scrollTop, scrollY])
+[370, 0]
+> (scrollTo(0, 0), pane.scrollTo(0, 0), far.scrollIntoView({ block: 'center' }), pane.scrollTop)
+370
+> far.scrollIntoView({ block: "middle" }).catch(e => { window.seen = seen.concat(e.message); }) && 0
+0
+> at(high, 5, 5)
+<div#high>
+> at(low, 45, 5)
+<div#low>
+> (p => document.elementsFromPoint(p.x + 5, p.y + 5))(high.getBoundingClientRect())
+[<div#high>, <div#low>, <div>, <body>, <html>]
+> [document.elementFromPoint(-1, 5), document.elementFromPoint(5, 1e5), document.elementFromPoint(790, 590), document.elementsFromPoint(-1, 0).length]
+[null, null, <div#tall>, 0]
+> document.elementFromPoint(NaN, 1)
+throws TypeError: Failed to execute 'elementFromPoint' on 'Document': The provided double value is non-finite.
+> document.elementFromPoint(1)
+throws TypeError: Failed to execute 'elementFromPoint' on 'Document': 2 arguments required, but only 1 present.
+> document.elementFromPoint(305, 55)
+<div#fixed>
+> (q => [q instanceof DOMRect, q instanceof DOMRectReadOnly, Object.prototype.toString.call(q), q !== plain.getBoundingClientRect()])(plain.getBoundingClientRect())
+[true, true, "[object DOMRect]", true]
+> JSON.stringify(plain.getBoundingClientRect())
+"{\"x\":13.25,\"y\":2,\"width\":116.296875,\"height\":28.59375,\"top\":2,\"right\":129.546875,\"bottom\":30.59375,\"left\":13.25}"
+> (q => [q.left, q.right, q.top, q.bottom])(new DOMRect(10, 20, -5, 7))
+[5, 10, 20, 27]
+> (q => (q.x = 4, q.width = '8', [q.right, q.left, q.top]))(new DOMRect())
+[12, 4, 0]
+> (q => (q.x = 4, [q.x, q.constructor.name]))(new DOMRectReadOnly(1, 2, 3, 4))
+[1, "DOMRectReadOnly"]
+> [r(DOMRect.fromRect({ x: 1, height: 9 })), DOMRectReadOnly.fromRect().constructor.name, DOMRect.fromRect(null).constructor.name, isNaN(new DOMRect(NaN).left)]
+["1 0 0 9", "DOMRectReadOnly", "DOMRect", true]
+> DOMRect(1)
+throws TypeError: Failed to construct 'DOMRect': Please use the 'new' operator, this DOM object constructor cannot be called as a function.
+> new DOMRectList()
+throws TypeError: Failed to construct 'DOMRectList': Illegal constructor
+> [Object.prototype.toString.call(plain.getClientRects()), plain.getClientRects() instanceof DOMRectList, [...plain.getClientRects()].length, Object.keys(plain.getClientRects())]
+["[object DOMRectList]", true, 1, ["0"]]
+> Object.getOwnPropertyDescriptor(DOMRectReadOnly.prototype, 'x').get.call({})
+throws TypeError: Illegal invocation
+> (innerWidth = 5, [innerWidth, delete window.innerWidth, typeof innerWidth])
+[5, true, "undefined"]
+> seen
+["Failed to execute 'scrollTo' on 'Element': The provided value is not of type 'ScrollToOptions'.", "Failed to execute 'scrollTo' on 'Element': Failed to read the 'behavior' property from 'ScrollOptions': The provided value 'slow' is not a valid enum value of type ScrollBehavior.", "Failed to execute 'scrollIntoView' on 'Element': Failed to read the 'block' property from 'ScrollIntoViewOptions': The provided value 'middle' is not a valid enum value of type ScrollLogicalPosition."]

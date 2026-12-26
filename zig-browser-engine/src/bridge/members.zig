@@ -9,6 +9,7 @@ const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const class_list = @import("class_list.zig");
 const dom_exception = @import("dom_exception.zig");
+const dom_rect = @import("dom_rect.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const node_lists = @import("node_lists.zig");
@@ -33,6 +34,8 @@ pub const Member = struct {
     get: ?*const Fn = null,
     set: ?*const Fn = null,
     constant: ?u16 = null,
+    /// Belongs to the constructor, so `this` can be anything.
+    is_static: bool = false,
 };
 
 pub fn method(comptime name: []const u8, comptime length: u8, comptime call: Fn) Member {
@@ -56,6 +59,7 @@ pub const Place = struct {
     name: []const u8,
     kind: enum { method, get, set } = .method,
     length: u8 = 0,
+    is_static: bool = false,
 };
 
 /// One call of a member.
@@ -174,7 +178,9 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
         fn call(vm: *anyopaque, ctx: ?*anyopaque, this: Value, args: []const Value) anyerror!Value {
             var it: Call = .{ .vm = @ptrCast(@alignCast(vm)), .bridge = @ptrCast(@alignCast(ctx.?)), .this = this, .args = args, .place = &here };
             const on_attribute = place.interface == .Node and attribute_nodes.isAttribute(this);
-            if (comptime isOfNodes(place.interface)) {
+            if (place.is_static) {
+                // Nothing to check.
+            } else if (comptime isOfNodes(place.interface)) {
                 if (!on_attribute) try enter(&it);
             } else if (!isOneOf(place.interface, this)) return it.illegal();
             if (place.length > 0 and args.len < place.length) return tooFew(&it);
@@ -212,6 +218,8 @@ fn isOneOf(comptime interface: Interface, this: Value) bool {
         .Attr => attribute_nodes.isAttribute(this),
         .CSSStyleDeclaration => style_declaration.isStyle(this),
         .DOMTokenList => class_list.isList(this),
+        .DOMRectReadOnly, .DOMRect => dom_rect.isRect(this),
+        .DOMRectList => dom_rect.isList(this),
         .HTMLCollection => node_lists.isCollection(this),
         .NamedNodeMap => attribute_nodes.isMap(this),
         .NodeList => node_lists.isNodeList(this),
@@ -241,7 +249,7 @@ pub fn add(bridge: *Bridge, proto: *JsObject, comptime interface: Interface, com
         if (member.constant) |val| {
             _ = try proto.defineProperty(alloc, member.name, .{ .has_value = true, .val = number(val), .has_enumerable = true, .enumerable = true });
         } else if (member.call) |call| {
-            const place = comptime Place{ .interface = interface, .name = member.name, .length = member.length };
+            const place = comptime Place{ .interface = interface, .name = member.name, .length = member.length, .is_static = member.is_static };
             const func = try heap.newBuiltin(member.name, native(call.*, place), bridge, member.length);
             try proto.set(alloc, member.name, .{ .native_fn = func });
         } else {

@@ -28,10 +28,6 @@ pub fn install(self: *Bridge) !void {
         const Accessor = PartAccessor(part);
         try addNodeAccessor(self, @tagName(part), Accessor.get, Accessor.set);
     }
-    inline for (.{ "scrollLeft", "scrollTop" }, 0..) |name, axis| {
-        const Accessor = ScrollAccessor(name, axis);
-        try addNodeAccessor(self, name, Accessor.get, Accessor.set);
-    }
     try addNodeMethod(self, "select", jsSelect);
     try addNodeMethod(self, "setSelectionRange", jsSetSelectionRange);
     try addNodeMethod(self, "setRangeText", jsSetRangeText);
@@ -137,41 +133,11 @@ fn PartAccessor(comptime part: Part) type {
     };
 }
 
-/// `scrollLeft` or `scrollTop` of a text field. On other elements it is a plain property so far.
-fn ScrollAccessor(comptime name: []const u8, comptime axis: usize) type {
-    return struct {
-        fn fieldOf(bridge: *Bridge, this_val: Value) ?NodeId {
-            const id = extractNodeId(this_val) orelse return null;
-            return if (text_edit.isTextField(bridge.dom, id)) id else null;
-        }
-
-        fn scroll(bridge: *Bridge, id: NodeId, to: [2]?f32) !f64 {
-            const f = bridge.host.scroll_field orelse return 0;
-            const now = f(bridge.host.ctx, id, to) catch |err| return bridge.failDispatch(err);
-            return @round(now[axis]);
-        }
-
-        fn get(_: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {
-            const bridge = bridgeFromCtx(ctx);
-            const id = fieldOf(bridge, this_val) orelse return .undefined;
-            return .{ .number = try scroll(bridge, id, .{ null, null }) };
-        }
-
-        fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
-            const vm = vmFromOpaque(vm_p);
-            const bridge = bridgeFromCtx(ctx);
-            const val: Value = if (args.len > 0) args[0] else .undefined;
-            const id = fieldOf(bridge, this_val) orelse {
-                if (this_val == .object) try this_val.object.set(vm.heap.alloc(), name, val);
-                return .undefined;
-            };
-            const number = try vm.toNumber(val);
-            var to: [2]?f32 = .{ null, null };
-            to[axis] = if (std.math.isFinite(number)) @floatCast(@round(std.math.clamp(number, 0, 1e9))) else 0;
-            _ = try scroll(bridge, id, to);
-            return .undefined;
-        }
-    };
+/// How far the text of a field is scrolled, after scrolling it to where a number is given.
+pub fn scrolled(bridge: *Bridge, id: NodeId, to: [2]?f32) ![2]f64 {
+    const scroll = bridge.host.scroll_field orelse return .{ 0, 0 };
+    const now = try scroll(bridge.host.ctx, id, to);
+    return .{ @round(now[0]), @round(now[1]) };
 }
 
 fn jsSelect(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

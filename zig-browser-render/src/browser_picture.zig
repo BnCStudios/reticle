@@ -26,6 +26,8 @@ const cross_png = @embedFile("pictures/search_cross.png");
 const cross_size = 28;
 
 pub fn paintCross(allocator: std.mem.Allocator, list: *stacking.RenderDisplayList, node: NodeId, x: f32, y: f32, size: u8) LayoutError!void {
+    // Nothing is to be seen so far away, and what is not finite has no pixels.
+    if (!(@abs(x) < 1e6 and @abs(y) < 1e6)) return;
     var picture: Square = try .decode(allocator, cross_png, cross_size);
     defer picture.deinit(allocator);
     while (picture.size / 2 >= size) picture.halve();

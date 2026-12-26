@@ -31,12 +31,50 @@ const HitTransformEntry = struct {
     inv: ?transform.Affine2D,
 };
 
+/// Where a point is in one box.
+const Hit = struct {
+    box: layout_mod.NodeId,
+    x: f32,
+    y: f32,
+};
+
+/// The boxes at a point of the viewport, from the top one down. A box can come more than once.
+pub fn boxesAt(allocator: std.mem.Allocator, page: *const page_mod.PageContext, x: f32, y: f32) std.mem.Allocator.Error![]layout_mod.NodeId {
+    const All = struct {
+        allocator: std.mem.Allocator,
+        boxes: std.ArrayList(layout_mod.NodeId) = .empty,
+
+        fn found(self: *@This(), hit: Hit) std.mem.Allocator.Error!void {
+            try self.boxes.append(self.allocator, hit.box);
+        }
+    };
+    var all: All = .{ .allocator = allocator };
+    errdefer all.boxes.deinit(allocator);
+    try findBoxes(page, x, y, &all);
+    std.mem.reverse(layout_mod.NodeId, all.boxes.items);
+    return all.boxes.toOwnedSlice(allocator);
+}
+
 /// Maps a viewport coordinate `(x, y)` through the stacking-ordered `RenderDisplayList`
 /// using exact inverse 2D affine transforms and per-clip local-space checks, returning
 /// the topmost box, painted or not, with originating DOM node, enclosing `<a href>`, and
 /// form control metadata.
 pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget {
-    if (!std.math.isFinite(x) or !std.math.isFinite(y)) return null;
+    const Top = struct {
+        hit: ?Hit = null,
+
+        fn found(self: *@This(), hit: Hit) error{}!void {
+            self.hit = hit;
+        }
+    };
+    var top: Top = .{};
+    findBoxes(page, x, y, &top) catch unreachable;
+    return describe(page, top.hit orelse return null);
+}
+
+/// Calls `sink.found` for each box at the point, in the order of painting.
+fn findBoxes(page: *const page_mod.PageContext, x: f32, y: f32, sink: anytype) !void {
+    if (!std.math.isFinite(x) or !std.math.isFinite(y)) return;
 
     var clip_stack: [raster.max_clip_depth]HitClipEntry = undefined;
     var clip_len: usize = 0;
@@ -47,11 +85,6 @@ pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget
         .mat = transform.Affine2D.identity,
         .inv = transform.Affine2D.identity,
     };
-
-    var best_node: ?layout_mod.NodeId = null;
-    var best_local_x: f32 = 0.0;
-    var best_local_y: f32 = 0.0;
-    var best_interactive: bool = false;
 
     for (page.render_list.commands.items) |cmd| {
         const cur_xf = xform_stack[xform_len - 1];
@@ -140,19 +173,15 @@ pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget
                     }
                 }
 
-                best_node = cmd.node_id;
-                best_local_x = pt.x - cmd.rect.x;
-                best_local_y = pt.y - cmd.rect.y;
-                best_interactive = lnode.interactive;
+                try sink.found(.{ .box = cmd.node_id, .x = pt.x - cmd.rect.x, .y = pt.y - cmd.rect.y });
             },
         }
     }
+}
 
-    const hit_node = best_node orelse return null;
-    if (hit_node >= page.layout_to_dom.items.len) return null;
-
-    // Where the page has no box, the viewport stands for the root element.
-    const dom_id = if (hit_node == page.tree.root) page.doc.html_id else page.layout_to_dom.items[hit_node];
+fn describe(page: *const page_mod.PageContext, hit: Hit) ?HitTarget {
+    const hit_node = hit.box;
+    const dom_id = page.domNodeOf(hit_node);
     if (dom_id == html_mod.tree.none or dom_id >= page.doc.nodes.items.len) return null;
 
     const dom_node = page.doc.get(dom_id);
@@ -171,7 +200,7 @@ pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget
     var href: ?[]const u8 = null;
     var control_name: ?[]const u8 = null;
     var control_type: ?[]const u8 = null;
-    var interactive = best_interactive;
+    var interactive = page.tree.nodes.items[hit_node].interactive;
 
     var cur: html_mod.tree.NodeId = elem_id;
     var depth: usize = 0;
@@ -202,8 +231,8 @@ pub fn hitTestPage(page: *const page_mod.PageContext, x: f32, y: f32) ?HitTarget
         .control_name = control_name,
         .control_type = control_type,
         .interactive = interactive,
-        .local_x = best_local_x,
-        .local_y = best_local_y,
+        .local_x = hit.x,
+        .local_y = hit.y,
     };
 }
 

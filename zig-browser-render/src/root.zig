@@ -10,6 +10,7 @@
 //!   browser_picture: the pictures that belong to these.
 //! - style_map: computed style to layout style and paint data; style/: one file per property family.
 //! - stacking: stacking contexts and the render list. diff: dirty rectangles. hit: hit tests.
+//!   client_rects: where scripts find boxes.
 //! - raster: the command loop with its clip, transform and layer stacks.
 //! - framebuffer, layers, clip_state, box_sdf: pixels, group compositing, clips and rounded boxes.
 //! - pixel_ops: colour arithmetic. aa_fill: coverage of rounded boxes. shape_mask: stored
@@ -40,6 +41,7 @@ const stacking = @import("stacking.zig");
 const framebuffer = @import("framebuffer.zig");
 const raster = @import("raster.zig");
 const hit = @import("hit.zig");
+pub const client_rects = @import("client_rects.zig");
 const png_encode = @import("png_encode.zig");
 const text_field = @import("text_field.zig");
 
@@ -94,6 +96,7 @@ pub const Framebuffer = framebuffer.Framebuffer;
 pub const rasterize = raster.rasterize;
 
 pub const hitTestPage = hit.hitTestPage;
+pub const boxesAt = hit.boxesAt;
 pub const scrollPage = hit.scrollPage;
 
 pub const FieldButton = @import("field_buttons.zig").Button;

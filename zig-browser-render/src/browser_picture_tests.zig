@@ -67,6 +67,44 @@ test "the bubble of a message has the shadow, corners, pointer and picture of Ch
     }
 }
 
+test "the pictures on controls with extreme sizes and places are left out or painted" {
+    for ([_][]const u8{
+        "font-size: 0",
+        "font-size: 1e-30px",
+        "font-size: 1e38px",
+        "font-size: 1e60px",
+        "margin: 1e38px",
+        "margin: -1e38px",
+        "margin: -1e60px 0 0 1e60px",
+        "position: absolute; left: 1e60px; top: -1e60px",
+        "position: absolute; right: 1e38px; bottom: 3e38px",
+        "position: absolute; left: 1e9px; top: 16777217px",
+        "position: absolute; left: 33554431.5px; top: 5px",
+        "position: absolute; left: 3e38px; margin-left: 3e38px; padding-left: 3e38px",
+        "position: absolute; left: -3e38px; margin-left: -3e38px; width: 3e38px; height: 3e38px",
+        "width: 1e60px; height: 1e60px",
+        "padding: 1e38px; border: 1e38px solid",
+        "transform: translate(1e38px, -1e38px) scale(1e30)",
+    }) |style| {
+        errdefer std.debug.print("{s}\n", .{style});
+        // A search field has a cross, a number field two arrows.
+        for ([_][]const u8{ "search", "number" }) |kind| {
+            const html = try std.fmt.allocPrint(testing.allocator, "<body><input id=f type={s} value=1 style='{s}'>", .{ kind, style });
+            defer testing.allocator.free(html);
+            var fb = try painted(html, "Say what it is");
+            fb.deinit();
+        }
+    }
+}
+
+test "the arrows of a very tall field have no more rows than a viewport" {
+    var page = try render.buildPage(testing.allocator, "<input type=number value=1 style='font-size: 100000px'>", .{ .viewport_width = 320, .viewport_height = 240 });
+    defer page.deinit();
+    for (page.fields.items) |*field| field.buttons_shown = true;
+    try page.rebuildRenderList();
+    try testing.expect(page.render_list.commands.items.len < 10_000);
+}
+
 test "the corner of a bubble at the edge of the picture is blended as in Chrome" {
     var fb = try painted("<body style='margin: 0'><input id=f style='position: absolute; left: 0; top: 20px; width: 80px; height: 30px; border: 0; padding: 0'>", "Say what it is");
     defer fb.deinit();

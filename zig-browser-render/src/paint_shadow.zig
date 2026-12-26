@@ -43,11 +43,11 @@ pub fn drawOuterBoxShadow(
     var mask = try shadow_mask.ofBox(allocator, shadow_rect, shadow_radii, sh.blur_radius / 2.0, clip_state.bounds()) orelse return;
     defer mask.deinit(allocator);
     const hidden = if (opaque_box) grown(rect, -1) else rect;
-    if (hidden.w <= 0.0 or hidden.h <= 0.0) return paintMask(target, &mask, sh, opacity, clip_state, null, .outside);
+    if (hidden.w <= 0.0 or hidden.h <= 0.0) return paintMask(target, &mask, sh.color, opacity, clip_state, null, .outside);
     const hidden_radii = if (opaque_box) radii.insetEdges(1, 1, 1, 1, hidden.w, hidden.h) else radii;
     var hole: Outline = try .init(allocator, hidden, hidden_radii, mask.visible.y0, mask.visible.y1);
     defer hole.deinit(allocator);
-    paintMask(target, &mask, sh, opacity, clip_state, &hole, .outside);
+    paintMask(target, &mask, sh.color, opacity, clip_state, &hole, .outside);
 }
 
 fn grown(r: layout_mod.Rect, by: f32) layout_mod.Rect {
@@ -61,13 +61,13 @@ fn moved(r: layout_mod.Rect, sh: box_shadow.BoxShadow) layout_mod.Rect {
 fn paintMask(
     target: RenderTarget,
     mask: *const Mask,
-    sh: box_shadow.BoxShadow,
+    color: layout_mod.Color,
     opacity: f32,
     clip_state: ClipState,
     shape: ?*const Outline,
     side: enum { inside, outside },
 ) void {
-    const src = pixel_ops.premultiplyScaled(sh.color, opacity);
+    const src = pixel_ops.premultiplyScaled(color, opacity);
     if (src[3] == 0) return;
     const area = mask.visible;
     var storage: [page.max_viewport_dim]u8 = undefined;
@@ -92,7 +92,7 @@ fn paintMask(
             const pixel = mask.at(x, y);
             const alpha = pixel_ops.mulDiv255(pixel.alpha, allowed);
             if (alpha == 0) continue;
-            span.store(i, if (pixel.repeated or sh.blur_radius <= 0)
+            span.store(i, if (pixel.repeated)
                 pixel_ops.overCovered(src, span.load(i), alpha)
             else
                 pixel_ops.overText(src, span.load(i), alpha));
@@ -188,5 +188,5 @@ pub fn drawInsetBoxShadow(
     defer mask.deinit(allocator);
     var shape: Outline = try .init(allocator, pad_rect, pad_radii, mask.visible.y0, mask.visible.y1);
     defer shape.deinit(allocator);
-    paintMask(target, &mask, sh, opacity, clip_state, &shape, .inside);
+    paintMask(target, &mask, sh.color, opacity, clip_state, &shape, .inside);
 }
