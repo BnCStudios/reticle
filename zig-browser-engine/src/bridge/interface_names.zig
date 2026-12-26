@@ -26,6 +26,7 @@ pub const Interface = enum {
     HTMLCollection,
     NamedNodeMap,
     DOMTokenList,
+    CSSStyleDeclaration,
     DOMException,
     Element,
     MathMLElement,
@@ -141,7 +142,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMException => null,
+            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException => null,
             .Window, .Node => .EventTarget,
             .Attr, .CharacterData, .Document, .DocumentType, .DocumentFragment, .Element => .Node,
             .Text, .Comment => .CharacterData,

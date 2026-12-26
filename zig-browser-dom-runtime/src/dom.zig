@@ -15,6 +15,7 @@ const node_position = @import("node_position.zig");
 const insertion = @import("insertion.zig");
 const insertion_rules = @import("insertion_rules.zig");
 const changed_styles = @import("changed_styles.zig");
+const style_attributes = @import("style_attributes.zig");
 const attributes = @import("attributes.zig");
 const text_content = @import("text_content.zig");
 const names = @import("names.zig");
@@ -328,6 +329,10 @@ pub const Dom = struct {
 
     pub const firstChangedStyle = changed_styles.firstChangedStyle;
     pub const dropChangedStyle = changed_styles.dropChangedStyle;
+
+    pub const styleText = style_attributes.styleText;
+    pub const setStyleText = style_attributes.setStyleText;
+    pub const allowStyleAttribute = style_attributes.allowStyleAttribute;
 
     pub const getAttribute = attributes.getAttribute;
     pub const hasAttribute = attributes.hasAttribute;

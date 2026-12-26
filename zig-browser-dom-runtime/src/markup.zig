@@ -235,6 +235,10 @@ fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html
         try validateInsertChildDepth(self, dest_parent, id);
         try imported.append(self.allocator, id);
     }
+    for (saved_len..self.nodes.items.len) |i| {
+        const id: NodeId = @intCast(i);
+        if (self.hasAttribute(id, "style")) changed_styles.noteStyleAttribute(self, id);
+    }
     return imported;
 }
 

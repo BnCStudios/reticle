@@ -3,57 +3,29 @@
 const std = @import("std");
 const engine_mod = @import("engine");
 const input_support_mod = @import("tests/input_support.zig");
+const recorded_mod = @import("tests/recorded.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const testing = std.testing;
 const expectJs = input_support_mod.expectJs;
 const page_url = input_support_mod.page_url;
 
-/// Expressions, each followed by what Chrome for Testing 158 made of it on a page with `helpers`.
 const recorded = @embedFile("tests/dom_api.txt");
-const helpers = @embedFile("tests/dom_api.js");
-const page = "<!doctype html><html><head><title>t</title></head><body></body><script>" ++ helpers ++ "</script></html>";
-
-fn open(limits: engine_mod.EngineLimits, html: []const u8) !BrowserEngine {
-    var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = limits });
-    errdefer engine.deinit();
-    try engine.navigateHtml(page_url, html);
-    return engine;
-}
-
-/// Runs the recorded expressions and returns how many gave something else than Chrome.
-fn replay(engine: *BrowserEngine, every: usize) !usize {
-    // The page evaluates them, which a page without a policy may not.
-    engine.state.js.setCodePolicy(.always);
-    var wrong: usize = 0;
-    var count: usize = 0;
-    var lines = std.mem.splitScalar(u8, recorded, '\n');
-    while (lines.next()) |line| {
-        if (!std.mem.startsWith(u8, line, "> ")) continue;
-        const expected = lines.next().?;
-        count += 1;
-        if (count % every != 0) continue;
-        const call = try std.fmt.allocPrint(testing.allocator, "run({f})", .{std.json.fmt(line[2..], .{})});
-        defer testing.allocator.free(call);
-        const val = try engine.evalJs(call);
-        const actual = if (val == .string) val.string.bytes else "no text";
-        if (std.mem.eql(u8, expected, actual)) continue;
-        std.debug.print("{s}\n  Chrome {s}\n  engine {s}\n", .{ line, expected, actual });
-        wrong += 1;
-    }
-    return wrong;
-}
+const helpers = recorded_mod.helpers;
+const open = recorded_mod.open;
+const page = recorded_mod.page;
+const replay = recorded_mod.replay;
 
 test "the document answers scripts as in Chrome" {
     var engine = try open(.{}, page);
     defer engine.deinit();
-    try testing.expectEqual(0, try replay(&engine, 1));
+    try testing.expectEqual(0, try replay(&engine, recorded, 1));
 }
 
 test "nothing that scripts get from the document is freed too early" {
     var engine = try open(.{ .js = .{ .heap = .{ .stress = true } } }, page);
     defer engine.deinit();
-    try testing.expectEqual(0, try replay(&engine, 7));
+    try testing.expectEqual(0, try replay(&engine, recorded, 7));
 }
 
 const long_page = "<!doctype html><html><body><ul id=list></ul><script>" ++ helpers ++

@@ -104,29 +104,44 @@ pub fn styleDecisions(self: *BrowserEngine) !?*const computed_style.StyleDecisio
     return &self.state.style_decisions;
 }
 
-/// Asks the policies about each `<style>` that was inserted or changed since the last call. As in
-/// Chrome, a later policy or nonce does not change what was decided.
+/// Asks the policies about each `<style>` and style attribute that was inserted or changed since the
+/// last call. As in Chrome, a later policy or nonce does not change what was decided.
 pub fn decideStyles(self: *BrowserEngine) !void {
     const dom_ = &self.state.dom;
     while (dom_.firstChangedStyle()) |id| : (dom_.dropChangedStyle()) {
-        if (self.state.csp != null) try decideStyle(self, id);
+        if (self.state.csp == null) continue;
+        const changed = dom_.get(id).?.style_changed;
+        if (changed.sheet) try decideStyle(self, id);
+        if (changed.attribute) try decideStyleAttribute(self, id);
     }
 }
 
-/// Asks the policies about every `<style>`. `.by_place` applies only the policies that come
-/// before the element.
+/// Asks the policies about every `<style>` and style attribute. `.by_place` applies only the policies
+/// that come before the element.
 pub fn decideAllStyles(self: *BrowserEngine, order: enum { by_place, now }) !void {
     const st = self.state;
     defer if (st.csp) |*csp| if (order == .by_place) {
         csp.position = std.math.maxInt(u32);
     };
     for (st.dom.nodes.items, 0..) |*n, i| {
-        if (n.kind != .element or !std.mem.eql(u8, n.tag, "style")) continue;
+        if (n.kind != .element) continue;
+        const id: NodeId = @intCast(i);
         if (st.csp) |*csp| if (order == .by_place) {
-            csp.position = @intCast(i);
+            csp.position = id;
         };
-        try decideStyle(self, @intCast(i));
+        if (std.mem.eql(u8, n.tag, "style")) try decideStyle(self, id);
+        if (n.attrs.items.len > 0 and st.dom.hasAttribute(id, "style")) try decideStyleAttribute(self, id);
     }
+}
+
+/// Without a policy against it, what script made of the attribute stays.
+fn decideStyleAttribute(self: *BrowserEngine, id: NodeId) !void {
+    const st = self.state;
+    if (st.csp == null) return;
+    const text = st.dom.getAttribute(id, "style") orelse return;
+    if (try self.checkCsp(.style_src_attr, null, null, text)) return;
+    st.console.push(.err, "csp blocked style attribute") catch {};
+    try st.dom.setStyleText(id, "");
 }
 
 fn decideStyle(self: *BrowserEngine, id: NodeId) !void {

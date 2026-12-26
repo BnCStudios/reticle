@@ -214,7 +214,7 @@ pub const BuildCtx = struct {
 
         var xml_buf: std.ArrayList(u8) = .empty;
         defer xml_buf.deinit(self.page.allocator);
-        try serializeDomToXml(self.page.allocator, &self.page.doc, dom_id, &xml_buf, 0);
+        try serializeDomToXml(self.page.allocator, &self.page.doc, &self.options, dom_id, &xml_buf, 0);
 
         var img_id: u32 = 0;
         var iw: f32 = attr_w orelse 32;

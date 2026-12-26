@@ -236,7 +236,8 @@ pub const Cells = struct {
     /// The cell that `address` lies in, or null when that is other memory.
     pub fn find(self: *const Cells, address: usize) ?Cell {
         const block = self.pages.get(address / page_len) orelse return null;
-        if (address < block.start) return null;
+        // A large block can end before its last page does.
+        if (address < block.start or address >= @intFromPtr(block) + block.len) return null;
         const number = block.numberOf(address);
         return if (number < block.count) .{ .block = block, .number = number } else null;
     }
@@ -310,6 +311,12 @@ test "cells are found from any address in them" {
     var other: u8 = 0;
     try std.testing.expectEqual(null, cells.find(@intFromPtr(&other)));
     try std.testing.expectEqual(null, cells.find(1));
+    // What follows a large block in its last page belongs to someone else.
+    const large = try a.alloc(u8, 9000);
+    const block = Cells.cellAt(@intFromPtr(large.ptr)).block;
+    try std.testing.expect(block.len < page_len);
+    try std.testing.expectEqual(null, cells.find(@intFromPtr(block) + block.len));
+    try std.testing.expect(cells.find(@intFromPtr(block) + block.len - 1) != null);
 }
 
 test "a sweep keeps marked cells and uses the others again" {

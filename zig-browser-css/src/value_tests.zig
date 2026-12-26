@@ -114,3 +114,28 @@ test "values: calc() length evaluation, mixed units, nesting, and error rejectio
     try testing.expect(css.values.parseLength("calc(10px) + calc(20px)") == null);
     try testing.expect(css.values.parseLength("calc((((((((((((((((((10px))))))))))))))))))") == null);
 }
+
+test "color() is known in the spaces that share the white of sRGB" {
+    for ([_]struct { []const u8, ?[4]u8 }{
+        .{ "color(srgb 1 0.5 0)", .{ 255, 128, 0, 255 } },
+        .{ "COLOR(SRGB 100% none 0% / 50%)", .{ 255, 0, 0, 128 } },
+        .{ "color(srgb-linear 0.21586 0 1)", .{ 128, 0, 255, 255 } },
+        .{ "color(display-p3 1 1 1)", .{ 255, 255, 255, 255 } },
+        .{ "color(display-p3 0 1 0)", .{ 0, 255, 0, 255 } },
+        .{ "color(xyz 0.95047 1 1.08883)", .{ 255, 255, 255, 255 } },
+        .{ "color(xyz-d65 0.4124 0.2126 0.0193)", .{ 255, 0, 0, 255 } },
+        .{ "color(srgb 1 0)", null },
+        .{ "color(srgb 1, 0, 0)", null },
+        .{ "color(nope 1 0 0)", null },
+        .{ "color()", null },
+        .{ "color(srgb)", null },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        const got = css.values.parseColor(case[0]);
+        const expected = case[1] orelse {
+            try testing.expectEqual(null, got);
+            continue;
+        };
+        try testing.expectEqual(expected, [4]u8{ got.?.rgba.r, got.?.rgba.g, got.?.rgba.b, got.?.rgba.a });
+    }
+}

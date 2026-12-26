@@ -1,0 +1,201 @@
+# The object
+> Object.prototype.toString.call(el('one').style)
+"[object CSSStyleDeclaration]"
+> [el('one').style === el('one').style, el('one').style === el('two').style, el('one').style instanceof CSSStyleDeclaration, el('one').style.constructor === CSSStyleDeclaration]
+[true, false, true, true]
+> el('one').style.mark = 7; [el('one').style.mark, el('one').getAttribute('style')]
+[7, null]
+> new CSSStyleDeclaration()
+throws TypeError: Failed to construct 'CSSStyleDeclaration': Illegal constructor
+> CSSStyleDeclaration()
+throws TypeError: Illegal constructor
+> ['cssText', 'length', 'parentRule', 'cssFloat'].map(n => { let d = Object.getOwnPropertyDescriptor(CSSStyleDeclaration.prototype, n); return n + ' ' + typeof d.get + ' ' + typeof d.set + ' ' + d.enumerable; })
+["cssText function function true", "length function undefined true", "parentRule function undefined true", "cssFloat function function true"]
+> ['item', 'getPropertyValue', 'getPropertyPriority', 'setProperty', 'removeProperty'].map(n => CSSStyleDeclaration.prototype[n].length)
+[1, 1, 1, 2, 1]
+> CSSStyleDeclaration.prototype[Symbol.iterator] === Array.prototype[Symbol.iterator]
+true
+> CSSStyleDeclaration.prototype.length
+throws TypeError: Illegal invocation
+> CSSStyleDeclaration.prototype.getPropertyValue.call({}, 'color')
+throws TypeError: Illegal invocation
+> el('one').style.getPropertyValue()
+throws TypeError: Failed to execute 'getPropertyValue' on 'CSSStyleDeclaration': 1 argument required, but only 0 present.
+> el('one').style.setProperty('color')
+throws TypeError: Failed to execute 'setProperty' on 'CSSStyleDeclaration': 2 arguments required, but only 1 present.
+> el('one').style.item()
+throws TypeError: Failed to execute 'item' on 'CSSStyleDeclaration': 1 argument required, but only 0 present.
+> ['style' in document.createElement('i'), 'style' in document.createElementNS('http://www.w3.org/2000/svg', 'g'), 'style' in document.createElementNS('http://www.w3.org/1998/Math/MathML', 'mi'), 'style' in document.createElementNS('urn:x', 'x'), 'style' in Element.prototype]
+[true, true, true, false, false]
+> document.createElementNS('urn:x', 'x').style
+undefined
+> el('one').style.parentRule
+null
+# The attribute and the object are one
+> el('one').setAttribute('style', 'COLOR: Red; bogus: 1; margin:1px 2px'); [el('one').style.cssText, el('one').getAttribute('style'), el('one').style.length]
+["color: red; margin: 1px 2px;", "COLOR: Red; bogus: 1; margin:1px 2px", 5]
+> let s = el('one').style; s.color = 'blue'; let a = el('one').getAttribute('style'); el('one').setAttribute('style', 'top: 1px'); [a, s.color, s.top, s.cssText]
+["color: blue;", "", "1px", "top: 1px;"]
+> let s = el('one').style; s.color = 'red'; el('one').removeAttribute('style'); [s.color, s.length, s.cssText]
+["", 0, ""]
+> el('one').style.color = 'red'; el('one').outerHTML
+"<p id=\"one\" style=\"color: red;\">One</p>"
+> el('one').innerHTML = '<b style="color:RED;;top:0">x</b>'; let b = el('one').firstChild; [b.getAttribute('style'), b.style.cssText, b.style.top]
+["color:RED;;top:0", "color: red; top: 0px;", "0px"]
+> el('one').style.color = 'nonsense'; el('one').hasAttribute('style')
+false
+> el('one').style.color = ''; el('one').hasAttribute('style')
+false
+> el('one').style.cssText = ''; el('one').getAttribute('style')
+""
+> el('one').setAttribute('style', 'color:red'); el('one').style.color = 'red'; el('one').getAttribute('style')
+"color:red"
+> el('one').setAttribute('style', 'color:red'); el('one').style.color = 'bogus'; el('one').getAttribute('style')
+"color:red"
+> el('one').setAttribute('style', 'color:red'); el('one').style.removeProperty('top'); el('one').getAttribute('style')
+"color:red"
+> el('one').setAttribute('style', 'color:red'); el('one').style.cssText = 'color:red'; el('one').getAttribute('style')
+"color: red;"
+> el('one').setAttribute('style', 'color:red'); el('one').style.color = ''; el('one').getAttribute('style')
+""
+> el('one').setAttribute('STYLE', 'color:red'); el('one').style.color
+"red"
+> el('one').setAttributeNS('urn:x', 'x:style', 'color:red'); el('one').style.color
+""
+> el('one').style = 'top: 3px'; [el('one').style.top, el('one').getAttribute('style')]
+["3px", "top: 3px;"]
+> el('one').style = 'top: 3px'; el('one').style = null; el('one').getAttribute('style')
+""
+> el('one').style.top = '3px'; let c = el('one').cloneNode(); c.style.top = '4px'; [el('one').style.top, c.style.cssText, c.style === el('one').style]
+["3px", "top: 4px;", false]
+> el('one').setAttribute('style', 'x: y; color:red'); let c = el('box').cloneNode(true).firstChild; [c.getAttribute('style'), c.style.cssText]
+["x: y; color:red", "color: red;"]
+> el('one').style.color = 'red'; [document.querySelectorAll('[style]').length, document.querySelectorAll('[style*="red"]').length, el('one').matches('[style="color: red;"]')]
+[1, 1, true]
+> let r = []; let s = document.createElementNS('http://www.w3.org/2000/svg', 'rect'); s.style.fill = 'RED'; [s.getAttribute('style'), s.style.fill]
+["fill: red;", "red"]
+# Reading
+> el('one').setAttribute('style', 'margin: 1px 2px; --A: x y; color: red !important'); let s = el('one').style; [Array.from(s), s[0], s[4], s[6], s['1'], s.item(5), s.item(6), s.item(-1), s.item(4294967296), s.item('x')]
+[["margin-top", "margin-right", "margin-bottom", "margin-left", "--A", "color"], "margin-top", "--A", undefined, "margin-right", "color", "", "", "margin-top", "margin-top"]
+> el('one').style.cssText = 'top: 1px; left: 2px'; [...el('one').style]
+["top", "left"]
+> el('one').style.cssText = 'top: 1px; left: 2px'; [Object.keys(el('one').style).slice(0, 2), 0 in el('one').style, 2 in el('one').style, '0' in el('one').style]
+[["0", "1"], true, false, true]
+> el('one').style.cssText = 'margin: 1px'; let s = el('one').style; [s.margin, s.marginTop, s['margin-top'], s.getPropertyValue('MARGIN-Top'), s.getPropertyValue('margin'), s.getPropertyValue('nope'), s.getPropertyValue('--x'), s.nope]
+["1px", "1px", "1px", "1px", "1px", "", "", undefined]
+> el('one').style.cssText = 'margin: 1px; margin-top: 2px !important'; let s = el('one').style; [s.margin, s.getPropertyPriority('margin'), s.getPropertyPriority('margin-top'), s.getPropertyPriority('margin-left'), s.cssText]
+["", "", "important", "", "margin-right: 1px; margin-bottom: 1px; margin-left: 1px; margin-top: 2px !important;"]
+> el('one').style.cssText = 'margin: 1px !important'; [el('one').style.getPropertyPriority('margin'), el('one').style.getPropertyPriority('nope'), el('one').style.getPropertyPriority('MARGIN-TOP')]
+["important", "", "important"]
+> el('one').style.cssText = '--x: 1; --X: 2; --y:  a  b ; --z:;'; let s = el('one').style; [s.getPropertyValue('--x'), s.getPropertyValue('--X'), s.getPropertyValue('--y'), s.getPropertyValue('--z'), s.length, s.cssText]
+["1", "2", "a  b", "", 4, "--x: 1; --X: 2; --y: a  b; --z: ;"]
+> el('one').style.cssText = 'float: left'; [el('one').style.float, el('one').style.cssFloat]
+["left", "left"]
+> el('one').style.cssText = '-webkit-transform: none; word-wrap: break-word'; let s = el('one').style; [s.cssText, s.webkitTransform, s.WebkitTransform, s['-webkit-transform'], s.transform, s.BackgroundColor, s.MozTransform]
+["transform: none; overflow-wrap: break-word;", "none", "none", "none", "none", undefined, undefined]
+# Writing
+> let s = el('one').style; s.backgroundColor = 'Blue'; s['border-top-width'] = '1PX'; s.webkitTransform = 'rotate(10deg)'; s.WebkitFlexGrow = 2; s.cssFloat = 'right'; s.cssText
+"background-color: blue; border-top-width: 1px; transform: rotate(10deg); flex-grow: 2; float: right;"
+> let s = el('one').style; s.setProperty('color', 'red', 'important'); s.setProperty('top', '1px', 'IMPORTANT'); s.setProperty('left', '1px', 'nope'); s.setProperty('right', '1px', ''); s.setProperty('bottom', '1px', null); s.setProperty('width', '1px', undefined); s.cssText
+"color: red !important; top: 1px !important; right: 1px; bottom: 1px; width: 1px;"
+> let s = el('one').style; s.setProperty('color', 'red !important'); s.color = 'red !important'; s.cssText
+""
+> let s = el('one').style; s.setProperty('COLOR', 'red'); s.setProperty('backgroundColor', 'red'); s.setProperty('--Foo', ' bar '); s.setProperty('--', 'x'); s.setProperty(' top', '1px'); s.cssText
+"color: red; --Foo: bar;"
+> let s = el('one').style; s.setProperty('color', 'red', 'important'); s.color = 'blue'; s.cssText
+"color: blue;"
+> let s = el('one').style; s.cssText = 'color: red; top: 1px'; s.setProperty('color', ''); s.setProperty('top', null); s.cssText
+""
+> let s = el('one').style; s.cssText = 'color: red; top: 1px'; s.color = undefined; s.top = null; s.cssText
+"color: red;"
+> let s = el('one').style; s.cssText = 'margin: 1px 2px; color: red'; [s.removeProperty('margin'), s.removeProperty('color'), s.removeProperty('color'), s.removeProperty('nope'), s.cssText, el('one').getAttribute('style')]
+["", "red", "", "", "", ""]
+> let s = el('one').style; s.cssText = '--a: 1; margin: 1px'; [s.removeProperty('--a'), s.removeProperty('MARGIN-TOP'), s.cssText, s.margin]
+["1", "1px", "margin-right: 1px; margin-bottom: 1px; margin-left: 1px;", ""]
+> let s = el('one').style; s.cssText = 'left: 1px; top: 2px; left: 3px'; s.left = '4px'; s.right = '5px'; s.cssText
+"top: 2px; left: 4px; right: 5px;"
+> let s = el('one').style; s.border = '1px solid red'; [s.cssText, s.borderTopColor, s.length, s.borderWidth, s.borderImage]
+["border: 1px solid red;", "red", 17, "1px", "none"]
+> let s = el('one').style; s.background = 'red'; s.backgroundImage = 'url(a.png)'; [s.background, s.backgroundColor, s.cssText]
+["url(\"a.png\") red", "red", "background: url(\"a.png\") red;"]
+> let s = el('one').style; s.font = 'italic bold 12px/30px Georgia, serif'; [s.font, s.fontFamily, s.lineHeight, s.fontStretch]
+["italic bold 12px / 30px Georgia, serif", "Georgia, serif", "30px", "normal"]
+> let s = el('one').style; s.flex = '1'; [s.flex, s.flexBasis, s.cssText]
+["1 1 0%", "0%", "flex: 1 1 0%;"]
+> let s = el('one').style; s.margin = '1px bogus'; s.margin = '1px 2px 3px 4px 5px'; s.padding = '-1px'; s.width = '-1px'; s.width = '5'; s.lineHeight = '5'; s.width = 0; s.zIndex = 1.5; s.opacity = '50%'; s.cssText
+"line-height: 5; width: 0px; opacity: 0.5;"
+> let s = el('one').style; s.width = 'calc(1px + 2px)'; s.height = 'calc(10% + (2px * 3))'; s.color = 'rgb(1 2 3 / 50%)'; s.cssText
+"width: calc(3px); height: calc(10% + 6px); color: rgba(1, 2, 3, 0.5);"
+> let s = el('one').style; s.color = 'var(--x, red)'; s.margin = 'var(--m) 1px'; [s.color, s.margin, s.marginTop, s.length, s.cssText]
+["var(--x, red)", "var(--m) 1px", "", 5, "color: var(--x, red); margin: var(--m) 1px;"]
+> let s = el('one').style; s.margin = 'var(--m)'; s.marginTop = '1px'; [s.margin, s.marginTop, s.marginLeft, s.cssText]
+["", "1px", "", "margin-top: 1px; margin-right: ; margin-bottom: ; margin-left: ;"]
+> let s = el('one').style; s.margin = 'var(--m)'; s.removeProperty('margin-top'); [s.length, s.cssText]
+[3, "margin-right: ; margin-bottom: ; margin-left: ;"]
+> let s = el('one').style; s.color = 'inherit'; s.margin = 'INITIAL'; s.cssText
+"color: inherit; margin: initial;"
+> let s = el('one').style; s.color = 'red; top: 1px'; s.color = 'red;'; s.color = '}'; s.setProperty('--x', 'a; b'); s.setProperty('--y', '}'); s.cssText
+""
+> let s = el('one').style; s.cssText = 'color: red; } top: 1px; left: 2px'; s.cssText
+"color: red; left: 2px;"
+> let s = el('one').style; s.cssText = '/* a */ color /* b */ : /* c */ red /* d */; top: 1px'; s.cssText
+"color: red; top: 1px;"
+> let s = el('one').style; s.cssText = 'color: red ! important; top: 1px !IMPORTANT ;left: 1px !'; s.cssText
+"color: red !important; top: 1px !important;"
+> el('one').style.setProperty({toString() { return 'color'; }}, {toString() { return 'red'; }}); el('one').style.cssText
+"color: red;"
+> let s = el('one').style; s.setProperty({toString() { throw new Error('no'); }}, 'red')
+throws Error: no
+> let s = el('one').style; s.setProperty('top', {toString() { el('one').setAttribute('style', 'left: 1px'); return '2px'; }}); s.cssText
+"left: 1px; top: 2px;"
+> let s = el('one').style; s.top = {toString() { el('one').style = 'color: red'; return '2px'; }}; s.cssText
+"color: red; top: 2px;"
+# What follows from it
+> el('one').style.color = 'rgb(1, 2, 3)'; getComputedStyle(el('one')).color
+"rgb(1, 2, 3)"
+> el('one').style.setProperty('--c', 'rgb(4, 5, 6)'); el('one').style.color = 'var(--c)'; getComputedStyle(el('one')).color
+"rgb(4, 5, 6)"
+> let c = getComputedStyle(el('one')); el('one').style.width = '33px'; let w = c.width; el('one').style.width = '44px'; [w, c.width, el('one').style.cssText = '', el('one').style.width]
+["33px", "44px", "", ""]
+> el('one').style.margin = 'var(--m, 7px)'; el('one').style.marginTop = '1px'; let c = getComputedStyle(el('one')); [c.marginTop, c.marginLeft]
+["1px", "7px"]
+> el('one').style.margin = 'var(--m, 7px)'; el('one').style.removeProperty('margin-top'); let c = getComputedStyle(el('one')); [c.marginTop, c.marginLeft, el('one').getAttribute('style')]
+["16px", "7px", "margin-right: ; margin-bottom: ; margin-left: ;"]
+# A computed style is the same interface and cannot be changed
+> let c = getComputedStyle(el('one')); [c instanceof CSSStyleDeclaration, Object.prototype.toString.call(c), c.cssText, c.parentRule, c.getPropertyPriority('color'), c.length > 100, c === getComputedStyle(el('one'))]
+[true, "[object CSSStyleDeclaration]", "", null, "", true, false]
+> getComputedStyle(el('one')).color = 'red'
+throws DOMException 7 NoModificationAllowedError: Failed to set a named property 'color' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'color' property is read-only.
+> getComputedStyle(el('one'))['background-color'] = 'red'
+throws DOMException 7 NoModificationAllowedError: Failed to set a named property 'background-color' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'background-color' property is read-only.
+> getComputedStyle(el('one')).cssText = 'color: red'
+throws DOMException 7 NoModificationAllowedError: Failed to set the 'cssText' property on 'CSSStyleDeclaration': These styles are computed, and therefore read-only.
+> getComputedStyle(el('one')).cssFloat = 'left'
+throws DOMException 7 NoModificationAllowedError: Failed to set the 'cssFloat' property on 'CSSStyleDeclaration': These styles are computed, and therefore the 'float' property is read-only.
+> getComputedStyle(el('one')).setProperty('color', 'red')
+throws DOMException 7 NoModificationAllowedError: Failed to execute 'setProperty' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'color' property is read-only.
+> getComputedStyle(el('one')).removeProperty('color')
+throws DOMException 7 NoModificationAllowedError: Failed to execute 'removeProperty' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'color' property is read-only.
+> getComputedStyle(el('one')).setProperty('Color', 'red', 'nope')
+throws DOMException 7 NoModificationAllowedError: Failed to execute 'setProperty' on 'CSSStyleDeclaration': These styles are computed, and therefore the 'Color' property is read-only.
+> getComputedStyle(el('one')).getPropertyValue()
+throws TypeError: Failed to execute 'getPropertyValue' on 'CSSStyleDeclaration': 1 argument required, but only 0 present.
+> getComputedStyle(document.createElement('p')).color
+""
+> let c = getComputedStyle(document.createElement('p')); [c.length, c[0], c.item(0)]
+[0, undefined, ""]
+# The CSS object
+> [Object.prototype.toString.call(CSS), CSS.supports.length, CSS.escape.length, Object.getOwnPropertyDescriptor(window, 'CSS').enumerable]
+["[object CSS]", 1, 1, false]
+> CSS.supports()
+throws TypeError: Failed to execute 'supports' on 'CSS': 1 argument required, but only 0 present.
+> CSS.escape()
+throws TypeError: Failed to execute 'escape' on 'CSS': 1 argument required, but only 0 present.
+> [CSS.supports('color', 'red'), CSS.supports('COLOR', ' RED '), CSS.supports('color', 'rot'), CSS.supports('nope', '1'), CSS.supports('color', 'red !important'), CSS.supports('--x', 'y'), CSS.supports('color', ''), CSS.supports('margin', 'var(--a)'), CSS.supports('width', 'inherit')]
+[true, true, false, false, false, true, false, true, true]
+> [CSS.supports('(color: red)'), CSS.supports('color: red'), CSS.supports('not (color: rot)'), CSS.supports('(color: red) and (width: 1px)'), CSS.supports('color: red !important'), CSS.supports('nope'), CSS.supports(''), CSS.supports('selector(a > b)'), CSS.supports('selector(a >)')]
+[true, true, true, true, true, false, false, true, false]
+> ['', '-', '--', '0a', '-0a', 'a0', 'a b', '\0', '\x01\x7f', 'ä.#', '-a', 'Z_9-'].map(CSS.escape)
+["", "\\-", "--", "\\30 a", "-\\30 a", "a0", "a\\ b", "�", "\\1 \\7f ", "ä\\.\\#", "-a", "Z_9-"]
+> CSS.escape(null)
+"null"

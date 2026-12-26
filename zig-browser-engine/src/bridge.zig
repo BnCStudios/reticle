@@ -17,6 +17,7 @@ const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
 const registry_mod = @import("bridge/registry.zig");
 const strings_mod = @import("bridge/strings.zig");
+const style_declaration_mod = @import("bridge/style_declaration.zig");
 const web_storage_mod = @import("bridge/web_storage.zig");
 const window_mod = @import("bridge/window.zig");
 const wrappers_mod = @import("bridge/wrappers.zig");
@@ -128,7 +129,8 @@ pub const Bridge = struct {
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
     external_stylesheets: []const []const u8 = &.{},
     styles: StyleResolver,
-    computed_style_proto: ?*JsObject = null,
+    /// What the accessors of `CSSStyleDeclaration` are for.
+    style_properties: []const style_declaration_mod.Named = &.{},
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -181,6 +183,7 @@ pub const Bridge = struct {
         self.interned.deinit(self.allocator);
         self.reached_trees.deinit(self.allocator);
         self.allocator.free(self.listeners);
+        self.allocator.free(self.style_properties);
         self.* = undefined;
     }
 
@@ -201,7 +204,6 @@ pub const Bridge = struct {
         self.error_event_proto = null;
         self.data_transfer_proto = null;
         self.interfaces = .{};
-        self.computed_style_proto = null;
         self.styles.forget();
         self.local_storage_obj = null;
         self.session_storage_obj = null;

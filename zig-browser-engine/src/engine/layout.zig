@@ -127,6 +127,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         .background = st.options.background,
         .color_scheme = st.options.color_scheme,
         .focused = focused,
+        .style_override = render_html_mod.style_attribute,
     });
     var committed = false;
     errdefer if (!committed) page.deinit();

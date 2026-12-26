@@ -93,6 +93,7 @@ pub fn loadImageFromSrc(
 pub fn serializeDomToXml(
     allocator: std.mem.Allocator,
     doc: *const html_mod.Document,
+    options: *const RenderOptions,
     id: html_mod.tree.NodeId,
     out: *std.ArrayList(u8),
     depth: usize,
@@ -108,6 +109,7 @@ pub fn serializeDomToXml(
     try out.append(allocator, '<');
     try out.appendSlice(allocator, n.tag);
     for (n.attrs) |attr| {
+        if (options.style_override) |name| if (std.mem.eql(u8, attr.name, name)) continue;
         try out.append(allocator, ' ');
         // Restore camelCase SVG attributes if HTML5 lowercased them.
         if (std.mem.eql(u8, attr.name, "viewbox")) {
@@ -126,7 +128,7 @@ pub fn serializeDomToXml(
             try out.appendSlice(allocator, attr.name);
         }
         try out.appendSlice(allocator, "=\"");
-        try appendEscapedXml(allocator, out, attr.value);
+        try appendEscapedXml(allocator, out, if (std.mem.eql(u8, attr.name, "style")) options.styleOf(doc, id).? else attr.value);
         try out.append(allocator, '"');
     }
     if (n.first_child == html_mod.tree.none) {
@@ -136,7 +138,7 @@ pub fn serializeDomToXml(
     try out.append(allocator, '>');
     var child = n.first_child;
     while (child != html_mod.tree.none) {
-        try serializeDomToXml(allocator, doc, child, out, depth + 1);
+        try serializeDomToXml(allocator, doc, options, child, out, depth + 1);
         child = doc.get(child).next_sibling;
     }
     try out.appendSlice(allocator, "</");

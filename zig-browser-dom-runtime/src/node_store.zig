@@ -106,6 +106,8 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
         cloned.attrs.appendAssumeCapacity(try a.copy(self.allocator));
     }
 
+    if (self.nodes.items[src_id].style_text) |css| cloned.style_text = try self.allocator.dupe(u8, css);
+
     const new_id = try allocNode(self, cloned);
     transferred = true;
 

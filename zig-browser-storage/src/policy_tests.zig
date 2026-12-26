@@ -200,6 +200,10 @@ test "CSP directives fall back to the more general one, except form-action" {
         .{ "style-src 'none'; script-src-elem 'self'", .style_src_elem, false },
         .{ "style-src 'none'; style-src-elem 'self'", .style_src_elem, true },
         .{ "default-src 'none'", .form_action, true },
+        .{ "style-src 'none'; style-src-elem 'self'", .style_src_attr, false },
+        .{ "style-src 'none'; style-src-attr 'self'", .style_src_attr, true },
+        .{ "default-src 'none'", .style_src_attr, false },
+        .{ "style-src-attr 'none'", .style_src_elem, true },
         .{ "form-action 'none'", .form_action, false },
         .{ "form-action 'self'", .form_action, true },
     };
@@ -286,6 +290,24 @@ test "CSP inline sources: nonces, hashes and 'strict-dynamic' turn 'unsafe-inlin
     try std.testing.expect(style.allowsInline(.style_src_elem, null, text));
     try std.testing.expect(!style.allows(.script_src_elem, &origin, "https://app.example.com/a.js", null));
     try std.testing.expect(style.allows(.script_src_elem, &origin, "https://app.example.com/a.js", "a"));
+
+    const attributes = [_]struct { []const u8, bool }{
+        .{ "style-src-attr 'unsafe-inline'", true },
+        .{ "style-src-attr 'none'; style-src 'unsafe-inline'", false },
+        .{ "style-src 'unsafe-inline'", true },
+        .{ "default-src 'self'", false },
+        .{ "style-src " ++ sha256, false },
+        .{ "style-src 'unsafe-hashes' " ++ other, false },
+        .{ "style-src 'Unsafe-Hashes' " ++ sha256, true },
+        .{ "style-src 'unsafe-inline' " ++ sha256, false },
+        .{ "script-src 'none'; img-src 'none'", true },
+    };
+    for (attributes) |case| {
+        errdefer std.debug.print("policy: {s}\n", .{case[0]});
+        var csp = try s.CspPolicy.parse(allocator, case[0]);
+        defer csp.deinit();
+        try std.testing.expectEqual(case[1], csp.allowsInline(.style_src_attr, null, text));
+    }
 
     const many = "script-src 'unsafe-inline'" ++ comptime manyHosts();
     try std.testing.expectError(error.PolicyTooLarge, s.CspPolicy.parse(allocator, many ++ " " ++ other));

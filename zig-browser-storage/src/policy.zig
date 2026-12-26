@@ -208,6 +208,7 @@ pub const Directive = enum {
     script_src_attr,
     style_src,
     style_src_elem,
+    style_src_attr,
     img_src,
     connect_src,
     form_action,
@@ -221,6 +222,7 @@ pub const Directive = enum {
             .script_src_attr => "script-src-attr",
             .style_src => "style-src",
             .style_src_elem => "style-src-elem",
+            .style_src_attr => "style-src-attr",
             .img_src => "img-src",
             .connect_src => "connect-src",
             .form_action => "form-action",
@@ -235,6 +237,7 @@ pub const Directive = enum {
         if (std.ascii.eqlIgnoreCase(raw, "script-src-attr")) return .script_src_attr;
         if (std.ascii.eqlIgnoreCase(raw, "style-src")) return .style_src;
         if (std.ascii.eqlIgnoreCase(raw, "style-src-elem")) return .style_src_elem;
+        if (std.ascii.eqlIgnoreCase(raw, "style-src-attr")) return .style_src_attr;
         if (std.ascii.eqlIgnoreCase(raw, "img-src")) return .img_src;
         if (std.ascii.eqlIgnoreCase(raw, "connect-src")) return .connect_src;
         if (std.ascii.eqlIgnoreCase(raw, "form-action")) return .form_action;
@@ -246,11 +249,16 @@ pub const Directive = enum {
         return self == .script_src or self == .script_src_elem or self == .script_src_attr;
     }
 
+    /// Whether it is about attributes, which have no nonce.
+    pub fn isAttribute(self: Directive) bool {
+        return self == .script_src_attr or self == .style_src_attr;
+    }
+
     /// The directive that applies when a policy does not have this one.
     pub fn fallback(self: Directive) ?Directive {
         return switch (self) {
             .script_src_elem, .script_src_attr => .script_src,
-            .style_src_elem => .style_src,
+            .style_src_elem, .style_src_attr => .style_src,
             .script_src, .style_src, .img_src, .connect_src => .default_src,
             .default_src, .form_action, .frame_ancestors => null,
         };
@@ -262,7 +270,7 @@ pub const SourceExpr = union(enum) {
     self,
     unsafe_inline,
     unsafe_eval,
-    /// Lets hashes allow attributes such as `onclick`.
+    /// Lets hashes allow attributes such as `onclick` and `style`.
     unsafe_hashes,
     strict_dynamic,
     wildcard,
@@ -469,10 +477,11 @@ pub const CspPolicy = struct {
         return false;
     }
 
-    /// Whether inline script or style may be used. `text` is what a hash source has to match.
+    /// Whether inline script or style may be used. `text` is what a hash source has to match, which
+    /// allows an attribute only together with 'unsafe-hashes'.
     pub fn allowsInline(self: *const CspPolicy, directive: Directive, nonce: ?[]const u8, text: ?[]const u8) bool {
         const entry = self.effectiveDirective(directive) orelse return true;
-        const is_attribute = directive == .script_src_attr;
+        const is_attribute = directive.isAttribute();
         for (entry.sources.items) |*s| switch (s.*) {
             .nonce => |allowed| if (nonce) |given| {
                 if (!is_attribute and std.mem.eql(u8, allowed, given)) return true;

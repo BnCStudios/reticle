@@ -112,7 +112,8 @@ fn supportsSelector(raw: []const u8) bool {
     return true;
 }
 
-fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
+/// Whether the engine shows what the declaration says. It has no `!important`.
+pub fn supportsDeclaration(prop: []const u8, val: []const u8) bool {
     if (!isValidPropertyName(prop)) return false;
     if (!hasBalancedDelimiters(val)) return false;
 

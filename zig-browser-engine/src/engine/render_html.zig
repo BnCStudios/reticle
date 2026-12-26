@@ -14,6 +14,8 @@ pub const max_serialize_bytes: usize = 4 * 1024 * 1024;
 
 /// Names each element's live node in the serialized page.
 pub const node_id_attribute = "data-zbe-nid";
+/// Says what the style attribute beside it sets, where that is not its text.
+pub const style_attribute = "data-zbe-style";
 
 /// Serializes a live `dom_runtime_mod.Dom` into HTML for `render_mod`, stamping
 /// `data-zbe-nid="<id>"` on each element for exact hit-test-to-DOM mapping and
@@ -106,8 +108,14 @@ fn serializeNodeRec(
             defer if (shown) |text| allocator.free(text);
             const has_live_checked = n.form_state.checked != null;
 
+            if (n.style_text) |css| {
+                try out.appendSlice(allocator, " " ++ style_attribute ++ "=\"");
+                try appendEscapedAttr(allocator, out, css);
+                try out.append(allocator, '"');
+            }
+
             for (n.attrs.items) |a| {
-                if (std.ascii.eqlIgnoreCase(a.name, "data-zbe-nid")) continue;
+                if (std.ascii.eqlIgnoreCase(a.name, node_id_attribute) or std.ascii.eqlIgnoreCase(a.name, style_attribute)) continue;
                 if (shown != null and std.ascii.eqlIgnoreCase(a.name, "value")) continue;
                 if (has_live_checked and std.ascii.eqlIgnoreCase(a.name, "checked")) continue;
                 if (is_img and std.ascii.eqlIgnoreCase(a.name, "src")) {

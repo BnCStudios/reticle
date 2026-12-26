@@ -17,6 +17,10 @@
 //! - properties/: one file per family with names, `@supports` grammar, shorthands, inheritance and
 //!   initial values. A new property goes into its family file; a new family into property_table too.
 //!   grammar holds what families share.
+//! - specified/: values as authors specify them and declaration blocks that scripts change.
+//!   component: values as trees. syntax, types: value definitions and the data types in them, with
+//!   names, positions, images, color_text and calc for their kinds. grammars: what each longhand
+//!   accepts. shorthands, grid: expansion and joining. specified: one value. block: a whole block.
 //! - length_value: lengths. math: `calc()`, `min()`, `max()`, `clamp()`. variables: `var()`.
 //! - color: colour syntax. named_colors: the keywords. color_space: conversion and mixing.
 //! - animation: timing functions, animations and transitions.
@@ -89,6 +93,11 @@ pub const properties = struct {
     pub const colorText = serialize.colorText;
 };
 
+/// Declaration blocks as scripts read and change them.
+pub const block = @import("specified/block.zig");
+/// Writes a name as a CSS identifier.
+pub const appendIdent = @import("specified/component.zig").appendIdent;
+
 pub const Limits = stylesheet.Limits;
 pub const ColorScheme = media_query.ColorScheme;
 pub const MediaContext = media_query.MediaContext;
@@ -96,6 +105,7 @@ pub const ContainerContext = container_query.ContainerContext;
 pub const StyleSheet = stylesheet.StyleSheet;
 pub const Tokenizer = tokenizer.Tokenizer;
 pub const evalSupportsCondition = supports.evalSupportsCondition;
+pub const supportsDeclaration = supports.supportsDeclaration;
 
 pub const NthExpr = selector_mod.NthExpr;
 pub const ComplexSelector = selector_mod.ComplexSelector;

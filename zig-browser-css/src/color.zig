@@ -75,6 +75,11 @@ fn parseColorDepth(raw: []const u8, scheme: media_query.ColorScheme, depth: u8) 
         return .{ .rgba = c };
     }
 
+    if (std.ascii.startsWithIgnoreCase(s, "color(")) {
+        const c = parseColorFunc(s) orelse return null;
+        return .{ .rgba = c };
+    }
+
     if (std.ascii.startsWithIgnoreCase(s, "color-mix(")) {
         const c = parseColorMixFunc(s, scheme, depth + 1) orelse return null;
         return .{ .rgba = c };
@@ -288,6 +293,49 @@ fn parseLchFunc(s: []const u8) ?Color {
     return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
 }
 
+/// The spaces of `color()` that are known, each with how its linear light becomes that of sRGB.
+const rgb_spaces = [_]struct { name: []const u8, curved: bool, to_srgb: [3][3]f64 }{
+    .{ .name = "srgb", .curved = true, .to_srgb = identity },
+    .{ .name = "srgb-linear", .curved = false, .to_srgb = identity },
+    .{ .name = "display-p3", .curved = true, .to_srgb = p3_to_srgb },
+    .{ .name = "display-p3-linear", .curved = false, .to_srgb = p3_to_srgb },
+    .{ .name = "xyz", .curved = false, .to_srgb = xyz_to_srgb },
+    .{ .name = "xyz-d65", .curved = false, .to_srgb = xyz_to_srgb },
+};
+const identity: [3][3]f64 = .{ .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 0, 0, 1 } };
+const p3_to_srgb: [3][3]f64 = .{
+    .{ 1.2249401763, -0.2249401763, 0 },
+    .{ -0.0420569547, 1.0420569547, 0 },
+    .{ -0.0196375546, -0.0786360456, 1.0982736001 },
+};
+const xyz_to_srgb: [3][3]f64 = .{
+    .{ 3.2409699419, -1.5373831776, -0.4986107603 },
+    .{ -0.9692436363, 1.8759675015, 0.0415550574 },
+    .{ 0.0556300797, -0.2039769589, 1.0569715142 },
+};
+
+fn parseColorFunc(s: []const u8) ?Color {
+    const inner = extractFuncInner(s) orelse return null;
+    const name_end = std.mem.indexOfAny(u8, inner, " \t\n\r\x0c") orelse return null;
+    const space = for (rgb_spaces) |space| {
+        if (std.ascii.eqlIgnoreCase(space.name, inner[0..name_end])) break space;
+    } else return null;
+    const sa = splitColorArgs(inner[name_end..], false) orelse return null;
+    if (sa.count != 3 and sa.count != 4) return null;
+    const alpha: f64 = if (sa.count == 4) (parseAlpha01(sa.args[3], true) orelse return null) else 1.0;
+
+    var light: [3]f64 = undefined;
+    for (&light, sa.args[0..3]) |*out, raw| {
+        const channel = parseUnitOrPercent(raw, 1.0, 1.0, true, false) orelse return null;
+        out.* = if (space.curved) color_space.srgbToLinear(channel.val) else channel.val;
+    }
+    var rgb: [3]f64 = undefined;
+    for (&rgb, space.to_srgb) |*out, row| {
+        out.* = color_space.linearToSrgb(row[0] * light[0] + row[1] * light[1] + row[2] * light[2]);
+    }
+    return (RgbaF{ .r = rgb[0], .g = rgb[1], .b = rgb[2], .a = alpha }).toColor();
+}
+
 fn parseLightDarkFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) ?ColorValue {
     const inner = extractFuncInner(s) orelse return null;
     var parts: [3][]const u8 = undefined;
@@ -311,11 +359,11 @@ fn parseColorMixFunc(s: []const u8, scheme: media_query.ColorScheme, depth: u8) 
     const inner = extractFuncInner(s) orelse return null;
     var parts: [4][]const u8 = undefined;
     const count = splitTopLevelCommas(inner, &parts) orelse return null;
-    if (count != 3) return null;
+    if (count != 2 and count != 3) return null;
 
-    const method = parseColorMixMethod(parts[0]) orelse return null;
-    const a1 = parseColorMixArg(parts[1], scheme, depth) orelse return null;
-    const a2 = parseColorMixArg(parts[2], scheme, depth) orelse return null;
+    const method = parseColorMixMethod(if (count == 3) parts[0] else "in oklab") orelse return null;
+    const a1 = parseColorMixArg(parts[count - 2], scheme, depth) orelse return null;
+    const a2 = parseColorMixArg(parts[count - 1], scheme, depth) orelse return null;
 
     var p1: f64 = undefined;
     var p2: f64 = undefined;

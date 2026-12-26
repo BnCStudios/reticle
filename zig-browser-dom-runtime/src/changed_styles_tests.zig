@@ -6,6 +6,7 @@ pub fn expectChangedStyles(dom: *rt.Dom, expected: []const u8) !void {
     var seen: std.ArrayList(u8) = .empty;
     defer seen.deinit(std.testing.allocator);
     while (dom.firstChangedStyle()) |id| : (dom.dropChangedStyle()) {
+        if (!dom.get(id).?.style_changed.sheet) continue;
         try seen.appendSlice(std.testing.allocator, dom.getAttribute(id, "id") orelse "?");
     }
     try std.testing.expectEqualStrings(expected, seen.items);
@@ -102,4 +103,71 @@ test "every way to insert a style or to change its content is noted once" {
     try expectChangedStyles(&dom, "e");
     _ = try dom.removeChild(body, dom.get(body).?.last_child);
     try expectChangedStyles(&dom, "");
+}
+
+/// Whether a look at the changed styles finds this style attribute, and no other.
+fn expectChangedAttribute(dom: *rt.Dom, expected: ?rt.NodeId) !void {
+    var seen: ?rt.NodeId = null;
+    while (dom.firstChangedStyle()) |id| : (dom.dropChangedStyle()) {
+        if (!dom.get(id).?.style_changed.attribute) continue;
+        try std.testing.expectEqual(null, seen);
+        seen = id;
+    }
+    try std.testing.expectEqual(expected, seen);
+}
+
+test "every new style attribute is noted until it is allowed or set to something else" {
+    var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body style='a:b'></body>", .{});
+    defer dom.deinit();
+    const body = dom.body_id;
+    try expectChangedAttribute(&dom, null);
+    try dom.setAttribute(body, "style", "c:d");
+    try dom.setAttribute(body, "style", "c:e");
+    try expectChangedAttribute(&dom, body);
+    try dom.setAttribute(body, "title", "t");
+    try expectChangedAttribute(&dom, null);
+
+    try dom.setAttribute(body, "style", "c:f");
+    dom.allowStyleAttribute(body);
+    try dom.setAttribute(body, "style", "c:g");
+    try expectChangedAttribute(&dom, body);
+    try dom.setAttribute(body, "style", "c:f");
+    dom.allowStyleAttribute(body);
+    try expectChangedAttribute(&dom, null);
+
+    try dom.setInnerHTML(body, "<p><i style='x:y'></i></p>");
+    const i = dom.get(dom.get(body).?.first_child).?.first_child;
+    try expectChangedAttribute(&dom, i);
+    try std.testing.expectEqualStrings("x:y", dom.styleText(i).?);
+    try dom.setAttribute(i, "style", "x:z");
+    try dom.setStyleText(i, "");
+    try expectChangedAttribute(&dom, null);
+    try std.testing.expectEqualStrings("", dom.styleText(i).?);
+    try std.testing.expectEqualStrings("x:z", dom.getAttribute(i, "style").?);
+
+    // A copy sets the same, and a move is no change.
+    const copy = try dom.cloneNode(i, true);
+    try expectChangedAttribute(&dom, null);
+    try std.testing.expectEqualStrings("", dom.styleText(copy).?);
+    try dom.appendChild(body, i);
+    try expectChangedAttribute(&dom, null);
+    // The same text again is no change either.
+    try dom.setAttribute(i, "style", "x:z");
+    try std.testing.expectEqualStrings("", dom.styleText(i).?);
+    try dom.setAttribute(i, "style", "x:y");
+    try std.testing.expectEqualStrings("x:y", dom.styleText(i).?);
+    try dom.setStyleText(i, "");
+    _ = dom.removeAttribute(i, "style");
+    try std.testing.expectEqual(null, dom.styleText(i));
+
+    // Both kinds of changes of one element.
+    const style = try dom.createElement("style");
+    try dom.setAttribute(style, "style", "a:b");
+    try dom.appendChild(body, style);
+    try std.testing.expectEqual(i, dom.firstChangedStyle().?);
+    dom.dropChangedStyle();
+    try std.testing.expectEqual(style, dom.firstChangedStyle().?);
+    try std.testing.expect(dom.get(style).?.style_changed.sheet and dom.get(style).?.style_changed.attribute);
+    dom.dropChangedStyle();
+    try std.testing.expectEqual(null, dom.firstChangedStyle());
 }

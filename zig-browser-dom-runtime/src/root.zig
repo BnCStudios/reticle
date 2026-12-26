@@ -6,7 +6,8 @@
 //! - names.zig: names and namespaces of elements and attributes
 //! - insertion.zig: inserting, replacing and removing nodes
 //! - insertion_rules.zig: what a node cannot be put into
-//! - changed_styles.zig: notes on `<style>` elements that changed
+//! - changed_styles.zig: notes on `<style>` elements and style attributes that changed
+//! - style_attributes.zig: what style attributes set
 //! - attributes.zig: attributes
 //! - class_list.zig: `classList`
 //! - text_content.zig: text of nodes

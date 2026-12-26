@@ -44,6 +44,7 @@ pub fn computedValue(a: Allocator, style: *const ComputedStyle, name: []const u8
         },
         .length_pair => pairText(a, raw, ctx),
         .color => colorText(a, usedColor(style, property.name, media.color_scheme)),
+        .paint => if (color_mod.parseColor(raw) == null) collapsed(a, raw) else colorText(a, usedColor(style, property.name, media.color_scheme)),
         .alignment => alignmentText(a, property, raw),
         .decoration_line => decorationLineText(a, raw),
         .image => image_text.imagesText(a, style, property.name, media, null),
@@ -184,15 +185,20 @@ fn familyText(a: Allocator, raw: []const u8) Error![]const u8 {
         const text = source_text.trimCss(if (comma) |c| rest[0..c] else rest);
         const quoted = text.len > 1 and (text[0] == '"' or text[0] == '\'') and text[text.len - 1] == text[0];
         const name = try tokenizer.unescapeString(a, if (quoted) text else try collapsed(a, text));
-        const generic = matchesAny(name, &generic_families);
         if (out.items.len > 0) try out.appendSlice(a, ", ");
-        if (generic and !quoted) {
-            try out.appendSlice(a, try std.ascii.allocLowerString(a, name));
-        } else if (generic or !isIdentifier(name) or grammar.isCssWideKeyword(name) or eql(name, "default")) {
-            try appendString(a, &out, name);
-        } else try out.appendSlice(a, name);
+        try out.appendSlice(a, try familyName(a, name, quoted));
         rest = rest[(comma orelse break) + 1 ..];
     }
+    return out.items;
+}
+
+/// One family. `quoted`: whether it was a string, and so no keyword.
+pub fn familyName(a: Allocator, name: []const u8, quoted: bool) Error![]const u8 {
+    const generic = matchesAny(name, &generic_families);
+    if (generic and !quoted) return std.ascii.allocLowerString(a, name);
+    if (!generic and isIdentifier(name) and !grammar.isCssWideKeyword(name) and !eql(name, "default")) return name;
+    var out: std.ArrayList(u8) = .empty;
+    try appendString(a, &out, name);
     return out.items;
 }
 

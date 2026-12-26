@@ -12,6 +12,7 @@ const dom_exception = @import("dom_exception.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
 const node_lists = @import("node_lists.zig");
+const style_declaration = @import("style_declaration.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const Node = dom_runtime_mod.Node;
@@ -50,7 +51,7 @@ pub fn constant(comptime name: []const u8, comptime val: u16) Member {
     return .{ .name = name, .constant = val };
 }
 
-const Place = struct {
+pub const Place = struct {
     interface: Interface,
     name: []const u8,
     kind: enum { method, get, set } = .method,
@@ -178,11 +179,15 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
             } else if (!isOneOf(place.interface, this)) return it.illegal();
             if (place.length > 0 and args.len < place.length) return tooFew(&it);
             const generation = it.bridge.dom.generation;
-            const result = if (on_attribute) onAttribute(place)(&it) else func(&it);
-            if (it.bridge.dom.generation != generation) try it.bridge.documentChanged();
-            return result catch |err| it.bridge.noteFailure(err);
+            return finish(it.bridge, generation, if (on_attribute) onAttribute(place)(&it) else func(&it));
         }
     }.call;
+}
+
+/// Ends a native function that began when the document was at `generation`.
+pub fn finish(bridge: *Bridge, generation: u64, result: anyerror!Value) anyerror!Value {
+    if (bridge.dom.generation != generation) try bridge.documentChanged();
+    return result catch |err| bridge.noteFailure(err);
 }
 
 /// What this member of `Node` does on an `Attr`.
@@ -205,6 +210,7 @@ fn unreachableMember(_: *Call) anyerror!Value {
 fn isOneOf(comptime interface: Interface, this: Value) bool {
     return switch (interface) {
         .Attr => attribute_nodes.isAttribute(this),
+        .CSSStyleDeclaration => style_declaration.isStyle(this),
         .DOMTokenList => class_list.isList(this),
         .HTMLCollection => node_lists.isCollection(this),
         .NamedNodeMap => attribute_nodes.isMap(this),

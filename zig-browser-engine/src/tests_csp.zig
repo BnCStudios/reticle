@@ -141,8 +141,8 @@ test "a hash lets one inline script run and turns 'unsafe-inline' off" {
 const green = "<style>#a{color:rgb(0,128,0)}</style>";
 const paragraphs = "<p id=\"a\">a</p><p id=\"b\">b</p><p id=\"c\" style=\"color:rgb(0,0,255)\">c</p>";
 
-/// Checks the colors of `#a` and `#b`, black for "none", for script and in the laid out page, and the number of violations.
-fn expectColors(engine: *engine_mod.BrowserEngine, a: []const u8, b: []const u8, violations: usize) !void {
+/// Checks the colors of `#a` and `#b`, black for "none", for script and in the laid out page.
+fn expectShown(engine: *engine_mod.BrowserEngine, a: []const u8, b: []const u8) !void {
     for ([_][]const u8{ "a", "b" }, [_][]const u8{ a, b }) |id, expected| {
         errdefer std.debug.print("#{s}\n", .{id});
         var buf: [96]u8 = undefined;
@@ -154,6 +154,11 @@ fn expectColors(engine: *engine_mod.BrowserEngine, a: []const u8, b: []const u8,
         const painted = page.tree.nodes.items[box].style.color;
         try testing.expectEqual(std.mem.eql(u8, expected, "rgb(0, 128, 0)"), painted.g == 128);
     }
+}
+
+/// `expectShown`, and the number of violations.
+fn expectColors(engine: *engine_mod.BrowserEngine, a: []const u8, b: []const u8, violations: usize) !void {
+    try expectShown(engine, a, b);
     var styles: usize = 0;
     for (engine.cspViolations()) |v| styles += @intFromBool(v.directive == .style_src_elem);
     try testing.expectEqual(violations, styles);
@@ -205,6 +210,88 @@ test "what the policies decided about a style lasts until the style changes" {
     try expectColors(&engine, set, set, 1);
     _ = try engine.evalJs("document.querySelector('style').textContent = '#a { color: rgb(0,128,0) }'");
     try expectColors(&engine, "none", set, 2);
+}
+
+/// Loads a page where `#a` has a green style attribute, runs a script that knows both elements, and
+/// checks which one is green.
+fn expectAttribute(header: ?[]const u8, script: []const u8, a: bool, b: bool) !void {
+    errdefer std.debug.print("policy: {s}\nscript: {s}\n", .{ header orelse "none", script });
+    var engine = try openPage(header, "<!doctype html><html><head></head><body><p id=\"a\" style=\"color:rgb(0,128,0)\">a</p><p id=\"b\">b</p></body></html>");
+    defer engine.deinit();
+    _ = try engine.evalJs("var a = document.getElementById('a'), b = document.getElementById('b'), green = 'color:rgb(0,128,0)';");
+    _ = try engine.evalJs(script);
+    try expectShown(&engine, if (a) set else "none", if (b) set else "none");
+    for ([_][]const u8{ "a", "b" }, [_]bool{ a, b }) |name, is_set| {
+        var buf: [64]u8 = undefined;
+        const own = try engine.evalJs(try std.fmt.bufPrint(&buf, "document.getElementById('{s}').style.color", .{name}));
+        try testing.expectEqualStrings(if (is_set) set else "", own.string.bytes);
+    }
+}
+
+test "a style attribute needs the permission of the policies, and element.style does not" {
+    // Each of these is what Chrome 158 does.
+    const mark = "b.setAttribute('style', green)";
+    const hash = "'sha256-fUGBZ6Hz0VlS/6aIJM3No6c3Dyvoi0BdcHTCqUdzymw='";
+    for ([_]struct { ?[]const u8, bool }{
+        .{ null, true },
+        .{ "style-src 'unsafe-inline'", true },
+        .{ "style-src 'self'", false },
+        .{ "default-src 'self' 'unsafe-inline'", true },
+        .{ "default-src 'self'", false },
+        .{ "style-src-attr 'none'", false },
+        .{ "style-src-elem 'none'", true },
+        .{ "style-src 'none'; style-src-attr 'unsafe-inline'", true },
+        .{ "style-src " ++ hash, false },
+        .{ "style-src 'unsafe-hashes' " ++ hash, true },
+        .{ "style-src 'unsafe-inline' 'nonce-a'", false },
+        .{ "style-src 'unsafe-inline', style-src 'none'", false },
+    }) |case| {
+        const policy, const allowed = case;
+        try expectAttribute(policy, mark, allowed, allowed);
+        try expectAttribute(policy, "b.style.color = 'rgb(0,128,0)'", allowed, true);
+    }
+    const none = "style-src 'none'";
+    for ([_]struct { []const u8, bool, bool }{
+        .{ "b.style.cssText = green", false, true },
+        .{ "b.style = green", false, true },
+        .{ "b.style.setProperty('color', 'rgb(0,128,0)')", false, true },
+        .{ "b.outerHTML = '<p id=b style=\"' + green + '\">b</p>'", false, false },
+        .{ "b.innerHTML = '<i style=\"' + green + '\">b</i>'; b.firstChild.id = 'b'; b.id = ''", false, false },
+        .{ "var p = document.createElement('p'); p.setAttribute('style', green); p.id = 'b'; p.textContent = 'b'; b.replaceWith(p)", false, false },
+        .{ "var x = document.createAttribute('style'); x.value = green; b.setAttributeNode(x)", false, false },
+        .{ "a.getAttributeNode('style').value += ';'", false, false },
+        // Script goes on from what applies, and the same text again is no change.
+        .{ "a.style.top = '1px'", false, false },
+        .{ "b.style = green; a.style.top = '1px'; b.setAttribute('style', b.getAttribute('style'))", false, true },
+        .{ "b.style = green; b.setAttribute('style', green)", false, false },
+        .{ "b.style = green; b.remove(); document.body.append(b)", false, true },
+        .{ "a.style = green; b.replaceWith(b = a.cloneNode(true)); b.id = 'b'", true, true },
+    }) |case| try expectAttribute(none, case[0], case[1], case[2]);
+    // Here Chrome forgets what it blocked.
+    try expectAttribute(none, "b.replaceWith(b = a.cloneNode(true)); b.id = 'b'", false, false);
+    // A policy that comes later changes nothing before the attribute does.
+    const later = "var m = document.createElement('meta'); m.setAttribute('http-equiv', 'Content-Security-Policy'); m.setAttribute('content', \"style-src 'none'\"); document.head.append(m);";
+    try expectAttribute(null, later, true, false);
+    try expectAttribute(null, later ++ "a.style.top = '1px'; a.setAttribute('style', a.getAttribute('style'));", true, false);
+    try expectAttribute(null, later ++ mark, true, false);
+}
+
+test "a blocked style attribute keeps its text and is reported" {
+    var engine = try openPage(null, "<!doctype html><html><head></head><body style='top:1px'>" ++ comptime meta("style-src 'none'") ++ "</body></html>");
+    defer engine.deinit();
+    try testing.expectEqual(0, engine.cspViolations().len);
+    var other = try openPage(null, "<!doctype html><html><head>" ++ comptime meta("style-src 'none'") ++ "</head><body style='top:1px'><svg width='4' height='4'><rect width='4' height='4' style='fill:#00f'/></svg></body></html>");
+    defer other.deinit();
+    try testing.expectEqual(2, other.cspViolations().len);
+    try testing.expectEqual(.style_src_attr, other.cspViolations()[0].directive);
+    const text = try other.evalJs("document.body.getAttribute('style') + document.body.style.length + document.querySelectorAll('[style*=fill]').length");
+    try testing.expectEqualStrings("top:1px01", text.string.bytes);
+    // An image of markup has no blue either.
+    const page = try other.ensureLayout();
+    try testing.expectEqual(1, page.images.items.len);
+    try testing.expectEqualSlices(u8, &.{ 0, 0, 0, 255 }, page.images.items[0].pixels[0..4]);
+    // Page content cannot name what the engine puts into the page for the renderer.
+    try expectAttribute("style-src 'none'", "b.setAttribute('data-zbe-style', green); b.setAttribute('style', green)", false, false);
 }
 
 /// Loads a page whose script can use `add(tag, text, nonce)`, `policy(text)` and `green`.

@@ -6,8 +6,9 @@ const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
 const none = node_mod.none;
 
-/// The first `<style>` element, in the order of the changes, that was put into a tree or whose
-/// children or `type` changed. It may be in no document. `dropChangedStyle` goes to the next.
+/// The first element, in the order of the changes, that is a `<style>` that was put into a tree or
+/// whose children or `type` changed, or that got another style attribute. Its `style_changed` says
+/// which. It may be in no document. `dropChangedStyle` goes to the next.
 pub fn firstChangedStyle(self: *const Dom) ?NodeId {
     return if (self.first_changed_style == none) null else self.first_changed_style;
 }
@@ -16,7 +17,7 @@ pub fn dropChangedStyle(self: *Dom) void {
     const n = self.getMut(self.first_changed_style) orelse return;
     self.first_changed_style = n.next_changed_style;
     if (self.first_changed_style == none) self.last_changed_style = none;
-    n.style_changed = false;
+    n.style_changed = .{};
     n.next_changed_style = none;
 }
 
@@ -24,8 +25,21 @@ pub fn dropChangedStyle(self: *Dom) void {
 /// runs through the nodes.
 pub fn noteStyleChange(self: *Dom, id: NodeId) void {
     const n = self.getMut(id) orelse return;
-    if (n.kind != .element or n.style_changed or !std.mem.eql(u8, n.tag, "style")) return;
-    n.style_changed = true;
+    if (n.kind != .element or n.style_changed.sheet or !std.mem.eql(u8, n.tag, "style")) return;
+    enlist(self, id, n);
+    n.style_changed.sheet = true;
+}
+
+/// Puts the element at the end of the changed styles, for its style attribute.
+pub fn noteStyleAttribute(self: *Dom, id: NodeId) void {
+    const n = self.getMut(id) orelse return;
+    enlist(self, id, n);
+    n.style_changed.attribute = true;
+}
+
+fn enlist(self: *Dom, id: NodeId, n: *node_mod.Node) void {
+    if (n.style_changed.listed) return;
+    n.style_changed.listed = true;
     if (self.getMut(self.last_changed_style)) |last| {
         last.next_changed_style = id;
     } else {

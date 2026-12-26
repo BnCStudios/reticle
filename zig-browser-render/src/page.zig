@@ -60,6 +60,14 @@ pub const RenderOptions = struct {
     max_images: usize = max_images,
     /// The element that `:focus` matches, named by an attribute only it has.
     focused: ?css_mod.Attribute = null,
+    /// The name of an attribute that says what the style attribute beside it sets, where that is not
+    /// its text. Page content must not be able to set it.
+    style_override: ?[]const u8 = null,
+
+    pub fn styleOf(self: *const RenderOptions, doc: *const html_mod.Document, id: html_mod.tree.NodeId) ?[]const u8 {
+        if (self.style_override) |name| if (doc.getAttr(id, name)) |css| return css;
+        return doc.getAttr(id, "style");
+    }
 };
 
 pub const max_gradients: usize = 512;

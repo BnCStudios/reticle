@@ -181,8 +181,16 @@ pub const Node = struct {
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,
-    /// Set while the element is in the list that `Dom.firstChangedStyle` starts.
-    style_changed: bool = false,
+    /// What the style attribute sets, when that is not what its text says.
+    style_text: ?[]u8 = null,
+    style_changed: packed struct {
+        /// The element is in the list that `Dom.firstChangedStyle` starts.
+        listed: bool = false,
+        /// It is a `<style>` whose text or place changed.
+        sheet: bool = false,
+        /// Its style attribute changed.
+        attribute: bool = false,
+    } = .{},
     next_changed_style: NodeId = none,
 
     pub fn isDocumentFragment(self: *const Node) bool {
@@ -221,6 +229,7 @@ pub const Node = struct {
         if (self.tag.len > 0) allocator.free(self.tag);
         if (self.namespace.len > 0) allocator.free(self.namespace);
         if (self.text.len > 0) allocator.free(self.text);
+        if (self.style_text) |css| allocator.free(css);
         for (self.attrs.items) |a| {
             a.deinit(allocator);
         }

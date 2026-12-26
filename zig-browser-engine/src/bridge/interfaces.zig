@@ -19,6 +19,7 @@ const node_lists = @import("node_lists.zig");
 const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
+const style_declaration = @import("style_declaration.zig");
 const tree_reading = @import("tree_reading.zig");
 
 const Bridge = bridge_mod.Bridge;
@@ -113,6 +114,8 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .NamedNodeMap => attribute_nodes.map,
         .Attr => attribute_nodes.attribute,
         .DOMTokenList => class_list.token_list,
+        .CSSStyleDeclaration => style_declaration.declaration,
+        .HTMLElement, .SVGElement, .MathMLElement => style_declaration.element,
         .DOMException => dom_exception.members,
         else => &.{},
     };
@@ -169,8 +172,9 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
         else => {},
     }
     if (interface == .DOMTokenList) try node_lists.addArrayMethods(vm, proto, &iterable);
+    if (interface == .CSSStyleDeclaration) try style_declaration.addProperties(self, proto);
     switch (interface) {
-        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap => try node_lists.addIterator(vm, proto),
+        .NodeList, .DOMTokenList, .HTMLCollection, .NamedNodeMap, .CSSStyleDeclaration => try node_lists.addIterator(vm, proto),
         else => {},
     }
     try js_mod.install.toStringTag(vm, proto, @tagName(interface));

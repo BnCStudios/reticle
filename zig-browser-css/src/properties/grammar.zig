@@ -39,6 +39,8 @@ pub const Kind = enum {
     length_pair,
     /// Always two lengths.
     color,
+    /// A colour, or something else as authored.
+    paint,
     alignment,
     shadow,
     decoration_line,

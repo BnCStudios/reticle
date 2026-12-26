@@ -1,0 +1,317 @@
+//! A declaration block that scripts can read and change: what each longhand is set to, and the text
+//! of the whole with as few shorthands as say it.
+
+const std = @import("std");
+const component = @import("component.zig");
+const declarations = @import("../declarations.zig");
+const grammar = @import("../properties/grammar.zig");
+const property_table = @import("../property_table.zig");
+const shorthands = @import("shorthands.zig");
+const specified = @import("specified.zig");
+const tokenizer = @import("../tokenizer.zig");
+
+const Allocator = std.mem.Allocator;
+const Error = Allocator.Error;
+const Shorthand = shorthands.Shorthand;
+const eql = std.mem.eql;
+
+pub const Item = struct {
+    /// A longhand, or a custom property.
+    name: []const u8,
+    value: []const u8,
+    important: bool = false,
+    /// The initial value that a shorthand set without saying it.
+    implicit: bool = false,
+    /// A shorthand that set this to something only known for an element. `value` is its whole value then.
+    pending: []const u8 = "",
+
+    fn isLonghand(self: Item) bool {
+        return !std.mem.startsWith(u8, self.name, "--");
+    }
+
+    /// Empty for a part of a shorthand that is not known yet.
+    pub fn text(self: Item) []const u8 {
+        return if (self.pending.len > 0) "" else self.value;
+    }
+};
+
+fn itemsOf(a: Allocator, name: []const u8, raw: []const u8, important: bool) Error!?[]Item {
+    if (eql(u8, name, "--")) return null;
+    const value = try specified.parse(a, name, raw) orelse return null;
+    const shorthand: []const u8 = if (value.pending != null) property_table.find(name).?.name else "";
+    const out = try a.alloc(Item, value.parts.len);
+    for (out, value.parts) |*item, part| item.* = .{
+        .name = part.name,
+        .value = value.pending orelse part.value,
+        .important = important,
+        .implicit = part.implicit,
+        .pending = shorthand,
+    };
+    return out;
+}
+
+/// What the text of a declaration block sets. Of several declarations for a property the last one
+/// counts, at its place, unless only an earlier one is important.
+pub fn parse(a: Allocator, text: []const u8) Error![]Item {
+    var out: std.ArrayList(Item) = .empty;
+    var places: std.StringHashMapUnmanaged(usize) = .empty;
+    var removed: std.ArrayList(bool) = .empty;
+    var rest = text;
+    while (rest.len > 0) {
+        const end = declarationEnd(rest);
+        defer rest = rest[@min(end + 1, rest.len)..];
+        const declaration = try parseDeclaration(a, rest[0..end]) orelse continue;
+        for (declaration) |item| {
+            const known = try places.getOrPut(a, item.name);
+            if (known.found_existing) {
+                if (out.items[known.value_ptr.*].important and !item.important) continue;
+                removed.items[known.value_ptr.*] = true;
+            }
+            known.value_ptr.* = out.items.len;
+            try out.append(a, item);
+            try removed.append(a, false);
+        }
+    }
+    var len: usize = 0;
+    for (out.items, removed.items) |item, gone| if (!gone) {
+        out.items[len] = item;
+        len += 1;
+    };
+    return out.items[0..len];
+}
+
+/// `items` with all their text in memory of `a`, in two pieces.
+pub fn copy(a: Allocator, items: []const Item) Error![]Item {
+    var len: usize = 0;
+    for (items) |item| len += item.name.len + item.value.len + item.pending.len;
+    const out = try a.dupe(Item, items);
+    errdefer a.free(out);
+    var rest = try a.alloc(u8, len);
+    for (out) |*item| inline for (.{ "name", "value", "pending" }) |field| {
+        const text = @field(item, field);
+        @memcpy(rest[0..text.len], text);
+        @field(item, field) = rest[0..text.len];
+        rest = rest[text.len..];
+    };
+    return out;
+}
+
+/// The place of the next `;` outside brackets, strings and comments.
+fn declarationEnd(text: []const u8) usize {
+    var tokens: tokenizer.Tokenizer = .{ .input = text, .max_tokens = std.math.maxInt(usize) };
+    var depth: usize = 0;
+    while (true) {
+        const token = tokens.next() catch unreachable;
+        switch (token.kind) {
+            .eof => return text.len,
+            .function, .lparen, .lbracket, .lbrace => depth += 1,
+            .rparen, .rbracket, .rbrace => depth -|= 1,
+            .semicolon => if (depth == 0) return token.start,
+            else => {},
+        }
+    }
+}
+
+fn parseDeclaration(a: Allocator, text: []const u8) Error!?[]Item {
+    var tokens: tokenizer.Tokenizer = .{ .input = text, .max_tokens = std.math.maxInt(usize) };
+    var token = nextSolid(&tokens);
+    if (token.kind != .ident) return null;
+    const name = try component.unescape(a, token.text);
+    token = nextSolid(&tokens);
+    if (token.kind != .colon) return null;
+    const value = text[token.end..];
+    const plain = declarations.stripImportant(value);
+    // A value of only `!important` is empty, which custom properties allow.
+    return itemsOf(a, name, plain orelse value, plain != null);
+}
+
+fn nextSolid(tokens: *tokenizer.Tokenizer) tokenizer.Token {
+    while (true) {
+        const token = tokens.next() catch unreachable;
+        if (token.kind != .whitespace and token.kind != .comment) return token;
+    }
+}
+
+/// The block with the property set, or null when that changes nothing. Longhands that are there
+/// keep their places.
+pub fn set(a: Allocator, items: []const Item, name: []const u8, value: []const u8, important: bool) Error!?[]Item {
+    const new = try itemsOf(a, name, value, important) orelse return null;
+    var out: std.ArrayList(Item) = .empty;
+    try out.ensureTotalCapacity(a, items.len + new.len);
+    out.appendSliceAssumeCapacity(items);
+    var changed = false;
+    for (new) |item| {
+        const known = for (out.items[0..items.len]) |*other| {
+            if (eql(u8, other.name, item.name)) break other;
+        } else {
+            out.appendAssumeCapacity(item);
+            changed = true;
+            continue;
+        };
+        const same = eql(u8, known.value, item.value) and known.important == item.important and
+            known.implicit == item.implicit and eql(u8, known.pending, item.pending);
+        changed = changed or !same;
+        known.* = item;
+    }
+    return if (changed) out.items else null;
+}
+
+/// The names of the longhands that `name` stands for.
+fn longhandsOf(name: []const u8, one: *[1][]const u8) []const []const u8 {
+    one[0] = name;
+    if (std.mem.startsWith(u8, name, "--")) return one;
+    const property = property_table.find(name) orelse return &.{};
+    if (shorthands.find(property.name)) |shorthand| return shorthand.longhands;
+    one[0] = property.name;
+    return one;
+}
+
+/// The block without the property, or null when it is not there.
+pub fn remove(a: Allocator, items: []const Item, name: []const u8) Error!?[]Item {
+    var one: [1][]const u8 = undefined;
+    const names = longhandsOf(name, &one);
+    var out: std.ArrayList(Item) = .empty;
+    try out.ensureTotalCapacity(a, items.len);
+    for (items) |item| {
+        for (names) |other| {
+            if (eql(u8, other, item.name)) break;
+        } else out.appendAssumeCapacity(item);
+    }
+    return if (out.items.len == items.len) null else out.items;
+}
+
+/// The value of a property. Empty when the block does not have it, or has no single value for it.
+pub fn get(a: Allocator, items: []const Item, name: []const u8) Error![]const u8 {
+    if (property_table.find(name)) |property| if (shorthands.find(property.name)) |shorthand| {
+        var parts: [19]?Item = @splat(null);
+        for (items) |item| for (shorthand.longhands, 0..) |longhand, i| {
+            if (eql(u8, longhand, item.name)) parts[i] = item;
+        };
+        return try shorthandText(a, shorthand, parts[0..shorthand.longhands.len]) orelse "";
+    };
+    return if (find(items, name)) |item| item.text() else "";
+}
+
+pub fn isImportant(items: []const Item, name: []const u8) bool {
+    var one: [1][]const u8 = undefined;
+    const names = longhandsOf(name, &one);
+    for (names) |other| {
+        const item = find(items, other) orelse return false;
+        if (!item.important) return false;
+    }
+    return names.len > 0;
+}
+
+fn find(items: []const Item, name: []const u8) ?Item {
+    const property: ?*const property_table.Property = if (std.mem.startsWith(u8, name, "--")) null else property_table.find(name) orelse return null;
+    const canonical = if (property) |p| p.name else name;
+    for (items) |item| if (eql(u8, item.name, canonical)) return item;
+    return null;
+}
+
+/// The value of a shorthand from its longhands. Null when one is missing or they have different
+/// importance, and when the shorthand cannot say them.
+fn shorthandText(a: Allocator, shorthand: *const Shorthand, items: []const ?Item) Error!?[]const u8 {
+    const first = items[0] orelse return null;
+    var parts: [19]shorthands.Part = undefined;
+    var all_wide = true;
+    var some_wide = false;
+    for (items, parts[0..items.len]) |maybe, *part| {
+        const item = maybe orelse return null;
+        if (item.important != first.important or !eql(u8, item.pending, first.pending)) return null;
+        if (item.pending.len > 0 and (!eql(u8, item.pending, shorthand.name) or !eql(u8, item.value, first.value))) return null;
+        const wide = !item.implicit and grammar.isCssWideKeyword(item.value);
+        some_wide = some_wide or wide;
+        all_wide = all_wide and wide and eql(u8, item.value, first.value);
+        part.* = .{ .name = item.name, .value = item.value, .implicit = item.implicit };
+    }
+    if (first.pending.len > 0 or all_wide) return first.value;
+    if (some_wide or anyPending(parts[0..items.len])) return null;
+    return shorthands.join(a, shorthand, parts[0..items.len]);
+}
+
+/// Whether a longhand has a value of its own that is not known yet.
+fn anyPending(parts: []const shorthands.Part) bool {
+    for (parts) |part| {
+        for ([_][]const u8{ "var(", "env(", "attr(" }) |call| {
+            if (std.ascii.findIgnoreCase(part.value, call) != null) return true;
+        }
+    }
+    return false;
+}
+
+/// The block as text.
+pub fn serialize(a: Allocator, items: []const Item) Error![]const u8 {
+    return write(a, items, false);
+}
+
+/// Like `serialize`, but text that sets the same when it is parsed. A shorthand of which only some
+/// longhands are left, and whose value is not known yet, has no such text otherwise.
+pub fn effective(a: Allocator, items: []const Item) Error![]const u8 {
+    return write(a, items, true);
+}
+
+/// Whether `effective` differs from `serialize`.
+pub fn hasBrokenShorthand(a: Allocator, items: []const Item) Error!bool {
+    var whole: []const u8 = "";
+    for (items) |item| {
+        if (item.pending.len == 0 or eql(u8, item.pending, whole)) continue;
+        whole = item.pending;
+        if ((try get(a, items, whole)).len == 0) return true;
+    }
+    return false;
+}
+
+fn write(a: Allocator, items: []const Item, reparsable: bool) Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    if (reparsable) try writeBroken(a, &out, items);
+    var places: std.StringHashMapUnmanaged(usize) = .empty;
+    try places.ensureTotalCapacity(a, std.math.cast(u32, items.len) orelse return error.OutOfMemory);
+    for (items, 0..) |item, i| if (item.isLonghand()) places.putAssumeCapacity(item.name, i);
+    const done = try a.alloc(bool, items.len);
+    @memset(done, false);
+    for (items, 0..) |item, i| {
+        if (done[i]) continue;
+        const known = if (item.isLonghand()) shorthands.of(item.name) else &.{};
+        for (known) |shorthand| {
+            var parts: [19]?Item = @splat(null);
+            for (shorthand.longhands, parts[0..shorthand.longhands.len]) |name, *part| {
+                const at = places.get(name) orelse break;
+                if (done[at]) break;
+                part.* = items[at];
+            }
+            const text = try shorthandText(a, shorthand, parts[0..shorthand.longhands.len]) orelse continue;
+            try writeOne(a, &out, shorthand.name, text, item.important);
+            for (shorthand.longhands) |name| done[places.get(name).?] = true;
+            break;
+        } else {
+            if (!(reparsable and item.pending.len > 0)) try writeOne(a, &out, item.name, item.text(), item.important);
+            done[i] = true;
+        }
+    }
+    return out.items;
+}
+
+/// The shorthands that are only there in part, each with `revert-layer` for what is gone. What the
+/// block sets otherwise comes after them.
+fn writeBroken(a: Allocator, out: *std.ArrayList(u8), items: []const Item) Error!void {
+    var written: [shorthands.all.len]bool = @splat(false);
+    for (items) |item| {
+        if (item.pending.len == 0) continue;
+        const shorthand = shorthands.find(item.pending).?;
+        const index = (@intFromPtr(shorthand) - @intFromPtr(&shorthands.all)) / @sizeOf(Shorthand);
+        if (written[index]) continue;
+        written[index] = true;
+        if ((try get(a, items, shorthand.name)).len > 0) continue;
+        try writeOne(a, out, shorthand.name, item.value, item.important);
+        for (shorthand.longhands) |name| if (find(items, name) == null) try writeOne(a, out, name, "revert-layer", item.important);
+    }
+}
+
+fn writeOne(a: Allocator, out: *std.ArrayList(u8), name: []const u8, value: []const u8, important: bool) Error!void {
+    if (out.items.len > 0) try out.append(a, ' ');
+    if (std.mem.startsWith(u8, name, "--")) {
+        try component.appendIdent(a, out, name);
+    } else try out.appendSlice(a, name);
+    try out.print(a, ": {s}{s};", .{ value, if (important) " !important" else "" });
+}

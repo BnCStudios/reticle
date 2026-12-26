@@ -20,6 +20,7 @@ pub const Kept = struct {
     children: ?*JsObject = null,
     attributes: ?*JsObject = null,
     class_list: ?*JsObject = null,
+    style: ?*JsObject = null,
     handlers: @import("handlers.zig").List = .empty,
     /// The `Attr` objects of its attributes that script has got.
     attribute_nodes: std.ArrayListUnmanaged(*JsObject) = .empty,

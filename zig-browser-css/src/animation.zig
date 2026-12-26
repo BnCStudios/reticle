@@ -325,6 +325,10 @@ fn parseSingleAnimation(allocator: std.mem.Allocator, raw: []const u8) !Animatio
     var has_name = false;
 
     for (tokens) |tok| {
+        if (time_idx == 0 and std.ascii.eqlIgnoreCase(tok, "auto")) {
+            time_idx = 1;
+            continue;
+        }
         if (parseTimeMs(tok)) |ms| {
             if (time_idx == 0) {
                 desc.duration_ms = @max(0.0, ms);

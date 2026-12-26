@@ -167,7 +167,7 @@ pub const StyleResolver = struct {
             self.allocator,
             cascade,
             now.matches.items,
-            input.dom.getAttribute(node, "style"),
+            input.dom.styleText(node),
             if (parent) |p| &p.style else null,
             css_mod.cascade.isRoot(now.elements[element]),
         );

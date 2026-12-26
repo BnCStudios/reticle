@@ -220,7 +220,12 @@ pub const Tokenizer = struct {
         while (self.pos < self.input.len) {
             const ch = self.input[self.pos];
             if (ch == '\\' and self.pos + 1 < self.input.len) {
+                const start = self.pos + 1;
                 self.pos += 2;
+                if (!std.ascii.isHex(self.input[start])) continue;
+                // Up to six digits, and the space that ends them.
+                while (self.pos < self.input.len and self.pos < start + 6 and std.ascii.isHex(self.input[self.pos])) self.pos += 1;
+                if (self.pos < self.input.len and isWhitespace(self.input[self.pos])) self.pos += 1;
                 continue;
             }
             if (isIdentChar(ch)) {

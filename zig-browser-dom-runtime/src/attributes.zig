@@ -4,6 +4,7 @@ const node_mod = @import("node.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const names = @import("names.zig");
+const style_attributes = @import("style_attributes.zig");
 const text_edit = @import("text_edit.zig");
 const input_value = @import("input_value.zig");
 
@@ -14,6 +15,7 @@ const NodeId = node_mod.NodeId;
 const DomError = node_mod.DomError;
 const noteMetaChange = changed_styles.noteMetaChange;
 const noteStyleChange = changed_styles.noteStyleChange;
+const styleChanged = style_attributes.changed;
 const notifyAttribute = mutation_notify.notifyAttribute;
 
 /// The place of the attribute that the engine means by `name`: only one without a namespace unless the
@@ -130,6 +132,7 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
     noteChange(self);
     if (plain) {
         if (std.mem.eql(u8, attr_name, "type")) noteStyleChange(self, id);
+        if (std.mem.eql(u8, attr_name, "style") and !std.mem.eql(u8, old_val, value)) styleChanged(self, id);
         noteMetaChange(self, id);
         try afterRuleChange(self, id, typed);
         noteDefaultValue(self, id, attr_name, !std.mem.eql(u8, old_val, value));
@@ -152,6 +155,7 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
     noteChange(self);
     if (plain) {
         if (std.mem.eql(u8, new.name, "type")) noteStyleChange(self, id);
+        if (std.mem.eql(u8, new.name, "style")) styleChanged(self, id);
         noteMetaChange(self, id);
         try afterRuleChange(self, id, typed);
         noteDefaultValue(self, id, new.name, value.len > 0);
@@ -175,6 +179,7 @@ pub fn removeAttributeAt(self: *Dom, id: NodeId, index: usize) bool {
     noteChange(self);
     if (plain) {
         if (std.mem.eql(u8, old.name, "type")) noteStyleChange(self, id);
+        if (std.mem.eql(u8, old.name, "style")) styleChanged(self, id);
         afterRuleChange(self, id, typed) catch {};
         noteDefaultValue(self, id, old.name, old.value.len > 0);
     }

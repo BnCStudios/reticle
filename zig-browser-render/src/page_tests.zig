@@ -343,3 +343,22 @@ test "a box without paint can be hit but changes no pixel" {
     const d = try render.diffDisplayLists(allocator, &bare.page, &boxed.page, opts.viewport_width, opts.viewport_height);
     try std.testing.expect(d.dirty.isEmpty());
 }
+
+test "an attribute that the options name says what the style attribute beside it sets" {
+    const html = "<!doctype html><html><body><p style='color:#f00' over='color:#00f'>a</p><p style='color:#f00'>b</p>" ++
+        "<svg width='2' height='2'><rect width='2' height='2' style='fill:#f00' over='fill:#00f'/></svg></body></html>";
+    const red: layout_mod.Color = .{ .r = 255, .g = 0, .b = 0, .a = 255 };
+    const blue: layout_mod.Color = .{ .r = 0, .g = 0, .b = 255, .a = 255 };
+    for ([_]?[]const u8{ null, "over" }, [_]layout_mod.Color{ red, blue }) |name, first| {
+        var page = try render.buildPage(std.testing.allocator, html, .{ .style_override = name });
+        defer page.deinit();
+        var colors: [2]layout_mod.Color = undefined;
+        var count: usize = 0;
+        for (page.tree.nodes.items) |n| if (n.kind == .text and n.text.len == 1) {
+            colors[count] = page.tree.nodes.items[n.parent].style.color;
+            count += 1;
+        };
+        try std.testing.expectEqual([2]layout_mod.Color{ first, red }, colors);
+        try std.testing.expectEqualSlices(u8, &.{ first.r, first.g, first.b, 255 }, page.images.items[0].pixels[0..4]);
+    }
+}

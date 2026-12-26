@@ -180,7 +180,7 @@ pub fn buildPage(
                 css_elems,
                 i,
                 &ancestors[i],
-                page.doc.getAttr(elem_to_dom.items[i], "style"),
+                options.styleOf(&page.doc, elem_to_dom.items[i]),
                 if (parent) |p| computed[p].? else null,
             );
         }
