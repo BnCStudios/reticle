@@ -5,7 +5,6 @@ const js_mod = @import("js");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
 const state_mod = @import("state.zig");
-const security_mod = @import("../security.zig");
 
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
@@ -66,34 +65,9 @@ fn allowsCode(ctx: ?*anyopaque, _: js_mod.CodePolicy.Kind, _: []const u8) anyerr
     return false;
 }
 
+/// What `<img>` and `<link>` elements load is asked about when they load it.
 pub fn auditSubresourceCsp(self: *BrowserEngine) !void {
-    const st = self.state;
-    if (st.csp == null) return;
-
-    // Check <img src="..."> against img-src.
-    const imgs = try st.dom.getElementsByTagName(st.allocator, "img");
-    defer st.allocator.free(imgs);
-    for (imgs) |iid| {
-        const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
-        const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
-        defer st.allocator.free(resolved);
-        _ = try self.checkCsp(.img_src, resolved, null, null);
-    }
-
-    // Check <link rel="stylesheet" href="..."> against style-src.
-    const links = try st.dom.getElementsByTagName(st.allocator, "link");
-    defer st.allocator.free(links);
-    for (links) |lid| {
-        const rel = st.dom.getAttribute(lid, "rel") orelse continue;
-        if (!std.ascii.eqlIgnoreCase(std.mem.trim(u8, rel, " \t\r\n"), "stylesheet")) continue;
-        const raw_href = st.dom.getAttribute(lid, "href") orelse continue;
-        const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_href);
-        defer st.allocator.free(resolved);
-        const nonce = st.dom.getNonce(lid);
-        st.csp.?.position = lid;
-        defer st.csp.?.position = std.math.maxInt(u32);
-        _ = try self.checkCsp(.style_src_elem, resolved, nonce, null);
-    }
+    if (self.state.csp == null) return;
     try self.decideAllStyles(.by_place);
 }
 

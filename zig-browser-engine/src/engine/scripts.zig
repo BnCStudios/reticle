@@ -70,6 +70,7 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
         }
         if (st.csp) |*csp| csp.position = sid;
         if (executed >= max_scripts_per_page) break;
+        try self.startParsedFiles(sid, .before_script);
         if (try prepare(self, sid)) executed += 1;
         // While the policies after this script are not in force yet.
         try self.decideStyles();

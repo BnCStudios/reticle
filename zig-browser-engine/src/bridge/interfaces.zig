@@ -15,8 +15,10 @@ const dom_exception = @import("dom_exception.zig");
 const document_facts = @import("document_facts.zig");
 const font_set = @import("font_set.zig");
 const dom_rect = @import("dom_rect.zig");
+const file_elements = @import("file_elements.zig");
 const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
+const image_element = @import("image_element.zig");
 const interface_names = @import("interface_names.zig");
 const markup = @import("markup.zig");
 const media_list = @import("media_list.zig");
@@ -139,7 +141,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .SVGElement, .MathMLElement => style_declaration.element ++ script_element.with_nonce,
         .DOMException => dom_exception.members,
         .HTMLStyleElement => style_sheets.style_element,
-        .HTMLLinkElement, .SVGStyleElement => style_sheets.linking_element,
+        .SVGStyleElement => style_sheets.linking_element,
         .StyleSheet => style_sheets.base,
         .CSSStyleSheet => style_sheets.own,
         .StyleSheetList => sheet_lists.list,
@@ -171,6 +173,9 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DOMRectReadOnly => dom_rect.read_only,
         .DOMRect => dom_rect.rect_members,
         .DOMRectList => dom_rect.list_members,
+        .HTMLImageElement => image_element.members,
+        .HTMLLinkElement => file_elements.link ++ style_sheets.linking_element,
+        .HTMLIFrameElement => file_elements.iframe,
         else => &.{},
     };
 }
@@ -180,19 +185,25 @@ pub fn install(self: *Bridge) !void {
     const names = comptime std.enums.values(Interface);
     const window = vm.global_object;
     // At the end, so that scripts find their own globals before these.
-    try window.props.ensureUnusedCapacity(vm.heap.alloc(), names.len);
-    for (names) |interface| {
-        var compared: usize = 0;
-        if (window.locate(@tagName(interface), &compared) != null) continue;
-        window.props.appendAssumeCapacity(.{ .key = @tagName(interface), .val = .undefined, .enumerable = false, .lazy = .host });
-        window.has_lazy = true;
-    }
+    try window.props.ensureUnusedCapacity(vm.heap.alloc(), names.len + 1);
+    for (names) |interface| addLazy(window, @tagName(interface));
+    addLazy(window, image_element.constructor_name);
     window.proto = try prototype(self, .Window);
+}
+
+fn addLazy(window: *JsObject, name: []const u8) void {
+    var compared: usize = 0;
+    if (window.locate(name, &compared) != null) return;
+    window.props.appendAssumeCapacity(.{ .key = name, .val = .undefined, .enumerable = false, .lazy = .host });
+    window.has_lazy = true;
 }
 
 /// What the engine asks for when script first reads the name of an interface.
 pub fn make(ctx: *anyopaque, name: []const u8) js_mod.Error!Value {
     const self: *Bridge = @ptrCast(@alignCast(ctx));
+    if (std.mem.eql(u8, name, image_element.constructor_name)) {
+        return image_element.makeConstructor(self) catch |err| return self.js.inner.mapNativeError(err);
+    }
     const interface = std.meta.stringToEnum(Interface, name).?;
     _ = prototype(self, interface) catch |err| return self.js.inner.mapNativeError(err);
     return .{ .native_fn = self.interfaces.constructors.get(interface).? };

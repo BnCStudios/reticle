@@ -4,6 +4,7 @@ const std = @import("std");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const members_mod = @import("members.zig");
+const reflection = @import("reflection.zig");
 
 const Bridge = bridge_mod.Bridge;
 const Call = members_mod.Call;
@@ -11,17 +12,18 @@ const JsObject = js_mod.value.JsObject;
 const Value = js_mod.Value;
 const accessor = members_mod.accessor;
 const boolean = members_mod.boolean;
+const shown = reflection.shown;
 
 pub const members: []const members_mod.Member = &.{
-    accessor("src", source, Text("src").set),
+    reflection.address("src", "src"),
     shown("type", "type"),
-    accessor("noModule", Flag("nomodule").get, Flag("nomodule").set),
+    reflection.flag("noModule", "nomodule"),
     shown("charset", "charset"),
     accessor("async", isAsync, setAsync),
-    accessor("defer", Flag("defer").get, Flag("defer").set),
-    accessor("crossOrigin", crossOrigin, setCrossOrigin),
+    reflection.flag("defer", "defer"),
+    reflection.cross_origin,
     accessor("text", text, setText),
-    accessor("referrerPolicy", referrerPolicy, Text("referrerpolicy").set),
+    reflection.referrer_policy,
     shown("event", "event"),
     shown("htmlFor", "for"),
     shown("integrity", "integrity"),
@@ -30,48 +32,6 @@ pub const members: []const members_mod.Member = &.{
 /// What HTML, SVG and MathML elements have alike.
 pub const with_nonce: []const members_mod.Member = &.{accessor("nonce", nonce, setNonce)};
 
-fn shown(comptime property: []const u8, comptime attribute: []const u8) members_mod.Member {
-    return accessor(property, Text(attribute).get, Text(attribute).set);
-}
-
-fn Text(comptime attribute: []const u8) type {
-    return struct {
-        fn get(it: *Call) !Value {
-            return try it.string(it.dom().getAttribute(it.id, attribute) orelse "");
-        }
-
-        fn set(it: *Call) !Value {
-            try it.dom().setAttribute(it.id, attribute, try it.text(0));
-            return .undefined;
-        }
-    };
-}
-
-fn Flag(comptime attribute: []const u8) type {
-    return struct {
-        fn get(it: *Call) !Value {
-            return boolean(it.dom().hasAttribute(it.id, attribute));
-        }
-
-        fn set(it: *Call) !Value {
-            if (it.arg(0).isTruthy()) {
-                try it.dom().setAttribute(it.id, attribute, "");
-            } else {
-                _ = it.dom().removeAttribute(it.id, attribute);
-            }
-            return .undefined;
-        }
-    };
-}
-
-fn source(it: *Call) !Value {
-    const raw = it.dom().getAttribute(it.id, "src") orelse return try it.shared("");
-    const resolve = it.bridge.host.resolve_url orelse return try it.string(raw);
-    const url = try resolve(it.bridge.host.ctx, raw) orelse return try it.string(raw);
-    defer it.bridge.allocator.free(url);
-    return try it.string(url);
-}
-
 /// HTML, "force async": what script makes is async until it is told otherwise.
 fn isAsync(it: *Call) !Value {
     return boolean(!it.node().script.is_ordered or it.dom().hasAttribute(it.id, "async"));
@@ -79,27 +39,7 @@ fn isAsync(it: *Call) !Value {
 
 fn setAsync(it: *Call) !Value {
     it.dom().getMut(it.id).?.script.is_ordered = true;
-    return Flag("async").set(it);
-}
-
-fn crossOrigin(it: *Call) !Value {
-    const given = it.dom().getAttribute(it.id, "crossorigin") orelse return .null_val;
-    return try it.shared(if (std.ascii.eqlIgnoreCase(given, "use-credentials")) "use-credentials" else "anonymous");
-}
-
-fn setCrossOrigin(it: *Call) !Value {
-    if (!it.arg(0).isNullish()) return Text("crossorigin").set(it);
-    _ = it.dom().removeAttribute(it.id, "crossorigin");
-    return .undefined;
-}
-
-fn referrerPolicy(it: *Call) !Value {
-    const given = it.dom().getAttribute(it.id, "referrerpolicy") orelse "";
-    for ([_][]const u8{
-        "no-referrer",   "no-referrer-when-downgrade", "same-origin",                     "origin",
-        "strict-origin", "origin-when-cross-origin",   "strict-origin-when-cross-origin", "unsafe-url",
-    }) |known| if (std.ascii.eqlIgnoreCase(given, known)) return try it.shared(known);
-    return try it.shared("");
+    return reflection.Flag("async").set(it);
 }
 
 fn nonce(it: *Call) !Value {

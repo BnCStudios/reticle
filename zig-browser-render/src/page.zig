@@ -38,11 +38,33 @@ pub const DecodedImage = struct {
     id: u32,
     width: u32,
     height: u32,
-    pixels: []u8,
+    pixels: []const u8,
+    /// Whether the caller of `buildPage` keeps the pixels.
+    is_borrowed: bool = false,
 
     pub fn deinit(self: *DecodedImage, allocator: std.mem.Allocator) void {
-        allocator.free(self.pixels);
+        if (!self.is_borrowed) allocator.free(self.pixels);
         self.* = undefined;
+    }
+};
+
+/// What an `<img>` shows.
+pub const Picture = union(enum) {
+    /// RGBA. It must outlive the page.
+    pixels: struct { width: u32, height: u32, bytes: []const u8 },
+    svg: []const u8,
+};
+
+/// What `<img>` elements show, each of which has its number in `attribute`. Page content must not be
+/// able to set that. An element with the attribute but without a known number shows nothing.
+pub const Pictures = struct {
+    attribute: []const u8,
+    items: []const Picture,
+
+    pub fn of(self: Pictures, doc: *const html_mod.Document, id: html_mod.tree.NodeId) union(enum) { none, item: Picture, unknown } {
+        const number = doc.getAttr(id, self.attribute) orelse return .none;
+        const i = std.fmt.parseInt(usize, number, 10) catch return .unknown;
+        return if (i < self.items.len) .{ .item = self.items[i] } else .unknown;
     }
 };
 
@@ -55,6 +77,8 @@ pub const RenderOptions = struct {
     /// Whether the text of `<style>` elements counts, after the external style sheets.
     reads_style_elements: bool = true,
     resources: []const ResourceEntry = &.{},
+    /// An `<img>` without a number shows what its address says.
+    pictures: ?Pictures = null,
     /// Must outlive the page. Without it, text has simple built-in letters.
     fonts: ?*font_mod.Library = null,
     background: layout_mod.Color = layout_mod.Color.white,

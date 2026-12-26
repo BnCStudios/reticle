@@ -42,7 +42,7 @@ pub fn sheetTexts(a: Allocator, input: Input, scope: NodeId) ![]const []const u8
         if (title.len > 0) {
             if (chosen == null and !isAlternate(dom, cur)) chosen = title;
             if (!std.mem.eql(u8, title, chosen orelse continue)) continue;
-        }
+        } else if (scope == dom.root and isAlternate(dom, cur)) continue;
         const media = dom.sheetMedia(cur);
         if (input.vm) |vm| if (vm.isRunning()) vm.noteElements(inline_style.parseCost(media));
         if (media.len > 0 and !try computed_style.evalMatchMedia(a, media, input.media)) continue;

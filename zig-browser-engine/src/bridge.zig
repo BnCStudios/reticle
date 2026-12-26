@@ -13,6 +13,7 @@ const focus_mod = @import("bridge/focus.zig");
 const handlers_mod = @import("bridge/handlers.zig");
 const history_mod = @import("bridge/history.zig");
 const host_fn_mod = @import("bridge/host_fn.zig");
+const image_element_mod = @import("bridge/image_element.zig");
 const interfaces_mod = @import("bridge/interfaces.zig");
 const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
@@ -30,6 +31,7 @@ const console_mod = @import("console.zig");
 const devtools_mod = @import("devtools.zig");
 const fetch_mod = @import("fetch.zig");
 const storage_bindings_mod = @import("storage_bindings.zig");
+const images_mod = @import("engine/images.zig");
 const loads_mod = @import("engine/loads.zig");
 const streaming_mod = @import("streaming.zig");
 const timers_mod = @import("timers.zig");
@@ -77,6 +79,8 @@ pub const HostCallbacks = struct {
     element_box: ?*const fn (?*anyopaque, NodeId) anyerror!?used_values.Box = null,
     /// The whole document after layout, which holds until it changes.
     layout_page: ?*const fn (?*anyopaque) anyerror!*render_mod.PageContext = null,
+    /// What there is to know of the image of an `<img>`. Its address holds until the document changes.
+    image_facts: ?*const fn (?*anyopaque, NodeId) images_mod.Facts = null,
     /// Scrolls the box of an element, or the document for null, to where a number is given.
     scroll_box: ?*const fn (?*anyopaque, ?NodeId, [2]?f32) anyerror!void = null,
 };
@@ -141,6 +145,7 @@ pub const Bridge = struct {
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
     external_stylesheets: []const []const u8 = &.{},
+    decodes: std.ArrayList(image_element_mod.Decode) = .empty,
     styles: StyleResolver,
     /// The style sheets of elements whose rules script changed since the styles were last needed.
     changed_sheets: std.ArrayList(*style_sheets_mod.Sheet) = .empty,
@@ -200,6 +205,7 @@ pub const Bridge = struct {
         self.adopted.deinit(self.allocator);
         self.wrappers.deinit(self.allocator);
         self.interned.deinit(self.allocator);
+        self.decodes.deinit(self.allocator);
         self.reached_trees.deinit(self.allocator);
         self.allocator.free(self.listeners);
         self.allocator.free(self.style_properties);
@@ -209,6 +215,7 @@ pub const Bridge = struct {
     pub fn clearState(self: *Bridge) void {
         self.wrappers.clearRetainingCapacity();
         self.interned.clearRetainingCapacity();
+        self.decodes.clearRetainingCapacity();
         for (self.listeners) |*l| l.in_use = false;
         self.listener_count = 0;
         self.window_handlers = .empty;
@@ -265,6 +272,7 @@ pub const Bridge = struct {
     pub const focusFirst = focus_mod.focusFirst;
     pub const leaveFocus = focus_mod.leaveFocus;
     pub const leaveHidden = focus_mod.leaveHidden;
+    pub const settleDecodes = image_element_mod.settleDecodes;
     pub const valueString = wrappers_mod.valueString;
     pub const internString = strings_mod.internString;
 };

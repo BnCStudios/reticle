@@ -6,6 +6,7 @@ const names = @import("names.zig");
 const node_mod = @import("node.zig");
 const node_store = @import("node_store.zig");
 const node_position = @import("node_position.zig");
+const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const text_content = @import("text_content.zig");
@@ -240,6 +241,7 @@ fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html
         const id: NodeId = @intCast(i);
         if (self.hasAttribute(id, "style")) changed_styles.noteStyleAttribute(self, id);
     }
+    changed_files.noteMade(self, saved_len);
     return imported;
 }
 

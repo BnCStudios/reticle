@@ -69,6 +69,7 @@ pub fn loadDocumentFromDom(
     st.bridge.clearState();
     st.fetch.clearDocumentState();
     st.loads.clear(alloc);
+    st.files.clear(alloc);
     st.deferred_scripts.clear(alloc);
     st.modules.clear(alloc);
     st.events.clear();
@@ -107,7 +108,6 @@ pub fn loadDocumentFromDom(
     st.element_scrolls.clearRetainingCapacity();
     st.layout_dirty = true;
     st.rendered_generation = 0;
-    st.last_csp_audit_generation = 0;
     swapped = true;
 
     if (!st.current_origin.is_opaque) {
@@ -126,8 +126,9 @@ pub fn loadDocumentFromDom(
     try st.bridge.install();
     try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
     try self.auditSubresourceCsp();
-    st.last_csp_audit_generation = st.dom.generation;
+    st.files.parsed_end = @intCast(st.dom.nodes.items.len);
     try self.executeInlineScripts();
+    try self.startParsedFiles(st.files.parsed_end, if (st.deferred_scripts.items.items.len > 0) .before_script else .any);
 
     // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
     st.bridge.setReadyState("interactive") catch |err| try self.noteScriptFailure("readystatechange", err);
@@ -136,6 +137,7 @@ pub fn loadDocumentFromDom(
     try st.devtools.noteDomContentLoaded(st.timers.now_ms, st.current_url);
 
     st.loads.is_window_waiting = true;
+    try self.requestNearImages();
     for (0..st.timers.max_fires_per_tick) |_| if (!try self.runNextLoad()) break;
     try self.finishWhenLoaded();
 }
@@ -148,5 +150,7 @@ pub fn finishWhenLoaded(self: *BrowserEngine) !void {
     st.bridge.setReadyState("complete") catch |err| try self.noteScriptFailure("readystatechange", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
     st.bridge.dispatchDocumentLifecycleEvent("load") catch |err| try self.noteScriptFailure("load", err);
+    st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
+    st.bridge.dispatchWindowEvent("pageshow", null) catch |err| try self.noteScriptFailure("pageshow", err);
     try st.devtools.noteLoadCompleted(st.current_url);
 }

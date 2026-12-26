@@ -22,8 +22,8 @@ pub fn loadImageFromSrc(
     const trimmed = std.mem.trim(u8, src, " \t\r\n");
     if (trimmed.len == 0) return null;
 
-    const opt_w: ?u32 = if (hint_w) |w| if (w >= 1 and w <= 4096) @intFromFloat(@round(w)) else null else null;
-    const opt_h: ?u32 = if (hint_h) |h| if (h >= 1 and h <= 4096) @intFromFloat(@round(h)) else null else null;
+    const opt_w = sizeHint(hint_w);
+    const opt_h = sizeHint(hint_h);
 
     if (std.ascii.startsWithIgnoreCase(trimmed, "data:")) {
         // Support data:image/svg+xml and data:image/png|jpeg|... via svg_mod / media_mod.
@@ -49,45 +49,62 @@ pub fn loadImageFromSrc(
     // Look up in preloaded resource map.
     for (options.resources) |entry| {
         if (!std.mem.eql(u8, entry.url, trimmed)) continue;
-        const bytes = std.mem.trimStart(u8, entry.bytes, " \t\r\n");
-        if (std.mem.startsWith(u8, bytes, "<svg") or std.mem.startsWith(u8, bytes, "<?xml")) {
-            const svg_img_opt = svg_mod.renderSvg(page.allocator, entry.bytes, opt_w, opt_h, .{}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => null,
-            };
-            if (svg_img_opt) |svg_img| {
-                const next_id: u32 = @intCast(page.images.items.len + 1);
-                errdefer page.allocator.free(svg_img.pixels);
-                const rec = DecodedImage{
-                    .id = next_id,
-                    .width = svg_img.width,
-                    .height = svg_img.height,
-                    .pixels = svg_img.pixels,
-                };
-                try page.images.append(page.allocator, rec);
-                return rec;
-            }
-        } else {
-            const surf_opt = media_mod.decodeImage(page.allocator, entry.bytes, .{}) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => null,
-            };
-            if (surf_opt) |surf| {
-                const next_id: u32 = @intCast(page.images.items.len + 1);
-                errdefer page.allocator.free(surf.pixels);
-                const rec = DecodedImage{
-                    .id = next_id,
-                    .width = surf.width,
-                    .height = surf.height,
-                    .pixels = surf.pixels,
-                };
-                try page.images.append(page.allocator, rec);
-                return rec;
-            }
-        }
-        break;
+        if (isSvg(entry.bytes)) return addSvg(page, entry.bytes, opt_w, opt_h);
+        const surf = media_mod.decodeImage(page.allocator, entry.bytes, .{}) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return null,
+        };
+        errdefer page.allocator.free(surf.pixels);
+        return try add(page, .{ .id = 0, .width = surf.width, .height = surf.height, .pixels = surf.pixels });
     }
     return null;
+}
+
+/// What an `<img>` shows whose picture the caller has.
+pub fn addPicture(page: *PageContext, options: RenderOptions, picture: page_mod.Picture, hint_w: ?f32, hint_h: ?f32) RenderError!?DecodedImage {
+    if (page.images.items.len >= options.max_images) return null;
+    return switch (picture) {
+        .pixels => |p| try add(page, .{ .id = 0, .width = p.width, .height = p.height, .pixels = p.bytes, .is_borrowed = true }),
+        .svg => |text| try addSvg(page, text, sizeHint(hint_w), sizeHint(hint_h)),
+    };
+}
+
+fn sizeHint(hint: ?f32) ?u32 {
+    const px = hint orelse return null;
+    return if (px >= 1 and px <= 4096) @intFromFloat(@round(px)) else null;
+}
+
+fn add(page: *PageContext, image: DecodedImage) RenderError!DecodedImage {
+    var own = image;
+    own.id = @intCast(page.images.items.len + 1);
+    try page.images.append(page.allocator, own);
+    return own;
+}
+
+fn addSvg(page: *PageContext, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
+    const image = svg_mod.renderSvg(page.allocator, text, width, height, .{}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    errdefer page.allocator.free(image.pixels);
+    return try add(page, .{ .id = 0, .width = image.width, .height = image.height, .pixels = image.pixels });
+}
+
+pub fn isSvg(bytes: []const u8) bool {
+    const text = std.mem.trimStart(u8, bytes, "\xef\xbb\xbf \t\r\n");
+    return for ([_][]const u8{ "<svg", "<?xml", "<!--", "<!DOCTYPE svg" }) |start| {
+        if (std.ascii.startsWithIgnoreCase(text, start)) break true;
+    } else false;
+}
+
+/// The size that an SVG image says it has, or null when it is none.
+pub fn svgSize(allocator: std.mem.Allocator, text: []const u8) error{OutOfMemory}!?[2]u32 {
+    const image = svg_mod.renderSvg(allocator, text, null, null, .{}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    defer allocator.free(image.pixels);
+    return .{ image.width, image.height };
 }
 
 pub fn serializeDomToXml(

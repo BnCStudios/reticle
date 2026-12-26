@@ -3,12 +3,12 @@ const render_mod = @import("render");
 const html_mod = @import("html");
 const css_mod = @import("css");
 const layout_mod = @import("layout");
-const storage_mod = @import("storage");
 const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const validation_mod = @import("../validation.zig");
+const images_mod = @import("images.zig");
 const render_html_mod = @import("render_html.zig");
 const scroll_mod = @import("scroll.zig");
 const style_resolver = @import("../style_resolver.zig");
@@ -21,7 +21,6 @@ const field_state = @import("devtools").field_state;
 const EngineState = @import("state.zig").EngineState;
 const styleInput = @import("style.zig").styleInput;
 const node_id_attribute = render_html_mod.node_id_attribute;
-const serializeDomForRenderFiltered = render_html_mod.serializeDomForRenderFiltered;
 
 pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
     return self.state.layout_rebuilds;
@@ -79,44 +78,27 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         return &st.cached_page.?;
     }
 
-    // Enforce img-src CSP for newly mutated DOM <img> nodes before building render inputs.
-    if (st.csp != null and st.dom.generation != st.last_csp_audit_generation) {
-        const imgs = try st.dom.getElementsByTagName(st.allocator, "img");
-        defer st.allocator.free(imgs);
-        for (imgs) |iid| {
-            const raw_src = st.dom.getAttribute(iid, "src") orelse continue;
-            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
-            defer st.allocator.free(resolved);
-            _ = try self.checkCsp(.img_src, resolved, null, null);
-        }
-        st.last_csp_audit_generation = st.dom.generation;
-    }
-
-    const csp_ptr: ?*const storage_mod.policy.CspList = if (st.csp) |*c| c else null;
-    const serialized = try serializeDomForRenderFiltered(
-        st.allocator,
-        &st.dom,
-        st.current_url,
-        &st.current_origin,
-        csp_ptr,
-        style_input.decisions,
-    );
+    var arena: std.heap.ArenaAllocator = .init(st.allocator);
+    defer arena.deinit();
+    var pictures = try images_mod.shownPictures(self);
+    defer pictures.deinit(st.allocator);
+    const serialized = try render_html_mod.serializeWithFiles(st.allocator, &st.dom, .{
+        .styles = style_input.decisions,
+        .pictures = &pictures.of,
+    });
     defer st.allocator.free(serialized);
     // A script that asks for it again and again after small changes pays for it.
     if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.items.len));
 
-    var filtered_resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
-    defer filtered_resources.deinit(st.allocator);
-    const render_resources: []const render_mod.ResourceEntry = if (csp_ptr) |csp| blk: {
-        for (st.options.resources) |entry| {
-            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, entry.url);
-            defer st.allocator.free(resolved);
-            if (csp.allows(.img_src, &st.current_origin, resolved, null)) {
-                try filtered_resources.append(st.allocator, entry);
-            }
+    // Images of style sheets, that the policies allow.
+    var resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
+    for (st.options.resources) |entry| {
+        if (st.csp) |*csp| {
+            const resolved = try security_mod.resolveUrlAlloc(arena.allocator(), st.current_url, entry.url);
+            if (!csp.allows(.img_src, &st.current_origin, resolved, null)) continue;
         }
-        break :blk filtered_resources.items;
-    } else st.options.resources;
+        try resources.append(arena.allocator(), entry);
+    }
 
     var focused_buf: [16]u8 = undefined;
     const focused: ?css_mod.Attribute = if (st.dom.activeElement()) |id| .{
@@ -124,17 +106,14 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         .value = std.fmt.bufPrint(&focused_buf, "{d}", .{id}) catch unreachable,
     } else null;
 
-    var sheets_arena: std.heap.ArenaAllocator = .init(st.allocator);
-    defer sheets_arena.deinit();
-    const sheets = try style_resolver.sheetTexts(sheets_arena.allocator(), style_input, st.dom.root);
-
     var page = try render_mod.buildPage(st.allocator, serialized, .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
         .style_cache = &st.bridge.styles.cache,
-        .external_stylesheets = sheets,
+        .external_stylesheets = try style_resolver.sheetTexts(arena.allocator(), style_input, st.dom.root),
         .reads_style_elements = false,
-        .resources = render_resources,
+        .resources = resources.items,
+        .pictures = .{ .attribute = render_html_mod.picture_attribute, .items = pictures.items.items },
         .fonts = st.options.fonts,
         .background = st.options.background,
         .color_scheme = st.options.color_scheme,

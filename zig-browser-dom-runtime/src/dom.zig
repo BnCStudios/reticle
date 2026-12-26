@@ -14,6 +14,7 @@ const node_store = @import("node_store.zig");
 const node_position = @import("node_position.zig");
 const insertion = @import("insertion.zig");
 const insertion_rules = @import("insertion_rules.zig");
+const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const style_attributes = @import("style_attributes.zig");
@@ -65,6 +66,8 @@ pub const Dom = struct {
     last_changed_style: NodeId = none,
     first_changed_script: NodeId = none,
     last_changed_script: NodeId = none,
+    first_changed_file: NodeId = none,
+    last_changed_file: NodeId = none,
     /// Whether a `<meta>` was inserted or got an attribute since the host last cleared this.
     meta_changed: bool = true,
     /// The text field that the selection of the document is in, also after it lost the focus.
@@ -335,6 +338,7 @@ pub const Dom = struct {
     pub const firstChangedStyle = changed_styles.firstChangedStyle;
     pub const dropChangedStyle = changed_styles.dropChangedStyle;
     pub const takeChangedScript = changed_scripts.takeChangedScript;
+    pub const takeChangedFile = changed_files.takeChangedFile;
 
     pub const hasSheet = style_sheets.hasSheet;
     pub const sheetText = style_sheets.sheetText;

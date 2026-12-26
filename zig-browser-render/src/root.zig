@@ -87,6 +87,10 @@ pub const FontLibrary = font_mod.Library;
 pub const InstalledFonts = font_mod.InstalledFonts;
 
 pub const ResourceEntry = page_mod.ResourceEntry;
+pub const Picture = page_mod.Picture;
+pub const Pictures = page_mod.Pictures;
+pub const isSvg = @import("page_images.zig").isSvg;
+pub const svgSize = @import("page_images.zig").svgSize;
 pub const RenderOptions = page_mod.RenderOptions;
 pub const PageContext = page_mod.PageContext;
 pub const buildPage = pipeline_mod.buildPage;

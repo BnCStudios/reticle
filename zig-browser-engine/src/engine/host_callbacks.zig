@@ -8,6 +8,7 @@ const used_values = @import("../used_values.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
 const fragment_mod = @import("fragment.zig");
+const images_mod = @import("images.zig");
 const state_mod = @import("state.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -43,6 +44,11 @@ fn hostScrollBox(ctx: ?*anyopaque, node: ?NodeId, to: [2]?f32) anyerror!void {
     if (moved) try eng.state.js.inner.chargeElements(16 * eng.state.dom.nodes.items.len);
 }
 
+fn hostImageFacts(ctx: ?*anyopaque, node: NodeId) images_mod.Facts {
+    var eng = engineFromCtx(ctx);
+    return images_mod.factsOf(&eng, node);
+}
+
 /// Decided for the place of the element, as the markup before it can have a policy too.
 fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8) anyerror!bool {
     var eng = engineFromCtx(ctx);
@@ -61,6 +67,7 @@ fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
     var eng = engineFromCtx(ctx);
     try eng.decideStyles();
     try notePolicies(&eng);
+    try eng.updateFiles();
     try eng.runInserted();
 }
 
@@ -106,6 +113,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .layout_page = hostLayoutPage,
         .scroll_box = hostScrollBox,
         .allows_handler = hostAllowsHandler,
+        .image_facts = hostImageFacts,
     };
 }
 

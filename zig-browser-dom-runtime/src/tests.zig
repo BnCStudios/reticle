@@ -1,6 +1,7 @@
 comptime {
     _ = @import("dom_tests.zig");
     _ = @import("query_tests.zig");
+    _ = @import("changed_files_tests.zig");
     _ = @import("changed_scripts_tests.zig");
     _ = @import("changed_styles_tests.zig");
     _ = @import("style_sheets_tests.zig");

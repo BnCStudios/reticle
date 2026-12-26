@@ -1,4 +1,5 @@
 const std = @import("std");
+const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
@@ -27,6 +28,7 @@ pub fn dropChangedStyle(self: *Dom) void {
 /// It cannot fail: the list runs through the nodes.
 pub fn noteStyleChange(self: *Dom, id: NodeId) void {
     changed_scripts.noteChange(self, id);
+    changed_files.noteText(self, id);
     noteTypeChange(self, id);
 }
 
@@ -74,6 +76,7 @@ fn noteInsertedStylesTo(self: *Dom, id: NodeId, levels: usize) void {
     const n = self.get(id) orelse return;
     noteStyleChange(self, id);
     noteMetaChange(self, id);
+    changed_files.noteInserted(self, id);
     if (levels == 0) return;
     if (n.shadow_root != none) noteInsertedStylesTo(self, n.shadow_root, levels - 1);
     var child = n.first_child;

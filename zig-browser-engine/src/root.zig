@@ -25,6 +25,9 @@
 //! engine/module_scripts.zig           module scripts, import() and the module map
 //! engine/integrity.zig                the integrity attribute
 //! engine/loads.zig                    files the page names: asking the host, what follows
+//! engine/files.zig                    what img, link, style and iframe elements load, and when
+//! engine/images.zig                   the images of img elements, those that the page keeps
+//! engine/sheets.zig                   style sheets of link elements, events of style elements
 //! engine/data_url.zig                 data: addresses
 //! engine/streams.zig                  EventSource and WebSocket traffic from the host
 //! engine/host_callbacks.zig           what the script bridge asks of the engine
@@ -72,6 +75,9 @@
 //! bridge/handler_names.zig            the names of all event handlers, and what has each
 //! bridge/window.zig                   the window object, its listeners and events
 //! bridge/document.zig                 the document object, title, ready state, doctype
+//! bridge/reflection.zig               accessors that show an attribute
+//! bridge/image_element.zig            img elements, new Image(), decode
+//! bridge/file_elements.zig            properties of link and iframe elements
 //! bridge/script_element.zig           text, src, async and the like of script elements
 //! bridge/document_facts.zig           currentScript, forms and other lists, domain, visibility
 //! bridge/font_set.zig                 document.fonts

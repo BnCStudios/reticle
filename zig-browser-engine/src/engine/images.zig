@@ -1,0 +1,337 @@
+//! The images of `<img>` elements: HTML, "update the image data".
+
+const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
+const media_mod = @import("media");
+const render_mod = @import("render");
+const engine_mod = @import("../engine.zig");
+const files_mod = @import("files.zig");
+const loads_mod = @import("loads.zig");
+const script_kinds = @import("script_kinds.zig");
+
+const Allocator = std.mem.Allocator;
+const BrowserEngine = engine_mod.BrowserEngine;
+const NodeId = dom_runtime_mod.NodeId;
+
+const spaces = " \t\r\n\x0c";
+/// How far below the screen a lazy image loads, as in Chrome on a fast connection.
+const lazy_distance_px = 1250;
+/// What the files of images and their pixels may take, each.
+const max_kept_bytes = 256 << 20;
+/// What a pixel costs a script that makes the engine decode it, in elements of a budget.
+const pixel_cost = 2;
+
+const update_cost = 32;
+
+pub const Picture = struct {
+    body: []u8,
+    width: u32,
+    height: u32,
+    is_svg: bool,
+    /// Made when it is first shown. Empty when nothing can be made of it.
+    pixels: ?[]u8 = null,
+
+    fn deinit(self: *Picture, allocator: Allocator) void {
+        allocator.free(self.body);
+        if (self.pixels) |pixels| allocator.free(pixels);
+        self.* = undefined;
+    }
+};
+
+/// HTML, "list of available images": every picture that the document has loaded.
+pub const Pictures = struct {
+    /// By the way that it was asked for and its address.
+    known: std.StringHashMapUnmanaged(*Picture) = .empty,
+    body_bytes: usize = 0,
+    pixel_bytes: usize = 0,
+
+    pub fn clear(self: *Pictures, allocator: Allocator) void {
+        var entries = self.known.iterator();
+        while (entries.next()) |entry| drop(allocator, entry.key_ptr.*, entry.value_ptr.*);
+        self.known.clearRetainingCapacity();
+        self.body_bytes = 0;
+        self.pixel_bytes = 0;
+    }
+
+    pub fn deinit(self: *Pictures, allocator: Allocator) void {
+        self.clear(allocator);
+        self.known.deinit(allocator);
+    }
+
+    fn drop(allocator: Allocator, key: []const u8, picture: *Picture) void {
+        allocator.free(key);
+        picture.deinit(allocator);
+        allocator.destroy(picture);
+    }
+};
+
+pub const Image = struct {
+    /// What it shows.
+    picture: ?*Picture = null,
+    /// The address of that, or of what could not be loaded.
+    url: []u8 = &.{},
+    is_waiting: bool = false,
+    /// Waits until it comes near the screen.
+    is_lazy: bool = false,
+    /// The request, or the event that is still to come.
+    load: ?u64 = null,
+
+    pub fn deinit(self: *Image, allocator: Allocator) void {
+        allocator.free(self.url);
+        self.* = undefined;
+    }
+};
+
+/// What script sees of an image.
+pub const Facts = struct {
+    is_complete: bool = true,
+    size: ?[2]u32 = null,
+    url: []const u8 = "",
+};
+
+pub fn factsOf(self: *const BrowserEngine, id: NodeId) Facts {
+    const image = self.state.files.images.getPtr(id) orelse return .{};
+    return .{
+        .is_complete = !image.is_waiting,
+        .size = if (image.picture) |picture| .{ picture.width, picture.height } else null,
+        .url = image.url,
+    };
+}
+
+pub fn update(self: *BrowserEngine, id: NodeId) !void {
+    const st = self.state;
+    // Looking for the request that this one replaces takes longer, the more there are.
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(update_cost +| self.openLoads());
+    const images = &st.files.images;
+    try images.ensureUnusedCapacity(st.allocator, 1);
+    const entry = images.getOrPutAssumeCapacity(id);
+    if (!entry.found_existing) entry.value_ptr.* = .{};
+    const image = entry.value_ptr;
+    if (image.load) |load| self.cancelLoad(load);
+    image.load = null;
+    image.is_waiting = false;
+    image.is_lazy = false;
+    try st.bridge.settleDecodes(id, false);
+
+    const raw = std.mem.trim(u8, st.dom.getAttribute(id, "src") orelse {
+        show(self, image, null);
+        return setUrl(self, image, "");
+    }, spaces);
+    if (raw.len == 0) {
+        try setUrl(self, image, "");
+        return refuse(self, id, image);
+    }
+    const url = try self.resolveUrl(raw) orelse {
+        try setUrl(self, image, raw);
+        return refuse(self, id, image);
+    };
+    defer st.allocator.free(url);
+    try setUrl(self, image, url);
+    if (!try self.checkCsp(.img_src, url, null, null)) return refuse(self, id, image);
+
+    const cors = script_kinds.corsOf(&st.dom, id);
+    const key = try keyOf(st.allocator, cors, url);
+    defer st.allocator.free(key);
+    if (st.files.pictures.known.get(key)) |picture| {
+        show(self, image, picture);
+        image.load = try tellLater(self, id, .loaded);
+        return;
+    }
+    image.is_waiting = true;
+    image.is_lazy = std.ascii.eqlIgnoreCase(st.dom.getAttribute(id, "loading") orelse "", "lazy");
+    if (!image.is_lazy) try request(self, id, image);
+}
+
+fn request(self: *BrowserEngine, id: NodeId, image: *Image) !void {
+    const st = self.state;
+    const is_lazy = image.is_lazy;
+    image.is_lazy = false;
+    const raw = std.mem.trim(u8, st.dom.getAttribute(id, "src") orelse "", spaces);
+    // What the host gave in advance.
+    const content = for (st.options.resources) |known| {
+        if (std.mem.eql(u8, known.url, raw)) break known.bytes;
+    } else null;
+    image.load = try self.requestLoad(.{
+        .kind = .image,
+        .node = id,
+        .url = image.url,
+        .cors = script_kinds.corsOf(&st.dom, id),
+        .content = content,
+        .delays_window = !is_lazy,
+        .finish = ready,
+    });
+}
+
+fn keyOf(allocator: Allocator, cors: loads_mod.Cors, url: []const u8) ![]u8 {
+    return std.mem.concat(allocator, u8, &.{ @tagName(cors), " ", url });
+}
+
+fn setUrl(self: *BrowserEngine, image: *Image, url: []const u8) !void {
+    const own = try self.state.allocator.dupe(u8, url);
+    self.state.allocator.free(image.url);
+    image.url = own;
+}
+
+fn show(self: *BrowserEngine, image: *Image, picture: ?*Picture) void {
+    if (image.picture == picture) return;
+    image.picture = picture;
+    self.state.dom.markDirty();
+}
+
+fn refuse(self: *BrowserEngine, id: NodeId, image: *Image) !void {
+    show(self, image, null);
+    image.load = try tellLater(self, id, .failed);
+}
+
+fn tellLater(self: *BrowserEngine, id: NodeId, outcome: files_mod.Outcome) !u64 {
+    return self.requestLoad(.{ .kind = .image, .node = id, .url = "", .content = "", .tag = @backingInt(outcome), .finish = ready });
+}
+
+fn ready(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
+    const st = self.state;
+    const image = st.files.images.getPtr(load.node).?;
+    image.load = null;
+    const known: files_mod.Outcome = @fromBackingInt(@intCast(load.tag));
+    if (known != .unknown) return files_mod.tell(self, load.node, known);
+    image.is_waiting = false;
+    const picture = if (load.response) |*response| try keep(self, load, response) else null;
+    show(self, image, picture);
+    try st.bridge.settleDecodes(load.node, picture != null);
+    try files_mod.tell(self, load.node, if (picture != null) .loaded else .failed);
+}
+
+/// Returns null when the answer is no image. As in browsers its status does not matter.
+fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.Response) !?*Picture {
+    const st = self.state;
+    const is_svg = render_mod.isSvg(response.body) and mayBeSvg(response);
+    const size: [2]u32 = if (is_svg) try render_mod.svgSize(st.allocator, response.body) orelse return null else size: {
+        const header = media_mod.probeHeader(response.body) catch return null;
+        break :size .{ header.width, header.height };
+    };
+    const pictures = &st.files.pictures;
+    if (pictures.body_bytes +| response.body.len > max_kept_bytes) dropUnused(self);
+    if (pictures.body_bytes +| response.body.len > max_kept_bytes) return null;
+
+    const key = try keyOf(st.allocator, load.cors, load.url);
+    errdefer st.allocator.free(key);
+    // Two elements can have asked for the same image at once.
+    if (pictures.known.get(key)) |other| {
+        st.allocator.free(key);
+        return other;
+    }
+    try pictures.known.ensureUnusedCapacity(st.allocator, 1);
+    const picture = try st.allocator.create(Picture);
+    picture.* = .{ .body = response.body, .width = size[0], .height = size[1], .is_svg = is_svg };
+    response.body = &.{};
+    pictures.known.putAssumeCapacity(key, picture);
+    pictures.body_bytes += picture.body.len;
+    return picture;
+}
+
+fn mayBeSvg(response: *const loads_mod.Response) bool {
+    const kind = response.header("content-type") orelse return true;
+    return std.ascii.startsWithIgnoreCase(std.mem.trim(u8, kind, spaces), "image/svg+xml");
+}
+
+/// The page that was laid out borrows pixels.
+fn dropPage(self: *BrowserEngine) void {
+    const st = self.state;
+    if (st.cached_page) |*page| page.deinit();
+    st.cached_page = null;
+}
+
+fn dropUnused(self: *BrowserEngine) void {
+    const st = self.state;
+    const pictures = &st.files.pictures;
+    dropPage(self);
+    var entries = pictures.known.iterator();
+    while (entries.next()) |entry| {
+        const picture = entry.value_ptr.*;
+        const is_used = for (st.files.images.values()) |*image| {
+            if (image.picture == picture) break true;
+        } else false;
+        if (is_used) continue;
+        pictures.body_bytes -= picture.body.len;
+        if (picture.pixels) |pixels| pictures.pixel_bytes -= pixels.len;
+        const key = entry.key_ptr.*;
+        pictures.known.removeByPtr(entry.key_ptr);
+        Pictures.drop(st.allocator, key, picture);
+    }
+}
+
+/// What the images in the document show, and which each has.
+pub const Shown = struct {
+    items: std.ArrayList(render_mod.Picture) = .empty,
+    of: std.AutoHashMapUnmanaged(NodeId, usize) = .empty,
+
+    pub fn deinit(self: *Shown, allocator: Allocator) void {
+        self.items.deinit(allocator);
+        self.of.deinit(allocator);
+        self.* = undefined;
+    }
+};
+
+pub fn shownPictures(self: *BrowserEngine) !Shown {
+    const st = self.state;
+    const pictures = &st.files.pictures;
+    if (pictures.pixel_bytes > max_kept_bytes) {
+        dropPage(self);
+        var all = pictures.known.valueIterator();
+        while (all.next()) |picture| {
+            if (picture.*.pixels) |pixels| st.allocator.free(pixels);
+            picture.*.pixels = null;
+        }
+        pictures.pixel_bytes = 0;
+    }
+    var shown: Shown = .{};
+    errdefer shown.deinit(st.allocator);
+    for (st.files.images.keys(), st.files.images.values()) |id, *image| {
+        const picture = image.picture orelse continue;
+        if (!st.dom.isConnected(id)) continue;
+        try shown.of.put(st.allocator, id, shown.items.items.len);
+        try shown.items.append(st.allocator, if (picture.is_svg) .{ .svg = picture.body } else blk: {
+            const pixels = try pixelsOf(self, picture);
+            if (pixels.len == 0) {
+                _ = shown.of.remove(id);
+                continue;
+            }
+            break :blk .{ .pixels = .{ .width = picture.width, .height = picture.height, .bytes = pixels } };
+        });
+    }
+    return shown;
+}
+
+fn pixelsOf(self: *BrowserEngine, picture: *Picture) ![]const u8 {
+    const st = self.state;
+    if (picture.pixels) |pixels| return pixels;
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(pixel_cost *| picture.width *| @as(usize, picture.height));
+    const surface = media_mod.decodeImage(st.allocator, picture.body, .{}) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        picture.pixels = &.{};
+        return &.{};
+    };
+    picture.pixels = surface.pixels;
+    picture.width = surface.width;
+    picture.height = surface.height;
+    st.files.pictures.pixel_bytes += surface.pixels.len;
+    return surface.pixels;
+}
+
+/// Asks for the lazy images that are near the screen now.
+pub fn requestNearImages(self: *BrowserEngine) !void {
+    const st = self.state;
+    const images = &st.files.images;
+    for (0..images.count()) |i| {
+        if (!images.values()[i].is_lazy) continue;
+        const id = images.keys()[i];
+        if (!st.dom.isConnected(id)) continue;
+        const page = try self.ensureLayout();
+        const box = page.boxes.get(id) orelse continue;
+        const rects = try render_mod.client_rects.ofBox(st.allocator, page, box, .viewport);
+        defer st.allocator.free(rects);
+        const rect = render_mod.client_rects.around(rects, .all);
+        const is_near = rect.y <= page.tree.viewport_height + lazy_distance_px and rect.y + rect.h >= -lazy_distance_px and
+            rect.x <= page.tree.viewport_width + lazy_distance_px and rect.x + rect.w >= -lazy_distance_px;
+        if (is_near) try request(self, id, &images.values()[i]);
+    }
+}

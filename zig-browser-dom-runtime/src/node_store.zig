@@ -1,4 +1,5 @@
 const std = @import("std");
+const changed_files = @import("changed_files.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 
@@ -63,6 +64,7 @@ pub fn cloneNode(self: *Dom, node_id: NodeId, deep: bool) DomError!NodeId {
     errdefer rollbackNodes(self, saved_len);
 
     const cloned = try cloneNodeRec(self, node_id, deep, 0);
+    changed_files.noteMade(self, saved_len);
     self.markDirty();
     return cloned;
 }

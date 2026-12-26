@@ -1,5 +1,6 @@
 const std = @import("std");
 const html_mod = @import("html");
+const FileState = @import("changed_files.zig").FileState;
 const ScriptState = @import("changed_scripts.zig").ScriptState;
 const shadow = @import("shadow.zig");
 const style_sheets = @import("style_sheets.zig");
@@ -199,6 +200,7 @@ pub const Node = struct {
     /// Counts the style sheets that the element had.
     sheet_version: u32 = 0,
     script: ScriptState = .{},
+    file: FileState = .{},
     /// What script gave the property `nonce`, which the attribute does not show.
     nonce: ?[]u8 = null,
 

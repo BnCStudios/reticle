@@ -1,9 +1,8 @@
 //! Runs one test in our engine. Time is the engine's own clock, so a result
 //! does not depend on how fast the machine is.
 //!
-//! The engine asks for scripts itself. As its host, this also gives it what it
-//! does not ask for: style sheets with `<link>`, images with `<img>`, and answers
-//! to `fetch`. Frames, `@import` and fonts get nothing.
+//! The engine asks for scripts, style sheets and images itself. As its host, this
+//! also gives it answers to `fetch`. Frames, `@import` and fonts get nothing.
 
 const std = @import("std");
 const web_tests = @import("web_tests");
@@ -174,17 +173,12 @@ pub const Host = struct {
         var dom = try dom_runtime.Dom.loadHtml(self.gpa, html, limits.dom);
         var given = false;
         errdefer if (!given) dom.deinit();
-        const base = try self.baseOf(&dom, url);
-        const resources = try self.images(&dom, base);
-        const sheets = try self.styleSheets(&dom, base);
 
         var engine: engine_mod.BrowserEngine = try .init(self.gpa, .{
             .viewport_width = web_tests.reference.viewport[0],
             .viewport_height = web_tests.reference.viewport[1],
             .fonts = self.fonts,
             .loader = .{ .ctx = self, .load = load },
-            .resources = resources,
-            .external_stylesheets = sheets,
             .limits = limits,
         });
         errdefer engine.deinit();
@@ -266,57 +260,6 @@ pub const Host = struct {
             if (std.mem.indexOf(u8, host, urls.host) == null) return null;
         }
         return try web_tests.respond.respond(self.arena, self.files, &self.serial, .{ .target = target, .host = host });
-    }
-
-    fn baseOf(self: *Host, dom: *dom_runtime.Dom, url: []const u8) ![]const u8 {
-        const found = try dom.getElementsByTagName(self.arena, "base");
-        for (found) |id| if (dom.getAttribute(id, "href")) |href| {
-            const base = try self.absolute(url, href);
-            return if (base[0] == '/') base else url;
-        };
-        return url;
-    }
-
-    fn absolute(self: *Host, base: []const u8, reference: []const u8) ![]const u8 {
-        if (base[0] != '/') return "about:blank";
-        const out = try urls.resolve(self.arena, base, reference);
-        return if (out.len == 0) base else out;
-    }
-
-    fn styleSheets(self: *Host, dom: *dom_runtime.Dom, base: []const u8) ![]const []const u8 {
-        var out: std.ArrayList([]const u8) = .empty;
-        for (try dom.getElementsByTagName(self.arena, "link")) |id| {
-            const href = dom.getAttribute(id, "href") orelse continue;
-            var is_sheet = false;
-            var words = std.mem.tokenizeAny(u8, dom.getAttribute(id, "rel") orelse "", " \t\r\n");
-            while (words.next()) |word| {
-                if (std.ascii.eqlIgnoreCase(word, "stylesheet")) is_sheet = true;
-                if (std.ascii.eqlIgnoreCase(word, "alternate")) break;
-            } else if (is_sheet) {
-                const response = try self.request(try self.absolute(base, href)) orelse continue;
-                const media = std.mem.trim(u8, dom.getAttribute(id, "media") orelse "", " \t\r\n");
-                try out.append(self.arena, if (media.len == 0) response.body else try std.fmt.allocPrint(self.arena, "@media {s} {{\n{s}\n}}", .{ media, response.body }));
-            }
-        }
-        return out.items;
-    }
-
-    const Resource = std.meta.Elem(@FieldType(engine_mod.engine.EngineOptions, "resources"));
-
-    fn images(self: *Host, dom: *dom_runtime.Dom, base: []const u8) ![]const Resource {
-        var out: std.ArrayList(Resource) = .empty;
-        for (try dom.getElementsByTagName(self.arena, "img")) |id| {
-            // The engine looks an image up by the trimmed attribute.
-            const src = std.mem.trim(u8, dom.getAttribute(id, "src") orelse continue, " \t\r\n");
-            if (src.len == 0 or std.ascii.startsWithIgnoreCase(src, "data:")) continue;
-            for (out.items) |known| {
-                if (std.mem.eql(u8, known.url, src)) break;
-            } else {
-                const response = try self.request(try self.absolute(base, src)) orelse continue;
-                try out.append(self.arena, .{ .url = try self.arena.dupe(u8, src), .bytes = response.body });
-            }
-        }
-        return out.items;
     }
 };
 

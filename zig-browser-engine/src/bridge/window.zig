@@ -27,6 +27,7 @@ pub fn dispatchWindowEvent(self: *Bridge, event_type: []const u8, state_json: ?[
     if (std.mem.eql(u8, event_type, "popstate")) {
         try obj.set(self.js.inner.heap.alloc(), "state", try self.parseJsonToJsValue(state_json));
     }
+    if (std.mem.eql(u8, event_type, "pageshow")) try obj.set(self.js.inner.heap.alloc(), "persisted", .{ .bool_val = false });
     try dispatchObject(self, event_type, obj);
 }
 
@@ -48,8 +49,8 @@ pub fn dispatchObject(self: *Bridge, event_type: []const u8, obj: *JsObject) !vo
         .cancelable = std.mem.eql(u8, event_type, "beforeunload"),
         .is_trusted = true,
         .script_object = obj,
-        // Listeners at the window hear that the document has loaded.
-        .stand_in = if (std.mem.eql(u8, event_type, "load")) self.dom.root else dom_runtime_mod.none,
+        // Listeners at the window hear that the document has loaded and is shown.
+        .stand_in = if (std.mem.eql(u8, event_type, "load") or std.mem.eql(u8, event_type, "pageshow")) self.dom.root else dom_runtime_mod.none,
     };
     try dispatchHeld(self, &event, obj);
 }

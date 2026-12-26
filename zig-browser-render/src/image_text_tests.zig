@@ -5,6 +5,37 @@ const test_support = @import("test_support.zig");
 const makeChecker2x2Png = test_support.makeChecker2x2Png;
 const makeWide4x2Png = test_support.makeWide4x2Png;
 
+test "elements show the pictures that the caller numbered" {
+    const html =
+        \\<!doctype html><style>body { margin: 0 } img { display: block } #c { width: 10px; height: 10px }</style>
+        \\<img id=a x-picture=0><img id=b x-picture=1><img id=c x-picture="" src="checker.png">
+    ;
+    const checker_png = try makeChecker2x2Png(std.testing.allocator);
+    defer std.testing.allocator.free(checker_png);
+    const blue: [12][4]u8 = @splat(.{ 0, 0, 255, 255 });
+    var rendered = try render.renderPage(std.testing.allocator, html, .{
+        .viewport_width = 40,
+        .viewport_height = 40,
+        .resources = &.{.{ .url = "checker.png", .bytes = checker_png }},
+        .pictures = .{ .attribute = "x-picture", .items = &.{
+            .{ .pixels = .{ .width = 4, .height = 3, .bytes = @ptrCast(&blue) } },
+            .{ .svg = "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='8' height='8' fill='#ff0000'/></svg>" },
+        } },
+    });
+    defer rendered.deinit();
+    for ([_]struct { u32, u32, [3]u8 }{
+        .{ 3, 2, .{ 0, 0, 255 } },
+        .{ 4, 2, .{ 255, 255, 255 } },
+        .{ 7, 4, .{ 255, 0, 0 } },
+        .{ 8, 4, .{ 255, 255, 255 } },
+        .{ 2, 10, .{ 255, 0, 0 } },
+        .{ 2, 13, .{ 255, 255, 255 } },
+    }) |spot| {
+        const pixel = rendered.framebuffer.getPixel(spot[0], spot[1]);
+        try std.testing.expectEqual(spot[2], .{ pixel.r, pixel.g, pixel.b });
+    }
+}
+
 test "image resampling (nearest vs bilinear), object-fit, object-position, and rounded-corner image clipping" {
     const allocator = std.testing.allocator;
     const checker_png = try makeChecker2x2Png(allocator);

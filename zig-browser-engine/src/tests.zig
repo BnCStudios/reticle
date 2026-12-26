@@ -12,6 +12,7 @@ comptime {
     _ = @import("tests/host_tasks.zig");
     _ = @import("tests/handlers.zig");
     _ = @import("tests/loads.zig");
+    _ = @import("tests/page_files.zig");
     _ = @import("tests/scripts.zig");
 }
 

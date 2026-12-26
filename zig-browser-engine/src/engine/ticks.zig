@@ -69,6 +69,8 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     const doc_id = st.current_doc_id;
     var fired: usize = 0;
     try self.fireTextEvents();
+    try self.updateFiles();
+    try self.requestNearImages();
 
     while (fired < st.timers.max_fires_per_tick) {
         // A callback may have asked to leave. The new document starts its own timeline.

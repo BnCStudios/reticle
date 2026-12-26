@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const changed_files = @import("changed_files.zig");
 const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
@@ -134,6 +135,7 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
     noteChange(self);
     noteAddress(self, id, attr_name);
     if (plain) {
+        changed_files.noteAttribute(self, id, attr_name);
         forgetNonce(self, id, attr_name);
         if (std.mem.eql(u8, attr_name, "type")) noteTypeChange(self, id);
         style_sheets.attributeChanged(self, id, attr_name);
@@ -186,6 +188,7 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
     noteChange(self);
     noteAddress(self, id, new.name);
     if (plain) {
+        changed_files.noteAttribute(self, id, new.name);
         forgetNonce(self, id, new.name);
         if (std.mem.eql(u8, new.name, "type")) noteTypeChange(self, id);
         style_sheets.attributeChanged(self, id, new.name);
@@ -213,6 +216,7 @@ pub fn removeAttributeAt(self: *Dom, id: NodeId, index: usize) bool {
     defer old.deinit(self.allocator);
     noteChange(self);
     if (plain) {
+        changed_files.noteAttribute(self, id, old.name);
         forgetNonce(self, id, old.name);
         if (std.mem.eql(u8, old.name, "type")) noteTypeChange(self, id);
         style_sheets.attributeChanged(self, id, old.name);

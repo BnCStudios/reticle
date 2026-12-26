@@ -185,12 +185,19 @@ pub const BuildCtx = struct {
         var iw: f32 = attr_w orelse 0;
         var ih: f32 = attr_h orelse 0;
 
-        if (self.page.doc.getAttr(dom_id, "src")) |src| {
-            if (try loadImageFromSrc(self.page, self.options, src, attr_w, attr_h)) |decoded| {
-                img_id = decoded.id;
-                iw = @floatFromInt(decoded.width);
-                ih = @floatFromInt(decoded.height);
-            }
+        const decoded = found: {
+            if (self.options.pictures) |pictures| switch (pictures.of(&self.page.doc, dom_id)) {
+                .item => |picture| break :found try page_images.addPicture(self.page, self.options, picture, attr_w, attr_h),
+                .unknown => break :found null,
+                .none => {},
+            };
+            const src = self.page.doc.getAttr(dom_id, "src") orelse break :found null;
+            break :found try loadImageFromSrc(self.page, self.options, src, attr_w, attr_h);
+        };
+        if (decoded) |image| {
+            img_id = image.id;
+            iw = @floatFromInt(image.width);
+            ih = @floatFromInt(image.height);
         }
 
         const lid = try self.page.tree.addImage(img_id, iw, ih, style);
