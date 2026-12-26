@@ -255,11 +255,11 @@ pub const InputHost = struct {
     }
 
     pub fn inputSettle(self: InputHost) anyerror!void {
-        try self.engine.state.bridge.documentChanged();
+        try self.engine.state.bridge.documentChanged(.undefined);
     }
 
     pub fn inputMutated(self: InputHost) anyerror!void {
-        try self.engine.state.bridge.documentChanged();
+        try self.engine.state.bridge.documentChanged(.undefined);
     }
 
     pub fn inputHumanGesture(self: InputHost) void {

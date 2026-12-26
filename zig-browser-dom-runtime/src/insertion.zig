@@ -41,7 +41,7 @@ pub fn detach(self: *Dom, child_id: NodeId) void {
     c.parent = none;
     c.prev_sibling = none;
     c.next_sibling = none;
-    noteStyleChange(self, old_parent_id);
+    changed_styles.noteTypeChange(self, old_parent_id);
 }
 
 fn validateFragmentTransfer(self: *const Dom, parent_id: NodeId, frag_id: NodeId) DomError!void {

@@ -196,7 +196,7 @@ fn native(comptime func: Fn, comptime place: Place) js_mod.NativeFnPtr {
 
 /// Ends a native function that began when the document was at `generation`.
 pub fn finish(bridge: *Bridge, generation: u64, result: anyerror!Value) anyerror!Value {
-    if (bridge.dom.generation != generation) try bridge.documentChanged();
+    if (bridge.dom.generation != generation) try bridge.documentChanged(result catch .undefined);
     return result catch |err| bridge.noteFailure(err);
 }
 

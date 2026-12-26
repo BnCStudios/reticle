@@ -3,6 +3,7 @@ const host_mod = @import("fetch/host.zig");
 const state_mod = @import("fetch/state.zig");
 
 pub const FetchHeader = state_mod.FetchHeader;
+pub const OwnedHeader = state_mod.OwnedHeader;
 pub const FetchRouteSpec = state_mod.FetchRouteSpec;
 pub const FetchOutcome = state_mod.FetchOutcome;
 pub const FetchLogEntry = state_mod.FetchLogEntry;

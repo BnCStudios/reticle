@@ -1,8 +1,15 @@
+//! Running the `<script>` elements of a page: HTML, "prepare the script element" and "execute the
+//! script element". The document is parsed as a whole first, and its scripts run afterwards in the
+//! order in which the parser would have come to them.
+
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const engine_mod = @import("../engine.zig");
-const security_mod = @import("../security.zig");
+const integrity = @import("integrity.zig");
+const loads_mod = @import("loads.zig");
+const module_scripts = @import("module_scripts.zig");
+const script_kinds = @import("script_kinds.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const Dom = dom_runtime_mod.Dom;
@@ -11,10 +18,43 @@ const none = dom_runtime_mod.none;
 
 pub const max_scripts_per_page: usize = 128;
 
+/// A script that waits for the end of the parser.
+pub const Deferred = struct {
+    node: NodeId,
+    is_module: bool,
+    /// The address of the script, or that of the document for one in the markup.
+    url: []u8,
+    /// Null when `url` has it.
+    text: ?[]u8,
+
+    fn deinit(self: *Deferred, allocator: std.mem.Allocator) void {
+        allocator.free(self.url);
+        if (self.text) |text| allocator.free(text);
+        self.* = undefined;
+    }
+};
+
+pub const DeferredList = struct {
+    items: std.ArrayList(Deferred) = .empty,
+
+    pub fn clear(self: *DeferredList, allocator: std.mem.Allocator) void {
+        for (self.items.items) |*script| script.deinit(allocator);
+        self.items.clearRetainingCapacity();
+    }
+
+    pub fn deinit(self: *DeferredList, allocator: std.mem.Allocator) void {
+        self.clear(allocator);
+        self.items.deinit(allocator);
+    }
+};
+
+/// Runs the scripts of the document that do not wait for the end of the parser. To be followed by
+/// `executeDeferredScripts`.
 pub fn executeInlineScripts(self: *BrowserEngine) !void {
     const st = self.state;
     const scripts = try st.dom.getElementsByTagName(st.allocator, "script");
     defer st.allocator.free(scripts);
+    try st.loads.scripts.appendSlice(st.allocator, scripts);
 
     defer if (st.csp) |*csp| {
         csp.position = std.math.maxInt(u32);
@@ -30,54 +70,239 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
         }
         if (st.csp) |*csp| csp.position = sid;
         if (executed >= max_scripts_per_page) break;
-        if (st.dom.getAttribute(sid, "type")) |t| {
-            const trimmed = std.mem.trim(u8, t, " \t\r\n");
-            if (trimmed.len > 0 and
-                !std.ascii.eqlIgnoreCase(trimmed, "text/javascript") and
-                !std.ascii.eqlIgnoreCase(trimmed, "application/javascript") and
-                !std.ascii.eqlIgnoreCase(trimmed, "module"))
-            {
-                continue;
-            }
-        }
-        const nonce = st.dom.getAttribute(sid, "nonce");
-        if (st.dom.getAttribute(sid, "src")) |raw_src| {
-            const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_src);
-            defer st.allocator.free(resolved);
-            if (!(try self.checkCsp(.script_src_elem, resolved, nonce, null))) {
-                st.console.push(.err, "csp blocked external script") catch {};
-                continue;
-            }
-            // External script tags without inline content are skipped unless preloaded.
-            const inline_code = try st.dom.getTextContent(st.allocator, sid);
-            defer st.allocator.free(inline_code);
-            if (std.mem.trim(u8, inline_code, " \t\r\n").len == 0) continue;
-        }
-        const code = try st.dom.getTextContent(st.allocator, sid);
-        defer st.allocator.free(code);
-        if (std.mem.trim(u8, code, " \t\r\n").len == 0) continue;
-
-        if (!(try self.checkCsp(.script_src_elem, null, nonce, code))) {
-            st.console.push(.err, "csp blocked inline script") catch {};
-            continue;
-        }
-
-        {
-            st.bridge.current_script = if (canBeCurrent(&st.dom, sid)) sid else none;
-            defer st.bridge.current_script = none;
-            _ = runScript(self, code) catch |err| try self.noteScriptFailure("script", err);
-        }
-        executed += 1;
+        if (try prepare(self, sid)) executed += 1;
         // While the policies after this script are not in force yet.
         try self.decideStyles();
     }
     if (!has_body) try st.bridge.adoptBodyHandlers();
 }
 
-/// Whether `document.currentScript` is this script while it runs.
-fn canBeCurrent(dom: *const Dom, id: NodeId) bool {
-    const kind = std.mem.trim(u8, dom.getAttribute(id, "type") orelse "", " \t\r\n");
-    return !std.ascii.eqlIgnoreCase(kind, "module") and dom.getRootNode(id, .{}) == dom.root;
+/// Runs the scripts that wait for the end of the parser. Their files are only asked for now.
+pub fn executeDeferredScripts(self: *BrowserEngine) !void {
+    const st = self.state;
+    defer st.loads.scripts.clearRetainingCapacity();
+    while (st.deferred_scripts.items.items.len > 0) {
+        var script = st.deferred_scripts.items.orderedRemove(0);
+        defer script.deinit(st.allocator);
+        if (script.text) |text| {
+            try module_scripts.run(self, script.node, .{ .text = .{ .text = text, .url = script.url } }, trustOf(self, script.node, false));
+            continue;
+        }
+        const kind: script_kinds.Kind = if (script.is_module) .module else .classic;
+        var response = try self.loadNowShared(.script, script.url, corsFor(self, script.node, kind));
+        defer if (response) |*answer| answer.deinit(st.allocator);
+        try runFile(self, script.node, kind, script.url, if (response) |*answer| answer else null, false);
+    }
+}
+
+/// Runs what a change of the document has made ready: an element that was inserted, or that got an
+/// address or text. To be called after every change by script.
+pub fn runInserted(self: *BrowserEngine) !void {
+    const st = self.state;
+    if (st.dom.first_changed_script == none) return;
+    // Those that a script inserts while it runs belong to it.
+    const found = &st.loads.scripts;
+    const start = found.items.len;
+    defer found.shrinkRetainingCapacity(start);
+    while (st.dom.takeChangedScript()) |id| try found.append(st.allocator, id);
+    const end = found.items.len;
+
+    // What the change threw is still on its way to the caller.
+    const vm = &st.js.inner;
+    const thrown = vm.thrown;
+    const held = .{thrown orelse .undefined};
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer {
+        vm.holds = record.outer;
+        vm.thrown = thrown;
+    }
+    vm.thrown = null;
+    for (start..end) |i| _ = try prepare(self, found.items[i]);
+}
+
+/// HTML, "prepare the script element". Returns whether the script ran.
+fn prepare(self: *BrowserEngine, id: NodeId) !bool {
+    const st = self.state;
+    const doc = &st.dom;
+    const script = (doc.get(id) orelse return false).script;
+    const is_parsed = script.is_parsed;
+    if (script.is_started) return false;
+    doc.getMut(id).?.script.is_parsed = false;
+    const is_html = dom_runtime_mod.names.isHtml(doc.get(id).?);
+    const is_async = is_html and doc.hasAttribute(id, "async");
+    if (is_parsed and !is_async) doc.getMut(id).?.script.is_ordered = false;
+
+    const text = try doc.getChildText(st.allocator, id);
+    defer st.allocator.free(text);
+    const address = script_kinds.addressOf(doc, id);
+    if (address == null and text.len == 0) return false;
+    if (!doc.isConnected(id) or isInTemplate(doc, id)) return false;
+    const kind = script_kinds.kindOf(doc, id) orelse return false;
+    if (is_parsed) doc.getMut(id).?.script.is_ordered = true;
+    doc.getMut(id).?.script.is_started = true;
+    if (kind == .classic and is_html and (doc.hasAttribute(id, "nomodule") or !script_kinds.isForLoading(doc, id))) return false;
+
+    const nonce = doc.getNonce(id);
+    if (st.csp) |*csp| csp.is_by_script = !is_parsed;
+    defer if (st.csp) |*csp| {
+        csp.is_by_script = false;
+    };
+    const in_order = !is_async and doc.get(id).?.script.is_ordered;
+
+    // A host without a loader can have put the file into the element.
+    const has_file = st.options.loader == null and is_parsed and address != null and std.mem.trim(u8, text, " \t\r\n").len > 0;
+    if (address == null or has_file) {
+        if (has_file) {
+            const url = try self.resolveUrl(address.?) orelse return false;
+            defer st.allocator.free(url);
+            if (!try self.checkCsp(.script_src_elem, url, nonce, null)) {
+                st.console.push(.err, "csp blocked external script") catch {};
+                return false;
+            }
+        }
+        if (!try self.checkCsp(.script_src_elem, null, nonce, text)) {
+            st.console.push(.err, "csp blocked inline script") catch {};
+            return false;
+        }
+        if (kind == .classic) {
+            try runClassic(self, id, text);
+            return true;
+        }
+        const base = try documentBase(self);
+        defer st.allocator.free(base);
+        if (is_parsed and !is_async) {
+            try postpone(self, id, true, base, text);
+        } else {
+            _ = try self.requestLoad(.{ .kind = .script, .node = id, .url = base, .content = text, .tag = @intFromBool(!is_parsed), .in_order = in_order, .finish = inlineModuleReady });
+        }
+        return true;
+    }
+
+    const url = try self.resolveUrl(address.?) orelse try st.allocator.dupe(u8, "");
+    defer st.allocator.free(url);
+    const is_allowed = url.len > 0 and address.?.len > 0 and try self.checkCsp(.script_src_elem, url, nonce, null);
+    if (url.len > 0 and !is_allowed) st.console.push(.err, "csp blocked external script") catch {};
+    if (is_allowed and is_parsed and !is_async) {
+        if (kind == .module or doc.hasAttribute(id, "defer")) {
+            try postpone(self, id, kind == .module, url, null);
+            return true;
+        }
+        var response = try self.loadNowShared(.script, url, corsFor(self, id, kind));
+        defer if (response) |*answer| answer.deinit(st.allocator);
+        try runFile(self, id, kind, url, if (response) |*answer| answer else null, false);
+        return true;
+    }
+    _ = try self.requestLoad(.{
+        .kind = .script,
+        .node = id,
+        .url = if (is_allowed) url else "",
+        .tag = @intFromBool(!is_parsed),
+        .in_order = in_order,
+        .cors = corsFor(self, id, kind),
+        .finish = if (kind == .module) moduleReady else classicReady,
+    });
+    return true;
+}
+
+fn isInTemplate(doc: *const Dom, id: NodeId) bool {
+    var cur = doc.get(id).?.parent;
+    while (doc.get(cur)) |n| : (cur = n.parent) if (n.kind == .element and std.mem.eql(u8, n.tag, "template")) return true;
+    return false;
+}
+
+fn postpone(self: *BrowserEngine, id: NodeId, is_module: bool, url: []const u8, text: ?[]const u8) !void {
+    const st = self.state;
+    try st.deferred_scripts.items.ensureUnusedCapacity(st.allocator, 1);
+    const kept_url = try st.allocator.dupe(u8, url);
+    errdefer st.allocator.free(kept_url);
+    const kept_text = if (text) |given| try st.allocator.dupe(u8, given) else null;
+    st.deferred_scripts.items.appendAssumeCapacity(.{ .node = id, .is_module = is_module, .url = kept_url, .text = kept_text });
+}
+
+/// Against which the addresses in the document are resolved.
+pub fn documentBase(self: *BrowserEngine) ![]u8 {
+    return try self.resolveUrl("") orelse try self.state.allocator.dupe(u8, self.state.current_url);
+}
+
+fn classicReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
+    try runFile(self, load.node, .classic, load.url, if (load.response) |*response| response else null, load.tag != 0);
+}
+
+fn moduleReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
+    try runFile(self, load.node, .module, load.url, if (load.response) |*response| response else null, load.tag != 0);
+}
+
+fn inlineModuleReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
+    try module_scripts.run(self, load.node, .{ .text = .{ .text = load.response.?.body, .url = load.url } }, trustOf(self, load.node, load.tag != 0));
+}
+
+fn corsFor(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind) loads_mod.Cors {
+    const asked = script_kinds.corsOf(&self.state.dom, id);
+    return if (kind == .module and asked == .none) .anonymous else asked;
+}
+
+fn trustOf(self: *BrowserEngine, id: NodeId, is_by_script: bool) module_scripts.Trust {
+    return .{ .nonce = self.state.dom.getNonce(id), .is_by_script = is_by_script, .cors = corsFor(self, id, .module) };
+}
+
+/// Runs a script that came as a file, or tells the element that it did not come.
+fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []const u8, response: ?*const loads_mod.Response, is_by_script: bool) !void {
+    var answer = response;
+    if (answer) |given| if (!try hasIntegrity(self, id, kind, given)) {
+        self.state.console.push(.err, "integrity blocked external script") catch {};
+        answer = null;
+    };
+    if (kind == .module) return module_scripts.run(self, id, .{ .file = .{ .asked = asked, .response = answer } }, trustOf(self, id, is_by_script));
+    const file = answer orelse return tell(self, id, .@"error");
+    if (!file.isOk() or !script_kinds.isScriptType(file, kind)) return tell(self, id, .@"error");
+    try runClassic(self, id, script_kinds.withoutMark(file.body));
+    try tell(self, id, .load);
+}
+
+fn hasIntegrity(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, response: *const loads_mod.Response) !bool {
+    const wanted = self.state.dom.getAttribute(id, "integrity") orelse return true;
+    if (!integrity.isWanted(wanted)) return true;
+    // What another origin does not share must not be told by a digest either.
+    if (corsFor(self, id, kind) == .none and !try self.isSharedWith(response, .anonymous)) return false;
+    return integrity.matches(wanted, response.body);
+}
+
+pub fn tell(self: *BrowserEngine, id: NodeId, event_type: enum { load, @"error" }) !void {
+    const sent = if (event_type == .load) self.fireAt(id, .load) else self.fireAt(id, .@"error");
+    sent catch |err| try self.noteScriptFailure("script", err);
+}
+
+/// Runs `source` as the script `id`, also while another script waits for that.
+fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8) !void {
+    const st = self.state;
+    const outer = st.bridge.current_script;
+    st.bridge.current_script = if (st.dom.getRootNode(id, .{}) == st.dom.root) id else none;
+    defer st.bridge.current_script = outer;
+    if (!st.js.inner.isRunning()) {
+        _ = runScript(self, source) catch |err| {
+            try report(self, "script", err);
+            st.js.drainMicrotasks() catch |failure| try self.noteScriptFailure("microtask", failure);
+        };
+        return;
+    }
+    const vm = &st.js.inner;
+    if (vm.call_depth >= vm.limits.max_call_depth) return error.CallDepthExceeded;
+    vm.call_depth += 1;
+    defer vm.call_depth -= 1;
+    _ = st.js.eval(source) catch |err| switch (err) {
+        error.JsException, error.InvalidSyntax, error.CompileError => try self.noteScriptFailure("script", err),
+        // The budget and the memory are those of the script that waits.
+        else => return err,
+    };
+}
+
+/// `noteScriptFailure` while the script still counts as running, so that microtasks wait.
+pub fn report(self: *BrowserEngine, source: []const u8, err: anyerror) !void {
+    const vm = &self.state.js.inner;
+    vm.call_depth += 1;
+    defer vm.call_depth -= 1;
+    try self.noteScriptFailure(source, err);
 }
 
 /// Logs why page code that has no caller to report to stopped. Running out of memory is returned.

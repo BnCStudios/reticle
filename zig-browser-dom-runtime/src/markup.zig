@@ -6,6 +6,7 @@ const names = @import("names.zig");
 const node_mod = @import("node.zig");
 const node_store = @import("node_store.zig");
 const node_position = @import("node_position.zig");
+const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const text_content = @import("text_content.zig");
 const mutation_notify = @import("mutation_notify.zig");
@@ -274,6 +275,7 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
         try n.attrs.append(self.allocator, own);
     }
 
+    changed_scripts.notePasted(&n);
     const new_id = try allocNode(self, n);
     transferred = true;
 

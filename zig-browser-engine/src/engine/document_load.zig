@@ -4,6 +4,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
+const module_scripts_mod = @import("module_scripts.zig");
 const ticks_mod = @import("ticks.zig");
 
 const Dom = dom_runtime_mod.Dom;
@@ -67,6 +68,9 @@ pub fn loadDocumentFromDom(
     st.devtools.clearRemoteObjects();
     st.bridge.clearState();
     st.fetch.clearDocumentState();
+    st.loads.clear(alloc);
+    st.deferred_scripts.clear(alloc);
+    st.modules.clear(alloc);
     st.events.clear();
     st.timers.clear();
 
@@ -76,6 +80,7 @@ pub fn loadDocumentFromDom(
     st.js.deinit();
     st.js = new_js;
     st.js.setCodePolicy(csp_mod.codePolicy(st));
+    st.js.setModuleLoader(module_scripts_mod.loader(st));
 
     alloc.free(st.current_url);
     st.current_url = new_url;
@@ -126,9 +131,20 @@ pub fn loadDocumentFromDom(
 
     // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
     st.bridge.setReadyState("interactive") catch |err| try self.noteScriptFailure("readystatechange", err);
+    try self.executeDeferredScripts();
     st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
     try st.devtools.noteDomContentLoaded(st.timers.now_ms, st.current_url);
 
+    st.loads.is_window_waiting = true;
+    for (0..st.timers.max_fires_per_tick) |_| if (!try self.runNextLoad()) break;
+    try self.finishWhenLoaded();
+}
+
+/// Ends the loading of the document as soon as every file that it waits for has come or failed.
+pub fn finishWhenLoaded(self: *BrowserEngine) !void {
+    const st = self.state;
+    if (!st.loads.is_window_waiting or self.isWindowDelayed()) return;
+    st.loads.is_window_waiting = false;
     st.bridge.setReadyState("complete") catch |err| try self.noteScriptFailure("readystatechange", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
     st.bridge.dispatchDocumentLifecycleEvent("load") catch |err| try self.noteScriptFailure("load", err);

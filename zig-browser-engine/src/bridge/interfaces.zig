@@ -23,6 +23,7 @@ const node_lists = @import("node_lists.zig");
 const nodes = @import("nodes.zig");
 const plain_target = @import("plain_target.zig");
 const query = @import("query.zig");
+const script_element = @import("script_element.zig");
 const style_declaration = @import("style_declaration.zig");
 const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
@@ -42,6 +43,8 @@ pub const Table = struct {
     /// `document.fonts`, and what its `ready` is.
     fonts: ?*JsObject = null,
     fonts_ready: ?*js_mod.value.JsPromise = null,
+    /// Why modules of the page cannot run, by the number that `engine/module_scripts.zig` gave them.
+    module_errors: std.ArrayList(Value) = .empty,
     /// What script made `document.domain`.
     domain: ?*js_mod.value.JsString = null,
     /// `document.forms` and the like.
@@ -115,7 +118,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
         .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ attribute_nodes.element ++ box_metrics.element,
-        .HTMLElement => box_metrics.html_element ++ style_declaration.element,
+        .HTMLElement => box_metrics.html_element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
         .DocumentType => document.doctype ++ nodes.child,
@@ -128,9 +131,10 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .Attr => attribute_nodes.attribute,
         .DOMTokenList => class_list.token_list,
         .CSSStyleDeclaration => style_declaration.declaration,
-        .SVGElement, .MathMLElement => style_declaration.element,
+        .SVGElement, .MathMLElement => style_declaration.element ++ script_element.with_nonce,
         .DOMException => dom_exception.members,
         .FontFaceSet => font_set.members,
+        .HTMLScriptElement => script_element.members,
         .DOMRectReadOnly => dom_rect.read_only,
         .DOMRect => dom_rect.rect_members,
         .DOMRectList => dom_rect.list_members,
@@ -203,6 +207,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     if (parent) |p| statics.proto = try js_mod.install.statics(vm, self.interfaces.constructors.get(p).?);
     switch (interface) {
         .Node => try members.add(self, statics, .Node, tree_reading.constants),
+        .HTMLScriptElement => try script_element.addStatics(self, statics),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
         else => {},

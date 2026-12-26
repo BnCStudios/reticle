@@ -29,6 +29,7 @@ const console_mod = @import("console.zig");
 const devtools_mod = @import("devtools.zig");
 const fetch_mod = @import("fetch.zig");
 const storage_bindings_mod = @import("storage_bindings.zig");
+const loads_mod = @import("engine/loads.zig");
 const streaming_mod = @import("streaming.zig");
 const timers_mod = @import("timers.zig");
 
@@ -69,6 +70,8 @@ pub const HostCallbacks = struct {
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
     /// Whether the policies of the page let the text of an attribute such as `onclick` of an element run.
     allows_handler: ?*const fn (?*anyopaque, NodeId, []const u8) anyerror!bool = null,
+    /// The address that a text stands for in the document, which the caller frees, or null when it is none.
+    resolve_url: ?*const fn (?*anyopaque, []const u8) anyerror!?[]u8 = null,
     /// The box of an element after layout, or null when it has none.
     element_box: ?*const fn (?*anyopaque, NodeId) anyerror!?used_values.Box = null,
     /// The whole document after layout, which holds until it changes.
@@ -131,6 +134,8 @@ pub const Bridge = struct {
     fetch_host: ?fetch_mod.FetchHost = null,
     storage_host: ?storage_bindings_mod.StorageBindingsHost = null,
     streaming_host: ?streaming_mod.StreamingHost = null,
+    /// The files that the page waits for.
+    loads: ?*const loads_mod.Queue = null,
     viewport_width_ptr: ?*const u32 = null,
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,

@@ -58,9 +58,14 @@ fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8) anyerror!
 /// Script may have put a `<style>` or a `<meta>` policy into the document. As in Chrome, the policies
 /// that one call inserts do not apply to the styles that it inserts.
 fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
-    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
     var eng = engineFromCtx(ctx);
     try eng.decideStyles();
+    try notePolicies(&eng);
+    try eng.runInserted();
+}
+
+fn notePolicies(eng: *BrowserEngine) !void {
+    const st = eng.state;
     if (!st.dom.meta_changed) return;
     if (newMetaPolicy(if (st.csp) |*list| list else null, &st.dom, headStart(&st.dom)) == null) {
         st.dom.meta_changed = false;
@@ -96,6 +101,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .scroll_field = hostScrollField,
         .document_changed = hostDocumentChanged,
         .style_decisions = hostStyleDecisions,
+        .resolve_url = hostResolveUrl,
         .element_box = hostElementBox,
         .layout_page = hostLayoutPage,
         .scroll_box = hostScrollBox,
@@ -106,6 +112,11 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
 fn engineFromCtx(ctx: ?*anyopaque) BrowserEngine {
     const st: *EngineState = @ptrCast(@alignCast(ctx.?));
     return .{ .state = st };
+}
+
+fn hostResolveUrl(ctx: ?*anyopaque, text: []const u8) anyerror!?[]u8 {
+    var eng = engineFromCtx(ctx);
+    return eng.resolveUrl(text);
 }
 
 pub fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {

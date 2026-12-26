@@ -8,6 +8,7 @@
 //! - insertion_rules.zig: what a node cannot be put into
 //! - changed_styles.zig: notes on `<style>` elements and style attributes that changed
 //! - style_attributes.zig: what style attributes set
+//! - changed_scripts.zig: `<script>` elements that may have to run
 //! - attributes.zig: attributes
 //! - class_list.zig: `classList`
 //! - text_content.zig: text of nodes
@@ -40,6 +41,7 @@ pub const shadow = @import("shadow.zig");
 pub const dataset = @import("dataset.zig");
 pub const names = @import("names.zig");
 pub const attributes = @import("attributes.zig");
+pub const scripts = @import("changed_scripts.zig");
 pub const Obstacle = @import("insertion_rules.zig").Obstacle;
 pub const looksAround = @import("query.zig").looksAround;
 const traversal = @import("traversal.zig");

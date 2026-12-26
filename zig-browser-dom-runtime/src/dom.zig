@@ -14,6 +14,7 @@ const node_store = @import("node_store.zig");
 const node_position = @import("node_position.zig");
 const insertion = @import("insertion.zig");
 const insertion_rules = @import("insertion_rules.zig");
+const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const style_attributes = @import("style_attributes.zig");
 const attributes = @import("attributes.zig");
@@ -61,6 +62,8 @@ pub const Dom = struct {
     mutation_microtask_pending: bool = false,
     first_changed_style: NodeId = none,
     last_changed_style: NodeId = none,
+    first_changed_script: NodeId = none,
+    last_changed_script: NodeId = none,
     /// Whether a `<meta>` was inserted or got an attribute since the host last cleared this.
     meta_changed: bool = true,
     /// The text field that the selection of the document is in, also after it lost the focus.
@@ -140,6 +143,7 @@ pub const Dom = struct {
                 errdefer own.deinit(allocator);
                 try n.attrs.append(allocator, own);
             }
+            changed_scripts.noteParsed(&n);
             try self.nodes.append(allocator, n);
         }
 
@@ -329,6 +333,7 @@ pub const Dom = struct {
 
     pub const firstChangedStyle = changed_styles.firstChangedStyle;
     pub const dropChangedStyle = changed_styles.dropChangedStyle;
+    pub const takeChangedScript = changed_scripts.takeChangedScript;
 
     pub const styleText = style_attributes.styleText;
     pub const setStyleText = style_attributes.setStyleText;
@@ -337,6 +342,8 @@ pub const Dom = struct {
     pub const getAttribute = attributes.getAttribute;
     pub const hasAttribute = attributes.hasAttribute;
     pub const setAttribute = attributes.setAttribute;
+    pub const getNonce = attributes.getNonce;
+    pub const setNonce = attributes.setNonce;
     pub const removeAttribute = attributes.removeAttribute;
     pub const setAttributeNs = attributes.setAttributeNs;
     pub const setAttributeAt = attributes.setAttributeAt;

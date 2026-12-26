@@ -437,7 +437,7 @@ pub const CspPolicy = struct {
                 }
             }
         }
-        // Every script element comes from the parser here, so with this only a nonce lets one load.
+        // With this only a nonce lets one of the parser load. `CspList` knows the others.
         if (directive.isForScript() and entry.has(.strict_dynamic)) return false;
 
         // The answer must not depend on memory being left, so the parts of the URL go on the stack.
@@ -498,6 +498,11 @@ pub const CspPolicy = struct {
         return entry.has(.unsafe_inline);
     }
 
+    fn isStrictDynamic(self: *const CspPolicy, directive: Directive) bool {
+        const entry = self.effectiveDirective(directive) orelse return false;
+        return directive.isForScript() and entry.has(.strict_dynamic);
+    }
+
     /// Whether script may turn text into code. Neither nonces nor hashes can allow that.
     pub fn allowsEval(self: *const CspPolicy) bool {
         const entry = self.effectiveDirective(.script_src) orelse return true;
@@ -532,6 +537,8 @@ pub const CspList = struct {
     violations: std.ArrayList(CspViolation) = .empty,
     /// The element the document is parsed up to, where ids follow document order.
     position: u32 = std.math.maxInt(u32),
+    /// While it is asked about a script that another one inserted, which 'strict-dynamic' trusts.
+    is_by_script: bool = false,
 
     pub const Entry = struct {
         policy: CspPolicy,
@@ -616,7 +623,9 @@ pub const CspList = struct {
         var allowed = true;
         for (self.entries.items) |*e| {
             if (!self.inForce(e)) continue;
-            const ok = if (target_url) |url|
+            const ok = if (self.is_by_script and e.policy.isStrictDynamic(directive))
+                true
+            else if (target_url) |url|
                 e.policy.allows(directive, document_origin, url, nonce)
             else
                 e.policy.allowsInline(directive, nonce, inline_text);

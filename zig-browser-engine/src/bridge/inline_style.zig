@@ -54,7 +54,7 @@ pub fn itemsCost(items: []const block.Item) usize {
 pub fn read(bridge: *Bridge, state: *State, id: NodeId) ![]const block.Item {
     const doc = bridge.dom;
     // The policies of the page may not have been asked about the attribute yet.
-    if (doc.firstChangedStyle() != null) try bridge.documentChanged();
+    if (doc.firstChangedStyle() != null) try bridge.documentChanged(.undefined);
     if (state.version == doc.attribute_changes) return state.items;
     const vm = &bridge.js.inner;
     const text = doc.styleText(id) orelse "";

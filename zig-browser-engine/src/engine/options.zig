@@ -9,6 +9,7 @@ const devtools_mod = @import("devtools");
 const security_mod = @import("../security.zig");
 const timers_mod = @import("../timers.zig");
 const clipboard_mod = @import("clipboard.zig");
+const loads_mod = @import("loads.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
@@ -47,6 +48,8 @@ pub const EngineOptions = struct {
     color_scheme: css_mod.ColorScheme = .light,
     /// Must outlive the engine. Engines on one thread can share it.
     fonts: ?*render_mod.FontLibrary = null,
+    /// Gives pages their files when they ask.
+    loader: ?loads_mod.Loader = null,
     resources: []const render_mod.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
     clipboard: ?clipboard_mod.Clipboard = null,

@@ -28,7 +28,18 @@ pub const WrapperEntry = struct {
     kept: bool = false,
 };
 
-pub fn documentChanged(self: *Bridge) !void {
+/// `result` is what the change is about to return. Scripts that it inserted run before that.
+pub fn documentChanged(self: *Bridge, result: Value) !void {
+    if (self.dom.first_changed_script == dom_runtime_mod.none) return tellHost(self);
+    const vm = &self.js.inner;
+    const held = .{result};
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
+    try tellHost(self);
+}
+
+fn tellHost(self: *Bridge) !void {
     if (self.host.document_changed) |f| f(self.host.ctx) catch |err| return self.noteFailure(err);
 }
 

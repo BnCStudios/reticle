@@ -31,8 +31,8 @@ it. `losses.ndjson` has every subtest that Chrome passes and we do not.
 ## What the numbers do not say
 
 **The desktop browser can do less than these numbers say.** The engine has no
-loader. The runner plays the host: it hands over the scripts, style sheets and
-images that the markup names, and answers `fetch`. The window loads only the
+loader. The runner plays the host: it answers when the engine asks for scripts,
+hands over the style sheets and images that the markup names, and answers `fetch`. The window loads only the
 HTML document so far, so a page that passes here may stay without its scripts,
 styles and images there.
 

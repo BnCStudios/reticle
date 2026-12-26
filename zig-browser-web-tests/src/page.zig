@@ -1,10 +1,9 @@
 //! Runs one test in our engine. Time is the engine's own clock, so a result
 //! does not depend on how fast the machine is.
 //!
-//! The engine asks for no file itself. As its host, this gives it what the
-//! markup names: scripts with `src`, style sheets with `<link>`, images with
-//! `<img>`, and answers to `fetch`. Frames, `@import`, fonts and scripts that a
-//! script adds get nothing, because the engine does not ask for them.
+//! The engine asks for scripts itself. As its host, this also gives it what it
+//! does not ask for: style sheets with `<link>`, images with `<img>`, and answers
+//! to `fetch`. Frames, `@import` and fonts get nothing.
 
 const std = @import("std");
 const web_tests = @import("web_tests");
@@ -27,6 +26,9 @@ const long_ms = 60_000;
 
 const max_attempts = 8;
 
+/// An answer that upstream sends slowly.
+const Late = struct { id: u64, due: u32, answer: engine_mod.loads.Answer };
+
 const Answer = struct { url: []const u8, response: web_tests.respond.Response };
 
 pub const Host = struct {
@@ -38,6 +40,9 @@ pub const Host = struct {
     serial: u64 = 0,
     /// Answers to what the page fetched in an earlier attempt.
     answers: std.ArrayList(Answer) = .empty,
+    /// For the page that runs now.
+    late: std.ArrayList(Late) = .empty,
+    clock: u32 = 0,
     /// Of the test page itself, not of a reference.
     url: []const u8 = "",
     wait_classes: []const []const u8 = &.{},
@@ -85,7 +90,7 @@ pub const Host = struct {
         const text = while (true) : (waited += step_ms) {
             if (printed(&engine)) |text| break text;
             if (waited > self.time_ms + 1000 or isIdle(&engine)) break null;
-            _ = engine.tickTimers(step_ms) catch |err| return self.failed(t, "run", err);
+            self.step(&engine) catch |err| return self.failed(t, "run", err);
         };
         const counts = !t.allows_uncaught or text == null;
         var record: Record = if (text) |found|
@@ -146,10 +151,10 @@ pub const Host = struct {
         // Chrome's picture is taken two frames after loading.
         _ = try engine.tickTimers(2 * step_ms);
         var waited: u32 = 0;
-        while (self.isWaiting(&engine)) : (waited += step_ms) {
+        while (self.isWaiting(&engine) or self.late.items.len > 0) : (waited += step_ms) {
             if (waited == 0) _ = engine.evalJs("document.documentElement.dispatchEvent(new Event('TestRendered', { bubbles: true }))") catch |err| if (err == error.OutOfMemory) return err;
             if (waited > self.time_ms) return error.StillWaiting;
-            _ = try engine.tickTimers(step_ms);
+            try self.step(&engine);
         }
         const pixels = try engine.renderRgba(self.gpa);
         defer self.gpa.free(pixels);
@@ -172,12 +177,12 @@ pub const Host = struct {
         const base = try self.baseOf(&dom, url);
         const resources = try self.images(&dom, base);
         const sheets = try self.styleSheets(&dom, base);
-        try self.fillScripts(&dom, base);
 
         var engine: engine_mod.BrowserEngine = try .init(self.gpa, .{
             .viewport_width = web_tests.reference.viewport[0],
             .viewport_height = web_tests.reference.viewport[1],
             .fonts = self.fonts,
+            .loader = .{ .ctx = self, .load = load },
             .resources = resources,
             .external_stylesheets = sheets,
             .limits = limits,
@@ -198,9 +203,39 @@ pub const Host = struct {
                 .delay_ms = answer.response.delay_ms,
             });
         }
+        self.late.clearRetainingCapacity();
+        self.clock = 0;
         try engine.loadDocumentFromDom(address, dom, html.len, policy);
         try engine.flushPendingNavigation();
         return engine;
+    }
+
+    /// Gives the engine what the page asks for while it runs.
+    fn load(ctx: ?*anyopaque, asked: engine_mod.loads.Request) anyerror!engine_mod.loads.Reply {
+        const self: *Host = @ptrCast(@alignCast(ctx.?));
+        const response = try self.answerTo(asked.url) orelse return .failed;
+        if (response.raw or response.missing != null) return .failed;
+        const headers = try self.arena.alloc(engine_mod.FetchHeader, response.headers.len);
+        for (response.headers, headers) |from, *to| to.* = .{ .name = from.name, .value = from.value };
+        const answer: engine_mod.loads.Answer = .{ .status = response.status, .headers = headers, .body = response.body };
+        if (response.delay_ms == 0 or asked.is_blocking) return .{ .answer = answer };
+        try self.late.append(self.arena, .{ .id = asked.id, .due = self.clock + response.delay_ms, .answer = answer });
+        return .later;
+    }
+
+    /// Lets time pass, and what upstream sends slowly come.
+    fn step(self: *Host, engine: *engine_mod.BrowserEngine) !void {
+        self.clock += step_ms;
+        var i: usize = 0;
+        while (i < self.late.items.len) {
+            if (self.late.items[i].due > self.clock) {
+                i += 1;
+                continue;
+            }
+            const late = self.late.orderedRemove(i);
+            try engine.finishLoad(late.id, late.answer);
+        }
+        _ = try engine.tickTimers(step_ms);
     }
 
     fn isWaiting(self: *const Host, engine: *engine_mod.BrowserEngine) bool {
@@ -248,14 +283,6 @@ pub const Host = struct {
         return if (out.len == 0) base else out;
     }
 
-    fn fillScripts(self: *Host, dom: *dom_runtime.Dom, base: []const u8) !void {
-        for (try dom.getElementsByTagName(self.arena, "script")) |id| {
-            const src = dom.getAttribute(id, "src") orelse continue;
-            const response = try self.request(try self.absolute(base, src)) orelse continue;
-            try dom.setTextContent(id, response.body);
-        }
-    }
-
     fn styleSheets(self: *Host, dom: *dom_runtime.Dom, base: []const u8) ![]const []const u8 {
         var out: std.ArrayList([]const u8) = .empty;
         for (try dom.getElementsByTagName(self.arena, "link")) |id| {
@@ -295,7 +322,7 @@ pub const Host = struct {
 
 fn isIdle(engine: *const engine_mod.BrowserEngine) bool {
     const st = engine.state;
-    return st.timers.activeCount() == 0 and st.timers.activeRafCount() == 0 and st.fetch.in_flight.items.len == 0;
+    return st.timers.activeCount() == 0 and st.timers.activeRafCount() == 0 and st.fetch.in_flight.items.len == 0 and engine.openLoads() == 0;
 }
 
 fn printed(engine: *const engine_mod.BrowserEngine) ?[]const u8 {
@@ -313,7 +340,7 @@ fn uncaught(engine: *const engine_mod.BrowserEngine) ?[]const u8 {
     for (0..ring.len()) |i| {
         const entry = ring.get(i) orelse continue;
         if (entry.level != .err) continue;
-        for ([_][]const u8{ "script error: ", "timer error: ", "rAF error: ", "microtask error: ", "DOMContentLoaded error: ", "load error: " }) |start| {
+        for ([_][]const u8{ "script error: ", "timer error: ", "rAF error: ", "microtask error: ", "DOMContentLoaded error: ", "load error: ", "module error: " }) |start| {
             if (std.mem.cutPrefix(u8, entry.message, start)) |message| return message;
         }
     }

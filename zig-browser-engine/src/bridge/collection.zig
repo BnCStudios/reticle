@@ -103,8 +103,14 @@ fn isOver(slot: anytype) bool {
 /// Note the tree of every wrapper and listener, and which of the trees stay whatever script has.
 fn findTrees(self: *Bridge) !void {
     self.reached_trees.clearRetainingCapacity();
-    try self.reached_trees.ensureTotalCapacity(self.allocator, @intCast(1 + self.wrappers.count() + self.listener_count));
+    const open = if (self.loads) |loads| loads.items.items else &.{};
+    const scripts = if (self.loads) |loads| loads.scripts.items else &.{};
+    try self.reached_trees.ensureTotalCapacity(self.allocator, @intCast(2 + open.len + scripts.len + self.wrappers.count() + self.listener_count));
     self.reached_trees.putAssumeCapacity(treeOf(self, self.dom.root), {});
+    // Their events are still to come.
+    for (open) |load| self.reached_trees.putAssumeCapacity(treeOf(self, load.node), {});
+    for (scripts) |node| self.reached_trees.putAssumeCapacity(treeOf(self, node), {});
+    if (self.loads) |loads| if (loads.current != dom_runtime_mod.none) self.reached_trees.putAssumeCapacity(treeOf(self, loads.current), {});
     for (self.wrappers.keys(), self.wrappers.values()) |node, *wrapper| {
         wrapper.tree = treeOf(self, node);
         wrapper.kept = false;

@@ -21,7 +21,7 @@ pub fn guarded(comptime func: js_mod.NativeFnPtr) js_mod.NativeFnPtr {
         fn call(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
             const bridge = bridgeFromCtx(ctx);
             const result = func(vm_p, ctx, this_val, args);
-            try bridge.documentChanged();
+            try bridge.documentChanged(result catch .undefined);
             return result catch |err| bridge.noteFailure(err);
         }
     }.call;

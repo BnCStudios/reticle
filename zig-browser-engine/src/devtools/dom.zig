@@ -261,7 +261,7 @@ pub fn handleDomSetAttributeValue(
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Failed to set attribute");
     };
     st.layout_dirty = true;
-    try st.bridge.documentChanged();
+    try st.bridge.documentChanged(.undefined);
     try st.devtools.events.push("DOM.documentUpdated", "{}");
     return json_rpc.formatResponse(allocator, req_id, "{}");
 }

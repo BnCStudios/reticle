@@ -75,6 +75,12 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         try self.flushPendingNavigation();
         if (st.current_doc_id != doc_id) return fired;
 
+        if (try self.runNextLoad()) {
+            try self.finishWhenLoaded();
+            fired += 1;
+            continue;
+        }
+
         // Find earliest due timestamp across timers, fetch async events, and rAF frames.
         var next_timer_due: ?u64 = null;
         for (st.timers.entries.items) |e| {

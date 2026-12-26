@@ -1,0 +1,395 @@
+//! Files that a page names in its markup or through script: asking the host for them, and what
+//! follows as a task of its own.
+//!
+//! `requestLoad` is for whatever an element shows or runs. `BrowserEngine.fireAt` then tells the
+//! element. The `load` event of the window waits for every request, as HTML has it. A script that
+//! the parser waits for uses `loadNow`.
+
+const std = @import("std");
+const dom_runtime_mod = @import("dom_runtime");
+const net_mod = @import("net");
+const data_url = @import("data_url.zig");
+const engine_mod = @import("../engine.zig");
+const fetch_mod = @import("../fetch.zig");
+const security_mod = @import("../security.zig");
+const storage_mod = @import("storage");
+
+const BrowserEngine = engine_mod.BrowserEngine;
+const DomEvent = dom_runtime_mod.Event;
+const NodeId = dom_runtime_mod.NodeId;
+const none = dom_runtime_mod.none;
+
+/// More than this at once fail.
+const max_loads = 1024;
+
+pub const Kind = enum { script, style, image, frame, font, other };
+
+/// Whether the page may use a file of another origin only if that says so.
+pub const Cors = enum {
+    /// It may in any case, as for images and classic scripts without `crossorigin`.
+    none,
+    anonymous,
+    credentials,
+};
+
+/// What the engine asks the host for.
+pub const Request = struct {
+    /// For `BrowserEngine.finishLoad`.
+    id: u64,
+    kind: Kind,
+    /// Absolute, without a fragment.
+    url: []const u8,
+    /// Nothing else of the page happens before the answer, so it cannot come later.
+    is_blocking: bool,
+    /// The host sends `Origin` for all but `none`. The engine looks at the answer.
+    cors: Cors = .none,
+};
+
+pub const Answer = struct {
+    status: u16 = 200,
+    /// Where redirects led, if anywhere.
+    url: ?[]const u8 = null,
+    headers: []const fetch_mod.FetchHeader = &.{},
+    body: []const u8,
+};
+
+pub const Reply = union(enum) {
+    /// Copied before the host is asked again.
+    answer: Answer,
+    /// There is no answer, or the host refuses to look for one.
+    failed,
+    /// `BrowserEngine.finishLoad` brings it.
+    later,
+};
+
+/// How the host gives a page its files. Without one, every request fails.
+pub const Loader = struct {
+    ctx: ?*anyopaque = null,
+    /// Must not call the engine. What the reply points to has to outlive the call.
+    load: *const fn (ctx: ?*anyopaque, request: Request) anyerror!Reply,
+};
+
+/// The host's answer.
+pub const Response = struct {
+    status: u16,
+    /// After redirects.
+    url: []u8,
+    headers: []fetch_mod.OwnedHeader,
+    body: []u8,
+
+    fn copy(allocator: std.mem.Allocator, asked: []const u8, answer: Answer) !Response {
+        const url = try allocator.dupe(u8, answer.url orelse asked);
+        errdefer allocator.free(url);
+        const body = try allocator.dupe(u8, answer.body);
+        errdefer allocator.free(body);
+        const headers = try allocator.alloc(fetch_mod.OwnedHeader, answer.headers.len);
+        var filled: usize = 0;
+        errdefer {
+            for (headers[0..filled]) |*made| made.deinit(allocator);
+            allocator.free(headers);
+        }
+        for (answer.headers, headers) |given, *made| {
+            const name = try allocator.dupe(u8, given.name);
+            errdefer allocator.free(name);
+            made.* = .{ .name = name, .value = try allocator.dupe(u8, given.value) };
+            filled += 1;
+        }
+        return .{ .status = answer.status, .url = url, .headers = headers, .body = body };
+    }
+
+    pub fn deinit(self: *Response, allocator: std.mem.Allocator) void {
+        allocator.free(self.url);
+        allocator.free(self.body);
+        for (self.headers) |*made| made.deinit(allocator);
+        allocator.free(self.headers);
+        self.* = undefined;
+    }
+
+    pub fn header(self: *const Response, name: []const u8) ?[]const u8 {
+        for (self.headers) |known| if (std.ascii.eqlIgnoreCase(known.name, name)) return known.value;
+        return null;
+    }
+
+    pub fn isOk(self: *const Response) bool {
+        return self.status >= 200 and self.status < 300;
+    }
+};
+
+/// What follows, in a task of its own. `load.response` is null when the request failed; whoever
+/// takes it out of `load` has to free it.
+pub const Finish = *const fn (self: *BrowserEngine, load: *Load) anyerror!void;
+
+pub const Load = struct {
+    id: u64,
+    kind: Kind,
+    /// Whose file it is. It lives as long as the request.
+    node: NodeId,
+    url: []u8,
+    in_order: bool,
+    delays_window: bool,
+    cors: Cors,
+    tag: usize,
+    finish: Finish,
+    state: enum { new, asked, answered } = .new,
+    response: ?Response = null,
+
+    fn deinit(self: *Load, allocator: std.mem.Allocator) void {
+        allocator.free(self.url);
+        if (self.response) |*response| response.deinit(allocator);
+        self.* = undefined;
+    }
+};
+
+pub const Queue = struct {
+    /// In the order of the requests.
+    items: std.ArrayList(Load) = .empty,
+    next_id: u64 = 1,
+    /// The document is there but for these.
+    is_window_waiting: bool = false,
+    /// What `finish` is running for.
+    current: NodeId = none,
+    /// `<script>` elements that run, or that the engine comes back to. They are kept like `current`.
+    scripts: std.ArrayList(NodeId) = .empty,
+
+    pub fn clear(self: *Queue, allocator: std.mem.Allocator) void {
+        for (self.items.items) |*load| load.deinit(allocator);
+        self.items.clearRetainingCapacity();
+        self.is_window_waiting = false;
+        self.scripts.clearRetainingCapacity();
+    }
+
+    pub fn deinit(self: *Queue, allocator: std.mem.Allocator) void {
+        self.clear(allocator);
+        self.scripts.deinit(allocator);
+        self.items.deinit(allocator);
+    }
+
+    fn indexOf(self: *const Queue, id: u64) ?usize {
+        for (self.items.items, 0..) |*load, i| if (load.id == id) return i;
+        return null;
+    }
+};
+
+/// Whether the `load` event of the window has to wait.
+pub fn isWindowDelayed(self: *const BrowserEngine) bool {
+    for (self.state.loads.items.items) |*load| if (load.delays_window) return true;
+    return false;
+}
+
+/// How many requests of the page are open.
+pub fn openLoads(self: *const BrowserEngine) usize {
+    return self.state.loads.items.items.len;
+}
+
+/// The address that `raw` stands for in the document, or null when it is none.
+pub fn resolveUrl(self: *BrowserEngine, raw: []const u8) !?[]u8 {
+    const st = self.state;
+    const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
+    var base = try st.allocator.dupe(u8, st.current_url);
+    defer st.allocator.free(base);
+    if (baseHref(self)) |href| {
+        if (try resolveAgainst(st.allocator, base, href)) |found| {
+            st.allocator.free(base);
+            base = found;
+        }
+    }
+    return resolveAgainst(st.allocator, base, text);
+}
+
+fn baseHref(self: *BrowserEngine) ?[]const u8 {
+    const doc = &self.state.dom;
+    var id = if (doc.get(doc.head_id)) |head| head.first_child else return null;
+    while (doc.get(id)) |node| : (id = node.next_sibling) {
+        if (node.kind == .element and std.mem.eql(u8, node.tag, "base")) if (doc.getAttribute(id, "href")) |href| return href;
+    }
+    return null;
+}
+
+pub fn resolveAgainst(allocator: std.mem.Allocator, base: []const u8, text: []const u8) !?[]u8 {
+    if (data_url.isDataUrl(text)) return try allocator.dupe(u8, text);
+    var buf: [net_mod.url.max_url_bytes]u8 = undefined;
+    if (net_mod.url.Url.parse(base)) |parsed| {
+        if (parsed.resolve(text)) |url| {
+            if (url.formatHrefWithFragment(&buf)) |href| return try allocator.dupe(u8, href) else |_| {}
+        } else |err| if (err == error.InvalidUrl) return null;
+    } else |_| {}
+    return try security_mod.resolveUrlAlloc(allocator, base, text);
+}
+
+fn withoutFragment(url: []const u8) []const u8 {
+    return url[0 .. std.mem.indexOfScalar(u8, url, '#') orelse url.len];
+}
+
+pub const Wanted = struct {
+    kind: Kind,
+    /// Whose file it is.
+    node: NodeId,
+    /// Absolute. The request for an empty one fails without asking the host.
+    url: []const u8,
+    /// Whether it waits for every earlier request of which this is also true.
+    in_order: bool = false,
+    /// Whether the `load` event of the window waits for it.
+    delays_window: bool = true,
+    cors: Cors = .none,
+    /// What is already there and only waits for its turn. Then the host is not asked.
+    content: ?[]const u8 = null,
+    /// For the caller's own use.
+    tag: usize = 0,
+    finish: Finish,
+};
+
+/// Asks for a file. Whether the policies of the page allow it is for the caller to find out.
+/// Returns a number for `cancelLoad`.
+pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
+    const st = self.state;
+    const queue = &st.loads;
+    try queue.items.ensureUnusedCapacity(st.allocator, 1);
+    const id = queue.next_id;
+    queue.next_id += 1;
+    var response: ?Response = if (wanted.content) |body| try .copy(st.allocator, wanted.url, .{ .body = body }) else null;
+    errdefer if (response) |*made| made.deinit(st.allocator);
+    const is_asked = response == null and wanted.url.len > 0 and queue.items.items.len < max_loads;
+    queue.items.appendAssumeCapacity(.{
+        .id = id,
+        .kind = wanted.kind,
+        .node = wanted.node,
+        .url = try st.allocator.dupe(u8, wanted.url),
+        .in_order = wanted.in_order,
+        .delays_window = wanted.delays_window,
+        .cors = wanted.cors,
+        .tag = wanted.tag,
+        .finish = wanted.finish,
+        .state = if (is_asked) .new else .answered,
+        .response = response,
+    });
+    return id;
+}
+
+/// Nothing follows from the request any more. What `finish` is called for is no longer open.
+pub fn cancelLoad(self: *BrowserEngine, id: u64) void {
+    const queue = &self.state.loads;
+    const i = queue.indexOf(id) orelse return;
+    var load = queue.items.orderedRemove(i);
+    load.deinit(self.state.allocator);
+}
+
+/// The file at `url`, or null. For what the parser waits for.
+pub fn loadNow(self: *BrowserEngine, kind: Kind, url: []const u8) !?Response {
+    return loadNowShared(self, kind, url, .none);
+}
+
+pub fn loadNowShared(self: *BrowserEngine, kind: Kind, url: []const u8, cors: Cors) !?Response {
+    const queue = &self.state.loads;
+    const id = queue.next_id;
+    queue.next_id += 1;
+    return switch (try ask(self, .{ .id = id, .kind = kind, .url = url, .is_blocking = true, .cors = cors })) {
+        .response => |response| response,
+        .failed, .later => null,
+    };
+}
+
+/// The answer to a request that the host answered with `.later`; null when there is none. An answer
+/// to a page that has gone is dropped. What follows from it happens in the next tick.
+pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
+    const st = self.state;
+    const i = st.loads.indexOf(id) orelse return;
+    const load = &st.loads.items.items[i];
+    if (load.state != .asked) return;
+    if (answer) |given| load.response = try admit(self, try .copy(st.allocator, load.url, given), load.cors);
+    load.state = .answered;
+}
+
+const Asked = union(enum) { response: Response, failed, later };
+
+/// Null for the answer of another origin that does not share it. Takes `response`.
+fn admit(self: *BrowserEngine, response: Response, cors: Cors) !?Response {
+    var own = response;
+    if (cors != .none) {
+        errdefer own.deinit(self.state.allocator);
+        if (!try isSharedWith(self, &own, cors)) {
+            own.deinit(self.state.allocator);
+            return null;
+        }
+    }
+    return own;
+}
+
+/// Whether this page may look at an answer that was asked for with `cors`.
+pub fn isSharedWith(self: *BrowserEngine, response: *const Response, cors: Cors) !bool {
+    const st = self.state;
+    var origin = storage_mod.Origin.fromUrl(st.allocator, response.url) catch |err| return if (err == error.OutOfMemory) err else false;
+    defer origin.deinit(st.allocator);
+    if (st.current_origin.isSameOrigin(&origin)) return true;
+    const decision = try storage_mod.policy.validateActualResponse(st.allocator, .{
+        .request_origin = &st.current_origin,
+        .target_origin = &origin,
+        .method = "GET",
+        .credentials = cors == .credentials,
+    }, .{
+        .allow_origin = response.header("access-control-allow-origin"),
+        .allow_credentials = response.header("access-control-allow-credentials"),
+    });
+    return decision.allowed;
+}
+
+/// The url in `wanted` may have a fragment, which the host does not see.
+fn ask(self: *BrowserEngine, wanted: Request) !Asked {
+    const st = self.state;
+    var request = wanted;
+    request.url = withoutFragment(wanted.url);
+    if (try data_url.decode(st.allocator, wanted.url)) |content| {
+        defer st.allocator.free(content.body);
+        const headers = [_]fetch_mod.FetchHeader{.{ .name = "content-type", .value = content.media_type }};
+        return .{ .response = try .copy(st.allocator, wanted.url, .{ .body = content.body, .headers = &headers }) };
+    }
+    const loader = st.options.loader orelse return .failed;
+    self.checkUrlAllowed(request.url) catch |err| return if (err == error.OutOfMemory) err else .failed;
+    const reply = loader.load(loader.ctx, request) catch |err| return if (err == error.OutOfMemory) err else .failed;
+    return switch (reply) {
+        .answer => |answer| if (try admit(self, try .copy(st.allocator, wanted.url, answer), request.cors)) |response| .{ .response = response } else .failed,
+        .failed => .failed,
+        .later => .later,
+    };
+}
+
+/// Runs what follows from the first request that has its answer. Returns whether there was one.
+/// No script may be running.
+pub fn runNextLoad(self: *BrowserEngine) !bool {
+    const st = self.state;
+    const queue = &st.loads;
+    var is_held = false;
+    var i: usize = 0;
+    while (i < queue.items.items.len) : (i += 1) {
+        const open = &queue.items.items[i];
+        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors })) {
+            .response => |response| open.* = answered(open.*, response),
+            .failed => open.state = .answered,
+            .later => open.state = .asked,
+        };
+        if (open.state == .answered and !(open.in_order and is_held)) break;
+        if (open.in_order) is_held = true;
+    } else return false;
+
+    var load = queue.items.orderedRemove(i);
+    defer load.deinit(st.allocator);
+    queue.current = load.node;
+    defer queue.current = none;
+    st.js.resetInstructionCount();
+    load.finish(self, &load) catch |err| try self.noteScriptFailure("load", err);
+    st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
+    return true;
+}
+
+fn answered(open: Load, response: Response) Load {
+    var load = open;
+    load.response = response;
+    load.state = .answered;
+    return load;
+}
+
+/// Tells `node` how a request of it went. The event does not bubble.
+pub fn fireAt(self: *BrowserEngine, node: NodeId, event_type: enum { load, @"error" }) !void {
+    const st = self.state;
+    var event: DomEvent = .{ .type_name = @tagName(event_type), .bubbles = false, .cancelable = false, .is_trusted = true };
+    _ = try st.events.dispatch(&st.dom, node, &event);
+}

@@ -11,6 +11,7 @@ const devtools_mod = @import("../devtools.zig");
 const fetch_mod = @import("../fetch.zig");
 const streaming_mod = @import("../streaming.zig");
 const timers_mod = @import("../timers.zig");
+const loads_mod = @import("loads.zig");
 const options_mod = @import("options.zig");
 const clipboard_mod = @import("clipboard.zig");
 
@@ -105,6 +106,9 @@ pub const EngineState = struct {
     devtools: devtools_mod.DevToolsBridge,
     fetch: fetch_mod.FetchState,
     streaming: streaming_mod.StreamingState,
+    loads: loads_mod.Queue = .{},
+    deferred_scripts: @import("scripts.zig").DeferredList = .{},
+    modules: @import("module_scripts.zig").Map = .{},
     bridge: bridge_mod.Bridge,
     next_doc_id: u64 = 1,
     current_doc_id: u64 = 0,

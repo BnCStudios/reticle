@@ -13,6 +13,8 @@ const history_mod = @import("engine/history.zig");
 const host_callbacks_mod = @import("engine/host_callbacks.zig");
 const input_glue_mod = @import("engine/input_glue.zig");
 const layout_mod = @import("engine/layout.zig");
+const loads_mod = @import("engine/loads.zig");
+const module_scripts_mod = @import("engine/module_scripts.zig");
 const navigation_mod = @import("engine/navigation.zig");
 const options_mod = @import("engine/options.zig");
 const profile_mod = @import("engine/profile.zig");
@@ -39,6 +41,7 @@ pub const max_viewport_dim = options_mod.max_viewport_dim;
 pub const EngineLimits = options_mod.EngineLimits;
 pub const EngineOptions = options_mod.EngineOptions;
 pub const TimeZone = js_mod.Zone;
+pub const loads = loads_mod;
 pub const ClickResult = options_mod.ClickResult;
 pub const SubmissionRecord = options_mod.SubmissionRecord;
 pub const DomSummary = options_mod.DomSummary;
@@ -134,6 +137,7 @@ pub const BrowserEngine = struct {
         };
         moved = true;
         st.js.setCodePolicy(csp_mod.codePolicy(st));
+        st.js.setModuleLoader(module_scripts_mod.loader(st));
         var bridge_ready = false;
         errdefer {
             if (bridge_ready) st.bridge.deinit();
@@ -214,6 +218,8 @@ pub const BrowserEngine = struct {
             &st.csp,
         );
 
+        st.bridge.loads = &st.loads;
+
         try st.bridge.install();
         return .{ .state = st };
     }
@@ -225,6 +231,9 @@ pub const BrowserEngine = struct {
         if (st.shared_storage) |ss| ss.unsubscribeContext(st.context_id);
         st.profile.storage.unsubscribeContext(st.context_id);
         st.bridge.deinit();
+        st.loads.deinit(alloc);
+        st.deferred_scripts.deinit(alloc);
+        st.modules.deinit(alloc);
         st.streaming.deinit();
         st.fetch.deinit();
         st.devtools.deinit();
@@ -424,6 +433,8 @@ pub const BrowserEngine = struct {
     pub const decideAllStyles = csp_mod.decideAllStyles;
     pub const loadDocumentInternal = document_load_mod.loadDocumentInternal;
     pub const loadDocumentFromDom = document_load_mod.loadDocumentFromDom;
+    pub const finishLoad = loads_mod.finishLoad;
+    pub const openLoads = loads_mod.openLoads;
     pub const followFragment = fragment_mod.followFragment;
     pub const navigateFragment = fragment_mod.navigateFragment;
     pub const scrollToFragment = fragment_mod.scrollToFragment;
@@ -442,6 +453,18 @@ pub const BrowserEngine = struct {
     pub const navigateMatchedRoute = routes_mod.navigateMatchedRoute;
     pub const findRouteEntry = routes_mod.findRouteEntry;
     pub const executeInlineScripts = scripts_mod.executeInlineScripts;
+    pub const executeDeferredScripts = scripts_mod.executeDeferredScripts;
+    pub const runInserted = scripts_mod.runInserted;
+    pub const finishWhenLoaded = document_load_mod.finishWhenLoaded;
+    pub const requestLoad = loads_mod.requestLoad;
+    pub const cancelLoad = loads_mod.cancelLoad;
+    pub const loadNow = loads_mod.loadNow;
+    pub const loadNowShared = loads_mod.loadNowShared;
+    pub const isSharedWith = loads_mod.isSharedWith;
+    pub const isWindowDelayed = loads_mod.isWindowDelayed;
+    pub const runNextLoad = loads_mod.runNextLoad;
+    pub const resolveUrl = loads_mod.resolveUrl;
+    pub const fireAt = loads_mod.fireAt;
     pub const noteScriptFailure = scripts_mod.noteScriptFailure;
     pub const scrollTo = scroll_mod.scrollTo;
     pub const scrollToElement = scroll_mod.scrollToElement;

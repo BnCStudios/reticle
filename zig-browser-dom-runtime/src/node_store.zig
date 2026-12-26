@@ -89,6 +89,8 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
         cloned.namespace = try self.allocator.dupe(u8, src_snapshot.namespace);
     }
     cloned.has_no_namespace = src_snapshot.has_no_namespace;
+    cloned.script.is_started = src_snapshot.script.is_started;
+    if (src_snapshot.nonce) |nonce| cloned.nonce = try self.allocator.dupe(u8, nonce);
     if (src_snapshot.text.len > 0) {
         cloned.text = try self.allocator.dupe(u8, src_snapshot.text);
     }

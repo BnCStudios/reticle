@@ -1,5 +1,6 @@
 const std = @import("std");
 const html_mod = @import("html");
+const ScriptState = @import("changed_scripts.zig").ScriptState;
 const shadow = @import("shadow.zig");
 const focus_mod = @import("focus.zig");
 const text_edit = @import("text_edit.zig");
@@ -192,6 +193,9 @@ pub const Node = struct {
         attribute: bool = false,
     } = .{},
     next_changed_style: NodeId = none,
+    script: ScriptState = .{},
+    /// What script gave the property `nonce`, which the attribute does not show.
+    nonce: ?[]u8 = null,
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;
@@ -234,6 +238,7 @@ pub const Node = struct {
             a.deinit(allocator);
         }
         self.attrs.deinit(allocator);
+        if (self.nonce) |nonce| allocator.free(nonce);
         self.form_state.deinit(allocator);
     }
 };

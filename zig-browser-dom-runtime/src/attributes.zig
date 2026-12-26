@@ -1,6 +1,7 @@
 const std = @import("std");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const changed_scripts = @import("changed_scripts.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const names = @import("names.zig");
@@ -14,7 +15,7 @@ const Node = node_mod.Node;
 const NodeId = node_mod.NodeId;
 const DomError = node_mod.DomError;
 const noteMetaChange = changed_styles.noteMetaChange;
-const noteStyleChange = changed_styles.noteStyleChange;
+const noteTypeChange = changed_styles.noteTypeChange;
 const styleChanged = style_attributes.changed;
 const notifyAttribute = mutation_notify.notifyAttribute;
 
@@ -130,14 +131,42 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
     a.value = new_val;
     defer self.allocator.free(old_val);
     noteChange(self);
+    noteAddress(self, id, attr_name);
     if (plain) {
-        if (std.mem.eql(u8, attr_name, "type")) noteStyleChange(self, id);
+        forgetNonce(self, id, attr_name);
+        if (std.mem.eql(u8, attr_name, "type")) noteTypeChange(self, id);
         if (std.mem.eql(u8, attr_name, "style") and !std.mem.eql(u8, old_val, value)) styleChanged(self, id);
         noteMetaChange(self, id);
         try afterRuleChange(self, id, typed);
         noteDefaultValue(self, id, attr_name, !std.mem.eql(u8, old_val, value));
     }
     try notifyAttribute(self, id, attr_name, old_val);
+}
+
+/// HTML, "[[CryptographicNonce]]": what the policies of the page compare.
+pub fn getNonce(self: *const Dom, id: NodeId) ?[]const u8 {
+    const n = self.get(id) orelse return null;
+    return n.nonce orelse getAttribute(self, id, "nonce");
+}
+
+pub fn setNonce(self: *Dom, id: NodeId, value: []const u8) DomError!void {
+    const own = try self.allocator.dupe(u8, value);
+    const n = self.getMut(id).?;
+    if (n.nonce) |old| self.allocator.free(old);
+    n.nonce = own;
+}
+
+fn forgetNonce(self: *Dom, id: NodeId, name: []const u8) void {
+    const n = self.getMut(id).?;
+    const own = n.nonce orelse return;
+    if (!std.mem.eql(u8, name, "nonce")) return;
+    self.allocator.free(own);
+    n.nonce = null;
+}
+
+/// A script that did not run yet can run with another address. For SVG that is also `xlink:href`.
+fn noteAddress(self: *Dom, id: NodeId, name: []const u8) void {
+    if (std.mem.eql(u8, name, "src") or std.mem.endsWith(u8, name, "href")) changed_scripts.noteChange(self, id);
 }
 
 fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?[]const u8) DomError!void {
@@ -153,8 +182,11 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
         try n.attrs.append(self.allocator, new);
     }
     noteChange(self);
+    noteAddress(self, id, new.name);
     if (plain) {
-        if (std.mem.eql(u8, new.name, "type")) noteStyleChange(self, id);
+        forgetNonce(self, id, new.name);
+        if (std.mem.eql(u8, new.name, "type")) noteTypeChange(self, id);
+        if (std.mem.eql(u8, new.name, "async")) self.getMut(id).?.script.is_ordered = true;
         if (std.mem.eql(u8, new.name, "style")) styleChanged(self, id);
         noteMetaChange(self, id);
         try afterRuleChange(self, id, typed);
@@ -178,7 +210,8 @@ pub fn removeAttributeAt(self: *Dom, id: NodeId, index: usize) bool {
     defer old.deinit(self.allocator);
     noteChange(self);
     if (plain) {
-        if (std.mem.eql(u8, old.name, "type")) noteStyleChange(self, id);
+        forgetNonce(self, id, old.name);
+        if (std.mem.eql(u8, old.name, "type")) noteTypeChange(self, id);
         if (std.mem.eql(u8, old.name, "style")) styleChanged(self, id);
         afterRuleChange(self, id, typed) catch {};
         noteDefaultValue(self, id, old.name, old.value.len > 0);

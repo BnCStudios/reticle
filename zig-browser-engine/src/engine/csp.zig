@@ -89,7 +89,7 @@ pub fn auditSubresourceCsp(self: *BrowserEngine) !void {
         const raw_href = st.dom.getAttribute(lid, "href") orelse continue;
         const resolved = try security_mod.resolveUrlAlloc(st.allocator, st.current_url, raw_href);
         defer st.allocator.free(resolved);
-        const nonce = st.dom.getAttribute(lid, "nonce");
+        const nonce = st.dom.getNonce(lid);
         st.csp.?.position = lid;
         defer st.csp.?.position = std.math.maxInt(u32);
         _ = try self.checkCsp(.style_src_elem, resolved, nonce, null);
@@ -151,7 +151,7 @@ fn decideStyle(self: *BrowserEngine, id: NodeId) !void {
     defer st.allocator.free(text);
     if (text.len == 0) return;
     try st.style_decisions.ensureUnusedCapacity(st.allocator, 1);
-    const allowed = try self.checkCsp(.style_src_elem, null, st.dom.getAttribute(id, "nonce"), text);
+    const allowed = try self.checkCsp(.style_src_elem, null, st.dom.getNonce(id), text);
     if (!allowed) st.console.push(.err, "csp blocked inline style") catch {};
     st.style_decisions.putAssumeCapacity(id, allowed);
 }

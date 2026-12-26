@@ -320,6 +320,28 @@ test "CSP inline sources: nonces, hashes and 'strict-dynamic' turn 'unsafe-inlin
     try std.testing.checkAllAllocationFailures(allocator, Build.run, .{});
 }
 
+test "'strict-dynamic' trusts what scripts insert, whatever the other sources say" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    for ([_]struct { []const u8, bool }{
+        .{ "script-src 'nonce-a' 'strict-dynamic'", true },
+        .{ "default-src 'strict-dynamic'", true },
+        .{ "script-src 'strict-dynamic'; script-src-elem 'nonce-a'", false },
+        .{ "script-src 'nonce-a'", false },
+    }) |case| {
+        var list = s.policy.CspList.init(allocator);
+        defer list.deinit();
+        try list.addHeader(case[0]);
+        for ([_]?[]const u8{ "https://other.example/a.js", null }) |url| {
+            list.is_by_script = true;
+            try std.testing.expectEqual(case[1], try list.enforce(.script_src_elem, &origin, url, null, "x"));
+            list.is_by_script = false;
+            try std.testing.expect(!try list.enforce(.script_src_elem, &origin, url, null, "x"));
+        }
+    }
+}
+
 test "CSP for attributes: hashes need 'unsafe-hashes', and nonces do not count" {
     const allocator = std.testing.allocator;
     const sha256 = "'sha256-qwQmtFAWfhoZmFFtfI5A/ayUGESTJnPhDUYpggSf/dQ='";

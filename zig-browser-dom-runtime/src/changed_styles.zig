@@ -1,4 +1,5 @@
 const std = @import("std");
+const changed_scripts = @import("changed_scripts.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 
@@ -21,9 +22,15 @@ pub fn dropChangedStyle(self: *Dom) void {
     n.next_changed_style = none;
 }
 
-/// Puts `id` at the end of the changed styles if it is a `<style>`. It cannot fail: the list
-/// runs through the nodes.
+/// Puts `id` at the end of the changed styles if it is a `<style>`, and notes a `<script>` as well.
+/// It cannot fail: the list runs through the nodes.
 pub fn noteStyleChange(self: *Dom, id: NodeId) void {
+    changed_scripts.noteChange(self, id);
+    noteTypeChange(self, id);
+}
+
+/// `noteStyleChange` for what makes no script run.
+pub fn noteTypeChange(self: *Dom, id: NodeId) void {
     const n = self.getMut(id) orelse return;
     if (n.kind != .element or n.style_changed.sheet or !std.mem.eql(u8, n.tag, "style")) return;
     enlist(self, id, n);
@@ -53,7 +60,7 @@ pub fn noteMetaChange(self: *Dom, id: NodeId) void {
     if (n.kind == .element and std.mem.eql(u8, n.tag, "meta")) self.meta_changed = true;
 }
 
-/// Notes every `<style>` and `<meta>` in a subtree that was inserted, shadow trees included.
+/// Notes every `<style>`, `<script>` and `<meta>` in a subtree that was inserted, shadow trees included.
 pub fn noteInsertedStyles(self: *Dom, id: NodeId) void {
     // An insertion is refused when the result is deeper than this. The parser and
     // `setTextContent` can put a text one level below.

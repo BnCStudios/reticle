@@ -21,6 +21,11 @@
 //! engine/revision.zig                 document id and revision for observers
 //! engine/submission.zig               form submission
 //! engine/profile.zig                  cookies, storage and profile snapshots for the host
+//! engine/script_kinds.zig             which scripts there are: types, headers, addresses
+//! engine/module_scripts.zig           module scripts, import() and the module map
+//! engine/integrity.zig                the integrity attribute
+//! engine/loads.zig                    files the page names: asking the host, what follows
+//! engine/data_url.zig                 data: addresses
 //! engine/streams.zig                  EventSource and WebSocket traffic from the host
 //! engine/host_callbacks.zig           what the script bridge asks of the engine
 //!
@@ -63,6 +68,7 @@
 //! bridge/handler_names.zig            the names of all event handlers, and what has each
 //! bridge/window.zig                   the window object, its listeners and events
 //! bridge/document.zig                 the document object, title, ready state, doctype
+//! bridge/script_element.zig           text, src, async and the like of script elements
 //! bridge/document_facts.zig           currentScript, forms and other lists, domain, visibility
 //! bridge/font_set.zig                 document.fonts
 //! bridge/cookies.zig                  document.cookie
@@ -163,6 +169,7 @@ pub const ConsoleLevel = @import("console.zig").ConsoleLevel;
 pub const FetchHeader = @import("fetch.zig").FetchHeader;
 pub const FetchOutcome = @import("fetch.zig").FetchOutcome;
 pub const ResponseHeaders = security.ResponseHeaders;
+pub const loads = engine.loads;
 
 pub const SseEvent = streaming.SseEvent;
 pub const SseParser = streaming.SseParser;
