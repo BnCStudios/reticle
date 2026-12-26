@@ -160,6 +160,30 @@ test "the document runs its scripts in the order that defer, async and module gi
     try testing.expectEqual(4, host.asked);
 }
 
+test "a script cannot remove what the parser only makes after it" {
+    // The number of each script that runs, and what it is in then.
+    try expectPage(
+        \\<script>const el = (id) => document.getElementById(id), seen = (i) => note(i + document.currentScript.parentNode.id);</script>
+        \\<div id=a><script>seen(1); el('a').innerHTML = '';</script><p id=in>t<script>seen(2)</script></p><script>seen(3)</script></div>
+        \\<div id=b><script>seen(4); el('b').remove();</script><script>seen(5)</script></div>
+        \\<div id=c><p id=d><script>seen(6); el('d').remove();</script><script>seen(7)</script></p><script>seen(8)</script></div>
+        \\<div id=e><script>document.querySelectorAll('script').forEach((s) => s.remove());</script><script>seen(9)</script><i></i><script>seen(document.currentScript.previousSibling.nodeName)</script></div>
+    , "1a,2in,3a,4b,6d,8c,9e,Ie");
+}
+
+test "a script comes back to where the parser puts it, or stays away" {
+    try expectPage(
+        \\<div id=a><script>
+        \\const [, second, third] = document.getElementById('a').querySelectorAll('script');
+        \\second.remove(); document.createElement('p').append(third);
+        \\</script><script>note(document.currentScript.nextSibling.nodeName)</script><b></b><script>note(document.currentScript.previousSibling.nodeName)</script></div>
+    , "B,B");
+    // A tree that has no place for it any more.
+    try expectPage(
+        \\<div id=a><script>const a = document.getElementById('a'), p = a.querySelector('p'); a.remove(); p.remove(); p.append(a);</script><p><script>note('ran')</script></p></div><script>note('end')</script>
+    , "end");
+}
+
 test "files that script asks for run as they come, unless they are not async" {
     const files = [_]File{ .{ "late1", "note(1)" }, .{ "late2", "note(2)" }, .{ "late3", "note(3)" }, .{ "4", "note(4 + document.currentScript.id)" } };
     var host: Host = .{ .files = &files };

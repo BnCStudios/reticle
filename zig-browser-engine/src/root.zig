@@ -10,6 +10,7 @@
 //! engine/document_load.zig            replacing the document and its lifecycle events
 //! engine/document_stream.zig          documents that arrive in chunks
 //! engine/scripts.zig                  running page scripts and reporting their failures
+//! engine/parser_places.zig            scripts that an earlier script removed before their turn
 //! engine/csp.zig                      Content-Security-Policy of the page and its `<style>` decisions
 //! engine/request_policy.zig           SSRF and CORS checks for the host
 //! engine/ticks.zig                    virtual clock: timers, fetches, animation frames

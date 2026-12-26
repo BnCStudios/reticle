@@ -1,6 +1,7 @@
 //! Running the `<script>` elements of a page: HTML, "prepare the script element" and "execute the
 //! script element". The document is parsed as a whole first, and its scripts run afterwards in the
-//! order in which the parser would have come to them.
+//! order in which the parser would have come to them. What a script removes before the parser would
+//! have made it comes back, see `parser_places.zig`.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -9,6 +10,7 @@ const engine_mod = @import("../engine.zig");
 const integrity = @import("integrity.zig");
 const loads_mod = @import("loads.zig");
 const module_scripts = @import("module_scripts.zig");
+const parser_places = @import("parser_places.zig");
 const script_kinds = @import("script_kinds.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
@@ -55,6 +57,10 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
     const scripts = try st.dom.getElementsByTagName(st.allocator, "script");
     defer st.allocator.free(scripts);
     try st.loads.scripts.appendSlice(st.allocator, scripts);
+    var places = try parser_places.Places.init(st.allocator, &st.dom, scripts);
+    defer places.deinit(st.allocator);
+    // Script may take these out of the document too.
+    try st.loads.scripts.appendSlice(st.allocator, places.map.keys());
 
     defer if (st.csp) |*csp| {
         csp.position = std.math.maxInt(u32);
@@ -63,7 +69,8 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
     // The parser numbers elements in the order in which it comes to them.
     const body = st.dom.body_id;
     var has_body = false;
-    for (scripts) |sid| {
+    for (scripts, 0..) |sid, i| {
+        if (i > 0) try places.putBack(&st.dom, sid, scripts[i - 1]);
         if (!has_body and sid > body) {
             has_body = true;
             try st.bridge.adoptBodyHandlers();
