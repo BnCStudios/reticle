@@ -324,12 +324,12 @@ test "markup that is too deep for its place changes nothing" {
     var dom = try rt.Dom.loadHtml(std.testing.allocator, "<body><p id=\"p\">old</p></body>", .{ .max_depth = 20 });
     defer dom.deinit();
     const p = dom.getElementById("p").?;
-    const nodes = dom.nodes.items.len;
+    const nodes = dom.nodes.count;
     const before = try treeState(&dom);
     const deep = "<i><i><i><i><i><i><i><i><i><i><i><i><i><i><i><i><i>x";
     try std.testing.expectError(error.NestingLimitExceeded, dom.setInnerHTML(p, deep));
     try std.testing.expectError(error.NestingLimitExceeded, dom.insertAdjacentHTML(p, .beforeend, "<b></b>" ++ deep));
-    try std.testing.expectEqual(nodes, dom.nodes.items.len);
+    try std.testing.expectEqual(nodes, dom.nodes.count);
     try std.testing.expectEqual(before, try treeState(&dom));
     try dom.setInnerHTML(p, "<b>a</b>c");
     const html = try dom.getInnerHTML(std.testing.allocator, p);

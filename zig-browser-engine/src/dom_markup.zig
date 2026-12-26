@@ -59,7 +59,6 @@ pub fn domFromParsedHtml(
     errdefer dom.deinit();
 
     if (parsed.nodes.items.len > limits.max_nodes) return error.NodeLimitExceeded;
-    try dom.nodes.ensureTotalCapacity(allocator, parsed.nodes.items.len);
 
     for (parsed.nodes.items) |src| {
         var n = dom_runtime_mod.dom.Node{
@@ -101,7 +100,7 @@ pub fn domFromParsedHtml(
             try n.attrs.append(allocator, own);
         }
         dom_runtime_mod.scripts.noteParsed(&n);
-        try dom.nodes.append(allocator, n);
+        _ = try dom.nodes.add(allocator, n);
     }
 
     dom.root = parsed.root;

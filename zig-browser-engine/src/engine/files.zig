@@ -69,7 +69,8 @@ pub fn startParsedFiles(self: *BrowserEngine, end: NodeId, order: Order) !void {
     while (files.parsed < @min(end, files.parsed_end)) {
         const id = files.parsed;
         files.parsed += 1;
-        if (dom_runtime_mod.files.kindOf(st.dom.get(id).?) == null) continue;
+        // A script before it can have dropped it.
+        if (dom_runtime_mod.files.kindOf(st.dom.get(id) orelse continue) == null) continue;
         // What is outside of the tree already is the content of a template.
         if (!st.dom.isConnected(id)) continue;
         // A script before it can have changed it already.

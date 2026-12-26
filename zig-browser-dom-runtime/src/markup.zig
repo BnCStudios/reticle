@@ -133,7 +133,7 @@ pub fn getInnerHTML(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) 
     var child = n.first_child;
     while (child != none) {
         try serializeNode(self, child, allocator, &out, 0);
-        child = self.nodes.items[child].next_sibling;
+        child = self.nodes.at(child).next_sibling;
     }
     return out.toOwnedSlice(allocator);
 }
@@ -174,7 +174,7 @@ fn serializeNode(
                 var child = n.first_child;
                 while (child != none) {
                     try serializeNode(self, child, allocator, out, depth + 1);
-                    child = self.nodes.items[child].next_sibling;
+                    child = self.nodes.at(child).next_sibling;
                 }
                 try out.appendSlice(allocator, "</");
                 try out.appendSlice(allocator, n.tag);
@@ -227,8 +227,8 @@ pub fn setInnerHTML(self: *Dom, id: NodeId, html_fragment: []const u8) !void {
 /// Copies the children of `src_parent` into nodes without a parent that fit under `dest_parent`.
 /// The document keeps none of them if that fails.
 fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html_mod.tree.NodeId, dest_parent: NodeId) !std.ArrayList(NodeId) {
-    const saved_len = self.nodes.items.len;
-    errdefer rollbackNodes(self, saved_len);
+    const made = self.nodes.made;
+    errdefer rollbackNodes(self, made);
     var imported: std.ArrayList(NodeId) = .empty;
     errdefer imported.deinit(self.allocator);
     var child = parsed.get(src_parent).first_child;
@@ -237,11 +237,9 @@ fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html
         try validateInsertChildDepth(self, dest_parent, id);
         try imported.append(self.allocator, id);
     }
-    for (saved_len..self.nodes.items.len) |i| {
-        const id: NodeId = @intCast(i);
-        if (self.hasAttribute(id, "style")) changed_styles.noteStyleAttribute(self, id);
-    }
-    changed_files.noteMade(self, saved_len);
+    var added = self.nodes.iteratorFrom(made);
+    while (added.next()) |entry| if (self.hasAttribute(entry.id, "style")) changed_styles.noteStyleAttribute(self, entry.id);
+    changed_files.noteMade(self, made);
     return imported;
 }
 

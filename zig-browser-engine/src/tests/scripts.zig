@@ -471,3 +471,24 @@ test "without a loader the text of an element stands for its file" {
     defer engine.deinit();
     try expectLog(&engine, "host https://site.example/dir/a,none");
 }
+
+test "scripts that nothing leads to any more still run and hear of it" {
+    var host: Host = .{ .files = &.{ .{ "late", "note('late ' + document.currentScript)" }, .{ "f", "note('file ' + document.currentScript)" } } };
+    defer host.deinit();
+    var engine = try host.open(
+        \\<script id=a defer src=f></script><script id=b type=module>note('module')</script><script id=c async src=late></script>
+        \\<script>
+        \\for (const s of document.querySelectorAll('[id]')) { s.onload = (e) => note('load ' + e.target.id); s.remove(); }
+        \\var churn = () => { for (let i = 0; i < 30; i++) document.createElement('p').id = i; };
+        \\churn();
+        \\</script>
+    );
+    defer engine.deinit();
+    try expectLog(&engine, "file null,load a,module");
+    _ = try engine.evalJs("add({ id: 'd', src: 'late' }).remove(); churn();");
+    _ = try engine.tickTimers(0);
+    _ = try engine.evalJs("churn()");
+    try host.bring(&engine, 0);
+    try host.bring(&engine, 1);
+    try expectLog(&engine, "late null,load c,late null,load d");
+}

@@ -10,9 +10,11 @@ const MediaContext = media_query.MediaContext;
 const ContainerContext = container_query.ContainerContext;
 
 pub const Limits = struct {
-    max_input_bytes: usize = 256 * 1024,
-    max_tokens: usize = 32_768,
-    max_rules: usize = 4_096,
+    max_input_bytes: usize = 4 << 20,
+    max_tokens: usize = 4 << 20,
+    max_rules: usize = 65_536,
+    /// In all rules together.
+    max_selectors: usize = 262_144,
     max_selectors_per_rule: usize = 64,
     max_declarations_per_rule: usize = 256,
     max_media_depth: u8 = 4,

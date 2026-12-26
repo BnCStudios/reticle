@@ -25,17 +25,17 @@ fn collectDomElements(
     cur: dom_rt.NodeId,
     aa: std.mem.Allocator,
     out_ids: *std.ArrayList(dom_rt.NodeId),
-    node_to_elem: []?usize,
+    node_to_elem: dom_rt.NodeTable.PerNode(?usize),
     depth: usize,
 ) !void {
     if (depth > doc.limits.max_depth) return;
     const n = doc.get(cur) orelse return;
     if (n.kind == .element) {
-        node_to_elem[cur] = out_ids.items.len;
+        node_to_elem.ptr(cur).* = out_ids.items.len;
         try out_ids.append(aa, cur);
     }
     var ch = n.first_child;
-    while (ch != dom_rt.none) : (ch = doc.nodes.items[ch].next_sibling) {
+    while (ch != dom_rt.none) : (ch = doc.nodes.at(ch).next_sibling) {
         try collectDomElements(doc, ch, aa, out_ids, node_to_elem, depth + 1);
     }
 }
@@ -45,7 +45,7 @@ const CssContext = struct {
     sheets: std.ArrayList(css_mod.StyleSheet),
     origins: std.ArrayList(css_mod.Origin),
     elems: []css_mod.Element,
-    node_to_elem: []?usize,
+    node_to_elem: dom_rt.NodeTable.PerNode(?usize),
 
     fn deinit(self: *CssContext) void {
         for (self.sheets.items) |*s| s.deinit();
@@ -78,15 +78,14 @@ fn buildCssContext(self: *const DevToolsSession) !CssContext {
     }
 
     var elem_ids: std.ArrayList(dom_rt.NodeId) = .empty;
-    const node_to_elem = try aa.alloc(?usize, self.doc.nodes.items.len);
-    @memset(node_to_elem, null);
+    const node_to_elem = try self.doc.nodes.perNode(?usize, aa, null);
     if (self.doc.root != dom_rt.none) {
         try collectDomElements(&self.doc, self.doc.root, aa, &elem_ids, node_to_elem, 0);
     }
 
     const css_elems = try aa.alloc(css_mod.Element, elem_ids.items.len);
     for (elem_ids.items, 0..) |nid, ei| {
-        const node = &self.doc.nodes.items[nid];
+        const node = self.doc.nodes.at(nid);
         const attrs = try aa.alloc(css_mod.Attribute, node.attrs.items.len);
         for (node.attrs.items, 0..) |a, ai| {
             attrs[ai] = .{ .name = a.name, .value = a.value };
@@ -96,20 +95,20 @@ fn buildCssContext(self: *const DevToolsSession) !CssContext {
             var it = std.mem.tokenizeAny(u8, raw_cls, " \t\r\n");
             while (it.next()) |tok| try cls.append(aa, tok);
         }
-        const parent_ei: ?usize = if (node.parent != dom_rt.none and node.parent < node_to_elem.len) node_to_elem[node.parent] else null;
+        const parent_ei: ?usize = node_to_elem.get(node.parent) orelse null;
         var prev_ei: ?usize = null;
         var ps = node.prev_sibling;
-        while (ps != dom_rt.none) : (ps = self.doc.nodes.items[ps].prev_sibling) {
-            if (self.doc.nodes.items[ps].kind == .element) {
-                prev_ei = node_to_elem[ps];
+        while (ps != dom_rt.none) : (ps = self.doc.nodes.at(ps).prev_sibling) {
+            if (self.doc.nodes.at(ps).kind == .element) {
+                prev_ei = node_to_elem.ptr(ps).*;
                 break;
             }
         }
         var next_ei: ?usize = null;
         var ns = node.next_sibling;
-        while (ns != dom_rt.none) : (ns = self.doc.nodes.items[ns].next_sibling) {
-            if (self.doc.nodes.items[ns].kind == .element) {
-                next_ei = node_to_elem[ns];
+        while (ns != dom_rt.none) : (ns = self.doc.nodes.at(ns).next_sibling) {
+            if (self.doc.nodes.at(ns).kind == .element) {
+                next_ei = node_to_elem.ptr(ns).*;
                 break;
             }
         }
@@ -158,7 +157,7 @@ pub fn handleCssGetComputedStyle(self: *DevToolsSession, req_id: ?i64, params: ?
     defer ctx.deinit();
     const aa = ctx.arena.allocator();
 
-    const eidx = ctx.node_to_elem[nid] orelse {
+    const eidx = (ctx.node_to_elem.get(nid) orelse null) orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Element not in document");
     };
 
@@ -222,7 +221,7 @@ pub fn handleCssGetMatchedStyles(self: *DevToolsSession, req_id: ?i64, params: ?
     defer ctx.deinit();
     const aa = ctx.arena.allocator();
 
-    const eidx = ctx.node_to_elem[nid] orelse {
+    const eidx = (ctx.node_to_elem.get(nid) orelse null) orelse {
         return json_rpc.formatError(self.allocator, req_id, json_rpc.ErrorCode.invalid_params, "Element not in document");
     };
 

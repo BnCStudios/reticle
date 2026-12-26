@@ -61,14 +61,32 @@ pub fn jsWindowGetComputedStyle(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, ar
 /// which takes as long as 32 nodes at least.
 const style_cost = 64;
 const fresh_styles_cost = 64;
+/// What it costs to parse a byte of a style sheet.
+const sheet_cost = 8;
 
 /// What the computed style of `node` shows for a property.
 pub fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+    const value = try valueNow(a, bridge, node, name);
+    try noteSheets(bridge);
+    return value;
+}
+
+/// Tells the user of style sheets that are left out, and charges running script for those that were
+/// parsed. To be called after styles were worked out.
+pub fn noteSheets(bridge: *Bridge) !void {
+    const news = bridge.styles.cache.takeNews();
+    if (bridge.js.inner.isRunning()) bridge.js.inner.noteElements(sheet_cost *| news.parsed);
+    if (news.refused == 0) return;
+    var buf: [128]u8 = undefined;
+    try bridge.console.push(.err, try std.fmt.bufPrint(&buf, "style sheets left out because of their size or number of rules: {d}", .{news.refused}));
+}
+
+fn valueNow(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
     const vm = &bridge.js.inner;
     try vm.chargeElements(style_cost);
     const media = bridgeMediaContext(bridge);
     try style_sheets.flush(bridge, media);
-    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.items.len));
+    if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.count));
     const input: style_resolver.Input = .{
         .dom = bridge.dom,
         .decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null,

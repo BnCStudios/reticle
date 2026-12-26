@@ -366,3 +366,56 @@ test "a page that asks for images without end stays usable" {
     for (0..100) |_| _ = try engine.tickTimers(0);
     try testing.expectEqual(0, engine.openLoads());
 }
+
+/// Every turn of it collects.
+const churning = "<script>var churn = () => { for (let i = 0; i < 4; i++) ({ i }); };</script>";
+
+test "an image that nothing leads to goes, but not before it has told" {
+    var host: Host = .{};
+    defer host.deinit();
+    var engine = try host.open("<!doctype html>" ++ listening ++ churning ++ "<div id=a><img src=x.svg></div>");
+    defer engine.deinit();
+    _ = try engine.evalJs("take(); churn()");
+    const nodes = engine.state.dom.nodes.count;
+    _ = try engine.evalJs(
+        \\(() => { const i = new Image(); i.onload = () => { churn(); seen.push('image ' + i.naturalWidth); }; i.src = 'late.svg'; })();
+        \\(() => { const copy = a.cloneNode(true); copy.firstChild.src = 'late.svg'; copy.firstChild.onload = (e) => { churn(); seen.push('copy ' + e.target.parentNode.id); }; })();
+        \\(() => { const i = new Image(); i.src = 'late.svg'; i.decode().then(() => { churn(); seen.push('decoded'); }); })();
+        \\(() => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'late.css'; document.head.append(l); l.remove(); })();
+        \\churn();
+    );
+    _ = try engine.tickTimers(0);
+    _ = try engine.evalJs("churn()");
+    try testing.expectEqual(4, host.count);
+    for (0..4) |i| try host.finish(&engine, i, if (i < 3) "late.svg" else "a.css");
+    try expectJs(&engine, "take()", "image 30,copy a,decoded");
+    _ = try engine.evalJs("churn()");
+    try testing.expectEqual(nodes, engine.state.dom.nodes.count);
+    try testing.expectEqual(1, engine.state.files.images.count());
+    try testing.expectEqual(0, engine.state.files.open.count());
+    // The page has the picture still.
+    try expectJs(&engine, "(() => { const i = new Image(); i.src = 'late.svg'; return i.naturalWidth; })()", "30");
+}
+
+test "a promise of an image that waits keeps the image" {
+    var host: Host = .{};
+    defer host.deinit();
+    var engine = try host.open("<!doctype html>" ++ listening ++ churning);
+    defer engine.deinit();
+    _ = try engine.evalJs("(() => { const i = new Image(); i.loading = 'lazy'; i.src = 'late.svg'; i.decode(); })(); churn(); churn()");
+    try testing.expectEqual(1, engine.state.bridge.decodes.items.len);
+    try testing.expect(engine.state.dom.get(engine.state.bridge.decodes.items[0].node) != null);
+    try testing.expectEqual(1, engine.state.files.images.count());
+}
+
+test "what an earlier script dropped does not load" {
+    var host: Host = .{};
+    defer host.deinit();
+    var engine = try host.open("<!doctype html>" ++ listening ++ churning ++
+        \\<script>for (const id of ['x', 'y', 'z']) document.getElementById(id).remove(); churn(); churn();</script>
+        \\<img id=x src=x.svg><link id=y rel=stylesheet href=y.css><script>churn()</script><img id=i src=i.svg><style id=z></style>
+    );
+    defer engine.deinit();
+    try host.expectAsked("i.svg");
+    try expectJs(&engine, "take()", "i load,#document load");
+}

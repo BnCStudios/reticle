@@ -49,6 +49,7 @@ const ParseState = struct {
     active_scopes: std.ArrayList(ScopeRule) = .empty,
     active_layer: std.ArrayList([]const u8) = .empty,
     next_order: u32 = 0,
+    selectors: usize = 0,
     next_anon_layer: u32 = 0,
     limits: Limits,
 
@@ -65,6 +66,8 @@ const ParseState = struct {
         decls: []const Declaration,
     ) ParseError!void {
         if (self.rules.items.len >= self.limits.max_rules) return error.RuleLimitExceeded;
+        self.selectors += selectors.len;
+        if (self.selectors > self.limits.max_selectors) return error.RuleLimitExceeded;
         const media_copy = try self.aa.dupe(MediaQuery, self.active_media.items);
         const container_copy = try self.aa.dupe(ContainerQuery, self.active_containers.items);
         const scope_copy = try self.aa.dupe(ScopeRule, self.active_scopes.items);

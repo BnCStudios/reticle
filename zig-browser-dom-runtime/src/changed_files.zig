@@ -55,11 +55,9 @@ pub fn noteText(self: *Dom, id: NodeId) void {
 }
 
 /// Called once the nodes from `first` on are there to stay, which markup or a copy made.
-pub fn noteMade(self: *Dom, first: usize) void {
-    for (first..self.nodes.items.len) |i| {
-        const id: NodeId = @intCast(i);
-        if (kindOf(self.get(id).?) == .img) noteChange(self, id);
-    }
+pub fn noteMade(self: *Dom, first: NodeId) void {
+    var added = self.nodes.iteratorFrom(first);
+    while (added.next()) |entry| if (kindOf(entry.node) == .img) noteChange(self, entry.id);
 }
 
 fn noteChange(self: *Dom, id: NodeId) void {

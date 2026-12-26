@@ -19,6 +19,22 @@ const isFragmentChange = fragment_mod.isFragmentChange;
 const headStart = csp_mod.headStart;
 const newMetaPolicy = csp_mod.newMetaPolicy;
 
+/// Every number of a node that the engine keeps between two pieces of script belongs here, except
+/// those in `loads`, whose nodes also keep their listeners: see `findTrees` in `bridge/collection.zig`.
+fn hostKeepNodes(ctx: ?*anyopaque) void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    st.dom.keepNodesIn(.{ st.input_states, st.bridge.current_script, st.bridge.decodes.items });
+}
+
+fn hostNodesFreed(ctx: ?*anyopaque) void {
+    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+    var decided = st.style_decisions.iterator();
+    while (decided.next()) |entry| {
+        if (st.dom.get(entry.key_ptr.*) == null) st.style_decisions.removeByPtr(entry.key_ptr);
+    }
+    images_mod.forgetFreed(st);
+}
+
 fn hostStyleDecisions(ctx: ?*anyopaque) anyerror!?*const computed_style.StyleDecisions {
     var eng = engineFromCtx(ctx);
     return eng.styleDecisions();
@@ -41,7 +57,7 @@ fn hostScrollBox(ctx: ?*anyopaque, node: ?NodeId, to: [2]?f32) anyerror!void {
         const st = eng.state;
         break :blk try eng.scroll((to[0] orelse st.scroll_x) - st.scroll_x, (to[1] orelse st.scroll_y) - st.scroll_y);
     };
-    if (moved) try eng.state.js.inner.chargeElements(16 * eng.state.dom.nodes.items.len);
+    if (moved) try eng.state.js.inner.chargeElements(16 * eng.state.dom.nodes.count);
 }
 
 fn hostImageFacts(ctx: ?*anyopaque, node: NodeId) images_mod.Facts {
@@ -107,6 +123,8 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .blur_element = hostBlurElement,
         .scroll_field = hostScrollField,
         .document_changed = hostDocumentChanged,
+        .keep_nodes = hostKeepNodes,
+        .nodes_freed = hostNodesFreed,
         .style_decisions = hostStyleDecisions,
         .resolve_url = hostResolveUrl,
         .element_box = hostElementBox,

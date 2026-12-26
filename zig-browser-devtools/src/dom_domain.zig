@@ -77,7 +77,7 @@ fn writeDomNodeJson(self: *const DevToolsSession, w: *json_rpc.JsonWriter, id: d
 
     var child_count: usize = 0;
     var ch = n.first_child;
-    while (ch != dom_rt.none) : (ch = self.doc.nodes.items[ch].next_sibling) {
+    while (ch != dom_rt.none) : (ch = self.doc.nodes.at(ch).next_sibling) {
         child_count += 1;
     }
     try w.raw(",\"childNodeCount\":");
@@ -87,7 +87,7 @@ fn writeDomNodeJson(self: *const DevToolsSession, w: *json_rpc.JsonWriter, id: d
         try w.raw(",\"children\":[");
         var first = true;
         ch = n.first_child;
-        while (ch != dom_rt.none) : (ch = self.doc.nodes.items[ch].next_sibling) {
+        while (ch != dom_rt.none) : (ch = self.doc.nodes.at(ch).next_sibling) {
             if (!first) try w.byte(',');
             first = false;
             try writeDomNodeJson(self, w, ch, depth + 1, max_depth);

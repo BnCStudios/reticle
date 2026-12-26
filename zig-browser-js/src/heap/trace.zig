@@ -120,6 +120,8 @@ pub const Tracer = struct {
     weak_sets: std.ArrayListUnmanaged(*collections.JsWeakSet) = .empty,
     weak_refs: std.ArrayListUnmanaged(*internal.Weak) = .empty,
     observers: std.ArrayListUnmanaged(internal.Internal) = .empty,
+    /// What the objects of the host that were reached stand for, until `Host.extend` takes it.
+    for_host: std.ArrayListUnmanaged(u32) = .empty,
     /// Values that count once the cell at this address is marked: a place in `waiting`.
     awaited: std.AutoHashMapUnmanaged(usize, u32) = .empty,
     waiting: std.ArrayListUnmanaged(struct { val: Value, next: ?u32 }) = .empty,
@@ -134,6 +136,7 @@ pub const Tracer = struct {
         self.weak_sets.deinit(self.allocator);
         self.weak_refs.deinit(self.allocator);
         self.observers.deinit(self.allocator);
+        self.for_host.deinit(self.allocator);
         self.awaited.deinit(self.allocator);
         self.waiting.deinit(self.allocator);
         self.woken.deinit(self.allocator);
@@ -204,6 +207,10 @@ pub const Tracer = struct {
         const first = self.awaited.fetchRemove(address) orelse return;
         // Not visited here: each value can be what the next one waits for.
         self.note(&self.woken, first.value);
+    }
+
+    pub fn noteForHost(self: *Tracer, number: u32) void {
+        self.note(&self.for_host, number);
     }
 
     fn note(self: *Tracer, list: anytype, item: anytype) void {

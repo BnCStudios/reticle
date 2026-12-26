@@ -11,6 +11,8 @@ const node_mod = @import("node.zig");
 const class_list = @import("class_list.zig");
 const markup = @import("markup.zig");
 const node_store = @import("node_store.zig");
+const node_table = @import("node_table.zig");
+const unused_nodes = @import("unused_nodes.zig");
 const node_position = @import("node_position.zig");
 const insertion = @import("insertion.zig");
 const insertion_rules = @import("insertion_rules.zig");
@@ -47,7 +49,10 @@ const nodeDepth = node_position.nodeDepth;
 pub const Dom = struct {
     allocator: std.mem.Allocator,
     limits: Limits,
-    nodes: std.ArrayList(Node) = .empty,
+    nodes: node_table.NodeTable = .{},
+    growth: unused_nodes.Growth = .{},
+    /// No node with a smaller number is freed.
+    held_below: NodeId = 0,
     root: NodeId = none,
     html_id: NodeId = none,
     head_id: NodeId = none,
@@ -104,8 +109,6 @@ pub const Dom = struct {
         errdefer self.deinit();
 
         if (parsed.nodes.items.len > limits.max_nodes) return error.NodeLimitExceeded;
-        try self.nodes.ensureTotalCapacity(allocator, parsed.nodes.items.len);
-
         for (parsed.nodes.items) |src| {
             var n = Node{
                 .kind = switch (src.kind) {
@@ -148,7 +151,7 @@ pub const Dom = struct {
                 try n.attrs.append(allocator, own);
             }
             changed_scripts.noteParsed(&n);
-            try self.nodes.append(allocator, n);
+            _ = try self.nodes.add(allocator, n);
         }
 
         self.root = parsed.root;
@@ -164,9 +167,6 @@ pub const Dom = struct {
         }
         self.observers.deinit(self.allocator);
         self.text_events.deinit(self.allocator);
-        for (self.nodes.items) |*n| {
-            n.deinit(self.allocator);
-        }
         self.nodes.deinit(self.allocator);
     }
 
@@ -175,13 +175,11 @@ pub const Dom = struct {
     }
 
     pub fn get(self: *const Dom, id: NodeId) ?*const Node {
-        if (id == none or id >= self.nodes.items.len) return null;
-        return &self.nodes.items[id];
+        return self.nodes.get(id);
     }
 
     pub fn getMut(self: *Dom, id: NodeId) ?*Node {
-        if (id == none or id >= self.nodes.items.len) return null;
-        return &self.nodes.items[id];
+        return self.nodes.get(id);
     }
 
     pub fn isDocumentFragment(self: *const Dom, id: NodeId) bool {
@@ -319,6 +317,13 @@ pub const Dom = struct {
     pub const createComment = node_store.createComment;
     pub const createDocumentFragment = node_store.createDocumentFragment;
     pub const cloneNode = node_store.cloneNode;
+
+    pub const needsFreeing = unused_nodes.needsFreeing;
+    pub const isWorthFreeing = unused_nodes.isWorthFreeing;
+    pub const holdNodes = unused_nodes.holdNodes;
+    pub const keepTree = unused_nodes.keepTree;
+    pub const keepNodesIn = unused_nodes.keepNodesIn;
+    pub const freeUnkept = unused_nodes.freeUnkept;
 
     pub const obstacle = insertion_rules.obstacle;
     pub const obstacleOf = insertion_rules.obstacleOf;

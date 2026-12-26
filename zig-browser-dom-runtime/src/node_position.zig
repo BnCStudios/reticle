@@ -74,7 +74,7 @@ fn subtreeHeight(self: *const Dom, id: NodeId, max_remaining: usize) DomError!us
         if (max_remaining == 0) return error.NestingLimitExceeded;
         const ch = try subtreeHeight(self, child, max_remaining - 1);
         if (ch + 1 > max_child_h) max_child_h = ch + 1;
-        child = self.nodes.items[child].next_sibling;
+        child = self.nodes.at(child).next_sibling;
     }
     return max_child_h;
 }

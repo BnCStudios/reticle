@@ -97,9 +97,10 @@ pub fn decideAllStyles(self: *BrowserEngine, order: enum { by_place, now }) !voi
     defer if (st.csp) |*csp| if (order == .by_place) {
         csp.position = std.math.maxInt(u32);
     };
-    for (st.dom.nodes.items, 0..) |*n, i| {
+    var nodes = st.dom.nodes.iterator();
+    while (nodes.next()) |entry| {
+        const id, const n = .{ entry.id, entry.node };
         if (n.kind != .element) continue;
-        const id: NodeId = @intCast(i);
         if (st.csp) |*csp| if (order == .by_place) {
             csp.position = id;
         };

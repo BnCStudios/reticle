@@ -5,6 +5,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const collection_mod = @import("collection.zig");
 const content_mod = @import("content.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
@@ -23,13 +24,13 @@ pub const WrapperEntry = struct {
     content: std.EnumArray(content_mod.ContentProperty, content_mod.ContentText) = .initFill(.{}),
     /// The string that the last read of `value` gave.
     value: strings_mod.SharedText = .{},
-    /// The root of its tree and whether it stays, as the current collection found.
-    tree: NodeId = dom_runtime_mod.none,
-    kept: bool = false,
+    /// For the current collection.
+    place: collection_mod.Place = .{},
 };
 
 /// `result` is what the change is about to return. Scripts that it inserted run before that.
 pub fn documentChanged(self: *Bridge, result: Value) !void {
+    collection_mod.hurryForNodes(self);
     if (self.dom.first_changed_script == dom_runtime_mod.none and self.decodes.items.len == 0) return tellHost(self);
     const vm = &self.js.inner;
     const held = .{result};
@@ -53,9 +54,7 @@ pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     const node = self.dom.get(node_id) orelse return .null_val;
     if (node_id == self.dom.root) if (self.doc_obj) |doc_obj| return .{ .object = doc_obj };
     if (self.wrappers.getPtr(node_id)) |w| return .{ .object = w.obj };
-    self.hurryWhenFull(self.wrappers.count(), self.wrappers_due);
-    if (self.wrappers.count() >= self.max_wrappers) return error.HeapLimitExceeded;
-
+    collection_mod.hurryForNodes(self);
     try self.wrappers.ensureUnusedCapacity(self.allocator, 1);
     const proto = try self.interfacePrototype(interface_names.ofNode(node));
     const obj = (try host_fn_mod.NodeObject.create(&self.js.inner, proto, .{ .node = node_id })).object;

@@ -69,6 +69,9 @@ pub const HostCallbacks = struct {
     scroll_field: ?*const fn (?*anyopaque, NodeId, [2]?f32) anyerror![2]f32 = null,
     /// Called after each call by which script can have changed the document.
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
+    /// Keeps the trees of the nodes that the host has with `Dom.keepNodesIn`, as unused ones go now.
+    keep_nodes: ?*const fn (?*anyopaque) void = null,
+    nodes_freed: ?*const fn (?*anyopaque) void = null,
     /// Which `<style>` elements the policies of the page allow. Null when all are.
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
     /// Whether the policies of the page let the text of an attribute such as `onclick` of an element run.
@@ -99,16 +102,14 @@ pub const Bridge = struct {
     current_url: *[]u8,
     epoch_s: *i64,
     devtools: *devtools_mod.DevToolsBridge,
-    max_wrappers: usize,
     /// The object of each node that script has seen.
     wrappers: std.array_hash_map.Auto(NodeId, WrapperEntry) = .empty,
     listeners: []JsListener,
     listener_count: usize = 0,
-    /// How many of each there may be before a collection has to make room.
-    wrappers_due: usize = 0,
+    /// How many there may be before a collection has to make room.
     listeners_due: usize = 0,
-    /// The trees of nodes that a collection found in use, by their root.
-    reached_trees: std.AutoHashMapUnmanaged(NodeId, void) = .empty,
+    /// The trees of the nodes with an object or a listener, for the current collection.
+    trees: collection_mod.Trees = .empty,
     doc_obj: ?*JsObject = null,
     window_obj: ?*JsObject = null,
     location_obj: ?*JsObject = null,
@@ -166,10 +167,8 @@ pub const Bridge = struct {
         current_url: *[]u8,
         epoch_s: *i64,
         devtools: *devtools_mod.DevToolsBridge,
-        max_wrappers: usize,
         max_listeners: usize,
     ) !Bridge {
-        std.debug.assert(max_wrappers > 0);
         std.debug.assert(max_listeners > 0);
         const listeners = try allocator.alloc(JsListener, max_listeners);
         for (listeners) |*l| {
@@ -192,7 +191,6 @@ pub const Bridge = struct {
             .current_url = current_url,
             .epoch_s = epoch_s,
             .devtools = devtools,
-            .max_wrappers = max_wrappers,
             .listeners = listeners,
             .styles = .init(allocator),
         };
@@ -205,8 +203,8 @@ pub const Bridge = struct {
         self.adopted.deinit(self.allocator);
         self.wrappers.deinit(self.allocator);
         self.interned.deinit(self.allocator);
+        self.trees.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
-        self.reached_trees.deinit(self.allocator);
         self.allocator.free(self.listeners);
         self.allocator.free(self.style_properties);
         self.* = undefined;
@@ -258,6 +256,7 @@ pub const Bridge = struct {
     pub const adoptBodyHandlers = handlers_mod.adoptBody;
     pub const documentChanged = wrappers_mod.documentChanged;
     pub const wrapNode = wrappers_mod.wrapNode;
+    pub const noteStyleSheets = @import("bridge/style_api.zig").noteSheets;
 
     // For this package only.
     pub const writeDomTitle = document_mod.writeDomTitle;

@@ -126,7 +126,7 @@ pub fn loadDocumentFromDom(
     try st.bridge.install();
     try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
     try self.auditSubresourceCsp();
-    st.files.parsed_end = @intCast(st.dom.nodes.items.len);
+    st.files.parsed_end = st.dom.nodes.made;
     try self.executeInlineScripts();
     try self.startParsedFiles(st.files.parsed_end, if (st.deferred_scripts.items.items.len > 0) .before_script else .any);
 

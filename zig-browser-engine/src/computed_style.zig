@@ -6,7 +6,6 @@ const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const dom_none = dom_runtime_mod.none;
 
-pub const max_style_sheets: usize = 64;
 pub const max_container_ancestors: usize = 64;
 
 pub fn evalMatchMedia(

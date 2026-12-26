@@ -51,7 +51,7 @@ fn collectText(
     var child = n.first_child;
     while (child != none) {
         try collectText(self, child, allocator, out, depth + 1);
-        child = self.nodes.items[child].next_sibling;
+        child = self.nodes.at(child).next_sibling;
     }
 }
 
@@ -62,6 +62,7 @@ pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
         const nm = self.getMut(id).?;
         const old_text = nm.text;
         nm.text = dup;
+        self.growth.bytes +|= dup.len;
         defer if (old_text.len > 0) self.allocator.free(old_text);
         self.markDirty();
         noteStyleChange(self, nm.parent);
@@ -109,7 +110,7 @@ pub fn collectDirectChildren(self: *const Dom, parent_id: NodeId, out: *std.Arra
     var child = p.first_child;
     while (child != none) {
         try out.append(self.allocator, child);
-        child = self.nodes.items[child].next_sibling;
+        child = self.nodes.at(child).next_sibling;
     }
 }
 
@@ -117,7 +118,7 @@ pub fn removeAllChildren(self: *Dom, parent_id: NodeId) void {
     const p = self.get(parent_id) orelse return;
     var child = p.first_child;
     while (child != none) {
-        const next = self.nodes.items[child].next_sibling;
+        const next = self.nodes.at(child).next_sibling;
         detach(self, child);
         child = next;
     }

@@ -93,6 +93,7 @@ fn ReflectedAccessor(comptime property: Reflected) type {
                 return .undefined;
             };
             const text = if (property.kind == .flag) "" else (try vm.valueToString(val)).bytes;
+            try vm.chargeElements(text.len / 4);
             if (property.kind == .type and InputType.of(bridge.dom, id) == null and !std.mem.eql(u8, bridge.dom.get(id).?.tag, "button")) return .undefined;
             if (property.kind == .flag and !val.isTruthy()) {
                 _ = bridge.dom.removeAttribute(id, property.attribute);

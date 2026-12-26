@@ -134,7 +134,7 @@ fn collectSubtreeControls(
         try out.append(allocator, cur);
     }
     var ch = n.first_child;
-    while (ch != none) : (ch = doc.nodes.items[ch].next_sibling) {
+    while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
         try collectSubtreeControls(allocator, doc, ch, depth + 1, out);
     }
 }
@@ -212,7 +212,7 @@ fn collectEntriesRec(
     }
 
     var ch = n.first_child;
-    while (ch != none) : (ch = doc.nodes.items[ch].next_sibling) {
+    while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
         try collectEntriesRec(allocator, doc, ch, submitter_id, depth + 1, out);
     }
 }

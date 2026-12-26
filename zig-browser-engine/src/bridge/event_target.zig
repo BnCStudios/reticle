@@ -3,6 +3,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const abort = @import("../fetch/abort.zig");
+const collection_mod = @import("collection.zig");
 const event_object_mod = @import("event_object.zig");
 const host_fn_mod = @import("host_fn.zig");
 const plain_target = @import("plain_target.zig");
@@ -32,9 +33,8 @@ pub const JsListener = struct {
     /// Ends it when it aborts.
     signal: Value = .undefined,
     in_use: bool = false,
-    /// The root of the tree of the node and whether this stays, as the current collection found.
-    tree: NodeId = dom_runtime_mod.none,
-    kept: bool = false,
+    /// For the current collection.
+    place: collection_mod.Place = .{},
 };
 
 /// The script listener behind an entry of the dispatcher, if it is one.
@@ -50,6 +50,9 @@ pub fn callListener(self: *Bridge, callback: Value, this_val: Value, ev_obj: *Js
     const record = vm.hold(&held);
     vm.holds = &record;
     defer vm.holds = record.outer;
+    // The dispatcher goes on along the path.
+    const outer_held = self.dom.holdNodes();
+    defer self.dom.held_below = outer_held;
     {
         const outer = showEvent(self, ev_obj);
         defer self.window_event = outer;

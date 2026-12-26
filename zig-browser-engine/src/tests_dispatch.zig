@@ -23,7 +23,7 @@ fn openPage(allocator: std.mem.Allocator, limits: engine_mod.EngineLimits, compt
     var engine = try BrowserEngine.init(allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = few });
     errdefer engine.deinit();
     try engine.navigateHtml(page_url, form_html ++ "<script>var f = document.getElementById('f'); var go = document.getElementById('go');" ++
-        " var log = ''; function on(el, type, fn) { el.addEventListener(type, fn); }" ++ script ++ "</script></body></html>");
+        " var log = '', keep = []; function on(el, type, fn) { el.addEventListener(type, fn); }" ++ script ++ "</script></body></html>");
     return engine;
 }
 
@@ -196,7 +196,7 @@ test "later listeners do not run after an engine failure" {
 test "a page cannot catch or ignore an engine failure of a nested dispatch or document change" {
     const cancel = "on(f, 'submit', function(ev) { ";
     // A full document.
-    try expectClickFails(.{ .dom = .{ .max_nodes = 60 } }, cancel ++ "try { while (true) document.createElement('p'); } catch (e) {} });", error.NodeLimitExceeded);
+    try expectClickFails(.{ .dom = .{ .max_nodes = 60 } }, cancel ++ "try { while (true) keep.push(document.createElement('p')); } catch (e) {} });", error.NodeLimitExceeded);
     try expectClickFails(.{ .dom = .{ .max_attrs_per_node = 4 } }, cancel ++ "try { for (var i = 0; i < 9; i++) f.setAttribute('a' + i, ''); } catch (e) {} });", error.AttrLimitExceeded);
     // Listeners that call each other without end.
     try expectClickFails(.{}, "on(f, 'again', function() { try { f.dispatchEvent(new Event('again')); } catch (e) {} });" ++
@@ -209,7 +209,7 @@ test "a page cannot catch or ignore an engine failure of a nested dispatch or do
 }
 
 test "a failure three dispatches deep fails all of them" {
-    const inner = "on(f, 'inner', function() { try { while (true) document.createElement('p'); } catch (e) {} });" ++
+    const inner = "on(f, 'inner', function() { try { while (true) keep.push(document.createElement('p')); } catch (e) {} });" ++
         "on(f, 'middle', function() { try { f.dispatchEvent(new Event('inner')); } catch (e) {} });";
     const limits = engine_mod.EngineLimits{ .dom = .{ .max_nodes = 60 } };
     try expectClickFails(limits, inner ++ "on(f, 'submit', function() { try { f.dispatchEvent(new Event('middle')); } catch (e) {} });", error.NodeLimitExceeded);
@@ -221,7 +221,7 @@ test "a failure while the page is told about an invalid field stops the submissi
     const field = "var q = document.getElementById('q'); q.setAttribute('required', ''); q.value = '';";
     try expectClickFails(.{}, field ++ "on(q, 'invalid', function() { while (true) {} });", error.InstructionLimitExceeded);
     // Only the failure is reported, not that the field was invalid.
-    try expectClickFails(.{ .dom = .{ .max_nodes = 60 } }, field ++ "go.setAttribute('type', 'button'); on(q, 'invalid', function() { try { while (true) document.createElement('p'); } catch (e) {} });" ++
+    try expectClickFails(.{ .dom = .{ .max_nodes = 60 } }, field ++ "go.setAttribute('type', 'button'); on(q, 'invalid', function() { try { while (true) keep.push(document.createElement('p')); } catch (e) {} });" ++
         "on(go, 'click', function() { try { f.checkValidity(); } catch (e) {} });", error.NodeLimitExceeded);
 }
 

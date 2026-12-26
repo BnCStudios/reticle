@@ -171,7 +171,6 @@ pub const BrowserEngine = struct {
             &st.current_url,
             &st.epoch_s,
             &st.devtools,
-            options.limits.max_wrappers,
             options.limits.max_listeners,
         );
         bridge_ready = true;
@@ -333,14 +332,16 @@ pub const BrowserEngine = struct {
         const st = self.state;
         var elems: usize = 0;
         var scripts: usize = 0;
-        for (st.dom.nodes.items) |n| {
+        var nodes = st.dom.nodes.iterator();
+        while (nodes.next()) |entry| {
+            const n = entry.node;
             if (n.kind == .element) {
                 elems += 1;
                 if (std.mem.eql(u8, n.tag, "script")) scripts += 1;
             }
         }
         return .{
-            .node_count = st.dom.nodes.items.len,
+            .node_count = st.dom.nodes.count,
             .element_count = elems,
             .script_count = scripts,
             .console_entries = st.console.len(),

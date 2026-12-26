@@ -187,7 +187,7 @@ fn setBody(it: *Call) !Value {
 }
 
 fn title(it: *Call) !Value {
-    try it.vm.chargeElements(4 * it.dom().nodes.items.len);
+    try it.vm.chargeElements(4 * it.dom().nodes.count);
     const text = try it.bridge.readDomTitleAlloc();
     defer it.bridge.allocator.free(text);
     return try it.string(text);
@@ -195,7 +195,7 @@ fn title(it: *Call) !Value {
 
 fn setTitle(it: *Call) !Value {
     const text = try it.text(0);
-    try it.vm.chargeElements(4 * it.dom().nodes.items.len);
+    try it.vm.chargeElements(4 * it.dom().nodes.count);
     it.bridge.writeDomTitle(text) catch |err| return it.bridge.refused(err, .undefined);
     return .undefined;
 }

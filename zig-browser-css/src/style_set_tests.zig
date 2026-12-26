@@ -183,3 +183,35 @@ test "numbered siblings match like counted ones" {
     try testing.expectEqual(6, numbered[0].position_from_end);
     try testing.expectEqual(6, numbered[5].position);
 }
+
+test "style sheets over a limit have no rules and are told of once" {
+    var cache = css.StyleCache.init(testing.allocator);
+    defer cache.deinit();
+    const limits: css.Limits = .{ .max_input_bytes = 40, .max_rules = 2, .max_selectors = 3 };
+    const texts = [_][]const u8{ "a { color: red }", "b { color: red } b { color: red } b { color: red }", "a{x:y}b{x:y}c{x:y}", "a,b,c,d { x: y }", "a,b,c { x: y }" };
+    for (0..2) |round| {
+        var sheets: [texts.len]*css.StyleCache.Sheet = undefined;
+        for (&sheets, texts) |*sheet, text| sheet.* = try cache.acquire(text, limits);
+        for (sheets, [_]usize{ 1, 0, 0, 0, 1 }) |sheet, rules| try testing.expectEqual(rules, sheet.sheet.rules.len);
+        for (sheets) |sheet| cache.release(sheet);
+        const news = cache.takeNews();
+        try testing.expectEqual(if (round == 0) @as(usize, 3) else 0, news.refused);
+        try testing.expectEqual(round == 0, news.parsed > 0);
+    }
+}
+
+test "the style sheets of a document have a limit together" {
+    const text = try testing.allocator.alloc(u8, css.StyleCache.max_total_bytes / 4);
+    defer testing.allocator.free(text);
+    @memset(text, ' ');
+    var cache = css.StyleCache.init(testing.allocator);
+    defer cache.deinit();
+    const media: css.MediaContext = .{ .viewport_width = 100, .viewport_height = 100 };
+    const sources = [_]Source{ .{ .text = text }, .{ .text = text }, .{ .text = text }, .{ .text = text[1..] }, .{ .text = "a { color: red }" }, .{ .text = "b { color: red }" } };
+    _ = try cache.begin(&sources, media, .{});
+    try testing.expectEqual(2, cache.takeNews().refused);
+    _ = try cache.begin(&sources, media, .{});
+    try testing.expectEqual(0, cache.takeNews().refused);
+    _ = try cache.begin(sources[3..], media, .{});
+    try testing.expectEqual(0, cache.takeNews().refused);
+}

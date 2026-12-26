@@ -80,5 +80,5 @@ fn noteInsertedStylesTo(self: *Dom, id: NodeId, levels: usize) void {
     if (levels == 0) return;
     if (n.shadow_root != none) noteInsertedStylesTo(self, n.shadow_root, levels - 1);
     var child = n.first_child;
-    while (child != none) : (child = self.nodes.items[child].next_sibling) noteInsertedStylesTo(self, child, levels - 1);
+    while (child != none) : (child = self.nodes.at(child).next_sibling) noteInsertedStylesTo(self, child, levels - 1);
 }

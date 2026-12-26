@@ -291,9 +291,9 @@ fn cloneNode(it: *Call) !Value {
 }
 
 pub fn copy(it: *Call, id: NodeId, deep: bool) !NodeId {
-    const had = it.dom().nodes.items.len;
+    const first = it.dom().nodes.made;
     const made = try it.dom().cloneNode(id, deep);
-    try it.vm.chargeElements(16 * (it.dom().nodes.items.len - had));
+    try it.vm.chargeElements(16 * (it.dom().nodes.made - first));
     return made;
 }
 

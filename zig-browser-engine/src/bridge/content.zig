@@ -36,6 +36,7 @@ fn contentText(self: *Bridge, val: Value) ![]const u8 {
 
 fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: []const u8) !void {
     try self.leaveFocus(node_id, if (property == .outerHTML) .itself else .children);
+    try self.js.inner.chargeElements(if (property == .textContent) text.len / 4 else parse_cost *| text.len);
     const result = switch (property) {
         .textContent => self.dom.setTextContent(node_id, text),
         .innerHTML => dom_markup.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text),
@@ -45,6 +46,9 @@ fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: [
         if (isEngineFailure(err)) return self.failDispatch(err);
     };
 }
+
+/// What parsing markup costs for each byte. New memory for a long text alone costs a quarter of an element.
+const parse_cost = 4;
 
 /// What putting together the markup or the text of an element costs for each byte, in elements of a budget.
 pub const markup_cost = 2;

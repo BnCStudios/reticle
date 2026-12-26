@@ -26,7 +26,6 @@ pub const EngineLimits = struct {
     cache: storage_mod.CacheLimits = .{},
     idb: storage_mod.IdbLimits = .{},
     max_listeners: usize = 1024,
-    max_wrappers: usize = 4096,
     max_history: usize = 64,
     max_routes: usize = 128,
     max_console_entries: usize = 256,

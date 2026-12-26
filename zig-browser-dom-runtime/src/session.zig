@@ -296,7 +296,7 @@ pub const PageSession = struct {
         var child = n.first_child;
         while (child != dom.none) {
             if (findBaseHref(doc, child, depth + 1)) |found| return found;
-            child = doc.nodes.items[child].next_sibling;
+            child = doc.nodes.at(child).next_sibling;
         }
         return null;
     }
@@ -559,7 +559,7 @@ pub const PageSession = struct {
         var child = n.first_child;
         while (child != dom.none) {
             try self.collectSubresources(child, doc_url, base, depth + 1);
-            child = self.doc.nodes.items[child].next_sibling;
+            child = self.doc.nodes.at(child).next_sibling;
         }
     }
 

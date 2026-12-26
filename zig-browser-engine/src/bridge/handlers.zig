@@ -269,6 +269,8 @@ fn run(ctx: *anyopaque, event: *DomEvent, id: u16, place: u64) anyerror!void {
     const active = event_object.ActiveEvent{ .obj = obj, .event = event, .outer = self.active_event };
     self.active_event = &active;
     defer self.active_event = active.outer;
+    const outer_held = self.dom.holdNodes();
+    defer self.dom.held_below = outer_held;
     var held: [3]Value = .{ this, .{ .object = obj }, .undefined };
     const record = vm.hold(&held);
     vm.holds = &record;

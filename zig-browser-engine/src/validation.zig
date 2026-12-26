@@ -71,7 +71,7 @@ fn checkRadioRec(doc: *const Dom, cur: NodeId, radio_name: []const u8, depth: us
         }
     }
     var ch = n.first_child;
-    while (ch != none) : (ch = doc.nodes.items[ch].next_sibling) {
+    while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
         checkRadioRec(doc, ch, radio_name, depth + 1, found);
         if (found.*) return;
     }

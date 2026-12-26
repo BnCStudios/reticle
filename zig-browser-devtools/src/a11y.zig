@@ -67,7 +67,7 @@ fn findElemOrdRec(
     var child = n.first_child;
     while (child != dom_rt.none) {
         if (findElemOrdRec(doc, child, target_id, counter, depth + 1)) |found| return found;
-        child = doc.nodes.items[child].next_sibling;
+        child = doc.nodes.at(child).next_sibling;
     }
     return null;
 }

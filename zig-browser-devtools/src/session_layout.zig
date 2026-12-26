@@ -24,7 +24,7 @@ fn findDomByElemOrd(
         cur_ord.* += 1;
     }
     var ch = n.first_child;
-    while (ch != dom_rt.none) : (ch = doc.nodes.items[ch].next_sibling) {
+    while (ch != dom_rt.none) : (ch = doc.nodes.at(ch).next_sibling) {
         if (findDomByElemOrd(doc, ch, target_ord, cur_ord, depth + 1)) |found| return found;
     }
     return null;

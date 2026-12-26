@@ -208,7 +208,7 @@ fn resetControls(doc: *dom.Dom, cur: dom.NodeId, depth: usize) void {
     n.form_state = .{ .disabled = n.form_state.disabled, .text = .{ .selection = selection } };
     if (changed) resetSelection(doc, cur);
     var child = n.first_child;
-    while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != dom.none) : (child = doc.nodes.at(child).next_sibling) {
         resetControls(doc, child, depth + 1);
     }
 }
@@ -243,7 +243,7 @@ fn firstLabelable(doc: *const dom.Dom, cur: dom.NodeId, depth: usize) ?dom.NodeI
     const n = doc.get(cur) orelse return null;
     if (isLabelable(doc, cur)) return cur;
     var child = n.first_child;
-    while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != dom.none) : (child = doc.nodes.at(child).next_sibling) {
         if (firstLabelable(doc, child, depth + 1)) |found| return found;
     }
     return null;
@@ -257,7 +257,7 @@ pub fn getSelectedIndex(doc: *const dom.Dom, select_id: dom.NodeId) ?usize {
     var idx: usize = 0;
     var first_found = false;
     var child = n.first_child;
-    while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != dom.none) : (child = doc.nodes.at(child).next_sibling) {
         const cn = doc.get(child) orelse break;
         if (cn.kind == .element and std.mem.eql(u8, cn.tag, "option")) {
             first_found = true;
@@ -286,7 +286,7 @@ fn getOptionAt(doc: *const dom.Dom, select_id: dom.NodeId, target: usize) ?dom.N
     const n = doc.get(select_id) orelse return null;
     var idx: usize = 0;
     var child = n.first_child;
-    while (child != dom.none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != dom.none) : (child = doc.nodes.at(child).next_sibling) {
         const cn = doc.get(child) orelse break;
         if (cn.kind == .element and std.mem.eql(u8, cn.tag, "option")) {
             if (idx == target) return child;
@@ -400,7 +400,7 @@ fn uncheckRadiosInScope(
     }
     var child = n.first_child;
     while (child != dom.none) {
-        const next = doc.nodes.items[child].next_sibling;
+        const next = doc.nodes.at(child).next_sibling;
         uncheckRadiosInScope(doc, scope, child, name, keep_id, was_checked, depth + 1);
         child = next;
     }
@@ -541,6 +541,6 @@ fn collectFormFields(
     var child = n.first_child;
     while (child != dom.none) {
         try collectFormFields(allocator, doc, child, submitter_id, fields, owned_vals, depth + 1);
-        child = doc.nodes.items[child].next_sibling;
+        child = doc.nodes.at(child).next_sibling;
     }
 }

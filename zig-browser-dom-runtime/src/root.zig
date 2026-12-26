@@ -2,6 +2,8 @@
 //! - dom.zig: the `Dom` type: its fields, loading, lookup by id and shadow roots
 //! - node.zig: `Node`, limits, errors and small types
 //! - node_store.zig: creating, cloning and rolling back nodes
+//! - node_table.zig: where the nodes are, by number
+//! - unused_nodes.zig: freeing the nodes that nothing leads to
 //! - node_position.zig: ancestors, roots, depth and nesting limits
 //! - names.zig: names and namespaces of elements and attributes
 //! - insertion.zig: inserting, replacing and removing nodes
@@ -57,6 +59,7 @@ pub const NodeKind = dom.NodeKind;
 pub const ExtendedNodeKind = dom.ExtendedNodeKind;
 pub const InsertPosition = dom.InsertPosition;
 pub const Node = dom.Node;
+pub const NodeTable = @import("node_table.zig").NodeTable;
 pub const Dom = dom.Dom;
 pub const isInHiddenSubtree = @import("focus.zig").isInHiddenSubtree;
 pub const DOMTokenList = dom.DOMTokenList;

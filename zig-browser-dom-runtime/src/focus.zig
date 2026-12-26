@@ -382,7 +382,7 @@ fn collectTabbable(
     var child = n.first_child;
     while (child != none) {
         try collectTabbable(self, child, allocator, out, depth + 1);
-        child = self.nodes.items[child].next_sibling;
+        child = self.nodes.at(child).next_sibling;
     }
 }
 

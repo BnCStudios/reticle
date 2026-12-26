@@ -8,7 +8,7 @@ const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
 const InputType = dom_runtime_mod.input_value.Type;
 
-pub const max_serialize_bytes: usize = 4 * 1024 * 1024;
+pub const max_serialize_bytes: usize = 16 << 20;
 
 /// Names each element's live node in the serialized page.
 pub const node_id_attribute = "data-zbe-nid";
@@ -66,7 +66,7 @@ fn serializeNodeRec(
             var child = n.first_child;
             while (child != none) {
                 try serializeNodeRec(allocator, doc, child, out, depth + 1, files);
-                child = doc.nodes.items[child].next_sibling;
+                child = doc.nodes.at(child).next_sibling;
             }
         },
         .doctype => {
@@ -147,7 +147,7 @@ fn serializeNodeRec(
                     var child = if (live_text == null) n.first_child else none;
                     while (child != none) {
                         try serializeNodeRec(allocator, doc, child, out, depth + 1, files);
-                        child = doc.nodes.items[child].next_sibling;
+                        child = doc.nodes.at(child).next_sibling;
                     }
                 }
                 try out.appendSlice(allocator, "</");

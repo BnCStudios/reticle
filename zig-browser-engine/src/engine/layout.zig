@@ -88,7 +88,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     });
     defer st.allocator.free(serialized);
     // A script that asks for it again and again after small changes pays for it.
-    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.items.len));
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(byte_cost *| serialized.len +| node_cost *| (least_nodes + st.dom.nodes.count));
 
     // Images of style sheets, that the policies allow.
     var resources: std.ArrayList(render_mod.ResourceEntry) = .empty;
@@ -122,6 +122,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     });
     var committed = false;
     errdefer if (!committed) page.deinit();
+    try st.bridge.noteStyleSheets();
 
     try showFieldState(st, &page);
     if (page.tree.nodes.items.len > 0) {

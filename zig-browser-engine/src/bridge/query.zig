@@ -52,7 +52,7 @@ fn begin(it: *Call) ![]const u8 {
 
 fn chargeAll(it: *Call, selector: []const u8) !void {
     try it.vm.chargeText(selector.len);
-    try it.vm.chargeElements(64 * it.dom().nodes.items.len);
+    try it.vm.chargeElements(64 * it.dom().nodes.count);
 }
 
 /// The same for a question about one element, which often takes only its ancestors.

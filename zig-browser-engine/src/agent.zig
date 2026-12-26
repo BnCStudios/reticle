@@ -19,6 +19,7 @@ const BrowserEngine = engine_mod.BrowserEngine;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
+const Rects = dom_runtime_mod.NodeTable.PerNode(?layout_mod.Rect);
 
 pub const max_controls: usize = 1024;
 
@@ -118,8 +119,8 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
 
     const page = try engine.ensureLayout();
     const rects = try paintedRects(st.allocator, &st.dom, page);
-    defer st.allocator.free(rects);
-    const point = switch (locate(engine, page, node, rects[node])) {
+    defer rects.deinit(st.allocator);
+    const point = switch (locate(engine, page, node, rects.get(node) orelse null)) {
         .refused => |reason| return refuse(engine, reason),
         .point => |p| p,
     };
@@ -197,7 +198,7 @@ pub fn observeJson(engine: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
     const revision = try engine.documentRevision();
     const page = try engine.ensureLayout();
     const rects = try paintedRects(allocator, &st.dom, page);
-    defer allocator.free(rects);
+    defer rects.deinit(allocator);
 
     var w = json_rpc.JsonWriter.init(allocator);
     errdefer w.deinit();
@@ -216,7 +217,7 @@ pub fn observeJson(engine: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
     const truncated = controls.items.len > max_controls;
     for (controls.items[0..@min(controls.items.len, max_controls)], 0..) |id, i| {
         if (i > 0) try w.byte(',');
-        try writeControl(engine, allocator, &w, page, id, rects[id].?);
+        try writeControl(engine, allocator, &w, page, id, rects.ptr(id).*.?);
     }
     try w.raw("],\"truncated\":");
     try w.boolean(truncated);
@@ -318,15 +319,15 @@ fn collectControls(
     allocator: std.mem.Allocator,
     doc: *const Dom,
     cur: NodeId,
-    rects: []const ?layout_mod.Rect,
+    rects: Rects,
     out: *std.ArrayList(NodeId),
     depth: usize,
 ) !void {
     if (depth > doc.limits.max_depth or out.items.len > max_controls) return;
     const n = doc.get(cur) orelse return;
-    if (rects[cur] != null and isControl(doc, cur)) try out.append(allocator, cur);
+    if (rects.ptr(cur).* != null and isControl(doc, cur)) try out.append(allocator, cur);
     var child = n.first_child;
-    while (child != none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != none) : (child = doc.nodes.at(child).next_sibling) {
         try collectControls(allocator, doc, child, rects, out, depth + 1);
     }
 }
@@ -413,17 +414,16 @@ fn reachesControl(doc: *const Dom, hit: NodeId, node: NodeId) bool {
     return false;
 }
 
-/// Painted viewport bounds of every live element, indexed by node id. An element's bounds
+/// Painted viewport bounds of every live element, by its node. An element's bounds
 /// include its descendants. Elements that paint nothing visible stay null, as do those that an
 /// opacity on them or around them makes invisible.
 fn paintedRects(
     allocator: std.mem.Allocator,
     doc: *const Dom,
     page: *const render_mod.PageContext,
-) ![]?layout_mod.Rect {
-    const rects = try allocator.alloc(?layout_mod.Rect, doc.nodes.items.len);
-    errdefer allocator.free(rects);
-    @memset(rects, null);
+) !Rects {
+    const rects = try doc.nodes.perNode(?layout_mod.Rect, allocator, null);
+    errdefer rects.deinit(allocator);
 
     var transforms: std.ArrayList(render_mod.Affine2D) = .empty;
     defer transforms.deinit(allocator);
@@ -450,7 +450,8 @@ fn paintedRects(
                 var steps: usize = 0;
                 while (cur != none and steps <= doc.limits.max_depth) : (steps += 1) {
                     const n = doc.get(cur) orelse break;
-                    rects[cur] = if (rects[cur]) |old| unite(old, painted) else painted;
+                    const rect = rects.ptr(cur);
+                    rect.* = if (rect.*) |old| unite(old, painted) else painted;
                     cur = n.parent;
                 }
             },

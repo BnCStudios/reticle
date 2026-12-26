@@ -17,7 +17,7 @@ pub const window: NodeId = none - 1;
 pub const Limits = struct {
     max_nodes: usize = 65_536,
     max_attrs_per_node: usize = 64,
-    max_html_bytes: usize = 1024 * 1024,
+    max_html_bytes: usize = 8 << 20,
     max_depth: usize = 256,
     max_selector_results: usize = 4_096,
     max_not_depth: u8 = 4,
@@ -195,6 +195,8 @@ pub const Node = struct {
         attribute: bool = false,
     } = .{},
     next_changed_style: NodeId = none,
+    /// Something leads to it, as far as the search for unused nodes has come.
+    kept: bool = false,
     /// What `style_sheets.zig` knows of the style sheet of the element.
     sheet: ?*style_sheets.Sheet = null,
     /// Counts the style sheets that the element had.

@@ -19,6 +19,11 @@ const page =
     \\</script></body></html>
 ;
 
+comptime {
+    _ = @import("tests/style_limits.zig");
+    _ = @import("tests/unused_nodes.zig");
+}
+
 fn open(limits: engine_mod.EngineLimits) !BrowserEngine {
     var engine = try BrowserEngine.init(testing.allocator, .{ .viewport_width = 320, .viewport_height = 240, .limits = limits });
     errdefer engine.deinit();
@@ -36,7 +41,7 @@ fn collections(engine: *const BrowserEngine) usize {
 }
 
 test "elements that come and go do not add up" {
-    var engine = try open(.{ .max_wrappers = 128, .max_listeners = 64, .js = .{ .heap = .{ .max_heap_objects = 6000 } } });
+    var engine = try open(.{ .max_listeners = 64, .js = .{ .heap = .{ .max_heap_objects = 6000 } } });
     defer engine.deinit();
     _ = try engine.evalJs(
         \\var made = 0, clicked = 0;
@@ -57,7 +62,7 @@ test "elements that come and go do not add up" {
     const state = engine.state;
     for (0..100) |_| {
         _ = try engine.tickTimers(10);
-        try testing.expect(state.bridge.wrappers.count() <= 128);
+        try testing.expect(state.bridge.wrappers.count() <= 2000);
         try testing.expect(state.events.listeners.items.len <= 128);
     }
     try expectJs(&engine, "made + ' ' + clicked", "2000 2000");

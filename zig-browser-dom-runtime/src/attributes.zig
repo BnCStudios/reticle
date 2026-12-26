@@ -128,6 +128,7 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
     defer if (typed) |*before| before.deinit(self.allocator);
 
     const new_val = try self.allocator.dupe(u8, value);
+    self.growth.bytes +|= value.len;
     const old_val = a.value;
     const attr_name = a.name;
     a.value = new_val;
@@ -185,6 +186,7 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
         errdefer new.deinit(self.allocator);
         try n.attrs.append(self.allocator, new);
     }
+    self.growth.bytes +|= value.len;
     noteChange(self);
     noteAddress(self, id, new.name);
     if (plain) {

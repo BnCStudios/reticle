@@ -11,6 +11,7 @@ const script_kinds = @import("script_kinds.zig");
 
 const Allocator = std.mem.Allocator;
 const BrowserEngine = engine_mod.BrowserEngine;
+const EngineState = @import("state.zig").EngineState;
 const NodeId = dom_runtime_mod.NodeId;
 
 const spaces = " \t\r\n\x0c";
@@ -21,7 +22,8 @@ const max_kept_bytes = 256 << 20;
 /// What a pixel costs a script that makes the engine decode it, in elements of a budget.
 const pixel_cost = 2;
 
-const update_cost = 32;
+/// What it costs to work out what an image shows, in elements of a budget.
+const update_cost = 256;
 
 pub const Picture = struct {
     body: []u8,
@@ -96,6 +98,19 @@ pub fn factsOf(self: *const BrowserEngine, id: NodeId) Facts {
         .size = if (image.picture) |picture| .{ picture.width, picture.height } else null,
         .url = image.url,
     };
+}
+
+/// Drops what is known of images whose nodes were freed. Their pictures stay in the list of
+/// available images until that needs the room.
+pub fn forgetFreed(st: *EngineState) void {
+    const images = &st.files.images;
+    var left = images.count();
+    while (left > 0) {
+        left -= 1;
+        if (st.dom.get(images.keys()[left]) != null) continue;
+        images.values()[left].deinit(st.allocator);
+        images.swapRemoveAt(left);
+    }
 }
 
 pub fn update(self: *BrowserEngine, id: NodeId) !void {

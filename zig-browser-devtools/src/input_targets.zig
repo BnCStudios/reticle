@@ -142,7 +142,7 @@ pub fn findSubmitButton(doc: *const Dom, cur: NodeId, depth: usize) ?NodeId {
     const n = doc.get(cur) orelse return null;
     if (isSubmitButton(doc, cur)) return cur;
     var child = n.first_child;
-    while (child != none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != none) : (child = doc.nodes.at(child).next_sibling) {
         if (findSubmitButton(doc, child, depth + 1)) |found| return found;
     }
     return null;
@@ -153,7 +153,7 @@ pub fn countTextFields(doc: *const Dom, cur: NodeId, depth: usize) usize {
     const n = doc.get(cur) orelse return 0;
     var total: usize = @intFromBool(isTextInput(doc, cur));
     var child = n.first_child;
-    while (child != none) : (child = doc.nodes.items[child].next_sibling) {
+    while (child != none) : (child = doc.nodes.at(child).next_sibling) {
         total += countTextFields(doc, child, depth + 1);
     }
     return total;

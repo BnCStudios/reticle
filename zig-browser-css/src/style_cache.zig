@@ -15,6 +15,21 @@ pub const StyleCache = struct {
     sheets: std.HashMapUnmanaged(Key, *Sheet, KeyContext, std.hash_map.default_max_load_percentage) = .empty,
     unused_sheets: usize = 0,
     current: ?Current = null,
+    /// Hashes of the texts that were refused, so that each is told of once.
+    refused: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    news: News = .{},
+
+    /// What happened since the owner last looked.
+    pub const News = struct {
+        /// Bytes of style sheets that had to be parsed.
+        parsed: usize = 0,
+        /// Style sheets that are left out, as they or all of a document together are over the limits.
+        refused: usize = 0,
+    };
+
+    /// What the style sheets that apply to one element may have together.
+    pub const max_total_bytes = 16 << 20;
+    const max_refused = 256;
 
     /// More style sheets than these are not kept when nothing uses them.
     const max_unused_sheets = 32;
@@ -62,6 +77,7 @@ pub const StyleCache = struct {
         var sheets = self.sheets.valueIterator();
         while (sheets.next()) |sheet| self.destroy(sheet.*);
         self.sheets.deinit(self.allocator);
+        self.refused.deinit(self.allocator);
         self.* = undefined;
     }
 
@@ -81,8 +97,30 @@ pub const StyleCache = struct {
         self.current = null;
     }
 
-    /// The parsed style sheet, until `release`.
-    pub fn acquire(self: *StyleCache, text: []const u8, limits: stylesheet.Limits) stylesheet.ParseError!*Sheet {
+    pub fn takeNews(self: *StyleCache) News {
+        defer self.news = .{};
+        return self.news;
+    }
+
+    fn refuse(self: *StyleCache, text: []const u8) Allocator.Error!void {
+        if (self.refused.count() >= max_refused) self.refused.clearRetainingCapacity();
+        const known = try self.refused.getOrPut(self.allocator, std.hash_map.hashString(text));
+        if (!known.found_existing) self.news.refused += 1;
+    }
+
+    /// `acquire` for the next style sheet of a page of which `total` bytes apply already. Null
+    /// for one that is left out.
+    pub fn acquireNext(self: *StyleCache, text: []const u8, limits: stylesheet.Limits, total: *usize) Allocator.Error!?*Sheet {
+        if (text.len > max_total_bytes - total.*) {
+            try self.refuse(text);
+            return null;
+        }
+        total.* += text.len;
+        return try self.acquire(text, limits);
+    }
+
+    /// The parsed style sheet, until `release`. One over the limits has no rules.
+    pub fn acquire(self: *StyleCache, text: []const u8, limits: stylesheet.Limits) Allocator.Error!*Sheet {
         const a = self.allocator;
         if (self.sheets.get(.{ .text = text, .limits = limits })) |sheet| {
             if (sheet.uses == 0) self.unused_sheets -= 1;
@@ -94,7 +132,15 @@ pub const StyleCache = struct {
         errdefer a.free(kept);
         const sheet = try a.create(Sheet);
         errdefer a.destroy(sheet);
-        sheet.* = .{ .sheet = try parser.parseStylesheet(a, kept, limits), .text = kept, .uses = 1 };
+        const parsed = parser.parseStylesheet(a, kept, limits) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => empty: {
+                try self.refuse(text);
+                break :empty parser.parseStylesheet(a, "", .{}) catch |failure| return @errorCast(failure);
+            },
+        };
+        self.news.parsed += text.len;
+        sheet.* = .{ .sheet = parsed, .text = kept, .uses = 1 };
         self.sheets.putAssumeCapacityNoClobber(.{ .text = kept, .limits = limits }, sheet);
         return sheet;
     }
@@ -115,7 +161,7 @@ pub const StyleCache = struct {
         self.unused_sheets = 0;
     }
 
-    /// The styles for a document with these style sheets. Those that do not parse are left out.
+    /// The styles for a document with these style sheets. Those over the limits are left out.
     /// The limits are for the style sheets of pages.
     pub fn begin(
         self: *StyleCache,
@@ -136,11 +182,9 @@ pub const StyleCache = struct {
             a.free(sheets);
             a.free(origins);
         };
+        var total: usize = 0;
         for (sources) |source| {
-            sheets[len] = self.acquire(source.text, if (source.origin == .user_agent) .{} else limits) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => continue,
-            };
+            sheets[len] = if (source.origin == .user_agent) try self.acquire(source.text, .{}) else try self.acquireNext(source.text, limits, &total) orelse continue;
             origins[len] = source.origin;
             len += 1;
         }

@@ -104,7 +104,9 @@ test "ShadowRoot attachShadow open/closed, scoped selectors, and default/named/f
 /// The links between all nodes and the generation, to compare a document before and after.
 pub fn treeState(dom: *const rt.Dom) !u64 {
     var hash = std.hash.Wyhash.init(dom.generation);
-    for (dom.nodes.items) |*n| {
+    var all = dom.nodes.iterator();
+    while (all.next()) |entry| {
+        const n = entry.node;
         const links = [_]rt.NodeId{ n.parent, n.first_child, n.last_child, n.prev_sibling, n.next_sibling, n.shadow_host, n.shadow_root };
         hash.update(std.mem.asBytes(&links));
     }

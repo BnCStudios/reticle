@@ -10,17 +10,16 @@ const DomError = node_mod.DomError;
 const Node = node_mod.Node;
 
 pub fn allocNode(self: *Dom, node: Node) DomError!NodeId {
-    if (self.nodes.items.len >= self.limits.max_nodes) return error.NodeLimitExceeded;
-    const id: NodeId = @intCast(self.nodes.items.len);
-    try self.nodes.append(self.allocator, node);
+    if (self.nodes.count >= self.limits.max_nodes) return error.NodeLimitExceeded;
+    const id = try self.nodes.add(self.allocator, node);
+    self.growth.note(&node);
     return id;
 }
 
-pub fn rollbackNodes(self: *Dom, saved_len: usize) void {
-    while (self.nodes.items.len > saved_len) {
-        var last = self.nodes.pop().?;
-        last.deinit(self.allocator);
-    }
+/// Frees every node made since `Dom.nodes.made` was `made`.
+pub fn rollbackNodes(self: *Dom, made: NodeId) void {
+    var added = self.nodes.iteratorFrom(made);
+    while (added.next()) |entry| self.nodes.remove(self.allocator, entry.id);
 }
 
 pub fn createElement(self: *Dom, tag: []const u8) DomError!NodeId {
@@ -60,11 +59,11 @@ pub fn createDocumentFragment(self: *Dom) DomError!NodeId {
 
 pub fn cloneNode(self: *Dom, node_id: NodeId, deep: bool) DomError!NodeId {
     _ = self.get(node_id) orelse return error.InvalidNode;
-    const saved_len = self.nodes.items.len;
-    errdefer rollbackNodes(self, saved_len);
+    const made = self.nodes.made;
+    errdefer rollbackNodes(self, made);
 
     const cloned = try cloneNodeRec(self, node_id, deep, 0);
-    changed_files.noteMade(self, saved_len);
+    changed_files.noteMade(self, made);
     self.markDirty();
     return cloned;
 }
@@ -106,17 +105,17 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
 
     if (attr_count > self.limits.max_attrs_per_node) return error.AttrLimitExceeded;
     try cloned.attrs.ensureTotalCapacity(self.allocator, attr_count);
-    for (self.nodes.items[src_id].attrs.items) |a| {
+    for (self.nodes.at(src_id).attrs.items) |a| {
         cloned.attrs.appendAssumeCapacity(try a.copy(self.allocator));
     }
 
-    if (self.nodes.items[src_id].style_text) |css| cloned.style_text = try self.allocator.dupe(u8, css);
+    if (self.nodes.at(src_id).style_text) |css| cloned.style_text = try self.allocator.dupe(u8, css);
 
     const new_id = try allocNode(self, cloned);
     transferred = true;
 
     // Clone a clonable shadow root attached to a shadow host per WHATWG DOM.
-    const src_sr_id = self.nodes.items[src_id].shadow_root;
+    const src_sr_id = self.nodes.at(src_id).shadow_root;
     if (src_sr_id != none) {
         if (self.get(src_sr_id)) |src_sr| {
             if (src_sr.isShadowRoot() and src_sr.shadow_clonable) {
@@ -134,9 +133,9 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
                 });
                 self.getMut(new_id).?.shadow_root = cloned_sr_id;
 
-                var sr_child = self.nodes.items[src_sr_id].first_child;
+                var sr_child = self.nodes.at(src_sr_id).first_child;
                 while (sr_child != none) {
-                    const next_sr_child = self.nodes.items[sr_child].next_sibling;
+                    const next_sr_child = self.nodes.at(sr_child).next_sibling;
                     const child_clone = try cloneNodeRec(self, sr_child, true, depth + 1);
                     const sr_mut = self.getMut(cloned_sr_id).?;
                     const last = sr_mut.last_child;
@@ -158,9 +157,9 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
     }
 
     if (deep) {
-        var child = self.nodes.items[src_id].first_child;
+        var child = self.nodes.at(src_id).first_child;
         while (child != none) {
-            const next_child = self.nodes.items[child].next_sibling;
+            const next_child = self.nodes.at(child).next_sibling;
             const child_clone = try cloneNodeRec(self, child, true, depth + 1);
             // Link child directly into detached clone without emitting live observer noise.
             const p_mut = self.getMut(new_id).?;

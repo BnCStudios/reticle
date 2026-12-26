@@ -13,6 +13,10 @@ pub const NodeState = struct {
     node: dom_runtime_mod.NodeId,
     /// Most objects never need it.
     kept: ?*Kept = null,
+
+    pub fn trace(self: *NodeState, visitor: *js_mod.Tracer) void {
+        visitor.noteForHost(self.node);
+    }
 };
 
 pub const Kept = struct {

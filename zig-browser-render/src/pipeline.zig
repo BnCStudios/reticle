@@ -21,8 +21,6 @@ const resolveEffectiveColorScheme = style_map.resolveEffectiveColorScheme;
 const appendNodeMeta = box_tree.appendNodeMeta;
 const BuildCtx = box_tree.BuildCtx;
 
-pub const max_stylesheets: usize = 64;
-
 pub fn buildPage(
     allocator: std.mem.Allocator,
     html: []const u8,
@@ -61,11 +59,10 @@ pub fn buildPage(
     var sources: std.ArrayList(css_mod.StyleCache.Source) = .empty;
     try sources.append(ca, .{ .text = ua_stylesheet, .origin = .user_agent });
     for (options.external_stylesheets) |text| {
-        if (sources.items.len >= max_stylesheets) break;
         try sources.append(ca, .{ .text = text });
     }
     for (page.doc.nodes.items) |node| {
-        if (sources.items.len >= max_stylesheets or !options.reads_style_elements) break;
+        if (!options.reads_style_elements) break;
         if (node.kind != .element or !std.mem.eql(u8, node.tag, "style")) continue;
         var buf: std.ArrayList(u8) = .empty;
         var child = node.first_child;

@@ -136,9 +136,10 @@ test "focus stops when a blur listener replaces the document" {
             doc.deinit();
             doc.* = next;
             self.dispatcher.clear();
-            for (0..doc.nodes.items.len) |id| {
+            var all = doc.nodes.iterator();
+            while (all.next()) |entry| {
                 for ([_][]const u8{ "focus", "focusin", "focusout" }) |name| {
-                    _ = self.dispatcher.addEventListener(@intCast(id), name, count, self, .{}) catch unreachable;
+                    _ = self.dispatcher.addEventListener(entry.id, name, count, self, .{}) catch unreachable;
                 }
             }
         }

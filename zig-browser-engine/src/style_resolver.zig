@@ -36,7 +36,7 @@ pub fn sheetTexts(a: Allocator, input: Input, scope: NodeId) ![]const []const u8
     // Of the sheets with a title those of one title apply: the first that no `rel=alternate` has.
     var chosen: ?[]const u8 = null;
     var cur = if (dom.get(scope)) |root| root.first_child else dom_none;
-    while (cur != dom_none and out.items.len < computed_style.max_style_sheets) : (cur = nextInTree(dom, scope, cur)) {
+    while (cur != dom_none) : (cur = nextInTree(dom, scope, cur)) {
         if (!computed_style.sheetApplies(dom, input.decisions, cur) or dom.isSheetDisabled(cur)) continue;
         const title = if (scope == dom.root) dom.getAttribute(cur, "title") orelse "" else "";
         if (title.len > 0) {
@@ -50,7 +50,7 @@ pub fn sheetTexts(a: Allocator, input: Input, scope: NodeId) ![]const []const u8
         if (text.len > 0) try out.append(a, text);
     }
     if (input.adopted) |table| if (table.get(scope)) |tree| try out.appendSlice(a, tree.texts);
-    return out.items[0..@min(out.items.len, computed_style.max_style_sheets)];
+    return out.items;
 }
 
 fn isAlternate(dom: *const Dom, link: NodeId) bool {
@@ -84,7 +84,7 @@ pub const StyleResolver = struct {
         media: css_mod.MediaContext,
         external_stylesheets: []const []const u8,
         elements: []css_mod.Element = &.{},
-        element_of: []?usize = &.{},
+        element_of: ?dom_runtime_mod.NodeTable.PerNode(?usize) = null,
         node_of: []NodeId = &.{},
         /// By shadow root, or by the root of the document.
         cascades: std.AutoHashMapUnmanaged(NodeId, *Cascade) = .empty,
@@ -158,7 +158,7 @@ pub const StyleResolver = struct {
     /// Hands over a style that `styleOf` returned.
     pub fn take(self: *StyleResolver, node: NodeId) css_mod.ComputedStyle {
         const now = &self.current.?;
-        return now.styles.fetchRemove(now.element_of[node].?).?.value.style;
+        return now.styles.fetchRemove(now.element_of.?.ptr(node).*.?).?.value.style;
     }
 
     fn dropRules(self: *StyleResolver, rules: *Rules) void {
@@ -250,11 +250,9 @@ pub const StyleResolver = struct {
         try sheets.ensureTotalCapacity(self.allocator, texts.len + 1);
         // The limits are for the style sheets of pages.
         sheets.appendAssumeCapacity(try self.cache.acquire(render_mod.ua_stylesheet, .{}));
+        var total: usize = 0;
         for (texts) |text| {
-            sheets.appendAssumeCapacity(self.cache.acquire(text, input.limits) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                else => continue,
-            });
+            sheets.appendAssumeCapacity(try self.cache.acquireNext(text, input.limits, &total) orelse continue);
         }
 
         try now.cascades.ensureUnusedCapacity(a, 1);
@@ -287,12 +285,14 @@ pub const StyleResolver = struct {
 /// The elements of the document as selectors see them.
 fn collectElements(now: anytype, dom: *const Dom) !void {
     const a = now.arena.allocator();
-    const nodes = dom.nodes.items;
-    now.element_of = try a.alloc(?usize, nodes.len);
+    const element_of = try dom.nodes.perNode(?usize, a, null);
+    now.element_of = element_of;
     var node_of: std.ArrayList(NodeId) = .empty;
-    for (nodes, now.element_of, 0..) |n, *element, i| {
-        element.* = if (n.kind == .element) node_of.items.len else null;
-        if (n.kind == .element) try node_of.append(a, @intCast(i));
+    var nodes = dom.nodes.iterator();
+    while (nodes.next()) |entry| {
+        if (entry.node.kind != .element) continue;
+        element_of.ptr(entry.id).* = node_of.items.len;
+        try node_of.append(a, entry.id);
     }
     now.node_of = node_of.items;
     now.elements = try a.alloc(css_mod.Element, now.node_of.len);
@@ -328,11 +328,11 @@ fn collectElements(now: anytype, dom: *const Dom) !void {
     css_mod.selector.numberSiblings(now.elements);
 }
 
-fn elementAt(element_of: []const ?usize, id: NodeId) ?usize {
-    return if (id != dom_none and id < element_of.len) element_of[id] else null;
+fn elementAt(element_of: ?dom_runtime_mod.NodeTable.PerNode(?usize), id: NodeId) ?usize {
+    return (element_of orelse return null).get(id) orelse null;
 }
 
-fn sibling(dom: *const Dom, element_of: []const ?usize, start: NodeId, comptime direction: enum { prev_sibling, next_sibling }) ?usize {
+fn sibling(dom: *const Dom, element_of: ?dom_runtime_mod.NodeTable.PerNode(?usize), start: NodeId, comptime direction: enum { prev_sibling, next_sibling }) ?usize {
     var id = start;
     while (id != dom_none) {
         if (elementAt(element_of, id)) |element| return element;
