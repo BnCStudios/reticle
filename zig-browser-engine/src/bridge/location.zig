@@ -4,6 +4,7 @@ const std = @import("std");
 const net_mod = @import("net");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const loads_mod = @import("../engine/loads.zig");
 const members = @import("members.zig");
 
 const Value = js_mod.Value;
@@ -138,6 +139,7 @@ const Part = enum { protocol, host, hostname, port, pathname, search };
 
 /// The address that the page shows, in parts. Null when it has none, as `about:blank`.
 fn parse(bridge: *Bridge) !?ParsedUrl {
+    bridge.js.inner.noteElements(loads_mod.address_cost);
     var buf: [net_mod.url.max_url_bytes]u8 = undefined;
     var text = shownUrl(bridge);
     if (net_mod.url.Url.parse(text)) |url| {

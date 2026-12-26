@@ -181,9 +181,13 @@ pub fn openLoads(self: *const BrowserEngine) usize {
     return self.state.loads.items.items.len;
 }
 
+/// What parsing an address costs a script that needs it, in elements of a budget.
+pub const address_cost = 768;
+
 /// The address that `raw` stands for in the document, or null when it is none.
 pub fn resolveUrl(self: *BrowserEngine, raw: []const u8) !?[]u8 {
     const st = self.state;
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(address_cost);
     const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
     var base = try st.allocator.dupe(u8, st.current_url);
     defer st.allocator.free(base);

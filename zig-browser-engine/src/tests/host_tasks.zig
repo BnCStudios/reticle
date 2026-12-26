@@ -86,6 +86,28 @@ test "whatever script makes the host dispatch spends the budget of that script" 
     }
 }
 
+test "script pays for every address that it has parsed" {
+    const loop = "for (var i = 0; i < 1000; i++) ";
+    const before = "var a = document.createElement('img'), link = document.createElement('link'); a.src = link.href = 'x'; ";
+    for ([_]struct { []const u8, bool }{
+        .{ "a.id", false },
+        .{ "location.href", false },
+        .{ "a.src", true },
+        .{ "link.href", true },
+        .{ "a.src = 'y'", true },
+        .{ "location.host", true },
+        .{ "location.pathname", true },
+    }) |case| {
+        var engine = try openPage("");
+        defer engine.deinit();
+        errdefer std.debug.print("script: {s}\n", .{case[0]});
+        const script = try std.mem.concat(testing.allocator, u8, &.{ before, loop, case[0] });
+        defer testing.allocator.free(script);
+        const result = engine.evalJs(script);
+        if (case[1]) try testing.expectError(error.InstructionLimitExceeded, result) else _ = try result;
+    }
+}
+
 test "a dispatch in a timer, a frame, a job or a listener spends the budget of its task" {
     const endless = "function endless() { while (true) go.dispatchEvent(new Event('x')); } on(go, 'x', function() {}); on(go, 'click', endless);";
     var engine = try openPage(endless);
