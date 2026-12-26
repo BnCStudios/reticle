@@ -207,12 +207,14 @@ const Square = struct {
     }
 
     fn between(self: *const Square, u: Axis.Sample, v: Axis.Sample) Rgba {
-        const x: @Vector(4, u32) = @splat(u.part);
-        const y: @Vector(4, u32) = @splat(v.part);
-        const whole: @Vector(4, u32) = @splat(16);
-        const upper = self.at(u.first, v.first) * (whole - x) + self.at(u.second, v.first) * x;
-        const lower = self.at(u.first, v.second) * (whole - x) + self.at(u.second, v.second) * x;
-        return @as(@Vector(4, u8), @intCast((upper * (whole - y) + lower * y) >> @splat(8)));
+        // Zig 0.17.1 reports a wrong overflow on aarch64 when these are taken off as vectors.
+        const left: @Vector(4, u32) = @splat(16 - u.part);
+        const right: @Vector(4, u32) = @splat(u.part);
+        const above: @Vector(4, u32) = @splat(16 - v.part);
+        const below: @Vector(4, u32) = @splat(v.part);
+        const upper = self.at(u.first, v.first) * left + self.at(u.second, v.first) * right;
+        const lower = self.at(u.first, v.second) * left + self.at(u.second, v.second) * right;
+        return @as(@Vector(4, u8), @intCast((upper * above + lower * below) >> @splat(8)));
     }
 };
 
