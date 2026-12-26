@@ -43,6 +43,7 @@
 //!   value/property.zig            properties, attributes, descriptors
 //!   value/object.zig              `JsObject`, property search
 //!   value/key_index.zig           where the keys of an object with many properties are
+//!   value/keyed_list.zig          the entries of Map, Set, WeakMap and WeakSet, found by key
 //!   value/array.zig               `JsArray`, holes
 //!   value/function.zig            script and native functions
 //!   value/collections.zig         Map, Set, WeakMap, WeakSet data
@@ -116,6 +117,7 @@
 //!   builtins/json.zig             JSON
 //!   builtins/locales.zig          language tags given to built-ins
 //!   builtins/math.zig             Math
+//!   builtins/keyed.zig            charged use of the entries of Map, Set, WeakMap and WeakSet
 //!   builtins/lazy.zig             built-ins that are made when first needed
 //!   builtins/number.zig           Number, Boolean
 //!   builtins/object.zig           Object
@@ -327,4 +329,5 @@ test {
     _ = @import("unicode.zig");
     _ = @import("url.zig");
     _ = @import("value/key_index.zig");
+    _ = @import("value/keyed_list.zig");
 }

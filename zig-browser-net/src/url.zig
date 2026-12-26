@@ -1,11 +1,14 @@
 const std = @import("std");
 const assert = std.debug.assert;
 
-pub const max_url_bytes: usize = 1024;
+/// A whole URL without its fragment. Servers take about this much in a request line.
+pub const max_url_bytes: usize = 8 * 1024;
 pub const max_host_bytes: usize = 256;
-pub const max_path_bytes: usize = 512;
-pub const max_query_bytes: usize = 512;
+pub const max_path_bytes: usize = 4 * 1024;
+pub const max_query_bytes: usize = max_url_bytes;
 pub const max_fragment_bytes: usize = 256;
+/// Of a longer referrer only the origin is sent.
+const max_referer_bytes = 4096;
 
 pub const UrlError = error{
     InvalidUrl,
@@ -274,13 +277,15 @@ pub const Url = struct {
 /// Computes the `Referer` header under `strict-origin-when-cross-origin`:
 /// - Stripped (`null`) on HTTPS -> HTTP downgrade.
 /// - Full normalized URL without fragment on same-origin requests.
-/// - Origin + `/` on cross-origin requests without protocol downgrade.
+/// - Origin + `/` on cross-origin requests without protocol downgrade, and for a URL
+///   that is too long.
 pub fn computeReferer(doc_url: *const Url, target_url: *const Url, out: []u8) UrlError!?[]const u8 {
     if (doc_url.scheme == .https and target_url.scheme == .http) {
         return null;
     }
     if (doc_url.sameOrigin(target_url)) {
-        return try doc_url.formatHref(out);
+        const href = try doc_url.formatHref(out);
+        if (href.len <= max_referer_bytes) return href;
     }
     const origin = try doc_url.formatOrigin(out);
     if (origin.len + 1 > out.len) return error.BufferTooSmall;
@@ -582,6 +587,26 @@ test "url resolution covers absolute scheme-relative root path query fragment an
 
     const with_abs_base = try Url.resolveWithBaseHref(&doc, "http://127.0.0.1:80/app/", "../api/data");
     try std.testing.expectEqualStrings("http://127.0.0.1/api/data", try with_abs_base.formatHref(&buf));
+}
+
+test "a long url is kept whole and one that is too long is refused" {
+    var buf: [max_url_bytes]u8 = undefined;
+    const site = "https://example.com";
+    const letters: [max_url_bytes]u8 = comptime @splat('x');
+    const path = "/" ++ letters[0 .. max_path_bytes - 1];
+    const query = "?" ++ letters[0 .. max_url_bytes - site.len - path.len - 1];
+    const long = site ++ path ++ query;
+    const doc = try Url.parse(long);
+    try std.testing.expectEqualStrings(long, try doc.formatHref(&buf));
+    try std.testing.expectEqualStrings(long, try (try (try Url.parse(site)).resolve(path ++ query)).formatHref(&buf));
+    try std.testing.expectError(error.BufferTooSmall, (try Url.parse(long ++ "x")).formatHref(&buf));
+    try std.testing.expectError(error.UrlTooLong, Url.parse(site ++ path ++ "x"));
+    try std.testing.expectError(error.UrlTooLong, doc.resolve("?x" ++ letters));
+
+    // Such a referrer is cut down to its origin, a shorter one is not.
+    try std.testing.expectEqualStrings(site ++ "/", (try computeReferer(&doc, &doc, &buf)).?);
+    const shorter = try Url.parse(long[0..max_referer_bytes]);
+    try std.testing.expectEqualStrings(long[0..max_referer_bytes], (try computeReferer(&shorter, &doc, &buf)).?);
 }
 
 test "url resolver fails closed on non-network schemes control chars and userinfo" {

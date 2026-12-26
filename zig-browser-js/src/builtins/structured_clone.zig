@@ -4,6 +4,7 @@ const common = @import("common.zig");
 const copy_props = @import("../vm/copy_props.zig");
 const date = @import("date.zig");
 const install_fn = @import("install.zig");
+const keyed = @import("keyed.zig");
 const lazy = @import("lazy.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -129,13 +130,12 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             const cloned = try vm.heap.newMap();
             const out_val = Value{ .map = cloned };
             try state.seen.put(vm.backing, key, out_val);
-            const entries = try vm.backing.dupe(value.MapEntry, m.entries.items);
+            const entries = try m.entries.toSlice(vm.backing);
             defer vm.backing.free(entries);
             for (entries) |e| {
                 const ck = try cloneValue(state, e.key, depth + 1);
                 const cv = try cloneValue(state, e.val, depth + 1);
-                try vm.chargeValueSearch(cloned.entries.items.len, ck);
-                try cloned.set(&vm.heap, ck, cv);
+                try keyed.put(vm, &cloned.entries, .{ .key = ck, .val = cv }, "Map");
             }
             return out_val;
         },
@@ -149,12 +149,11 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             const cloned = try vm.heap.newSet();
             const out_val = Value{ .set = cloned };
             try state.seen.put(vm.backing, key, out_val);
-            const items = try vm.backing.dupe(Value, s.items.items);
+            const items = try s.items.toSlice(vm.backing);
             defer vm.backing.free(items);
             for (items) |v| {
                 const cv = try cloneValue(state, v, depth + 1);
-                try vm.chargeValueSearch(cloned.items.items.len, cv);
-                try cloned.add(&vm.heap, cv);
+                try keyed.put(vm, &cloned.items, cv, "Set");
             }
             return out_val;
         },

@@ -1,9 +1,10 @@
 const std = @import("std");
 const assert = std.debug.assert;
 const decode = @import("decode.zig");
-const url_mod = @import("url.zig");
 
 pub const max_cache_entries: usize = 128;
+/// What has a longer URL is not kept.
+pub const max_cached_url_bytes: usize = 1024;
 pub const max_etag_bytes: usize = 128;
 pub const max_vary_header_bytes: usize = 128;
 pub const max_vary_value_bytes: usize = 128;
@@ -250,7 +251,7 @@ pub const CacheEntry = struct {
     in_use: bool = false,
     origin_buf: [max_origin_bytes]u8 = @splat(0),
     origin_len: usize = 0,
-    url_buf: [url_mod.max_url_bytes]u8 = @splat(0),
+    url_buf: [max_cached_url_bytes]u8 = @splat(0),
     url_len: usize = 0,
     status: u16 = 200,
     content_type: decode.ContentType = .{},
@@ -396,7 +397,7 @@ pub const HttpCache = struct {
     /// Returns `true` if stored, `false` if skipped (e.g. `no-store`, `Vary: *`, or exceeds budget).
     pub fn store(self: *HttpCache, input: StoreInput) !bool {
         if (input.origin.len == 0 or input.origin.len > max_origin_bytes) return false;
-        if (input.canonical_url.len == 0 or input.canonical_url.len > url_mod.max_url_bytes) return false;
+        if (input.canonical_url.len == 0 or input.canonical_url.len > max_cached_url_bytes) return false;
 
         // `no-store` must never be cached and invalidates any stale copy for this URL.
         if (input.cache_control.no_store) {

@@ -270,15 +270,15 @@ test "weak collections let go of keys that nothing else holds" {
     const wm = (try vm.getGlobal("wm")).?.weak_map;
     const ws = (try vm.getGlobal("ws")).?.weak_set;
     const links = (try vm.getGlobal("links")).?.weak_map;
-    try testing.expectEqual(102, wm.entries.items.len);
+    try testing.expectEqual(102, wm.entries.count());
     vm.collect();
-    try testing.expectEqual(1, wm.entries.items.len);
-    try testing.expectEqual(1, ws.items.items.len);
-    try testing.expectEqual(100, links.entries.items.len);
+    try testing.expectEqual(1, wm.entries.count());
+    try testing.expectEqual(1, ws.items.count());
+    try testing.expectEqual(100, links.entries.count());
     try expectText(&vm, "let n = 0; for (let k = first; links.has(k); k = links.get(k)) n++; wm.get(held).v + ws.has(held) + n", "valuetrue100");
     _ = try vm.eval("first = null");
     vm.collect();
-    try testing.expectEqual(0, links.entries.items.len);
+    try testing.expectEqual(0, links.entries.count());
 
     // A map that is only full of such keys has room for new ones.
     _ = try vm.eval("for (let i = 0; i < 40000; i++) wm.set({}, i); 0");

@@ -329,6 +329,16 @@ test "encodeFormUrlEncoded encodes spaces reserved and non-ascii bytes" {
     try std.testing.expectEqualStrings(enc, alloc_enc);
 }
 
+test "a form of a few thousand bytes fits in a URL" {
+    const doc_url = try url_mod.Url.parse("https://example.com/search?old=1");
+    var buf: [url_mod.max_url_bytes]u8 = undefined;
+    const text: [6000]u8 = @splat('&');
+    const url = try buildFormGetUrl(&doc_url, null, "find", &.{.{ .name = "q", .value = text[0..2500] }}, &buf);
+    try std.testing.expectStringStartsWith(url, "https://example.com/find?q=%26%26");
+    try std.testing.expectEqual("https://example.com/find?q=".len + 3 * 2500, url.len);
+    try std.testing.expectError(error.FormTooLarge, buildFormGetUrl(&doc_url, null, "find", &.{.{ .name = "q", .value = &text }}, &buf));
+}
+
 test "live loopback form get post subresource base href referer downgrade and ssrf gate" {
     var srv = try FormTestServer.start(std.testing.io, 5);
     try srv.spawn();

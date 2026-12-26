@@ -159,6 +159,8 @@ fn testHandlerRedirectsAndCookies(req: []const u8, w: *std.Io.Writer, stop_flag:
     }
 }
 
+const long_query = "?" ++ @as([3000]u8, @splat('q'));
+
 fn testHandlerEdgeCases(req: []const u8, w: *std.Io.Writer, stop_flag: *std.atomic.Value(bool)) void {
     if (std.mem.startsWith(u8, req, "GET /truncated ")) {
         w.writeAll("HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nabc") catch {};
@@ -199,6 +201,10 @@ fn testHandlerEdgeCases(req: []const u8, w: *std.Io.Writer, stop_flag: *std.atom
         @memset(&pad, 'x');
         w.writeAll(&pad) catch {};
         w.writeAll("\r\nContent-Length: 0\r\nConnection: close\r\n\r\n") catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /to-long ")) {
+        w.print("HTTP/1.1 302 Found\r\nLocation: /{s}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", .{long_query}) catch {};
+    } else if (std.mem.startsWith(u8, req, "GET /" ++ long_query ++ " ")) {
+        w.writeAll("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nwhole") catch {};
     } else if (std.mem.startsWith(u8, req, "GET /stall ")) {
         var spins: usize = 0;
         while (!stop_flag.load(.acquire) and spins < 200) : (spins += 1) {
@@ -324,7 +330,7 @@ test "live loopback redirect method downgrade 307 preservation and cookie query 
 }
 
 test "live loopback framing edge cases 1xx early hints headers cap chunked keepalive and timeout" {
-    var srv = try TestServer.start(std.testing.io, testHandlerEdgeCases, 10);
+    var srv = try TestServer.start(std.testing.io, testHandlerEdgeCases, 12);
     try srv.spawn();
     defer srv.finish();
 
@@ -364,6 +370,12 @@ test "live loopback framing edge cases 1xx early hints headers cap chunked keepa
     // 6. Overlong Location header -> UrlTooLong
     const u_loc = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/long-loc", .{srv.port});
     try std.testing.expectError(error.UrlTooLong, fetch(std.testing.allocator, std.testing.io, u_loc, .{}));
+
+    // One of a few thousand bytes is followed.
+    const u_to_long = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/to-long", .{srv.port});
+    var r_long = try fetch(std.testing.allocator, std.testing.io, u_to_long, .{});
+    defer r_long.deinit();
+    try std.testing.expectEqualStrings("whole", r_long.body);
 
     // 7. Chunked response completes immediately without waiting for peer socket close
     const u_ka = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/chunked-keepalive", .{srv.port});

@@ -1,11 +1,13 @@
 const std = @import("std");
 const http1_exchange = @import("http1_exchange.zig");
+const url_mod = @import("url.zig");
 
 const writeHostHeader = http1_exchange.writeHostHeader;
 
-pub const max_url_bytes: usize = 1024;
+pub const max_url_bytes: usize = url_mod.max_url_bytes;
 pub const max_host_bytes: usize = 256;
-pub const max_path_bytes: usize = 512;
+/// The path and the query.
+pub const max_path_bytes: usize = max_url_bytes;
 
 pub const Scheme = enum {
     http,

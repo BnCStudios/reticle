@@ -39,6 +39,8 @@ const Block = struct {
     class: ?u8,
     /// Length of the whole block, this header included.
     len: usize,
+    /// Which block this is, of all that were ever in use.
+    serial: u64,
     /// No free cell comes before this word.
     hint: u32 = 0,
     next: ?*Block = null,
@@ -89,6 +91,13 @@ pub const Cell = struct {
     }
 };
 
+/// A number for the cell at `address` that no other has at the same time. Unlike the
+/// address it is the same whenever the same is done.
+pub fn numberAt(address: usize) u64 {
+    const cell = Cells.cellAt(address);
+    return cell.block.serial * (page_len / min_cell) + cell.number;
+}
+
 pub const Cells = struct {
     child: Allocator,
     blocks: std.ArrayListUnmanaged(*Block) = .empty,
@@ -105,6 +114,8 @@ pub const Cells = struct {
     used_bytes: usize = 0,
     /// How many cells were ever handed out.
     made: u64 = 0,
+    /// How many blocks were ever in use.
+    serials: u64 = 0,
 
     pub fn deinit(self: *Cells) void {
         for (self.blocks.items) |block| self.giveBack(block);
@@ -166,6 +177,7 @@ pub const Cells = struct {
             .inverse = @intCast((@as(u64, 1) << 32) / cell + 1),
             .class = class,
             .len = page_len,
+            .serial = self.nextSerial(),
         };
         self.held_bytes += page_len;
         self.blocks.appendAssumeCapacity(block);
@@ -186,6 +198,7 @@ pub const Cells = struct {
             .inverse = 0,
             .class = null,
             .len = block_len,
+            .serial = self.nextSerial(),
         };
         block.taken[0] = 1;
         self.held_bytes += block_len;
@@ -193,6 +206,11 @@ pub const Cells = struct {
         self.made += 1;
         self.blocks.appendAssumeCapacity(block);
         return block.start;
+    }
+
+    fn nextSerial(self: *Cells) u64 {
+        self.serials += 1;
+        return self.serials;
     }
 
     fn spareBlock(self: *Cells) ?*Block {

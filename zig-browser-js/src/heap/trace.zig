@@ -276,16 +276,19 @@ pub const Tracer = struct {
 
     fn scanWeakMap(self: *Tracer, map: *collections.JsWeakMap) void {
         self.visit(map.props);
-        if (map.entries.capacity == 0) return;
-        self.buffer(map.entries.items.ptr);
+        const items = map.entries.items;
+        if (items.capacity == 0) return;
+        self.buffer(items.items.ptr);
+        self.visit(map.entries.table);
         self.note(&self.weak_maps, map);
-        for (map.entries.items) |entry| self.visitWhile(entry.key, entry.val);
+        for (items.items) |entry| self.visitWhile(entry.key, entry.val);
     }
 
     fn scanWeakSet(self: *Tracer, set: *collections.JsWeakSet) void {
         self.visit(set.props);
-        if (set.items.capacity == 0) return;
-        self.buffer(set.items.items.ptr);
+        if (set.items.items.capacity == 0) return;
+        self.buffer(set.items.items.items.ptr);
+        self.visit(set.items.table);
         self.note(&self.weak_sets, set);
     }
 

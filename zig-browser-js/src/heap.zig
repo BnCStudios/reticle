@@ -206,8 +206,12 @@ pub const Heap = struct {
     pub fn checkGrowth(self: *Heap, list: anytype) HeapError!void {
         const len = list.items.len;
         if (len < list.capacity) return;
-        const grown = (len +| len / 2) *| @sizeOf(@TypeOf(list.items[0]));
-        if (self.cells.held_bytes +| grown > self.limits.max_heap_bytes) return self.full(error.HeapLimitExceeded);
+        try self.checkRoom((len +| len / 2) *| @sizeOf(@TypeOf(list.items[0])));
+    }
+
+    /// `checkGrowth` for `bytes` that are about to be taken at once.
+    pub fn checkRoom(self: *Heap, bytes: usize) HeapError!void {
+        if (self.cells.held_bytes +| bytes > self.limits.max_heap_bytes) return self.full(error.HeapLimitExceeded);
     }
 
     /// A string of the characters in `bytes`, which are UTF-8 or WTF-8. What is not

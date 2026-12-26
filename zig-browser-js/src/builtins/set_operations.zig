@@ -3,6 +3,7 @@
 const std = @import("std");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
+const keyed = @import("keyed.zig");
 const records = @import("iterator_records.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -56,7 +57,7 @@ const Other = struct {
     }
 
     fn isSmallerThan(self: Other, set: *const JsSet) bool {
-        return self.size < @as(f64, @floatFromInt(set.items.items.len));
+        return self.size < @as(f64, @floatFromInt(set.items.count()));
     }
 };
 
@@ -65,31 +66,23 @@ fn receiver(vm: *Vm, this_val: Value) Error!*JsSet {
     return this_val.set;
 }
 
-fn copy(vm: *Vm, set: *const JsSet) Error!*JsSet {
+fn copy(vm: *Vm, set: *JsSet) Error!*JsSet {
     const out = try vm.heap.newSet();
-    try vm.chargeElements(common.copy_cost * set.items.items.len);
-    try out.items.appendSlice(vm.heap.alloc(), set.items.items);
+    try vm.chargeElements(common.copy_cost * set.items.items.items.len);
+    try out.items.copy(&vm.heap, &set.items);
     return out;
 }
 
-fn contained(vm: *Vm, set: *const JsSet, val: Value) Error!bool {
-    try vm.chargeValueSearch(set.items.items.len, val);
-    return set.has(val);
+fn contained(vm: *Vm, set: *JsSet, val: Value) Error!bool {
+    return try keyed.has(vm, &set.items, val);
 }
 
 fn add(vm: *Vm, set: *JsSet, val: Value) Error!void {
-    try vm.chargeElements(common.insert_cost);
-    try vm.chargeValueSearch(set.items.items.len, val);
-    set.addBounded(&vm.heap, val, vm.limits.max_collection_entries) catch |err| switch (err) {
-        else => |e| return e,
-        error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "Set maximum size exceeded"),
-    };
+    try keyed.put(vm, &set.items, val, "Set");
 }
 
 fn remove(vm: *Vm, set: *JsSet, val: Value) Error!void {
-    try vm.chargeValueSearch(set.items.items.len, val);
-    try vm.chargeBytes(set.items.items.len * @sizeOf(Value));
-    _ = try set.delete(&vm.heap, val);
+    _ = try keyed.remove(vm, &set.items, &set.removals, val);
 }
 
 fn unite(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
@@ -111,8 +104,7 @@ fn intersection(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     }
     var cursor = set.removals.open(&vm.heap, .native);
     defer set.removals.close(&vm.heap, .native);
-    while (set.removals.next(&cursor, set.items.items.len)) |i| {
-        const val = set.items.items[i];
+    while (try keyed.next(vm, set, &cursor)) |val| {
         if (try other.contains(vm, val)) try add(vm, out, val);
     }
     return .{ .set = out };
@@ -129,8 +121,7 @@ fn difference(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     }
     var cursor = set.removals.open(&vm.heap, .native);
     defer set.removals.close(&vm.heap, .native);
-    while (set.removals.next(&cursor, set.items.items.len)) |i| {
-        const val = set.items.items[i];
+    while (try keyed.next(vm, set, &cursor)) |val| {
         if (try other.contains(vm, val)) try remove(vm, out, val);
     }
     return .{ .set = out };
@@ -153,8 +144,8 @@ fn isSubsetOf(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     if (other.isSmallerThan(set)) return .{ .bool_val = false };
     var cursor = set.removals.open(&vm.heap, .native);
     defer set.removals.close(&vm.heap, .native);
-    while (set.removals.next(&cursor, set.items.items.len)) |i| {
-        if (!try other.contains(vm, set.items.items[i])) return .{ .bool_val = false };
+    while (try keyed.next(vm, set, &cursor)) |val| {
+        if (!try other.contains(vm, val)) return .{ .bool_val = false };
     }
     return .{ .bool_val = true };
 }
@@ -162,7 +153,7 @@ fn isSubsetOf(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
 fn isSupersetOf(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const set = try receiver(vm, this_val);
     const other = try Other.read(vm, arg(args, 0));
-    if (@as(f64, @floatFromInt(set.items.items.len)) < other.size) return .{ .bool_val = false };
+    if (@as(f64, @floatFromInt(set.items.count())) < other.size) return .{ .bool_val = false };
     return .{ .bool_val = try stopAtKey(vm, set, other, false) == null };
 }
 
@@ -172,15 +163,15 @@ fn isDisjointFrom(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     if (other.isSmallerThan(set)) return .{ .bool_val = try stopAtKey(vm, set, other, true) == null };
     var cursor = set.removals.open(&vm.heap, .native);
     defer set.removals.close(&vm.heap, .native);
-    while (set.removals.next(&cursor, set.items.items.len)) |i| {
-        if (try other.contains(vm, set.items.items[i])) return .{ .bool_val = false };
+    while (try keyed.next(vm, set, &cursor)) |val| {
+        if (try other.contains(vm, val)) return .{ .bool_val = false };
     }
     return .{ .bool_val = true };
 }
 
 /// The first key of `other` for which being in `set` is `wanted`; its iterator is
 /// closed there.
-fn stopAtKey(vm: *Vm, set: *const JsSet, other: Other, wanted: bool) Error!?Value {
+fn stopAtKey(vm: *Vm, set: *JsSet, other: Other, wanted: bool) Error!?Value {
     const keys = try other.iterate(vm);
     while (try keys.stepValue(vm)) |val| {
         if (try contained(vm, set, val) != wanted) continue;

@@ -167,14 +167,14 @@ test "native work is charged in proportion to its size" {
         .{ 60_000, "var a = [[]]; for (var i = 0; i < 17; i++) a = [a, a];", "a.join('').length" },
         .{ 30_000, "var a = [1, 1]; for (var i = 0; i < 12; i++) a = [a, a]; for (var i = 0; i < 200; i++) a = [a];", "for (var i = 0; i < 12; i++) String(a)" },
         .{ 1_000, "var a = new Float64Array(5000).fill(0.5);", "a.join('')" },
-        // Collections look through their entries.
-        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i);", "new Set(a)" },
-        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push([i, i]);", "new Map(a)" },
-        .{ 60_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i); a = new Set(a);", "structuredClone(a)" },
-        .{ 5_000, "var s = new Set(); for (var i = 0; i < 9000; i++) s.add(i);", "for (var i = 0; i < 200; i++) s.has(-1)" },
-        .{ 5_000, "var s = new WeakMap(), k = {}, all = []; for (var i = 0; i < 9000; i++) s.set(all[i] = {}, i);", "for (var i = 0; i < 200; i++) s.get(k)" },
+        // Collections look for their entries.
+        .{ 7_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i);", "new Set(a)" },
+        .{ 7_000, "var a = []; for (var i = 0; i < 9000; i++) a.push([i, i]);", "new Map(a)" },
+        .{ 3_000, "var a = []; for (var i = 0; i < 9000; i++) a.push(i); a = new Set(a);", "structuredClone(a)" },
+        // They pass what gaps there are.
+        .{ 11_000, "var s = new Set(); for (var i = 0; i < 9000; i++) s.add(i); for (i = 1; i < 4000; i++) s.delete(i);", "for (var i = 0; i < 200; i++) for (var x of s) if (x) break;" },
         .{ 5_000, "for (var i = 0; i < 9000; i++) Symbol.for('k' + i);", "for (var i = 0; i < 200; i++) Symbol.for('k8999')" },
-        .{ 7_000, long_keys ++ "var m = new Map(); for (var s of a) m.set(s, 1);", "for (var i = 0; i < 100; i++) m.get(k)" },
+        .{ 6_000, text ++ "var m = new Map(); for (var i = 0; i < 9; i++) m.set(i, 1);", "for (var i = 0; i < 100; i++) m.get(b)" },
         .{ 7_000, long_keys, "for (var i = 0; i < 100; i++) a.includes(k)" },
         // Strings are compared and converted byte by byte.
         .{ 6_000, text, "for (var i = 0; i < 100; i++) a === b" },

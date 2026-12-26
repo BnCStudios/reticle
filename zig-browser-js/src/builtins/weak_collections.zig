@@ -1,6 +1,7 @@
 const common = @import("common.zig");
 const constructors = @import("collection_constructors.zig");
 const install_fn = @import("install.zig");
+const keyed = @import("keyed.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -27,16 +28,15 @@ fn weakMapGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_map) return vm.throwJsError("TypeError", "WeakMap.prototype.get called on non-WeakMap");
     if (args.len == 0) return .undefined;
-    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
-    return this_val.weak_map.get(args[0]) orelse .undefined;
+    const place = (try keyed.find(vm, &this_val.weak_map.entries, args[0])).place orelse return .undefined;
+    return this_val.weak_map.entries.items.items[place].val;
 }
 
 fn weakMapHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_map) return vm.throwJsError("TypeError", "WeakMap.prototype.has called on non-WeakMap");
     if (args.len == 0) return .{ .bool_val = false };
-    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
-    return .{ .bool_val = this_val.weak_map.has(args[0]) };
+    return .{ .bool_val = try keyed.has(vm, &this_val.weak_map.entries, args[0]) };
 }
 
 fn weakMapSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -47,12 +47,8 @@ fn weakMapSet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     if (!k.isObjectLike()) {
         return vm.throwJsError("TypeError", "Invalid value used as weak map key");
     }
-    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
     vm.heap.noteWeak();
-    this_val.weak_map.setBounded(&vm.heap, k, v, vm.limits.max_collection_entries) catch |err| switch (err) {
-        else => |e| return e,
-        error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakMap size limit exceeded"),
-    };
+    try keyed.put(vm, &this_val.weak_map.entries, .{ .key = k, .val = v }, "WeakMap");
     return this_val;
 }
 
@@ -60,9 +56,7 @@ fn weakMapDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []co
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_map) return vm.throwJsError("TypeError", "WeakMap.prototype.delete called on non-WeakMap");
     if (args.len == 0) return .{ .bool_val = false };
-    try vm.chargeSearch(this_val.weak_map.entries.items.len, 0);
-    try vm.chargeBytes(this_val.weak_map.entries.items.len * @sizeOf(value.MapEntry));
-    return .{ .bool_val = this_val.weak_map.delete(args[0]) };
+    return .{ .bool_val = try keyed.remove(vm, &this_val.weak_map.entries, null, args[0]) };
 }
 
 fn weakSetAdd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
@@ -72,12 +66,8 @@ fn weakSetAdd(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     if (!v.isObjectLike()) {
         return vm.throwJsError("TypeError", "Invalid value used in weak set");
     }
-    try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
     vm.heap.noteWeak();
-    this_val.weak_set.addBounded(&vm.heap, v, vm.limits.max_collection_entries) catch |err| switch (err) {
-        else => |e| return e,
-        error.CollectionLimitExceeded => return vm.throwJsError("RangeError", "WeakSet size limit exceeded"),
-    };
+    try keyed.put(vm, &this_val.weak_set.items, v, "WeakSet");
     return this_val;
 }
 
@@ -85,15 +75,12 @@ fn weakSetHas(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_set) return vm.throwJsError("TypeError", "WeakSet.prototype.has called on non-WeakSet");
     if (args.len == 0) return .{ .bool_val = false };
-    try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
-    return .{ .bool_val = this_val.weak_set.has(args[0]) };
+    return .{ .bool_val = try keyed.has(vm, &this_val.weak_set.items, args[0]) };
 }
 
 fn weakSetDelete(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_ptr);
     if (this_val != .weak_set) return vm.throwJsError("TypeError", "WeakSet.prototype.delete called on non-WeakSet");
     if (args.len == 0) return .{ .bool_val = false };
-    try vm.chargeSearch(this_val.weak_set.items.items.len, 0);
-    try vm.chargeBytes(this_val.weak_set.items.items.len * @sizeOf(Value));
-    return .{ .bool_val = this_val.weak_set.delete(args[0]) };
+    return .{ .bool_val = try keyed.remove(vm, &this_val.weak_set.items, null, args[0]) };
 }

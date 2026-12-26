@@ -180,24 +180,13 @@ fn forgetDead(self: *Vm, tracer: *const Tracer) void {
     for (&self.heap.growing) |*growing| {
         if (growing.text.len > 0 and !tracer.isLiveAt(@intFromPtr(growing.text.ptr))) growing.* = .{};
     }
-    for (tracer.weak_maps.items) |map| {
-        var kept: usize = 0;
-        for (map.entries.items) |entry| {
-            if (!tracer.isLive(entry.key)) continue;
-            map.entries.items[kept] = entry;
-            kept += 1;
+    const isLive = struct {
+        fn isLive(t: *const Tracer, key: Value) bool {
+            return t.isLive(key);
         }
-        map.entries.items.len = kept;
-    }
-    for (tracer.weak_sets.items) |set| {
-        var kept: usize = 0;
-        for (set.items.items) |item| {
-            if (!tracer.isLive(item)) continue;
-            set.items.items[kept] = item;
-            kept += 1;
-        }
-        set.items.items.len = kept;
-    }
+    }.isLive;
+    for (tracer.weak_maps.items) |map| map.entries.retain(tracer, isLive);
+    for (tracer.weak_sets.items) |set| set.items.retain(tracer, isLive);
     for (tracer.weak_refs.items) |weak| {
         if (weak.target) |target| if (!tracer.isLive(target)) {
             weak.target = null;

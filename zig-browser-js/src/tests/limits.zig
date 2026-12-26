@@ -284,7 +284,7 @@ test "every list from an iterator ends at the limit for arrays" {
 }
 
 test "lists and collections are longer than a small count" {
-    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 50_000_000 });
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 2_000_000 });
     defer vm.deinit();
     const text = try support.scriptText(&vm,
         \\const keys = () => Array(20000).keys(), pairs = function* () { for (const k of keys()) yield [k, -k]; };
@@ -335,4 +335,19 @@ test "a full collection throws a RangeError" {
         \\[full(new Map(), 'set'), full(new Set(), 'add'), full(new WeakMap(), 'set').slice(0, 10), full(new WeakSet(), 'add').slice(0, 10)].join()
     );
     try testing.expectEqualStrings("RangeError Map maximum size exceeded true,true,false,RangeError Set maximum size exceeded true,true,false,RangeError,RangeError", text);
+}
+
+test "a Set and a Map with 100,000 entries need a small part of what a page has" {
+    var vm = try js.vm.Vm.init(testing.allocator, .{ .max_instructions = 1_500_000, .heap = .{ .stress = false } });
+    defer vm.deinit();
+    const uses = [_]struct { []const u8, []const u8 }{
+        .{ "var s = new Set(Array(100000).keys()); [s.size, s.has(99999), s.has(100000), s.delete(5), [...s][99998]].join()", "100000,true,false,true,99999" },
+        .{ "var m = new Map(Array(100000).entries()); [m.size, m.get(99999), m.has(70000), m.has(-1)].join()", "100000,,true,false" },
+        .{ "[s.union(s).size, s.isSubsetOf(m), m.delete(0), s.isSubsetOf(m)].join()", "99999,true,true,false" },
+        .{ "s.clear(); [s.size, s.has(7)].join()", "0,false" },
+    };
+    for (uses) |use| {
+        vm.resetInstructionCount();
+        try testing.expectEqualStrings(use[1], (try vm.eval(use[0])).string.bytes);
+    }
 }

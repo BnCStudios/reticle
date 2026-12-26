@@ -5,6 +5,7 @@ const budget = @import("../vm/budget.zig");
 const common = @import("common.zig");
 const install_fn = @import("install.zig");
 const internal = @import("../value/internal.zig");
+const keyed = @import("keyed.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -66,12 +67,12 @@ pub fn install(vm: *Vm) Error!void {
 
 fn mapSize(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
-    return number(this_val.map.entries.items.len);
+    return number(this_val.map.entries.count());
 }
 
 fn setSize(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
-    return number(this_val.set.items.items.len);
+    return number(this_val.set.items.count());
 }
 
 fn iterator(comptime source: enum { map, set }, comptime what: What) Method {
@@ -106,16 +107,10 @@ fn next(comptime Iterator: type) Method {
 
 fn advance(vm: *Vm, state: *State) Error!?Value {
     const cursor = if (state.cursor) |*c| c else return null;
-    try vm.chargeElements(budget.native_call_cost +| state.removals().behind(cursor));
-    const found: ?value.MapEntry = found: switch (state.source) {
-        .map => |m| {
-            const i = m.removals.next(cursor, m.entries.items.len) orelse break :found null;
-            break :found m.entries.items[i];
-        },
-        .set => |s| {
-            const i = s.removals.next(cursor, s.items.items.len) orelse break :found null;
-            break :found .{ .key = s.items.items[i], .val = s.items.items[i] };
-        },
+    try vm.chargeElements(budget.native_call_cost);
+    const found: ?value.MapEntry = switch (state.source) {
+        .map => |m| try keyed.next(vm, m, cursor),
+        .set => |s| if (try keyed.next(vm, s, cursor)) |val| .{ .key = val, .val = val } else null,
         else => unreachable,
     };
     const entry = found orelse {
