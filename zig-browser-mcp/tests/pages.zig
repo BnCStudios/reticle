@@ -8,7 +8,7 @@ pub const routes = [_]Route{
         \\<!doctype html><title>Order</title><style>body { margin: 0 } .far { margin-top: 900px }</style>
         \\<form action="/done" method="post"><label>User <input name="user" value="nobody"></label>
         \\<label>Note <textarea name="note"></textarea></label>
-        \\<label>Size <select name="size"><option value="s">Small</option><option value="l">Large</option></select></label>
+        \\<label>Size <select name="size"><option value="s">Small</option><optgroup label="More"><option value="l">Large</option></optgroup></select></label>
         \\<label>Short <input name="short" maxlength="3"></label>
         \\<button class="far" name="go" value="1">Order now</button></form>
         \\<p style="display: none">hidden words</p>

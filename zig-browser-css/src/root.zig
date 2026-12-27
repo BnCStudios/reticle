@@ -136,6 +136,7 @@ pub const appendIdent = @import("specified/component.zig").appendIdent;
 
 pub const Limits = stylesheet.Limits;
 pub const ColorScheme = media_query.ColorScheme;
+pub const ReducedMotion = media_query.ReducedMotion;
 pub const MediaContext = media_query.MediaContext;
 pub const ContainerContext = container_query.ContainerContext;
 pub const StyleSheet = stylesheet.StyleSheet;

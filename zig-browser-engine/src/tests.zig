@@ -4,6 +4,7 @@ comptime {
     _ = @import("tests/profile.zig");
     _ = @import("tests/security.zig");
     _ = @import("tests/cdp.zig");
+    _ = @import("tests/cdp_new_page.zig");
     _ = @import("tests/fetch.zig");
     _ = @import("tests/window.zig");
     _ = @import("tests/box_metrics.zig");

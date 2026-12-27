@@ -64,6 +64,7 @@ pub const RevisionKey = struct {
     viewport_width: u32,
     viewport_height: u32,
     color_scheme: css_mod.ColorScheme,
+    reduced_motion: css_mod.ReducedMotion,
 };
 
 /// A navigation that a script asked for. It runs after the script returns, because loading a

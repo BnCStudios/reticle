@@ -148,6 +148,7 @@ pub const Bridge = struct {
     viewport_width_ptr: ?*const u32 = null,
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
+    reduced_motion_ptr: ?*const css_mod.ReducedMotion = null,
     external_stylesheets: []const []const u8 = &.{},
     decodes: std.ArrayList(image_element_mod.Decode) = .empty,
     styles: StyleResolver,

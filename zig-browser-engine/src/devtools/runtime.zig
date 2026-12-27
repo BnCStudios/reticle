@@ -1,6 +1,8 @@
 const std = @import("std");
 const js_mod = @import("js");
 const devtools_mod = @import("devtools");
+const contexts = @import("contexts.zig");
+const Request = @import("request.zig").Request;
 
 const json_rpc = devtools_mod.json_rpc;
 
@@ -147,13 +149,10 @@ fn evaluationFailed(allocator: std.mem.Allocator, req_id: ?i64, err: anyerror) !
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
-pub fn handleRuntimeEvaluate(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
+pub fn evaluate(it: Request) ![]u8 {
+    const engine, const allocator, const req_id, const params = .{ it.engine, it.allocator, it.id, it.params };
     const st = engine.state;
+    if (!contexts.isKnown(it, "contextId")) return it.refuse(contexts.not_found);
     const expr = json_rpc.getStringParam(params, "expression") orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing expression");
     };
@@ -169,13 +168,10 @@ pub fn handleRuntimeEvaluate(
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
-pub fn handleRuntimeCallFunctionOn(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
+pub fn callFunctionOn(it: Request) ![]u8 {
+    const engine, const allocator, const req_id, const params = .{ it.engine, it.allocator, it.id, it.params };
     const st = engine.state;
+    if (!contexts.isKnown(it, "executionContextId")) return it.refuse(contexts.not_found);
     const fn_decl = json_rpc.getStringParam(params, "functionDeclaration") orelse {
         return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing functionDeclaration");
     };

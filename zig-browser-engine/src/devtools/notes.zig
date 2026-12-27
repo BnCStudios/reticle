@@ -10,7 +10,6 @@ pub const NetworkHeader = struct {
 };
 
 pub fn noteNavigation(self: *DevToolsBridge, epoch_s: i64, virtual_ms: u64, url: []const u8) !void {
-    self.loader_seq += 1;
     try self.trace.record(epoch_s, virtual_ms, .navigation, "navigate", url);
     try self.events.push("DOM.documentUpdated", "{}");
 }
@@ -19,32 +18,6 @@ pub fn nextRequestId(self: *DevToolsBridge) u64 {
     const id = self.next_request_id;
     self.next_request_id += 1;
     return id;
-}
-
-pub fn noteDomContentLoaded(self: *DevToolsBridge, virtual_ms: u64, url: []const u8) !void {
-    if (self.page_enabled) {
-        var w = json_rpc.JsonWriter.init(self.allocator);
-        defer w.deinit();
-        try w.raw("{\"timestamp\":");
-        try w.int(virtual_ms);
-        try w.raw(",\"url\":");
-        try w.string(url);
-        try w.byte('}');
-        try self.events.push("Page.domContentEventFired", w.buf.items);
-    }
-}
-
-pub fn noteLoadCompleted(self: *DevToolsBridge, url: []const u8) !void {
-    if (self.page_enabled) {
-        var w = json_rpc.JsonWriter.init(self.allocator);
-        defer w.deinit();
-        try w.raw("{\"timestamp\":");
-        try w.int(self.loader_seq);
-        try w.raw(",\"url\":");
-        try w.string(url);
-        try w.byte('}');
-        try self.events.push("Page.loadEventFired", w.buf.items);
-    }
 }
 
 pub fn noteNetworkRequestWillBeSent(

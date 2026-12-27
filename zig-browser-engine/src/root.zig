@@ -131,6 +131,11 @@
 //!
 //! devtools.zig                        `DevToolsBridge`: fields, set-up, method aliases
 //! devtools/dispatch.zig               the table of CDP methods
+//! devtools/request.zig                one message, and the forms of its answer
+//! devtools/contexts.zig               execution contexts and their events
+//! devtools/lifecycle.zig              the steps of a document, and when its network is idle
+//! devtools/new_document.zig           scripts that a client runs in every new document
+//! devtools/emulation.zig              Emulation: viewport and media features
 //! devtools/notes.zig                  events that the engine reports to a client
 //! devtools/trace.zig                  trace log
 //! devtools/remote_objects.zig         script values that a client holds

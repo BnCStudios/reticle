@@ -1,6 +1,7 @@
 //! How the end of an engine process becomes a result.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const spawn = @import("spawn.zig");
 
 const testing = std.testing;
@@ -16,7 +17,7 @@ test "only a process that died from a signal of its own is a crash" {
     // is a command.
     const cases = [_]struct { exe: []const u8, checkout: []const u8 = "/none", outcome: []const u8, reason: []const u8 }{
         .{ .exe = "/bin/cat", .outcome = "fail", .reason = "no result from the process: it wrote something else" },
-        .{ .exe = "/bin/false", .outcome = "fail", .reason = "no result from the process: exit code 1" },
+        .{ .exe = if (builtin.os.tag == .macos) "/usr/bin/false" else "/bin/false", .outcome = "fail", .reason = "no result from the process: exit code 1" },
         .{ .exe = "/bin/sh", .checkout = "$(kill -KILL $$)", .outcome = "fail", .reason = "no result from the process: ended from outside by signal KILL" },
         .{ .exe = "/bin/sh", .checkout = "$(kill -XCPU $$)", .outcome = "timeout", .reason = "computed for too long" },
         .{ .exe = "/bin/sh", .checkout = "$(kill -SEGV $$)", .outcome = "crash", .reason = "signal SEGV" },
@@ -32,16 +33,17 @@ test "only a process that died from a signal of its own is a crash" {
 }
 
 test "computing for too long ends with its own signal" {
-    const linux = std.os.linux;
-    const pid: linux.pid_t = @intCast(linux.fork());
+    const has_libc = builtin.os.tag != .linux;
+    const sys = if (has_libc) std.c else std.os.linux;
+    const pid: sys.pid_t = @intCast(sys.fork());
     if (pid == 0) {
-        spawn.limitComputing(1) catch linux.exit(1);
+        spawn.limitComputing(1) catch std.process.exit(1);
         while (true) std.atomic.spinLoopHint();
     }
-    var status: i32 = 0;
-    try testing.expectEqual(@as(usize, @intCast(pid)), linux.waitpid(pid, &status, 0));
-    try testing.expect(linux.W.IFSIGNALED(@bitCast(status)));
-    try testing.expectEqual(linux.SIG.XCPU, linux.W.TERMSIG(@bitCast(status)));
+    var status: if (has_libc) c_int else i32 = 0;
+    try testing.expectEqual(pid, @as(sys.pid_t, @intCast(sys.waitpid(pid, &status, 0))));
+    try testing.expect(sys.W.IFSIGNALED(@bitCast(status)));
+    try testing.expectEqual(sys.SIG.XCPU, sys.W.TERMSIG(@bitCast(status)));
 }
 
 test "the reason of a crash is the same in every run" {

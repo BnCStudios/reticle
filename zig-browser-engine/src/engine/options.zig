@@ -45,6 +45,7 @@ pub const EngineOptions = struct {
     viewport_height: u32 = 600,
     background: layout_mod.Color = layout_mod.Color.white,
     color_scheme: css_mod.ColorScheme = .light,
+    reduced_motion: css_mod.ReducedMotion = .no_preference,
     /// Must outlive the engine. Engines on one thread can share it.
     fonts: ?*render_mod.FontLibrary = null,
     /// Gives pages their files when they ask.

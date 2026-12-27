@@ -346,7 +346,8 @@ pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_mod.Value {
     return if (self.state.current_doc_id == doc_id) val else .undefined;
 }
 
-fn runScript(self: *BrowserEngine, source: []const u8, origin: js_mod.ScriptOrigin) !js_mod.Value {
+/// For evaluated text and scripts of a client. The policies of the page do not count for them.
+pub fn runScript(self: *BrowserEngine, source: []const u8, origin: js_mod.ScriptOrigin) !js_mod.Value {
     const st = self.state;
     try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
     st.js.resetInstructionCount();

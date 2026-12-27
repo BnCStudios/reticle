@@ -63,6 +63,29 @@ test "form state, checkbox/radio toggling, and GET/POST submissions" {
     try std.testing.expectEqualStrings("application/x-www-form-urlencoded", post_req.content_type.?);
 }
 
+test "the options of a select are its children and those of its groups" {
+    var doc = try rt.Dom.loadHtml(std.testing.allocator,
+        \\<select id="s"><optgroup></optgroup>text<optgroup><option>1</option><!-- no --><option>2</option></optgroup>
+        \\<optgroup disabled><option>3</option></optgroup><option>4</option><optgroup><option selected>5</option></optgroup></select><select id="e"><optgroup></optgroup></select>
+    , .{});
+    defer doc.deinit();
+    const select = doc.getElementById("s").?;
+    var seen: std.ArrayList(u8) = .empty;
+    defer seen.deinit(std.testing.allocator);
+    var option = rt.forms.nextOption(&doc, select, null);
+    while (option) |id| : (option = rt.forms.nextOption(&doc, select, id)) {
+        const text = try doc.getTextContent(std.testing.allocator, id);
+        defer std.testing.allocator.free(text);
+        try seen.print(std.testing.allocator, "{s}{s} ", .{ text, if (rt.forms.isOptionDisabled(&doc, id)) "-" else "" });
+    }
+    try std.testing.expectEqualStrings("1 2 3- 4 5 ", seen.items);
+    try std.testing.expectEqual(4, rt.forms.getSelectedIndex(&doc, select));
+    try std.testing.expect(rt.forms.setSelectedIndex(&doc, select, 1));
+    try std.testing.expectEqual(1, rt.forms.getSelectedIndex(&doc, select));
+    try std.testing.expect(!rt.forms.setSelectedIndex(&doc, select, 5));
+    try std.testing.expectEqual(null, rt.forms.getSelectedIndex(&doc, doc.getElementById("e").?));
+}
+
 test "an edited field fires change before blur only when its value differs, and reset restores defaults" {
     const allocator = std.testing.allocator;
     var doc = try rt.Dom.loadHtml(allocator,

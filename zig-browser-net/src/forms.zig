@@ -20,6 +20,28 @@ pub const FormMethod = enum {
     POST,
 };
 
+/// The bytes of a name or value as a form sends them: every line break is CR LF (HTML, "convert to a
+/// list of name-value pairs").
+pub const Sent = struct {
+    text: []const u8,
+    at: usize = 0,
+    owes_line_feed: bool = false,
+
+    pub fn next(self: *Sent) ?u8 {
+        if (self.owes_line_feed) {
+            self.owes_line_feed = false;
+            return '\n';
+        }
+        if (self.at == self.text.len) return null;
+        const c = self.text[self.at];
+        self.at += 1;
+        if (c != '\r' and c != '\n') return c;
+        if (c == '\r' and self.at < self.text.len and self.text[self.at] == '\n') self.at += 1;
+        self.owes_line_feed = true;
+        return '\r';
+    }
+};
+
 /// Serializes `fields` as `application/x-www-form-urlencoded` per WHATWG URL §5.2:
 /// - Space (`0x20`) -> `+`
 /// - `A-Z`, `a-z`, `0-9`, `*`, `-`, `.`, `_` -> literal
@@ -62,7 +84,8 @@ pub fn encodeFormUrlEncodedAlloc(
 
 fn encodedComponentLen(s: []const u8) usize {
     var n: usize = 0;
-    for (s) |ch| {
+    var sent: Sent = .{ .text = s };
+    while (sent.next()) |ch| {
         if (isFormLiteral(ch) or ch == ' ') {
             n += 1;
         } else {
@@ -74,7 +97,8 @@ fn encodedComponentLen(s: []const u8) usize {
 
 fn writeFormComponent(s: []const u8, out: []u8, start: usize) FormError!usize {
     var pos = start;
-    for (s) |ch| {
+    var sent: Sent = .{ .text = s };
+    while (sent.next()) |ch| {
         if (ch == ' ') {
             if (pos + 1 > out.len) return error.BufferTooSmall;
             out[pos] = '+';
@@ -132,6 +156,19 @@ test "encodeFormUrlEncoded encodes spaces reserved and non-ascii bytes" {
     const alloc_enc = try encodeFormUrlEncodedAlloc(std.testing.allocator, &fields, 256);
     defer std.testing.allocator.free(alloc_enc);
     try std.testing.expectEqualStrings(enc, alloc_enc);
+}
+
+test "every line break in a form is sent as CR LF" {
+    var buf: [64]u8 = undefined;
+    const fields = [_]FormField{ .{ .name = "a\nb", .value = "1\r2\r\n3\n\n4\n\r" }, .{ .name = "c", .value = "" } };
+    const expected = "a%0D%0Ab=1%0D%0A2%0D%0A3%0D%0A%0D%0A4%0D%0A%0D%0A&c=";
+    var small: [expected.len - 1]u8 = undefined;
+    try std.testing.expectError(error.BufferTooSmall, encodeFormUrlEncoded(&fields, &small));
+    try std.testing.expectEqualStrings(expected, try encodeFormUrlEncoded(&fields, &buf));
+    try std.testing.expectEqualStrings(expected, try encodeFormUrlEncoded(&fields, buf[0..expected.len]));
+    const owned = try encodeFormUrlEncodedAlloc(std.testing.allocator, &fields, 256);
+    defer std.testing.allocator.free(owned);
+    try std.testing.expectEqualStrings(expected, owned);
 }
 
 test "a form of a few thousand bytes fits in a URL" {

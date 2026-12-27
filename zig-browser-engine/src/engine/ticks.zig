@@ -2,6 +2,7 @@ const std = @import("std");
 const js_mod = @import("js");
 const engine_mod = @import("../engine.zig");
 const fetch_mod = @import("../fetch.zig");
+const lifecycle_mod = @import("../devtools/lifecycle.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 
@@ -76,6 +77,7 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
         // A callback may have asked to leave. The new document starts its own timeline.
         try self.flushPendingNavigation();
         if (st.current_doc_id != doc_id) return fired;
+        try lifecycle_mod.noteNetwork(self);
 
         if (try self.runNextLoad()) {
             try self.finishWhenLoaded();
@@ -147,5 +149,6 @@ pub fn tickTimers(self: *BrowserEngine, ms: u64) !usize {
     if (st.current_doc_id != doc_id) return fired;
     moveTimeline(self, target_ms);
     st.timers.compact();
+    try lifecycle_mod.noteNetwork(self);
     return fired;
 }

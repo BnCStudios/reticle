@@ -255,17 +255,37 @@ pub fn getSelectedIndex(doc: *const dom.Dom, select_id: dom.NodeId) ?usize {
     if (n.form_state.selected_index) |idx| return idx;
 
     var idx: usize = 0;
-    var first_found = false;
-    var child = n.first_child;
-    while (child != dom.none) : (child = doc.nodes.at(child).next_sibling) {
-        const cn = doc.get(child) orelse break;
-        if (cn.kind == .element and std.mem.eql(u8, cn.tag, "option")) {
-            first_found = true;
-            if (doc.hasAttribute(child, "selected")) return idx;
-            idx += 1;
-        }
+    var option = nextOption(doc, select_id, null);
+    while (option) |id| : (option = nextOption(doc, select_id, id)) {
+        if (doc.hasAttribute(id, "selected")) return idx;
+        idx += 1;
     }
-    return if (first_found) 0 else null;
+    return if (idx > 0) 0 else null;
+}
+
+/// The options of a `select` in their order: its children, and those of its groups. Null after the last.
+pub fn nextOption(doc: *const dom.Dom, select_id: dom.NodeId, after: ?dom.NodeId) ?dom.NodeId {
+    var cur = if (after) |id| doc.get(id).?.next_sibling else (doc.get(select_id) orelse return null).first_child;
+    var parent = if (after) |id| doc.get(id).?.parent else select_id;
+    while (true) {
+        while (doc.get(cur)) |n| : (cur = n.next_sibling) {
+            if (n.kind != .element) continue;
+            if (std.mem.eql(u8, n.tag, "option")) return cur;
+            if (parent != select_id or !std.mem.eql(u8, n.tag, "optgroup")) continue;
+            var child = n.first_child;
+            while (doc.get(child)) |c| : (child = c.next_sibling) if (c.kind == .element and std.mem.eql(u8, c.tag, "option")) return child;
+        }
+        if (parent == select_id) return null;
+        cur = (doc.get(parent) orelse return null).next_sibling;
+        parent = select_id;
+    }
+}
+
+/// Whether a person cannot choose the option.
+pub fn isOptionDisabled(doc: *const dom.Dom, option: dom.NodeId) bool {
+    if (doc.hasAttribute(option, "disabled")) return true;
+    const parent = doc.get(doc.get(option).?.parent) orelse return false;
+    return parent.kind == .element and std.mem.eql(u8, parent.tag, "optgroup") and doc.hasAttribute(doc.get(option).?.parent, "disabled");
 }
 
 pub fn setSelectedIndex(doc: *dom.Dom, select_id: dom.NodeId, index: usize) bool {
@@ -283,15 +303,11 @@ pub fn hasChosenOption(doc: *const dom.Dom, select_id: dom.NodeId) bool {
 }
 
 fn getOptionAt(doc: *const dom.Dom, select_id: dom.NodeId, target: usize) ?dom.NodeId {
-    const n = doc.get(select_id) orelse return null;
+    var option = nextOption(doc, select_id, null);
     var idx: usize = 0;
-    var child = n.first_child;
-    while (child != dom.none) : (child = doc.nodes.at(child).next_sibling) {
-        const cn = doc.get(child) orelse break;
-        if (cn.kind == .element and std.mem.eql(u8, cn.tag, "option")) {
-            if (idx == target) return child;
-            idx += 1;
-        }
+    while (option) |id| : (option = nextOption(doc, select_id, id)) {
+        if (idx == target) return id;
+        idx += 1;
     }
     return null;
 }

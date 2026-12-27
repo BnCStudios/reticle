@@ -236,6 +236,13 @@ pub const EventQueue = struct {
         try self.items.append(self.allocator, encoded);
     }
 
+    /// `params` becomes JSON. All strings in it have to be UTF-8.
+    pub fn pushValue(self: *EventQueue, method: []const u8, params: anytype) !void {
+        const text = try std.json.Stringify.valueAlloc(self.allocator, params, .{});
+        defer self.allocator.free(text);
+        try self.push(method, text);
+    }
+
     pub fn popFront(self: *EventQueue) ?[]u8 {
         if (self.items.items.len == 0) return null;
         return self.items.orderedRemove(0);

@@ -1,40 +1,99 @@
+//! The methods of the DevTools protocol that a page answers. Those of the browser and its targets
+//! belong to the server around it.
+
 const std = @import("std");
 const devtools_mod = @import("devtools");
 const agent_mod = @import("../agent.zig");
-const dom_mod = @import("dom.zig");
-const input_agent_mod = @import("input_agent.zig");
-const page_mod = @import("page.zig");
-const runtime_mod = @import("runtime.zig");
-const security_mod = @import("security.zig");
-const storage_mod = @import("storage.zig");
+const BrowserEngine = @import("../engine.zig").BrowserEngine;
+const contexts = @import("contexts.zig");
+const dom = @import("dom.zig");
+const emulation = @import("emulation.zig");
+const input_agent = @import("input_agent.zig");
+const lifecycle = @import("lifecycle.zig");
+const new_document = @import("new_document.zig");
+const page = @import("page.zig");
+const Request = @import("request.zig").Request;
+const runtime = @import("runtime.zig");
+const security = @import("security.zig");
+const storage = @import("storage.zig");
+const trace = @import("trace.zig");
 
 const json_rpc = devtools_mod.json_rpc;
 const a11y = devtools_mod.a11y;
 const input = devtools_mod.input;
-const handleAgentAct = input_agent_mod.handleAgentAct;
-const handleDomFocus = dom_mod.handleDomFocus;
-const handleDomGetBoxModel = dom_mod.handleDomGetBoxModel;
-const handleDomGetDocument = dom_mod.handleDomGetDocument;
-const handleDomGetOuterHTML = dom_mod.handleDomGetOuterHTML;
-const handleDomQuerySelector = dom_mod.handleDomQuerySelector;
-const handleDomQuerySelectorAll = dom_mod.handleDomQuerySelectorAll;
-const handleDomResolveNode = dom_mod.handleDomResolveNode;
-const handleDomSetAttributeValue = dom_mod.handleDomSetAttributeValue;
-const handleNetworkGetCookies = storage_mod.handleNetworkGetCookies;
-const handlePageCaptureScreenshot = page_mod.handlePageCaptureScreenshot;
-const handlePageGetFrameTree = page_mod.handlePageGetFrameTree;
-const handlePageNavigate = page_mod.handlePageNavigate;
-const handleRuntimeCallFunctionOn = runtime_mod.handleRuntimeCallFunctionOn;
-const handleRuntimeEvaluate = runtime_mod.handleRuntimeEvaluate;
-const handleSecurityGetViolations = security_mod.handleSecurityGetViolations;
-const handleStorageClearDataForOrigin = storage_mod.handleStorageClearDataForOrigin;
-const handleStorageGetCookies = storage_mod.handleStorageGetCookies;
-const handleStorageUsage = storage_mod.handleStorageUsage;
-const inputResponse = input_agent_mod.inputResponse;
 
-/// Dispatches a CDP JSON-RPC 2.0 request against a live `BrowserEngine`.
-/// Never panics on malformed input; returns an owned JSON-RPC response string.
-pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []const u8) ![]u8 {
+const Method = *const fn (Request) anyerror![]u8;
+
+pub const methods: std.StaticStringMap(Method) = .initComptime(.{
+    .{ "Page.enable", flag("page_enabled", true) },
+    .{ "Page.disable", flag("page_enabled", false) },
+    .{ "Page.getFrameTree", page.getFrameTree },
+    .{ "Page.navigate", plain(page.handlePageNavigate) },
+    .{ "Page.captureScreenshot", plain(page.handlePageCaptureScreenshot) },
+    .{ "Page.setLifecycleEventsEnabled", lifecycle.setEnabled },
+    .{ "Page.addScriptToEvaluateOnNewDocument", new_document.add },
+    .{ "Page.removeScriptToEvaluateOnNewDocument", new_document.remove },
+    // The fonts of the host stay.
+    .{ "Page.setFontFamilies", Request.done },
+
+    .{ "DOM.getDocument", plain(dom.handleDomGetDocument) },
+    .{ "DOM.querySelector", plain(dom.handleDomQuerySelector) },
+    .{ "DOM.querySelectorAll", plain(dom.handleDomQuerySelectorAll) },
+    .{ "DOM.getOuterHTML", plain(dom.handleDomGetOuterHTML) },
+    .{ "DOM.setAttributeValue", plain(dom.handleDomSetAttributeValue) },
+    .{ "DOM.getBoxModel", plain(dom.handleDomGetBoxModel) },
+    .{ "DOM.resolveNode", plain(dom.handleDomResolveNode) },
+    .{ "DOM.focus", plain(dom.handleDomFocus) },
+
+    .{ "Emulation.setDeviceMetricsOverride", emulation.setDeviceMetrics },
+    .{ "Emulation.clearDeviceMetricsOverride", emulation.clearDeviceMetrics },
+    .{ "Emulation.setEmulatedMedia", emulation.setMedia },
+    .{ "Emulation.setTouchEmulationEnabled", emulation.setTouch },
+    // A page always believes that it has the focus.
+    .{ "Emulation.setFocusEmulationEnabled", Request.done },
+
+    .{ "Input.dispatchMouseEvent", dispatchMouseEvent },
+    .{ "Input.dispatchKeyEvent", dispatchKeyEvent },
+    .{ "Input.insertText", insertText },
+
+    .{ "Agent.observe", observe },
+    .{ "Agent.act", plain(input_agent.handleAgentAct) },
+
+    .{ "Runtime.enable", contexts.enable },
+    .{ "Runtime.disable", flag("runtime_enabled", false) },
+    .{ "Runtime.evaluate", runtime.evaluate },
+    .{ "Runtime.callFunctionOn", runtime.callFunctionOn },
+    .{ "Runtime.releaseObject", releaseObject },
+    // No page waits: the server lets it start.
+    .{ "Runtime.runIfWaitingForDebugger", Request.done },
+
+    .{ "Accessibility.getFullAXTree", getFullAXTree },
+
+    .{ "Network.enable", flag("network_enabled", true) },
+    .{ "Network.disable", flag("network_enabled", false) },
+    .{ "Network.getCookies", plain(storage.handleNetworkGetCookies) },
+
+    .{ "Storage.getCookies", plain(storage.handleStorageGetCookies) },
+    .{ "Storage.getUsageAndQuota", plain(storage.handleStorageUsage) },
+    .{ "Storage.clearDataForOrigin", plain(storage.handleStorageClearDataForOrigin) },
+
+    .{ "Security.enable", flag("security_enabled", true) },
+    .{ "Security.getViolations", plain(security.handleSecurityGetViolations) },
+
+    .{ "Tracing.start", trace.start },
+    .{ "Tracing.end", trace.end },
+    .{ "Tracing.getTrace", trace.get },
+
+    // The engine has no events of these yet.
+    .{ "Log.enable", Request.done },
+    .{ "Log.disable", Request.done },
+    .{ "Audits.enable", Request.done },
+    .{ "Inspector.enable", Request.done },
+    .{ "Performance.enable", Request.done },
+});
+
+/// Answers a message, whatever is in it. The caller frees the answer.
+pub fn dispatchCdp(engine: *BrowserEngine, allocator: std.mem.Allocator, raw_json: []const u8) ![]u8 {
     const st = engine.state;
     if (raw_json.len == 0 or raw_json.len > st.devtools.max_message_bytes) {
         return json_rpc.formatError(allocator, null, json_rpc.ErrorCode.invalid_request, "Message empty or exceeds size limit");
@@ -48,202 +107,86 @@ pub fn dispatchCdp(engine: anytype, allocator: std.mem.Allocator, raw_json: []co
     };
     defer parsed.deinit();
 
-    const root_obj = switch (parsed.value) {
+    const root = switch (parsed.value) {
         .object => |o| o,
         else => return json_rpc.formatError(allocator, null, json_rpc.ErrorCode.invalid_request, "Request must be a JSON object"),
     };
-
-    const req_id: ?i64 = if (root_obj.get("id")) |idv| switch (idv) {
+    const id: ?i64 = if (root.get("id")) |value| switch (value) {
         .integer => |i| i,
         else => null,
     } else null;
-
-    const method_val = root_obj.get("method") orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_request, "Missing method");
-    };
-    const method = switch (method_val) {
+    const method = switch (root.get("method") orelse return json_rpc.formatError(allocator, id, json_rpc.ErrorCode.invalid_request, "Missing method")) {
         .string => |s| s,
-        else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_request, "Method must be a string"),
+        else => return json_rpc.formatError(allocator, id, json_rpc.ErrorCode.invalid_request, "Method must be a string"),
     };
-
-    const params: ?std.json.ObjectMap = if (root_obj.get("params")) |pv| switch (pv) {
+    const params: ?std.json.ObjectMap = if (root.get("params")) |value| switch (value) {
         .object => |o| o,
         .null => null,
-        else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Params must be an object"),
+        else => return json_rpc.formatError(allocator, id, json_rpc.ErrorCode.invalid_params, "Params must be an object"),
     } else null;
 
     if (!std.mem.eql(u8, method, "Tracing.getTrace")) {
         try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .devtools, method, st.current_url);
     }
+    const run = methods.get(method) orelse return json_rpc.formatError(allocator, id, json_rpc.ErrorCode.method_not_found, "Method not found");
+    return run(.{ .engine = engine, .allocator = allocator, .id = id, .params = params });
+}
 
-    // Page domain
-    if (std.mem.eql(u8, method, "Page.enable")) {
-        st.devtools.page_enabled = true;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Page.disable")) {
-        st.devtools.page_enabled = false;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Page.getFrameTree")) {
-        return handlePageGetFrameTree(engine, allocator, req_id);
-    }
-    if (std.mem.eql(u8, method, "Page.navigate")) {
-        return handlePageNavigate(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "Page.captureScreenshot")) {
-        return handlePageCaptureScreenshot(engine, allocator, req_id);
-    }
-
-    // DOM domain
-    if (std.mem.eql(u8, method, "DOM.getDocument")) {
-        return handleDomGetDocument(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.querySelector")) {
-        return handleDomQuerySelector(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.querySelectorAll")) {
-        return handleDomQuerySelectorAll(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.getOuterHTML")) {
-        return handleDomGetOuterHTML(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.setAttributeValue")) {
-        return handleDomSetAttributeValue(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.getBoxModel")) {
-        return handleDomGetBoxModel(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.resolveNode")) {
-        return handleDomResolveNode(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "DOM.focus")) {
-        return handleDomFocus(engine, allocator, req_id, params);
-    }
-
-    // Input domain
-    if (std.mem.eql(u8, method, "Input.dispatchMouseEvent")) {
-        return switch (input.parseMouse(params)) {
-            .invalid => |msg| json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
-            .ok => |ev| inputResponse(allocator, req_id, engine.dispatchMouseInput(ev, .human)),
-        };
-    }
-    if (std.mem.eql(u8, method, "Input.dispatchKeyEvent")) {
-        return switch (input.parseKey(params)) {
-            .invalid => |msg| json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, msg),
-            .ok => |ev| inputResponse(allocator, req_id, engine.dispatchKeyInput(ev, .human)),
-        };
-    }
-    if (std.mem.eql(u8, method, "Input.insertText")) {
-        const text = json_rpc.getStringParam(params, "text") orelse {
-            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing text");
-        };
-        return inputResponse(allocator, req_id, engine.insertText(text));
-    }
-
-    // Agent domain
-    if (std.mem.eql(u8, method, "Agent.observe")) {
-        const observed = try agent_mod.observeJson(engine, allocator);
-        defer allocator.free(observed);
-        return json_rpc.formatResponse(allocator, req_id, observed);
-    }
-    if (std.mem.eql(u8, method, "Agent.act")) {
-        return handleAgentAct(engine, allocator, req_id, params);
-    }
-
-    // Runtime domain
-    if (std.mem.eql(u8, method, "Runtime.enable")) {
-        st.devtools.runtime_enabled = true;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Runtime.evaluate")) {
-        return handleRuntimeEvaluate(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "Runtime.callFunctionOn")) {
-        return handleRuntimeCallFunctionOn(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "Runtime.releaseObject")) {
-        if (json_rpc.getStringParam(params, "objectId")) |oid| {
-            st.devtools.releaseRemoteObject(oid);
+fn flag(comptime name: []const u8, comptime value: bool) Method {
+    return struct {
+        fn run(it: Request) ![]u8 {
+            @field(it.engine.state.devtools, name) = value;
+            return it.done();
         }
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
+    }.run;
+}
 
-    // Accessibility domain
-    if (std.mem.eql(u8, method, "Accessibility.getFullAXTree")) {
-        const page = try engine.ensureLayout();
-        const ax_json = try a11y.buildFullAXTreeJson(allocator, &st.dom, page, st.dom.activeElement());
-        defer allocator.free(ax_json);
-        return json_rpc.formatResponse(allocator, req_id, ax_json);
-    }
-
-    // Network domain
-    if (std.mem.eql(u8, method, "Network.enable")) {
-        st.devtools.network_enabled = true;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Network.disable")) {
-        st.devtools.network_enabled = false;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-
-    // Storage / Network cookie inspection
-    if (std.mem.eql(u8, method, "Network.getCookies")) {
-        return handleNetworkGetCookies(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "Storage.getCookies")) {
-        return handleStorageGetCookies(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "Storage.getUsageAndQuota")) {
-        return handleStorageUsage(engine, allocator, req_id, params);
-    }
-    if (std.mem.eql(u8, method, "Storage.clearDataForOrigin")) {
-        return handleStorageClearDataForOrigin(engine, allocator, req_id, params);
-    }
-
-    // Security domain
-    if (std.mem.eql(u8, method, "Security.enable")) {
-        st.devtools.security_enabled = true;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Security.getViolations")) {
-        return handleSecurityGetViolations(engine, allocator, req_id);
-    }
-
-    // Tracing domain
-    if (std.mem.eql(u8, method, "Tracing.start")) {
-        st.devtools.clearCompletedTrace();
-        st.devtools.trace.clear();
-        st.devtools.tracing_active = true;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Tracing.end")) {
-        var snapshot = try st.devtools.trace.clone(st.devtools.allocator);
-        var committed = false;
-        errdefer if (!committed) snapshot.deinit();
-        try st.devtools.events.push("Tracing.tracingComplete", "{}");
-        st.devtools.clearCompletedTrace();
-        st.devtools.completed_trace = snapshot;
-        committed = true;
-        st.devtools.tracing_active = false;
-        return json_rpc.formatResponse(allocator, req_id, "{}");
-    }
-    if (std.mem.eql(u8, method, "Tracing.getTrace")) {
-        var w = json_rpc.JsonWriter.init(allocator);
-        defer w.deinit();
-        try w.raw("{\"events\":");
-        if (!st.devtools.tracing_active) {
-            if (st.devtools.completed_trace) |*ct| {
-                try ct.writeJson(&w);
-            } else {
-                try st.devtools.trace.writeJson(&w);
-            }
-        } else {
-            try st.devtools.trace.writeJson(&w);
+/// A method that takes the parts of the request, `params` only if it needs them.
+fn plain(comptime handler: anytype) Method {
+    return struct {
+        fn run(it: Request) ![]u8 {
+            return if (@typeInfo(@TypeOf(handler)).@"fn".param_types.len == 4)
+                handler(it.engine, it.allocator, it.id, it.params)
+            else
+                handler(it.engine, it.allocator, it.id);
         }
-        try w.byte('}');
-        return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-    }
+    }.run;
+}
 
-    return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.method_not_found, "Method not found");
+fn dispatchMouseEvent(it: Request) ![]u8 {
+    return switch (input.parseMouse(it.params)) {
+        .invalid => |message| it.invalid(message),
+        .ok => |event| input_agent.inputResponse(it.allocator, it.id, it.engine.dispatchMouseInput(event, .human)),
+    };
+}
+
+fn dispatchKeyEvent(it: Request) ![]u8 {
+    return switch (input.parseKey(it.params)) {
+        .invalid => |message| it.invalid(message),
+        .ok => |event| input_agent.inputResponse(it.allocator, it.id, it.engine.dispatchKeyInput(event, .human)),
+    };
+}
+
+fn insertText(it: Request) ![]u8 {
+    const text = it.string("text") orelse return it.invalid("Missing text");
+    return input_agent.inputResponse(it.allocator, it.id, it.engine.insertText(text));
+}
+
+fn observe(it: Request) ![]u8 {
+    const observed = try agent_mod.observeJson(it.engine, it.allocator);
+    defer it.allocator.free(observed);
+    return json_rpc.formatResponse(it.allocator, it.id, observed);
+}
+
+fn releaseObject(it: Request) ![]u8 {
+    if (it.string("objectId")) |id| it.engine.state.devtools.releaseRemoteObject(id);
+    return it.done();
+}
+
+fn getFullAXTree(it: Request) ![]u8 {
+    const laid_out = try it.engine.ensureLayout();
+    const doc = &it.engine.state.dom;
+    const tree = try a11y.buildFullAXTreeJson(it.allocator, doc, laid_out, doc.activeElement());
+    defer it.allocator.free(tree);
+    return json_rpc.formatResponse(it.allocator, it.id, tree);
 }

@@ -1,5 +1,6 @@
 const std = @import("std");
 const devtools_mod = @import("devtools");
+const Request = @import("request.zig").Request;
 
 const json_rpc = devtools_mod.json_rpc;
 const input = devtools_mod.input;
@@ -177,3 +178,34 @@ pub const TraceLog = struct {
         try w.byte(']');
     }
 };
+
+pub fn start(it: Request) ![]u8 {
+    const devtools = &it.engine.state.devtools;
+    devtools.clearCompletedTrace();
+    devtools.trace.clear();
+    devtools.tracing_active = true;
+    return it.done();
+}
+
+pub fn end(it: Request) ![]u8 {
+    const devtools = &it.engine.state.devtools;
+    var snapshot = try devtools.trace.clone(devtools.allocator);
+    errdefer snapshot.deinit();
+    try devtools.events.push("Tracing.tracingComplete", "{}");
+    devtools.clearCompletedTrace();
+    devtools.completed_trace = snapshot;
+    snapshot = .init(devtools.allocator, 0, 0);
+    devtools.tracing_active = false;
+    return it.done();
+}
+
+pub fn get(it: Request) ![]u8 {
+    const devtools = &it.engine.state.devtools;
+    const log = if (devtools.completed_trace != null and !devtools.tracing_active) &devtools.completed_trace.? else &devtools.trace;
+    var w = json_rpc.JsonWriter.init(it.allocator);
+    defer w.deinit();
+    try w.raw("{\"events\":");
+    try log.writeJson(&w);
+    try w.byte('}');
+    return json_rpc.formatResponse(it.allocator, it.id, w.buf.items);
+}

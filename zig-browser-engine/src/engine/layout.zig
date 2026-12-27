@@ -69,6 +69,25 @@ fn showFieldState(st: *EngineState, page: *render_mod.PageContext) !void {
     st.shown_text_state = st.dom.text_state_generation;
 }
 
+/// Gives the page another size, from 1 to `max_viewport_dim`, and tells it. No script may be running.
+pub fn setViewport(self: *BrowserEngine, width: u32, height: u32) !void {
+    const st = self.state;
+    if (st.options.viewport_width == width and st.options.viewport_height == height) return;
+    st.options.viewport_width = width;
+    st.options.viewport_height = height;
+    st.layout_dirty = true;
+    const page = try self.ensureLayout();
+    // The new layout may allow less scrolling than before.
+    if (page.tree.nodes.items.len > 0) {
+        st.scroll_x = page.tree.nodes.items[0].scroll_x;
+        st.scroll_y = page.tree.nodes.items[0].scroll_y;
+    }
+    st.js.resetInstructionCount();
+    st.bridge.dispatchWindowEvent("resize", null) catch |err| try self.noteScriptFailure("resize", err);
+    st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
+    try self.flushPendingNavigation();
+}
+
 pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     const st = self.state;
     const style_input = try styleInput(self);
@@ -117,6 +136,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         .fonts = st.options.fonts,
         .background = st.options.background,
         .color_scheme = st.options.color_scheme,
+        .reduced_motion = st.options.reduced_motion,
         .focused = focused,
         .style_override = render_html_mod.style_attribute,
     });

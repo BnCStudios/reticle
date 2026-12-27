@@ -127,13 +127,13 @@ test "observing, filling and submitting a form" {
     try f.expect(
         \\let o = page.observe({})
         \\let c = o.controls
-        \\forms.fill({ at: o.at, fields: [{ node: c[0].node, text: "ana & co" }, { node: c[1].node, text: "a+b" }, { node: c[3].node, text: "12345" }] }).kept
+        \\forms.fill({ at: o.at, fields: [{ node: c[0].node, text: "ana & co" }, { node: c[1].node, text: "a+b\nc" }, { node: c[3].node, text: "12345" }] }).kept
     , "[true,true,false]");
     try f.expect(find ++ "forms.select(merge(pick(\"Size\"), { option: \"Large\" })); page.observe({ name: \"Size\" }).controls[0].value", "\"l\"");
     try f.expect(find ++ "try { forms.select(merge(pick(\"Size\"), { option: \"Huge\" })) } catch e { return e.code }", "\"NoSuchOption\"");
     // The button is below the viewport.
     try f.expect(find ++ "let end = forms.submit(pick(\"User\")); [end.title, end.navigated, end.settled]", "[\"Done\",true,true]");
-    try f.site.expectAsked("POST /done user=ana+%26+co&note=a%2Bb&size=l&short=123&go=1");
+    try f.site.expectAsked("POST /done user=ana+%26+co&note=a%2Bb%0D%0Ac&size=l&short=123&go=1");
     try f.expect(find ++ "try { forms.submit(pick(\"Again\")) } catch e { return e.code }", "\"NoForm\"");
     try f.expect(find ++ "page.act(pick(\"Again\")).title", "\"Order\"");
 }

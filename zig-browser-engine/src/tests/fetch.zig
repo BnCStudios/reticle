@@ -472,6 +472,27 @@ test "FormData and HTML form submission: GET query, POST urlencoded/multipart, v
     try std.testing.expectEqualStrings("https://forms.example/upload", eng.lastSubmission().?.url);
 }
 
+test "every line break in a form is sent as CR LF" {
+    var eng = try BrowserEngine.init(std.testing.allocator, .{});
+    defer eng.deinit();
+    try eng.navigateHtml("https://forms.example/",
+        \\<form id="f" action="/to" method="post"><textarea name="t"></textarea><input type="hidden" name="n"></form>
+        \\<script>document.querySelector("textarea").value = "1\n2\r\n3"; document.querySelector("input").name = "x\ny";</script>
+    );
+    for ([_][2][]const u8{
+        .{ "application/x-www-form-urlencoded", "t=1%0D%0A2%0D%0A3&x%0D%0Ay=" },
+        .{ "text/plain", "t=1\r\n2\r\n3\r\nx\r\ny=\r\n" },
+        .{ "multipart/form-data", "name=\"t\"\r\n\r\n1\r\n2\r\n3\r\n--" },
+        .{ "multipart/form-data", "name=\"x%0D%0Ay\"\r\n\r\n\r\n--" },
+    }) |case| {
+        var script: [128]u8 = undefined;
+        _ = try eng.evalJs(try std.fmt.bufPrint(&script, "document.getElementById('f').setAttribute('enctype', '{s}')", .{case[0]}));
+        try std.testing.expect(try eng.submitForm("#f"));
+        const body = eng.lastSubmission().?.body;
+        if (std.mem.indexOf(u8, body, case[1]) == null) try std.testing.expectEqualStrings(case[1], body);
+    }
+}
+
 test "OOM sweep: FailingAllocator across fetch, AbortController, FormData, history, and CDP Network" {
     const scenario = struct {
         fn run(alloc: std.mem.Allocator) !void {

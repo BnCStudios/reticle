@@ -230,7 +230,8 @@ pub fn encodeMultipartAlloc(
         try out.appendSlice(allocator, "--");
         try out.appendSlice(allocator, multipart_boundary);
         try out.appendSlice(allocator, "\r\nContent-Disposition: form-data; name=\"");
-        for (entry.name) |c| {
+        var name: net_mod.forms.Sent = .{ .text = entry.name };
+        while (name.next()) |c| {
             switch (c) {
                 '"' => try out.appendSlice(allocator, "%22"),
                 '\r' => try out.appendSlice(allocator, "%0D"),
@@ -239,7 +240,7 @@ pub fn encodeMultipartAlloc(
             }
         }
         try out.appendSlice(allocator, "\"\r\n\r\n");
-        try out.appendSlice(allocator, entry.value);
+        try appendSent(allocator, &out, entry.value);
         try out.appendSlice(allocator, "\r\n");
     }
     try out.appendSlice(allocator, "--");
@@ -250,6 +251,11 @@ pub fn encodeMultipartAlloc(
     return out.toOwnedSlice(allocator);
 }
 
+fn appendSent(allocator: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8) !void {
+    var sent: net_mod.forms.Sent = .{ .text = text };
+    while (sent.next()) |c| try out.append(allocator, c);
+}
+
 pub fn encodeTextPlainAlloc(
     allocator: std.mem.Allocator,
     entries: []const FormFieldEntry,
@@ -258,9 +264,9 @@ pub fn encodeTextPlainAlloc(
     errdefer out.deinit(allocator);
     for (entries) |entry| {
         if (out.items.len > max_multipart_bytes) return error.FormTooLarge;
-        try out.appendSlice(allocator, entry.name);
+        try appendSent(allocator, &out, entry.name);
         try out.append(allocator, '=');
-        try out.appendSlice(allocator, entry.value);
+        try appendSent(allocator, &out, entry.value);
         try out.appendSlice(allocator, "\r\n");
     }
     return out.toOwnedSlice(allocator);

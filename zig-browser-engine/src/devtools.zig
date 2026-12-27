@@ -2,6 +2,9 @@ const std = @import("std");
 const devtools_mod = @import("devtools");
 const dispatch_mod = @import("devtools/dispatch.zig");
 const dom_mod = @import("devtools/dom.zig");
+const emulation_mod = @import("devtools/emulation.zig");
+const lifecycle_mod = @import("devtools/lifecycle.zig");
+const new_document_mod = @import("devtools/new_document.zig");
 const notes_mod = @import("devtools/notes.zig");
 const remote_objects_mod = @import("devtools/remote_objects.zig");
 const trace_mod = @import("devtools/trace.zig");
@@ -13,6 +16,7 @@ const max_remote_objects = remote_objects_mod.max_remote_objects;
 pub const TraceLog = trace_mod.TraceLog;
 pub const NetworkHeader = notes_mod.NetworkHeader;
 pub const dispatchCdp = dispatch_mod.dispatchCdp;
+pub const methods = dispatch_mod.methods;
 pub const findLayoutNodeForDom = dom_mod.findLayoutNodeForDom;
 
 pub const DevToolsBridge = struct {
@@ -21,8 +25,14 @@ pub const DevToolsBridge = struct {
     trace: TraceLog,
     completed_trace: ?TraceLog = null,
     max_message_bytes: usize,
+    /// The server around a page may name its target like this, and has to keep the text.
     frame_id: []const u8 = "main-frame",
     loader_seq: u64 = 1,
+    /// The execution context of the page.
+    context_id: u64 = 1,
+    lifecycle: lifecycle_mod.Lifecycle = .{},
+    new_document_scripts: new_document_mod.Scripts = .{},
+    replaced: emulation_mod.Replaced = .{},
     page_enabled: bool = false,
     runtime_enabled: bool = false,
     security_enabled: bool = false,
@@ -52,6 +62,7 @@ pub const DevToolsBridge = struct {
     pub fn deinit(self: *DevToolsBridge) void {
         self.events.deinit();
         self.trace.deinit();
+        self.new_document_scripts.deinit(self.allocator);
         if (self.completed_trace) |*ct| ct.deinit();
     }
 
@@ -64,8 +75,6 @@ pub const DevToolsBridge = struct {
 
     pub const noteNavigation = notes_mod.noteNavigation;
     pub const nextRequestId = notes_mod.nextRequestId;
-    pub const noteDomContentLoaded = notes_mod.noteDomContentLoaded;
-    pub const noteLoadCompleted = notes_mod.noteLoadCompleted;
     pub const noteNetworkRequestWillBeSent = notes_mod.noteNetworkRequestWillBeSent;
     pub const noteNetworkResponseReceived = notes_mod.noteNetworkResponseReceived;
     pub const noteNetworkLoadingFinished = notes_mod.noteNetworkLoadingFinished;

@@ -83,6 +83,7 @@ pub const RenderOptions = struct {
     fonts: ?*font_mod.Library = null,
     background: layout_mod.Color = layout_mod.Color.white,
     color_scheme: css_mod.ColorScheme = .light,
+    reduced_motion: css_mod.ReducedMotion = .no_preference,
     max_images: usize = max_images,
     /// The element that `:focus` matches, named by an attribute only it has.
     focused: ?css_mod.Attribute = null,

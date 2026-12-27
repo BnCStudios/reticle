@@ -5,6 +5,7 @@ const actions = @import("actions.zig");
 const engine_mod = @import("engine");
 
 const Call = turret.registry.Call;
+const forms = @import("dom_runtime").forms;
 const Data = turret.data.Data;
 
 const max_name = 100;
@@ -84,11 +85,10 @@ pub const Page = struct {
         const n = doc.get(node) orelse return &.{};
         if (!std.mem.eql(u8, n.tag, "select")) return &.{};
         var out: std.ArrayList([]const u8) = .empty;
-        var child = n.first_child;
-        while (doc.get(child)) |option| : (child = option.next_sibling) {
-            if (option.kind != .element or !std.mem.eql(u8, option.tag, "option")) continue;
+        var next = forms.nextOption(doc, node, null);
+        while (next) |option| : (next = forms.nextOption(doc, node, option)) {
             if (out.items.len >= max_options) break;
-            const label = try doc.getTextContent(arena, child);
+            const label = try doc.getTextContent(arena, option);
             try out.append(arena, state_mod.clip(std.mem.trim(u8, label, " \t\r\n"), max_name));
         }
         return out.items;

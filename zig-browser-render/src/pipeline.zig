@@ -157,6 +157,7 @@ pub fn buildPage(
         .viewport_width = vp_w,
         .viewport_height = vp_h,
         .color_scheme = options.color_scheme,
+        .reduced_motion = options.reduced_motion,
     };
     const styles = try (options.style_cache orelse &own_cache).begin(sources.items, media_ctx, .{});
     const computed = try ca.alloc(?*const css_mod.StyleSet.Shared, elem_count);

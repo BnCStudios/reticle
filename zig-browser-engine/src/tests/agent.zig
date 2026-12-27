@@ -38,9 +38,9 @@ fn expectRefusal(
     const before = try PageHashes.take(engine);
     const generation = engine.dom().generation;
     const revision_before = try engine.documentRevision();
-    const message = (try actWith(engine, document_id, revision, node, action)) orelse return error.ActionWasNotRefused;
-    defer testing.allocator.free(message);
-    try testing.expectEqualStrings(expected.message(), message);
+    const message = try actWith(engine, document_id, revision, node, action);
+    defer if (message) |text| testing.allocator.free(text);
+    try testing.expectEqualStrings(expected.message(), message orelse "the action was not refused");
     try testing.expectEqual(generation, engine.dom().generation);
     try testing.expectEqual(revision_before, try engine.documentRevision());
     try PageHashes.expectEqual(before, try PageHashes.take(engine));
@@ -613,4 +613,23 @@ test "an agent chooses an option by its value or its label" {
     try expectRefusal(&engine, document_id, obs.revision(), nodeById(&engine, "s"), "\"action\":\"select\",\"option\":\"c\"", .no_such_option);
     try expectRefusal(&engine, document_id, obs.revision(), nodeById(&engine, "s"), "\"action\":\"select\",\"option\":\"d\"", .no_such_option);
     try expectRefusal(&engine, document_id, obs.revision(), nodeById(&engine, "other"), "\"action\":\"select\",\"option\":\"a\"", .no_such_option);
+}
+
+test "an agent chooses an option in a group" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url,
+        \\<!doctype html><html><body><select id="s"><option value="a">First</option>
+        \\<optgroup label="G"><option value="b">Second</option><option value="c" disabled>Third</option></optgroup>
+        \\<optgroup label="H" disabled><option value="d">Fourth</option></optgroup><option value="e">Fifth</option></select></body></html>
+    );
+    try observeAndAct(&engine, "s", "\"action\":\"select\",\"option\":\"Second\"");
+    try expectJs(&engine, "document.getElementById('s').value", "b");
+    try observeAndAct(&engine, "s", "\"action\":\"select\",\"option\":\"e\"");
+    try expectJs(&engine, "document.getElementById('s').value", "e");
+    var obs = try Observation.take(&engine);
+    defer obs.deinit();
+    inline for (.{ "c", "d", "Fourth" }) |option| {
+        try expectRefusal(&engine, obs.documentId(), obs.revision(), nodeById(&engine, "s"), "\"action\":\"select\",\"option\":\"" ++ option ++ "\"", .no_such_option);
+    }
 }

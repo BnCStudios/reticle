@@ -19,6 +19,7 @@ const BrowserEngine = engine_mod.BrowserEngine;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
+const forms = dom_runtime_mod.forms;
 const Rects = dom_runtime_mod.NodeTable.PerNode(?layout_mod.Rect);
 
 pub const max_controls: usize = 1024;
@@ -207,16 +208,14 @@ fn findOption(allocator: std.mem.Allocator, doc: *const Dom, node: NodeId, wante
     if (!std.mem.eql(u8, n.tag, "select")) return null;
     var labelled: ?usize = null;
     var index: usize = 0;
-    var child = n.first_child;
-    while (child != none) : (child = doc.nodes.at(child).next_sibling) {
-        const option = doc.get(child) orelse break;
-        if (option.kind != .element or !std.mem.eql(u8, option.tag, "option")) continue;
+    var next = forms.nextOption(doc, node, null);
+    while (next) |option| : (next = forms.nextOption(doc, node, option)) {
         defer index += 1;
-        if (doc.isElementDisabled(child) or doc.hasAttribute(child, "disabled")) continue;
-        const value = try dom_runtime_mod.forms.optionValue(doc, allocator, child);
+        if (forms.isOptionDisabled(doc, option)) continue;
+        const value = try forms.optionValue(doc, allocator, option);
         defer allocator.free(value);
         if (std.mem.eql(u8, value, wanted)) return index;
-        const label = try doc.getTextContent(allocator, child);
+        const label = try doc.getTextContent(allocator, option);
         defer allocator.free(label);
         if (labelled == null and std.mem.eql(u8, std.mem.trim(u8, label, " \t\r\n"), wanted)) labelled = index;
     }

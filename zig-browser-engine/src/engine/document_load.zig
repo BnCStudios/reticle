@@ -2,6 +2,8 @@ const js_mod = @import("js");
 const storage_mod = @import("storage");
 const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
+const lifecycle_mod = @import("../devtools/lifecycle.zig");
+const new_document_mod = @import("../devtools/new_document.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
 const module_scripts_mod = @import("module_scripts.zig");
@@ -117,6 +119,7 @@ pub fn loadDocumentFromDom(
         };
     }
 
+    lifecycle_mod.begin(self);
     const doc_req_id = st.devtools.nextRequestId();
     try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, "GET", "Document");
     const doc_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
@@ -125,6 +128,8 @@ pub fn loadDocumentFromDom(
 
     try st.bridge.install();
     try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);
+    try lifecycle_mod.committed(self);
+    try new_document_mod.run(self);
     try self.auditSubresourceCsp();
     st.files.parsed_end = st.dom.nodes.made;
     try self.executeInlineScripts();
@@ -134,7 +139,7 @@ pub fn loadDocumentFromDom(
     st.bridge.setReadyState("interactive") catch |err| try self.noteScriptFailure("readystatechange", err);
     try self.executeDeferredScripts();
     st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
-    try st.devtools.noteDomContentLoaded(st.timers.now_ms, st.current_url);
+    try lifecycle_mod.reach(self, .DOMContentLoaded);
 
     st.loads.is_window_waiting = true;
     try self.requestNearImages();
@@ -152,5 +157,6 @@ pub fn finishWhenLoaded(self: *BrowserEngine) !void {
     st.bridge.dispatchDocumentLifecycleEvent("load") catch |err| try self.noteScriptFailure("load", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("promise", err);
     st.bridge.dispatchWindowEvent("pageshow", null) catch |err| try self.noteScriptFailure("pageshow", err);
-    try st.devtools.noteLoadCompleted(st.current_url);
+    try lifecycle_mod.reach(self, .load);
+    try lifecycle_mod.noteNetwork(self);
 }

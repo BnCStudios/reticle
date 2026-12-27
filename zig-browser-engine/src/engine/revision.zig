@@ -26,6 +26,7 @@ pub fn documentRevision(self: *BrowserEngine) !u64 {
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
         .color_scheme = st.options.color_scheme,
+        .reduced_motion = st.options.reduced_motion,
     };
     if (st.revision_key == null or !std.meta.eql(st.revision_key.?, key)) {
         st.revision += 1;

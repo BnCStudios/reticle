@@ -39,6 +39,7 @@ pub fn styleInput(self: *BrowserEngine) !Input {
         .viewport_width = @floatFromInt(st.options.viewport_width),
         .viewport_height = @floatFromInt(st.options.viewport_height),
         .color_scheme = st.options.color_scheme,
+        .reduced_motion = st.options.reduced_motion,
     };
     try style_sheets.flush(&st.bridge, media);
     return .{
@@ -64,6 +65,7 @@ pub fn matchMedia(
             .viewport_width = @floatFromInt(st.options.viewport_width),
             .viewport_height = @floatFromInt(st.options.viewport_height),
             .color_scheme = st.options.color_scheme,
+            .reduced_motion = st.options.reduced_motion,
         },
     );
 }
