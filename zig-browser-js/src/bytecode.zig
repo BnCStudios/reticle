@@ -258,6 +258,13 @@ pub const Chunk = struct {
     source: []const u8 = "",
     /// The module that the code is part of.
     module: ?*Module = null,
+    origin: Origin = .{},
+};
+
+/// What the embedder said of the script or module that a piece of code is part of.
+pub const Origin = struct {
+    /// Its own number for it, which `import()` gives back.
+    host: ?usize = null,
     /// HTML, "muted errors": the page may not learn what the script throws, as it is of another origin.
     has_muted_errors: bool = false,
 };

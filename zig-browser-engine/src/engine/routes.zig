@@ -1,6 +1,7 @@
 const std = @import("std");
 const engine_mod = @import("../engine.zig");
 const fetch_mod = @import("../fetch.zig");
+const navigation_mod = @import("navigation.zig");
 const security_mod = @import("../security.zig");
 const state_mod = @import("state.zig");
 
@@ -77,7 +78,7 @@ pub fn navigateMatchedRoute(self: *BrowserEngine, url: []const u8, route: *const
     defer st.allocator.free(ck_const);
     for (ck_copy, 0..) |c, i| ck_const[i] = c;
 
-    try self.navigateHtmlWithHeaders(u_copy, h_copy, .{
+    try navigation_mod.openDocument(self, u_copy, h_copy, .{
         .set_cookies = ck_const,
         .content_security_policy = csp_copy,
     });
@@ -86,7 +87,7 @@ pub fn navigateMatchedRoute(self: *BrowserEngine, url: []const u8, route: *const
 pub fn navigateToRoute(self: *BrowserEngine, url: []const u8) !bool {
     try self.checkUrlAllowed(url);
     if (std.mem.eql(u8, url, "about:blank")) {
-        try self.navigateHtmlWithHeaders(url, "<!doctype html><html><head></head><body></body></html>", .{});
+        try navigation_mod.openDocument(self, url, "<!doctype html><html><head></head><body></body></html>", .{});
         return true;
     }
     const route = self.findRouteEntry(url) orelse return false;

@@ -11,6 +11,15 @@ pub const UrlError = error{
     InvalidHost,
 };
 
+/// Of a URL such as `data:` or `blob:` only the scheme with its colon, whatever its length. Others stay
+/// as they are.
+pub fn withoutOpaquePath(url: []const u8) []const u8 {
+    const start = std.mem.trimStart(u8, url, " \t\r\n");
+    const end = 1 + (std.mem.indexOfScalar(u8, start, ':') orelse return url);
+    const is_data = std.ascii.eqlIgnoreCase(start[0..end], "data:");
+    return if (is_data or !std.mem.startsWith(u8, start[end..], "//")) start[0..end] else url;
+}
+
 pub const ParsedUrl = struct {
     scheme: []u8,
     host: []u8,

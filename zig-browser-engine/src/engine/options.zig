@@ -83,6 +83,7 @@ pub const EngineError = error{
     FormNotFound,
     NoFocusedInput,
     SsrfBlocked,
+    CspBlocked,
     InvalidUrl,
     StreamAlreadyFinished,
     OutOfMemory,

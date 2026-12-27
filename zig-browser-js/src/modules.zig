@@ -122,7 +122,10 @@ fn compile(vm: *Vm, source: []const u8, host: usize) Error!*Module {
     defer program.deinit();
     const module = try create(vm, host);
     const added = try vm.units.add(&vm.chunks, vm.heap.cells, &program, .script);
-    for (vm.chunks.items[added.base..][0..added.len]) |*chunk| chunk.module = module;
+    for (vm.chunks.items[added.base..][0..added.len]) |*chunk| {
+        chunk.module = module;
+        chunk.origin.host = host;
+    }
     module.chunk = added.base;
     try setEntries(vm, module, program.module.?.*);
     return module;

@@ -6,6 +6,7 @@ const linking = @import("linking.zig");
 const loading = @import("loading.zig");
 const namespaces = @import("namespaces.zig");
 const objects = @import("../vm/objects.zig");
+const origins = @import("../vm/origins.zig");
 const promises = @import("../vm/promises.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -28,7 +29,7 @@ fn ask(vm: *Vm, referrer: ?*Module, specifier: Value, options: Value, has_phase:
     const attribute_type = try readType(vm, options);
     // Modules of source text have no source object, and none is evaluated late.
     if (has_phase) return vm.throwJsError("SyntaxError", "This kind of import is not supported");
-    try loading.ask(vm, .{ .specifier = text, .type = attribute_type, .referrer = referrer, .waiting = .{ .import = promise } });
+    try loading.ask(vm, .{ .specifier = text, .type = attribute_type, .referrer = referrer, .host = origins.activeHost(vm), .waiting = .{ .import = promise } });
 }
 
 /// The attribute `type` in the second argument.

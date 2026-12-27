@@ -65,12 +65,13 @@ fn hostImageFacts(ctx: ?*anyopaque, node: NodeId) images_mod.Facts {
     return images_mod.factsOf(&eng, node);
 }
 
-/// Decided for the place of the element, as the markup before it can have a policy too.
-fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8) anyerror!bool {
+/// What came with the markup is decided for the place of the element, as only the markup before it has
+/// a say there; what script sets, by the policies of this moment.
+fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8, source: bridge_mod.HandlerSource) anyerror!bool {
     var eng = engineFromCtx(ctx);
     const csp = if (eng.state.csp) |*list| list else return true;
     const position = csp.position;
-    csp.position = node;
+    if (source == .markup) csp.position = node;
     defer csp.position = position;
     if (try eng.checkCsp(.script_src_attr, null, null, text)) return true;
     try eng.state.console.push(.err, "csp blocked inline event handler");

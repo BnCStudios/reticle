@@ -46,5 +46,6 @@ comptime {
     _ = @import("tests/url.zig");
     _ = @import("tests/url_record.zig");
     _ = @import("tests/with.zig");
+    _ = @import("tests/script_origins.zig");
     _ = @import("value/key_index.zig");
 }

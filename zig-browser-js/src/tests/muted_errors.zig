@@ -13,7 +13,7 @@ const Page = struct {
         errdefer engine.deinit();
         engine.setCodePolicy(js.CodePolicy.always);
         _ = try engine.eval("var own = () => { throw new Error('own'); }, churn = () => { for (let i = 0; i < 4; i++) ({ i }); };");
-        _ = try engine.evalMuted(muted);
+        _ = try engine.evalFrom(muted, .{ .has_muted_errors = true });
         try engine.drainMicrotasks();
         return .{ .engine = engine };
     }
@@ -68,7 +68,7 @@ test "an error in the syntax of a muted script is thrown like the others" {
     defer page.engine.deinit();
     const vm = &page.engine.inner;
     for ([_][]const u8{ "alice 9120", "break;" }) |source| {
-        try testing.expectError(error.JsException, page.engine.evalMuted(source));
+        try testing.expectError(error.JsException, page.engine.evalFrom(source, .{ .has_muted_errors = true }));
         try testing.expectEqualStrings("SyntaxError", vm.thrown.?.err.name);
         try testing.expect(vm.isMuted(vm.thrown.?));
     }

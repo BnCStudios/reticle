@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const collect = @import("collect.zig");
+const origins = @import("origins.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -17,19 +18,13 @@ pub const Leaving = struct { val: Value, is_muted: bool };
 pub fn noteLeaving(self: *Vm, chunk_index: u32) void {
     const thrown = self.thrown orelse .undefined;
     if (self.leaving) |known| if (isSame(known.val, thrown)) return;
-    self.leaving = .{ .val = thrown, .is_muted = self.chunks.items[chunk_index].has_muted_errors };
-}
-
-/// Whether the script that runs now has muted errors.
-pub fn isMutedNow(self: *const Vm) bool {
-    const frame = self.frames orelse return false;
-    return self.chunks.items[frame.chunk_index].has_muted_errors;
+    self.leaving = .{ .val = thrown, .is_muted = self.chunks.items[chunk_index].origin.has_muted_errors };
 }
 
 /// Whether the page may not see `val`, which was thrown or which something was rejected with just now.
 pub fn isMuted(self: *const Vm, val: Value) bool {
     if (self.leaving) |known| if (isSame(known.val, val)) return known.is_muted;
-    return isMutedNow(self);
+    return origins.ofNow(self).has_muted_errors;
 }
 
 /// An exception that nobody holds can go in a collection, and its address come back as another one.

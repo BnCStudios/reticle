@@ -352,7 +352,7 @@ pub const DirectiveEntry = struct {
         // The answer must not depend on memory being left, so the parts of the URL go on the stack.
         var buf: [max_parsed_bytes]u8 = undefined;
         var fixed = std.heap.FixedBufferAllocator.init(&buf);
-        const parsed = origin_mod.ParsedUrl.parse(fixed.allocator(), url) catch |err| switch (err) {
+        const parsed = origin_mod.ParsedUrl.parse(fixed.allocator(), origin_mod.withoutOpaquePath(url)) catch |err| switch (err) {
             error.OutOfMemory => unreachable,
             else => return false,
         };
@@ -525,9 +525,11 @@ pub const CspPolicy = struct {
         return entry.has(.unsafe_inline);
     }
 
+    /// Whether scripts that a script inserts may run. That says nothing about their event handlers.
     fn isStrictDynamic(self: *const CspPolicy, directive: Directive) bool {
+        if (!directive.isForScript() or directive.isAttribute()) return false;
         const entry = self.effectiveDirective(directive) orelse return false;
-        return directive.isForScript() and entry.has(.strict_dynamic);
+        return entry.has(.strict_dynamic);
     }
 
     /// Whether script may turn text into code. Neither nonces nor hashes can allow that.
@@ -564,8 +566,6 @@ pub const CspList = struct {
     violations: std.ArrayList(CspViolation) = .empty,
     /// The element the document is parsed up to, where ids follow document order.
     position: u32 = std.math.maxInt(u32),
-    /// While it is asked about a script that another one inserted, which 'strict-dynamic' trusts.
-    is_by_script: bool = false,
 
     pub const Entry = struct {
         policy: CspPolicy,
@@ -647,18 +647,27 @@ pub const CspList = struct {
         nonce: ?[]const u8,
         inline_text: ?[]const u8,
     ) !bool {
+        const url = target_url orelse return self.enforceInline(directive, nonce, inline_text, false);
         var allowed = true;
         for (self.entries.items) |*e| {
             if (!self.inForce(e)) continue;
-            const ok = if (self.is_by_script and e.policy.isStrictDynamic(directive))
-                true
-            else if (target_url) |url|
-                e.policy.allows(directive, document_origin, url, nonce)
-            else
-                e.policy.allowsInline(directive, nonce, inline_text);
-            if (ok) continue;
+            if (e.policy.allows(directive, document_origin, url, nonce)) continue;
             allowed = false;
-            try self.record(directive, target_url orelse "inline");
+            try self.record(directive, url);
+        }
+        return allowed;
+    }
+
+    /// `enforce` for the text of a script, a style or an attribute. `is_by_script` says that another
+    /// script inserted the element, which 'strict-dynamic' trusts.
+    pub fn enforceInline(self: *CspList, directive: Directive, nonce: ?[]const u8, text: ?[]const u8, is_by_script: bool) !bool {
+        var allowed = true;
+        for (self.entries.items) |*e| {
+            if (!self.inForce(e)) continue;
+            if (is_by_script and e.policy.isStrictDynamic(directive)) continue;
+            if (e.policy.allowsInline(directive, nonce, text)) continue;
+            allowed = false;
+            try self.record(directive, "inline");
         }
         return allowed;
     }
@@ -672,6 +681,9 @@ pub const CspList = struct {
         nonce: ?[]const u8 = null,
         /// Whether nothing in the page uses the file yet, as with `rel=prefetch`.
         is_hint: bool = false,
+        /// Whether a script inserted the element that asks, or `import()` asks, which 'strict-dynamic'
+        /// trusts.
+        is_by_script: bool = false,
     };
 
     /// Like `enforce`. What it records never says where a redirect led.
@@ -683,7 +695,7 @@ pub const CspList = struct {
             const ok = if (request.is_hint)
                 e.policy.allowsHint(document_origin, request.url, is_redirected)
             else
-                (self.is_by_script and e.policy.isStrictDynamic(request.directive)) or
+                (request.is_by_script and e.policy.isStrictDynamic(request.directive)) or
                     e.policy.allowsUrl(request.directive, document_origin, request.url, request.nonce, is_redirected);
             if (ok) continue;
             allowed = false;

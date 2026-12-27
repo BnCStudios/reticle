@@ -95,13 +95,13 @@ pub fn executeDeferredScripts(self: *BrowserEngine) !void {
         var script = st.deferred_scripts.items.orderedRemove(0);
         defer script.deinit(st.allocator);
         if (script.text) |text| {
-            try module_scripts.run(self, script.node, .{ .text = .{ .text = text, .url = script.url } }, trustOf(self, script.node, false));
+            try module_scripts.run(self, script.node, .{ .text = .{ .text = text, .url = script.url } }, trustOf(self, script.node, script.rules));
             continue;
         }
         const kind: script_kinds.Kind = if (script.is_module) .module else .classic;
         var response = try self.loadNow(.script, script.url, corsFor(self, script.node, kind), script.rules);
         defer if (response) |*answer| answer.deinit(st.allocator);
-        try runFile(self, script.node, kind, script.url, if (response) |*answer| answer else null, false);
+        try runFile(self, script.node, kind, script.url, if (response) |*answer| answer else null, script.rules);
     }
 }
 
@@ -154,40 +154,35 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
     if (kind == .classic and is_html and (doc.hasAttribute(id, "nomodule") or !script_kinds.isForLoading(doc, id))) return false;
 
     const nonce = doc.getNonce(id);
-    if (st.csp) |*csp| csp.is_by_script = !is_parsed;
-    defer if (st.csp) |*csp| {
-        csp.is_by_script = false;
-    };
-    const rules = self.rulesFor(.script_src_elem, nonce);
+    var rules = self.rulesFor(.script_src_elem, nonce);
+    rules.is_by_script = !is_parsed;
     const in_order = !is_async and doc.get(id).?.script.is_ordered;
 
     // A host without a loader can have put the file into the element.
     const has_file = st.options.loader == null and is_parsed and address != null and std.mem.trim(u8, text, " \t\r\n").len > 0;
     if (address == null or has_file) {
+        const base = if (has_file) try self.resolveUrl(address.?) orelse return false else try documentBase(self);
+        defer st.allocator.free(base);
         var is_opaque = false;
         if (has_file) {
-            const url = try self.resolveUrl(address.?) orelse return false;
-            defer st.allocator.free(url);
-            if (!try self.allowsRequest(rules, url, null)) {
+            if (!try self.allowsRequest(rules, base, null)) {
                 st.console.push(.err, "csp blocked external script") catch {};
                 return false;
             }
-            is_opaque = corsFor(self, id, kind) == .none and !try loads_mod.isOwn(self, url);
+            is_opaque = corsFor(self, id, kind) == .none and !try loads_mod.isOwn(self, base);
         }
-        if (!try self.checkCsp(.script_src_elem, null, nonce, text)) {
+        if (!try self.allowsInlineScript(rules, text)) {
             st.console.push(.err, "csp blocked inline script") catch {};
             return false;
         }
         if (kind == .classic) {
-            try runClassic(self, id, text, is_opaque);
+            try runClassic(self, id, text, base, is_opaque, rules);
             return true;
         }
-        const base = try documentBase(self);
-        defer st.allocator.free(base);
         if (is_parsed and !is_async) {
             try postpone(self, id, true, base, text, rules);
         } else {
-            _ = try self.requestLoad(.{ .kind = .script, .node = id, .url = base, .rules = null, .content = text, .tag = @intFromBool(!is_parsed), .in_order = in_order, .finish = inlineModuleReady });
+            _ = try self.requestLoad(.{ .kind = .script, .node = id, .url = base, .rules = rules, .content = text, .in_order = in_order, .finish = inlineModuleReady });
         }
         return true;
     }
@@ -203,14 +198,13 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
         }
         var response = try self.loadNow(.script, url, corsFor(self, id, kind), rules);
         defer if (response) |*answer| answer.deinit(st.allocator);
-        try runFile(self, id, kind, url, if (response) |*answer| answer else null, false);
+        try runFile(self, id, kind, url, if (response) |*answer| answer else null, rules);
         return true;
     }
     _ = try self.requestLoad(.{
         .kind = .script,
         .node = id,
         .url = if (is_allowed) url else "",
-        .tag = @intFromBool(!is_parsed),
         .in_order = in_order,
         .cors = corsFor(self, id, kind),
         .rules = rules,
@@ -236,15 +230,15 @@ pub fn documentBase(self: *BrowserEngine) ![]u8 {
 }
 
 fn classicReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
-    try runFile(self, load.node, .classic, load.url, if (load.response) |*response| response else null, load.tag != 0);
+    try runFile(self, load.node, .classic, load.url, if (load.response) |*response| response else null, load.rules.?);
 }
 
 fn moduleReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
-    try runFile(self, load.node, .module, load.url, if (load.response) |*response| response else null, load.tag != 0);
+    try runFile(self, load.node, .module, load.url, if (load.response) |*response| response else null, load.rules.?);
 }
 
 fn inlineModuleReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
-    try module_scripts.run(self, load.node, .{ .text = .{ .text = load.response.?.body, .url = load.url } }, trustOf(self, load.node, load.tag != 0));
+    try module_scripts.run(self, load.node, .{ .text = .{ .text = load.response.?.body, .url = load.url } }, trustOf(self, load.node, load.rules.?));
 }
 
 fn corsFor(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind) loads_mod.Cors {
@@ -252,21 +246,22 @@ fn corsFor(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind) loads_mod.
     return if (kind == .module and asked == .none) .anonymous else asked;
 }
 
-fn trustOf(self: *BrowserEngine, id: NodeId, is_by_script: bool) module_scripts.Trust {
-    return .{ .nonce = self.state.dom.getNonce(id), .is_by_script = is_by_script, .cors = corsFor(self, id, .module) };
+/// What `rules` of the script `id` mean for what it imports.
+fn trustOf(self: *BrowserEngine, id: NodeId, rules: Rules) module_scripts.Trust {
+    return .{ .nonce = rules.nonce, .is_by_script = rules.is_by_script, .cors = corsFor(self, id, .module) };
 }
 
 /// Runs a script that came as a file, or tells the element that it did not come.
-fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []const u8, response: ?*const loads_mod.Response, is_by_script: bool) !void {
+fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []const u8, response: ?*const loads_mod.Response, rules: Rules) !void {
     var answer = response;
     if (answer) |given| if (!try hasIntegrity(self, id, kind, given)) {
         self.state.console.push(.err, "integrity blocked external script") catch {};
         answer = null;
     };
-    if (kind == .module) return module_scripts.run(self, id, .{ .file = .{ .asked = asked, .response = answer } }, trustOf(self, id, is_by_script));
+    if (kind == .module) return module_scripts.run(self, id, .{ .file = .{ .asked = asked, .response = answer } }, trustOf(self, id, rules));
     const file = answer orelse return tell(self, id, .@"error");
     if (!file.isOk() or !script_kinds.isScriptType(file, kind)) return tell(self, id, .@"error");
-    try runClassic(self, id, script_kinds.withoutMark(file.body), file.is_opaque);
+    try runClassic(self, id, script_kinds.withoutMark(file.body), file.url, file.is_opaque, rules);
     try tell(self, id, .load);
 }
 
@@ -284,14 +279,17 @@ pub fn tell(self: *BrowserEngine, id: NodeId, event_type: enum { load, @"error" 
 }
 
 /// Runs `source` as the script `id`, also while another script waits for that. The page does not learn
-/// what goes wrong in an opaque one.
-fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, is_opaque: bool) !void {
+/// what goes wrong in an opaque one. What it imports is resolved against `url`, which an opaque one
+/// would give away by that.
+fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const u8, is_opaque: bool, rules: Rules) !void {
     const st = self.state;
+    const place = try st.modules.placeOfClassic(st.allocator, if (is_opaque) "about:blank" else url, trustOf(self, id, rules));
+    const origin: js_mod.ScriptOrigin = .{ .host = place, .has_muted_errors = is_opaque };
     const outer = st.bridge.current_script;
     st.bridge.current_script = if (st.dom.getRootNode(id, .{}) == st.dom.root) id else none;
     defer st.bridge.current_script = outer;
     if (!st.js.inner.isRunning()) {
-        _ = runScript(self, source, is_opaque) catch |err| {
+        _ = runScript(self, source, origin) catch |err| {
             try report(self, "script", err);
             st.js.drainMicrotasks() catch |failure| try self.noteScriptFailure("microtask", failure);
         };
@@ -301,7 +299,7 @@ fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, is_opaque: b
     if (vm.call_depth >= vm.limits.max_call_depth) return error.CallDepthExceeded;
     vm.call_depth += 1;
     defer vm.call_depth -= 1;
-    _ = (if (is_opaque) st.js.evalMuted(source) else st.js.eval(source)) catch |err| switch (err) {
+    _ = st.js.evalFrom(source, origin) catch |err| switch (err) {
         error.JsException, error.InvalidSyntax, error.CompileError => try self.noteScriptFailure("script", err),
         // The budget and the memory are those of the script that waits.
         else => return err,
@@ -341,18 +339,18 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
 pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_mod.Value {
     try self.fireTextEvents();
     const doc_id = self.state.current_doc_id;
-    const result = runScript(self, source, false);
+    const result = runScript(self, source, .{});
     if (result) |_| try self.fireTextEvents() else |_| {}
     try self.flushPendingNavigation();
     const val = try result;
     return if (self.state.current_doc_id == doc_id) val else .undefined;
 }
 
-fn runScript(self: *BrowserEngine, source: []const u8, is_opaque: bool) !js_mod.Value {
+fn runScript(self: *BrowserEngine, source: []const u8, origin: js_mod.ScriptOrigin) !js_mod.Value {
     const st = self.state;
     try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
     st.js.resetInstructionCount();
-    const val = try if (is_opaque) st.js.evalMuted(source) else st.js.eval(source);
+    const val = try st.js.evalFrom(source, origin);
     try st.js.drainMicrotasks();
     return val;
 }

@@ -76,6 +76,7 @@
 //!   vm/operators.zig              arithmetic, comparison, `instanceof`
 //!   vm/text.zig                   charged work on strings
 //!   vm/errors.zig                 throwing errors of the engine
+//!   vm/origins.zig                which script or module the running code belongs to
 //!   vm/muting.zig                 which uncaught exceptions the page may not see
 //!   vm/promises.zig               settling promises, microtasks
 //!   vm/generators.zig             generators
@@ -205,6 +206,7 @@ pub const Since = @import("dates/clock.zig").Since;
 pub const Slot = internal.Slot;
 pub const Error = vm.Error;
 pub const NativeFnPtr = value.NativeFnPtr;
+pub const ScriptOrigin = @import("bytecode.zig").Origin;
 pub const CodePolicy = vm.CodePolicy;
 
 pub const Engine = struct {
@@ -223,9 +225,9 @@ pub const Engine = struct {
         return try self.inner.eval(source);
     }
 
-    /// Run a script whose errors the page may not see. `Vm.isMuted` tells them from others.
-    pub fn evalMuted(self: *Engine, source: []const u8) Error!Value {
-        return try self.inner.evalMuted(source);
+    /// Run a script that the embedder knows more of. `Vm.isMuted` tells the errors that the page may not see.
+    pub fn evalFrom(self: *Engine, source: []const u8, origin: ScriptOrigin) Error!Value {
+        return try self.inner.evalFrom(source, origin);
     }
 
     /// How modules are found. Without a loader there is no `import`.

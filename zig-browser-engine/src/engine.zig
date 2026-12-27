@@ -470,6 +470,7 @@ pub const BrowserEngine = struct {
     pub const loadNow = loads_mod.loadNow;
     pub const rulesFor = csp_mod.rulesFor;
     pub const allowsRequest = csp_mod.allowsRequest;
+    pub const allowsInlineScript = csp_mod.allowsInlineScript;
     pub const isSharedWith = loads_mod.isSharedWith;
     pub const isWindowDelayed = loads_mod.isWindowDelayed;
     pub const runNextLoad = loads_mod.runNextLoad;

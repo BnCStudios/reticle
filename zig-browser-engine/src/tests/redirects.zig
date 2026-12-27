@@ -249,6 +249,43 @@ test "a document may be redirected, but a form only where its page allows" {
     try testing.expect(!try engine.allowsNavigationRedirect(evil));
     try testing.expect(!try engine.allowsNavigationRedirect(inside));
     try testing.expectEqualStrings("https://site.example/send", engine.cspViolations()[0].blocked_uri);
+
+    // A host that did not ask.
+    try testing.expectError(error.CspBlocked, engine.navigateHtml(evil, ""));
+    try testing.expectError(error.CspBlocked, engine.navigateHtmlWithHeaders(evil ++ "#f", "", .{}));
+    try testing.expectEqualStrings(page_url, engine.currentUrl());
+    try testing.expectEqualStrings("https://site.example/send", engine.cspViolations()[1].blocked_uri);
     try engine.navigateHtml("https://site.example/sent", "");
     try testing.expect(try engine.allowsNavigationRedirect(evil));
+}
+
+test "what the host loads for another reason than the form is not held to the rules of the form" {
+    const page = "<form action=https://site.example/send method=post></form><a href=/next>x</a>";
+    var host: Host = .{};
+    defer host.deinit();
+    for ([_]enum { nothing, sent, untaken, dropped, link }{ .nothing, .sent, .untaken, .dropped, .link }) |case| {
+        errdefer std.debug.print("{t}\n", .{case});
+        var engine = try host.open(page, "form-action 'self'");
+        defer engine.deinit();
+        if (case != .nothing) _ = try engine.submitForm("form");
+        if (case != .nothing and case != .untaken) {
+            var form = engine.takeUnloadedNavigation().?;
+            form.deinit(testing.allocator);
+        }
+        switch (case) {
+            .nothing, .untaken => {},
+            .sent => {
+                try engine.navigateHtml("https://site.example/send#f", "");
+                continue;
+            },
+            .dropped => engine.dropUnloadedNavigation(),
+            .link => {
+                _ = try engine.evalJs("location.href = '/next'");
+                var link = engine.takeUnloadedNavigation().?;
+                link.deinit(testing.allocator);
+            },
+        }
+        try engine.navigateHtml(evil, "");
+        try testing.expectEqualStrings(evil, engine.currentUrl());
+    }
 }

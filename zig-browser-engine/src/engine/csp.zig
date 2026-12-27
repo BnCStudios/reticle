@@ -59,8 +59,9 @@ pub const Rules = struct {
     nonce: ?[]const u8 = null,
     /// Whether nothing in the page uses the file yet, as with `rel=prefetch`.
     is_hint: bool = false,
-    /// As in `CspList` when the request was made.
+    /// Whether a script asks and not the parser.
     is_by_script: bool = false,
+    /// As in `CspList` when the request was made.
     position: u32 = std.math.maxInt(u32),
 
     pub fn copy(self: Rules, allocator: std.mem.Allocator) !Rules {
@@ -79,10 +80,7 @@ pub const Rules = struct {
 /// The rules for a request at this moment. They have `nonce` only until they are copied.
 pub fn rulesFor(self: *const BrowserEngine, directive: storage_mod.policy.Directive, nonce: ?[]const u8) Rules {
     var rules: Rules = .{ .directive = directive, .nonce = nonce };
-    if (self.state.csp) |*csp| {
-        rules.is_by_script = csp.is_by_script;
-        rules.position = csp.position;
-    }
+    if (self.state.csp) |*csp| rules.position = csp.position;
     return rules;
 }
 
@@ -90,9 +88,8 @@ pub fn rulesFor(self: *const BrowserEngine, directive: storage_mod.policy.Direct
 pub fn allowsRequest(self: *BrowserEngine, rules: Rules, url: []const u8, first_url: ?[]const u8) !bool {
     const st = self.state;
     const csp = if (st.csp) |*list| list else return true;
-    const before = .{ csp.is_by_script, csp.position };
-    defer csp.is_by_script, csp.position = before;
-    csp.is_by_script = rules.is_by_script;
+    const before = csp.position;
+    defer csp.position = before;
     csp.position = rules.position;
     const allowed = try csp.enforceRequest(&st.current_origin, .{
         .directive = rules.directive,
@@ -100,9 +97,19 @@ pub fn allowsRequest(self: *BrowserEngine, rules: Rules, url: []const u8, first_
         .first_url = first_url,
         .nonce = rules.nonce,
         .is_hint = rules.is_hint,
+        .is_by_script = rules.is_by_script,
     });
     if (!allowed) try st.devtools.noteCspViolation(st.epoch_s, st.timers.now_ms, rules.directive, first_url orelse url);
     return allowed;
+}
+
+/// Asks the policies about the text of a `<script>` element.
+pub fn allowsInlineScript(self: *BrowserEngine, rules: Rules, text: []const u8) !bool {
+    const st = self.state;
+    const csp = if (st.csp) |*list| list else return true;
+    if (try csp.enforceInline(rules.directive, rules.nonce, text, rules.is_by_script)) return true;
+    try st.devtools.noteCspViolation(st.epoch_s, st.timers.now_ms, rules.directive, "inline");
+    return false;
 }
 
 /// Whether a request that began at `first_url` may go on to `next`: Fetch, "HTTP-redirect fetch".

@@ -5,6 +5,7 @@ const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
 const fragment_mod = @import("fragment.zig");
+const loads_mod = @import("loads.zig");
 const options_mod = @import("options.zig");
 const state_mod = @import("state.zig");
 
@@ -27,6 +28,8 @@ pub fn takeUnloadedNavigation(self: *BrowserEngine) ?SubmissionRecord {
     return self.state.unloaded;
 }
 
+/// A host that loads something else than what it took, as when the user enters an address, calls this
+/// before.
 pub fn dropUnloadedNavigation(self: *BrowserEngine) void {
     if (self.state.unloaded) |*nav| nav.deinit(self.state.allocator);
     self.state.unloaded = null;
@@ -35,7 +38,7 @@ pub fn dropUnloadedNavigation(self: *BrowserEngine) void {
 
 /// Whether the host may follow a redirect to `url`, which is absolute, while it loads what
 /// `takeUnloadedNavigation` gave. Where a form may go is for the page that has it, so this is only
-/// good until the next document. The document itself is checked again by `navigateHtmlWithHeaders`.
+/// good until the next document. `navigateHtmlWithHeaders` checks the document itself again.
 pub fn allowsNavigationRedirect(self: *BrowserEngine, url: []const u8) !bool {
     const st = self.state;
     const sent = if (st.last_submission) |*form| form.url else "";
@@ -64,7 +67,31 @@ pub fn navigateHtml(self: *BrowserEngine, url: []const u8, html: []const u8) !vo
     return self.navigateHtmlWithHeaders(url, html, .{});
 }
 
+/// Fails when the document is the answer to a form of the page before, and its policies do not let the
+/// form go to `url`. That page stays then.
 pub fn navigateHtmlWithHeaders(
+    self: *BrowserEngine,
+    url: []const u8,
+    html: []const u8,
+    headers: security_mod.ResponseHeaders,
+) !void {
+    if (!try mayAnswerForm(self, url)) return error.CspBlocked;
+    return openDocument(self, url, html, headers);
+}
+
+fn mayAnswerForm(self: *BrowserEngine, url: []const u8) !bool {
+    const st = self.state;
+    // Until the host has taken the form, what it loads is something else.
+    if (!st.is_unloaded_form or st.unloaded != null) return true;
+    const sent = (st.last_submission orelse return true).url;
+    if (std.mem.eql(u8, loads_mod.withoutFragment(url), loads_mod.withoutFragment(sent))) return true;
+    if (try csp_mod.allowsRequest(self, .{ .directive = .form_action }, url, sent)) return true;
+    st.console.push(.err, "csp blocked form submission") catch {};
+    return false;
+}
+
+/// Shows a document from wherever it came.
+pub fn openDocument(
     self: *BrowserEngine,
     url: []const u8,
     html: []const u8,
@@ -212,7 +239,7 @@ pub fn followHref(self: *BrowserEngine, href_raw: []const u8, replace_fragment: 
     try self.noteFollowedHref(resolved);
 
     if (std.mem.eql(u8, resolved, "about:blank")) {
-        try self.navigateHtmlWithHeaders(resolved, "<!doctype html><html><head></head><body></body></html>", .{});
+        try openDocument(self, resolved, "<!doctype html><html><head></head><body></body></html>", .{});
         return true;
     }
     const route = self.findRouteEntry(resolved) orelse self.findRouteEntry(href) orelse {

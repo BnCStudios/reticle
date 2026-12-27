@@ -606,14 +606,15 @@ pub const Vm = struct {
     /// Run a script. An object it returns stays until the next one runs; to use it
     /// longer than that takes `hold`.
     pub fn eval(self: *Vm, source: []const u8) Error!Value {
-        return try self.runScript(source, false);
+        return try self.runScript(source, .{});
     }
 
-    /// `eval` for a script whose errors the page may not see. One in its syntax is thrown, so that
-    /// `isMuted` tells of it as of the others.
-    pub fn evalMuted(self: *Vm, source: []const u8) Error!Value {
-        return self.runScript(source, true) catch |err| switch (err) {
+    /// `eval` for a script of `origin`. With muted errors one in its syntax is thrown, so that `isMuted`
+    /// tells of it as of the others.
+    pub fn evalFrom(self: *Vm, source: []const u8, origin: bytecode.Origin) Error!Value {
+        return self.runScript(source, origin) catch |err| switch (err) {
             error.InvalidSyntax, error.CompileError => {
+                if (!origin.has_muted_errors) return err;
                 const failure = self.throwJsError("SyntaxError", "Invalid or unexpected code");
                 self.leaving = .{ .val = self.thrown orelse .undefined, .is_muted = true };
                 return failure;
@@ -622,7 +623,7 @@ pub const Vm = struct {
         };
     }
 
-    fn runScript(self: *Vm, source: []const u8, has_muted_errors: bool) Error!Value {
+    fn runScript(self: *Vm, source: []const u8, origin: bytecode.Origin) Error!Value {
         self.last_result = .undefined;
         self.safePoint();
         const shape = value.string.shapeOf(source);
@@ -633,7 +634,7 @@ pub const Vm = struct {
             var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
             defer prog.deinit();
             const added = try self.units.add(&self.chunks, self.heap.cells, &prog, .script);
-            for (self.chunks.items[added.base..][0..added.len]) |*made| made.has_muted_errors = has_muted_errors;
+            for (self.chunks.items[added.base..][0..added.len]) |*made| made.origin = origin;
             break :chunk added.base;
         };
         self.thrown = null;

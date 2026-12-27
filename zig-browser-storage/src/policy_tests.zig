@@ -334,11 +334,16 @@ test "'strict-dynamic' trusts what scripts insert, whatever the other sources sa
         defer list.deinit();
         try list.addHeader(case[0]);
         for ([_]?[]const u8{ "https://other.example/a.js", null }) |url| {
-            list.is_by_script = true;
-            try std.testing.expectEqual(case[1], try list.enforce(.script_src_elem, &origin, url, null, "x"));
-            list.is_by_script = false;
+            for ([_]bool{ true, false }) |is_by_script| {
+                const is_allowed = if (url) |file|
+                    try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = file, .is_by_script = is_by_script })
+                else
+                    try list.enforceInline(.script_src_elem, null, "x", is_by_script);
+                try std.testing.expectEqual(case[1] and is_by_script, is_allowed);
+            }
             try std.testing.expect(!try list.enforce(.script_src_elem, &origin, url, null, "x"));
         }
+        try std.testing.expect(!try list.enforceInline(.script_src_attr, null, "x", true));
     }
 }
 
@@ -415,6 +420,30 @@ test "CSP reads the longest URL there can be" {
     try std.testing.expect(!csp.allows(.connect_src, &origin, url[0..s.origin.max_url_bytes], null));
 }
 
+test "CSP judges a data: URL of any length by its scheme" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    const long = "Data:image/png;base64," ++ @as([3 * s.origin.max_url_bytes]u8, @splat('A'));
+    for ([_]struct { []const u8, []const u8, bool }{
+        .{ "img-src 'self' data:", long, true },
+        .{ "img-src 'self' data:", " " ++ long, true },
+        .{ "img-src 'self' data:", "data://" ++ long, true },
+        .{ "img-src 'self' data:", "blob:" ++ long, false },
+        .{ "img-src 'self' data:", "https://app.example.com/?" ++ long, false },
+        .{ "img-src 'self' data:", "https://evil.example/#data:", false },
+        .{ "img-src * 'self' https:", long, false },
+        .{ "img-src 'none'", long, false },
+        .{ "default-src blob:", "blob:https://app.example.com/1", true },
+        .{ "default-src https:", "blob:https://app.example.com/1", false },
+    }) |case| {
+        errdefer std.debug.print("{s} for {s}\n", .{ case[0], case[1][0..@min(40, case[1].len)] });
+        var policy = try s.CspPolicy.parse(allocator, case[0]);
+        defer policy.deinit();
+        try std.testing.expectEqual(case[2], policy.allows(.img_src, &origin, case[1], null));
+    }
+}
+
 test "CSP drops a source that it cannot read and frees it" {
     const allocator = std.testing.allocator;
     var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
@@ -470,8 +499,7 @@ test "CSP after a redirect: the path no longer counts, and nobody learns where i
 
     try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = "https://evil.test/", .first_url = first, .nonce = "n" }));
     try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = first }));
-    list.is_by_script = true;
-    try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = first }));
+    try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = first, .is_by_script = true }));
 }
 
 test "CSP for resource hints: any directive for files can allow what default-src does not" {

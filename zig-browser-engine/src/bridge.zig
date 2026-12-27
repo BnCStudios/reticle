@@ -49,6 +49,9 @@ pub const numbers = @import("bridge/numbers.zig");
 pub const isEngineFailure = failures_mod.isEngineFailure;
 pub const extractNodeId = host_fn_mod.extractNodeId;
 
+/// Who gave an element its event handler attribute.
+pub const HandlerSource = enum { markup, script };
+
 pub const HostCallbacks = struct {
     ctx: ?*anyopaque = null,
     history_push_state: ?*const fn (?*anyopaque, []const u8, ?[]const u8, bool) anyerror!void = null,
@@ -75,7 +78,7 @@ pub const HostCallbacks = struct {
     /// Which `<style>` elements the policies of the page allow. Null when all are.
     style_decisions: ?*const fn (?*anyopaque) anyerror!?*const computed_style.StyleDecisions = null,
     /// Whether the policies of the page let the text of an attribute such as `onclick` of an element run.
-    allows_handler: ?*const fn (?*anyopaque, NodeId, []const u8) anyerror!bool = null,
+    allows_handler: ?*const fn (?*anyopaque, NodeId, []const u8, HandlerSource) anyerror!bool = null,
     /// The address that a text stands for in the document, which the caller frees, or null when it is none.
     resolve_url: ?*const fn (?*anyopaque, []const u8) anyerror!?[]u8 = null,
     /// The box of an element after layout, or null when it has none.

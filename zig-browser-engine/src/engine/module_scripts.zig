@@ -27,6 +27,7 @@ pub const Trust = struct {
     cors: loads_mod.Cors = .anonymous,
 };
 
+/// A module, or a classic script, which only imports.
 const Entry = struct {
     /// What its own imports are resolved against.
     url: []u8,
@@ -40,10 +41,11 @@ const Entry = struct {
     waiting: std.ArrayList(*JsLoad) = .empty,
 };
 
-/// HTML, "module map". `Module.host` is a place in `entries`.
+/// HTML, "module map", with the classic scripts of the page. The `host` of a script or module is its
+/// place in `entries`.
 pub const Map = struct {
     entries: std.ArrayList(Entry) = .empty,
-    /// By kind and address.
+    /// By kind and address, and for classic scripts also by trust.
     places: std.StringHashMapUnmanaged(usize) = .empty,
     /// Whether a file did not come since this was last cleared.
     is_file_missing: bool = false,
@@ -78,7 +80,18 @@ pub const Map = struct {
 
     /// The entry of a file, made if there is none.
     fn placeOf(self: *Map, allocator: std.mem.Allocator, kind: Kind, url: []const u8, trust: Trust) !usize {
-        const key = try std.fmt.allocPrint(allocator, "{t} {s}", .{ kind, url });
+        return self.placeUnder(allocator, try std.fmt.allocPrint(allocator, "{t} {s}", .{ kind, url }), kind, url, trust);
+    }
+
+    /// The entry of a classic script whose imports are resolved against `url`. Those that do not differ
+    /// in this share it.
+    pub fn placeOfClassic(self: *Map, allocator: std.mem.Allocator, url: []const u8, trust: Trust) !usize {
+        const key = try std.fmt.allocPrint(allocator, "classic {t} {} {} {d} {s} {s}", .{ trust.cors, trust.is_by_script, trust.nonce != null, url.len, url, trust.nonce orelse "" });
+        return self.placeUnder(allocator, key, .script, url, trust);
+    }
+
+    /// Takes `key`.
+    fn placeUnder(self: *Map, allocator: std.mem.Allocator, key: []u8, kind: Kind, url: []const u8, trust: Trust) !usize {
         errdefer allocator.free(key);
         const slot = try self.places.getOrPut(allocator, key);
         if (slot.found_existing) {
@@ -167,7 +180,7 @@ fn findFor(self: *BrowserEngine, asked: *JsLoad) !void {
         .script;
     if (asked.type != null and kind == .script) return refuse(self, "\"{s}\" is not a valid module type.", asked.type.?);
 
-    const importer: ?usize = if (asked.referrer) |module| module.host else null;
+    const importer = asked.host;
     if (importer) |i| if (asked.waiting != .import) if (map.entries.items[i].failure) |failure| return again(self, failure);
     const base = if (importer) |i| try allocator.dupe(u8, map.entries.items[i].url) else try scripts.documentBase(self);
     defer allocator.free(base);
@@ -176,18 +189,12 @@ fn findFor(self: *BrowserEngine, asked: *JsLoad) !void {
         return if (importer != null and asked.waiting != .import) remember(self, importer.?, err) else err;
     };
     defer allocator.free(url);
-    const trust: Trust = if (importer) |i| map.entries.items[i].trust else .{
-        .nonce = st.dom.getNonce(st.bridge.current_script),
-        .is_by_script = true,
-    };
+    const trust: Trust = if (importer) |i| map.entries.items[i].trust else .{ .is_by_script = true };
     const place = try map.placeOf(allocator, kind, url, trust);
     const entry = &map.entries.items[place];
     if (entry.module) |known| return st.js.finishLoad(asked, .{ .module = known });
-    if (st.csp) |*csp| csp.is_by_script = trust.is_by_script;
-    defer if (st.csp) |*csp| {
-        csp.is_by_script = false;
-    };
-    const rules = self.rulesFor(.script_src_elem, trust.nonce);
+    var rules = self.rulesFor(.script_src_elem, trust.nonce);
+    rules.is_by_script = trust.is_by_script;
     if (!try self.allowsRequest(rules, url, null)) return missing(self, url);
 
     if (asked.waiting == .import) {
@@ -289,6 +296,8 @@ fn resolve(allocator: std.mem.Allocator, base: []const u8, specifier: []const u8
         if (std.mem.startsWith(u8, specifier, start)) break true;
     } else false;
     if (!is_relative and !try js_mod.url.isAbsolute(allocator, specifier)) return null;
+    // Nothing is relative to an address such as `about:blank` or `data:`.
+    if (is_relative and std.mem.indexOf(u8, base, ":/") == null) return null;
     return loads_mod.resolveAgainst(allocator, base, specifier);
 }
 

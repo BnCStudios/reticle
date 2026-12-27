@@ -143,7 +143,7 @@ fn handlerOf(self: *Bridge, owner: NodeId, name: Name) !?*Handler {
     const node = self.dom.get(owner) orelse return null;
     const text = inMarkup(self, node, name) orelse return null;
     const handler = try add(self, owner, name);
-    if (try allows(self, owner, text)) {
+    if (try allows(self, owner, text, .markup)) {
         handler.callback = .{ .string = try self.js.inner.heap.newString(text) };
         handler.place = first_place;
     }
@@ -165,9 +165,9 @@ fn add(self: *Bridge, owner: NodeId, name: Name) !*Handler {
     return &list.items[list.items.len - 1];
 }
 
-fn allows(self: *Bridge, element: NodeId, text: []const u8) !bool {
+fn allows(self: *Bridge, element: NodeId, text: []const u8, source: bridge_mod.HandlerSource) !bool {
     const ask = self.host.allows_handler orelse return true;
-    return try ask(self.host.ctx, element, text);
+    return try ask(self.host.ctx, element, text, source);
 }
 
 fn set(self: *Bridge, owner: NodeId, name: Name, callback: Value) !void {
@@ -183,9 +183,17 @@ fn put(self: *Bridge, handler: *Handler, callback: Value) void {
 /// To be called after script gave the attribute `own` of `element` a value. `was_there` says whether
 /// the element had it before.
 pub fn attributeSet(self: *Bridge, element: NodeId, own: Attr, text: []const u8, was_there: bool) !void {
+    return take(self, element, own, text, was_there, .script);
+}
+
+fn take(self: *Bridge, element: NodeId, own: Attr, text: []const u8, was_there: bool, source: bridge_mod.HandlerSource) !void {
     const name = nameIn(own) orelse return;
     const owner = ownerOf(self, element, name) orelse return;
-    if (!try allows(self, element, text)) return;
+    if (!try allows(self, element, text, source)) {
+        // Without it `handlerOf` would later take the text for that of the markup.
+        if (known(self, owner, name) == null) _ = try add(self, owner, name);
+        return;
+    }
     const string = try self.js.inner.heap.newString(text);
     const handler = known(self, owner, name) orelse new: {
         const added = try add(self, owner, name);
@@ -214,7 +222,7 @@ pub fn adoptBody(self: *Bridge) !void {
     for (0..count) |i| {
         const own = self.dom.get(body).?.attrs.items[i];
         const name = nameIn(own) orelse continue;
-        if (ownerOf(self, body, name) == window) try attributeSet(self, body, own, own.value, false);
+        if (ownerOf(self, body, name) == window) try take(self, body, own, own.value, false, .markup);
     }
 }
 

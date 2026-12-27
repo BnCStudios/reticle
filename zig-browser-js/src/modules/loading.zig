@@ -18,6 +18,8 @@ pub const Load = struct {
     type: ?[]const u8,
     /// The module that asks; null for a script.
     referrer: ?*Module,
+    /// The embedder's number for the script or module that asks, if it has one.
+    host: ?usize,
     waiting: union(enum) {
         graph: struct { graph: *Graph, request: u32 },
         import: *value.JsPromise,
@@ -69,6 +71,7 @@ const Graph = struct {
                     .specifier = request.specifier,
                     .type = request.kind(),
                     .referrer = module,
+                    .host = module.host,
                     .waiting = .{ .graph = .{ .graph = self, .request = @intCast(i) } },
                 });
             }

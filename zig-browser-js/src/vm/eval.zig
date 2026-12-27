@@ -6,7 +6,7 @@ const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
 const globals = @import("globals.zig");
 const instances = @import("instances.zig");
-const muting = @import("muting.zig");
+const origins = @import("origins.zig");
 const parser = @import("../parser.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -68,9 +68,9 @@ fn load(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind, is_handler: bool
     const added = vm.units.add(&vm.chunks, vm.heap.cells, prog, kind) catch |err| return throwRejected(vm, err);
     var size: usize = 0;
     // The text of an event handler is in the document, where the page can read it.
-    const has_muted_errors = !is_handler and muting.isMutedNow(vm);
+    const origin: bytecode.Origin = if (is_handler) .{} else .{ .host = origins.activeHost(vm), .has_muted_errors = origins.ofNow(vm).has_muted_errors };
     for (vm.chunks.items[added.base..][0..added.len]) |*chunk| {
-        chunk.has_muted_errors = has_muted_errors;
+        chunk.origin = origin;
         size += chunk.code.len;
     }
     try chargeInstructions(vm, size / compiled_per_instruction);

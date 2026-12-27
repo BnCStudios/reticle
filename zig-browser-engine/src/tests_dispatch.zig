@@ -369,7 +369,7 @@ const refusals = [_][]const u8{
     "InvalidPosition",       "InvalidSelector", "InvalidTarget",         "InvalidUrl",                 "InvalidViewport",
     "JsException",           "LineTooLong",     "NoFocusedInput",        "NoModificationAllowedError", "NotFoundError",
     "NotSupportedError",     "ReservedBitsSet", "SecurityError",         "SsrfBlocked",                "StreamAlreadyFinished",
-    "SyntaxError",           "InvalidSyntax",   "CompileError",          "ControlFrameFragmented",
+    "SyntaxError",           "InvalidSyntax",   "CompileError",          "ControlFrameFragmented",     "CspBlocked",
 };
 
 fn expectClassified(name: []const u8, failure: bool) !void {
