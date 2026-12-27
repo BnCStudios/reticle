@@ -446,7 +446,7 @@ fn emitFlowPhase(
         if (cn.style.position != .static) continue;
 
         const is_float = cn.style.float != .none;
-        const is_inline_atomic = cn.style.display == .inline_block or cn.kind == .image;
+        const is_inline_atomic = cn.style.isInlineAtomic() or cn.kind == .image;
         const is_inline_flow = cn.style.display == .inline_flow or cn.kind == .text;
         const is_clip = cn.style.overflow_x.clips() or cn.style.overflow_y.clips();
 

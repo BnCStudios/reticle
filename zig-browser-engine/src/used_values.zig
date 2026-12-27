@@ -127,10 +127,11 @@ fn insetOf(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId, side: Side
 
 fn containingBlock(tree: *const layout_mod.LayoutTree, id: layout_mod.NodeId) layout_mod.Rect {
     const fixed = tree.nodes.items[id].style.position == .fixed;
+    const parent = tree.nodes.items[id].parent;
     var cur = tree.nodes.items[id].parent;
     while (cur != layout_mod.invalid_node and cur != tree.root) : (cur = tree.nodes.items[cur].parent) {
         const n = &tree.nodes.items[cur];
-        if (if (fixed) n.style.establishesFixedContainingBlock() else n.style.establishesAbsoluteContainingBlock(false)) return n.geom.padding;
+        if (if (fixed) n.style.establishesFixedContainingBlock() else n.style.establishesAbsoluteContainingBlock(false)) return if (cur == parent) layout_mod.containingBlock(tree, cur, id) else n.geom.padding;
     }
     return .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
 }

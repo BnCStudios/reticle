@@ -286,21 +286,40 @@ pub const AlignContent = enum {
     }
 };
 
+/// `flex_start` and `flex_end` turn around with the lines of a flex container, `start` and `end` do
+/// not.
 pub const AlignItems = enum {
     stretch,
+    start,
+    end,
     flex_start,
     center,
     flex_end,
     baseline,
+    last_baseline,
 };
 
 pub const AlignSelf = enum {
+    /// What the container says.
     auto,
+    /// Like `stretch`, but for boxes with a ratio of their own.
+    normal,
     stretch,
+    start,
+    end,
     flex_start,
     center,
     flex_end,
     baseline,
+    last_baseline,
+
+    fn orElse(self: AlignSelf, parent: AlignItems) AlignItems {
+        return switch (self) {
+            .auto => parent,
+            .normal => .stretch,
+            inline else => |mode| @field(AlignItems, @tagName(mode)),
+        };
+    }
 };
 
 /// The alignments that are `safe`: boxes that do not fit start at the start.
@@ -354,6 +373,8 @@ pub const GridFlow = struct {
 
 pub const LayoutStyle = struct {
     display: Display = .block,
+    /// Stands in a line, as `inline-flex`, `inline-grid` and `inline-table` do.
+    inline_level: bool = false,
     /// Lays out its content on its own, as `display: flow-root` and the root element do.
     flow_root: bool = false,
     box_sizing: BoxSizing = .content_box,
@@ -453,10 +474,11 @@ pub const LayoutStyle = struct {
     /// Grid lines count from 1, or from -1 at the end of the explicit grid; 0 is `auto`.
     grid_column_start: i16 = 0,
     grid_column_end: i16 = 0,
-    grid_column_span: u16 = 1,
+    /// 0 where the style names no span, which then is 1.
+    grid_column_span: u16 = 0,
     grid_row_start: i16 = 0,
     grid_row_end: i16 = 0,
-    grid_row_span: u16 = 1,
+    grid_row_span: u16 = 0,
     /// Names of the lines above, in case any has one.
     grid_line_names: ?*const @import("grid_placement.zig").LineNames = null,
 
@@ -514,6 +536,11 @@ pub const LayoutStyle = struct {
         };
     }
 
+    /// Whether the box takes part in a line as a whole.
+    pub fn isInlineAtomic(self: *const LayoutStyle) bool {
+        return self.display == .inline_block or self.inline_level;
+    }
+
     pub fn createsStackingContext(self: LayoutStyle, is_root: bool) bool {
         if (is_root) return true;
         if (self.position == .sticky) return true;
@@ -524,14 +551,7 @@ pub const LayoutStyle = struct {
     }
 
     pub fn effectiveAlign(self: LayoutStyle, parent_align: AlignItems) AlignItems {
-        return switch (self.align_self) {
-            .auto => parent_align,
-            .stretch => .stretch,
-            .flex_start => .flex_start,
-            .center => .center,
-            .flex_end => .flex_end,
-            .baseline => .baseline,
-        };
+        return self.align_self.orElse(parent_align);
     }
 
     pub fn hasSafeAlign(self: *const LayoutStyle, parent: *const LayoutStyle) bool {
@@ -543,13 +563,6 @@ pub const LayoutStyle = struct {
     }
 
     pub fn effectiveJustify(self: LayoutStyle, parent_justify: AlignItems) AlignItems {
-        return switch (self.justify_self) {
-            .auto => parent_justify,
-            .stretch => .stretch,
-            .flex_start => .flex_start,
-            .center => .center,
-            .flex_end => .flex_end,
-            .baseline => .baseline,
-        };
+        return self.justify_self.orElse(parent_justify);
     }
 };

@@ -50,6 +50,7 @@ pub fn layoutNodeWithFloats(
     tree.nodes.items[id].geom.sticky_dx = 0;
     tree.nodes.items[id].geom.sticky_dy = 0;
     tree.nodes.items[id].geom.baseline = 0;
+    tree.nodes.items[id].geom.has_baseline = false;
 
     const style = tree.nodes.items[id].style;
     const kind = tree.nodes.items[id].kind;
@@ -78,7 +79,7 @@ pub fn layoutNodeWithFloats(
         return;
     }
 
-    var cw = given_width orelse resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
+    var cw = given_width orelse try resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
     const cx = containing_x + style.margin.left + style.border.left + style.padding.left;
     const cy = containing_y + style.margin.top + style.border.top + style.padding.top;
 
@@ -173,9 +174,8 @@ pub fn layoutNodeWithFloats(
     if (n.collapses_through) {
         n.margin_bottom = n.margin_top.join(n.margin_bottom);
     }
-    if (tree.nodes.items[id].geom.baseline <= 0) {
-        tree.nodes.items[id].geom.baseline = ch;
-    }
+    n.geom.has_baseline = n.geom.baseline > 0;
+    if (!n.geom.has_baseline) n.geom.baseline = ch;
 
     // Track scroll_size and clamp scroll offsets independently for overflow-x / overflow-y.
     finalizeScrollBounds(tree, id, depth);

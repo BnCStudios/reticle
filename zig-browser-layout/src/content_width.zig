@@ -57,7 +57,7 @@ pub fn resolveNodeContentWidth(
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
-) f32 {
+) box.LayoutError!f32 {
     const s = tree.nodes.items[id].style;
     const needs_intrinsic = s.width.isIntrinsic() or s.min_width.isIntrinsic() or s.max_width.isIntrinsic();
     if (!needs_intrinsic) {
@@ -69,7 +69,7 @@ pub fn resolveNodeContentWidth(
     const iw: struct { min_w: f32, max_w: f32 } = if (s.container_type != .normal)
         .{ .min_w = 0.0, .max_w = 0.0 }
     else blk: {
-        const m = intrinsic_width.measureNodeIntrinsicWidths(tree, id, measurer, depth);
+        const m = try intrinsic_width.measureNodeIntrinsicWidths(tree, id, measurer, depth);
         break :blk .{ .min_w = m.min_w, .max_w = m.max_w };
     };
 
@@ -97,7 +97,7 @@ pub const Widths = struct { min_w: f32, max_w: f32 };
 
 /// The narrowest and the widest content box that the content of `id` asks for. `height` is that
 /// of its content box, if it is known.
-pub fn contentWidths(tree: *const LayoutTree, id: NodeId, height: ?f32, measurer: TextMeasurer, depth: usize) Widths {
+pub fn contentWidths(tree: *const LayoutTree, id: NodeId, height: ?f32, measurer: TextMeasurer, depth: usize) box.LayoutError!Widths {
     const n = &tree.nodes.items[id];
     if (height) |h| {
         if (n.kind == .image and n.intrinsic_height > 0 and n.style.effectiveAspectRatio() == null) {
@@ -107,7 +107,7 @@ pub fn contentWidths(tree: *const LayoutTree, id: NodeId, height: ?f32, measurer
         if (sizing.resolveAspectRatioWidth(n.style, h)) |w| return .{ .min_w = w, .max_w = w };
     }
     if (n.style.container_type != .normal) return .{ .min_w = 0, .max_w = 0 };
-    const measured = intrinsic_width.measureNodeIntrinsicWidths(tree, id, measurer, depth);
+    const measured = try intrinsic_width.measureNodeIntrinsicWidths(tree, id, measurer, depth);
     return .{ .min_w = measured.min_w, .max_w = measured.max_w };
 }
 
@@ -119,16 +119,23 @@ pub const OuterWidths = struct {
     max_w: f32,
 };
 
-pub fn outerWidths(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) OuterWidths {
+pub fn outerWidths(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) box.LayoutError!OuterWidths {
     const s = tree.nodes.items[id].style;
     const own = s.padding.horiz() + s.border.horiz();
     const extra = own + s.margin.horiz();
     const none = style_mod.indefinite;
-    const inner = contentWidths(tree, id, sizing.contentSizeFromSpecified(s, null, s.height.resolve(none)).h, measurer, depth);
+    const own_v = s.padding.vert() + s.border.vert();
+    const height: ?f32 = if (sizing.contentSizeFromSpecified(s, null, s.height.resolve(none)).h) |h|
+        sizing.clampAxis(h, s.min_height, s.max_height, none, s.box_sizing, own_v)
+    else
+        null;
+    const inner = try contentWidths(tree, id, height, measurer, depth);
     const specified = sizing.contentSizeFromSpecified(s, s.width.resolve(none), null).w;
     var sizes = [3]f32{ specified orelse inner.min_w, specified orelse inner.min_w, specified orelse inner.max_w };
     if (s.width.isIntrinsic()) {
-        sizes = .{ inner.min_w, inner.min_w, s.width.resolveIntrinsic(none, inner.max_w, inner.min_w, inner.max_w) orelse inner.max_w };
+        const widest = s.width.resolveIntrinsic(none, inner.max_w, inner.min_w, inner.max_w) orelse inner.max_w;
+        const least = if (s.width == .max_content) widest else inner.min_w;
+        sizes = .{ least, least, widest };
     } else if (specified == null and (s.min_width != .auto or s.overflow_x.isScrollContainer())) sizes[0] = 0;
     for (&sizes) |*size| {
         size.* = extra + sizing.clampAxisWithIntrinsic(size.*, s.min_width, s.max_width, none, inner.max_w, inner.min_w, inner.max_w, s.box_sizing, own);
@@ -143,7 +150,7 @@ pub fn resolveShrinkToFitWidth(
     containing_h: f32,
     measurer: TextMeasurer,
     depth: usize,
-) f32 {
+) box.LayoutError!f32 {
     const s = tree.nodes.items[id].style;
     if (s.width != .auto) {
         return resolveNodeContentWidth(tree, id, containing_w, containing_h, measurer, depth);
@@ -154,7 +161,7 @@ pub fn resolveShrinkToFitWidth(
     const iw: struct { min_w: f32, max_w: f32 } = if (s.container_type != .normal)
         .{ .min_w = 0.0, .max_w = 0.0 }
     else blk: {
-        const m = intrinsic_width.measureNodeIntrinsicWidths(tree, id, measurer, depth);
+        const m = try intrinsic_width.measureNodeIntrinsicWidths(tree, id, measurer, depth);
         break :blk .{ .min_w = m.min_w, .max_w = m.max_w };
     };
     const extra_h = s.margin.horiz() + s.border.horiz() + s.padding.horiz();

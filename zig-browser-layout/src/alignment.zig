@@ -1,4 +1,5 @@
-//! How free space is spread around flex lines, flex items and grid tracks.
+//! How free space is spread around flex lines, flex items and grid tracks, and how a box lies in the
+//! space that it got.
 
 const style = @import("style.zig");
 
@@ -20,8 +21,30 @@ pub const Spread = struct {
             .flex_end, .end => .{ .before = free },
             // Boxes that do not fit start at the start.
             .space_between => if (free <= 0 or count < 2) .{} else .{ .gap = free / (n - 1) },
-            .space_around => if (free <= 0) .{} else .{ .before = style.snap(free / n / 2), .gap = free / n },
+            .space_around => if (free <= 0 or count == 0) .{} else .{ .before = style.snap(free / n / 2), .gap = free / n },
             .space_evenly => if (free <= 0) .{} else .{ .before = style.snap(free / (n + 1)), .gap = free / (n + 1) },
+        };
+    }
+};
+
+/// How a box lies in a line or an area, from the side where the lines or tracks start.
+pub const Placement = enum {
+    stretch,
+    flex_start,
+    center,
+    flex_end,
+    baseline,
+
+    /// `reversed` tells whether the lines follow each other backwards.
+    pub fn of(mode: style.AlignItems, reversed: bool) Placement {
+        return switch (mode) {
+            .stretch => .stretch,
+            .center => .center,
+            .baseline, .last_baseline => .baseline,
+            .flex_start => .flex_start,
+            .flex_end => .flex_end,
+            .start => if (reversed) .flex_end else .flex_start,
+            .end => if (reversed) .flex_start else .flex_end,
         };
     }
 };

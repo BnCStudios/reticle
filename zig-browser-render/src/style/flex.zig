@@ -16,7 +16,7 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
         if (std.ascii.eqlIgnoreCase(fw, "wrap")) out.flex_wrap = .wrap;
         if (std.ascii.eqlIgnoreCase(fw, "wrap-reverse")) out.flex_wrap = .wrap_reverse;
     }
-    if (cs.get("justify-content")) |jc| out.justify_content = parseJustifyContent(jc);
+    if (cs.get("justify-content")) |jc| out.justify_content = parseJustifyContent(jc, out);
     if (cs.get("align-content")) |ac| out.align_content = parseAlignContent(ac);
     if (cs.get("align-items")) |ai| out.align_items = parseAlignItems(ai);
     if (cs.get("align-self")) |as| out.align_self = parseAlignSelf(as);
@@ -62,8 +62,10 @@ fn parseFlexDirection(raw: []const u8) layout_mod.FlexDirection {
 }
 
 /// Without a known keyword it is `normal`, which `stretch` equals.
-fn parseJustifyContent(raw: []const u8) layout_mod.JustifyContent {
+fn parseJustifyContent(raw: []const u8, style: *const layout_mod.LayoutStyle) layout_mod.JustifyContent {
     const s = css_mod.parser.trimCss(raw);
+    // The items of a column have no left and right to go to.
+    if (std.ascii.endsWithIgnoreCase(s, "right") and style.display == .flex and !style.flex_direction.isRow()) return .start;
     if (std.ascii.eqlIgnoreCase(s, "space-between")) return .space_between;
     if (std.ascii.eqlIgnoreCase(s, "space-around")) return .space_around;
     if (std.ascii.eqlIgnoreCase(s, "space-evenly")) return .space_evenly;
@@ -90,22 +92,22 @@ fn parseAlignContent(raw: []const u8) layout_mod.AlignContent {
 
 fn parseAlignItems(raw: []const u8) layout_mod.AlignItems {
     const s = css_mod.parser.trimCss(raw);
-    if (std.ascii.endsWithIgnoreCase(s, "baseline")) return .baseline;
-    return switch (edgeOf(s) orelse return .stretch) {
-        .start => .flex_start,
-        .center => .center,
-        .end => .flex_end,
+    return switch (parseAlignSelf(s)) {
+        .auto, .normal => .stretch,
+        inline else => |mode| @field(layout_mod.AlignItems, @tagName(mode)),
     };
 }
 
 fn parseAlignSelf(raw: []const u8) layout_mod.AlignSelf {
     const s = css_mod.parser.trimCss(raw);
+    if (std.ascii.eqlIgnoreCase(s, "normal")) return .normal;
     if (std.ascii.eqlIgnoreCase(s, "stretch")) return .stretch;
-    if (std.ascii.endsWithIgnoreCase(s, "baseline")) return .baseline;
+    if (std.ascii.endsWithIgnoreCase(s, "baseline")) return if (std.ascii.startsWithIgnoreCase(s, "last")) .last_baseline else .baseline;
+    const of_line = std.ascii.endsWithIgnoreCase(s, "flex-start") or std.ascii.endsWithIgnoreCase(s, "flex-end");
     return switch (edgeOf(s) orelse return .auto) {
-        .start => .flex_start,
+        .start => if (of_line) .flex_start else .start,
         .center => .center,
-        .end => .flex_end,
+        .end => if (of_line) .flex_end else .end,
     };
 }
 

@@ -13,6 +13,7 @@ const LayoutStyle = style_mod.LayoutStyle;
 const LayoutTree = tree_mod.LayoutTree;
 const Length = style_mod.Length;
 const NodeId = box.NodeId;
+const Placement = @import("alignment.zig").Placement;
 const TextMeasurer = text_measure.TextMeasurer;
 
 pub const Item = struct {
@@ -22,7 +23,7 @@ pub const Item = struct {
     grow: f32,
     shrink: f32,
     /// How the item lies across the line.
-    alignment: style_mod.AlignItems,
+    alignment: Placement,
     safe: bool,
     /// Border and padding in the direction of the line, and across it.
     main_edges: f32,
@@ -62,7 +63,7 @@ pub const Item = struct {
             .order = s.order,
             .grow = sizing.sanitizeNonNeg(s.flex_grow),
             .shrink = sizing.sanitizeNonNeg(s.flex_shrink),
-            .alignment = s.effectiveAlign(container.align_items),
+            .alignment = .of(s.effectiveAlign(container.align_items), container.flex_wrap == .wrap_reverse),
             .safe = s.hasSafeAlign(container),
             .main_edges = if (is_row) horiz else vert,
             .cross_edges = if (is_row) vert else horiz,
@@ -105,9 +106,9 @@ pub const Item = struct {
 
     /// Sets the size to start from and its limits in a row. `cross` is the height of the content
     /// box if it is known already.
-    pub fn sizeInRow(self: *Item, tree: *const LayoutTree, content_w: f32, cross: ?f32, measurer: TextMeasurer, depth: usize) void {
+    pub fn sizeInRow(self: *Item, tree: *const LayoutTree, content_w: f32, cross: ?f32, measurer: TextMeasurer, depth: usize) box.LayoutError!void {
         const s = &tree.nodes.items[self.id].style;
-        const widths = content_width.contentWidths(tree, self.id, cross, measurer, depth);
+        const widths = try content_width.contentWidths(tree, self.id, cross, measurer, depth);
         const available = @max(0, content_w - self.mainExtra());
         const specified = inner(s, s.width, content_w, available, widths, self.main_edges);
         const content = @max(widths.min_w, widths.max_w);

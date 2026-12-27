@@ -47,6 +47,8 @@ pub const BoxGeom = struct {
     baseline: f32 = 0,
     /// From the top of the margin box down to the baseline of the line that it is in.
     line_ascent: f32 = 0,
+    /// Whether `baseline` is that of a line or an item inside, not just the lower edge.
+    has_baseline: bool = false,
     /// Relative offset applied during positioning pass (kept separate so layout can rerun cleanly).
     rel_dx: f32 = 0,
     rel_dy: f32 = 0,
@@ -115,6 +117,15 @@ pub const UsedTracks = struct {
     }
 };
 
+/// The lines of a grid between which an absolutely positioned child lies, from the content box of the
+/// grid. Null stands for the padding edge.
+pub const OuterArea = struct {
+    left: ?f32 = null,
+    right: ?f32 = null,
+    top: ?f32 = null,
+    bottom: ?f32 = null,
+};
+
 pub const LayoutTree = struct {
     allocator: std.mem.Allocator,
     nodes: std.ArrayList(LayoutNode) = .empty,
@@ -125,6 +136,8 @@ pub const LayoutTree = struct {
     /// The first dropped run, whose place is free.
     free_run: ?u32 = null,
     used_tracks: std.AutoHashMapUnmanaged(NodeId, UsedTracks) = .empty,
+    /// By the child of the grid. Those that lie between padding edges are not in it.
+    outer_areas: std.AutoHashMapUnmanaged(NodeId, OuterArea) = .empty,
     /// How often layout may still repeat a box because its height became definite late. Nested
     /// boxes multiply the repeats.
     relayouts_left: u32 = 0,
@@ -147,13 +160,16 @@ pub const LayoutTree = struct {
         self.line_runs.deinit(self.allocator);
         self.clearUsedTracks();
         self.used_tracks.deinit(self.allocator);
+        self.outer_areas.deinit(self.allocator);
         self.* = undefined;
     }
 
+    /// Forgets what grids left behind.
     pub fn clearUsedTracks(self: *LayoutTree) void {
         var it = self.used_tracks.valueIterator();
         while (it.next()) |tracks| tracks.deinit(self.allocator);
         self.used_tracks.clearRetainingCapacity();
+        self.outer_areas.clearRetainingCapacity();
     }
 
     pub fn setUsedTracks(self: *LayoutTree, id: NodeId, columns: []const f32, rows: []const f32) LayoutError!void {
@@ -323,12 +339,16 @@ pub const LayoutTree = struct {
 
     /// Remembers where an absolutely positioned box would start if it were in flow.
     pub fn setStaticPosition(self: *LayoutTree, id: NodeId, x: f32, y: f32) void {
-        const point: Rect = .{ .x = x, .y = y };
+        self.setStaticArea(id, .{ .x = x, .y = y });
+    }
+
+    /// The same for a box that its alignment places in an area.
+    pub fn setStaticArea(self: *LayoutTree, id: NodeId, area: Rect) void {
         const g = &self.nodes.items[id].geom;
-        g.content = point;
-        g.padding = point;
-        g.border = point;
-        g.margin = point;
+        g.content = area;
+        g.padding = area;
+        g.border = area;
+        g.margin = area;
     }
 
     pub fn shiftSubtree(self: *LayoutTree, id: NodeId, dx: f32, dy: f32, depth: usize) void {

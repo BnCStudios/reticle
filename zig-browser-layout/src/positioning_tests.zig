@@ -355,3 +355,73 @@ test "hardening: sticky direct scroller child, fixed descendant preservation, an
     try std.testing.expect(layout.scrollBy(&big_tree, bscroll, 0, 60));
     try std.testing.expectApproxEqAbs(@as(f32, 70), big_tree.nodes.items[big_sticky].geom.border.y, 0.01);
 }
+
+fn expectBorders(tree: *layout.LayoutTree, ids: []const layout.NodeId, expected: []const [4]f32) !void {
+    const fb = makeFallback();
+    try layout.layoutTree(tree, fb.measurer());
+    for (ids, expected) |id, want| {
+        const b = tree.nodes.items[id].geom.border;
+        try std.testing.expectEqual(want, [4]f32{ b.x, b.y, b.w, b.h });
+    }
+}
+
+test "an absolute image keeps its size between insets and is aligned there" {
+    var tree = layout.LayoutTree.init(std.testing.allocator, 400, 300);
+    defer tree.deinit();
+    const root = try tree.addNode(.document, .{});
+    const container = try tree.addNode(.element, .{ .position = .relative, .width = .{ .px = 100 }, .height = .{ .px = 60 } });
+    try tree.appendChild(root, container);
+    const zero: layout.Length = .{ .px = 0 };
+    const plain: layout.LayoutStyle = .{ .position = .absolute, .left = zero, .right = zero, .top = zero, .bottom = zero };
+    var centred = plain;
+    centred.margin = .{ .left = 0, .right = 0, .top = 0, .bottom = 0 };
+    centred.align_self = .center;
+    centred.justify_self = .end;
+    var ids: [2]layout.NodeId = undefined;
+    for (&ids, [_]layout.LayoutStyle{ plain, centred }) |*id, style| {
+        id.* = try tree.addImage(1, 40, 20, style);
+        try tree.appendChild(container, id.*);
+    }
+    try expectBorders(&tree, &ids, &.{ .{ 0, 0, 40, 20 }, .{ 60, 20, 40, 20 } });
+}
+
+test "limits of the height decide how wide an image makes the container around it" {
+    var tree = layout.LayoutTree.init(std.testing.allocator, 400, 300);
+    defer tree.deinit();
+    const root = try tree.addNode(.document, .{});
+    const expected = [_]struct { layout.LayoutStyle, f32 }{
+        .{ .{ .min_height = .{ .px = 30 } }, 60 },
+        .{ .{ .max_height = .{ .px = 10 } }, 20 },
+        .{ .{ .height = .{ .px = 15 }, .max_height = .{ .px = 5 } }, 10 },
+        .{ .{ .max_height = .{ .px = 10 }, .min_width = .{ .px = 25 } }, 25 },
+    };
+    var ids: [expected.len]layout.NodeId = undefined;
+    for (&ids, expected) |*id, case| {
+        id.* = try tree.addNode(.element, .{ .display = .grid, .width = .min_content });
+        try tree.appendChild(root, id.*);
+        try tree.appendChild(id.*, try tree.addImage(1, 40, 20, case[0]));
+    }
+    const fb = makeFallback();
+    try layout.layoutTree(&tree, fb.measurer());
+    for (ids, expected) |id, case| try std.testing.expectEqual(case[1], tree.nodes.items[id].geom.border.w);
+}
+
+test "absolute children of a grid run out of memory without a trace" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            const fb = makeFallback();
+            var tree = layout.LayoutTree.init(allocator, 400, 300);
+            defer tree.deinit();
+            const root = try tree.addNode(.document, .{});
+            const grid = try tree.addNode(.element, .{ .display = .grid, .inline_level = true, .position = .relative });
+            try tree.appendChild(root, grid);
+            const zero: layout.Length = .{ .px = 0 };
+            for (0..3) |i| {
+                const id = try tree.addNode(.element, if (i == 0) .{ .width = .{ .px = 30 }, .height = .{ .px = 10 } } else .{ .position = .absolute, .left = zero, .right = zero, .grid_column_start = 1 });
+                try tree.appendChild(grid, id);
+            }
+            try layout.layoutTree(&tree, fb.measurer());
+            try layout.layoutTree(&tree, fb.measurer());
+        }
+    }.run, .{});
+}

@@ -158,7 +158,9 @@ pub fn resolveImageSize(
             iw;
         w = clampAxis(derived_w, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
     } else {
-        w = clampAxis(iw, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
+        const limits = widthLimitsOfImage(style, iw, ih, containing_h);
+        const wanted = @max(limits[0], @min(limits[1], iw));
+        w = clampAxis(wanted, style.min_width, style.max_width, containing_w, style.box_sizing, pad_border_h);
         const derived_h: f32 = if (style_ratio != null and w > 0)
             resolveAspectRatioHeight(style, w) orelse ih
         else if (iw > 0)
@@ -169,6 +171,16 @@ pub fn resolveImageSize(
     }
 
     return .{ .w = w, .h = h };
+}
+
+/// The widths that the limits of the height mean for an image that keeps its ratio.
+fn widthLimitsOfImage(style: LayoutStyle, iw: f32, ih: f32, containing_h: f32) [2]f32 {
+    var out: [2]f32 = .{ 0, std.math.inf(f32) };
+    for (&out, [_]Length{ style.min_height, style.max_height }) |*limit, length| {
+        const h = contentSizeFromSpecified(style, null, length.resolve(containing_h)).h orelse continue;
+        limit.* = resolveAspectRatioWidth(style, h) orelse if (ih > 0) h * (iw / ih) else continue;
+    }
+    return out;
 }
 
 /// The size of an image whose content box gets the width `w`, and perhaps the height `given_h`.

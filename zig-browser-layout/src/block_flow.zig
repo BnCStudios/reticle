@@ -158,7 +158,7 @@ const BlockRun = struct {
             try self.flushInline();
             return self.placeFloat(id);
         }
-        const is_inline = tree.nodes.items[id].kind == .text or s.display == .inline_flow or s.display == .inline_block;
+        const is_inline = tree.nodes.items[id].kind == .text or s.display == .inline_flow or s.isInlineAtomic();
         if (is_inline) {
             self.setStaticPositions(id, 0);
             return inline_flow.collectInlineItem(
@@ -242,6 +242,9 @@ const BlockRun = struct {
             for (self.floats.floats.items[first_float..]) |*f| f.rect.y += dy;
         }
         edges.applyAutoInlineMargins(tree, id, w, self.depth);
+        const inner = &tree.nodes.items[id].geom;
+        const baseline = &tree.nodes.items[self.parent_id].geom.baseline;
+        if (inner.has_baseline and baseline.* <= 0) baseline.* = @max(0, inner.content.y + inner.baseline - self.y);
 
         if (through) {
             self.pending = self.pending.join(tree.nodes.items[id].margin_bottom);
@@ -260,7 +263,7 @@ const BlockRun = struct {
         const available: f32 = if (tree.nodes.items[id].kind == .image or s.width != .auto)
             self.w
         else
-            content_width.resolveShrinkToFitWidth(tree, id, self.w, self.h, self.measurer, self.depth) +
+            try content_width.resolveShrinkToFitWidth(tree, id, self.w, self.h, self.measurer, self.depth) +
                 s.margin.horiz() + s.border.horiz() + s.padding.horiz();
 
         // A float is a formatting context of its own.

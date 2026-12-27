@@ -51,6 +51,17 @@ test "insets of positioned boxes are measured from the containing block" {
     try expect(&engine, "read('s', 'left right top')", "10%|auto|auto");
 }
 
+test "insets of an absolute child of a grid are measured from its area" {
+    var engine = try open(
+        \\<body style="margin:0"><div style="display:grid;position:relative;width:100px;height:60px;padding:4px;grid-template-columns:20px 30px">
+        \\<div id="a" style="position:absolute;grid-column:2;width:5px;height:6px;right:25%"></div>
+        \\<div id="b" style="position:absolute;grid-column:1 / 2;width:5px;height:6px;left:50%"></div></div>
+    );
+    defer engine.deinit();
+    try expect(&engine, "read('a', 'left right')", "58px|21px");
+    try expect(&engine, "read('b', 'left right')", "10px|5px");
+}
+
 test "an inset that gives way to the opposite one keeps its own value" {
     var engine = try open(
         \\<body style="margin:0"><div style="position:relative;width:200px;height:100px">

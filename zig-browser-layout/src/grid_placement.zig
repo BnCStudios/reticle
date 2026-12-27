@@ -117,6 +117,35 @@ pub fn resolveLines(start: i16, end: i16, span: u16, start_name: []const u8, end
     return .{ .start = first, .span = @intCast(width) };
 }
 
+/// The lines between which an absolutely positioned child lies, counted from the first of `count`
+/// tracks, of which `before` are implicit ones ahead of the explicit ones. Null where it says
+/// nothing or names a line that the grid does not have.
+pub fn resolveOuterLines(start: i16, end: i16, span: u16, start_name: []const u8, end_name: []const u8, axis: *const Axis, before: usize, count: usize) [2]?usize {
+    var first = lineIndex(start, start_name, axis, false);
+    var last = lineIndex(end, end_name, axis, true);
+    if (span > 0) {
+        const width: i32 = @min(span, max_line);
+        if (first == null) {
+            if (last) |b| first = b - width;
+        } else if (last == null) last = first.? + width;
+    }
+    if (first) |a| if (last) |b| {
+        if (a == b) last = a + 1 else {
+            first = @min(a, b);
+            last = @max(a, b);
+        }
+    };
+    var out: [2]?usize = undefined;
+    for (&out, [_]?i32{ first, last }) |*line, wanted| {
+        const at = (wanted orelse {
+            line.* = null;
+            continue;
+        }) + @as(i32, @intCast(before));
+        line.* = if (at < 0 or at > count) null else @intCast(at);
+    }
+    return out;
+}
+
 fn lineIndex(line: i16, name: []const u8, axis: *const Axis, at_end: bool) ?i32 {
     if (name.len == 0 and line == 0) return null;
     const count: i32 = @intCast(axis.count);

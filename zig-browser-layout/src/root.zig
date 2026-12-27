@@ -8,9 +8,11 @@
 //!   container. margin_strut: collapsing margins. float_context: floats.
 //! - edges: margins and paddings that depend on the containing block, `auto` margins.
 //! - inline_items: the words and boxes of a paragraph. inline_flow: its lines. bidi_order: lines that run in both directions.
+//! - static_position: where an absolutely positioned box lies by its alignment.
 //! - content_width, intrinsic_width, sizing: used widths, min/max-content widths, clamping and ratios.
 //! - flex: flexbox.
 //! - grid: grid layout. grid_template: track lists. grid_tracks: track sizes. grid_placement: cells.
+//!   grid_columns: the cells and columns that layout and the widths of the content share.
 //! - table: table layout. table_rows: row groups. table_columns: column widths.
 //! - scroll_extents: scrollable size. container: container queries.
 //! - geometry: DOM rectangles and intersection. hit: hit tests and scrolling.
@@ -85,6 +87,7 @@ pub const GridLineNames = @import("grid_placement.zig").LineNames;
 
 pub const DisplayList = paint_list.DisplayList;
 pub const layoutTree = positioning.layoutTree;
+pub const containingBlock = @import("static_position.zig").containingBlock;
 pub const buildDisplayList = paint_list.buildDisplayList;
 
 pub const hitTest = hit.hitTest;

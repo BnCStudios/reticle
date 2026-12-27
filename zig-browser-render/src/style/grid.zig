@@ -82,7 +82,7 @@ fn orInvalid(T: type, result: layout_mod.LayoutError!T, invalid: T) RenderError!
 }
 
 const Line = struct { number: i16 = 0, name: []const u8 = "" };
-const Placement = struct { start: Line = .{}, end: Line = .{}, span: u16 = 1 };
+const Placement = struct { start: Line = .{}, end: Line = .{}, span: u16 = 0 };
 
 fn placement(cs: *const css_mod.ComputedStyle, start: []const u8, end: []const u8) Placement {
     var out: Placement = .{};

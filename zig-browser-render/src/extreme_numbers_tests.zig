@@ -11,6 +11,8 @@ const body =
     \\<div class=x>ab <span class=x>cd</span></div>
     \\<div class=x style="display:flex"><p class=x>ab</p><p>cd</p></div>
     \\<div class=x style="display:grid"><p class=x>ab</p><p>cd</p></div>
+    \\<span class=x style="display:inline-grid;position:relative;align-items:center"><p class=x>ab</p><b class=x style="position:absolute;inset:0;justify-self:end">b</b><b class=x style="position:absolute">b</b></span>
+    \\<span class=x style="display:inline-flex;position:relative;justify-content:center"><p class=x>ab</p><b class=x style="position:absolute">b</b></span>
     \\<div class=x style="position:absolute">ab</div><div class=x style="float:left">ab</div>
     \\<table class=x><tr class=x><td class=x>a<td>b</table>
     \\<textarea class=x>你a</textarea><input class=x value=a>

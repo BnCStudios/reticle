@@ -5,6 +5,7 @@ const flow = @import("flow.zig");
 const scroll_extents = @import("scroll_extents.zig");
 const sizing = @import("sizing.zig");
 const edges = @import("edges.zig");
+const static_position = @import("static_position.zig");
 const content_width = @import("content_width.zig");
 const indefinite = @import("style.zig").indefinite;
 
@@ -28,20 +29,21 @@ pub fn layoutTree(tree: *LayoutTree, measurer: TextMeasurer) LayoutError!void {
     try flow.layoutNode(tree, tree.root, 0, 0, tree.viewport_width, tree.viewport_height, measurer, 0);
 
     const vp: Rect = .{ .x = 0, .y = 0, .w = tree.viewport_width, .h = tree.viewport_height };
-    try applyPositioning(tree, tree.root, vp, vp, vp, measurer, 0);
+    try applyPositioning(tree, tree.root, vp, vp, vp, null, measurer, 0);
     scroll_extents.finalizeScrollBoundsSubtree(tree, tree.root, 0);
     updateStickyPositions(tree);
     applyClipsWithFixed(tree, tree.root, null, null, 0);
 }
 
 /// `flow_cb` is the content box of the block container around `id`. Its height is indefinite when
-/// it depends on the content.
+/// it depends on the content. `area` is what a parent gives to this box alone as its containing block.
 fn applyPositioning(
     tree: *LayoutTree,
     id: NodeId,
     flow_cb: Rect,
     abs_cb: Rect,
     fixed_cb: Rect,
+    area: ?Rect,
     measurer: TextMeasurer,
     depth: usize,
 ) LayoutError!void {
@@ -71,7 +73,7 @@ fn applyPositioning(
             tree.shiftSubtree(id, dx, dy, depth);
         }
     } else if (style.position == .absolute or style.position == .fixed) {
-        const cb = if (style.position == .fixed) fixed_cb else abs_cb;
+        const cb = area orelse if (style.position == .fixed) fixed_cb else abs_cb;
         const left_opt = style.left.resolveSigned(cb.w);
         const right_opt = style.right.resolveSigned(cb.w);
         const top_opt = style.top.resolveSigned(cb.h);
@@ -80,25 +82,36 @@ fn applyPositioning(
         edges.resolveEdges(tree, id, cb.w);
         const s = tree.nodes.items[id].style;
         const static = tree.nodes.items[id].geom.margin;
+        const place = static_position.inFlow(tree, id);
+        const span_x = place.x.span(static.x, static.w, cb.x, cb.right());
+        const span_y = place.y.span(static.y, static.h, cb.y, cb.bottom());
+        const own = static_position.betweenInsets(&s);
+        const is_image = tree.nodes.items[id].kind == .image;
+        const between_x = left_opt != null and right_opt != null;
+        const between_y = top_opt != null and bottom_opt != null;
 
         // The insets limit an auto width; without both of them it also shrinks to the content.
-        const inner_w = @max(0.0, cb.w - (left_opt orelse 0) - (right_opt orelse 0));
-        const layout_w: f32 = if (s.width != .auto or tree.nodes.items[id].kind == .image)
+        const inner_w = if (left_opt == null and right_opt == null)
+            @max(0, span_x[1])
+        else
+            @max(0.0, cb.w - (left_opt orelse 0) - (right_opt orelse 0));
+        const layout_w: f32 = if (s.width != .auto or is_image)
             cb.w
-        else if (left_opt != null and right_opt != null)
+        else if (between_x and own.x == null)
             inner_w
         else
-            content_width.resolveShrinkToFitWidth(tree, id, inner_w, cb.h, measurer, depth) +
+            try content_width.resolveShrinkToFitWidth(tree, id, inner_w, cb.h, measurer, depth) +
                 s.margin.horiz() + s.border.horiz() + s.padding.horiz();
-        if (s.height == .auto and top_opt != null and bottom_opt != null) {
+        const fills_height = s.height == .auto and between_y and own.y == null and !is_image;
+        if (fills_height) {
             tree.nodes.items[id].definite_height =
                 @max(0.0, cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - s.border.vert() - s.padding.vert());
         }
         try flow.layoutNode(tree, id, cb.x, cb.y, layout_w, cb.h, measurer, depth);
-        if (left_opt != null and right_opt != null) edges.applyAutoInlineMargins(tree, id, inner_w, depth);
+        if (between_x) edges.applyAutoInlineMarginsBetweenInsets(tree, id, cb.w - left_opt.? - right_opt.?, depth);
 
         // When `height: auto` with both `top` and `bottom` specified, stretch border height cleanly.
-        if (s.height == .auto and top_opt != null and bottom_opt != null) {
+        if (fills_height) {
             const avail_h = @max(0.0, cb.h - top_opt.? - bottom_opt.? - s.margin.vert() - s.border.vert() - s.padding.vert());
             const clamped_h = sizing.clampAxis(
                 avail_h,
@@ -112,21 +125,29 @@ fn applyPositioning(
             tree.syncBoxes(id, .{ .x = cur_c.x, .y = cur_c.y, .w = cur_c.w, .h = clamped_h });
         }
 
+        if (between_y and !fills_height) edges.applyAutoBlockMargins(tree, id, cb.h - top_opt.? - bottom_opt.?, depth);
+
         const cur_border = tree.nodes.items[id].geom.border;
 
         const margin = tree.nodes.items[id].style.margin;
-        var target_x = static.x + margin.left;
+        var target_x = span_x[0] + margin.left + place.x.offset(span_x[1] - margin.horiz() - cur_border.w);
         if (left_opt) |l| {
             target_x = cb.x + l + margin.left;
+            if (right_opt) |r| if (own.x) |p| {
+                target_x += p.offsetBetween(cb.w - l - r - margin.horiz() - cur_border.w, l, r);
+            };
         } else if (right_opt) |r| {
             target_x = cb.right() - r - margin.right - cur_border.w;
         }
 
-        var target_y = static.y + margin.top;
+        var target_y = span_y[0] + margin.top + place.y.offset(span_y[1] - margin.vert() - cur_border.h);
         if (top_opt) |t| {
-            target_y = cb.y + t + s.margin.top;
+            target_y = cb.y + t + margin.top;
+            if (bottom_opt) |b| if (own.y) |p| {
+                target_y += p.offsetBetween(cb.h - t - b - margin.vert() - cur_border.h, t, b);
+            };
         } else if (bottom_opt) |b| {
-            target_y = cb.bottom() - b - s.margin.bottom - cur_border.h;
+            target_y = cb.bottom() - b - margin.bottom - cur_border.h;
         }
 
         tree.shiftSubtree(id, target_x - cur_border.x, target_y - cur_border.y, depth);
@@ -148,7 +169,14 @@ fn applyPositioning(
     }
 
     for (tree.nodes.items[id].children.items) |cid| {
-        try applyPositioning(tree, cid, next_flow_cb, next_abs_cb, next_fixed_cb, measurer, depth + 1);
+        var child_area: ?Rect = null;
+        const position = tree.nodes.items[cid].style.position;
+        if ((position == .absolute or position == .fixed) and (style.display == .flex or style.display == .grid)) {
+            const contains = if (position == .fixed) style.establishesFixedContainingBlock() else style.establishesAbsoluteContainingBlock(tree.root == id);
+            if (contains and style.display == .grid) child_area = static_position.containingBlock(tree, id, cid);
+            tree.setStaticArea(cid, child_area orelse tree.nodes.items[id].geom.content);
+        }
+        try applyPositioning(tree, cid, next_flow_cb, next_abs_cb, next_fixed_cb, child_area, measurer, depth + 1);
     }
 }
 

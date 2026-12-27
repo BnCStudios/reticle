@@ -54,11 +54,37 @@ pub fn applyAutoInlineMargins(tree: *LayoutTree, id: NodeId, available: f32, dep
     const n = &tree.nodes.items[id];
     const auto = autoMargins(n.style);
     if (!auto[1] and !auto[3]) return;
-    const free = @max(0, available - n.geom.border.w - n.style.margin.horiz());
-    if (free == 0) return;
-    const left = if (!auto[3]) 0 else if (auto[1]) style_mod.snap(free / 2) else free;
+    const free = available - n.geom.border.w - n.style.margin.horiz();
+    if (free > 0) setInlineMargins(tree, id, auto, free, depth);
+}
+
+/// The same for an absolutely positioned box between two insets, whose margins make up for what it
+/// is too wide, the left one only where the right one is not `auto`.
+pub fn applyAutoInlineMarginsBetweenInsets(tree: *LayoutTree, id: NodeId, available: f32, depth: usize) void {
+    const n = &tree.nodes.items[id];
+    const auto = autoMargins(n.style);
+    if (auto[1] or auto[3]) setInlineMargins(tree, id, auto, available - n.geom.border.w - n.style.margin.horiz(), depth);
+}
+
+fn setInlineMargins(tree: *LayoutTree, id: NodeId, auto: [4]bool, free: f32, depth: usize) void {
+    const n = &tree.nodes.items[id];
+    const left = if (!auto[3]) 0 else if (!auto[1]) free else if (free < 0) 0 else style_mod.snap(free / 2);
     if (auto[3]) n.style.margin.left = left;
     if (auto[1]) n.style.margin.right = free - left;
     tree.syncBoxes(id, n.geom.content);
     tree.shiftSubtree(id, left, 0, depth);
+}
+
+/// The same for the vertical margins of an absolutely positioned box between two insets, which are
+/// equal even where the box does not fit.
+pub fn applyAutoBlockMargins(tree: *LayoutTree, id: NodeId, available: f32, depth: usize) void {
+    const n = &tree.nodes.items[id];
+    const auto = autoMargins(n.style);
+    if (!auto[0] and !auto[2]) return;
+    const free = available - n.geom.border.h - n.style.margin.vert();
+    const top = if (!auto[0]) 0 else if (auto[2]) style_mod.snap(free / 2) else free;
+    if (auto[0]) n.style.margin.top = top;
+    if (auto[2]) n.style.margin.bottom = free - top;
+    tree.syncBoxes(id, n.geom.content);
+    tree.shiftSubtree(id, 0, top, depth);
 }

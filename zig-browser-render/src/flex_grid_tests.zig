@@ -7,7 +7,7 @@ const render = @import("render");
 const Expected = struct { []const u8, [4]f32 };
 
 /// Compares border boxes by element id.
-fn expectBoxes(body: []const u8, expected: []const Expected) !void {
+pub fn expectBoxes(body: []const u8, expected: []const Expected) !void {
     const html = try std.mem.concat(std.testing.allocator, u8, &.{ "<body style='margin:0'>", body });
     defer std.testing.allocator.free(html);
     var page = try render.buildPage(std.testing.allocator, html, .{ .viewport_width = 320, .viewport_height = 240 });

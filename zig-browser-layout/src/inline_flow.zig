@@ -64,30 +64,39 @@ pub fn collectInlineItem(
         return;
     }
 
-    if (cn.style.display == .inline_block or cn.kind == .image) {
+    if (cn.style.isInlineAtomic() or cn.kind == .image) {
         const avail_w: f32 = if (cn.kind == .image)
             sizing.resolveImageSize(cn.style, cn.intrinsic_width, cn.intrinsic_height, content_w, containing_h).w +
                 cn.style.margin.horiz() + cn.style.border.horiz() + cn.style.padding.horiz()
         else if (cn.style.width != .auto)
             content_w
         else blk: {
-            const stf_cw = resolveShrinkToFitWidth(tree, cid, content_w, containing_h, measurer, depth);
+            const stf_cw = try resolveShrinkToFitWidth(tree, cid, content_w, containing_h, measurer, depth);
             break :blk stf_cw + cn.style.margin.horiz() + cn.style.border.horiz() + cn.style.padding.horiz();
         };
 
         try layoutNodeWithFloats(tree, cid, 0, 0, avail_w, containing_h, measurer, depth, null);
         const bm = tree.nodes.items[cid].geom.margin;
-        const inner_baseline = tree.nodes.items[cid].geom.baseline;
+        const inner = &tree.nodes.items[cid].geom;
         const clips = cn.style.overflow_x.clips() or cn.style.overflow_y.clips();
-        const ascent: f32 = if (cn.kind == .image or clips)
+        // The line that gives the baseline may stand outside a box that is less high than its
+        // content, but not outside one that scrolls it.
+        const lowest: f32 = if (clips) @max(0, bm.h) else std.math.inf(f32);
+        const ascent: f32 = if (cn.kind == .image)
+            bm.h
+        else if (cn.style.inline_level)
+            (if (firstBaseline(tree, cid, depth)) |baseline| std.math.clamp(baseline - bm.y, 0, lowest) else bm.h)
+        else if (clips)
             bm.h
         else if (lastLine(tree, cid, depth)) |baseline|
-            std.math.clamp(baseline - bm.y, 0.0, @max(0.0, bm.h))
-        else if (inner_baseline <= 0)
+            std.math.clamp(baseline - bm.y, 0, lowest)
+        else if (inner.has_baseline)
+            std.math.clamp(inner.content.y + inner.baseline - bm.y, 0, lowest)
+        else if (inner.baseline <= 0)
             bm.h
         else
-            @min(bm.h, cn.style.margin.top + cn.style.border.top + cn.style.padding.top + inner_baseline);
-        const descent: f32 = @max(0.0, bm.h - ascent);
+            @min(bm.h, inner.content.y + inner.baseline - bm.y);
+        const descent: f32 = bm.h - ascent;
 
         try inline_items.append(tree.allocator, items, .{
             .node_id = cid,
@@ -112,6 +121,29 @@ pub fn collectInlineItem(
         const gc = tree.nodes.items[cid].children.items[i];
         try collectInlineItem(tree, gc, content_w, containing_h, measurer, depth + 1, items);
     }
+}
+
+/// The baseline of a flex or grid container or a table in a line, if anything in it has one.
+fn firstBaseline(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
+    const n = &tree.nodes.items[id];
+    if (n.style.display == .table) return firstLine(tree, id, depth);
+    for (n.children.items) |child| {
+        const s = &tree.nodes.items[child].style;
+        if (s.display != .none and s.position != .absolute and s.position != .fixed) return n.geom.content.y + n.geom.baseline;
+    }
+    return null;
+}
+
+fn firstLine(tree: *const LayoutTree, id: NodeId, depth: usize) ?f32 {
+    if (depth > box.max_depth) return null;
+    const n = &tree.nodes.items[id];
+    if (n.first_run) |run| return tree.line_runs.items[run].baseline;
+    for (n.children.items) |child| {
+        const s = &tree.nodes.items[child].style;
+        if (s.position == .absolute or s.position == .fixed or s.float != .none) continue;
+        if (firstLine(tree, child, depth + 1)) |baseline| return baseline;
+    }
+    return null;
 }
 
 /// The baseline of the last line in the flow of box `id`.

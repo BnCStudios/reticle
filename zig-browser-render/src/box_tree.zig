@@ -250,6 +250,7 @@ pub const BuildCtx = struct {
 fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
     var out = style;
     out.display = .inline_flow;
+    out.inline_level = false;
     out.background_color = layout_mod.Color.transparent;
     out.border_color = layout_mod.Color.transparent;
     out.border = .{};
@@ -279,10 +280,10 @@ fn textStyle(style: layout_mod.LayoutStyle) layout_mod.LayoutStyle {
     out.safe = .{};
     out.grid_column_start = 0;
     out.grid_column_end = 0;
-    out.grid_column_span = 1;
+    out.grid_column_span = 0;
     out.grid_row_start = 0;
     out.grid_row_end = 0;
-    out.grid_row_span = 1;
+    out.grid_row_span = 0;
     out.grid_line_names = null;
     out.container_type = .normal;
     return out;
@@ -300,7 +301,7 @@ fn separates(tree: *const layout_mod.LayoutTree, parent: layout_mod.NodeId, styl
     if (p.children.items.len == 0) return false;
     const before = &tree.nodes.items[p.children.items[p.children.items.len - 1]];
     if (before.style.float != .none or before.style.position == .absolute or before.style.position == .fixed) return true;
-    return before.kind == .text or before.style.display == .inline_flow or before.style.display == .inline_block;
+    return before.kind == .text or before.style.display == .inline_flow or before.style.isInlineAtomic();
 }
 
 /// The look of a check box or radio button that the page does not style itself. It is not a part

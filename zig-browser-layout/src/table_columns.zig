@@ -115,7 +115,7 @@ pub const AutoColumns = struct {
             max_cspan = @max(max_cspan, cell.col_span);
             if (cell.col_span != 1) continue;
             const cs = tree.nodes.items[cell.node_id].style;
-            const iw = measureNodeIntrinsicWidths(tree, cell.node_id, measurer, depth);
+            const iw = try measureNodeIntrinsicWidths(tree, cell.node_id, measurer, depth);
             const pb_h = cs.padding.horiz() + cs.border.horiz();
             const cell_min = iw.min_w + pb_h;
             var cell_max = iw.max_w + pb_h;
@@ -135,7 +135,7 @@ pub const AutoColumns = struct {
                 for (placed) |cell| {
                     if (cell.col_span != span_len) continue;
                     const cs = tree.nodes.items[cell.node_id].style;
-                    const iw = measureNodeIntrinsicWidths(tree, cell.node_id, measurer, depth);
+                    const iw = try measureNodeIntrinsicWidths(tree, cell.node_id, measurer, depth);
                     const pb_h = cs.padding.horiz() + cs.border.horiz();
                     const span_space = h_space * @as(f32, @floatFromInt(cell.col_span - 1));
                     const req_min = @max(0.0, iw.min_w + pb_h - span_space);
@@ -239,9 +239,9 @@ pub const AutoColumns = struct {
 
 /// The widths that the content box of a table can have, without its captions. Cells that span rows
 /// count as cells of their first one.
-pub fn measureTable(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) IntrinsicWidths {
+pub fn measureTable(tree: *const LayoutTree, id: NodeId, measurer: TextMeasurer, depth: usize) LayoutError!IntrinsicWidths {
     var columns: SpannedColumns = .{};
-    columns.addRows(tree, id, measurer, depth);
+    try columns.addRows(tree, id, measurer, depth);
     var out: IntrinsicWidths = .{};
     for (columns.min[0..columns.count], columns.max[0..columns.count]) |min, max| {
         out.min_w += min;
@@ -261,7 +261,7 @@ const SpannedColumns = struct {
     max: [box.max_table_cols]f32 = @splat(0),
     count: usize = 0,
 
-    fn addRows(self: *SpannedColumns, tree: *const LayoutTree, parent: NodeId, measurer: TextMeasurer, depth: usize) void {
+    fn addRows(self: *SpannedColumns, tree: *const LayoutTree, parent: NodeId, measurer: TextMeasurer, depth: usize) LayoutError!void {
         const children = tree.nodes.items[parent].children.items;
         const in_table = tree.nodes.items[parent].style.display == .table;
         // Where a row without an element of its own starts.
@@ -270,29 +270,29 @@ const SpannedColumns = struct {
             const display = tree.nodes.items[id].style.display;
             switch (display) {
                 .table_header_group, .table_row_group, .table_footer_group, .table_row, .table_caption => {
-                    if (loose) |start| self.addRow(tree, children[start..i], measurer, depth);
+                    if (loose) |start| try self.addRow(tree, children[start..i], measurer, depth);
                     loose = null;
                     if (display == .table_row)
-                        self.addRow(tree, tree.nodes.items[id].children.items, measurer, depth)
+                        try self.addRow(tree, tree.nodes.items[id].children.items, measurer, depth)
                     else if (in_table and display != .table_caption)
-                        self.addRows(tree, id, measurer, depth);
+                        try self.addRows(tree, id, measurer, depth);
                 },
                 else => if (in_table and loose == null) {
                     loose = i;
                 },
             }
         }
-        if (loose) |start| self.addRow(tree, children[start..], measurer, depth);
+        if (loose) |start| try self.addRow(tree, children[start..], measurer, depth);
     }
 
-    fn addRow(self: *SpannedColumns, tree: *const LayoutTree, cells: []const NodeId, measurer: TextMeasurer, depth: usize) void {
+    fn addRow(self: *SpannedColumns, tree: *const LayoutTree, cells: []const NodeId, measurer: TextMeasurer, depth: usize) LayoutError!void {
         var col: usize = 0;
         for (cells) |id| {
             const s = tree.nodes.items[id].style;
             if (s.display == .none or s.position == .absolute or s.position == .fixed) continue;
             const span: usize = @max(1, s.colspan);
             if (col + span > box.max_table_cols) return;
-            const inner = measureNodeIntrinsicWidths(tree, id, measurer, depth + 1);
+            const inner = try measureNodeIntrinsicWidths(tree, id, measurer, depth + 1);
             const extra = s.padding.horiz() + s.border.horiz();
             raise(self.min[col..][0..span], inner.min_w + extra);
             raise(self.max[col..][0..span], @max(inner.min_w + extra, cellSpecifiedBorderWidth(s, style_mod.indefinite) orelse inner.max_w + extra));

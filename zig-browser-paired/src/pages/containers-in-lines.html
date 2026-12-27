@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><style>
+html, body { margin: 0; }
+section { display: flow-root; }
+[id] { background-color: rgba(90, 90, 90, 0.3); }
+[id$="0"] { background-color: rgb(200, 40, 40); }
+[id$="1"] { background-color: rgb(40, 160, 40); }
+[id$="2"] { background-color: rgb(40, 40, 200); }
+[id$="3"] { background-color: rgb(160, 120, 20); }
+[id$="4"] { background-color: rgb(20, 120, 120); }
+[id$="5"] { background-color: rgb(200, 40, 40); }
+[id$="6"] { background-color: rgb(40, 160, 40); }
+[id$="7"] { background-color: rgb(40, 40, 200); }
+[id$="8"] { background-color: rgb(160, 120, 20); }
+[id$="9"] { background-color: rgb(20, 120, 120); }
+</style></head>
+<body>
+<section>
+<div style="font-size:0"><div id="s1-a" style="display:inline-flex"><div style="width:30px;height:10px"></div><div style="width:20px;height:4px"></div></div><div id="s1-b" style="display:inline-grid;grid-template-columns:20px 1fr auto;column-gap:5px"><div style="width:5px;height:20px"></div><div style="width:15px;height:3px"></div><div style="width:8px;height:3px"></div></div><div id="s1-c" style="display:inline-table;border-spacing:0"><div style="display:table-cell;padding:0"><div style="width:12px;height:6px"></div></div></div></div>
+<div style="font-size:0;width:100px"><div id="s1-d" style="display:inline-flex;width:60px;height:10px"></div><div id="s1-e" style="display:inline-grid;width:60px;height:10px"></div><div id="s1-f" style="display:inline-flex;width:40px;height:5px;margin:1px"></div></div>
+<div style="font-size:0;text-align:center;width:100px"><div id="s1-g" style="display:inline-flex"><div id="s1-h" style="flex:1;height:10px"><div style="width:30px"></div></div></div></div>
+</section>
+<section>
+<div style="font-size:0"><div id="s2-a" style="width:5px;height:30px;display:inline-block"></div><div id="s2-b" style="display:inline-flex;flex-wrap:wrap;width:20px"><div id="s2-c" style="width:20px;height:10px"></div><div style="width:20px;height:7px"></div></div></div>
+<div style="font-size:0"><div id="s2-d" style="width:5px;height:30px;display:inline-block"></div><div id="s2-e" style="display:inline-flex;flex-wrap:wrap-reverse;width:20px"><div id="s2-f" style="width:20px;height:10px"></div><div style="width:20px;height:7px"></div></div></div>
+<div style="font-size:0"><div id="s2-g" style="width:5px;height:30px;display:inline-block"></div><div id="s2-h" style="display:inline-grid;grid-template-rows:12px 9px;align-items:end"><div style="width:20px;height:10px"></div><div style="width:20px;height:7px"></div></div></div>
+<div style="font-size:0"><div id="s2-i" style="width:5px;height:30px;display:inline-block"></div><div id="s2-j" style="display:inline-flex"></div><div id="s2-k" style="display:inline-flex;flex-direction:row-reverse;align-items:flex-start"><div style="width:5px;height:4px"></div><div style="width:5px;height:8px"></div></div></div>
+</section>
+<section>
+<div id="s3-a" style="float:left;display:grid;grid-template-columns:10px auto minmax(5px,20px);column-gap:3px"><div style="width:4px;height:5px"></div><div style="width:17px;height:5px"></div></div>
+<div id="s3-b" style="float:left;clear:left;display:grid;grid-template-columns:1fr 2fr"><div style="width:10px;height:5px"></div><div style="width:30px;height:5px"></div></div>
+<div id="s3-c" style="float:left;clear:left;display:grid;grid-template-columns:repeat(2,auto);column-gap:4px"><div style="grid-column:span 2;width:50px;height:5px"></div><div style="width:10px;height:5px"></div></div>
+<div id="s3-d" style="float:left;clear:left;display:grid;grid-template-columns:repeat(auto-fit,15px)"><div style="width:5px;height:5px"></div><div style="width:5px;height:5px"></div></div>
+<div id="s3-e" style="float:left;clear:left;display:grid;grid-auto-flow:column"><div style="width:12px;height:5px"></div><div style="width:13px;height:5px"></div><div style="width:14px;height:5px"></div></div>
+<div id="s3-f" style="width:min-content;clear:left;display:grid;grid-template-columns:auto auto;font-size:0"><div style=""><div style="display:inline-block;width:9px;height:5px"></div><div style="display:inline-block;width:9px;height:5px"></div><div style="display:inline-block;width:9px;height:5px"></div></div><div style="width:6px;height:5px"></div></div>
+<div id="s3-g" style="width:max-content;display:grid;grid-template-columns:auto auto;font-size:0"><div style=""><div style="display:inline-block;width:9px;height:5px"></div><div style="display:inline-block;width:9px;height:5px"></div><div style="display:inline-block;width:9px;height:5px"></div></div><div style="width:6px;height:5px"></div></div>
+<div id="s3-h" style="width:max-content;display:grid;grid-template-columns:min-content;font-size:0"><div style="width:max-content"><div style="display:inline-block;width:9px;height:5px"></div><div style="display:inline-block;width:9px;height:5px"></div><div style="display:inline-block;width:9px;height:5px"></div></div></div>
+</section>
+<section>
+<div id="s4-a" style="float:left;display:flex;flex-direction:column;row-gap:2px"><div style="width:30px;height:5px"></div><div style="width:50px;height:5px"></div><div style="width:20px;height:5px"></div></div>
+<div id="s4-b" style="float:left;display:inline-flex;flex-direction:column"><div style="width:30px;height:5px"></div><div style="min-width:35px;max-width:40px"><div style="width:70px;height:5px"></div></div></div>
+<div id="s4-c" style="float:left;clear:left;display:flex"><div style="width:40px;height:10px"></div><div style="width:20px;height:10px;margin-left:-40px"></div><div style="width:20px;height:10px"></div></div>
+</section>
+<section>
+<div style="display:flex;align-items:baseline;font-size:0"><div id="s5-a" style="width:10px;height:20px"></div><div id="s5-b" style="width:20px"><div style="height:3px"></div><div style="margin-top:2px"><div style="display:inline-block;width:5px;height:7px"></div></div><div style="height:9px"></div></div><div id="s5-c" style="width:10px;height:5px"></div></div>
+<div style="display:grid;grid-template-columns:auto auto;justify-content:start;align-items:baseline;font-size:0"><div id="s5-d" style="width:10px;height:20px"></div><div id="s5-e" style="width:20px"><div style="height:3px"></div><div style="padding-top:2px"><div style="display:inline-block;width:5px;height:7px"></div></div><div style="height:9px"></div></div></div>
+</section>
+<section>
+<div id="s6-a" style="font-size:0"><div id="s6-b" style="display:inline-grid;grid-template-rows:0;height:0"><div id="s6-c" style="width:10px;height:30px"></div></div><div id="s6-d" style="display:inline-block;width:5px;height:10px"></div></div>
+<div id="s6-e" style="font-size:0"><div id="s6-f" style="display:inline-flex;height:4px;align-items:flex-start"><div id="s6-g" style="width:10px;height:20px"></div></div></div>
+<div id="s6-h" style="font-size:0"><div id="s6-i" style="display:inline-flex;overflow:hidden;height:4px;align-items:flex-start"><div style="width:10px;height:20px"></div></div></div>
+<div id="s6-j" style="font-size:0"><div id="s6-k" style="display:inline-block;height:4px"><div style="display:inline-block;width:10px;height:20px"></div></div></div>
+</section>
+</body></html>

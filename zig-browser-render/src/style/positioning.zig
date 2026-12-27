@@ -14,6 +14,9 @@ pub fn map(m: *StyleMap) std.mem.Allocator.Error!void {
 
     const display = css_mod.parser.trimCss(cs.getOrInitial("display"));
     out.display = parseDisplay(display);
+    out.inline_level = for ([_][]const u8{ "inline-flex", "inline-grid", "inline-table" }) |name| {
+        if (std.ascii.eqlIgnoreCase(display, name)) break true;
+    } else false;
     out.flow_root = std.ascii.eqlIgnoreCase(display, "flow-root");
     if (cs.get("position")) |p| {
         out.position = parsePosition(p);

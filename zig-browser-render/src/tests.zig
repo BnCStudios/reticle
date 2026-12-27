@@ -2,6 +2,8 @@ comptime {
     _ = @import("page_tests.zig");
     _ = @import("layout_style_tests.zig");
     _ = @import("flex_grid_tests.zig");
+    _ = @import("inline_container_tests.zig");
+    _ = @import("static_position_tests.zig");
     _ = @import("text_field_tests.zig");
     _ = @import("browser_picture_tests.zig");
     _ = @import("background_tests.zig");
