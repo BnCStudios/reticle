@@ -15,13 +15,14 @@ Each package is one directory and offers only what its `src/root.zig` exports. T
 | `zig-browser-font` | TrueType reading and glyph raster | |
 | `zig-browser-media` | PNG and JPEG | |
 | `zig-browser-svg` | SVG | |
-| `zig-browser-net` | URLs, HTTP client, HTTP cache | |
+| `zig-browser-net` | URLs, cookies, HTTP cache and network policy | |
+| `zig-browser-fetch` | HTTP and HTTPS requests; the only package that opens sockets | net |
 | `zig-browser-storage` | cookies, web storage, IndexedDB, Cache API, security policies | |
 | `zig-browser-dom-runtime` | live document, events, focus, forms, observers | html, css, net |
 | `zig-browser-render` | page building, painting, compositing | html, css, font, layout, media, svg |
 | `zig-browser-devtools` | DevTools protocol, input, accessibility tree | dom-runtime, render, js |
 | `zig-browser-engine` | the browser: loading, script bridge, sessions | all of the above |
-| `zig-browser-window` | desktop window on Windows, with Burin | engine |
+| `zig-browser-window` | desktop window on Windows, with Burin | engine, fetch |
 
 Evidence: `zig-browser-wpt` (authored cases, not upstream WPT), `zig-browser-test262` (original Test262 files, ours and Chrome), `zig-browser-web-tests` (original web platform tests, ours and Chrome), `zig-browser-paired` (same pages in our engine and a pinned Chrome), `zig-browser-scorecard` (one table from those reports), `zig-browser-release-gates` (which gates exist).
 
@@ -37,4 +38,4 @@ zig build test-css                        # run one gate
 zig build audit-each -j1 -Dvendor-dir=DIR # run every gate and report every failure
 ```
 
-Gates run offline. Only the window package needs `DIR`: a directory with the pinned Burin package in a folder named after its hash in `build.zig.zon` (default `zig-pkg`). A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig); until it has one, `audit` fails.
+Gates run offline. Only the packages marked `vendored` in the registry need `DIR` (default `zig-pkg`): a directory with the pinned Sluice and Burin packages, each in a folder named after its hash in `build.zig.zon`. A new package needs one line in [`audit_registry.zig`](zig-browser-release-gates/audit_registry.zig); until it has one, `audit` fails.

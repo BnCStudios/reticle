@@ -8,7 +8,7 @@ fn sessionModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.
         .root_source_file = b.path("src/session.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = package.modules(b, &.{ "engine", "net" }, target, optimize),
+        .imports = package.modules(b, &.{ "engine", "fetch" }, target, optimize),
     });
 }
 

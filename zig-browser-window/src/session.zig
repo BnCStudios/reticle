@@ -5,7 +5,7 @@
 //! window.
 const std = @import("std");
 const engine_mod = @import("engine");
-const net = @import("net");
+const fetch = @import("fetch");
 pub const gate = @import("gate.zig");
 pub const inbox = @import("inbox.zig");
 pub const keys = @import("keys.zig");
@@ -559,12 +559,12 @@ pub const Session = struct {
     }
 
     /// Only pages on 127.0.0.1 are loaded, and redirects are refused.
-    fn load(self: *Session, url: []const u8, method: net.client.Method, body: []const u8, content_type: ?[]const u8) !void {
+    fn load(self: *Session, url: []const u8, method: fetch.Method, body: []const u8, content_type: ?[]const u8) !void {
         const began = std.Io.Timestamp.now(self.io, .awake);
         for (url) |byte| if (byte <= ' ' or byte == 0x7f) return error.InvalidUrl;
-        const target = try net.client.ParsedUrl.parse(url);
+        const target = try fetch.ParsedUrl.parse(url);
         if (target.scheme != .http or !std.mem.eql(u8, target.host(), "127.0.0.1")) return error.NotLoopback;
-        var response = try net.client.fetch(self.gpa, self.io, url, .{
+        var response = try fetch.fetch(self.gpa, self.io, url, .{
             .method = method,
             .body = body,
             .content_type = content_type,

@@ -18,7 +18,4 @@ fn reference(comptime Container: type) void {
 
 export fn zig_browser_net_freestanding() void {
     reference(@import("root.zig"));
-    reference(@import("decode.zig"));
-    reference(@import("request.zig"));
-    reference(@import("request_url.zig"));
 }

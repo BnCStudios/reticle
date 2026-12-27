@@ -1,88 +1,11 @@
 const std = @import("std");
-const decode = @import("decode.zig");
-const cookies = @import("cookies.zig");
-const cache_mod = @import("cache.zig");
-const client = @import("client.zig");
-const request_url = @import("request_url.zig");
-const http1_exchange = @import("http1_exchange.zig");
-
-const fetch = client.fetch;
-const max_url_bytes = request_url.max_url_bytes;
-const ParsedUrl = request_url.ParsedUrl;
-const executeHttp1Exchange = http1_exchange.executeHttp1Exchange;
-const readSome = http1_exchange.readSome;
-
-const TestServer = struct {
-    server: std.Io.net.Server,
-    io: std.Io,
-    port: u16,
-    handler: *const fn (req: []const u8, writer: *std.Io.Writer, stop_flag: *std.atomic.Value(bool)) void,
-    max_requests: usize,
-    stop: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
-    thread: ?std.Thread = null,
-
-    fn start(
-        io: std.Io,
-        handler: *const fn (req: []const u8, writer: *std.Io.Writer, stop_flag: *std.atomic.Value(bool)) void,
-        max_requests: usize,
-    ) !TestServer {
-        const bind_addr: std.Io.net.IpAddress = .{ .ip4 = std.Io.net.Ip4Address.loopback(0) };
-        const srv = try bind_addr.listen(io, .{ .reuse_address = true });
-        return .{
-            .server = srv,
-            .io = io,
-            .port = srv.socket.address.getPort(),
-            .handler = handler,
-            .max_requests = max_requests,
-        };
-    }
-
-    fn spawn(self: *TestServer) !void {
-        self.thread = try std.Thread.spawn(.{}, run, .{self});
-    }
-
-    fn finish(self: *TestServer) void {
-        self.stop.store(true, .release);
-        // Unblock any pending accept() on the server thread before joining.
-        const wake_addr: std.Io.net.IpAddress = .{ .ip4 = std.Io.net.Ip4Address.loopback(self.port) };
-        if (wake_addr.connect(self.io, .{ .mode = .stream })) |s| {
-            var stream = s;
-            stream.close(self.io);
-        } else |_| {}
-
-        if (self.thread) |t| {
-            t.join();
-            self.thread = null;
-        }
-        self.server.deinit(self.io);
-    }
-
-    fn run(self: *TestServer) void {
-        var served: usize = 0;
-        while (served < self.max_requests and !self.stop.load(.acquire)) : (served += 1) {
-            var stream = self.server.accept(self.io) catch return;
-            defer stream.close(self.io);
-            if (self.stop.load(.acquire)) return;
-
-            var rbuf: [4096]u8 = undefined;
-            var wbuf: [16384]u8 = undefined;
-            var reader = stream.reader(self.io, &rbuf);
-            var writer = stream.writer(self.io, &wbuf);
-
-            var req_bytes: [4096]u8 = undefined;
-            var req_len: usize = 0;
-            while (req_len < req_bytes.len) {
-                const n = readSome(&reader.interface, req_bytes[req_len..]) catch break;
-                if (n == 0) break;
-                req_len += n;
-                if (std.mem.indexOf(u8, req_bytes[0..req_len], "\r\n\r\n") != null) break;
-            }
-            if (req_len == 0 or self.stop.load(.acquire)) continue;
-            self.handler(req_bytes[0..req_len], &writer.interface, &self.stop);
-            writer.interface.flush() catch {};
-        }
-    }
-};
+const net = @import("net");
+const cache_mod = net.cache;
+const cookies = net.cookies;
+const request = @import("request.zig");
+const max_url_bytes = @import("request_url.zig").max_url_bytes;
+const TestServer = @import("test_server.zig").TestServer;
+const fetch = @import("client.zig").fetch;
 
 fn testHandlerChunkedAndGzip(req: []const u8, w: *std.Io.Writer, stop_flag: *std.atomic.Value(bool)) void {
     _ = stop_flag;
@@ -273,14 +196,14 @@ test "live loopback chunked transfer gzip decompression and zip-bomb rejection" 
     defer r1.deinit();
     try std.testing.expectEqual(@as(u16, 200), r1.status);
     try std.testing.expect(r1.was_chunked);
-    try std.testing.expectEqual(decode.MediaKind.html, r1.content_type.kind);
+    try std.testing.expectEqual(net.content_type.MediaKind.html, r1.content_type.kind);
     try std.testing.expectEqualStrings("<h1>Hi</h1>", r1.body);
 
     const url2 = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/gzip", .{srv.port});
     var r2 = try fetch(std.testing.allocator, std.testing.io, url2, .{});
     defer r2.deinit();
     try std.testing.expectEqual(@as(u16, 200), r2.status);
-    try std.testing.expectEqual(decode.ContentEncoding.gzip, r2.content_encoding);
+    try std.testing.expectEqual(request.ContentEncoding.gzip, r2.content_encoding);
     try std.testing.expectEqualStrings("compressed-body-ok", r2.body);
 
     const url3 = try std.fmt.bufPrint(&url_buf, "http://127.0.0.1:{d}/bomb", .{srv.port});
@@ -598,23 +521,6 @@ test "live loopback revalidation that runs out of memory leaves no cached body w
     }
     // The policy and the body copy at least.
     try std.testing.expect(fail_index >= 2 and fail_index < 64);
-}
-
-fn exchangeWithPolicies(allocator: std.mem.Allocator, ending: []const u8) !void {
-    var raw_buf: [512]u8 = undefined;
-    var reader: std.Io.Reader = .fixed(try std.fmt.bufPrint(&raw_buf, "HTTP/1.1 200 OK\r\nContent-Security-Policy: a\r\nContent-Security-Policy: b\r\n{s}", .{ending}));
-    var out: [512]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&out);
-    const target = try ParsedUrl.parse("http://127.0.0.1/");
-    const hop = try executeHttp1Exchange(allocator, &reader, &writer, null, &target, .GET, "", null, null, null, null, false, null, true, 0, .{ .max_response_bytes = 64 });
-    defer hop.deinit(allocator);
-    try std.testing.expectEqualStrings("a, b", hop.content_security_policy.?);
-}
-
-test "a security policy is freed when the response fails after it, and an allocation failure fails the response" {
-    try std.testing.checkAllAllocationFailures(std.testing.allocator, exchangeWithPolicies, .{"Content-Length: 2\r\n\r\nOK"});
-    try std.testing.expectError(error.InvalidContentLength, exchangeWithPolicies(std.testing.allocator, "Content-Length: x\r\n\r\n"));
-    try std.testing.expectError(error.IncompleteResponse, exchangeWithPolicies(std.testing.allocator, "Content-Length: 3\r\n\r\nOK"));
 }
 
 test "network policy blocks public ip by default and blocks ssrf ips in public_web mode" {

@@ -6,7 +6,7 @@
     .dependencies = .{
         .browser_build = .{ .path = "../zig-browser-build" },
         .engine = .{ .path = "../zig-browser-engine" },
-        .net = .{ .path = "../zig-browser-net" },
+        .fetch = .{ .path = "../zig-browser-fetch" },
         // Only the Windows program needs it.
         .burin = .{
             .url = "git+https://github.com/William-BnCRocks/burin#4377063023e2b6e8e2d09553398826d986ea480b",

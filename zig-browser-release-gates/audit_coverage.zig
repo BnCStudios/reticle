@@ -115,8 +115,8 @@ fn check(packages: []const Package, reg: Registry, out: *std.Io.Writer) !usize {
             try out.print("{s}: has a `{s}` step that its gate does not run\n", .{ package.name, step });
             count += 1;
         }
-        if (entry.vendored != fetches(package.manifest)) {
-            try out.print("{s}: `vendored` is {} but build.zig.zon says otherwise\n", .{ package.name, entry.vendored });
+        if (entry.vendored != fetches(packages, package, packages.len)) {
+            try out.print("{s}: `vendored` is {} but build.zig.zon, or that of a dependency, says otherwise\n", .{ package.name, entry.vendored });
             count += 1;
         }
     }
@@ -187,12 +187,27 @@ fn names(source: [:0]const u8, tag: std.zig.Token.Tag, name: []const u8) bool {
     }
 }
 
-fn fetches(manifest: [:0]const u8) bool {
-    var tokens = std.zig.Tokenizer.init(manifest);
+/// Whether building the package needs the vendor directory: it or a package of
+/// this repository that it depends on has a pinned dependency. `depth` ends a
+/// cycle, which Zig itself refuses.
+fn fetches(packages: []const Package, package: Package, depth: usize) bool {
+    var tokens = std.zig.Tokenizer.init(package.manifest);
     while (true) {
         const token = tokens.next();
-        if (token.tag == .eof) return false;
-        if (token.tag == .identifier and std.mem.eql(u8, manifest[token.loc.start..token.loc.end], "url")) return true;
+        const text = package.manifest[token.loc.start..token.loc.end];
+        switch (token.tag) {
+            .eof => return false,
+            .identifier => if (std.mem.eql(u8, text, "url")) return true,
+            .string_literal => {
+                var name = std.mem.cutPrefix(u8, text[1 .. text.len - 1], "../") orelse continue;
+                while (std.mem.cutPrefix(u8, name, "../")) |rest| name = rest;
+                if (depth == 0) continue;
+                for (packages) |other| {
+                    if (std.mem.eql(u8, other.name, name) and fetches(packages, other, depth - 1)) return true;
+                }
+            },
+            else => {},
+        }
     }
 }
 
@@ -353,14 +368,21 @@ test "vendored must match the manifest" {
     const packages = [_]Package{
         .{ .name = "zig-browser-a", .build = plain_build, .manifest = ".{ .dependencies = .{ .x = .{ .url = \"\" } } }" },
         .{ .name = "zig-browser-b", .build = plain_build, .manifest = ".{ .dependencies = .{}, .paths = .{\"url\"} } // url" },
+        .{ .name = "zig-browser-c", .build = plain_build, .manifest = manifestWith(".b = .{ .path = \"../zig-browser-b\" }, .d = .{ .path = \"../zig-browser-d\" }") },
+        .{ .name = "zig-browser-d", .build = plain_build, .manifest = manifestWith(".a = .{ .path = \"../zig-browser-a\" }") },
+        .{ .name = "zig-browser-e", .build = plain_build, .manifest = manifestWith(".b = .{ .path = \"../zig-browser-b\" }, .e = .{ .path = \"../zig-browser-e\" }") },
     };
     const wrong = [_]registry.Gate{
         .{ .package = "zig-browser-a" },
         .{ .package = "zig-browser-b", .vendored = true },
+        .{ .package = "zig-browser-c" },
+        .{ .package = "zig-browser-d", .vendored = true },
+        .{ .package = "zig-browser-e" },
     };
     try expectProblems(
-        \\zig-browser-a: `vendored` is false but build.zig.zon says otherwise
-        \\zig-browser-b: `vendored` is true but build.zig.zon says otherwise
+        \\zig-browser-a: `vendored` is false but build.zig.zon, or that of a dependency, says otherwise
+        \\zig-browser-b: `vendored` is true but build.zig.zon, or that of a dependency, says otherwise
+        \\zig-browser-c: `vendored` is false but build.zig.zon, or that of a dependency, says otherwise
         \\
     , &packages, .{ .native = &wrong, .excluded = &.{} });
 }

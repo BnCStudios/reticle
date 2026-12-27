@@ -1,0 +1,251 @@
+//! One request and its answer, over the transport of sluice. It looks up the
+//! name, connects, speaks TLS and HTTP/1.1 and removes content codings. What a
+//! request may reach, say and take in is decided here.
+
+const std = @import("std");
+const sluice = @import("sluice");
+const net = @import("net");
+const headers_mod = @import("headers.zig");
+const request_mod = @import("request.zig");
+const request_url = @import("request_url.zig");
+const Network = @import("network.zig").Network;
+
+const WireHeader = std.meta.Elem(@FieldType(sluice.FetchOptions, "headers"));
+const Header = headers_mod.Header;
+const HeaderBlock = headers_mod.HeaderBlock;
+const RequestOptions = request_mod.RequestOptions;
+const ContentEncoding = request_mod.ContentEncoding;
+const ParsedUrl = request_url.ParsedUrl;
+
+/// What changes from one hop to the next.
+pub const Hop = struct {
+    url: *const ParsedUrl,
+    method: request_mod.Method,
+    body: []const u8,
+    content_type: ?[]const u8,
+    referer: ?[]const u8,
+    authorization: ?[]const u8,
+    proxy_authorization: ?[]const u8,
+    if_none_match: ?[]const u8,
+    /// Whether the cookie jar and the caller's own credentials take part.
+    send_cookies: bool,
+    is_same_site: bool,
+    now_sec: i64,
+    deadline: std.Io.Timestamp,
+};
+
+pub const Answer = struct {
+    status: u16,
+    headers: HeaderBlock,
+    content_encoding: ContentEncoding,
+    was_chunked: bool,
+    peer: ?std.Io.net.IpAddress,
+    body: []u8,
+
+    pub fn deinit(self: *Answer, gpa: std.mem.Allocator) void {
+        self.headers.deinit(gpa);
+        gpa.free(self.body);
+    }
+
+    pub fn location(self: *const Answer) ?[]const u8 {
+        const value = self.headers.last("location") orelse return null;
+        return if (value.len == 0) null else value;
+    }
+};
+
+/// The codings that a request offers. Browsers offer `br` over TLS only,
+/// because old proxies damage it.
+pub fn acceptEncoding(scheme: request_url.Scheme) []const u8 {
+    return switch (scheme) {
+        .http => "gzip, deflate",
+        .https => "gzip, deflate, br",
+    };
+}
+
+pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Hop, opts: *const RequestOptions) !Answer {
+    var url_buf: [request_url.max_url_bytes]u8 = undefined;
+    const url = hop.url.formatCanonicalUrl(&url_buf) catch return error.UrlTooLong;
+
+    var cookie_buf: [2048]u8 = undefined;
+    var headers: std.ArrayList(WireHeader) = .empty;
+    defer headers.deinit(gpa);
+    try collectHeaders(gpa, hop, opts, &cookie_buf, &headers);
+
+    const roots = if (hop.url.scheme == .https) try network.trustedRoots(io) else null;
+    const left = std.Io.Clock.awake.now(io).durationTo(hop.deadline).nanoseconds;
+    if (left <= 0) return error.Timeout;
+
+    const head_buf = try gpa.alloc(u8, request_mod.max_header_bytes_cap);
+    defer gpa.free(head_buf);
+    var receiver: Receiver = .{ .opts = opts, .body = .init(gpa) };
+    defer receiver.body.deinit();
+    const reply = sluice.fetch(io, gpa, url, .{
+        .method = switch (hop.method) {
+            inline else => |method| @field(@FieldType(sluice.FetchOptions, "method"), @tagName(method)),
+        },
+        .headers = headers.items,
+        .body = hop.body,
+        .response_sink = .{ .ctx = &receiver, .selectWriter = Receiver.begin },
+        .max_body_bytes = opts.max_response_bytes,
+        .content_decoding = .{
+            .max_output_bytes = opts.max_response_bytes,
+            .max_expansion = opts.max_decompression_ratio,
+            .expansion_floor_bytes = 4096,
+            .trailing_data = .ignore,
+        },
+        // Not read for `http`.
+        .trust = if (roots) |shared| .{ .roots = shared } else .system,
+        .ssrf_policy = switch (opts.policy) {
+            .loopback_only => .{ .allow_loopback = true },
+            .public_web => .{},
+        },
+        .address_check = .{ .ctx = @constCast(&opts.policy), .check = checkAddress },
+        .framing = .browser,
+        .connections = &network.connections,
+        .connect_timeout_ms = opts.connect_timeout_ms,
+        .read_timeout_ms = opts.idle_timeout_ms,
+        // Rounded up, because zero would mean no limit.
+        .total_timeout_ms = @intCast(@divFloor(left - 1, std.time.ns_per_ms) + 1),
+    }, head_buf);
+
+    // They count even when the body fails.
+    if (receiver.head) |*head| storeCookies(hop, opts, head);
+    const response = reply catch |err| return translate(err, &receiver);
+
+    var block: HeaderBlock = try .copy(gpa, head_buf[0..response.parsed.body_offset], response.parsed.headers[0..response.parsed.header_count]);
+    errdefer block.deinit(gpa);
+    return .{
+        .status = response.status,
+        .headers = block,
+        .content_encoding = if (response.decoded) |decoded| encodingOf(decoded.codings.slice()) else .identity,
+        .was_chunked = response.parsed.chunked,
+        .peer = response.peer,
+        .body = try receiver.body.toOwnedSlice(),
+    };
+}
+
+fn collectHeaders(gpa: std.mem.Allocator, hop: *const Hop, opts: *const RequestOptions, cookie_buf: []u8, out: *std.ArrayList(WireHeader)) !void {
+    const cookie = if (opts.cookies) |jar| if (hop.send_cookies) jar.buildCookieHeader(
+        hop.url.host(),
+        hop.url.pathWithoutQuery(),
+        hop.url.scheme == .https,
+        hop.is_same_site,
+        hop.method.isSafe(),
+        hop.now_sec,
+        cookie_buf,
+    ) else "" else "";
+    for ([_]struct { []const u8, ?[]const u8 }{
+        .{ "User-Agent", opts.user_agent },
+        .{ "Accept-Encoding", acceptEncoding(hop.url.scheme) },
+        .{ "Accept-Language", opts.accept_language },
+        .{ "Origin", opts.origin_header },
+        .{ "Referer", hop.referer },
+        .{ "Authorization", hop.authorization },
+        .{ "Proxy-Authorization", hop.proxy_authorization },
+        .{ "If-None-Match", hop.if_none_match },
+        .{ "Cookie", cookie },
+        .{ "Content-Type", if (hop.body.len == 0) null else hop.content_type },
+    }) |pair| {
+        const value = pair[1] orelse continue;
+        if (value.len == 0 or named(opts.headers, pair[0])) continue;
+        if (!headers_mod.isValue(value)) return error.InvalidHeaderValue;
+        try out.append(gpa, .{ .name = pair[0], .value = value });
+    }
+    for (opts.headers) |header| {
+        if (!headers_mod.isOwn(header)) return error.InvalidHeaderValue;
+        if (!hop.send_cookies and isCredential(header.name)) continue;
+        try out.append(gpa, .{ .name = header.name, .value = header.value });
+    }
+}
+
+fn named(headers: []const Header, name: []const u8) bool {
+    for (headers) |header| if (std.ascii.eqlIgnoreCase(header.name, name)) return true;
+    return false;
+}
+
+fn isCredential(name: []const u8) bool {
+    for ([_][]const u8{ "authorization", "proxy-authorization", "cookie" }) |secret| {
+        if (std.ascii.eqlIgnoreCase(name, secret)) return true;
+    }
+    return false;
+}
+
+fn storeCookies(hop: *const Hop, opts: *const RequestOptions, head: *const sluice.ParsedResponse) void {
+    const jar = opts.cookies orelse return;
+    for (head.headers[0..head.header_count]) |header| {
+        if (!std.ascii.eqlIgnoreCase(header.name, "set-cookie")) continue;
+        _ = jar.storeSetCookie(hop.url.host(), hop.url.pathWithoutQuery(), hop.url.scheme == .https, header.value, hop.now_sec);
+    }
+}
+
+/// One bad address among several refuses the name.
+fn checkAddress(ctx: ?*anyopaque, address: std.Io.net.IpAddress) anyerror!void {
+    const policy: *const net.policy.Policy = @ptrCast(@alignCast(ctx.?));
+    return net.policy.checkAddress(policy.*, address);
+}
+
+fn encodingOf(codings: []const sluice.content_coding.Coding) ContentEncoding {
+    if (codings.len > 1) return .several;
+    if (codings.len == 0) return .identity;
+    return switch (codings[0]) {
+        inline else => |coding| @field(ContentEncoding, @tagName(coding)),
+    };
+}
+
+/// Judges the head of the answer before any of its body is taken in.
+const Receiver = struct {
+    opts: *const RequestOptions,
+    body: std.Io.Writer.Allocating,
+    head: ?sluice.ParsedResponse = null,
+    decodes: bool = false,
+
+    fn begin(ctx: *anyopaque, head: *const sluice.ResponseHead) anyerror!*std.Io.Writer {
+        const self: *Receiver = @ptrCast(@alignCast(ctx));
+        const parsed = &head.parsed;
+        if (parsed.body_offset > self.opts.max_header_bytes) return error.ResponseHeadersTooLarge;
+        if (parsed.header_count > self.opts.max_header_count) return error.TooManyHeaders;
+        if (head.status == 101) return error.UnsupportedUpgrade;
+        for (parsed.headers[0..parsed.header_count]) |header| {
+            if (std.ascii.eqlIgnoreCase(header.name, "location") and header.value.len > request_url.max_url_bytes) return error.UrlTooLong;
+        }
+        self.head = parsed.*;
+        self.decodes = head.decodes != null;
+        if (head.isBodyless()) return &self.body.writer;
+        if (self.opts.strict_framing and parsed.ignored_content_length) return error.ConflictingFraming;
+        // Part of an encoded body cannot be decoded, so it is passed on as it is.
+        if (!self.decodes and head.status != 206) for (parsed.headers[0..parsed.header_count]) |header| {
+            if (!std.ascii.eqlIgnoreCase(header.name, "content-encoding")) continue;
+            var codings: sluice.content_coding.Codings = .{};
+            try codings.add(header.value);
+        };
+        return &self.body.writer;
+    }
+};
+
+/// Says what failed in this package's words, so that callers need not know the
+/// transport. An error without a word here is passed on.
+fn translate(err: anyerror, receiver: *const Receiver) anyerror {
+    return switch (err) {
+        error.TotalTimeout, error.ConnectTimeout, error.ReadTimeout, error.WriteTimeout => error.Timeout,
+        error.HeadersTooLarge => error.ResponseHeadersTooLarge,
+        error.PayloadTooLarge => if (receiver.decodes) error.DecompressionOverflow else error.ResponseBodyTooLarge,
+        error.ContentExpansionTooLarge => error.DecompressionRatioExceeded,
+        error.ContentTruncated,
+        error.ContentCorrupt,
+        error.ContentChecksumMismatch,
+        error.ContentTrailingData,
+        error.ContentWindowTooLarge,
+        => error.DecompressionFailed,
+        error.TooManyContentEncodings => error.UnsupportedContentEncoding,
+        error.Incomplete, error.TlsConnectionTruncated => if (receiver.head != null) error.IncompleteResponse else error.UnexpectedEof,
+        error.DuplicateContentLength => error.InvalidContentLength,
+        error.AmbiguousFraming => error.InvalidTransferEncoding,
+        error.InvalidHeader, error.ObsoleteLineFolding => error.InvalidHeaderName,
+        error.InvalidStatusLine, error.InvalidStatusCode => error.InvalidHttpResponse,
+        error.MalformedChunked, error.ChunkLineTooLong, error.LineTooLong, error.TrailersTooLarge => error.InvalidChunkedEncoding,
+        error.SsrfBlocked => error.PrivateIpBlocked,
+        // The body goes to memory, so nothing else can stop its writer.
+        error.WriteFailed => if (receiver.head != null) error.OutOfMemory else err,
+        else => err,
+    };
+}

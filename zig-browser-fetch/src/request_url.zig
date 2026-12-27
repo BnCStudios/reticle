@@ -1,10 +1,7 @@
 const std = @import("std");
-const http1_exchange = @import("http1_exchange.zig");
-const url_mod = @import("url.zig");
+const net = @import("net");
 
-const writeHostHeader = http1_exchange.writeHostHeader;
-
-pub const max_url_bytes: usize = url_mod.max_url_bytes;
+pub const max_url_bytes: usize = net.url.max_url_bytes;
 pub const max_host_bytes: usize = 256;
 /// The path and the query.
 pub const max_path_bytes: usize = max_url_bytes;
@@ -289,17 +286,12 @@ test "url parsing handles query without slash ipv6 host brackets and query-only 
     const dot_redir = try base.resolveLocation("../other/./list?sort=asc");
     try std.testing.expectEqualStrings("/other/list?sort=asc", dot_redir.path());
 
-    // IPv6 Host header brackets
-    const u_v6_port = try ParsedUrl.parse("http://[::1]:8080/");
-    var hbuf: [64]u8 = undefined;
-    var hw: std.Io.Writer = .fixed(&hbuf);
-    try writeHostHeader(&hw, &u_v6_port);
-    try std.testing.expectEqualStrings("Host: [::1]:8080\r\n", hw.buffered());
-
-    const u_v6_def = try ParsedUrl.parse("https://[::1]/");
-    var hw2: std.Io.Writer = .fixed(&hbuf);
-    try writeHostHeader(&hw2, &u_v6_def);
-    try std.testing.expectEqualStrings("Host: [::1]\r\n", hw2.buffered());
+    // An IPv6 address keeps its brackets, and a default port is left out.
+    var buf: [64]u8 = undefined;
+    const with_port = try ParsedUrl.parse("http://[::1]:8080/");
+    try std.testing.expectEqualStrings("http://[::1]:8080/", try with_port.formatCanonicalUrl(&buf));
+    const without_port = try ParsedUrl.parse("https://[::1]:443/");
+    try std.testing.expectEqualStrings("https://[::1]/", try without_port.formatCanonicalUrl(&buf));
 }
 
 test "an address that could add lines to the request is refused" {

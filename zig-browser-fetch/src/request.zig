@@ -1,13 +1,16 @@
+//! What a caller asks for and what it gets.
+
 const std = @import("std");
-const policy = @import("policy.zig");
-const decode = @import("decode.zig");
-const cookies = @import("cookies.zig");
-const cache_mod = @import("cache.zig");
-const request_url = @import("request_url.zig");
+const net = @import("net");
+const Network = @import("network.zig").Network;
+const HeaderBlock = @import("headers.zig").HeaderBlock;
+const Header = @import("headers.zig").Header;
+const Approval = @import("redirect.zig").Approval;
+const ParsedUrl = @import("request_url.zig").ParsedUrl;
 
-const ParsedUrl = request_url.ParsedUrl;
-
-pub const max_header_bytes_default: usize = 16 * 1024;
+/// The transport reads no larger head and no more headers than these.
+pub const max_header_bytes_cap: usize = 16 * 1024;
+pub const max_header_count_cap: usize = 128;
 pub const max_response_bytes_default: usize = 512 * 1024;
 pub const max_redirects_cap: u8 = 10;
 
@@ -17,29 +20,47 @@ pub const Method = enum {
     POST,
     PUT,
     DELETE,
+    PATCH,
+    OPTIONS,
 
     pub fn name(self: Method) []const u8 {
         return @tagName(self);
     }
 
     pub fn isSafe(self: Method) bool {
-        return self == .GET or self == .HEAD;
+        return self == .GET or self == .HEAD or self == .OPTIONS;
     }
 };
 
 pub const RequestOptions = struct {
     /// Fail-closed default: loopback_only. Caller must explicitly opt into .public_web.
-    policy: policy.Policy = .loopback_only,
+    policy: net.policy.Policy = .loopback_only,
+    /// Roots and open connections to share with other requests. Without it, the
+    /// connections of this request end with it.
+    network: ?*Network = null,
     method: Method = .GET,
     body: []const u8 = "",
     content_type: ?[]const u8 = null,
+    /// Sent as they are, after those that the other options make. `Host`,
+    /// `Connection`, `Content-Length` and `Transfer-Encoding` are refused.
+    headers: []const Header = &.{},
     max_redirects: u8 = 5,
+    /// Whether an answer that redirects is the response, for a caller that decides on every step itself.
+    keep_redirects: bool = false,
+    /// Asked before each redirect is followed.
+    approve_redirect: ?Approval = null,
+    /// Largest body, before and after its content coding is removed.
     max_response_bytes: usize = max_response_bytes_default,
-    max_header_bytes: usize = max_header_bytes_default,
+    max_header_bytes: usize = max_header_bytes_cap,
+    /// Bounds the whole request with all its redirects.
     timeout_ms: u32 = 10_000,
-    cookies: ?*cookies.CookieJar = null,
+    /// Bounds name lookup, TCP connect and TLS handshake of each hop. Zero sets no limit of its own, here and below.
+    connect_timeout_ms: u32 = 0,
+    /// Longest wait for the peer to take or send the next bytes.
+    idle_timeout_ms: u32 = 0,
+    cookies: ?*net.cookies.CookieJar = null,
     /// Optional bounded in-memory HTTP cache for GET/HEAD caching & ETag/304 revalidation.
-    cache: ?*cache_mod.HttpCache = null,
+    cache: ?*net.cache.HttpCache = null,
     user_agent: []const u8 = "zig-browser-net/0.1",
     /// Optional Referer header value (stripped automatically on HTTPS->HTTP redirect downgrade).
     referer: ?[]const u8 = null,
@@ -56,83 +77,35 @@ pub const RequestOptions = struct {
     /// When true, rejects responses that send both `Transfer-Encoding` and `Content-Length`.
     strict_framing: bool = false,
     /// Maximum number of response headers accepted per hop.
-    max_header_count: usize = 128,
+    max_header_count: usize = max_header_count_cap,
     /// Optional anti-zip-bomb decompression ratio cap (0 disables ratio check, keeping max_response_bytes cap).
-    max_decompression_ratio: usize = 0,
+    max_decompression_ratio: u32 = 0,
     /// Optional explicit wall-clock seconds override for deterministic callers.
     /// When null (default), reads `std.Io.Clock.real.now(io).toSeconds()` per hop.
     now_sec: ?i64 = null,
-    tls_ca_bundle: ?*std.crypto.Certificate.Bundle = null,
 };
 
-pub const RedirectTransition = struct {
-    next_url: ParsedUrl,
-    next_method: Method,
-    keep_body: bool,
-    cross_origin: bool,
-    strip_authorization: bool,
-    strip_cookie: bool,
-};
-
-/// Evaluates a single HTTP redirect transition with RFC 9110 method/body rules,
-/// scheme-downgrade protection, and cross-origin credential stripping.
-pub fn evaluateRedirectTransition(
-    current_url: *const ParsedUrl,
-    status: u16,
-    location: []const u8,
-    current_method: Method,
-    block_scheme_downgrade: bool,
-) !RedirectTransition {
-    const next_url = try ParsedUrl.resolveLocation(current_url, location);
-    if (block_scheme_downgrade and current_url.scheme == .https and next_url.scheme == .http) {
-        return error.SchemeDowngradeBlocked;
-    }
-
-    const cross_origin = !current_url.sameOrigin(&next_url);
-    var next_method = current_method;
-    var keep_body = true;
-
-    switch (status) {
-        301, 302 => {
-            if (current_method == .POST) {
-                next_method = .GET;
-                keep_body = false;
-            }
-        },
-        303 => {
-            if (current_method != .GET and current_method != .HEAD) {
-                next_method = .GET;
-                keep_body = false;
-            }
-        },
-        307, 308 => {},
-        else => {},
-    }
-
-    return .{
-        .next_url = next_url,
-        .next_method = next_method,
-        .keep_body = keep_body,
-        .cross_origin = cross_origin,
-        .strip_authorization = cross_origin,
-        .strip_cookie = cross_origin,
-    };
-}
+/// What was removed from the body. `several` is a body with more than one coding.
+pub const ContentEncoding = enum { identity, gzip, deflate, br, zstd, several };
 
 pub const Response = struct {
     status: u16 = 0,
     redirects_followed: u8 = 0,
     final_url: ParsedUrl = .{},
-    content_type: decode.ContentType = .{},
-    content_encoding: decode.ContentEncoding = .identity,
+    content_type: net.content_type.ContentType = .{},
+    content_encoding: ContentEncoding = .identity,
     was_chunked: bool = false,
     from_cache: bool = false,
     revalidated: bool = false,
-    etag_buf: [cache_mod.max_etag_bytes]u8 = @splat(0),
+    etag_buf: [net.cache.max_etag_bytes]u8 = @splat(0),
     etag_len: usize = 0,
     /// The enforced `Content-Security-Policy`, or null. Repeated headers are joined with ", ",
     /// so a comma separates policies that all apply.
     content_security_policy: ?[]u8 = null,
+    /// All headers of the answer, in its order. None come with an answer out of the cache.
+    headers: HeaderBlock = .{},
+    /// The address that answered. An answer out of the cache does not say.
+    peer: ?std.Io.net.IpAddress = null,
     body: []u8 = &.{},
     allocator: std.mem.Allocator,
 
@@ -141,13 +114,10 @@ pub const Response = struct {
     }
 
     pub fn deinit(self: *Response) void {
-        if (self.content_security_policy) |csp| {
-            self.allocator.free(csp);
-            self.content_security_policy = null;
-        }
-        if (self.body.len > 0) {
-            self.allocator.free(self.body);
-            self.body = &.{};
-        }
+        if (self.content_security_policy) |csp| self.allocator.free(csp);
+        self.content_security_policy = null;
+        self.headers.deinit(self.allocator);
+        self.allocator.free(self.body);
+        self.body = &.{};
     }
 };

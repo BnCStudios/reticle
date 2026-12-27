@@ -1,5 +1,6 @@
 const std = @import("std");
 const net = @import("net");
+const fetch = @import("fetch");
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -7,7 +8,8 @@ pub fn main(init: std.process.Init) !void {
 
     var url_arg: ?[]const u8 = null;
     var net_policy: net.policy.Policy = .loopback_only;
-    var max_bytes: usize = net.client.max_response_bytes_default;
+    var max_bytes: usize = fetch.max_response_bytes_default;
+    var user_agent: []const u8 = "Mozilla/5.0";
 
     var args = try init.minimal.args.iterateAllocator(gpa);
     defer args.deinit();
@@ -18,6 +20,8 @@ pub fn main(init: std.process.Init) !void {
             url_arg = args.next() orelse return error.MissingArgument;
         } else if (std.mem.eql(u8, arg, "--public-web")) {
             net_policy = .public_web;
+        } else if (std.mem.eql(u8, arg, "--user-agent")) {
+            user_agent = args.next() orelse return error.MissingArgument;
         } else if (std.mem.eql(u8, arg, "--max-bytes")) {
             max_bytes = try std.fmt.parseInt(usize, args.next() orelse return error.MissingArgument, 10);
             if (max_bytes == 0) return error.InvalidArgument;
@@ -29,16 +33,17 @@ pub fn main(init: std.process.Init) !void {
     const w = &stdout.interface;
 
     const target = url_arg orelse {
-        try w.writeAll("usage: zig-browser-net --url <http(s)://...> [--public-web] [--max-bytes N]\n");
+        try w.writeAll("usage: zig-browser-fetch --url <http(s)://...> [--public-web] [--max-bytes N] [--user-agent NAME]\n");
         try w.flush();
         return;
     };
 
     var jar = net.cookies.CookieJar.init();
-    var resp = try net.client.fetch(gpa, io, target, .{
+    var resp = try fetch.fetch(gpa, io, target, .{
         .policy = net_policy,
         .max_response_bytes = max_bytes,
         .cookies = &jar,
+        .user_agent = user_agent,
     });
     defer resp.deinit();
 

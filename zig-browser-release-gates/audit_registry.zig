@@ -6,7 +6,7 @@ pub const prefix = "zig-browser-";
 pub const Gate = struct {
     package: []const u8,
     also: []const []const u8 = &.{ "fmt-check", "freestanding" },
-    /// The package fetches pinned dependencies, so its gate needs `-Dvendor-dir`.
+    /// The package or one that it depends on fetches pinned dependencies, so its gate needs `-Dvendor-dir`.
     vendored: bool = false,
 
     /// `zig build test-css` runs the gate of `zig-browser-css`.
@@ -33,6 +33,7 @@ pub const native = [_]Gate{
     .{ .package = "zig-browser-media" },
     .{ .package = "zig-browser-svg" },
     .{ .package = "zig-browser-net" },
+    .{ .package = "zig-browser-fetch", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "zig-browser-storage" },
     .{ .package = "zig-browser-render" },
     .{ .package = "zig-browser-dom-runtime" },

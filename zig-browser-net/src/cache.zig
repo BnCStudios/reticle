@@ -1,6 +1,6 @@
 const std = @import("std");
 const assert = std.debug.assert;
-const decode = @import("decode.zig");
+const ContentType = @import("content_type.zig").ContentType;
 
 pub const max_cache_entries: usize = 128;
 /// What has a longer URL is not kept.
@@ -254,7 +254,7 @@ pub const CacheEntry = struct {
     url_buf: [max_cached_url_bytes]u8 = @splat(0),
     url_len: usize = 0,
     status: u16 = 200,
-    content_type: decode.ContentType = .{},
+    content_type: ContentType = .{},
     cache_control: CacheControl = .{},
     etag_buf: [max_etag_bytes]u8 = @splat(0),
     etag_len: usize = 0,
@@ -292,7 +292,7 @@ pub const StoreInput = struct {
     origin: []const u8,
     canonical_url: []const u8,
     status: u16 = 200,
-    content_type: decode.ContentType = .{},
+    content_type: ContentType = .{},
     cache_control: CacheControl = .{},
     etag: []const u8 = "",
     vary_header: []const u8 = "",
@@ -309,7 +309,7 @@ pub const NotModifiedUpdate = struct {
     cache_control: CacheControl = .{},
     etag: []const u8 = "",
     has_content_type: bool = false,
-    content_type: decode.ContentType = .{},
+    content_type: ContentType = .{},
     has_vary: bool = false,
     vary_header: []const u8 = "",
     now_sec: i64 = 0,
@@ -591,7 +591,7 @@ test "http cache enforces per-origin isolation lru byte budget no-store vary and
     try std.testing.expect(try cache.store(.{
         .origin = "http://127.0.0.1:8080",
         .canonical_url = "http://127.0.0.1:8080/a.css",
-        .content_type = decode.ContentType.parse("text/css"),
+        .content_type = ContentType.parse("text/css"),
         .cache_control = CacheControl.parse("public, max-age=60"),
         .etag = "\"v1\"",
         .vary_header = "Accept-Language",

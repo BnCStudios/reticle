@@ -1,0 +1,45 @@
+const std = @import("std");
+const package = @import("browser_build");
+const Import = std.Build.Module.Import;
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const sluice = b.dependency("sluice", .{ .target = target, .optimize = optimize });
+    const used = join(b, package.modules(b, &.{"net"}, target, optimize), .{ .name = "sluice", .module = sluice.module("client") });
+    const module = b.addModule("fetch", .{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = used,
+    });
+
+    const test_step = b.step("test", "Run every test of this package, against servers on this machine");
+    // Its TLS server, which the module does not have.
+    const engine = b.createModule(.{ .root_source_file = sluice.path("packages/tls/zig_tls/root.zig"), .target = target, .optimize = optimize });
+    const tests = b.addTest(.{ .name = "fetch-tests", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/tests.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = join(b, used, .{ .name = "tls_engine", .module = engine }),
+    }) });
+    test_step.dependOn(&b.addRunArtifact(tests).step);
+
+    const program = b.addExecutable(.{ .name = "zig-browser-fetch", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = join(b, used, .{ .name = "fetch", .module = module }),
+    }) });
+    test_step.dependOn(&program.step);
+    b.installArtifact(program);
+    const run = b.addRunArtifact(program);
+    run.addPassthruArgs();
+    b.step("run", "Fetch the address given after --").dependOn(&run.step);
+
+    package.formatCheck(b, &.{"src"});
+}
+
+fn join(b: *std.Build, imports: []const Import, last: Import) []const Import {
+    return std.mem.concat(b.allocator, Import, &.{ imports, &.{last} }) catch @panic("OOM");
+}
