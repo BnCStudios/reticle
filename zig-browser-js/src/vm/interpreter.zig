@@ -84,7 +84,7 @@ pub fn runChunk(
 }
 
 /// Run a chunk from its start until it returns or reaches `end`. `env` is left
-/// as it is there.
+/// as it is there. The caller has entered the realm of the chunk.
 pub fn runCode(
     self: *Vm,
     chunk_idx: u32,
@@ -94,6 +94,7 @@ pub fn runCode(
     current_fn: ?*value.JsFunction,
 ) Error!Value {
     const chunk = self.chunks.items[chunk_idx];
+    std.debug.assert(chunk.realm == self.realm.id);
     var ip: usize = 0;
     var try_stack: std.ArrayListUnmanaged(TryHandler) = .empty;
     defer try_stack.deinit(self.backing);
@@ -392,7 +393,7 @@ pub fn execInstruction(
             try self.push(.{ .array = out });
         },
         .make_object => {
-            const obj = try self.heap.newObject(self.object_proto);
+            const obj = try self.heap.newObject(self.realm.object_proto);
             try self.push(.{ .object = obj });
         },
         .make_regex => {
@@ -448,7 +449,7 @@ pub fn execInstruction(
             if (src.isNullish()) {
                 return self.throwJsError("TypeError", "Cannot destructure property of null or undefined");
             }
-            const out = try self.heap.newObject(self.object_proto);
+            const out = try self.heap.newObject(self.realm.object_proto);
             const excl_items: []const Value = if (excl_val == .array) excl_val.array.items.items else &.{};
             if (src == .object) {
                 var props = try OwnProps.init(self, src.object);
@@ -535,7 +536,7 @@ pub fn execInstruction(
         .make_closure => {
             const fp = chunk.consts[inst.operand].func_proto;
             const has_proto = fp.is_generator or !(fp.is_arrow or fp.is_async or fp.is_method);
-            const parent = if (!fp.is_generator) self.object_proto else if (fp.is_async) self.async_generator_proto else self.generator_proto;
+            const parent = if (!fp.is_generator) self.realm.object_proto else if (fp.is_async) self.realm.async_generator_proto else self.realm.generator_proto;
             const proto = if (has_proto) try self.heap.newObject(parent) else null;
             const links_back = has_proto and !fp.is_generator;
             if (links_back) try proto.?.props.ensureTotalCapacityPrecise(self.heap.alloc(), 1);

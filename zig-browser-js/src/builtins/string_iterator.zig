@@ -22,14 +22,14 @@ const Iterator = internal.Slot(struct {
 }, "String Iterator");
 
 pub fn install(vm: *Vm) Error!void {
-    try install_fn.symbolMethod(vm, vm.string_proto, vm.sym_iterator, "[Symbol.iterator]", common.native(iterator));
-    const proto = vm.string_iterator_proto;
+    try install_fn.symbolMethod(vm, vm.realm.string_proto, vm.sym_iterator, "[Symbol.iterator]", common.native(iterator));
+    const proto = vm.realm.string_iterator_proto;
     try install_fn.method(vm, proto, "next", 0, common.native(next));
     try install_fn.toStringTag(vm, proto, "String Iterator");
 }
 
 fn iterator(vm: *Vm, this: Value, _: []const Value) Error!Value {
-    return try Iterator.create(vm, vm.string_iterator_proto, .{ .text = .{ .string = try string.thisString(vm, this) } });
+    return try Iterator.create(vm, vm.realm.string_iterator_proto, .{ .text = .{ .string = try string.thisString(vm, this) } });
 }
 
 fn next(vm: *Vm, this: Value, _: []const Value) Error!Value {

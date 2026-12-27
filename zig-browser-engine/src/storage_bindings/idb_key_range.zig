@@ -17,11 +17,11 @@ const Ranges = js_mod.Slot(Range, "IDBKeyRange");
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const kr_proto = try vm.heap.newObject(vm.object_proto);
+    const kr_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, kr_proto, "includes", host, jsIdbKeyRangeIncludes);
     host.idb_key_range_proto = kr_proto;
 
-    const kr_ctor = try vm.heap.newObject(vm.object_proto);
+    const kr_ctor = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, kr_ctor, "only", host, jsIdbKeyRangeOnly);
     try addHostMethod(vm, kr_ctor, "lowerBound", host, jsIdbKeyRangeLowerBound);
     try addHostMethod(vm, kr_ctor, "upperBound", host, jsIdbKeyRangeUpperBound);
@@ -76,7 +76,7 @@ pub fn optionalRange(vm: *Vm, args: []const Value) !?storage_mod.IdbKeyRange {
 
 fn makeJsKeyRange(vm: *Vm, host: *StorageBindingsHost, range: Range) !Value {
     const ha = vm.heap.alloc();
-    const made = try Ranges.create(vm, host.idb_key_range_proto orelse vm.object_proto, range);
+    const made = try Ranges.create(vm, host.idb_key_range_proto orelse vm.realm.object_proto, range);
     try made.object.set(ha, "lower", range.lower);
     try made.object.set(ha, "upper", range.upper);
     try made.object.set(ha, "lowerOpen", .{ .bool_val = range.lower_open });

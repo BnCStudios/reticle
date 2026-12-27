@@ -136,4 +136,5 @@ pub const JsPromise = struct {
     resolving: bool = false,
     reactions: std.ArrayListUnmanaged(PromiseReaction) = .empty,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 };

@@ -43,7 +43,7 @@ fn chargeInstructions(vm: *Vm, count: usize) Error!void {
 }
 
 fn begin(vm: *Vm, kind: Policy.Kind, source: []const u8) Error!void {
-    const allowed = if (vm.code_policy) |policy|
+    const allowed = if (vm.realm.code_policy) |policy|
         policy.allows(policy.ctx, kind, source) catch |err| return vm.mapNativeError(err)
     else
         false;
@@ -71,6 +71,7 @@ fn load(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind, is_handler: bool
     const origin: bytecode.Origin = if (is_handler) .{} else .{ .host = origins.activeHost(vm), .has_muted_errors = origins.ofNow(vm).has_muted_errors };
     for (vm.chunks.items[added.base..][0..added.len]) |*chunk| {
         chunk.origin = origin;
+        chunk.realm = vm.realm.id;
         size += chunk.code.len;
     }
     try chargeInstructions(vm, size / compiled_per_instruction);
@@ -135,13 +136,13 @@ pub fn direct(
 pub fn indirect(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
     const vm: *Vm = @ptrCast(@alignCast(vm_opaque));
     return try evaluate(vm, if (args.len > 0) args[0] else .undefined, .{}, .{
-        .env = vm.global_env,
-        .this_val = .{ .object = vm.global_object },
+        .env = vm.realm.global_env,
+        .this_val = .{ .object = vm.realm.global_object },
     });
 }
 
 pub fn isEval(vm: *const Vm, callee: Value) bool {
-    return callee == .native_fn and callee.native_fn == vm.eval_fn;
+    return callee == .native_fn and callee.native_fn == vm.realm.eval_fn;
 }
 
 /// ECMA-262 `EvalDeclarationInstantiation` for code that is not strict: declare
@@ -160,7 +161,7 @@ fn declareVars(vm: *Vm, prog: *const ast.Program, caller_env: *Env) Error!void {
         }
         if (cur == scope) break;
     }
-    if (scope == vm.global_env) {
+    if (scope == vm.realm.global_env) {
         for (prog.stmts) |st| if (st.* == .func_decl) try globals.checkDeclarable(vm, st.func_decl.name, true);
         for (names) |name| try globals.checkDeclarable(vm, name, false);
         for (names) |name| try globals.declareVar(vm, name, true);
@@ -178,7 +179,7 @@ fn declareVars(vm: *Vm, prog: *const ast.Program, caller_env: *Env) Error!void {
 /// Give a function that evaluated code declares to its variable.
 pub fn defineFunction(vm: *Vm, env: *Env, name: []const u8, func: Value) Error!void {
     const scope = env.varScope();
-    if (scope == vm.global_env) return try globals.defineFunction(vm, name, func, true);
+    if (scope == vm.realm.global_env) return try globals.defineFunction(vm, name, func, true);
     try vm.chargeSearch(scope.bindings.items.len, name.len);
     if (scope.findOwn(name)) |b| {
         b.val = func;
@@ -207,7 +208,7 @@ pub fn functionWithin(vm: *Vm, name: []const u8, params: []const u8, body: []con
     }, vm.limits.parser) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
     const chunk = try load(vm, &prog, .{ .function = .{ .name = name, .in_with = objects.len > 0 } }, true);
-    var env = vm.global_env;
+    var env = vm.realm.global_env;
     for (objects) |object| {
         env = try vm.heap.newEnv(env);
         env.with_object = object;
@@ -256,7 +257,7 @@ pub fn makeFunction(
     defer prog.deinit();
     const func_proto = try instances.instanceProto(vm, new_target, proto);
     const chunk = try load(vm, &prog, .{ .function = .{ .name = name } }, false);
-    const func = try vm.runChunk(chunk, vm.global_env, .undefined, null);
+    const func = try vm.runChunk(chunk, vm.realm.global_env, .undefined, null);
     try instances.setInstanceProto(vm, func, func_proto);
     return func;
 }

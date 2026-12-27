@@ -101,7 +101,7 @@ pub fn submit(vm: *Vm, host: *StorageBindingsHost, transaction: TxId, store: *Js
         else => {},
     }
     const object = try idb_request_mod.makeIdbRequestObj(vm);
-    const holder = host.idb_queue orelse (try Queue.create(vm, vm.object_proto, .{})).object;
+    const holder = host.idb_queue orelse (try Queue.create(vm, vm.realm.object_proto, .{})).object;
     host.idb_queue = holder;
     const queue = Queue.of(.{ .object = holder }).?;
     const added = try vm.heap.alloc().create(Request);

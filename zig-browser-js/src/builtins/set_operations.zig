@@ -25,7 +25,7 @@ pub fn install(vm: *Vm) Error!void {
         .{ "symmetricDifference", native(symmetricDifference) },
         .{ "union", native(unite) },
     };
-    for (methods) |method| try install_fn.method(vm, vm.set_proto, method[0], 1, method[1]);
+    for (methods) |method| try install_fn.method(vm, vm.realm.set_proto, method[0], 1, method[1]);
 }
 
 /// ECMA-262 Set Record.

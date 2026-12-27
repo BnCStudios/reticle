@@ -12,6 +12,7 @@ const function = @import("../value/function.zig");
 const host_types = @import("../value/host_types.zig");
 const internal = @import("../value/internal.zig");
 const Module = @import("../modules.zig").Module;
+const realm_mod = @import("../realm.zig");
 const suspended = @import("../value/suspended.zig");
 const units_mod = @import("../vm/units.zig");
 const value = @import("../value.zig");
@@ -108,6 +109,7 @@ pub const Tracer = struct {
     cells: *Cells,
     units: *units_mod.Units,
     chunks: []const bytecode.Chunk,
+    realms: []const ?*realm_mod.Realm,
     /// Cells that are marked, but not what they lead to.
     work: std.ArrayListUnmanaged(Item) = .empty,
     /// Without memory for the lists here nothing may be swept.
@@ -152,9 +154,14 @@ pub const Tracer = struct {
     /// The code of `chunk` can still run, and with it that of its unit.
     pub fn useCode(self: *Tracer, chunk: u32) void {
         const unit = self.units.use(self.cells, chunk) orelse return;
+        self.useRealm(self.chunks[unit.base].realm);
         for (self.chunks[unit.base..][0..unit.len]) |code| {
             for (code.consts) |*constant| if (constant.* == .regex) self.visit(constant.regex.made);
         }
+    }
+
+    inline fn useRealm(self: *Tracer, id: u16) void {
+        if (!self.realms[id].?.is_used) realm_mod.use(self, id);
     }
 
     /// Go through everything that the visited values lead to.
@@ -245,6 +252,7 @@ pub const Tracer = struct {
                 if (comptime T == collections.JsWeakSet) return self.scanWeakSet(@constCast(ptr));
                 if (comptime T == buffers.JsArrayBuffer) if (!ptr.detached) self.buffer(ptr.bytes.ptr);
                 if (comptime T == function.JsNativeFn) if (ptr.trace_ctx) |trace| trace(ptr.ctx.?, self);
+                if (comptime isCounted(T) and @hasField(T, "realm")) self.useRealm(ptr.realm);
                 if (comptime hasCode(T)) self.useCode(ptr.chunk_index);
                 if (comptime T == Module) if (ptr.waitingCode()) |chunk| self.useCode(chunk);
                 inline for (s.field_names, s.field_types, 0..) |name, F, i| {

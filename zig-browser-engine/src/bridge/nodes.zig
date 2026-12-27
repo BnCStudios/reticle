@@ -53,7 +53,7 @@ pub const element: []const members.Member = &.{
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    self.element_proto = try vm.heap.newObject(vm.object_proto);
+    self.element_proto = try vm.heap.newObject(vm.realm.object_proto);
 }
 
 /// The node to insert that is given for argument `i`, or null for anything else.

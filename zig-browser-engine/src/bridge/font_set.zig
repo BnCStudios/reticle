@@ -112,6 +112,6 @@ fn forEach(it: *Call) !Value {
 }
 
 fn iterator(it: *Call) !Value {
-    const values = it.vm.array_proto.getOwnProp("values").?.val;
+    const values = it.vm.realm.array_proto.getOwnProp("values").?.val;
     return try it.vm.callValue(values, .{ .array = try it.vm.heap.newArray() }, &.{});
 }

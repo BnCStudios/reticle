@@ -174,7 +174,7 @@ noinline fn chargeLongScope(self: *Vm, env: *const value.Env, name: []const u8) 
 
 /// To be called when `env` has got the new name `name`.
 pub fn noteScope(self: *Vm, env: *const value.Env, name: []const u8) void {
-    const long: usize = if (env == self.global_env) 512 else 32;
+    const long: usize = if (env == self.realm.global_env) 512 else 32;
     if (env.bindings.items.len > long or name.len > key_piece) self.has_long_scope = true;
 }
 

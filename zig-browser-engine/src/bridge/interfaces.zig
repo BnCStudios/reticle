@@ -189,7 +189,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const names = comptime std.enums.values(Interface);
-    const window = vm.global_object;
+    const window = vm.realm.global_object;
     // At the end, so that scripts find their own globals before these.
     try window.props.ensureUnusedCapacity(vm.heap.alloc(), names.len + 1);
     for (names) |interface| addLazy(window, @tagName(interface));
@@ -220,7 +220,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     const vm = &self.js.inner;
     const alloc = vm.heap.alloc();
     const parent = interface.parent();
-    const above = if (parent) |p| try prototype(self, p) else if (interface == .DOMException) vm.error_proto else vm.object_proto;
+    const above = if (parent) |p| try prototype(self, p) else if (interface == .DOMException) vm.realm.error_proto else vm.realm.object_proto;
     const proto = try vm.heap.newObject(above);
 
     if (self.element_proto) |families| for (families.props.items) |member| {

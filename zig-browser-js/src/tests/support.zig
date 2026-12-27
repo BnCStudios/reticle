@@ -53,7 +53,7 @@ pub fn expectScripts(cases: []const struct { []const u8, []const u8 }) !void {
         const source, const expected = case;
         var vm = try js.vm.Vm.init(testing.allocator, .{});
         defer vm.deinit();
-        vm.code_policy = .always;
+        vm.realm.code_policy = .always;
         const actual = try scriptText(&vm, source);
         if (std.mem.eql(u8, expected, actual)) continue;
         std.debug.print("{s}\n  expected {s}\n  got      {s}\n", .{ source, expected, actual });

@@ -19,7 +19,7 @@ const Indexes = js_mod.Slot(Index, "IDBIndex");
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const idb_index_proto = try vm.heap.newObject(vm.object_proto);
+    const idb_index_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, idb_index_proto, "get", host, jsIdbIndexGet);
     try addHostMethod(vm, idb_index_proto, "getAll", host, jsIdbIndexGetAll);
     try addHostMethod(vm, idb_index_proto, "count", host, jsIdbIndexCount);
@@ -27,7 +27,7 @@ pub fn install(host: *StorageBindingsHost) !void {
 }
 
 pub fn create(vm: *Vm, host: *StorageBindingsHost, state: Index) !Value {
-    const index = try Indexes.create(vm, host.idb_index_proto orelse vm.object_proto, state);
+    const index = try Indexes.create(vm, host.idb_index_proto orelse vm.realm.object_proto, state);
     try index.object.set(vm.heap.alloc(), "name", .{ .string = state.name });
     return index;
 }

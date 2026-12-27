@@ -232,7 +232,7 @@ fn named(bridge: *Bridge, list: *List, name: []const u8) !NodeId {
 }
 
 pub fn bridgeOf(vm: *Vm) *Bridge {
-    return @ptrCast(@alignCast(vm.host.?.ctx));
+    return @ptrCast(@alignCast(vm.realm.host.?.ctx));
 }
 
 pub fn listed(key: []const u8, val: Value, enumerable: bool) Property {
@@ -363,12 +363,12 @@ fn namedItem(it: *Call) !Value {
 /// Lists have these from `Array.prototype`.
 pub fn addArrayMethods(vm: *Vm, proto: *JsObject, names: []const []const u8) !void {
     for (names) |name| {
-        const own = vm.array_proto.getOwnProp(name) orelse continue;
+        const own = vm.realm.array_proto.getOwnProp(name) orelse continue;
         try proto.set(vm.heap.alloc(), name, own.val);
     }
 }
 
 pub fn addIterator(vm: *Vm, proto: *JsObject) !void {
-    const values = vm.array_proto.getOwnSymbolProp(vm.sym_iterator) orelse return;
+    const values = vm.realm.array_proto.getOwnSymbolProp(vm.sym_iterator) orelse return;
     _ = try proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(values.val));
 }

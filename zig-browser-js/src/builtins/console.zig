@@ -10,7 +10,7 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // console
-    const console_obj = try vm.heap.newObject(vm.object_proto);
+    const console_obj = try vm.heap.newObject(vm.realm.object_proto);
     try install_fn.method(vm, console_obj, "log", 0, consoleLog);
     try install_fn.method(vm, console_obj, "info", 0, consoleLog);
     try install_fn.method(vm, console_obj, "warn", 0, consoleLog);

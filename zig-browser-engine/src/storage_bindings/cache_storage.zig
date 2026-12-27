@@ -23,18 +23,18 @@ const Caches = js_mod.internal.Slot(struct { name: *js_mod.value.JsString }, "Ca
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const cache_headers_proto = try vm.heap.newObject(vm.object_proto);
+    const cache_headers_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, cache_headers_proto, "get", host, jsCacheHeadersGet);
     try addHostMethod(vm, cache_headers_proto, "has", host, jsCacheHeadersHas);
     host.cache_headers_proto = cache_headers_proto;
 
-    const cache_resp_proto = try vm.heap.newObject(vm.object_proto);
+    const cache_resp_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, cache_resp_proto, "text", host, jsCacheRespText);
     try addHostMethod(vm, cache_resp_proto, "json", host, jsCacheRespJson);
     try addHostMethod(vm, cache_resp_proto, "clone", host, jsCacheRespClone);
     host.cache_resp_proto = cache_resp_proto;
 
-    const cache_proto = try vm.heap.newObject(vm.object_proto);
+    const cache_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, cache_proto, "put", host, jsCachePut);
     try addHostMethod(vm, cache_proto, "match", host, jsCacheMatch);
     try addHostMethod(vm, cache_proto, "matchAll", host, jsCacheMatchAll);
@@ -42,13 +42,13 @@ pub fn install(host: *StorageBindingsHost) !void {
     try addHostMethod(vm, cache_proto, "keys", host, jsCacheKeys);
     host.cache_proto = cache_proto;
 
-    const caches_obj = (try Storage.create(vm, vm.object_proto, .{})).object;
+    const caches_obj = (try Storage.create(vm, vm.realm.object_proto, .{})).object;
     try addHostMethod(vm, caches_obj, "open", host, jsCachesOpen);
     try addHostMethod(vm, caches_obj, "has", host, jsCachesHas);
     try addHostMethod(vm, caches_obj, "delete", host, jsCachesDelete);
     try addHostMethod(vm, caches_obj, "keys", host, jsCachesKeys);
     try addHostMethod(vm, caches_obj, "match", host, jsCachesMatch);
-    try vm.global_object.set(vm.heap.alloc(), "caches", .{ .object = caches_obj });
+    try vm.realm.global_object.set(vm.heap.alloc(), "caches", .{ .object = caches_obj });
 }
 
 const OwnedCacheRequest = struct {
@@ -91,7 +91,7 @@ fn extractCacheQueryOptions(val_opt: ?Value) storage_mod.CacheQueryOptions {
 }
 
 fn newResponse(vm: *Vm, host: *StorageBindingsHost, body: Value) !*JsObject {
-    const proto = host.cache_resp_proto orelse vm.object_proto;
+    const proto = host.cache_resp_proto orelse vm.realm.object_proto;
     return (try body_mod.create(vm, proto, .{ .of = .response, .bytes = body })).object;
 }
 
@@ -107,7 +107,7 @@ fn makeMatchedResponseJs(
     try resp.set(ha, "ok", .{ .bool_val = matched.status >= 200 and matched.status <= 299 });
     try resp.set(ha, "url", .{ .string = try vm.heap.newString(matched.url) });
 
-    const hdr_obj = try headers_mod.create(vm, host.cache_headers_proto orelse vm.object_proto, null);
+    const hdr_obj = try headers_mod.create(vm, host.cache_headers_proto orelse vm.realm.object_proto, null);
     const hdr_map = headers_mod.mapOf(.{ .object = hdr_obj }).?;
     for (matched.headers) |h| {
         const lower = try host.allocator.alloc(u8, h.name.len);
@@ -170,7 +170,7 @@ fn jsCacheRespClone(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, _: []co
     if (this_val.object.getOwn("ok")) |v| try clone.set(ha, "ok", v);
     if (this_val.object.getOwn("url")) |v| try clone.set(ha, "url", v);
     const headers = headers_mod.mapOf(this_val.object.getOwn("headers") orelse .undefined);
-    try clone.set(ha, "headers", .{ .object = try headers_mod.create(vm, host.cache_headers_proto orelse vm.object_proto, headers) });
+    try clone.set(ha, "headers", .{ .object = try headers_mod.create(vm, host.cache_headers_proto orelse vm.realm.object_proto, headers) });
     return .{ .object = clone };
 }
 
@@ -186,7 +186,7 @@ fn jsCachesOpen(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
         return rejectWithDomError(vm, p, "DOMException", @errorName(err));
     };
 
-    const cache = try Caches.create(vm, host.cache_proto orelse vm.object_proto, .{ .name = try vm.heap.newString(name_s) });
+    const cache = try Caches.create(vm, host.cache_proto orelse vm.realm.object_proto, .{ .name = try vm.heap.newString(name_s) });
     try host.devtools.trace.record(host.epoch_s.*, host.timers.now_ms, .storage, "caches.open", name_s);
     try vm.resolvePromise(p, cache);
     return .{ .promise = p };
@@ -435,7 +435,7 @@ fn jsCacheKeys(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []cons
     const arr = try vm.heap.newArray();
     const ha = vm.heap.alloc();
     for (urls) |u| {
-        const req_obj = try vm.heap.newObject(vm.object_proto);
+        const req_obj = try vm.heap.newObject(vm.realm.object_proto);
         try req_obj.set(ha, "url", .{ .string = try vm.heap.newString(u) });
         try req_obj.set(ha, "method", .{ .string = try vm.heap.newString("GET") });
         try arr.items.append(ha, .{ .object = req_obj });

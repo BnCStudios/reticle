@@ -39,7 +39,7 @@ fn readProp(self: *Vm, prop: anytype, receiver: Value) Error!Value {
 /// Whether `accessor` is that of `caller` or `arguments`, used on a plain function that
 /// is not strict. Pages read those, which do not say who called the function.
 fn saysNothing(self: *Vm, accessor: Value, receiver: Value) bool {
-    if (accessor != .native_fn or accessor.native_fn != self.throw_type_error or receiver != .function) return false;
+    if (accessor != .native_fn or accessor.native_fn != self.realm.throw_type_error or receiver != .function) return false;
     const f = receiver.function;
     return !(f.is_strict or f.is_arrow or f.is_method or f.is_async or f.is_generator);
 }

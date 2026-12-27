@@ -137,7 +137,7 @@ pub fn goOnAfter(self: *Vm, promise: ?*JsPromise, val: Value, reaction: Reaction
 pub fn promiseFor(self: *Vm, val: Value) Error!*JsPromise {
     if (val == .promise) {
         const ctor = try self.getNamed(val, "constructor");
-        if (ctor == .native_fn and ctor.native_fn == self.promise_ctor) return val.promise;
+        if (ctor == .native_fn and ctor.native_fn == self.realm.promise_ctor) return val.promise;
     }
     const p = try self.heap.newPromise();
     try resolveWith(self, p, val);

@@ -128,7 +128,7 @@ fn jsonValueToJsValue(vm: *js_mod.vm.Vm, jv: std.json.Value, depth: usize) !js_m
             break :blk .{ .array = js_arr };
         },
         .object => |obj| blk: {
-            const js_obj = try vm.heap.newObject(vm.object_proto);
+            const js_obj = try vm.heap.newObject(vm.realm.object_proto);
             const ha = vm.heap.alloc();
             var it = obj.iterator();
             while (it.next()) |kv| {

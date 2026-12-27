@@ -32,7 +32,7 @@ pub fn namespaceOf(vm: *Vm, module: *Module) Error!*JsObject {
     const alloc = vm.heap.alloc();
     const names = try resolving.exportedNames(vm, module);
     defer vm.backing.free(names);
-    const ns = (try Slot.create(vm, vm.object_proto, .{ .module = module })).object;
+    const ns = (try Slot.create(vm, vm.realm.object_proto, .{ .module = module })).object;
     ns.proto = null;
     for (names) |name| {
         const getter = switch (try resolving.resolve(vm, module, name)) {

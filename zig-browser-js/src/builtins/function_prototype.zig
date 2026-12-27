@@ -16,13 +16,13 @@ const native = common.native;
 
 pub fn install(vm: *Vm) Error!void {
     const alloc = vm.heap.alloc();
-    const proto = vm.function_proto;
+    const proto = vm.realm.function_proto;
     const itself = Value{ .native_fn = try vm.heap.newBuiltin("", native(doNothing), null, 0) };
     itself.native_fn.props = proto;
     (try proto.ensureRare(alloc)).owner = itself;
     // `length` and `name` come first.
     _ = try objects.ensureProps(vm, itself);
-    const thrower = Value{ .native_fn = vm.throw_type_error };
+    const thrower = Value{ .native_fn = vm.realm.throw_type_error };
     for ([_][]const u8{ "arguments", "caller" }) |name| {
         _ = try proto.defineProperty(alloc, name, .{ .has_get = true, .getter = thrower, .has_set = true, .setter = thrower, .has_configurable = true, .configurable = true });
     }
@@ -129,7 +129,7 @@ fn bind(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     if (length > std.math.maxInt(u8)) {
         _ = try (try objects.ensureProps(vm, res)).?.defineProperty(alloc, "length", .readOnly(.{ .number = length }));
     }
-    if (proto != vm.function_proto) (try objects.functionProps(vm, res)).proto = proto;
+    if (proto != vm.realm.function_proto) (try objects.functionProps(vm, res)).proto = proto;
     return res;
 }
 

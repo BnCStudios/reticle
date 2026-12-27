@@ -17,7 +17,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
         .{ "NaN", .{ .number = std.math.nan(f64) } },
         .{ "Infinity", .{ .number = std.math.inf(f64) } },
     };
-    for (constants) |c| try install_fn.constant(vm, vm.global_object, c[0], c[1]);
+    for (constants) |c| try install_fn.constant(vm, vm.realm.global_object, c[0], c[1]);
     try install_fn.globalFunction(vm, "parseInt", 2, globalParseInt);
     try install_fn.globalFunction(vm, "parseFloat", 1, globalParseFloat);
     try install_fn.globalFunction(vm, "isNaN", 1, globalIsNaN);

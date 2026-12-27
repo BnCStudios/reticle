@@ -15,13 +15,13 @@ const vmFromOpaque = common.vmFromOpaque;
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Default [Symbol.iterator] methods on built-in iterables
     const iter_nf = try vm.heap.newBuiltin("[Symbol.iterator]", defaultSymbolIterator, null, 0);
-    _ = try vm.url_search_params_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
+    _ = try vm.realm.url_search_params_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_iterator, .hidden(.{ .native_fn = iter_nf }));
 
-    const proto = vm.array_iterator_proto;
+    const proto = vm.realm.array_iterator_proto;
     try install_fn.method(vm, proto, "next", 0, arrayIterNext);
     try install_fn.toStringTag(vm, proto, "Array Iterator");
-    vm.iterator_proto = proto.proto.?;
-    try install_fn.symbolMethod(vm, vm.iterator_proto, vm.sym_iterator, "[Symbol.iterator]", common.returnThis);
+    vm.realm.iterator_proto = proto.proto.?;
+    try install_fn.symbolMethod(vm, vm.realm.iterator_proto, vm.sym_iterator, "[Symbol.iterator]", common.returnThis);
 }
 
 fn defaultSymbolIterator(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, _: []const Value) anyerror!Value {

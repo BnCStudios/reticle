@@ -51,8 +51,8 @@ const Walk = struct {
                 continue;
             }
             if (module.pending > 0 or module.entries.is_async) {
-                module.wait = self.vm.modules.waits;
-                self.vm.modules.waits += 1;
+                module.wait = self.vm.realm.modules.waits;
+                self.vm.realm.modules.waits += 1;
                 if (module.pending == 0) try startAsync(self.vm, module);
             } else try execute(self.vm, module);
             if (module.lowest == module.index) while (true) {

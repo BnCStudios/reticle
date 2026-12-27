@@ -38,7 +38,7 @@ const first_place = 0;
 
 pub fn install(self: *Bridge) !void {
     self.events.handlers = .{ .ctx = self, .find = find, .place = placeOf, .run = run };
-    self.js.inner.host.?.make_accessor = makeAccessor;
+    self.js.inner.realm.host.?.make_accessor = makeAccessor;
 }
 
 /// Puts the properties of `owner` on a prototype or on the window. Their functions are made when used.
@@ -62,7 +62,7 @@ fn makeAccessor(ctx: *anyopaque, holder: *const JsObject, property: []const u8) 
 
 /// The accessors have their name where other functions of the bridge have the bridge.
 fn bridgeOf(vm: *anyopaque) *Bridge {
-    return @ptrCast(@alignCast(host_fn.vmFromOpaque(vm).host.?.ctx));
+    return @ptrCast(@alignCast(host_fn.vmFromOpaque(vm).realm.host.?.ctx));
 }
 
 fn accessorOf(ctx: ?*anyopaque) handler_names.Accessor {

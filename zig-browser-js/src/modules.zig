@@ -2,7 +2,7 @@
 //! text or from a value, finds the modules that it imports through a `Loader`,
 //! links it and evaluates it.
 //!
-//! Modules live as long as the `Vm`, which has them all in `Vm.modules`.
+//! Modules live as long as their realm, which has them all in `Realm.modules`.
 
 const std = @import("std");
 const entries = @import("modules/entries.zig");
@@ -100,8 +100,8 @@ fn create(vm: *Vm, host: usize) Error!*Module {
     const alloc = vm.heap.alloc();
     try vm.heap.countObj();
     const module = try alloc.create(Module);
-    module.* = .{ .id = vm.modules.all.items.len, .host = host };
-    try vm.modules.all.append(alloc, module);
+    module.* = .{ .id = vm.realm.modules.all.items.len, .host = host };
+    try vm.realm.modules.all.append(alloc, module);
     return module;
 }
 
@@ -125,6 +125,7 @@ fn compile(vm: *Vm, source: []const u8, host: usize) Error!*Module {
     for (vm.chunks.items[added.base..][0..added.len]) |*chunk| {
         chunk.module = module;
         chunk.origin.host = host;
+        chunk.realm = vm.realm.id;
     }
     module.chunk = added.base;
     try setEntries(vm, module, program.module.?.*);
@@ -158,7 +159,7 @@ pub fn importMeta(vm: *Vm, module: *Module) Error!Value {
         const meta = try vm.heap.newObject(null);
         vm.blind += 1;
         defer vm.blind -= 1;
-        if (vm.module_loader) |loader| if (loader.meta) |fill| try fill(loader.ctx, module, meta);
+        if (vm.realm.module_loader) |loader| if (loader.meta) |fill| try fill(loader.ctx, module, meta);
         module.meta = meta;
     }
     return .{ .object = module.meta.? };

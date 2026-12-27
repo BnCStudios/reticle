@@ -15,14 +15,14 @@ const nan = numbers.nan;
 const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
-    const boolean_ctor = try install_fn.constructor(vm, "Boolean", 1, booleanCtor, vm.boolean_proto);
+    const boolean_ctor = try install_fn.constructor(vm, "Boolean", 1, booleanCtor, vm.realm.boolean_proto);
     _ = boolean_ctor;
-    (try vm.boolean_proto.ensureRare(vm.heap.alloc())).primitive = .{ .bool_val = false };
-    try install_fn.method(vm, vm.boolean_proto, "toString", 0, booleanToString);
-    try install_fn.method(vm, vm.boolean_proto, "valueOf", 0, booleanValueOf);
+    (try vm.realm.boolean_proto.ensureRare(vm.heap.alloc())).primitive = .{ .bool_val = false };
+    try install_fn.method(vm, vm.realm.boolean_proto, "toString", 0, booleanToString);
+    try install_fn.method(vm, vm.realm.boolean_proto, "valueOf", 0, booleanValueOf);
 
-    const number = (try install_fn.constructor(vm, "Number", 1, numberCtor, vm.number_proto)).props.?;
-    (try vm.number_proto.ensureRare(vm.heap.alloc())).primitive = .{ .number = 0 };
+    const number = (try install_fn.constructor(vm, "Number", 1, numberCtor, vm.realm.number_proto)).props.?;
+    (try vm.realm.number_proto.ensureRare(vm.heap.alloc())).primitive = .{ .number = 0 };
     const constants = [_]struct { []const u8, f64 }{
         .{ "MAX_VALUE", std.math.floatMax(f64) },
         .{ "MIN_VALUE", std.math.floatTrueMin(f64) },
@@ -42,12 +42,12 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     for ([_][]const u8{ "parseInt", "parseFloat" }) |name| {
         try number.defineHidden(vm.heap.alloc(), name, (try vm.getGlobal(name)).?);
     }
-    try install_fn.method(vm, vm.number_proto, "toString", 1, numberToString);
-    try install_fn.method(vm, vm.number_proto, "toLocaleString", 0, numberToLocaleString);
-    try install_fn.method(vm, vm.number_proto, "valueOf", 0, numberValueOf);
-    try install_fn.method(vm, vm.number_proto, "toFixed", 1, numberToFixed);
-    try install_fn.method(vm, vm.number_proto, "toExponential", 1, numberToExponential);
-    try install_fn.method(vm, vm.number_proto, "toPrecision", 1, numberToPrecision);
+    try install_fn.method(vm, vm.realm.number_proto, "toString", 1, numberToString);
+    try install_fn.method(vm, vm.realm.number_proto, "toLocaleString", 0, numberToLocaleString);
+    try install_fn.method(vm, vm.realm.number_proto, "valueOf", 0, numberValueOf);
+    try install_fn.method(vm, vm.realm.number_proto, "toFixed", 1, numberToFixed);
+    try install_fn.method(vm, vm.realm.number_proto, "toExponential", 1, numberToExponential);
+    try install_fn.method(vm, vm.realm.number_proto, "toPrecision", 1, numberToPrecision);
 
     try math_mod.install(vm);
 }

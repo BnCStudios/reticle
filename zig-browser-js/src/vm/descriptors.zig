@@ -57,7 +57,7 @@ fn accessor(vm: *Vm, val: Value) Error!?Value {
 
 /// ECMA-262 `FromPropertyDescriptor`. Only the fields that `desc` has are defined.
 pub fn toObject(vm: *Vm, desc: PropDescriptorInput) Error!Value {
-    const obj = try vm.heap.newObject(vm.object_proto);
+    const obj = try vm.heap.newObject(vm.realm.object_proto);
     const alloc = vm.heap.alloc();
     if (desc.has_value) try obj.append(alloc, .{ .key = "value", .val = desc.val });
     if (desc.has_writable) try obj.append(alloc, .{ .key = "writable", .val = .{ .bool_val = desc.writable } });

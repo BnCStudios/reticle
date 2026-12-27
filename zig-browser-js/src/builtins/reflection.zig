@@ -22,7 +22,7 @@ pub fn install(vm: *Vm) Error!void {
     try install_fn.method(vm, try install_fn.statics(vm, proxy_ctor), "revocable", 2, native(revocable));
     try vm.setGlobal("Proxy", .{ .native_fn = proxy_ctor });
 
-    const reflect = try vm.heap.newObject(vm.object_proto);
+    const reflect = try vm.heap.newObject(vm.realm.object_proto);
     const methods = [_]struct { []const u8, u8, common.Method }{
         .{ "apply", 3, apply },
         .{ "construct", 2, constructWith },
@@ -63,7 +63,7 @@ fn revoke(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!
 
 fn revocable(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const pr = try newProxy(vm, args);
-    const out = try vm.heap.newObject(vm.object_proto);
+    const out = try vm.heap.newObject(vm.realm.object_proto);
     try out.append(vm.heap.alloc(), .{ .key = "proxy", .val = .{ .proxy = pr } });
     try out.append(vm.heap.alloc(), .{ .key = "revoke", .val = .{ .native_fn = try vm.heap.newClosure("", revoke, pr, 0) } });
     return .{ .object = out };

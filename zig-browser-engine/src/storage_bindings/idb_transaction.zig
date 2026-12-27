@@ -15,7 +15,7 @@ pub const Transactions = js_mod.Slot(struct { id: host_mod.TxId, database: *js_m
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const idb_tx_proto = try vm.heap.newObject(vm.object_proto);
+    const idb_tx_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, idb_tx_proto, "objectStore", host, jsIdbTxObjectStore);
     try addHostMethod(vm, idb_tx_proto, "commit", host, jsIdbTxCommit);
     try addHostMethod(vm, idb_tx_proto, "abort", host, jsIdbTxAbort);

@@ -22,7 +22,7 @@ const arg = common.arg;
 const native = common.native;
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.regexp_proto;
+    const proto = vm.realm.regexp_proto;
     inline for (.{
         .{ vm.sym_match, "[Symbol.match]", 1, match },
         .{ vm.sym_match_all, "[Symbol.matchAll]", 1, matchAll },
@@ -33,9 +33,9 @@ pub fn install(vm: *Vm) Error!void {
         const func = try vm.heap.newBuiltin(m[1], native(m[3]), null, m[2]);
         _ = try proto.defineSymbolProperty(vm.heap.alloc(), m[0], .hidden(.{ .native_fn = func }));
     }
-    vm.regexp_string_iterator_proto = try vm.heap.newObject(vm.array_iterator_proto.proto);
-    try install_fn.method(vm, vm.regexp_string_iterator_proto, "next", 0, native(iteratorNext));
-    try install_fn.toStringTag(vm, vm.regexp_string_iterator_proto, "RegExp String Iterator");
+    vm.realm.regexp_string_iterator_proto = try vm.heap.newObject(vm.realm.array_iterator_proto.proto);
+    try install_fn.method(vm, vm.realm.regexp_string_iterator_proto, "next", 0, native(iteratorNext));
+    try install_fn.toStringTag(vm, vm.realm.regexp_string_iterator_proto, "RegExp String Iterator");
 }
 
 fn begin(vm: *Vm, this: Value, args: []const Value) Error!*JsString {
@@ -262,7 +262,7 @@ fn split(vm: *Vm, this: Value, args: []const Value) Error!Value {
         const re = this.regexp.*;
         return try splitPlain(vm, &re, s, try splitLimit(vm, arg(args, 1)));
     }
-    const ctor = try typed_arrays.speciesConstructor(vm, this, vm.regexp_ctor);
+    const ctor = try typed_arrays.speciesConstructor(vm, this, vm.realm.regexp_ctor);
     const flags = try re_mod.flagsOf(vm, this);
     var new_flags = flags;
     if (!re_mod.hasFlag(flags, 'y')) new_flags = try value.string.concat(&vm.heap, flags, try vm.heap.newString("y"));
@@ -288,7 +288,7 @@ fn splitPlain(vm: *Vm, re: *const value.JsRegExp, s: *JsString, limit: usize) Er
         const m = try re_mod.findUnnoted(vm, re, units, from, false) orelse break;
         defer m.deinit(vm.backing);
         if (m.start >= s.len and s.len > 0) break;
-        vm.last_match.note(s, m);
+        vm.realm.last_match.note(s, m);
         if (s.len == 0) return .{ .array = out };
         if (m.end == done) {
             from = re_mod.advance(units, m.start, re.compiled.flags.readsPairs());
@@ -362,11 +362,11 @@ const IteratorState = struct {
 
 fn matchAll(vm: *Vm, this: Value, args: []const Value) Error!Value {
     const s = try begin(vm, this, args);
-    const ctor = try typed_arrays.speciesConstructor(vm, this, vm.regexp_ctor);
+    const ctor = try typed_arrays.speciesConstructor(vm, this, vm.realm.regexp_ctor);
     const flags = try re_mod.flagsOf(vm, this);
     const re = try vm.constructValue(ctor, &.{ this, .{ .string = flags } });
     try re_mod.setLastIndex(vm, re, try re_mod.toLength(vm, try re_mod.lastIndexValue(vm, this)));
-    return try Iterator.create(vm, vm.regexp_string_iterator_proto, .{
+    return try Iterator.create(vm, vm.realm.regexp_string_iterator_proto, .{
         .re = re,
         .text = s,
         .global = re_mod.hasFlag(flags, 'g'),

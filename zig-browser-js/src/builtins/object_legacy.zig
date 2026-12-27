@@ -14,7 +14,7 @@ const arg = common.arg;
 const native = common.native;
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.object_proto;
+    const proto = vm.realm.object_proto;
     try install_fn.method(vm, proto, "__defineGetter__", 2, native(define(.getter)));
     try install_fn.method(vm, proto, "__defineSetter__", 2, native(define(.setter)));
     try install_fn.method(vm, proto, "__lookupGetter__", 1, native(lookup(.getter)));

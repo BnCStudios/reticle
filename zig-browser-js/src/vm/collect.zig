@@ -19,6 +19,7 @@
 const std = @import("std");
 const interpreter = @import("interpreter.zig");
 const muting = @import("muting.zig");
+const realms = @import("../realm.zig");
 const trace = @import("../heap/trace.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -64,12 +65,6 @@ pub const Host = struct {
     extend: ?*const fn (ctx: *anyopaque, tracer: *Tracer) bool = null,
     /// Forgets everything that was not reached. It is freed right after this.
     forget: ?*const fn (ctx: *anyopaque, tracer: *const Tracer) void = null,
-    /// Makes the value of a place that holds `lazy.Id.host`. Runs no script and adds no globals.
-    make: ?*const fn (ctx: *anyopaque, name: []const u8) Error!Value = null,
-    /// Makes the getter and the setter of a place of `holder` with `lazy.Id.host_accessor`, as `make` does.
-    make_accessor: ?*const fn (ctx: *anyopaque, holder: *const value.JsObject, name: []const u8) Error![2]Value = null,
-    /// Completes an error whose name is that of no standard class.
-    dress_error: ?*const fn (ctx: *anyopaque, err: *value.JsError) Error!void = null,
 };
 
 /// Keep what `held` points to, a value or a struct or list of them. The record counts
@@ -112,7 +107,7 @@ pub inline fn safePoint(self: *Vm) void {
 /// Free everything that cannot be reached. Only for a safe point.
 pub noinline fn collect(self: *Vm) void {
     std.debug.assert(self.blind == 0);
-    var tracer: Tracer = .{ .allocator = self.backing, .cells = self.heap.cells, .units = &self.units, .chunks = self.chunks.items };
+    var tracer: Tracer = .{ .allocator = self.backing, .cells = self.heap.cells, .units = &self.units, .chunks = self.chunks.items, .realms = self.realms.items };
     defer tracer.deinit();
     // These hold nothing but room for variables.
     self.spare_frames.clearRetainingCapacity();
@@ -126,6 +121,7 @@ pub noinline fn collect(self: *Vm) void {
     }
     forgetDead(self, &tracer);
     if (self.host) |host| if (host.forget) |forget| forget(host.ctx, &tracer);
+    realms.sweep(self);
     self.units.sweep(&self.chunks, true);
     self.heap.cells.sweep(self.heap.limits.stress);
     self.heap.noteCollected(tracer.objects, tracer.string_bytes, tracer.buffer_bytes);
@@ -137,7 +133,7 @@ pub noinline fn collect(self: *Vm) void {
 }
 
 /// Fields of `Vm` that are visited in a way of their own or lead to no value.
-const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "module_loader", "code_policy", "leaving" };
+const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "realm", "realms", "leaving" };
 
 fn visitRoots(self: *Vm, tracer: *Tracer) void {
     @setEvalBranchQuota(100_000);
@@ -147,6 +143,7 @@ fn visitRoots(self: *Vm, tracer: *Tracer) void {
         } else false;
         if (!is_special) tracer.visit(@field(self, name));
     }
+    realms.visitRoots(self, tracer);
     tracer.visit(.{ self.heap.empty, self.heap.chars });
     var frame = self.frames;
     while (frame) |f| : (frame = f.outer) {

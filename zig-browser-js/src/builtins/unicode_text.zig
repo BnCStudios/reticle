@@ -28,7 +28,7 @@ pub fn install(vm: *Vm) Error!void {
         .{ "toLowerCase", 0, native(toLowerCase) },
         .{ "toUpperCase", 0, native(toUpperCase) },
     };
-    for (methods) |m| try install_fn.method(vm, vm.string_proto, m[0], m[1], m[2]);
+    for (methods) |m| try install_fn.method(vm, vm.realm.string_proto, m[0], m[1], m[2]);
 }
 
 fn toLowerCase(vm: *Vm, this: Value, _: []const Value) Error!Value {

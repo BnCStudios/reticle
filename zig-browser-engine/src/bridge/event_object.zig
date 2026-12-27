@@ -59,7 +59,7 @@ pub const ActiveEvent = struct {
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const event_proto = try vm.heap.newObject(vm.object_proto);
+    const event_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, event_proto, "preventDefault", self, jsEventPreventDefault);
     try addHostMethod(vm, event_proto, "stopPropagation", self, jsEventStopPropagation);
     try addHostMethod(vm, event_proto, "stopImmediatePropagation", self, jsEventStopImmediatePropagation);
@@ -79,7 +79,7 @@ pub fn install(self: *Bridge) !void {
     self.error_event_proto = try vm.heap.newObject(event_proto);
     try addConstructor(self, "ErrorEvent", jsErrorEventCtor, self.error_event_proto.?);
 
-    const transfer_proto = try vm.heap.newObject(vm.object_proto);
+    const transfer_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, transfer_proto, "getData", self, jsTransferGetData);
     try addHostMethod(vm, transfer_proto, "setData", self, jsTransferSetData);
     try addHostMethod(vm, transfer_proto, "clearData", self, jsTransferClearData);

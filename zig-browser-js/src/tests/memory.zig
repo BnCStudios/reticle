@@ -36,7 +36,7 @@ fn expectText(vm: *Vm, source: []const u8, expected: []const u8) !void {
 fn expectUnderStress(cases: []const [2][]const u8) !void {
     var vm = try Vm.init(gpa, .{ .max_instructions = 5_000_000, .heap = .{ .stress = true } });
     defer vm.deinit();
-    vm.code_policy = .always;
+    vm.realm.code_policy = .always;
     for (cases) |case| {
         const before = vm.heap.collections;
         try expectText(&vm, case[0], case[1]);
@@ -348,7 +348,7 @@ test "a built-in can hold values weakly" {
     var vm = try Vm.init(gpa, .{ .heap = .{ .stress = false } });
     defer vm.deinit();
     const target = try vm.eval("var target = { v: 1 }; target");
-    const watch = try Watch.Slot.create(&vm, vm.object_proto, .{ .weak = .{ .target = target } });
+    const watch = try Watch.Slot.create(&vm, vm.realm.object_proto, .{ .weak = .{ .target = target } });
     try vm.setGlobal("watch", watch);
     const state = Watch.Slot.of(watch).?;
     vm.last_result = .undefined;

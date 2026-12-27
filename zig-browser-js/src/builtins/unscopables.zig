@@ -13,5 +13,5 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     };
     const list = try vm.heap.newObject(null);
     for (names) |name| try list.set(vm.heap.alloc(), name, .{ .bool_val = true });
-    _ = try vm.array_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_unscopables, .readOnly(.{ .object = list }));
+    _ = try vm.realm.array_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_unscopables, .readOnly(.{ .object = list }));
 }

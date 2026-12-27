@@ -50,7 +50,9 @@ pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Valu
             const record = self.hold(&held);
             self.holds = &record;
             self.blind += 1;
+            const before = self.enter(self.realmAt(nf.realm));
             defer {
+                _ = self.enter(before);
                 self.blind -= 1;
                 self.holds = record.outer;
                 self.in_construct_call = prev_construct;
@@ -80,7 +82,10 @@ pub fn callVisible(self: *Vm, callee: Value, this_val: Value, args: []const Valu
 fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const Value, new_target: Value) Error!Value {
     // Nothing but the call itself can hold on to the variables of a function
     // that makes no closures and is not suspended.
-    const is_leaf = self.chunks.items[f.chunk_index].is_leaf and !f.is_generator and !f.is_async;
+    const code = &self.chunks.items[f.chunk_index];
+    const before = self.enter(self.realmAt(code.realm));
+    defer _ = self.enter(before);
+    const is_leaf = code.is_leaf and !f.is_generator and !f.is_async;
     const spare = if (is_leaf) self.spare_frames.pop() else null;
     const call = spare orelse CallFrame{ .env = try self.heap.newEnv(null), .args = try self.heap.newArray() };
     defer if (is_leaf) keepFrame(self, call);
@@ -104,7 +109,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
         _ = try self.runCode(f.chunk_index, body_ip, &body_env, bound_this, f);
     }
     const own_proto = if (f.is_generator) try instances.ownProto(self, .{ .function = f }) else null;
-    const gen_proto = own_proto orelse if (f.is_async) self.async_generator_proto else self.generator_proto;
+    const gen_proto = own_proto orelse if (f.is_async) self.realm.async_generator_proto else self.realm.generator_proto;
     if (f.is_async and f.is_generator) {
         const gen = try self.heap.newAsyncGenerator(.{
             .state = .suspended_start,
@@ -148,7 +153,7 @@ fn callFunction(self: *Vm, f: *value.JsFunction, this_val: Value, args: []const 
 /// What `this` is in a function that is not strict: always an object.
 noinline fn sloppyThis(self: *Vm, f: *const value.JsFunction, this_val: Value) Error!Value {
     if (this_val == .object or !f.uses_this or this_val.isObjectLike()) return this_val;
-    return if (this_val.isNullish()) .{ .object = self.global_object } else try self.toObject(this_val);
+    return if (this_val.isNullish()) .{ .object = self.realm.global_object } else try self.toObject(this_val);
 }
 
 /// Keep the variables of a finished call for the next one.
@@ -160,7 +165,7 @@ fn keepFrame(self: *Vm, frame: CallFrame) void {
 
 fn makeArguments(self: *Vm, f: *value.JsFunction, args: []const Value) Error!Value {
     const alloc = self.heap.alloc();
-    const obj = try self.heap.newObject(self.object_proto);
+    const obj = try self.heap.newObject(self.realm.object_proto);
     obj.is_arguments = true;
     try self.chargeElements(property_cost * args.len);
     for (args, 0..) |arg, i| {
@@ -168,12 +173,12 @@ fn makeArguments(self: *Vm, f: *value.JsFunction, args: []const Value) Error!Val
     }
     try obj.defineHidden(alloc, "length", .{ .number = @floatFromInt(args.len) });
     if (f.is_strict) {
-        const thrower = Value{ .native_fn = self.throw_type_error };
+        const thrower = Value{ .native_fn = self.realm.throw_type_error };
         _ = try obj.defineProperty(alloc, "callee", .{ .has_get = true, .getter = thrower, .has_set = true, .setter = thrower });
     } else {
         try obj.defineHidden(alloc, "callee", .{ .function = f });
     }
-    if (try self.findOwnSymbol(self.array_proto, self.sym_iterator)) |p| {
+    if (try self.findOwnSymbol(self.realm.array_proto, self.sym_iterator)) |p| {
         _ = try obj.defineSymbolProperty(alloc, self.sym_iterator, .hidden(p.val));
     }
     return .{ .object = obj };
@@ -219,7 +224,9 @@ pub fn constructVisible(self: *Vm, callee: Value, args: []const Value, new_targe
             const record = self.hold(&held);
             self.holds = &record;
             self.blind += 1;
+            const before = self.enter(self.realmAt(nf.realm));
             defer {
+                _ = self.enter(before);
                 self.blind -= 1;
                 self.holds = record.outer;
                 self.in_construct_call = prev_construct;
@@ -231,7 +238,7 @@ pub fn constructVisible(self: *Vm, callee: Value, args: []const Value, new_targe
             if (self.new_target == .undefined or callee.strictEquals(new_target)) return res;
             const proto = try instances.ownProto(self, new_target);
             // A host constructor may return nothing.
-            if (!res.isObjectLike()) return .{ .object = try self.heap.newObject(proto orelse self.object_proto) };
+            if (!res.isObjectLike()) return .{ .object = try self.heap.newObject(proto orelse self.realm.object_proto) };
             if (proto) |p| _ = try objects.setProto(self, res, p);
             return res;
         },

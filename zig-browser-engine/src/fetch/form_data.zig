@@ -17,7 +17,7 @@ pub const max_form_data_entries: usize = 256;
 
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
-    const fd_proto = try vm.heap.newObject(vm.object_proto);
+    const fd_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addMethod(vm, fd_proto, "append", host, jsFormDataAppend);
     try addMethod(vm, fd_proto, "set", host, jsFormDataSet);
     try addMethod(vm, fd_proto, "get", host, jsFormDataGet);

@@ -22,7 +22,7 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
-    const resp_proto = try vm.heap.newObject(vm.object_proto);
+    const resp_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addMethod(vm, resp_proto, "text", host, body_mod.reader(.response, .text));
     try addMethod(vm, resp_proto, "json", host, body_mod.reader(.response, .json));
     try addMethod(vm, resp_proto, "arrayBuffer", host, body_mod.reader(.response, .bytes));

@@ -22,11 +22,11 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const idb_obj = try vm.heap.newObject(vm.object_proto);
+    const idb_obj = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, idb_obj, "open", host, jsIdbOpen);
     try addHostMethod(vm, idb_obj, "deleteDatabase", host, jsIdbDeleteDatabase);
     try addHostMethod(vm, idb_obj, "databases", host, jsIdbDatabases);
-    try vm.global_object.set(vm.heap.alloc(), "indexedDB", .{ .object = idb_obj });
+    try vm.realm.global_object.set(vm.heap.alloc(), "indexedDB", .{ .object = idb_obj });
 }
 
 const UpgradeBridgeCtx = struct {
@@ -59,7 +59,7 @@ fn runUpgradeCallback(ctx: *UpgradeBridgeCtx, tx: *storage_mod.IdbTransaction, o
 
     if (ctx.req_obj.getOwn("onupgradeneeded")) |cb| {
         if (cb == .function or cb == .native_fn) {
-            const evt = try ctx.vm.heap.newObject(ctx.vm.object_proto);
+            const evt = try ctx.vm.heap.newObject(ctx.vm.realm.object_proto);
             try evt.set(ha, "type", .{ .string = try ctx.vm.heap.newString("upgradeneeded") });
             try evt.set(ha, "target", .{ .object = ctx.req_obj });
             try evt.set(ha, "oldVersion", .{ .number = @floatFromInt(old_ver) });
@@ -213,7 +213,7 @@ fn jsIdbDatabases(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value
     const arr = try vm.heap.newArray();
     const ha = vm.heap.alloc();
     for (infos) |info| {
-        const entry = try vm.heap.newObject(vm.object_proto);
+        const entry = try vm.heap.newObject(vm.realm.object_proto);
         try entry.set(ha, "name", .{ .string = try vm.heap.newString(info.name) });
         try entry.set(ha, "version", .{ .number = @floatFromInt(info.version) });
         try arr.items.append(ha, .{ .object = entry });

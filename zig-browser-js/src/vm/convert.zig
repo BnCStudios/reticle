@@ -94,9 +94,9 @@ fn hasDefaultArrayToString(self: *Vm, arr: *const value.JsArray) Error!bool {
         if (try self.findOwn(pr, "toString") != null or try self.findOwn(pr, "join") != null) return false;
         if (try self.findSymbol(pr, self.sym_to_primitive) != null) return false;
     }
-    if (try self.findSymbol(self.array_proto, self.sym_to_primitive) != null) return false;
-    const to_string = (try self.find(self.array_proto, "toString") orelse return false).val;
-    const join = (try self.find(self.array_proto, "join") orelse return false).val;
+    if (try self.findSymbol(self.realm.array_proto, self.sym_to_primitive) != null) return false;
+    const to_string = (try self.find(self.realm.array_proto, "toString") orelse return false).val;
+    const join = (try self.find(self.realm.array_proto, "join") orelse return false).val;
     return to_string == .native_fn and to_string.native_fn.func == &arrays.arrayToString and
         join == .native_fn and join.native_fn.func == &arrays.arrayJoin;
 }

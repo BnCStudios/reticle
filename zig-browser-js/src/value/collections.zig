@@ -134,6 +134,7 @@ pub const JsMap = struct {
     entries: KeyedList(MapEntry) = .{},
     removals: Removals = .{},
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     pub fn list(self: *JsMap) *KeyedList(MapEntry) {
         return &self.entries;
@@ -144,6 +145,7 @@ pub const JsSet = struct {
     items: KeyedList(Value) = .{},
     removals: Removals = .{},
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     pub fn list(self: *JsSet) *KeyedList(Value) {
         return &self.items;
@@ -153,9 +155,11 @@ pub const JsSet = struct {
 pub const JsWeakMap = struct {
     entries: KeyedList(MapEntry) = .{},
     props: ?*JsObject = null,
+    realm: u16 = 0,
 };
 
 pub const JsWeakSet = struct {
     items: KeyedList(Value) = .{},
     props: ?*JsObject = null,
+    realm: u16 = 0,
 };

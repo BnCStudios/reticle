@@ -107,7 +107,7 @@ fn resolveWithJson(vm: *Vm, p: *js_mod.value.JsPromise, text: Value) !void {
 /// An object like an ArrayBuffer, with `byteLength` and an array `bytes`.
 fn byteObject(vm: *Vm, bytes: []const u8) !Value {
     const ha = vm.heap.alloc();
-    const ab = try vm.heap.newObject(vm.object_proto);
+    const ab = try vm.heap.newObject(vm.realm.object_proto);
     const list = try vm.heap.newArray();
     for (bytes) |b| try list.items.append(ha, .{ .number = @floatFromInt(b) });
     try ab.set(ha, "byteLength", .{ .number = @floatFromInt(bytes.len) });

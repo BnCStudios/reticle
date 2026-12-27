@@ -15,6 +15,7 @@ pub const JsArrayBuffer = struct {
     max_len: ?usize = null,
     detached: bool = false,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     /// `len` must not exceed `max_len`. Bytes that come back are zero.
     pub fn resize(self: *JsArrayBuffer, len: usize) void {
@@ -46,6 +47,7 @@ pub const JsDataView = struct {
     /// Null for a view that follows the length of its buffer.
     fixed_length: ?usize,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     /// Null when the view is out of bounds.
     pub fn bytes(self: *const JsDataView) ?[]u8 {
@@ -169,6 +171,7 @@ pub const JsTypedArray = struct {
     /// In elements. Null for a view that follows the length of its buffer.
     fixed_length: ?usize,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     /// Null when the view is out of bounds.
     pub fn bytes(self: *const JsTypedArray) ?[]u8 {

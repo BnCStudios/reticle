@@ -13,24 +13,24 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // URLSearchParams
-    try install_fn.method(vm, vm.url_search_params_proto, "get", 1, uspGet);
-    try install_fn.method(vm, vm.url_search_params_proto, "getAll", 1, uspGetAll);
-    try install_fn.method(vm, vm.url_search_params_proto, "has", 1, uspHas);
-    try install_fn.method(vm, vm.url_search_params_proto, "set", 2, uspSet);
-    try install_fn.method(vm, vm.url_search_params_proto, "append", 2, uspAppend);
-    try install_fn.method(vm, vm.url_search_params_proto, "delete", 1, uspDelete);
-    try install_fn.method(vm, vm.url_search_params_proto, "sort", 1, uspSort);
-    try install_fn.method(vm, vm.url_search_params_proto, "keys", 0, uspKeys);
-    try install_fn.method(vm, vm.url_search_params_proto, "values", 0, uspValues);
-    try install_fn.method(vm, vm.url_search_params_proto, "entries", 0, uspEntries);
-    try install_fn.method(vm, vm.url_search_params_proto, "forEach", 1, uspForEach);
-    try install_fn.method(vm, vm.url_search_params_proto, "toString", 0, uspToString);
-    _ = try install_fn.constructor(vm, "URLSearchParams", 0, uspCtor, vm.url_search_params_proto);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "get", 1, uspGet);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "getAll", 1, uspGetAll);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "has", 1, uspHas);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "set", 2, uspSet);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "append", 2, uspAppend);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "delete", 1, uspDelete);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "sort", 1, uspSort);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "keys", 0, uspKeys);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "values", 0, uspValues);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "entries", 0, uspEntries);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "forEach", 1, uspForEach);
+    try install_fn.method(vm, vm.realm.url_search_params_proto, "toString", 0, uspToString);
+    _ = try install_fn.constructor(vm, "URLSearchParams", 0, uspCtor, vm.realm.url_search_params_proto);
 
     // URL
-    try install_fn.method(vm, vm.url_proto, "toString", 0, urlToString);
-    try install_fn.method(vm, vm.url_proto, "toJSON", 0, urlToString);
-    _ = try install_fn.constructor(vm, "URL", 1, urlCtor, vm.url_proto);
+    try install_fn.method(vm, vm.realm.url_proto, "toString", 0, urlToString);
+    try install_fn.method(vm, vm.realm.url_proto, "toJSON", 0, urlToString);
+    _ = try install_fn.constructor(vm, "URL", 1, urlCtor, vm.realm.url_proto);
 }
 
 fn appendParamChecked(vm: *Vm, p: *value.JsUrlSearchParams, key: []const u8, val: []const u8) vm_mod.Error!void {

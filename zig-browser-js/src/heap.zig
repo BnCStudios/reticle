@@ -82,6 +82,8 @@ pub const Heap = struct {
     /// Kept apart, as the heap itself is moved after it is made.
     cells: *Cells,
     limits: HeapLimits,
+    /// The number of `Vm.realm`, which new objects get.
+    realm: u16 = 0,
     /// Objects, text and buffers that are alive or not yet collected.
     object_count: usize = 0,
     string_bytes: usize = 0,
@@ -287,14 +289,14 @@ pub const Heap = struct {
     pub fn newObject(self: *Heap, proto: ?*JsObject) HeapError!*JsObject {
         try self.countObj();
         const o = try self.alloc().create(JsObject);
-        o.* = .{ .proto = proto };
+        o.* = .{ .proto = proto, .realm = self.realm };
         return o;
     }
 
     pub fn newArray(self: *Heap) HeapError!*JsArray {
         try self.countObj();
         const a = try self.alloc().create(JsArray);
-        a.* = .{};
+        a.* = .{ .realm = self.realm };
         return a;
     }
 
@@ -302,6 +304,7 @@ pub const Heap = struct {
         try self.countObj();
         const f = try self.alloc().create(JsFunction);
         f.* = func;
+        f.realm = self.realm;
         return f;
     }
 
@@ -310,7 +313,7 @@ pub const Heap = struct {
         if (std.debug.runtime_safety) if (ctx) |ptr| std.debug.assert(self.cells.find(@intFromPtr(ptr)) == null);
         try self.countObj();
         const f = try self.alloc().create(JsNativeFn);
-        f.* = .{ .name = try self.alloc().dupe(u8, name), .func = func, .ctx = ctx };
+        f.* = .{ .name = try self.alloc().dupe(u8, name), .func = func, .ctx = ctx, .realm = self.realm };
         return f;
     }
 
@@ -337,28 +340,28 @@ pub const Heap = struct {
     pub fn newMap(self: *Heap) HeapError!*JsMap {
         try self.countObj();
         const m = try self.alloc().create(JsMap);
-        m.* = .{};
+        m.* = .{ .realm = self.realm };
         return m;
     }
 
     pub fn newSet(self: *Heap) HeapError!*JsSet {
         try self.countObj();
         const s = try self.alloc().create(JsSet);
-        s.* = .{};
+        s.* = .{ .realm = self.realm };
         return s;
     }
 
     pub fn newWeakMap(self: *Heap) HeapError!*JsWeakMap {
         try self.countObj();
         const m = try self.alloc().create(JsWeakMap);
-        m.* = .{};
+        m.* = .{ .realm = self.realm };
         return m;
     }
 
     pub fn newWeakSet(self: *Heap) HeapError!*JsWeakSet {
         try self.countObj();
         const s = try self.alloc().create(JsWeakSet);
-        s.* = .{};
+        s.* = .{ .realm = self.realm };
         return s;
     }
 
@@ -386,7 +389,7 @@ pub const Heap = struct {
     pub fn newPromise(self: *Heap) HeapError!*JsPromise {
         try self.countObj();
         const p = try self.alloc().create(JsPromise);
-        p.* = .{};
+        p.* = .{ .realm = self.realm };
         return p;
     }
 
@@ -415,7 +418,7 @@ pub const Heap = struct {
         const buf = try self.alloc().alloc(u8, capacity);
         @memset(buf, 0);
         const ab = try self.alloc().create(JsArrayBuffer);
-        ab.* = .{ .bytes = buf[0..byte_length], .max_len = max_len };
+        ab.* = .{ .bytes = buf[0..byte_length], .max_len = max_len, .realm = self.realm };
         self.array_buffer_bytes += capacity;
         return ab;
     }
@@ -424,7 +427,7 @@ pub const Heap = struct {
     pub fn newDataView(self: *Heap, buffer: *JsArrayBuffer, byte_offset: usize, byte_length: ?usize) HeapError!*JsDataView {
         try self.countObj();
         const dv = try self.alloc().create(JsDataView);
-        dv.* = .{ .buffer = buffer, .byte_offset = byte_offset, .fixed_length = byte_length };
+        dv.* = .{ .buffer = buffer, .byte_offset = byte_offset, .fixed_length = byte_length, .realm = self.realm };
         return dv;
     }
 
@@ -438,21 +441,21 @@ pub const Heap = struct {
     ) HeapError!*JsTypedArray {
         try self.countObj();
         const ta = try self.alloc().create(JsTypedArray);
-        ta.* = .{ .kind = kind, .buffer = buffer, .byte_offset = byte_offset, .fixed_length = length };
+        ta.* = .{ .kind = kind, .buffer = buffer, .byte_offset = byte_offset, .fixed_length = length, .realm = self.realm };
         return ta;
     }
 
     pub fn newTextEncoder(self: *Heap) HeapError!*JsTextEncoder {
         try self.countObj();
         const te = try self.alloc().create(JsTextEncoder);
-        te.* = .{};
+        te.* = .{ .realm = self.realm };
         return te;
     }
 
     pub fn newTextDecoder(self: *Heap, fatal: bool, ignore_bom: bool) HeapError!*JsTextDecoder {
         try self.countObj();
         const td = try self.alloc().create(JsTextDecoder);
-        td.* = .{ .fatal = fatal, .ignore_bom = ignore_bom };
+        td.* = .{ .fatal = fatal, .ignore_bom = ignore_bom, .realm = self.realm };
         return td;
     }
 
@@ -469,6 +472,7 @@ pub const Heap = struct {
             .source = owned_src,
             .flags_str = owned_flags,
             .compiled = compiled,
+            .realm = self.realm,
         };
         return r;
     }
@@ -477,14 +481,14 @@ pub const Heap = struct {
     pub fn copyRegExp(self: *Heap, re: *const JsRegExp) HeapError!*JsRegExp {
         try self.countObj();
         const r = try self.alloc().create(JsRegExp);
-        r.* = .{ .source = re.source, .flags_str = re.flags_str, .compiled = re.compiled };
+        r.* = .{ .source = re.source, .flags_str = re.flags_str, .compiled = re.compiled, .realm = self.realm };
         return r;
     }
 
     pub fn newUrlSearchParams(self: *Heap) HeapError!*JsUrlSearchParams {
         try self.countObj();
         const p = try self.alloc().create(JsUrlSearchParams);
-        p.* = .{};
+        p.* = .{ .realm = self.realm };
         return p;
     }
 
@@ -500,6 +504,7 @@ pub const Heap = struct {
             .pathname = try self.alloc().dupe(u8, parsed.pathname),
             .hash = try self.alloc().dupe(u8, parsed.hash),
             .search_params = params,
+            .realm = self.realm,
         };
         return u;
     }
@@ -510,6 +515,7 @@ pub const Heap = struct {
         e.* = .{
             .name = try self.alloc().dupe(u8, name),
             .message = try self.alloc().dupe(u8, message),
+            .realm = self.realm,
         };
         return e;
     }

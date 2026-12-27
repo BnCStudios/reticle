@@ -56,7 +56,7 @@ test "this outside strict code" {
 test "a script declares everything or nothing" {
     var vm = try Vm.init(testing.allocator, .{});
     defer vm.deinit();
-    vm.code_policy = .always;
+    vm.realm.code_policy = .always;
     const steps = [_][2][]const u8{
         .{ "let a = 1; const b = 2; var v = 3; function f() { return 'f'; } class K {} 0", "0" },
         .{ "a + b + v + f() + typeof K", "6ffunction" },
@@ -139,14 +139,14 @@ test "a script that ran out of memory while declaring can run again" {
         var failing = testing.FailingAllocator.init(testing.allocator, .{});
         var vm = try Vm.init(failing.allocator(), .{});
         defer vm.deinit();
-        const before = vm.global_object.props.items.len;
+        const before = vm.realm.global_object.props.items.len;
         failing.fail_index = failing.alloc_index + index;
         const result = vm.eval(source.items) catch |err| {
             try testing.expectEqual(error.OutOfMemory, err);
             failing.fail_index = std.math.maxInt(usize);
             errdefer std.debug.print("allocation {d}\n", .{index});
-            try testing.expectEqual(before, vm.global_object.props.items.len);
-            try testing.expectEqual(null, vm.global_env.findOwn("l0"));
+            try testing.expectEqual(before, vm.realm.global_object.props.items.len);
+            try testing.expectEqual(null, vm.realm.global_env.findOwn("l0"));
             // The code was ready, as it is kept with the heap.
             if (vm.chunks.items.len > 0) failed_declaring += 1;
             try testing.expectEqual(7, (try vm.eval(source.items)).number);
@@ -166,12 +166,12 @@ test "declaring many functions does not search for each of them" {
     for (0..count) |i| try source.print(testing.allocator, "function name{d}() {{ return {d}; }}\n", .{ i, i });
     var vm = try Vm.init(testing.allocator, .{});
     defer vm.deinit();
-    const properties = vm.global_object.props.items.len;
-    const searched = vm.global_hints.searched;
+    const properties = vm.realm.global_object.props.items.len;
+    const searched = vm.realm.global_hints.searched;
     _ = try vm.eval(source.items);
     // Each name is looked up among the properties from before: as a function and as a variable.
-    errdefer std.debug.print("searched {d}, {d} instructions\n", .{ vm.global_hints.searched - searched, vm.instruction_count });
-    try testing.expect(vm.global_hints.searched - searched <= 2 * count * properties);
+    errdefer std.debug.print("searched {d}, {d} instructions\n", .{ vm.realm.global_hints.searched - searched, vm.instruction_count });
+    try testing.expect(vm.realm.global_hints.searched - searched <= 2 * count * properties);
     try testing.expect(vm.instruction_count <= 10 * count);
     // All are in their place, also with new ones between them.
     _ = try vm.eval("var fresh; function name7() { return 'again'; } function fresher() { return 'new'; }");
@@ -190,7 +190,7 @@ test "a later script can declare what can be deleted" {
         const scripts, const expected = case;
         var vm = try Vm.init(testing.allocator, .{});
         defer vm.deinit();
-        vm.code_policy = .always;
+        vm.realm.code_policy = .always;
         for (scripts[0 .. scripts.len - 1]) |script| _ = try vm.eval(script);
         errdefer std.debug.print("{s}\n", .{scripts[scripts.len - 1]});
         try testing.expectEqualStrings(expected, try textOf(&vm, scripts[scripts.len - 1]));

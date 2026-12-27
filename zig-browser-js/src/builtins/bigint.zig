@@ -11,14 +11,14 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // BigInt global function + BigInt.prototype
-    const bigint_ctor = try install_fn.constructor(vm, "BigInt", 1, bigIntCtor, vm.bigint_proto);
+    const bigint_ctor = try install_fn.constructor(vm, "BigInt", 1, bigIntCtor, vm.realm.bigint_proto);
     try install_fn.method(vm, bigint_ctor.props.?, "asIntN", 2, bigIntAsIntN);
     try install_fn.method(vm, bigint_ctor.props.?, "asUintN", 2, bigIntAsUintN);
 
-    try install_fn.method(vm, vm.bigint_proto, "toLocaleString", 0, bigIntToLocaleString);
-    try install_fn.method(vm, vm.bigint_proto, "toString", 0, bigIntToString);
-    try install_fn.method(vm, vm.bigint_proto, "valueOf", 0, bigIntValueOf);
-    try install_fn.toStringTag(vm, vm.bigint_proto, "BigInt");
+    try install_fn.method(vm, vm.realm.bigint_proto, "toLocaleString", 0, bigIntToLocaleString);
+    try install_fn.method(vm, vm.realm.bigint_proto, "toString", 0, bigIntToString);
+    try install_fn.method(vm, vm.realm.bigint_proto, "valueOf", 0, bigIntValueOf);
+    try install_fn.toStringTag(vm, vm.realm.bigint_proto, "BigInt");
 }
 
 pub fn mapBigIntError(vm: *Vm, err: bigint.BigIntError) vm_mod.Error {

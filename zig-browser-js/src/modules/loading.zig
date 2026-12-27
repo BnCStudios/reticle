@@ -102,9 +102,9 @@ pub fn loadRequested(vm: *Vm, module: *Module) Error!*value.JsPromise {
 pub fn ask(vm: *Vm, request: Load) Error!void {
     const load = try vm.heap.alloc().create(Load);
     load.* = request;
-    load.index = vm.modules.loads.items.len;
-    try vm.modules.loads.append(vm.heap.alloc(), load);
-    const loader = vm.module_loader orelse {
+    load.index = vm.realm.modules.loads.items.len;
+    try vm.realm.modules.loads.append(vm.heap.alloc(), load);
+    const loader = vm.realm.module_loader orelse {
         return try finishLoad(vm, load, .{ .failed = .{ .err = try vm.heap.newError("TypeError", "Module loading is not supported") } });
     };
     vm.blind += 1;
@@ -120,7 +120,7 @@ pub fn finishLoad(vm: *Vm, load: *Load, result: Loaded) Error!void {
     const waiting = load.waiting;
     if (waiting == .nothing) return;
     load.waiting = .nothing;
-    const loads = &vm.modules.loads;
+    const loads = &vm.realm.modules.loads;
     _ = loads.swapRemove(load.index);
     if (load.index < loads.items.len) loads.items[load.index].index = load.index;
     switch (waiting) {

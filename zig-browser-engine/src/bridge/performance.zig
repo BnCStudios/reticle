@@ -38,7 +38,7 @@ const TimelineSlot = js_mod.Slot(Timeline, "Performance");
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const entry = try vm.heap.newObject(vm.object_proto);
+    const entry = try vm.heap.newObject(vm.realm.object_proto);
     try addHostAccessor(vm, entry, "name", self, field(.name), null);
     try addHostAccessor(vm, entry, "entryType", self, field(.entryType), null);
     try addHostAccessor(vm, entry, "startTime", self, field(.startTime), null);
@@ -53,7 +53,7 @@ pub fn install(self: *Bridge) !void {
         place.* = proto;
     }
 
-    const proto = try vm.heap.newObject(vm.object_proto);
+    const proto = try vm.heap.newObject(vm.realm.object_proto);
     self.time_origin_ms = @floatFromInt(self.js.nowMs() -| std.math.lossyCast(i64, self.timers.nowMs()));
     try addHostAccessor(vm, proto, "timeOrigin", self, timeOrigin, null);
     try addHostMethod(vm, proto, "clearMarks", self, clearing(.mark));
@@ -100,7 +100,7 @@ fn timeOrigin(vm_p: *anyopaque, ctx: ?*anyopaque, this: Value, _: []const Value)
 
 fn toJson(vm_p: *anyopaque, ctx: ?*anyopaque, this: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
-    const object = try vm.heap.newObject(vm.object_proto);
+    const object = try vm.heap.newObject(vm.realm.object_proto);
     try object.set(vm.heap.alloc(), "timeOrigin", try timeOrigin(vm_p, ctx, this, &.{}));
     return .{ .object = object };
 }
@@ -129,7 +129,7 @@ fn read(vm: *Vm, entry: *const Entry, which: Field) !Value {
 fn entryToJson(vm_p: *anyopaque, _: ?*anyopaque, this: Value, _: []const Value) anyerror!Value {
     const vm = vmFromOpaque(vm_p);
     const entry = try EntrySlot.need(vm, this);
-    const object = try vm.heap.newObject(vm.object_proto);
+    const object = try vm.heap.newObject(vm.realm.object_proto);
     for (std.enums.values(Field)) |which| try object.set(vm.heap.alloc(), @tagName(which), try read(vm, entry, which));
     return .{ .object = object };
 }

@@ -30,9 +30,9 @@ const relative = common.relative;
 pub const max_length = 9007199254740991;
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.array_proto;
+    const proto = vm.realm.array_proto;
     const ctor = try install_fn.constructor(vm, "Array", 1, native(construct), proto);
-    vm.array_ctor = ctor;
+    vm.realm.array_ctor = ctor;
     try install_fn.species(vm, ctor);
     try install_fn.method(vm, ctor.props.?, "isArray", 1, native(isArrayMethod));
     try install_fn.method(vm, ctor.props.?, "from", 1, native(from));
@@ -187,9 +187,9 @@ fn newArray(vm: *Vm) Error!Value {
 /// Whether nothing changed what `constructor` and `@@species` of this array say.
 fn hasDefaultSpecies(vm: *Vm, obj: Value) Error!bool {
     if (obj != .array or obj.array.props != null) return false;
-    const ctor = try vm.findOwn(vm.array_proto, "constructor") orelse return false;
-    if (!ctor.val.strictEquals(.{ .native_fn = vm.array_ctor })) return false;
-    const species = try vm.findOwnSymbol(vm.array_ctor.props.?, vm.sym_species) orelse return false;
+    const ctor = try vm.findOwn(vm.realm.array_proto, "constructor") orelse return false;
+    if (!ctor.val.strictEquals(.{ .native_fn = vm.realm.array_ctor })) return false;
+    const species = try vm.findOwnSymbol(vm.realm.array_ctor.props.?, vm.sym_species) orelse return false;
     const getter = species.getter orelse return false;
     return getter == .native_fn and getter.native_fn.func == &common.returnThis;
 }
@@ -205,9 +205,11 @@ fn speciesOf(vm: *Vm, obj: Value) Error!?Value {
     if (try hasDefaultSpecies(vm, obj) or !try isArray(vm, obj)) return null;
     const ctor = try getNamed(vm, obj, "constructor");
     if (ctor == .undefined) return null;
+    // That of another window makes plain arrays of this one.
+    if (ctor == .native_fn and ctor.native_fn == vm.realmOf(ctor).array_ctor) if (vm.realmOf(ctor) != vm.realm) return null;
     const species = if (ctor.isObjectLike()) try common.speciesOf(vm, ctor) orelse return null else ctor;
     if (!species.isConstructor()) return vm.throwJsError("TypeError", "constructor is not a constructor");
-    return if (species.strictEquals(.{ .native_fn = vm.array_ctor })) null else species;
+    return if (species.strictEquals(.{ .native_fn = vm.realm.array_ctor })) null else species;
 }
 
 /// An empty array that is about to get `len` elements and that length.
@@ -276,7 +278,7 @@ fn isArrayMethod(vm: *Vm, _: Value, args: []const Value) Error!Value {
 
 /// What `from` and `of` fill: made by `ctor` if that is a constructor.
 fn createWith(vm: *Vm, ctor: Value, args: []const Value) Error!Value {
-    if (!ctor.isConstructor() or ctor.strictEquals(.{ .native_fn = vm.array_ctor })) return try newArray(vm);
+    if (!ctor.isConstructor() or ctor.strictEquals(.{ .native_fn = vm.realm.array_ctor })) return try newArray(vm);
     return try vm.constructValue(ctor, args);
 }
 

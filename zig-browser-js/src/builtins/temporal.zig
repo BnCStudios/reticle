@@ -12,7 +12,7 @@ const Value = value.Value;
 const Vm = vm_mod.Vm;
 
 pub fn make(vm: *Vm) Error!Value {
-    const namespace = try vm.heap.newObject(vm.object_proto);
+    const namespace = try vm.heap.newObject(vm.realm.object_proto);
     try install_fn.toStringTag(vm, namespace, "Temporal");
     try lazy.property(vm, namespace, "Duration", .temporal_duration);
     try lazy.property(vm, namespace, "Instant", .temporal_instant);

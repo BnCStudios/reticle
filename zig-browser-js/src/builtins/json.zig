@@ -15,7 +15,7 @@ const Vm = vm_mod.Vm;
 const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
-    const json_obj = try vm.heap.newObject(vm.object_proto);
+    const json_obj = try vm.heap.newObject(vm.realm.object_proto);
     try install_fn.method(vm, json_obj, "isRawJSON", 1, common.native(isRawJson));
     try install_fn.method(vm, json_obj, "parse", 2, parse);
     try install_fn.method(vm, json_obj, "rawJSON", 1, common.native(rawJson));
@@ -253,7 +253,7 @@ fn Parser(comptime recorded: bool) type {
         fn parseObject(self: *Self, out: Out) vm_mod.Error!Value {
             self.depth += 1;
             defer self.depth -= 1;
-            const obj = try self.vm.heap.newObject(self.vm.object_proto);
+            const obj = try self.vm.heap.newObject(self.vm.realm.object_proto);
             if (self.isEmpty('}')) return .{ .object = obj };
             var places: Places = .empty;
             defer places.deinit(self.vm.backing);
@@ -352,7 +352,7 @@ const Reviver = struct {
                 try self.replace(val, name, entry, depth);
             }
         }
-        const context = try vm.heap.newObject(vm.object_proto);
+        const context = try vm.heap.newObject(vm.realm.object_proto);
         if (known) |r| if (!val.isObjectLike()) {
             try context.append(vm.heap.alloc(), .{ .key = "source", .val = .{ .string = try vm.heap.newString(r.source) } });
         };
@@ -414,7 +414,7 @@ pub fn parse(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     defer arena.deinit();
     var record: Record = .{};
     const val = try parseRecorded(vm, s, arena.allocator(), &record);
-    const root = try vm.heap.newObject(vm.object_proto);
+    const root = try vm.heap.newObject(vm.realm.object_proto);
     try root.set(vm.heap.alloc(), "", val);
     var reviver: Reviver = .{ .vm = vm, .func = func };
     return try reviver.revive(.{ .object = root }, .{ .string = try vm.heap.newString("") }, &record, 0);
@@ -450,7 +450,7 @@ fn rawJson(vm: *Vm, _: Value, args: []const Value) vm_mod.Error!Value {
         return vm.throwJsError("SyntaxError", "JSON.rawJSON takes the text of a primitive value without space around it");
     }
     _ = try parseRecorded(vm, s, {}, {});
-    const raw = try RawText.create(vm, vm.object_proto, .{ .text = .{ .string = s } });
+    const raw = try RawText.create(vm, vm.realm.object_proto, .{ .text = .{ .string = s } });
     raw.object.proto = null;
     try raw.object.set(vm.heap.alloc(), "rawJSON", .{ .string = s });
     raw.object.freeze();
@@ -590,7 +590,7 @@ const Stringifier = struct {
     fn lacksToJson(self: *Stringifier, val: Value) vm_mod.Error!bool {
         const own: ?*const value.JsObject, const proto = switch (val) {
             .object => |o| .{ o, o.proto },
-            .array => |a| .{ a.props, if (a.props) |p| p.proto else self.vm.array_proto },
+            .array => |a| .{ a.props, if (a.props) |p| p.proto else self.vm.realm.array_proto },
             else => return false,
         };
         if (own) |o| {
@@ -767,7 +767,7 @@ pub fn stringify(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Val
     };
     defer st.deinit();
 
-    const wrapper = try vm.heap.newObject(vm.object_proto);
+    const wrapper = try vm.heap.newObject(vm.realm.object_proto);
     const root = common.arg(args, 0);
     try wrapper.set(vm.heap.alloc(), "", root);
     const root_val = try st.prepareValue(.{ .object = wrapper }, .{ .name = "" }, root);

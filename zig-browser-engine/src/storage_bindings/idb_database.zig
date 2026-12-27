@@ -17,7 +17,7 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const idb_db_proto = try vm.heap.newObject(vm.object_proto);
+    const idb_db_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, idb_db_proto, "createObjectStore", host, jsIdbDbCreateObjectStore);
     try addHostMethod(vm, idb_db_proto, "deleteObjectStore", host, jsIdbDbDeleteObjectStore);
     try addHostMethod(vm, idb_db_proto, "transaction", host, jsIdbDbTransaction);
@@ -37,7 +37,7 @@ pub fn makeIdbDatabaseObj(vm: *Vm, host: *StorageBindingsHost, db_name: []const 
     const ha = vm.heap.alloc();
     const name = try vm.heap.newString(db_name);
     const upgrade = if (host.upgrade) |upgrade| upgrade.id else null;
-    const db = (try Databases.create(vm, host.idb_db_proto orelse vm.object_proto, .{ .name = name, .upgrade = upgrade })).object;
+    const db = (try Databases.create(vm, host.idb_db_proto orelse vm.realm.object_proto, .{ .name = name, .upgrade = upgrade })).object;
     try db.set(ha, "name", .{ .string = name });
     try db.set(ha, "version", .{ .number = @floatFromInt(version) });
     return db;
@@ -128,7 +128,7 @@ fn jsIdbDbTransaction(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args:
     errdefer if (!tx_moved) tx.deinit();
 
     const ha = vm.heap.alloc();
-    const tx_obj = try vm.heap.newObject(host.idb_tx_proto orelse vm.object_proto);
+    const tx_obj = try vm.heap.newObject(host.idb_tx_proto orelse vm.realm.object_proto);
     const state = try idb_transaction_mod.Transactions.attach(vm, tx_obj, .{ .id = 0, .database = this_val.object });
     state.id = host.allocOpenTx(tx, tx_obj) catch {
         return vm.throwJsError("QuotaExceededError", "Too many open IndexedDB transactions");

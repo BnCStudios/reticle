@@ -41,10 +41,10 @@ pub fn install(self: *Bridge) !void {
     const object = try vm.heap.newObject(try self.interfacePrototype(.Location));
     self.location_obj = object;
     try members.addOwn(self, object, .Location, own);
-    const value_of = vm.object_proto.getOwnProp("valueOf").?.val;
+    const value_of = vm.realm.object_proto.getOwnProp("valueOf").?.val;
     _ = try object.defineProperty(alloc, "valueOf", .{ .has_value = true, .val = value_of });
     _ = try object.defineSymbolProperty(alloc, vm.sym_to_primitive, .{ .has_value = true, .val = .undefined });
-    try members.addOwn(self, vm.global_object, .Window, holder);
+    try members.addOwn(self, vm.realm.global_object, .Window, holder);
     try addTo(self, self.doc_obj.?);
 }
 

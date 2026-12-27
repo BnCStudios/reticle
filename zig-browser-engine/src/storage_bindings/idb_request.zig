@@ -9,7 +9,7 @@ const StorageBindingsHost = host_mod.StorageBindingsHost;
 
 pub fn makeIdbRequestObj(vm: *Vm) !*JsObject {
     const ha = vm.heap.alloc();
-    const req = try vm.heap.newObject(vm.object_proto);
+    const req = try vm.heap.newObject(vm.realm.object_proto);
     try req.set(ha, "readyState", .{ .string = try vm.heap.newString("pending") });
     try req.set(ha, "result", .undefined);
     try req.set(ha, "error", .null_val);
@@ -21,7 +21,7 @@ pub fn makeIdbRequestObj(vm: *Vm) !*JsObject {
 /// Calls the handler that `target` has in its property `handler`.
 pub fn fire(vm: *Vm, target: *JsObject, handler: []const u8, event_type: []const u8) !void {
     if (!hasHandler(target, handler)) return;
-    const event = (try Events.create(vm, vm.object_proto, .{})).object;
+    const event = (try Events.create(vm, vm.realm.object_proto, .{})).object;
     try describe(vm, event, target, event_type);
     try call(vm, target, handler, event);
 }
@@ -51,7 +51,7 @@ pub fn fireError(vm: *Vm, host: *StorageBindingsHost, request: *JsObject, transa
     if (transaction) |object| if (idb_transaction_mod.Transactions.of(.{ .object = object })) |state| {
         path[2] = state.database;
     };
-    const event = (try Events.create(vm, vm.object_proto, .{})).object;
+    const event = (try Events.create(vm, vm.realm.object_proto, .{})).object;
     const state = Events.of(.{ .object = event }).?;
     const ha = vm.heap.alloc();
     try describe(vm, event, request, "error");

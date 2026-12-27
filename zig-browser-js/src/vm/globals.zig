@@ -42,8 +42,8 @@ pub const Hints = struct {
 
 /// Fill the empty global scope.
 pub fn install(vm: *Vm) Error!void {
-    const global = Value{ .object = vm.global_object };
-    try vm.global_env.define(vm.heap.alloc(), bytecode.this_name, global, true);
+    const global = Value{ .object = vm.realm.global_object };
+    try vm.realm.global_env.define(vm.heap.alloc(), bytecode.this_name, global, true);
     try vm.setGlobal("globalThis", global);
 }
 
@@ -64,12 +64,12 @@ fn search(items: []const Property, name: []const u8) usize {
 /// The own property `name` of the global object, which can be one that was not
 /// made yet (`builtins/lazy.zig`). Valid until properties are added or removed.
 pub fn findOwn(vm: *Vm, name: []const u8) Error!?*Property {
-    const items = vm.global_object.props.items;
-    const hint = vm.global_hints.of(name);
+    const items = vm.realm.global_object.props.items;
+    const hint = vm.realm.global_hints.of(name);
     var place: usize = hint.*;
     if (place >= items.len or !std.mem.eql(u8, items[place].key, name)) {
         place = search(items, name);
-        vm.global_hints.searched +|= place;
+        vm.realm.global_hints.searched +|= place;
     }
     // The same whether the hint was right or not.
     if (items.len > free_properties or name.len > budget_mod.key_piece) try vm.chargeSearch(@min(place + 1, items.len), name.len);
@@ -80,8 +80,8 @@ pub fn findOwn(vm: *Vm, name: []const u8) Error!?*Property {
 
 /// The value of the variable `name`, or null if there is none.
 pub noinline fn get(vm: *Vm, name: []const u8) Error!?Value {
-    const items = vm.global_object.props.items;
-    const place = vm.global_hints.of(name).*;
+    const items = vm.realm.global_object.props.items;
+    const place = vm.realm.global_hints.of(name).*;
     if (place < items.len and items.len <= free_properties and name.len <= budget_mod.key_piece) {
         const p = &items[place];
         if (p.getter == null and p.lazy == null and std.mem.eql(u8, p.key, name)) return p.val;
@@ -91,12 +91,12 @@ pub noinline fn get(vm: *Vm, name: []const u8) Error!?Value {
 
 fn getSlowly(vm: *Vm, name: []const u8) Error!?Value {
     if (try findOwn(vm, name)) |p| {
-        const made = if (p.lazy) |id| try lazy.fillProperty(vm, vm.global_object, name, id) else p.*;
-        return if (made.getter) |getter| try vm.callValue(getter, .{ .object = vm.global_object }, &.{}) else made.val;
+        const made = if (p.lazy) |id| try lazy.fillProperty(vm, vm.realm.global_object, name, id) else p.*;
+        return if (made.getter) |getter| try vm.callValue(getter, .{ .object = vm.realm.global_object }, &.{}) else made.val;
     }
-    const proto = vm.global_object.proto orelse return null;
+    const proto = vm.realm.global_object.proto orelse return null;
     const p = try vm.find(proto, name) orelse return null;
-    return if (p.getter) |getter| try vm.callValue(getter, .{ .object = vm.global_object }, &.{}) else p.val;
+    return if (p.getter) |getter| try vm.callValue(getter, .{ .object = vm.realm.global_object }, &.{}) else p.val;
 }
 
 /// Assign to the variable `name`, which code that is not strict creates.
@@ -108,27 +108,27 @@ pub noinline fn set(vm: *Vm, name: []const u8, val: Value, is_strict: bool) Erro
         return;
     };
     if (own == null and is_strict) {
-        const proto = vm.global_object.proto;
+        const proto = vm.realm.global_object.proto;
         if (proto == null or try vm.find(proto.?, name) == null) return vm.throwNamedError("ReferenceError", "{s} is not defined", name);
     }
-    const global = Value{ .object = vm.global_object };
+    const global = Value{ .object = vm.realm.global_object };
     const is_set = try vm.setPropertyChecked(global, .{ .string = try vm.heap.newString(name) }, val, global);
     if (!is_set and is_strict) return vm.throwJsError("TypeError", "Cannot assign to a read-only property");
 }
 
 pub noinline fn delete(vm: *Vm, name: []const u8) Error!bool {
-    return try objects.deleteOwn(vm, .{ .object = vm.global_object }, name);
+    return try objects.deleteOwn(vm, .{ .object = vm.realm.global_object }, name);
 }
 
 fn isExtensible(vm: *const Vm) bool {
-    const global = vm.global_object;
+    const global = vm.realm.global_object;
     return global.extensible and !global.sealed and !global.frozen;
 }
 
 fn append(vm: *Vm, name: []const u8, val: Value, is_deletable: bool) Error!void {
     const alloc = vm.heap.alloc();
     // The name has to outlive the code.
-    try vm.global_object.append(alloc, .{ .key = try alloc.dupe(u8, name), .val = val, .configurable = is_deletable });
+    try vm.realm.global_object.append(alloc, .{ .key = try alloc.dupe(u8, name), .val = val, .configurable = is_deletable });
 }
 
 /// ECMA-262 `CanDeclareGlobalVar` and `CanDeclareGlobalFunction`: throws if `var`
@@ -175,17 +175,17 @@ pub noinline fn declareScript(
     funcs: []const Value,
     vars: []const []const u8,
 ) Error!void {
-    const env = vm.global_env;
+    const env = vm.realm.global_env;
     try vm.chargeSearch((lexical.len +| vars.len) *| (env.bindings.items.len +| 1), 0);
     for (lexical) |name| {
         // One that `eval` or an assignment made can be deleted, and does not matter.
         const p = try findOwn(vm, name);
-        if (vm.global_env.findOwn(name) != null or (p != null and !p.?.configurable)) return throwDeclared(vm);
+        if (vm.realm.global_env.findOwn(name) != null or (p != null and !p.?.configurable)) return throwDeclared(vm);
     }
-    for (vars) |name| if (vm.global_env.findOwn(name) != null) return throwDeclared(vm);
+    for (vars) |name| if (vm.realm.global_env.findOwn(name) != null) return throwDeclared(vm);
     for (functions) |name| try checkDeclarable(vm, name, true);
 
-    const props = &vm.global_object.props;
+    const props = &vm.realm.global_object.props;
     const alloc = vm.heap.alloc();
     // These have to outlive the code.
     var added: std.ArrayListUnmanaged([]const u8) = .empty;

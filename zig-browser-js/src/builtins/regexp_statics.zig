@@ -50,7 +50,7 @@ fn accessor(vm: *Vm, name: []const u8, comptime get: common.Method, comptime set
     const alloc = vm.heap.alloc();
     const getter = try vm.heap.newBuiltin(try std.mem.concat(alloc, u8, &.{ "get ", name }), native(get), null, 0);
     const setter = try vm.heap.newBuiltin(try std.mem.concat(alloc, u8, &.{ "set ", name }), native(set), null, 1);
-    _ = try (try install_fn.statics(vm, vm.regexp_ctor)).defineProperty(alloc, name, .{
+    _ = try (try install_fn.statics(vm, vm.realm.regexp_ctor)).defineProperty(alloc, name, .{
         .has_get = true,
         .getter = .{ .native_fn = getter },
         .has_set = true,
@@ -63,7 +63,7 @@ fn accessor(vm: *Vm, name: []const u8, comptime get: common.Method, comptime set
 fn part(comptime which: enum { match, last_group, before, after }) common.Method {
     return struct {
         fn get(vm: *Vm, _: Value, _: []const Value) Error!Value {
-            const last = &vm.last_match;
+            const last = &vm.realm.last_match;
             const subject = last.subject orelse return try text(vm, .{});
             const whole = last.captures[0];
             return try text(vm, switch (which) {
@@ -79,22 +79,22 @@ fn part(comptime which: enum { match, last_group, before, after }) common.Method
 fn group(comptime n: usize) common.Method {
     return struct {
         fn get(vm: *Vm, _: Value, _: []const Value) Error!Value {
-            return try text(vm, vm.last_match.captures[n]);
+            return try text(vm, vm.realm.last_match.captures[n]);
         }
     }.get;
 }
 
 fn text(vm: *Vm, span: regexp.Span) Error!Value {
     if (!span.isMatched()) return .{ .string = try vm.heap.newString("") };
-    return .{ .string = try vm.substring(vm.last_match.subject.?, span.start, span.end) };
+    return .{ .string = try vm.substring(vm.realm.last_match.subject.?, span.start, span.end) };
 }
 
 fn getInput(vm: *Vm, _: Value, _: []const Value) Error!Value {
-    return .{ .string = vm.last_match.input orelse try vm.heap.newString("") };
+    return .{ .string = vm.realm.last_match.input orelse try vm.heap.newString("") };
 }
 
 fn setInput(vm: *Vm, _: Value, args: []const Value) Error!Value {
-    vm.last_match.input = try vm.valueToString(common.arg(args, 0));
+    vm.realm.last_match.input = try vm.valueToString(common.arg(args, 0));
     return .undefined;
 }
 

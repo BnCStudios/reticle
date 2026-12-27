@@ -9,7 +9,6 @@ const std = @import("std");
 const async_functions = @import("vm/async_functions.zig");
 const async_generators = @import("vm/async_generators.zig");
 const budget_mod = @import("vm/budget.zig");
-const builtins = @import("builtins.zig");
 const bytecode = @import("bytecode.zig");
 const calls = @import("vm/calls.zig");
 const collect_mod = @import("vm/collect.zig");
@@ -22,16 +21,14 @@ const generators = @import("vm/generators.zig");
 const globals = @import("vm/globals.zig");
 const interpreter = @import("vm/interpreter.zig");
 const iteration = @import("vm/iteration.zig");
-const lazy = @import("builtins/lazy.zig");
-const modules_mod = @import("modules.zig");
 const muting = @import("vm/muting.zig");
 const operators = @import("vm/operators.zig");
 const parser = @import("parser.zig");
 const promises = @import("vm/promises.zig");
 const properties = @import("vm/properties.zig");
 const proxy = @import("vm/proxy.zig");
+const realm_mod = @import("realm.zig");
 const regexp = @import("regexp.zig");
-const regexp_statics = @import("builtins/regexp_statics.zig");
 const text = @import("vm/text.zig");
 const time_value = @import("dates/time_value.zig");
 const clock_mod = @import("dates/clock.zig");
@@ -87,11 +84,9 @@ pub const Vm = struct {
     backing: std.mem.Allocator,
     limits: Limits,
     heap: value.Heap,
-    /// The `let`, `const` and classes of scripts. The end of every chain of scopes.
-    global_env: *value.Env,
-    /// `globalThis`, whose properties are the other global variables; `vm/globals.zig`.
-    global_object: *value.JsObject,
-    global_hints: globals.Hints = .{},
+    /// Of the code that runs.
+    realm: *realm_mod.Realm = undefined,
+    realms: realm_mod.List = .empty,
     has_long_scope: bool = false,
     /// How much `limits.max_instructions` is raised for a change that has begun.
     raised_by: usize = 0,
@@ -109,8 +104,6 @@ pub const Vm = struct {
     host: ?collect_mod.Host = null,
     stack: std.ArrayListUnmanaged(Value) = .empty,
     microtasks: std.ArrayListUnmanaged(Microtask) = .empty,
-    modules: modules_mod.State = .{},
-    module_loader: ?modules_mod.Loader = null,
     symbol_registry: std.ArrayListUnmanaged(SymbolRegistryEntry) = .empty,
     rejected_promises: std.ArrayListUnmanaged(*value.JsPromise) = .empty,
     unhandled_rejections: std.ArrayListUnmanaged(Value) = .empty,
@@ -136,83 +129,17 @@ pub const Vm = struct {
     thrown: ?Value = null,
     leaving: ?muting.Leaving = null,
     in_construct_call: bool = false,
-    /// Whether script can turn text into code. Not unless the embedder says so.
-    code_policy: ?CodePolicy = null,
     /// The value so far of the script that runs.
     completion: Value = .undefined,
-    /// `%eval%`
-    eval_fn: ?*value.JsNativeFn = null,
     /// What `new` was used on while a native constructor starts; `instances.zig`.
     new_target: Value = .undefined,
     /// `thrown` holds this while a generator leaves because of `return()`: its
     /// `finally` blocks run, its `catch` blocks do not.
     return_marker: *value.JsSymbol,
-    /// `%ThrowTypeError%`
-    throw_type_error: *value.JsNativeFn,
     missing: errors_mod.Missing = .{},
     /// The arrays passed to template tags, by the constant they come from.
     template_cache: std.AutoHashMapUnmanaged(*const bytecode.ConstVal, *value.JsArray) = .empty,
     array_string_frame: ?*const ArrayStringFrame = null,
-    array_proto: *value.JsObject,
-    string_proto: *value.JsObject,
-    map_proto: *value.JsObject,
-    set_proto: *value.JsObject,
-    weak_map_proto: *value.JsObject,
-    weak_set_proto: *value.JsObject,
-    generator_proto: *value.JsObject,
-    async_generator_proto: *value.JsObject,
-    bigint_proto: *value.JsObject,
-    promise_proto: *value.JsObject,
-    regexp_proto: *value.JsObject,
-    regexp_ctor: *value.JsNativeFn = undefined,
-    last_match: regexp_statics.LastMatch = .{},
-    regexp_string_iterator_proto: *value.JsObject = undefined,
-    url_proto: *value.JsObject,
-    url_search_params_proto: *value.JsObject,
-    object_proto: *value.JsObject,
-    function_proto: *value.JsObject,
-    async_function_proto: *value.JsObject,
-    generator_function_proto: *value.JsObject,
-    async_generator_function_proto: *value.JsObject,
-    symbol_proto: *value.JsObject,
-    boolean_proto: *value.JsObject,
-    number_proto: *value.JsObject,
-    array_buffer_proto: *value.JsObject,
-    data_view_proto: *value.JsObject,
-    typed_array_proto: *value.JsObject,
-    /// What `builtins/lazy.zig` made, and the prototypes it sets.
-    lazy_made: lazy.Made = .initFill(null),
-    date_proto: ?*value.JsObject = null,
-    temporal_duration_proto: ?*value.JsObject = null,
-    temporal_instant_proto: ?*value.JsObject = null,
-    temporal_plain_date_proto: ?*value.JsObject = null,
-    temporal_plain_date_time_proto: ?*value.JsObject = null,
-    temporal_plain_time_proto: ?*value.JsObject = null,
-    object_ctor: *value.JsNativeFn = undefined,
-    array_ctor: *value.JsNativeFn = undefined,
-    promise_ctor: *value.JsNativeFn = undefined,
-    array_buffer_ctor: *value.JsNativeFn = undefined,
-    typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject),
-    typed_array_ctors: std.EnumArray(value.TypedArrayKind, *value.JsNativeFn) = undefined,
-    array_iterator_proto: *value.JsObject,
-    string_iterator_proto: *value.JsObject,
-    /// `%Iterator.prototype%`
-    iterator_proto: *value.JsObject = undefined,
-    iterator_ctor: *value.JsNativeFn = undefined,
-    iterator_helper_proto: *value.JsObject = undefined,
-    wrapped_iterator_proto: *value.JsObject = undefined,
-    map_iterator_proto: *value.JsObject = undefined,
-    set_iterator_proto: *value.JsObject = undefined,
-    text_encoder_proto: *value.JsObject,
-    text_decoder_proto: *value.JsObject,
-    error_proto: *value.JsObject,
-    type_error_proto: *value.JsObject,
-    range_error_proto: *value.JsObject,
-    reference_error_proto: *value.JsObject,
-    syntax_error_proto: *value.JsObject,
-    eval_error_proto: *value.JsObject,
-    uri_error_proto: *value.JsObject,
-    aggregate_error_proto: *value.JsObject,
     sym_iterator: *value.JsSymbol,
     sym_async_iterator: *value.JsSymbol,
     sym_to_string_tag: *value.JsSymbol,
@@ -357,6 +284,12 @@ pub const Vm = struct {
     pub const callVisible = calls.callVisible;
     pub const constructVisible = calls.constructVisible;
     pub const constructValue = calls.constructValue;
+    pub const newRealm = realm_mod.create;
+    pub const exchangeGlobals = realm_mod.exchangeGlobals;
+    pub const enter = realm_mod.enter;
+    pub const realmAt = realm_mod.at;
+    pub const realmOf = realm_mod.of;
+
     pub const constructValueWithNewTarget = calls.constructValueWithNewTarget;
 
     pub const unhandledRejections = promises.unhandledRejections;
@@ -379,46 +312,6 @@ pub const Vm = struct {
         var heap_moved = false;
         errdefer if (!heap_moved) heap.deinit();
 
-        const global_env = try heap.newEnv(null);
-        const object_proto = try heap.newObject(null);
-        const global_object = try heap.newObject(object_proto);
-        const function_proto = try heap.newObject(object_proto);
-        const async_function_proto = try heap.newObject(function_proto);
-        const generator_function_proto = try heap.newObject(function_proto);
-        const async_generator_function_proto = try heap.newObject(function_proto);
-        const array_proto = try heap.newObject(object_proto);
-        const string_proto = try heap.newObject(object_proto);
-        const map_proto = try heap.newObject(object_proto);
-        const set_proto = try heap.newObject(object_proto);
-        const weak_map_proto = try heap.newObject(object_proto);
-        const weak_set_proto = try heap.newObject(object_proto);
-        const generator_proto = try heap.newObject(object_proto);
-        const async_generator_proto = try heap.newObject(object_proto);
-        const bigint_proto = try heap.newObject(object_proto);
-        const promise_proto = try heap.newObject(object_proto);
-        const regexp_proto = try heap.newObject(object_proto);
-        const url_proto = try heap.newObject(object_proto);
-        const url_search_params_proto = try heap.newObject(object_proto);
-        const symbol_proto = try heap.newObject(object_proto);
-        const boolean_proto = try heap.newObject(object_proto);
-        const number_proto = try heap.newObject(object_proto);
-        const array_buffer_proto = try heap.newObject(object_proto);
-        const data_view_proto = try heap.newObject(object_proto);
-        const typed_array_proto = try heap.newObject(object_proto);
-        var typed_array_protos: std.EnumArray(value.TypedArrayKind, *value.JsObject) = undefined;
-        for (&typed_array_protos.values) |*proto| proto.* = try heap.newObject(typed_array_proto);
-        const array_iterator_proto = try heap.newObject(try heap.newObject(object_proto));
-        const string_iterator_proto = try heap.newObject(array_iterator_proto.proto);
-        const text_encoder_proto = try heap.newObject(object_proto);
-        const text_decoder_proto = try heap.newObject(object_proto);
-        const error_proto = try heap.newObject(object_proto);
-        const type_error_proto = try heap.newObject(error_proto);
-        const range_error_proto = try heap.newObject(error_proto);
-        const reference_error_proto = try heap.newObject(error_proto);
-        const syntax_error_proto = try heap.newObject(error_proto);
-        const eval_error_proto = try heap.newObject(error_proto);
-        const uri_error_proto = try heap.newObject(error_proto);
-        const aggregate_error_proto = try heap.newObject(error_proto);
         const sym_iterator = try heap.newSymbol("Symbol.iterator");
         const sym_async_iterator = try heap.newSymbol("Symbol.asyncIterator");
         const sym_to_string_tag = try heap.newSymbol("Symbol.toStringTag");
@@ -433,54 +326,14 @@ pub const Vm = struct {
         const sym_split = try heap.newSymbol("Symbol.split");
         const sym_unscopables = try heap.newSymbol("Symbol.unscopables");
         const return_marker = try heap.newSymbol(null);
-        const throw_type_error = try heap.newBuiltin("", errors_mod.throwRestricted, null, 0);
 
         var vm = Vm{
             .backing = backing,
             .limits = limits,
             .heap = heap,
             .units = .{ .allocator = backing },
-            .global_env = global_env,
-            .global_object = global_object,
             .virtual_now_ms = limits.initial_now_ms,
             .since_now = .start(limits.clock),
-            .array_proto = array_proto,
-            .string_proto = string_proto,
-            .map_proto = map_proto,
-            .set_proto = set_proto,
-            .weak_map_proto = weak_map_proto,
-            .weak_set_proto = weak_set_proto,
-            .generator_proto = generator_proto,
-            .async_generator_proto = async_generator_proto,
-            .bigint_proto = bigint_proto,
-            .promise_proto = promise_proto,
-            .regexp_proto = regexp_proto,
-            .url_proto = url_proto,
-            .url_search_params_proto = url_search_params_proto,
-            .object_proto = object_proto,
-            .function_proto = function_proto,
-            .async_function_proto = async_function_proto,
-            .generator_function_proto = generator_function_proto,
-            .async_generator_function_proto = async_generator_function_proto,
-            .symbol_proto = symbol_proto,
-            .boolean_proto = boolean_proto,
-            .number_proto = number_proto,
-            .array_buffer_proto = array_buffer_proto,
-            .data_view_proto = data_view_proto,
-            .typed_array_proto = typed_array_proto,
-            .typed_array_protos = typed_array_protos,
-            .array_iterator_proto = array_iterator_proto,
-            .string_iterator_proto = string_iterator_proto,
-            .text_encoder_proto = text_encoder_proto,
-            .text_decoder_proto = text_decoder_proto,
-            .error_proto = error_proto,
-            .type_error_proto = type_error_proto,
-            .range_error_proto = range_error_proto,
-            .reference_error_proto = reference_error_proto,
-            .syntax_error_proto = syntax_error_proto,
-            .eval_error_proto = eval_error_proto,
-            .uri_error_proto = uri_error_proto,
-            .aggregate_error_proto = aggregate_error_proto,
             .sym_iterator = sym_iterator,
             .sym_async_iterator = sym_async_iterator,
             .sym_to_string_tag = sym_to_string_tag,
@@ -495,13 +348,11 @@ pub const Vm = struct {
             .sym_split = sym_split,
             .sym_unscopables = sym_unscopables,
             .return_marker = return_marker,
-            .throw_type_error = throw_type_error,
         };
         heap_moved = true;
         errdefer vm.deinit();
 
-        try globals.install(&vm);
-        try builtins.install(&vm);
+        vm.realm = try realm_mod.create(&vm);
         vm.blind = 0;
         return vm;
     }
@@ -517,6 +368,7 @@ pub const Vm = struct {
         self.spare_frames.deinit(self.backing);
         self.chunks.deinit(self.backing);
         self.units.deinit();
+        realm_mod.deinit(self);
         self.kept_during_job.deinit(self.backing);
         self.heap.deinit();
         self.* = undefined;
@@ -574,7 +426,7 @@ pub const Vm = struct {
     /// Make a built-in a global variable, which `for`-`in` does not list, or give a
     /// variable that a script declared another value, also a constant.
     pub fn setGlobal(self: *Vm, name: []const u8, val: Value) Error!void {
-        if (self.global_env.findOwn(name)) |b| {
+        if (self.realm.global_env.findOwn(name)) |b| {
             b.val = val;
             b.is_uninit = false;
             return;
@@ -583,13 +435,13 @@ pub const Vm = struct {
             p.val = val;
             return;
         };
-        _ = try self.global_object.defineProperty(self.heap.alloc(), name, .hidden(val));
+        _ = try self.realm.global_object.defineProperty(self.heap.alloc(), name, .hidden(val));
     }
 
     /// The value of a global variable, but `undefined` for an accessor.
     pub fn getGlobal(self: *Vm, name: []const u8) Error!?Value {
-        if (self.global_env.get(name)) |val| return val;
-        const p = try self.find(self.global_object, name) orelse return null;
+        if (self.realm.global_env.get(name)) |val| return val;
+        const p = try self.find(self.realm.global_object, name) orelse return null;
         return p.val;
     }
 
@@ -600,7 +452,7 @@ pub const Vm = struct {
         func: value.NativeFnPtr,
     ) Error!void {
         const nf = try self.heap.newNativeFn(name, func, ctx);
-        try self.global_object.set(self.heap.alloc(), name, .{ .native_fn = nf });
+        try self.realm.global_object.set(self.heap.alloc(), name, .{ .native_fn = nf });
     }
 
     /// Run a script. An object it returns stays until the next one runs; to use it
@@ -634,7 +486,10 @@ pub const Vm = struct {
             var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
             defer prog.deinit();
             const added = try self.units.add(&self.chunks, self.heap.cells, &prog, .script);
-            for (self.chunks.items[added.base..][0..added.len]) |*made| made.origin = origin;
+            for (self.chunks.items[added.base..][0..added.len]) |*made| {
+                made.origin = origin;
+                made.realm = self.realm.id;
+            }
             break :chunk added.base;
         };
         self.thrown = null;
@@ -642,7 +497,7 @@ pub const Vm = struct {
         try self.push(self.completion);
         self.completion = .undefined;
         defer self.completion = self.stack.pop().?;
-        self.last_result = try self.runChunk(chunk, self.global_env, .{ .object = self.global_object }, null);
+        self.last_result = try self.runChunk(chunk, self.realm.global_env, .{ .object = self.realm.global_object }, null);
         return self.last_result;
     }
 };

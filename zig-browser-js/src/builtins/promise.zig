@@ -16,12 +16,12 @@ const native = common.native;
 const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) Error!void {
-    try install_fn.method(vm, vm.promise_proto, "then", 2, native(then));
-    try install_fn.method(vm, vm.promise_proto, "catch", 1, native(catchMethod));
-    try install_fn.method(vm, vm.promise_proto, "finally", 1, native(finally));
-    try install_fn.toStringTag(vm, vm.promise_proto, "Promise");
-    const ctor = try install_fn.constructor(vm, "Promise", 1, native(construct), vm.promise_proto);
-    vm.promise_ctor = ctor;
+    try install_fn.method(vm, vm.realm.promise_proto, "then", 2, native(then));
+    try install_fn.method(vm, vm.realm.promise_proto, "catch", 1, native(catchMethod));
+    try install_fn.method(vm, vm.realm.promise_proto, "finally", 1, native(finally));
+    try install_fn.toStringTag(vm, vm.realm.promise_proto, "Promise");
+    const ctor = try install_fn.constructor(vm, "Promise", 1, native(construct), vm.realm.promise_proto);
+    vm.realm.promise_ctor = ctor;
     const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "all", 1, native(Combinator(.all).call));
     try install_fn.method(vm, statics, "allKeyed", 1, native(Combinator(.all_keyed).call));
@@ -55,7 +55,7 @@ const Capability = struct {
 };
 
 fn isIntrinsic(vm: *const Vm, ctor: Value) bool {
-    return ctor == .native_fn and ctor.native_fn == vm.promise_ctor;
+    return ctor == .native_fn and ctor.native_fn == vm.realm.promise_ctor;
 }
 
 /// ECMA-262 `NewPromiseCapability`.
@@ -128,7 +128,7 @@ fn reject(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
 
 fn withResolvers(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
     const cap = try newOpenCapability(vm, this_val);
-    const res = try vm.heap.newObject(vm.object_proto);
+    const res = try vm.heap.newObject(vm.realm.object_proto);
     const alloc = vm.heap.alloc();
     try res.append(alloc, .{ .key = "promise", .val = cap.promise });
     try res.append(alloc, .{ .key = "resolve", .val = cap.resolve });
@@ -147,7 +147,7 @@ fn tryMethod(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
 
 /// ECMA-262 `SpeciesConstructor` with `Promise` as the default.
 fn speciesConstructor(vm: *Vm, obj: Value) Error!Value {
-    const default = Value{ .native_fn = vm.promise_ctor };
+    const default = Value{ .native_fn = vm.realm.promise_ctor };
     const ctor = try vm.getNamed(obj, "constructor");
     if (ctor == .undefined) return default;
     if (!ctor.isObjectLike()) return vm.throwJsError("TypeError", "The constructor of a promise is not an object");
@@ -327,7 +327,7 @@ fn withKeys(vm: *Vm, keys: *value.JsArray, results: *value.JsArray) Error!Value 
 
 /// An element of what `allSettled` gives.
 fn describe(vm: *Vm, fulfilled: bool, val: Value) Error!Value {
-    const res = try vm.heap.newObject(vm.object_proto);
+    const res = try vm.heap.newObject(vm.realm.object_proto);
     const alloc = vm.heap.alloc();
     try res.append(alloc, .{ .key = "status", .val = .{ .string = try vm.heap.newString(if (fulfilled) "fulfilled" else "rejected") } });
     try res.append(alloc, .{ .key = if (fulfilled) "value" else "reason", .val = val });

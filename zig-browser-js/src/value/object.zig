@@ -53,6 +53,8 @@ pub const JsObject = struct {
     frozen: bool = false,
     sealed: bool = false,
     extensible: bool = true,
+    /// The number of the realm it was made in: `realm.zig`.
+    realm: u16 = 0,
 
     pub const Rare = struct {
         /// Private fields, methods and accessors, keyed by private name.

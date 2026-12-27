@@ -13,7 +13,7 @@ const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const console_obj = try vm.heap.newObject(vm.object_proto);
+    const console_obj = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, console_obj, "log", self, jsConsoleLog);
     try addHostMethod(vm, console_obj, "info", self, jsConsoleInfo);
     try addHostMethod(vm, console_obj, "warn", self, jsConsoleWarn);

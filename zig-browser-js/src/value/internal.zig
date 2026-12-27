@@ -123,10 +123,10 @@ test "a slot recognizes only its own objects" {
     };
     const One = Slot(State, "One");
     const Two = Slot(State, "Two");
-    const one = try One.create(&vm, vm.object_proto, .{ .held = .{ .number = 4 } });
+    const one = try One.create(&vm, vm.realm.object_proto, .{ .held = .{ .number = 4 } });
     try std.testing.expectEqual(4, One.of(one).?.held.number);
     try std.testing.expectEqual(null, Two.of(one));
-    try std.testing.expectEqual(null, One.of(.{ .object = vm.object_proto }));
+    try std.testing.expectEqual(null, One.of(.{ .object = vm.realm.object_proto }));
     try std.testing.expectEqual(null, One.of(.undefined));
     try std.testing.expectError(error.JsException, Two.need(&vm, one));
 }

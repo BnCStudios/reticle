@@ -15,7 +15,7 @@ fn run(vm: *Vm, source: []const u8) vm_mod.Error!void {
 test "every script without end ends, and the next task runs" {
     var vm = try Vm.init(testing.allocator, .{});
     defer vm.deinit();
-    vm.code_policy = .always;
+    vm.realm.code_policy = .always;
     _ = try vm.eval("var some = [3, 1, 2];");
     for ([_][]const u8{
         "for (;;);",
@@ -62,7 +62,7 @@ test "every script without end ends, and the next task runs" {
 test "native work costs about as many instructions as take as long" {
     var vm = try Vm.init(testing.allocator, .{ .max_instructions = 1 << 40, .heap = .{ .max_string_bytes = 1 << 28 } });
     defer vm.deinit();
-    vm.code_policy = .always;
+    vm.realm.code_policy = .always;
     _ = try vm.eval(
         \\var a = Array.from({ length: 20000 }, (_, i) => i * 7919 % 100003), objects = a.slice(0, 2000).map((x) => ({ x, y: 'v' + x }));
         \\var words = a.map((x) => 'key' + x), text = a.join(), long = 'a'.repeat(200000), accents = '\u00e9\u4e00x'.repeat(20000);

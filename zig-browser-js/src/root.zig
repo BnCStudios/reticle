@@ -55,6 +55,7 @@
 //!
 //! Running
 //!   vm.zig                        `Vm`: fields, start and end, prototypes, host calls
+//!   realm.zig                     `Realm`: a global object with its built-ins, one for each window
 //!   vm/interpreter.zig            the instruction loop, operand stack, handlers
 //!   vm/budget.zig                 instruction budget, charged searches
 //!   vm/collect.zig                freeing what is not used: safe points, roots, `Vm.callHolding`
@@ -196,6 +197,7 @@ pub const objects = @import("vm/objects.zig");
 pub const integrity = @import("vm/integrity.zig");
 
 pub const Value = value.Value;
+pub const Realm = @import("realm.zig").Realm;
 /// Visits what an embedder keeps; `vm.Host`.
 pub const Tracer = @import("heap/trace.zig").Tracer;
 pub const Limits = vm.Limits;
@@ -232,7 +234,7 @@ pub const Engine = struct {
 
     /// How modules are found. Without a loader there is no `import`.
     pub fn setModuleLoader(self: *Engine, loader: modules.Loader) void {
-        self.inner.module_loader = loader;
+        self.inner.realm.module_loader = loader;
     }
 
     /// `modules.fromSource`; a syntax error is thrown. `host` is a number for the embedder's own use.
@@ -272,7 +274,7 @@ pub const Engine = struct {
 
     /// Decide whether `eval` and `Function` may turn text into code. They throw until this is called.
     pub fn setCodePolicy(self: *Engine, policy: ?CodePolicy) void {
-        self.inner.code_policy = policy;
+        self.inner.realm.code_policy = policy;
     }
 
     pub fn drainMicrotasks(self: *Engine) Error!void {
@@ -333,7 +335,7 @@ pub const Engine = struct {
     }
 
     pub fn makeObject(self: *Engine) Error!Value {
-        return .{ .object = try self.inner.heap.newObject(self.inner.object_proto) };
+        return .{ .object = try self.inner.heap.newObject(self.inner.realm.object_proto) };
     }
 };
 

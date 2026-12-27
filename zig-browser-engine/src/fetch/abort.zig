@@ -30,7 +30,7 @@ const Controllers = js_mod.internal.Slot(struct { signal: *JsObject }, "AbortCon
 
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
-    const signal_proto = try vm.heap.newObject(vm.object_proto);
+    const signal_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addMethod(vm, signal_proto, "addEventListener", host, jsSignalAddEventListener);
     try addMethod(vm, signal_proto, "removeEventListener", host, jsSignalRemoveEventListener);
     try addMethod(vm, signal_proto, "throwIfAborted", host, jsSignalThrowIfAborted);
@@ -42,7 +42,7 @@ pub fn install(host: *FetchHost) !void {
     try setStaticMethod(vm, signal_ctor, "timeout", host, jsAbortSignalStaticTimeout);
     try vm.setGlobal("AbortSignal", .{ .native_fn = signal_ctor });
 
-    const ctrl_proto = try vm.heap.newObject(vm.object_proto);
+    const ctrl_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addMethod(vm, ctrl_proto, "abort", host, jsAbortControllerAbort);
     host.abort_controller_proto = ctrl_proto;
 
@@ -127,7 +127,7 @@ pub fn triggerAbortSignal(host: *FetchHost, target: *JsObject, reason_opt: ?Valu
     try hosted_mod.abort(host, target, reason);
 
     // Build abort event object.
-    const ev = try vm.heap.newObject(vm.object_proto);
+    const ev = try vm.heap.newObject(vm.realm.object_proto);
     try ev.set(ha, "type", .{ .string = try vm.heap.newString("abort") });
     try ev.set(ha, "target", .{ .object = target });
     try ev.set(ha, "currentTarget", .{ .object = target });

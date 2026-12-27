@@ -24,6 +24,7 @@ pub const JsFunction = struct {
     env: *Env,
     prototype: ?*JsObject = null,
     props: ?*JsObject = null,
+    realm: u16 = 0,
     /// Of a class, and whether it extends another.
     is_class: bool = false,
     is_derived: bool = false,
@@ -64,6 +65,7 @@ pub const JsNativeFn = struct {
     /// Set when `ctx` is an object of the heap, see `Heap.newClosure`.
     trace_ctx: ?*const fn (ctx: *anyopaque, tracer: *Tracer) void = null,
     props: ?*JsObject = null,
+    realm: u16 = 0,
     /// The `length` property.
     length: u8 = 0,
     /// `name` and `length` have been moved into `props`.

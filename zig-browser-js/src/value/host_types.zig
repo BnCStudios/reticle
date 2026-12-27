@@ -13,6 +13,7 @@ pub const JsRegExp = struct {
     compiled: *const regexp.Compiled,
     /// There once script can see it; its first property is `lastIndex`.
     props: ?*JsObject = null,
+    realm: u16 = 0,
 };
 
 pub const SearchParamEntry = struct {
@@ -23,6 +24,7 @@ pub const SearchParamEntry = struct {
 pub const JsUrlSearchParams = struct {
     entries: std.ArrayListUnmanaged(SearchParamEntry) = .empty,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     pub fn formatAlloc(self: *const JsUrlSearchParams, allocator: std.mem.Allocator) ![]u8 {
         var out: std.ArrayListUnmanaged(u8) = .empty;
@@ -47,6 +49,7 @@ pub const JsUrl = struct {
     hash: []const u8,
     search_params: *JsUrlSearchParams,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 
     pub fn formatHostAlloc(self: *const JsUrl, allocator: std.mem.Allocator) ![]u8 {
         return try url.formatHost(allocator, self.hostname, self.port);
@@ -83,6 +86,7 @@ pub const JsUrl = struct {
 pub const JsTextEncoder = struct {
     encoding: []const u8 = "utf-8",
     props: ?*JsObject = null,
+    realm: u16 = 0,
 };
 
 pub const JsTextDecoder = struct {
@@ -90,4 +94,5 @@ pub const JsTextDecoder = struct {
     fatal: bool = false,
     ignore_bom: bool = false,
     props: ?*JsObject = null,
+    realm: u16 = 0,
 };

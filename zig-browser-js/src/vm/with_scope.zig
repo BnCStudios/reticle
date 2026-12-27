@@ -40,8 +40,8 @@ pub fn reference(vm: *Vm, env: *Env, name: []const u8) Error!Value {
         if (scope.findOwn(name) != null) return .{ .number = @floatFromInt(steps) };
         steps += 1;
     }
-    const global = Value{ .object = vm.global_object };
-    return if (try vm.find(vm.global_object, name) != null) global else .null_val;
+    const global = Value{ .object = vm.realm.global_object };
+    return if (try vm.find(vm.realm.global_object, name) != null) global else .null_val;
 }
 
 /// The scope of a reference.

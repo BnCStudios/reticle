@@ -127,7 +127,7 @@ fn Side(comptime name: Name) type {
 
 fn toJson(it: *Call) !Value {
     const vm = it.vm;
-    const object = try vm.heap.newObject(vm.object_proto);
+    const object = try vm.heap.newObject(vm.realm.object_proto);
     const rect = Rects.of(it.this).?;
     inline for (comptime std.enums.values(Name)) |name| {
         try object.set(vm.heap.alloc(), @tagName(name), .{ .number = read(rect, name) });

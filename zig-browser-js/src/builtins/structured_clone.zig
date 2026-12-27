@@ -84,7 +84,7 @@ fn cloneValue(state: *CloneState, val: Value, depth: usize) vm_mod.Error!Value {
             }
             if (obj.rare) |rare| if (rare.internal != null) return vm.throwJsError("DataCloneError", "Value cannot be cloned");
 
-            const cloned = try vm.heap.newObject(vm.object_proto);
+            const cloned = try vm.heap.newObject(vm.realm.object_proto);
             const out_val = Value{ .object = cloned };
             try state.seen.put(vm.backing, key, out_val);
 

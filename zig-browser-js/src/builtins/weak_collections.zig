@@ -11,17 +11,17 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // WeakMap
-    try install_fn.method(vm, vm.weak_map_proto, "get", 1, weakMapGet);
-    try install_fn.method(vm, vm.weak_map_proto, "set", 2, weakMapSet);
-    try install_fn.method(vm, vm.weak_map_proto, "has", 1, weakMapHas);
-    try install_fn.method(vm, vm.weak_map_proto, "delete", 1, weakMapDelete);
-    _ = try install_fn.constructor(vm, "WeakMap", 0, constructors.weak_map, vm.weak_map_proto);
+    try install_fn.method(vm, vm.realm.weak_map_proto, "get", 1, weakMapGet);
+    try install_fn.method(vm, vm.realm.weak_map_proto, "set", 2, weakMapSet);
+    try install_fn.method(vm, vm.realm.weak_map_proto, "has", 1, weakMapHas);
+    try install_fn.method(vm, vm.realm.weak_map_proto, "delete", 1, weakMapDelete);
+    _ = try install_fn.constructor(vm, "WeakMap", 0, constructors.weak_map, vm.realm.weak_map_proto);
 
     // WeakSet
-    try install_fn.method(vm, vm.weak_set_proto, "add", 1, weakSetAdd);
-    try install_fn.method(vm, vm.weak_set_proto, "has", 1, weakSetHas);
-    try install_fn.method(vm, vm.weak_set_proto, "delete", 1, weakSetDelete);
-    _ = try install_fn.constructor(vm, "WeakSet", 0, constructors.weak_set, vm.weak_set_proto);
+    try install_fn.method(vm, vm.realm.weak_set_proto, "add", 1, weakSetAdd);
+    try install_fn.method(vm, vm.realm.weak_set_proto, "has", 1, weakSetHas);
+    try install_fn.method(vm, vm.realm.weak_set_proto, "delete", 1, weakSetDelete);
+    _ = try install_fn.constructor(vm, "WeakSet", 0, constructors.weak_set, vm.realm.weak_set_proto);
 }
 
 fn weakMapGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

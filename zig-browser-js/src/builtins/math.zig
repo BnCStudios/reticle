@@ -13,7 +13,7 @@ const nan = numbers.nan;
 const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
-    const math = try vm.heap.newObject(vm.object_proto);
+    const math = try vm.heap.newObject(vm.realm.object_proto);
     const constants = [_]struct { []const u8, f64 }{
         .{ "E", std.math.e },
         .{ "LN10", std.math.ln10 },

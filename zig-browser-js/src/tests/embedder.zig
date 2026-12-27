@@ -43,7 +43,7 @@ fn expectSquares(cases: []const [2][]const u8) !void {
     for (cases) |case| {
         var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
         defer vm.deinit();
-        const squares = try Squares.Slot.create(&vm, vm.object_proto, .{ .length = 3 });
+        const squares = try Squares.Slot.create(&vm, vm.realm.object_proto, .{ .length = 3 });
         try vm.setGlobal("s", squares);
         errdefer std.debug.print("in {s}\n", .{case[0]});
         const source = try std.fmt.allocPrint(testing.allocator, "(() => {{ try {{ return String({s}) }} catch (e) {{ return e.name }} }})()", .{case[0]});
@@ -141,7 +141,7 @@ test "script changes properties that are found when they are read" {
         errdefer std.debug.print("in {s}\n", .{case[0]});
         var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
         defer vm.deinit();
-        try vm.setGlobal("o", try Labels.Slot.create(&vm, vm.object_proto, .{}));
+        try vm.setGlobal("o", try Labels.Slot.create(&vm, vm.realm.object_proto, .{}));
         const source = try std.fmt.allocPrint(testing.allocator, "(() => {{ try {{ return String({s}) }} catch (e) {{ return e.name }} }})()", .{case[0]});
         defer testing.allocator.free(source);
         try testing.expectEqualStrings(case[1], (try vm.eval(source)).string.bytes);
@@ -151,8 +151,6 @@ test "script changes properties that are found when they are read" {
 const Embedder = struct {
     vm: *Vm,
     made: usize = 0,
-
-    fn roots(_: *anyopaque, _: *js.Tracer) void {}
 
     fn make(ctx: *anyopaque, name: []const u8) Error!Value {
         const self: *Embedder = @ptrCast(@alignCast(ctx));
@@ -178,8 +176,8 @@ test "an embedder fills places when they are read and completes its errors" {
     var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
     defer vm.deinit();
     var embedder: Embedder = .{ .vm = &vm };
-    vm.host = .{ .ctx = &embedder, .roots = Embedder.roots, .make = Embedder.make, .dress_error = Embedder.dress };
-    const obj = try vm.heap.newObject(vm.object_proto);
+    vm.realm.host = .{ .ctx = &embedder, .make = Embedder.make, .dress_error = Embedder.dress };
+    const obj = try vm.heap.newObject(vm.realm.object_proto);
     try vm.setGlobal("o", .{ .object = obj });
     for ([_][]const u8{ "Late", "Never" }) |name| {
         try obj.set(vm.heap.alloc(), name, .undefined);
@@ -199,8 +197,8 @@ test "script writes to a place that an embedder has not filled" {
     var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
     defer vm.deinit();
     var embedder: Embedder = .{ .vm = &vm };
-    vm.host = .{ .ctx = &embedder, .roots = Embedder.roots, .make = Embedder.make, .dress_error = Embedder.dress };
-    const squares = try Squares.Slot.create(&vm, vm.object_proto, .{ .length = 3 });
+    vm.realm.host = .{ .ctx = &embedder, .make = Embedder.make, .dress_error = Embedder.dress };
+    const squares = try Squares.Slot.create(&vm, vm.realm.object_proto, .{ .length = 3 });
     try vm.setGlobal("s", squares);
     for ([_][]const u8{ "Late", "Never" }) |name| {
         try squares.object.set(vm.heap.alloc(), name, .undefined);
@@ -288,11 +286,11 @@ test "an embedder makes accessors when they are used" {
         var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
         defer vm.deinit();
         var accessors: Accessors = .{ .vm = &vm };
-        vm.host = .{ .ctx = &accessors, .roots = Embedder.roots, .make_accessor = Accessors.makeAccessor };
+        vm.realm.host = .{ .ctx = &accessors, .make_accessor = Accessors.makeAccessor };
         const at_global = for ([_][]const u8{ "on + ", "(on ", "typeof on" }) |start| {
             if (std.mem.startsWith(u8, case[0], start)) break true;
         } else false;
-        const obj = if (at_global) vm.global_object else try vm.heap.newObject(vm.object_proto);
+        const obj = if (at_global) vm.realm.global_object else try vm.heap.newObject(vm.realm.object_proto);
         if (!at_global) try vm.setGlobal("o", .{ .object = obj });
         try obj.appendLazyAccessor(vm.heap.alloc(), "on");
         const source = try std.fmt.allocPrint(testing.allocator, "String({s})", .{case[0]});

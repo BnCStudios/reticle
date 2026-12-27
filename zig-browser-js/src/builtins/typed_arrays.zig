@@ -50,9 +50,9 @@ fn kindToCtx(kind: Kind) ?*anyopaque {
 
 pub fn install(vm: *Vm) Error!void {
     const alloc = vm.heap.alloc();
-    const view = vm.data_view_proto;
+    const view = vm.realm.data_view_proto;
 
-    const proto = vm.typed_array_proto;
+    const proto = vm.realm.typed_array_proto;
     const base = try install_fn.hiddenConstructor(vm, "TypedArray", 0, native(abstractCtor), null, proto);
     try install_fn.method(vm, base.props.?, "from", 1, native(from));
     try install_fn.method(vm, base.props.?, "of", 0, native(of));
@@ -93,15 +93,15 @@ pub fn install(vm: *Vm) Error!void {
     try install_fn.method(vm, proto, "values", 0, native(iterator(.values)));
     try install_fn.method(vm, proto, "with", 2, native(with));
     // These two are the same functions as elsewhere.
-    try proto.defineHidden(alloc, "toString", vm.array_proto.get("toString").?);
+    try proto.defineHidden(alloc, "toString", vm.realm.array_proto.get("toString").?);
     _ = try proto.defineSymbolProperty(alloc, vm.sym_iterator, .hidden(proto.get("values").?));
 
     for (std.enums.values(Kind)) |kind| {
-        const kind_proto = vm.typed_array_protos.get(kind);
+        const kind_proto = vm.realm.typed_array_protos.get(kind);
         const name = kind.tagName();
         const ctor = try install_fn.constructorCtx(vm, name, 3, nativeOfKind(construct), kindToCtx(kind), kind_proto);
         _ = try objects.setProto(vm, .{ .native_fn = ctor }, base.props.?);
-        vm.typed_array_ctors.set(kind, ctor);
+        vm.realm.typed_array_ctors.set(kind, ctor);
         const width = number(kind.bytesPerElement());
         try install_fn.constant(vm, ctor.props.?, "BYTES_PER_ELEMENT", width);
         try install_fn.constant(vm, kind_proto, "BYTES_PER_ELEMENT", width);
@@ -182,7 +182,7 @@ fn create(vm: *Vm, ctor: Value, args: []const Value, min_len: usize) Error!*JsTy
 
 /// ECMA-262 `TypedArraySpeciesCreate`.
 fn createLike(vm: *Vm, ta: *JsTypedArray, args: []const Value, min_len: usize) Error!*JsTypedArray {
-    const ctor = try speciesConstructor(vm, .{ .typed_array = ta }, vm.typed_array_ctors.get(ta.kind));
+    const ctor = try speciesConstructor(vm, .{ .typed_array = ta }, vm.realm.typed_array_ctors.get(ta.kind));
     const out = try create(vm, ctor, args, min_len);
     try requireSameContent(vm, out.kind, ta.kind);
     return out;

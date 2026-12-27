@@ -11,7 +11,7 @@ const Vm = vm_mod.Vm;
 const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
-    try install_fn.method(vm, vm.error_proto, "toString", 0, errorToString);
+    try install_fn.method(vm, vm.realm.error_proto, "toString", 0, errorToString);
     const classes = .{
         .{ "Error", instances.Intrinsic.error_proto },
         .{ "TypeError", instances.Intrinsic.type_error_proto },
@@ -24,7 +24,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     };
     inline for (classes) |class| {
         const name, const field = class;
-        const proto = @field(vm, @tagName(field));
+        const proto = @field(vm.realm, @tagName(field));
         const length = if (field == .aggregate_error_proto) 2 else 1;
         const ctor = try install_fn.constructor(vm, name, length, constructor(name, field), proto);
         try proto.defineHidden(vm.heap.alloc(), "name", .{ .string = try vm.heap.newString(name) });
@@ -34,8 +34,8 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
             ctor.props.?.proto = (try vm.getGlobal("Error")).?.native_fn.props;
         } else try install_fn.method(vm, ctor.props.?, "isError", 1, common.native(isError));
     }
-    try install_fn.getter(vm, vm.error_proto, "stack", common.native(getStack));
-    _ = try vm.error_proto.defineProperty(vm.heap.alloc(), "stack", .{
+    try install_fn.getter(vm, vm.realm.error_proto, "stack", common.native(getStack));
+    _ = try vm.realm.error_proto.defineProperty(vm.heap.alloc(), "stack", .{
         .has_set = true,
         .setter = .{ .native_fn = try vm.heap.newBuiltin("set stack", common.native(setStack), null, 1) },
     });
@@ -59,7 +59,7 @@ fn getStack(vm: *Vm, this_val: Value, _: []const Value) vm_mod.Error!Value {
 fn setStack(vm: *Vm, this_val: Value, args: []const Value) vm_mod.Error!Value {
     const stack = common.arg(args, 0);
     if (!this_val.isObjectLike() or stack != .string) return vm.throwJsError("TypeError", "Error.prototype.stack takes a string");
-    if (this_val == .object and this_val.object == vm.error_proto) return vm.throwJsError("TypeError", "Cannot assign to the stack of Error.prototype");
+    if (this_val == .object and this_val.object == vm.realm.error_proto) return vm.throwJsError("TypeError", "Cannot assign to the stack of Error.prototype");
     const key = Value{ .string = try vm.heap.newString("stack") };
     const done = if (try objects.getOwnProperty(vm, this_val, key) == null)
         try vm.createData(this_val, key, stack)

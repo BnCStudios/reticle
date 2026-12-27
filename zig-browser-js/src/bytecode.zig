@@ -258,6 +258,8 @@ pub const Chunk = struct {
     source: []const u8 = "",
     /// The module that the code is part of.
     module: ?*Module = null,
+    /// The number of the realm it runs in.
+    realm: u16 = 0,
     origin: Origin = .{},
 };
 

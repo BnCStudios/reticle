@@ -38,7 +38,7 @@ pub fn jsWindowMatchMedia(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []
     const matched = try computed_style.evalMatchMedia(bridge.allocator, query, mctx);
 
     const ha = vm.heap.alloc();
-    const mql = try vm.heap.newObject(vm.object_proto);
+    const mql = try vm.heap.newObject(vm.realm.object_proto);
     try mql.set(ha, "media", .{ .string = try vm.heap.newString(query) });
     try mql.set(ha, "matches", .{ .bool_val = matched });
     return .{ .object = mql };

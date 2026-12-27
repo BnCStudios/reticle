@@ -40,29 +40,29 @@ const MapIterator = internal.Slot(State, "Map Iterator");
 const SetIterator = internal.Slot(State, "Set Iterator");
 
 pub fn install(vm: *Vm) Error!void {
-    vm.map_iterator_proto = try vm.heap.newObject(vm.iterator_proto);
-    vm.set_iterator_proto = try vm.heap.newObject(vm.iterator_proto);
-    try install_fn.method(vm, vm.map_iterator_proto, "next", 0, native(next(MapIterator)));
-    try install_fn.method(vm, vm.set_iterator_proto, "next", 0, native(next(SetIterator)));
-    try install_fn.toStringTag(vm, vm.map_iterator_proto, "Map Iterator");
-    try install_fn.toStringTag(vm, vm.set_iterator_proto, "Set Iterator");
+    vm.realm.map_iterator_proto = try vm.heap.newObject(vm.realm.iterator_proto);
+    vm.realm.set_iterator_proto = try vm.heap.newObject(vm.realm.iterator_proto);
+    try install_fn.method(vm, vm.realm.map_iterator_proto, "next", 0, native(next(MapIterator)));
+    try install_fn.method(vm, vm.realm.set_iterator_proto, "next", 0, native(next(SetIterator)));
+    try install_fn.toStringTag(vm, vm.realm.map_iterator_proto, "Map Iterator");
+    try install_fn.toStringTag(vm, vm.realm.set_iterator_proto, "Set Iterator");
 
-    try install_fn.method(vm, vm.map_proto, "entries", 0, native(iterator(.map, .entries)));
-    try install_fn.method(vm, vm.map_proto, "keys", 0, native(iterator(.map, .keys)));
-    try install_fn.method(vm, vm.map_proto, "values", 0, native(iterator(.map, .values)));
-    try install_fn.method(vm, vm.set_proto, "entries", 0, native(iterator(.set, .entries)));
-    try install_fn.method(vm, vm.set_proto, "values", 0, native(iterator(.set, .values)));
+    try install_fn.method(vm, vm.realm.map_proto, "entries", 0, native(iterator(.map, .entries)));
+    try install_fn.method(vm, vm.realm.map_proto, "keys", 0, native(iterator(.map, .keys)));
+    try install_fn.method(vm, vm.realm.map_proto, "values", 0, native(iterator(.map, .values)));
+    try install_fn.method(vm, vm.realm.set_proto, "entries", 0, native(iterator(.set, .entries)));
+    try install_fn.method(vm, vm.realm.set_proto, "values", 0, native(iterator(.set, .values)));
     // These are the same functions under other names.
     const alloc = vm.heap.alloc();
-    const set_values = vm.set_proto.get("values").?;
-    try vm.set_proto.defineHidden(alloc, "keys", set_values);
-    _ = try vm.set_proto.defineSymbolProperty(alloc, vm.sym_iterator, .hidden(set_values));
-    _ = try vm.map_proto.defineSymbolProperty(alloc, vm.sym_iterator, .hidden(vm.map_proto.get("entries").?));
+    const set_values = vm.realm.set_proto.get("values").?;
+    try vm.realm.set_proto.defineHidden(alloc, "keys", set_values);
+    _ = try vm.realm.set_proto.defineSymbolProperty(alloc, vm.sym_iterator, .hidden(set_values));
+    _ = try vm.realm.map_proto.defineSymbolProperty(alloc, vm.sym_iterator, .hidden(vm.realm.map_proto.get("entries").?));
 
-    try install_fn.getter(vm, vm.map_proto, "size", native(mapSize));
-    try install_fn.getter(vm, vm.set_proto, "size", native(setSize));
-    try install_fn.toStringTag(vm, vm.map_proto, "Map");
-    try install_fn.toStringTag(vm, vm.set_proto, "Set");
+    try install_fn.getter(vm, vm.realm.map_proto, "size", native(mapSize));
+    try install_fn.getter(vm, vm.realm.set_proto, "size", native(setSize));
+    try install_fn.toStringTag(vm, vm.realm.map_proto, "Map");
+    try install_fn.toStringTag(vm, vm.realm.set_proto, "Set");
 }
 
 fn mapSize(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
@@ -81,13 +81,13 @@ fn iterator(comptime source: enum { map, set }, comptime what: What) Method {
             switch (source) {
                 .map => {
                     if (this_val != .map) return vm.throwJsError("TypeError", "Expected Map receiver");
-                    const made = try MapIterator.create(vm, vm.map_iterator_proto, .{ .source = this_val, .what = what, .cursor = null });
+                    const made = try MapIterator.create(vm, vm.realm.map_iterator_proto, .{ .source = this_val, .what = what, .cursor = null });
                     MapIterator.of(made).?.cursor = this_val.map.removals.open(&vm.heap, .iterator);
                     return made;
                 },
                 .set => {
                     if (this_val != .set) return vm.throwJsError("TypeError", "Expected Set receiver");
-                    const made = try SetIterator.create(vm, vm.set_iterator_proto, .{ .source = this_val, .what = what, .cursor = null });
+                    const made = try SetIterator.create(vm, vm.realm.set_iterator_proto, .{ .source = this_val, .what = what, .cursor = null });
                     SetIterator.of(made).?.cursor = this_val.set.removals.open(&vm.heap, .iterator);
                     return made;
                 },

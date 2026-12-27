@@ -35,8 +35,8 @@ pub const DateSlot = internal.Slot(State, "Date");
 const Clock = enum { local, utc };
 
 pub fn make(vm: *Vm) Error!Value {
-    const proto = try vm.heap.newObject(vm.object_proto);
-    vm.date_proto = proto;
+    const proto = try vm.heap.newObject(vm.realm.object_proto);
+    vm.realm.date_proto = proto;
     const ctor = try install_fn.hiddenConstructor(vm, "Date", 7, native(construct), null, proto);
     const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "now", 0, native(now));

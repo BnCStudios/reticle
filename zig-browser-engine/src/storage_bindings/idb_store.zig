@@ -23,7 +23,7 @@ const Stores = js_mod.Slot(struct { transaction: host_mod.TxId, name: *JsString 
 
 pub fn install(host: *StorageBindingsHost) !void {
     const vm = &host.js.inner;
-    const idb_store_proto = try vm.heap.newObject(vm.object_proto);
+    const idb_store_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, idb_store_proto, "put", host, jsIdbStorePut);
     try addHostMethod(vm, idb_store_proto, "add", host, jsIdbStoreAdd);
     try addHostMethod(vm, idb_store_proto, "get", host, jsIdbStoreGet);
@@ -38,7 +38,7 @@ pub fn install(host: *StorageBindingsHost) !void {
 }
 
 pub fn create(vm: *Vm, host: *StorageBindingsHost, transaction: host_mod.TxId, name: *JsString) !*JsObject {
-    const store = (try Stores.create(vm, host.idb_store_proto orelse vm.object_proto, .{ .transaction = transaction, .name = name })).object;
+    const store = (try Stores.create(vm, host.idb_store_proto orelse vm.realm.object_proto, .{ .transaction = transaction, .name = name })).object;
     try store.set(vm.heap.alloc(), "name", .{ .string = name });
     return store;
 }

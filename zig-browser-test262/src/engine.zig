@@ -211,7 +211,7 @@ pub fn runWithClock(arena: std.mem.Allocator, request: wire.Request, files: File
     const heap = &host.engine.inner.heap;
     const eval_script = try heap.newNativeFn("evalScript", Host.evalScript, host);
     try object.object.set(heap.alloc(), "evalScript", .{ .native_fn = eval_script });
-    try object.object.set(heap.alloc(), "global", .{ .object = host.engine.inner.global_object });
+    try object.object.set(heap.alloc(), "global", .{ .object = host.engine.inner.realm.global_object });
     const detach = try heap.newNativeFn("detachArrayBuffer", Host.detachArrayBuffer, host);
     try object.object.set(heap.alloc(), "detachArrayBuffer", .{ .native_fn = detach });
     try host.engine.setGlobal("$262", object);

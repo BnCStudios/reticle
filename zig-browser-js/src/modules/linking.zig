@@ -95,7 +95,7 @@ fn initialize(vm: *Vm, module: *Module) Error!void {
         _ = try need(vm, module, e.name);
     }
     const alloc = vm.heap.alloc();
-    const env = try vm.heap.newEnv(vm.global_env);
+    const env = try vm.heap.newEnv(vm.realm.global_env);
     module.env = env;
     const chunk = module.chunk orelse return try env.defineKept(alloc, entries.default_name, .undefined, false);
     try env.defineKept(alloc, bytecode.this_name, .undefined, true);
@@ -118,6 +118,8 @@ fn initialize(vm: *Vm, module: *Module) Error!void {
     }
     module.imports = refs.items;
     var scope = env;
+    const before = vm.enter(vm.realmAt(vm.chunks.items[chunk].realm));
+    defer _ = vm.enter(before);
     _ = try vm.runCode(chunk, vm.chunks.items[chunk].body_ip, &scope, .undefined, null);
 }
 

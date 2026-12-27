@@ -47,7 +47,7 @@ pub fn dispatchStorageEvent(self: *Bridge, ev: *const storage_mod.StorageEvent) 
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const storage_proto = try vm.heap.newObject(vm.object_proto);
+    const storage_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, storage_proto, "getItem", self, jsStorageGetItem);
     try addHostMethod(vm, storage_proto, "setItem", self, jsStorageSetItem);
     try addHostMethod(vm, storage_proto, "removeItem", self, jsStorageRemoveItem);
@@ -57,11 +57,11 @@ pub fn install(self: *Bridge) !void {
 
     const local_obj = (try Areas.create(vm, storage_proto, .{ .area = .local })).object;
     self.local_storage_obj = local_obj;
-    try vm.global_object.set(vm.heap.alloc(), "localStorage", .{ .object = local_obj });
+    try vm.realm.global_object.set(vm.heap.alloc(), "localStorage", .{ .object = local_obj });
 
     const session_obj = (try Areas.create(vm, storage_proto, .{ .area = .session })).object;
     self.session_storage_obj = session_obj;
-    try vm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
+    try vm.realm.global_object.set(vm.heap.alloc(), "sessionStorage", .{ .object = session_obj });
 }
 
 fn areaOf(vm: *js_mod.vm.Vm, this_val: Value) !storage_mod.StorageArea {

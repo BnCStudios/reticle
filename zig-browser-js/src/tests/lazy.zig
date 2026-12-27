@@ -84,21 +84,21 @@ test "lazy: the embedder reads a global that was not made" {
 test "lazy: an engine makes nothing that is not used" {
     var eng = try js.Engine.init(testing.allocator, .{});
     defer eng.deinit();
-    const made = &eng.inner.lazy_made;
+    const made = &eng.inner.realm.lazy_made;
     _ = try eng.eval("'Temporal'.length; var Date, Temporal;");
     for (made.values) |val| try testing.expectEqual(null, val);
     _ = try eng.eval("Object.getOwnPropertyNames(Temporal); 'Instant' in Temporal");
     try testing.expect(made.get(.temporal) != null);
     try testing.expectEqual(null, made.get(.date));
     try testing.expectEqual(null, made.get(.temporal_duration));
-    try testing.expectEqual(null, eng.inner.temporal_duration_proto);
+    try testing.expectEqual(null, eng.inner.realm.temporal_duration_proto);
 }
 
 test "lazy: native code and script get the same built-in" {
     var eng = try js.Engine.init(testing.allocator, .{});
     defer eng.deinit();
     const proto = try lazy.proto(&eng.inner, .temporal_instant_proto);
-    try testing.expectEqual(null, eng.inner.lazy_made.get(.temporal));
+    try testing.expectEqual(null, eng.inner.realm.lazy_made.get(.temporal));
     try testing.expectEqual(proto, (try eng.eval("Temporal.Instant.prototype")).object);
     // One that script removed is still there for native code.
     try expectAll(.{}, &.{
@@ -119,8 +119,8 @@ test "lazy: a built-in that did not fit into the heap is made again" {
         heap.limits.max_heap_objects = usual;
         const failed = if (proto) |_| false else |err| failed: {
             try testing.expectEqual(error.HeapLimitExceeded, err);
-            try testing.expectEqual(null, eng.inner.date_proto);
-            try testing.expectEqual(null, eng.inner.lazy_made.get(.date));
+            try testing.expectEqual(null, eng.inner.realm.date_proto);
+            try testing.expectEqual(null, eng.inner.realm.lazy_made.get(.date));
             break :failed true;
         };
         const res = try eng.eval("new Date(Date.UTC(2020, 1)).toISOString() + typeof Date.prototype.toTemporalInstant");

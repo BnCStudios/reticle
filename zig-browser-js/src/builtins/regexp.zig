@@ -33,20 +33,20 @@ const flag_getters = [_]struct { []const u8, u8, value.NativeFnPtr }{
 };
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.regexp_proto;
+    const proto = vm.realm.regexp_proto;
     // `isPlain` looks for these where they are put here.
     try install_fn.method(vm, proto, "exec", 1, native(exec));
     try install_fn.getter(vm, proto, "flags", native(getFlags));
     for (flag_getters) |getter| try install_fn.getter(vm, proto, getter[0], getter[2]);
-    vm.regexp_ctor = try install_fn.constructor(vm, "RegExp", 2, construct, proto);
+    vm.realm.regexp_ctor = try install_fn.constructor(vm, "RegExp", 2, construct, proto);
 
     try install_fn.getter(vm, proto, "source", native(getSource));
     try install_fn.method(vm, proto, "test", 1, native(testText));
     try install_fn.method(vm, proto, "toString", 0, native(toString));
     try install_fn.method(vm, proto, "compile", 2, native(recompile));
-    try install_fn.species(vm, vm.regexp_ctor);
+    try install_fn.species(vm, vm.realm.regexp_ctor);
     try statics.install(vm);
-    try install_fn.method(vm, try install_fn.statics(vm, vm.regexp_ctor), "escape", 1, native(escape));
+    try install_fn.method(vm, try install_fn.statics(vm, vm.realm.regexp_ctor), "escape", 1, native(escape));
     try symbols.install(vm);
 }
 
@@ -55,7 +55,7 @@ pub fn install(vm: *Vm) Error!void {
 pub fn isPlain(vm: *Vm, val: Value) bool {
     if (val != .regexp) return false;
     const own = val.regexp.props.?;
-    const proto = vm.regexp_proto;
+    const proto = vm.realm.regexp_proto;
     if (own.proto != proto or own.props.items.len != 1 or own.symbol_props.items.len != 0) return false;
     const props = proto.props.items;
     if (props.len < flag_getters.len + 3) return false;
@@ -64,8 +64,8 @@ pub fn isPlain(vm: *Vm, val: Value) bool {
         if (!isNative(prop.getter, getter[2])) return false;
     }
     const ctor = props[flag_getters.len + 2];
-    if (ctor.val != .native_fn or ctor.val.native_fn != vm.regexp_ctor) return false;
-    const symbol_props = vm.regexp_ctor.props.?.symbol_props.items;
+    if (ctor.val != .native_fn or ctor.val.native_fn != vm.realm.regexp_ctor) return false;
+    const symbol_props = vm.realm.regexp_ctor.props.?.symbol_props.items;
     return symbol_props.len > 0 and symbol_props[0].sym == vm.sym_species and isNative(symbol_props[0].getter, common.returnThis);
 }
 
@@ -90,7 +90,7 @@ fn construct(vm_ptr: *anyopaque, _: ?*anyopaque, _: Value, args: []const Value) 
     const is_regexp = try string.isRegExp(vm, pattern);
     if (new_target == .undefined and is_regexp and flags == .undefined) {
         const ctor = try vm.getNamed(pattern, "constructor");
-        if (ctor == .native_fn and ctor.native_fn == vm.regexp_ctor) return pattern;
+        if (ctor == .native_fn and ctor.native_fn == vm.realm.regexp_ctor) return pattern;
     }
     if (pattern == .regexp) {
         const from = pattern.regexp;
@@ -182,7 +182,7 @@ fn needObject(vm: *Vm, this: Value) Error!void {
 
 /// The prototype is no regular expression, but asking it is allowed.
 fn isPrototype(vm: *const Vm, this: Value) bool {
-    return this == .object and this.object == vm.regexp_proto;
+    return this == .object and this.object == vm.realm.regexp_proto;
 }
 
 fn flagGetter(comptime field: []const u8) value.NativeFnPtr {
@@ -292,7 +292,7 @@ pub fn execMatch(vm: *Vm, re: *value.JsRegExp, s: *JsString) Error!?regexp.Match
 /// that is never between the halves of a pair. `units` are those of `s`.
 pub fn findFrom(vm: *Vm, re: *const value.JsRegExp, s: *JsString, units: value.string.Units, from: usize, only_here: bool) Error!?regexp.Match {
     const m = try findUnnoted(vm, re, units, from, only_here) orelse return null;
-    vm.last_match.note(s, m);
+    vm.realm.last_match.note(s, m);
     return m;
 }
 

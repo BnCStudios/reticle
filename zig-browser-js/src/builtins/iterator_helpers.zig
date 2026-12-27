@@ -23,9 +23,9 @@ const native = common.native;
 const max_safe_integer = 9007199254740991;
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.iterator_proto;
+    const proto = vm.realm.iterator_proto;
     const ctor = try install_fn.constructor(vm, "Iterator", 0, native(construct), proto);
-    vm.iterator_ctor = ctor;
+    vm.realm.iterator_ctor = ctor;
     const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "from", 1, native(from));
     try joins.install(vm, statics);
@@ -52,19 +52,19 @@ pub fn install(vm: *Vm) Error!void {
     try accessor(vm, .{ .string = try vm.heap.newString("constructor") }, "constructor", .constructor);
     try accessor(vm, .{ .symbol = vm.sym_to_string_tag }, "[Symbol.toStringTag]", .tag);
 
-    vm.iterator_helper_proto = try vm.heap.newObject(proto);
-    try install_fn.method(vm, vm.iterator_helper_proto, "next", 0, native(helperNext));
-    try install_fn.method(vm, vm.iterator_helper_proto, "return", 0, native(helperReturn));
-    try install_fn.toStringTag(vm, vm.iterator_helper_proto, "Iterator Helper");
+    vm.realm.iterator_helper_proto = try vm.heap.newObject(proto);
+    try install_fn.method(vm, vm.realm.iterator_helper_proto, "next", 0, native(helperNext));
+    try install_fn.method(vm, vm.realm.iterator_helper_proto, "return", 0, native(helperReturn));
+    try install_fn.toStringTag(vm, vm.realm.iterator_helper_proto, "Iterator Helper");
 
-    vm.wrapped_iterator_proto = try vm.heap.newObject(proto);
-    try install_fn.method(vm, vm.wrapped_iterator_proto, "next", 0, native(wrappedNext));
-    try install_fn.method(vm, vm.wrapped_iterator_proto, "return", 0, native(wrappedReturn));
+    vm.realm.wrapped_iterator_proto = try vm.heap.newObject(proto);
+    try install_fn.method(vm, vm.realm.wrapped_iterator_proto, "next", 0, native(wrappedNext));
+    try install_fn.method(vm, vm.realm.wrapped_iterator_proto, "return", 0, native(wrappedReturn));
 }
 
 fn construct(vm: *Vm, _: Value, _: []const Value) Error!Value {
     const new_target = instances.takeNewTarget(vm);
-    if (new_target == .undefined or new_target.strictEquals(.{ .native_fn = vm.iterator_ctor })) {
+    if (new_target == .undefined or new_target.strictEquals(.{ .native_fn = vm.realm.iterator_ctor })) {
         return vm.throwJsError("TypeError", "Iterator cannot be constructed directly");
     }
     return .{ .object = try vm.heap.newObject(try instances.instanceProto(vm, new_target, .iterator_proto)) };
@@ -76,7 +76,7 @@ fn accessor(vm: *Vm, key: Value, comptime name: []const u8, comptime what: Acces
     const Pair = struct {
         fn get(v: *Vm, _: Value, _: []const Value) Error!Value {
             return switch (what) {
-                .constructor => .{ .native_fn = v.iterator_ctor },
+                .constructor => .{ .native_fn = v.realm.iterator_ctor },
                 .tag => .{ .string = try v.heap.newString("Iterator") },
             };
         }
@@ -84,7 +84,7 @@ fn accessor(vm: *Vm, key: Value, comptime name: []const u8, comptime what: Acces
         /// `SetterThatIgnoresPrototypeProperties`
         fn set(v: *Vm, this_val: Value, args: []const Value) Error!Value {
             if (!this_val.isObjectLike()) return v.throwJsError("TypeError", "Receiver is not an object");
-            if (this_val == .object and this_val.object == v.iterator_proto) {
+            if (this_val == .object and this_val.object == v.realm.iterator_proto) {
                 return v.throwJsError("TypeError", "Cannot assign to read only property '" ++ name ++ "'");
             }
             const own_key: Value = switch (what) {
@@ -99,7 +99,7 @@ fn accessor(vm: *Vm, key: Value, comptime name: []const u8, comptime what: Acces
             return .undefined;
         }
     };
-    _ = try objects.defineOwnProperty(vm, .{ .object = vm.iterator_proto }, key, .{
+    _ = try objects.defineOwnProperty(vm, .{ .object = vm.realm.iterator_proto }, key, .{
         .has_get = true,
         .getter = .{ .native_fn = try vm.heap.newBuiltin("get " ++ name, native(Pair.get), null, 0) },
         .has_set = true,
@@ -126,8 +126,8 @@ const Wrapped = internal.Slot(struct { record: Record }, "wrapped iterator");
 
 fn from(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const record = try records.flattenable(vm, arg(args, 0), .iterate_strings);
-    if (try vm.ordinaryHasInstance(.{ .native_fn = vm.iterator_ctor }, record.iterator)) return record.iterator;
-    return try Wrapped.create(vm, vm.wrapped_iterator_proto, .{ .record = record });
+    if (try vm.ordinaryHasInstance(.{ .native_fn = vm.realm.iterator_ctor }, record.iterator)) return record.iterator;
+    return try Wrapped.create(vm, vm.realm.wrapped_iterator_proto, .{ .record = record });
 }
 
 fn wrappedNext(vm: *Vm, this_val: Value, _: []const Value) Error!Value {
@@ -289,12 +289,12 @@ const Helper = struct {
 const HelperSlot = internal.Slot(Helper, "Iterator Helper");
 
 fn createHelper(vm: *Vm, underlying: Record, source: Source) Error!Value {
-    return try HelperSlot.create(vm, vm.iterator_helper_proto, .{ .underlying = underlying, .source = source });
+    return try HelperSlot.create(vm, vm.realm.iterator_helper_proto, .{ .underlying = underlying, .source = source });
 }
 
 /// A helper that has no single iterator under it.
 pub fn createJoin(vm: *Vm, source: Source) Error!Value {
-    return try HelperSlot.create(vm, vm.iterator_helper_proto, .{ .source = source });
+    return try HelperSlot.create(vm, vm.realm.iterator_helper_proto, .{ .source = source });
 }
 
 fn transformed(comptime what: enum { map, filter, flat_map }) Method {

@@ -11,21 +11,21 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Map
-    try install_fn.method(vm, vm.map_proto, "get", 1, mapGet);
-    try install_fn.method(vm, vm.map_proto, "set", 2, mapSet);
-    try install_fn.method(vm, vm.map_proto, "has", 1, mapHas);
-    try install_fn.method(vm, vm.map_proto, "delete", 1, mapDelete);
-    try install_fn.method(vm, vm.map_proto, "clear", 0, mapClear);
-    try install_fn.method(vm, vm.map_proto, "forEach", 1, mapForEach);
-    try install_fn.species(vm, try install_fn.constructor(vm, "Map", 0, constructors.map, vm.map_proto));
+    try install_fn.method(vm, vm.realm.map_proto, "get", 1, mapGet);
+    try install_fn.method(vm, vm.realm.map_proto, "set", 2, mapSet);
+    try install_fn.method(vm, vm.realm.map_proto, "has", 1, mapHas);
+    try install_fn.method(vm, vm.realm.map_proto, "delete", 1, mapDelete);
+    try install_fn.method(vm, vm.realm.map_proto, "clear", 0, mapClear);
+    try install_fn.method(vm, vm.realm.map_proto, "forEach", 1, mapForEach);
+    try install_fn.species(vm, try install_fn.constructor(vm, "Map", 0, constructors.map, vm.realm.map_proto));
 
     // Set
-    try install_fn.method(vm, vm.set_proto, "add", 1, setAdd);
-    try install_fn.method(vm, vm.set_proto, "has", 1, setHas);
-    try install_fn.method(vm, vm.set_proto, "delete", 1, setDelete);
-    try install_fn.method(vm, vm.set_proto, "clear", 0, setClear);
-    try install_fn.method(vm, vm.set_proto, "forEach", 1, setForEach);
-    try install_fn.species(vm, try install_fn.constructor(vm, "Set", 0, constructors.set, vm.set_proto));
+    try install_fn.method(vm, vm.realm.set_proto, "add", 1, setAdd);
+    try install_fn.method(vm, vm.realm.set_proto, "has", 1, setHas);
+    try install_fn.method(vm, vm.realm.set_proto, "delete", 1, setDelete);
+    try install_fn.method(vm, vm.realm.set_proto, "clear", 0, setClear);
+    try install_fn.method(vm, vm.realm.set_proto, "forEach", 1, setForEach);
+    try install_fn.species(vm, try install_fn.constructor(vm, "Set", 0, constructors.set, vm.realm.set_proto));
 }
 
 fn mapGet(vm_ptr: *anyopaque, _: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

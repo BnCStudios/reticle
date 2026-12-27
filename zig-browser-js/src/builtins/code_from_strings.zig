@@ -13,14 +13,14 @@ const Vm = vm_mod.Vm;
 pub fn install(vm: *Vm) vm_mod.Error!void {
     const eval_fn = try vm.heap.newBuiltin("eval", eval.indirect, null, 1);
     try vm.setGlobal("eval", .{ .native_fn = eval_fn });
-    vm.eval_fn = eval_fn;
+    vm.realm.eval_fn = eval_fn;
 
-    const function_ctor = try install_fn.constructor(vm, "Function", 1, constructor(false, false, .function_proto), vm.function_proto);
+    const function_ctor = try install_fn.constructor(vm, "Function", 1, constructor(false, false, .function_proto), vm.realm.function_proto);
     const Kind = struct { []const u8, value.NativeFnPtr, *value.JsObject, ?*value.JsObject };
     const kinds = [_]Kind{
-        .{ "AsyncFunction", constructor(true, false, .async_function_proto), vm.async_function_proto, null },
-        .{ "GeneratorFunction", constructor(false, true, .generator_function_proto), vm.generator_function_proto, vm.generator_proto },
-        .{ "AsyncGeneratorFunction", constructor(true, true, .async_generator_function_proto), vm.async_generator_function_proto, vm.async_generator_proto },
+        .{ "AsyncFunction", constructor(true, false, .async_function_proto), vm.realm.async_function_proto, null },
+        .{ "GeneratorFunction", constructor(false, true, .generator_function_proto), vm.realm.generator_function_proto, vm.realm.generator_proto },
+        .{ "AsyncGeneratorFunction", constructor(true, true, .async_generator_function_proto), vm.realm.async_generator_function_proto, vm.realm.async_generator_proto },
     };
     for (kinds) |kind| {
         const name, const func, const proto, const instance_proto = kind;

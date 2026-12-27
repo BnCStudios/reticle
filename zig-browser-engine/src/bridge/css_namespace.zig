@@ -16,12 +16,12 @@ const condition_cost = 16;
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const alloc = vm.heap.alloc();
-    const namespace = try vm.heap.newObject(vm.object_proto);
+    const namespace = try vm.heap.newObject(vm.realm.object_proto);
     try js_mod.install.toStringTag(vm, namespace, "CSS");
     inline for (.{ "supports", "escape" }, .{ supports, escape }) |name, func| {
         try namespace.set(alloc, name, .{ .native_fn = try vm.heap.newBuiltin(name, host_fn_mod.guarded(func), self, 1) });
     }
-    try vm.global_object.defineHidden(alloc, "CSS", .{ .object = namespace });
+    try vm.realm.global_object.defineHidden(alloc, "CSS", .{ .object = namespace });
 }
 
 fn needArgument(vm: *js_mod.vm.Vm, args: []const Value, comptime name: []const u8) !void {

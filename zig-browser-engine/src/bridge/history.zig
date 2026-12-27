@@ -24,7 +24,7 @@ pub fn refreshHistoryObject(self: *Bridge) !void {
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const hist_obj = try vm.heap.newObject(vm.object_proto);
+    const hist_obj = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, hist_obj, "pushState", self, jsHistoryPushState);
     try addHostMethod(vm, hist_obj, "replaceState", self, jsHistoryReplaceState);
     try addHostMethod(vm, hist_obj, "back", self, jsHistoryBack);
@@ -32,7 +32,7 @@ pub fn install(self: *Bridge) !void {
     try addHostMethod(vm, hist_obj, "go", self, jsHistoryGo);
     self.history_obj = hist_obj;
     try self.refreshHistoryObject();
-    try vm.global_object.set(vm.heap.alloc(), "history", .{ .object = hist_obj });
+    try vm.realm.global_object.set(vm.heap.alloc(), "history", .{ .object = hist_obj });
 }
 
 fn jsHistoryPushOrReplace(vm: *Vm, bridge: *Bridge, args: []const Value, is_replace: bool) anyerror!Value {

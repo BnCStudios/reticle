@@ -103,7 +103,7 @@ fn replaceEvent(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Valu
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
     const ha = vm.heap.alloc();
-    const win_obj = vm.global_object;
+    const win_obj = vm.realm.global_object;
     const window = Value{ .object = win_obj };
     self.window_obj = win_obj;
     // Script can neither replace nor delete these.

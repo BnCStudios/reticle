@@ -39,8 +39,8 @@ const State = struct {
 pub const Slot = internal.Slot(State, "Temporal.Instant");
 
 pub fn make(vm: *Vm) Error!Value {
-    const proto = try vm.heap.newObject(vm.object_proto);
-    vm.temporal_instant_proto = proto;
+    const proto = try vm.heap.newObject(vm.realm.object_proto);
+    vm.realm.temporal_instant_proto = proto;
     const ctor = try temporal.class(vm, "Instant", 1, native(construct), proto);
     const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "from", 1, native(from));

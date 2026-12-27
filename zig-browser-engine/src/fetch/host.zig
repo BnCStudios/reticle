@@ -72,7 +72,7 @@ pub fn addMethod(vm: *Vm, obj: *JsObject, name: []const u8, host: *FetchHost, co
 pub fn setStaticMethod(vm: *Vm, ctor: *js_mod.value.JsNativeFn, name: []const u8, host: *FetchHost, comptime func: js_mod.NativeFnPtr) !void {
     const ha = vm.heap.alloc();
     if (ctor.props == null) {
-        ctor.props = try vm.heap.newObject(vm.object_proto);
+        ctor.props = try vm.heap.newObject(vm.realm.object_proto);
     }
     const nf = try vm.heap.newNativeFn(name, guard.guarded(FetchHost, func), host);
     try ctor.props.?.set(ha, name, .{ .native_fn = nf });
@@ -81,7 +81,7 @@ pub fn setStaticMethod(vm: *Vm, ctor: *js_mod.value.JsNativeFn, name: []const u8
 pub fn setCtorProto(vm: *Vm, ctor: *js_mod.value.JsNativeFn, proto: *JsObject) !void {
     const ha = vm.heap.alloc();
     if (ctor.props == null) {
-        ctor.props = try vm.heap.newObject(vm.object_proto);
+        ctor.props = try vm.heap.newObject(vm.realm.object_proto);
     }
     try ctor.props.?.set(ha, "prototype", .{ .object = proto });
 }

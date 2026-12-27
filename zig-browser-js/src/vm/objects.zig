@@ -8,10 +8,12 @@
 const std = @import("std");
 const arrays = @import("../builtins/arrays.zig");
 const budget = @import("budget.zig");
+const errors_mod = @import("errors.zig");
 const internal = @import("../value/internal.zig");
 const namespaces = @import("../modules/namespaces.zig");
 const properties = @import("properties.zig");
 const proxy = @import("proxy.zig");
+const Realm = @import("../realm.zig").Realm;
 const typed_arrays = @import("../builtins/typed_arrays.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -24,38 +26,39 @@ const Error = vm_mod.Error;
 
 /// The prototype values of this kind start with, before script changes it.
 fn intrinsicProto(vm: *const Vm, val: Value) ?*JsObject {
+    const realm = vm.realmOf(val);
     return switch (val) {
         .undefined, .null_val, .proxy => null,
-        .bool_val => vm.boolean_proto,
-        .number => vm.number_proto,
-        .bigint => vm.bigint_proto,
-        .string => vm.string_proto,
-        .symbol => vm.symbol_proto,
+        .bool_val => realm.boolean_proto,
+        .number => realm.number_proto,
+        .bigint => realm.bigint_proto,
+        .string => realm.string_proto,
+        .symbol => realm.symbol_proto,
         .object => |o| o.proto,
-        .array => vm.array_proto,
-        .function => |f| functionProto(vm, f),
-        .native_fn => vm.function_proto,
-        .map => vm.map_proto,
-        .set => vm.set_proto,
-        .promise => vm.promise_proto,
-        .regexp => vm.regexp_proto,
-        .url => vm.url_proto,
-        .url_search_params => vm.url_search_params_proto,
-        .array_buffer => vm.array_buffer_proto,
-        .data_view => vm.data_view_proto,
-        .typed_array => |ta| vm.typed_array_protos.get(ta.kind),
-        .text_encoder => vm.text_encoder_proto,
-        .text_decoder => vm.text_decoder_proto,
-        .weak_map => vm.weak_map_proto,
-        .weak_set => vm.weak_set_proto,
+        .array => realm.array_proto,
+        .function => |f| functionProto(realm, f),
+        .native_fn => realm.function_proto,
+        .map => realm.map_proto,
+        .set => realm.set_proto,
+        .promise => realm.promise_proto,
+        .regexp => realm.regexp_proto,
+        .url => realm.url_proto,
+        .url_search_params => realm.url_search_params_proto,
+        .array_buffer => realm.array_buffer_proto,
+        .data_view => realm.data_view_proto,
+        .typed_array => |ta| realm.typed_array_protos.get(ta.kind),
+        .text_encoder => realm.text_encoder_proto,
+        .text_decoder => realm.text_decoder_proto,
+        .weak_map => realm.weak_map_proto,
+        .weak_set => realm.weak_set_proto,
         inline .generator, .async_generator => |g| g.proto,
-        .err => |e| vm.errorProtoForName(e.name),
+        .err => |e| errors_mod.errorProtoIn(realm, e.name),
     };
 }
 
-fn functionProto(vm: *const Vm, f: *const value.JsFunction) *JsObject {
-    if (f.is_generator) return if (f.is_async) vm.async_generator_function_proto else vm.generator_function_proto;
-    return if (f.is_async) vm.async_function_proto else vm.function_proto;
+fn functionProto(realm: *const Realm, f: *const value.JsFunction) *JsObject {
+    if (f.is_generator) return if (f.is_async) realm.async_generator_function_proto else realm.generator_function_proto;
+    return if (f.is_async) realm.async_function_proto else realm.function_proto;
 }
 
 /// The object holding the ordinary own properties of `val`, if there is one yet.
@@ -73,7 +76,7 @@ pub fn protoOf(vm: *const Vm, val: Value) ?*JsObject {
     if (props(val)) |pr| {
         // Embedders give the properties of a function `Object.prototype`, which
         // stands for the usual prototype of the kind.
-        if (pr.proto != vm.object_proto or pr.owner() != null) return pr.proto;
+        if (pr.proto != vm.realmOf(val).object_proto or pr.owner() != null) return pr.proto;
     }
     return intrinsicProto(vm, val);
 }
@@ -90,7 +93,7 @@ pub fn setProto(vm: *Vm, val: Value, proto: ?*JsObject) Error!bool {
     const pr = try ensureProps(vm, val) orelse return true;
     if (val == .array and !val.array.extensible) return false;
     // That of `Object.prototype` never changes.
-    if (!pr.extensible or pr == vm.object_proto) return false;
+    if (!pr.extensible or pr == vm.realmAt(pr.realm).object_proto) return false;
     var cur = proto;
     while (cur) |p| : (cur = p.proto) {
         vm.noteElements(1);
@@ -149,7 +152,7 @@ pub fn functionProps(vm: *Vm, val: Value) Error!*JsObject {
         else => unreachable,
     };
     if (slot.* == null) slot.* = try vm.heap.newObject(intrinsicProto(vm, val));
-    if (slot.*.?.proto == vm.object_proto and slot.*.?.owner() == null) slot.*.?.proto = intrinsicProto(vm, val);
+    if (slot.*.?.proto == vm.realmOf(val).object_proto and slot.*.?.owner() == null) slot.*.?.proto = intrinsicProto(vm, val);
     (try slot.*.?.ensureRare(vm.heap.alloc())).owner = val;
     return slot.*.?;
 }

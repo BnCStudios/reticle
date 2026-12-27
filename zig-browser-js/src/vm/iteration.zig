@@ -24,7 +24,7 @@ pub fn makeArrayIterator(self: *Vm, arr: *value.JsArray) Error!Value {
 pub fn makeIndexIterator(self: *Vm, source: Value, what: value.ArrayIterState.What) Error!Value {
     const st = try self.heap.alloc().create(value.ArrayIterState);
     st.* = .{ .source = source, .what = what };
-    const iter_obj = try self.heap.newObject(self.array_iterator_proto);
+    const iter_obj = try self.heap.newObject(self.realm.array_iterator_proto);
     (try iter_obj.ensureRare(self.heap.alloc())).array_iter = st;
     return .{ .object = iter_obj };
 }
@@ -104,7 +104,7 @@ pub fn iterateWith(self: *Vm, iterable: Value, method: Value) Error!Iteration {
 }
 
 pub fn makeIterResult(self: *Vm, val: Value, done: bool) Error!Value {
-    const obj = try self.heap.newObject(self.object_proto);
+    const obj = try self.heap.newObject(self.realm.object_proto);
     try obj.set(self.heap.alloc(), "value", val);
     try obj.set(self.heap.alloc(), "done", .{ .bool_val = done });
     return .{ .object = obj };

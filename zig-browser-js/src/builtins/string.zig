@@ -21,7 +21,7 @@ const native = common.native;
 const text = value.string;
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.string_proto;
+    const proto = vm.realm.string_proto;
     const methods = [_]struct { []const u8, u8, value.NativeFnPtr }{
         .{ "at", 1, native(at) },
         .{ "charAt", 1, native(charAt) },

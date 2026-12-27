@@ -1,4 +1,5 @@
 const std = @import("std");
+const Realm = @import("../realm.zig").Realm;
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -8,7 +9,7 @@ const Vm = vm_mod.Vm;
 
 pub fn throwJsError(self: *Vm, name: []const u8, message: []const u8) Error {
     const e = self.heap.newError(name, message) catch |err| return err;
-    if (self.host) |host| if (host.dress_error) |dress| if (self.isUnlistedErrorName(name)) try dress(host.ctx, e);
+    if (self.realm.host) |host| if (host.dress_error) |dress| if (self.isUnlistedErrorName(name)) try dress(host.ctx, e);
     self.thrown = .{ .err = e };
     return error.JsException;
 }
@@ -45,24 +46,28 @@ pub fn throwUninit(self: *Vm) Error {
 /// The prototype of errors with this name. Names of no standard class, such as
 /// those of DOM exceptions, belong to plain errors.
 pub fn errorProtoForName(self: *const Vm, name: []const u8) *value.JsObject {
+    return errorProtoIn(self.realm, name);
+}
+
+pub fn errorProtoIn(realm: *const Realm, name: []const u8) *value.JsObject {
     const named = [_]struct { []const u8, *value.JsObject }{
-        .{ "TypeError", self.type_error_proto },
-        .{ "RangeError", self.range_error_proto },
-        .{ "ReferenceError", self.reference_error_proto },
-        .{ "SyntaxError", self.syntax_error_proto },
-        .{ "AggregateError", self.aggregate_error_proto },
-        .{ "EvalError", self.eval_error_proto },
-        .{ "URIError", self.uri_error_proto },
+        .{ "TypeError", realm.type_error_proto },
+        .{ "RangeError", realm.range_error_proto },
+        .{ "ReferenceError", realm.reference_error_proto },
+        .{ "SyntaxError", realm.syntax_error_proto },
+        .{ "AggregateError", realm.aggregate_error_proto },
+        .{ "EvalError", realm.eval_error_proto },
+        .{ "URIError", realm.uri_error_proto },
     };
     for (named) |class| {
         if (std.mem.eql(u8, name, class[0])) return class[1];
     }
-    return self.error_proto;
+    return realm.error_proto;
 }
 
 /// Whether errors with this name need a `name` property of their own.
 pub fn isUnlistedErrorName(self: *const Vm, name: []const u8) bool {
-    return self.errorProtoForName(name) == self.error_proto and !std.mem.eql(u8, name, "Error");
+    return self.errorProtoForName(name) == self.realm.error_proto and !std.mem.eql(u8, name, "Error");
 }
 
 pub fn throwRestricted(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {

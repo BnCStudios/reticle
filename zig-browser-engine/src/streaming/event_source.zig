@@ -23,7 +23,7 @@ const Sources = js_mod.internal.Slot(struct { id: u32 }, "EventSource");
 pub fn install(host: *StreamingHost) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
-    const es_proto = try vm.heap.newObject(vm.object_proto);
+    const es_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, es_proto, "close", host, jsEsClose);
     try addHostMethod(vm, es_proto, "addEventListener", host, jsEsAddEventListener);
     try addHostMethod(vm, es_proto, "removeEventListener", host, jsEsRemoveEventListener);
@@ -52,7 +52,7 @@ pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSl
     if (url_or_id_slot.ready_state == 0) {
         url_or_id_slot.ready_state = 1;
         try obj.set(ha, "readyState", .{ .number = 1 });
-        const open_evt = try vm.heap.newObject(vm.object_proto);
+        const open_evt = try vm.heap.newObject(vm.realm.object_proto);
         try open_evt.set(ha, "type", .{ .string = try vm.heap.newString("open") });
         try fireListenersAndProp(host, obj, &url_or_id_slot.listeners, "open", "onopen", open_evt);
     }
@@ -62,7 +62,7 @@ pub fn pushEventSourceChunk(host: *StreamingHost, url_or_id_slot: *EventSourceSl
 
     for (events.items) |ev| {
         if (url_or_id_slot.ready_state == 2) break;
-        const msg_evt = try vm.heap.newObject(vm.object_proto);
+        const msg_evt = try vm.heap.newObject(vm.realm.object_proto);
         try msg_evt.set(ha, "type", .{ .string = try vm.heap.newString(ev.event_type) });
         try msg_evt.set(ha, "data", .{ .string = try vm.decodeUtf8(ev.data) });
         try msg_evt.set(ha, "lastEventId", .{ .string = try vm.heap.newString(ev.last_event_id) });
@@ -102,7 +102,7 @@ fn jsEsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     if (host.state.next_es_id == 0) host.state.next_es_id = 1;
 
     const ha = vm.heap.alloc();
-    const obj = (try Sources.create(vm, host.state.es_proto orelse vm.object_proto, .{ .id = id })).object;
+    const obj = (try Sources.create(vm, host.state.es_proto orelse vm.realm.object_proto, .{ .id = id })).object;
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(raw_url) });
     try obj.set(ha, "withCredentials", .{ .bool_val = with_creds });
     try obj.set(ha, "readyState", .{ .number = 0 });
@@ -164,7 +164,7 @@ fn jsEsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
             }
             slot.ready_state = 1;
             try obj.set(ha, "readyState", .{ .number = 1 });
-            const open_evt = try vm.heap.newObject(vm.object_proto);
+            const open_evt = try vm.heap.newObject(vm.realm.object_proto);
             try open_evt.set(ha, "type", .{ .string = try vm.heap.newString("open") });
             try fireListenersAndProp(host, obj, &slot.listeners, "open", "onopen", open_evt);
             if (r.initial_chunk.len > 0) {
@@ -181,7 +181,7 @@ fn failEventSource(host: *StreamingHost, slot: *EventSourceSlot, obj: *JsObject)
     const ha = vm.heap.alloc();
     slot.ready_state = 2;
     try obj.set(ha, "readyState", .{ .number = 2 });
-    const err_evt = try vm.heap.newObject(vm.object_proto);
+    const err_evt = try vm.heap.newObject(vm.realm.object_proto);
     try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
     try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
 }

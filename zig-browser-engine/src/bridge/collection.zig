@@ -36,7 +36,8 @@ pub const Place = struct {
 };
 
 pub fn install(self: *Bridge) !void {
-    self.js.inner.host = .{ .ctx = self, .roots = visitRoots, .extend = visitReached, .forget = forgetRest, .make = interfaces_mod.make, .dress_error = dom_exception_mod.dress };
+    self.js.inner.host = .{ .ctx = self, .roots = visitRoots, .extend = visitReached, .forget = forgetRest };
+    self.js.inner.realm.host = .{ .ctx = self, .make = interfaces_mod.make, .dress_error = dom_exception_mod.dress };
     self.listeners_due = nextDue(0, self.listeners.len);
 }
 

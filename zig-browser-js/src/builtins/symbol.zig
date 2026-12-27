@@ -12,13 +12,13 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // Symbol.prototype & Symbol constructor
-    try install_fn.method(vm, vm.symbol_proto, "toString", 0, common.native(symbolToString));
-    try install_fn.method(vm, vm.symbol_proto, "valueOf", 0, common.native(symbolValueOf));
-    try install_fn.getter(vm, vm.symbol_proto, "description", common.native(symbolDescription));
-    try install_fn.toStringTag(vm, vm.symbol_proto, "Symbol");
+    try install_fn.method(vm, vm.realm.symbol_proto, "toString", 0, common.native(symbolToString));
+    try install_fn.method(vm, vm.realm.symbol_proto, "valueOf", 0, common.native(symbolValueOf));
+    try install_fn.getter(vm, vm.realm.symbol_proto, "description", common.native(symbolDescription));
+    try install_fn.toStringTag(vm, vm.realm.symbol_proto, "Symbol");
     const to_primitive = try vm.heap.newBuiltin("[Symbol.toPrimitive]", common.native(symbolValueOf), null, 1);
-    _ = try vm.symbol_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_to_primitive, .readOnly(.{ .native_fn = to_primitive }));
-    const symbol_ctor = try install_fn.constructor(vm, "Symbol", 0, symbolCtor, vm.symbol_proto);
+    _ = try vm.realm.symbol_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_to_primitive, .readOnly(.{ .native_fn = to_primitive }));
+    const symbol_ctor = try install_fn.constructor(vm, "Symbol", 0, symbolCtor, vm.realm.symbol_proto);
     try install_fn.method(vm, symbol_ctor.props.?, "for", 1, symbolFor);
     try install_fn.method(vm, symbol_ctor.props.?, "keyFor", 1, symbolKeyFor);
     try install_fn.constant(vm, symbol_ctor.props.?, "iterator", .{ .symbol = vm.sym_iterator });
@@ -31,7 +31,7 @@ pub fn install(vm: *Vm) vm_mod.Error!void {
     try install_fn.constant(vm, symbol_ctor.props.?, "toPrimitive", .{ .symbol = vm.sym_to_primitive });
     try install_fn.constant(vm, symbol_ctor.props.?, "hasInstance", .{ .symbol = vm.sym_has_instance });
     const has_instance = try vm.heap.newBuiltin("[Symbol.hasInstance]", function_prototype.hasInstance, null, 1);
-    _ = try vm.function_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_has_instance, .constant(.{ .native_fn = has_instance }));
+    _ = try vm.realm.function_proto.defineSymbolProperty(vm.heap.alloc(), vm.sym_has_instance, .constant(.{ .native_fn = has_instance }));
     try install_fn.constant(vm, symbol_ctor.props.?, "species", .{ .symbol = vm.sym_species });
     try install_fn.constant(vm, symbol_ctor.props.?, "isConcatSpreadable", .{ .symbol = vm.sym_is_concat_spreadable });
     try install_fn.constant(vm, symbol_ctor.props.?, "match", .{ .symbol = vm.sym_match });

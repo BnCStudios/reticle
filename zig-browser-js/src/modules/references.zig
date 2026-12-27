@@ -38,7 +38,7 @@ const Slot = internal.Slot(Reference, "Import");
 
 /// A binding called `local` for the variable `name` of `module`.
 pub fn import(vm: *Vm, local: []const u8, module: *Module, name: []const u8) Error!struct { Binding, *Reference } {
-    const val = try Slot.create(vm, vm.object_proto, .{ .module = module, .name = name });
+    const val = try Slot.create(vm, vm.realm.object_proto, .{ .module = module, .name = name });
     return .{ .{ .name = local, .val = val, .is_const = true, .is_uninit = true, .is_import = true }, Slot.of(val).? };
 }
 

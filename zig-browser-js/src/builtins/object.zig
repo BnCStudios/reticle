@@ -22,9 +22,9 @@ const arg = common.arg;
 const native = common.native;
 
 pub fn install(vm: *Vm) Error!void {
-    const proto = vm.object_proto;
+    const proto = vm.realm.object_proto;
     const ctor = try install_fn.constructor(vm, "Object", 1, native(construct), proto);
-    vm.object_ctor = ctor;
+    vm.realm.object_ctor = ctor;
     const Entry = struct { []const u8, u8, value.NativeFnPtr };
     for ([_]Entry{
         .{ "hasOwnProperty", 1, native(hasOwnProperty) },
@@ -64,11 +64,11 @@ pub fn install(vm: *Vm) Error!void {
 
 fn construct(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const new_target = instances.takeNewTarget(vm);
-    if (new_target != .undefined and !new_target.strictEquals(.{ .native_fn = vm.object_ctor })) {
+    if (new_target != .undefined and !new_target.strictEquals(.{ .native_fn = vm.realm.object_ctor })) {
         return .{ .object = try vm.heap.newObject(try instances.instanceProto(vm, new_target, .object_proto)) };
     }
     if (!arg(args, 0).isNullish()) return try vm.toObject(args[0]);
-    return .{ .object = try vm.heap.newObject(vm.object_proto) };
+    return .{ .object = try vm.heap.newObject(vm.realm.object_proto) };
 }
 
 // ---- Object.prototype ----
@@ -233,7 +233,7 @@ fn setOrThrow(vm: *Vm, obj: Value, key: Value, val: Value) Error!void {
 fn fromEntries(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const iterable = arg(args, 0);
     if (iterable.isNullish()) return vm.throwJsError("TypeError", "Object.fromEntries requires an iterable");
-    const obj = Value{ .object = try vm.heap.newObject(vm.object_proto) };
+    const obj = Value{ .object = try vm.heap.newObject(vm.realm.object_proto) };
     var it = try vm.iterateWith(iterable, try vm.getSymbolProperty(iterable, vm.sym_iterator));
     defer it.deinit();
     while (try it.next()) |entry| addEntry(vm, obj, entry) catch |err| return it.fail(err);
@@ -328,7 +328,7 @@ fn getOwnPropertyDescriptor(vm: *Vm, _: Value, args: []const Value) Error!Value 
 
 fn getOwnPropertyDescriptors(vm: *Vm, _: Value, args: []const Value) Error!Value {
     const obj = try vm.toObject(arg(args, 0));
-    const out = Value{ .object = try vm.heap.newObject(vm.object_proto) };
+    const out = Value{ .object = try vm.heap.newObject(vm.realm.object_proto) };
     const keys = try vm.ownKeys(obj);
     for (keys.items.items) |key| {
         const desc = try getOwnPropDescInternal(vm, obj, key);

@@ -28,7 +28,7 @@ const Sockets = js_mod.internal.Slot(struct { id: u32 }, "WebSocket");
 pub fn install(host: *StreamingHost) !void {
     const vm = &host.js.inner;
     const ha = vm.heap.alloc();
-    const ws_proto = try vm.heap.newObject(vm.object_proto);
+    const ws_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, ws_proto, "send", host, jsWsSend);
     try addHostMethod(vm, ws_proto, "close", host, jsWsClose);
     try addHostMethod(vm, ws_proto, "addEventListener", host, jsWsAddEventListener);
@@ -84,7 +84,7 @@ fn jsWsCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) a
     _ = std.base64.standard.Encoder.encode(&key_buf, &nonce);
 
     const ha = vm.heap.alloc();
-    const obj = (try Sockets.create(vm, host.state.ws_proto orelse vm.object_proto, .{ .id = id })).object;
+    const obj = (try Sockets.create(vm, host.state.ws_proto orelse vm.realm.object_proto, .{ .id = id })).object;
     try obj.set(ha, "url", .{ .string = try vm.heap.newString(raw_url) });
     try obj.set(ha, "protocol", .{ .string = try vm.heap.newString("") });
     try obj.set(ha, "readyState", .{ .number = if (allowed) 0 else 3 });
@@ -140,7 +140,7 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
         // Once the page has been told, only script keeps the socket.
         defer slot.blocked = false;
         // As in Chrome, a socket that the policy blocked gets no `close`.
-        const err_evt = try vm.heap.newObject(vm.object_proto);
+        const err_evt = try vm.heap.newObject(vm.realm.object_proto);
         try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
         try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
         return .undefined;
@@ -152,10 +152,10 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
             if (r.reject_handshake) {
                 slot.ready_state = .closed;
                 try obj.set(ha, "readyState", .{ .number = 3 });
-                const err_evt = try vm.heap.newObject(vm.object_proto);
+                const err_evt = try vm.heap.newObject(vm.realm.object_proto);
                 try err_evt.set(ha, "type", .{ .string = try vm.heap.newString("error") });
                 try fireListenersAndProp(host, obj, &slot.listeners, "error", "onerror", err_evt);
-                const close_evt = try vm.heap.newObject(vm.object_proto);
+                const close_evt = try vm.heap.newObject(vm.realm.object_proto);
                 try close_evt.set(ha, "type", .{ .string = try vm.heap.newString("close") });
                 try close_evt.set(ha, "code", .{ .number = 1006 });
                 try close_evt.set(ha, "reason", .{ .string = try vm.heap.newString("Handshake rejected") });
@@ -173,7 +173,7 @@ fn jsWsConnectMicrotask(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []co
                 slot.ready_state = .open;
                 try obj.set(ha, "protocol", .{ .string = try vm.heap.newString(slot.protocol) });
                 try obj.set(ha, "readyState", .{ .number = 1 });
-                const open_evt = try vm.heap.newObject(vm.object_proto);
+                const open_evt = try vm.heap.newObject(vm.realm.object_proto);
                 try open_evt.set(ha, "type", .{ .string = try vm.heap.newString("open") });
                 try fireListenersAndProp(host, obj, &slot.listeners, "open", "onopen", open_evt);
             }
@@ -252,7 +252,7 @@ fn jsWsClose(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const 
     slot.ready_state = .closed;
     const ha = vm.heap.alloc();
     try this_val.object.set(ha, "readyState", .{ .number = 3 });
-    const close_evt = try vm.heap.newObject(vm.object_proto);
+    const close_evt = try vm.heap.newObject(vm.realm.object_proto);
     try close_evt.set(ha, "type", .{ .string = try vm.heap.newString("close") });
     try close_evt.set(ha, "code", .{ .number = @floatFromInt(code) });
     try close_evt.set(ha, "reason", .{ .string = try vm.heap.newString(reason) });
@@ -297,7 +297,7 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
 
     switch (decoded.frame.opcode) {
         .text, .binary => {
-            const msg_evt = try vm.heap.newObject(vm.object_proto);
+            const msg_evt = try vm.heap.newObject(vm.realm.object_proto);
             try msg_evt.set(ha, "type", .{ .string = try vm.heap.newString("message") });
             const payload = decoded.frame.payload;
             try msg_evt.set(ha, "data", if (decoded.frame.opcode == .binary) try body.newBuffer(vm, payload) else .{ .string = try vm.decodeUtf8(payload) });
@@ -316,7 +316,7 @@ pub fn deliverWebSocketWireFrame(host: *StreamingHost, slot: *WebSocketSlot, wir
             }
             slot.ready_state = .closed;
             try obj.set(ha, "readyState", .{ .number = 3 });
-            const close_evt = try vm.heap.newObject(vm.object_proto);
+            const close_evt = try vm.heap.newObject(vm.realm.object_proto);
             try close_evt.set(ha, "type", .{ .string = try vm.heap.newString("close") });
             try close_evt.set(ha, "code", .{ .number = @floatFromInt(code) });
             try close_evt.set(ha, "reason", .{ .string = try vm.decodeUtf8(reason) });

@@ -169,7 +169,7 @@ test "the embedder decides about code from strings" {
     try testing.expectEqualStrings("EvalError", try textOf(&vm, helpers ++ "t(() => eval('1'))"));
 
     var asked = Recorder{};
-    vm.code_policy = .{ .ctx = &asked, .allows = Recorder.allows };
+    vm.realm.code_policy = .{ .ctx = &asked, .allows = Recorder.allows };
     try testing.expectEqualStrings("3", try textOf(&vm, "eval('1 + 2')"));
     try testing.expectEqualStrings("1 + 2", asked.buf[0..asked.len]);
     try testing.expectEqual(.eval, asked.kind);
@@ -185,7 +185,7 @@ test "the embedder decides about code from strings" {
 test "code from strings is charged and does not pile up" {
     var vm = try Vm.init(testing.allocator, .{ .max_instructions = 200_000 });
     defer vm.deinit();
-    vm.code_policy = .always;
+    vm.realm.code_policy = .always;
     _ = try vm.eval("let s = ' '.repeat(100000), n = 0; function f() { eval('var kept = 1; let own = [kept]; { const c = own; n += c[0]; }'); return kept; }");
     vm.resetInstructionCount();
     try testing.expectError(error.InstructionLimitExceeded, vm.eval("for (let i = 0; i < 5; i++) eval(s)"));
@@ -208,7 +208,7 @@ test "code from strings is charged and does not pile up" {
 test "nested and oversized code from strings" {
     var vm = try Vm.init(testing.allocator, .{});
     defer vm.deinit();
-    vm.code_policy = .always;
+    vm.realm.code_policy = .always;
     try testing.expectEqualStrings("6", try textOf(&vm, "eval('eval(\"eval(\\'let q = 5; q + 1\\')\")')"));
     try testing.expectEqualStrings("RangeError", try textOf(&vm, helpers ++ "t(() => eval('('.repeat(5000)))"));
     vm.resetInstructionCount();
@@ -229,7 +229,7 @@ test "running out of memory in code from strings" {
         var failing = testing.FailingAllocator.init(testing.allocator, .{});
         var vm = try Vm.init(failing.allocator(), .{});
         defer vm.deinit();
-        vm.code_policy = .always;
+        vm.realm.code_policy = .always;
         failing.fail_index = failing.alloc_index + index;
         const result = vm.eval(source) catch |err| {
             try testing.expectEqual(error.OutOfMemory, err);

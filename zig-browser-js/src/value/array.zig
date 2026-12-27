@@ -10,6 +10,7 @@ const Value = value.Value;
 pub const JsArray = struct {
     items: std.ArrayListUnmanaged(Value) = .empty,
     props: ?*JsObject = null,
+    realm: u16 = 0,
     frozen: bool = false,
     sealed: bool = false,
     extensible: bool = true,

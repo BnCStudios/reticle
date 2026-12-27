@@ -511,12 +511,12 @@ test "modules survive collections" {
     // Nothing but the engine knows of the request now.
     var answered: usize = 0;
     while (answered < site.late.items.len) : (answered += 1) {
-        try expectEqual(1, vm.modules.loads.items.len);
+        try expectEqual(1, vm.realm.modules.loads.items.len);
         _ = try vm.eval("for (let i = 0; i < 50; i++) ({ i })");
         try site.answer(site.late.items[answered]);
         try site.eng.drainMicrotasks();
     }
-    try expectEqual(0, vm.modules.loads.items.len);
+    try expectEqual(0, vm.realm.modules.loads.items.len);
     try expect(answered >= 2);
     try expect(vm.heap.collections > 100);
     try expectEqualStrings("50 49 7 deep\nyz true false\nthrown1\nthrown1", site.eng.consoleOutput());
@@ -652,7 +652,7 @@ const waiting_files = [_]File{
 fn expectNoneWaits(site: *Site) !void {
     site.eng.resetInstructionCount();
     try site.eng.drainMicrotasks();
-    for (site.eng.inner.modules.all.items) |module| {
+    for (site.eng.inner.realm.modules.all.items) |module| {
         errdefer std.debug.print("module {d}: {t}, wait {?d}, pending {d}\n", .{ module.id, module.status, module.wait, module.pending });
         try expect(module.wait == null);
         if (module.promise) |promise| try expect(promise.state != .pending);

@@ -16,7 +16,7 @@ const vmFromOpaque = host_mod.vmFromOpaque;
 
 pub fn install(host: *FetchHost) !void {
     const vm = &host.js.inner;
-    const headers_proto = try vm.heap.newObject(vm.object_proto);
+    const headers_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addMethod(vm, headers_proto, "get", host, jsHeadersGet);
     try addMethod(vm, headers_proto, "set", host, jsHeadersSet);
     try addMethod(vm, headers_proto, "append", host, jsHeadersAppend);

@@ -37,8 +37,8 @@ pub const Slot = internal.Slot(State, "Temporal.PlainDateTime");
 const all_fields = [_]fields_mod.Field{ .day, .hour, .microsecond, .millisecond, .minute, .month, .monthCode, .nanosecond, .second, .year };
 
 pub fn make(vm: *Vm) Error!Value {
-    const proto = try vm.heap.newObject(vm.object_proto);
-    vm.temporal_plain_date_time_proto = proto;
+    const proto = try vm.heap.newObject(vm.realm.object_proto);
+    vm.realm.temporal_plain_date_time_proto = proto;
     const ctor = try temporal.class(vm, "PlainDateTime", 3, native(construct), proto);
     const statics = try install_fn.statics(vm, ctor);
     try install_fn.method(vm, statics, "from", 1, native(from));

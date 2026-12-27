@@ -18,9 +18,9 @@ const number = common.number;
 const relative = common.relative;
 
 pub fn install(vm: *Vm) Error!void {
-    const buffer = vm.array_buffer_proto;
+    const buffer = vm.realm.array_buffer_proto;
     const buffer_ctor = try install_fn.constructor(vm, "ArrayBuffer", 1, native(bufferCtor), buffer);
-    vm.array_buffer_ctor = buffer_ctor;
+    vm.realm.array_buffer_ctor = buffer_ctor;
     try install_fn.method(vm, buffer_ctor.props.?, "isView", 1, native(bufferIsView));
     try install_fn.species(vm, buffer_ctor);
     try install_fn.toStringTag(vm, buffer, "ArrayBuffer");
@@ -33,7 +33,7 @@ pub fn install(vm: *Vm) Error!void {
     try install_fn.method(vm, buffer, "transfer", 0, native(bufferTransfer(true)));
     try install_fn.method(vm, buffer, "transferToFixedLength", 0, native(bufferTransfer(false)));
 
-    const view = vm.data_view_proto;
+    const view = vm.realm.data_view_proto;
     _ = try install_fn.constructor(vm, "DataView", 1, native(viewCtor), view);
     try install_fn.toStringTag(vm, view, "DataView");
     try install_fn.getter(vm, view, "buffer", native(viewBuffer));
@@ -106,7 +106,7 @@ fn bufferSlice(vm: *Vm, this_val: Value, args: []const Value) Error!Value {
     const start = try relative(vm, arg(args, 0), len, 0);
     const end = try relative(vm, arg(args, 1), len, len);
     const count = end -| start;
-    const ctor = try typed_arrays.speciesConstructor(vm, this_val, vm.array_buffer_ctor);
+    const ctor = try typed_arrays.speciesConstructor(vm, this_val, vm.realm.array_buffer_ctor);
     const out_val = try vm.constructValue(ctor, &.{number(count)});
     const out = try requireBuffer(vm, out_val);
     try requireAttached(vm, out);

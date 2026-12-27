@@ -12,13 +12,13 @@ const vmFromOpaque = common.vmFromOpaque;
 
 pub fn install(vm: *Vm) vm_mod.Error!void {
     // TextEncoder
-    try install_fn.method(vm, vm.text_encoder_proto, "encode", 0, textEncoderEncode);
-    try install_fn.method(vm, vm.text_encoder_proto, "encodeInto", 2, textEncoderEncodeInto);
-    _ = try install_fn.constructor(vm, "TextEncoder", 0, textEncoderCtor, vm.text_encoder_proto);
+    try install_fn.method(vm, vm.realm.text_encoder_proto, "encode", 0, textEncoderEncode);
+    try install_fn.method(vm, vm.realm.text_encoder_proto, "encodeInto", 2, textEncoderEncodeInto);
+    _ = try install_fn.constructor(vm, "TextEncoder", 0, textEncoderCtor, vm.realm.text_encoder_proto);
 
     // TextDecoder
-    try install_fn.method(vm, vm.text_decoder_proto, "decode", 0, textDecoderDecode);
-    _ = try install_fn.constructor(vm, "TextDecoder", 0, textDecoderCtor, vm.text_decoder_proto);
+    try install_fn.method(vm, vm.realm.text_decoder_proto, "decode", 0, textDecoderDecode);
+    _ = try install_fn.constructor(vm, "TextDecoder", 0, textDecoderCtor, vm.realm.text_decoder_proto);
 }
 
 fn textEncoderCtor(vm_opaque: *anyopaque, _: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
@@ -76,7 +76,7 @@ fn textEncoderEncodeInto(vm_opaque: *anyopaque, _: ?*anyopaque, this_val: Value,
     }
 
     try vm.chargeElements(src_i);
-    const res = try vm.heap.newObject(vm.object_proto);
+    const res = try vm.heap.newObject(vm.realm.object_proto);
     try res.set(vm.heap.alloc(), "read", .{ .number = @floatFromInt(code_units_read) });
     try res.set(vm.heap.alloc(), "written", .{ .number = @floatFromInt(dst_i) });
     return .{ .object = res };

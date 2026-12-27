@@ -19,6 +19,7 @@
 const std = @import("std");
 const lazy = @import("../builtins/lazy.zig");
 const objects = @import("objects.zig");
+const realm_mod = @import("../realm.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -27,8 +28,8 @@ const JsObject = value.JsObject;
 const Value = value.Value;
 const Vm = vm_mod.Vm;
 
-/// The field of `Vm` that holds a prototype.
-pub const Intrinsic = std.meta.FieldEnum(Vm);
+/// The field of `Realm` that holds a prototype.
+pub const Intrinsic = std.meta.FieldEnum(realm_mod.Realm);
 
 /// What `new` was used on, or undefined for a plain call. To be called once, at
 /// the start of a constructor.
@@ -49,13 +50,17 @@ pub fn needNewTarget(vm: *Vm, comptime name: []const u8) Error!Value {
 /// run script.
 pub fn instanceProto(vm: *Vm, new_target: Value, comptime default: Intrinsic) Error!*JsObject {
     if (try ownProto(vm, new_target)) |own| return own;
-    const field = @field(vm, @tagName(default));
-    return if (@TypeOf(field) == *JsObject) field else try lazy.proto(vm, default);
+    const realm = realm_mod.ofFunction(vm, new_target);
+    const field = @field(realm, @tagName(default));
+    if (@TypeOf(field) == *JsObject) return field;
+    const before = vm.enter(realm);
+    defer _ = vm.enter(before);
+    return try lazy.proto(vm, default);
 }
 
 /// `instanceProto` where `default` has a prototype for each `kind`.
 pub fn instanceProtoOfKind(vm: *Vm, new_target: Value, comptime default: Intrinsic, kind: anytype) Error!*JsObject {
-    return try ownProto(vm, new_target) orelse @field(vm, @tagName(default)).get(kind);
+    return try ownProto(vm, new_target) orelse @field(realm_mod.ofFunction(vm, new_target), @tagName(default)).get(kind);
 }
 
 /// Give an instance that was just made the prototype `proto`.

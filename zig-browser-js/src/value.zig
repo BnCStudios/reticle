@@ -362,6 +362,7 @@ pub const JsError = struct {
     message: []const u8,
     errors: ?*JsArray = null,
     cause: ?Value = null,
+    realm: u16 = 0,
     /// Null until script changes or inspects the own properties; from then on
     /// `props` also holds the message, cause and errors.
     props: ?*JsObject = null,
