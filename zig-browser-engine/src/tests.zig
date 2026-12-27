@@ -6,6 +6,7 @@ comptime {
     _ = @import("tests/cdp.zig");
     _ = @import("tests/cdp_new_page.zig");
     _ = @import("tests/fetch.zig");
+    _ = @import("tests/hosted_fetch.zig");
     _ = @import("tests/window.zig");
     _ = @import("tests/box_metrics.zig");
     _ = @import("tests/numbers.zig");

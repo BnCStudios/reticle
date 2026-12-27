@@ -19,7 +19,7 @@ pub fn beginStreamingNavigation(
     try self.checkUrlAllowed(url);
 
     for (headers.set_cookies) |sc| {
-        _ = try st.profile.cookies.setCookie(url, sc, st.epoch_s, true);
+        _ = try st.cookies.setCookie(url, sc, st.epoch_s, true);
     }
 
     const u_dup = try st.allocator.dupe(u8, url);

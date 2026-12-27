@@ -2,6 +2,7 @@ const std = @import("std");
 const js_mod = @import("js");
 const guard = @import("../guard.zig");
 const host_mod = @import("host.zig");
+const hosted_mod = @import("hosted.zig");
 
 const Value = js_mod.Value;
 const Vm = js_mod.vm.Vm;
@@ -122,6 +123,8 @@ pub fn triggerAbortSignal(host: *FetchHost, target: *JsObject, reason_opt: ?Valu
             }
         }
     }
+
+    try hosted_mod.abort(host, target, reason);
 
     // Build abort event object.
     const ev = try vm.heap.newObject(vm.object_proto);

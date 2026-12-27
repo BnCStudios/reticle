@@ -98,6 +98,8 @@ pub fn run(gpa: std.mem.Allocator, io: std.Io, network: *Network, hop: *const Ho
         .ssrf_policy = switch (opts.policy) {
             .loopback_only => .{ .allow_loopback = true },
             .public_web => .{},
+            // `checkAddress` decides.
+            .not_loopback, .any => .{ .allow_loopback = true, .allow_rfc1918 = true },
         },
         .address_check = .{ .ctx = @constCast(&opts.policy), .check = checkAddress },
         .framing = .browser,

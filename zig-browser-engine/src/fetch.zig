@@ -1,4 +1,5 @@
 const fetch_fn_mod = @import("fetch/fetch_fn.zig");
+const hosted_mod = @import("fetch/hosted.zig");
 const host_mod = @import("fetch/host.zig");
 const state_mod = @import("fetch/state.zig");
 
@@ -9,6 +10,10 @@ pub const FetchOutcome = state_mod.FetchOutcome;
 pub const FetchLogEntry = state_mod.FetchLogEntry;
 pub const FetchState = state_mod.FetchState;
 pub const FetchHost = host_mod.FetchHost;
+pub const FetchRequest = hosted_mod.Request;
+pub const FetchAnswer = hosted_mod.Answer;
+pub const Fetcher = hosted_mod.Fetcher;
+pub const finish = hosted_mod.finish;
 pub const processNext = fetch_fn_mod.processNext;
 
 const families = .{

@@ -10,6 +10,7 @@ const security_mod = @import("../security.zig");
 const timers_mod = @import("../timers.zig");
 const clipboard_mod = @import("clipboard.zig");
 const loads_mod = @import("loads.zig");
+const fetch_mod = @import("../fetch.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
@@ -53,6 +54,8 @@ pub const EngineOptions = struct {
     fonts: ?*render_mod.FontLibrary = null,
     /// Gives pages their files when they ask.
     loader: ?loads_mod.Loader = null,
+    /// Sends what `fetch` asks for.
+    fetcher: ?fetch_mod.Fetcher = null,
     resources: []const render_mod.ResourceEntry = &.{},
     external_stylesheets: []const []const u8 = &.{},
     clipboard: ?clipboard_mod.Clipboard = null,
@@ -67,6 +70,9 @@ pub const EngineOptions = struct {
     time_zone: js_mod.Zone = .{},
     context_id: u64 = 1,
     shared_storage: ?*storage_mod.StorageManager = null,
+    /// Cookies that several engines on one thread have in common. They must outlive the engines, and
+    /// are not in `exportProfileSnapshot`.
+    shared_cookies: ?*storage_mod.CookieJar = null,
     limits: EngineLimits = .{},
 
     /// What the script engine of a document made at `epoch_ms` gets.

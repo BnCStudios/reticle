@@ -8,13 +8,7 @@ pub fn build(b: *std.Build) void {
     package.formatCheck(b, &.{ "src", "tests" });
     const turret = b.lazyDependency("turret", .{ .target = target, .optimize = optimize }) orelse return;
 
-    // Stands in for `zig-browser-host`, whose names and types it has.
-    const host = b.createModule(.{
-        .root_source_file = b.path("tests/host.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = package.modules(b, &.{ "engine", "fetch", "storage" }, target, optimize),
-    });
+    const host = b.dependency("host", .{ .target = target, .optimize = optimize }).module("host");
     const module = b.addModule("mcp", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,

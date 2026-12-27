@@ -170,7 +170,23 @@ fn hasStep(source: [:0]const u8, step: []const u8) bool {
     if (names(source, .string_literal, step)) return true;
     const format = std.mem.eql(u8, step, "fmt-check");
     if (format and names(source, .identifier, "formatCheck")) return true;
-    return (format or std.mem.eql(u8, step, "freestanding")) and names(source, .identifier, "library");
+    if (!format and !(std.mem.eql(u8, step, "freestanding") and !declinesFreestanding(source))) return false;
+    return names(source, .identifier, "library");
+}
+
+/// Whether a build.zig says `.freestanding = null`, with which `library` makes no such step.
+fn declinesFreestanding(source: [:0]const u8) bool {
+    var tokens = std.zig.Tokenizer.init(source);
+    var matched: usize = 0;
+    const wanted = [_][]const u8{ ".", "freestanding", "=", "null" };
+    while (true) {
+        const token = tokens.next();
+        if (token.tag == .eof) return false;
+        const text = source[token.loc.start..token.loc.end];
+        if (!std.mem.eql(u8, text, wanted[matched])) matched = 0;
+        if (std.mem.eql(u8, text, wanted[matched])) matched += 1;
+        if (matched == wanted.len) return true;
+    }
 }
 
 /// Whether a build.zig has `name` as a whole string literal or identifier. A step
@@ -337,6 +353,8 @@ test "a gate must run every check the package offers" {
         .{ .name = "zig-browser-c", .build = "const name = \"freestanding\"; b.step(name, \"\");" },
         .{ .name = "zig-browser-d", .build = "@import(\"browser_build\").library(b, .{ .name = \"d\" });" },
         .{ .name = "zig-browser-e", .build = "package.formatCheck(b, &.{\"src\"});" },
+        .{ .name = "zig-browser-f", .build = "package.library(b, .{ .name = \"f\", .freestanding = null });" },
+        .{ .name = "zig-browser-g", .build = "package.library(b, .{ .freestanding = \"null\", .tests = null }); // .freestanding = null" },
     };
     const lazy = [_]registry.Gate{
         .{ .package = "zig-browser-a", .also = &.{"fmt-check"} },
@@ -344,6 +362,8 @@ test "a gate must run every check the package offers" {
         .{ .package = "zig-browser-c", .also = &.{} },
         .{ .package = "zig-browser-d", .also = &.{} },
         .{ .package = "zig-browser-e", .also = &.{} },
+        .{ .package = "zig-browser-f", .also = &.{} },
+        .{ .package = "zig-browser-g", .also = &.{"fmt-check"} },
     };
     try expectProblems(
         \\zig-browser-a: has a `freestanding` step that its gate does not run
@@ -352,6 +372,8 @@ test "a gate must run every check the package offers" {
         \\zig-browser-d: has a `fmt-check` step that its gate does not run
         \\zig-browser-d: has a `freestanding` step that its gate does not run
         \\zig-browser-e: has a `fmt-check` step that its gate does not run
+        \\zig-browser-f: has a `fmt-check` step that its gate does not run
+        \\zig-browser-g: has a `freestanding` step that its gate does not run
         \\
     , &packages, .{ .native = &lazy, .excluded = &.{} });
     const complete = [_]registry.Gate{
@@ -360,6 +382,8 @@ test "a gate must run every check the package offers" {
         .{ .package = "zig-browser-c", .also = &.{"freestanding"} },
         .{ .package = "zig-browser-d" },
         .{ .package = "zig-browser-e", .also = &.{"fmt-check"} },
+        .{ .package = "zig-browser-f", .also = &.{"fmt-check"} },
+        .{ .package = "zig-browser-g" },
     };
     try expectProblems("", &packages, .{ .native = &complete, .excluded = &.{} });
 }

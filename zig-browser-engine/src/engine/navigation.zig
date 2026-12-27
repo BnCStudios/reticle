@@ -102,7 +102,7 @@ pub fn openDocument(
 
     // Apply HTTP Set-Cookie headers before loading the document so inline scripts see them.
     for (headers.set_cookies) |sc| {
-        _ = try st.profile.cookies.setCookie(url, sc, st.epoch_s, true);
+        _ = try st.cookies.setCookie(url, sc, st.epoch_s, true);
     }
 
     // Reserve history capacity and prepare snapshot before loading so OOM

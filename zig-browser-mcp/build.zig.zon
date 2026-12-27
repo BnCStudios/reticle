@@ -9,7 +9,7 @@
         .devtools = .{ .path = "../zig-browser-devtools" },
         .dom_runtime = .{ .path = "../zig-browser-dom-runtime" },
         .layout = .{ .path = "../zig-browser-layout" },
-        .fetch = .{ .path = "../zig-browser-fetch" },
+        .host = .{ .path = "../zig-browser-host" },
         .storage = .{ .path = "../zig-browser-storage" },
         .media = .{ .path = "../zig-browser-media" },
         .turret = .{

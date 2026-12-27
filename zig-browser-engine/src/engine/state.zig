@@ -98,6 +98,8 @@ pub const EngineState = struct {
     cache_storage: storage_mod.CacheStorage,
     idb: storage_mod.IdbFactory,
     shared_storage: ?*storage_mod.StorageManager = null,
+    /// Of the profile, or `EngineOptions.shared_cookies`.
+    cookies: *storage_mod.CookieJar,
     context_id: u64 = 1,
     current_origin: storage_mod.Origin,
     csp: ?storage_mod.policy.CspList = null,

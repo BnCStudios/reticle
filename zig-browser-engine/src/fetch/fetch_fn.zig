@@ -8,6 +8,7 @@ const abort_mod = @import("abort.zig");
 const body_mod = @import("body.zig");
 const headers_mod = @import("headers.zig");
 const host_mod = @import("host.zig");
+const hosted_mod = @import("hosted.zig");
 const request_mod = @import("request.zig");
 const response_mod = @import("response.zig");
 const state_mod = @import("state.zig");
@@ -157,6 +158,22 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         return rejectFetchWithError(vm, host, promise, request_id, url_str, method_str, body_str, "", req_content_type, creds, "TypeError", "Failed to fetch: cross-origin request forbidden in same-origin mode", "net::ERR_FAILED", false, .cors_blocked);
     }
 
+    if (host.fetcher.* != null and host.fetch_state.findRoute(url_str, method_str) == null) {
+        try hosted_mod.begin(host, .{
+            .request_id = request_id,
+            .promise = promise,
+            .signal = if (signal != null) signal_val.object else null,
+            .url = url_str,
+            .method = method_str,
+            .headers = req_hdr_pairs.items,
+            .body = body_str,
+            .mode = mode,
+            .credentials = creds,
+            .redirect = hosted_mod.RedirectMode.parse(req_obj.getOwn("redirect").?.string.bytes).?,
+        });
+        return .{ .promise = promise };
+    }
+
     const send_credentials = switch (creds) {
         .omit => false,
         .same_origin => is_same_origin,
@@ -164,7 +181,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     };
 
     const cookie_hdr = if (send_credentials)
-        try host.profile.cookies.cookieHeaderAlloc(alloc, url_str, host.epoch_s.*, .{
+        try host.cookies.cookieHeaderAlloc(alloc, url_str, host.epoch_s.*, .{
             .is_http_api = true,
             .is_same_site = is_same_origin,
         })
@@ -280,7 +297,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     // 9. Immediate delivery: apply Set-Cookie, emit CDP Network events, resolve Promise
     if (send_credentials and route.set_cookies.len > 0) {
         for (route.set_cookies) |sc| {
-            _ = try host.profile.cookies.setCookie(url_str, sc, host.epoch_s.*, true);
+            _ = try host.cookies.setCookie(url_str, sc, host.epoch_s.*, true);
         }
     }
 
@@ -319,11 +336,12 @@ pub fn processNext(host: *FetchHost, due_ms: u64) !void {
         _ = host.fetch_state.signal_timeouts.orderedRemove(i);
         return triggerAbortSignal(host, timeout.signal, try makeDomException(vm, "TimeoutError", "signal timed out"));
     }
+    if (try hosted_mod.processNext(host)) return;
     for (host.fetch_state.in_flight.items) |*flight| {
         if (flight.settled or flight.due_ms > due_ms) continue;
         flight.settled = true;
         if (flight.apply_cookies) for (flight.set_cookies) |line| {
-            _ = try host.profile.cookies.setCookie(flight.url, line, host.epoch_s.*, true);
+            _ = try host.cookies.setCookie(flight.url, line, host.epoch_s.*, true);
         };
         try host.devtools.noteNetworkResponseReceived(
             host.epoch_s.*,

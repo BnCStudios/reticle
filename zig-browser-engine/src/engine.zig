@@ -125,6 +125,7 @@ pub const BrowserEngine = struct {
             .timers = timers,
             .js = js,
             .profile = profile_snap,
+            .cookies = options.shared_cookies orelse &st.profile.cookies,
             .cache_storage = storage_mod.CacheStorage.init(allocator, options.limits.cache),
             .idb = storage_mod.IdbFactory.init(allocator, options.limits.idb),
             .shared_storage = options.shared_storage,
@@ -174,6 +175,7 @@ pub const BrowserEngine = struct {
             options.limits.max_listeners,
         );
         bridge_ready = true;
+        st.bridge.cookies = st.cookies;
 
         st.bridge.host = hostCallbacks(st);
         st.bridge.storage_manager = options.shared_storage orelse &st.profile.storage;
@@ -187,7 +189,8 @@ pub const BrowserEngine = struct {
             .allocator = allocator,
             .dom = &st.dom,
             .js = &st.js,
-            .profile = &st.profile,
+            .cookies = st.cookies,
+            .fetcher = &st.options.fetcher,
             .current_origin = &st.current_origin,
             .current_url = &st.current_url,
             .epoch_s = &st.epoch_s,
@@ -349,7 +352,7 @@ pub const BrowserEngine = struct {
             .active_timers = st.timers.activeCount(),
             .history_len = st.history.items.len,
             .history_index = st.history_index,
-            .cookie_count = st.profile.cookies.count(),
+            .cookie_count = st.cookies.count(),
             .csp_violations = self.cspViolations().len,
             .trace_entries = st.devtools.trace.len(),
         };
@@ -413,7 +416,10 @@ pub const BrowserEngine = struct {
     pub const documentRevision = revision_mod.documentRevision;
     pub const addRoute = routes_mod.addRoute;
     pub const addFetchRoute = routes_mod.addFetchRoute;
+    pub const nextDueMs = ticks_mod.nextDueMs;
     pub const fetchLogs = routes_mod.fetchLogs;
+    pub const finishFetch = routes_mod.finishFetch;
+    pub const openFetches = routes_mod.openFetches;
     pub const clearFetchLogs = routes_mod.clearFetchLogs;
     pub const addRouteWithHeaders = routes_mod.addRouteWithHeaders;
     pub const navigateToRoute = routes_mod.navigateToRoute;

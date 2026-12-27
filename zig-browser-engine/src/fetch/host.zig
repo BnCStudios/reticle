@@ -6,6 +6,7 @@ const devtools_mod = @import("../devtools.zig");
 const guard = @import("../guard.zig");
 const security_mod = @import("../security.zig");
 const timers_mod = @import("../timers.zig");
+const hosted_mod = @import("hosted.zig");
 const state_mod = @import("state.zig");
 
 const Vm = js_mod.vm.Vm;
@@ -18,7 +19,8 @@ pub const FetchHost = struct {
     allocator: std.mem.Allocator,
     dom: *Dom,
     js: *js_mod.Engine,
-    profile: *storage_mod.ProfileSnapshot,
+    cookies: *storage_mod.CookieJar,
+    fetcher: *const ?hosted_mod.Fetcher,
     current_origin: *storage_mod.Origin,
     current_url: *[]u8,
     epoch_s: *i64,

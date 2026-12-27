@@ -31,7 +31,7 @@ fn noteEpoch(self: *BrowserEngine) void {
     const epoch_s = @divFloor(self.epochMs(), std.time.ms_per_s);
     if (epoch_s == st.epoch_s) return;
     st.epoch_s = epoch_s;
-    st.profile.cookies.purgeExpired(epoch_s);
+    st.cookies.purgeExpired(epoch_s);
 }
 
 /// Timers and the wall clock move together, so that a page sees one time. With a
@@ -59,6 +59,19 @@ pub fn stepAnimationFrame(self: *BrowserEngine) !usize {
     st.timers.catchUp();
     const frame_ms = @max(st.timers.next_frame_ms, st.timers.now_ms +| st.timers.frame_interval_ms);
     return self.tickTimers(frame_ms -| st.timers.now_ms);
+}
+
+/// How long until the page has something to do that no host brings: a timer, a frame or an answer that
+/// waits. Null when there is nothing.
+pub fn nextDueMs(self: *const BrowserEngine) ?u64 {
+    const st = self.state;
+    const never = std.math.maxInt(u64);
+    var due = st.fetch.nextAsyncDueMs(never) orelse never;
+    for (st.timers.entries.items) |*timer| if (!timer.cancelled) {
+        due = @min(due, timer.due_ms);
+    };
+    if (st.timers.nextRafDueMs(never)) |frame| due = @min(due, frame);
+    return if (due == never) null else due -| st.timers.nowMs();
 }
 
 /// Runs what is due `ms` from now. With a real clock that is 0: it knows what passed.

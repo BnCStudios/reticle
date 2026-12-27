@@ -15,6 +15,7 @@ const JsObject = js_mod.value.JsObject;
 const CredentialsMode = state_mod.CredentialsMode;
 const FetchHost = host_mod.FetchHost;
 const FetchMode = state_mod.FetchMode;
+const RedirectMode = @import("hosted.zig").RedirectMode;
 const addMethod = host_mod.addMethod;
 const headersSetInternal = headers_mod.headersSetInternal;
 const hostFromCtx = host_mod.hostFromCtx;
@@ -47,7 +48,10 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
     var body_val: Value = .undefined;
     var creds = CredentialsMode.same_origin;
     var mode = FetchMode.cors;
+    var redirect: RedirectMode = .follow;
     var signal_val: Value = .undefined;
+    // What the kind of a body says about it, if the page does not.
+    var body_type: ?[]const u8 = null;
 
     if (args.len > 0) {
         if (body_mod.of(args[0], .request)) |body| {
@@ -57,6 +61,7 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
             body_val = body;
             if (src.getOwn("credentials")) |c| creds = CredentialsMode.parse((try vm.valueToString(c)).bytes);
             if (src.getOwn("mode")) |md| mode = FetchMode.parse((try vm.valueToString(md)).bytes);
+            if (src.getOwn("redirect")) |r| redirect = RedirectMode.parse((try vm.valueToString(r)).bytes) orelse .follow;
             if (src.getOwn("signal")) |sg| signal_val = sg;
             if (src.getOwn("headers")) |sh| try populateHeadersFromValue(vm, host, hdr_obj, sh);
         } else {
@@ -73,13 +78,24 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
             if (hv != .undefined and hv != .null_val) try populateHeadersFromValue(vm, host, hdr_obj, hv);
         }
         if (init.get("body")) |bv| {
-            if (bv != .undefined and bv != .null_val) body_val = bv;
+            if (bv != .undefined and bv != .null_val) {
+                body_val = bv;
+                body_type = switch (bv) {
+                    .string => "text/plain;charset=UTF-8",
+                    .url_search_params => "application/x-www-form-urlencoded;charset=UTF-8",
+                    else => null,
+                };
+            }
         }
         if (init.get("credentials")) |cv| {
             if (cv != .undefined) creds = CredentialsMode.parse((try vm.valueToString(cv)).bytes);
         }
         if (init.get("mode")) |mdv| {
             if (mdv != .undefined) mode = FetchMode.parse((try vm.valueToString(mdv)).bytes);
+        }
+        if (init.get("redirect")) |rv| {
+            if (rv != .undefined) redirect = RedirectMode.parse((try vm.valueToString(rv)).bytes) orelse
+                return vm.throwJsError("TypeError", "The provided value is not a valid enum value of type RequestRedirect.");
         }
         if (init.get("signal")) |sv| {
             if (sv != .undefined and sv != .null_val) signal_val = sv;
@@ -106,6 +122,9 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
             }
         } else {
             body_str_val = try body_mod.extractBody(vm, body_val);
+            if (body_type) |kind| if (headers_mod.mapOf(.{ .object = hdr_obj }).?.getOwn("content-type") == null) {
+                try headersSetInternal(vm, host.allocator, hdr_obj, "content-type", kind, false);
+            };
         }
     }
 
@@ -115,6 +134,7 @@ pub fn makeRequestObj(vm: *Vm, host: *FetchHost, args: []const Value) !*JsObject
     try obj.set(ha, "headers", .{ .object = hdr_obj });
     try obj.set(ha, "credentials", .{ .string = try vm.heap.newString(creds.name()) });
     try obj.set(ha, "mode", .{ .string = try vm.heap.newString(mode.name()) });
+    try obj.set(ha, "redirect", .{ .string = try vm.heap.newString(@tagName(redirect)) });
     try obj.set(ha, "signal", signal_val);
     try obj.set(ha, "bodyUsed", .{ .bool_val = false });
     return obj;

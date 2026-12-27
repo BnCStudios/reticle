@@ -76,7 +76,7 @@ pub fn handleStorageGetCookies(
     defer w.deinit();
     try w.raw("{\"cookies\":[");
     var first = true;
-    for (st.profile.cookies.cookies.items) |*c| {
+    for (st.cookies.cookies.items) |*c| {
         if (c.isExpired(st.epoch_s)) continue;
         if (!include_http_only and c.http_only) continue;
         if (!first) try w.byte(',');
@@ -156,7 +156,7 @@ pub fn handleNetworkGetCookies(
     defer w.deinit();
     try w.raw("{\"cookies\":[");
     var first = true;
-    for (st.profile.cookies.cookies.items) |*c| {
+    for (st.cookies.cookies.items) |*c| {
         var matched = false;
         for (parsed_urls.items) |*pu| {
             if (cookieMatchesParsedUrl(c, pu, st.epoch_s, include_http_only)) {
@@ -235,7 +235,7 @@ pub fn handleStorageUsage(
     };
 
     var cookie_count: usize = 0;
-    for (st.profile.cookies.cookies.items) |*c| {
+    for (st.cookies.cookies.items) |*c| {
         if (cookieMatchesOrigin(c, target_origin, st.epoch_s)) {
             cookie_count += 1;
         }
@@ -340,11 +340,11 @@ pub fn handleStorageClearDataForOrigin(
     }
     if (clear_cookies) {
         var idx: usize = 0;
-        while (idx < st.profile.cookies.cookies.items.len) {
-            const c = &st.profile.cookies.cookies.items[idx];
+        while (idx < st.cookies.cookies.items.len) {
+            const c = &st.cookies.cookies.items[idx];
             if (cookieMatchesOrigin(c, target_origin, st.epoch_s)) {
-                c.deinit(st.profile.cookies.allocator);
-                _ = st.profile.cookies.cookies.orderedRemove(idx);
+                c.deinit(st.cookies.allocator);
+                _ = st.cookies.cookies.orderedRemove(idx);
             } else {
                 idx += 1;
             }

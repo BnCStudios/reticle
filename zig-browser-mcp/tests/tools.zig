@@ -264,7 +264,7 @@ test "waiting, also over several requests" {
     var f: Fixture = undefined;
     try f.init(.{ .wait_ms = 100 });
     defer f.deinit();
-    const first = try f.exec("tabs.open({ url: \"$/slow\", timeout_ms: 1 }); let was = read.text({}).text; let r = nav.wait({ text: \"ready\" }); [was, r.title, read.text({}).text]");
+    const first = try f.exec("tabs.open({ url: \"$/slow\" }); let was = read.text({}).text; let r = nav.wait({ text: \"ready\" }); [was, r.title, read.text({}).text]");
     try expectPartOf(first, "\"suspended\":\"nav.wait\"");
     const event = try turret.data.parseJson(f.arena.allocator(), first);
     var rounds: usize = 0;

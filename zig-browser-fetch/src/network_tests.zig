@@ -189,3 +189,24 @@ test "each redirect needs the caller's approval, and a refused one is not sent" 
         try std.testing.expectEqual(@as(usize, @min(refuse_at, 2)) + 1, origin.answered.load(.acquire));
     }
 }
+
+test "a page of the local network reaches that but not this machine, and a person reaches both" {
+    var origin: Origin = undefined;
+    try origin.start(null, echo);
+    defer origin.stop();
+    var buf: [128]u8 = undefined;
+    const url = origin.url(&buf, "127.0.0.1", "/");
+    var network: Network = .init(gpa);
+    defer network.deinit(io);
+    try expectOk(url, .{ .policy = .any, .network = &network });
+    // Not over the connection that is open either.
+    try std.testing.expectError(error.PrivateIpBlocked, fetch(gpa, io, url, .{ .policy = .not_loopback, .network = &network }));
+    try origin.expectCounts(1, 1);
+    // Nobody need be there. It only must not be refused here.
+    for ([_]net.policy.Policy{ .not_loopback, .any }) |policy| {
+        if (fetch(gpa, io, "http://10.255.255.1/", .{ .policy = policy, .timeout_ms = 50 })) |answer| {
+            var response = answer;
+            response.deinit();
+        } else |err| try std.testing.expect(err != error.PrivateIpBlocked);
+    }
+}

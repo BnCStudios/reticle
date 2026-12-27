@@ -13,7 +13,7 @@ pub const members: []const members_mod.Member = &.{members_mod.accessor("cookie"
 fn cookie(it: *Call) !Value {
     if (!documents.isPage(it)) return try it.shared("");
     const bridge = it.bridge;
-    const header = try bridge.profile.cookies.cookieHeaderAlloc(
+    const header = try bridge.cookies.cookieHeaderAlloc(
         bridge.allocator,
         bridge.current_url.*,
         bridge.epoch_s.*,
@@ -27,7 +27,7 @@ fn setCookie(it: *Call) !Value {
     const text = try it.vm.toUsvString(it.arg(0));
     if (!documents.isPage(it)) return .undefined;
     const bridge = it.bridge;
-    _ = try bridge.profile.cookies.setCookie(bridge.current_url.*, text.bytes, bridge.epoch_s.*, false);
+    _ = try bridge.cookies.setCookie(bridge.current_url.*, text.bytes, bridge.epoch_s.*, false);
     try bridge.devtools.trace.record(bridge.epoch_s.*, bridge.timers.now_ms, .cookie, "document.cookie.set", bridge.current_url.*);
     return .undefined;
 }

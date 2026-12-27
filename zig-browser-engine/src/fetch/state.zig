@@ -1,6 +1,7 @@
 const std = @import("std");
 const storage_mod = @import("storage");
 const js_mod = @import("js");
+const hosted_mod = @import("hosted.zig");
 
 const JsObject = js_mod.value.JsObject;
 const JsPromise = js_mod.value.JsPromise;
@@ -184,6 +185,10 @@ pub const FetchState = struct {
     signal_timeouts: std.ArrayList(SignalTimeout) = .empty,
     in_flight: std.ArrayList(InFlightFetch) = .empty,
     next_flight_id: u32 = 1,
+    /// What the host was asked for.
+    open: hosted_mod.List = .empty,
+    /// Never starts again, so that a late answer finds no other fetch.
+    next_open_id: u64 = 1,
 
     pub fn init(allocator: std.mem.Allocator) FetchState {
         return .{ .allocator = allocator };
@@ -193,6 +198,7 @@ pub const FetchState = struct {
         self.clearDocumentState();
         self.signal_timeouts.deinit(self.allocator);
         self.in_flight.deinit(self.allocator);
+        self.open.deinit(self.allocator);
         for (self.routes.items) |*r| r.deinit(self.allocator);
         self.routes.deinit(self.allocator);
         for (self.logs.items) |*l| l.deinit(self.allocator);
@@ -205,6 +211,8 @@ pub const FetchState = struct {
         for (self.in_flight.items) |*f| f.deinit(self.allocator);
         self.in_flight.clearRetainingCapacity();
         self.next_flight_id = 1;
+        for (self.open.items) |*open| open.deinit(self.allocator);
+        self.open.clearRetainingCapacity();
     }
 
     pub fn clearLogs(self: *FetchState) void {
@@ -350,6 +358,7 @@ pub const FetchState = struct {
 
     /// Returns the earliest due timestamp across pending AbortSignal timeouts and in-flight fetches.
     pub fn nextAsyncDueMs(self: *const FetchState, target_ms: u64) ?u64 {
+        if (hosted_mod.isDue(self)) return 0;
         var best: ?u64 = null;
         for (self.signal_timeouts.items) |timeout| {
             if (timeout.due_ms <= target_ms) best = @min(best orelse timeout.due_ms, timeout.due_ms);

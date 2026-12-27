@@ -6,6 +6,53 @@ pub const Policy = enum {
     /// Explicit opt-in for public internet fetches: blocks loopback, RFC1918,
     /// link-local/metadata (169.254.0.0/16), CGNAT, ULA (fc00::/7), multicast, and reserved IPs.
     public_web,
+    /// Whatever is not this machine. For what a page of the local network asks for.
+    not_loopback,
+    /// Everything. For an address that a person named, and for what a page of this machine asks for.
+    any,
+};
+
+/// How near a server is. A page may reach what is no nearer than its own server is, so that a page of
+/// the public web cannot act on the home network or this machine with the user's rights.
+pub const AddressSpace = enum(u2) {
+    public,
+    local,
+    loopback,
+
+    pub fn of(addr: std.Io.net.IpAddress) AddressSpace {
+        switch (addr) {
+            .ip4 => |v4| return ofIpv4(v4.bytes),
+            .ip6 => |v6| {
+                var nearest: AddressSpace = .public;
+                for (carriedIpv4(v6.bytes)) |inner| {
+                    const space = ofIpv4(inner orelse continue);
+                    if (space.farther(nearest) == nearest) nearest = space;
+                }
+                if (nearest != .public) return nearest;
+                return if (isBlockedPublicIpv6(v6.bytes)) .local else .public;
+            },
+        }
+    }
+
+    /// Connecting to 0.0.0.0 reaches this machine too.
+    fn ofIpv4(octets: [4]u8) AddressSpace {
+        if (isLoopbackIpv4(octets) or octets[0] == 0) return .loopback;
+        return if (isBlockedPublicIpv4(octets)) .local else .public;
+    }
+
+    /// What a page whose own server is here may reach.
+    pub fn reach(self: AddressSpace) Policy {
+        return switch (self) {
+            .public => .public_web,
+            .local => .not_loopback,
+            .loopback => .any,
+        };
+    }
+
+    /// The one that allows less.
+    pub fn farther(self: AddressSpace, other: AddressSpace) AddressSpace {
+        return @fromBackingInt(@intCast(@min(@backingInt(self), @backingInt(other))));
+    }
 };
 
 pub const PolicyError = error{
@@ -50,30 +97,33 @@ pub fn isLoopbackIpv6(bytes: [16]u8) bool {
     return bytes[15] == 1;
 }
 
-/// Also refuses an IPv4 address that must not be reached when a gateway or
-/// tunnel would carry it inside an IPv6 one.
-pub fn isBlockedPublicIpv6(bytes: [16]u8) bool {
+/// The IPv4 addresses that a gateway or tunnel would reach over an IPv6 one.
+fn carriedIpv4(bytes: [16]u8) [2]?[4]u8 {
     const eql = std.mem.eql;
     const zero = std.mem.allEqual(u8, bytes[0..8], 0);
     const last: [4]u8 = bytes[12..16].*;
-
     // ::/96, which has ::, ::1 and the old IPv4-compatible addresses
-    if (zero and eql(u8, bytes[8..12], &.{ 0, 0, 0, 0 })) return isBlockedPublicIpv4(last);
+    if (zero and eql(u8, bytes[8..12], &.{ 0, 0, 0, 0 })) return .{ last, null };
     // ::ffff:a.b.c.d (IPv4-mapped) and ::ffff:0:a.b.c.d (translated)
-    if (zero and eql(u8, bytes[8..12], &.{ 0, 0, 0xff, 0xff })) return isBlockedPublicIpv4(last);
-    if (zero and eql(u8, bytes[8..12], &.{ 0xff, 0xff, 0, 0 })) return isBlockedPublicIpv4(last);
-    if (eql(u8, bytes[0..4], &.{ 0, 0x64, 0xff, 0x9b })) {
-        // 64:ff9b::/96 (NAT64)
-        if (std.mem.allEqual(u8, bytes[4..12], 0)) return isBlockedPublicIpv4(last);
-        // 64:ff9b:1::/48 (NAT64 inside a network): the IPv4 address has no fixed place
-        if (bytes[4] == 0 and bytes[5] == 1) return true;
-    }
+    if (zero and eql(u8, bytes[8..12], &.{ 0, 0, 0xff, 0xff })) return .{ last, null };
+    if (zero and eql(u8, bytes[8..12], &.{ 0xff, 0xff, 0, 0 })) return .{ last, null };
+    // 64:ff9b::/96 (NAT64)
+    if (eql(u8, bytes[0..4], &.{ 0, 0x64, 0xff, 0x9b }) and std.mem.allEqual(u8, bytes[4..12], 0)) return .{ last, null };
     // 2002::/16 (6to4)
-    if (bytes[0] == 0x20 and bytes[1] == 0x02) return isBlockedPublicIpv4(bytes[2..6].*);
+    if (bytes[0] == 0x20 and bytes[1] == 0x02) return .{ bytes[2..6].*, null };
     // 2001::/32 (Teredo): the server, and the client with inverted bits
-    if (eql(u8, bytes[0..4], &.{ 0x20, 0x01, 0, 0 })) {
-        return isBlockedPublicIpv4(bytes[4..8].*) or isBlockedPublicIpv4(.{ ~last[0], ~last[1], ~last[2], ~last[3] });
-    }
+    if (eql(u8, bytes[0..4], &.{ 0x20, 0x01, 0, 0 })) return .{ bytes[4..8].*, .{ ~last[0], ~last[1], ~last[2], ~last[3] } };
+    return .{ null, null };
+}
+
+/// Also refuses an IPv4 address that must not be reached when a gateway or
+/// tunnel would carry it inside an IPv6 one.
+pub fn isBlockedPublicIpv6(bytes: [16]u8) bool {
+    const carried = carriedIpv4(bytes);
+    for (carried) |inner| if (isBlockedPublicIpv4(inner orelse continue)) return true;
+    if (carried[0] != null) return false;
+    // 64:ff9b:1::/48 (NAT64 inside a network): the IPv4 address has no fixed place
+    if (std.mem.eql(u8, bytes[0..6], &.{ 0, 0x64, 0xff, 0x9b, 0, 1 })) return true;
 
     // fc00::/7 (Unique Local Addresses)
     if ((bytes[0] & 0xfe) == 0xfc) return true;
@@ -93,6 +143,8 @@ pub fn checkAddress(policy: Policy, addr: std.Io.net.IpAddress) PolicyError!void
             .ip4 => |v4| if (isBlockedPublicIpv4(v4.bytes)) return error.PrivateIpBlocked,
             .ip6 => |v6| if (isBlockedPublicIpv6(v6.bytes)) return error.PrivateIpBlocked,
         },
+        .not_loopback => if (AddressSpace.of(addr) == .loopback) return error.PrivateIpBlocked,
+        .any => {},
     }
 }
 
@@ -153,6 +205,34 @@ test "policy public_web blocks ssrf ranges and allows public ipv4 and ipv6" {
     try checkAddress(.public_web, pub6);
 }
 
+test "a server is as near as its address, however that is written" {
+    const cases = [_]struct { [16]u8, AddressSpace }{
+        .{ @as([15]u8, @splat(0)) ++ [_]u8{1}, .loopback },
+        .{ @splat(0), .loopback },
+        .{ (@as([10]u8, @splat(0)) ++ [_]u8{ 0xff, 0xff, 127, 0, 0, 9 }), .loopback },
+        .{ (@as([10]u8, @splat(0)) ++ [_]u8{ 0xff, 0xff, 192, 168, 0, 9 }), .local },
+        .{ [_]u8{ 0xfd, 1 } ++ @as([14]u8, @splat(0)), .local },
+        .{ [_]u8{ 0x26, 6 } ++ @as([14]u8, @splat(0)), .public },
+    };
+    for (cases) |case| try std.testing.expectEqual(case[1], AddressSpace.of(.{ .ip6 = .{ .bytes = case[0], .port = 1 } }));
+    for ([_]struct { [4]u8, AddressSpace }{
+        .{ .{ 127, 9, 9, 9 }, .loopback },
+        .{ .{ 0, 0, 0, 0 }, .loopback },
+        .{ .{ 10, 0, 0, 1 }, .local },
+        .{ .{ 169, 254, 169, 254 }, .local },
+        .{ .{ 1, 1, 1, 1 }, .public },
+    }) |case| {
+        const addr: std.Io.net.IpAddress = .{ .ip4 = .{ .bytes = case[0], .port = 1 } };
+        try std.testing.expectEqual(case[1], AddressSpace.of(addr));
+        // What is as far as the page or farther can be reached, and nothing nearer.
+        for (std.enums.values(AddressSpace)) |page| {
+            const is_refused = std.meta.isError(checkAddress(page.reach(), addr));
+            try std.testing.expectEqual(@backingInt(case[1]) > @backingInt(page), is_refused);
+        }
+    }
+    try std.testing.expectEqual(.local, AddressSpace.loopback.farther(.local));
+}
+
 test "an IPv4 address inside an IPv6 one is judged as itself" {
     const Place = struct { address: [16]u8, at: usize, inverted: bool = false };
     const zero: [16]u8 = @splat(0);
@@ -184,6 +264,7 @@ test "an IPv4 address inside an IPv6 one is judged as itself" {
             var address = place.address;
             for (address[place.at..][0..4], v4) |*byte, given| byte.* = if (place.inverted) ~given else given;
             try std.testing.expectEqual(isBlockedPublicIpv4(v4), isBlockedPublicIpv6(address));
+            try std.testing.expectEqual(AddressSpace.ofIpv4(v4), AddressSpace.of(.{ .ip6 = .{ .bytes = address, .port = 1 } }));
         }
     }
 

@@ -52,7 +52,5 @@ output, `answer` for the body of an HTTP request. A program that listens for HTT
 - `read.markdown` needs a converter in `Options.markdown`.
 - `read.text` leaves out shadow trees.
 - `page.screenshot` shows the viewport, not the whole page.
-- The tests use a small stand-in for `zig-browser-host` in `tests/host.zig`. It loads documents over
-  HTTP, but no images, scripts or style sheets of their own address, and it stores no cookies.
 
 `zig build test` needs the pinned turret package (MIT). Offline, pass `--system DIR` as for the window package.

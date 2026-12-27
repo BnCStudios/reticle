@@ -39,6 +39,7 @@ pub const native = [_]Gate{
     .{ .package = "zig-browser-dom-runtime" },
     .{ .package = "zig-browser-devtools" },
     .{ .package = "zig-browser-engine" },
+    .{ .package = "zig-browser-host", .also = &.{"fmt-check"}, .vendored = true },
     .{ .package = "zig-browser-wpt" },
     .{ .package = "zig-browser-paired" },
     .{ .package = "zig-browser-mcp", .also = &.{"fmt-check"}, .vendored = true },

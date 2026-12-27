@@ -106,6 +106,7 @@
 //! fetch/body.zig                      reading bodies
 //! fetch/request.zig                   Request
 //! fetch/response.zig                  Response
+//! fetch/hosted.zig                    fetches over the network of the host: credentials, preflights, redirects
 //! fetch/fetch_fn.zig                  fetch() and delivery of its answers
 //!
 //! storage_bindings.zig                the list of Cache Storage and IndexedDB interfaces
@@ -186,9 +187,13 @@ pub const InstalledFonts = @import("render").InstalledFonts;
 
 pub const ConsoleLevel = @import("console.zig").ConsoleLevel;
 pub const FetchHeader = @import("fetch.zig").FetchHeader;
+pub const Fetcher = @import("fetch.zig").Fetcher;
+pub const FetchRequest = @import("fetch.zig").FetchRequest;
+pub const FetchAnswer = @import("fetch.zig").FetchAnswer;
 pub const FetchOutcome = @import("fetch.zig").FetchOutcome;
 pub const ResponseHeaders = security.ResponseHeaders;
 pub const loads = engine.loads;
+pub const data_url = @import("engine/data_url.zig");
 
 pub const SseEvent = streaming.SseEvent;
 pub const SseParser = streaming.SseParser;

@@ -11,7 +11,7 @@ pub fn setCookieHeader(
     is_http_api: bool,
 ) !storage_mod.cookie.CookieSetResult {
     const st = self.state;
-    const res = try st.profile.cookies.setCookie(url, set_cookie, st.epoch_s, is_http_api);
+    const res = try st.cookies.setCookie(url, set_cookie, st.epoch_s, is_http_api);
     return res;
 }
 
@@ -22,7 +22,7 @@ pub fn cookieHeaderAlloc(
     ctx: storage_mod.cookie.CookieAccessContext,
 ) ![]u8 {
     const st = self.state;
-    return st.profile.cookies.cookieHeaderAlloc(allocator, url, st.epoch_s, ctx);
+    return st.cookies.cookieHeaderAlloc(allocator, url, st.epoch_s, ctx);
 }
 
 pub fn activeStorage(self: *BrowserEngine) *storage_mod.StorageManager {

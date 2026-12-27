@@ -67,7 +67,7 @@ test "an agent orders something over two tabs" {
     const slow = try std.mem.concat(arena, u8, &.{
         base,
         \\tabs.open({ url: site + "/form" })
-        \\tabs.open({ url: site + "/slow", timeout_ms: 1 })
+        \\tabs.open({ url: site + "/slow" })
         \\nav.wait({ text: "ready" })
         \\let word = read.text({}).text
         \\tabs.switch({ tab: 1 })

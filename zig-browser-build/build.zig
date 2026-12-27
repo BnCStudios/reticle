@@ -17,8 +17,8 @@ pub const Options = struct {
     /// everything in `uses`. Each compiles the whole package again, so a large
     /// package has one that imports the files with its tests.
     tests: []const []const u8 = &.{"src/tests.zig"},
-    /// Compiled for a target without an operating system.
-    freestanding: []const u8 = "src/freestanding.zig",
+    /// Compiled for a target without an operating system. Null for a package that needs one.
+    freestanding: ?[]const u8 = "src/freestanding.zig",
 };
 
 pub const Library = struct {
@@ -30,7 +30,7 @@ pub const Library = struct {
     test_step: *std.Build.Step,
 };
 
-/// Adds the module `src/root.zig` and the steps `test`, `check`, `fmt-check` and `freestanding`.
+/// Adds the module `src/root.zig` and the steps `test`, `check`, `fmt-check` and, if the package can, `freestanding`.
 pub fn library(b: *std.Build, options: Options) Library {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -65,17 +65,19 @@ pub fn library(b: *std.Build, options: Options) Library {
 
     formatCheck(b, &.{"src"});
 
-    const bare = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .freestanding });
-    const object = b.addObject(.{
-        .name = b.fmt("{s}-freestanding", .{options.name}),
-        .root_module = b.createModule(.{
-            .root_source_file = b.path(options.freestanding),
-            .target = bare,
-            .optimize = .ReleaseSafe,
-            .imports = modules(b, options.uses, bare, .ReleaseSafe),
-        }),
-    });
-    b.step("freestanding", "Compile the package for aarch64 without an operating system").dependOn(&object.step);
+    if (options.freestanding) |file| {
+        const bare = b.resolveTargetQuery(.{ .cpu_arch = .aarch64, .os_tag = .freestanding });
+        const object = b.addObject(.{
+            .name = b.fmt("{s}-freestanding", .{options.name}),
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(file),
+                .target = bare,
+                .optimize = .ReleaseSafe,
+                .imports = modules(b, options.uses, bare, .ReleaseSafe),
+            }),
+        });
+        b.step("freestanding", "Compile the package for aarch64 without an operating system").dependOn(&object.step);
+    }
 
     return .{ .module = module, .imports = imports, .target = target, .optimize = optimize, .test_step = test_step };
 }

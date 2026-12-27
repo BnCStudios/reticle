@@ -1,0 +1,108 @@
+//! What pages share.
+
+const std = @import("std");
+const fetch = @import("fetch");
+const net = @import("net");
+const storage = @import("storage");
+
+const AddressSpace = net.policy.AddressSpace;
+const Certificates = std.crypto.Certificate.Bundle;
+
+pub const Options = struct {
+    user_agent: []const u8 = "Mozilla/5.0 (compatible; zig-browser/0.1)",
+    accept_language: []const u8 = "en-US,en;q=0.9",
+    /// Requests of one page at a time, and those of them to one server.
+    max_requests: usize = 16,
+    max_requests_per_server: usize = 6,
+    /// Of one answer, after decompression.
+    max_response_bytes: usize = 32 << 20,
+    /// For one answer, without its redirects.
+    request_timeout_ms: u32 = 30_000,
+    private_addresses: enum {
+        /// As the top of root.zig says.
+        by_page,
+        /// Pages may reach every address.
+        always,
+        /// Not even an address that was named.
+        never,
+    } = .by_page,
+    /// Servers that count as if they were somewhere else than their address says, for tests.
+    space_overrides: []const SpaceOverride = &.{},
+    files: enum {
+        /// Below the directory of the file that was named.
+        own_directory,
+        /// A file may read every other one.
+        any,
+        none,
+    } = .own_directory,
+    /// Trusted instead of those of the computer. The host has them once `init` has not failed, and frees
+    /// them with its allocator.
+    certificates: ?Certificates = null,
+};
+
+pub const SpaceOverride = struct {
+    /// Such as `http://127.0.0.1:8080`.
+    server: []const u8,
+    space: AddressSpace,
+};
+
+/// It must not move while a page uses it.
+pub const Host = struct {
+    gpa: std.mem.Allocator,
+    io: std.Io,
+    options: Options,
+    /// Connections and certificates for the requests of all pages.
+    network: fetch.Network,
+
+    pub fn init(gpa: std.mem.Allocator, io: std.Io, options: Options) !Host {
+        std.debug.assert(options.max_requests > 0 and options.max_requests_per_server > 0);
+        std.debug.assert(options.max_response_bytes > 0);
+        const network: fetch.Network = if (options.certificates) |bundle| try .trusting(gpa, bundle) else .init(gpa);
+        return .{ .gpa = gpa, .io = io, .options = options, .network = network };
+    }
+
+    /// No page may be left.
+    pub fn deinit(self: *Host) void {
+        self.network.deinit(self.io);
+        self.* = undefined;
+    }
+
+    /// Which addresses `server` may have for a request from `space`; null for an address that a person named.
+    pub fn reach(self: *const Host, space: ?AddressSpace, server: []const u8) error{PrivateIpBlocked}!net.policy.Policy {
+        if (self.overrideOf(server)) |there| {
+            const is_refused = switch (self.options.private_addresses) {
+                .always => false,
+                .never => there != .public,
+                .by_page => if (space) |from| from.farther(there) != there else false,
+            };
+            return if (is_refused) error.PrivateIpBlocked else .any;
+        }
+        return switch (self.options.private_addresses) {
+            .always => .any,
+            .never => .public_web,
+            .by_page => if (space) |from| from.reach() else .any,
+        };
+    }
+
+    pub fn overrideOf(self: *const Host, server: []const u8) ?AddressSpace {
+        for (self.options.space_overrides) |override| if (std.mem.eql(u8, override.server, server)) return override.space;
+        return null;
+    }
+};
+
+/// Cookies and storage, for one page or several. It must not move or go while a page has it.
+pub const Context = struct {
+    cookies: storage.CookieJar,
+    storage: storage.StorageManager,
+    next_page: u64 = 1,
+
+    pub fn init(gpa: std.mem.Allocator) Context {
+        return .{ .cookies = .init(gpa, .{}), .storage = .init(gpa, .{}) };
+    }
+
+    pub fn deinit(self: *Context) void {
+        self.cookies.deinit();
+        self.storage.deinit();
+        self.* = undefined;
+    }
+};
