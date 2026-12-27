@@ -133,6 +133,21 @@ pub fn validateActualResponse(
     return validateOriginAndCredentials(allocator, req, resp);
 }
 
+/// Whether scripts of another origin may read the response header `name`.
+/// `expose_headers` is the value of `Access-Control-Expose-Headers`.
+pub fn isExposedResponseHeader(name: []const u8, expose_headers: ?[]const u8, credentials: bool) bool {
+    for ([_][]const u8{ "set-cookie", "set-cookie2" }) |forbidden| {
+        if (std.ascii.eqlIgnoreCase(name, forbidden)) return false;
+    }
+    for ([_][]const u8{
+        "cache-control", "content-language", "content-length", "content-type",
+        "expires",       "last-modified",    "pragma",
+    }) |safe| {
+        if (std.ascii.eqlIgnoreCase(name, safe)) return true;
+    }
+    return commaListContains(expose_headers orelse return false, name, true, !credentials);
+}
+
 pub fn validatePreflightResponse(
     allocator: std.mem.Allocator,
     req: CorsRequest,

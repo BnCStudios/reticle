@@ -19,16 +19,12 @@ pub const CacheConfig = struct {
     max_entry_body_bytes: usize = default_max_entry_body_bytes,
 };
 
+/// The directives that decide what this cache keeps. It has one user, so
+/// `private` and `s-maxage` mean nothing to it.
 pub const CacheControl = struct {
     no_store: bool = false,
     no_cache: bool = false,
-    is_private: bool = false,
-    is_public: bool = false,
-    must_revalidate: bool = false,
-    immutable: bool = false,
     max_age: ?u64 = null,
-    s_maxage: ?u64 = null,
-    stale_while_revalidate: ?u64 = null,
 
     pub fn parse(raw: []const u8) CacheControl {
         var out: CacheControl = .{};
@@ -52,83 +48,19 @@ pub const CacheControl = struct {
                     if (parseMaxAgeU64(v)) |secs| {
                         self.max_age = secs;
                     }
-                } else if (std.ascii.eqlIgnoreCase(k, "s-maxage")) {
-                    if (parseMaxAgeU64(v)) |secs| {
-                        self.s_maxage = secs;
-                    }
-                } else if (std.ascii.eqlIgnoreCase(k, "stale-while-revalidate")) {
-                    if (parseMaxAgeU64(v)) |secs| {
-                        self.stale_while_revalidate = secs;
-                    }
                 } else if (std.ascii.eqlIgnoreCase(k, "no-cache")) {
                     self.no_cache = true;
-                } else if (std.ascii.eqlIgnoreCase(k, "private")) {
-                    self.is_private = true;
                 }
             } else {
                 if (std.ascii.eqlIgnoreCase(token, "no-store")) {
                     self.no_store = true;
                 } else if (std.ascii.eqlIgnoreCase(token, "no-cache")) {
                     self.no_cache = true;
-                } else if (std.ascii.eqlIgnoreCase(token, "private")) {
-                    self.is_private = true;
-                } else if (std.ascii.eqlIgnoreCase(token, "public")) {
-                    self.is_public = true;
-                } else if (std.ascii.eqlIgnoreCase(token, "must-revalidate")) {
-                    self.must_revalidate = true;
-                } else if (std.ascii.eqlIgnoreCase(token, "immutable")) {
-                    self.immutable = true;
                 }
             }
         }
     }
 };
-
-/// RFC 9110 §8.8.3.2 entity-tag comparison (strong or weak).
-pub fn etagMatches(a_raw: []const u8, b_raw: []const u8, strong_only: bool) bool {
-    const a = std.mem.trim(u8, a_raw, " \t");
-    const b = std.mem.trim(u8, b_raw, " \t");
-    if (a.len < 2 or b.len < 2) return false;
-
-    const a_weak = std.mem.startsWith(u8, a, "W/");
-    const b_weak = std.mem.startsWith(u8, b, "W/");
-    if (strong_only and (a_weak or b_weak)) return false;
-
-    const a_opaque = if (a_weak) a[2..] else a;
-    const b_opaque = if (b_weak) b[2..] else b;
-    if (a_opaque.len < 2 or b_opaque.len < 2) return false;
-    if (a_opaque[0] != '"' or a_opaque[a_opaque.len - 1] != '"') return false;
-    if (b_opaque[0] != '"' or b_opaque[b_opaque.len - 1] != '"') return false;
-    return std.mem.eql(u8, a_opaque, b_opaque);
-}
-
-/// Evaluates an `If-None-Match` header value (supports `*` and comma-separated ETag lists)
-/// against a candidate response `ETag` using RFC 9110 weak comparison.
-pub fn ifNoneMatchMatches(if_none_match_raw: []const u8, response_etag: []const u8) bool {
-    const trimmed = std.mem.trim(u8, if_none_match_raw, " \t");
-    if (trimmed.len == 0) return false;
-    if (std.mem.eql(u8, trimmed, "*")) return response_etag.len > 0;
-
-    var pos: usize = 0;
-    while (pos < trimmed.len) {
-        while (pos < trimmed.len and (trimmed[pos] == ' ' or trimmed[pos] == '\t' or trimmed[pos] == ',')) {
-            pos += 1;
-        }
-        if (pos >= trimmed.len) break;
-        const start = pos;
-        var in_quotes = false;
-        while (pos < trimmed.len) : (pos += 1) {
-            if (trimmed[pos] == '"') {
-                in_quotes = !in_quotes;
-            } else if (trimmed[pos] == ',' and !in_quotes) {
-                break;
-            }
-        }
-        const tag = std.mem.trim(u8, trimmed[start..pos], " \t");
-        if (etagMatches(tag, response_etag, false)) return true;
-    }
-    return false;
-}
 
 fn parseMaxAgeU64(raw: []const u8) ?u64 {
     if (raw.len == 0) return null;
@@ -563,14 +495,11 @@ fn computeFreshUntil(now_sec: i64, cc: CacheControl) i64 {
 
 test "cache control parses directives and saturates extreme max-age" {
     const cc1 = CacheControl.parse("public, max-age=300, must-revalidate");
-    try std.testing.expect(cc1.is_public);
-    try std.testing.expect(cc1.must_revalidate);
     try std.testing.expect(!cc1.no_store);
     try std.testing.expect(!cc1.no_cache);
     try std.testing.expectEqual(@as(?u64, 300), cc1.max_age);
 
     const cc2 = CacheControl.parse("private, no-cache, no-store");
-    try std.testing.expect(cc2.is_private);
     try std.testing.expect(cc2.no_cache);
     try std.testing.expect(cc2.no_store);
 
@@ -688,4 +617,29 @@ test "http cache enforces per-origin isolation lru byte budget no-store vary and
         .fresh => {},
         else => return error.TestUnexpectedResult,
     }
+}
+
+test "a cache that runs out of memory stays usable" {
+    try std.testing.checkAllAllocationFailures(std.testing.allocator, struct {
+        fn run(allocator: std.mem.Allocator) !void {
+            var cache = HttpCache.init(allocator, .{});
+            defer cache.deinit();
+            const input: StoreInput = .{
+                .origin = "https://example.com",
+                .canonical_url = "https://example.com/a",
+                .cache_control = CacheControl.parse("max-age=60"),
+                .etag = "\"e1\"",
+                .body = "payload-bytes",
+                .now_sec = 100,
+            };
+            const stored = cache.store(input) catch |err| {
+                try std.testing.expectEqual(LookupResult.miss, cache.lookup(input.origin, input.canonical_url, .{}, 110));
+                try std.testing.expectEqual(0, cache.count);
+                try std.testing.expectEqual(0, cache.total_bytes);
+                return err;
+            };
+            try std.testing.expect(stored);
+            try std.testing.expect(cache.lookup(input.origin, input.canonical_url, .{}, 110) == .fresh);
+        }
+    }.run, .{});
 }

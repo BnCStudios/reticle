@@ -50,37 +50,37 @@ pub fn isLoopbackIpv6(bytes: [16]u8) bool {
     return bytes[15] == 1;
 }
 
+/// Also refuses an IPv4 address that must not be reached when a gateway or
+/// tunnel would carry it inside an IPv6 one.
 pub fn isBlockedPublicIpv6(bytes: [16]u8) bool {
-    // :: (unspecified) and ::1 (loopback)
-    var all_zero_prefix = true;
-    for (bytes[0..15]) |x| {
-        if (x != 0) {
-            all_zero_prefix = false;
-            break;
-        }
-    }
-    if (all_zero_prefix and (bytes[15] == 0 or bytes[15] == 1)) return true;
+    const eql = std.mem.eql;
+    const zero = std.mem.allEqual(u8, bytes[0..8], 0);
+    const last: [4]u8 = bytes[12..16].*;
 
-    // IPv4-mapped IPv6 ::ffff:a.b.c.d
-    var is_v4_mapped = true;
-    for (bytes[0..10]) |x| {
-        if (x != 0) {
-            is_v4_mapped = false;
-            break;
-        }
+    // ::/96, which has ::, ::1 and the old IPv4-compatible addresses
+    if (zero and eql(u8, bytes[8..12], &.{ 0, 0, 0, 0 })) return isBlockedPublicIpv4(last);
+    // ::ffff:a.b.c.d (IPv4-mapped) and ::ffff:0:a.b.c.d (translated)
+    if (zero and eql(u8, bytes[8..12], &.{ 0, 0, 0xff, 0xff })) return isBlockedPublicIpv4(last);
+    if (zero and eql(u8, bytes[8..12], &.{ 0xff, 0xff, 0, 0 })) return isBlockedPublicIpv4(last);
+    if (eql(u8, bytes[0..4], &.{ 0, 0x64, 0xff, 0x9b })) {
+        // 64:ff9b::/96 (NAT64)
+        if (std.mem.allEqual(u8, bytes[4..12], 0)) return isBlockedPublicIpv4(last);
+        // 64:ff9b:1::/48 (NAT64 inside a network): the IPv4 address has no fixed place
+        if (bytes[4] == 0 and bytes[5] == 1) return true;
     }
-    if (is_v4_mapped and bytes[10] == 0xff and bytes[11] == 0xff) {
-        return isBlockedPublicIpv4(.{ bytes[12], bytes[13], bytes[14], bytes[15] });
+    // 2002::/16 (6to4)
+    if (bytes[0] == 0x20 and bytes[1] == 0x02) return isBlockedPublicIpv4(bytes[2..6].*);
+    // 2001::/32 (Teredo): the server, and the client with inverted bits
+    if (eql(u8, bytes[0..4], &.{ 0x20, 0x01, 0, 0 })) {
+        return isBlockedPublicIpv4(bytes[4..8].*) or isBlockedPublicIpv4(.{ ~last[0], ~last[1], ~last[2], ~last[3] });
     }
 
     // fc00::/7 (Unique Local Addresses)
     if ((bytes[0] & 0xfe) == 0xfc) return true;
-    // fe80::/10 (Link-local)
-    if (bytes[0] == 0xfe and (bytes[1] & 0xc0) == 0x80) return true;
+    // fe80::/10 (link-local) and fec0::/10 (site-local)
+    if (bytes[0] == 0xfe and bytes[1] >= 0x80) return true;
     // ff00::/8 (Multicast)
-    if (bytes[0] == 0xff) return true;
-
-    return false;
+    return bytes[0] == 0xff;
 }
 
 pub fn checkAddress(policy: Policy, addr: std.Io.net.IpAddress) PolicyError!void {
@@ -151,4 +151,47 @@ test "policy public_web blocks ssrf ranges and allows public ipv4 and ipv6" {
     // Public IPv6 (2606:2800:220:1::) allowed
     const pub6: std.Io.net.IpAddress = .{ .ip6 = .{ .bytes = .{ 0x26, 0x06, 0x28, 0x00, 0x02, 0x20, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 1 }, .port = 443 } };
     try checkAddress(.public_web, pub6);
+}
+
+test "an IPv4 address inside an IPv6 one is judged as itself" {
+    const Place = struct { address: [16]u8, at: usize, inverted: bool = false };
+    const zero: [16]u8 = @splat(0);
+    var mapped = zero;
+    mapped[10..12].* = .{ 0xff, 0xff };
+    var translated = zero;
+    translated[8..10].* = .{ 0xff, 0xff };
+    var nat64 = zero;
+    nat64[0..4].* = .{ 0, 0x64, 0xff, 0x9b };
+    var six_to_four = zero;
+    six_to_four[0..2].* = .{ 0x20, 0x02 };
+    // Its other IPv4 address is a public one.
+    var teredo_server = zero;
+    teredo_server[0..4].* = .{ 0x20, 0x01, 0, 0 };
+    teredo_server[12..16].* = .{ ~@as(u8, 8), ~@as(u8, 8), ~@as(u8, 8), ~@as(u8, 8) };
+    var teredo_client = teredo_server;
+    teredo_client[4..8].* = .{ 8, 8, 8, 8 };
+
+    for ([_]Place{
+        .{ .address = zero, .at = 12 },
+        .{ .address = mapped, .at = 12 },
+        .{ .address = translated, .at = 12 },
+        .{ .address = nat64, .at = 12 },
+        .{ .address = six_to_four, .at = 2 },
+        .{ .address = teredo_server, .at = 4 },
+        .{ .address = teredo_client, .at = 12, .inverted = true },
+    }) |place| {
+        for ([_][4]u8{ .{ 127, 0, 0, 1 }, .{ 10, 0, 0, 1 }, .{ 169, 254, 169, 254 }, .{ 1, 1, 1, 1 } }) |v4| {
+            var address = place.address;
+            for (address[place.at..][0..4], v4) |*byte, given| byte.* = if (place.inverted) ~given else given;
+            try std.testing.expectEqual(isBlockedPublicIpv4(v4), isBlockedPublicIpv6(address));
+        }
+    }
+
+    var local_nat64 = nat64;
+    local_nat64[4..6].* = .{ 0, 1 };
+    local_nat64[12..16].* = .{ 1, 1, 1, 1 };
+    try std.testing.expect(isBlockedPublicIpv6(local_nat64));
+    var site_local = zero;
+    site_local[0..2].* = .{ 0xfe, 0xc0 };
+    try std.testing.expect(isBlockedPublicIpv6(site_local));
 }

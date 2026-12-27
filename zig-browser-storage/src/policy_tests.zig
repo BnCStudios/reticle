@@ -68,6 +68,44 @@ test "CORS preflight and actual response validation including wildcard+credentia
     });
     try std.testing.expect(!d_bad_hdr.allowed);
     try std.testing.expectEqual(s.policy.CorsRejectReason.header_not_allowed, d_bad_hdr.reason);
+
+    // `*` covers any header except Authorization.
+    for ([_]struct { []const u8, bool }{ .{ "X-Token", true }, .{ "Authorization", false } }) |case| {
+        const headers = [_]s.policy.HeaderPair{.{ .name = case[0], .value = "abc" }};
+        const decision = try s.policy.validatePreflightResponse(allocator, .{
+            .request_origin = &req_origin,
+            .target_origin = &target_origin,
+            .method = "GET",
+            .credentials = false,
+            .headers = &headers,
+        }, .{ .allow_origin = "*", .allow_headers = "*" });
+        try std.testing.expectEqual(case[1], decision.allowed);
+    }
+
+    // Only a lower-case `true` allows credentials.
+    const d_upper = try s.policy.validateActualResponse(allocator, cred_req, .{
+        .allow_origin = "https://app.example.com",
+        .allow_credentials = "TRUE",
+    });
+    try std.testing.expectEqual(s.policy.CorsRejectReason.missing_allow_credentials, d_upper.reason);
+}
+
+test "scripts of other origins read safe and exposed response headers, and never cookies" {
+    const isExposed = s.policy.isExposedResponseHeader;
+    for ([_]bool{ false, true }) |credentials| {
+        try std.testing.expect(isExposed("Content-Type", null, credentials));
+        try std.testing.expect(!isExposed("X-Request-Id", null, credentials));
+        try std.testing.expect(!isExposed("X-Request-Id", "", credentials));
+        try std.testing.expect(!isExposed("X-Request-Id", "X-Request, X-Request-Id-2", credentials));
+        try std.testing.expect(isExposed("X-Request-Id", "ETag, x-request-id", credentials));
+        for ([_][]const u8{ "*", "Set-Cookie, Set-Cookie2" }) |list| {
+            try std.testing.expect(!isExposed("Set-Cookie", list, credentials));
+            try std.testing.expect(!isExposed("set-cookie2", list, credentials));
+        }
+    }
+    // With credentials, `*` is the name of a header.
+    try std.testing.expect(isExposed("X-Request-Id", "*", false));
+    try std.testing.expect(!isExposed("X-Request-Id", "*", true));
 }
 
 test "CSP parsing, 'none'/'self'/nonce enforcement, fallback, and violation reports" {

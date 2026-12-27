@@ -135,7 +135,7 @@ pub fn isOwn(header: Header) bool {
 
 test "what a response says is read from repeated headers and survives the copy" {
     const gpa = std.testing.allocator;
-    const head = "HTTP/1.1 404 Not Found\r\nVary: a\r\nVARY: b\r\nETag: \"1\"\r\nEtag: \"2\"\r\nX: \r\nCache-Control: max-age=5\r\ncache-control: private\r\n\r\n".*;
+    const head = "HTTP/1.1 404 Not Found\r\nVary: a\r\nVARY: b\r\nETag: \"1\"\r\nEtag: \"2\"\r\nX: \r\nCache-Control: max-age=5\r\ncache-control: no-store\r\n\r\n".*;
     var found: [7]Header = undefined;
     var lines = std.mem.splitSequence(u8, &head, "\r\n");
     _ = lines.next();
@@ -155,7 +155,7 @@ test "what a response says is read from repeated headers and survives the copy" 
     try std.testing.expectEqualStrings("", block.get("x").?);
     try std.testing.expectEqual(null, block.get("y"));
     try std.testing.expectEqual(5, block.cacheControl().max_age);
-    try std.testing.expect(block.cacheControl().is_private);
+    try std.testing.expect(block.cacheControl().no_store);
     try std.testing.expectEqual(null, try block.securityPolicy(gpa));
 
     const long: [net.cache.max_vary_header_bytes]u8 = @splat('v');
