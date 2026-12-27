@@ -6,6 +6,7 @@ const bytecode = @import("../bytecode.zig");
 const compiler = @import("../compiler.zig");
 const globals = @import("globals.zig");
 const instances = @import("instances.zig");
+const muting = @import("muting.zig");
 const parser = @import("../parser.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -63,10 +64,15 @@ fn throwTooLarge(vm: *Vm) Error {
 }
 
 /// Compile into what the VM can run; returns the number of the first chunk.
-fn load(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind) Error!u32 {
+fn load(vm: *Vm, prog: *const ast.Program, kind: compiler.Kind, is_handler: bool) Error!u32 {
     const added = vm.units.add(&vm.chunks, vm.heap.cells, prog, kind) catch |err| return throwRejected(vm, err);
     var size: usize = 0;
-    for (vm.chunks.items[added.base..][0..added.len]) |chunk| size += chunk.code.len;
+    // The text of an event handler is in the document, where the page can read it.
+    const has_muted_errors = !is_handler and muting.isMutedNow(vm);
+    for (vm.chunks.items[added.base..][0..added.len]) |*chunk| {
+        chunk.has_muted_errors = has_muted_errors;
+        size += chunk.code.len;
+    }
     try chargeInstructions(vm, size / compiled_per_instruction);
     return added.base;
 }
@@ -94,7 +100,7 @@ fn evaluate(vm: *Vm, code: Value, context: parser.Context, caller: Caller) Error
         const variable = try std.mem.concat(prog.arena.allocator(), u8, &.{ "#", name });
         if (try vm.findVar(caller.env, variable) == null) return vm.throwJsError("SyntaxError", "The private name is not declared here");
     }
-    const chunk = try load(vm, &prog, .{ .eval = .{ .is_direct = caller.is_direct, .is_derived = caller.is_derived, .in_with = caller.in_with } });
+    const chunk = try load(vm, &prog, .{ .eval = .{ .is_direct = caller.is_direct, .is_derived = caller.is_derived, .in_with = caller.in_with } }, false);
     if (!prog.is_strict) try declareVars(vm, &prog, caller.env);
     const env = try vm.heap.newEnv(caller.env);
     env.is_var_scope = prog.is_strict;
@@ -200,7 +206,7 @@ pub fn functionWithin(vm: *Vm, name: []const u8, params: []const u8, body: []con
         .is_generator = false,
     }, vm.limits.parser) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
-    const chunk = try load(vm, &prog, .{ .function = .{ .name = name, .in_with = objects.len > 0 } });
+    const chunk = try load(vm, &prog, .{ .function = .{ .name = name, .in_with = objects.len > 0 } }, true);
     var env = vm.global_env;
     for (objects) |object| {
         env = try vm.heap.newEnv(env);
@@ -249,7 +255,7 @@ pub fn makeFunction(
     }, vm.limits.parser) catch |err| return throwRejected(vm, err);
     defer prog.deinit();
     const func_proto = try instances.instanceProto(vm, new_target, proto);
-    const chunk = try load(vm, &prog, .{ .function = .{ .name = name } });
+    const chunk = try load(vm, &prog, .{ .function = .{ .name = name } }, false);
     const func = try vm.runChunk(chunk, vm.global_env, .undefined, null);
     try instances.setInstanceProto(vm, func, func_proto);
     return func;

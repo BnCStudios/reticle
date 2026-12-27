@@ -1,6 +1,7 @@
 const std = @import("std");
 const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
+const muting = @import("muting.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -18,7 +19,11 @@ pub const GeneratorResumeMode = enum {
 
 pub fn stepGenerator(self: *Vm, gen: *value.JsGenerator, mode: GeneratorResumeMode, arg: Value) Error!Value {
     return resumeGenerator(self, gen, mode, arg) catch |err| {
-        if (err != error.JsException or !self.isReturning()) return err;
+        if (err != error.JsException) return err;
+        if (!self.isReturning()) {
+            muting.noteLeaving(self, gen.chunk_index);
+            return err;
+        }
         self.thrown = null;
         return try self.makeIterResult(gen.return_value, true);
     };
@@ -231,6 +236,7 @@ fn resumeGenerator(
     const frame: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .owner = .{ .generator = gen } };
     self.frames = &frame;
     defer self.frames = frame.outer;
+    muting.forget(self);
 
     while (ip < chunk.code.len) {
         if (self.instruction_count >= self.limits.max_instructions) {

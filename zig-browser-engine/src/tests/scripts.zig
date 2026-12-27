@@ -345,6 +345,62 @@ test "integrity decides whether a file runs" {
     }
 }
 
+test "the page does not learn what goes wrong in a script of another origin" {
+    const listen =
+        \\<script>onerror = (...all) => { note(all.join('|')); };
+        \\addEventListener('error', (e) => { if (e instanceof ErrorEvent) note([e.message, e.filename, e.lineno, e.colno, e.error].join('/')); });</script>
+    ;
+    const muted = "Script error.||0|0|,Script error.//0/0/";
+    const shown = "Uncaught ReferenceError: alice_9120 is not defined|https://site.example/dir/page|0|0|ReferenceError: alice_9120 is not defined,Uncaught ReferenceError: alice_9120 is not defined/https://site.example/dir/page/0/0/ReferenceError: alice_9120 is not defined";
+    const files = [_]File{
+        .{ "secret.txt", "alice_9120" },
+        .{ "shared.js", "alice_9120" },
+        .{ "syntax.txt", "alice 9120" },
+        .{ "timer.js", "setTimeout(() => { alice_9120; })" },
+        .{ "frame.js", "requestAnimationFrame(() => { alice_9120; })" },
+        .{ "listener.js", "addEventListener('x', () => { alice_9120; }); dispatchEvent(new Event('x'))" },
+        .{ "handler.js", "document.body.onclick = () => { alice_9120; }; document.body.click()" },
+        .{ "library.js", "var call = (f) => f()" },
+    };
+    const other = "https://other.example/";
+    for ([_]struct { []const u8, []const u8 }{
+        .{ "<script src=" ++ other ++ "secret.txt></script>", muted },
+        .{ "<script async src=" ++ other ++ "secret.txt></script>", muted },
+        .{ "<script defer src=" ++ other ++ "secret.txt></script>", muted },
+        .{ "<script src=" ++ other ++ "syntax.txt></script>", muted },
+        .{ "<script src=" ++ other ++ "timer.js></script>", muted },
+        .{ "<script src=" ++ other ++ "frame.js></script>", muted },
+        .{ "<script src=" ++ other ++ "listener.js></script>", muted },
+        .{ "<script src=" ++ other ++ "handler.js></script>", muted },
+        .{ "<script>document.body.append(Object.assign(document.createElement('script'), { src: '" ++ other ++ "secret.txt' }))</script>", muted },
+        .{ "<script src=secret.txt></script>", shown },
+        .{ "<script src=timer.js></script>", shown },
+        .{ "<script crossorigin src=" ++ other ++ "shared.js></script>", shown },
+        .{ "<script src=" ++ other ++ "shared.js></script>", muted },
+        .{ "<script src=" ++ other ++ "library.js></script><script>call(() => alice_9120)</script>", shown },
+        .{ "<script src='data:text/javascript,alice_9120'></script>", shown },
+    }) |case| {
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        var host: Host = .{ .files = &files };
+        defer host.deinit();
+        const html = try std.mem.concat(testing.allocator, u8, &.{ listen, case[0] });
+        defer testing.allocator.free(html);
+        var engine = try host.open(html);
+        defer engine.deinit();
+        for (0..3) |_| _ = try engine.tickTimers(20);
+        _ = try engine.stepAnimationFrame();
+        try expectLog(&engine, case[1]);
+    }
+}
+
+test "without a loader the file in an element is still that of another origin" {
+    var host: Host = .{ .with_loader = false };
+    defer host.deinit();
+    var engine = try host.open("<script src=https://other.example/a.js>alice_9120</script><script src=a.js>alice_9120</script>");
+    defer engine.deinit();
+    try expectLog(&engine, "Script error.,Uncaught ReferenceError: alice_9120 is not defined");
+}
+
 test "an error is reported before the microtasks of its script" {
     try expectPage(
         \\<script>addEventListener('error', () => queueMicrotask(() => note('second'))); addEventListener('error', () => note('handler'));</script>
@@ -401,7 +457,7 @@ test "a page that asks for files without end lets the host go on" {
 }
 
 fn askAgain(self: *BrowserEngine, load: *loads.Load) anyerror!void {
-    _ = try self.requestLoad(.{ .kind = .other, .node = load.node, .url = load.url, .tag = load.tag + 1, .finish = askAgain });
+    _ = try self.requestLoad(.{ .kind = .other, .node = load.node, .url = load.url, .tag = load.tag + 1, .rules = null, .finish = askAgain });
 }
 
 test "a request that follows from every request lets the host go on" {
@@ -409,7 +465,7 @@ test "a request that follows from every request lets the host go on" {
     defer host.deinit();
     var engine = try host.open("");
     defer engine.deinit();
-    _ = try engine.requestLoad(.{ .kind = .other, .node = engine.dom().root, .url = "https://site.example/f", .finish = askAgain });
+    _ = try engine.requestLoad(.{ .kind = .other, .node = engine.dom().root, .url = "https://site.example/f", .rules = null, .finish = askAgain });
     var last: usize = 0;
     for (0..3) |_| {
         _ = try engine.tickTimers(0);

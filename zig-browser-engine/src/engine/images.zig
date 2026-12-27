@@ -142,7 +142,7 @@ pub fn update(self: *BrowserEngine, id: NodeId) !void {
     };
     defer st.allocator.free(url);
     try setUrl(self, image, url);
-    if (!try self.checkCsp(.img_src, url, null, null)) return refuse(self, id, image);
+    if (!try self.allowsRequest(self.rulesFor(.img_src, null), url, null)) return refuse(self, id, image);
 
     const cors = script_kinds.corsOf(&st.dom, id);
     const key = try keyOf(st.allocator, cors, url);
@@ -171,6 +171,7 @@ fn request(self: *BrowserEngine, id: NodeId, image: *Image) !void {
         .node = id,
         .url = image.url,
         .cors = script_kinds.corsOf(&st.dom, id),
+        .rules = self.rulesFor(.img_src, null),
         .content = content,
         .delays_window = !is_lazy,
         .finish = ready,
@@ -199,7 +200,7 @@ fn refuse(self: *BrowserEngine, id: NodeId, image: *Image) !void {
 }
 
 fn tellLater(self: *BrowserEngine, id: NodeId, outcome: files_mod.Outcome) !u64 {
-    return self.requestLoad(.{ .kind = .image, .node = id, .url = "", .content = "", .tag = @backingInt(outcome), .finish = ready });
+    return self.requestLoad(.{ .kind = .image, .node = id, .url = "", .rules = null, .content = "", .tag = @backingInt(outcome), .finish = ready });
 }
 
 fn ready(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {

@@ -187,16 +187,17 @@ fn findFor(self: *BrowserEngine, asked: *JsLoad) !void {
     defer if (st.csp) |*csp| {
         csp.is_by_script = false;
     };
-    if (!try self.checkCsp(.script_src_elem, url, trust.nonce, null)) return missing(self, url);
+    const rules = self.rulesFor(.script_src_elem, trust.nonce);
+    if (!try self.allowsRequest(rules, url, null)) return missing(self, url);
 
     if (asked.waiting == .import) {
         try entry.waiting.append(allocator, asked);
         if (entry.waiting.items.len > 1) return;
-        _ = try self.requestLoad(.{ .kind = .script, .node = st.dom.root, .url = url, .tag = place, .cors = trust.cors, .delays_window = false, .finish = imported });
+        _ = try self.requestLoad(.{ .kind = .script, .node = st.dom.root, .url = url, .tag = place, .cors = trust.cors, .rules = rules, .delays_window = false, .finish = imported });
         return;
     }
     // What a module names has to be there before it runs.
-    var response = try self.loadNowShared(.script, url, trust.cors);
+    var response = try self.loadNow(.script, url, trust.cors, rules);
     defer if (response) |*answer| answer.deinit(allocator);
     try st.js.finishLoad(asked, .{ .module = try make(self, place, if (response) |*answer| answer else null) });
 }

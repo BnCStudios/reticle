@@ -209,39 +209,36 @@ pub const Directive = enum {
     style_src,
     style_src_elem,
     style_src_attr,
-    img_src,
+    child_src,
     connect_src,
+    font_src,
+    frame_src,
+    img_src,
+    manifest_src,
+    media_src,
+    object_src,
+    worker_src,
     form_action,
     frame_ancestors,
 
+    const names = std.enums.directEnumArray(Directive, []const u8, 0, names: {
+        var made: std.enums.EnumFieldStruct(Directive, []const u8, null) = undefined;
+        for (std.enums.values(Directive)) |directive| {
+            const tag = @tagName(directive);
+            var text = tag[0..tag.len].*;
+            std.mem.replaceScalar(u8, &text, '_', '-');
+            const fixed = text;
+            @field(made, tag) = &fixed;
+        }
+        break :names made;
+    });
+
     pub fn name(self: Directive) []const u8 {
-        return switch (self) {
-            .default_src => "default-src",
-            .script_src => "script-src",
-            .script_src_elem => "script-src-elem",
-            .script_src_attr => "script-src-attr",
-            .style_src => "style-src",
-            .style_src_elem => "style-src-elem",
-            .style_src_attr => "style-src-attr",
-            .img_src => "img-src",
-            .connect_src => "connect-src",
-            .form_action => "form-action",
-            .frame_ancestors => "frame-ancestors",
-        };
+        return names[@backingInt(self)];
     }
 
     pub fn parse(raw: []const u8) ?Directive {
-        if (std.ascii.eqlIgnoreCase(raw, "default-src")) return .default_src;
-        if (std.ascii.eqlIgnoreCase(raw, "script-src")) return .script_src;
-        if (std.ascii.eqlIgnoreCase(raw, "script-src-elem")) return .script_src_elem;
-        if (std.ascii.eqlIgnoreCase(raw, "script-src-attr")) return .script_src_attr;
-        if (std.ascii.eqlIgnoreCase(raw, "style-src")) return .style_src;
-        if (std.ascii.eqlIgnoreCase(raw, "style-src-elem")) return .style_src_elem;
-        if (std.ascii.eqlIgnoreCase(raw, "style-src-attr")) return .style_src_attr;
-        if (std.ascii.eqlIgnoreCase(raw, "img-src")) return .img_src;
-        if (std.ascii.eqlIgnoreCase(raw, "connect-src")) return .connect_src;
-        if (std.ascii.eqlIgnoreCase(raw, "form-action")) return .form_action;
-        if (std.ascii.eqlIgnoreCase(raw, "frame-ancestors")) return .frame_ancestors;
+        for (names, 0..) |known, i| if (std.ascii.eqlIgnoreCase(raw, known)) return @fromBackingInt(@intCast(i));
         return null;
     }
 
@@ -259,8 +256,17 @@ pub const Directive = enum {
         return switch (self) {
             .script_src_elem, .script_src_attr => .script_src,
             .style_src_elem, .style_src_attr => .style_src,
-            .script_src, .style_src, .img_src, .connect_src => .default_src,
+            .frame_src => .child_src,
+            .worker_src, .child_src, .script_src, .style_src, .connect_src, .font_src, .img_src, .manifest_src, .media_src, .object_src => .default_src,
             .default_src, .form_action, .frame_ancestors => null,
+        };
+    }
+
+    /// Whether it says where files come from, by itself and not for others.
+    fn isForFiles(self: Directive) bool {
+        return switch (self) {
+            .default_src, .script_src_attr, .style_src_attr, .form_action, .frame_ancestors => false,
+            else => true,
         };
     }
 };
@@ -342,6 +348,44 @@ pub const DirectiveEntry = struct {
         return false;
     }
 
+    fn matches(self: *const DirectiveEntry, document_origin: *const origin_mod.Origin, url: []const u8, is_redirected: bool) bool {
+        // The answer must not depend on memory being left, so the parts of the URL go on the stack.
+        var buf: [max_parsed_bytes]u8 = undefined;
+        var fixed = std.heap.FixedBufferAllocator.init(&buf);
+        const parsed = origin_mod.ParsedUrl.parse(fixed.allocator(), url) catch |err| switch (err) {
+            error.OutOfMemory => unreachable,
+            else => return false,
+        };
+        const target_origin = origin_mod.Origin.fromParsedUrl(fixed.allocator(), &parsed) catch unreachable;
+
+        for (self.sources.items) |s| {
+            switch (s) {
+                .none, .unsafe_inline, .unsafe_eval, .unsafe_hashes, .strict_dynamic, .nonce, .hash => {},
+                .wildcard => {
+                    // Per CSP3, '*' matches network schemes (http, https, ws, wss), not data:/blob:/javascript:.
+                    if (std.mem.eql(u8, parsed.scheme, "http") or
+                        std.mem.eql(u8, parsed.scheme, "https") or
+                        std.mem.eql(u8, parsed.scheme, "ws") or
+                        std.mem.eql(u8, parsed.scheme, "wss"))
+                    {
+                        return true;
+                    }
+                },
+                .self => {
+                    if (matchesSelf(document_origin, &target_origin)) return true;
+                },
+                .scheme => |allowed_scheme| {
+                    if (schemeMatches(allowed_scheme, parsed.scheme)) return true;
+                },
+                .host => |hs| {
+                    if (matchesHostSource(hs, document_origin, &parsed, is_redirected)) return true;
+                },
+            }
+        }
+
+        return false;
+    }
+
     pub fn deinit(self: *DirectiveEntry, allocator: std.mem.Allocator) void {
         for (self.sources.items) |*s| s.deinit(allocator);
         self.sources.deinit(allocator);
@@ -404,6 +448,10 @@ pub const CspPolicy = struct {
     }
 
     fn effectiveDirective(self: *const CspPolicy, d: Directive) ?*const DirectiveEntry {
+        // The only one with two steps in between: `child-src`, then `script-src`.
+        if (d == .worker_src) for ([_]Directive{ .worker_src, .child_src, .script_src }) |w| {
+            if (self.findDirective(w)) |e| return e;
+        };
         var wanted: ?Directive = d;
         while (wanted) |w| : (wanted = w.fallback()) {
             if (self.findDirective(w)) |e| return e;
@@ -421,7 +469,10 @@ pub const CspPolicy = struct {
         target_url: ?[]const u8,
         nonce: ?[]const u8,
     ) bool {
-        const url_str = target_url orelse return self.allowsInline(directive, nonce, null);
+        return self.allowsUrl(directive, document_origin, target_url orelse return self.allowsInline(directive, nonce, null), nonce, false);
+    }
+
+    fn allowsUrl(self: *const CspPolicy, directive: Directive, document_origin: *const origin_mod.Origin, url: []const u8, nonce: ?[]const u8, is_redirected: bool) bool {
         const entry = self.effectiveDirective(directive) orelse return true;
 
         // Check nonce first for external scripts/styles with nonce attribute.
@@ -439,41 +490,17 @@ pub const CspPolicy = struct {
         }
         // With this only a nonce lets one of the parser load. `CspList` knows the others.
         if (directive.isForScript() and entry.has(.strict_dynamic)) return false;
+        return entry.matches(document_origin, url, is_redirected);
+    }
 
-        // The answer must not depend on memory being left, so the parts of the URL go on the stack.
-        var buf: [max_parsed_bytes]u8 = undefined;
-        var fixed = std.heap.FixedBufferAllocator.init(&buf);
-        const parsed = origin_mod.ParsedUrl.parse(fixed.allocator(), url_str) catch |err| switch (err) {
-            error.OutOfMemory => unreachable,
-            else => return false,
-        };
-        const target_origin = origin_mod.Origin.fromParsedUrl(fixed.allocator(), &parsed) catch unreachable;
-
-        for (entry.sources.items) |s| {
-            switch (s) {
-                .none, .unsafe_inline, .unsafe_eval, .unsafe_hashes, .strict_dynamic, .nonce, .hash => {},
-                .wildcard => {
-                    // Per CSP3, '*' matches network schemes (http, https, ws, wss), not data:/blob:/javascript:.
-                    if (std.mem.eql(u8, parsed.scheme, "http") or
-                        std.mem.eql(u8, parsed.scheme, "https") or
-                        std.mem.eql(u8, parsed.scheme, "ws") or
-                        std.mem.eql(u8, parsed.scheme, "wss"))
-                    {
-                        return true;
-                    }
-                },
-                .self => {
-                    if (matchesSelf(document_origin, &target_origin)) return true;
-                },
-                .scheme => |allowed_scheme| {
-                    if (schemeMatches(allowed_scheme, parsed.scheme)) return true;
-                },
-                .host => |hs| {
-                    if (matchesHostSource(hs, document_origin, &parsed)) return true;
-                },
-            }
+    /// CSP3, "Does resource hint request violate policy?": anything in the page could use the file,
+    /// so any directive for files can allow it. That `default-src` itself can is missing there.
+    fn allowsHint(self: *const CspPolicy, document_origin: *const origin_mod.Origin, url: []const u8, is_redirected: bool) bool {
+        const default = self.findDirective(.default_src) orelse return true;
+        if (default.matches(document_origin, url, is_redirected)) return true;
+        for (self.directives.items) |*entry| {
+            if (entry.directive.isForFiles() and entry.matches(document_origin, url, is_redirected)) return true;
         }
-
         return false;
     }
 
@@ -636,6 +663,35 @@ pub const CspList = struct {
         return allowed;
     }
 
+    /// A file that is about to be asked for.
+    pub const Request = struct {
+        directive: Directive,
+        url: []const u8,
+        /// The address that the page gave, when a redirect led from there to `url`.
+        first_url: ?[]const u8 = null,
+        nonce: ?[]const u8 = null,
+        /// Whether nothing in the page uses the file yet, as with `rel=prefetch`.
+        is_hint: bool = false,
+    };
+
+    /// Like `enforce`. What it records never says where a redirect led.
+    pub fn enforceRequest(self: *CspList, document_origin: *const origin_mod.Origin, request: Request) !bool {
+        const is_redirected = request.first_url != null;
+        var allowed = true;
+        for (self.entries.items) |*e| {
+            if (!self.inForce(e)) continue;
+            const ok = if (request.is_hint)
+                e.policy.allowsHint(document_origin, request.url, is_redirected)
+            else
+                (self.is_by_script and e.policy.isStrictDynamic(request.directive)) or
+                    e.policy.allowsUrl(request.directive, document_origin, request.url, request.nonce, is_redirected);
+            if (ok) continue;
+            allowed = false;
+            try self.record(request.directive, request.first_url orelse request.url);
+        }
+        return allowed;
+    }
+
     /// Like `enforce`, for `eval` and functions made from text.
     pub fn enforceEval(self: *CspList) !bool {
         var allowed = true;
@@ -676,6 +732,7 @@ fn matchesHostSource(
     hs: SourceExpr.HostSource,
     doc_origin: *const origin_mod.Origin,
     target: *const origin_mod.ParsedUrl,
+    is_redirected: bool,
 ) bool {
     if (hs.scheme) |sc| {
         if (!schemeMatches(sc, target.scheme)) return false;
@@ -702,14 +759,14 @@ fn matchesHostSource(
         }
     }
 
-    // Optional path matching
-    if (hs.path) |p| {
+    // The path would tell the page where a redirect led.
+    if (!is_redirected) if (hs.path) |p| {
         if (std.mem.endsWith(u8, p, "/")) {
             if (!std.mem.startsWith(u8, target.path, p)) return false;
         } else {
             if (!std.mem.eql(u8, target.path, p)) return false;
         }
-    }
+    };
     return true;
 }
 

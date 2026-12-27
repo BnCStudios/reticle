@@ -4,10 +4,16 @@
 //! `requestLoad` is for whatever an element shows or runs. `BrowserEngine.fireAt` then tells the
 //! element. The `load` event of the window waits for every request, as HTML has it. A script that
 //! the parser waits for uses `loadNow`.
+//!
+//! A host that follows redirects asks before each one: `Request.redirects.allows(url)` while `load`
+//! runs, `BrowserEngine.allowsRedirect(id, url)` before a `finishLoad`, and
+//! `BrowserEngine.allowsNavigationRedirect(url)` for a document. After a `false` it asks no server any
+//! more and answers with `failed` or null. An answer from an address that is not allowed is dropped.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const net_mod = @import("net");
+const csp_mod = @import("csp.zig");
 const data_url = @import("data_url.zig");
 const engine_mod = @import("../engine.zig");
 const fetch_mod = @import("../fetch.zig");
@@ -17,6 +23,7 @@ const storage_mod = @import("storage");
 const BrowserEngine = engine_mod.BrowserEngine;
 const DomEvent = dom_runtime_mod.Event;
 const NodeId = dom_runtime_mod.NodeId;
+const Rules = csp_mod.Rules;
 const none = dom_runtime_mod.none;
 
 /// More than this at once fail.
@@ -43,11 +50,24 @@ pub const Request = struct {
     is_blocking: bool,
     /// The host sends `Origin` for all but `none`. The engine looks at the answer.
     cors: Cors = .none,
+    /// Only good while `load` runs.
+    redirects: Redirects,
+};
+
+/// What the host asks before it follows a redirect.
+pub const Redirects = struct {
+    ctx: *anyopaque,
+    decide: *const fn (ctx: *anyopaque, url: []const u8) anyerror!bool,
+
+    /// Whether `url`, which is absolute, may be asked for next.
+    pub fn allows(self: Redirects, url: []const u8) !bool {
+        return self.decide(self.ctx, url);
+    }
 };
 
 pub const Answer = struct {
     status: u16 = 200,
-    /// Where redirects led, if anywhere.
+    /// Where redirects led, if anywhere. The host has to say so.
     url: ?[]const u8 = null,
     headers: []const fetch_mod.FetchHeader = &.{},
     body: []const u8,
@@ -65,7 +85,8 @@ pub const Reply = union(enum) {
 /// How the host gives a page its files. Without one, every request fails.
 pub const Loader = struct {
     ctx: ?*anyopaque = null,
-    /// Must not call the engine. What the reply points to has to outlive the call.
+    /// Must not call the engine but for `request.redirects`. What the reply points to has to outlive
+    /// the call.
     load: *const fn (ctx: ?*anyopaque, request: Request) anyerror!Reply,
 };
 
@@ -76,6 +97,8 @@ pub const Response = struct {
     url: []u8,
     headers: []fetch_mod.OwnedHeader,
     body: []u8,
+    /// Whether the page may use it but not know what is in it, as another origin does not share it.
+    is_opaque: bool = false,
 
     fn copy(allocator: std.mem.Allocator, asked: []const u8, answer: Answer) !Response {
         const url = try allocator.dupe(u8, answer.url orelse asked);
@@ -128,6 +151,8 @@ pub const Load = struct {
     in_order: bool,
     delays_window: bool,
     cors: Cors,
+    rules: ?Rules,
+    is_foreign: bool = false,
     tag: usize,
     finish: Finish,
     state: enum { new, asked, answered } = .new,
@@ -135,6 +160,7 @@ pub const Load = struct {
 
     fn deinit(self: *Load, allocator: std.mem.Allocator) void {
         allocator.free(self.url);
+        if (self.rules) |*rules| rules.deinit(allocator);
         if (self.response) |*response| response.deinit(allocator);
         self.* = undefined;
     }
@@ -220,7 +246,7 @@ pub fn resolveAgainst(allocator: std.mem.Allocator, base: []const u8, text: []co
     return try security_mod.resolveUrlAlloc(allocator, base, text);
 }
 
-fn withoutFragment(url: []const u8) []const u8 {
+pub fn withoutFragment(url: []const u8) []const u8 {
     return url[0 .. std.mem.indexOfScalar(u8, url, '#') orelse url.len];
 }
 
@@ -235,6 +261,9 @@ pub const Wanted = struct {
     /// Whether the `load` event of the window waits for it.
     delays_window: bool = true,
     cors: Cors = .none,
+    /// What the caller asked the policies of the page by, for the redirects. Null for what the host is
+    /// not asked for.
+    rules: ?Rules,
     /// What is already there and only waits for its turn. Then the host is not asked.
     content: ?[]const u8 = null,
     /// For the caller's own use.
@@ -253,6 +282,8 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
     var response: ?Response = if (wanted.content) |body| try .copy(st.allocator, wanted.url, .{ .body = body }) else null;
     errdefer if (response) |*made| made.deinit(st.allocator);
     const is_asked = response == null and wanted.url.len > 0 and queue.items.items.len < max_loads;
+    var rules: ?Rules = if (wanted.rules) |given| try given.copy(st.allocator) else null;
+    errdefer if (rules) |*own| own.deinit(st.allocator);
     queue.items.appendAssumeCapacity(.{
         .id = id,
         .kind = wanted.kind,
@@ -261,6 +292,7 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
         .in_order = wanted.in_order,
         .delays_window = wanted.delays_window,
         .cors = wanted.cors,
+        .rules = rules,
         .tag = wanted.tag,
         .finish = wanted.finish,
         .state = if (is_asked) .new else .answered,
@@ -278,15 +310,11 @@ pub fn cancelLoad(self: *BrowserEngine, id: u64) void {
 }
 
 /// The file at `url`, or null. For what the parser waits for.
-pub fn loadNow(self: *BrowserEngine, kind: Kind, url: []const u8) !?Response {
-    return loadNowShared(self, kind, url, .none);
-}
-
-pub fn loadNowShared(self: *BrowserEngine, kind: Kind, url: []const u8, cors: Cors) !?Response {
+pub fn loadNow(self: *BrowserEngine, kind: Kind, url: []const u8, cors: Cors, rules: ?Rules) !?Response {
     const queue = &self.state.loads;
     const id = queue.next_id;
     queue.next_id += 1;
-    return switch (try ask(self, .{ .id = id, .kind = kind, .url = url, .is_blocking = true, .cors = cors })) {
+    return switch (try ask(self, .{ .id = id, .kind = kind, .url = url, .is_blocking = true, .cors = cors, .rules = rules })) {
         .response => |response| response,
         .failed, .later => null,
     };
@@ -299,23 +327,75 @@ pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
     const i = st.loads.indexOf(id) orelse return;
     const load = &st.loads.items.items[i];
     if (load.state != .asked) return;
-    if (answer) |given| load.response = try admit(self, try .copy(st.allocator, load.url, given), load.cors);
+    if (answer) |given| {
+        var hops: Hops = .{ .engine = self.*, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
+        load.response = try admit(&hops, given, load.cors);
+    }
     load.state = .answered;
 }
 
-const Asked = union(enum) { response: Response, failed, later };
+/// Whether a redirect of a request that the host answered with `.later` may lead to `url`, which is
+/// absolute. Not when the request or its page has gone.
+pub fn allowsRedirect(self: *BrowserEngine, id: u64, url: []const u8) !bool {
+    const load = &self.state.loads.items.items[self.state.loads.indexOf(id) orelse return false];
+    if (load.state != .asked) return false;
+    var hops: Hops = .{ .engine = self.*, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
+    defer load.is_foreign = hops.is_foreign;
+    return hops.allows(url);
+}
 
-/// Null for the answer of another origin that does not share it. Takes `response`.
-fn admit(self: *BrowserEngine, response: Response, cors: Cors) !?Response {
-    var own = response;
-    if (cors != .none) {
-        errdefer own.deinit(self.state.allocator);
-        if (!try isSharedWith(self, &own, cors)) {
-            own.deinit(self.state.allocator);
-            return null;
-        }
+/// The way of a request from one address to the next.
+const Hops = struct {
+    engine: BrowserEngine,
+    /// The first address.
+    url: []const u8,
+    rules: ?Rules,
+    /// Whether any of the addresses belongs to another origin.
+    is_foreign: bool,
+
+    fn allows(self: *Hops, next: []const u8) !bool {
+        if (!try csp_mod.allowsHop(&self.engine, self.rules, withoutFragment(self.url), next)) return false;
+        if (!self.is_foreign) self.is_foreign = !try isOwn(&self.engine, next);
+        return true;
     }
-    return own;
+
+    fn decide(ctx: *anyopaque, url: []const u8) anyerror!bool {
+        const self: *Hops = @ptrCast(@alignCast(ctx));
+        return self.allows(url);
+    }
+};
+
+const Asked = union(enum) {
+    response: Response,
+    failed,
+    /// Whether the address belongs to another origin.
+    later: bool,
+};
+
+/// Null for an answer that the page may not have: from an address that is not allowed, or of another
+/// origin that does not share it.
+fn admit(hops: *Hops, answer: Answer, cors: Cors) !?Response {
+    const self = &hops.engine;
+    if (answer.url) |url| {
+        if (!std.mem.eql(u8, withoutFragment(url), withoutFragment(hops.url)) and !try hops.allows(url)) return null;
+    }
+    var response: Response = try .copy(self.state.allocator, hops.url, answer);
+    errdefer response.deinit(self.state.allocator);
+    if (cors == .none) {
+        response.is_opaque = hops.is_foreign;
+    } else if (!try isSharedWith(self, &response, cors)) {
+        response.deinit(self.state.allocator);
+        return null;
+    }
+    return response;
+}
+
+/// Whether what is at `url` belongs to the origin of the page.
+pub fn isOwn(self: *BrowserEngine, url: []const u8) !bool {
+    if (data_url.isDataUrl(url)) return true;
+    var origin = storage_mod.Origin.fromUrl(self.state.allocator, url) catch |err| return if (err == error.OutOfMemory) err else false;
+    defer origin.deinit(self.state.allocator);
+    return self.state.current_origin.isSameOrigin(&origin);
 }
 
 /// Whether this page may look at an answer that was asked for with `cors`.
@@ -336,23 +416,32 @@ pub fn isSharedWith(self: *BrowserEngine, response: *const Response, cors: Cors)
     return decision.allowed;
 }
 
-/// The url in `wanted` may have a fragment, which the host does not see.
-fn ask(self: *BrowserEngine, wanted: Request) !Asked {
+/// `url` may have a fragment, which the host does not see.
+const Asking = struct { id: u64, kind: Kind, url: []const u8, is_blocking: bool, cors: Cors, rules: ?Rules };
+
+fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     const st = self.state;
-    var request = wanted;
-    request.url = withoutFragment(wanted.url);
+    const url = withoutFragment(wanted.url);
     if (try data_url.decode(st.allocator, wanted.url)) |content| {
         defer st.allocator.free(content.body);
         const headers = [_]fetch_mod.FetchHeader{.{ .name = "content-type", .value = content.media_type }};
         return .{ .response = try .copy(st.allocator, wanted.url, .{ .body = content.body, .headers = &headers }) };
     }
     const loader = st.options.loader orelse return .failed;
-    self.checkUrlAllowed(request.url) catch |err| return if (err == error.OutOfMemory) err else .failed;
-    const reply = loader.load(loader.ctx, request) catch |err| return if (err == error.OutOfMemory) err else .failed;
+    self.checkUrlAllowed(url) catch |err| return if (err == error.OutOfMemory) err else .failed;
+    var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url) };
+    const reply = loader.load(loader.ctx, .{
+        .id = wanted.id,
+        .kind = wanted.kind,
+        .url = url,
+        .is_blocking = wanted.is_blocking,
+        .cors = wanted.cors,
+        .redirects = .{ .ctx = &hops, .decide = Hops.decide },
+    }) catch |err| return if (err == error.OutOfMemory) err else .failed;
     return switch (reply) {
-        .answer => |answer| if (try admit(self, try .copy(st.allocator, wanted.url, answer), request.cors)) |response| .{ .response = response } else .failed,
+        .answer => |answer| if (try admit(&hops, answer, wanted.cors)) |response| .{ .response = response } else .failed,
         .failed => .failed,
-        .later => .later,
+        .later => .{ .later = hops.is_foreign },
     };
 }
 
@@ -365,10 +454,13 @@ pub fn runNextLoad(self: *BrowserEngine) !bool {
     var i: usize = 0;
     while (i < queue.items.items.len) : (i += 1) {
         const open = &queue.items.items[i];
-        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors })) {
+        if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
-            .later => open.state = .asked,
+            .later => |is_foreign| {
+                open.is_foreign = is_foreign;
+                open.state = .asked;
+            },
         };
         if (open.state == .answered and !(open.in_order and is_held)) break;
         if (open.in_order) is_held = true;

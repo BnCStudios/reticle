@@ -16,6 +16,7 @@ const script_kinds = @import("script_kinds.zig");
 const BrowserEngine = engine_mod.BrowserEngine;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
+const Rules = @import("csp.zig").Rules;
 const none = dom_runtime_mod.none;
 
 pub const max_scripts_per_page: usize = 128;
@@ -28,8 +29,10 @@ pub const Deferred = struct {
     url: []u8,
     /// Null when `url` has it.
     text: ?[]u8,
+    rules: Rules,
 
     fn deinit(self: *Deferred, allocator: std.mem.Allocator) void {
+        self.rules.deinit(allocator);
         allocator.free(self.url);
         if (self.text) |text| allocator.free(text);
         self.* = undefined;
@@ -97,7 +100,7 @@ pub fn executeDeferredScripts(self: *BrowserEngine) !void {
             continue;
         }
         const kind: script_kinds.Kind = if (script.is_module) .module else .classic;
-        var response = try self.loadNowShared(.script, script.url, corsFor(self, script.node, kind));
+        var response = try self.loadNow(.script, script.url, corsFor(self, script.node, kind), script.rules);
         defer if (response) |*answer| answer.deinit(st.allocator);
         try runFile(self, script.node, kind, script.url, if (response) |*answer| answer else null, false);
     }
@@ -156,47 +159,50 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
     defer if (st.csp) |*csp| {
         csp.is_by_script = false;
     };
+    const rules = self.rulesFor(.script_src_elem, nonce);
     const in_order = !is_async and doc.get(id).?.script.is_ordered;
 
     // A host without a loader can have put the file into the element.
     const has_file = st.options.loader == null and is_parsed and address != null and std.mem.trim(u8, text, " \t\r\n").len > 0;
     if (address == null or has_file) {
+        var is_opaque = false;
         if (has_file) {
             const url = try self.resolveUrl(address.?) orelse return false;
             defer st.allocator.free(url);
-            if (!try self.checkCsp(.script_src_elem, url, nonce, null)) {
+            if (!try self.allowsRequest(rules, url, null)) {
                 st.console.push(.err, "csp blocked external script") catch {};
                 return false;
             }
+            is_opaque = corsFor(self, id, kind) == .none and !try loads_mod.isOwn(self, url);
         }
         if (!try self.checkCsp(.script_src_elem, null, nonce, text)) {
             st.console.push(.err, "csp blocked inline script") catch {};
             return false;
         }
         if (kind == .classic) {
-            try runClassic(self, id, text);
+            try runClassic(self, id, text, is_opaque);
             return true;
         }
         const base = try documentBase(self);
         defer st.allocator.free(base);
         if (is_parsed and !is_async) {
-            try postpone(self, id, true, base, text);
+            try postpone(self, id, true, base, text, rules);
         } else {
-            _ = try self.requestLoad(.{ .kind = .script, .node = id, .url = base, .content = text, .tag = @intFromBool(!is_parsed), .in_order = in_order, .finish = inlineModuleReady });
+            _ = try self.requestLoad(.{ .kind = .script, .node = id, .url = base, .rules = null, .content = text, .tag = @intFromBool(!is_parsed), .in_order = in_order, .finish = inlineModuleReady });
         }
         return true;
     }
 
     const url = try self.resolveUrl(address.?) orelse try st.allocator.dupe(u8, "");
     defer st.allocator.free(url);
-    const is_allowed = url.len > 0 and address.?.len > 0 and try self.checkCsp(.script_src_elem, url, nonce, null);
+    const is_allowed = url.len > 0 and address.?.len > 0 and try self.allowsRequest(rules, url, null);
     if (url.len > 0 and !is_allowed) st.console.push(.err, "csp blocked external script") catch {};
     if (is_allowed and is_parsed and !is_async) {
         if (kind == .module or doc.hasAttribute(id, "defer")) {
-            try postpone(self, id, kind == .module, url, null);
+            try postpone(self, id, kind == .module, url, null, rules);
             return true;
         }
-        var response = try self.loadNowShared(.script, url, corsFor(self, id, kind));
+        var response = try self.loadNow(.script, url, corsFor(self, id, kind), rules);
         defer if (response) |*answer| answer.deinit(st.allocator);
         try runFile(self, id, kind, url, if (response) |*answer| answer else null, false);
         return true;
@@ -208,6 +214,7 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
         .tag = @intFromBool(!is_parsed),
         .in_order = in_order,
         .cors = corsFor(self, id, kind),
+        .rules = rules,
         .finish = if (kind == .module) moduleReady else classicReady,
     });
     return true;
@@ -219,13 +226,15 @@ fn isInTemplate(doc: *const Dom, id: NodeId) bool {
     return false;
 }
 
-fn postpone(self: *BrowserEngine, id: NodeId, is_module: bool, url: []const u8, text: ?[]const u8) !void {
+fn postpone(self: *BrowserEngine, id: NodeId, is_module: bool, url: []const u8, text: ?[]const u8, rules: Rules) !void {
     const st = self.state;
     try st.deferred_scripts.items.ensureUnusedCapacity(st.allocator, 1);
     const kept_url = try st.allocator.dupe(u8, url);
     errdefer st.allocator.free(kept_url);
+    var kept_rules = try rules.copy(st.allocator);
+    errdefer kept_rules.deinit(st.allocator);
     const kept_text = if (text) |given| try st.allocator.dupe(u8, given) else null;
-    st.deferred_scripts.items.appendAssumeCapacity(.{ .node = id, .is_module = is_module, .url = kept_url, .text = kept_text });
+    st.deferred_scripts.items.appendAssumeCapacity(.{ .node = id, .is_module = is_module, .url = kept_url, .text = kept_text, .rules = kept_rules });
 }
 
 /// Against which the addresses in the document are resolved.
@@ -264,7 +273,7 @@ fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []c
     if (kind == .module) return module_scripts.run(self, id, .{ .file = .{ .asked = asked, .response = answer } }, trustOf(self, id, is_by_script));
     const file = answer orelse return tell(self, id, .@"error");
     if (!file.isOk() or !script_kinds.isScriptType(file, kind)) return tell(self, id, .@"error");
-    try runClassic(self, id, script_kinds.withoutMark(file.body));
+    try runClassic(self, id, script_kinds.withoutMark(file.body), file.is_opaque);
     try tell(self, id, .load);
 }
 
@@ -281,14 +290,15 @@ pub fn tell(self: *BrowserEngine, id: NodeId, event_type: enum { load, @"error" 
     sent catch |err| try self.noteScriptFailure("script", err);
 }
 
-/// Runs `source` as the script `id`, also while another script waits for that.
-fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8) !void {
+/// Runs `source` as the script `id`, also while another script waits for that. The page does not learn
+/// what goes wrong in an opaque one.
+fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, is_opaque: bool) !void {
     const st = self.state;
     const outer = st.bridge.current_script;
     st.bridge.current_script = if (st.dom.getRootNode(id, .{}) == st.dom.root) id else none;
     defer st.bridge.current_script = outer;
     if (!st.js.inner.isRunning()) {
-        _ = runScript(self, source) catch |err| {
+        _ = runScript(self, source, is_opaque) catch |err| {
             try report(self, "script", err);
             st.js.drainMicrotasks() catch |failure| try self.noteScriptFailure("microtask", failure);
         };
@@ -298,7 +308,7 @@ fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8) !void {
     if (vm.call_depth >= vm.limits.max_call_depth) return error.CallDepthExceeded;
     vm.call_depth += 1;
     defer vm.call_depth -= 1;
-    _ = st.js.eval(source) catch |err| switch (err) {
+    _ = (if (is_opaque) st.js.evalMuted(source) else st.js.eval(source)) catch |err| switch (err) {
         error.JsException, error.InvalidSyntax, error.CompileError => try self.noteScriptFailure("script", err),
         // The budget and the memory are those of the script that waits.
         else => return err,
@@ -319,7 +329,13 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
     const st = self.state;
     switch (err) {
         error.JsException => return st.bridge.reportException(err),
-        error.InvalidSyntax, error.CompileError => return st.bridge.reportException(st.js.inner.throwJsError("SyntaxError", "Invalid or unexpected code")),
+        error.InvalidSyntax, error.CompileError => {
+            const vm = &st.js.inner;
+            const failure = vm.throwJsError("SyntaxError", "Invalid or unexpected code");
+            // Not of the script that waits for this one.
+            vm.leaving = .{ .val = vm.thrown orelse .undefined, .is_muted = false };
+            return st.bridge.reportException(failure);
+        },
         else => {},
     }
     const message = try std.fmt.allocPrint(st.allocator, "{s} error: {s}", .{ source, @errorName(err) });
@@ -332,18 +348,18 @@ pub fn noteScriptFailure(self: *BrowserEngine, source: []const u8, err: anyerror
 pub fn evalJs(self: *BrowserEngine, source: []const u8) !js_mod.Value {
     try self.fireTextEvents();
     const doc_id = self.state.current_doc_id;
-    const result = runScript(self, source);
+    const result = runScript(self, source, false);
     if (result) |_| try self.fireTextEvents() else |_| {}
     try self.flushPendingNavigation();
     const val = try result;
     return if (self.state.current_doc_id == doc_id) val else .undefined;
 }
 
-fn runScript(self: *BrowserEngine, source: []const u8) !js_mod.Value {
+fn runScript(self: *BrowserEngine, source: []const u8, is_opaque: bool) !js_mod.Value {
     const st = self.state;
     try st.devtools.trace.record(st.epoch_s, st.timers.now_ms, .script, "eval", st.current_url);
     st.js.resetInstructionCount();
-    const val = try st.js.eval(source);
+    const val = try if (is_opaque) st.js.evalMuted(source) else st.js.eval(source);
     try st.js.drainMicrotasks();
     return val;
 }

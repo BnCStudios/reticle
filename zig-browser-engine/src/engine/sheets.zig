@@ -5,7 +5,6 @@ const dom_runtime_mod = @import("dom_runtime");
 const storage_mod = @import("storage");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
-const data_url = @import("data_url.zig");
 const files_mod = @import("files.zig");
 const integrity = @import("integrity.zig");
 const loads_mod = @import("loads.zig");
@@ -58,7 +57,7 @@ pub fn updateLink(self: *BrowserEngine, id: NodeId, order: files_mod.Order) !voi
     if (!is_sheet or raw.len == 0 or !doc.isConnected(id) or !is_typed or doc.hasAttribute(id, "disabled")) try dropSheet(self, id);
     if (raw.len == 0 or !doc.isConnected(id)) return;
     if (!is_sheet) {
-        const is_preload = relations.contains(.preload) and preloadKind(doc.getAttribute(id, "as") orelse "") != null;
+        const is_preload = relations.contains(.preload) and destinationOf(doc.getAttribute(id, "as") orelse "") != null;
         if (!is_preload and !relations.contains(.prefetch)) return;
     } else if (!is_typed or doc.hasAttribute(id, "disabled")) return;
 
@@ -66,29 +65,47 @@ pub fn updateLink(self: *BrowserEngine, id: NodeId, order: files_mod.Order) !voi
     defer st.allocator.free(url);
     const cors = script_kinds.corsOf(doc, id);
     if (!is_sheet) {
-        const kind = preloadKind(doc.getAttribute(id, "as") orelse "") orelse .other;
-        return files_mod.keepOpen(self, .{ .kind = kind, .node = id, .url = url, .cors = cors, .delays_window = !relations.contains(.prefetch), .finish = plainReady });
+        const destination = destinationOf(doc.getAttribute(id, "as") orelse "");
+        var rules = self.rulesFor(.default_src, doc.getNonce(id));
+        if (destination != null and relations.contains(.preload)) rules.directive = destination.?.directive else rules.is_hint = true;
+        if (!try self.allowsRequest(rules, url, null)) {
+            st.console.push(.err, "csp blocked preload") catch {};
+            return files_mod.tellLater(self, id, .failed);
+        }
+        const kind = if (destination) |known| known.kind else .other;
+        return files_mod.keepOpen(self, .{ .kind = kind, .node = id, .url = url, .cors = cors, .rules = rules, .delays_window = !relations.contains(.prefetch), .finish = plainReady });
     }
-    if (!try self.checkCsp(.style_src_elem, url, doc.getNonce(id), null)) {
+    const rules = self.rulesFor(.style_src_elem, doc.getNonce(id));
+    if (!try self.allowsRequest(rules, url, null)) {
         st.console.push(.err, "csp blocked style sheet") catch {};
         try dropSheet(self, id);
         return files_mod.tellLater(self, id, .failed);
     }
-    if (order == .any) return files_mod.keepOpen(self, .{ .kind = .style, .node = id, .url = url, .cors = cors, .finish = sheetReady });
-    var response = try self.loadNowShared(.style, url, cors);
+    if (order == .any) return files_mod.keepOpen(self, .{ .kind = .style, .node = id, .url = url, .cors = cors, .rules = rules, .finish = sheetReady });
+    var response = try self.loadNow(.style, url, cors, rules);
     defer if (response) |*answer| answer.deinit(st.allocator);
     const has_come = try accept(self, id, if (response) |*answer| answer else null);
     try files_mod.tellLater(self, id, if (has_come) .loaded else .failed);
 }
 
+const Destination = struct {
+    kind: loads_mod.Kind,
+    /// CSP3, "Get the effective directive for request".
+    directive: storage_mod.policy.Directive,
+};
+
 /// Preload, "translate a preload destination". Null for one that nothing is loaded for.
-fn preloadKind(as: []const u8) ?loads_mod.Kind {
-    const kinds = [_]struct { []const u8, loads_mod.Kind }{
-        .{ "script", .script }, .{ "style", .style }, .{ "image", .image }, .{ "font", .font },
-        .{ "fetch", .other },   .{ "track", .other }, .{ "json", .other },
-    };
-    for (kinds) |known| if (std.ascii.eqlIgnoreCase(as, known[0])) return known[1];
-    return null;
+fn destinationOf(as: []const u8) ?Destination {
+    const known = std.StaticStringMapWithEql(Destination, std.static_string_map.eqlAsciiIgnoreCase).initComptime(.{
+        .{ "script", Destination{ .kind = .script, .directive = .script_src_elem } },
+        .{ "style", Destination{ .kind = .style, .directive = .style_src_elem } },
+        .{ "image", Destination{ .kind = .image, .directive = .img_src } },
+        .{ "font", Destination{ .kind = .font, .directive = .font_src } },
+        .{ "track", Destination{ .kind = .other, .directive = .media_src } },
+        .{ "fetch", Destination{ .kind = .other, .directive = .connect_src } },
+        .{ "json", Destination{ .kind = .other, .directive = .connect_src } },
+    });
+    return known.get(as);
 }
 
 fn plainReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
@@ -114,7 +131,7 @@ fn accept(self: *BrowserEngine, id: NodeId, response: ?*const loads_mod.Response
     try st.dom.setLinkedSheet(id, .{
         .text = script_kinds.withoutMark(answer.body),
         .address = answer.url,
-        .is_readable = script_kinds.corsOf(&st.dom, id) != .none or try isOwn(self, answer.url),
+        .is_readable = !answer.is_opaque,
     });
     return true;
 }
@@ -125,15 +142,7 @@ fn isSheetType(self: *BrowserEngine, response: *const loads_mod.Response) !bool 
     if (std.mem.trim(u8, given, spaces).len == 0 or isCssType(given)) return true;
     if (!@import("../bridge/viewport_api.zig").isQuirky(&self.state.dom)) return false;
     if (response.header("x-content-type-options")) |option| if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, option, spaces), "nosniff")) return false;
-    return isOwn(self, response.url);
-}
-
-/// Whether what is at `url` belongs to the origin of the page.
-fn isOwn(self: *BrowserEngine, url: []const u8) !bool {
-    if (data_url.isDataUrl(url)) return true;
-    var origin = storage_mod.Origin.fromUrl(self.state.allocator, url) catch |err| return if (err == error.OutOfMemory) err else false;
-    defer origin.deinit(self.state.allocator);
-    return self.state.current_origin.isSameOrigin(&origin);
+    return loads_mod.isOwn(self, response.url);
 }
 
 fn hasIntegrity(self: *BrowserEngine, id: NodeId, response: *const loads_mod.Response) !bool {

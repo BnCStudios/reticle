@@ -4,6 +4,7 @@
 const std = @import("std");
 const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
+const muting = @import("muting.zig");
 const promises = @import("promises.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -233,6 +234,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
     const running: Frame = .{ .outer = self.frames, .env = &env, .handlers = &try_stack, .this_val = gen.this_val, .function = gen.current_fn, .chunk_index = gen.chunk_index, .owner = .{ .async_generator = gen } };
     self.frames = &running;
     defer self.frames = running.outer;
+    muting.forget(self);
     self.safePoint();
 
     while (true) {
@@ -244,6 +246,7 @@ fn runBody(self: *Vm, gen: *JsAsyncGenerator, how: Completion) Error!?Completion
                 ip = handler.catch_ip;
             } else {
                 const returning = self.isReturning();
+                if (err == error.JsException) muting.noteLeaving(self, gen.chunk_index);
                 const val = try promises.caught(self, err);
                 return try finish(self, gen, if (returning) .{ .returns = gen.return_value } else .{ .throws = val });
             }

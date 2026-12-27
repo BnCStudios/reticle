@@ -4,6 +4,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
+const loads_mod = @import("loads.zig");
 const state_mod = @import("state.zig");
 
 const Dom = dom_runtime_mod.Dom;
@@ -50,6 +51,70 @@ pub fn checkCsp(
         return allowed;
     }
     return true;
+}
+
+/// What the policies of the page judge a request by. Kept with it, for its redirects.
+pub const Rules = struct {
+    directive: storage_mod.policy.Directive,
+    nonce: ?[]const u8 = null,
+    /// Whether nothing in the page uses the file yet, as with `rel=prefetch`.
+    is_hint: bool = false,
+    /// As in `CspList` when the request was made.
+    is_by_script: bool = false,
+    position: u32 = std.math.maxInt(u32),
+
+    pub fn copy(self: Rules, allocator: std.mem.Allocator) !Rules {
+        var own = self;
+        if (self.nonce) |nonce| own.nonce = try allocator.dupe(u8, nonce);
+        return own;
+    }
+
+    /// Only for a copy.
+    pub fn deinit(self: *Rules, allocator: std.mem.Allocator) void {
+        if (self.nonce) |nonce| allocator.free(nonce);
+        self.* = undefined;
+    }
+};
+
+/// The rules for a request at this moment. They have `nonce` only until they are copied.
+pub fn rulesFor(self: *const BrowserEngine, directive: storage_mod.policy.Directive, nonce: ?[]const u8) Rules {
+    var rules: Rules = .{ .directive = directive, .nonce = nonce };
+    if (self.state.csp) |*csp| {
+        rules.is_by_script = csp.is_by_script;
+        rules.position = csp.position;
+    }
+    return rules;
+}
+
+/// Asks the policies about a file at `url`, to which redirects led from `first_url` if that is given.
+pub fn allowsRequest(self: *BrowserEngine, rules: Rules, url: []const u8, first_url: ?[]const u8) !bool {
+    const st = self.state;
+    const csp = if (st.csp) |*list| list else return true;
+    const before = .{ csp.is_by_script, csp.position };
+    defer csp.is_by_script, csp.position = before;
+    csp.is_by_script = rules.is_by_script;
+    csp.position = rules.position;
+    const allowed = try csp.enforceRequest(&st.current_origin, .{
+        .directive = rules.directive,
+        .url = url,
+        .first_url = first_url,
+        .nonce = rules.nonce,
+        .is_hint = rules.is_hint,
+    });
+    if (!allowed) try st.devtools.noteCspViolation(st.epoch_s, st.timers.now_ms, rules.directive, first_url orelse url);
+    return allowed;
+}
+
+/// Whether a request that began at `first_url` may go on to `next`: Fetch, "HTTP-redirect fetch".
+pub fn allowsHop(self: *BrowserEngine, rules: ?Rules, first_url: []const u8, next: []const u8) !bool {
+    const url = loads_mod.withoutFragment(next);
+    const is_allowed = allowed: {
+        if (!std.ascii.startsWithIgnoreCase(url, "https://") and !std.ascii.startsWithIgnoreCase(url, "http://")) break :allowed false;
+        self.checkUrlAllowed(url) catch |err| if (err == error.OutOfMemory) return err else break :allowed false;
+        break :allowed if (rules) |known| try allowsRequest(self, known, url, first_url) else true;
+    };
+    if (!is_allowed) self.state.console.push(.err, "redirect blocked") catch {};
+    return is_allowed;
 }
 
 /// Lets the policies of the page decide about `eval` and functions made from text.

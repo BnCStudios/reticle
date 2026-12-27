@@ -2,6 +2,7 @@
 
 const async_functions = @import("async_functions.zig");
 const evaluating = @import("../modules/evaluating.zig");
+const muting = @import("muting.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -91,7 +92,7 @@ pub fn settlePromise(self: *Vm, p: *JsPromise, fulfilled: bool, val: Value) Erro
     if (p.state != .pending) return;
     p.state = if (fulfilled) .fulfilled else .rejected;
     p.result = val;
-    if (!fulfilled and !p.handled and p.reactions.items.len == 0) {
+    if (!fulfilled and !p.handled and p.reactions.items.len == 0 and !muting.isMuted(self, val)) {
         if (self.rejected_promises.items.len < self.limits.max_unhandled_rejections) {
             try self.rejected_promises.append(self.backing, p);
         }

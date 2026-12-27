@@ -22,17 +22,19 @@ pub fn isEngineFailure(err: anyerror) bool {
 }
 
 /// Tells the window of the uncaught exception behind `error.JsException`, and logs it unless the
-/// page says that it dealt with it. Returns every other error.
+/// page says that it dealt with it. Of a script with muted errors the window only hears that there was
+/// one. Returns every other error.
 pub fn reportException(self: *Bridge, err: anyerror) !void {
     if (err != error.JsException) return err;
     const vm = &self.js.inner;
     const exception: Value = vm.thrown orelse .undefined;
+    const is_muted = vm.isMuted(exception);
     vm.thrown = null;
     const thrown = try exception.formatAlloc(self.allocator);
     defer self.allocator.free(thrown);
     const message = try std.fmt.allocPrint(self.allocator, "script error: {s}", .{thrown});
     defer self.allocator.free(message);
-    const is_handled = window.dispatchError(self, exception, thrown) catch |failure| {
+    const is_handled = window.dispatchError(self, if (is_muted) null else .{ .exception = exception, .text = thrown }) catch |failure| {
         try self.console.push(.err, message);
         return failure;
     };

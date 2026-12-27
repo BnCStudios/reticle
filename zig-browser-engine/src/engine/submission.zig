@@ -115,7 +115,10 @@ pub fn navigateSubmission(
     const st = self.state;
     if (try self.navigateToRoute(url)) return;
     // Preparing a submission records it, and only the last one prepared is still pending.
-    if (st.last_submission) |sent| try self.noteUnloadedNavigation(sent.method, sent.url, sent.body, sent.content_type);
+    if (st.last_submission) |sent| {
+        try self.noteUnloadedNavigation(sent.method, sent.url, sent.body, sent.content_type);
+        st.is_unloaded_form = true;
+    }
     const req_id = st.devtools.nextRequestId();
     const method_name = if (method == .POST) "POST" else "GET";
     try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, req_id, url, method_name, "Document");

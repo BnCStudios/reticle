@@ -10,6 +10,7 @@ const eval = @import("eval.zig");
 const globals = @import("globals.zig");
 const iteration = @import("iteration.zig");
 const modules = @import("../modules.zig");
+const muting = @import("muting.zig");
 const objects = @import("objects.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -52,14 +53,17 @@ pub fn peek(self: *const Vm) Error!Value {
 }
 
 /// The handler for `thrown`, taking those inside it off the stack.
-pub fn takeHandler(self: *const Vm, try_stack: *std.ArrayListUnmanaged(TryHandler)) ?TryHandler {
+pub fn takeHandler(self: *Vm, try_stack: *std.ArrayListUnmanaged(TryHandler)) ?TryHandler {
     while (try_stack.pop()) |handler| {
-        if (handler.is_finally or !self.isReturning()) return handler;
+        if (handler.is_finally) return handler;
+        if (self.isReturning()) continue;
+        muting.forget(self);
+        return handler;
     }
     return null;
 }
 
-pub fn handlerFor(self: *const Vm, err: Error, try_stack: *std.ArrayListUnmanaged(TryHandler)) ?TryHandler {
+pub fn handlerFor(self: *Vm, err: Error, try_stack: *std.ArrayListUnmanaged(TryHandler)) ?TryHandler {
     return if (err == error.JsException) self.takeHandler(try_stack) else null;
 }
 
@@ -97,6 +101,7 @@ pub fn runCode(
     const frame: Frame = .{ .outer = self.frames, .env = env, .handlers = &try_stack, .this_val = this_val, .function = current_fn, .chunk_index = chunk_idx };
     self.frames = &frame;
     defer self.frames = frame.outer;
+    muting.forget(self);
     self.safePoint();
 
     while (ip < end) {
@@ -130,6 +135,7 @@ pub fn runCode(
                 ip = handler.catch_ip;
                 continue;
             }
+            if (err == error.JsException) muting.noteLeaving(self, chunk_idx);
             self.stack.items.len = base_stack;
             return err;
         }

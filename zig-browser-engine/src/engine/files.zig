@@ -118,7 +118,7 @@ pub fn keepOpen(self: *BrowserEngine, wanted: loads_mod.Wanted) !void {
 
 /// The event of an element that waits for no file.
 pub fn tellLater(self: *BrowserEngine, id: NodeId, outcome: Outcome) !void {
-    try keepOpen(self, .{ .kind = .other, .node = id, .url = "", .content = "", .tag = @backingInt(outcome), .finish = tellFinished });
+    try keepOpen(self, .{ .kind = .other, .node = id, .url = "", .rules = null, .content = "", .tag = @backingInt(outcome), .finish = tellFinished });
 }
 
 fn tellFinished(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {

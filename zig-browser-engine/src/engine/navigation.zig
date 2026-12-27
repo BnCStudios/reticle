@@ -3,6 +3,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const net_mod = @import("net");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
+const csp_mod = @import("csp.zig");
 const fragment_mod = @import("fragment.zig");
 const options_mod = @import("options.zig");
 const state_mod = @import("state.zig");
@@ -29,6 +30,17 @@ pub fn takeUnloadedNavigation(self: *BrowserEngine) ?SubmissionRecord {
 pub fn dropUnloadedNavigation(self: *BrowserEngine) void {
     if (self.state.unloaded) |*nav| nav.deinit(self.state.allocator);
     self.state.unloaded = null;
+    self.state.is_unloaded_form = false;
+}
+
+/// Whether the host may follow a redirect to `url`, which is absolute, while it loads what
+/// `takeUnloadedNavigation` gave. Where a form may go is for the page that has it, so this is only
+/// good until the next document. The document itself is checked again by `navigateHtmlWithHeaders`.
+pub fn allowsNavigationRedirect(self: *BrowserEngine, url: []const u8) !bool {
+    const st = self.state;
+    const sent = if (st.last_submission) |*form| form.url else "";
+    const rules: ?csp_mod.Rules = if (st.is_unloaded_form) .{ .directive = .form_action } else null;
+    return csp_mod.allowsHop(self, rules, sent, url);
 }
 
 pub fn noteUnloadedNavigation(

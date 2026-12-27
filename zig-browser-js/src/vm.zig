@@ -24,6 +24,7 @@ const interpreter = @import("vm/interpreter.zig");
 const iteration = @import("vm/iteration.zig");
 const lazy = @import("builtins/lazy.zig");
 const modules_mod = @import("modules.zig");
+const muting = @import("vm/muting.zig");
 const operators = @import("vm/operators.zig");
 const parser = @import("parser.zig");
 const promises = @import("vm/promises.zig");
@@ -133,6 +134,7 @@ pub const Vm = struct {
     /// What comes on top of `virtual_now_ms`.
     since_now: clock_mod.Since = .{},
     thrown: ?Value = null,
+    leaving: ?muting.Leaving = null,
     in_construct_call: bool = false,
     /// Whether script can turn text into code. Not unless the embedder says so.
     code_policy: ?CodePolicy = null,
@@ -340,6 +342,8 @@ pub const Vm = struct {
     pub const errorProtoForName = errors_mod.errorProtoForName;
     pub const isUnlistedErrorName = errors_mod.isUnlistedErrorName;
     pub const mapNativeError = errors_mod.mapNativeError;
+
+    pub const isMuted = muting.isMuted;
 
     pub const hold = collect_mod.hold;
     pub const callHolding = collect_mod.callHolding;
@@ -602,6 +606,23 @@ pub const Vm = struct {
     /// Run a script. An object it returns stays until the next one runs; to use it
     /// longer than that takes `hold`.
     pub fn eval(self: *Vm, source: []const u8) Error!Value {
+        return try self.runScript(source, false);
+    }
+
+    /// `eval` for a script whose errors the page may not see. One in its syntax is thrown, so that
+    /// `isMuted` tells of it as of the others.
+    pub fn evalMuted(self: *Vm, source: []const u8) Error!Value {
+        return self.runScript(source, true) catch |err| switch (err) {
+            error.InvalidSyntax, error.CompileError => {
+                const failure = self.throwJsError("SyntaxError", "Invalid or unexpected code");
+                self.leaving = .{ .val = self.thrown orelse .undefined, .is_muted = true };
+                return failure;
+            },
+            else => err,
+        };
+    }
+
+    fn runScript(self: *Vm, source: []const u8, has_muted_errors: bool) Error!Value {
         self.last_result = .undefined;
         self.safePoint();
         const shape = value.string.shapeOf(source);
@@ -611,7 +632,9 @@ pub const Vm = struct {
         const chunk = chunk: {
             var prog = try parser.parse(self.backing, fixed orelse source, self.limits.parser);
             defer prog.deinit();
-            break :chunk (try self.units.add(&self.chunks, self.heap.cells, &prog, .script)).base;
+            const added = try self.units.add(&self.chunks, self.heap.cells, &prog, .script);
+            for (self.chunks.items[added.base..][0..added.len]) |*made| made.has_muted_errors = has_muted_errors;
+            break :chunk added.base;
         };
         self.thrown = null;
         // A host function can run a script while another one waits.

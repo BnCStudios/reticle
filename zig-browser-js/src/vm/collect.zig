@@ -18,6 +18,7 @@
 
 const std = @import("std");
 const interpreter = @import("interpreter.zig");
+const muting = @import("muting.zig");
 const trace = @import("../heap/trace.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -115,6 +116,7 @@ pub noinline fn collect(self: *Vm) void {
     defer tracer.deinit();
     // These hold nothing but room for variables.
     self.spare_frames.clearRetainingCapacity();
+    muting.forgetFreed(self);
     visitRoots(self, &tracer);
     reachAll(self, &tracer);
     if (tracer.failed) {
@@ -135,7 +137,7 @@ pub noinline fn collect(self: *Vm) void {
 }
 
 /// Fields of `Vm` that are visited in a way of their own or lead to no value.
-const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "module_loader", "code_policy" };
+const special_fields = .{ "backing", "limits", "heap", "chunks", "units", "console_buf", "template_cache", "array_string_frame", "frames", "holds", "host", "module_loader", "code_policy", "leaving" };
 
 fn visitRoots(self: *Vm, tracer: *Tracer) void {
     @setEvalBranchQuota(100_000);

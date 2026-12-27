@@ -1,6 +1,7 @@
 const std = @import("std");
 const collect = @import("collect.zig");
 const interpreter = @import("interpreter.zig");
+const muting = @import("muting.zig");
 const promises = @import("promises.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
@@ -23,6 +24,7 @@ pub fn stepAsyncFrame(
     mode: AsyncResumeMode,
     resume_val: Value,
 ) Error!void {
+    muting.forget(self);
     const chunk = self.chunks.items[frame.chunk_index];
     var env = frame.env;
     var ip: usize = frame.ip;
@@ -57,6 +59,7 @@ pub fn stepAsyncFrame(
                 ip = handler.catch_ip;
             } else {
                 self.stack.items.len = base_stack;
+                muting.noteLeaving(self, frame.chunk_index);
                 try self.settlePromise(frame.result_promise, false, resume_val);
                 return;
             }
@@ -116,6 +119,7 @@ pub fn stepAsyncFrame(
                     ip = handler.catch_ip;
                     continue;
                 }
+                muting.noteLeaving(self, frame.chunk_index);
                 const exc = self.thrown orelse .undefined;
                 self.thrown = null;
                 self.stack.items.len = base_stack;

@@ -136,6 +136,8 @@ pub const EngineState = struct {
     last_submission: ?SubmissionRecord = null,
     last_navigated_href: ?[]u8 = null,
     unloaded: ?SubmissionRecord = null,
+    /// Whether the last one of these was a form, also after the host took it.
+    is_unloaded_form: bool = false,
     pending_nav: ?PendingNavigation = null,
     flushing_nav: bool = false,
     layout_rebuilds: u64 = 0,

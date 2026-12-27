@@ -424,3 +424,75 @@ test "CSP drops a source that it cannot read and frees it" {
     try std.testing.expect(csp.allows(.img_src, &origin, "https://cdn.test:8443/a", null));
     try std.testing.expect(!csp.allows(.img_src, &origin, "https://cdn.test/a", null));
 }
+
+test "CSP knows every directive for files, with what each falls back to" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    const url = "https://cdn.test/x";
+    for ([_]struct { s.policy.Directive, []const u8, bool }{
+        .{ .font_src, "default-src 'self'; font-src https://cdn.test", true },
+        .{ .font_src, "default-src https://cdn.test; font-src 'self'", false },
+        .{ .media_src, "default-src 'none'; img-src *", false },
+        .{ .frame_src, "default-src 'none'; Child-Src https://cdn.test", true },
+        .{ .frame_src, "child-src https://cdn.test; frame-src 'none'", false },
+        .{ .worker_src, "default-src 'none'; script-src https://cdn.test", true },
+        .{ .worker_src, "child-src 'none'; script-src https://cdn.test", false },
+        .{ .worker_src, "worker-src https://cdn.test; child-src 'none'", true },
+        .{ .object_src, "manifest-src 'none'", true },
+        .{ .manifest_src, "manifest-src 'none'", false },
+    }) |case| {
+        const directive, const text, const expected = case;
+        var csp = try s.CspPolicy.parse(allocator, text);
+        defer csp.deinit();
+        errdefer std.debug.print("{t}: {s}\n", .{ directive, text });
+        try std.testing.expectEqual(expected, csp.allows(directive, &origin, url, null));
+    }
+    for (std.enums.values(s.policy.Directive)) |directive| try std.testing.expectEqual(directive, s.policy.Directive.parse(directive.name()).?);
+    try std.testing.expectEqualStrings("script-src-elem", s.policy.Directive.script_src_elem.name());
+}
+
+test "CSP after a redirect: the path no longer counts, and nobody learns where it led" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    var list = s.policy.CspList.init(allocator);
+    defer list.deinit();
+    try list.addHeader("img-src https://cdn.test/a/; script-src 'nonce-n' 'strict-dynamic'");
+    const first = "https://cdn.test/a/1";
+    try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .img_src, .url = first }));
+    try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .img_src, .url = "https://cdn.test/b/1", .first_url = first }));
+    try std.testing.expectEqual(0, list.violations.items.len);
+    try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .img_src, .url = "https://cdn.test/b/1" }));
+    try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .img_src, .url = "https://evil.test/a/1?secret", .first_url = first }));
+    try std.testing.expectEqual(2, list.violations.items.len);
+    try std.testing.expectEqualStrings(first, list.violations.items[1].blocked_uri);
+
+    try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = "https://evil.test/", .first_url = first, .nonce = "n" }));
+    try std.testing.expect(!try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = first }));
+    list.is_by_script = true;
+    try std.testing.expect(try list.enforceRequest(&origin, .{ .directive = .script_src_elem, .url = first }));
+}
+
+test "CSP for resource hints: any directive for files can allow what default-src does not" {
+    const allocator = std.testing.allocator;
+    var origin = try s.Origin.fromUrl(allocator, "https://app.example.com/");
+    defer origin.deinit(allocator);
+    const url = "https://cdn.test/x";
+    for ([_]struct { []const u8, bool }{
+        .{ "default-src 'self'; script-src 'unsafe-inline'", false },
+        .{ "default-src 'none'; form-action https://cdn.test; script-src-attr *", false },
+        .{ "default-src https://cdn.test", true },
+        .{ "default-src 'none'; font-src https://cdn.test", true },
+        .{ "default-src 'none'; img-src https://cdn.test/y", false },
+        .{ "img-src 'none'", true },
+        .{ "img-src https://cdn.test, default-src 'self'", false },
+    }) |case| {
+        var list = s.policy.CspList.init(allocator);
+        defer list.deinit();
+        try list.addHeader(case[0]);
+        errdefer std.debug.print("{s}\n", .{case[0]});
+        try std.testing.expectEqual(case[1], try list.enforceRequest(&origin, .{ .directive = .default_src, .url = url, .is_hint = true }));
+        try std.testing.expectEqual(@intFromBool(!case[1]), list.violations.items.len);
+    }
+}

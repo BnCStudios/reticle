@@ -65,20 +65,25 @@ fn dispatchHeld(self: *Bridge, event: *DomEvent, obj: *JsObject) !void {
     _ = try self.events.dispatch(self.dom, dom_runtime_mod.window, event);
 }
 
-/// HTML, "report an exception". Returns whether the page dealt with it. An exception while the
-/// window hears of another one only goes to the console, so that this comes to an end.
-pub fn dispatchError(self: *Bridge, exception: Value, text: []const u8) !bool {
+pub const Shown = struct { exception: Value, text: []const u8 };
+
+/// HTML, "report an exception". `shown` is null when the page may not see it. Returns whether the page
+/// dealt with it. An exception while the window hears of another one only goes to the console, so that
+/// this comes to an end.
+pub fn dispatchError(self: *Bridge, shown: ?Shown) !bool {
     if (self.window_obj == null or self.is_reporting or !self.events.hasRoom()) return false;
     self.is_reporting = true;
     defer self.is_reporting = false;
     const vm = &self.js.inner;
-    const message = try std.fmt.allocPrint(self.allocator, "Uncaught {s}", .{text});
-    defer self.allocator.free(message);
-    const obj = try event_object_mod.newErrorEvent(self, .{
-        .message = try vm.heap.newString(message),
-        .filename = try vm.heap.newString(self.current_url.*),
-        .@"error" = exception,
-    });
+    const obj = if (shown) |known| obj: {
+        const message = try std.fmt.allocPrint(self.allocator, "Uncaught {s}", .{known.text});
+        defer self.allocator.free(message);
+        break :obj try event_object_mod.newErrorEvent(self, .{
+            .message = try vm.heap.newString(message),
+            .filename = try vm.heap.newString(self.current_url.*),
+            .@"error" = known.exception,
+        });
+    } else try event_object_mod.newErrorEvent(self, .{ .message = try vm.heap.newString("Script error."), .filename = try vm.heap.newString("") });
     var event: DomEvent = .{ .type_name = "error", .bubbles = false, .is_trusted = true, .script_object = obj };
     try dispatchHeld(self, &event, obj);
     return event.default_prevented;

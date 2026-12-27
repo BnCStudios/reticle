@@ -258,6 +258,8 @@ pub const Chunk = struct {
     source: []const u8 = "",
     /// The module that the code is part of.
     module: ?*Module = null,
+    /// HTML, "muted errors": the page may not learn what the script throws, as it is of another origin.
+    has_muted_errors: bool = false,
 };
 
 pub const CompiledUnit = struct {

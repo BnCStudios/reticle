@@ -55,7 +55,7 @@ fn ask(engine: *BrowserEngine, id: []const u8, raw: []const u8) !u64 {
     const node = engine.dom().getElementById(id).?;
     const url = (try engine.resolveUrl(raw)).?;
     defer testing.allocator.free(url);
-    return engine.requestLoad(.{ .kind = .image, .node = node, .url = url, .finish = show });
+    return engine.requestLoad(.{ .kind = .image, .node = node, .url = url, .rules = null, .finish = show });
 }
 
 fn expectJs(engine: *BrowserEngine, script: []const u8, expected: []const u8) !void {
@@ -97,7 +97,7 @@ test "files that are wanted in order wait for each other only" {
     defer engine.deinit();
     for ([_]struct { []const u8, []const u8, bool }{ .{ "a", "https://a/late", true }, .{ "b", "https://a/2", true }, .{ "c", "", false }, .{ "d", "https://a/4", true } }) |wanted| {
         const id, const url, const in_order = wanted;
-        _ = try engine.requestLoad(.{ .kind = .script, .node = engine.dom().getElementById(id).?, .url = url, .in_order = in_order, .finish = show });
+        _ = try engine.requestLoad(.{ .kind = .script, .node = engine.dom().getElementById(id).?, .url = url, .in_order = in_order, .rules = null, .finish = show });
     }
     _ = try engine.tickTimers(0);
     try expectJs(&engine, "seen.join()", "c error falsetrue");
@@ -140,12 +140,12 @@ test "the parser gets a file at once or not at all" {
     var host: Host = .{};
     var engine = try host.open(page);
     defer engine.deinit();
-    var response = (try engine.loadNow(.script, "https://site.example/s#f")).?;
+    var response = (try engine.loadNow(.script, "https://site.example/s#f", .none, null)).?;
     defer response.deinit(testing.allocator);
     try testing.expectEqualStrings("https://site.example/s", response.body);
     try testing.expectEqualStrings("script", response.header("x-kind").?);
-    try testing.expectEqual(null, try engine.loadNow(.script, "https://site.example/late"));
-    try testing.expectEqual(null, try engine.loadNow(.script, "https://site.example/gone"));
+    try testing.expectEqual(null, try engine.loadNow(.script, "https://site.example/late", .none, null));
+    try testing.expectEqual(null, try engine.loadNow(.script, "https://site.example/gone", .none, null));
     try testing.expectEqual(3, host.blocking);
 }
 
