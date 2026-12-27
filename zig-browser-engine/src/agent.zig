@@ -33,6 +33,7 @@ pub const Refusal = enum {
     covered,
     not_editable,
     not_focusable,
+    no_such_option,
 
     pub fn message(self: Refusal) []const u8 {
         return switch (self) {
@@ -45,6 +46,7 @@ pub const Refusal = enum {
             .covered => "Refused: control is covered by another element",
             .not_editable => "Refused: control does not accept text",
             .not_focusable => "Refused: control cannot take focus",
+            .no_such_option => "Refused: control has no enabled option with that value or label",
         };
     }
 };
@@ -53,6 +55,10 @@ pub const Action = union(enum) {
     click,
     /// Clicks the control when it is not focused yet, then types until it loses focus.
     type_text: []const u8,
+    /// Like `type_text`, but in place of what the field holds.
+    fill: []const u8,
+    /// Chooses the option of a `select` with this value, or else with this label.
+    select: []const u8,
     /// Focuses the control when needed, then presses and releases one key.
     press: input.KeyInput,
 };
@@ -87,6 +93,10 @@ pub fn parseAct(params: ?std.json.ObjectMap) input.Parsed(Request) {
         .click
     else if (std.mem.eql(u8, name, "type"))
         .{ .type_text = json_rpc.getStringParam(params, "text") orelse return .{ .invalid = "Missing text" } }
+    else if (std.mem.eql(u8, name, "fill"))
+        .{ .fill = json_rpc.getStringParam(params, "text") orelse return .{ .invalid = "Missing text" } }
+    else if (std.mem.eql(u8, name, "select"))
+        .{ .select = json_rpc.getStringParam(params, "option") orelse return .{ .invalid = "Missing option" } }
     else if (std.mem.eql(u8, name, "press")) blk: {
         const key = json_rpc.getStringParam(params, "key") orelse return .{ .invalid = "Missing key" };
         break :blk .{ .press = input.keyDownFor(key) orelse return .{ .invalid = "Unsupported key" } };
@@ -111,9 +121,11 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
     const node = request.node;
     if (!st.dom.isConnected(node) or !isControl(&st.dom, node)) return refuse(engine, .unknown_control);
     if (st.dom.isElementDisabled(node)) return refuse(engine, .disabled);
+    var option: usize = 0;
     switch (request.action) {
         .click => {},
-        .type_text => if (!input.isTextEditable(&st.dom, node)) return refuse(engine, .not_editable),
+        .select => |wanted| option = try findOption(st.allocator, &st.dom, node, wanted) orelse return refuse(engine, .no_such_option),
+        .type_text, .fill => if (!input.isTextEditable(&st.dom, node)) return refuse(engine, .not_editable),
         .press => if (!st.dom.isFocusable(node)) return refuse(engine, .not_focusable),
     }
 
@@ -131,12 +143,28 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
 
     switch (request.action) {
         .click => return .{ .performed = try clickPoint(engine, point) },
-        .type_text => |text| {
+        .select => return .{ .performed = try engine.chooseOption(node, option, .agent) },
+        .type_text, .fill => |text| {
             var out = input.Outcome{ .hit = true, .target = node };
             if (st.dom.activeElement() != node) {
                 out = try clickPoint(engine, point);
                 // A listener may have navigated or moved focus; never type somewhere else.
                 if (out.navigated or st.dom.activeElement() != node) return .{ .performed = out };
+            }
+            if (request.action == .fill) {
+                const document = engine.documentId();
+                try engine.selectFieldText(node, .agent);
+                out.navigated = engine.documentId() != document;
+                if (out.navigated or st.dom.activeElement() != node) return .{ .performed = out };
+                if (text.len == 0) {
+                    var erase = input.keyDownFor("Backspace").?;
+                    erase.only_target = node;
+                    out.navigated = (try engine.dispatchKeyInput(erase, .agent)).navigated;
+                    if (out.navigated) return .{ .performed = out };
+                    erase.kind = .key_up;
+                    out.navigated = (try engine.dispatchKeyInput(erase, .agent)).navigated;
+                    return .{ .performed = out };
+                }
             }
             const typed = try engine.typeTextInto(node, text, .agent);
             out.typed_characters = typed.typed_characters;
@@ -171,6 +199,28 @@ pub fn act(engine: *BrowserEngine, request: Request) !Result {
             return .{ .performed = out };
         },
     }
+}
+
+/// Null for a control that is no `select`. A disabled option cannot be chosen.
+fn findOption(allocator: std.mem.Allocator, doc: *const Dom, node: NodeId, wanted: []const u8) !?usize {
+    const n = doc.get(node).?;
+    if (!std.mem.eql(u8, n.tag, "select")) return null;
+    var labelled: ?usize = null;
+    var index: usize = 0;
+    var child = n.first_child;
+    while (child != none) : (child = doc.nodes.at(child).next_sibling) {
+        const option = doc.get(child) orelse break;
+        if (option.kind != .element or !std.mem.eql(u8, option.tag, "option")) continue;
+        defer index += 1;
+        if (doc.isElementDisabled(child) or doc.hasAttribute(child, "disabled")) continue;
+        const value = try dom_runtime_mod.forms.optionValue(doc, allocator, child);
+        defer allocator.free(value);
+        if (std.mem.eql(u8, value, wanted)) return index;
+        const label = try doc.getTextContent(allocator, child);
+        defer allocator.free(label);
+        if (labelled == null and std.mem.eql(u8, std.mem.trim(u8, label, " \t\r\n"), wanted)) labelled = index;
+    }
+    return labelled;
 }
 
 fn clickPoint(engine: *BrowserEngine, point: [2]f32) !input.Outcome {
@@ -340,9 +390,19 @@ fn controlName(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId) ![]u8 
         return allocator.dupe(u8, doc.getAttribute(id, "value") orelse "");
     }
     const label = try findLabel(allocator, doc, id) orelse return allocator.dupe(u8, "");
-    const raw = try doc.getTextContent(allocator, label);
-    defer allocator.free(raw);
-    return allocator.dupe(u8, std.mem.trim(u8, raw, " \t\r\n"));
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(allocator);
+    try appendLabelText(allocator, doc, label, id, &text, 0);
+    return allocator.dupe(u8, std.mem.trim(u8, text.items, " \t\r\n"));
+}
+
+/// The options of a select and the text in a textarea do not name the control, even inside its label.
+fn appendLabelText(allocator: std.mem.Allocator, doc: *const Dom, cur: NodeId, labeled: NodeId, text: *std.ArrayList(u8), depth: usize) !void {
+    if (cur == labeled or depth > doc.limits.max_depth) return;
+    const n = doc.get(cur) orelse return;
+    if (n.kind == .text) return text.appendSlice(allocator, n.text);
+    var child = n.first_child;
+    while (child != none) : (child = doc.nodes.at(child).next_sibling) try appendLabelText(allocator, doc, child, labeled, text, depth + 1);
 }
 
 fn findLabel(allocator: std.mem.Allocator, doc: *const Dom, id: NodeId) !?NodeId {

@@ -21,6 +21,7 @@
 //! - input_clipboard.zig: copy, cut and paste
 //! - own_clipboard.zig: a clipboard where the program around has none
 //! - input_select.zig: selecting text with the mouse
+//! - input_options.zig: choosing an option of a `select`
 //! - field_state.zig: selection, caret and scrolling of fields on the page
 //! - text_units.zig: code points, UTF-16 length and what Backspace removes
 //! - text_boundaries.zig: characters and words; combining_marks.zig: the marks among them

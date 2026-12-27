@@ -66,6 +66,8 @@ pub const dispatchMouse = input_mouse.dispatchMouse;
 pub const dispatchKey = input_keyboard.dispatchKey;
 pub const insertText = input_edit.insertText;
 pub const typeText = input_edit.typeText;
+pub const selectAll = input_edit.selectAll;
+pub const chooseOption = @import("input_options.zig").chooseOption;
 
 pub fn isEnter(in: KeyInput) bool {
     return std.mem.eql(u8, in.key, "Enter") or std.mem.eql(u8, in.text, "\r") or std.mem.eql(u8, in.text, "\n");

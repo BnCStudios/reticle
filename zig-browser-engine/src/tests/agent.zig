@@ -568,3 +568,49 @@ test "an agent uses an unpainted control where it shows and respects an unpainte
     try observeAndAct(&engine, "plain", click_action);
     try expectJs(&engine, "hits", "plain ");
 }
+
+test "an agent fills a field in place of its text" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url,
+        \\<!doctype html><html><body><input id="f" value="old text"><textarea id="t">two&#10;lines</textarea><input id="r" value="kept" readonly>
+        \\<script>var log = ""; for (const id of ["f", "t", "r"]) for (const type of ["input", "change"])
+        \\  document.getElementById(id).addEventListener(type, function(ev) { log += id + ":" + type + ":" + ev.isTrusted + " "; });</script></body></html>
+    );
+    try observeAndAct(&engine, "f", "\"action\":\"fill\",\"text\":\"n\u{e9}w\"");
+    try expectJs(&engine, "document.getElementById('f').value", "n\u{e9}w");
+    try observeAndAct(&engine, "t", "\"action\":\"fill\",\"text\":\"\"");
+    try expectJs(&engine, "document.getElementById('t').value", "");
+    try expectJs(&engine, "log", "f:input:true f:input:true f:input:true f:change:true t:input:true ");
+    // A field that is empty already stays so.
+    try observeAndAct(&engine, "t", "\"action\":\"fill\",\"text\":\"\"");
+    try expectJs(&engine, "log", "f:input:true f:input:true f:input:true f:change:true t:input:true ");
+
+    var obs = try Observation.take(&engine);
+    defer obs.deinit();
+    try expectRefusal(&engine, obs.documentId(), obs.revision(), nodeById(&engine, "r"), "\"action\":\"fill\",\"text\":\"x\"", .not_editable);
+}
+
+test "an agent chooses an option by its value or its label" {
+    var engine = try initEngine();
+    defer engine.deinit();
+    try engine.navigateHtml(page_url,
+        \\<!doctype html><html><body><select id="s"><option value="a">First</option><option value="b"> Second </option>
+        \\<option value="c" disabled>Third</option><option>a b</option></select><button id="other">Other</button>
+        \\<script>var log = ""; for (const type of ["focus", "input", "change"])
+        \\  document.getElementById("s").addEventListener(type, function(ev) { log += type + ":" + this.value + ":" + ev.isTrusted + " "; });</script></body></html>
+    );
+    try observeAndAct(&engine, "s", "\"action\":\"select\",\"option\":\"Second\"");
+    try expectJs(&engine, "log", "focus:a:true input:b:true change:b:true ");
+    try observeAndAct(&engine, "s", "\"action\":\"select\",\"option\":\"b\"");
+    try expectJs(&engine, "log", "focus:a:true input:b:true change:b:true ");
+    try observeAndAct(&engine, "s", "\"action\":\"select\",\"option\":\"a b\"");
+    try expectJs(&engine, "document.getElementById('s').value + ' ' + log.slice(-16)", "a b change:a b:true ");
+
+    var obs = try Observation.take(&engine);
+    defer obs.deinit();
+    const document_id = obs.documentId();
+    try expectRefusal(&engine, document_id, obs.revision(), nodeById(&engine, "s"), "\"action\":\"select\",\"option\":\"c\"", .no_such_option);
+    try expectRefusal(&engine, document_id, obs.revision(), nodeById(&engine, "s"), "\"action\":\"select\",\"option\":\"d\"", .no_such_option);
+    try expectRefusal(&engine, document_id, obs.revision(), nodeById(&engine, "other"), "\"action\":\"select\",\"option\":\"a\"", .no_such_option);
+}

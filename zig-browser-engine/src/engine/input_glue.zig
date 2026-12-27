@@ -96,6 +96,18 @@ pub fn insertText(self: *BrowserEngine, text: []const u8) !input.Outcome {
     return settleInput(self, doc_id, input.insertText(InputHost{ .engine = self }, text, .human));
 }
 
+/// Selects all text of the focused `field`, as Control+A does.
+pub fn selectFieldText(self: *BrowserEngine, field: NodeId, origin: input.Origin) !void {
+    input.selectAll(InputHost{ .engine = self }, field, origin) catch |err| if (err != error.InputDocumentReplaced) return err;
+    try self.flushPendingNavigation();
+}
+
+/// Focuses a `select` and chooses its option number `index`, as a person does from the list.
+pub fn chooseOption(self: *BrowserEngine, select: NodeId, index: usize, origin: input.Origin) !input.Outcome {
+    const doc_id = self.state.current_doc_id;
+    return settleInput(self, doc_id, input.chooseOption(InputHost{ .engine = self }, select, index, origin));
+}
+
 /// Focuses an element with focus events. Returns false when it cannot take focus.
 pub fn focusNode(self: *BrowserEngine, node: NodeId) !bool {
     const moved = input.moveFocus(InputHost{ .engine = self }, node) catch |err| switch (err) {
