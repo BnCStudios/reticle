@@ -273,7 +273,7 @@ test "a new page that cannot be shown is not opened" {
         .{ .target = "/", .bytes = style ++ "<input id=\"q\"><a id=\"a\" href=\"/list\">go</a>" },
         .{ .target = "/list", .bytes = items },
         .{ .target = "/built", .bytes = "<p id=\"o\"></p><script>localStorage.setItem('ran', '1'); document.getElementById('o').innerHTML = '<b>x</b>'.repeat(5000);</script>" },
-        .{ .target = "/long", .bytes = "<p id=\"o\"></p><script>document.getElementById('o').textContent = '&'.repeat(1000000);</script>" },
+        .{ .target = "/long", .bytes = "<p id=\"o\"></p><script>document.getElementById('o').textContent = '&'.repeat(3500000);</script>" },
     }, "/");
     defer fixture.close();
     const session = &fixture.session;
@@ -303,7 +303,7 @@ test "a new page that cannot be shown is not opened" {
 test "a page that becomes impossible to show is reported, and the person can leave it" {
     const cases = [_]struct { []const u8, anyerror }{
         .{ comptime button("o.innerHTML = '<b>x</b>'.repeat(20000);"), error.TooManyChildren },
-        .{ comptime button("o.textContent = '&'.repeat(1000000);"), error.SerializeLimitExceeded },
+        .{ comptime button("o.textContent = '&'.repeat(3500000);"), error.SerializeLimitExceeded },
     };
     for (cases) |case| {
         errdefer std.debug.print("page: {s}\n", .{case[0]});
