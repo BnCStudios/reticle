@@ -26,18 +26,36 @@ pub const Kind = struct {
     names: ?*const Names = null,
 };
 
-/// Read-only properties of an object that are found when script asks for them, such as
-/// the elements of a list that follows a document. An index never becomes an ordinary
-/// property of such an object. Neither function runs script.
+/// Properties of an object that are found when script asks for them, such as the elements of
+/// a list that follows a document. Script cannot write to them, unless there is a `set`. An
+/// index never becomes an ordinary property of such an object. Neither `get` nor `list` runs
+/// script.
 pub const Names = struct {
     get: *const fn (vm: *Vm, obj: *const JsObject, key: []const u8) vm_mod.Error!?value.Property,
     /// Appends their keys as strings, indices first.
     list: *const fn (vm: *Vm, obj: *const JsObject, out: *value.JsArray) vm_mod.Error!void,
+    change: ?Change = null,
+
+    /// For an object of which every property with a string for its key is one of these. As Web IDL
+    /// has it, such an object always takes new ones.
+    pub const Change = struct {
+        /// Can run script, to convert the value.
+        set: *const fn (vm: *Vm, obj: *JsObject, key: []const u8, val: Value) vm_mod.Error!void,
+        /// Called for a key that `get` finds.
+        delete: *const fn (vm: *Vm, obj: *JsObject, key: []const u8) vm_mod.Error!void,
+    };
 };
 
 pub inline fn namesOf(obj: *const JsObject) ?*const Names {
     const rare = obj.rare orelse return null;
     return (rare.internal orelse return null).kind.names;
+}
+
+/// How script changes the `Names` of `val`, if it can.
+pub inline fn changeOf(val: Value) ?*const Names.Change {
+    if (val != .object) return null;
+    const names = namesOf(val.object) orelse return null;
+    return if (names.change) |*change| change else null;
 }
 
 pub const Visitor = trace_mod.Tracer;

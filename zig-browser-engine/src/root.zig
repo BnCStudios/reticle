@@ -78,6 +78,8 @@
 //! bridge/document.zig                 the document object, title, ready state, doctype
 //! bridge/reflection.zig               accessors that show an attribute
 //! bridge/image_element.zig            img elements, new Image(), decode
+//! bridge/hyperlinks.zig               a, area and base elements, the address of a link in parts
+//! bridge/dataset.zig                  dataset
 //! bridge/file_elements.zig            properties of link and iframe elements
 //! bridge/script_element.zig           text, src, async and the like of script elements
 //! bridge/documents.zig                documents without a window, and what each says of its tree

@@ -28,6 +28,7 @@ pub const Interface = enum {
     HTMLCollection,
     NamedNodeMap,
     DOMTokenList,
+    DOMStringMap,
     CSSStyleDeclaration,
     StyleSheet,
     CSSStyleSheet,
@@ -179,7 +180,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .DOMParser, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule => null,
+            .EventTarget, .DOMImplementation, .DOMParser, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .DOMStringMap, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule => null,
             .CSSStyleSheet => .StyleSheet,
             .CSSStyleRule, .CSSGroupingRule, .CSSImportRule, .CSSNamespaceRule, .CSSLayerStatementRule, .CSSKeyframesRule, .CSSKeyframeRule, .CSSFontFaceRule, .CSSPropertyRule, .CSSCounterStyleRule, .CSSNestedDeclarations, .CSSFontFeatureValuesRule, .CSSFontPaletteValuesRule, .CSSPositionTryRule, .CSSViewTransitionRule, .CSSMarginRule => .CSSRule,
             .CSSConditionRule, .CSSLayerBlockRule, .CSSScopeRule, .CSSStartingStyleRule, .CSSPageRule => .CSSGroupingRule,

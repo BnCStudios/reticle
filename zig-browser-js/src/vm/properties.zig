@@ -226,7 +226,13 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
     var buf: KeyBuffer = undefined;
     const key = try keyOf(self, key_val, &buf);
     const on_itself = obj.isObjectLike() and obj.strictEquals(receiver);
-    if (on_itself and key == .text and try objects.isListed(self, obj, key.text)) return false;
+    if (on_itself and key == .text) {
+        if (internal.changeOf(obj)) |change| {
+            try change.set(self, obj.object, key.text, val);
+            return true;
+        }
+        if (try objects.isListed(self, obj, key.text)) return false;
+    }
     if (on_itself and key == .text) {
         if (try setQuickly(self, obj, key.text, val)) |done| return done;
     }
@@ -270,7 +276,7 @@ pub fn setPropertyChecked(self: *Vm, obj: Value, key_val: Value, val: Value, rec
     if (!on_itself) if (try getOwn(self, receiver, key)) |p| {
         return if (p.isAccessor() or !p.writable) false else try define(self, receiver, key, change);
     };
-    if (receiver == .object and key == .text) {
+    if (receiver == .object and key == .text and internal.changeOf(receiver) == null) {
         const o = receiver.object;
         if (!o.extensible) return false;
         if (!on_itself and try objects.isListed(self, receiver, key.text)) return false;

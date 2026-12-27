@@ -11,6 +11,7 @@ const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
 const css_rules = @import("css_rules.zig");
 const cookies = @import("cookies.zig");
+const dataset = @import("dataset.zig");
 const document = @import("document.zig");
 const documents = @import("documents.zig");
 const dom_exception = @import("dom_exception.zig");
@@ -20,6 +21,7 @@ const dom_rect = @import("dom_rect.zig");
 const file_elements = @import("file_elements.zig");
 const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
+const hyperlinks = @import("hyperlinks.zig");
 const image_element = @import("image_element.zig");
 const interface_names = @import("interface_names.zig");
 const markup = @import("markup.zig");
@@ -122,7 +124,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
         .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element,
-        .HTMLElement => box_metrics.html_element ++ style_declaration.element ++ script_element.with_nonce,
+        .HTMLElement => box_metrics.html_element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
         .DocumentType => document.doctype ++ nodes.child,
@@ -138,7 +140,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .Attr => attribute_nodes.attribute,
         .DOMTokenList => class_list.token_list,
         .CSSStyleDeclaration => style_declaration.declaration,
-        .SVGElement, .MathMLElement => style_declaration.element ++ script_element.with_nonce,
+        .SVGElement, .MathMLElement => dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .DOMException => dom_exception.members,
         .HTMLStyleElement => style_sheets.style_element,
         .SVGStyleElement => style_sheets.linking_element,
@@ -174,6 +176,9 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DOMRect => dom_rect.rect_members,
         .DOMRectList => dom_rect.list_members,
         .HTMLImageElement => image_element.members,
+        .HTMLAnchorElement => hyperlinks.anchor,
+        .HTMLAreaElement => hyperlinks.area,
+        .HTMLBaseElement => hyperlinks.base,
         .HTMLLinkElement => file_elements.link ++ style_sheets.linking_element,
         .HTMLIFrameElement => file_elements.iframe,
         else => &.{},

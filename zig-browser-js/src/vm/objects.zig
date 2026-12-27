@@ -299,6 +299,7 @@ pub fn ownProperty(vm: *Vm, val: Value, key: []const u8) Error!?Property {
 pub fn isListed(vm: *Vm, val: Value, key: []const u8) Error!bool {
     if (val != .object) return false;
     const names = internal.namesOf(val.object) orelse return false;
+    if (names.change != null) return false;
     if (arrayIndex(key) != null) return true;
     return try vm.findOwn(val.object, key) == null and try names.get(vm, val.object, key) != null;
 }
@@ -379,6 +380,11 @@ pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptor
         },
     };
     if (try isListed(vm, val, key)) return false;
+    if (internal.changeOf(val)) |change| {
+        if (!desc.isData()) return false;
+        try change.set(vm, val.object, key, desc.val);
+        return true;
+    }
     switch (val) {
         .array => |a| {
             if (arrayIndex(key)) |i| return try defineElement(vm, a, i, key, desc);
@@ -415,6 +421,10 @@ pub fn defineByKey(vm: *Vm, val: Value, any_key: Key, desc: value.PropDescriptor
 pub fn deleteOwn(vm: *Vm, val: Value, key: []const u8) Error!bool {
     if (namespaces.is(val)) return try vm.findOwn(val.object, key) == null;
     const own = try ownProperty(vm, val, key) orelse return true;
+    if (internal.changeOf(val)) |change| {
+        try change.delete(vm, val.object, key);
+        return true;
+    }
     if (!own.configurable or try isListed(vm, val, key)) return false;
     if (val == .array) if (arrayIndex(key)) |i| {
         try val.array.remove(vm.heap.alloc(), i);

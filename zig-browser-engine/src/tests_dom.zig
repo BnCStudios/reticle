@@ -10,6 +10,10 @@ const testing = std.testing;
 const expectJs = input_support_mod.expectJs;
 const page_url = input_support_mod.page_url;
 
+test {
+    _ = @import("tests/links.zig");
+}
+
 const recorded = @embedFile("tests/dom_api.txt");
 const helpers = recorded_mod.helpers;
 const open = recorded_mod.open;

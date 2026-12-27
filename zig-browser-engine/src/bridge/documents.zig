@@ -195,7 +195,8 @@ pub fn urlOf(bridge: *Bridge, document: NodeId) []const u8 {
     return if (facts.url.len > 0) facts.url else "about:blank";
 }
 
-fn baseHref(bridge: *Bridge, document: NodeId) !?[]const u8 {
+/// What the first `<base>` with an address says.
+pub fn baseHref(bridge: *Bridge, document: NodeId) !?[]const u8 {
     const dom = bridge.dom;
     // The page is as `engine/loads.zig` has it.
     const top = if (document == dom.root) dom.head_id else document;
@@ -212,10 +213,15 @@ fn baseHref(bridge: *Bridge, document: NodeId) !?[]const u8 {
     return found;
 }
 
+/// Where addresses start in a document without a `<base>`.
+pub fn startOf(bridge: *Bridge, document: NodeId) []const u8 {
+    if (bridge.dom.factsOf(document)) |facts| if (facts.base.len > 0) return facts.base;
+    return urlOf(bridge, document);
+}
+
 /// Where the relative addresses of a document start. The caller frees it.
 pub fn baseOf(bridge: *Bridge, document: NodeId) ![]u8 {
-    const facts = bridge.dom.factsOf(document);
-    const start = if (facts != null and facts.?.base.len > 0) facts.?.base else urlOf(bridge, document);
+    const start = startOf(bridge, document);
     if (try baseHref(bridge, document)) |href| {
         if (try resolve(bridge, start, href)) |found| {
             if (!std.mem.startsWith(u8, found, "data:") and !std.mem.startsWith(u8, found, "javascript:")) return found;

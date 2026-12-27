@@ -63,21 +63,41 @@ pub fn isCaseIgnorable(cp: u21) bool {
     return inRanges(&case.ignorable, cp);
 }
 
-const soft_dotted = blk: {
+/// The set `text`, written as in `unicode/properties.zig`, to be searched quickly.
+fn Set(comptime text: []const u8) type {
+    return struct {
+        const ranges = blk: {
+            @setEvalBranchQuota(100_000);
+            var out: [text.len][2]u21 = undefined;
+            var count = 0;
+            var reader: RangeReader = .{ .text = text };
+            while (reader.next()) |range| : (count += 1) out[count] = range;
+            break :blk out[0..count].*;
+        };
+
+        pub fn has(cp: u21) bool {
+            return inRanges(&ranges, cp);
+        }
+    };
+}
+
+/// The characters whose General_Category has this short name.
+pub fn Category(comptime short: []const u8) type {
+    return Set(setNamed(&properties.categories, short));
+}
+
+fn setNamed(comptime list: anytype, comptime short: []const u8) []const u8 {
     @setEvalBranchQuota(10_000);
-    const set = for (properties.binary) |property| {
-        if (std.mem.eql(u8, property.short, "SD")) break property.set;
+    return for (list) |entry| {
+        if (std.mem.eql(u8, entry.short, short)) break entry.set;
     } else unreachable;
-    var ranges: [set.len][2]u21 = undefined;
-    var count = 0;
-    var reader: RangeReader = .{ .text = set };
-    while (reader.next()) |range| : (count += 1) ranges[count] = range;
-    break :blk ranges[0..count].*;
-};
+}
+
+const soft_dotted = Set(setNamed(&properties.binary, "SD"));
 
 /// Whether a mark above `cp` replaces its dot.
 pub fn isSoftDotted(cp: u21) bool {
-    return inRanges(&soft_dotted, cp);
+    return soft_dotted.has(cp);
 }
 
 pub const Form = struct { compatible: bool, composed: bool };

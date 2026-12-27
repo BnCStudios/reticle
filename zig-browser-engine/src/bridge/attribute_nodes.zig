@@ -238,13 +238,17 @@ fn forget(kept: *node_state.Kept, state: *const Attribute) void {
 
 /// To be called before the attribute at `place` of `owner` goes: its object keeps the value.
 pub fn release(it: *Call, owner: *JsObject, place: usize) !void {
+    return releaseOf(it.bridge, owner, place);
+}
+
+pub fn releaseOf(bridge: *Bridge, owner: *JsObject, place: usize) !void {
     const kept = node_state.existing(owner) orelse return;
-    const own = attrsOf(it.bridge, owner)[place];
+    const own = attrsOf(bridge, owner)[place];
     for (kept.attribute_nodes.items) |obj| {
         const state = Attributes.of(.{ .object = obj }).?;
         if (!state.isAt(own)) continue;
-        state.value = try it.vm.heap.newString(own.value);
-        state.document = try documentObject(it.bridge, it.bridge.dom.documentOf(idOf(owner)));
+        state.value = try bridge.js.inner.heap.newString(own.value);
+        state.document = try documentObject(bridge, bridge.dom.documentOf(idOf(owner)));
         state.owner = null;
         return forget(kept, state);
     }

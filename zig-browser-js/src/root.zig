@@ -170,6 +170,9 @@
 //!   unicode/                      data of the Unicode Character Database
 //!   regexp.zig                    limits, flags, matches; maps the files in regexp/
 //!   url.zig                       URL and query parsing
+//!   url/record.zig                addresses, their parts and changes to these, as the URL Standard has them
+//!   url/host.zig                  names and numbers of hosts
+//!   url/idna.zig                  names of hosts outside of ASCII
 
 const std = @import("std");
 

@@ -80,6 +80,74 @@ test "script does not write to properties that are found when they are read" {
     });
 }
 
+/// Text by name, which script can change, except under the name `fixed`.
+const Labels = struct {
+    texts: std.ArrayListUnmanaged(struct { name: []const u8, text: *js.value.JsString }) = .empty,
+
+    const Slot = js.internal.Slot(Labels, "Labels");
+    pub const names: js.internal.Names = .{ .get = get, .list = list, .change = .{ .set = set, .delete = delete } };
+
+    fn find(obj: *const JsObject, key: []const u8) ?usize {
+        for (Slot.of(.{ .object = @constCast(obj) }).?.texts.items, 0..) |label, i| if (std.mem.eql(u8, label.name, key)) return i;
+        return null;
+    }
+
+    fn get(_: *Vm, obj: *const JsObject, key: []const u8) Error!?Property {
+        const i = find(obj, key) orelse return null;
+        return .{ .key = key, .val = .{ .string = Slot.of(.{ .object = @constCast(obj) }).?.texts.items[i].text } };
+    }
+
+    fn list(vm: *Vm, obj: *const JsObject, out: *js.value.JsArray) Error!void {
+        for (Slot.of(.{ .object = @constCast(obj) }).?.texts.items) |label| {
+            try out.items.append(vm.heap.alloc(), .{ .string = try vm.heap.newString(label.name) });
+        }
+    }
+
+    fn set(vm: *Vm, obj: *JsObject, key: []const u8, val: Value) Error!void {
+        const text = try vm.valueToString(val);
+        if (std.mem.eql(u8, key, "fixed")) return vm.throwJsError("RangeError", "fixed");
+        const self = Slot.of(.{ .object = obj }).?;
+        if (find(obj, key)) |i| {
+            self.texts.items[i].text = text;
+        } else try self.texts.append(vm.heap.alloc(), .{ .name = try vm.heap.alloc().dupe(u8, key), .text = text });
+    }
+
+    fn delete(_: *Vm, obj: *JsObject, key: []const u8) Error!void {
+        _ = Slot.of(.{ .object = obj }).?.texts.orderedRemove(find(obj, key).?);
+    }
+};
+
+test "script changes properties that are found when they are read" {
+    for ([_][2][]const u8{
+        .{ "(o.a = 1, o.b = 2, o.a = { toString() { return 'x'.repeat(3) } }, [o.a, typeof o.b, Object.keys(o)])", "xxx,string,a,b" },
+        .{ "(o[1] = 'i', o['0'] = 'z', [o[1], o['1'], o[0], Object.keys(o)])", "i,i,z,1,0" },
+        .{ "(o.a = 1, [delete o.a, delete o.a, 'a' in o, o.a])", "true,true,false," },
+        .{ "(Object.defineProperty(o, 'a', { value: 7 }), JSON.stringify(Object.getOwnPropertyDescriptor(o, 'a')))", "{\"value\":\"7\",\"writable\":true,\"enumerable\":true,\"configurable\":true}" },
+        .{ "[Reflect.defineProperty(o, 'a', { get() {} }), Reflect.defineProperty(o, 'a', { enumerable: true }), 'a' in o]", "false,false,false" },
+        .{ "(() => { 'use strict'; o.fixed = 1 })()", "RangeError" },
+        .{ "Object.defineProperty(o, 'fixed', { value: 1 })", "RangeError" },
+        .{ "(o.a = 1, Object.freeze(o))", "TypeError" },
+        .{ "[Reflect.preventExtensions(o), Object.isExtensible(o), (o.a = 1, o.a)]", "false,true,1" },
+        .{ "[Reflect.set({}, 'a', 5, o), o.a, Reflect.set(o, 'b', 6, {}), 'b' in o]", "true,5,true,false" },
+        .{ "(() => { var heir = Object.create(o); o.a = 1; heir.a = 2; heir.c = 3; return [o.a, heir.a, 'c' in o] })()", "1,2,false" },
+        .{ "(Object.prototype.a = 'above', [o.a, o.a = 'own', o.a, delete o.a, o.a])", "above,own,own,true,above" },
+        .{ "(Object.defineProperty(Object.prototype, 'a', { set() { throw 1 }, configurable: true }), o.a = 'own', o.a)", "own" },
+        .{ "(o[Symbol.iterator] = 5, [o[Symbol.iterator], Object.keys(o).length])", "5,0" },
+        .{ "(Object.assign(o, { a: 1, b: 2 }), JSON.stringify({ ...o }))", "{\"a\":\"1\",\"b\":\"2\"}" },
+        .{ "(o.a = 1, o.a++, o.a += 'x', o.a)", "2x" },
+        .{ "(new Proxy(o, {}).a = 4, o.a)", "4" },
+        .{ "(() => { o.b = 0; with (o) { b = 9 } return o.b })()", "9" },
+    }) |case| {
+        errdefer std.debug.print("in {s}\n", .{case[0]});
+        var vm = try Vm.init(testing.allocator, .{ .heap = .{ .stress = true } });
+        defer vm.deinit();
+        try vm.setGlobal("o", try Labels.Slot.create(&vm, vm.object_proto, .{}));
+        const source = try std.fmt.allocPrint(testing.allocator, "(() => {{ try {{ return String({s}) }} catch (e) {{ return e.name }} }})()", .{case[0]});
+        defer testing.allocator.free(source);
+        try testing.expectEqualStrings(case[1], (try vm.eval(source)).string.bytes);
+    }
+}
+
 const Embedder = struct {
     vm: *Vm,
     made: usize = 0,

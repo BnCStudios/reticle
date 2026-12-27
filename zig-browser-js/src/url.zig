@@ -2,6 +2,9 @@
 
 const std = @import("std");
 
+/// Addresses exactly as the URL Standard has them.
+pub const record = @import("url/record.zig");
+
 pub const MAX_URL_BYTES: usize = 16 * 1024;
 pub const MAX_QUERY_BYTES: usize = 64 * 1024;
 pub const MAX_PARAMS: usize = 1024;

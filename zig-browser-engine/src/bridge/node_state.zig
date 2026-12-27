@@ -24,6 +24,7 @@ pub const Kept = struct {
     children: ?*JsObject = null,
     attributes: ?*JsObject = null,
     class_list: ?*JsObject = null,
+    dataset: ?*JsObject = null,
     style: ?*JsObject = null,
     /// Its style sheet, which it can have had before another one.
     sheet: ?*@import("style_sheets.zig").Sheet = null,

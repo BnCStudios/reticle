@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const budget = @import("budget.zig");
+const internal = @import("../value/internal.zig");
 const namespaces = @import("../modules/namespaces.zig");
 const objects = @import("objects.zig");
 const proxy = @import("proxy.zig");
@@ -31,6 +32,7 @@ pub fn preventExtensions(vm: *Vm, val: Value) Error!bool {
         // The elements of these come and go with their buffer.
         .typed_array => |ta| if (ta.fixed_length == null or ta.buffer.max_len != null) return false,
         .array => |a| a.extensible = false,
+        .object => if (internal.changeOf(val) != null) return false,
         else => {},
     }
     if (val == .array and val.array.props == null) return true;
@@ -47,7 +49,7 @@ fn chargeProps(vm: *Vm, val: Value) Error!void {
 
 /// ECMA-262 `SetIntegrityLevel`.
 pub fn set(vm: *Vm, val: Value, level: Level) Error!bool {
-    if (val == .proxy or namespaces.is(val)) return try setByKeys(vm, val, level);
+    if (val == .proxy or namespaces.is(val) or internal.changeOf(val) != null) return try setByKeys(vm, val, level);
     try chargeProps(vm, val);
     if (val == .typed_array and !try preventExtensions(vm, val)) return false;
     if (val == .typed_array and val.typed_array.len() > 0) {

@@ -1,0 +1,85 @@
+# Links
+> let a = document.createElement('a'); [a.href, a.origin, a.protocol, a.username, a.password, a.host, a.hostname, a.port, a.pathname, a.search, a.hash, String(a)]
+["", "", ":", "", "", "", "", "", "", "", "", ""]
+> let a = document.createElement('area'); a.href = 'HTTPS://u:p@H:444/a/../b c?d\'#e'; [a.href, a.origin, a.protocol, a.username, a.password, a.host, a.hostname, a.port, a.pathname, a.search, a.hash, String(a), a.getAttribute('href')]
+["https://u:p@h:444/b%20c?d%27#e", "https://h:444", "https:", "u", "p", "h:444", "h", "444", "/b%20c", "?d%27", "#e", "https://u:p@h:444/b%20c?d%27#e", "HTTPS://u:p@H:444/a/../b c?d'#e"]
+> let a = document.createElement('a'); a.setAttribute('href', 'https://[x/'); [a.href, a.origin, a.protocol, a.host, a.search, (a.hash = 'x', a.href)]
+["https://[x/", "", ":", "", "", "https://[x/"]
+> let a = document.createElement('a'); a.href = 'https://h/a?b#c'; a.search = 'x y'; a.hash = ''; a.pathname = 'p'; a.port = 81; a.hostname = 'EXAMPLE.org'; a.protocol = 'http'; a.username = 'me'; a.password = { toString() { return 's:' } }; a.getAttribute('href')
+"http://me:s%3A@example.org:81/p?x%20y"
+> let a = document.createElement('a'); a.href = 'https://h/a'; a.host = 'x:99999'; a.port = 'q'; a.protocol = 'nope'; [a.href, a.getAttribute('href')]
+["https://x/a", "https://x/a"]
+> let a = document.createElement('a'); a.href = 'mailto:x@y'; a.host = 'h'; a.pathname = 'q'; a.hash = 'z'; a.href
+"mailto:x@y#z"
+> let a = document.createElement('a'); a.href = 'https://b\u00fccher.de/\u00fc?x#\u00fc'; [a.host, a.pathname, a.search, a.hash]
+["xn--bcher-kva.de", "/%C3%BC", "?x", "#%C3%BC"]
+> let b = document.createElement('base'); b.href = 'https://base.example/d/e?f'; document.head.append(b); let a = document.createElement('a'); let r = ['', 'x', '?q', '#h', '//o', '/p', 'foo:x'].map(t => (a.href = t, a.href)); b.remove(); r
+["https://base.example/d/e?f", "https://base.example/d/x", "https://base.example/d/e?q", "https://base.example/d/e?f#h", "https://o/", "https://base.example/p", "foo:x"]
+> let b = document.createElement('base'); document.head.append(b); let a = document.createElement('a'); a.href = 'x'; b.href = 'about:blank'; let r = [a.href, a.protocol, b.href]; b.href = 'data:x,y'; r.push(a.href.endsWith('/x'), b.href); b.href = 'https:///'; r.push(b.href); b.remove(); r
+["x", ":", "about:blank", true, "data:x,y", "https:///"]
+> let a = document.createElement('a'); a.href = 'blob:https://h/x'; let r = [a.origin, a.pathname]; a.href = 'file:///c/../x'; r.push(a.origin, a.href); r
+["https://h", "https://h/x", "file://", "file:///x"]
+> [Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, 'search').set.length, HTMLAnchorElement.prototype.toString.length, HTMLAnchorElement.prototype.hasOwnProperty('href'), 'search' in HTMLAreaElement.prototype, 'search' in HTMLLinkElement.prototype]
+[1, 0, true, true, false]
+> try { Object.getOwnPropertyDescriptor(HTMLAnchorElement.prototype, 'search').get.call(document.createElement('area')) } catch (e) { [e.name, e.message] }
+["TypeError", "Illegal invocation"]
+> let a = document.createElement('a'); a.innerHTML = 'x<b>y</b>'; let r = [a.text]; a.text = '<i>'; r.push(a.innerHTML); a.rel = 'nofollow'; a.target = '_blank'; a.download = 'd'; a.hreflang = 'de'; a.type = 't'; a.ping = 'p'; a.referrerPolicy = 'origin'; r.push(a.outerHTML); r
+["xy", "&lt;i&gt;", "<a rel=\"nofollow\" target=\"_blank\" download=\"d\" hreflang=\"de\" type=\"t\" ping=\"p\" referrerpolicy=\"origin\">&lt;i&gt;</a>"]
+> let a = document.createElement('area'); a.alt = 'x'; a.coords = '1,2'; a.shape = 'rect'; a.noHref = true; a.outerHTML
+"<area alt=\"x\" coords=\"1,2\" shape=\"rect\" nohref=\"\">"
+> `${Object.assign(document.createElement('a'), { href: 'https://h' })}`
+"https://h/"
+> let a = document.createElement('a'); a.href = 'https://1.2.257/'; let r = [a.host]; for (let h of ['https://0x7f.1/', 'https://1.2.3.4.5/', 'https://[::1.2.3.4]:443/', 'https://[1:0:0:2:0:0:0:3]/', 'https://a%41b/', 'https://a%00b/', 'https://\u2121.com/', 'https://xn--a/', 'https://FA\u00df.de/', 'https://a_b~c/', 'https://a\u3002b/']) { a.href = h; r.push(a.protocol + a.host) } r
+["1.2.1.1", "https:127.0.0.1", ":", "https:[::102:304]", "https:[1:0:0:2::3]", "https:aab", ":", "https:tel.com", "https:xn--a", "https:xn--fa-hia.de", "https:a_b~c", "https:a.b"]
+> let a = document.createElement('a'); a.href = '  ht\ntps:\\\\h\\a\\%2e%2E\\b\t '; a.href
+"https://h/b"
+# Data attributes
+> let d = el('box').dataset; d.fooBar = 1; d.x = 'y'; d[9] = 'n'; [el('box').outerHTML.split('>')[0], Object.keys(d).sort(), d.fooBar, d === el('box').dataset, String(d), d.constructor.name]
+["<div id=\"box\" class=\"a b\" title=\"T\" data-foo-bar=\"1\" data-x=\"y\" data-9=\"n\"", ["9", "fooBar", "x"], "1", true, "[object DOMStringMap]", "DOMStringMap"]
+> let d = el('box').dataset; try { d['-foo'] = 1 } catch (e) { [e.name, e.message, e.code] }
+["SyntaxError", "Failed to set a named property '-foo' on 'DOMStringMap': '-foo' is not a valid property name.", 12]
+> let d = el('box').dataset; try { d['foo bar'] = 1 } catch (e) { [e.name, e.message, e.code] }
+["InvalidCharacterError", "Failed to set a named property 'foo bar' on 'DOMStringMap': 'data-foo bar' is not a valid attribute name.", 5]
+> let d = el('box').dataset; try { d['a/Bc'] = 1 } catch (e) { [e.name, e.message, e.code] }
+["InvalidCharacterError", "Failed to set a named property 'a/Bc' on 'DOMStringMap': 'data-a/-bc' is not a valid attribute name.", 5]
+> let d = el('box').dataset; d.a = 1; [delete d.a, delete d.a, delete d['-foo'], 'a' in d, d.a, el('box').hasAttribute('data-a')]
+[true, true, true, false, undefined, false]
+> let d = el('box').dataset; d.toString = 'x'; [d.toString, delete d.toString, typeof d.toString]
+["x", true, "function"]
+> let d = el('box').dataset; d.a = 1; JSON.stringify([d, { ...d }, Object.entries(d), Object.getOwnPropertyDescriptor(d, 'a')])
+"[{\"a\":\"1\"},{\"a\":\"1\"},[[\"a\",\"1\"]],{\"value\":\"1\",\"writable\":true,\"enumerable\":true,\"configurable\":true}]"
+> let d = el('box').dataset; try { Object.freeze(d) } catch (e) { e.name }
+"TypeError"
+> let d = el('box').dataset; [Reflect.defineProperty(d, 'a', { value: 3 }), d.a, Object.isExtensible(d)]
+[true, "3", true]
+> let d = el('box').dataset; try { Object.defineProperty(d, 'b', { get() {} }) } catch (e) { [e.name, d.b] }
+["TypeError", undefined]
+> let d = el('box').dataset; for (let n of ['data-a-b', 'data-', 'data--x', 'data-a-', 'data-1-2', 'data', 'datax', 'data-a--b']) el('box').setAttribute(n, n); Object.keys(d).map(k => k + '=' + d[k])
+["aB=data-a-b", "=data-", "X=data--x", "a-=data-a-", "1-2=data-1-2", "a-B=data-a--b"]
+> let e = document.createElement('p'); e.setAttributeNS(null, 'data-Up', 1); e.dataset.ns = 2; [Object.keys(e.dataset), Object.hasOwn(e.dataset, 'ns'), Object.hasOwn(e.dataset, 'up')]
+[["ns"], true, false]
+> let d = el('box').dataset; d.a = 'x'; let n = el('box').getAttributeNode('data-a'); delete d.a; [n.value, n.ownerElement]
+["x", null]
+> ['dataset' in document.createElementNS('x', 'y'), document.createElementNS('http://www.w3.org/2000/svg', 'g').dataset.constructor.name, document.createElementNS('http://www.w3.org/1998/Math/MathML', 'mi').dataset.constructor.name]
+[false, "DOMStringMap", "DOMStringMap"]
+> let d = el('box').dataset; let s = []; for (let k in Object.assign(d, { b: 1, a: 2 })) s.push(k); s
+["b", "a"]
+> let d = el('box').dataset; d.n = null; d.u = undefined; d.o = {}; [d.n, d.u, d.o]
+["null", "undefined", "[object Object]"]
+> let d = el('box').dataset; try { d.s = Symbol() } catch (e) { [e.name, 's' in d] }
+["TypeError", false]
+> let d = el('box').dataset; d[Symbol.iterator] = 1; [d[Symbol.iterator], Object.keys(d)]
+[1, []]
+> try { Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'dataset').get.call({}) } catch (e) { [e.name, e.message] }
+["TypeError", "Illegal invocation"]
+> try { new DOMStringMap } catch (e) { [e.name, e.message] }
+["TypeError", "Failed to construct 'DOMStringMap': Illegal constructor"]
+# Other documents
+> let d = document.implementation.createHTMLDocument(''), a = d.createElement('a'); a.href = 'x'; d.body.append(a); [a.href, a.protocol, d.baseURI]
+["x", ":", "about:blank"]
+> let d = document.implementation.createHTMLDocument(''), b = d.createElement('base'); b.href = 'https://b.example/c/'; let r = [b.href]; d.head.append(b); let a = d.createElement('a'); a.href = 'x'; r.push(a.href); document.body.append(a); r.push(a.href.endsWith('/x'), a.href.startsWith('https://b.')); r
+["https://b.example/c/", "https://b.example/c/x", true, false]
+> let d = new DOMParser().parseFromString('<a href="?q" data-a-b=c>', 'text/html'), a = d.querySelector('a'); [a.href === document.URL + '?q', a.dataset.aB]
+[true, "c"]
+> let t = document.createElement('template'); t.innerHTML = '<a href="x">'; [t.content.firstChild.href]
+["x"]
