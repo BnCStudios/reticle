@@ -89,6 +89,21 @@ pub fn dispatchError(self: *Bridge, shown: ?Shown) !bool {
     return event.default_prevented;
 }
 
+/// Tells the window of a rejected promise. Returns whether the page says that it dealt with it.
+pub fn dispatchRejection(self: *Bridge, kind: enum { unhandledrejection, rejectionhandled }, promise: *js_mod.value.JsPromise) !bool {
+    if (self.window_obj == null) return false;
+    const obj = try event_object_mod.newRejectionEvent(self, .{ .promise = .{ .promise = promise }, .reason = promise.result });
+    var event: DomEvent = .{
+        .type_name = @tagName(kind),
+        .bubbles = false,
+        .cancelable = kind == .unhandledrejection,
+        .is_trusted = true,
+        .script_object = obj,
+    };
+    try dispatchHeld(self, &event, obj);
+    return event.default_prevented;
+}
+
 fn currentEvent(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
     return if (bridgeFromCtx(ctx).window_event) |obj| .{ .object = obj } else .undefined;
 }

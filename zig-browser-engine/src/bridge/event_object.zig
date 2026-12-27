@@ -46,6 +46,17 @@ pub const Report = struct {
     }
 };
 
+/// What a `PromiseRejectionEvent` tells.
+pub const Rejection = struct {
+    promise: Value,
+    reason: Value = .undefined,
+
+    fn show(self: Rejection, vm: *Vm, obj: *JsObject) !void {
+        try obj.set(vm.heap.alloc(), "promise", self.promise);
+        try obj.set(vm.heap.alloc(), "reason", self.reason);
+    }
+};
+
 const Transfers = js_mod.value.internal.Slot(struct {}, "DataTransfer");
 
 /// The event a running listener was called for. Listeners can nest, so these form a chain.
@@ -78,6 +89,8 @@ pub fn install(self: *Bridge) !void {
     try addConstructor(self, "StorageEvent", jsStorageEventCtor, try vm.heap.newObject(event_proto));
     self.error_event_proto = try vm.heap.newObject(event_proto);
     try addConstructor(self, "ErrorEvent", jsErrorEventCtor, self.error_event_proto.?);
+    self.rejection_event_proto = try vm.heap.newObject(event_proto);
+    try addConstructor(self, "PromiseRejectionEvent", jsPromiseRejectionEventCtor, self.rejection_event_proto.?);
 
     const transfer_proto = try vm.heap.newObject(vm.realm.object_proto);
     try addHostMethod(vm, transfer_proto, "getData", self, jsTransferGetData);
@@ -146,6 +159,26 @@ fn jsErrorEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const 
     }
     try setReport(vm, obj, report);
     return .{ .object = obj };
+}
+
+fn jsPromiseRejectionEventCtor(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) anyerror!Value {
+    const vm = vmFromOpaque(vm_p);
+    const obj = try constructEvent(vm, bridgeFromCtx(ctx), "PromiseRejectionEvent", args);
+    const options: Value = if (args.len > 1) args[1] else .undefined;
+    const promise: Value = if (options.isNullish()) .undefined else try vm.getNamed(options, "promise");
+    if (!isObject(promise)) {
+        return vm.throwJsError("TypeError", "Failed to construct 'PromiseRejectionEvent': The member 'promise' is required and must be an object.");
+    }
+    try (Rejection{ .promise = promise, .reason = try vm.getNamed(options, "reason") }).show(vm, obj);
+    return .{ .object = obj };
+}
+
+/// The `PromiseRejectionEvent` that the browser sends.
+pub fn newRejectionEvent(bridge: *Bridge, rejection: Rejection) !*JsObject {
+    const obj = try newEventObject(bridge, .none);
+    obj.proto = bridge.rejection_event_proto;
+    try rejection.show(&bridge.js.inner, obj);
+    return obj;
 }
 
 fn unsignedLong(vm: *Vm, val: Value) !f64 {

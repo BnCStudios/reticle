@@ -218,3 +218,40 @@ test "an object takes the place of the global object of one realm after another"
     try testing.expectEqual(null, vm.realms.items[1]);
     try testing.expectEqualStrings("second,true,number,second", try support.scriptText(&vm, "place.read()"));
 }
+
+test "the host of each realm hears of the promises of that realm" {
+    const Heard = struct {
+        rejected: std.ArrayList(f64) = .empty,
+        handled: std.ArrayList(f64) = .empty,
+
+        fn tell(ctx: *anyopaque, promises: []const *js.value.JsPromise, _: usize) js.Error!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            for (promises) |p| {
+                p.is_reported = true;
+                try self.rejected.append(testing.allocator, p.result.number);
+            }
+        }
+
+        fn tellLate(ctx: *anyopaque, p: *js.value.JsPromise) js.Error!void {
+            const self: *@This() = @ptrCast(@alignCast(ctx));
+            try self.handled.append(testing.allocator, p.result.number);
+        }
+    };
+    var vm = try start(true);
+    defer vm.deinit();
+    const other = try addOther(&vm);
+    var heard: [2]Heard = .{ .{}, .{} };
+    defer for (&heard) |*one| {
+        one.rejected.deinit(testing.allocator);
+        one.handled.deinit(testing.allocator);
+    };
+    for ([_]*Realm{ vm.realm, other }, &heard) |realm, *one| realm.host = .{ .ctx = one, .rejected = Heard.tell, .handled_late = Heard.tellLate };
+    _ = try vm.eval("var a = other.Promise.reject(1), b = Promise.reject(2), c = other.Promise.reject(3), d = Promise.reject(4);");
+    try vm.drainMicrotasks();
+    try testing.expectEqualSlices(f64, &.{ 2, 4 }, heard[0].rejected.items);
+    try testing.expectEqualSlices(f64, &.{ 1, 3 }, heard[1].rejected.items);
+    _ = try vm.eval("Promise.prototype.then.call(c, () => {}, () => {}); Promise.prototype.then.call(d, () => {}, () => {});");
+    try vm.drainMicrotasks();
+    try testing.expectEqualSlices(f64, &.{4}, heard[0].handled.items);
+    try testing.expectEqualSlices(f64, &.{3}, heard[1].handled.items);
+}

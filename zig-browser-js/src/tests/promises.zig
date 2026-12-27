@@ -397,3 +397,20 @@ test "hostile budgets (ArrayBuffer byte caps, infinite custom iterator, infinite
         try testing.expectError(error.InstructionLimitExceeded, res);
     }
 }
+
+test "handled promises take no room from those that nothing handles" {
+    var eng = try js.Engine.init(testing.allocator, .{ .max_unhandled_rejections = 3 });
+    defer eng.deinit();
+    _ = try eng.eval("for (let i = 0; i < 10; i++) Promise.reject(i).catch(() => {}); Promise.reject('open');");
+    try eng.drainMicrotasks();
+    try testing.expectEqual(1, eng.unhandledRejections().len);
+    try testing.expectEqualStrings("open", eng.unhandledRejections()[0].string.bytes);
+}
+
+test "rejections are heard also when the jobs run out of instructions" {
+    var eng = try js.Engine.init(testing.allocator, .{});
+    defer eng.deinit();
+    _ = try eng.eval("Promise.reject('open'); (function spin() { return Promise.resolve().then(spin); })();");
+    try testing.expectError(error.InstructionLimitExceeded, eng.drainMicrotasks());
+    try testing.expectEqual(1, eng.unhandledRejections().len);
+}

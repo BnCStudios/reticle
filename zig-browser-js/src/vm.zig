@@ -106,6 +106,8 @@ pub const Vm = struct {
     microtasks: std.ArrayListUnmanaged(Microtask) = .empty,
     symbol_registry: std.ArrayListUnmanaged(SymbolRegistryEntry) = .empty,
     rejected_promises: std.ArrayListUnmanaged(*value.JsPromise) = .empty,
+    /// How many more there were.
+    lost_rejections: usize = 0,
     unhandled_rejections: std.ArrayListUnmanaged(Value) = .empty,
     draining_microtasks: bool = false,
     /// How many at the start of `microtasks` are over.

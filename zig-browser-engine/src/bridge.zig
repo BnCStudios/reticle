@@ -18,6 +18,7 @@ const interfaces_mod = @import("bridge/interfaces.zig");
 const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
 const registry_mod = @import("bridge/registry.zig");
+const rejections_mod = @import("bridge/rejections.zig");
 const strings_mod = @import("bridge/strings.zig");
 const style_declaration_mod = @import("bridge/style_declaration.zig");
 const style_sheets_mod = @import("bridge/style_sheets.zig");
@@ -121,6 +122,7 @@ pub const Bridge = struct {
     element_proto: ?*JsObject = null,
     event_proto: ?*JsObject = null,
     error_event_proto: ?*JsObject = null,
+    rejection_event_proto: ?*JsObject = null,
     data_transfer_proto: ?*JsObject = null,
     active_event: ?*const ActiveEvent = null,
     /// `window.event`.
@@ -146,6 +148,7 @@ pub const Bridge = struct {
     streaming_host: ?streaming_mod.StreamingHost = null,
     /// The files that the page waits for.
     loads: ?*const loads_mod.Queue = null,
+    rejections: rejections_mod.Queue = .{},
     viewport_width_ptr: ?*const u32 = null,
     viewport_height_ptr: ?*const u32 = null,
     color_scheme_ptr: ?*const css_mod.ColorScheme = null,
@@ -213,6 +216,7 @@ pub const Bridge = struct {
         self.interned.deinit(self.allocator);
         self.trees.deinit(self.allocator);
         self.decodes.deinit(self.allocator);
+        self.rejections.deinit(self.allocator);
         self.allocator.free(self.listeners);
         self.allocator.free(self.style_properties);
         self.* = undefined;
@@ -234,6 +238,8 @@ pub const Bridge = struct {
         self.element_proto = null;
         self.event_proto = null;
         self.error_event_proto = null;
+        self.rejection_event_proto = null;
+        self.rejections.clear();
         self.data_transfer_proto = null;
         self.interfaces = .{};
         self.styles.forget();
@@ -273,6 +279,7 @@ pub const Bridge = struct {
     pub const hurryWhenFull = collection_mod.hurryWhenFull;
     pub const callListener = event_target_mod.callListener;
     pub const reportException = failures_mod.reportException;
+    pub const runRejections = rejections_mod.run;
     pub const failDispatch = failures_mod.failDispatch;
     pub const markDispatch = failures_mod.markDispatch;
     pub const noteFailure = failures_mod.noteFailure;

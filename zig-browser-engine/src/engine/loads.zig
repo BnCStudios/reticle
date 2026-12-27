@@ -495,14 +495,16 @@ fn tellEnd(st: *EngineState, id: u64, kind: Kind, answer: ?*const Response) !voi
 }
 
 /// Runs what follows from the first request that has its answer. Returns whether there was one.
-/// No script may be running.
+/// The same goes for what the page is to hear of rejected promises. No script may be running.
 pub fn runNextLoad(self: *BrowserEngine) !bool {
     const st = self.state;
     const queue = &st.loads;
+    const rejection = st.bridge.rejections.nextId() orelse std.math.maxInt(u64);
     var is_held = false;
     var i: usize = 0;
     while (i < queue.items.items.len) : (i += 1) {
         const open = &queue.items.items[i];
+        if (open.id > rejection) return runRejections(self);
         if (open.state == .new) switch (try ask(self, .{ .id = open.id, .kind = open.kind, .url = open.url, .is_blocking = false, .cors = open.cors, .rules = open.rules })) {
             .response => |response| open.* = answered(open.*, response),
             .failed => open.state = .answered,
@@ -513,7 +515,7 @@ pub fn runNextLoad(self: *BrowserEngine) !bool {
         };
         if (open.state == .answered and !(open.in_order and is_held)) break;
         if (open.in_order) is_held = true;
-    } else return false;
+    } else return if (rejection < std.math.maxInt(u64)) runRejections(self) else false;
 
     var load = queue.items.orderedRemove(i);
     defer load.deinit(st.allocator);
@@ -522,6 +524,11 @@ pub fn runNextLoad(self: *BrowserEngine) !bool {
     st.js.resetInstructionCount();
     load.finish(self, &load) catch |err| try self.noteScriptFailure("load", err);
     st.js.drainMicrotasks() catch |err| try self.noteScriptFailure("microtask", err);
+    return true;
+}
+
+fn runRejections(self: *BrowserEngine) !bool {
+    self.state.bridge.runRejections() catch |err| try self.noteScriptFailure("rejection", err);
     return true;
 }
 

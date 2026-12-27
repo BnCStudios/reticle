@@ -38,6 +38,11 @@ pub const Host = struct {
     make_accessor: ?*const fn (ctx: *anyopaque, holder: *const value.JsObject, name: []const u8) Error![2]Value = null,
     /// Completes an error whose name is that of no standard class.
     dress_error: ?*const fn (ctx: *anyopaque, err: *value.JsError) Error!void = null,
+    /// Takes the rejected promises of the realm that nothing handles once the jobs are done, and how
+    /// many more there were. Runs no script. Without it `Vm.unhandledRejections` has their reasons.
+    rejected: ?*const fn (ctx: *anyopaque, promises: []const *value.JsPromise, lost: usize) Error!void = null,
+    /// Something now handles a promise with `is_reported`. Runs no script.
+    handled_late: ?*const fn (ctx: *anyopaque, promise: *value.JsPromise) Error!void = null,
 };
 
 pub const Realm = struct {

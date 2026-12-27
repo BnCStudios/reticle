@@ -133,6 +133,8 @@ pub const JsPromise = struct {
     state: PromiseState = .pending,
     result: Value = .undefined,
     handled: bool = false,
+    /// The host told the page that nothing handles its rejection.
+    is_reported: bool = false,
     resolving: bool = false,
     reactions: std.ArrayListUnmanaged(PromiseReaction) = .empty,
     props: ?*JsObject = null,

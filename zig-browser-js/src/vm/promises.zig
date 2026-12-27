@@ -1,8 +1,11 @@
 //! How promises settle, and the queue of microtasks.
 
+const std = @import("std");
 const async_functions = @import("async_functions.zig");
 const evaluating = @import("../modules/evaluating.zig");
 const muting = @import("muting.zig");
+const origins = @import("origins.zig");
+const realms = @import("../realm.zig");
 const value = @import("../value.zig");
 const vm_mod = @import("../vm.zig");
 
@@ -92,11 +95,7 @@ pub fn settlePromise(self: *Vm, p: *JsPromise, fulfilled: bool, val: Value) Erro
     if (p.state != .pending) return;
     p.state = if (fulfilled) .fulfilled else .rejected;
     p.result = val;
-    if (!fulfilled and !p.handled and p.reactions.items.len == 0 and !muting.isMuted(self, val)) {
-        if (self.rejected_promises.items.len < self.limits.max_unhandled_rejections) {
-            try self.rejected_promises.append(self.backing, p);
-        }
-    }
+    if (!fulfilled and !p.handled and p.reactions.items.len == 0 and !muting.isMuted(self, val)) try noteRejected(self, p);
     // Also after an error, so that no module is left waiting for this.
     var result: Error!void = {};
     for (p.reactions.items) |reaction| {
@@ -108,9 +107,76 @@ pub fn settlePromise(self: *Vm, p: *JsPromise, fulfilled: bool, val: Value) Erro
     return result;
 }
 
+fn noteRejected(self: *Vm, p: *JsPromise) Error!void {
+    if (self.rejected_promises.items.len >= self.limits.max_unhandled_rejections) {
+        self.noteElements(self.rejected_promises.items.len);
+        dropHandled(self);
+        if (self.rejected_promises.items.len >= self.limits.max_unhandled_rejections) {
+            self.lost_rejections += 1;
+            return;
+        }
+    }
+    try self.rejected_promises.append(self.backing, p);
+}
+
+fn dropHandled(self: *Vm) void {
+    const list = &self.rejected_promises;
+    var kept: usize = 0;
+    for (list.items) |p| if (!p.handled) {
+        list.items[kept] = p;
+        kept += 1;
+    };
+    list.items.len = kept;
+}
+
+/// ECMA-262 `HostPromiseRejectionTracker` for a promise that something handles now.
+fn noteHandled(self: *Vm, p: *JsPromise) Error!void {
+    if (p.handled) return;
+    p.handled = true;
+    if (!p.is_reported or origins.ofNow(self).has_muted_errors) return;
+    const host = self.realmAt(p.realm).host orelse return;
+    if (host.handled_late) |tell| try tell(host.ctx, p);
+}
+
+/// HTML, "notify about rejected promises".
+fn tellRejected(self: *Vm) Error!void {
+    if (self.rejected_promises.items.len == 0) return;
+    dropHandled(self);
+    defer {
+        self.rejected_promises.items.len = 0;
+        self.lost_rejections = 0;
+    }
+    // Each window hears of its own.
+    std.mem.sort(*JsPromise, self.rejected_promises.items, {}, isOfEarlierRealm);
+    var left: []const *JsPromise = self.rejected_promises.items;
+    while (left.len > 0) {
+        const realm = left[0].realm;
+        var count: usize = 1;
+        while (count < left.len and left[count].realm == realm) count += 1;
+        try tellOne(self, self.realmAt(realm).host, left[0..count]);
+        left = left[count..];
+    }
+}
+
+fn isOfEarlierRealm(_: void, one: *JsPromise, other: *JsPromise) bool {
+    return one.realm < other.realm;
+}
+
+fn tellOne(self: *Vm, realm_host: ?realms.Host, promises: []const *JsPromise) Error!void {
+    if (realm_host) |host| if (host.rejected) |tell| {
+        // Nobody knows which windows the others belong to.
+        defer self.lost_rejections = 0;
+        return try tell(host.ctx, promises, self.lost_rejections);
+    };
+    for (promises) |p| {
+        if (self.unhandled_rejections.items.len >= self.limits.max_unhandled_rejections) break;
+        try self.unhandled_rejections.append(self.backing, p.result);
+    }
+}
+
 /// ECMA-262 `PerformPromiseThen`.
 pub fn performThen(self: *Vm, p: *JsPromise, reaction: Reaction) Error!void {
-    p.handled = true;
+    try noteHandled(self, p);
     if (p.state == .pending) return try p.reactions.append(self.heap.alloc(), reaction);
     try self.enqueueMicrotask(.{ .reaction = reaction, .fulfilled = p.state == .fulfilled, .arg = p.result });
 }
@@ -169,16 +235,10 @@ pub fn drainMicrotasks(self: *Vm) Error!void {
         // Ending modules can add more, which will not run either.
         const done = &self.microtasks_done;
         while (done.* < self.microtasks.items.len) : (done.* += 1) evaluating.dropped(self, self.microtasks.items[done.*], err);
+        try tellRejected(self);
         return err;
     };
-
-    // Record any rejected promises that remained unhandled after draining.
-    for (self.rejected_promises.items) |rp| {
-        if (!rp.handled and self.unhandled_rejections.items.len < self.limits.max_unhandled_rejections) {
-            try self.unhandled_rejections.append(self.backing, rp.result);
-        }
-    }
-    self.rejected_promises.items.len = 0;
+    try tellRejected(self);
 }
 
 /// Whether no other job waits behind the one that runs.

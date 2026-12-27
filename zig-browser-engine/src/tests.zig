@@ -20,6 +20,7 @@ comptime {
     _ = @import("tests/loads.zig");
     _ = @import("tests/page_files.zig");
     _ = @import("tests/redirects.zig");
+    _ = @import("tests/rejections.zig");
     _ = @import("tests/scripts.zig");
     _ = @import("tests/script_trust.zig");
     _ = @import("tests/documents.zig");

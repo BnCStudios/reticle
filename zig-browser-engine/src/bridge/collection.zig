@@ -12,6 +12,7 @@ const bridge_mod = @import("../bridge.zig");
 const dom_exception_mod = @import("dom_exception.zig");
 const event_target_mod = @import("event_target.zig");
 const interfaces_mod = @import("interfaces.zig");
+const rejections_mod = @import("rejections.zig");
 const style_sheets_mod = @import("style_sheets.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
@@ -37,7 +38,13 @@ pub const Place = struct {
 
 pub fn install(self: *Bridge) !void {
     self.js.inner.host = .{ .ctx = self, .roots = visitRoots, .extend = visitReached, .forget = forgetRest };
-    self.js.inner.realm.host = .{ .ctx = self, .make = interfaces_mod.make, .dress_error = dom_exception_mod.dress };
+    self.js.inner.realm.host = .{
+        .ctx = self,
+        .make = interfaces_mod.make,
+        .dress_error = dom_exception_mod.dress,
+        .rejected = rejections_mod.rejected,
+        .handled_late = rejections_mod.handledLate,
+    };
     self.listeners_due = nextDue(0, self.listeners.len);
 }
 
@@ -66,6 +73,7 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     forgetOldSheets(self);
     tracer.visit(.{ self.window_handlers, self.interned, self.changed_sheets.items });
     if (self.adopted.get(self.dom.root)) |adopted| tracer.visit(adopted);
+    for (self.rejections.waiting()) |item| tracer.visit(item.promise);
     for (self.decodes.items) |*known| tracer.visit(known.promise);
     for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
     for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
