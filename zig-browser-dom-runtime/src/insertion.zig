@@ -1,4 +1,5 @@
 const std = @import("std");
+const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 const node_position = @import("node_position.zig");
@@ -70,6 +71,7 @@ fn transferFragmentChildrenBefore(
     defer moved.deinit(self.allocator);
     try collectDirectChildren(self, frag_id, &moved);
     if (moved.items.len == 0) return;
+    for (moved.items) |id| try documents.adopt(self, id, documents.documentOf(self, parent_id));
 
     // Empty the fragment atomically.
     const frag_mut = self.getMut(frag_id).?;
@@ -118,12 +120,13 @@ pub fn appendChild(self: *Dom, parent_id: NodeId, child_id: NodeId) DomError!voi
     const c_prev_state = self.get(child_id) orelse return error.InvalidNode;
     if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
 
-    if (c_prev_state.isDocumentFragment()) {
+    if (c_prev_state.givesItsChildren()) {
         return transferFragmentChildrenBefore(self, parent_id, child_id, none);
     }
     if (c_prev_state.kind == .document) return error.HierarchyRequestError;
     if (isHostIncludingAncestor(self, child_id, parent_id)) return error.HierarchyRequestError;
     try validateInsertChildDepth(self, parent_id, child_id);
+    try documents.adopt(self, child_id, documents.documentOf(self, parent_id));
 
     const old_parent = c_prev_state.parent;
     const old_prev = c_prev_state.prev_sibling;
@@ -166,13 +169,14 @@ pub fn insertBefore(self: *Dom, parent_id: NodeId, new_child: NodeId, ref_child:
     if (p.kind != .document and p.kind != .element) return error.HierarchyRequestError;
     if (ref.parent != parent_id) return error.NotFoundError;
 
-    if (c_prev_state.isDocumentFragment()) {
+    if (c_prev_state.givesItsChildren()) {
         return transferFragmentChildrenBefore(self, parent_id, new_child, ref_child);
     }
     if (c_prev_state.kind == .document) return error.HierarchyRequestError;
     if (isHostIncludingAncestor(self, new_child, parent_id)) return error.HierarchyRequestError;
     if (new_child == ref_child) return;
     try validateInsertChildDepth(self, parent_id, new_child);
+    try documents.adopt(self, new_child, documents.documentOf(self, parent_id));
 
     const old_parent = c_prev_state.parent;
     const old_prev = c_prev_state.prev_sibling;
@@ -219,12 +223,13 @@ pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child:
     const prev_sib = oc.prev_sibling;
     const next_sib = oc.next_sibling;
 
-    if (nc.isDocumentFragment()) {
+    if (nc.givesItsChildren()) {
         try validateFragmentTransfer(self, parent_id, new_child);
 
         var moved: std.ArrayList(NodeId) = .empty;
         defer moved.deinit(self.allocator);
         try collectDirectChildren(self, new_child, &moved);
+        for (moved.items) |id| try documents.adopt(self, id, documents.documentOf(self, parent_id));
 
         // Detach old_child first.
         detach(self, old_child);
@@ -269,6 +274,7 @@ pub fn replaceChild(self: *Dom, parent_id: NodeId, new_child: NodeId, old_child:
     if (nc.kind == .document) return error.HierarchyRequestError;
     if (isHostIncludingAncestor(self, new_child, parent_id)) return error.HierarchyRequestError;
     try validateInsertChildDepth(self, parent_id, new_child);
+    try documents.adopt(self, new_child, documents.documentOf(self, parent_id));
 
     const old_nc_parent = nc.parent;
     const old_nc_prev = nc.prev_sibling;

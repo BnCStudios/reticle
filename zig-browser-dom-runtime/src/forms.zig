@@ -344,7 +344,7 @@ fn uncheckRadioGroup(doc: *dom.Dom, id: dom.NodeId) dom.NodeId {
     var was_checked: dom.NodeId = dom.none;
     const name = doc.getAttribute(id, "name") orelse return was_checked;
     if (name.len == 0) return was_checked;
-    const scope = findAncestorForm(doc, id) orelse doc.root;
+    const scope = findAncestorForm(doc, id) orelse doc.rootOfTree(id);
     uncheckRadiosInScope(doc, scope, scope, name, id, &was_checked, 0);
     return was_checked;
 }
@@ -356,8 +356,8 @@ pub fn formOwner(doc: *const dom.Dom, id: dom.NodeId) ?dom.NodeId {
     for ([_][]const u8{ "button", "fieldset", "img", "input", "object", "output", "select", "textarea" }) |tag| {
         if (std.mem.eql(u8, n.tag, tag)) break;
     } else return null;
-    if (!std.mem.eql(u8, n.tag, "img") and doc.isConnected(id)) if (doc.getAttribute(id, "form")) |wanted| {
-        const form = doc.getElementById(wanted) orelse return null;
+    if (!std.mem.eql(u8, n.tag, "img") and doc.isInDocument(id)) if (doc.getAttribute(id, "form")) |wanted| {
+        const form = doc.getElementByIdIn(doc.rootOfTree(id), wanted) orelse return null;
         return if (std.mem.eql(u8, doc.get(form).?.tag, "form")) form else null;
     };
     return findAncestorForm(doc, id);

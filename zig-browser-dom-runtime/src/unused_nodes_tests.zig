@@ -112,6 +112,18 @@ test "many nodes or long texts make it time to look for unused ones" {
     try testing.expectEqual(32, made);
 }
 
+test "a full document is worth another look for unused nodes" {
+    var doc = try rt.Dom.loadHtml(testing.allocator, "<body></body>", .{ .max_nodes = 100 });
+    defer doc.deinit();
+    const outer = doc.holdNodes();
+    while (doc.createElement("p")) |_| doc.held_below = doc.nodes.made else |err| try testing.expectEqual(error.NodeLimitExceeded, err);
+    try testing.expectEqual(0, doc.freeUnkept());
+    try testing.expect(doc.isWorthFreeing());
+    doc.held_below = outer;
+    try testing.expect(doc.freeUnkept() > 50);
+    try testing.expect(!doc.isWorthFreeing());
+}
+
 test "scripts that have yet to run stay with their trees" {
     var doc = try rt.Dom.loadHtml(testing.allocator, "<body></body>", .{});
     defer doc.deinit();

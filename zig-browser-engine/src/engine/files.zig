@@ -9,7 +9,6 @@ const loads_mod = @import("loads.zig");
 const sheets_mod = @import("sheets.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
-const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 
 pub const Files = struct {
@@ -52,6 +51,8 @@ pub const Order = enum {
 /// Lets every element that a change made ready load. To be called after each change by script.
 pub fn updateFiles(self: *BrowserEngine) !void {
     while (self.state.dom.takeChangedFile()) |changed| {
+        // A document without a window loads nothing.
+        if (self.state.dom.isInert(changed.id)) continue;
         if (!changed.is_changed and self.state.files.images.contains(changed.id)) continue;
         if (changed.is_inserted) try sheets_mod.dropSheet(self, changed.id);
         try update(self, changed.id, .any);
@@ -71,7 +72,7 @@ pub fn startParsedFiles(self: *BrowserEngine, end: NodeId, order: Order) !void {
         files.parsed += 1;
         // A script before it can have dropped it.
         if (dom_runtime_mod.files.kindOf(st.dom.get(id) orelse continue) == null) continue;
-        // What is outside of the tree already is the content of a template.
+        // What is outside of the tree already is in a template.
         if (!st.dom.isConnected(id)) continue;
         // A script before it can have changed it already.
         if (files.images.contains(id) or files.open.contains(id)) continue;
@@ -82,20 +83,12 @@ pub fn startParsedFiles(self: *BrowserEngine, end: NodeId, order: Order) !void {
 
 fn update(self: *BrowserEngine, id: NodeId, order: Order) !void {
     const doc = &self.state.dom;
-    if (isInTemplate(doc, id)) return;
     switch (dom_runtime_mod.files.kindOf(doc.get(id).?) orelse return) {
         .img => try images_mod.update(self, id),
         .link => try sheets_mod.updateLink(self, id, order),
         .style => try sheets_mod.updateStyle(self, id),
         .iframe => try updateFrame(self, id),
     }
-}
-
-/// The content of a template belongs to a document that is never shown.
-fn isInTemplate(doc: *const Dom, id: NodeId) bool {
-    var cur = doc.get(id).?.parent;
-    while (doc.get(cur)) |n| : (cur = n.parent) if (n.kind == .element and std.mem.eql(u8, n.tag, "template")) return true;
-    return false;
 }
 
 /// A frame has no document of its own yet. Like a frame whose document could not be loaded, it only

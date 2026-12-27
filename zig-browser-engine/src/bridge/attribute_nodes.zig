@@ -6,7 +6,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attributes = @import("attributes.zig");
-const document = @import("document.zig");
+const documents = @import("documents.zig");
 const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
@@ -70,7 +70,7 @@ pub const node: []const members.Member = &.{
     getter("nodeType", nodeType),
     getter("nodeName", nameOf),
     accessor("nodeValue", valueOf, setValue),
-    getter("baseURI", document.url),
+    getter("baseURI", baseUri),
     getter("isConnected", hasNone),
     getter("ownerDocument", ownerDocument),
     getter("parentNode", nothing),
@@ -101,6 +101,8 @@ const Attribute = struct {
     /// Its value while it has no element.
     value: *JsString,
     owner: ?*JsObject = null,
+    /// The document that it belongs to while it has no element, null for that of the page.
+    document: ?*JsObject = null,
     child_nodes: ?*JsObject = null,
     listeners: plain_target.List = .empty,
 
@@ -166,7 +168,7 @@ pub fn textOf(bridge: *Bridge, state_of: Value) !?Value {
 
 pub fn setText(bridge: *Bridge, of: Value, text: Value) !bool {
     const state = Attributes.of(of) orelse return false;
-    try assign(bridge, state, if (text == .null_val) try bridge.js.inner.heap.newString("") else try bridge.js.inner.valueToString(text));
+    try assign(bridge, state, if (text.isNullish()) try bridge.js.inner.heap.newString("") else try bridge.js.inner.valueToString(text));
     return true;
 }
 
@@ -194,8 +196,37 @@ fn placeOf(bridge: *Bridge, state: *Attribute) ?usize {
     if (findNs(bridge.dom.get(idOf(owner)).?, state.uri(), state.local())) |place| return place;
     // The attribute went without this file hearing of it.
     if (node_state.existing(owner)) |kept| forget(kept, state);
+    state.document = documentObject(bridge, bridge.dom.documentOf(idOf(owner))) catch null;
     state.owner = null;
     return null;
+}
+
+/// The object of a document, or null for that of the page.
+fn documentObject(bridge: *Bridge, id: NodeId) !?*JsObject {
+    return if (id == bridge.dom.root) null else (try bridge.wrapNode(id)).object;
+}
+
+fn documentIdOf(bridge: *Bridge, state: *Attribute) NodeId {
+    if (placeOf(bridge, state) != null) return bridge.dom.documentOf(idOf(state.owner.?));
+    return if (state.document) |own| idOf(own) else bridge.dom.root;
+}
+
+/// `importNode` of an `Attr`, or null for anything else.
+pub fn import(it: *Call) !?Value {
+    const state = Attributes.of(it.arg(0)) orelse return null;
+    return try copyFor(it, state, it.id);
+}
+
+fn copyFor(it: *Call, state: *Attribute, document: NodeId) !Value {
+    return try newAttribute(it.bridge, .{ .name = state.name, .namespace = state.namespace, .value = try valueString(it, state), .document = try documentObject(it.bridge, document) });
+}
+
+/// `adoptNode` of an `Attr`, which leaves its element as in Chrome. False for anything else.
+pub fn adopt(it: *Call) !bool {
+    const state = Attributes.of(it.arg(0)) orelse return false;
+    if (placeOf(it.bridge, state)) |place| try take(it, state.owner.?, place);
+    state.document = try documentObject(it.bridge, it.id);
+    return true;
 }
 
 fn forget(kept: *node_state.Kept, state: *const Attribute) void {
@@ -213,6 +244,7 @@ pub fn release(it: *Call, owner: *JsObject, place: usize) !void {
         const state = Attributes.of(.{ .object = obj }).?;
         if (!state.isAt(own)) continue;
         state.value = try it.vm.heap.newString(own.value);
+        state.document = try documentObject(it.bridge, it.bridge.dom.documentOf(idOf(owner)));
         state.owner = null;
         return forget(kept, state);
     }
@@ -238,9 +270,9 @@ fn newAttribute(bridge: *Bridge, state: Attribute) !Value {
 pub fn createAttribute(it: *Call) !Value {
     const name = try it.text(0);
     try attributes.checkName(it, name);
-    const lower = try std.ascii.allocLowerString(it.bridge.allocator, name);
-    defer it.bridge.allocator.free(lower);
-    return try newAttribute(it.bridge, .{ .name = try it.vm.heap.newString(lower), .value = try it.vm.heap.newString("") });
+    const own = if (documents.isXml(it.dom(), it.id)) try it.bridge.allocator.dupe(u8, name) else try std.ascii.allocLowerString(it.bridge.allocator, name);
+    defer it.bridge.allocator.free(own);
+    return try newAttribute(it.bridge, .{ .name = try it.vm.heap.newString(own), .value = try it.vm.heap.newString(""), .document = try documentObject(it.bridge, it.id) });
 }
 
 pub fn createAttributeNs(it: *Call) !Value {
@@ -248,7 +280,7 @@ pub fn createAttributeNs(it: *Call) !Value {
     const name = try it.text(1);
     try attributes.checkQualified(it, namespace, name);
     const own = if (namespace) |text| try it.vm.heap.newString(text) else null;
-    return try newAttribute(it.bridge, .{ .name = try it.vm.heap.newString(name), .namespace = own, .value = try it.vm.heap.newString("") });
+    return try newAttribute(it.bridge, .{ .name = try it.vm.heap.newString(name), .namespace = own, .value = try it.vm.heap.newString(""), .document = try documentObject(it.bridge, it.id) });
 }
 
 fn objectAt(it: *Call, owner: *JsObject, place: ?usize) !Value {
@@ -285,6 +317,7 @@ fn put(it: *Call, owner: *JsObject, given: Value) !Value {
         try it.dom().setAttributeAt(id, i, state.value.bytes);
         const old = Attributes.of(before).?;
         old.value = had;
+        old.document = try documentObject(it.bridge, it.dom().documentOf(id));
         old.owner = null;
         forget(kept, old);
     } else try it.dom().setAttributeNs(id, state.uri(), state.name.bytes, state.value.bytes);
@@ -425,7 +458,7 @@ fn textOfState(bridge: *Bridge, state: *Attribute) !*JsString {
 
 fn setValue(it: *Call) !Value {
     const state = try attributeOfThis(it);
-    const val = try it.vm.valueToString(if (it.place.name[0] == 'v') it.arg(0) else if (it.arg(0) == .null_val) try it.string("") else it.arg(0));
+    const val = try it.vm.valueToString(if (it.place.name[0] == 'v') it.arg(0) else if (it.arg(0).isNullish()) try it.string("") else it.arg(0));
     try assign(it.bridge, state, val);
     return .undefined;
 }
@@ -475,8 +508,7 @@ fn nodeType(it: *Call) !Value {
 }
 
 fn ownerDocument(it: *Call) !Value {
-    _ = try attributeOfThis(it);
-    return try it.wrap(it.dom().root);
+    return try it.wrap(documentIdOf(it.bridge, try attributeOfThis(it)));
 }
 
 /// No node leads to it, so it is alone in its tree.
@@ -537,5 +569,11 @@ fn lookupNamespaceUri(it: *Call) !Value {
 
 fn cloneNode(it: *Call) !Value {
     const state = try attributeOfThis(it);
-    return try newAttribute(it.bridge, .{ .name = state.name, .namespace = state.namespace, .value = try valueString(it, state) });
+    return try copyFor(it, state, documentIdOf(it.bridge, state));
+}
+
+fn baseUri(it: *Call) !Value {
+    const base = try documents.baseOf(it.bridge, documentIdOf(it.bridge, try attributeOfThis(it)));
+    defer it.bridge.allocator.free(base);
+    return try it.string(base);
 }

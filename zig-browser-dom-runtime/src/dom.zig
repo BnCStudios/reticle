@@ -4,6 +4,7 @@ const css_mod = @import("css");
 const events = @import("events.zig");
 const observer = @import("observer.zig");
 const shadow = @import("shadow.zig");
+const documents = @import("documents.zig");
 const dataset_mod = @import("dataset.zig");
 const range_mod = @import("range.zig");
 const traversal = @import("traversal.zig");
@@ -158,6 +159,7 @@ pub const Dom = struct {
         self.html_id = parsed.html_id;
         self.head_id = parsed.head_id;
         self.body_id = parsed.body_id;
+        try documents.takeParsedContents(&self, &parsed);
         return self;
     }
 
@@ -232,6 +234,7 @@ pub const Dom = struct {
             .shadow_mode = mode,
             .shadow_host = host_id,
         });
+        documents.setDocument(self, self.nodes.at(sr_id), documents.documentOf(self, host_id));
         self.getMut(host_id).?.shadow_root = sr_id;
         self.markDirty();
         return sr_id;
@@ -317,6 +320,15 @@ pub const Dom = struct {
     pub const createComment = node_store.createComment;
     pub const createDocumentFragment = node_store.createDocumentFragment;
     pub const cloneNode = node_store.cloneNode;
+    pub const cloneInto = node_store.cloneInto;
+
+    pub const createDocument = documents.createDocument;
+    pub const documentOf = documents.documentOf;
+    pub const factsOf = documents.factsOf;
+    pub const isDocument = documents.isDocument;
+    pub const isInDocument = documents.isInDocument;
+    pub const isInert = documents.isInert;
+    pub const adopt = documents.adopt;
 
     pub const needsFreeing = unused_nodes.needsFreeing;
     pub const isWorthFreeing = unused_nodes.isWorthFreeing;

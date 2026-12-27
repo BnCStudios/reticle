@@ -7,6 +7,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const character_data = @import("character_data.zig");
+const documents = @import("documents.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const tree_reading = @import("tree_reading.zig");
@@ -73,6 +74,10 @@ fn checkAll(it: *Call, top: NodeId, new: []const NodeId, next: NodeId, replaced:
     const obstacle = it.dom().obstacleOf(top, new, next, replaced) orelse return;
     const name = "HierarchyRequestError";
     return switch (obstacle) {
+        .no_place => if (replaced != none)
+            it.fail("NotFoundError", "The node to be replaced is not a child of this node.", .{})
+        else
+            it.fail("NotFoundError", "The node before which the new node is to be inserted is not a child of this node.", .{}),
         .no_parent => it.fail(name, "This node type does not support this method.", .{}),
         .contains_parent => it.fail(name, "The new child element contains the parent.", .{}),
         .wrong_kind => |id| it.fail(name, "Nodes of type '{s}' may not be inserted inside nodes of type '{s}'.", .{ (try tree_reading.nameOf(it, id)).string.bytes, (try tree_reading.nameOf(it, top)).string.bytes }),
@@ -95,8 +100,8 @@ fn leaveFocus(it: *Call, id: NodeId, which: enum { itself, children }) !bool {
 fn insert(it: *Call, top: NodeId, new: NodeId, next: NodeId) !void {
     try check(it, top, new, next, none);
     if (!try leaveFocus(it, new, .itself)) {
-        try check(it, top, new, next, none);
         if (next != none and it.dom().get(next).?.parent != top) return;
+        try check(it, top, new, next, none);
     }
     try it.dom().insertBefore(top, new, next);
 }
@@ -123,10 +128,6 @@ fn appendChild(it: *Call) !Value {
 fn insertBefore(it: *Call) !Value {
     const new = try newNode(it, 0) orelse return it.wrongType(0, "Node");
     const next = if (it.arg(1).isNullish()) none else try it.nodeArg(1);
-    try check(it, it.id, new, next, none);
-    if (next != none and it.dom().get(next).?.parent != it.id) {
-        return it.fail("NotFoundError", "The node before which the new node is to be inserted is not a child of this node.", .{});
-    }
     try insert(it, it.id, new, next);
     try finish(it);
     return it.arg(0);
@@ -137,14 +138,9 @@ fn replaceChild(it: *Call) !Value {
     const old = try it.nodeArg(1);
     const doc = it.dom();
     try check(it, it.id, new, doc.get(old).?.next_sibling, old);
-    const gone = "The node to be replaced is not a child of this node.";
-    if (doc.get(old).?.parent != it.id) return it.fail("NotFoundError", gone, .{});
     if (new != old) {
         const calm = try leaveFocus(it, new, .itself) and try leaveFocus(it, old, .itself);
-        if (!calm) {
-            try check(it, it.id, new, doc.get(old).?.next_sibling, old);
-            if (doc.get(old).?.parent != it.id) return it.fail("NotFoundError", gone, .{});
-        }
+        if (!calm) try check(it, it.id, new, doc.get(old).?.next_sibling, old);
         _ = try doc.replaceChild(it.id, new, old);
     }
     try finish(it);
@@ -284,15 +280,16 @@ fn replaceWith(it: *Call) !Value {
 fn cloneNode(it: *Call) !Value {
     const deep = it.arg(0).isTruthy();
     return switch (it.node().extendedKind()) {
-        .document => it.fail("NotSupportedError", "Copying a document is not supported.", .{}),
+        .document => try it.wrap(try documents.copy(it, deep)),
         .shadow_root => it.fail("NotSupportedError", "ShadowRoot nodes are not clonable.", .{}),
-        else => try it.wrap(try copy(it, it.id, deep)),
+        else => try it.wrap(try copy(it, it.id, deep, it.dom().documentOf(it.id))),
     };
 }
 
-pub fn copy(it: *Call, id: NodeId, deep: bool) !NodeId {
+/// A copy that belongs to `document`.
+pub fn copy(it: *Call, id: NodeId, deep: bool, document: NodeId) !NodeId {
     const first = it.dom().nodes.made;
-    const made = try it.dom().cloneNode(id, deep);
+    const made = try it.dom().cloneInto(id, deep, document);
     try it.vm.chargeElements(16 * (it.dom().nodes.made - first));
     return made;
 }

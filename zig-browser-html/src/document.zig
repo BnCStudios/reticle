@@ -12,6 +12,10 @@ pub const Limits = struct {
     max_depth: usize = 256,
     max_active_formatting: usize = 64,
     max_shadow_depth: usize = 32,
+    /// Whether scripts can run in the document, as then what is in `<noscript>` is only text.
+    scripting: bool = true,
+    /// Whether a `<template shadowrootmode>` makes a shadow root.
+    shadow_roots: bool = true,
     tokenizer: tokenizer.Limits = .{},
 };
 

@@ -25,7 +25,7 @@ const notifyAttribute = mutation_notify.notifyAttribute;
 /// name has a prefix. As for scripts, the case of the letters only does not matter in HTML.
 fn placeOf(n: *const Node, name: []const u8) ?usize {
     const any_namespace = std.mem.indexOfScalar(u8, name, ':') != null;
-    const in_small_letters = names.isHtml(n);
+    const in_small_letters = names.foldsCase(n);
     for (n.attrs.items, 0..) |a, i| {
         if (a.namespace != null and !any_namespace) continue;
         if (if (in_small_letters) std.ascii.eqlIgnoreCase(a.name, name) else std.mem.eql(u8, a.name, name)) return i;
@@ -36,7 +36,7 @@ fn placeOf(n: *const Node, name: []const u8) ?usize {
 /// The place of the attribute that script means by `name`, whatever its namespace. As in Chrome, one
 /// with a prefix comes last and only by its exact name.
 pub fn find(n: *const Node, name: []const u8) ?usize {
-    const in_small_letters = names.isHtml(n);
+    const in_small_letters = names.foldsCase(n);
     var prefixed: ?usize = null;
     for (n.attrs.items, 0..) |a, i| {
         if (a.name.len != name.len) continue;
@@ -106,7 +106,7 @@ pub fn setAttribute(self: *Dom, id: NodeId, name: []const u8, value: []const u8)
     const n = self.get(id) orelse return error.InvalidNode;
     if (n.kind != .element) return error.InvalidNode;
     if (placeOf(n, name)) |i| return setAttributeAt(self, id, i, value);
-    if (!names.isHtml(n)) return add(self, id, name, value, null);
+    if (!names.foldsCase(n)) return add(self, id, name, value, null);
     const lower = try std.ascii.allocLowerString(self.allocator, name);
     defer self.allocator.free(lower);
     try add(self, id, lower, value, null);

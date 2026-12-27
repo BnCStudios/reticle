@@ -18,10 +18,12 @@ pub const Interface = enum {
     Comment,
     Document,
     HTMLDocument,
+    XMLDocument,
     DocumentType,
     DocumentFragment,
     ShadowRoot,
     DOMImplementation,
+    DOMParser,
     NodeList,
     HTMLCollection,
     NamedNodeMap,
@@ -177,7 +179,7 @@ pub const Interface = enum {
 
     pub fn parent(self: Interface) ?Interface {
         return switch (self) {
-            .EventTarget, .DOMImplementation, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule => null,
+            .EventTarget, .DOMImplementation, .DOMParser, .NodeList, .HTMLCollection, .NamedNodeMap, .DOMTokenList, .CSSStyleDeclaration, .DOMException, .Location, .DOMRectReadOnly, .DOMRectList, .StyleSheet, .StyleSheetList, .MediaList, .CSSRuleList, .CSSRule => null,
             .CSSStyleSheet => .StyleSheet,
             .CSSStyleRule, .CSSGroupingRule, .CSSImportRule, .CSSNamespaceRule, .CSSLayerStatementRule, .CSSKeyframesRule, .CSSKeyframeRule, .CSSFontFaceRule, .CSSPropertyRule, .CSSCounterStyleRule, .CSSNestedDeclarations, .CSSFontFeatureValuesRule, .CSSFontPaletteValuesRule, .CSSPositionTryRule, .CSSViewTransitionRule, .CSSMarginRule => .CSSRule,
             .CSSConditionRule, .CSSLayerBlockRule, .CSSScopeRule, .CSSStartingStyleRule, .CSSPageRule => .CSSGroupingRule,
@@ -185,7 +187,7 @@ pub const Interface = enum {
             .Window, .Node, .FontFaceSet => .EventTarget,
             .Attr, .CharacterData, .Document, .DocumentType, .DocumentFragment, .Element => .Node,
             .Text, .Comment => .CharacterData,
-            .HTMLDocument => .Document,
+            .HTMLDocument, .XMLDocument => .Document,
             .ShadowRoot => .DocumentFragment,
             .DOMRect => .DOMRectReadOnly,
             .HTMLElement, .SVGElement, .MathMLElement => .Element,
@@ -273,7 +275,7 @@ const svg_elements = std.StaticStringMap(Interface).initComptime([_]Named{
 /// The interface of a node.
 pub fn ofNode(node: *const Node) Interface {
     return switch (node.extendedKind()) {
-        .document => .HTMLDocument,
+        .document => ofDocument(node),
         .doctype => .DocumentType,
         .text => .Text,
         .comment => .Comment,
@@ -281,6 +283,12 @@ pub fn ofNode(node: *const Node) Interface {
         .shadow_root => .ShadowRoot,
         .element => ofElement(node),
     };
+}
+
+fn ofDocument(node: *const Node) Interface {
+    const facts = node.facts orelse return .HTMLDocument;
+    if (facts.is_plain) return .Document;
+    return if (facts.type == .html) .HTMLDocument else .XMLDocument;
 }
 
 /// Whether `node` is one of the nodes that `interface` is for.
@@ -294,10 +302,11 @@ pub fn isOf(node: *const Node, interface: Interface) bool {
 
 fn ofElement(node: *const Node) Interface {
     if (names.isHtml(node)) {
-        if (html_elements.get(node.tag)) |own| return own;
-        if (plain_elements.has(node.tag)) return .HTMLElement;
+        const name = names.localName(node);
+        if (html_elements.get(name)) |own| return own;
+        if (plain_elements.has(name)) return .HTMLElement;
         // The name of a custom element, whether or not it is defined.
-        return if (std.mem.indexOfScalar(u8, node.tag, '-') != null and std.ascii.isLower(node.tag[0])) .HTMLElement else .HTMLUnknownElement;
+        return if (std.mem.indexOfScalar(u8, name, '-') != null and std.ascii.isLower(name[0])) .HTMLElement else .HTMLUnknownElement;
     }
     const namespace = names.namespaceOf(node) orelse return .Element;
     if (std.mem.eql(u8, namespace, names.svg)) return svg_elements.get(names.localName(node)) orelse .SVGElement;

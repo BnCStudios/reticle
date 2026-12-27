@@ -72,7 +72,7 @@ test "which names elements and attributes can have" {
     for ([_][]const u8{ "", "a b", "a=b", "a/b", "a>b", "a\x00", "\t" }) |name| try testing.expect(!rt.names.isValidAttributeName(name));
 }
 
-test "elements keep their namespace, and those of HTML lose the case of their name" {
+test "elements keep their namespace and the case of their name, and those of HTML lose that of attributes" {
     var doc = try load("<html><body><svg viewBox='0 0 1 1'><path id=p /></svg></body></html>");
     defer doc.deinit();
     const path = doc.get(doc.getElementById("p").?).?;
@@ -82,7 +82,7 @@ test "elements keep their namespace, and those of HTML lose the case of their na
     const html = try doc.createElementNs(rt.names.html, "DIV");
     const svg = try doc.createElementNs(rt.names.svg, "x:linearGradient");
     const bare = try doc.createElementNs(null, "Bare");
-    try testing.expectEqualStrings("div", doc.get(html).?.tag);
+    try testing.expectEqualStrings("DIV", doc.get(html).?.tag);
     try testing.expectEqualStrings("linearGradient", rt.names.localName(doc.get(svg).?));
     try testing.expectEqualStrings("x", rt.names.prefix(doc.get(svg).?).?);
     try testing.expectEqual(null, rt.names.prefix(doc.get(html).?));

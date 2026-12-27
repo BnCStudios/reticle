@@ -146,6 +146,7 @@ fn findTrees(self: *Bridge, tracer: *Tracer) !void {
         if (listener.in_use) listener.place = join(self, listener.node_id, .listeners, i);
     }
     keepNode(self, self.dom.root, tracer);
+    noteDocuments(self, self.dom.root, tracer);
     // Their events are still to come.
     for (open) |load| keepNode(self, load.node, tracer);
     for (scripts) |node| keepNode(self, node, tracer);
@@ -157,8 +158,15 @@ fn findTrees(self: *Bridge, tracer: *Tracer) !void {
 }
 
 fn treeOf(self: *const Bridge, node: NodeId) NodeId {
-    if (node == dom_runtime_mod.window) return self.dom.root;
-    return self.dom.getRootNode(node, .{ .composed = true });
+    const dom = self.dom;
+    if (node == dom_runtime_mod.window) return dom.root;
+    var top = dom.getRootNode(node, .{ .composed = true });
+    // The content of a template belongs to that.
+    while (dom.get(top)) |n| {
+        if (n.shadow_host == dom_runtime_mod.none) break;
+        top = dom.getRootNode(n.shadow_host, .{ .composed = true });
+    }
+    return top;
 }
 
 fn keepNode(self: *Bridge, node: NodeId, tracer: *Tracer) void {
@@ -179,15 +187,25 @@ fn isKept(self: *const Bridge, place: Place) bool {
     return self.trees.get(place.tree).?.is_reached;
 }
 
-/// Visits what belongs to the tree with this root. Returns whether that was new.
+/// A node leads to its document, and that to the one of the contents of its templates.
+fn noteDocuments(self: *Bridge, node: NodeId, tracer: *Tracer) void {
+    const document = self.dom.documentOf(node);
+    if (document != self.dom.root) tracer.noteForHost(document);
+    const n = self.dom.get(document) orelse return;
+    const contents = if (n.facts) |facts| facts.contents else return;
+    if (contents != dom_runtime_mod.none) tracer.noteForHost(contents);
+}
+
+/// Visits what belongs to the tree with this root. Returns whether there was something new.
 fn visitTree(self: *Bridge, root: NodeId, tracer: *Tracer) bool {
-    const tree = self.trees.getPtr(root).?;
+    const tree = self.trees.getPtr(root) orelse return false;
     if (tree.is_reached) return false;
     tree.is_reached = true;
     var next = tree.wrappers;
     while (next) |i| {
         const wrapper = &self.wrappers.values()[i];
         tracer.visit(wrapper.*);
+        if (self.dom.isInert(self.wrappers.keys()[i])) noteDocuments(self, self.wrappers.keys()[i], tracer);
         if (self.adopted.count() > 0) if (self.adopted.get(self.wrappers.keys()[i])) |adopted| tracer.visit(adopted);
         next = wrapper.place.next;
     }
@@ -195,6 +213,7 @@ fn visitTree(self: *Bridge, root: NodeId, tracer: *Tracer) bool {
     while (next) |i| {
         const listener = &self.listeners[i];
         tracer.visit(.{ listener.callback, listener.signal });
+        if (listener.node_id != dom_runtime_mod.window and self.dom.isInert(listener.node_id)) noteDocuments(self, listener.node_id, tracer);
         next = listener.place.next;
     }
     return true;
@@ -204,8 +223,8 @@ fn visitReached(ctx: *anyopaque, tracer: *Tracer) bool {
     const self = bridgeOf(ctx);
     var found = false;
     while (tracer.for_host.pop()) |node| {
-        const wrapper = self.wrappers.getPtr(node) orelse continue;
-        if (visitTree(self, wrapper.place.tree, tracer)) found = true;
+        const root = if (self.wrappers.getPtr(node)) |wrapper| wrapper.place.tree else treeOf(self, node);
+        if (visitTree(self, root, tracer)) found = true;
     }
     return found;
 }

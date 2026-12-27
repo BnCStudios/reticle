@@ -22,6 +22,9 @@ const vmFromOpaque = host_fn_mod.vmFromOpaque;
 
 pub const element: []const members.Member = &.{members.method("insertAdjacentHTML", 2, insertAdjacentHtml)};
 
+/// Of elements and shadow roots.
+pub const with_inside: []const members.Member = &.{members.method("setHTMLUnsafe", 1, setHtmlUnsafe)};
+
 pub fn install(self: *Bridge) !void {
     try addNodeMethod(self, "getHTML", jsElemGetHtml);
 }
@@ -34,8 +37,15 @@ fn insertAdjacentHtml(it: *Call) !Value {
         const parent = it.dom().get(it.node().parent);
         if (parent == null or parent.?.extendedKind() == .document) return it.fail("NoModificationAllowedError", "The element has no parent.", .{});
     }
+    try content.needHtml(it.bridge, it.id);
     try it.vm.chargeText(html.len);
     try dom_markup.insertAdjacentHtmlWithFragment(it.bridge.allocator, it.dom(), it.id, where_text, html);
+    return .undefined;
+}
+
+/// `innerHTML`, but templates in it can make shadow roots.
+fn setHtmlUnsafe(it: *Call) !Value {
+    try content.replaceInside(it.bridge, it.id, try it.text(0), true);
     return .undefined;
 }
 
@@ -44,7 +54,8 @@ fn jsElemGetHtml(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []co
     const bridge = bridgeFromCtx(ctx);
     const nid = extractNodeId(this_val) orelse return .{ .string = try vm.heap.newString("") };
 
-    var opts: html_mod.SerializeOptions = .{};
+    try content.needHtml(bridge, nid);
+    var opts: html_mod.SerializeOptions = .{ .scripting = !bridge.dom.isInert(nid) };
     var extra_roots: std.ArrayList(NodeId) = .empty;
     defer extra_roots.deinit(bridge.allocator);
 

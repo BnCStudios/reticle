@@ -82,10 +82,14 @@ pub fn isHtml(node: *const Node) bool {
     return !node.has_no_namespace and node.namespace.len == 0;
 }
 
+/// Whether the case of names does not matter: for an HTML element in an HTML document.
+pub fn foldsCase(node: *const Node) bool {
+    return isHtml(node) and !node.in_xml;
+}
+
 /// Where the local name starts in the name of an element.
 fn localStart(node: *const Node) usize {
-    if (isHtml(node)) return 0;
-    return if (std.mem.indexOfScalar(u8, node.tag, ':')) |colon| colon + 1 else 0;
+    return if (node.prefix_len == 0) 0 else @as(usize, node.prefix_len) + 1;
 }
 
 pub fn localName(node: *const Node) []const u8 {
@@ -104,16 +108,22 @@ pub fn createDoctype(self: *Dom, text: []const u8) DomError!NodeId {
     return try node_store.allocNode(self, .{ .kind = .doctype, .text = own });
 }
 
-/// Creates an element whose name keeps its case unless it is one of HTML.
+/// Creates an element whose name keeps its case.
 pub fn createElementNs(self: *Dom, given: ?[]const u8, name: []const u8) DomError!NodeId {
     const namespace = if (given) |uri| if (uri.len > 0) uri else null else null;
-    if (namespace) |uri| if (std.mem.eql(u8, uri, html)) return node_store.createElement(self, name);
-    if (name.len == 0) return error.InvalidNode;
+    const is_html = if (namespace) |uri| std.mem.eql(u8, uri, html) else false;
+    if (name.len == 0 or name.len > std.math.maxInt(u32)) return error.InvalidNode;
     const tag = try self.allocator.dupe(u8, name);
     errdefer self.allocator.free(tag);
-    const uri: []u8 = if (namespace) |uri| try self.allocator.dupe(u8, uri) else &.{};
+    const uri: []u8 = if (namespace) |uri| if (is_html) &.{} else try self.allocator.dupe(u8, uri) else &.{};
     errdefer if (uri.len > 0) self.allocator.free(uri);
-    const id = try node_store.allocNode(self, .{ .kind = .element, .tag = tag, .namespace = uri, .has_no_namespace = namespace == null });
+    const id = try node_store.addElement(self, .{
+        .kind = .element,
+        .tag = tag,
+        .prefix_len = @intCast(std.mem.indexOfScalar(u8, tag, ':') orelse 0),
+        .namespace = uri,
+        .has_no_namespace = namespace == null,
+    });
     self.markDirty();
     return id;
 }

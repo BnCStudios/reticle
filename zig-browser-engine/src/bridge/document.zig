@@ -1,10 +1,12 @@
-//! `document`, its doctype and `document.implementation`.
+//! `document`, its doctype and `document.implementation`. What only the page has is in
+//! `document_facts.zig`, and where other documents come from in `documents.zig`.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
+const documents = @import("documents.zig");
 const font_set = @import("font_set.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
@@ -25,9 +27,9 @@ const names = dom_runtime_mod.names;
 const none = dom_runtime_mod.none;
 
 pub const document: []const members.Member = &.{
-    getter("implementation", implementationOf),
-    getter("URL", url),
-    getter("documentURI", url),
+    getter("implementation", documents.implementationOf),
+    getter("URL", documents.url),
+    getter("documentURI", documents.url),
     getter("compatMode", compatMode),
     getter("characterSet", characterSet),
     getter("charset", characterSet),
@@ -58,7 +60,7 @@ pub const doctype: []const members.Member = &.{
     getter("systemId", systemId),
 };
 
-pub const implementation: []const members.Member = &.{
+pub const implementation: []const members.Member = documents.implementation ++ &[_]members.Member{
     method("createDocumentType", 3, createDocumentType),
     method("hasFeature", 0, hasFeature),
 };
@@ -85,32 +87,11 @@ pub fn dispatchDocumentLifecycleEvent(self: *Bridge, event_type: []const u8) !vo
 }
 
 pub fn readDomTitleAlloc(self: *const Bridge) ![]u8 {
-    const titles = try self.dom.getElementsByTagName(self.allocator, "title");
-    defer self.allocator.free(titles);
-    if (titles.len > 0) {
-        return self.dom.getTextContent(self.allocator, titles[0]);
-    }
-    return self.allocator.dupe(u8, "");
+    return documents.titleOf(self.allocator, self.dom, self.dom.root);
 }
 
 pub fn writeDomTitle(self: *Bridge, new_title: []const u8) !void {
-    const titles = try self.dom.getElementsByTagName(self.allocator, "title");
-    defer self.allocator.free(titles);
-    if (titles.len > 0) {
-        try self.dom.setTextContent(titles[0], new_title);
-        return;
-    }
-    const parent = if (self.dom.head_id != dom_runtime_mod.none)
-        self.dom.head_id
-    else if (self.dom.html_id != dom_runtime_mod.none)
-        self.dom.html_id
-    else
-        self.dom.root;
-    if (parent != dom_runtime_mod.none) {
-        const tid = try self.dom.createElement("title");
-        try self.dom.setTextContent(tid, new_title);
-        try self.dom.appendChild(parent, tid);
-    }
+    return documents.setTitle(self, self.dom.root, new_title);
 }
 
 pub fn install(self: *Bridge) !void {
@@ -119,26 +100,22 @@ pub fn install(self: *Bridge) !void {
     self.doc_obj = doc_obj;
 }
 
-pub fn url(it: *Call) !Value {
-    return try it.string(it.bridge.current_url.*);
-}
-
 fn characterSet(it: *Call) !Value {
     return try it.shared("UTF-8");
 }
 
 fn contentType(it: *Call) !Value {
-    return try it.shared("text/html");
+    return try it.shared(if (it.dom().factsOf(it.id)) |facts| facts.type.mime() else "text/html");
 }
 
 fn doctypeId(it: *Call) NodeId {
-    var cur = it.dom().get(it.dom().root).?.first_child;
+    var cur = it.node().first_child;
     while (it.dom().get(cur)) |n| : (cur = n.next_sibling) if (n.kind == .doctype) break;
     return cur;
 }
 
 fn isQuirky(it: *Call) bool {
-    return doctypeId(it) == none;
+    return !documents.isXml(it.dom(), it.id) and doctypeId(it) == none;
 }
 
 fn compatMode(it: *Call) !Value {
@@ -154,15 +131,16 @@ fn documentElement(it: *Call) !Value {
 }
 
 fn defaultView(it: *Call) !Value {
+    if (!documents.isPage(it)) return .null_val;
     return if (it.bridge.window_obj) |window| .{ .object = window } else .null_val;
 }
 
 fn head(it: *Call) !Value {
-    return try it.wrap(it.dom().head_id);
+    return try it.wrap(try documents.headOf(it.bridge, it.id));
 }
 
 fn body(it: *Call) !Value {
-    return try it.wrap(it.dom().body_id);
+    return try it.wrap(try documents.bodyOf(it.bridge, it.id));
 }
 
 fn setBody(it: *Call) !Value {
@@ -174,9 +152,9 @@ fn setBody(it: *Call) !Value {
     if (!std.mem.eql(u8, n.tag, "body") and !std.mem.eql(u8, n.tag, "frameset")) {
         return it.fail("HierarchyRequestError", "The new body element is of type '{s}'. It must be either a 'BODY' or 'FRAMESET' element.", .{(try tree_reading.nameOf(it, new)).string.bytes});
     }
-    const old = doc.body_id;
+    const old = try documents.bodyOf(it.bridge, it.id);
     if (old == new) return .undefined;
-    const html = doc.html_id;
+    const html = documents.htmlOf(doc, it.id);
     if (html == none) return it.fail("HierarchyRequestError", "No document element exists.", .{});
     if (old != none) {
         try it.bridge.leaveFocus(old, .itself);
@@ -188,7 +166,7 @@ fn setBody(it: *Call) !Value {
 
 fn title(it: *Call) !Value {
     try it.vm.chargeElements(4 * it.dom().nodes.count);
-    const text = try it.bridge.readDomTitleAlloc();
+    const text = try documents.titleOf(it.bridge.allocator, it.dom(), it.id);
     defer it.bridge.allocator.free(text);
     return try it.string(text);
 }
@@ -196,16 +174,20 @@ fn title(it: *Call) !Value {
 fn setTitle(it: *Call) !Value {
     const text = try it.text(0);
     try it.vm.chargeElements(4 * it.dom().nodes.count);
-    it.bridge.writeDomTitle(text) catch |err| return it.bridge.refused(err, .undefined);
+    documents.setTitle(it.bridge, it.id, text) catch |err| return it.bridge.refused(err, .undefined);
     return .undefined;
 }
 
 fn readyState(it: *Call) !Value {
-    return try it.shared(it.bridge.ready_state);
+    return try it.shared(if (documents.isPage(it)) it.bridge.ready_state else "complete");
 }
 
 fn activeElement(it: *Call) !Value {
     const doc = it.dom();
+    if (!documents.isPage(it)) {
+        const own = try documents.bodyOf(it.bridge, it.id);
+        return if (own == none) try documentElement(it) else try it.wrap(own);
+    }
     // An element that was disabled keeps the focus until the next frame.
     const id = doc.active_element;
     // Outside its shadow tree, focus shows only as the host.
@@ -219,7 +201,18 @@ fn activeElement(it: *Call) !Value {
 fn createElement(it: *Call) !Value {
     const tag = try it.text(0);
     try checkTag(it, tag);
-    return try it.wrap(try it.dom().createElement(tag));
+    const facts = it.dom().factsOf(it.id) orelse return try it.wrap(try it.dom().createElement(tag));
+    return try wrapNew(it, switch (facts.type) {
+        .html => try it.dom().createElement(tag),
+        .xhtml => try it.dom().createElementNs(names.html, tag),
+        else => try it.dom().createElementNs(null, tag),
+    });
+}
+
+/// The object of a new node, which gets the document of `this`.
+fn wrapNew(it: *Call, id: NodeId) !Value {
+    try it.dom().adopt(id, it.id);
+    return try it.wrap(id);
 }
 
 fn checkTag(it: *Call, tag: []const u8) !void {
@@ -227,45 +220,41 @@ fn checkTag(it: *Call, tag: []const u8) !void {
 }
 
 fn createElementNs(it: *Call) !Value {
-    const namespace = try it.textOrEmpty(0);
+    const namespace = try it.nullableText(0);
     const name = try it.text(1);
-    const local = if (std.mem.indexOfScalar(u8, name, ':')) |colon| name[colon + 1 ..] else name;
-    if (!names.isValidElementName(local) or local.len + 1 == name.len) {
-        return it.fail("InvalidCharacterError", "The qualified name provided ('{s}') contains the invalid character.", .{name});
-    }
-    if (!names.mayBeIn(if (namespace.len == 0) null else namespace, name)) {
-        return it.fail("NamespaceError", "The namespace URI provided ('{s}') is not valid for the qualified name provided ('{s}').", .{ namespace, name });
-    }
-    return try it.wrap(try it.dom().createElementNs(namespace, name));
+    try documents.checkName(it, namespace, name);
+    return try wrapNew(it, try it.dom().createElementNs(namespace, name));
 }
 
 fn createTextNode(it: *Call) !Value {
     const text = try it.text(0);
     try it.vm.chargeBytes(text.len);
-    return try it.wrap(try it.dom().createTextNode(text));
+    return try wrapNew(it, try it.dom().createTextNode(text));
 }
 
 fn createComment(it: *Call) !Value {
     const text = try it.text(0);
     try it.vm.chargeBytes(text.len);
-    return try it.wrap(try it.dom().createComment(text));
+    return try wrapNew(it, try it.dom().createComment(text));
 }
 
 fn createDocumentFragment(it: *Call) !Value {
-    return try it.wrap(try it.dom().createDocumentFragment());
+    return try wrapNew(it, try it.dom().createDocumentFragment());
 }
 
 fn importNode(it: *Call) !Value {
+    if (try attribute_nodes.import(it)) |attribute| return attribute;
     const id = try it.nodeArg(0);
     const deep = it.arg(1).isTruthy();
     return switch (it.dom().get(id).?.extendedKind()) {
         .document => it.fail("NotSupportedError", "The node provided is a document, which may not be imported.", .{}),
         .shadow_root => it.fail("NotSupportedError", "The node provided is a shadow root, which may not be imported.", .{}),
-        else => try it.wrap(try nodes.copy(it, id, deep)),
+        else => try it.wrap(try nodes.copy(it, id, deep, it.id)),
     };
 }
 
 fn adoptNode(it: *Call) !Value {
+    if (try attribute_nodes.adopt(it)) return it.arg(0);
     const id = try it.nodeArg(0);
     switch (it.dom().get(id).?.extendedKind()) {
         .document => return it.fail("NotSupportedError", "The node provided is of type '#document', which may not be adopted.", .{}),
@@ -273,6 +262,8 @@ fn adoptNode(it: *Call) !Value {
         else => {},
     }
     try nodes.detach(it, id);
+    try it.dom().adopt(id, it.id);
+    it.dom().findLandmarks();
     return it.arg(0);
 }
 
@@ -314,12 +305,6 @@ fn systemId(it: *Call) !Value {
     return try it.shared(doctypePart(it.node(), .system_id));
 }
 
-fn implementationOf(it: *Call) !Value {
-    const table = &it.bridge.interfaces;
-    if (table.implementation == null) table.implementation = try it.vm.heap.newObject(try it.bridge.interfacePrototype(.DOMImplementation));
-    return .{ .object = table.implementation.? };
-}
-
 fn hasFeature(_: *Call) !Value {
     return boolean(true);
 }
@@ -339,5 +324,7 @@ fn createDocumentType(it: *Call) !Value {
     else
         try allocator.dupe(u8, name);
     defer allocator.free(text);
-    return try it.wrap(try it.dom().createDoctype(text));
+    const id = try it.dom().createDoctype(text);
+    try it.dom().adopt(id, documents.documentOfImplementation(it));
+    return try it.wrap(id);
 }

@@ -75,10 +75,19 @@ fn ownerOfThis(self: *Bridge, this: Value, accessor: handler_names.Accessor) !No
     return self.js.inner.throwJsError("TypeError", "Illegal invocation");
 }
 
+/// Whether the body stands for a window that its document does not have.
+fn hasNoWindow(self: *Bridge, this: Value, name: Name) bool {
+    const node = host_fn.extractNodeId(this) orelse return false;
+    const n = self.dom.get(node) orelse return false;
+    if (!name.isIn(.body) or !self.dom.isInert(node)) return false;
+    return interface_names.isOf(n, .HTMLBodyElement) or interface_names.isOf(n, .HTMLFrameSetElement);
+}
+
 fn getProperty(vm: *anyopaque, ctx: ?*anyopaque, this: Value, _: []const Value) anyerror!Value {
     const self = bridgeOf(vm);
     const accessor = accessorOf(ctx);
     const name = accessor.name;
+    if (hasNoWindow(self, this, name)) return .null_val;
     const owner = ownerOfThis(self, this, accessor) catch |err| return if (name.isLenient()) dropError(self) else err;
     return current(self, owner, name) catch |err| return self.noteFailure(err);
 }
@@ -87,6 +96,7 @@ fn setProperty(vm: *anyopaque, ctx: ?*anyopaque, this: Value, args: []const Valu
     const self = bridgeOf(vm);
     const accessor = accessorOf(ctx);
     const name = accessor.name;
+    if (hasNoWindow(self, this, name)) return .undefined;
     const owner = ownerOfThis(self, this, accessor) catch |err| return if (name.isLenient()) dropError(self) else err;
     const given = host_fn.assigned(args);
     set(self, owner, name, if (event_object.isObject(given)) given else .null_val) catch |err| return self.noteFailure(err);
@@ -103,9 +113,9 @@ fn dropError(self: *Bridge) Value {
 fn ownerOf(self: *Bridge, node: NodeId, name: Name) ?NodeId {
     if (node == window) return if (name.isIn(.window)) window else null;
     const n = self.dom.get(node) orelse return null;
-    if (node == self.dom.root) return if (name.isIn(.document)) node else null;
+    if (self.dom.isDocument(node)) return if (name.isIn(.document)) node else null;
     if (n.kind != .element) return null;
-    if (name.isIn(.body)) if (interface_names.isOf(n, .HTMLBodyElement) or interface_names.isOf(n, .HTMLFrameSetElement)) return window;
+    if (name.isIn(.body)) if (interface_names.isOf(n, .HTMLBodyElement) or interface_names.isOf(n, .HTMLFrameSetElement)) return if (self.dom.isInert(node)) null else window;
     if (!name.isIn(.element)) return null;
     for ([_]interface_names.Interface{ .HTMLElement, .SVGElement, .MathMLElement }) |interface| if (interface_names.isOf(n, interface)) return node;
     return null;
@@ -213,6 +223,8 @@ pub fn adoptBody(self: *Bridge) !void {
 fn current(self: *Bridge, owner: NodeId, name: Name) !Value {
     const handler = try handlerOf(self, owner, name) orelse return .null_val;
     if (handler.callback != .string) return handler.callback;
+    // Text becomes no function where no script runs.
+    if (owner != window and self.dom.isInert(owner)) return .null_val;
     const text = handler.callback.string;
     // Until it works. Reporting an error runs script, which may set another one.
     handler.callback = .null_val;
@@ -233,7 +245,7 @@ fn parametersOf(self: *Bridge, owner: NodeId, name: Name) []const u8 {
 
 /// Where the function looks for names before it does so globally: the innermost is the last.
 fn scopesOf(self: *Bridge, owner: NodeId, buffer: *[3]Value) ![]const Value {
-    if (owner == window or owner == self.dom.root) return &.{};
+    if (owner == window or self.dom.isDocument(owner)) return &.{};
     var scopes: std.ArrayList(Value) = .initBuffer(buffer);
     scopes.appendAssumeCapacity(.{ .object = self.doc_obj.? });
     if (dom_runtime_mod.forms.formOwner(self.dom, owner)) |form| scopes.appendAssumeCapacity(try self.wrapNode(form));

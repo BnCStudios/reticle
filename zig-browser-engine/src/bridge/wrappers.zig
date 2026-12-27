@@ -9,6 +9,7 @@ const collection_mod = @import("collection.zig");
 const content_mod = @import("content.zig");
 const host_fn_mod = @import("host_fn.zig");
 const interface_names = @import("interface_names.zig");
+const location = @import("location.zig");
 const strings_mod = @import("strings.zig");
 
 const Node = dom_runtime_mod.Node;
@@ -58,6 +59,7 @@ pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     try self.wrappers.ensureUnusedCapacity(self.allocator, 1);
     const proto = try self.interfacePrototype(interface_names.ofNode(node));
     const obj = (try host_fn_mod.NodeObject.create(&self.js.inner, proto, .{ .node = node_id })).object;
+    if (node.extendedKind() == .document) try location.addTo(self, obj);
     self.wrappers.putAssumeCapacityNoClobber(node_id, .{ .obj = obj });
     return .{ .object = obj };
 }

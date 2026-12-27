@@ -130,7 +130,7 @@ fn getElementsByTagName(it: *Call) !Value {
 }
 
 fn getElementsByTagNameNs(it: *Call) !Value {
-    const namespace = try it.textOrEmpty(0);
+    const namespace = try it.nullableText(0);
     const local = try it.text(1);
     return try node_lists.below(it, .{ .tag_ns = .{ .namespace = if (namespace.len == 0) null else namespace, .local = local } });
 }

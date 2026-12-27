@@ -52,7 +52,7 @@ pub fn checkQualified(it: *Call, namespace: ?[]const u8, name: []const u8) !void
 
 /// Argument 0 of a method for names with a namespace. Null for none.
 pub fn namespaceArg(it: *Call) !?[]const u8 {
-    const uri = try it.textOrEmpty(0);
+    const uri = try it.nullableText(0);
     return if (uri.len > 0) uri else null;
 }
 
@@ -113,7 +113,7 @@ fn write(it: *Call, name: []const u8, val: []const u8) !void {
     const known = find(it.node(), name);
     if (known) |place| {
         try it.dom().setAttributeAt(it.id, place, val);
-    } else if (names.isHtml(it.node())) {
+    } else if (names.foldsCase(it.node())) {
         const lower = try std.ascii.allocLowerString(it.bridge.allocator, name);
         defer it.bridge.allocator.free(lower);
         try it.dom().setAttributeNs(it.id, null, lower, val);

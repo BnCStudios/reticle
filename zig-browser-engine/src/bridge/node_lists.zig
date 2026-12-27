@@ -5,6 +5,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
+const documents = @import("documents.zig");
 const members = @import("members.zig");
 const node_state = @import("node_state.zig");
 const tree_reading = @import("tree_reading.zig");
@@ -67,7 +68,8 @@ pub const What = union(enum) {
     fixed,
     child_nodes,
     children,
-    /// Elements by the name in the markup; those of HTML by the one in small letters.
+    /// Elements by the name in the markup; those of HTML by the one in small letters, unless their
+    /// document is one of XML.
     tag: struct { name: []const u8, lower: []const u8 },
     tag_ns: struct { namespace: ?[]const u8, local: []const u8 },
     /// Elements with all of these classes.
@@ -104,7 +106,7 @@ pub const What = union(enum) {
         if (self == .child_nodes) return true;
         if (n.kind != .element) return false;
         switch (self) {
-            .tag => |tag| return eql(u8, tag.name, "*") or eql(u8, n.tag, if (dom_names.isHtml(n)) tag.lower else tag.name),
+            .tag => |tag| return eql(u8, tag.name, "*") or eql(u8, n.tag, if (dom_names.foldsCase(n)) tag.lower else tag.name),
             .tag_ns => |tag| {
                 if (!eql(u8, tag.local, "*") and !eql(u8, tag.local, dom_names.localName(n))) return false;
                 const own = dom_names.namespaceOf(n) orelse return tag.namespace == null;
@@ -320,7 +322,7 @@ pub fn childrenOf(it: *Call) !*List {
 pub fn ofDocument(comptime which: OfDocument) members.Fn {
     return struct {
         fn get(it: *Call) anyerror!Value {
-            const kept = it.bridge.interfaces.document_lists.getPtr(which);
+            const kept = (try documents.keptOf(it.bridge, it.object())).lists.getPtr(which);
             if (kept.* == null) kept.* = try newList(it.bridge, .HTMLCollection, .{ .what = .{ .of_document = which }, .root = it.object(), .root_id = it.id });
             return .{ .object = kept.*.? };
         }

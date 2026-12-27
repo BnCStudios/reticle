@@ -111,9 +111,11 @@ test "a script waits for its document and its text" {
         \\clone.text = "note('clone')"; document.createElement('div').append(clone); note('outside');
         \\document.body.append(clone.parentNode);
         \\const t = document.createElement('template'); document.body.append(t);
+        \\t.content.append(Object.assign(document.createElement('script'), { text: "note('content')" }));
         \\t.append(Object.assign(document.createElement('script'), { text: "note('template')" }));
+        \\document.body.append(t.content);
         \\</script>
-    , "empty,filled,then,outside,clone");
+    , "empty,filled,then,outside,clone,template,content");
 }
 
 test "markup from script never runs its scripts" {

@@ -14,7 +14,6 @@ const parser_places = @import("parser_places.zig");
 const script_kinds = @import("script_kinds.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
-const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const Rules = @import("csp.zig").Rules;
 const none = dom_runtime_mod.none;
@@ -148,7 +147,7 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
     defer st.allocator.free(text);
     const address = script_kinds.addressOf(doc, id);
     if (address == null and text.len == 0) return false;
-    if (!doc.isConnected(id) or isInTemplate(doc, id)) return false;
+    if (!doc.isConnected(id)) return false;
     const kind = script_kinds.kindOf(doc, id) orelse return false;
     if (is_parsed) doc.getMut(id).?.script.is_ordered = true;
     doc.getMut(id).?.script.is_started = true;
@@ -218,12 +217,6 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
         .finish = if (kind == .module) moduleReady else classicReady,
     });
     return true;
-}
-
-fn isInTemplate(doc: *const Dom, id: NodeId) bool {
-    var cur = doc.get(id).?.parent;
-    while (doc.get(cur)) |n| : (cur = n.parent) if (n.kind == .element and std.mem.eql(u8, n.tag, "template")) return true;
-    return false;
 }
 
 fn postpone(self: *BrowserEngine, id: NodeId, is_module: bool, url: []const u8, text: ?[]const u8, rules: Rules) !void {

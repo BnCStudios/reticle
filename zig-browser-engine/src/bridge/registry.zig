@@ -19,7 +19,6 @@ const families = .{
     @import("reflected.zig"),
     @import("text_selection.zig"),
     @import("document.zig"),
-    @import("cookies.zig"),
     @import("web_storage.zig"),
     @import("location.zig"),
     @import("history.zig"),

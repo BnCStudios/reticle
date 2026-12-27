@@ -20,6 +20,8 @@ pub const SerializeOptions = struct {
     /// When true, emits `<template shadowrootmode="..." ...>` for attached
     /// shadow roots marked `shadowrootserializable`.
     serializable_shadow_roots: bool = false,
+    /// Whether scripts can run in the document, as then `<noscript>` has only text.
+    scripting: bool = true,
 };
 
 /// WHATWG HTML5 section 13.3 void elements (no closing tag, no serialized children).
@@ -161,7 +163,8 @@ fn serializeChildren(
 
     const literal_text = parent.kind == .element and
         parent.namespace == .html and
-        isLiteralTextParent(parent.tag);
+        isLiteralTextParent(parent.tag) and
+        (opts.scripting or !std.mem.eql(u8, parent.tag, "noscript"));
 
     var child = parent.first_child;
     while (child != tree.none) {

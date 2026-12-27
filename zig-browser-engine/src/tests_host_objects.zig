@@ -135,7 +135,7 @@ test "members of one kind of node throw on another" {
     try expectJs(&engine,
         \\var text = made.text, out = [];
         \\for (var [of, name, node] of [[ShadowRoot.prototype, 'host', box], [HTMLInputElement.prototype, 'checked', box], [HTMLElement.prototype, 'focus', text], [Element.prototype, 'shadowRoot', document],
-        \\  [Element.prototype, 'attachShadow', made.shadow], [HTMLFormElement.prototype, 'submit', el], [HTMLInputElement.prototype, 'select', box], [document, 'cookie', box]]) {
+        \\  [Element.prototype, 'attachShadow', made.shadow], [HTMLFormElement.prototype, 'submit', el], [HTMLInputElement.prototype, 'select', box], [Document.prototype, 'cookie', box]]) {
         \\  var member = Object.getOwnPropertyDescriptor(of, name), call = member.get || member.value;
         \\  try { call.call(node, { mode: 'open' }); out.push(name + ' worked') } catch (e) { out.push(e.message) }
         \\}

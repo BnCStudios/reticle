@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const js_mod = @import("js");
+const documents = @import("documents.zig");
 const members_mod = @import("members.zig");
 
 const Call = members_mod.Call;
@@ -78,8 +79,7 @@ fn Address(comptime attribute: []const u8) type {
     return struct {
         fn get(it: *Call) !Value {
             const raw = it.dom().getAttribute(it.id, attribute) orelse return try it.shared("");
-            const resolve = it.bridge.host.resolve_url orelse return try it.string(raw);
-            const url = try resolve(it.bridge.host.ctx, raw) orelse return try it.string(raw);
+            const url = try documents.resolveAt(it.bridge, it.id, raw) orelse return try it.string(raw);
             defer it.bridge.allocator.free(url);
             return try it.string(url);
         }

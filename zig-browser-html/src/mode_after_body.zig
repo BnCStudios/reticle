@@ -16,7 +16,7 @@ pub fn modeAfterBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Toke
             if (isWhitespaceOnly(data)) return try self.modeInBody(tok, lex);
         },
         .comment => |data| {
-            const target = if (self.doc.html_id != none) self.doc.html_id else self.doc.root;
+            const target = if (self.doc.html_id != none) self.doc.html_id else if (self.stack.items.len > 0) self.stack.items[0] else self.doc.root;
             try self.insertCommentAt(.{ .parent = target }, data);
             return .done;
         },

@@ -45,10 +45,20 @@ pub fn install(self: *Bridge) !void {
     _ = try object.defineProperty(alloc, "valueOf", .{ .has_value = true, .val = value_of });
     _ = try object.defineSymbolProperty(alloc, vm.sym_to_primitive, .{ .has_value = true, .val = .undefined });
     try members.addOwn(self, vm.global_object, .Window, holder);
-    try members.addOwn(self, self.doc_obj.?, .Document, holder);
+    try addTo(self, self.doc_obj.?);
+}
+
+/// Every document has it, though only that of the page is anywhere.
+pub fn addTo(self: *Bridge, document: *js_mod.value.JsObject) !void {
+    try members.addOwn(self, document, .Document, holder);
+}
+
+fn isOfOther(it: *const Call) bool {
+    return it.place.interface == .Document and it.id != it.dom().root;
 }
 
 fn locationOf(it: *Call) !Value {
+    if (isOfOther(it)) return .null_val;
     return .{ .object = it.bridge.location_obj.? };
 }
 
@@ -118,6 +128,7 @@ fn isScheme(text: []const u8) bool {
 }
 
 fn setHref(it: *Call) !Value {
+    if (isOfOther(it)) return .undefined;
     return try navigateTo(it, false);
 }
 

@@ -32,9 +32,10 @@ pub fn needsFreeing(self: *const Dom) bool {
     return self.growth.nodes >= @min(due_nodes, room / 2 + 1) or self.growth.bytes >= due_bytes;
 }
 
-/// Whether looking for unused nodes now, which goes through all of them, is worth it.
+/// Whether looking for unused nodes now, which goes through all of them, is worth it. Without room
+/// for a node none can be made that would tell of the need.
 pub fn isWorthFreeing(self: *const Dom) bool {
-    return self.growth.nodes > self.nodes.count / 4 or needsFreeing(self);
+    return self.nodes.count >= self.limits.max_nodes or self.growth.nodes > self.nodes.count / 4 or needsFreeing(self);
 }
 
 /// Native code that has the numbers of nodes in its own variables calls this before script runs,
@@ -49,9 +50,31 @@ fn above(node: *const Node) NodeId {
     return if (node.parent != none) node.parent else node.shadow_host;
 }
 
-/// The whole tree of `id` stays, together with its shadow trees, or with the host of the shadow root
-/// that it is in.
+/// The whole tree of `id` stays, together with its shadow trees and the contents of its templates,
+/// or with the element that has it as one of these. So does the document of each node in it.
 pub fn keepTree(self: *Dom, id: NodeId) void {
+    var due: NodeId = none;
+    keepOne(self, id, &due);
+    while (due != none) {
+        const facts = self.nodes.at(due).facts.?;
+        const document = due;
+        due = facts.next_due;
+        facts.is_due = false;
+        keepOne(self, document, &due);
+    }
+}
+
+/// Puts a document into the list of those to keep, which runs through them as it may not fail.
+fn keepLater(self: *Dom, document: NodeId, due: *NodeId) void {
+    const n = self.nodes.get(document) orelse return;
+    const facts = n.facts orelse return;
+    if (n.kept or facts.is_due) return;
+    facts.is_due = true;
+    facts.next_due = due.*;
+    due.* = document;
+}
+
+fn keepOne(self: *Dom, id: NodeId, due: *NodeId) void {
     const nodes = &self.nodes;
     if ((nodes.get(id) orelse return).kept) return;
     var top = id;
@@ -60,8 +83,12 @@ pub fn keepTree(self: *Dom, id: NodeId) void {
     while (true) {
         const n = nodes.at(cur);
         n.kept = true;
+        if (n.document != none) keepLater(self, n.document, due);
+        if (n.facts) |facts| keepLater(self, facts.contents, due);
         if (n.shadow_root != none and !nodes.at(n.shadow_root).kept) {
             cur = n.shadow_root;
+        } else if (n.content != none and !nodes.at(n.content).kept) {
+            cur = n.content;
         } else if (n.first_child != none and !nodes.at(n.first_child).kept) {
             cur = n.first_child;
         } else if (cur == top) {

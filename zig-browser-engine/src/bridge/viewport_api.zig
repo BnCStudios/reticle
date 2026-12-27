@@ -128,6 +128,7 @@ pub fn isQuirky(doc: *const dom_runtime_mod.Dom) bool {
 
 fn scrollingElement(it: *Call) !Value {
     const doc = it.dom();
+    if (it.id != doc.root) return .null_val;
     if (!isQuirky(doc)) return try it.wrap(doc.html_id);
     const body = doc.body_id;
     if (body == none) return .null_val;
@@ -138,7 +139,7 @@ fn scrollingElement(it: *Call) !Value {
     return if (style.overflow_x.isScrollContainer() or style.overflow_y.isScrollContainer()) .null_val else try it.wrap(body);
 }
 
-/// A point of the viewport. Null if it is outside.
+/// A point of the viewport. Null if it is outside, or `this` is a document that is not shown.
 fn pointOf(it: *Call) !?[2]f32 {
     var out: [2]f32 = undefined;
     for (&out, 0..) |*to, i| {
@@ -146,6 +147,7 @@ fn pointOf(it: *Call) !?[2]f32 {
         if (!std.math.isFinite(n)) return it.fail("TypeError", "The provided double value is non-finite.", .{});
         to.* = @floatCast(std.math.clamp(n, -1e9, 1e9));
     }
+    if (it.id != it.dom().root) return null;
     const size = sizeOf(it.bridge);
     return if (out[0] < 0 or out[1] < 0 or out[0] > size[0] or out[1] > size[1]) null else out;
 }

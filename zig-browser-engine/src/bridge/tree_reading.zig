@@ -6,6 +6,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const attribute_nodes = @import("attribute_nodes.zig");
 const document = @import("document.zig");
+const documents = @import("documents.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 
@@ -26,7 +27,7 @@ const number = members.number;
 pub const node: []const members.Member = &.{
     getter("nodeType", nodeType),
     getter("nodeName", nodeName),
-    getter("baseURI", document.url),
+    getter("baseURI", documents.baseUri),
     getter("isConnected", isConnected),
     getter("ownerDocument", ownerDocument),
     getter("parentNode", parentNode),
@@ -105,7 +106,7 @@ pub fn nameOf(it: *const Call, id: NodeId) !Value {
 }
 
 fn upperName(it: *const Call, n: *const Node) !Value {
-    if (!names.isHtml(n)) return try it.shared(n.tag);
+    if (!names.foldsCase(n)) return try it.shared(n.tag);
     var buf: [32]u8 = undefined;
     if (n.tag.len <= buf.len) return try it.shared(std.ascii.upperString(&buf, n.tag));
     const upper = try std.ascii.allocUpperString(it.bridge.allocator, n.tag);
@@ -130,7 +131,7 @@ fn prefix(it: *Call) !Value {
 }
 
 pub fn lookupNamespaceUri(it: *Call) !Value {
-    const wanted = try it.textOrEmpty(0);
+    const wanted = try it.nullableText(0);
     if (std.mem.eql(u8, wanted, "xml")) return try it.string("http://www.w3.org/XML/1998/namespace");
     if (std.mem.eql(u8, wanted, "xmlns")) return try it.string("http://www.w3.org/2000/xmlns/");
     const doc = it.dom();
@@ -147,11 +148,11 @@ pub fn lookupNamespaceUri(it: *Call) !Value {
 }
 
 fn isConnected(it: *Call) !Value {
-    return boolean(it.dom().isConnected(it.id));
+    return boolean(it.dom().isInDocument(it.id));
 }
 
 fn ownerDocument(it: *Call) !Value {
-    return if (it.id == it.dom().root) .null_val else try it.wrap(it.dom().root);
+    return if (it.dom().isDocument(it.id)) .null_val else try it.wrap(it.dom().documentOf(it.id));
 }
 
 fn parentNode(it: *Call) !Value {

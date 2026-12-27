@@ -1,6 +1,7 @@
 const std = @import("std");
 const html_mod = @import("html");
 const shadow = @import("shadow.zig");
+const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
@@ -18,7 +19,6 @@ const NodeId = node_mod.NodeId;
 const none = node_mod.none;
 const InsertPosition = node_mod.InsertPosition;
 const Node = node_mod.Node;
-const allocNode = node_store.allocNode;
 const rollbackNodes = node_store.rollbackNodes;
 const validateInsertChildDepth = node_position.validateInsertChildDepth;
 const noteStyleChange = changed_styles.noteStyleChange;
@@ -126,10 +126,17 @@ pub fn insertAdjacentHTML(
     try notifyChildList(self, dest_parent, imported.items, &.{}, prev_sib, ref_child);
 }
 
+/// Where the markup of an element is: in the content of a template, or in itself.
+fn insideOf(self: *const Dom, id: NodeId) NodeId {
+    const content = self.nodes.at(id).content;
+    return if (content != none) content else id;
+}
+
 pub fn getInnerHTML(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
-    const n = self.get(id) orelse return error.InvalidNode;
+    if (self.get(id) == null) return error.InvalidNode;
+    const n = self.nodes.at(insideOf(self, id));
     var child = n.first_child;
     while (child != none) {
         try serializeNode(self, child, allocator, &out, 0);
@@ -171,7 +178,7 @@ fn serializeNode(
             }
             try out.append(allocator, '>');
             if (!html_mod.tree.isVoidElement(n.tag)) {
-                var child = n.first_child;
+                var child = self.nodes.at(insideOf(self, id)).first_child;
                 while (child != none) {
                     try serializeNode(self, child, allocator, out, depth + 1);
                     child = self.nodes.at(child).next_sibling;
@@ -185,8 +192,10 @@ fn serializeNode(
     }
 }
 
-pub fn setInnerHTML(self: *Dom, id: NodeId, html_fragment: []const u8) !void {
-    const n = self.get(id) orelse return error.InvalidNode;
+pub fn setInnerHTML(self: *Dom, target: NodeId, html_fragment: []const u8) !void {
+    if (self.get(target) == null) return error.InvalidNode;
+    const id = insideOf(self, target);
+    const n = self.nodes.at(id);
     if (n.kind != .element and n.kind != .document) return error.HierarchyRequestError;
 
     var parsed = try html_mod.parse(self.allocator, html_fragment, self.limits.htmlLimits());
@@ -235,6 +244,7 @@ fn importChildren(self: *Dom, parsed: *const html_mod.Document, src_parent: html
     while (child != html_mod.tree.none) : (child = parsed.get(child).next_sibling) {
         const id = try importSubtreeDetached(self, parsed, child, 0);
         try validateInsertChildDepth(self, dest_parent, id);
+        try documents.adopt(self, id, documents.documentOf(self, dest_parent));
         try imported.append(self.allocator, id);
     }
     var added = self.nodes.iteratorFrom(made);
@@ -276,7 +286,7 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
     }
 
     changed_scripts.notePasted(&n);
-    const new_id = try allocNode(self, n);
+    const new_id = try node_store.addElement(self, n);
     transferred = true;
 
     if (src.kind == .element and src.shadow_root != html_mod.tree.none) {
@@ -285,23 +295,26 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
         self.getMut(sr_new).?.shadow_host = new_id;
     }
 
-    var child = src.first_child;
-    while (child != html_mod.tree.none) {
-        const c_new = try importSubtreeDetached(self, parsed, child, depth + 1);
-        const p_mut = self.getMut(new_id).?;
-        const last = p_mut.last_child;
-        if (last != none) {
-            self.getMut(last).?.next_sibling = c_new;
-        } else {
-            p_mut.first_child = c_new;
-        }
-        p_mut.last_child = c_new;
-        const c_mut = self.getMut(c_new).?;
-        c_mut.parent = new_id;
-        c_mut.prev_sibling = last;
-        c_mut.next_sibling = none;
-
-        child = parsed.get(child).next_sibling;
+    try importInto(self, parsed, src.first_child, new_id, depth + 1);
+    if (src.template_content != html_mod.tree.none) {
+        const content = self.nodes.at(new_id).content;
+        if (content != none) try importInto(self, parsed, parsed.get(src.template_content).first_child, content, depth + 1);
     }
     return new_id;
+}
+
+/// Copies a node and those after it into one that has no children yet.
+fn importInto(self: *Dom, parsed: *const html_mod.Document, first: html_mod.tree.NodeId, parent: NodeId, depth: usize) anyerror!void {
+    var child = first;
+    while (child != html_mod.tree.none) : (child = parsed.get(child).next_sibling) {
+        const id = try importSubtreeDetached(self, parsed, child, depth);
+        try documents.adopt(self, id, documents.documentOf(self, parent));
+        const p = self.nodes.at(parent);
+        const last = p.last_child;
+        if (last != none) self.nodes.at(last).next_sibling = id else p.first_child = id;
+        p.last_child = id;
+        const n = self.nodes.at(id);
+        n.parent = parent;
+        n.prev_sibling = last;
+    }
 }

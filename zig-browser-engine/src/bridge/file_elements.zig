@@ -1,4 +1,4 @@
-//! The properties of `<link>` and `<iframe>` elements that show an attribute.
+//! The properties of `<link>`, `<iframe>` and `<template>` elements that show an attribute.
 
 const members = @import("members.zig");
 const reflection = @import("reflection.zig");
@@ -22,6 +22,13 @@ pub const link: []const members.Member = &.{
     shown("target", "target"),
     shown("integrity", "integrity"),
     reflection.fetch_priority,
+};
+
+pub const template: []const members.Member = &.{
+    oneOf("shadowRootMode", "shadowrootmode", &.{ "open", "closed" }, ""),
+    flag("shadowRootDelegatesFocus", "shadowrootdelegatesfocus"),
+    flag("shadowRootClonable", "shadowrootclonable"),
+    flag("shadowRootSerializable", "shadowrootserializable"),
 };
 
 pub const iframe: []const members.Member = &.{

@@ -1,4 +1,5 @@
 const std = @import("std");
+const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 const insertion = @import("insertion.zig");
@@ -85,6 +86,7 @@ pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
     revalidateFocus(self);
     if (text.len > 0) {
         const tid = try self.createTextNode(text);
+        documents.setDocument(self, self.nodes.at(tid), documents.documentOf(self, id));
         // Link directly so we emit one consolidated childList record (removed + added).
         const parent = self.getMut(id).?;
         parent.first_child = tid;

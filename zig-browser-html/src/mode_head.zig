@@ -152,7 +152,9 @@ pub fn modeInHead(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
                 self.mode = .text;
                 return .done;
             }
-            if (std.mem.eql(u8, tag, "noframes") or std.mem.eql(u8, tag, "style")) {
+            if (std.mem.eql(u8, tag, "noframes") or std.mem.eql(u8, tag, "style") or
+                (self.limits.scripting and std.mem.eql(u8, tag, "noscript")))
+            {
                 _ = try self.insertHtmlElement(tag, st.attrs, st.self_closing);
                 if (lex) |l| l.setContentMode(.rawtext, tag);
                 self.original_mode = self.mode;

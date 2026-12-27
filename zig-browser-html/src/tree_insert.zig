@@ -140,7 +140,7 @@ pub fn insertHtmlElement(self: *Builder, tag: []const u8, attrs: []tokenizer.Att
             const host_id = loc.parent;
             const host_valid = host_id != none and host_id < self.doc.nodes.items.len and blk: {
                 const host = self.doc.get(host_id);
-                break :blk host.kind == .element and
+                break :blk self.limits.shadow_roots and host.kind == .element and
                     host.namespace == .html and
                     host.shadow_root == none and
                     isValidShadowHostTag(host.tag);

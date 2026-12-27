@@ -1,6 +1,5 @@
 const std = @import("std");
 const names = @import("names.zig");
-const shadow = @import("shadow.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 
@@ -43,12 +42,20 @@ pub fn isAncestor(self: *const Dom, maybe_anc: NodeId, node_id: NodeId) bool {
 }
 
 /// Whether `maybe_anc` is `node_id`, or an ancestor of it, where the ancestors of a shadow root
-/// are its host and those of the host. Such a node may not be put into `node_id`.
+/// are its host and those of the host, and those of the content of a template that one's. Such a node may not be put into `node_id`.
 pub fn isHostIncludingAncestor(self: *const Dom, maybe_anc: NodeId, node_id: NodeId) bool {
-    return shadow.isShadowIncludingInclusiveAncestor(self, maybe_anc, node_id);
+    if (maybe_anc == none) return false;
+    var cur = node_id;
+    for (0..self.limits.max_depth * 2 + 16) |_| {
+        if (cur == maybe_anc) return true;
+        const n = self.get(cur) orelse return false;
+        cur = if (n.parent != none) n.parent else n.shadow_host;
+    }
+    return false;
 }
 
-/// How far a node is below the top of its tree. A shadow root counts as a child of its host, so
+/// How far a node is below the top of its tree. A shadow root counts as a child of its host, and the
+/// content of a template as one of that, so
 /// `Limits.max_depth` bounds every walk, also one that goes through shadow trees.
 pub fn nodeDepth(self: *const Dom, id: NodeId) usize {
     var depth: usize = 0;
@@ -65,10 +72,10 @@ pub fn nodeDepth(self: *const Dom, id: NodeId) usize {
 fn subtreeHeight(self: *const Dom, id: NodeId, max_remaining: usize) DomError!usize {
     const n = self.get(id) orelse return 0;
     var max_child_h: usize = 0;
-    if (n.shadow_root != none) {
+    for ([_]NodeId{ n.shadow_root, n.content }) |inner| if (inner != none) {
         if (max_remaining == 0) return error.NestingLimitExceeded;
-        max_child_h = 1 + try subtreeHeight(self, n.shadow_root, max_remaining - 1);
-    }
+        max_child_h = @max(max_child_h, 1 + try subtreeHeight(self, inner, max_remaining - 1));
+    };
     var child = n.first_child;
     while (child != none) {
         if (max_remaining == 0) return error.NestingLimitExceeded;

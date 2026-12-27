@@ -2,6 +2,7 @@ const std = @import("std");
 const html_mod = @import("html");
 const FileState = @import("changed_files.zig").FileState;
 const ScriptState = @import("changed_scripts.zig").ScriptState;
+const Facts = @import("documents.zig").Facts;
 const shadow = @import("shadow.zig");
 const style_sheets = @import("style_sheets.zig");
 const focus_mod = @import("focus.zig");
@@ -171,6 +172,14 @@ pub const Node = struct {
     /// The namespace of an element, empty for HTML; `names.zig` reads it.
     namespace: []u8 = &.{},
     has_no_namespace: bool = false,
+    /// The document it belongs to, `none` for that of the page; `documents.zig` reads it.
+    document: NodeId = none,
+    /// That document is not one of HTML, so names keep their case.
+    in_xml: bool = false,
+    /// How much of `tag` is the prefix, without the colon.
+    prefix_len: u32 = 0,
+    /// Of a document. That of the page has them only when it has templates.
+    facts: ?*Facts = null,
     attrs: std.ArrayList(Attr) = .empty,
     text: []u8 = &.{},
     form_state: FormState = .{},
@@ -179,8 +188,11 @@ pub const Node = struct {
     is_document_fragment: bool = false,
     is_shadow_root: bool = false,
     shadow_mode: shadow.ShadowMode = .open,
+    /// The element that a shadow root, or the content of a template, belongs to.
     shadow_host: NodeId = none,
     shadow_root: NodeId = none,
+    /// The fragment with what is in a `<template>`.
+    content: NodeId = none,
     shadow_delegates_focus: bool = false,
     shadow_clonable: bool = false,
     shadow_serializable: bool = false,
@@ -208,6 +220,11 @@ pub const Node = struct {
 
     pub fn isDocumentFragment(self: *const Node) bool {
         return self.kind == .document and self.is_document_fragment;
+    }
+
+    /// Whether inserting this node inserts its children instead.
+    pub fn givesItsChildren(self: *const Node) bool {
+        return self.isDocumentFragment() or self.isShadowRoot();
     }
 
     pub fn isShadowRoot(self: *const Node) bool {
@@ -249,6 +266,7 @@ pub const Node = struct {
         }
         self.attrs.deinit(allocator);
         if (self.nonce) |nonce| allocator.free(nonce);
+        if (self.facts) |facts| facts.destroy(allocator);
         self.form_state.deinit(allocator);
     }
 };

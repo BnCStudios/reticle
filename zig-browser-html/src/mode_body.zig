@@ -264,7 +264,7 @@ pub fn modeInBody(self: *Builder, tok: tokenizer.Token, lex: ?*tokenizer.Tokeniz
             }
 
             if (std.mem.eql(u8, tag, "xmp") or std.mem.eql(u8, tag, "iframe") or
-                std.mem.eql(u8, tag, "noembed") or std.mem.eql(u8, tag, "noscript"))
+                std.mem.eql(u8, tag, "noembed") or (self.limits.scripting and std.mem.eql(u8, tag, "noscript")))
             {
                 if (std.mem.eql(u8, tag, "xmp")) {
                     if (self.hasInScope("p", .button)) self.closePElement();

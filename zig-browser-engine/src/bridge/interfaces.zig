@@ -10,7 +10,9 @@ const box_metrics = @import("box_metrics.zig");
 const character_data = @import("character_data.zig");
 const class_list = @import("class_list.zig");
 const css_rules = @import("css_rules.zig");
+const cookies = @import("cookies.zig");
 const document = @import("document.zig");
+const documents = @import("documents.zig");
 const dom_exception = @import("dom_exception.zig");
 const document_facts = @import("document_facts.zig");
 const font_set = @import("font_set.zig");
@@ -44,8 +46,6 @@ pub const Interface = interface_names.Interface;
 pub const Table = struct {
     prototypes: std.EnumArray(Interface, ?*JsObject) = .initFill(null),
     constructors: std.EnumArray(Interface, ?*js_mod.value.JsNativeFn) = .initFill(null),
-    /// `document.implementation`.
-    implementation: ?*JsObject = null,
     /// `document.fonts`, and what its `ready` is.
     fonts: ?*JsObject = null,
     fonts_ready: ?*js_mod.value.JsPromise = null,
@@ -53,8 +53,6 @@ pub const Table = struct {
     module_errors: std.ArrayList(Value) = .empty,
     /// What script made `document.domain`.
     domain: ?*js_mod.value.JsString = null,
-    /// `document.forms` and the like.
-    document_lists: std.EnumArray(node_lists.OfDocument, ?*JsObject) = .initFill(null),
 };
 
 /// Which interfaces get what the families of `registry.zig` put on `Bridge.element_proto`. A member
@@ -123,15 +121,17 @@ pub fn nodeHas(self: *Bridge, val: Value, comptime name: []const u8) bool {
 fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
-        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ attribute_nodes.element ++ box_metrics.element,
+        .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element,
         .HTMLElement => box_metrics.html_element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
-        .ShadowRoot => sheet_lists.scope ++ style_sheets.scope,
-        .Document => document.document ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
+        .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,
+        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document,
         .DOMImplementation => document.implementation,
+        .DOMParser => documents.parser,
+        .HTMLTemplateElement => documents.template ++ file_elements.template,
         .NodeList => node_lists.node_list,
         .HTMLCollection => node_lists.collection,
         .NamedNodeMap => attribute_nodes.map,
@@ -252,6 +252,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     switch (interface) {
         .Node => try members.add(self, statics, .Node, tree_reading.constants),
         .HTMLScriptElement => try script_element.addStatics(self, statics),
+        .Document => try members.add(self, statics, .Document, documents.statics),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),
         inline .DOMRectReadOnly, .DOMRect => |known| try members.add(self, statics, known, dom_rect.statics(known == .DOMRect)),
@@ -275,7 +276,7 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     const new_target = instances.takeNewTarget(vm);
     const failed = "Failed to construct '{s}': ";
     const has_own = switch (interface) {
-        .Text, .Comment, .DocumentFragment, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect => true,
+        .Text, .Comment, .Document, .DocumentFragment, .DOMParser, .EventTarget, .DOMException, .CSSStyleSheet, .DOMRectReadOnly, .DOMRect => true,
         else => false,
     };
     if (new_target == .undefined) {
@@ -289,11 +290,13 @@ fn construct(vm: *Vm, self: *Bridge, interface: Interface, args: []const Value) 
     if (interface == .DOMException) return try dom_exception.construct(vm, proto, args);
     if (interface == .CSSStyleSheet) return try style_sheets.construct(self, proto, args);
     if (interface.is(.DOMRectReadOnly)) return try dom_rect.construct(vm, proto, args);
+    if (interface == .DOMParser) return try documents.constructParser(self, proto);
     if (interface == .EventTarget) return try plain_target.PlainTarget.create(vm, proto, .{});
-    const text = if (args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
+    const text = if (interface == .Document or args.len == 0 or args[0] == .undefined) "" else (try vm.valueToString(args[0])).bytes;
     const id = switch (interface) {
         .Text => try self.dom.createTextNode(text),
         .Comment => try self.dom.createComment(text),
+        .Document => try documents.construct(self),
         else => try self.dom.createDocumentFragment(),
     };
     const made = try self.wrapNode(id);

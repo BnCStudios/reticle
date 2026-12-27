@@ -16,6 +16,8 @@ pub const Obstacle = union(enum) {
     no_parent,
     /// The new node is the parent or contains it.
     contains_parent,
+    /// The node before which the new one goes, or the one that leaves for it, is not in the parent.
+    no_place,
     /// This node cannot be a child of that parent, whatever else is in it.
     wrong_kind: NodeId,
     second_element,
@@ -35,9 +37,10 @@ pub fn obstacleOf(self: *const Dom, parent: NodeId, new: []const NodeId, next: N
     const p = self.get(parent) orelse return .no_parent;
     if (p.kind != .document and p.kind != .element) return .no_parent;
     for (new) |id| if (node_position.isHostIncludingAncestor(self, id, parent)) return .contains_parent;
+    for ([_]NodeId{ next, replaced }) |id| if (self.get(id)) |place| if (place.parent != parent) return .no_place;
     if (p.extendedKind() == .document) return Root.obstacleOf(self, p, new, next, replaced);
     for (new) |id| switch ((self.get(id) orelse return .no_parent).extendedKind()) {
-        .document, .shadow_root, .doctype => return .{ .wrong_kind = id },
+        .document, .doctype => return .{ .wrong_kind = id },
         else => {},
     };
     return null;
@@ -64,7 +67,7 @@ const Root = struct {
         }
         for (new) |id| {
             const n = self.get(id) orelse return .no_parent;
-            if (n.extendedKind() != .document_fragment) {
+            if (!n.givesItsChildren()) {
                 if (root.put(n, id)) |found| return found;
                 continue;
             }

@@ -54,7 +54,7 @@ pub fn nodeValue(it: *Call) !Value {
 }
 
 pub fn setNodeValue(it: *Call) !Value {
-    const new = try it.textOrEmpty(0);
+    const new = try it.nullableText(0);
     switch (it.node().kind) {
         .text, .comment => try write(it, new),
         else => {},

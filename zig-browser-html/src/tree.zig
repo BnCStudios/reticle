@@ -170,7 +170,7 @@ pub fn parseFragment(
             std.mem.eql(u8, ctx_tag, "noembed") or
             std.mem.eql(u8, ctx_tag, "noframes") or
             std.mem.eql(u8, ctx_tag, "script") or
-            std.mem.eql(u8, ctx_tag, "noscript"))
+            (limits.scripting and std.mem.eql(u8, ctx_tag, "noscript")))
         {
             tok.setContentMode(.rawtext, "");
         } else if (std.mem.eql(u8, ctx_tag, "plaintext")) {

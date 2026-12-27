@@ -35,6 +35,8 @@ pub const Kept = struct {
     /// The latest lists that `getElementsByTagName` and the like gave.
     lists: [12]?*JsObject = @splat(null),
     next_list: u8 = 0,
+    /// Only for a document.
+    of_document: ?*@import("documents.zig").Kept = null,
 };
 
 pub const Slot = js_mod.internal.Slot(NodeState, "Node");

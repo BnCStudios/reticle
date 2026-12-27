@@ -1,10 +1,13 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
+const html_mod = @import("html");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const dom_markup = @import("../dom_markup.zig");
 const failures_mod = @import("failures.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
+const documents_mod = @import("documents.zig");
+const dom_exception_mod = @import("dom_exception.zig");
 const host_fn_mod = @import("host_fn.zig");
 const strings_mod = @import("strings.zig");
 
@@ -29,26 +32,44 @@ pub const ContentText = struct {
     generation: ?u64 = null,
 };
 
-fn contentText(self: *Bridge, val: Value) ![]const u8 {
-    if (val == .null_val) return "";
+fn contentText(self: *Bridge, val: Value, property: ContentProperty) ![]const u8 {
+    if (val == .null_val or val == .undefined and property == .textContent) return "";
     return (try self.js.inner.valueToString(val)).bytes;
 }
 
+/// There is no parser for XML yet, so in such a document markup is refused.
+pub fn needHtml(self: *Bridge, node_id: NodeId) !void {
+    if (!documents_mod.isXml(self.dom, self.dom.documentOf(node_id))) return;
+    return dom_exception_mod.throw(self, "NotSupportedError", "Markup of an XML document is not supported.");
+}
+
 fn setContent(self: *Bridge, node_id: NodeId, property: ContentProperty, text: []const u8) !void {
+    if (property == .innerHTML) return replaceInside(self, node_id, text, false);
+    if (property == .outerHTML) try needHtml(self, node_id);
     try self.leaveFocus(node_id, if (property == .outerHTML) .itself else .children);
     try self.js.inner.chargeElements(if (property == .textContent) text.len / 4 else parse_cost *| text.len);
-    const result = switch (property) {
-        .textContent => self.dom.setTextContent(node_id, text),
-        .innerHTML => dom_markup.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text),
-        .outerHTML => dom_markup.setOuterHtmlWithFragment(self.allocator, self.dom, node_id, text),
-    };
+    try forgive(self, if (property == .textContent)
+        self.dom.setTextContent(node_id, text)
+    else
+        dom_markup.setOuterHtmlWithFragment(self.allocator, self.dom, node_id, text));
+}
+
+/// Puts what `text` says in the place of what is in a node.
+pub fn replaceInside(self: *Bridge, node_id: NodeId, text: []const u8, shadow_roots: bool) !void {
+    try needHtml(self, node_id);
+    try self.leaveFocus(node_id, .children);
+    try self.js.inner.chargeElements(parse_cost *| text.len);
+    try forgive(self, dom_markup.setInnerHtmlWithFragment(self.allocator, self.dom, node_id, text, shadow_roots));
+}
+
+fn forgive(self: *Bridge, result: anyerror!void) !void {
     result catch |err| {
         if (isEngineFailure(err)) return self.failDispatch(err);
     };
 }
 
 /// What parsing markup costs for each byte. New memory for a long text alone costs a quarter of an element.
-const parse_cost = 4;
+pub const parse_cost = 4;
 
 /// What putting together the markup or the text of an element costs for each byte, in elements of a budget.
 pub const markup_cost = 2;
@@ -58,10 +79,12 @@ fn readContent(self: *Bridge, node_id: NodeId, property: ContentProperty) !*JsSt
     const cached = entry.content.getPtr(property);
     if (cached.generation == self.dom.generation) return cached.text.js.?;
 
+    if (property != .textContent) try needHtml(self, node_id);
+    const options: html_mod.SerializeOptions = .{ .scripting = !self.dom.isInert(node_id) };
     const text = switch (property) {
         .textContent => self.dom.getTextContent(self.allocator, node_id),
-        .innerHTML => dom_markup.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, .{}, &.{}),
-        .outerHTML => dom_markup.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, .{}),
+        .innerHTML => dom_markup.serializeInnerHtmlAlloc(self.allocator, self.dom, node_id, options, &.{}),
+        .outerHTML => dom_markup.serializeOuterHtmlAlloc(self.allocator, self.dom, node_id, options),
     } catch |err| if (isEngineFailure(err)) return self.failDispatch(err) else try self.allocator.dupe(u8, "");
     defer self.allocator.free(text);
     try self.js.inner.chargeElements(markup_cost *| text.len);
@@ -103,7 +126,7 @@ fn ContentAccessor(comptime property: ContentProperty) type {
                 return vmFromOpaque(vm_p).throwJsError("TypeError", "Illegal invocation");
             };
             if (hasNoText(bridge, node_id)) return .undefined;
-            const text = try contentText(bridge, if (args.len > 0) args[0] else .undefined);
+            const text = try contentText(bridge, if (args.len > 0) args[0] else .undefined, property);
             try setContent(bridge, node_id, property, text);
             return .undefined;
         }

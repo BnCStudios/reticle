@@ -4,6 +4,7 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
+const documents = @import("documents.zig");
 const font_set = @import("font_set.zig");
 const members_mod = @import("members.zig");
 const node_lists = @import("node_lists.zig");
@@ -37,7 +38,7 @@ pub const members: []const members_mod.Member = &.{
 };
 
 fn currentScript(it: *Call) !Value {
-    return try it.wrap(it.bridge.current_script);
+    return if (documents.isPage(it)) try it.wrap(it.bridge.current_script) else .null_val;
 }
 
 fn domainOf(it: *Call) []const u8 {
@@ -53,6 +54,7 @@ fn domain(it: *Call) !Value {
 /// Pages of one site are still kept apart.
 fn setDomain(it: *Call) !Value {
     const wanted = try it.text(0);
+    if (!documents.isPage(it)) return it.fail("SecurityError", "A browsing context is required to set a domain.", .{});
     const host = domainOf(it);
     if (host.len == 0) return it.fail("SecurityError", "Assignment is forbidden for sandboxed iframes.", .{});
     if (wanted.len == 0) return it.fail("SecurityError", "'{s}' is an empty domain.", .{wanted});
@@ -77,26 +79,26 @@ fn lastModified(it: *Call) !Value {
 }
 
 fn dir(it: *Call) !Value {
-    const doc = it.dom();
-    const own = if (doc.get(doc.html_id) != null) doc.getAttribute(doc.html_id, "dir") orelse "" else "";
+    const own = it.dom().getAttribute(documents.htmlOf(it.dom(), it.id), "dir") orelse "";
     for ([_][]const u8{ "ltr", "rtl", "auto" }) |known| if (std.ascii.eqlIgnoreCase(own, known)) return try it.shared(known);
     return try it.shared("");
 }
 
 fn setDir(it: *Call) !Value {
     const text = try it.text(0);
-    if (it.dom().get(it.dom().html_id) != null) try it.dom().setAttribute(it.dom().html_id, "dir", text);
+    const html = documents.htmlOf(it.dom(), it.id);
+    if (html != none) try it.dom().setAttribute(html, "dir", text);
     return .undefined;
 }
 
-fn hidden(_: *Call) !Value {
-    return boolean(false);
+fn hidden(it: *Call) !Value {
+    return boolean(!documents.isPage(it));
 }
 
 fn visibilityState(it: *Call) !Value {
-    return try it.shared("visible");
+    return try it.shared(if (documents.isPage(it)) "visible" else "hidden");
 }
 
-fn hasFocus(_: *Call) !Value {
-    return boolean(true);
+fn hasFocus(it: *Call) !Value {
+    return boolean(documents.isPage(it));
 }

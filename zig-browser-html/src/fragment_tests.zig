@@ -505,3 +505,45 @@ test "FailingAllocator OOM sweep: StreamParser + Declarative Shadow DOM + serial
     };
     try std.testing.checkAllAllocationFailures(std.testing.allocator, Case.run, .{});
 }
+
+test "what is in noscript is text only where scripts can run" {
+    for ([_][]const u8{ "<noscript><p>1</p></noscript>", "<body><noscript><p>1</p></noscript>" }) |input| {
+        var on = try html.parse(std.testing.allocator, input, .{});
+        defer on.deinit();
+        try std.testing.expectEqualStrings("<p>1</p>", on.get(on.get(on.findFirst("noscript").?).first_child).text);
+        try std.testing.expectEqual(null, on.findFirst("p"));
+        var off = try html.parse(std.testing.allocator, input, .{ .scripting = false });
+        defer off.deinit();
+        try std.testing.expect(off.findFirst("p") != null);
+    }
+    var fragment = try html.parseFragment(std.testing.allocator, "<p>&amp;</p>", .{ .tag = "noscript" }, .{ .scripting = false });
+    defer fragment.deinit();
+    const p = fragment.findFirst("p").?;
+    const out = try html.serializeHtml(std.testing.allocator, &fragment, p, .{ .scripting = false });
+    defer std.testing.allocator.free(out);
+    try std.testing.expectEqualStrings("<p>&amp;</p>", out);
+}
+
+test "templates make shadow roots only where they may" {
+    const input = "<div><template shadowrootmode=open><b>1</b></template></div>";
+    for ([_]bool{ true, false }) |may| {
+        var doc = try html.parseFragment(std.testing.allocator, input, .{ .tag = "body" }, .{ .shadow_roots = may });
+        defer doc.deinit();
+        const div = doc.findFirst("div").?;
+        try std.testing.expectEqual(may, doc.shadowRoot(div) != null);
+        try std.testing.expectEqual(may, doc.get(div).first_child == html.tree.none);
+    }
+}
+
+test "a comment after the body of a fragment comes after the body" {
+    var doc = try html.parseFragment(std.testing.allocator, "<body></body><!--c-->", .{ .tag = "html" }, .{});
+    defer doc.deinit();
+    var expected = [_][]const u8{ "head", "body", "" };
+    var id = doc.get(doc.root).first_child;
+    for (&expected) |tag| {
+        try std.testing.expectEqualStrings(tag, doc.get(id).tag);
+        if (tag.len == 0) try std.testing.expectEqualStrings("c", doc.get(id).text);
+        id = doc.get(id).next_sibling;
+    }
+    try std.testing.expectEqual(html.tree.none, id);
+}

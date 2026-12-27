@@ -125,13 +125,13 @@ pub fn objectOf(bridge: *Bridge, sheet: *Sheet) !*JsObject {
 pub fn elementOf(bridge: *Bridge, sheet: *const Sheet) ?NodeId {
     const id = host_fn_mod.extractNodeId(.{ .object = sheet.owner orelse return null }).?;
     const node = bridge.dom.get(id) orelse return null;
-    return if (node.sheet_version == sheet.version and bridge.dom.hasSheet(id) and bridge.dom.isConnected(id)) id else null;
+    return if (node.sheet_version == sheet.version and bridge.dom.hasSheet(id) and bridge.dom.isInDocument(id)) id else null;
 }
 
 /// Whether `id` has a sheet: it is in the document and no policy of the page is against it.
 pub fn elementHasSheet(bridge: *Bridge, id: NodeId) !bool {
     const doc = bridge.dom;
-    if (!doc.hasSheet(id) or !doc.isConnected(id)) return false;
+    if (!doc.hasSheet(id) or !doc.isInDocument(id)) return false;
     const decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null;
     return computed_style.sheetApplies(doc, decisions, id);
 }
@@ -508,6 +508,9 @@ fn setAdoptedStyleSheets(it: *Call) !Value {
     for (items.items.items) |item| {
         const sheet = of(item) orelse return it.fail("TypeError", "Failed to convert value to 'CSSStyleSheet'.", .{});
         if (sheet.owner != null) return it.fail("NotAllowedError", "Can't adopt non-constructed stylesheets.", .{});
+    }
+    if (items.items.items.len > 0 and it.dom().isInert(it.id)) {
+        return it.fail("NotAllowedError", "Sharing constructed stylesheets in multiple documents is not allowed", .{});
     }
     const list = &(try adoptedBy(it)).array.items;
     try list.ensureTotalCapacity(vm.heap.alloc(), items.items.items.len);

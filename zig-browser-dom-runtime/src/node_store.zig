@@ -1,5 +1,6 @@
 const std = @import("std");
 const changed_files = @import("changed_files.zig");
+const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
 
@@ -19,7 +20,21 @@ pub fn allocNode(self: *Dom, node: Node) DomError!NodeId {
 /// Frees every node made since `Dom.nodes.made` was `made`.
 pub fn rollbackNodes(self: *Dom, made: NodeId) void {
     var added = self.nodes.iteratorFrom(made);
-    while (added.next()) |entry| self.nodes.remove(self.allocator, entry.id);
+    while (added.next()) |entry| {
+        documents.undo(self, entry.node);
+        self.nodes.remove(self.allocator, entry.id);
+    }
+}
+
+/// `allocNode` for an element of the document of the page, which gives a template its content.
+pub fn addElement(self: *Dom, node: Node) DomError!NodeId {
+    if (!documents.isTemplate(&node)) return allocNode(self, node);
+    const content = try documents.createContent(self, self.root);
+    errdefer self.nodes.remove(self.allocator, content);
+    const id = try allocNode(self, node);
+    self.nodes.at(id).content = content;
+    self.nodes.at(content).shadow_host = id;
+    return id;
 }
 
 pub fn createElement(self: *Dom, tag: []const u8) DomError!NodeId {
@@ -27,7 +42,7 @@ pub fn createElement(self: *Dom, tag: []const u8) DomError!NodeId {
     const lower = try self.allocator.alloc(u8, tag.len);
     errdefer self.allocator.free(lower);
     for (tag, 0..) |c, i| lower[i] = std.ascii.toLower(c);
-    const id = try allocNode(self, .{ .kind = .element, .tag = lower });
+    const id = try addElement(self, .{ .kind = .element, .tag = lower });
     self.markDirty();
     return id;
 }
@@ -58,17 +73,22 @@ pub fn createDocumentFragment(self: *Dom) DomError!NodeId {
 }
 
 pub fn cloneNode(self: *Dom, node_id: NodeId, deep: bool) DomError!NodeId {
+    return cloneInto(self, node_id, deep, documents.documentOf(self, node_id));
+}
+
+/// A copy for `document`, which a copy of a document has no use for.
+pub fn cloneInto(self: *Dom, node_id: NodeId, deep: bool, document: NodeId) DomError!NodeId {
     _ = self.get(node_id) orelse return error.InvalidNode;
     const made = self.nodes.made;
     errdefer rollbackNodes(self, made);
 
-    const cloned = try cloneNodeRec(self, node_id, deep, 0);
+    const cloned = try cloneNodeRec(self, node_id, deep, 0, document);
     changed_files.noteMade(self, made);
     self.markDirty();
     return cloned;
 }
 
-fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!NodeId {
+fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: NodeId) DomError!NodeId {
     if (depth > self.limits.max_depth) return error.NestingLimitExceeded;
     const src_snapshot = self.get(src_id) orelse return error.InvalidNode;
     if (src_snapshot.isShadowRoot()) return error.NotSupportedError;
@@ -90,6 +110,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
         cloned.namespace = try self.allocator.dupe(u8, src_snapshot.namespace);
     }
     cloned.has_no_namespace = src_snapshot.has_no_namespace;
+    cloned.prefix_len = src_snapshot.prefix_len;
     cloned.script.is_started = src_snapshot.script.is_started;
     if (src_snapshot.nonce) |nonce| cloned.nonce = try self.allocator.dupe(u8, nonce);
     if (src_snapshot.text.len > 0) {
@@ -111,8 +132,27 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
 
     if (self.nodes.at(src_id).style_text) |css| cloned.style_text = try self.allocator.dupe(u8, css);
 
+    if (src_snapshot.extendedKind() == .document) {
+        const facts = try self.allocator.create(documents.Facts);
+        facts.* = .{};
+        cloned.facts = facts;
+        if (documents.factsOf(self, src_id)) |own| {
+            facts.type = own.type;
+            facts.is_plain = own.is_plain;
+            if (own.url.len > 0) facts.url = try self.allocator.dupe(u8, own.url);
+            if (own.base.len > 0) facts.base = try self.allocator.dupe(u8, own.base);
+        }
+    } else documents.setDocument(self, &cloned, document);
+    const content = if (documents.isTemplate(&cloned)) try documents.createContent(self, document) else none;
+
     const new_id = try allocNode(self, cloned);
     transferred = true;
+    const inner = if (cloned.facts == null) document else new_id;
+    if (content != none) {
+        self.nodes.at(new_id).content = content;
+        self.nodes.at(content).shadow_host = new_id;
+        if (deep) try cloneChildren(self, src_snapshot.content, content, depth + 1, documents.documentOf(self, content));
+    }
 
     // Clone a clonable shadow root attached to a shadow host per WHATWG DOM.
     const src_sr_id = self.nodes.at(src_id).shadow_root;
@@ -132,51 +172,27 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize) DomError!N
                     .shadow_serializable = sr_serializable,
                 });
                 self.getMut(new_id).?.shadow_root = cloned_sr_id;
-
-                var sr_child = self.nodes.at(src_sr_id).first_child;
-                while (sr_child != none) {
-                    const next_sr_child = self.nodes.at(sr_child).next_sibling;
-                    const child_clone = try cloneNodeRec(self, sr_child, true, depth + 1);
-                    const sr_mut = self.getMut(cloned_sr_id).?;
-                    const last = sr_mut.last_child;
-                    if (last != none) {
-                        self.getMut(last).?.next_sibling = child_clone;
-                    } else {
-                        sr_mut.first_child = child_clone;
-                    }
-                    sr_mut.last_child = child_clone;
-                    const c_mut = self.getMut(child_clone).?;
-                    c_mut.parent = cloned_sr_id;
-                    c_mut.prev_sibling = last;
-                    c_mut.next_sibling = none;
-
-                    sr_child = next_sr_child;
-                }
+                documents.setDocument(self, self.nodes.at(cloned_sr_id), document);
+                try cloneChildren(self, src_sr_id, cloned_sr_id, depth + 1, document);
             }
         }
     }
 
-    if (deep) {
-        var child = self.nodes.at(src_id).first_child;
-        while (child != none) {
-            const next_child = self.nodes.at(child).next_sibling;
-            const child_clone = try cloneNodeRec(self, child, true, depth + 1);
-            // Link child directly into detached clone without emitting live observer noise.
-            const p_mut = self.getMut(new_id).?;
-            const last = p_mut.last_child;
-            if (last != none) {
-                self.getMut(last).?.next_sibling = child_clone;
-            } else {
-                p_mut.first_child = child_clone;
-            }
-            p_mut.last_child = child_clone;
-            const c_mut = self.getMut(child_clone).?;
-            c_mut.parent = new_id;
-            c_mut.prev_sibling = last;
-            c_mut.next_sibling = none;
-
-            child = next_child;
-        }
-    }
+    if (deep) try cloneChildren(self, src_id, new_id, depth + 1, inner);
     return new_id;
+}
+
+/// Copies what is in `src_id` into a new node, which no observer hears of.
+fn cloneChildren(self: *Dom, src_id: NodeId, parent: NodeId, depth: usize, document: NodeId) DomError!void {
+    var child = (self.get(src_id) orelse return).first_child;
+    while (child != none) : (child = self.nodes.at(child).next_sibling) {
+        const copy = try cloneNodeRec(self, child, true, depth, document);
+        const p = self.nodes.at(parent);
+        const last = p.last_child;
+        if (last != none) self.nodes.at(last).next_sibling = copy else p.first_child = copy;
+        p.last_child = copy;
+        const c = self.nodes.at(copy);
+        c.parent = parent;
+        c.prev_sibling = last;
+    }
 }

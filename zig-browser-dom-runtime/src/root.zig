@@ -4,6 +4,7 @@
 //! - node_store.zig: creating, cloning and rolling back nodes
 //! - node_table.zig: where the nodes are, by number
 //! - unused_nodes.zig: freeing the nodes that nothing leads to
+//! - documents.zig: the documents of a page and the contents of templates
 //! - node_position.zig: ancestors, roots, depth and nesting limits
 //! - names.zig: names and namespaces of elements and attributes
 //! - insertion.zig: inserting, replacing and removing nodes
@@ -42,6 +43,7 @@ const observer = @import("observer.zig");
 pub const session = @import("session.zig");
 pub const shadow = @import("shadow.zig");
 pub const dataset = @import("dataset.zig");
+pub const documents = @import("documents.zig");
 pub const names = @import("names.zig");
 pub const attributes = @import("attributes.zig");
 pub const scripts = @import("changed_scripts.zig");

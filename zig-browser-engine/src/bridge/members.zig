@@ -9,6 +9,7 @@ const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const class_list = @import("class_list.zig");
 const css_rules = @import("css_rules.zig");
+const documents = @import("documents.zig");
 const dom_exception = @import("dom_exception.zig");
 const dom_rect = @import("dom_rect.zig");
 const host_fn_mod = @import("host_fn.zig");
@@ -97,6 +98,11 @@ pub const Call = struct {
     /// `text` where null stands for nothing.
     pub fn textOrEmpty(self: *const Call, i: usize) ![]const u8 {
         return if (self.arg(i) == .null_val) "" else try self.text(i);
+    }
+
+    /// An argument that is a text or none. An omitted one is none too.
+    pub fn nullableText(self: *const Call, i: usize) ![]const u8 {
+        return if (self.arg(i).isNullish()) "" else try self.text(i);
     }
 
     /// An argument as an `unsigned long`.
@@ -228,6 +234,8 @@ fn isOneOf(comptime interface: Interface, it: *const Call) bool {
         .Location => it.isThis(it.bridge.location_obj),
         .FontFaceSet => it.isThis(it.bridge.interfaces.fonts),
         .Attr => attribute_nodes.isAttribute(this),
+        .DOMImplementation => documents.isImplementation(this),
+        .DOMParser => documents.isParser(this),
         .CSSStyleDeclaration => style_declaration.isStyle(this),
         .DOMTokenList => class_list.isList(this),
         .DOMRectReadOnly, .DOMRect => dom_rect.isRect(this),

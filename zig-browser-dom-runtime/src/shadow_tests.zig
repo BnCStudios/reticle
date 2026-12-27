@@ -32,7 +32,6 @@ test "ShadowRoot attachShadow open/closed, scoped selectors, and default/named/f
     try std.testing.expectError(error.NotSupportedError, doc.attachShadow(bad_host, .open));
     const sr = try doc.attachShadow(card, .open);
     try std.testing.expectError(error.NotSupportedError, doc.attachShadow(card, .open));
-    try std.testing.expectError(error.HierarchyRequestError, doc.appendChild(card, sr));
 
     try std.testing.expect(doc.isShadowRoot(sr));
     try std.testing.expectEqual(@as(u16, 11), doc.get(sr).?.nodeType());

@@ -44,6 +44,26 @@ fn mapDomShadowMode(mode: dom_runtime_mod.shadow.ShadowMode) html_mod.ShadowRoot
     };
 }
 
+/// What the markup for a node may do where the node is. Only `setHTMLUnsafe` makes shadow roots.
+fn limitsAt(dom: *const Dom, id: NodeId, shadow_roots: bool) html_mod.Limits {
+    var limits = dom.limits.htmlLimits();
+    limits.scripting = !dom.isInert(id);
+    limits.shadow_roots = shadow_roots;
+    return limits;
+}
+
+/// The element that markup for the inside of `id` is parsed as if it was in.
+fn contextOf(dom: *const Dom, id: NodeId) html_mod.tree.FragmentContext {
+    const n = dom.get(id) orelse return .{ .tag = "body" };
+    if (n.isShadowRoot()) return contextOf(dom, n.shadow_host);
+    if (n.kind != .element) return .{ .tag = "body" };
+    const local = dom_runtime_mod.names.localName(n);
+    const namespace = dom_runtime_mod.names.namespaceOf(n) orelse return .{ .tag = "div" };
+    if (std.mem.eql(u8, namespace, dom_runtime_mod.names.svg)) return .{ .tag = local, .namespace = .svg };
+    if (std.mem.eql(u8, namespace, dom_runtime_mod.names.mathml)) return .{ .tag = local, .namespace = .mathml, .encoding = dom.getAttribute(id, "encoding") };
+    return .{ .tag = local };
+}
+
 /// Converts a parsed `html_mod.Document` (from `html_mod.parse` or
 /// `html_mod.StreamParser.finish`) directly into a live `dom_runtime_mod.Dom`,
 /// preserving Declarative Shadow DOM metadata and enforcing DOM limits.
@@ -107,6 +127,7 @@ pub fn domFromParsedHtml(
     dom.html_id = parsed.html_id;
     dom.head_id = parsed.head_id;
     dom.body_id = parsed.body_id;
+    try dom_runtime_mod.documents.takeParsedContents(&dom, parsed);
     return dom;
 }
 
@@ -156,6 +177,7 @@ fn projectNodeRec(
     const new_id: html_mod.tree.NodeId = @intCast(out.nodes.items.len);
     try out.nodes.append(aa, .{
         .kind = kind,
+        .namespace = if (src.kind != .element or dom_runtime_mod.names.isHtml(src)) .html else .svg,
         .tag = if (src.tag.len > 0) try aa.dupe(u8, src.tag) else "",
         .attrs = attrs,
         .text = if (src.text.len > 0) try aa.dupe(u8, src.text) else "",
@@ -180,6 +202,11 @@ fn projectNodeRec(
             out.nodes.items[new_id].shadow_root = sr_new;
             out.nodes.items[sr_new].shadow_host = new_id;
         }
+    }
+
+    if (src.content != dom_none) {
+        const content = try projectNodeRec(dom, out, src.content, extra_shadow_roots, depth + 1, max_depth, max_nodes);
+        out.nodes.items[new_id].template_content = content;
     }
 
     // Project child list preserving sibling order.
@@ -301,6 +328,8 @@ fn importParsedNodeDetached(
                 try dom.createElementNs(uri, src.tag)
             else
                 try dom.createElement(src.tag);
+            // To the parser a colon is a letter as any other.
+            dom.getMut(eid).?.prefix_len = 0;
             for (src.attrs) |sa| {
                 const uri = if (src.namespace == .html) null else dom_runtime_mod.names.ofForeignAttribute(sa.name);
                 try dom.setAttributeNs(eid, uri, sa.name, sa.value);
@@ -323,11 +352,19 @@ fn importParsedNodeDetached(
                     sr_child = parsed.get(sr_child).next_sibling;
                 }
             }
+            if (src.template_content != html_mod.tree.none) {
+                const content = dom.get(eid).?.content;
+                var inner = parsed.get(src.template_content).first_child;
+                while (inner != html_mod.tree.none) : (inner = parsed.get(inner).next_sibling) {
+                    try dom.appendChild(content, try importParsedNodeDetached(dom, parsed, inner, depth + 1));
+                }
+            }
             break :blk eid;
         },
         .text => try dom.createTextNode(src.text),
         .comment => try dom.createComment(src.text),
-        .document, .document_fragment, .shadow_root, .doctype => try dom.createDocumentFragment(),
+        .doctype => try dom.createDoctype(src.text),
+        .document, .document_fragment, .shadow_root => try dom.createDocumentFragment(),
     };
 
     var child = src.first_child;
@@ -337,6 +374,16 @@ fn importParsedNodeDetached(
         child = parsed.get(child).next_sibling;
     }
     return new_id;
+}
+
+/// Fills a new document with what `text` says as a whole page. No script runs there.
+pub fn parseInto(dom: *Dom, document: NodeId, text: []const u8, shadow_roots: bool) !void {
+    var parsed = try html_mod.parse(dom.allocator, text, limitsAt(dom, document, shadow_roots));
+    defer parsed.deinit();
+    var child = parsed.get(parsed.root).first_child;
+    while (child != html_mod.tree.none) : (child = parsed.get(child).next_sibling) {
+        try dom.appendChild(document, try importParsedNodeDetached(dom, &parsed, child, 0));
+    }
 }
 
 fn fragmentRootId(parsed: *const html_mod.Document) html_mod.tree.NodeId {
@@ -351,27 +398,23 @@ fn fragmentRootId(parsed: *const html_mod.Document) html_mod.tree.NodeId {
     return parsed.root;
 }
 
-/// Replaces all children of `node_id` by parsing `html_fragment` with
-/// `html_mod.parseFragment` using `node_id`'s tag name as `FragmentContext`.
+/// Replaces what is in `element_id`, or in the content of a template, by `html_fragment` as it is
+/// parsed there.
 pub fn setInnerHtmlWithFragment(
     allocator: std.mem.Allocator,
     dom: *Dom,
-    node_id: NodeId,
+    element_id: NodeId,
     html_fragment: []const u8,
+    shadow_roots: bool,
 ) !void {
-    const target = dom.get(node_id) orelse return error.InvalidNode;
-    const ctx_tag: []const u8 = if (target.kind == .element and target.tag.len > 0)
-        target.tag
-    else if (target.isShadowRoot() and target.shadow_host != dom_none)
-        if (dom.get(target.shadow_host)) |h| (if (h.tag.len > 0) h.tag else "div") else "div"
-    else
-        "div";
+    const target = dom.get(element_id) orelse return error.InvalidNode;
+    const node_id = if (target.content != dom_none) target.content else element_id;
 
     var parsed = try html_mod.parseFragment(
         allocator,
         html_fragment,
-        .{ .tag = ctx_tag },
-        dom.limits.htmlLimits(),
+        contextOf(dom, element_id),
+        limitsAt(dom, element_id, shadow_roots),
     );
     defer parsed.deinit();
 
@@ -408,16 +451,11 @@ pub fn setOuterHtmlWithFragment(
         return error.NoModificationAllowedError;
     }
 
-    const ctx_tag: []const u8 = if (parent.kind == .element and parent.tag.len > 0)
-        parent.tag
-    else
-        "div";
-
     var parsed = try html_mod.parseFragment(
         allocator,
         html_fragment,
-        .{ .tag = ctx_tag },
-        dom.limits.htmlLimits(),
+        contextOf(dom, parent_id),
+        limitsAt(dom, parent_id, false),
     );
     defer parsed.deinit();
 
@@ -459,17 +497,11 @@ pub fn insertAdjacentHtmlWithFragment(
         .afterbegin, .beforeend => target_id,
     };
 
-    const ctx_node = dom.get(parent_id) orelse return error.NoModificationAllowedError;
-    const ctx_tag: []const u8 = if (ctx_node.kind == .element and ctx_node.tag.len > 0)
-        ctx_node.tag
-    else
-        "div";
-
     var parsed = try html_mod.parseFragment(
         allocator,
         html_fragment,
-        .{ .tag = ctx_tag },
-        dom.limits.htmlLimits(),
+        contextOf(dom, parent_id),
+        limitsAt(dom, parent_id, false),
     );
     defer parsed.deinit();
 

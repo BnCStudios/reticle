@@ -80,6 +80,7 @@
 //! bridge/image_element.zig            img elements, new Image(), decode
 //! bridge/file_elements.zig            properties of link and iframe elements
 //! bridge/script_element.zig           text, src, async and the like of script elements
+//! bridge/documents.zig                documents without a window, and what each says of its tree
 //! bridge/document_facts.zig           currentScript, forms and other lists, domain, visibility
 //! bridge/font_set.zig                 document.fonts
 //! bridge/cookies.zig                  document.cookie
