@@ -116,6 +116,14 @@ pub const JsonWriter = struct {
         }
     }
 
+    /// As script writes the number, which has to be finite.
+    pub fn number(self: *JsonWriter, v: f64) !void {
+        std.debug.assert(std.math.isFinite(v));
+        const text = try js.value.formatNumberAlloc(self.allocator, v);
+        defer self.allocator.free(text);
+        try self.raw(text);
+    }
+
     pub fn boolean(self: *JsonWriter, b: bool) !void {
         try self.buf.appendSlice(self.allocator, if (b) "true" else "false");
     }
@@ -203,10 +211,21 @@ pub fn formatEvent(
     return w.toOwnedSlice();
 }
 
+/// What a client still has to get, in order: events, and answers that could not be given at once.
 pub const EventQueue = struct {
     allocator: std.mem.Allocator,
     max_events: usize = max_queued_events,
-    items: std.ArrayList([]u8) = .empty,
+    items: std.ArrayList(Item) = .empty,
+
+    const Item = struct { text: []u8, kind: Kind };
+
+    const Kind = enum {
+        event,
+        /// An event that a client can do without.
+        spare,
+        /// A client waits for it, so it always stays.
+        answer,
+    };
 
     pub fn init(allocator: std.mem.Allocator, max_events: usize) EventQueue {
         return .{
@@ -221,19 +240,38 @@ pub const EventQueue = struct {
     }
 
     pub fn clear(self: *EventQueue) void {
-        for (self.items.items) |ev| self.allocator.free(ev);
+        for (self.items.items) |item| self.allocator.free(item.text);
         self.items.clearRetainingCapacity();
     }
 
     pub fn push(self: *EventQueue, method: []const u8, params_json: []const u8) !void {
+        return self.pushAs(.event, method, params_json);
+    }
+
+    /// For what there can be a lot of.
+    pub fn pushSpare(self: *EventQueue, method: []const u8, params_json: []const u8) !void {
+        return self.pushAs(.spare, method, params_json);
+    }
+
+    /// When the queue is full, the oldest spare event goes, or if there is none the oldest event.
+    fn pushAs(self: *EventQueue, kind: Kind, method: []const u8, params_json: []const u8) !void {
         if (self.max_events == 0) return;
         const encoded = try formatEvent(self.allocator, method, params_json);
         errdefer self.allocator.free(encoded);
-        if (self.items.items.len >= self.max_events) {
-            self.allocator.free(self.items.items[0]);
-            _ = self.items.orderedRemove(0);
-        }
-        try self.items.append(self.allocator, encoded);
+        if (self.items.items.len >= self.max_events) if (self.oldest(.spare) orelse self.oldest(.event)) |i| {
+            self.allocator.free(self.items.orderedRemove(i).text);
+        };
+        try self.items.append(self.allocator, .{ .text = encoded, .kind = kind });
+    }
+
+    fn oldest(self: *const EventQueue, kind: Kind) ?usize {
+        for (self.items.items, 0..) |item, i| if (item.kind == kind) return i;
+        return null;
+    }
+
+    /// Takes over the text of an answer.
+    pub fn pushAnswer(self: *EventQueue, text: []u8) !void {
+        try self.items.append(self.allocator, .{ .text = text, .kind = .answer });
     }
 
     /// `params` becomes JSON. All strings in it have to be UTF-8.
@@ -245,7 +283,7 @@ pub const EventQueue = struct {
 
     pub fn popFront(self: *EventQueue) ?[]u8 {
         if (self.items.items.len == 0) return null;
-        return self.items.orderedRemove(0);
+        return self.items.orderedRemove(0).text;
     }
 
     pub fn len(self: *const EventQueue) usize {

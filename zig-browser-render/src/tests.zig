@@ -18,4 +18,5 @@ comptime {
     _ = @import("extreme_numbers_tests.zig");
     _ = @import("text_tests.zig");
     _ = @import("png_tests.zig");
+    _ = @import("picture_tests.zig");
 }

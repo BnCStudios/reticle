@@ -1,4 +1,5 @@
 const std = @import("std");
+const FetchHeader = @import("fetch/state.zig").FetchHeader;
 const net_mod = @import("net");
 const storage_mod = @import("storage");
 
@@ -21,6 +22,10 @@ pub const SecurityError = error{
 pub const ResponseHeaders = struct {
     set_cookies: []const []const u8 = &.{},
     content_security_policy: ?[]const u8 = null,
+    /// What follows is only for clients that watch the network.
+    status: u16 = 200,
+    status_text: []const u8 = "OK",
+    all: []const FetchHeader = &.{},
 };
 
 pub fn checkResolvedIpv4(mode: SsrfMode, octets: [4]u8) SecurityError!void {

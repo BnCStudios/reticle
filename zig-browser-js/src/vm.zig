@@ -295,6 +295,7 @@ pub const Vm = struct {
     pub const unhandledRejections = promises.unhandledRejections;
     pub const clearUnhandledRejections = promises.clearUnhandledRejections;
     pub const resolvePromise = promises.resolvePromise;
+    pub const promiseFor = promises.promiseFor;
     pub const settlePromise = promises.settlePromise;
     pub const enqueueMicrotask = promises.enqueueMicrotask;
     pub const drainMicrotasks = promises.drainMicrotasks;

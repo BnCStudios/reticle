@@ -9,7 +9,6 @@ const input = devtools_mod.input;
 const NodeId = dom_runtime_mod.NodeId;
 const BrowserEngine = engine_mod.BrowserEngine;
 const InputHost = input_glue_mod.InputHost;
-const hostHistoryPushState = host_callbacks_mod.hostHistoryPushState;
 
 pub fn followFragment(self: *BrowserEngine, fragment: []const u8, is_replace: bool) !bool {
     const st = self.state;
@@ -28,7 +27,7 @@ pub fn navigateFragment(self: *BrowserEngine, url: []const u8, is_replace: bool)
     const old_url = try st.allocator.dupe(u8, st.current_url);
     defer st.allocator.free(old_url);
     const same_url = std.mem.eql(u8, old_url, url);
-    hostHistoryPushState(st, "null", url, is_replace or same_url) catch |err| switch (err) {
+    host_callbacks_mod.moveWithin(st, "null", url, is_replace or same_url, .fragment) catch |err| switch (err) {
         // Documents with an opaque origin cannot change their URL.
         error.SecurityError => return,
         else => return err,

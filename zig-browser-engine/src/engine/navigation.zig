@@ -118,6 +118,8 @@ pub fn openDocument(
     const csp_snap: ?[]u8 = if (headers.content_security_policy) |c| try st.allocator.dupe(u8, c) else null;
     errdefer if (!in_history) if (csp_snap) |c| st.allocator.free(c);
 
+    st.devtools.response = headers;
+    defer st.devtools.response = .{};
     try self.loadDocumentInternal(url, html, headers.content_security_policy);
 
     // Truncate any forward history when navigating to a new page.
@@ -180,7 +182,7 @@ pub fn flushPendingNavigation(self: *BrowserEngine) anyerror!void {
             .traverse => |delta| if (delta != 0) {
                 _ = try self.go(delta);
             },
-            .submission => |s| try self.navigateSubmission(s.url, s.method, s.body_len),
+            .submission => |s| try self.navigateSubmission(s.url),
             .location => |l| try navigateLocation(self, l.url, l.replace),
         }
     }

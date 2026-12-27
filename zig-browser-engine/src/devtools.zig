@@ -1,22 +1,25 @@
 const std = @import("std");
 const devtools_mod = @import("devtools");
+const awaited_mod = @import("devtools/awaited.zig");
 const dispatch_mod = @import("devtools/dispatch.zig");
 const dom_mod = @import("devtools/dom.zig");
 const emulation_mod = @import("devtools/emulation.zig");
 const lifecycle_mod = @import("devtools/lifecycle.zig");
+const navigation_mod = @import("devtools/navigation.zig");
 const new_document_mod = @import("devtools/new_document.zig");
 const notes_mod = @import("devtools/notes.zig");
 const remote_objects_mod = @import("devtools/remote_objects.zig");
+const security_mod = @import("security.zig");
 const trace_mod = @import("devtools/trace.zig");
 
 const json_rpc = devtools_mod.json_rpc;
-const RemoteObjectEntry = remote_objects_mod.RemoteObjectEntry;
-const max_remote_objects = remote_objects_mod.max_remote_objects;
 
 pub const TraceLog = trace_mod.TraceLog;
 pub const NetworkHeader = notes_mod.NetworkHeader;
+pub const document_request = notes_mod.document_request;
 pub const dispatchCdp = dispatch_mod.dispatchCdp;
 pub const methods = dispatch_mod.methods;
+pub const awaited = awaited_mod;
 pub const findLayoutNodeForDom = dom_mod.findLayoutNodeForDom;
 
 pub const DevToolsBridge = struct {
@@ -41,8 +44,12 @@ pub const DevToolsBridge = struct {
     next_request_id: u64 = 1,
     ssrf_blocks: u64 = 0,
     csp_blocks: u64 = 0,
-    remote_objects: [max_remote_objects]RemoteObjectEntry = @splat(.{}),
-    next_remote_object_id: u64 = 1,
+    remote_objects: remote_objects_mod.RemoteObjects = .{},
+    exception_count: u64 = 0,
+    awaited: awaited_mod.List = .empty,
+    navigation: navigation_mod.Navigation = .{},
+    /// How the document came that is being loaded.
+    response: security_mod.ResponseHeaders = .{},
 
     pub fn init(
         allocator: std.mem.Allocator,
@@ -63,6 +70,8 @@ pub const DevToolsBridge = struct {
         self.events.deinit();
         self.trace.deinit();
         self.new_document_scripts.deinit(self.allocator);
+        self.remote_objects.deinit(self.allocator);
+        self.awaited.deinit(self.allocator);
         if (self.completed_trace) |*ct| ct.deinit();
     }
 
@@ -83,6 +92,6 @@ pub const DevToolsBridge = struct {
     pub const noteSsrfBlock = notes_mod.noteSsrfBlock;
     pub const clearRemoteObjects = remote_objects_mod.clearRemoteObjects;
     pub const registerRemoteObject = remote_objects_mod.registerRemoteObject;
-    pub const lookupRemoteObject = remote_objects_mod.lookupRemoteObject;
+    pub const findRemoteObject = remote_objects_mod.findRemoteObject;
     pub const releaseRemoteObject = remote_objects_mod.releaseRemoteObject;
 };

@@ -28,7 +28,7 @@ pub fn submitFormNode(self: *BrowserEngine, form_id: NodeId, submitter_id: ?Node
     const nav = try self.prepareFormSubmission(form_id, submitter_id, false) orelse return false;
     defer nav.deinit(self.state.allocator);
     self.dropPendingNavigation();
-    try self.navigateSubmission(nav.submission.url, nav.submission.method, nav.submission.body_len);
+    try self.navigateSubmission(nav.submission.url);
     return true;
 }
 
@@ -101,16 +101,14 @@ pub fn prepareFormSubmission(
         .content_type = ct_dup,
     };
     committed = true;
-    return .{ .submission = .{ .url = nav_url, .method = req.method, .body_len = req.body.len } };
+    return .{ .submission = .{ .url = nav_url } };
 }
 
 /// Navigates if a registered route matches the submitted URL; otherwise leaves the submission
-/// to the host and emits CDP Network events for it.
+/// to the host.
 pub fn navigateSubmission(
     self: *BrowserEngine,
     url: []const u8,
-    method: dom_runtime_mod.forms.FormMethod,
-    body_len: usize,
 ) !void {
     const st = self.state;
     if (try self.navigateToRoute(url)) return;
@@ -119,9 +117,4 @@ pub fn navigateSubmission(
         try self.noteUnloadedNavigation(sent.method, sent.url, sent.body, sent.content_type);
         st.is_unloaded_form = true;
     }
-    const req_id = st.devtools.nextRequestId();
-    const method_name = if (method == .POST) "POST" else "GET";
-    try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, req_id, url, method_name, "Document");
-    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, req_id, url, 200, "OK", "text/html", &.{}, "Document");
-    try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, req_id, body_len);
 }

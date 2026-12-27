@@ -304,16 +304,27 @@ pub const BrowserEngine = struct {
         self.setEpochMs(self.epochMs() +| delta_s *| std.time.ms_per_s);
     }
 
+    /// The answer to a message of a DevTools client, which the caller frees. It is empty when it has
+    /// to wait for the page; `popDevToolsEvent` gives it then.
     pub fn devtoolsDispatch(self: *BrowserEngine, allocator: std.mem.Allocator, raw_json: []const u8) ![]u8 {
         return devtools_mod.dispatchCdp(self, allocator, raw_json);
     }
 
+    /// For the host when nothing comes of what `takeUnloadedNavigation` gave it, or when it is a file to
+    /// save. The page stays. `text` is one of Chrome's names, such as `net::ERR_CONNECTION_REFUSED`.
+    pub fn failNavigation(self: *BrowserEngine, text: []const u8) !void {
+        return @import("devtools/navigation.zig").fail(self, text);
+    }
+
+    /// The next event or late answer for the client. The allocator of the engine frees it. No script
+    /// may be running.
     pub fn popDevToolsEvent(self: *BrowserEngine) ?[]u8 {
+        devtools_mod.awaited.settle(self) catch return null;
         return self.state.devtools.events.popFront();
     }
 
     pub fn devtoolsEventCount(self: *const BrowserEngine) usize {
-        return self.state.devtools.events.len();
+        return self.state.devtools.events.len() + devtools_mod.awaited.countSettled(self);
     }
 
     pub fn traceLog(self: *const BrowserEngine) *const devtools_mod.TraceLog {

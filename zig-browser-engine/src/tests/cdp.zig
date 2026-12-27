@@ -132,7 +132,7 @@ test "live CDP inspection and tracing via devtoolsDispatch across navigations" {
     try std.testing.expect(saw_trace_done);
 }
 
-test "CDP DOM methods reject out-of-range nodeId > u32 max with -32602" {
+test "CDP DOM methods reject out-of-range nodeId > u32 max" {
     const alloc = std.testing.allocator;
     var engine = try BrowserEngine.init(alloc, .{});
     defer engine.deinit();
@@ -161,7 +161,7 @@ test "CDP DOM methods reject out-of-range nodeId > u32 max with -32602" {
         "{\"id\":12,\"method\":\"DOM.getBoxModel\",\"params\":{\"nodeId\":5000000000}}",
     );
     defer alloc.free(b);
-    try std.testing.expect(std.mem.indexOf(u8, b, "-32602") != null);
+    try std.testing.expect(std.mem.indexOf(u8, b, "-32000") != null);
 }
 
 test "CDP Storage.clearDataForOrigin clears target origin and rejects malformed origin" {

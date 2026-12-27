@@ -117,6 +117,7 @@ pub const diffDisplayLists = diff_mod.diffDisplayLists;
 pub const rasterizeDirty = diff_mod.rasterizeDirty;
 
 const PngEncodeError = png_encode.EncodeError;
+pub const picture = @import("picture.zig");
 pub const encodePng = png_encode.encodeRgba;
 
 pub const RenderedPage = struct {

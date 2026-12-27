@@ -3,6 +3,7 @@ const storage_mod = @import("storage");
 const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
+const navigation_mod = @import("../devtools/navigation.zig");
 const new_document_mod = @import("../devtools/new_document.zig");
 const engine_mod = @import("../engine.zig");
 const csp_mod = @import("csp.zig");
@@ -58,6 +59,8 @@ pub fn loadDocumentFromDom(
     if (st.has_loaded_document and st.bridge.event_proto != null) {
         st.bridge.dispatchWindowEvent("beforeunload", null) catch |err| try self.noteScriptFailure("beforeunload", err);
     }
+
+    try devtools_mod.awaited.abandon(self);
 
     // Whatever the outgoing document still asked for no longer applies.
     self.dropPendingNavigation();
@@ -121,11 +124,14 @@ pub fn loadDocumentFromDom(
     }
 
     lifecycle_mod.begin(self);
-    const doc_req_id = st.devtools.nextRequestId();
-    try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, "GET", "Document");
-    const doc_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
-    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, 200, "OK", "text/html", &doc_headers, "Document");
+    const doc_req_id = devtools_mod.document_request;
+    const response = &st.devtools.response;
+    try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, st.current_url, "GET", "Document");
+    const no_headers = [_]devtools_mod.NetworkHeader{.{ .name = "content-type", .value = "text/html" }};
+    const headers: []const devtools_mod.NetworkHeader = if (response.all.len > 0) response.all else &no_headers;
+    try st.devtools.noteNetworkResponseReceived(st.epoch_s, st.timers.now_ms, doc_req_id, st.current_url, response.status, response.status_text, "text/html", headers, "Document");
     try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, doc_req_id, raw_byte_len);
+    try navigation_mod.commit(self);
 
     try st.bridge.install();
     try st.devtools.noteNavigation(st.epoch_s, st.timers.now_ms, st.current_url);

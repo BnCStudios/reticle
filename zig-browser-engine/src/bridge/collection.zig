@@ -69,7 +69,9 @@ fn visitRoots(ctx: *anyopaque, tracer: *Tracer) void {
     for (self.decodes.items) |*known| tracer.visit(known.promise);
     for (self.timers.entries.items) |timer| if (!timer.cancelled) tracer.visit(timer.callback);
     for (self.timers.raf_entries.items) |frame| if (!frame.cancelled) tracer.visit(frame.callback);
-    for (self.devtools.remote_objects) |entry| if (entry.in_use) tracer.visit(entry.val);
+    var held = self.devtools.remote_objects.values.valueIterator();
+    while (held.next()) |val| tracer.visit(val.*);
+    for (self.devtools.awaited.items) |waiting| tracer.visit(waiting.promise);
     var active = self.active_event;
     while (active) |event| : (active = event.outer) tracer.visit(event.obj);
 

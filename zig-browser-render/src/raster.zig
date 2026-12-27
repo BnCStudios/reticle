@@ -56,7 +56,17 @@ pub fn rasterize(
     fb: *Framebuffer,
     clear_color: layout_mod.Color,
 ) RasterError!void {
-    return rasterizeClipped(page, fb, clear_color, null);
+    return paint(page, fb, clear_color, null, .{ 0, 0 });
+}
+
+/// `rasterize` for a picture whose top left corner is at `from`, in whole pixels.
+pub fn rasterizeFrom(
+    page: *const page_mod.PageContext,
+    fb: *Framebuffer,
+    clear_color: layout_mod.Color,
+    from: [2]f32,
+) RasterError!void {
+    return paint(page, fb, clear_color, null, from);
 }
 
 /// Rasterizes `page` into `fb`, restricted to `dirty_clip` when non-null.
@@ -67,6 +77,16 @@ pub fn rasterizeClipped(
     fb: *Framebuffer,
     clear_color: layout_mod.Color,
     dirty_clip: ?IntClip,
+) RasterError!void {
+    return paint(page, fb, clear_color, dirty_clip, .{ 0, 0 });
+}
+
+fn paint(
+    page: *const page_mod.PageContext,
+    fb: *Framebuffer,
+    clear_color: layout_mod.Color,
+    dirty_clip: ?IntClip,
+    from: [2]f32,
 ) RasterError!void {
     const full_clip = IntClip.full(fb.width, fb.height);
     const root_clip = if (dirty_clip) |dc| dc.intersect(full_clip) else full_clip;
@@ -85,7 +105,11 @@ pub fn rasterizeClipped(
 
     var xform_stack: [max_transform_depth]TransformEntry = undefined;
     var xform_len: usize = 1;
-    xform_stack[0] = .{};
+    xform_stack[0] = if (from[0] == 0 and from[1] == 0) .{} else .{
+        .mat = .{ .e = -from[0], .f = -from[1] },
+        .inv = .{ .e = from[0], .f = from[1] },
+        .is_identity = false,
+    };
 
     var layer_stack: [max_opacity_depth]LayerEntry = undefined;
     var layer_len: usize = 1;

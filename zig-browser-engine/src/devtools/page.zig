@@ -1,11 +1,8 @@
 const std = @import("std");
-const devtools_mod = @import("devtools");
 const storage_mod = @import("storage");
 const BrowserEngine = @import("../engine.zig").BrowserEngine;
 const contexts = @import("contexts.zig");
 const Request = @import("request.zig").Request;
-
-const json_rpc = devtools_mod.json_rpc;
 
 /// Names the document that a frame shows, or will show.
 pub const LoaderId = struct {
@@ -46,41 +43,4 @@ pub fn getFrameTree(it: Request) ![]u8 {
     const origin = try contexts.originOf(it.engine);
     defer it.engine.state.allocator.free(origin);
     return it.answer(.{ .frameTree = .{ .frame = frameOf(it.engine, origin) } });
-}
-
-pub fn handlePageNavigate(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
-    const st = engine.state;
-    const url = json_rpc.getStringParam(params, "url") orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing url parameter");
-    };
-
-    const navigated = engine.navigateToRoute(url) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.SsrfBlocked => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Navigation blocked by SSRF policy"),
-        error.InvalidUrl => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid URL"),
-        else => return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err)),
-    };
-    if (!navigated) {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "URL not registered in routes");
-    }
-
-    var w = json_rpc.JsonWriter.init(allocator);
-    defer w.deinit();
-    try w.raw("{\"frameId\":");
-    try w.string(st.devtools.frame_id);
-    try w.raw(",\"loaderId\":\"loader-");
-    try w.int(st.devtools.loader_seq);
-    try w.raw("\"}");
-    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-}
-
-pub fn handlePageCaptureScreenshot(engine: anytype, allocator: std.mem.Allocator, req_id: ?i64) ![]u8 {
-    const png_bytes = try engine.renderPng(allocator);
-    defer allocator.free(png_bytes);
-    return json_rpc.formatDataResponse(allocator, req_id, png_bytes);
 }

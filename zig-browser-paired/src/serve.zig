@@ -53,8 +53,11 @@ pub const Server = struct {
             error.OutOfMemory => return error.OutOfMemory,
             else => try failure(arena, message, @errorName(err)),
         };
-        try out.writeAll(reply);
-        try out.writeByte(paired.frame.terminator);
+        // An empty reply comes later, with the events.
+        if (reply.len > 0) {
+            try out.writeAll(reply);
+            try out.writeByte(paired.frame.terminator);
+        }
         while (self.engine.popDevToolsEvent()) |event| {
             defer self.gpa.free(event);
             try out.writeAll(event);

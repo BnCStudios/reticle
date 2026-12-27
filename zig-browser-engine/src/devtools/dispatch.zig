@@ -10,10 +10,14 @@ const dom = @import("dom.zig");
 const emulation = @import("emulation.zig");
 const input_agent = @import("input_agent.zig");
 const lifecycle = @import("lifecycle.zig");
+const navigation = @import("navigation.zig");
 const new_document = @import("new_document.zig");
+const nodes = @import("nodes.zig");
 const page = @import("page.zig");
+const properties = @import("properties.zig");
 const Request = @import("request.zig").Request;
 const runtime = @import("runtime.zig");
+const screenshot = @import("screenshot.zig");
 const security = @import("security.zig");
 const storage = @import("storage.zig");
 const trace = @import("trace.zig");
@@ -28,8 +32,9 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Page.enable", flag("page_enabled", true) },
     .{ "Page.disable", flag("page_enabled", false) },
     .{ "Page.getFrameTree", page.getFrameTree },
-    .{ "Page.navigate", plain(page.handlePageNavigate) },
-    .{ "Page.captureScreenshot", plain(page.handlePageCaptureScreenshot) },
+    .{ "Page.navigate", navigation.navigate },
+    .{ "Page.captureScreenshot", screenshot.capture },
+    .{ "Page.getLayoutMetrics", screenshot.getLayoutMetrics },
     .{ "Page.setLifecycleEventsEnabled", lifecycle.setEnabled },
     .{ "Page.addScriptToEvaluateOnNewDocument", new_document.add },
     .{ "Page.removeScriptToEvaluateOnNewDocument", new_document.remove },
@@ -41,9 +46,13 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "DOM.querySelectorAll", plain(dom.handleDomQuerySelectorAll) },
     .{ "DOM.getOuterHTML", plain(dom.handleDomGetOuterHTML) },
     .{ "DOM.setAttributeValue", plain(dom.handleDomSetAttributeValue) },
-    .{ "DOM.getBoxModel", plain(dom.handleDomGetBoxModel) },
-    .{ "DOM.resolveNode", plain(dom.handleDomResolveNode) },
-    .{ "DOM.focus", plain(dom.handleDomFocus) },
+    .{ "DOM.describeNode", nodes.describe },
+    .{ "DOM.resolveNode", nodes.resolve },
+    .{ "DOM.getBoxModel", nodes.getBoxModel },
+    .{ "DOM.getContentQuads", nodes.getContentQuads },
+    .{ "DOM.scrollIntoViewIfNeeded", nodes.scrollIntoView },
+    .{ "DOM.focus", nodes.focus },
+    .{ "DOM.setFileInputFiles", nodes.setFiles },
 
     .{ "Emulation.setDeviceMetricsOverride", emulation.setDeviceMetrics },
     .{ "Emulation.clearDeviceMetricsOverride", emulation.clearDeviceMetrics },
@@ -63,6 +72,7 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Runtime.disable", flag("runtime_enabled", false) },
     .{ "Runtime.evaluate", runtime.evaluate },
     .{ "Runtime.callFunctionOn", runtime.callFunctionOn },
+    .{ "Runtime.getProperties", properties.getProperties },
     .{ "Runtime.releaseObject", releaseObject },
     // No page waits: the server lets it start.
     .{ "Runtime.runIfWaitingForDebugger", Request.done },
@@ -92,7 +102,8 @@ pub const methods: std.StaticStringMap(Method) = .initComptime(.{
     .{ "Performance.enable", Request.done },
 });
 
-/// Answers a message, whatever is in it. The caller frees the answer.
+/// Answers a message, whatever is in it. The caller frees the answer, which is empty when it comes
+/// later as an event.
 pub fn dispatchCdp(engine: *BrowserEngine, allocator: std.mem.Allocator, raw_json: []const u8) ![]u8 {
     const st = engine.state;
     if (raw_json.len == 0 or raw_json.len > st.devtools.max_message_bytes) {

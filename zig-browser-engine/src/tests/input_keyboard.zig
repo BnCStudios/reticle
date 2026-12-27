@@ -159,7 +159,9 @@ test "Input and DOM.focus reject malformed parameters and unfocusable nodes" {
     for (bad) |request| {
         const response = try engine.devtoolsDispatch(testing.allocator, request);
         defer testing.allocator.free(response);
-        try testing.expect(std.mem.indexOf(u8, response, "-32602") != null);
+        // As in Chrome, a node that is not there is no malformed parameter.
+        const code = if (std.mem.indexOf(u8, request, "DOM.focus") != null) "-32000" else "-32602";
+        try testing.expect(std.mem.indexOf(u8, response, code) != null);
     }
     var parsed = try cdp(&engine, "{{\"id\":1,\"method\":\"DOM.focus\",\"params\":{{\"nodeId\":{d}}}}}", .{nodeById(&engine, "p")});
     defer parsed.deinit();

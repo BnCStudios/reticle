@@ -1,0 +1,66 @@
+//! Pictures of a part of a document, also of what the window does not show.
+
+const std = @import("std");
+const layout_mod = @import("layout");
+const framebuffer = @import("framebuffer.zig");
+const page_mod = @import("page.zig");
+const png_encode = @import("png_encode.zig");
+const raster = @import("raster.zig");
+
+const Framebuffer = framebuffer.Framebuffer;
+const PageContext = page_mod.PageContext;
+
+/// A picture is painted in tiles, as a picture of the size of a window is the largest that can be.
+const tile_size = page_mod.max_viewport_dim;
+
+pub const Part = struct { x: i32, y: i32, width: u32, height: u32 };
+
+pub const max_dim = png_encode.max_png_dim;
+pub const max_pixels = png_encode.max_png_pixels;
+
+/// The pixels, four bytes each. `part` counts from the top left corner of what the window shows.
+pub fn paint(allocator: std.mem.Allocator, page: *const PageContext, part: Part, background: layout_mod.Color) ![]u8 {
+    if (part.width == 0 or part.height == 0 or part.width > max_dim or part.height > max_dim) return error.InvalidDimensions;
+    if (@as(u64, part.width) * part.height > max_pixels) return error.InvalidDimensions;
+    const row_bytes = @as(usize, part.width) * 4;
+    const out = try allocator.alloc(u8, row_bytes * part.height);
+    errdefer allocator.free(out);
+
+    var top: u32 = 0;
+    while (top < part.height) : (top += tile_size) {
+        var left: u32 = 0;
+        while (left < part.width) : (left += tile_size) {
+            var tile: Framebuffer = try .init(allocator, @min(tile_size, part.width - left), @min(tile_size, part.height - top));
+            defer tile.deinit();
+            try raster.rasterizeFrom(page, &tile, background, .{
+                @floatFromInt(@as(i64, part.x) + left),
+                @floatFromInt(@as(i64, part.y) + top),
+            });
+            const tile_bytes = @as(usize, tile.width) * 4;
+            for (0..tile.height) |y| @memcpy(out[(top + y) * row_bytes + @as(usize, left) * 4 ..][0..tile_bytes], tile.pixels[y * tile_bytes ..][0..tile_bytes]);
+        }
+    }
+    return out;
+}
+
+/// `paint` as if the window were large enough to show the whole document. `part` counts from the
+/// start of the document. The layout stays as it is.
+///
+/// After an error the page has to be made again.
+pub fn paintDocument(allocator: std.mem.Allocator, page: *PageContext, part: Part, background: layout_mod.Color) ![]u8 {
+    const root = &page.tree.nodes.items[page.tree.root];
+    const scrolled = [2]f32{ root.scroll_x, root.scroll_y };
+    _ = layout_mod.scrollTo(&page.tree, page.tree.root, .{ 0, 0 });
+    const geom = root.geom;
+    root.geom.border.w = @max(geom.border.w, geom.scroll_size.w);
+    root.geom.border.h = @max(geom.border.h, geom.scroll_size.h);
+    root.geom.padding.w = @max(geom.padding.w, geom.scroll_size.w);
+    root.geom.padding.h = @max(geom.padding.h, geom.scroll_size.h);
+    try page.rebuildRenderList();
+    const pixels = try paint(allocator, page, part, background);
+    errdefer allocator.free(pixels);
+    root.geom = geom;
+    _ = layout_mod.scrollTo(&page.tree, page.tree.root, .{ scrolled[0], scrolled[1] });
+    try page.rebuildRenderList();
+    return pixels;
+}

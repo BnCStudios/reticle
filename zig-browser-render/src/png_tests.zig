@@ -82,7 +82,7 @@ test "a PNG holds every pixel, its blocks and its checksums" {
 test "a PNG that cannot be made leaves nothing behind" {
     const pixels: [16]u8 = @splat(7);
     try testing.expectError(error.InvalidDimensions, render.encodePng(testing.allocator, 0, 1, &pixels));
-    try testing.expectError(error.InvalidDimensions, render.encodePng(testing.allocator, 4097, 1, &pixels));
+    try testing.expectError(error.InvalidDimensions, render.encodePng(testing.allocator, 16385, 1, &pixels));
     try testing.expectError(error.BufferTooSmall, render.encodePng(testing.allocator, 5, 1, &pixels));
     try testing.expectError(error.OutOfMemory, render.encodePng(testing.failing_allocator, 2, 2, &pixels));
 }

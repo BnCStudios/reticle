@@ -16,6 +16,7 @@ const net_mod = @import("net");
 const csp_mod = @import("csp.zig");
 const data_url = @import("data_url.zig");
 const engine_mod = @import("../engine.zig");
+const EngineState = @import("state.zig").EngineState;
 const fetch_mod = @import("../fetch.zig");
 const security_mod = @import("../security.zig");
 const storage_mod = @import("storage");
@@ -169,7 +170,6 @@ pub const Load = struct {
 pub const Queue = struct {
     /// In the order of the requests.
     items: std.ArrayList(Load) = .empty,
-    next_id: u64 = 1,
     /// The document is there but for these.
     is_window_waiting: bool = false,
     /// What `finish` is running for.
@@ -285,8 +285,7 @@ pub fn requestLoad(self: *BrowserEngine, wanted: Wanted) !u64 {
     const st = self.state;
     const queue = &st.loads;
     try queue.items.ensureUnusedCapacity(st.allocator, 1);
-    const id = queue.next_id;
-    queue.next_id += 1;
+    const id = st.devtools.nextRequestId();
     var response: ?Response = if (wanted.content) |body| try .copy(st.allocator, wanted.url, .{ .body = body }) else null;
     errdefer if (response) |*made| made.deinit(st.allocator);
     const is_asked = response == null and wanted.url.len > 0 and queue.items.items.len < max_loads;
@@ -319,12 +318,15 @@ pub fn cancelLoad(self: *BrowserEngine, id: u64) void {
 
 /// The file at `url`, or null. For what the parser waits for.
 pub fn loadNow(self: *BrowserEngine, kind: Kind, url: []const u8, cors: Cors, rules: ?Rules) !?Response {
-    const queue = &self.state.loads;
-    const id = queue.next_id;
-    queue.next_id += 1;
+    const id = self.state.devtools.nextRequestId();
     return switch (try ask(self, .{ .id = id, .kind = kind, .url = url, .is_blocking = true, .cors = cors, .rules = rules })) {
         .response => |response| response,
-        .failed, .later => null,
+        .failed => null,
+        // It is too late then.
+        .later => {
+            try tellEnd(self.state, id, kind, null);
+            return null;
+        },
     };
 }
 
@@ -339,6 +341,7 @@ pub fn finishLoad(self: *BrowserEngine, id: u64, answer: ?Answer) !void {
         var hops: Hops = .{ .engine = self.*, .url = load.url, .rules = load.rules, .is_foreign = load.is_foreign };
         load.response = try admit(&hops, given, load.cors);
     }
+    try tellEnd(st, load.id, load.kind, if (load.response) |*response| response else null);
     load.state = .answered;
 }
 
@@ -438,6 +441,7 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
     const loader = st.options.loader orelse return .failed;
     self.checkUrlAllowed(url) catch |err| return if (err == error.OutOfMemory) err else .failed;
     var hops: Hops = .{ .engine = self.*, .url = wanted.url, .rules = wanted.rules, .is_foreign = !try isOwn(self, url) };
+    try st.devtools.noteNetworkRequestWillBeSent(st.epoch_s, st.timers.now_ms, wanted.id, st.current_url, url, "GET", typeName(wanted.kind));
     const reply = loader.load(loader.ctx, .{
         .id = wanted.id,
         .kind = wanted.kind,
@@ -445,12 +449,49 @@ fn ask(self: *BrowserEngine, wanted: Asking) !Asked {
         .is_blocking = wanted.is_blocking,
         .cors = wanted.cors,
         .redirects = .{ .ctx = &hops, .decide = Hops.decide },
-    }) catch |err| return if (err == error.OutOfMemory) err else .failed;
-    return switch (reply) {
-        .answer => |answer| if (try admit(&hops, answer, wanted.cors)) |response| .{ .response = response } else .failed,
-        .failed => .failed,
-        .later => .{ .later = hops.is_foreign },
+    }) catch |err| if (err == error.OutOfMemory) return err else .failed;
+    var response: ?Response = switch (reply) {
+        .answer => |answer| try admit(&hops, answer, wanted.cors),
+        .failed => null,
+        .later => return .{ .later = hops.is_foreign },
     };
+    errdefer if (response) |*made| made.deinit(st.allocator);
+    try tellEnd(st, wanted.id, wanted.kind, if (response) |*made| made else null);
+    return if (response) |made| .{ .response = made } else .failed;
+}
+
+/// What a client that watches the network calls it.
+fn typeName(kind: Kind) []const u8 {
+    return switch (kind) {
+        .script => "Script",
+        .style => "Stylesheet",
+        .image => "Image",
+        .frame => "Document",
+        .font => "Font",
+        .other => "Other",
+    };
+}
+
+fn tellEnd(st: *EngineState, id: u64, kind: Kind, answer: ?*const Response) !void {
+    const response = answer orelse return st.devtools.noteNetworkLoadingFailed(st.epoch_s, st.timers.now_ms, id, typeName(kind), "net::ERR_FAILED", false);
+    if (st.devtools.network_enabled) {
+        const headers = try st.allocator.alloc(fetch_mod.FetchHeader, response.headers.len);
+        defer st.allocator.free(headers);
+        for (headers, response.headers) |*shown, own| shown.* = .{ .name = own.name, .value = own.value };
+        const media_type = response.header("content-type") orelse "";
+        try st.devtools.noteNetworkResponseReceived(
+            st.epoch_s,
+            st.timers.now_ms,
+            id,
+            response.url,
+            response.status,
+            @as(std.http.Status, @fromBackingInt(@as(u10, @truncate(response.status)))).phrase() orelse "",
+            std.mem.trim(u8, media_type[0 .. std.mem.indexOfScalar(u8, media_type, ';') orelse media_type.len], " \t"),
+            headers,
+            typeName(kind),
+        );
+    }
+    try st.devtools.noteNetworkLoadingFinished(st.epoch_s, st.timers.now_ms, id, response.body.len);
 }
 
 /// Runs what follows from the first request that has its answer. Returns whether there was one.

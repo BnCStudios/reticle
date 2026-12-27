@@ -73,7 +73,7 @@ pub const PendingNavigation = union(enum) {
     location: struct { url: []u8, replace: bool },
     reload,
     traverse: i32,
-    submission: struct { url: []u8, method: dom_runtime_mod.forms.FormMethod, body_len: usize },
+    submission: struct { url: []u8 },
 
     pub fn deinit(self: PendingNavigation, allocator: std.mem.Allocator) void {
         switch (self) {

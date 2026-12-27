@@ -376,13 +376,27 @@ fn scrollIntoView(it: *Call) !Value {
             how[0] = try readName(it, options, .{ "ScrollIntoViewOptions", "inline", "ScrollLogicalPosition" }, Align) orelse .nearest;
         },
     }
-    var node: ?NodeId = it.id;
+    var to: [2]Place = undefined;
+    for (&to, how) |*axis, asked| axis.* = switch (asked) {
+        inline else => |known| @field(Place, @tagName(known)),
+    };
+    _ = try scrollToShow(it.bridge, it.id, to);
+    return .undefined;
+}
+
+/// Where a view shows what it scrolls to. `if_needed` puts what is out of sight in the middle.
+pub const Place = enum { start, center, end, nearest, if_needed };
+
+/// Scrolls everything around `id` that scrolls. False when it has no box.
+pub fn scrollToShow(bridge: *Bridge, id: NodeId, how: [2]Place) !bool {
+    const vm = &bridge.js.inner;
+    var node: ?NodeId = id;
     while (node) |cur| {
-        try it.vm.chargeElements(16);
+        try vm.chargeElements(16);
         // Each scrolling moves the element, so its place is looked up again.
-        const box = try Box.of(it.bridge, it.id) orelse return .undefined;
-        const container = try scrollerAbove(it, box, cur) orelse break;
-        const a = it.bridge.allocator;
+        const box = try Box.of(bridge, id) orelse return false;
+        const container = try scrollerAbove(vm, box, cur) orelse break;
+        const a = bridge.allocator;
         const rects = try client_rects.ofBox(a, box.page, box.id, .viewport);
         defer a.free(rects);
         const target = client_rects.around(rects, .not_empty);
@@ -394,10 +408,10 @@ fn scrollIntoView(it: *Call) !Value {
         const from = positionOf(box.page, container.box);
         const dx = distance(how[0], target.x, target.w, view.x, view.w);
         const dy = distance(how[1], target.y, target.h, view.y, view.h);
-        if (dx != 0 or dy != 0) try scrollBox(it.bridge, container.node, .{ from[0] + dx, from[1] + dy });
+        if (dx != 0 or dy != 0) try scrollBox(bridge, container.node, .{ from[0] + dx, from[1] + dy });
         node = container.node;
     }
-    return .undefined;
+    return true;
 }
 
 const Scroller = struct {
@@ -407,7 +421,7 @@ const Scroller = struct {
 };
 
 /// The next box above `node` that scrolls. Null if nothing does, as for what is fixed.
-fn scrollerAbove(it: *const Call, box: Box, node: NodeId) !?Scroller {
+fn scrollerAbove(vm: *js_mod.vm.Vm, box: Box, node: NodeId) !?Scroller {
     const page = box.page;
     const nodes = page.tree.nodes.items;
     var cur = page.boxes.get(node) orelse return null;
@@ -423,7 +437,7 @@ fn scrollerAbove(it: *const Call, box: Box, node: NodeId) !?Scroller {
             else => {},
         }
         if (above >= nodes.len) return null;
-        try it.vm.chargeElements(1);
+        try vm.chargeElements(1);
         if (above == 0) return .{ .node = null, .box = 0 };
         const style = &nodes[above].style;
         if (style.overflow_x.isScrollContainer() or style.overflow_y.isScrollContainer()) {
@@ -436,10 +450,11 @@ fn scrollerAbove(it: *const Call, box: Box, node: NodeId) !?Scroller {
 }
 
 /// How far a view has to scroll along an axis to show a target as asked.
-fn distance(how: Align, start: f32, size: f32, view_start: f32, view_size: f32) f64 {
+fn distance(how: Place, start: f32, size: f32, view_start: f32, view_size: f32) f64 {
     const before = start - view_start;
     const after = start + size - (view_start + view_size);
     return switch (how) {
+        .if_needed => distance(if ((after > 0 and after >= size) or (before < 0 and before <= -size)) .center else .nearest, start, size, view_start, view_size),
         .start => before,
         .end => after,
         .center => before + (size - view_size) / 2,

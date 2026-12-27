@@ -114,7 +114,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
     // 1. Pre-aborted AbortSignal check
     if (signal) |sig| {
         if (sig.aborted) {
-            try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, url_str, method_str, "Fetch");
+            try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, host.current_url.*, url_str, method_str, "Fetch");
             try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, request_id, "Fetch", "net::ERR_ABORTED", true);
             try host.fetch_state.recordLog(request_id, url_str, method_str, body_str, "", req_content_type, creds, false, 0, .aborted);
             const reason = if (sig.reason != .undefined) sig.reason else try makeDomException(vm, "AbortError", "The operation was aborted");
@@ -123,7 +123,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
         }
     }
 
-    try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, url_str, method_str, "Fetch");
+    try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, request_id, host.current_url.*, url_str, method_str, "Fetch");
 
     // 2. SSRF check
     security_mod.checkUrl(alloc, host.ssrf_mode.*, url_str) catch |err| switch (err) {
@@ -200,7 +200,7 @@ fn jsFetch(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []const Value) an
 
     if (!is_same_origin and mode == .cors and storage_mod.policy.needsPreflight(cors_req)) {
         const preflight_req_id = host.devtools.nextRequestId();
-        try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, preflight_req_id, url_str, "OPTIONS", "Preflight");
+        try host.devtools.noteNetworkRequestWillBeSent(host.epoch_s.*, host.timers.now_ms, preflight_req_id, host.current_url.*, url_str, "OPTIONS", "Preflight");
         const opt_route = host.fetch_state.findRoute(url_str, "OPTIONS") orelse {
             try host.devtools.noteNetworkLoadingFailed(host.epoch_s.*, host.timers.now_ms, preflight_req_id, "Preflight", "net::ERR_FAILED", false);
             try host.fetch_state.recordLog(preflight_req_id, url_str, "OPTIONS", "", "", "", creds, true, 0, .cors_blocked);

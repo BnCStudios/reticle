@@ -98,5 +98,5 @@ fn tell(st: *State, step: Step, when: f64) !void {
 }
 
 fn seconds(st: *State) f64 {
-    return @as(f64, @floatFromInt(st.js.inner.nowMs())) / std.time.ms_per_s;
+    return @as(f64, @floatFromInt(st.timers.now_ms)) / std.time.ms_per_s;
 }

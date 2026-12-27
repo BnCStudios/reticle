@@ -3,82 +3,8 @@
 const std = @import("std");
 const engine_mod = @import("engine");
 
-const BrowserEngine = engine_mod.BrowserEngine;
+const Client = @import("cdp_client.zig").Client;
 const testing = std.testing;
-
-const Client = struct {
-    engine: BrowserEngine,
-    arena: std.heap.ArenaAllocator,
-
-    fn init(options: engine_mod.engine.EngineOptions) !Client {
-        var engine: BrowserEngine = try .init(testing.allocator, options);
-        engine.state.devtools.frame_id = "F1";
-        return .{ .engine = engine, .arena = .init(testing.allocator) };
-    }
-
-    fn deinit(c: *Client) void {
-        c.engine.deinit();
-        c.arena.deinit();
-    }
-
-    /// Sends `method {params}` and returns the answer without its number.
-    fn send(c: *Client, message: []const u8) ![]const u8 {
-        const a = c.arena.allocator();
-        const cut = std.mem.indexOfScalar(u8, message, ' ') orelse message.len;
-        const params = if (cut == message.len) "{}" else message[cut + 1 ..];
-        const answer = try c.engine.devtoolsDispatch(a, try std.fmt.allocPrint(a, "{{\"id\":7,\"method\":\"{s}\",\"params\":{s}}}", .{ message[0..cut], params }));
-        try testing.expect(std.mem.startsWith(u8, answer, "{\"id\":7,"));
-        return answer["{\"id\":7,".len .. answer.len - 1];
-    }
-
-    fn expect(c: *Client, message: []const u8, answer: []const u8) !void {
-        try testing.expectEqualStrings(answer, try c.send(message));
-    }
-
-    fn value(c: *Client, script: []const u8, expected: []const u8) !void {
-        const a = c.arena.allocator();
-        const answer = try c.send(try std.fmt.allocPrint(a, "Runtime.evaluate {{\"expression\":{f},\"returnByValue\":true}}", .{std.json.fmt(script, .{})}));
-        const parsed = try std.json.parseFromSliceLeaky(std.json.Value, a, try std.fmt.allocPrint(a, "{{{s}}}", .{answer}), .{});
-        try testing.expectEqualStrings(expected, parsed.object.get("result").?.object.get("result").?.object.get("value").?.string);
-    }
-
-    /// The events since the last call, one on each line, with their most telling parts.
-    fn heard(c: *Client) ![]const u8 {
-        const a = c.arena.allocator();
-        var out: std.ArrayList(u8) = .empty;
-        while (c.engine.popDevToolsEvent()) |event| {
-            defer testing.allocator.free(event);
-            const root = (try std.json.parseFromSliceLeaky(std.json.Value, a, event, .{})).object;
-            const method = root.get("method").?.string;
-            const params = switch (root.get("params").?) {
-                .object => |object| object,
-                else => |other| {
-                    try out.print(a, "{s} with {t} for its parameters\n", .{ method, other });
-                    continue;
-                },
-            };
-            if (std.mem.startsWith(u8, method, "Network.") or std.mem.startsWith(u8, method, "DOM.")) continue;
-            try out.appendSlice(a, method);
-            if (params.get("frameId")) |frame| try testing.expectEqualStrings("F1", frame.string);
-            if (params.get("name")) |name| try out.print(a, " {s} {s}", .{ params.get("loaderId").?.string, name.string });
-            if (params.get("frame")) |frame| {
-                try testing.expectEqualStrings("F1", frame.object.get("id").?.string);
-                try out.print(a, " {s} {s}", .{ frame.object.get("loaderId").?.string, frame.object.get("url").?.string });
-            }
-            if (params.get("context")) |context| {
-                try testing.expectEqualStrings("F1", context.object.get("auxData").?.object.get("frameId").?.string);
-                try testing.expect(context.object.get("auxData").?.object.get("isDefault").?.bool);
-                try out.print(a, " {d} {s}", .{ context.object.get("id").?.integer, context.object.get("origin").?.string });
-            }
-            try out.append(a, '\n');
-        }
-        return out.items;
-    }
-
-    fn expectHeard(c: *Client, expected: []const u8) !void {
-        try testing.expectEqualStrings(expected, try c.heard());
-    }
-};
 
 const done = "\"result\":{}";
 const at_start =
@@ -203,7 +129,7 @@ test "a context is gone with its document" {
     var c: Client = try .init(.{});
     defer c.deinit();
     const call = "Runtime.callFunctionOn {\"functionDeclaration\":\"function() { return 1 }\",\"returnByValue\":true,\"executionContextId\":";
-    const one = "\"result\":{\"result\":{\"type\":\"number\",\"value\":1}}";
+    const one = "\"result\":{\"result\":{\"type\":\"number\",\"value\":1,\"description\":\"1\"}}";
     const gone = "\"error\":{\"code\":-32000,\"message\":\"Cannot find context with specified id\"}";
     try c.expect("Runtime.evaluate {\"expression\":\"1\",\"contextId\":1}", one);
     try c.expect(call ++ "1}", one);

@@ -5,6 +5,7 @@ const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
 const used_values = @import("../used_values.zig");
+const navigation_mod = @import("../devtools/navigation.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
 const fragment_mod = @import("fragment.zig");
@@ -146,8 +147,17 @@ fn hostResolveUrl(ctx: ?*anyopaque, text: []const u8) anyerror!?[]u8 {
     return eng.resolveUrl(text);
 }
 
-pub fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {
-    const st: *EngineState = @ptrCast(@alignCast(ctx.?));
+fn hostHistoryPushState(ctx: ?*anyopaque, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {
+    return moveWithin(@ptrCast(@alignCast(ctx.?)), state_json, url_opt, is_replace, .historyApi);
+}
+
+/// Gives the document another address, and `history` an entry for it unless `is_replace`.
+pub fn moveWithin(st: *EngineState, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool, how: navigation_mod.Within) anyerror!void {
+    try changeAddress(st, state_json, url_opt, is_replace);
+    try navigation_mod.movedWithin(st, how);
+}
+
+fn changeAddress(st: *EngineState, state_json: []const u8, url_opt: ?[]const u8, is_replace: bool) anyerror!void {
     const alloc = st.allocator;
 
     const resolved_url: []u8 = if (url_opt) |raw_u| blk: {

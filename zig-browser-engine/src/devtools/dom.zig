@@ -4,14 +4,11 @@ const layout_mod = @import("layout");
 const render_mod = @import("render");
 const devtools_mod = @import("devtools");
 const dom_runtime_mod = @import("dom_runtime");
-const bridge_mod = @import("../bridge.zig");
-const runtime_mod = @import("runtime.zig");
 
 const json_rpc = devtools_mod.json_rpc;
 const Dom = dom_runtime_mod.Dom;
 const NodeId = dom_runtime_mod.NodeId;
 const none = dom_runtime_mod.none;
-const writeRemoteObject = runtime_mod.writeRemoteObject;
 
 pub fn handleDomGetDocument(
     engine: anytype,
@@ -30,7 +27,7 @@ pub fn handleDomGetDocument(
     defer w.deinit();
     try w.raw("{\"root\":");
     if (st.dom.root != none) {
-        try writeDomNodeJson(&st.dom, &w, st.dom.root, 0, max_depth);
+        try writeDomNodeJson(&st.dom, &w, st.dom.root, 0, max_depth, .known);
     } else {
         try w.nullVal();
     }
@@ -38,7 +35,11 @@ pub fn handleDomGetDocument(
     return json_rpc.formatResponse(allocator, req_id, w.buf.items);
 }
 
-fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth: usize, max_depth: usize) !void {
+pub const Numbers = enum { known, unknown };
+
+/// Chrome gives a node a `nodeId` only once the client has asked for the document. With `.unknown` it
+/// is 0.
+pub fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth: usize, max_depth: usize, numbers: Numbers) !void {
     const n = doc.get(id) orelse {
         try w.nullVal();
         return;
@@ -47,7 +48,7 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
     const node_type = n.nodeType();
 
     try w.raw("{\"nodeId\":");
-    try w.int(id);
+    try w.int(if (numbers == .known) id else 0);
     try w.raw(",\"backendNodeId\":");
     try w.int(id);
     try w.raw(",\"nodeType\":");
@@ -71,6 +72,14 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
     try w.raw(",\"nodeValue\":");
     try w.string(if (n.isCharacterData()) n.text else "");
 
+    var child_count: usize = 0;
+    var ch = n.first_child;
+    while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
+        child_count += 1;
+    }
+    try w.raw(",\"childNodeCount\":");
+    try w.int(child_count);
+
     if (n.kind == .element) {
         try w.raw(",\"attributes\":[");
         for (n.attrs.items, 0..) |a, idx| {
@@ -82,14 +91,6 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
         try w.byte(']');
     }
 
-    var child_count: usize = 0;
-    var ch = n.first_child;
-    while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
-        child_count += 1;
-    }
-    try w.raw(",\"childNodeCount\":");
-    try w.int(child_count);
-
     if (depth < max_depth and child_count > 0) {
         try w.raw(",\"children\":[");
         var first = true;
@@ -97,7 +98,7 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
         while (ch != none) : (ch = doc.nodes.at(ch).next_sibling) {
             if (!first) try w.byte(',');
             first = false;
-            try writeDomNodeJson(doc, w, ch, depth + 1, max_depth);
+            try writeDomNodeJson(doc, w, ch, depth + 1, max_depth, numbers);
         }
         try w.byte(']');
     }
@@ -261,49 +262,6 @@ pub fn handleDomSetAttributeValue(
     return json_rpc.formatResponse(allocator, req_id, "{}");
 }
 
-pub fn handleDomGetBoxModel(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
-    const st = engine.state;
-    const nid_i = json_rpc.getIntParam(params, "nodeId") orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
-    };
-    const nid = std.math.cast(NodeId, nid_i) orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
-    };
-    if (st.dom.get(nid) == null) {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown nodeId");
-    }
-
-    const page = try engine.ensureLayout();
-    const li = findLayoutNodeForDom(page, nid) orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Could not compute box model");
-    };
-    const ln = page.tree.getNode(li) orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Could not compute box model");
-    };
-
-    var w = json_rpc.JsonWriter.init(allocator);
-    defer w.deinit();
-    try w.raw("{\"model\":{\"content\":");
-    try writeQuad(&w, ln.geom.content);
-    try w.raw(",\"padding\":");
-    try writeQuad(&w, ln.geom.padding);
-    try w.raw(",\"border\":");
-    try writeQuad(&w, ln.geom.border);
-    try w.raw(",\"margin\":");
-    try writeQuad(&w, ln.geom.margin);
-    try w.raw(",\"width\":");
-    try w.int(@as(i64, @intFromFloat(@round(ln.geom.border.w))));
-    try w.raw(",\"height\":");
-    try w.int(@as(i64, @intFromFloat(@round(ln.geom.border.h))));
-    try w.raw("}}");
-    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-}
-
 /// Finds the layout box of a live element through the node id that `serializeDomForRender`
 /// stamps on it. Matching by `id` attribute would return the wrong box for duplicate ids.
 pub fn findLayoutNodeForDom(page: *const render_mod.PageContext, dom_id: NodeId) ?layout_mod.NodeId {
@@ -315,83 +273,6 @@ pub fn findLayoutNodeForDom(page: *const render_mod.PageContext, dom_id: NodeId)
         if (std.mem.eql(u8, stamp, want)) return @intCast(li);
     }
     return null;
-}
-
-fn writeQuad(w: *json_rpc.JsonWriter, r: layout_mod.Rect) !void {
-    try w.byte('[');
-    try w.float(r.x);
-    try w.byte(',');
-    try w.float(r.y);
-    try w.byte(',');
-    try w.float(r.right());
-    try w.byte(',');
-    try w.float(r.y);
-    try w.byte(',');
-    try w.float(r.right());
-    try w.byte(',');
-    try w.float(r.bottom());
-    try w.byte(',');
-    try w.float(r.x);
-    try w.byte(',');
-    try w.float(r.bottom());
-    try w.byte(']');
-}
-
-pub fn handleDomResolveNode(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
-    const st = engine.state;
-    const nid_i = json_rpc.getIntParam(params, "nodeId") orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
-    };
-    const nid = std.math.cast(NodeId, nid_i) orelse {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
-    };
-    if (st.dom.get(nid) == null) {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown nodeId");
-    }
-    const wrapped = try st.bridge.wrapNode(nid);
-    var w = json_rpc.JsonWriter.init(allocator);
-    defer w.deinit();
-    try w.raw("{\"object\":");
-    try writeRemoteObject(st, &w, wrapped, false);
-    try w.byte('}');
-    return json_rpc.formatResponse(allocator, req_id, w.buf.items);
-}
-
-pub fn handleDomFocus(
-    engine: anytype,
-    allocator: std.mem.Allocator,
-    req_id: ?i64,
-    params: ?std.json.ObjectMap,
-) ![]u8 {
-    const st = engine.state;
-    const nid: NodeId = if (json_rpc.getStringParam(params, "objectId")) |oid| blk: {
-        const val = st.devtools.lookupRemoteObject(oid) orelse {
-            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Unknown objectId");
-        };
-        break :blk bridge_mod.extractNodeId(val) orelse {
-            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Object is not a node");
-        };
-    } else blk: {
-        const nid_i = json_rpc.getIntParam(params, "nodeId") orelse json_rpc.getIntParam(params, "backendNodeId") orelse {
-            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Missing nodeId");
-        };
-        break :blk std.math.cast(NodeId, nid_i) orelse {
-            return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.invalid_params, "Invalid nodeId");
-        };
-    };
-    const focused = engine.focusNode(nid) catch |err| {
-        if (err == error.OutOfMemory) return error.OutOfMemory;
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, @errorName(err));
-    };
-    if (!focused) {
-        return json_rpc.formatError(allocator, req_id, json_rpc.ErrorCode.server_error, "Element is not focusable");
-    }
-    return json_rpc.formatResponse(allocator, req_id, "{}");
 }
 
 fn appendEscapedText(allocator: std.mem.Allocator, out: *std.ArrayList(u8), s: []const u8) !void {

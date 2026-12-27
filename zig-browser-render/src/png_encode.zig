@@ -1,7 +1,8 @@
 const std = @import("std");
 
-pub const max_png_dim: u32 = 4096;
-pub const max_png_pixels: u64 = 4096 * 4096;
+/// A picture of a whole document can be larger than a viewport.
+pub const max_png_dim: u32 = 16384;
+pub const max_png_pixels: u64 = 2 * 4096 * 4096;
 /// Bytes that one stored DEFLATE block can hold.
 const max_block = 65535;
 

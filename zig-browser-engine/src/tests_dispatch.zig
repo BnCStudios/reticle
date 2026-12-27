@@ -243,7 +243,7 @@ test "a callFunctionOn whose microtask fails does not report success" {
     const response = try engine.devtoolsDispatch(testing.allocator, "{\"id\":1,\"method\":\"Runtime.callFunctionOn\",\"params\":{\"functionDeclaration\":" ++
         "\"function() { Promise.resolve().then(function() { while (true) {} }); return 1; }\"}}");
     defer testing.allocator.free(response);
-    try testing.expect(std.mem.indexOf(u8, response, "\"exceptionDetails\":{\"text\":\"InstructionLimitExceeded\"}") != null);
+    try testing.expect(std.mem.indexOf(u8, response, "\"description\":\"Error: InstructionLimitExceeded\"}}") != null);
 }
 
 test "stream listeners keep exceptions and engine failures apart" {

@@ -53,3 +53,29 @@ test "numbers of any size are written in full" {
     try w.float(-std.math.floatMax(f64));
     try testing.expectEqual(-std.math.floatMax(f64), try std.fmt.parseFloat(f64, w.buf.items));
 }
+
+test "a full queue gives up spare events first, and never an answer" {
+    var queue = json_rpc.EventQueue.init(std.testing.allocator, 3);
+    defer queue.deinit();
+    try queue.push("first", "{}");
+    try queue.pushAnswer(try std.testing.allocator.dupe(u8, "answer"));
+    try queue.pushSpare("spare", "{}");
+    try queue.push("second", "{}");
+    try queue.push("third", "{}");
+    for ([_][]const u8{ "answer", "{\"method\":\"second\",\"params\":{}}", "{\"method\":\"third\",\"params\":{}}" }) |expected| {
+        const item = queue.popFront() orelse "nothing";
+        defer if (!std.mem.eql(u8, item, "nothing")) std.testing.allocator.free(item);
+        try std.testing.expectEqualStrings(expected, item);
+    }
+    try std.testing.expectEqual(0, queue.len());
+}
+
+test "numbers are written as script writes them" {
+    var w = json_rpc.JsonWriter.init(std.testing.allocator);
+    defer w.deinit();
+    for ([_]f64{ 0.1, 81.875, 5, 1e21, 5e-324 }) |v| {
+        try w.number(v);
+        try w.byte(' ');
+    }
+    try std.testing.expectEqualStrings("0.1 81.875 5 1e+21 5e-324 ", w.buf.items);
+}
