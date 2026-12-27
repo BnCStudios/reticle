@@ -57,6 +57,19 @@ test "createHTMLDocument makes a whole document without a window" {
     });
 }
 
+test "a page of HTML is a document of HTML" {
+    try expectAll(&.{
+        .{ "const d = document; out = [d.contentType, d.compatMode, d.constructor.name, Object.prototype.toString.call(d)].join()", "text/html,CSS1Compat,HTMLDocument,[object HTMLDocument]" },
+        .{ "const e = document.createElement('DIV'); e.setAttribute('ID', 'a'); out = [e.localName, e.tagName, e.id, e.namespaceURI].join()", "div,DIV,a,http://www.w3.org/1999/xhtml" },
+        .{ "const c = document.cloneNode(); out = [c.contentType, c.constructor.name, c.createElement('B').localName].join()", "text/html,HTMLDocument,b" },
+        .{ "const o = document.createElement('template').content.ownerDocument; out = [o.contentType, o.constructor.name, o === document].join()", "text/html,HTMLDocument,false" },
+        .{ "out = [new Document().constructor.name, new Document().contentType, xml().constructor.name].join()", "Document,application/xml,XMLDocument" },
+    });
+    var engine = try open("<body>", false);
+    defer engine.deinit();
+    try testing.expectEqualStrings("BackCompat", (try engine.evalJs("document.compatMode")).string.bytes);
+}
+
 test "createDocument makes a document of XML" {
     try expectAll(&.{
         .{ "const d = xml('urn:x', 'a:B'); out = [d instanceof XMLDocument, d.contentType, d.compatMode, d.documentElement.localName, d.documentElement.prefix, d.documentElement.namespaceURI, d.documentElement.ownerDocument === d, d.body, d.head, d.title === ''].join()", "true,application/xml,CSS1Compat,B,a,urn:x,true,,,true" },
@@ -65,6 +78,17 @@ test "createDocument makes a document of XML" {
         .{ "const d = xml('http://www.w3.org/1999/xhtml', 'html'), e = d.createElement('DIV'), n = xml().createElement('DIV'); e.setAttribute('ID', 1); out = [e.tagName, e.namespaceURI === n.namespaceURI, n.namespaceURI, e.getAttributeNames(), e.id, d.createAttribute('A').name, d.createAttribute('A').ownerDocument === d].join()", "DIV,false,,ID,,A,true" },
         .{ "const d = xml('http://www.w3.org/1999/xhtml', 'html'); d.documentElement.append(d.createElement('p'), d.createElement('P')); const n = [d.getElementsByTagName('p').length, d.getElementsByTagName('P').length, d.documentElement.firstChild.tagName]; document.body.append(d.documentElement); out = n.concat(document.getElementsByTagName('P').length, document.body.lastChild.firstChild.tagName).join()", "1,1,p,1,P" },
         .{ "const e = xml('http://www.w3.org/1999/xhtml', 'html').documentElement; out = [thrown(() => e.innerHTML), thrown(() => { e.innerHTML = '<b>' }), thrown(() => { e.outerHTML = '<b>' }), thrown(() => e.insertAdjacentHTML('beforeend', '<b>')), thrown(() => e.getHTML())].join()", "NotSupportedError DOM,NotSupportedError DOM,NotSupportedError DOM,NotSupportedError DOM,NotSupportedError DOM" },
+    });
+}
+
+test "CDATA sections and processing instructions" {
+    try expectAll(&.{
+        .{ "const c = xml().createCDATASection('a<'); out = [c.nodeType, c.nodeName, c.nodeValue, c.data, c.length, c.constructor.name, c instanceof Text, c instanceof CharacterData, c.ownerDocument.contentType].join()", "4,#cdata-section,a<,a<,2,CDATASection,true,true,application/xml" },
+        .{ "const p = document.createProcessingInstruction('a:b', 'c'); p.data += 'd'; out = [p.nodeType, p.nodeName, p.target, p.nodeValue, p.textContent, p.constructor.name, p instanceof CharacterData, p.ownerDocument === document].join()", "7,a:b,a:b,cd,cd,ProcessingInstruction,true,true" },
+        .{ "out = [thrown(() => document.createCDATASection('a')), thrown(() => xml().createCDATASection(']]>')), thrown(() => document.createProcessingInstruction('1', '')), thrown(() => document.createProcessingInstruction('', '')), thrown(() => document.createProcessingInstruction('a', '?>')), thrown(() => new CDATASection()), thrown(() => new ProcessingInstruction())].join()", "NotSupportedError DOM,InvalidCharacterError DOM,InvalidCharacterError DOM,InvalidCharacterError DOM,InvalidCharacterError DOM,TypeError,TypeError" },
+        .{ "const d = xml(null, 'x'), e = d.documentElement; e.append('a', '', d.createCDATASection('b'), d.createCDATASection(''), d.createTextNode('c'), 'd', d.createProcessingInstruction('t', 'u')); e.normalize(); out = [...e.childNodes].map((n) => n.nodeType + n.nodeValue).concat(e.textContent, e.firstChild.wholeText).join()", "3a,4b,4,3cd,7u,abcd,abcd" },
+        .{ "const d = xml(), c = d.createCDATASection('abc'), r = c.splitText(1); const p = d.createProcessingInstruction('t', 'u'); out = [r.nodeType, r.data, c.nodeType, c.data, c.cloneNode().nodeType, document.importNode(c).nodeType, document.importNode(p).target, p.isEqualNode(p.cloneNode()), p.isEqualNode(d.createProcessingInstruction('u', 'u')), c.isEqualNode(d.createTextNode('a'))].join()", "4,bc,4,a,4,4,t,true,false,false" },
+        .{ "const d = xml(null, 'x'), e = document.createElement('div'); d.insertBefore(d.createProcessingInstruction('t', 'u'), d.firstChild); e.append(d.createCDATASection('<&'), d.firstChild); out = [d.childNodes.length, thrown(() => d.append(d.createCDATASection('a'))), e.innerHTML, e.outerHTML].join()", "1,HierarchyRequestError DOM,&lt;&amp;<?t u>,<div>&lt;&amp;<?t u></div>" },
     });
 }
 

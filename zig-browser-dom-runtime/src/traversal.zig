@@ -5,6 +5,8 @@ pub const WhatToShow = struct {
     pub const SHOW_ALL: u32 = 0xFFFF_FFFF;
     pub const SHOW_ELEMENT: u32 = 0x0000_0001;
     pub const SHOW_TEXT: u32 = 0x0000_0004;
+    pub const SHOW_CDATA_SECTION: u32 = 0x0000_0008;
+    pub const SHOW_PROCESSING_INSTRUCTION: u32 = 0x0000_0040;
     pub const SHOW_COMMENT: u32 = 0x0000_0080;
     pub const SHOW_DOCUMENT: u32 = 0x0000_0100;
     pub const SHOW_DOCUMENT_TYPE: u32 = 0x0000_0200;
@@ -24,6 +26,8 @@ fn matchesWhatToShow(doc: *const dom.Dom, node_id: dom.NodeId, what_to_show: u32
     const bit: u32 = switch (n.nodeType()) {
         1 => WhatToShow.SHOW_ELEMENT,
         3 => WhatToShow.SHOW_TEXT,
+        4 => WhatToShow.SHOW_CDATA_SECTION,
+        7 => WhatToShow.SHOW_PROCESSING_INSTRUCTION,
         8 => WhatToShow.SHOW_COMMENT,
         9 => WhatToShow.SHOW_DOCUMENT,
         10 => WhatToShow.SHOW_DOCUMENT_TYPE,

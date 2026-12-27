@@ -62,7 +62,7 @@ pub fn nodeSlotName(doc: *const dom.Dom, node_id: dom.NodeId) ?[]const u8 {
     return switch (n.kind) {
         .element => doc.getAttribute(node_id, "slot") orelse "",
         .text => "",
-        else => null,
+        .document, .doctype, .comment, .processing_instruction => null,
     };
 }
 

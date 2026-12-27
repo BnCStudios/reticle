@@ -58,6 +58,8 @@ pub const NodeKind = enum {
     element,
     text,
     comment,
+    /// `Node.tag` is its target.
+    processing_instruction,
 };
 
 pub const ExtendedNodeKind = enum {
@@ -66,6 +68,7 @@ pub const ExtendedNodeKind = enum {
     element,
     text,
     comment,
+    processing_instruction,
     document_fragment,
     shadow_root,
 };
@@ -182,6 +185,8 @@ pub const Node = struct {
     facts: ?*Facts = null,
     attrs: std.ArrayList(Attr) = .empty,
     text: []u8 = &.{},
+    /// Whether a text is a CDATA section.
+    is_cdata: bool = false,
     form_state: FormState = .{},
     hover: bool = false,
     focus: bool = false,
@@ -222,6 +227,14 @@ pub const Node = struct {
         return self.kind == .document and self.is_document_fragment;
     }
 
+    /// Whether `text` is what script changes with `CharacterData`.
+    pub fn isCharacterData(self: *const Node) bool {
+        return switch (self.kind) {
+            .text, .comment, .processing_instruction => true,
+            .document, .doctype, .element => false,
+        };
+    }
+
     /// Whether inserting this node inserts its children instead.
     pub fn givesItsChildren(self: *const Node) bool {
         return self.isDocumentFragment() or self.isShadowRoot();
@@ -240,6 +253,7 @@ pub const Node = struct {
             .element => .element,
             .text => .text,
             .comment => .comment,
+            .processing_instruction => .processing_instruction,
         };
     }
 
@@ -248,7 +262,8 @@ pub const Node = struct {
         if (self.isDocumentFragment() or self.isShadowRoot()) return 11;
         return switch (self.kind) {
             .element => 1,
-            .text => 3,
+            .text => if (self.is_cdata) 4 else 3,
+            .processing_instruction => 7,
             .comment => 8,
             .document => 9,
             .doctype => 10,

@@ -79,7 +79,7 @@ const Root = struct {
 
     fn put(self: *Root, n: *const Node, id: NodeId) ?Obstacle {
         switch (n.extendedKind()) {
-            .comment => {},
+            .comment, .processing_instruction => {},
             .element => {
                 if (self.doctype_after) return .element_before_doctype;
                 if (self.element_before or self.element_after) return .second_element;
@@ -90,7 +90,7 @@ const Root = struct {
                 if (self.doctype_before or self.doctype_after) return .second_doctype;
                 self.doctype_before = true;
             },
-            else => return .{ .wrong_kind = id },
+            .text, .document, .document_fragment, .shadow_root => return .{ .wrong_kind = id },
         }
         return null;
     }

@@ -86,7 +86,7 @@ pub fn isPage(it: *const Call) bool {
 }
 
 pub fn isXml(dom: *const Dom, document: NodeId) bool {
-    return if (dom.factsOf(document)) |facts| facts.type != .html else false;
+    return dom.typeOf(document) != .html;
 }
 
 /// `new Document()`.

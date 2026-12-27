@@ -88,6 +88,7 @@ pub fn domFromParsedHtml(
                 .element => .element,
                 .text => .text,
                 .comment => .comment,
+                .processing_instruction => .processing_instruction,
             },
             .is_document_fragment = src.kind == .document_fragment,
             .is_shadow_root = src.kind == .shadow_root,
@@ -163,6 +164,7 @@ fn projectNodeRec(
         .element => .element,
         .text => .text,
         .comment => .comment,
+        .processing_instruction => .processing_instruction,
     };
 
     const attrs = try aa.alloc(html_mod.tokenizer.Attribute, src.attrs.items.len);
@@ -363,6 +365,7 @@ fn importParsedNodeDetached(
         },
         .text => try dom.createTextNode(src.text),
         .comment => try dom.createComment(src.text),
+        .processing_instruction => try dom.createProcessingInstruction(src.tag, src.text),
         .doctype => try dom.createDoctype(src.text),
         .document, .document_fragment, .shadow_root => try dom.createDocumentFragment(),
     };

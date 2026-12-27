@@ -20,7 +20,7 @@ const revalidateFocus = focus_mod.revalidateFocus;
 pub fn getTextContent(self: *const Dom, allocator: std.mem.Allocator, id: NodeId) ![]u8 {
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
-    if (self.get(id)) |n| if (n.kind == .comment) try out.appendSlice(allocator, n.text);
+    if (self.get(id)) |n| if (n.kind == .comment or n.kind == .processing_instruction) try out.appendSlice(allocator, n.text);
     try collectText(self, id, allocator, &out, 0);
     return out.toOwnedSlice(allocator);
 }
@@ -58,7 +58,7 @@ fn collectText(
 
 pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
     const n = self.get(id) orelse return error.InvalidNode;
-    if (n.kind == .text or n.kind == .comment) {
+    if (n.isCharacterData()) {
         const dup: []u8 = if (text.len > 0) try self.allocator.dupe(u8, text) else &.{};
         const nm = self.getMut(id).?;
         const old_text = nm.text;

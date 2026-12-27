@@ -75,7 +75,7 @@ fn serializeNodeRec(
         .text => {
             try appendEscapedText(allocator, out, n.text);
         },
-        .comment => {},
+        .comment, .processing_instruction => {},
         .element => {
             // Skip <script> content when serializing for visual layout/rendering.
             if (std.mem.eql(u8, n.tag, "script")) return;

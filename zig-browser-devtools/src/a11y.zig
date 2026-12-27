@@ -197,7 +197,7 @@ fn emitAXSubtree(
 
 fn isIgnoredNode(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.Node) bool {
     switch (n.kind) {
-        .doctype, .comment => return true,
+        .doctype, .comment, .processing_instruction => return true,
         .text => {
             const trimmed = std.mem.trim(u8, n.text, " \t\r\n");
             return trimmed.len == 0;
@@ -259,7 +259,7 @@ pub fn computeRole(doc: *const dom_rt.Dom, id: dom_rt.NodeId, n: *const dom_rt.N
             if (std.mem.eql(u8, n.tag, "th")) break :blk "columnheader";
             break :blk "generic";
         },
-        else => "none",
+        .doctype, .comment, .processing_instruction => "none",
     };
 }
 
@@ -315,7 +315,7 @@ pub fn computeAccessibleName(allocator: std.mem.Allocator, doc: *const dom_rt.Do
             }
             return allocator.dupe(u8, "");
         },
-        else => return allocator.dupe(u8, ""),
+        .doctype, .comment, .processing_instruction => return allocator.dupe(u8, ""),
     }
 }
 

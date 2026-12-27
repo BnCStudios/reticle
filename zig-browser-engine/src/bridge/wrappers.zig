@@ -57,7 +57,8 @@ pub fn wrapNode(self: *Bridge, node_id: NodeId) anyerror!Value {
     if (self.wrappers.getPtr(node_id)) |w| return .{ .object = w.obj };
     collection_mod.hurryForNodes(self);
     try self.wrappers.ensureUnusedCapacity(self.allocator, 1);
-    const proto = try self.interfacePrototype(interface_names.ofNode(node));
+    const interface = if (self.dom.isDocument(node_id)) interface_names.ofDocument(self.dom, node_id) else interface_names.ofNode(node);
+    const proto = try self.interfacePrototype(interface);
     const obj = (try host_fn_mod.NodeObject.create(&self.js.inner, proto, .{ .node = node_id })).object;
     if (node.extendedKind() == .document) try location.addTo(self, obj);
     self.wrappers.putAssumeCapacityNoClobber(node_id, .{ .obj = obj });

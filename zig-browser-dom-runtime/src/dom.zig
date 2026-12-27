@@ -58,6 +58,8 @@ pub const Dom = struct {
     html_id: NodeId = none,
     head_id: NodeId = none,
     body_id: NodeId = none,
+    /// What the document of the page was made from; `documents.typeOf` reads it.
+    page_type: documents.Type = .html,
     generation: u64 = 1,
     /// How often `generation` changed because of nothing but an attribute.
     attribute_changes: u64 = 0,
@@ -118,6 +120,7 @@ pub const Dom = struct {
                     .element => .element,
                     .text => .text,
                     .comment => .comment,
+                    .processing_instruction => .processing_instruction,
                 },
                 .is_document_fragment = src.kind == .document_fragment,
                 .is_shadow_root = src.kind == .shadow_root,
@@ -318,6 +321,8 @@ pub const Dom = struct {
     pub const createDoctype = names.createDoctype;
     pub const createTextNode = node_store.createTextNode;
     pub const createComment = node_store.createComment;
+    pub const createCdataSection = node_store.createCdataSection;
+    pub const createProcessingInstruction = node_store.createProcessingInstruction;
     pub const createDocumentFragment = node_store.createDocumentFragment;
     pub const cloneNode = node_store.cloneNode;
     pub const cloneInto = node_store.cloneInto;
@@ -325,6 +330,7 @@ pub const Dom = struct {
     pub const createDocument = documents.createDocument;
     pub const documentOf = documents.documentOf;
     pub const factsOf = documents.factsOf;
+    pub const typeOf = documents.typeOf;
     pub const isDocument = documents.isDocument;
     pub const isInDocument = documents.isInDocument;
     pub const isInert = documents.isInert;

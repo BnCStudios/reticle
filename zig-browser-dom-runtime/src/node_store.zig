@@ -12,7 +12,9 @@ const Node = node_mod.Node;
 
 pub fn allocNode(self: *Dom, node: Node) DomError!NodeId {
     if (self.nodes.count >= self.limits.max_nodes) return error.NodeLimitExceeded;
-    const id = try self.nodes.add(self.allocator, node);
+    var own = node;
+    if (own.document == none) own.in_xml = self.page_type != .html;
+    const id = try self.nodes.add(self.allocator, own);
     self.growth.note(&node);
     return id;
 }
@@ -63,6 +65,23 @@ pub fn createComment(self: *Dom, text: []const u8) DomError!NodeId {
     return id;
 }
 
+pub fn createCdataSection(self: *Dom, text: []const u8) DomError!NodeId {
+    const id = try createTextNode(self, text);
+    self.nodes.at(id).is_cdata = true;
+    return id;
+}
+
+pub fn createProcessingInstruction(self: *Dom, target: []const u8, data: []const u8) DomError!NodeId {
+    if (target.len == 0) return error.InvalidNode;
+    const own_target = try self.allocator.dupe(u8, target);
+    errdefer self.allocator.free(own_target);
+    const own_data: []u8 = if (data.len > 0) try self.allocator.dupe(u8, data) else &.{};
+    errdefer if (own_data.len > 0) self.allocator.free(own_data);
+    const id = try allocNode(self, .{ .kind = .processing_instruction, .tag = own_target, .text = own_data });
+    self.markDirty();
+    return id;
+}
+
 pub fn createDocumentFragment(self: *Dom) DomError!NodeId {
     const id = try allocNode(self, .{
         .kind = .document,
@@ -99,6 +118,7 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
     var cloned = Node{
         .kind = kind,
         .is_document_fragment = is_frag,
+        .is_cdata = src_snapshot.is_cdata,
     };
     var transferred = false;
     errdefer if (!transferred) cloned.deinit(self.allocator);
@@ -134,10 +154,9 @@ fn cloneNodeRec(self: *Dom, src_id: NodeId, deep: bool, depth: usize, document: 
 
     if (src_snapshot.extendedKind() == .document) {
         const facts = try self.allocator.create(documents.Facts);
-        facts.* = .{};
+        facts.* = .{ .type = documents.typeOf(self, src_id) };
         cloned.facts = facts;
         if (documents.factsOf(self, src_id)) |own| {
-            facts.type = own.type;
             facts.is_plain = own.is_plain;
             if (own.url.len > 0) facts.url = try self.allocator.dupe(u8, own.url);
             if (own.base.len > 0) facts.base = try self.allocator.dupe(u8, own.base);

@@ -229,6 +229,13 @@ fn serializeNode(
             try w.appendSlice(node.text);
             try w.appendSlice("-->");
         },
+        .processing_instruction => {
+            try w.appendSlice("<?");
+            try w.appendSlice(node.tag);
+            try w.appendByte(' ');
+            try w.appendSlice(node.text);
+            try w.appendByte('>');
+        },
         .text => {
             if (literal_text) {
                 try w.appendSlice(node.text);

@@ -138,6 +138,28 @@ test "a copy of a document has copies of its nodes" {
     try testing.expectEqualStrings("https://b.example/", copy.base);
 }
 
+test "the document of the page has a type as the others have" {
+    for ([_]rt.documents.Type{ .html, .xhtml }) |kind| {
+        const is_html = kind == .html;
+        var doc = try load("<body></body>");
+        defer doc.deinit();
+        try testing.expectEqual(.html, doc.typeOf(doc.root));
+        doc.page_type = kind;
+        try testing.expectEqual(kind, doc.typeOf(doc.root));
+        const other = try doc.createDocument(.{ .type = if (is_html) .xml else .html });
+        try testing.expect(doc.typeOf(other) != kind);
+
+        const template = try doc.createElement("template");
+        try testing.expectEqual(is_html, rt.names.foldsCase(doc.get(template).?));
+        try testing.expectEqual(kind, doc.typeOf(doc.documentOf(doc.get(template).?.content)));
+        try testing.expectEqual(kind, doc.typeOf(try doc.cloneNode(doc.root, false)));
+        try doc.adopt(template, other);
+        try testing.expectEqual(!is_html, rt.names.foldsCase(doc.get(template).?));
+        try doc.adopt(template, doc.root);
+        try testing.expectEqual(is_html, rt.names.foldsCase(doc.get(template).?));
+    }
+}
+
 test "a node keeps its document, and nothing else does" {
     var doc = try load("<body></body>");
     defer doc.deinit();
@@ -286,4 +308,45 @@ test "inserting a shadow root moves its children" {
         try testing.expectEqual(host, doc.get(shadow).?.shadow_host);
     }
     try testing.expectError(error.HierarchyRequestError, doc.appendChild(shadow, host));
+}
+
+test "CDATA sections and processing instructions keep their kind" {
+    var doc = try load("<p id=p></p>");
+    defer doc.deinit();
+    const p = doc.getElementById("p").?;
+    const section = try doc.createCdataSection("a<b");
+    const instruction = try doc.createProcessingInstruction("t", "u<v");
+    try doc.appendChild(p, section);
+    try doc.appendChild(p, instruction);
+    try testing.expectEqual(4, doc.get(section).?.nodeType());
+    try testing.expectEqual(7, doc.get(instruction).?.nodeType());
+    const html = try doc.getInnerHTML(testing.allocator, p);
+    defer testing.allocator.free(html);
+    try testing.expectEqualStrings("a&lt;b<?t u<v>", html);
+    // The text of an element leaves instructions out, as it does comments.
+    const text = try doc.getTextContent(testing.allocator, p);
+    defer testing.allocator.free(text);
+    try testing.expectEqualStrings("a<b", text);
+
+    const copy = doc.get(try doc.cloneNode(p, true)).?;
+    try testing.expect(doc.get(copy.first_child).?.is_cdata);
+    try testing.expectEqualStrings("t", doc.get(copy.last_child).?.tag);
+    try testing.expectEqualStrings("u<v", doc.get(copy.last_child).?.text);
+
+    var range = doc.createRange();
+    for ([_]rt.NodeId{ section, instruction }, [_]u8{ 4, 7 }) |id, node_type| {
+        try range.setStart(id, 1);
+        try range.setEnd(id, 3);
+        const part = doc.get(doc.get(try range.cloneContents()).?.first_child).?;
+        try testing.expectEqual(node_type, part.nodeType());
+        try testing.expectEqualStrings(doc.get(id).?.text[1..], part.text);
+    }
+    var iterator = doc.createNodeIterator(p, rt.WhatToShow.SHOW_CDATA_SECTION, null, null);
+    try testing.expectEqual(section, iterator.nextNode());
+    try testing.expectEqual(null, iterator.nextNode());
+
+    // A document takes an instruction, but no text of any kind.
+    try testing.expectEqual(null, doc.obstacle(doc.root, instruction, rt.none, rt.none));
+    try testing.expect(doc.obstacle(doc.root, section, rt.none, rt.none) != null);
+    try testing.expectError(error.InvalidNode, doc.createProcessingInstruction("", ""));
 }

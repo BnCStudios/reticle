@@ -3,12 +3,14 @@
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
+const html_mod = @import("html");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const attribute_nodes = @import("attribute_nodes.zig");
 const documents = @import("documents.zig");
 const font_set = @import("font_set.zig");
 const host_fn_mod = @import("host_fn.zig");
+const interface_names = @import("interface_names.zig");
 const members = @import("members.zig");
 const nodes = @import("nodes.zig");
 const tree_reading = @import("tree_reading.zig");
@@ -47,6 +49,8 @@ pub const document: []const members.Member = &.{
     method("createAttribute", 1, attribute_nodes.createAttribute),
     method("createAttributeNS", 2, attribute_nodes.createAttributeNs),
     method("createComment", 1, createComment),
+    method("createCDATASection", 1, createCdataSection),
+    method("createProcessingInstruction", 2, createProcessingInstruction),
     method("createDocumentFragment", 0, createDocumentFragment),
     method("createElement", 1, createElement),
     method("createElementNS", 2, createElementNs),
@@ -96,7 +100,7 @@ pub fn writeDomTitle(self: *Bridge, new_title: []const u8) !void {
 
 pub fn install(self: *Bridge) !void {
     const vm = &self.js.inner;
-    const doc_obj = (try host_fn_mod.NodeObject.create(vm, try self.interfacePrototype(.HTMLDocument), .{ .node = self.dom.root })).object;
+    const doc_obj = (try host_fn_mod.NodeObject.create(vm, try self.interfacePrototype(interface_names.ofDocument(self.dom, self.dom.root)), .{ .node = self.dom.root })).object;
     self.doc_obj = doc_obj;
 }
 
@@ -105,7 +109,7 @@ fn characterSet(it: *Call) !Value {
 }
 
 fn contentType(it: *Call) !Value {
-    return try it.shared(if (it.dom().factsOf(it.id)) |facts| facts.type.mime() else "text/html");
+    return try it.shared(it.dom().typeOf(it.id).mime());
 }
 
 fn doctypeId(it: *Call) NodeId {
@@ -201,8 +205,7 @@ fn activeElement(it: *Call) !Value {
 fn createElement(it: *Call) !Value {
     const tag = try it.text(0);
     try checkTag(it, tag);
-    const facts = it.dom().factsOf(it.id) orelse return try it.wrap(try it.dom().createElement(tag));
-    return try wrapNew(it, switch (facts.type) {
+    return try wrapNew(it, switch (it.dom().typeOf(it.id)) {
         .html => try it.dom().createElement(tag),
         .xhtml => try it.dom().createElementNs(names.html, tag),
         else => try it.dom().createElementNs(null, tag),
@@ -236,6 +239,23 @@ fn createComment(it: *Call) !Value {
     const text = try it.text(0);
     try it.vm.chargeBytes(text.len);
     return try wrapNew(it, try it.dom().createComment(text));
+}
+
+fn createCdataSection(it: *Call) !Value {
+    const text = try it.text(0);
+    if (!documents.isXml(it.dom(), it.id)) return it.fail("NotSupportedError", "This operation is not supported for HTML documents.", .{});
+    if (std.mem.indexOf(u8, text, "]]>") != null) return it.fail("InvalidCharacterError", "String cannot contain ']]>' since that is the end delimiter of a CData section.", .{});
+    try it.vm.chargeBytes(text.len);
+    return try wrapNew(it, try it.dom().createCdataSection(text));
+}
+
+fn createProcessingInstruction(it: *Call) !Value {
+    const target = try it.text(0);
+    const data = try it.text(1);
+    if (!html_mod.xml.chars.isName(target)) return it.fail("InvalidCharacterError", "The target provided ('{s}') is not a valid name.", .{target});
+    if (std.mem.indexOf(u8, data, "?>") != null) return it.fail("InvalidCharacterError", "The data provided ('{s}') contains '?>'.", .{data});
+    try it.vm.chargeBytes(target.len +| data.len);
+    return try wrapNew(it, try it.dom().createProcessingInstruction(target, data));
 }
 
 fn createDocumentFragment(it: *Call) !Value {

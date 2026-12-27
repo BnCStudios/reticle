@@ -97,7 +97,8 @@ pub fn nameOf(it: *const Call, id: NodeId) !Value {
     const n = it.dom().get(id).?;
     return switch (n.extendedKind()) {
         .element => upperName(it, n),
-        .text => try it.shared("#text"),
+        .text => try it.shared(if (n.is_cdata) "#cdata-section" else "#text"),
+        .processing_instruction => try it.shared(n.tag),
         .comment => try it.shared("#comment"),
         .document => try it.shared("#document"),
         .document_fragment, .shadow_root => try it.shared("#document-fragment"),

@@ -127,6 +127,7 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .HTMLElement => box_metrics.html_element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
+        .ProcessingInstruction => character_data.processing_instruction,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,

@@ -44,13 +44,7 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
         return;
     };
 
-    const node_type: u8 = switch (n.kind) {
-        .element => 1,
-        .text => 3,
-        .comment => 8,
-        .document => 9,
-        .doctype => 10,
-    };
+    const node_type = n.nodeType();
 
     try w.raw("{\"nodeId\":");
     try w.int(id);
@@ -61,7 +55,8 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
     try w.raw(",\"nodeName\":");
     switch (n.kind) {
         .document => try w.string("#document"),
-        .text => try w.string("#text"),
+        .text => try w.string(if (n.is_cdata) "#cdata-section" else "#text"),
+        .processing_instruction => try w.string(n.tag),
         .comment => try w.string("#comment"),
         .doctype => try w.string("html"),
         .element => {
@@ -74,7 +69,7 @@ fn writeDomNodeJson(doc: *const Dom, w: *json_rpc.JsonWriter, id: NodeId, depth:
     try w.raw(",\"localName\":");
     try w.string(if (n.kind == .element) n.tag else "");
     try w.raw(",\"nodeValue\":");
-    try w.string(if (n.kind == .text or n.kind == .comment) n.text else "");
+    try w.string(if (n.isCharacterData()) n.text else "");
 
     if (n.kind == .element) {
         try w.raw(",\"attributes\":[");

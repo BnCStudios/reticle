@@ -305,7 +305,7 @@ fn normalize(it: *Call) !Value {
     while (cur != none) {
         steps += 1;
         const n = doc.get(cur).?;
-        if (n.kind != .text) {
+        if (n.kind != .text or n.is_cdata) {
             cur = node_lists.nextInTree(doc, it.id, cur);
             continue;
         }
@@ -318,7 +318,7 @@ fn normalize(it: *Call) !Value {
         joined.clearRetainingCapacity();
         try joined.appendSlice(allocator, n.text);
         while (doc.get(doc.get(first).?.next_sibling)) |next| {
-            if (next.kind != .text) break;
+            if (next.kind != .text or next.is_cdata) break;
             steps += 1;
             try joined.appendSlice(allocator, next.text);
             _ = try doc.removeChild(next.parent, doc.get(first).?.next_sibling);

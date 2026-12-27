@@ -1,4 +1,4 @@
-//! Text of `Text` and `Comment` nodes. Offsets count UTF-16 units.
+//! What `Text`, `Comment` and `ProcessingInstruction` nodes hold. Offsets count UTF-16 units.
 
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
@@ -29,6 +29,14 @@ pub const text: []const members.Member = &.{
     method("splitText", 1, splitText),
 };
 
+pub const processing_instruction: []const members.Member = &.{
+    getter("target", target),
+};
+
+fn target(it: *Call) !Value {
+    return try it.string(it.node().tag);
+}
+
 fn data(it: *Call) !Value {
     const own = it.node().text;
     try it.vm.chargeBytes(own.len);
@@ -47,18 +55,12 @@ fn write(it: *Call, new: []const u8) !void {
 
 /// `Node.nodeValue`, which every node has.
 pub fn nodeValue(it: *Call) !Value {
-    return switch (it.node().kind) {
-        .text, .comment => try data(it),
-        else => .null_val,
-    };
+    return if (it.node().isCharacterData()) try data(it) else .null_val;
 }
 
 pub fn setNodeValue(it: *Call) !Value {
     const new = try it.nullableText(0);
-    switch (it.node().kind) {
-        .text, .comment => try write(it, new),
-        else => {},
-    }
+    if (it.node().isCharacterData()) try write(it, new);
     return .undefined;
 }
 
@@ -146,7 +148,8 @@ fn splitText(it: *Call) !Value {
     const doc = it.dom();
     if (offset > try units(it)) return it.fail("IndexSizeError", "The offset {d} is larger than the Text node's length.", .{offset});
     const at = text_units.byteOffset(it.node().text, offset);
-    const rest = try doc.createTextNode(it.node().text[at..]);
+    const rest_text = it.node().text[at..];
+    const rest = if (it.node().is_cdata) try doc.createCdataSection(rest_text) else try doc.createTextNode(rest_text);
     const before = it.node();
     if (before.parent != none) try doc.insertBefore(before.parent, rest, before.next_sibling);
     const kept = try it.bridge.allocator.dupe(u8, it.node().text[0..at]);

@@ -22,6 +22,7 @@
 //! - mode_select.zig: select and template modes
 //! - mode_after_body.zig: after-body and frameset modes
 //! - serialize.zig: document to HTML
+//! - xml.zig: the characters and names of XML
 //! - extract.zig: resources, forms and accessibility facts of a page
 
 const std = @import("std");
@@ -32,6 +33,7 @@ pub const entities = @import("entities.zig");
 pub const tokenizer = @import("tokenizer.zig");
 pub const tree = @import("tree.zig");
 pub const serialize = @import("serialize.zig");
+pub const xml = @import("xml.zig");
 
 pub const Limits = tree.Limits;
 pub const Document = tree.Document;

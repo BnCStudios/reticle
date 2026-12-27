@@ -49,6 +49,7 @@ pub const Type = enum {
 
 /// What a document that is not the page's knows of itself.
 pub const Facts = struct {
+    /// `typeOf` reads it.
     type: Type = .html,
     /// `new Document()` made it, so it is nothing more special.
     is_plain: bool = false,
@@ -81,6 +82,11 @@ pub fn createDocument(self: *Dom, new: New) DomError!NodeId {
     if (new.url.len > 0) facts.url = try self.allocator.dupe(u8, new.url);
     if (new.base.len > 0) facts.base = try self.allocator.dupe(u8, new.base);
     return try node_store.allocNode(self, .{ .kind = .document, .facts = facts });
+}
+
+/// What a document was made from, also that of the page.
+pub fn typeOf(self: *const Dom, document: NodeId) Type {
+    return if (factsOf(self, document)) |facts| facts.type else self.page_type;
 }
 
 /// Null for the document of the page.
@@ -129,7 +135,7 @@ pub fn contentsDocument(self: *Dom, document: NodeId) DomError!NodeId {
         self.nodes.at(document).facts = own;
         break :blk own;
     };
-    const made = try createDocument(self, .{ .type = facts.type });
+    const made = try createDocument(self, .{ .type = typeOf(self, document) });
     self.nodes.at(made).facts.?.owner = document;
     facts.contents = made;
     return made;
@@ -152,7 +158,7 @@ pub fn createContent(self: *Dom, document: NodeId) DomError!NodeId {
 
 pub fn setDocument(self: *const Dom, n: *Node, document: NodeId) void {
     n.document = if (document == self.root) none else document;
-    n.in_xml = if (factsOf(self, document)) |facts| facts.type != .html else false;
+    n.in_xml = typeOf(self, document) != .html;
 }
 
 /// Moves the node with all in it to a document. It stays where it is.

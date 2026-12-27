@@ -40,7 +40,7 @@ pub const Range = struct {
     pub fn nodeLength(doc: *const dom.Dom, id: dom.NodeId) usize {
         const n = doc.get(id) orelse return 0;
         return switch (n.kind) {
-            .text, .comment => n.text.len,
+            .text, .comment, .processing_instruction => n.text.len,
             .element, .document => countChildren(doc, id),
             .doctype => 0,
         };
@@ -209,7 +209,7 @@ pub const Range = struct {
         const ec = self.doc.get(self.end_container) orelse return error.InvalidNode;
 
         // Same text/comment node.
-        if (self.start_container == self.end_container and (sc.kind == .text or sc.kind == .comment)) {
+        if (self.start_container == self.end_container and sc.isCharacterData()) {
             const s = @min(self.start_offset, sc.text.len);
             const e = @min(self.end_offset, sc.text.len);
             if (e > s) {
@@ -272,14 +272,14 @@ pub const Range = struct {
         const sc = self.doc.get(self.start_container) orelse return error.InvalidNode;
         const ec = self.doc.get(self.end_container) orelse return error.InvalidNode;
 
-        if (self.start_container == self.end_container and (sc.kind == .text or sc.kind == .comment)) {
+        if (self.start_container == self.end_container and sc.isCharacterData()) {
             const s = @min(self.start_offset, sc.text.len);
             const e = @min(self.end_offset, sc.text.len);
             const slice = sc.text[s..e];
-            const node = if (sc.kind == .text)
-                try self.doc.createTextNode(slice)
-            else
-                try self.doc.createComment(slice);
+            const own = try self.doc.allocator.dupe(u8, slice);
+            defer self.doc.allocator.free(own);
+            const node = try self.doc.cloneNode(self.start_container, false);
+            try self.doc.setTextContent(node, own);
             try self.doc.appendChild(frag, node);
             return frag;
         }

@@ -161,6 +161,7 @@ fn serializeNode(
             try out.appendSlice(allocator, n.text);
             try out.appendSlice(allocator, "-->");
         },
+        .processing_instruction => for ([_][]const u8{ "<?", n.tag, " ", n.text, ">" }) |part| try out.appendSlice(allocator, part),
         .element => {
             try out.append(allocator, '<');
             try out.appendSlice(allocator, n.tag);
@@ -188,7 +189,7 @@ fn serializeNode(
                 try out.append(allocator, '>');
             }
         },
-        else => {},
+        .document, .doctype => {},
     }
 }
 
@@ -264,6 +265,7 @@ fn importSubtreeDetached(self: *Dom, parsed: *const html_mod.Document, src_id: h
             .element => .element,
             .text => .text,
             .comment => .comment,
+            .processing_instruction => .processing_instruction,
         },
         .is_document_fragment = src.kind == .document_fragment,
         .is_shadow_root = src.kind == .shadow_root,

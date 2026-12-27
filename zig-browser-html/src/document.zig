@@ -38,6 +38,8 @@ pub const NodeKind = enum {
     element,
     text,
     comment,
+    /// Only for writing one; the HTML parser makes comments of them. `tag` is the target.
+    processing_instruction,
 };
 
 pub const Node = struct {

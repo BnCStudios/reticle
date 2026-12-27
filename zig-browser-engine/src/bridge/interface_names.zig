@@ -4,7 +4,9 @@
 const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 
+const Dom = dom_runtime_mod.Dom;
 const Node = dom_runtime_mod.Node;
+const NodeId = dom_runtime_mod.NodeId;
 const names = dom_runtime_mod.names;
 
 /// A field has the name that script sees.
@@ -15,6 +17,8 @@ pub const Interface = enum {
     Attr,
     CharacterData,
     Text,
+    CDATASection,
+    ProcessingInstruction,
     Comment,
     Document,
     HTMLDocument,
@@ -187,7 +191,8 @@ pub const Interface = enum {
             .CSSMediaRule, .CSSSupportsRule, .CSSContainerRule => .CSSConditionRule,
             .Window, .Node, .FontFaceSet => .EventTarget,
             .Attr, .CharacterData, .Document, .DocumentType, .DocumentFragment, .Element => .Node,
-            .Text, .Comment => .CharacterData,
+            .Text, .ProcessingInstruction, .Comment => .CharacterData,
+            .CDATASection => .Text,
             .HTMLDocument, .XMLDocument => .Document,
             .ShadowRoot => .DocumentFragment,
             .DOMRect => .DOMRectReadOnly,
@@ -273,12 +278,13 @@ const svg_elements = std.StaticStringMap(Interface).initComptime([_]Named{
     .{ "use", .SVGUseElement },                       .{ "view", .SVGViewElement },
 });
 
-/// The interface of a node.
+/// The interface of a node. `ofDocument` knows more of a document.
 pub fn ofNode(node: *const Node) Interface {
     return switch (node.extendedKind()) {
-        .document => ofDocument(node),
+        .document => .Document,
         .doctype => .DocumentType,
-        .text => .Text,
+        .text => if (node.is_cdata) .CDATASection else .Text,
+        .processing_instruction => .ProcessingInstruction,
         .comment => .Comment,
         .document_fragment => .DocumentFragment,
         .shadow_root => .ShadowRoot,
@@ -286,10 +292,9 @@ pub fn ofNode(node: *const Node) Interface {
     };
 }
 
-fn ofDocument(node: *const Node) Interface {
-    const facts = node.facts orelse return .HTMLDocument;
-    if (facts.is_plain) return .Document;
-    return if (facts.type == .html) .HTMLDocument else .XMLDocument;
+pub fn ofDocument(dom: *const Dom, id: NodeId) Interface {
+    if (dom.factsOf(id)) |facts| if (facts.is_plain) return .Document;
+    return if (dom.typeOf(id) == .html) .HTMLDocument else .XMLDocument;
 }
 
 /// Whether `node` is one of the nodes that `interface` is for.
