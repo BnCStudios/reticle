@@ -18,6 +18,19 @@ comptime {
     _ = @import("tests/documents.zig");
 }
 
+// `zig build test -Dtest-filter=tests_dom` runs one of them.
 test {
+    _ = @import("tests_computed_style.zig");
+    _ = @import("tests_csp.zig");
+    _ = @import("tests_dispatch.zig");
+    _ = @import("tests_document.zig");
+    _ = @import("tests_dom.zig");
+    _ = @import("tests_element_style.zig");
+    _ = @import("tests_focus.zig");
+    _ = @import("tests_host_objects.zig");
+    _ = @import("tests_input.zig");
+    _ = @import("tests_memory.zig");
+    _ = @import("tests_modern_dom_css.zig");
+    _ = @import("tests_style_sheets.zig");
     _ = @import("tests_web_apis.zig");
 }

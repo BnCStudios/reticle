@@ -14,8 +14,8 @@ pub const Options = struct {
     /// dependency of the same name for each.
     uses: []const []const u8 = &.{},
     /// Each file becomes one test program that can import the module and
-    /// everything in `uses`. With several, `src/tests_input.zig` also gets a
-    /// step of its own, `test-input`.
+    /// everything in `uses`. Each compiles the whole package again, so a large
+    /// package has one that imports the files with its tests.
     tests: []const []const u8 = &.{"src/tests.zig"},
     /// Compiled for a target without an operating system.
     freestanding: []const u8 = "src/freestanding.zig",
@@ -43,11 +43,14 @@ pub fn library(b: *std.Build, options: Options) Library {
     });
     const imports = std.mem.concat(b.allocator, Import, &.{ used, &.{.{ .name = options.name, .module = module }} }) catch @panic("OOM");
 
+    // `-Dtest-filter=tests_dom` runs what is in `src/tests_dom.zig`.
+    const filters = b.option([]const []const u8, "test-filter", "Run only tests whose full name contains this") orelse &.{};
     const test_step = b.step("test", "Run every test of this package");
     const check_step = b.step("check", "Find compile errors in the package and its tests, without machine code");
     for (options.tests) |file| {
         const tests: std.Build.TestOptions = .{
             .name = b.fmt("{s}-{s}", .{ options.name, std.fs.path.stem(file) }),
+            .filters = filters,
             .root_module = b.createModule(.{
                 .root_source_file = b.path(file),
                 .target = target,
@@ -57,9 +60,7 @@ pub fn library(b: *std.Build, options: Options) Library {
         };
         // Nothing uses the output of this one, so the compiler stops before it makes any.
         check_step.dependOn(&b.addTest(tests).step);
-        const run = b.addRunArtifact(b.addTest(tests));
-        test_step.dependOn(&run.step);
-        if (concern(file)) |name| b.step(b.fmt("test-{s}", .{name}), b.fmt("Run the tests of {s} only", .{file})).dependOn(&run.step);
+        test_step.dependOn(&b.addRunArtifact(b.addTest(tests)).step);
     }
 
     formatCheck(b, &.{"src"});
@@ -96,9 +97,4 @@ pub fn formatCheck(b: *std.Build, paths: []const []const u8) void {
     all[1] = b.path("build.zig.zon");
     for (paths, all[2..]) |path, *lazy| lazy.* = b.path(path);
     b.step("fmt-check", "Check Zig formatting").dependOn(&b.addFmt(.{ .paths = all, .check = true }).step);
-}
-
-/// `input` for `src/tests_input.zig`, null for the file with all other tests.
-fn concern(file: []const u8) ?[]const u8 {
-    return std.mem.cutPrefix(u8, std.fs.path.stem(file), "tests_");
 }
