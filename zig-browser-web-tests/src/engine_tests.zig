@@ -42,6 +42,9 @@ const entries = [_]fixture_mod.Entry{
     .{ "dom/waits-crash.html", "<!doctype html><html class='a test-wait'>" },
     .{ "dom/later-crash.html", "<!doctype html><html class=test-wait><script>setTimeout(function() { document.documentElement.className = ''; }, 500)</script>" },
     .{ "dom/x.xhtml", "<html xmlns='http://www.w3.org/1999/xhtml'><head>" ++ start["<!doctype html>".len..] ++ "</head><body><script>check('a', true); check('b', true); finish()</script></body></html>" },
+    .{ "css/two.html", "<!doctype html><style>div { height: 20px; width: 20px; background: green } div + div { width: 40px; background: blue }</style><div></div><div></div>" },
+    .{ "css/two.xht", "<!DOCTYPE html PUBLIC '-//W3C//DTD XHTML 1.0 Strict//EN' 'x'><html xmlns='http://www.w3.org/1999/xhtml'><head><title/><style type='text/css'><![CDATA[ div { height: 20px; width: 20px; background: green } div + div { width: 40px; background: blue } ]]></style></head><body><div/><div/></body></html>" },
+    .{ "css/broken.xht", "<html xmlns='http://www.w3.org/1999/xhtml'><body style='background: red'><p></body></html>" },
     .{ "css/x.xht", "<html xmlns='http://www.w3.org/1999/xhtml'><body style='background: red'></body></html>" },
 };
 
@@ -114,6 +117,13 @@ test "a reference test compares pictures of finished pages" {
     try testing.expectEqual(Outcome.timeout, (try run(arena, .{ .url = "/css/waits.html", .kind = .reftest, .references = &.{red} })).outcome);
     const by_xml = try run(arena, .{ .url = "/css/red.html", .kind = .reftest, .references = &.{.{ .url = "/css/x.xht", .relation = .match }} });
     try testing.expect(by_xml.outcome == .pass and by_xml.as_html == null);
+    const two: web_tests.reference.Reference = .{ .url = "/css/two.xht", .relation = .match };
+    const styled = try run(arena, .{ .url = "/css/two.html", .kind = .reftest, .references = &.{two} });
+    try testing.expect(styled.outcome == .pass and !styled.blank);
+    try testing.expectEqual(Outcome.fail, (try run(arena, .{ .url = "/css/box.html", .kind = .reftest, .references = &.{two} })).outcome);
+    const unreadable = try run(arena, .{ .url = "/css/red.html", .kind = .reftest, .references = &.{.{ .url = "/css/broken.xht", .relation = .match }} });
+    try testing.expectEqual(Outcome.fail, unreadable.outcome);
+    try testing.expectEqualStrings("page: NotWellFormed", unreadable.reason);
     const broken = try run(arena, .{ .url = "/css/script.html", .kind = .reftest, .references = &.{red} });
     try testing.expect(broken.outcome == .fail and std.mem.startsWith(u8, broken.uncaught.?, "ReferenceError: "));
     // The browser shows no XML documents, whatever HTML rules make of one.

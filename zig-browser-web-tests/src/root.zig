@@ -8,6 +8,7 @@
 //! meta.zig            `// META:` lines of script tests
 //! urls.zig            URLs as the runner writes them
 //! respond.zig         answers of the test server
+//! xhtml.zig           XHTML references as HTML, which is all our engine reads
 //! wrappers.zig        pages that the server makes for script tests
 //! template.zig        `{{host}}` and the like in `.sub.` files
 //! harness_report.js   hands the results of testharness.js to the runner
@@ -35,3 +36,4 @@ pub const results = @import("results.zig");
 pub const template = @import("template.zig");
 pub const urls = @import("urls.zig");
 pub const wrappers = @import("wrappers.zig");
+pub const xhtml = @import("xhtml.zig");

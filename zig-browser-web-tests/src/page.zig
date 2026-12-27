@@ -169,6 +169,7 @@ pub const Host = struct {
             policy = response.header("content-security-policy");
             const kind = response.header("content-type") orelse "";
             if (!std.ascii.startsWithIgnoreCase(kind, "text/html") and std.mem.eql(u8, url, self.url)) self.is_xml = true;
+            if (std.ascii.startsWithIgnoreCase(kind, "application/xhtml+xml")) html = try web_tests.xhtml.toHtml(self.arena, html);
         }
         var dom = try dom_runtime.Dom.loadHtml(self.gpa, html, limits.dom);
         var given = false;

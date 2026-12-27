@@ -30,11 +30,10 @@ it. `losses.ndjson` has every subtest that Chrome passes and we do not.
 
 ## What the numbers do not say
 
-**The desktop browser can do less than these numbers say.** The engine has no
-loader. The runner plays the host: it answers when the engine asks for scripts,
-hands over the style sheets and images that the markup names, and answers `fetch`. The window loads only the
-HTML document so far, so a page that passes here may stay without its scripts,
-styles and images there.
+**The desktop browser can do less than these numbers say.** The runner plays the
+host here: it answers what the engine's loader asks for (scripts, style sheets
+and images) and `fetch`, all from the checkout. The window is another host with
+its own limits and policy, so a page that passes here may miss a part there.
 
 Some passes prove little. They are counted as passes, and once more in columns
 of their own:
@@ -73,4 +72,6 @@ limits are those of the browser, except the length of a console message, which
 carries the results. A document that is not `text/html` fails, because the
 browser shows none; `as_html` says what came out when it was read as HTML, and
 counts for nothing. An
-XHTML reference of an HTML test is read as HTML: it is only the yardstick.
+XHTML reference of an HTML test is only the yardstick, so `src/xhtml.zig` writes
+it as HTML that shows the same picture (`<![CDATA[` around a style sheet, `<div/>`);
+a reference that it cannot translate fails the test.
