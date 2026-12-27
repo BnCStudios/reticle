@@ -3,6 +3,7 @@ const changed_files = @import("changed_files.zig");
 const documents = @import("documents.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const text_limit = @import("text_limit.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -12,10 +13,11 @@ const Node = node_mod.Node;
 
 pub fn allocNode(self: *Dom, node: Node) DomError!NodeId {
     if (self.nodes.count >= self.limits.max_nodes) return error.NodeLimitExceeded;
+    try text_limit.reserve(self, text_limit.bytesOf(&node));
     var own = node;
     if (own.document == none) own.in_xml = self.page_type != .html;
     const id = try self.nodes.add(self.allocator, own);
-    self.growth.note(&node);
+    self.growth.nodes += 1;
     return id;
 }
 

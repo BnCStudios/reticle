@@ -126,9 +126,7 @@ fn receiver(it: *Call) Of {
 }
 
 fn mediaText(it: *Call) !Value {
-    const text = (try textOf(it.bridge, it.this)).?;
-    try it.vm.chargeBytes(text.len);
-    return it.string(text);
+    return it.string((try textOf(it.bridge, it.this)).?);
 }
 
 fn setMediaText(it: *Call) !Value {

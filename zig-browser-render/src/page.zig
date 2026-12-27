@@ -41,6 +41,8 @@ pub const DecodedImage = struct {
     pixels: []const u8,
     /// Whether the caller of `buildPage` keeps the pixels.
     is_borrowed: bool = false,
+    /// The pixels come from the caller once they are painted.
+    later: ?Later = null,
 
     pub fn deinit(self: *DecodedImage, allocator: std.mem.Allocator) void {
         if (!self.is_borrowed) allocator.free(self.pixels);
@@ -48,11 +50,30 @@ pub const DecodedImage = struct {
     }
 };
 
+/// RGBA.
+pub const Pixels = struct { width: u32, height: u32, bytes: []const u8 };
+
+/// A picture that is not decoded yet.
+pub const Later = struct {
+    handle: *anyopaque,
+    /// Another one for another picture.
+    hash: u64,
+};
+
 /// What an `<img>` shows.
 pub const Picture = union(enum) {
-    /// RGBA. It must outlive the page.
-    pixels: struct { width: u32, height: u32, bytes: []const u8 },
+    /// They must outlive the page.
+    pixels: Pixels,
     svg: []const u8,
+    /// Of this size. `Pictures.loader` makes the pixels.
+    later: struct { width: u32, height: u32, picture: Later },
+};
+
+/// Asked for each picture each time that it is painted.
+pub const Loader = struct {
+    ctx: *anyopaque,
+    /// Null shows nothing. The pixels have to stay until the next call.
+    load: *const fn (ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?Pixels,
 };
 
 /// What `<img>` elements show, each of which has its number in `attribute`. Page content must not be
@@ -60,6 +81,8 @@ pub const Picture = union(enum) {
 pub const Pictures = struct {
     attribute: []const u8,
     items: []const Picture,
+    /// Must outlive the page.
+    loader: ?Loader = null,
 
     pub fn of(self: Pictures, doc: *const html_mod.Document, id: html_mod.tree.NodeId) union(enum) { none, item: Picture, unknown } {
         const number = doc.getAttr(id, self.attribute) orelse return .none;
@@ -74,6 +97,8 @@ pub const RenderOptions = struct {
     /// Style sheets and styles from earlier pages. Without it, every page starts anew.
     style_cache: ?*css_mod.StyleCache = null,
     external_stylesheets: []const []const u8 = &.{},
+    /// Style sheets of `style_cache`, after the external ones.
+    author_sheets: []const *css_mod.StyleCache.Sheet = &.{},
     /// Whether the text of `<style>` elements counts, after the external style sheets.
     reads_style_elements: bool = true,
     resources: []const ResourceEntry = &.{},
@@ -85,6 +110,8 @@ pub const RenderOptions = struct {
     color_scheme: css_mod.ColorScheme = .light,
     reduced_motion: css_mod.ReducedMotion = .no_preference,
     max_images: usize = max_images,
+    /// What the pixels may take that are made for the page.
+    max_image_bytes: usize = 256 << 20,
     /// The element that `:focus` matches, named by an attribute only it has.
     focused: ?css_mod.Attribute = null,
     /// The name of an attribute that says what the style attribute beside it sets, where that is not
@@ -161,6 +188,9 @@ pub const PageContext = struct {
     display_list: layout_mod.DisplayList,
     render_list: stacking.RenderDisplayList,
     images: std.ArrayList(DecodedImage) = .empty,
+    /// What the pixels take that were made for this page.
+    image_bytes: usize = 0,
+    loader: ?Loader = null,
     layout_to_dom: std.ArrayList(html_mod.tree.NodeId) = .empty,
     node_extras: std.ArrayList(NodePaintExtra) = .empty,
     gradients: std.ArrayList(gradient.BackgroundGradient) = .empty,
@@ -200,6 +230,29 @@ pub const PageContext = struct {
     /// Measures text the way that this page paints it.
     pub fn textMeasurer(self: *const PageContext) layout_mod.TextMeasurer {
         return text_measurer.of(self.fonts);
+    }
+
+    /// Whether there is room for one image more. Their number alone says little about their size.
+    pub fn mayDecode(self: *const PageContext, options: *const RenderOptions) bool {
+        return self.images.items.len < options.max_images and self.image_bytes < options.max_image_bytes;
+    }
+
+    /// Takes the pixels over, or frees them when all of them together are too many.
+    pub fn addDecoded(self: *PageContext, options: *const RenderOptions, width: u32, height: u32, pixels: []const u8) error{OutOfMemory}!?DecodedImage {
+        errdefer self.allocator.free(pixels);
+        self.image_bytes +|= pixels.len;
+        if (self.image_bytes > options.max_image_bytes) {
+            self.allocator.free(pixels);
+            return null;
+        }
+        return try self.addImage(.{ .id = 0, .width = width, .height = height, .pixels = pixels });
+    }
+
+    pub fn addImage(self: *PageContext, image: DecodedImage) error{OutOfMemory}!DecodedImage {
+        var own = image;
+        own.id = @intCast(self.images.items.len + 1);
+        try self.images.append(self.allocator, own);
+        return own;
     }
 
     pub fn findImage(self: *const PageContext, image_id: u32) ?*const DecodedImage {

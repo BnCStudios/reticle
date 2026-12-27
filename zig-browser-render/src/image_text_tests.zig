@@ -36,6 +36,53 @@ test "elements show the pictures that the caller numbered" {
     }
 }
 
+/// A picture is one colour, four pixels wide.
+const Lazy = struct {
+    asked: usize = 0,
+    pixels: [4][4]u8 = undefined,
+
+    fn load(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render.Pixels {
+        const self: *Lazy = @ptrCast(@alignCast(ctx));
+        const color: *const [4]u8 = @ptrCast(handle);
+        self.asked += 1;
+        if (color[3] == 0) return null;
+        self.pixels = @splat(color.*);
+        return .{ .width = 4, .height = 1, .bytes = @ptrCast(&self.pixels) };
+    }
+};
+
+test "the pixels of a picture are made when it is painted" {
+    const html = "<!doctype html><style>body { margin: 0 } img { display: block }</style><img x-picture=0><img x-picture=1><img x-picture=2><p style='height:40px'><img x-picture=0>";
+    var colors: [4][4]u8 = .{ .{ 255, 0, 0, 255 }, .{ 0, 0, 255, 255 }, .{ 0, 0, 0, 0 }, .{ 0, 255, 0, 255 } };
+    var lazy: Lazy = .{};
+    var pages: [2]render.PageContext = undefined;
+    for (&pages, [2]usize{ 0, 3 }) |*page, first| {
+        var items: [3]render.Picture = undefined;
+        for (&items, [_]usize{ first, 1, 2 }) |*item, i| item.* = .{ .later = .{ .width = 8, .height = 2, .picture = .{ .handle = &colors[i], .hash = i } } };
+        page.* = try render.buildPage(std.testing.allocator, html, .{
+            .viewport_width = 20,
+            .viewport_height = 20,
+            .pictures = .{ .attribute = "x-picture", .items = &items, .loader = .{ .ctx = &lazy, .load = Lazy.load } },
+        });
+    }
+    defer for (&pages) |*page| page.deinit();
+    try std.testing.expectEqual(0, lazy.asked);
+    var fb = try render.Framebuffer.init(std.testing.allocator, 20, 20);
+    defer fb.deinit();
+    try render.rasterize(&pages[0], &fb, .white);
+    // Not for the one below the screen.
+    try std.testing.expectEqual(3, lazy.asked);
+    for ([_]struct { u32, u32, [3]u8 }{ .{ 7, 1, .{ 255, 0, 0 } }, .{ 8, 1, .{ 255, 255, 255 } }, .{ 7, 3, .{ 0, 0, 255 } }, .{ 7, 5, .{ 255, 255, 255 } } }) |spot| {
+        const pixel = fb.getPixel(spot[0], spot[1]);
+        try std.testing.expectEqual(spot[2], .{ pixel.r, pixel.g, pixel.b });
+    }
+    // Another picture of the same size is a change.
+    const diff = try render.diffDisplayLists(std.testing.allocator, &pages[0], &pages[1], 20, 20);
+    try render.rasterizeDirty(&pages[1], &fb, .white, &diff.dirty);
+    const pixel = fb.getPixel(7, 1);
+    try std.testing.expectEqual([3]u8{ 0, 255, 0 }, .{ pixel.r, pixel.g, pixel.b });
+}
+
 test "image resampling (nearest vs bilinear), object-fit, object-position, and rounded-corner image clipping" {
     const allocator = std.testing.allocator;
     const checker_png = try makeChecker2x2Png(allocator);

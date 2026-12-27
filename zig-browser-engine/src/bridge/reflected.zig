@@ -6,6 +6,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const host_fn_mod = @import("host_fn.zig");
+const strings_mod = @import("strings.zig");
 
 const NodeId = dom_runtime_mod.NodeId;
 const InputType = dom_runtime_mod.input_value.Type;
@@ -78,10 +79,10 @@ fn ReflectedAccessor(comptime property: Reflected) type {
                     if (!std.mem.eql(u8, bridge.dom.get(id).?.tag, "textarea")) break :blk attribute orelse "";
                     const content = try bridge.dom.getTextContent(bridge.allocator, id);
                     defer bridge.allocator.free(content);
-                    return .{ .string = try vm.heap.newString(content) };
+                    return .{ .string = try strings_mod.newCharged(vm, content) };
                 },
             };
-            return .{ .string = try vm.heap.newString(text) };
+            return .{ .string = try strings_mod.newCharged(vm, text) };
         }
 
         fn set(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []const Value) anyerror!Value {

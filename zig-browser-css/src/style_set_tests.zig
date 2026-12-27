@@ -215,3 +215,28 @@ test "the style sheets of a document have a limit together" {
     _ = try cache.begin(sources[3..], media, .{});
     try testing.expectEqual(0, cache.takeNews().refused);
 }
+
+test "a style sheet with a name is not read again" {
+    const text = "a { color: red }";
+    var cache = css.StyleCache.init(testing.allocator);
+    defer cache.deinit();
+    var total: usize = 0;
+    const sheet = (try cache.acquireNext(text, .{}, &total)).?;
+    try cache.giveName(.{ .owner = 1, .version = 1 }, .{}, sheet);
+    try testing.expectEqual(text.len, cache.takeNews().read);
+    try testing.expectEqual(sheet, cache.acquireNamed(.{ .owner = 1, .version = 1 }, .{}, &total).?);
+    try testing.expectEqual(2 * text.len, total);
+    try testing.expectEqual(0, cache.takeNews().read);
+    try testing.expectEqual(null, cache.acquireNamed(.{ .owner = 1, .version = 2 }, .{}, &total));
+    try testing.expectEqual(null, cache.acquireNamed(.{ .owner = 2, .version = 1 }, .{}, &total));
+    try testing.expectEqual(null, cache.acquireNamed(.{ .owner = 1, .version = 1 }, .{ .max_rules = 7 }, &total));
+    total = css.StyleCache.max_total_bytes - 1;
+    try testing.expectEqual(null, cache.acquireNamed(.{ .owner = 1, .version = 1 }, .{}, &total));
+    for (0..2) |_| cache.release(sheet);
+    // A name goes with its style sheet when there are too many without a use.
+    for (0..40) |i| {
+        var other: [32]u8 = undefined;
+        cache.release(try cache.acquire(try std.fmt.bufPrint(&other, "b {{ top: {d}px }}", .{i}), .{}));
+    }
+    try testing.expectEqual(0, cache.names.count());
+}

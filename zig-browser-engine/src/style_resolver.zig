@@ -13,6 +13,7 @@ const NodeId = dom_runtime_mod.NodeId;
 const dom_none = dom_runtime_mod.none;
 const nextInTree = @import("bridge/node_lists.zig").nextInTree;
 const Cascade = css_mod.cascade.Cascade;
+const Sheet = css_mod.StyleCache.Sheet;
 
 /// What the styles of a document depend on.
 pub const Input = struct {
@@ -27,11 +28,57 @@ pub const Input = struct {
     vm: ?*js_mod.vm.Vm = null,
 };
 
-/// The style sheets that count for the elements of a tree, in their order: `scope` is a shadow root
-/// or the root of the document.
-pub fn sheetTexts(a: Allocator, input: Input, scope: NodeId) ![]const []const u8 {
-    var out: std.ArrayList([]const u8) = .empty;
-    try out.appendSlice(a, input.external_stylesheets);
+/// The style sheets that count for the elements of a tree, in their order.
+pub const Sheets = struct {
+    items: std.ArrayList(*Sheet) = .empty,
+
+    /// `scope` is a shadow root or the root of the document.
+    pub fn of(cache: *css_mod.StyleCache, a: Allocator, input: Input, scope: NodeId) !Sheets {
+        var self: Sheets = .{};
+        errdefer self.release(cache, a);
+        var total: usize = 0;
+        for (input.external_stylesheets) |text| try self.add(cache, a, try cache.acquireNext(text, input.limits, &total));
+        var arena: std.heap.ArenaAllocator = .init(a);
+        defer arena.deinit();
+        for (try elementsWithSheets(arena.allocator(), input, scope)) |id| {
+            const version = input.dom.sheetVersion(id);
+            const name: css_mod.StyleCache.Name = .{ .owner = id, .version = @as(u64, version[0]) << 32 | version[1] };
+            const known = cache.acquireNamed(name, input.limits, &total);
+            try self.add(cache, a, known orelse new: {
+                const text = (try input.dom.sheetText(arena.allocator(), id)).?;
+                if (text.len == 0) continue;
+                break :new try acquire(cache, name, text, input.limits, &total);
+            });
+        }
+        if (input.adopted) |table| if (table.get(scope)) |tree| for (tree.texts) |own| {
+            const known = cache.acquireNamed(own.name, input.limits, &total);
+            try self.add(cache, a, known orelse try acquire(cache, own.name, own.text, input.limits, &total));
+        };
+        return self;
+    }
+
+    fn acquire(cache: *css_mod.StyleCache, name: css_mod.StyleCache.Name, text: []const u8, limits: css_mod.Limits, total: *usize) !?*Sheet {
+        const sheet = try cache.acquireNext(text, limits, total) orelse return null;
+        errdefer cache.release(sheet);
+        try cache.giveName(name, limits, sheet);
+        return sheet;
+    }
+
+    fn add(self: *Sheets, cache: *css_mod.StyleCache, a: Allocator, given: ?*Sheet) !void {
+        const sheet = given orelse return;
+        errdefer cache.release(sheet);
+        try self.items.append(a, sheet);
+    }
+
+    pub fn release(self: *Sheets, cache: *css_mod.StyleCache, a: Allocator) void {
+        for (self.items.items) |sheet| cache.release(sheet);
+        self.items.deinit(a);
+        self.* = undefined;
+    }
+};
+
+fn elementsWithSheets(a: Allocator, input: Input, scope: NodeId) ![]const NodeId {
+    var out: std.ArrayList(NodeId) = .empty;
     const dom = input.dom;
     // Of the sheets with a title those of one title apply: the first that no `rel=alternate` has.
     var chosen: ?[]const u8 = null;
@@ -46,10 +93,8 @@ pub fn sheetTexts(a: Allocator, input: Input, scope: NodeId) ![]const []const u8
         const media = dom.sheetMedia(cur);
         if (input.vm) |vm| if (vm.isRunning()) vm.noteElements(inline_style.parseCost(media));
         if (media.len > 0 and !try computed_style.evalMatchMedia(a, media, input.media)) continue;
-        const text = (try dom.sheetText(a, cur)).?;
-        if (text.len > 0) try out.append(a, text);
+        try out.append(a, cur);
     }
-    if (input.adopted) |table| if (table.get(scope)) |tree| try out.appendSlice(a, tree.texts);
     return out.items;
 }
 
@@ -73,7 +118,7 @@ pub const StyleResolver = struct {
 
     const Rules = struct {
         cascade: Cascade,
-        sheets: []const *css_mod.StyleCache.Sheet,
+        sheets: []const *Sheet,
         used: bool = true,
     };
 
@@ -236,6 +281,17 @@ pub const StyleResolver = struct {
         });
     }
 
+    fn uaSheet(self: *StyleResolver) !*Sheet {
+        const name: css_mod.StyleCache.Name = .{ .owner = std.math.maxInt(u64), .version = 0 };
+        var total: usize = 0;
+        if (self.cache.acquireNamed(name, .{}, &total)) |sheet| return sheet;
+        // The limits are for the style sheets of pages.
+        const sheet = try self.cache.acquire(render_mod.ua_stylesheet, .{});
+        errdefer self.cache.release(sheet);
+        try self.cache.giveName(name, .{}, sheet);
+        return sheet;
+    }
+
     /// The rules that apply to an element: those of its shadow tree or of the document.
     fn cascadeFor(self: *StyleResolver, node: NodeId, input: Input) !*const Cascade {
         const now = &self.current.?;
@@ -243,24 +299,17 @@ pub const StyleResolver = struct {
         if (now.cascades.get(scope)) |cascade| return cascade;
 
         const a = now.arena.allocator();
-        const texts = try sheetTexts(a, input, scope);
-        var sheets: std.ArrayList(*css_mod.StyleCache.Sheet) = .empty;
-        defer sheets.deinit(self.allocator);
-        errdefer for (sheets.items) |sheet| self.cache.release(sheet);
-        try sheets.ensureTotalCapacity(self.allocator, texts.len + 1);
-        // The limits are for the style sheets of pages.
-        sheets.appendAssumeCapacity(try self.cache.acquire(render_mod.ua_stylesheet, .{}));
-        var total: usize = 0;
-        for (texts) |text| {
-            sheets.appendAssumeCapacity(try self.cache.acquireNext(text, input.limits, &total) orelse continue);
-        }
+        var found: Sheets = try .of(&self.cache, self.allocator, input, scope);
+        var is_kept = false;
+        defer if (!is_kept) found.release(&self.cache, self.allocator);
+        const sheets = &found.items;
+        try sheets.ensureUnusedCapacity(self.allocator, 1);
+        sheets.insertAssumeCapacity(0, try self.uaSheet());
 
         try now.cascades.ensureUnusedCapacity(a, 1);
         for (self.rules.items) |rules| {
-            if (!std.mem.eql(*css_mod.StyleCache.Sheet, rules.sheets, sheets.items) or
+            if (!std.mem.eql(*Sheet, rules.sheets, sheets.items) or
                 !std.meta.eql(rules.cascade.media, input.media) or !std.meta.eql(rules.cascade.limits, input.limits)) continue;
-            // `rules` already holds these.
-            for (sheets.items) |sheet| self.cache.release(sheet);
             rules.used = true;
             now.cascades.putAssumeCapacity(scope, &rules.cascade);
             return &rules.cascade;
@@ -271,11 +320,14 @@ pub const StyleResolver = struct {
             source.* = .{ .sheet = &sheet.sheet, .origin = if (i == 0) .user_agent else .author };
         }
         try self.rules.ensureUnusedCapacity(self.allocator, 1);
-        const kept = try self.allocator.dupe(*css_mod.StyleCache.Sheet, sheets.items);
+        const kept = try self.allocator.dupe(*Sheet, sheets.items);
         errdefer self.allocator.free(kept);
         const rules = try self.allocator.create(Rules);
         errdefer self.allocator.destroy(rules);
         rules.* = .{ .cascade = try .init(self.allocator, sources, input.media, input.limits), .sheets = kept };
+        // `rules` now holds the uses.
+        is_kept = true;
+        sheets.deinit(self.allocator);
         self.rules.appendAssumeCapacity(rules);
         now.cascades.putAssumeCapacity(scope, &rules.cascade);
         return &rules.cascade;

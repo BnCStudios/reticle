@@ -17,7 +17,7 @@ pub fn loadImageFromSrc(
     hint_w: ?f32,
     hint_h: ?f32,
 ) RenderError!?DecodedImage {
-    if (page.images.items.len >= options.max_images) return null;
+    if (!page.mayDecode(&options)) return null;
 
     const trimmed = std.mem.trim(u8, src, " \t\r\n");
     if (trimmed.len == 0) return null;
@@ -31,31 +31,19 @@ pub fn loadImageFromSrc(
             error.OutOfMemory => return error.OutOfMemory,
             else => null,
         };
-        if (surf_opt) |surf| {
-            const next_id: u32 = @intCast(page.images.items.len + 1);
-            errdefer page.allocator.free(surf.pixels);
-            const rec = DecodedImage{
-                .id = next_id,
-                .width = surf.width,
-                .height = surf.height,
-                .pixels = surf.pixels,
-            };
-            try page.images.append(page.allocator, rec);
-            return rec;
-        }
-        return null;
+        const surf = surf_opt orelse return null;
+        return try page.addDecoded(&options, surf.width, surf.height, surf.pixels);
     }
 
     // Look up in preloaded resource map.
     for (options.resources) |entry| {
         if (!std.mem.eql(u8, entry.url, trimmed)) continue;
-        if (isSvg(entry.bytes)) return addSvg(page, entry.bytes, opt_w, opt_h);
+        if (isSvg(entry.bytes)) return addSvg(page, &options, entry.bytes, opt_w, opt_h);
         const surf = media_mod.decodeImage(page.allocator, entry.bytes, .{}) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return null,
         };
-        errdefer page.allocator.free(surf.pixels);
-        return try add(page, .{ .id = 0, .width = surf.width, .height = surf.height, .pixels = surf.pixels });
+        return try page.addDecoded(&options, surf.width, surf.height, surf.pixels);
     }
     return null;
 }
@@ -64,8 +52,9 @@ pub fn loadImageFromSrc(
 pub fn addPicture(page: *PageContext, options: RenderOptions, picture: page_mod.Picture, hint_w: ?f32, hint_h: ?f32) RenderError!?DecodedImage {
     if (page.images.items.len >= options.max_images) return null;
     return switch (picture) {
-        .pixels => |p| try add(page, .{ .id = 0, .width = p.width, .height = p.height, .pixels = p.bytes, .is_borrowed = true }),
-        .svg => |text| try addSvg(page, text, sizeHint(hint_w), sizeHint(hint_h)),
+        .pixels => |p| try page.addImage(.{ .id = 0, .width = p.width, .height = p.height, .pixels = p.bytes, .is_borrowed = true }),
+        .later => |p| try page.addImage(.{ .id = 0, .width = p.width, .height = p.height, .pixels = &.{}, .is_borrowed = true, .later = p.picture }),
+        .svg => |text| if (!page.mayDecode(&options)) null else try addSvg(page, &options, text, sizeHint(hint_w), sizeHint(hint_h)),
     };
 }
 
@@ -74,20 +63,12 @@ fn sizeHint(hint: ?f32) ?u32 {
     return if (px >= 1 and px <= 4096) @intFromFloat(@round(px)) else null;
 }
 
-fn add(page: *PageContext, image: DecodedImage) RenderError!DecodedImage {
-    var own = image;
-    own.id = @intCast(page.images.items.len + 1);
-    try page.images.append(page.allocator, own);
-    return own;
-}
-
-fn addSvg(page: *PageContext, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
+fn addSvg(page: *PageContext, options: *const RenderOptions, text: []const u8, width: ?u32, height: ?u32) RenderError!?DecodedImage {
     const image = svg_mod.renderSvg(page.allocator, text, width, height, .{}) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => return null,
     };
-    errdefer page.allocator.free(image.pixels);
-    return try add(page, .{ .id = 0, .width = image.width, .height = image.height, .pixels = image.pixels });
+    return try page.addDecoded(options, image.width, image.height, image.pixels);
 }
 
 pub fn isSvg(bytes: []const u8) bool {

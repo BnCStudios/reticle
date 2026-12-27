@@ -19,6 +19,7 @@ comptime {
     _ = @import("tree_rules_tests.zig");
     _ = @import("documents_tests.zig");
     _ = @import("unused_nodes_tests.zig");
+    _ = @import("text_limit_tests.zig");
     _ = @import("node_table_tests.zig");
     _ = @import("allocation_failure_tests.zig");
 }

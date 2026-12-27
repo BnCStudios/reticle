@@ -17,11 +17,6 @@ const NodeId = dom_runtime_mod.NodeId;
 const spaces = " \t\r\n\x0c";
 /// How far below the screen a lazy image loads, as in Chrome on a fast connection.
 const lazy_distance_px = 1250;
-/// What the files of images and their pixels may take, each.
-const max_kept_bytes = 256 << 20;
-/// What a pixel costs a script that makes the engine decode it, in elements of a budget.
-const pixel_cost = 2;
-
 /// What it costs to work out what an image shows, in elements of a budget.
 const update_cost = 256;
 
@@ -30,12 +25,18 @@ pub const Picture = struct {
     width: u32,
     height: u32,
     is_svg: bool,
-    /// Made when it is first shown. Empty when nothing can be made of it.
-    pixels: ?[]u8 = null,
+    /// Of `body`.
+    hash: u64,
+    /// Made when it is painted.
+    surface: ?render_mod.Pixels = null,
+    /// Nothing can be made of it.
+    is_broken: bool = false,
+    /// The last painting that it was a part of.
+    painting: u64 = 0,
 
     fn deinit(self: *Picture, allocator: Allocator) void {
         allocator.free(self.body);
-        if (self.pixels) |pixels| allocator.free(pixels);
+        if (self.surface) |surface| allocator.free(surface.bytes);
         self.* = undefined;
     }
 };
@@ -46,6 +47,12 @@ pub const Pictures = struct {
     known: std.StringHashMapUnmanaged(*Picture) = .empty,
     body_bytes: usize = 0,
     pixel_bytes: usize = 0,
+    /// Counts how often the page was painted.
+    painting: u64 = 0,
+    /// What the pictures of the last painting take.
+    painted_bytes: usize = 0,
+    /// Whether the user was told that not all of them fit.
+    is_told: bool = false,
 
     pub fn clear(self: *Pictures, allocator: Allocator) void {
         var entries = self.known.iterator();
@@ -53,6 +60,14 @@ pub const Pictures = struct {
         self.known.clearRetainingCapacity();
         self.body_bytes = 0;
         self.pixel_bytes = 0;
+        self.is_told = false;
+    }
+
+    fn dropPixels(self: *Pictures, allocator: Allocator, picture: *Picture) void {
+        const surface = picture.surface orelse return;
+        self.pixel_bytes -= surface.bytes.len;
+        allocator.free(surface.bytes);
+        picture.surface = null;
     }
 
     pub fn deinit(self: *Pictures, allocator: Allocator) void {
@@ -179,7 +194,7 @@ fn request(self: *BrowserEngine, id: NodeId, image: *Image) !void {
 }
 
 fn keyOf(allocator: Allocator, cors: loads_mod.Cors, url: []const u8) ![]u8 {
-    return std.mem.concat(allocator, u8, &.{ @tagName(cors), " ", url });
+    return std.mem.concat(allocator, u8, &.{ @tagName(cors), " ", loads_mod.withoutFragment(url) });
 }
 
 fn setUrl(self: *BrowserEngine, image: *Image, url: []const u8) !void {
@@ -225,8 +240,9 @@ fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.
         break :size .{ header.width, header.height };
     };
     const pictures = &st.files.pictures;
-    if (pictures.body_bytes +| response.body.len > max_kept_bytes) dropUnused(self);
-    if (pictures.body_bytes +| response.body.len > max_kept_bytes) return null;
+    const max = st.options.limits.max_image_bytes;
+    if (pictures.body_bytes +| response.body.len > max) dropUnused(self);
+    if (pictures.body_bytes +| response.body.len > max) return null;
 
     const key = try keyOf(st.allocator, load.cors, load.url);
     errdefer st.allocator.free(key);
@@ -237,7 +253,7 @@ fn keep(self: *BrowserEngine, load: *const loads_mod.Load, response: *loads_mod.
     }
     try pictures.known.ensureUnusedCapacity(st.allocator, 1);
     const picture = try st.allocator.create(Picture);
-    picture.* = .{ .body = response.body, .width = size[0], .height = size[1], .is_svg = is_svg };
+    picture.* = .{ .body = response.body, .width = size[0], .height = size[1], .is_svg = is_svg, .hash = std.hash_map.hashString(response.body) };
     response.body = &.{};
     pictures.known.putAssumeCapacity(key, picture);
     pictures.body_bytes += picture.body.len;
@@ -249,7 +265,7 @@ fn mayBeSvg(response: *const loads_mod.Response) bool {
     return std.ascii.startsWithIgnoreCase(std.mem.trim(u8, kind, spaces), "image/svg+xml");
 }
 
-/// The page that was laid out borrows pixels.
+/// The page that was laid out has the pictures.
 fn dropPage(self: *BrowserEngine) void {
     const st = self.state;
     if (st.cached_page) |*page| page.deinit();
@@ -268,7 +284,7 @@ fn dropUnused(self: *BrowserEngine) void {
         } else false;
         if (is_used) continue;
         pictures.body_bytes -= picture.body.len;
-        if (picture.pixels) |pixels| pictures.pixel_bytes -= pixels.len;
+        pictures.dropPixels(st.allocator, picture);
         const key = entry.key_ptr.*;
         pictures.known.removeByPtr(entry.key_ptr);
         Pictures.drop(st.allocator, key, picture);
@@ -289,48 +305,64 @@ pub const Shown = struct {
 
 pub fn shownPictures(self: *BrowserEngine) !Shown {
     const st = self.state;
-    const pictures = &st.files.pictures;
-    if (pictures.pixel_bytes > max_kept_bytes) {
-        dropPage(self);
-        var all = pictures.known.valueIterator();
-        while (all.next()) |picture| {
-            if (picture.*.pixels) |pixels| st.allocator.free(pixels);
-            picture.*.pixels = null;
-        }
-        pictures.pixel_bytes = 0;
-    }
     var shown: Shown = .{};
     errdefer shown.deinit(st.allocator);
     for (st.files.images.keys(), st.files.images.values()) |id, *image| {
         const picture = image.picture orelse continue;
         if (!st.dom.isConnected(id)) continue;
         try shown.of.put(st.allocator, id, shown.items.items.len);
-        try shown.items.append(st.allocator, if (picture.is_svg) .{ .svg = picture.body } else blk: {
-            const pixels = try pixelsOf(self, picture);
-            if (pixels.len == 0) {
-                _ = shown.of.remove(id);
-                continue;
-            }
-            break :blk .{ .pixels = .{ .width = picture.width, .height = picture.height, .bytes = pixels } };
-        });
+        try shown.items.append(st.allocator, if (picture.is_svg) .{ .svg = picture.body } else .{ .later = .{
+            .width = picture.width,
+            .height = picture.height,
+            .picture = .{ .handle = picture, .hash = picture.hash },
+        } });
     }
     return shown;
 }
 
-fn pixelsOf(self: *BrowserEngine, picture: *Picture) ![]const u8 {
-    const st = self.state;
-    if (picture.pixels) |pixels| return pixels;
-    if (st.js.inner.isRunning()) st.js.inner.noteElements(pixel_cost *| picture.width *| @as(usize, picture.height));
-    const surface = media_mod.decodeImage(st.allocator, picture.body, .{}) catch |err| {
+pub fn loader(st: *EngineState) render_mod.Loader {
+    return .{ .ctx = st, .load = pixelsOf };
+}
+
+pub fn beginPainting(st: *EngineState) void {
+    st.files.pictures.painting += 1;
+    st.files.pictures.painted_bytes = 0;
+}
+
+/// A picture is left out when it would take more than `max_image_bytes` together with those that were
+/// painted before it.
+fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.Pixels {
+    const st: *EngineState = @ptrCast(@alignCast(ctx));
+    const picture: *Picture = @ptrCast(@alignCast(handle));
+    const pictures = &st.files.pictures;
+    if (picture.is_broken) return null;
+    if (picture.painting != pictures.painting) {
+        const bytes = 4 *| @as(usize, picture.width) *| picture.height;
+        if (pictures.painted_bytes +| bytes > st.options.limits.max_image_bytes) {
+            if (!pictures.is_told) try st.console.push(.err, "images left out because all of them together are too large");
+            pictures.is_told = true;
+            return null;
+        }
+        pictures.painted_bytes += bytes;
+        picture.painting = pictures.painting;
+        if (picture.surface == null) try decode(st, picture, bytes);
+    }
+    return picture.surface;
+}
+
+fn decode(st: *EngineState, picture: *Picture, bytes: usize) error{OutOfMemory}!void {
+    const pictures = &st.files.pictures;
+    if (pictures.pixel_bytes +| bytes > st.options.limits.max_image_bytes) {
+        var all = pictures.known.valueIterator();
+        while (all.next()) |other| if (other.*.painting != pictures.painting) pictures.dropPixels(st.allocator, other.*);
+    }
+    const made = media_mod.decodeImage(st.allocator, picture.body, .{}) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
-        picture.pixels = &.{};
-        return &.{};
+        picture.is_broken = true;
+        return;
     };
-    picture.pixels = surface.pixels;
-    picture.width = surface.width;
-    picture.height = surface.height;
-    st.files.pictures.pixel_bytes += surface.pixels.len;
-    return surface.pixels;
+    picture.surface = .{ .width = made.width, .height = made.height, .bytes = made.pixels };
+    pictures.pixel_bytes += made.pixels.len;
 }
 
 /// Asks for the lazy images that are near the screen now.

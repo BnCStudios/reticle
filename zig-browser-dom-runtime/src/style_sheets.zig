@@ -4,6 +4,7 @@
 const std = @import("std");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const text_limit = @import("text_limit.zig");
 
 const Allocator = std.mem.Allocator;
 const Dom = dom.Dom;
@@ -28,6 +29,8 @@ pub const Sheet = struct {
     /// The media that script set, until the attribute changes.
     media: ?[]const u8 = null,
     is_disabled: bool = false,
+    /// Counts the changes of `edited`.
+    edits: u32 = 0,
 
     pub fn destroy(self: *Sheet, allocator: Allocator) void {
         if (self.linked) |file| {
@@ -61,6 +64,12 @@ pub fn sheetText(self: *const Dom, allocator: Allocator, id: NodeId) Allocator.E
     return try self.getChildText(allocator, id);
 }
 
+/// Which text `sheetText` gives: while the document is there, the same two numbers stand for the same text.
+pub fn sheetVersion(self: *const Dom, id: NodeId) [2]u32 {
+    const n = self.get(id) orelse return .{ 0, 0 };
+    return .{ n.sheet_version, if (n.sheet) |sheet| sheet.edits else 0 };
+}
+
 pub fn sheetMedia(self: *const Dom, id: NodeId) []const u8 {
     const n = self.get(id) orelse return "";
     if (n.sheet) |sheet| if (sheet.media) |text| return text;
@@ -76,6 +85,7 @@ pub fn isSheetDisabled(self: *const Dom, id: NodeId) bool {
 pub fn setLinkedSheet(self: *Dom, id: NodeId, file: ?Linked) DomError!void {
     if (self.get(id) == null) return error.InvalidNode;
     const made: ?*Sheet = if (file) |given| blk: {
+        try text_limit.reserve(self, given.text.len +| given.address.len);
         const text = try self.allocator.dupe(u8, given.text);
         errdefer self.allocator.free(text);
         const address = try self.allocator.dupe(u8, given.address);
@@ -91,15 +101,18 @@ pub fn setLinkedSheet(self: *Dom, id: NodeId, file: ?Linked) DomError!void {
 
 /// What script did to the rules of a sheet.
 pub fn setSheetText(self: *Dom, id: NodeId, text: []const u8) DomError!void {
+    try text_limit.reserve(self, text.len);
     const own = try self.allocator.dupe(u8, text);
     errdefer self.allocator.free(own);
     const sheet = try entryOf(self, id);
     if (sheet.edited) |old| self.allocator.free(old);
     sheet.edited = own;
+    sheet.edits +%= 1;
     self.markDirty();
 }
 
 pub fn setSheetMedia(self: *Dom, id: NodeId, text: []const u8) DomError!void {
+    try text_limit.reserve(self, text.len);
     const own = try self.allocator.dupe(u8, text);
     errdefer self.allocator.free(own);
     const sheet = try entryOf(self, id);

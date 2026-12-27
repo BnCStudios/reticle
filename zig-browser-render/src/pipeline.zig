@@ -45,6 +45,7 @@ pub fn buildPage(
         .render_list = stacking.RenderDisplayList.init(allocator),
         .text_arena = std.heap.ArenaAllocator.init(allocator),
         .fonts = options.fonts,
+        .loader = if (options.pictures) |pictures| pictures.loader else null,
         .font_serial = if (options.fonts) |fonts| fonts.serial else 0,
     };
     errdefer page.deinit();
@@ -60,6 +61,9 @@ pub fn buildPage(
     try sources.append(ca, .{ .text = ua_stylesheet, .origin = .user_agent });
     for (options.external_stylesheets) |text| {
         try sources.append(ca, .{ .text = text });
+    }
+    for (options.author_sheets) |sheet| {
+        try sources.append(ca, .{ .sheet = sheet });
     }
     for (page.doc.nodes.items) |node| {
         if (!options.reads_style_elements) break;

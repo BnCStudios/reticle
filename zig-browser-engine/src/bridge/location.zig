@@ -150,7 +150,7 @@ const Part = enum { protocol, host, hostname, port, pathname, search };
 
 /// The address that the page shows, in parts. Null when it has none, as `about:blank`.
 fn parse(bridge: *Bridge) !?ParsedUrl {
-    bridge.js.inner.noteElements(loads_mod.address_cost);
+    bridge.js.inner.noteElements(loads_mod.addressCost("", shownUrl(bridge)));
     var buf: [net_mod.url.max_url_bytes]u8 = undefined;
     var text = shownUrl(bridge);
     if (net_mod.url.Url.parse(text)) |url| {

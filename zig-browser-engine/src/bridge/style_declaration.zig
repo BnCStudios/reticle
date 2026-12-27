@@ -179,7 +179,6 @@ fn valueOf(it: *Call, self: *Declaration, name: []const u8) !Value {
             const items = try itemsOf(it.bridge, self);
             try it.vm.chargeElements(items.len +| name.len +| if (isShorthand(name)) shorthand_cost +| 8 *| items.len else 0);
             const text = if (self.of == .rule) try rule_items.get(a, self.of.rule.head.kind, items, name) else try block.get(a, items, name);
-            try it.vm.chargeBytes(text.len);
             return it.string(text);
         },
     }

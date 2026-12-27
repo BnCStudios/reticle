@@ -4,6 +4,7 @@ const js_mod = @import("js");
 const bridge_mod = @import("../bridge.zig");
 const guard = @import("../guard.zig");
 const host_fn_mod = @import("host_fn.zig");
+const strings_mod = @import("strings.zig");
 const window_mod = @import("window.zig");
 
 const Value = js_mod.Value;
@@ -86,7 +87,7 @@ fn jsStorageGetItem(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: [
     const key_str = try vm.valueToString(args[0]);
     const val = try bridge.storage_manager.getItem(area, bridge.current_origin, key_str.bytes);
     if (val) |v| {
-        return .{ .string = try vm.heap.newString(v) };
+        return .{ .string = try strings_mod.newCharged(vm, v) };
     }
     return .null_val;
 }
@@ -152,7 +153,7 @@ fn jsStorageKey(vm_p: *anyopaque, ctx: ?*anyopaque, this_val: Value, args: []con
     }
     const idx: usize = @intFromFloat(idx_f);
     if (try bridge.storage_manager.key(area, bridge.current_origin, idx)) |k| {
-        return .{ .string = try vm.heap.newString(k) };
+        return .{ .string = try strings_mod.newCharged(vm, k) };
     }
     return .null_val;
 }

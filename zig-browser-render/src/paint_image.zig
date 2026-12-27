@@ -94,6 +94,12 @@ fn sampleImageResampled(
     return bilerpColor(c00, c10, c01, c11, fx, fy);
 }
 
+/// Which pixels an image in `rect` can change.
+pub fn imageBounds(rect: layout_mod.Rect, clip_state: ClipState, xf: TransformEntry) IntClip {
+    const bounds = if (xf.is_identity) IntClip.fromRect(rect) else IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1);
+    return bounds.intersect(clip_state.bounds());
+}
+
 pub fn drawImageEnhanced(
     target: RenderTarget,
     img: *const page.DecodedImage,
@@ -109,10 +115,7 @@ pub fn drawImageEnhanced(
     if (img.width == 0 or img.height == 0 or rect.w <= 0 or rect.h <= 0) return;
     const inv = xf.inv orelse return;
 
-    const bounds = if (xf.is_identity)
-        IntClip.fromRect(rect).intersect(clip_state.bounds())
-    else
-        IntClip.fromRect(xf.mat.transformRectBounds(rect)).expand(1).intersect(clip_state.bounds());
+    const bounds = imageBounds(rect, clip_state, xf);
     if (bounds.isEmpty()) return;
 
     const content_rect = resolveObjectFitRect(rect, @floatFromInt(img.width), @floatFromInt(img.height), fit, pos);

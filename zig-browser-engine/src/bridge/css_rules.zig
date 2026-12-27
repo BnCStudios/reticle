@@ -270,7 +270,6 @@ fn cssText(it: *Call) !Value {
     var arena: std.heap.ArenaAllocator = .init(it.bridge.allocator);
     defer arena.deinit();
     const text = try textOf(it.bridge, arena.allocator(), receiver(it), .shown);
-    try it.vm.chargeBytes(text.len);
     return it.string(text);
 }
 

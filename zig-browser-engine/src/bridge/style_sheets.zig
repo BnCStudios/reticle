@@ -72,6 +72,9 @@ pub const scope: []const members.Member = &.{
     accessor("adoptedStyleSheets", adoptedStyleSheets, setAdoptedStyleSheets),
 };
 
+/// Where the numbers of the sheets that script made begin. Those before are of elements.
+const first_made: u64 = 1 << 32;
+
 pub const Sheet = struct {
     object: ?*JsObject = null,
     /// The element, or null for one that script made.
@@ -95,6 +98,8 @@ pub const Sheet = struct {
     is_listed: bool = false,
     /// Counts what script did to it.
     edits: u32 = 0,
+    /// Of one that script made: no other has the same.
+    number: u32 = 0,
     /// The rules of one that script made as the cascade reads them, as of `written_edits`.
     written: []const u8 = "",
     written_edits: ?u32 = null,
@@ -450,7 +455,8 @@ pub fn construct(bridge: *Bridge, proto: *JsObject, args: []const Value) !Value 
     const vm = &bridge.js.inner;
     const alloc = vm.heap.alloc();
     const sheet = try alloc.create(Sheet);
-    sheet.* = .{ .is_parsed = true };
+    sheet.* = .{ .is_parsed = true, .number = bridge.made_sheets };
+    bridge.made_sheets +%= 1;
     const made = try Sheets.create(vm, proto, .{ .sheet = sheet });
     sheet.object = made.object;
     const options: Value = if (args.len > 0) args[0] else .undefined;
@@ -479,8 +485,10 @@ pub const Adopted = struct {
     /// Script can change the array itself, so it is read again each time.
     array: *JsArray,
     seen: []const Seen = &.{},
-    /// The sheets that apply, as text.
-    texts: []const []const u8 = &.{},
+    /// The sheets that apply.
+    texts: []const Text = &.{},
+
+    pub const Text = struct { name: css_mod.StyleCache.Name, text: []const u8 };
 
     const Seen = struct { sheet: *Sheet, edits: u32, applies: bool };
 };
@@ -581,14 +589,14 @@ fn refresh(bridge: *Bridge, tree: *Adopted, media_context: css_mod.MediaContext)
 
     const alloc = vm.heap.alloc();
     const seen = try alloc.alloc(Adopted.Seen, count);
-    var texts: std.ArrayListUnmanaged([]const u8) = .empty;
+    var texts: std.ArrayListUnmanaged(Adopted.Text) = .empty;
     var at: usize = 0;
     for (items) |item| {
         const sheet = of(item) orelse continue;
         const applies = try appliesTo(bridge, sheet, media_context);
         seen[at] = .{ .sheet = sheet, .edits = sheet.edits, .applies = applies };
         at += 1;
-        if (applies) try texts.append(alloc, try written(bridge, sheet));
+        if (applies) try texts.append(alloc, .{ .name = .{ .owner = first_made + sheet.number, .version = sheet.edits }, .text = try written(bridge, sheet) });
     }
     tree.seen = seen;
     tree.texts = texts.items;

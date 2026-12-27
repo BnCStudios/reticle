@@ -232,7 +232,7 @@ pub fn baseOf(bridge: *Bridge, document: NodeId) ![]u8 {
 }
 
 fn resolve(bridge: *Bridge, base: []const u8, raw: []const u8) !?[]u8 {
-    bridge.js.inner.noteElements(loads_mod.address_cost);
+    bridge.js.inner.noteElements(loads_mod.addressCost(base, raw));
     const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
     if (!std.mem.startsWith(u8, base, "about:")) return try loads_mod.resolveAgainst(bridge.allocator, base, text);
     // Nothing is relative to it.

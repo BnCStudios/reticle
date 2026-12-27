@@ -207,17 +207,24 @@ pub fn openLoads(self: *const BrowserEngine) usize {
     return self.state.loads.items.items.len;
 }
 
-/// What parsing an address costs a script that needs it, in elements of a budget.
+/// What working out an address costs a script that needs it, in elements of a budget.
 pub const address_cost = 768;
+
+/// `address_cost` with what the length of the texts adds.
+pub fn addressCost(base: []const u8, text: []const u8) usize {
+    return address_cost +| (base.len +| text.len) / 4;
+}
 
 /// The address that `raw` stands for in the document, or null when it is none.
 pub fn resolveUrl(self: *BrowserEngine, raw: []const u8) !?[]u8 {
     const st = self.state;
-    if (st.js.inner.isRunning()) st.js.inner.noteElements(address_cost);
     const text = std.mem.trim(u8, raw, " \t\r\n\x0c");
+    var steps: usize = 0;
+    const own_base = baseHref(self, &steps);
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(steps +| addressCost(own_base orelse "", raw));
     var base = try st.allocator.dupe(u8, st.current_url);
     defer st.allocator.free(base);
-    if (baseHref(self)) |href| {
+    if (own_base) |href| {
         if (try resolveAgainst(st.allocator, base, href)) |found| {
             st.allocator.free(base);
             base = found;
@@ -226,10 +233,11 @@ pub fn resolveUrl(self: *BrowserEngine, raw: []const u8) !?[]u8 {
     return resolveAgainst(st.allocator, base, text);
 }
 
-fn baseHref(self: *BrowserEngine) ?[]const u8 {
+fn baseHref(self: *BrowserEngine, steps: *usize) ?[]const u8 {
     const doc = &self.state.dom;
     var id = if (doc.get(doc.head_id)) |head| head.first_child else return null;
     while (doc.get(id)) |node| : (id = node.next_sibling) {
+        steps.* += 1;
         if (node.kind == .element and std.mem.eql(u8, node.tag, "base")) if (doc.getAttribute(id, "href")) |href| return href;
     }
     return null;

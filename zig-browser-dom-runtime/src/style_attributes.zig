@@ -5,6 +5,7 @@ const std = @import("std");
 const changed_styles = @import("changed_styles.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const text_limit = @import("text_limit.zig");
 
 const Dom = dom.Dom;
 const DomError = node_mod.DomError;
@@ -20,6 +21,7 @@ pub fn styleText(self: *const Dom, id: NodeId) ?[]const u8 {
 /// looked at.
 pub fn setStyleText(self: *Dom, id: NodeId, css: []const u8) DomError!void {
     const n = self.getMut(id) orelse return error.InvalidNode;
+    try text_limit.reserve(self, css.len);
     const own = try self.allocator.dupe(u8, css);
     if (n.style_text) |old| self.allocator.free(old);
     n.style_text = own;

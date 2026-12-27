@@ -19,6 +19,8 @@ pub const Limits = struct {
     max_nodes: usize = 65_536,
     max_attrs_per_node: usize = 64,
     max_html_bytes: usize = 8 << 20,
+    /// Of all texts, attributes and values together. The HTML standard on one page has 11 MB.
+    max_text_bytes: usize = 128 << 20,
     max_depth: usize = 256,
     max_selector_results: usize = 4_096,
     max_not_depth: u8 = 4,
@@ -41,6 +43,7 @@ pub const Limits = struct {
 pub const DomError = error{
     NodeLimitExceeded,
     AttrLimitExceeded,
+    TextLimitExceeded,
     InvalidNode,
     HierarchyRequestError,
     NotFoundError,

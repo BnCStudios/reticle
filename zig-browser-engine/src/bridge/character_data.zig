@@ -38,9 +38,7 @@ fn target(it: *Call) !Value {
 }
 
 fn data(it: *Call) !Value {
-    const own = it.node().text;
-    try it.vm.chargeBytes(own.len);
-    return try it.string(own);
+    return try it.string(it.node().text);
 }
 
 fn setData(it: *Call) !Value {
@@ -120,7 +118,6 @@ fn replaceData(it: *Call) !Value {
 
 fn substringData(it: *Call) !Value {
     const from, const to = try range(it);
-    try it.vm.chargeBytes(to - from);
     return try it.string(it.node().text[from..to]);
 }
 

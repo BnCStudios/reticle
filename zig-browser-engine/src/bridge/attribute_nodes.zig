@@ -13,6 +13,7 @@ const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
 const plain_target = @import("plain_target.zig");
+const strings_mod = @import("strings.zig");
 const tree_reading = @import("tree_reading.zig");
 
 const Attr = dom_runtime_mod.dom.Attr;
@@ -457,7 +458,7 @@ fn valueString(it: *Call, state: *Attribute) !*JsString {
 
 fn textOfState(bridge: *Bridge, state: *Attribute) !*JsString {
     const place = placeOf(bridge, state) orelse return state.value;
-    return try bridge.js.inner.heap.newString(attrsOf(bridge, state.owner.?)[place].value);
+    return try strings_mod.newCharged(&bridge.js.inner, attrsOf(bridge, state.owner.?)[place].value);
 }
 
 fn setValue(it: *Call) !Value {

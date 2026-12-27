@@ -10,6 +10,7 @@ const style_attributes = @import("style_attributes.zig");
 const style_sheets = @import("style_sheets.zig");
 const text_edit = @import("text_edit.zig");
 const input_value = @import("input_value.zig");
+const text_limit = @import("text_limit.zig");
 
 const Attr = node_mod.Attr;
 const Dom = dom.Dom;
@@ -127,8 +128,8 @@ pub fn setAttributeAt(self: *Dom, id: NodeId, index: usize, value: []const u8) D
     var typed = if (plain) try beforeRuleChange(self, id, a.name) else null;
     defer if (typed) |*before| before.deinit(self.allocator);
 
+    try text_limit.reserve(self, value.len);
     const new_val = try self.allocator.dupe(u8, value);
-    self.growth.bytes +|= value.len;
     const old_val = a.value;
     const attr_name = a.name;
     a.value = new_val;
@@ -155,6 +156,7 @@ pub fn getNonce(self: *const Dom, id: NodeId) ?[]const u8 {
 }
 
 pub fn setNonce(self: *Dom, id: NodeId, value: []const u8) DomError!void {
+    try text_limit.reserve(self, value.len);
     const own = try self.allocator.dupe(u8, value);
     const n = self.getMut(id).?;
     if (n.nonce) |old| self.allocator.free(old);
@@ -181,12 +183,12 @@ fn add(self: *Dom, id: NodeId, name: []const u8, value: []const u8, namespace: ?
     var typed = if (plain) try beforeRuleChange(self, id, name) else null;
     defer if (typed) |*before| before.deinit(self.allocator);
 
+    try text_limit.reserve(self, name.len +| value.len +| text_limit.lengthOf(namespace));
     const new = try Attr.init(self.allocator, name, value, namespace);
     {
         errdefer new.deinit(self.allocator);
         try n.attrs.append(self.allocator, new);
     }
-    self.growth.bytes +|= value.len;
     noteChange(self);
     noteAddress(self, id, new.name);
     if (plain) {

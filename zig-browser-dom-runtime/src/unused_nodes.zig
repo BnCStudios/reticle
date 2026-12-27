@@ -18,18 +18,12 @@ const due_bytes = 32 << 20;
 pub const Growth = struct {
     nodes: usize = 0,
     bytes: usize = 0,
-
-    pub fn note(self: *Growth, node: *const Node) void {
-        self.nodes += 1;
-        self.bytes +|= node.tag.len + node.text.len;
-        for (node.attrs.items) |attr| self.bytes +|= attr.value.len;
-    }
 };
 
 /// Whether the host should soon look for unused nodes.
 pub fn needsFreeing(self: *const Dom) bool {
     const room = self.limits.max_nodes -| (self.nodes.count -| self.growth.nodes);
-    return self.growth.nodes >= @min(due_nodes, room / 2 + 1) or self.growth.bytes >= due_bytes;
+    return self.growth.nodes >= @min(due_nodes, room / 2 + 1) or self.growth.bytes >= @min(due_bytes, self.limits.max_text_bytes / 4);
 }
 
 /// Whether looking for unused nodes now, which goes through all of them, is worth it. Without room

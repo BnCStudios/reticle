@@ -24,6 +24,7 @@ const style_attributes = @import("style_attributes.zig");
 const style_sheets = @import("style_sheets.zig");
 const attributes = @import("attributes.zig");
 const text_content = @import("text_content.zig");
+const text_limit = @import("text_limit.zig");
 const names = @import("names.zig");
 const query = @import("query.zig");
 const mutation_notify = @import("mutation_notify.zig");
@@ -52,6 +53,7 @@ pub const Dom = struct {
     limits: Limits,
     nodes: node_table.NodeTable = .{},
     growth: unused_nodes.Growth = .{},
+    texts: text_limit.Texts = .{},
     /// No node with a smaller number is freed.
     held_below: NodeId = 0,
     root: NodeId = none,
@@ -108,6 +110,7 @@ pub const Dom = struct {
         var self = Dom{
             .allocator = allocator,
             .limits = limits,
+            .texts = .{ .added = html.len },
         };
         errdefer self.deinit();
 
@@ -365,6 +368,7 @@ pub const Dom = struct {
 
     pub const hasSheet = style_sheets.hasSheet;
     pub const sheetText = style_sheets.sheetText;
+    pub const sheetVersion = style_sheets.sheetVersion;
     pub const sheetMedia = style_sheets.sheetMedia;
     pub const isSheetDisabled = style_sheets.isSheetDisabled;
     pub const setLinkedSheet = style_sheets.setLinkedSheet;

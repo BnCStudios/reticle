@@ -50,6 +50,13 @@ pub const SharedText = struct {
     }
 };
 
+/// A new string for text of any length, which script pays for. New memory for it and looking through
+/// it takes as long as copying it three times.
+pub fn newCharged(vm: *js_mod.vm.Vm, text: []const u8) !*JsString {
+    try vm.chargeBytes(3 *| text.len);
+    return vm.heap.newString(text);
+}
+
 const max_interned_strings: usize = 512;
 const max_interned_bytes: usize = 32;
 

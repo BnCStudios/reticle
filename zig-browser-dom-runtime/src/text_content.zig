@@ -6,6 +6,7 @@ const insertion = @import("insertion.zig");
 const changed_styles = @import("changed_styles.zig");
 const mutation_notify = @import("mutation_notify.zig");
 const focus_mod = @import("focus.zig");
+const text_limit = @import("text_limit.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -59,11 +60,11 @@ fn collectText(
 pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
     const n = self.get(id) orelse return error.InvalidNode;
     if (n.isCharacterData()) {
+        try text_limit.reserve(self, text.len);
         const dup: []u8 = if (text.len > 0) try self.allocator.dupe(u8, text) else &.{};
         const nm = self.getMut(id).?;
         const old_text = nm.text;
         nm.text = dup;
-        self.growth.bytes +|= dup.len;
         defer if (old_text.len > 0) self.allocator.free(old_text);
         self.markDirty();
         noteStyleChange(self, nm.parent);

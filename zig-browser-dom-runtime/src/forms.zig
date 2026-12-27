@@ -4,6 +4,7 @@ const net_mod = @import("net");
 const text_edit = @import("text_edit.zig");
 const input_value = @import("input_value.zig");
 const names = @import("names.zig");
+const text_limit = @import("text_limit.zig");
 
 const InputType = input_value.Type;
 
@@ -157,6 +158,7 @@ pub fn storeValue(doc: *dom.Dom, id: dom.NodeId, value: []const u8) !bool {
     const n = doc.getMut(id) orelse return error.InvalidNode;
     const before = try getText(doc, doc.allocator, id);
     defer doc.allocator.free(before);
+    try text_limit.reserve(doc, value.len);
     const dup = try doc.allocator.dupe(u8, value);
     if (n.form_state.value) |old| doc.allocator.free(old);
     n.form_state.value = dup;

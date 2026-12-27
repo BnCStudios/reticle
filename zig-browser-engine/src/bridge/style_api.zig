@@ -64,6 +64,8 @@ const style_cost = 64;
 const fresh_styles_cost = 64;
 /// What it costs to parse a byte of a style sheet.
 const sheet_cost = 8;
+/// How many bytes of a style sheet are read for the price of an element.
+const read_per_element = 8;
 
 /// What the computed style of `node` shows for a property.
 pub fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
@@ -76,7 +78,7 @@ pub fn resolvedValue(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mo
 /// parsed. To be called after styles were worked out.
 pub fn noteSheets(bridge: *Bridge) !void {
     const news = bridge.styles.cache.takeNews();
-    if (bridge.js.inner.isRunning()) bridge.js.inner.noteElements(sheet_cost *| news.parsed);
+    if (bridge.js.inner.isRunning()) bridge.js.inner.noteElements(sheet_cost *| news.parsed +| news.read / read_per_element);
     if (news.refused == 0) return;
     var buf: [128]u8 = undefined;
     try bridge.console.push(.err, try std.fmt.bufPrint(&buf, "style sheets left out because of their size or number of rules: {d}", .{news.refused}));

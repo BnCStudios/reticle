@@ -25,6 +25,9 @@ pub const EngineLimits = struct {
     storage: storage_mod.StorageLimits = .{},
     cache: storage_mod.CacheLimits = .{},
     idb: storage_mod.IdbLimits = .{},
+    /// What the files of images, the pixels of those that one painting shows, and what a layout makes
+    /// of other images may take, each.
+    max_image_bytes: usize = 256 << 20,
     max_listeners: usize = 1024,
     max_history: usize = 64,
     max_routes: usize = 128,

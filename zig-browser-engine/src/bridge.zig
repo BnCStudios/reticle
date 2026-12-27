@@ -154,6 +154,8 @@ pub const Bridge = struct {
     styles: StyleResolver,
     /// The style sheets of elements whose rules script changed since the styles were last needed.
     changed_sheets: std.ArrayList(*style_sheets_mod.Sheet) = .empty,
+    /// How many script made.
+    made_sheets: u32 = 0,
     /// `adoptedStyleSheets`, by the document or shadow root.
     adopted: style_sheets_mod.AdoptedTable = .empty,
     /// What the accessors of `CSSStyleDeclaration` are for.
@@ -233,6 +235,7 @@ pub const Bridge = struct {
         self.data_transfer_proto = null;
         self.interfaces = .{};
         self.styles.forget();
+        self.styles.cache.forgetNames();
         self.changed_sheets.clearRetainingCapacity();
         self.adopted.clearRetainingCapacity();
         self.local_storage_obj = null;

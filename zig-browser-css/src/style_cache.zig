@@ -13,6 +13,8 @@ const StyleSet = cascade_mod.StyleSet;
 pub const StyleCache = struct {
     allocator: Allocator,
     sheets: std.HashMapUnmanaged(Key, *Sheet, KeyContext, std.hash_map.default_max_load_percentage) = .empty,
+    /// By `Name.owner`: what its text was parsed to.
+    names: std.AutoHashMapUnmanaged(u64, Named) = .empty,
     unused_sheets: usize = 0,
     current: ?Current = null,
     /// Hashes of the texts that were refused, so that each is told of once.
@@ -23,6 +25,8 @@ pub const StyleCache = struct {
     pub const News = struct {
         /// Bytes of style sheets that had to be parsed.
         parsed: usize = 0,
+        /// Bytes of style sheets that had to be compared with those that are known.
+        read: usize = 0,
         /// Style sheets that are left out, as they or all of a document together are over the limits.
         refused: usize = 0,
     };
@@ -30,6 +34,13 @@ pub const StyleCache = struct {
     /// What the style sheets that apply to one element may have together.
     pub const max_total_bytes = 16 << 20;
     const max_refused = 256;
+    const max_names = 4096;
+
+    /// Stands for the text of a style sheet, so that nobody has to look at that again: until
+    /// `forgetNames` the same name has to mean the same text.
+    pub const Name = struct { owner: u64, version: u64 };
+
+    const Named = struct { version: u64, limits: stylesheet.Limits, sheet: *Sheet };
 
     /// More style sheets than these are not kept when nothing uses them.
     const max_unused_sheets = 32;
@@ -58,8 +69,10 @@ pub const StyleCache = struct {
     };
 
     pub const Source = struct {
-        text: []const u8,
+        text: []const u8 = "",
         origin: cascade_mod.Origin = .author,
+        /// One of this cache instead of `text`, which was counted already.
+        sheet: ?*Sheet = null,
     };
 
     const Current = struct {
@@ -77,6 +90,7 @@ pub const StyleCache = struct {
         var sheets = self.sheets.valueIterator();
         while (sheets.next()) |sheet| self.destroy(sheet.*);
         self.sheets.deinit(self.allocator);
+        self.names.deinit(self.allocator);
         self.refused.deinit(self.allocator);
         self.* = undefined;
     }
@@ -102,7 +116,33 @@ pub const StyleCache = struct {
         return self.news;
     }
 
+    /// To be called when names can start to mean other texts.
+    pub fn forgetNames(self: *StyleCache) void {
+        self.names.clearRetainingCapacity();
+    }
+
+    /// `acquireNext` for the text that has this name, or null when that has to be looked at.
+    pub fn acquireNamed(self: *StyleCache, name: Name, limits: stylesheet.Limits, total: *usize) ?*Sheet {
+        const known = self.names.get(name.owner) orelse return null;
+        if (known.version != name.version or !std.meta.eql(known.limits, limits)) return null;
+        if (known.sheet.text.len > max_total_bytes - total.*) return null;
+        total.* += known.sheet.text.len;
+        return self.use(known.sheet);
+    }
+
+    pub fn giveName(self: *StyleCache, name: Name, limits: stylesheet.Limits, sheet: *Sheet) Allocator.Error!void {
+        if (self.names.count() >= max_names) self.names.clearRetainingCapacity();
+        try self.names.put(self.allocator, name.owner, .{ .version = name.version, .limits = limits, .sheet = sheet });
+    }
+
+    fn use(self: *StyleCache, sheet: *Sheet) *Sheet {
+        if (sheet.uses == 0) self.unused_sheets -= 1;
+        sheet.uses += 1;
+        return sheet;
+    }
+
     fn refuse(self: *StyleCache, text: []const u8) Allocator.Error!void {
+        self.news.read +|= text.len;
         if (self.refused.count() >= max_refused) self.refused.clearRetainingCapacity();
         const known = try self.refused.getOrPut(self.allocator, std.hash_map.hashString(text));
         if (!known.found_existing) self.news.refused += 1;
@@ -122,11 +162,8 @@ pub const StyleCache = struct {
     /// The parsed style sheet, until `release`. One over the limits has no rules.
     pub fn acquire(self: *StyleCache, text: []const u8, limits: stylesheet.Limits) Allocator.Error!*Sheet {
         const a = self.allocator;
-        if (self.sheets.get(.{ .text = text, .limits = limits })) |sheet| {
-            if (sheet.uses == 0) self.unused_sheets -= 1;
-            sheet.uses += 1;
-            return sheet;
-        }
+        self.news.read +|= text.len;
+        if (self.sheets.get(.{ .text = text, .limits = limits })) |sheet| return self.use(sheet);
         try self.sheets.ensureUnusedCapacity(a, 1);
         const kept = try a.dupe(u8, text);
         errdefer a.free(kept);
@@ -150,7 +187,9 @@ pub const StyleCache = struct {
         if (sheet.uses > 0) return;
         self.unused_sheets += 1;
         if (self.unused_sheets <= max_unused_sheets) return;
-        // Removing keeps the other entries in place, so the iterator stays valid.
+        // Removing keeps the other entries in place, so the iterators stay valid.
+        var names = self.names.iterator();
+        while (names.next()) |entry| if (entry.value_ptr.sheet.uses == 0) self.names.removeByPtr(entry.key_ptr);
         var entries = self.sheets.iterator();
         while (entries.next()) |entry| {
             const unused = entry.value_ptr.*;
@@ -184,7 +223,7 @@ pub const StyleCache = struct {
         };
         var total: usize = 0;
         for (sources) |source| {
-            sheets[len] = if (source.origin == .user_agent) try self.acquire(source.text, .{}) else try self.acquireNext(source.text, limits, &total) orelse continue;
+            sheets[len] = if (source.sheet) |sheet| self.use(sheet) else if (source.origin == .user_agent) try self.acquire(source.text, .{}) else try self.acquireNext(source.text, limits, &total) orelse continue;
             origins[len] = source.origin;
             len += 1;
         }

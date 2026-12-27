@@ -17,6 +17,7 @@ const interface_names = @import("interface_names.zig");
 const media_list = @import("media_list.zig");
 const node_lists = @import("node_lists.zig");
 const sheet_lists = @import("sheet_lists.zig");
+const strings_mod = @import("strings.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
 
@@ -164,7 +165,7 @@ pub const Call = struct {
     }
 
     pub fn string(self: *const Call, bytes: []const u8) !Value {
-        return .{ .string = try self.vm.heap.newString(bytes) };
+        return .{ .string = try strings_mod.newCharged(self.vm, bytes) };
     }
 
     /// `string` for text that is short and often the same.

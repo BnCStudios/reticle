@@ -1,6 +1,7 @@
 const observer = @import("observer.zig");
 const dom = @import("dom.zig");
 const node_mod = @import("node.zig");
+const text_limit = @import("text_limit.zig");
 
 const Dom = dom.Dom;
 const NodeId = node_mod.NodeId;
@@ -86,6 +87,7 @@ pub fn notifyAttribute(
     for (self.observers.items) |obs| {
         if (try obs.maybeQueueAttribute(self, target, attr_name, old_value)) {
             self.mutation_microtask_pending = true;
+            try text_limit.reserve(self, text_limit.lengthOf(old_value));
         }
     }
 }
@@ -99,6 +101,7 @@ pub fn notifyCharacterData(
     for (self.observers.items) |obs| {
         if (try obs.maybeQueueCharacterData(self, target, old_value)) {
             self.mutation_microtask_pending = true;
+            try text_limit.reserve(self, old_value.len);
         }
     }
 }

@@ -29,6 +29,8 @@ pub fn layoutRebuildCount(self: *const BrowserEngine) u64 {
 /// What laying out the page costs for each byte of its markup and for each node, in elements of a budget.
 const byte_cost = 32;
 const node_cost = 256;
+/// What it costs to make the four bytes of a pixel of an image that is not kept, as a background.
+const pixel_cost = 2;
 /// Even an empty document costs as much as this many nodes.
 const least_nodes = 64;
 
@@ -125,14 +127,18 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
         .value = std.fmt.bufPrint(&focused_buf, "{d}", .{id}) catch unreachable,
     } else null;
 
+    const styles = &st.bridge.styles.cache;
+    var sheets: style_resolver.Sheets = try .of(styles, st.allocator, style_input, st.dom.root);
+    defer sheets.release(styles, st.allocator);
     var page = try render_mod.buildPage(st.allocator, serialized, .{
         .viewport_width = st.options.viewport_width,
         .viewport_height = st.options.viewport_height,
-        .style_cache = &st.bridge.styles.cache,
-        .external_stylesheets = try style_resolver.sheetTexts(arena.allocator(), style_input, st.dom.root),
+        .style_cache = styles,
+        .author_sheets = sheets.items.items,
         .reads_style_elements = false,
         .resources = resources.items,
-        .pictures = .{ .attribute = render_html_mod.picture_attribute, .items = pictures.items.items },
+        .pictures = .{ .attribute = render_html_mod.picture_attribute, .items = pictures.items.items, .loader = images_mod.loader(st) },
+        .max_image_bytes = st.options.limits.max_image_bytes,
         .fonts = st.options.fonts,
         .background = st.options.background,
         .color_scheme = st.options.color_scheme,
@@ -143,6 +149,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     var committed = false;
     errdefer if (!committed) page.deinit();
     try st.bridge.noteStyleSheets();
+    if (st.js.inner.isRunning()) st.js.inner.noteElements(page.image_bytes / 4 *| pixel_cost);
 
     try showFieldState(st, &page);
     if (page.tree.nodes.items.len > 0) {
@@ -195,6 +202,7 @@ pub fn renderRgba(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
     const page = try self.ensureLayout();
     var fb = try render_mod.Framebuffer.init(allocator, st.options.viewport_width, st.options.viewport_height);
     errdefer fb.deinit();
+    images_mod.beginPainting(st);
     try render_mod.rasterize(page, &fb, st.options.background);
     const pixels = fb.pixels;
     return pixels;
@@ -205,6 +213,7 @@ pub fn renderPng(self: *BrowserEngine, allocator: std.mem.Allocator) ![]u8 {
     const page = try self.ensureLayout();
     var fb = try render_mod.Framebuffer.init(allocator, st.options.viewport_width, st.options.viewport_height);
     defer fb.deinit();
+    images_mod.beginPainting(st);
     try render_mod.rasterize(page, &fb, st.options.background);
     return render_mod.encodePng(allocator, fb.width, fb.height, fb.pixels);
 }

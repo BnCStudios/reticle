@@ -751,6 +751,7 @@ fn hashFilters(h: *u64, fl: filters.FilterList) void {
 fn hashImage(h: *u64, img: *const page_mod.DecodedImage) void {
     hashU32(h, img.width);
     hashU32(h, img.height);
+    if (img.later) |later| return hashU64(h, later.hash);
     // Bounded stride sample for large images, full hash for small images.
     if (img.pixels.len <= 16384) {
         hashBytes(h, img.pixels);

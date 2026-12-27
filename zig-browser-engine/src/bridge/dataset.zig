@@ -10,6 +10,7 @@ const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const node_lists = @import("node_lists.zig");
 const node_state = @import("node_state.zig");
+const strings_mod = @import("strings.zig");
 
 const Attr = dom_runtime_mod.dom.Attr;
 const Bridge = bridge_mod.Bridge;
@@ -92,8 +93,7 @@ fn find(vm: *Vm, obj: *const JsObject, key: []const u8) Error!?usize {
 fn getNamed(vm: *Vm, obj: *const JsObject, key: []const u8) Error!?Property {
     const place = try find(vm, obj, key) orelse return null;
     const val = attributesOf(vm, obj)[place].value;
-    try vm.chargeBytes(val.len);
-    return .{ .key = key, .val = .{ .string = try vm.heap.newString(val) } };
+    return .{ .key = key, .val = .{ .string = try strings_mod.newCharged(vm, val) } };
 }
 
 fn listNames(vm: *Vm, obj: *const JsObject, out: *js_mod.value.JsArray) Error!void {

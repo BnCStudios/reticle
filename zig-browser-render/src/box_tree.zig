@@ -227,21 +227,13 @@ pub const BuildCtx = struct {
         var iw: f32 = attr_w orelse 32;
         var ih: f32 = attr_h orelse 32;
 
-        if (xml_buf.items.len > 0 and self.page.images.items.len < self.options.max_images) {
+        if (xml_buf.items.len > 0 and self.page.mayDecode(&self.options)) {
             const svg_img_opt = svg_mod.renderSvg(self.page.allocator, xml_buf.items, opt_w, opt_h, .{}) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => null,
             };
             if (svg_img_opt) |svg_img| {
-                const next_id: u32 = @intCast(self.page.images.items.len + 1);
-                errdefer self.page.allocator.free(svg_img.pixels);
-                try self.page.images.append(self.page.allocator, .{
-                    .id = next_id,
-                    .width = svg_img.width,
-                    .height = svg_img.height,
-                    .pixels = svg_img.pixels,
-                });
-                img_id = next_id;
+                if (try self.page.addDecoded(&self.options, svg_img.width, svg_img.height, svg_img.pixels)) |image| img_id = image.id;
                 iw = @floatFromInt(svg_img.width);
                 ih = @floatFromInt(svg_img.height);
             }

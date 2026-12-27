@@ -70,7 +70,6 @@ fn namedNs(it: *Call) !?usize {
 
 fn valueAt(it: *Call, place: ?usize) !Value {
     const val = it.node().attrs.items[place orelse return .null_val].value;
-    try it.vm.chargeBytes(val.len);
     return try it.string(val);
 }
 
