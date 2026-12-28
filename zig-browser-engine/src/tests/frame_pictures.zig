@@ -1,0 +1,184 @@
+//! What a page shows of the documents in its frames, and the viewports that these get.
+
+const std = @import("std");
+const engine_mod = @import("engine");
+
+const BrowserEngine = engine_mod.BrowserEngine;
+const testing = std.testing;
+
+const width = 100;
+const height = 60;
+const page_start = "<!doctype html><style>body { margin: 0; background: rgb(0, 255, 0) } iframe { display: block; border: 0; width: 40px; height: 20px }</style>";
+
+fn open(allocator: std.mem.Allocator, limits: engine_mod.EngineLimits, body: []const u8) !BrowserEngine {
+    var engine = try BrowserEngine.init(allocator, .{ .limits = limits, .viewport_width = width, .viewport_height = height });
+    errdefer engine.deinit();
+    const html = try std.mem.concat(testing.allocator, u8, &.{ page_start, body });
+    defer testing.allocator.free(html);
+    try engine.navigateHtml("https://site.example/", html);
+    for (0..4) |_| _ = try engine.tickTimers(20);
+    return engine;
+}
+
+const Spot = struct { usize, usize, [3]u8 };
+
+const red = [3]u8{ 255, 0, 0 };
+const blue = [3]u8{ 0, 0, 255 };
+const green = [3]u8{ 0, 255, 0 };
+
+fn expectSpots(engine: *BrowserEngine, spots: []const Spot) !void {
+    const pixels = try engine.renderRgba(testing.allocator);
+    defer testing.allocator.free(pixels);
+    for (spots) |spot| {
+        const x, const y, const color = spot;
+        testing.expectEqualSlices(u8, &color ++ .{255}, pixels[(y * width + x) * 4 ..][0..4]) catch |err| {
+            std.debug.print("at {d}, {d}\n", .{ x, y });
+            return err;
+        };
+    }
+}
+
+fn expectScript(engine: *BrowserEngine, script: []const u8, expected: []const u8) !void {
+    const result = try engine.evalJs(script);
+    try testing.expectEqualStrings(expected, result.string.bytes);
+}
+
+const small_red = "<iframe srcdoc=\"<body style='margin:0'><div style='width:10px;height:10px;background:red'>\">hidden words</iframe>";
+
+test "the document of a frame is painted into its box, over what is behind it" {
+    var engine = try open(testing.allocator, .{}, "<div style='height:7px'></div>" ++ small_red);
+    defer engine.deinit();
+    try expectSpots(&engine, &.{ .{ 5, 3, green }, .{ 5, 8, red }, .{ 9, 16, red }, .{ 10, 16, green }, .{ 9, 17, green }, .{ 50, 10, green } });
+    // Its own background fills the box and nothing more.
+    _ = try engine.evalJs("frames[0].document.body.style.background = 'blue'");
+    const filled = [_]Spot{ .{ 5, 8, red }, .{ 39, 26, blue }, .{ 40, 26, green }, .{ 39, 27, green }, .{ 0, 6, green } };
+    try expectSpots(&engine, &filled);
+    // It is no picture that has a size of its own.
+    _ = try engine.evalJs("document.querySelector('iframe').style.objectFit = 'none'");
+    try expectSpots(&engine, &filled);
+}
+
+test "a frame is painted again when its document changes, also one deeper" {
+    var engine = try open(testing.allocator, .{}, "<iframe srcdoc=\"<body style='margin:0'><iframe style='border:0;display:block;width:20px;height:20px' srcdoc='<body>'></iframe>\"></iframe>");
+    defer engine.deinit();
+    try expectSpots(&engine, &.{.{ 5, 5, green }});
+    const steps = [_]struct { []const u8, [3]u8 }{
+        .{ "inner = frames[0].frames[0]; inner.document.body.style.background = 'red'", red },
+        .{ "inner.document.head.innerHTML = '<style>body { background: blue !important }</style>'", blue },
+        .{ "inner.document.styleSheets[0].deleteRule(0)", red },
+        .{ "frames[0].document.querySelector('iframe').remove()", green },
+        .{ "frames[0].document.body.innerHTML = '<div style=\"height:20px;background:red\"></div><div style=\"height:90px;background:blue\"></div>'", red },
+        .{ "frames[0].scrollTo(0, 20)", blue },
+        .{ "document.querySelector('iframe').style.visibility = 'hidden'", green },
+        .{ "document.querySelector('iframe').style.visibility = ''", blue },
+        .{ "document.querySelector('iframe').remove()", green },
+    };
+    var revision = try engine.documentRevision();
+    for (steps) |step| {
+        const script, const color = step;
+        errdefer std.debug.print("after {s}\n", .{script});
+        _ = try engine.evalJs(script);
+        const now = try engine.documentRevision();
+        try testing.expect(now != revision);
+        try expectSpots(&engine, &.{.{ 5, 5, color }});
+        // Looking at it changes nothing.
+        try testing.expectEqual(now, try engine.documentRevision());
+        revision = now;
+    }
+}
+
+test "the box of a frame is the viewport of its document" {
+    var engine = try open(testing.allocator, .{}, "<iframe srcdoc=\"<style>p { width: 50vw; margin: 0 } @media (min-width: 60px) { p { color: rgb(1, 2, 3) } }</style><p>\"></iframe>");
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\const f = document.querySelector('iframe'), w = frames[0], p = w.document.querySelector('p');
+        \\var told = 0, state = () => [w.innerWidth, w.innerHeight, p.getBoundingClientRect().width, w.getComputedStyle(p).color, w.matchMedia('(min-width: 60px)').matches, w.document.documentElement.clientWidth, told].join();
+        \\w.addEventListener('resize', () => told++);
+    );
+    try expectScript(&engine, "state()", "40,20,20,rgb(0, 0, 0),false,40,0");
+    _ = try engine.tickTimers(1);
+    try expectScript(&engine, "state()", "40,20,20,rgb(0, 0, 0),false,40,0");
+    try expectScript(&engine, "f.style.width = '80px'; f.style.padding = '3px'; state()", "80,20,40,rgb(1, 2, 3),true,80,0");
+    _ = try engine.tickTimers(1);
+    _ = try engine.tickTimers(1);
+    try expectScript(&engine, "state()", "80,20,40,rgb(1, 2, 3),true,80,1");
+    // Nobody has asked since.
+    _ = try engine.evalJs("f.style.height = '30px'");
+    _ = try engine.tickTimers(1);
+    try expectScript(&engine, "state()", "80,30,40,rgb(1, 2, 3),true,80,2");
+    try expectScript(&engine, "f.style.display = 'none'; [w.innerWidth, w.innerHeight].join()", "0,0");
+    try engine.setViewport(90, height);
+    try expectScript(&engine, "f.style.display = ''; f.style.width = '50%'; state()", "45,30,22.5,rgb(0, 0, 0),false,45,2");
+}
+
+test "a frame without a document that script may see shows nothing yet" {
+    var engine = try open(testing.allocator, .{}, "<iframe sandbox srcdoc=\"<body style='background:red'>\"></iframe>");
+    defer engine.deinit();
+    try expectSpots(&engine, &.{ .{ 5, 5, green }, .{ 39, 19, green } });
+}
+
+test "a lazy image waits for as long as its frame has no box" {
+    const image = "data:image/gif;base64,R0lGODlhAQABAIAAAP8AAP///ywAAAAAAQABAAACAkQBADs=";
+    var engine = try open(testing.allocator, .{}, "<iframe style='display:none' srcdoc=\"<img loading=lazy src='" ++ image ++ "'>\"></iframe>");
+    defer engine.deinit();
+    try expectScript(&engine, "var i = frames[0].document.images[0]; [i.complete, i.naturalWidth].join()", "false,0");
+    _ = try engine.evalJs("frames[0].frameElement.style.display = ''");
+    for (0..3) |_| _ = try engine.tickTimers(1);
+    try expectScript(&engine, "[i.complete, i.naturalWidth].join()", "true,1");
+}
+
+test "frames inside each other are painted as deep as they go" {
+    var engine = try open(testing.allocator, .{}, "");
+    defer engine.deinit();
+    _ = try engine.evalJs(
+        \\let d = document, depth = 0;
+        \\for (; depth < 40; depth++) {
+        \\  const f = d.createElement('iframe'); f.style.cssText = 'display:block;border:0;width:40px;height:20px';
+        \\  d.body.append(f);
+        \\  if (!f.contentDocument) break;
+        \\  d = f.contentDocument; d.body.style.margin = 0;
+        \\}
+        \\d.body.style.background = 'red';
+    );
+    try expectSpots(&engine, &.{ .{ 5, 5, red }, .{ 39, 19, red }, .{ 40, 19, green } });
+}
+
+test "the pictures of frames count for the limit of images, and a tall frame is painted whole" {
+    var limits: engine_mod.EngineLimits = .{};
+    limits.max_image_bytes = 40 * 20 * 4 * 2;
+    var engine = try open(testing.allocator, limits, small_red ++ small_red ++ small_red);
+    defer engine.deinit();
+    for (0..2) |_| try expectSpots(&engine, &.{ .{ 5, 5, red }, .{ 5, 25, red }, .{ 5, 45, green } });
+
+    var tall = try open(testing.allocator, .{}, "<iframe style='height:6000px' srcdoc=\"<body style='margin:0'><div style='height:5000px;background:blue'></div><div style='height:1000px;background:red'>\"></iframe>");
+    defer tall.deinit();
+    try expectSpots(&tall, &.{ .{ 5, 5, blue }, .{ 5, 59, blue } });
+    // Its viewport ends before its box, but all of the box shows and nothing is left to scroll to.
+    _ = try tall.evalJs("scrollTo(0, 4980); frames[0].scrollTo(0, 500)");
+    for (0..2) |_| try expectSpots(&tall, &.{ .{ 5, 5, blue }, .{ 5, 19, blue }, .{ 5, 20, red }, .{ 5, 59, red } });
+}
+
+test "running out of memory while frames are painted leaves the page usable" {
+    var failing: testing.FailingAllocator = .init(testing.allocator, .{});
+    var engine = try open(failing.allocator(), .{}, "<iframe srcdoc=\"<body style='margin:0'><iframe style='border:0;display:block' srcdoc='<body bgcolor=red style=&quot;background:red&quot;>'></iframe>\"></iframe>");
+    defer engine.deinit();
+    var step: usize = 0;
+    while (true) : (step += 1) {
+        // Everything is made anew.
+        _ = try engine.evalJs("for (const w of [window, frames[0], frames[0].frames[0]]) w.document.body.append(document.createElement('i'))");
+        failing.fail_index = failing.alloc_index + step;
+        const made = engine.renderRgba(failing.allocator());
+        failing.fail_index = std.math.maxInt(usize);
+        if (made) |pixels| {
+            failing.allocator().free(pixels);
+            if (!failing.has_induced_failure) break;
+            failing.has_induced_failure = false;
+        } else |err| {
+            try testing.expectEqual(error.OutOfMemory, err);
+            failing.has_induced_failure = false;
+        }
+        if (step % 16 == 0) try expectSpots(&engine, &.{ .{ 39, 19, red }, .{ 40, 19, green } });
+    }
+    // Three layouts and three pictures.
+    try testing.expect(step > 60);
+}

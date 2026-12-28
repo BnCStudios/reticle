@@ -446,6 +446,14 @@ pub const EventDispatcher = struct {
         return false;
     }
 
+    /// Whether anything listens at a node for `type_name`.
+    pub fn hears(self: *const EventDispatcher, node: dom.NodeId, type_name: []const u8) bool {
+        for (self.listeners.items) |l| {
+            if (l.node_id == node and !l.isInactive() and std.mem.eql(u8, l.type_name, type_name)) return true;
+        }
+        return false;
+    }
+
     pub fn removeEventListener(self: *EventDispatcher, listener_id: u64) bool {
         if (listener_id == 0) return false;
         for (self.listeners.items) |*l| {

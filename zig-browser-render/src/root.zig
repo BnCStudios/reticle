@@ -4,6 +4,7 @@
 //! - pipeline: `buildPage`: styles, box tree, layout and render list. ua_stylesheet: browser defaults.
 //! - viewport: the background and overflow that the root element or the body hand to the viewport.
 //! - page: `PageContext`, options and per-node paint data. page_images: images and inline SVG.
+//!   page_frames: what is in frames.
 //! - box_tree: layout nodes from DOM nodes and form controls.
 //! - text_field: lines, positions, selection and caret of text fields. field_buttons: the buttons
 //!   in number and search fields. notice: the bubble that says what is wrong with a control.
@@ -100,6 +101,7 @@ pub const ua_stylesheet = @import("ua_stylesheet.zig").ua_stylesheet;
 
 pub const Framebuffer = framebuffer.Framebuffer;
 pub const rasterize = raster.rasterize;
+pub const snapToPixels = @import("paint_fill.zig").snapToPixels;
 
 pub const hitTestPage = hit.hitTestPage;
 pub const boxesAt = hit.boxesAt;

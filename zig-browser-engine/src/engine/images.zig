@@ -6,6 +6,8 @@ const media_mod = @import("media");
 const render_mod = @import("render");
 const engine_mod = @import("../engine.zig");
 const files_mod = @import("files.zig");
+const frame_boxes = @import("frame_boxes.zig");
+const frame_pictures = @import("frame_pictures.zig");
 const loads_mod = @import("loads.zig");
 const script_kinds = @import("script_kinds.zig");
 
@@ -47,7 +49,7 @@ pub const Pictures = struct {
     known: std.StringHashMapUnmanaged(*Picture) = .empty,
     body_bytes: usize = 0,
     pixel_bytes: usize = 0,
-    /// Counts how often the page was painted.
+    /// Counts how often the page was painted. This and what follows is that of the page for its frames too.
     painting: u64 = 0,
     /// What the pictures of the last painting take.
     painted_bytes: usize = 0,
@@ -324,6 +326,7 @@ pub fn shownPictures(self: *BrowserEngine) !Shown {
             .picture = .{ .handle = picture, .hash = picture.hash },
         } });
     }
+    try frame_pictures.show(st, &shown);
     return shown;
 }
 
@@ -332,44 +335,60 @@ pub fn loader(st: *EngineState) render_mod.Loader {
 }
 
 pub fn beginPainting(st: *EngineState) void {
-    st.files.pictures.painting += 1;
-    st.files.pictures.painted_bytes = 0;
+    const pictures = &st.page.files.pictures;
+    pictures.painting += 1;
+    pictures.painted_bytes = 0;
 }
 
-/// A picture is left out when it would take more than `max_image_bytes` together with those that were
-/// painted before it.
+/// Makes room for a picture of the page or a frame that is about to be painted. Returns false when it
+/// would take more than `max_image_bytes` together with those that were painted before it.
+pub fn takeRoom(st: *EngineState, bytes: usize) error{OutOfMemory}!bool {
+    const max = st.options.limits.max_image_bytes;
+    const pictures = &st.page.files.pictures;
+    if (pictures.painted_bytes +| bytes > max) {
+        if (!pictures.is_told) try st.console.push(.err, "images left out because all of them together are too large");
+        pictures.is_told = true;
+        return false;
+    }
+    pictures.painted_bytes += bytes;
+    var kept: usize = 0;
+    const windows = st.bridge.shared.bridges.items;
+    for (windows) |bridge| {
+        const files = &EngineState.of(bridge).files;
+        kept +|= files.pictures.pixel_bytes +| files.frame_pictures.pixelBytes();
+    }
+    if (kept +| bytes <= max) return true;
+    for (windows) |bridge| {
+        const files = &EngineState.of(bridge).files;
+        var all = files.pictures.known.valueIterator();
+        while (all.next()) |other| if (other.*.painting != pictures.painting) files.pictures.dropPixels(st.allocator, other.*);
+        files.frame_pictures.dropUnpainted(st.allocator, pictures.painting);
+    }
+    return true;
+}
+
 fn pixelsOf(ctx: *anyopaque, handle: *anyopaque) error{OutOfMemory}!?render_mod.Pixels {
     const st: *EngineState = @ptrCast(@alignCast(ctx));
+    if (frame_pictures.find(st, handle)) |frame| return frame_pictures.pixelsOf(st, frame);
     const picture: *Picture = @ptrCast(@alignCast(handle));
-    const pictures = &st.files.pictures;
     if (picture.is_broken) return null;
-    if (picture.painting != pictures.painting) {
-        const bytes = 4 *| @as(usize, picture.width) *| picture.height;
-        if (pictures.painted_bytes +| bytes > st.options.limits.max_image_bytes) {
-            if (!pictures.is_told) try st.console.push(.err, "images left out because all of them together are too large");
-            pictures.is_told = true;
-            return null;
-        }
-        pictures.painted_bytes += bytes;
-        picture.painting = pictures.painting;
-        if (picture.surface == null) try decode(st, picture, bytes);
+    const painting = st.page.files.pictures.painting;
+    if (picture.painting != painting) {
+        if (!try takeRoom(st, 4 *| @as(usize, picture.width) *| picture.height)) return null;
+        picture.painting = painting;
+        if (picture.surface == null) try decode(st, picture);
     }
     return picture.surface;
 }
 
-fn decode(st: *EngineState, picture: *Picture, bytes: usize) error{OutOfMemory}!void {
-    const pictures = &st.files.pictures;
-    if (pictures.pixel_bytes +| bytes > st.options.limits.max_image_bytes) {
-        var all = pictures.known.valueIterator();
-        while (all.next()) |other| if (other.*.painting != pictures.painting) pictures.dropPixels(st.allocator, other.*);
-    }
+fn decode(st: *EngineState, picture: *Picture) error{OutOfMemory}!void {
     const made = media_mod.decodeImage(st.allocator, picture.body, .{}) catch |err| {
         if (err == error.OutOfMemory) return error.OutOfMemory;
         picture.is_broken = true;
         return;
     };
     picture.surface = .{ .width = made.width, .height = made.height, .bytes = made.pixels };
-    pictures.pixel_bytes += made.pixels.len;
+    st.files.pictures.pixel_bytes += made.pixels.len;
 }
 
 /// Asks for the lazy images that are near the screen now.
@@ -380,6 +399,8 @@ pub fn requestNearImages(self: *BrowserEngine) !void {
         if (!images.values()[i].is_lazy) continue;
         const id = images.keys()[i];
         if (!st.dom.isConnected(id)) continue;
+        // Nothing is near the screen in a frame that is not shown.
+        if (!try frame_boxes.fit(self)) return;
         const page = try self.ensureLayout();
         const box = page.boxes.get(id) orelse continue;
         const rects = try render_mod.client_rects.ofBox(st.allocator, page, box, .viewport);

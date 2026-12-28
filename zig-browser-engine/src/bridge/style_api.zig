@@ -1,5 +1,6 @@
 const std = @import("std");
 const css_mod = @import("css");
+const frame_boxes = @import("../engine/frame_boxes.zig");
 const js_mod = @import("js");
 const net_mod = @import("net");
 const bridge_mod = @import("../bridge.zig");
@@ -34,6 +35,7 @@ pub fn jsWindowMatchMedia(vm_p: *anyopaque, ctx: ?*anyopaque, _: Value, args: []
     const vm = vmFromOpaque(vm_p);
     const bridge = bridgeFromCtx(ctx);
     const query: []const u8 = if (args.len > 0) (try vm.valueToString(args[0])).bytes else "";
+    _ = try frame_boxes.fitWindow(bridge);
     const mctx = bridgeMediaContext(bridge);
     const matched = try computed_style.evalMatchMedia(bridge.allocator, query, mctx);
 

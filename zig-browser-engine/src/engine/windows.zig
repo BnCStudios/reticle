@@ -282,6 +282,8 @@ pub fn makeWindow(parent: *EngineState, document: Document) !*EngineState {
     var options = page.options;
     options.viewport_width = document.width;
     options.viewport_height = document.height;
+    // What is behind the frame shows through.
+    options.background = .transparent;
     const given = origin.?;
     origin = null;
     const st = try create(allocator, options, page.common, page, document.url, given);

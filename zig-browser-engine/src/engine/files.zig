@@ -5,6 +5,7 @@ const std = @import("std");
 const dom_runtime_mod = @import("dom_runtime");
 const engine_mod = @import("../engine.zig");
 const bridge_frames = @import("../bridge/frames.zig");
+const frame_pictures = @import("frame_pictures.zig");
 const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
 const loads_mod = @import("loads.zig");
@@ -16,6 +17,7 @@ const NodeId = dom_runtime_mod.NodeId;
 pub const Files = struct {
     images: std.AutoArrayHashMapUnmanaged(NodeId, images_mod.Image) = .empty,
     pictures: images_mod.Pictures = .{},
+    frame_pictures: frame_pictures.FramePictures = .{},
     /// The request, or the event that is still to come, of each other element.
     open: std.AutoHashMapUnmanaged(NodeId, u64) = .empty,
     /// How many nodes of the parser were looked at, and how many it made.
@@ -27,6 +29,7 @@ pub const Files = struct {
         for (self.images.values()) |*image| image.deinit(allocator);
         self.images.clearRetainingCapacity();
         self.pictures.clear(allocator);
+        self.frame_pictures.clear(allocator);
         self.open.clearRetainingCapacity();
         self.parsed = 0;
         self.parsed_end = 0;
@@ -36,6 +39,7 @@ pub const Files = struct {
         self.clear(allocator);
         self.images.deinit(allocator);
         self.pictures.deinit(allocator);
+        self.frame_pictures.deinit(allocator);
         self.open.deinit(allocator);
     }
 };

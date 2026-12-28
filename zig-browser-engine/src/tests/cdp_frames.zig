@@ -190,6 +190,22 @@ test "a frame keeps its name when it shows something else, and is gone with its 
     try testing.expect((try world.tree()).get("childFrames") == null);
 }
 
+test "a frame that comes in markup is attached once and asks once" {
+    var world: World = undefined;
+    try world.init("<iframe src=next></iframe>");
+    defer world.deinit();
+    for ([_][]const u8{
+        "document.body.innerHTML = '<iframe src=next></iframe>'",
+        "document.body.firstChild.outerHTML = '<iframe src=next></iframe>'",
+        "document.body.insertAdjacentHTML('beforeend', '<iframe src=next></iframe>')",
+    }, [_]usize{ 1, 1, 0 }) |source, gone| {
+        try world.run(source);
+        try testing.expectEqual(gone, world.count("Page.frameDetached"));
+        const frame = (try world.only("Page.frameAttached", "")).get("frameId").?.string;
+        try eql(frame, try world.only("Network.requestWillBeSent", "\"Document\""), "frameId");
+    }
+}
+
 test "a frame without a document of a server" {
     var world: World = undefined;
     try world.init("<iframe></iframe>");

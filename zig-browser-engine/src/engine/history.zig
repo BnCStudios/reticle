@@ -1,6 +1,7 @@
 const std = @import("std");
 const engine_mod = @import("../engine.zig");
 const fragment_mod = @import("fragment.zig");
+const navigation_mod = @import("../devtools/navigation.zig");
 
 const BrowserEngine = engine_mod.BrowserEngine;
 const isFragmentChange = fragment_mod.isFragmentChange;
@@ -42,6 +43,7 @@ pub fn go(self: *BrowserEngine, delta: i32) !bool {
         defer st.allocator.free(old_url);
         st.current_url = new_url;
         try st.bridge.refreshHistoryObject();
+        try navigation_mod.movedWithin(st, .fragment);
         try self.scrollTo(target_snap.scroll);
         try st.bridge.dispatchWindowEvent("popstate", target_snap.state_json);
         const same_place = std.mem.eql(u8, old_url, to_url);

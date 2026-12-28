@@ -2,6 +2,7 @@
 
 const std = @import("std");
 const devtools_mod = @import("devtools");
+const images_mod = @import("../engine/images.zig");
 const render_mod = @import("render");
 const Request = @import("request.zig").Request;
 
@@ -31,6 +32,7 @@ pub fn capture(it: Request) ![]u8 {
         part.x -= @intFromFloat(st.scroll_x);
         part.y -= @intFromFloat(st.scroll_y);
     }
+    images_mod.beginPainting(st);
     const painted = if (is_beyond)
         picture.paintDocument(allocator, page, part, st.options.background)
     else

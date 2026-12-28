@@ -103,7 +103,8 @@ pub fn update(self: *BrowserEngine, id: NodeId, is_inserted: bool) !void {
         break;
     };
     if (!st.dom.isConnected(id) or st.dom.is_closed) return;
-    if (bridge_frames.of(bridge, id) == null and !try add(self, id)) return;
+    // One that was just put there gets its frame in its turn between the scripts.
+    if (bridge_frames.of(bridge, id) == null and (!is_inserted or !try add(self, id))) return;
     const frame = bridge_frames.of(bridge, id).?;
 
     if (st.dom.getAttribute(id, "srcdoc")) |markup| {

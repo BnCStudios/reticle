@@ -11,6 +11,7 @@ const integrity = @import("integrity.zig");
 const loads_mod = @import("loads.zig");
 const module_scripts = @import("module_scripts.zig");
 const parser_places = @import("parser_places.zig");
+const frames_mod = @import("frames.zig");
 const script_kinds = @import("script_kinds.zig");
 
 const contexts = @import("../devtools/contexts.zig");
@@ -119,8 +120,8 @@ pub fn executeDeferredScripts(self: *BrowserEngine) !void {
     }
 }
 
-/// Runs what a change of the document has made ready: an element that was inserted, or that got an
-/// address or text. To be called after every change by script.
+/// Runs what a change of the document has made ready: a script that was inserted, or that got an
+/// address or text. An `<iframe>` that was inserted gets its window in its turn. To be called after every change by script.
 pub fn runInserted(self: *BrowserEngine) !void {
     const st = self.state;
     if (st.dom.first_changed_script == none) return;
@@ -142,7 +143,13 @@ pub fn runInserted(self: *BrowserEngine) !void {
         vm.thrown = thrown;
     }
     vm.thrown = null;
-    for (start..end) |i| _ = try prepare(self, found.items[i]);
+    for (start..end) |i| {
+        const id = found.items[i];
+        const node = st.dom.get(id) orelse continue;
+        if (dom_runtime_mod.files.kindOf(node) != .iframe) {
+            _ = try prepare(self, id);
+        } else if (!st.dom.isInert(id)) try frames_mod.update(self, id, true);
+    }
 }
 
 /// HTML, "prepare the script element". Returns whether the script ran.

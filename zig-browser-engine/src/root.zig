@@ -30,6 +30,8 @@
 //! engine/loads.zig                    files the page names: asking the host, what follows
 //! engine/files.zig                    what img, link, style and iframe elements load, and when
 //! engine/images.zig                   the images of img elements, those that the page keeps
+//! engine/frame_boxes.zig              the size of a frame's viewport, resize events
+//! engine/frame_pictures.zig           painting the documents of frames
 //! engine/sheets.zig                   style sheets of link elements, events of style elements
 //! engine/data_url.zig                 data: addresses
 //! engine/streams.zig                  EventSource and WebSocket traffic from the host

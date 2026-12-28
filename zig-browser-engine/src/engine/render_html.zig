@@ -15,7 +15,7 @@ pub const node_id_attribute = "data-zbe-nid";
 /// Says what the style attribute beside it sets, where that is not its text.
 pub const style_attribute = "data-zbe-style";
 
-/// Says which picture an `<img>` shows. Without one it is empty.
+/// Says which picture an `<img>` or `<iframe>` shows. Without one it is empty.
 pub const picture_attribute = "data-zbe-image";
 
 const own_attributes = [_][]const u8{ node_id_attribute, style_attribute, picture_attribute };
@@ -90,7 +90,7 @@ fn serializeNodeRec(
             try out.appendSlice(allocator, id_str);
             try out.append(allocator, '"');
 
-            const is_img = std.ascii.eqlIgnoreCase(n.tag, "img");
+            const has_picture = std.ascii.eqlIgnoreCase(n.tag, "img") or std.mem.eql(u8, n.tag, "iframe");
             const is_textarea = std.mem.eql(u8, n.tag, "textarea");
             // A field may show something else than its attribute says, such as nothing for no number.
             const kind = InputType.of(doc, id);
@@ -105,7 +105,7 @@ fn serializeNodeRec(
                 try out.append(allocator, '"');
             }
 
-            if (is_img) if (files) |f| try appendNumber(allocator, out, picture_attribute, f.pictures.get(id));
+            if (has_picture) if (files) |f| try appendNumber(allocator, out, picture_attribute, f.pictures.get(id));
 
             for (n.attrs.items) |a| {
                 if (isOwn(a.name)) continue;

@@ -4,6 +4,7 @@ const dom_runtime_mod = @import("dom_runtime");
 const computed_style = @import("../computed_style.zig");
 const style_sheets = @import("../bridge/style_sheets.zig");
 const engine_mod = @import("../engine.zig");
+const frame_boxes = @import("frame_boxes.zig");
 
 const Input = @import("../style_resolver.zig").Input;
 const StyleResolver = @import("../style_resolver.zig").StyleResolver;
@@ -34,6 +35,7 @@ pub fn computeElementStyle(
     allocator: std.mem.Allocator,
     node_id: NodeId,
 ) !css_mod.ComputedStyle {
+    _ = try frame_boxes.fit(self);
     var resolver: StyleResolver = .init(allocator);
     defer resolver.deinit();
     _ = try resolver.styleOf(node_id, try styleInput(self));

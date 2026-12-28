@@ -7,6 +7,7 @@ const bridge_mod = @import("../bridge.zig");
 const box_metrics = @import("box_metrics.zig");
 const dom_runtime_mod = @import("dom_runtime");
 const engine_layout = @import("../engine/layout.zig");
+const frame_boxes = @import("../engine/frame_boxes.zig");
 const host_fn_mod = @import("host_fn.zig");
 const members = @import("members.zig");
 const render_mod = @import("render");
@@ -87,7 +88,9 @@ fn sizeOf(bridge: *const Bridge) [2]f64 {
 fn Size(comptime axis: enum { width, height }) type {
     return struct {
         fn get(_: *anyopaque, ctx: ?*anyopaque, _: Value, _: []const Value) anyerror!Value {
-            return .{ .number = sizeOf(bridgeFromCtx(ctx))[@backingInt(axis)] };
+            const bridge = bridgeFromCtx(ctx);
+            if (!try frame_boxes.fitWindow(bridge)) return members.number(0);
+            return .{ .number = sizeOf(bridge)[@backingInt(axis)] };
         }
     };
 }

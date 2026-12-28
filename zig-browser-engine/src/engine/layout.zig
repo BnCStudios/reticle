@@ -5,6 +5,8 @@ const css_mod = @import("css");
 const layout_mod = @import("layout");
 const dom_runtime_mod = @import("dom_runtime");
 const devtools_mod = @import("../devtools.zig");
+const frame_boxes = @import("frame_boxes.zig");
+const frame_pictures = @import("frame_pictures.zig");
 const engine_mod = @import("../engine.zig");
 const security_mod = @import("../security.zig");
 const validation_mod = @import("../validation.zig");
@@ -93,6 +95,12 @@ pub fn setViewport(self: *BrowserEngine, width: u32, height: u32) !void {
 }
 
 pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
+    _ = try frame_boxes.fit(self);
+    return layOut(self);
+}
+
+/// `ensureLayout` for a viewport whose size is known.
+pub fn layOut(self: *BrowserEngine) !*render_mod.PageContext {
     const st = self.state;
     const style_input = try styleInput(self);
 
@@ -193,6 +201,7 @@ pub fn ensureLayout(self: *BrowserEngine) !*render_mod.PageContext {
     if (st.cached_page) |*old| old.deinit();
     st.cached_page = page;
     committed = true;
+    frame_pictures.forgetLeft(st);
     st.rendered_generation = st.dom.generation;
     st.layout_dirty = false;
     st.layout_rebuilds += 1;

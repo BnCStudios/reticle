@@ -452,12 +452,26 @@ test "authored pages name real targets and only text pages have text" {
             try testing.expectEqual(1, std.mem.count(u8, page.html[body..], attribute));
         }
         if (std.mem.startsWith(u8, page.id, "text-")) continue;
+        // A `>` in a quoted value, as in `srcdoc`, does not end a tag.
         var in_tag = false;
-        for (page.html[body..]) |byte| switch (byte) {
-            '<' => in_tag = true,
-            '>' => in_tag = false,
-            else => try testing.expect(in_tag or std.ascii.isWhitespace(byte)),
-        };
+        var quote: ?u8 = null;
+        var at = body;
+        while (at < page.html.len) : (at += 1) {
+            const byte = page.html[at];
+            if (quote) |q| {
+                if (byte == q) quote = null;
+            } else if (!in_tag and std.mem.startsWith(u8, page.html[at..], "<!--")) {
+                at = std.mem.indexOfPos(u8, page.html, at, "-->").? + 2;
+            } else switch (byte) {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                '"', '\'' => if (in_tag) {
+                    quote = byte;
+                } else return error.TextOnPage,
+                else => try testing.expect(in_tag or std.ascii.isWhitespace(byte)),
+            }
+        }
+        try testing.expect(!in_tag and quote == null);
     }
 }
 

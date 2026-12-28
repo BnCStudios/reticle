@@ -65,6 +65,8 @@ pub const RevisionKey = struct {
     viewport_height: u32,
     color_scheme: css_mod.ColorScheme,
     reduced_motion: css_mod.ReducedMotion,
+    /// Of what the frames show.
+    frames: u64,
 };
 
 /// A navigation that a script asked for. It runs after the script returns, because loading a
@@ -144,6 +146,10 @@ pub const EngineState = struct {
     rendered_generation: u64 = 0,
     shown_text_state: u64 = 0,
     layout_dirty: bool = true,
+    /// Of a frame: whether its viewport is the box of the frame yet, and whether that has got another size
+    /// since, of which the window was not told.
+    has_box: bool = false,
+    is_resized: bool = false,
     scroll_x: f32 = 0,
     scroll_y: f32 = 0,
     /// Where scripts scrolled elements to.

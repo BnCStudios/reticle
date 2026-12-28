@@ -83,6 +83,34 @@ test "the pixels of a picture are made when it is painted" {
     try std.testing.expectEqual([3]u8{ 0, 255, 0 }, .{ pixel.r, pixel.g, pixel.b });
 }
 
+test "the corners of a picture are smoothed as in Chrome" {
+    const html =
+        \\<!doctype html><style>body { margin: 0 } img { position: absolute; top: 10px; width: 60px; height: 60px; border-radius: 12px }</style>
+        \\<img style="left: 10px" x-picture=0><img style="left: 80px; transform: translate(10px, 0)" x-picture=0>
+    ;
+    const black: [4][4]u8 = @splat(.{ 0, 0, 0, 255 });
+    var rendered = try render.renderPage(std.testing.allocator, html, .{
+        .viewport_width = 160,
+        .viewport_height = 80,
+        .pictures = .{ .attribute = "x-picture", .items = &.{.{ .pixels = .{ .width = 2, .height = 2, .bytes = @ptrCast(&black) } }} },
+    });
+    defer rendered.deinit();
+    const expected = [_][10]u8{
+        .{ 255, 255, 255, 255, 255, 255, 255, 240, 161, 79 },
+        .{ 255, 255, 255, 255, 255, 232, 110, 8, 0, 0 },
+        .{ 255, 255, 255, 255, 179, 14, 0, 0, 0, 0 },
+        .{ 255, 255, 254, 127, 1, 0, 0, 0, 0, 0 },
+        .{ 255, 255, 163, 0, 0, 0, 0, 0, 0, 0 },
+    };
+    for ([_]u32{ 10, 90 }) |left| for (expected, 10..) |row, y| for (row, left..) |level, x| {
+        const pixel = rendered.framebuffer.getPixel(@intCast(x), @intCast(y));
+        std.testing.expectEqual([3]u8{ level, level, level }, .{ pixel.r, pixel.g, pixel.b }) catch |err| {
+            std.debug.print("at {d}, {d}\n", .{ x, y });
+            return err;
+        };
+    };
+}
+
 test "image resampling (nearest vs bilinear), object-fit, object-position, and rounded-corner image clipping" {
     const allocator = std.testing.allocator;
     const checker_png = try makeChecker2x2Png(allocator);

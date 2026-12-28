@@ -32,6 +32,7 @@ comptime {
     _ = @import("tests/script_trust.zig");
     _ = @import("tests/documents.zig");
     _ = @import("tests/costs.zig");
+    _ = @import("tests/frame_pictures.zig");
 }
 
 // `zig build test -Dtest-filter=tests_dom` runs one of them.

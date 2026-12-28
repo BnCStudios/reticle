@@ -5,6 +5,7 @@ const EngineState = engine_mod.EngineState;
 const fetch_mod = @import("../fetch.zig");
 const frame_observers = @import("frame_observers.zig");
 const lifecycle_mod = @import("../devtools/lifecycle.zig");
+const frame_boxes = @import("frame_boxes.zig");
 const frames_mod = @import("frames.zig");
 const scripts_mod = @import("scripts.zig");
 const timers_mod = @import("../timers.zig");
@@ -97,6 +98,8 @@ fn beginWindows(self: *BrowserEngine) !void {
         defer bridge.leave(before);
         var window: BrowserEngine = .{ .state = .of(bridge) };
         try window.fireTextEvents();
+        if (bridge.dom.is_closed) continue;
+        try frame_boxes.tellResized(&window);
         if (bridge.dom.is_closed) continue;
         try window.updateFiles(.any);
         try window.requestNearImages();

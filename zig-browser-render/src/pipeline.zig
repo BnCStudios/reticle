@@ -3,6 +3,7 @@ const html_mod = @import("html");
 const css_mod = @import("css");
 const layout_mod = @import("layout");
 const stacking = @import("stacking.zig");
+const page_frames = @import("page_frames.zig");
 const page_mod = @import("page.zig");
 const ua_stylesheet_mod = @import("ua_stylesheet.zig");
 const style_map = @import("style_map.zig");
@@ -227,6 +228,7 @@ pub fn buildPage(
         }
     }
     viewport.takeFromRoot(&page);
+    try page_frames.add(&page, options);
 
     // 5. Run layout & emit DisplayList + stacking-ordered RenderDisplayList.
     if (options.fonts) |fonts| fonts.out_of_memory = false;

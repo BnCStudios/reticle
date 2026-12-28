@@ -419,7 +419,7 @@ fn paint(
                         const rendering = if (extra) |ex| ex.image_rendering else image_fit.ImageRendering.auto;
                         const fit = if (extra) |ex| ex.object_fit else image_fit.ObjectFit.fill;
                         const pos = if (extra) |ex| ex.object_position else image_fit.Position2D.center;
-                        drawImageEnhanced(target, &img, box, radii, rendering, fit, pos, cur_opacity, clip_state, box_xf);
+                        try drawImageEnhanced(fb.allocator, target, &img, box, radii, rendering, fit, pos, cur_opacity, clip_state, box_xf);
                     }
                 }
             },

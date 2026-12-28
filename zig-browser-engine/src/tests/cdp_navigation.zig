@@ -92,9 +92,11 @@ test "a document can change its address" {
     _ = try c.send("Page.enable");
     try c.expect(go ++ "\"https://site.example/#two\"}", "\"result\":{\"frameId\":\"F1\",\"isDownload\":false}");
     _ = try c.engine.evalJs("history.pushState(null, '', '/three')");
+    _ = try c.engine.evalJs("history.back()");
     for ([_][]const u8{
         "{\"method\":\"Page.navigatedWithinDocument\",\"params\":{\"frameId\":\"F1\",\"url\":\"https://site.example/#two\",\"navigationType\":\"fragment\"}}",
         "{\"method\":\"Page.navigatedWithinDocument\",\"params\":{\"frameId\":\"F1\",\"url\":\"https://site.example/three\",\"navigationType\":\"historyApi\"}}",
+        "{\"method\":\"Page.navigatedWithinDocument\",\"params\":{\"frameId\":\"F1\",\"url\":\"https://site.example/#two\",\"navigationType\":\"fragment\"}}",
     }) |expected| {
         const event = while (c.engine.popDevToolsEvent()) |event| {
             if (std.mem.startsWith(u8, event, "{\"method\":\"Page.navigated")) break event;

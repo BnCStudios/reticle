@@ -2,6 +2,7 @@
 //! again. Loading is for the host.
 
 const std = @import("std");
+const changed_scripts = @import("changed_scripts.zig");
 const dom = @import("dom.zig");
 const otherView = @import("frame_documents.zig").otherView;
 const names = @import("names.zig");
@@ -46,8 +47,9 @@ pub fn noteAttribute(self: *Dom, id: NodeId, name: []const u8) void {
 
 /// Called for each node that was put into a tree.
 pub fn noteInserted(self: *Dom, id: NodeId) void {
-    const n = self.get(id) orelse return;
-    if (kindOf(n) == null) return;
+    // An iframe gets its window between the scripts around it.
+    const kind = kindOf(self.get(id) orelse return) orelse return;
+    if (kind == .iframe) return changed_scripts.noteFrame(self, id);
     enlist(self, id);
     self.getMut(id).?.file.is_inserted = true;
 }

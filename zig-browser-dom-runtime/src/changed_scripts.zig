@@ -1,5 +1,6 @@
 //! `<script>` elements that may have to run because of a change of the tree, and what HTML has them
-//! remember for that. Running them is for the host.
+//! remember for that. With them, in their order, the `<iframe>` elements that were inserted, as a script
+//! sees the windows of those before it. Running them is for the host.
 
 const std = @import("std");
 const dom = @import("dom.zig");
@@ -46,13 +47,18 @@ pub fn noteChange(self: *Dom, id: NodeId) void {
     enlist(self, id);
 }
 
+/// Notes an `<iframe>` that was put into a tree.
+pub fn noteFrame(self: *Dom, id: NodeId) void {
+    if (!self.nodes.at(id).script.is_noted) enlist(self, id);
+}
+
 fn enlist(self: *Dom, id: NodeId) void {
     self.nodes.at(id).script.is_noted = true;
     if (self.getMut(self.last_changed_script)) |last| last.script.next = id else self.first_changed_script = id;
     self.last_changed_script = id;
 }
 
-/// The next script that may have to run, in the order of the changes. It may be in no document.
+/// The next script that may have to run, or `<iframe>` that was inserted, in the order of the changes. It may be in no document.
 pub fn takeChangedScript(self: *Dom) ?NodeId {
     while (true) {
         const id = self.first_changed_script;

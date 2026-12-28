@@ -39,7 +39,10 @@ test "elements are noted once when what they show can change" {
     try expectChanged(&dom, "i");
 
     for ([_]rt.NodeId{ image, link, style, frame }) |id| try dom.appendChild(dom.body_id, id);
-    try expectChanged(&dom, "+i+ls+f");
+    try expectChanged(&dom, "+i+ls");
+    // An iframe is between the scripts.
+    try std.testing.expectEqual(frame, dom.takeChangedScript());
+    try std.testing.expectEqual(null, dom.takeChangedScript());
     try dom.appendChild(dom.body_id, image);
     try dom.setAttribute(image, "src", "y");
     try dom.appendChild(dom.body_id, image);

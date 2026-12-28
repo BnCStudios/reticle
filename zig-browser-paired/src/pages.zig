@@ -785,6 +785,13 @@ pub const all = [_]Page{
         .{ .id = "s1", .properties = &.{"background-color"} },
         .{ .id = "s2", .properties = &.{"background-color"} },
     }),
+    page("frames", &.{
+        .{ .id = "a", .properties = &.{ "display", "width", "height", "border-top-width" } },
+        .{ .id = "b", .properties = &.{ "width", "height", "padding-left", "border-left-width", "background-color" } },
+        .{ .id = "c", .properties = &.{ "width", "height", "border-top-left-radius" } },
+        .{ .id = "d", .properties = &.{ "opacity", "width" } },
+        .{ .id = "e", .properties = &.{"visibility"} },
+    }),
 };
 
 fn page(comptime id: []const u8, targets: []const Target) Page {

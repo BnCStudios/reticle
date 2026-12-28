@@ -114,6 +114,13 @@ test "a frame has an empty document of its own as soon as it is inserted" {
     });
 }
 
+test "a script sees the windows of the frames before it" {
+    try expectAll(&.{
+        .{ "const make = () => [document.createElement('iframe'), document.createElement('script')]; const div = document.createElement('div'); globalThis.f = null; for (const swap of [0, 1]) { const [frame, script] = make(); f = frame; script.textContent = 'note(!!f.contentWindow)'; div.append(...(swap ? [script, frame] : [frame, script])); document.body.append(div); note(!!f.contentWindow); div.remove(); div.textContent = '' }", "true,true,false,true" },
+        .{ "const s = document.createElement('script'), f = document.createElement('iframe'); s.textContent = 'document.querySelector(\"iframe\").remove()'; document.body.append(s, f); note(f.contentWindow, length)", "null,0" },
+    });
+}
+
 test "a frame loads the document at its address, and tells when it has" {
     try expectAll(&.{
         .{ "const f = add({ src: 'a.html' }, () => note(f.contentWindow.read(), f.contentDocument.body.className, f.contentDocument.readyState)); note(f.contentDocument.URL)", "about:blank,a,A,/dir/a.html,a,complete" },

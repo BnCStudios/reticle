@@ -9,6 +9,7 @@ const transform = @import("transform.zig");
 const box_sdf = @import("box_sdf.zig");
 const background_image = @import("background_image.zig");
 const framebuffer = @import("framebuffer.zig");
+const Outline = @import("shape_mask.zig").Outline;
 
 const RenderTarget = layers.RenderTarget;
 const ClipState = clip_state_mod.ClipState;
@@ -101,6 +102,7 @@ pub fn imageBounds(rect: layout_mod.Rect, clip_state: ClipState, xf: TransformEn
 }
 
 pub fn drawImageEnhanced(
+    allocator: std.mem.Allocator,
     target: RenderTarget,
     img: *const page.DecodedImage,
     rect: layout_mod.Rect,
@@ -111,7 +113,7 @@ pub fn drawImageEnhanced(
     opacity: f32,
     clip_state: ClipState,
     xf: TransformEntry,
-) void {
+) error{OutOfMemory}!void {
     if (img.width == 0 or img.height == 0 or rect.w <= 0 or rect.h <= 0) return;
     const inv = xf.inv orelse return;
 
@@ -122,10 +124,17 @@ pub fn drawImageEnhanced(
     if (content_rect.w <= 1e-4 or content_rect.h <= 1e-4) return;
 
     const has_radii = !radii.isZero();
+    // The corners are smoothed as Chrome does it, unless they are turned or scaled.
+    var outline: ?Outline = null;
+    defer if (outline) |*known| known.deinit(allocator);
+    if (has_radii) if (xf.wholePixels()) |by| {
+        outline = try .init(allocator, .{ .x = rect.x + by[0], .y = rect.y + by[1], .w = rect.w, .h = rect.h }, radii, bounds.y0, bounds.y1);
+    };
 
     var y = bounds.y0;
     while (y < bounds.y1) : (y += 1) {
         const py = @as(f32, @floatFromInt(y)) + 0.5;
+        const row = if (outline) |*known| known.row(y) else null;
         var x = bounds.x0;
         while (x < bounds.x1) : (x += 1) {
             const px = @as(f32, @floatFromInt(x)) + 0.5;
@@ -135,7 +144,10 @@ pub fn drawImageEnhanced(
                 inv.apply(px, py);
 
             var cov: f32 = 1.0;
-            if (!xf.is_identity or has_radii) {
+            if (outline) |*known| {
+                cov = @as(f32, @floatFromInt(known.at(row, x, y))) / 255.0;
+                if (cov <= 0.0) continue;
+            } else if (!xf.is_identity or has_radii) {
                 const d = if (has_radii) roundedRectSdf(pt.x, pt.y, rect, radii) else rectSdf(pt.x, pt.y, rect);
                 cov = std.math.clamp(0.5 - d * xf.aa_scale, 0.0, 1.0);
                 if (cov <= 0.0) continue;
