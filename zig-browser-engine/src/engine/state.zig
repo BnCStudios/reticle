@@ -133,6 +133,7 @@ pub const EngineState = struct {
     streaming: streaming_mod.StreamingState,
     loads: loads_mod.Queue = .{},
     files: @import("files.zig").Files = .{},
+    writers: @import("document_writing.zig").Writers = .{},
     deferred_scripts: @import("scripts.zig").DeferredList = .{},
     modules: @import("module_scripts.zig").Map = .{},
     bridge: bridge_mod.Bridge,

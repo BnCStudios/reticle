@@ -80,7 +80,16 @@ pub fn executeInlineScripts(self: *BrowserEngine) !void {
         if (st.csp) |*csp| csp.position = sid;
         if (executed >= max_scripts_per_page) break;
         try self.startParsedFiles(sid, .before_script);
-        if (try prepare(self, sid)) executed += 1;
+        const ran = ran: {
+            st.writers.script = sid;
+            defer st.writers.script = none;
+            break :ran try prepare(self, sid);
+        };
+        if (ran) executed += 1;
+        if (try self.readWritten(executed)) {
+            has_body = true;
+            break;
+        }
         // While the policies after this script are not in force yet.
         try self.decideStyles();
     }
@@ -95,7 +104,7 @@ pub fn executeDeferredScripts(self: *BrowserEngine) !void {
         var script = st.deferred_scripts.items.orderedRemove(0);
         defer script.deinit(st.allocator);
         if (script.text) |text| {
-            try module_scripts.run(self, script.node, .{ .text = .{ .text = text, .url = script.url } }, trustOf(self, script.node, script.rules));
+            try runModule(self, script.node, .{ .text = .{ .text = text, .url = script.url } }, trustOf(self, script.node, script.rules));
             continue;
         }
         const kind: script_kinds.Kind = if (script.is_module) .module else .classic;
@@ -132,7 +141,12 @@ pub fn runInserted(self: *BrowserEngine) !void {
 }
 
 /// HTML, "prepare the script element". Returns whether the script ran.
-fn prepare(self: *BrowserEngine, id: NodeId) !bool {
+pub fn prepare(self: *BrowserEngine, id: NodeId) !bool {
+    return prepareAt(self, id, self.state.dom.isConnected(id));
+}
+
+/// The same for a script that `was_placed` in the document when its turn came, whatever is so now.
+pub fn prepareAt(self: *BrowserEngine, id: NodeId, was_placed: bool) !bool {
     const st = self.state;
     const doc = &st.dom;
     const script = (doc.get(id) orelse return false).script;
@@ -147,7 +161,7 @@ fn prepare(self: *BrowserEngine, id: NodeId) !bool {
     defer st.allocator.free(text);
     const address = script_kinds.addressOf(doc, id);
     if (address == null and text.len == 0) return false;
-    if (!doc.isConnected(id)) return false;
+    if (!was_placed) return false;
     const kind = script_kinds.kindOf(doc, id) orelse return false;
     if (is_parsed) doc.getMut(id).?.script.is_ordered = true;
     doc.getMut(id).?.script.is_started = true;
@@ -238,7 +252,7 @@ fn moduleReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
 }
 
 fn inlineModuleReady(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
-    try module_scripts.run(self, load.node, .{ .text = .{ .text = load.response.?.body, .url = load.url } }, trustOf(self, load.node, load.rules.?));
+    try runModule(self, load.node, .{ .text = .{ .text = load.response.?.body, .url = load.url } }, trustOf(self, load.node, load.rules.?));
 }
 
 fn corsFor(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind) loads_mod.Cors {
@@ -258,11 +272,21 @@ fn runFile(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, asked: []c
         self.state.console.push(.err, "integrity blocked external script") catch {};
         answer = null;
     };
-    if (kind == .module) return module_scripts.run(self, id, .{ .file = .{ .asked = asked, .response = answer } }, trustOf(self, id, rules));
+    if (kind == .module) return runModule(self, id, .{ .file = .{ .asked = asked, .response = answer } }, trustOf(self, id, rules));
     const file = answer orelse return tell(self, id, .@"error");
     if (!file.isOk() or !script_kinds.isScriptType(file, kind)) return tell(self, id, .@"error");
-    try runClassic(self, id, script_kinds.withoutMark(file.body), file.url, file.is_opaque, rules);
+    {
+        self.state.writers.ignoring += 1;
+        defer self.state.writers.ignoring -|= 1;
+        try runClassic(self, id, script_kinds.withoutMark(file.body), file.url, file.is_opaque, rules);
+    }
     try tell(self, id, .load);
+}
+
+fn runModule(self: *BrowserEngine, id: NodeId, source: module_scripts.Source, trust: module_scripts.Trust) !void {
+    self.state.writers.ignoring += 1;
+    defer self.state.writers.ignoring -|= 1;
+    try module_scripts.run(self, id, source, trust);
 }
 
 fn hasIntegrity(self: *BrowserEngine, id: NodeId, kind: script_kinds.Kind, response: *const loads_mod.Response) !bool {
@@ -286,7 +310,7 @@ fn runClassic(self: *BrowserEngine, id: NodeId, source: []const u8, url: []const
     const place = try st.modules.placeOfClassic(st.allocator, if (is_opaque) "about:blank" else url, trustOf(self, id, rules));
     const origin: js_mod.ScriptOrigin = .{ .host = place, .has_muted_errors = is_opaque };
     const outer = st.bridge.current_script;
-    st.bridge.current_script = if (st.dom.getRootNode(id, .{}) == st.dom.root) id else none;
+    st.bridge.current_script = if (st.dom.get(st.dom.getRootNode(id, .{})).?.shadow_host == none) id else none;
     defer st.bridge.current_script = outer;
     if (!st.js.inner.isRunning()) {
         _ = runScript(self, source, origin) catch |err| {

@@ -11,6 +11,8 @@
 //! - elements.zig: which tags belong to which class (void, formatting, special ...)
 //! - foreign.zig: SVG and MathML names, and integration points
 //! - tree.zig: entry points: document, fragment and streaming parse
+//! - open_parser.zig: parsing a document into which its scripts write
+//! - changes.zig: what the parser did to its document, for a tree that follows it
 //! - tree_builder.zig: builder state, mode reset and the choice of the insertion mode
 //! - tree_stack.zig: stack of open elements, scopes and implied end tags
 //! - tree_insert.zig: where and how nodes are inserted, foster parenting, templates and shadow roots
@@ -40,6 +42,8 @@ pub const Document = tree.Document;
 pub const Namespace = foreign.Namespace;
 pub const ShadowRootMode = tree.ShadowRootMode;
 pub const StreamParser = tree.StreamParser;
+pub const OpenParser = @import("open_parser.zig").OpenParser;
+pub const Change = @import("changes.zig").Change;
 pub const SerializeOptions = serialize.SerializeOptions;
 
 pub const ParseResult = struct {
@@ -97,4 +101,5 @@ test {
     _ = tree;
     _ = serialize;
     _ = extract;
+    _ = OpenParser;
 }

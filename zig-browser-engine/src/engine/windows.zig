@@ -167,6 +167,7 @@ fn free(st: *EngineState) void {
     st.files.deinit(allocator);
     st.loads.deinit(allocator);
     st.deferred_scripts.deinit(allocator);
+    st.writers.deinit(allocator);
     st.modules.deinit(allocator);
     st.streaming.deinit();
     st.fetch.deinit();

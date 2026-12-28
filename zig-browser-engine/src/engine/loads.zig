@@ -207,6 +207,7 @@ pub const Queue = struct {
 
 /// Whether the `load` event of the window has to wait.
 pub fn isWindowDelayed(self: *const BrowserEngine) bool {
+    if (self.state.writers.isOpen(self.state.dom.root)) return true;
     for (self.state.loads.items.items) |*load| if (load.delays_window) return true;
     return frames_mod.isWaiting(self);
 }

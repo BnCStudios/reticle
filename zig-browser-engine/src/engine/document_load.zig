@@ -25,6 +25,12 @@ pub fn loadDocumentInternal(
 ) !void {
     const st = self.state;
     const new_dom = try Dom.loadHtml(st.allocator, html, st.options.limits.dom);
+    st.writers.keepSource(st.allocator, html) catch |err| {
+        var unused = new_dom;
+        unused.deinit();
+        return err;
+    };
+    defer st.writers.dropSource(st.allocator);
     try self.loadDocumentFromDom(url, new_dom, html.len, csp_header);
 }
 
@@ -81,6 +87,7 @@ pub fn loadDocumentFromDom(
     st.loads.clear(alloc);
     st.files.clear(alloc);
     st.deferred_scripts.clear(alloc);
+    st.writers.clear(alloc);
     st.modules.clear(alloc);
     st.events.clear();
     st.timers.clear();
@@ -163,9 +170,9 @@ pub fn runDocument(self: *BrowserEngine) !void {
     // Lifecycle ordering: readyState interactive -> DOMContentLoaded -> readyState complete -> load
     st.bridge.setReadyState("interactive") catch |err| try self.noteScriptFailure("readystatechange", err);
     try self.executeDeferredScripts();
-    if (st.dom.is_closed) return;
+    if (st.dom.is_closed or st.writers.wasOpened()) return;
     st.bridge.dispatchDocumentLifecycleEvent("DOMContentLoaded") catch |err| try self.noteScriptFailure("DOMContentLoaded", err);
-    if (st.dom.is_closed) return;
+    if (st.dom.is_closed or st.writers.wasOpened()) return;
     try lifecycle_mod.reach(self, .DOMContentLoaded);
     st.loads.is_window_waiting = true;
     if (!st.isPage()) return self.finishWhenLoaded();

@@ -74,6 +74,18 @@ pub fn hurryForNodes(self: *Bridge) void {
     if (self.dom.needsFreeing()) self.js.inner.heap.hurry();
 }
 
+/// Collects from a native function if it is time to, which script that neither loops nor calls a
+/// function of its own does not let happen. After it the function uses nothing but `held`.
+pub fn collectWhenDue(self: *Bridge, held: anytype) void {
+    const vm = &self.js.inner;
+    const record = vm.hold(&held);
+    vm.holds = &record;
+    defer vm.holds = record.outer;
+    vm.blind -= 1;
+    defer vm.blind += 1;
+    vm.safePoint();
+}
+
 fn nextDue(used: usize, limit: usize) usize {
     return used + (limit - used) / 2;
 }

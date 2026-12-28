@@ -435,6 +435,7 @@ pub const Dom = struct {
     pub const getTextContent = text_content.getTextContent;
     pub const getChildText = text_content.getChildText;
     pub const setTextContent = text_content.setTextContent;
+    pub const appendText = text_content.appendText;
 
     pub const insertAdjacentHTML = markup.insertAdjacentHTML;
     pub const getInnerHTML = markup.getInnerHTML;

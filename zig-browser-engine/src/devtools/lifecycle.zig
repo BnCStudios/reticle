@@ -34,6 +34,14 @@ pub fn begin(engine: *BrowserEngine) bool {
     return was_told;
 }
 
+/// `document.open` was called. Clients that set the content of a page wait for its steps to come again.
+pub fn reopen(engine: *BrowserEngine) !void {
+    const lifecycle = &engine.state.devtools.lifecycle;
+    for ([_]Step{ .DOMContentLoaded, .load, .networkAlmostIdle, .networkIdle }) |step| lifecycle.reached.set(step, null);
+    lifecycle.quiet_since = @splat(null);
+    try reach(engine, .init);
+}
+
 /// The document is there, and none of its scripts has run.
 pub fn committed(engine: *BrowserEngine) !void {
     const st = engine.state;

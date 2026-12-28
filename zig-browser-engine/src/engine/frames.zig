@@ -290,6 +290,8 @@ fn show(self: *BrowserEngine, load: *loads_mod.Load) anyerror!void {
         var child: BrowserEngine = .{ .state = window };
         const before = window.bridge.enter();
         defer window.bridge.leave(before);
+        try window.writers.keepSource(window.allocator, content.?.markup);
+        defer window.writers.dropSource(window.allocator);
         try devtools_frames.noteCommitted(window);
         return child.runDocument();
     }
@@ -347,6 +349,29 @@ pub fn noteLoaded(self: *BrowserEngine) anyerror!void {
     parent.fireAt(frame.element, .load) catch |err| try parent.noteScriptFailure("load", err);
     if (!parent.state.js.inner.isRunning()) parent.state.js.drainMicrotasks() catch |err| try parent.noteScriptFailure("promise", err);
     if (!parent.state.dom.is_closed) try parent.finishWhenLoaded();
+}
+
+/// `document.open` was called for the document of `self`, which is `url` from now on. What its frame
+/// was about to show does not come any more.
+pub fn noteOpened(self: *BrowserEngine, url: []const u8) !void {
+    const st = self.state;
+    const own = try st.allocator.dupe(u8, url);
+    errdefer st.allocator.free(own);
+    if (st.base_url) |*base| {
+        const new = try st.allocator.dupe(u8, url);
+        st.allocator.free(base.*);
+        base.* = new;
+        st.bridge.base_url = new;
+    }
+    st.allocator.free(st.current_url);
+    st.current_url = own;
+    const frame = bridge_frames.holding(&st.bridge) orelse return;
+    var parent = engineOf(st.bridge.parent.?);
+    files_mod.dropOpen(&parent, frame.element);
+    self.dropPendingNavigation();
+    frame.is_initial = false;
+    // Until the document is closed.
+    frame.is_waiting = true;
 }
 
 /// Whether a frame of the document still loads.

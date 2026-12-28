@@ -69,6 +69,13 @@ pub const implementation: []const members.Member = documents.implementation ++ &
     method("hasFeature", 0, hasFeature),
 };
 
+/// `setReadyState` for a document without a window.
+pub fn setReadyStateOf(self: *Bridge, id: NodeId, state_name: []const u8) !void {
+    (self.dom.factsOf(id) orelse return).ready_state = state_name;
+    var event: DomEvent = .{ .type_name = "readystatechange", .bubbles = false, .cancelable = false, .is_trusted = true };
+    _ = try self.events.dispatch(self.dom, id, &event);
+}
+
 /// Listeners hear of the new state.
 pub fn setReadyState(self: *Bridge, state_name: []const u8) !void {
     self.ready_state = state_name;
@@ -120,7 +127,7 @@ fn doctypeId(it: *Call) NodeId {
 }
 
 fn isQuirky(it: *Call) bool {
-    return !documents.isXml(it.dom(), it.id) and doctypeId(it) == none;
+    return !documents.isXml(it.dom(), it.id) and doctypeId(it) == none and it.node().first_child != none;
 }
 
 fn compatMode(it: *Call) !Value {
@@ -184,7 +191,7 @@ fn setTitle(it: *Call) !Value {
 }
 
 fn readyState(it: *Call) !Value {
-    return try it.shared(if (documents.isPage(it)) it.bridge.ready_state else "complete");
+    return try it.shared(if (it.dom().factsOf(it.id)) |facts| facts.ready_state else it.bridge.ready_state);
 }
 
 fn activeElement(it: *Call) !Value {

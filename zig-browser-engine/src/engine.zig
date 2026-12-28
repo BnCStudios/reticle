@@ -286,6 +286,7 @@ pub const BrowserEngine = struct {
     pub const findRouteEntry = routes_mod.findRouteEntry;
     pub const executeInlineScripts = scripts_mod.executeInlineScripts;
     pub const executeDeferredScripts = scripts_mod.executeDeferredScripts;
+    pub const readWritten = @import("engine/document_writing.zig").readWritten;
     pub const runInserted = scripts_mod.runInserted;
     pub const updateFiles = files_mod.updateFiles;
     pub const startParsedFiles = files_mod.startParsedFiles;

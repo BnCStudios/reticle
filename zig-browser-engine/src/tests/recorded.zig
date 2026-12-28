@@ -21,6 +21,15 @@ pub fn open(limits: engine_mod.EngineLimits, html: []const u8) !BrowserEngine {
 /// Runs the expressions of `recorded`, each followed by what Chrome for Testing 158 made of it on
 /// `page`, and returns how many gave something else.
 pub fn replay(engine: *BrowserEngine, recorded: []const u8, every: usize) !usize {
+    return replaySome(engine, recorded, every, every - 1);
+}
+
+/// `replay` for only the expression number `index`.
+pub fn replayOne(engine: *BrowserEngine, recorded: []const u8, index: usize) !usize {
+    return replaySome(engine, recorded, std.math.maxInt(usize), index);
+}
+
+fn replaySome(engine: *BrowserEngine, recorded: []const u8, every: usize, first: usize) !usize {
     // The page evaluates them, which a page without a policy may not.
     engine.state.js.setCodePolicy(.always);
     var wrong: usize = 0;
@@ -29,8 +38,8 @@ pub fn replay(engine: *BrowserEngine, recorded: []const u8, every: usize) !usize
     while (lines.next()) |line| {
         if (!std.mem.startsWith(u8, line, "> ")) continue;
         const expected = lines.next().?;
-        count += 1;
-        if (count % every != 0) continue;
+        defer count += 1;
+        if (count % every != first) continue;
         const call = try std.fmt.allocPrint(testing.allocator, "run({f})", .{std.json.fmt(line[2..], .{})});
         defer testing.allocator.free(call);
         const val = try engine.evalJs(call);

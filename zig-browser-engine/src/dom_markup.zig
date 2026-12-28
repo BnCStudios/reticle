@@ -258,6 +258,37 @@ fn namespaceUri(namespace: html_mod.Namespace) ?[]const u8 {
     };
 }
 
+/// An element with its attributes and nothing in it. `.parsed` is for what the parser of a document
+/// makes, where scripts run.
+pub fn createParsedElement(dom: *Dom, src: *const html_mod.tree.Node, by: enum { parsed, pasted }) !NodeId {
+    const id = if (namespaceUri(src.namespace)) |uri| try dom.createElementNs(uri, src.tag) else try dom.createElement(src.tag);
+    // To the parser a colon is a letter as any other.
+    dom.getMut(id).?.prefix_len = 0;
+    if (by == .parsed) dom_runtime_mod.scripts.noteParsed(dom.getMut(id).?);
+    try addParsedAttributes(dom, id, src.namespace, src.attrs);
+    // They are there all at once, so none of them has corrected what another one said.
+    dom.getMut(id).?.form_state.forgetValue(dom.allocator);
+    if (by == .pasted) dom_runtime_mod.scripts.notePasted(dom.getMut(id).?);
+    return id;
+}
+
+pub fn addParsedAttributes(dom: *Dom, id: NodeId, namespace: html_mod.Namespace, attrs: []const html_mod.tokenizer.Attribute) !void {
+    for (attrs) |own| {
+        const uri = if (namespace == .html) null else dom_runtime_mod.names.ofForeignAttribute(own.name);
+        try dom.setAttributeNs(id, uri, own.name, own.value);
+    }
+}
+
+/// Gives `host` the shadow root that a template says.
+pub fn attachParsedShadow(dom: *Dom, host: NodeId, src: *const html_mod.tree.Node) !NodeId {
+    const id = try dom.attachShadow(host, mapHtmlShadowMode(src.shadow_mode));
+    const n = dom.getMut(id).?;
+    n.shadow_delegates_focus = src.shadow_delegates_focus;
+    n.shadow_clonable = src.shadow_clonable;
+    n.shadow_serializable = src.shadow_serializable;
+    return id;
+}
+
 fn importParsedNodeDetached(
     dom: *Dom,
     parsed: *const html_mod.Document,
@@ -269,27 +300,10 @@ fn importParsedNodeDetached(
 
     const new_id: NodeId = switch (src.kind) {
         .element => blk: {
-            const eid = if (namespaceUri(src.namespace)) |uri|
-                try dom.createElementNs(uri, src.tag)
-            else
-                try dom.createElement(src.tag);
-            // To the parser a colon is a letter as any other.
-            dom.getMut(eid).?.prefix_len = 0;
-            for (src.attrs) |sa| {
-                const uri = if (src.namespace == .html) null else dom_runtime_mod.names.ofForeignAttribute(sa.name);
-                try dom.setAttributeNs(eid, uri, sa.name, sa.value);
-            }
-            // They are there all at once, so none of them has corrected what another one said.
-            dom.getMut(eid).?.form_state.forgetValue(dom.allocator);
-            dom_runtime_mod.scripts.notePasted(dom.getMut(eid).?);
+            const eid = try createParsedElement(dom, src, .pasted);
             if (src.shadow_root != html_mod.tree.none) {
                 const sr_src = parsed.get(src.shadow_root);
-                const sr_id = try dom.attachShadow(eid, mapHtmlShadowMode(sr_src.shadow_mode));
-                if (dom.getMut(sr_id)) |sr_mut| {
-                    sr_mut.shadow_delegates_focus = sr_src.shadow_delegates_focus;
-                    sr_mut.shadow_clonable = sr_src.shadow_clonable;
-                    sr_mut.shadow_serializable = sr_src.shadow_serializable;
-                }
+                const sr_id = try attachParsedShadow(dom, eid, sr_src);
                 var sr_child = sr_src.first_child;
                 while (sr_child != html_mod.tree.none) {
                     const imported_sr_child = try importParsedNodeDetached(dom, parsed, sr_child, depth + 1);

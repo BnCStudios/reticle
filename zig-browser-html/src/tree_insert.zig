@@ -79,6 +79,11 @@ pub fn insertTextAt(self: *Builder, loc: InsertLocation, data: []const u8) Error
     if (prev_id != none) {
         const prev_node = self.doc.getMut(prev_id);
         if (prev_node.kind == .text) {
+            if (self.doc.changes) |changes| {
+                // Whoever follows has the whole text, and joining it here too would cost with its length.
+                changes.note(.{ .text = .{ .node = prev_id, .at = .{ .parent = loc.parent, .before = loc.before }, .data = try self.arenaAlloc().dupe(u8, data) } });
+                return;
+            }
             const merged = try self.arenaAlloc().alloc(u8, prev_node.text.len + data.len);
             @memcpy(merged[0..prev_node.text.len], prev_node.text);
             @memcpy(merged[prev_node.text.len..], data);
@@ -89,6 +94,12 @@ pub fn insertTextAt(self: *Builder, loc: InsertLocation, data: []const u8) Error
 
     const owned = try self.arenaAlloc().dupe(u8, data);
     const id = try self.createNode(.{ .kind = .text, .text = owned });
+    if (self.doc.changes) |changes| {
+        self.doc.changes = null;
+        defer self.doc.changes = changes;
+        changes.note(.{ .text = .{ .node = id, .at = .{ .parent = loc.parent, .before = loc.before }, .data = owned } });
+        return self.insertNodeAt(loc, id);
+    }
     self.insertNodeAt(loc, id);
 }
 
@@ -158,6 +169,7 @@ pub fn insertHtmlElement(self: *Builder, tag: []const u8, attrs: []tokenizer.Att
                     .shadow_serializable = hasAttrInSlice(attrs, "shadowrootserializable"),
                 });
                 self.doc.getMut(host_id).shadow_root = sr_id;
+                if (self.doc.changes) |changes| changes.note(.{ .shadow = .{ .host = host_id, .root = sr_id } });
                 template_frag = sr_id;
                 is_dsd = true;
                 self.shadow_depth += 1;
@@ -230,4 +242,5 @@ pub fn mergeMissingAttrs(self: *Builder, target_id: NodeId, new_attrs: []const t
         }
     }
     self.doc.getMut(target_id).attrs = merged;
+    if (self.doc.changes) |changes| changes.note(.{ .attributes = .{ .node = target_id, .added = merged[existing.len..] } });
 }

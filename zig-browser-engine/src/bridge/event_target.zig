@@ -131,6 +131,15 @@ fn drop(self: *Bridge, listener: *JsListener) void {
     release(self, listener);
 }
 
+/// Drops the listeners of a document and what is in it, and of the window with its document.
+pub fn dropWithin(self: *Bridge, document: NodeId) void {
+    for (self.shared.listeners) |*l| {
+        if (!l.in_use) continue;
+        const is_within = if (l.node_id == self.dom.window_id) document == self.dom.root else self.dom.getRootNode(l.node_id, .{ .composed = true }) == document;
+        if (is_within) drop(self, l);
+    }
+}
+
 fn release(self: *Bridge, listener: *JsListener) void {
     listener.in_use = false;
     self.shared.listener_count -= 1;

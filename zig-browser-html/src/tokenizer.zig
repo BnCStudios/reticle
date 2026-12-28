@@ -189,6 +189,52 @@ pub const Tokenizer = struct {
         }
     }
 
+    /// The text at the end of the input that further input cannot make into something else, or null.
+    /// To be called when there is no complete token.
+    pub fn nextPartial(self: *Tokenizer) Error!?Token {
+        const rest = self.input[self.pos..];
+        var len = switch (self.content_mode) {
+            .plaintext => rest.len,
+            .data => if (rest.len > 0 and rest[0] == '<') 0 else rest.len,
+            .rawtext, .rcdata => self.possibleEnd(rest),
+        };
+        const has_references = self.content_mode == .data or self.content_mode == .rcdata;
+        if (has_references) len = possibleReference(rest[0..len]);
+        if (len == 0) return null;
+        const text = if (has_references)
+            try entities.decodeAlloc(self.allocator, rest[0..len], false, self.limits.max_input_bytes)
+        else
+            try self.allocator.dupe(u8, rest[0..len]);
+        try self.countToken();
+        self.pos += len;
+        return .{ .text = text };
+    }
+
+    /// Where the end tag that the text goes until may begin.
+    fn possibleEnd(self: *const Tokenizer, rest: []const u8) usize {
+        const tag = self.special_tag;
+        var from: usize = 0;
+        while (std.mem.indexOfScalarPos(u8, rest, from, '<')) |at| : (from = at + 1) {
+            const tail = rest[at + 1 ..];
+            if (tail.len == 0) return at;
+            if (tail[0] != '/') continue;
+            const name = tail[1..];
+            const known = @min(name.len, tag.len);
+            if (!eqlIgnoreCaseAscii(name[0..known], tag[0..known])) continue;
+            if (name.len <= tag.len or isEndTagDelimiter(name[tag.len])) return at;
+        }
+        return rest.len;
+    }
+
+    /// Where the reference begins that the text may end within.
+    fn possibleReference(text: []const u8) usize {
+        const longest = 40;
+        const at = std.mem.lastIndexOfScalar(u8, text, '&') orelse return text.len;
+        if (text.len - at > longest) return text.len;
+        for (text[at + 1 ..]) |c| if (!std.ascii.isAlphanumeric(c) and c != '#') return text.len;
+        return at;
+    }
+
     fn hasCompleteToken(self: *const Tokenizer) bool {
         if (self.pos >= self.input.len) return false;
         switch (self.content_mode) {

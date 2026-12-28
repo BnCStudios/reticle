@@ -84,13 +84,22 @@ pub fn noteSheets(bridge: *Bridge) !void {
     try bridge.console.push(.err, try std.fmt.bufPrint(&buf, "style sheets left out because of their size or number of rules: {d}", .{news.refused}));
 }
 
-fn valueNow(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+/// The computed style of an element. It is valid until the next style is asked for.
+pub fn styleOf(bridge: *Bridge, node: dom_runtime_mod.NodeId) !*const css_mod.ComputedStyle {
+    const input = try inputNow(bridge);
+    const style = try bridge.styles.styleOf(node, input);
+    try noteSheets(bridge);
+    return style;
+}
+
+/// What styles follow from now. Charges running script for one of them.
+fn inputNow(bridge: *Bridge) !style_resolver.Input {
     const vm = &bridge.js.inner;
     try vm.chargeElements(style_cost);
     const media = bridgeMediaContext(bridge);
     try style_sheets.flush(bridge, media);
     if (!bridge.styles.isOf(bridge.dom)) try vm.chargeElements(fresh_styles_cost *| (32 +| bridge.dom.nodes.count));
-    const input: style_resolver.Input = .{
+    return .{
         .dom = bridge.dom,
         .decisions = if (bridge.host.style_decisions) |f| try f(bridge.host.ctx) else null,
         .external_stylesheets = bridge.external_stylesheets,
@@ -98,6 +107,11 @@ fn valueNow(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId,
         .media = media,
         .vm = vm,
     };
+}
+
+fn valueNow(a: std.mem.Allocator, bridge: *Bridge, node: dom_runtime_mod.NodeId, name: []const u8) anyerror![]const u8 {
+    const input = try inputNow(bridge);
+    const media = input.media;
     const property = css_mod.properties.find(name);
     if (property) |p| if (p.longhands.len > 0) {
         const values = try a.alloc([]const u8, p.longhands.len);

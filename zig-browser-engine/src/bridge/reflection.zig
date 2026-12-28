@@ -28,7 +28,12 @@ pub fn address(comptime property: []const u8, comptime attribute: []const u8) Me
 
 /// The one of `known` that the attribute is, without regard to case, or `other`.
 pub fn oneOf(comptime property: []const u8, comptime attribute: []const u8, comptime known: []const []const u8, comptime other: []const u8) Member {
-    return accessor(property, OneOf(attribute, known, other).get, Text(attribute).set);
+    return wordOf(property, attribute, known, other, other);
+}
+
+/// The same for an attribute that is not there, `missing`, and one that is none of them, `other`.
+pub fn wordOf(comptime property: []const u8, comptime attribute: []const u8, comptime known: []const []const u8, comptime missing: []const u8, comptime other: []const u8) Member {
+    return accessor(property, OneOf(attribute, known, missing, other).get, Text(attribute).set);
 }
 
 /// An `unsigned long`.
@@ -86,10 +91,10 @@ fn Address(comptime attribute: []const u8) type {
     };
 }
 
-fn OneOf(comptime attribute: []const u8, comptime known: []const []const u8, comptime other: []const u8) type {
+fn OneOf(comptime attribute: []const u8, comptime known: []const []const u8, comptime missing: []const u8, comptime other: []const u8) type {
     return struct {
         fn get(it: *Call) !Value {
-            const given = it.dom().getAttribute(it.id, attribute) orelse "";
+            const given = it.dom().getAttribute(it.id, attribute) orelse return try it.shared(missing);
             for (known) |word| if (std.ascii.eqlIgnoreCase(given, word)) return try it.shared(word);
             return try it.shared(other);
         }

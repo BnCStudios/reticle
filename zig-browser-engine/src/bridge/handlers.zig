@@ -153,6 +153,17 @@ fn handlerOf(self: *Bridge, owner: NodeId, name: Name) !?*Handler {
     return handler;
 }
 
+/// HTML, "erase all event listeners and handlers", for the handlers of `owner`.
+pub fn erase(self: *Bridge, owner: NodeId) !void {
+    if (listOf(self, owner)) |list| for (list.items) |*handler| put(self, handler, .null_val);
+    if (dom_runtime_mod.isWindow(owner) or self.dom.isDocument(owner)) return;
+    const count = (self.dom.get(owner) orelse return).attrs.items.len;
+    for (0..count) |i| {
+        const name = nameIn(self.dom.get(owner).?.attrs.items[i]) orelse continue;
+        if (ownerOf(self, owner, name) == owner and known(self, owner, name) == null) _ = try add(self, owner, name);
+    }
+}
+
 fn inMarkup(self: *Bridge, node: *const Node, name: Name) ?[]const u8 {
     self.js.inner.noteElements(node.attrs.items.len);
     for (node.attrs.items) |own| if (own.namespace == null and std.mem.eql(u8, own.name, name.property())) return own.value;

@@ -1,4 +1,5 @@
 const std = @import("std");
+const changes_mod = @import("changes.zig");
 const foreign = @import("foreign.zig");
 const tokenizer = @import("tokenizer.zig");
 
@@ -83,6 +84,8 @@ pub const Document = struct {
     html_id: NodeId = none,
     head_id: NodeId = none,
     body_id: NodeId = none,
+    /// Hears of every change, if somebody follows them.
+    changes: ?*changes_mod.Changes = null,
 
     pub fn deinit(self: *Document) void {
         self.arena.deinit();
@@ -179,6 +182,17 @@ pub const Document = struct {
 
     pub fn detachNode(self: *Document, child_id: NodeId) void {
         if (child_id == none or child_id >= self.nodes.items.len) return;
+        if (self.changes) |changes| changes.note(.{ .removed = child_id });
+        self.unlink(child_id);
+    }
+
+    fn notePlace(self: *Document, id: NodeId, at: changes_mod.Place) void {
+        const changes = self.changes orelse return;
+        // Its shadow root is there instead.
+        if (!self.nodes.items[id].is_declarative_shadow) changes.note(.{ .placed = .{ .node = id, .at = at } });
+    }
+
+    fn unlink(self: *Document, child_id: NodeId) void {
         const child = self.getMut(child_id);
         const parent_id = child.parent;
         if (parent_id == none) return;
@@ -202,8 +216,9 @@ pub const Document = struct {
 
     pub fn appendChild(self: *Document, parent_id: NodeId, child_id: NodeId) void {
         if (parent_id == child_id or parent_id == none or child_id == none) return;
+        self.notePlace(child_id, .{ .parent = parent_id });
         if (self.nodes.items[child_id].parent != none) {
-            self.detachNode(child_id);
+            self.unlink(child_id);
         }
         const prev_last = self.nodes.items[parent_id].last_child;
         {
@@ -227,8 +242,9 @@ pub const Document = struct {
             return;
         }
         if (new_child_id == ref_child_id) return;
+        self.notePlace(new_child_id, .{ .parent = parent_id, .before = ref_child_id });
         if (self.nodes.items[new_child_id].parent != none) {
-            self.detachNode(new_child_id);
+            self.unlink(new_child_id);
         }
         const prev = self.nodes.items[ref_child_id].prev_sibling;
         {

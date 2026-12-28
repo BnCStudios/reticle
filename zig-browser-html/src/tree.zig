@@ -84,7 +84,7 @@ pub fn parse(allocator: std.mem.Allocator, html: []const u8, limits: Limits) Err
     return doc;
 }
 
-fn ensureDocumentSkeleton(doc: *Document, builder: *Builder) Error!void {
+pub fn ensureDocumentSkeleton(doc: *Document, builder: *Builder) Error!void {
     const aalloc = doc.arena.allocator();
     if (doc.html_id == none) {
         const html_tag = try aalloc.dupe(u8, "html");

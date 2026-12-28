@@ -212,7 +212,7 @@ test "a script that waits keeps what script gave its element" {
         \\<script>for (let i = 0; i < 9; i++) ({ i });</script>
     );
     defer engine.deinit();
-    try expectLog(&engine, "ran null,mark");
+    try expectLog(&engine, "ran [object HTMLScriptElement],mark");
 }
 
 test "the element and the window hear what went wrong" {
@@ -500,7 +500,7 @@ test "a file whose script script has dropped still runs" {
     defer engine.deinit();
     _ = try engine.evalJs("for (let i = 0; i < 9; i++) ({ i }); 1");
     try host.bring(&engine, 0);
-    try expectLog(&engine, "ran null,load a");
+    try expectLog(&engine, "ran [object HTMLScriptElement],load a");
 }
 
 test "the properties of script elements" {
@@ -542,11 +542,11 @@ test "scripts that nothing leads to any more still run and hear of it" {
         \\</script>
     );
     defer engine.deinit();
-    try expectLog(&engine, "file null,load a,module");
+    try expectLog(&engine, "file [object HTMLScriptElement],load a,module");
     _ = try engine.evalJs("add({ id: 'd', src: 'late' }).remove(); churn();");
     _ = try engine.tickTimers(0);
     _ = try engine.evalJs("churn()");
     try host.bring(&engine, 0);
     try host.bring(&engine, 1);
-    try expectLog(&engine, "late null,load c,late null,load d");
+    try expectLog(&engine, "late [object HTMLScriptElement],load c,late [object HTMLScriptElement],load d");
 }

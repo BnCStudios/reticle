@@ -25,9 +25,11 @@ const handlers = @import("handlers.zig");
 const host_fn_mod = @import("host_fn.zig");
 const hyperlinks = @import("hyperlinks.zig");
 const image_element = @import("image_element.zig");
+const inner_text = @import("inner_text.zig");
 const interface_names = @import("interface_names.zig");
 const intersection_observer = @import("intersection_observer.zig");
 const markup = @import("markup.zig");
+const markup_writing = @import("markup_writing.zig");
 const named_globals = @import("named_globals.zig");
 const media_list = @import("media_list.zig");
 const members = @import("members.zig");
@@ -42,6 +44,7 @@ const select_element = @import("select_element.zig");
 const sheet_lists = @import("sheet_lists.zig");
 const style_declaration = @import("style_declaration.zig");
 const style_sheets = @import("style_sheets.zig");
+const submission_attributes = @import("submission_attributes.zig");
 const traversal = @import("traversal.zig");
 const tree_reading = @import("tree_reading.zig");
 const viewport_api = @import("viewport_api.zig");
@@ -134,14 +137,14 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
     return switch (interface) {
         .Node => tree_reading.node ++ nodes.node ++ tree_reading.constants,
         .Element => attributes.element ++ class_list.element ++ query.element ++ query.parent ++ tree_reading.element ++ tree_reading.parent ++ tree_reading.sibling ++ nodes.parent ++ nodes.child ++ nodes.element ++ markup.element ++ markup.with_inside ++ attribute_nodes.element ++ box_metrics.element,
-        .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
+        .HTMLElement => event_target.clicking ++ box_metrics.html_element ++ inner_text.element ++ dataset.element ++ style_declaration.element ++ script_element.with_nonce,
         .CharacterData => character_data.character_data ++ tree_reading.sibling ++ nodes.child,
         .Text => character_data.text,
         .ProcessingInstruction => character_data.processing_instruction,
         .DocumentType => document.doctype ++ nodes.child,
         .DocumentFragment => query.parent ++ query.by_id ++ tree_reading.parent ++ nodes.parent,
         .ShadowRoot => markup.with_inside ++ sheet_lists.scope ++ style_sheets.scope,
-        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ traversal.document,
+        .Document => document.document ++ cookies.members ++ document_facts.members ++ sheet_lists.scope ++ style_sheets.scope ++ query.parent ++ query.by_id ++ query.document ++ tree_reading.parent ++ nodes.parent ++ viewport_api.document ++ event_classes.document ++ markup_writing.document ++ traversal.document,
         .DOMImplementation => document.implementation,
         .DOMParser => documents.parser,
         .HTMLTemplateElement => documents.template ++ file_elements.template,
@@ -200,7 +203,10 @@ fn ownMembers(comptime interface: Interface) []const members.Member {
         .DOMRectList => dom_rect.list_members,
         .HTMLImageElement => image_element.members,
         .HTMLAnchorElement => hyperlinks.anchor ++ class_list.with_rel,
-        .HTMLFormElement, .SVGAElement => class_list.with_rel,
+        .HTMLFormElement => class_list.with_rel ++ submission_attributes.form,
+        .SVGAElement => class_list.with_rel,
+        .HTMLButtonElement, .HTMLInputElement => submission_attributes.button,
+        .HTMLTrackElement => file_elements.track,
         .HTMLAreaElement => hyperlinks.area ++ class_list.with_rel,
         .HTMLBaseElement => hyperlinks.base,
         .HTMLLinkElement => class_list.with_rel ++ file_elements.link ++ style_sheets.linking_element,
@@ -285,6 +291,7 @@ pub fn prototype(self: *Bridge, interface: Interface) anyerror!*JsObject {
     switch (interface) {
         .Node => try members.add(self, statics, .Node, tree_reading.constants),
         .HTMLScriptElement => try script_element.addStatics(self, statics),
+        .HTMLTrackElement => try members.add(self, statics, .HTMLTrackElement, file_elements.track_states),
         .Document => try members.add(self, statics, .Document, documents.statics),
         .DOMException => try members.add(self, statics, .DOMException, dom_exception.constants),
         .CSSRule => try members.add(self, statics, .CSSRule, css_rules.constants),

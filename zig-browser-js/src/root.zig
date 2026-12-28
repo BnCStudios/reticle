@@ -187,6 +187,8 @@ pub const regexp = @import("regexp.zig");
 pub const bigint = @import("bigint.zig");
 pub const json = @import("builtins/json.zig");
 pub const structured_clone = @import("builtins/structured_clone.zig");
+pub const letter_case = @import("builtins/unicode_text.zig");
+pub const unicode = @import("unicode.zig");
 pub const url = @import("url.zig");
 
 /// For an embedder that adds objects of its own.

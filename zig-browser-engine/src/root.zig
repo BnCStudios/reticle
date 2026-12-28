@@ -86,6 +86,8 @@
 //! bridge/document.zig                 the document object, title, ready state, doctype
 //! bridge/reflection.zig               accessors that show an attribute
 //! bridge/image_element.zig            img elements, new Image(), decode
+//! bridge/inner_text.zig               innerText and outerText
+//! bridge/rendered_text.zig            the text of an element as it is rendered
 //! bridge/hyperlinks.zig               a, area and base elements, the address of a link in parts
 //! bridge/dataset.zig                  dataset
 //! bridge/file_elements.zig            properties of link and iframe elements

@@ -1,0 +1,68 @@
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; let same = d.open() === d; [same, f.contentWindow === w, f.contentDocument === d, d.readyState, d.childNodes.length, d.body, d.compatMode]
+[true, true, true, "loading", 0, null, "CSS1Compat"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; d.write('a'); let one = d.documentElement.outerHTML; d.write('b<b'); let two = d.body.innerHTML; d.write('>c&am'); let three = d.body.innerHTML; d.write('p;'); [one, two, three, d.body.innerHTML, d.readyState]
+["<html><head></head><body>a</body></html>", "ab", "ab<b>c</b>", "ab<b>c&amp;</b>", "loading"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; let log = []; d.open(); w.addEventListener('load', () => log.push('load ' + d.readyState)); w.addEventListener('pageshow', () => log.push('pageshow')); d.addEventListener('readystatechange', () => log.push('state ' + d.readyState)); d.addEventListener('DOMContentLoaded', () => log.push('content')); d.write('<p>a'); log.push('written'); d.close(); log.push('closed ' + d.readyState); log
+["written", "state interactive", "content", "state complete", "load complete", "pageshow", "closed complete"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; let log = []; for (let t of [d, w, d.body, d.documentElement]) t.addEventListener('x', () => log.push(t === w ? 'w' : t.nodeName)); w.onclick = d.onclick = () => log.push('handler'); let b = d.body; d.open(); for (let t of [d, w, b]) { t.dispatchEvent(new Event('x')); t.dispatchEvent(new Event('click')) } [log, w.onclick, d.onclick, b.parentNode && b.parentNode.nodeName, b.ownerDocument === d]
+[[], null, null, "HTML", true]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('1<script>log.push(document.body.innerHTML.length, document.currentScript.textContent.length); document.write("2<script>log.push(document.body.textContent.slice(-9)); document.write(3)<\/script>4<i "); log.push(document.body.lastChild.nodeName)</script>id=x>5'); [w.log, d.body.innerHTML]
+[[], "1<script>log.push(document.body.innerHTML.length, document.currentScript.textContent.length); document.write(\"2<script>log.push(document.body.textContent.slice(-9)); document.write(3)</script>4<i \");=\"\" log.push(document.body.lastchild.nodename)<=\"\" script=\"\">id=x&gt;5</i>"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<script src="data:text/javascript,log.push(1)"></script><script>log.push(2)</script>x'); w.log.push(3); [w.log, d.documentElement.outerHTML]
+[[1, 2, 3], "<html><head><script src=\"data:text/javascript,log.push(1)\"></script><script>log.push(2)</script></head><body>x</body></html>"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; d.writeln('<pre>', 1, null, undefined); d.writeln(); d.write(); d.write('a', 'b'); d.body.innerHTML
+"<pre>1nullundefined\n\nab</pre>"
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; d.write('<p>1'); d.close(); let one = d.body.innerHTML; d.write('<p>2'); let two = d.body.innerHTML; d.close(); [one, two, d.readyState]
+["<p>1</p>", "<p>2</p>", "complete"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; d.close(); let was = d.readyState; d.write('<!doctype html><title>t</title><p>x'); d.close(); [was, d.compatMode, d.title, d.doctype.name, d.documentElement.outerHTML]
+["complete", "CSS1Compat", "t", "html", "<html><head><title>t</title></head><body><p>x</p></body></html>"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<body onload="log.push(1, this === window)"><img onerror="log.push(2)">'); d.close(); [w.log, typeof w.onload]
+[[1, true], "function"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; [d.open('text/plain'), d.open('text/html', 'replace') === d, d.childNodes.length].map(String)
+["[object HTMLDocument]", "true", "0"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<script>document.open(); document.write("a"); document.close(); log.push(document.readyState)</script>b'); [w.log, d.body && d.body.innerHTML, d.readyState]
+[["loading"], "ab", "complete"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; d.write('<p>a'); d.querySelector('p').firstChild.data = 'z'; d.write('b'); let one = d.body.innerHTML; d.querySelector('p').append('y'); d.write('c'); [one, d.body.innerHTML, d.querySelector('p').childNodes.length]
+["<p>zb</p>", "<p>zbyc</p>", 2]
+> let d = document.implementation.createDocument('', 'a'); d.write('x')
+throws DOMException 11 InvalidStateError: Failed to execute 'write' on 'Document': Only HTML documents support write().
+> let d = document.implementation.createDocument('', 'a'); d.writeln('x')
+throws DOMException 11 InvalidStateError: Failed to execute 'writeln' on 'Document': Only HTML documents support write().
+> let d = document.implementation.createDocument('', 'a'); d.open()
+throws DOMException 11 InvalidStateError: Failed to execute 'open' on 'Document': Only HTML documents support open().
+> let d = document.implementation.createDocument('', 'a'); d.close()
+throws DOMException 11 InvalidStateError: Failed to execute 'close' on 'Document': Only HTML documents support close().
+> let d = document.implementation.createHTMLDocument('t'); let b = d.body; let r = d.open(); let one = [r === d, d.childNodes.length, d.readyState, b.parentNode]; d.write('<p>a<script>window.wrote = 1</script>'); d.close(); [one, d.documentElement.outerHTML, window.wrote, d.readyState]
+[[true, 0, "loading", <html>], "<html><head></head><body><p>a<script>window.wrote = 1</script></p></body></html>", undefined, "complete"]
+> let d = document.implementation.createHTMLDocument('t'); d.write('<p>a'); let one = d.documentElement.outerHTML; d.write('b'); [one, d.documentElement.outerHTML]
+["<html><head></head><body><p>a</p></body></html>", "<html><head></head><body><p>ab</p></body></html>"]
+> let d = document.implementation.createHTMLDocument('t'); d.open(); let log = []; d.addEventListener('DOMContentLoaded', () => log.push(1)); d.addEventListener('readystatechange', () => log.push(d.readyState)); d.write('x'); d.close(); log
+["interactive", 1, "complete"]
+> let d = new DOMParser().parseFromString('<p>1', 'text/html'); d.close(); d.write('2'); d.body.innerHTML
+"2"
+> [document.open.length, document.write.length, document.writeln.length, document.close.length, Object.getOwnPropertyDescriptor(Document.prototype, 'write').enumerable]
+[0, 0, 0, 0, true]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<script>log.push(1)</scr'); w.log.push(2, d.querySelector('script').textContent); d.write('ipt><svg><script>log.push(3)</script><script href="x"/></svg><template><script>log.push(4)</script></template>'); w.log
+[2, "log.push(1)", 1, 3]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<div><template shadowrootmode=open><script>log.push(document.querySelector("div").shadowRoot.childNodes.length)</script><b>x</b></template>y</div>'); [w.log, d.querySelector('div').outerHTML, d.querySelector('div').shadowRoot.lastChild.textContent]
+[[1], "<div>y</div>", "x"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<script>throw 1</script><script>log.push(1); document.write("<b>")</script>x<style>b { color: red }</style>'); [w.log, d.body.innerHTML, w.getComputedStyle(d.querySelector('b')).color]
+[[1], "<b>x<style>b { color: red }</style></b>", "rgb(255, 0, 0)"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><p onclick="log.push(1)">a<div>b</div>'); let p = d.querySelector('p'), v = d.querySelector('div'); p.click(); v.onclick = () => w.log.push(2); d.open(); p.click(); v.click(); p.onclick = () => w.log.push(3); p.click(); [w.log, p.outerHTML]
+[[1, 3], "<p onclick=\"log.push(1)\">a</p>"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><b>1<p>2<script>document.querySelector("b").remove()</script>3</b>4'); d.body.innerHTML
+"<p><b>2<script>document.querySelector(\"b\").remove()</script>3</b>4</p>"
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><table><script>let t = document.querySelector("table"); let v = document.createElement("div"); document.body.append(v); v.append(t)</script>x<tr><td>y'); d.body.innerHTML
+"<div>x<table><script>let t = document.querySelector(\"table\"); let v = document.createElement(\"div\"); document.body.append(v); v.append(t)</script><tbody><tr><td>y</td></tr></tbody></table></div>"
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><template>a<b>'); d.write('c'); d.write('</template>d'); [d.querySelector('template').innerHTML, d.body && d.body.innerHTML, d.head.innerHTML]
+["a<b>c</b>", "d", "<template>a<b>c</b></template>"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><textarea>\na</textarea><select><option>1<option selected>2</select><input value=x checked type=checkbox>'); [d.querySelector('textarea').value, d.querySelector('select').value, d.querySelector('input').checked]
+["a", "2", true]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument; d.write('<p>a'); d.querySelector('p').remove(); d.write('b<i>c'); let p = d.body.innerHTML; d.write('<html lang=en><body class=x>d'); [p, d.body.className, d.documentElement.getAttribute('lang')]
+["", "x", "en"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><p id=p>'); w.p.className = 'kept'; d.write('b<table>c<tr><td>d'); d.querySelector('td').textContent = ''; d.write('e</table>f'); d.body.innerHTML
+"<p id=\"p\" class=\"kept\">b</p>c<table><tbody><tr><td>e</td></tr></tbody></table>f"
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, w = f.contentWindow; w.log = []; d.write('<!doctype html><script>onerror = m => { log.push(m); return true }</script><script>document.write("<script>throw 1<\\/script>2"); log.push(3)</script>'); [w.log, d.body.textContent]
+[["Uncaught 1", 3], "2"]
+> let f = document.createElement('iframe'); document.body.append(f); let d = f.contentDocument, say = o => o.takeRecords().map(r => [r.type, r.target.nodeName, ...[r.addedNodes, r.removedNodes].map(l => Array.from(l, n => n.nodeName + (n.data || '')).join('+')), r.previousSibling && r.previousSibling.nodeName, r.nextSibling && r.nextSibling.nodeName].join()); d.open(); d.write('<!doctype html><body><p>1'); let o = new f.contentWindow.MutationObserver(() => {}); o.observe(d, { childList: true, subtree: true, characterData: true, attributes: true }); d.write('2<b title=x>3</b><i>4'); d.write('<table>5<tr>'); let r = say(o); d.write('<body class=c>'); d.close(); r.push(...say(o)); r
+["characterData,#text,,,,", "childList,P,B,,#text,", "childList,B,#text3,,,", "childList,P,I,,B,", "childList,I,#text4,,,", "childList,BODY,TABLE,,P,", "childList,BODY,I,,P,TABLE", "childList,I,#text5,,,", "childList,TABLE,TBODY,,,", "childList,TBODY,TR,,,", "attributes,BODY,,,,"]

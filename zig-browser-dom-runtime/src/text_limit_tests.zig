@@ -7,7 +7,7 @@ const testing = std.testing;
 
 const kb: [1000]u8 = @splat('x');
 
-const Way = enum { attribute, attribute_name, text, comment, copy, value, nonce, applied_style, edited_sheet, linked_sheet, sheet_media, inner_html, old_value };
+const Way = enum { attribute, attribute_name, text, added_text, comment, copy, value, nonce, applied_style, edited_sheet, linked_sheet, sheet_media, inner_html, old_value };
 
 fn keep(doc: *Dom, way: Way, given: NodeId, i: usize) !void {
     var name: [1010]u8 = undefined;
@@ -16,6 +16,7 @@ fn keep(doc: *Dom, way: Way, given: NodeId, i: usize) !void {
         .attribute => try doc.setAttribute(id, try std.fmt.bufPrint(&name, "a{d}", .{i}), &kb),
         .attribute_name => try doc.setAttribute(id, &kb, ""),
         .text => _ = try doc.createTextNode(&kb),
+        .added_text => try doc.appendText(try doc.createTextNode("x"), &kb),
         .comment => _ = try doc.createComment(&kb),
         .copy => {
             try doc.setAttribute(given, "title", &kb);

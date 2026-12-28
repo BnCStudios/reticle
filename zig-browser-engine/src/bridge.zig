@@ -17,6 +17,7 @@ const image_element_mod = @import("bridge/image_element.zig");
 const interfaces_mod = @import("bridge/interfaces.zig");
 const json_mod = @import("bridge/json.zig");
 const location_mod = @import("bridge/location.zig");
+const markup_writing_mod = @import("bridge/markup_writing.zig");
 const registry_mod = @import("bridge/registry.zig");
 const rejections_mod = @import("bridge/rejections.zig");
 const shared_mod = @import("bridge/shared.zig");
@@ -72,6 +73,8 @@ pub const HostCallbacks = struct {
     scroll_field: ?*const fn (?*anyopaque, NodeId, [2]?f32) anyerror![2]f32 = null,
     /// Called after each call by which script can have changed the document.
     document_changed: ?*const fn (?*anyopaque) anyerror!void = null,
+    /// Opens or closes a document, or writes markup into it.
+    write_document: ?*const fn (?*anyopaque, NodeId, markup_writing_mod.Step) anyerror!void = null,
     /// Keeps the trees of the nodes that the host has with `Dom.keepNodesIn`, as unused ones go now.
     keep_nodes: ?*const fn (?*anyopaque) void = null,
     nodes_freed: ?*const fn (?*anyopaque) void = null,

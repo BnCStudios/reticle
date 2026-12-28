@@ -48,6 +48,11 @@ fn toLocaleCase(comptime to: unicode.Case) common.Method {
     }.call;
 }
 
+/// `given` in other letters, for hosts that show text.
+pub fn changed(vm: *Vm, given: []const u8, to: unicode.Case) Error!*JsString {
+    return (try changeCase(vm, try vm.heap.newString(given), to, .other)).string;
+}
+
 fn changeCase(vm: *Vm, s: *JsString, to: unicode.Case, language: locales.Language) Error!Value {
     if (s.isAscii() and language != .turkic) {
         try vm.chargeText(s.bytes.len);

@@ -51,13 +51,13 @@ pub const Order = enum {
 };
 
 /// Lets every element that a change made ready load. To be called after each change by script.
-pub fn updateFiles(self: *BrowserEngine) !void {
+pub fn updateFiles(self: *BrowserEngine, order: Order) !void {
     while (self.state.dom.takeChangedFile()) |changed| {
         // A document without a window loads nothing.
         if (self.state.dom.isInert(changed.id)) continue;
         if (!changed.is_changed and self.state.files.images.contains(changed.id)) continue;
         if (changed.is_inserted) try sheets_mod.dropSheet(self, changed.id);
-        try update(self, changed.id, .any, changed.is_inserted);
+        try update(self, changed.id, order, changed.is_inserted);
     }
 }
 

@@ -108,7 +108,7 @@ pub fn loader(st: *EngineState) js_mod.modules.Loader {
     return .{ .ctx = st, .load = find, .adopt = adopt, .meta = describe };
 }
 
-const Source = union(enum) {
+pub const Source = union(enum) {
     /// In the markup of the document whose address is `url`.
     text: struct { text: []const u8, url: []const u8 },
     /// `response` is null when there is no such file.

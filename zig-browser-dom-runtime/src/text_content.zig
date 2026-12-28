@@ -108,6 +108,24 @@ pub fn setTextContent(self: *Dom, id: NodeId, text: []const u8) DomError!void {
     }
 }
 
+/// Puts `more` at the end of a text node.
+pub fn appendText(self: *Dom, id: NodeId, more: []const u8) DomError!void {
+    const n = self.getMut(id) orelse return error.InvalidNode;
+    if (n.kind != .text or more.len == 0) return;
+    if (self.nodes.observers.items.len > 0) {
+        const joined = try std.mem.concat(self.allocator, u8, &.{ n.text, more });
+        defer self.allocator.free(joined);
+        return setTextContent(self, id, joined);
+    }
+    try text_limit.reserve(self, more.len);
+    const length = n.text.len;
+    const grown = if (length == 0) try self.allocator.alloc(u8, more.len) else try self.allocator.realloc(n.text, length + more.len);
+    @memcpy(grown[length..], more);
+    n.text = grown;
+    self.markDirty();
+    noteStyleChange(self, n.parent);
+}
+
 pub fn collectDirectChildren(self: *const Dom, parent_id: NodeId, out: *std.ArrayList(NodeId)) DomError!void {
     const p = self.get(parent_id) orelse return;
     var child = p.first_child;

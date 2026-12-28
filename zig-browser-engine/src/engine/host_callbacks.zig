@@ -5,9 +5,12 @@ const bridge_mod = @import("../bridge.zig");
 const computed_style = @import("../computed_style.zig");
 const engine_mod = @import("../engine.zig");
 const used_values = @import("../used_values.zig");
+const markup_writing = @import("../bridge/markup_writing.zig");
 const navigation_mod = @import("../devtools/navigation.zig");
 const security_mod = @import("../security.zig");
 const csp_mod = @import("csp.zig");
+const document_writing = @import("document_writing.zig");
+const files_mod = @import("files.zig");
 const fragment_mod = @import("fragment.zig");
 const frames_mod = @import("frames.zig");
 const images_mod = @import("images.zig");
@@ -26,6 +29,7 @@ const newMetaPolicy = csp_mod.newMetaPolicy;
 fn hostKeepNodes(ctx: ?*anyopaque) void {
     const st: *EngineState = @ptrCast(@alignCast(ctx.?));
     st.dom.keepNodesIn(.{ st.input_states, st.bridge.current_script, st.bridge.decodes.items });
+    st.writers.keepNodes(&st.dom);
 }
 
 fn hostNodesFreed(ctx: ?*anyopaque) void {
@@ -35,6 +39,7 @@ fn hostNodesFreed(ctx: ?*anyopaque) void {
         if (st.dom.get(entry.key_ptr.*) == null) st.style_decisions.removeByPtr(entry.key_ptr);
     }
     images_mod.forgetFreed(st);
+    st.writers.forgetFreed(st.allocator, &st.dom);
 }
 
 fn hostStyleDecisions(ctx: ?*anyopaque) anyerror!?*const computed_style.StyleDecisions {
@@ -84,14 +89,34 @@ fn hostAllowsHandler(ctx: ?*anyopaque, node: NodeId, text: []const u8, source: b
 /// that one call inserts do not apply to the styles that it inserts.
 fn hostDocumentChanged(ctx: ?*anyopaque) anyerror!void {
     var eng = engineFromCtx(ctx);
-    try frames_mod.closeLeft(&eng);
-    if (eng.state.dom.is_closed) return;
     const before = eng.state.bridge.enter();
     defer eng.state.bridge.leave(before);
-    try eng.decideStyles();
-    try notePolicies(&eng);
-    try eng.updateFiles();
+    try followChanges(&eng, .any);
+    if (eng.state.dom.is_closed) return;
     try eng.runInserted();
+}
+
+/// Lets what a change did to the document of a window have its effect, but for scripts. That window can
+/// be one that goes with it.
+pub fn followChanges(eng: *BrowserEngine, order: files_mod.Order) !void {
+    try frames_mod.closeLeft(eng);
+    if (eng.state.dom.is_closed) return;
+    try eng.decideStyles();
+    try notePolicies(eng);
+    try eng.updateFiles(order);
+}
+
+fn hostWriteDocument(ctx: ?*anyopaque, document: NodeId, step: markup_writing.Step) anyerror!void {
+    var eng = engineFromCtx(ctx);
+    // A document without a window is not that of the window which asks.
+    if (document != eng.state.dom.root or eng.state.dom.is_closed) eng = .{ .state = eng.state.page };
+    const before = eng.state.bridge.enter();
+    defer eng.state.bridge.leave(before);
+    switch (step) {
+        .open => try document_writing.openDocument(&eng, document),
+        .write => |text| try document_writing.writeDocument(&eng, document, text),
+        .close => try document_writing.closeDocument(&eng, document),
+    }
 }
 
 fn notePolicies(eng: *BrowserEngine) !void {
@@ -131,6 +156,7 @@ pub fn hostCallbacks(st: *EngineState) bridge_mod.HostCallbacks {
         .blur_element = hostBlurElement,
         .scroll_field = hostScrollField,
         .document_changed = hostDocumentChanged,
+        .write_document = hostWriteDocument,
         .keep_nodes = hostKeepNodes,
         .nodes_freed = hostNodesFreed,
         .style_decisions = hostStyleDecisions,

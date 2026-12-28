@@ -100,6 +100,11 @@ pub const DocumentStream = struct {
         errdefer if (!in_history) if (csp_snap) |c| alloc.free(c);
 
         dom_transferred = true;
+        st.writers.keepSource(alloc, self.raw_html.items) catch |err| {
+            new_dom.deinit();
+            return err;
+        };
+        defer st.writers.dropSource(alloc);
         try self.engine.loadDocumentFromDom(self.url, new_dom, self.total_bytes, self.csp_header);
 
         if (st.history_index) |idx| {

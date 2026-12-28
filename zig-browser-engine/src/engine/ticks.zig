@@ -97,7 +97,7 @@ fn beginWindows(self: *BrowserEngine) !void {
         var window: BrowserEngine = .{ .state = .of(bridge) };
         try window.fireTextEvents();
         if (bridge.dom.is_closed) continue;
-        try window.updateFiles();
+        try window.updateFiles(.any);
         try window.requestNearImages();
     }
 }

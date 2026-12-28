@@ -56,6 +56,8 @@ pub const Facts = struct {
     url: []u8 = &.{},
     /// Where addresses start in it without a `<base>`, when that is not `url`.
     base: []u8 = &.{},
+    /// `document.readyState`, which script sees change while it writes the document.
+    ready_state: []const u8 = "complete",
     /// The document of the contents of its templates.
     contents: NodeId = none,
     /// The document that it is that for.

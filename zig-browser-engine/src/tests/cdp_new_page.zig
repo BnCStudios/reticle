@@ -125,6 +125,28 @@ test "the network is idle half a second after the last request" {
     try c.expectHeard("Page.lifecycleEvent loader-2 networkIdle\n");
 }
 
+test "setting the content of a page comes to the steps again" {
+    var c: Client = try .init(.{});
+    defer c.deinit();
+    try c.engine.navigateHtml("https://site.example/", "<p>old");
+    for ([_][]const u8{ "Page.enable", "Page.setLifecycleEventsEnabled {\"enabled\":true}" }) |message| try c.expect(message, done);
+    _ = try c.heard();
+    _ = try c.engine.evalJs("document.open(); document.write('<title>new</title><img src=a.png>')");
+    try c.expectHeard("Page.lifecycleEvent loader-2 init\n");
+    _ = try c.engine.evalJs("document.close()");
+    _ = try c.engine.tickTimers(0);
+    try c.expectHeard(
+        \\Page.domContentEventFired
+        \\Page.lifecycleEvent loader-2 DOMContentLoaded
+        \\Page.loadEventFired
+        \\Page.lifecycleEvent loader-2 load
+        \\Page.frameStoppedLoading
+        \\
+    );
+    _ = try c.engine.tickTimers(500);
+    try c.expectHeard("Page.lifecycleEvent loader-2 networkAlmostIdle\nPage.lifecycleEvent loader-2 networkIdle\n");
+}
+
 test "a context is gone with its document" {
     var c: Client = try .init(.{});
     defer c.deinit();
